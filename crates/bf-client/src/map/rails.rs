@@ -14,7 +14,7 @@ use crate::world::World;
 /// The least that a line may join, in levels of the lesser of its two states: the lower quartile
 /// of the pairs of January 1925, listed by the test `the_railways_of_1925`. It does not move with
 /// the years, so that the net can grow and shrink.
-const LEAST: i64 = 1;
+const LEAST: i64 = 6;
 /// A line already on the map stays down to this part of `LEAST`, in tenths.
 const SLACK: i64 = 9;
 /// A line stands when it is among so many of the strongest of either of its cities.
