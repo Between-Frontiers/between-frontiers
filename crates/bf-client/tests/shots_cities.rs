@@ -519,13 +519,14 @@ fn rail_cost() {
             ("North-east US", (-75.5, 40.8), 6.0),
             ("North India", (80.5, 26.5), 6.0),
         ] {
-            // One way and the other in turns, so that a busy machine weighs on both alike.
+            // One way and the other in turns, and each of them first in every other round, so that
+            // a busy machine and the place in the round weigh on both alike.
             let mut times = [Vec::new(), Vec::new()];
-            for round in 0..6 {
-                for with in [1, 0] {
+            for round in 0..5 {
+                for with in [round % 2, 1 - round % 2] {
                     let view = h.state_mut().shared.map_view.as_mut().expect("the map");
                     view.rails.hidden = with == 0;
-                    for i in 0..12 {
+                    for i in 0..14 {
                         let step = f64::from(i) * 0.05 / f64::from(zoom);
                         look(&mut h, (at.0 + step, at.1), zoom);
                         let t = std::time::Instant::now();

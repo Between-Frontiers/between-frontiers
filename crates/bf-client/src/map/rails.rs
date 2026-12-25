@@ -5,7 +5,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use egui::{Pos2, Rect, Shape, Stroke};
+use egui::{
+    Color32, ColorImage, Mesh, Pos2, Rect, Shape, TextureHandle, TextureOptions, epaint::Vertex,
+};
 
 use super::{Camera, MapData, cities::Cities};
 use crate::state_view::StatesView;
@@ -25,6 +27,11 @@ const IN_VIEW: usize = 120;
 const WATER: f32 = 1.5;
 /// How far the course bends to a side, as a part of its length.
 const BEND: f32 = 0.07;
+/// A tie and the gap after it, along the line, and the strip they are drawn on, across it, in points.
+/// The strip is wider than the bed: its sides are clear.
+const TILE: [f32; 2] = [11.0, 8.0];
+/// Pixels of the picture of the strip in a point.
+const FINE: f32 = 2.0;
 /// Farther than this, in texels, two neighbours are on the two edges of the sheet.
 const ACROSS: f32 = 1000.0;
 
@@ -118,6 +125,8 @@ pub struct Rails {
     lines: Vec<Line>,
     /// Whether the way between two cities is over land, and the places it was asked of.
     dry: HashMap<[usize; 2], ([Pos2; 2], bool)>,
+    /// One tie and its gap over the bed, laid again and again along every line.
+    tile: Option<TextureHandle>,
 }
 
 impl Rails {
@@ -217,14 +226,13 @@ pub fn paint(
         .iter()
         .map(|c| (c.at, c.radius.max(c.south) * 1.05 + 0.1))
         .collect();
-    let dark = Stroke::new(
-        3.2,
-        bf_ui_kit::palette::map::rail_bed((shown * 215.0) as u8),
-    );
-    let light = Stroke::new(
-        1.4,
-        bf_ui_kit::palette::map::rail_ties((shown * 235.0) as u8),
-    );
+    let tile = rails.tile.get_or_insert_with(|| {
+        painter
+            .ctx()
+            .load_texture("railway", tile(), TextureOptions::LINEAR_REPEAT)
+    });
+    let mut mesh = Mesh::with_texture(tile.id());
+    let colour = Color32::WHITE.gamma_multiply(shown);
     let in_view = rails.lines.iter().filter(|l| {
         let around = Rect::from_two_pos(l.ends[0], l.ends[1]);
         let bend = around.size().length() * BEND;
@@ -232,9 +240,64 @@ pub fn paint(
     });
     for line in in_view.take(IN_VIEW) {
         for piece in pieces(line, camera, rect, &towns) {
-            // The light ties over the dark bed tell it from a river and from a border.
-            painter.add(Shape::line(piece.clone(), dark));
-            painter.extend(Shape::dashed_line(&piece, light, 6.0, 5.0));
+            strip(&mut mesh, &thinned(&piece), colour);
+        }
+    }
+    // All the lines in one shape: a tie apiece would be thousands of them.
+    if !mesh.is_empty() {
+        painter.add(Shape::mesh(mesh));
+    }
+}
+
+/// The light ties over the dark bed: they tell the line from a river and from a border.
+fn tile() -> ColorImage {
+    use bf_ui_kit::palette::map::{rail_bed, rail_ties};
+    let [w, h] = TILE.map(|side| (side * FINE) as usize);
+    let covered = |half: f32, off: f32| ((half - off) * FINE + 0.5).clamp(0.0, 1.0);
+    let pixels = (0..w * h)
+        .map(|i| {
+            let along = ((i % w) as f32 + 0.5) / FINE;
+            let off = (((i / w) as f32 + 0.5) / FINE - TILE[1] / 2.0).abs();
+            let tie = if along < 6.0 { covered(0.7, off) } else { 0.0 };
+            rail_bed(215)
+                .gamma_multiply(covered(1.6, off))
+                .blend(rail_ties(235).gamma_multiply(tie))
+        })
+        .collect();
+    ColorImage::new([w, h], pixels)
+}
+
+/// The same course by fewer points: the bend is slight and the points were close,
+/// and both ends stay where they are.
+fn thinned(piece: &[Pos2]) -> Vec<Pos2> {
+    let last = piece.len() - 1;
+    piece
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % 3 == 0 || *i == last)
+        .map(|(_, p)| *p)
+        .collect()
+}
+
+/// Lays a course of two points or more on the mesh, two corners at each point.
+fn strip(mesh: &mut Mesh, course: &[Pos2], colour: Color32) {
+    let mut along = 0.0;
+    for (i, &p) in course.iter().enumerate() {
+        let before = course[i.saturating_sub(1)];
+        let after = course[(i + 1).min(course.len() - 1)];
+        let side = (after - before).normalized().rot90() * (TILE[1] / 2.0);
+        along += p.distance(before);
+        let first = mesh.vertices.len() as u32;
+        for (pos, v) in [(p - side, 0.0), (p + side, 1.0)] {
+            mesh.vertices.push(Vertex {
+                pos,
+                uv: Pos2::new(along / TILE[0], v),
+                color: colour,
+            });
+        }
+        if i > 0 {
+            mesh.add_triangle(first - 2, first - 1, first);
+            mesh.add_triangle(first - 1, first, first + 1);
         }
     }
 }
@@ -244,6 +307,12 @@ fn pieces(line: &Line, camera: &Camera, rect: Rect, towns: &[(Pos2, f32)]) -> Ve
     let length = line.ends[0].distance(line.ends[1]) * camera.zoom;
     let steps = (length / 8.0).clamp(8.0, 400.0) as u32;
     let near = rect.expand(24.0);
+    let around = Rect::from_two_pos(line.ends[0], line.ends[1]);
+    let around = around.expand(around.size().length() * BEND);
+    let towns: Vec<_> = towns
+        .iter()
+        .filter(|(c, r)| around.expand(*r).contains(*c))
+        .collect();
     let mut out = Vec::new();
     let mut piece: Vec<Pos2> = Vec::new();
     for i in 0..=steps {
@@ -349,6 +418,32 @@ mod tests {
         ];
         let lines = choose(pairs, 20, &before, |_| true);
         assert_eq!(states(&lines), [[6, 7], [0, 1]]);
+    }
+
+    #[test]
+    fn a_line_is_laid_from_end_to_end_by_few_corners() {
+        let course: Vec<Pos2> = (0..=100).map(|i| Pos2::new(i as f32 * 8.0, 0.0)).collect();
+        let few = thinned(&course);
+        assert_eq!((few[0], few[few.len() - 1]), (course[0], course[100]));
+        assert!(few.len() <= 35);
+        let mut mesh = Mesh::default();
+        strip(&mut mesh, &few, Color32::WHITE);
+        strip(&mut mesh, &few[..2], Color32::WHITE);
+        assert!(mesh.is_valid());
+        assert_eq!(mesh.vertices.len(), 2 * (few.len() + 2));
+        assert_eq!(mesh.indices.len(), 6 * few.len());
+        // The ties keep their length, however few the corners.
+        let end = mesh.vertices[2 * few.len() - 1].uv.x;
+        assert!((end - 800.0 / TILE[0]).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_sides_of_the_strip_are_clear() {
+        let tile = tile();
+        let [w, h] = tile.size;
+        assert!((0..w).all(|x| tile[(x, 0)].a() == 0 && tile[(x, h - 1)].a() == 0));
+        // A tie in the middle, and the bed after it.
+        assert!(tile[(2, h / 2)].r() > 150 && tile[(w - 2, h / 2)].r() < 60);
     }
 
     #[test]

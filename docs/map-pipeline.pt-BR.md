@@ -855,6 +855,10 @@ estão entre as três mais fortes de pelo menos uma das duas cidades. Quem já a
 abaixo de 90 % dele, para não sumir e voltar. Linha com mais de 1,5 texel seguido sobre a água fica de fora, e uma
 vista mostra no máximo 120, as mais fortes. A linha para na borda das cidades.
 
+**Como se desenham** (`rails::paint`). As linhas da vista vão numa malha só: uma faixa por linha, com uma textura
+pequena que se repete e traz o leito e uma travessa. Assim o número de formas não cresce com o de travessas.
+O custo se mede com `rail_cost`, que alterna com e sem ferrovias e troca, a cada volta, quem vem primeiro.
+
 ## Marcos
 
 Os monumentos ficam em `data/history/monuments.ron`, no formato de `docs/monuments.pt-BR.md`. Os que
