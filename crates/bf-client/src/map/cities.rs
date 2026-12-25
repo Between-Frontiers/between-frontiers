@@ -1205,6 +1205,13 @@ mod tests {
         }
     }
 
+    /// With `--nocapture` it lists what `rails::LEAST` was set from, and states without any railway.
+    #[test]
+    fn the_railways_of_1925() {
+        let (cities, map, world) = of_1925();
+        super::super::rails::list_1925(&world, &cities, &map);
+    }
+
     #[test]
     fn no_city_of_the_map_stands_in_its_river() {
         let (cities, map, world) = of_1925();
