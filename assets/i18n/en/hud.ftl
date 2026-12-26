@@ -56,12 +56,12 @@ tile-treasury = Treasury
 tile-treasury-tip = Cash in the treasury now.
 tile-treasury-reserve = Reserve kept before new public works: { $reserve }
 tile-balance = Budget balance
-tile-balance-tip = Estimated yearly balance = last week's (revenue − spending) × 52. Revenue adds up taxes, state firms, customs and what other governments pay on their debts; spending includes what is paid to them.
+tile-balance-tip = Annual estimate = last week's (revenue − spending) × 52. Includes taxes, state firms, customs and government debt payments in both directions.
 tile-taxes = Taxes
-tile-taxes-tip = Last week's taxes, a year at that pace, over last year's GDP.
+tile-taxes-tip = Last week's taxes × 52 ÷ last year's GDP.
 tile-debt = Public debt
-tile-debt-tip = The public debt in bonds and with the central bank, over last year's GDP. What is owed to other governments is kept apart.
-tile-gdp-with-colonies = Last year's GDP counts the colonies too.
+tile-debt-tip = Bonds and central bank debt ÷ last year's GDP. Excludes intergovernmental debt.
+tile-gdp-with-colonies = Last year's GDP includes colonies.
 tile-debt-total = { $amount } · { $gdp } of last year's GDP
 tile-debt-interest = Interest in a year
 tile-inflation = Inflation
@@ -70,11 +70,11 @@ tile-policy-rate = Central bank rate
 tile-policy-rate-tip = The central bank's rate, percent a year.
 tile-legitimacy = Legitimacy
 tile-legitimacy-tip = Consent to the laws in force.
-tile-legitimacy-parts = Movements left unanswered bring it down. The parts below add to it, up to 100%.
+tile-legitimacy-parts = Unanswered movements reduce legitimacy. The parts below add up to at most 100%.
 tile-legitimacy-head = Head of government, { $name }
 tile-legitimacy-monuments = Finished monuments
 tile-movements = Movements
-tile-movements-tip = Political movements with any support, and their support.
+tile-movements-tip = Only movements with support.
 tile-works = Works in the queue
 tile-research = Research
 

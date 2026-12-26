@@ -1,7 +1,7 @@
 # Budget levers in the budget tab.
 
 lever-heading = Payroll and treasury
-lever-basis = Each line follows the historical rule until the government fixes a value. The decree holds from the next month and the effect moves at the real pace: hiring and firing take months.
+lever-basis = The historical rule holds until you fix a value. A decree applies next month; staffing changes take months.
 lever-rule = Historical rule
 lever-fixed = Fixed
 lever-limits = From { $floor } to { $ceiling }
@@ -14,7 +14,7 @@ lever-pay-rule = Historical rule: { $share } of the profession's private wage.
 lever-pay-note = Below the private wage, posts fill slowly and some servants leave for the private sector; above it, they fill faster.
 lever-treasury = Treasury reserve
 lever-treasury-rule = Historical rule: { $weeks } weeks of revenue in cash before starting works; above twice that, a tenth of the excess is spent each week, and debt is repaid when it is above 60% of GDP.
-lever-treasury-note = A larger reserve delays public works; a smaller one brings payroll arrears closer, which start below 8 weeks.
+lever-treasury-note = Below 8 weeks, the payroll falls behind. A larger reserve delays works.
 lever-surplus = Excess
 lever-surplus-spend = Spend
 lever-surplus-repay = Repay debt

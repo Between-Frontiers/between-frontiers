@@ -56,12 +56,12 @@ tile-treasury = Caixa do Tesouro
 tile-treasury-tip = Dinheiro no caixa do Tesouro agora.
 tile-treasury-reserve = Reserva guardada antes de obra pública nova: { $reserve }
 tile-balance = Saldo do orçamento
-tile-balance-tip = Saldo anual estimado = (receita − despesa) da última semana × 52. A receita soma impostos, estatais, alfândega e o que outros governos pagam das suas dívidas; a despesa inclui o que se paga a eles.
+tile-balance-tip = Estimativa anual = (receita − despesa) da última semana × 52. Inclui impostos, estatais, alfândega e pagamentos de dívida entre governos nos dois sentidos.
 tile-taxes = Impostos
-tile-taxes-tip = Impostos da última semana, num ano nesse ritmo, sobre o PIB do ano passado.
+tile-taxes-tip = Impostos da última semana × 52 ÷ PIB do ano passado.
 tile-debt = Dívida pública
-tile-debt-tip = A dívida pública em títulos e com o banco central, sobre o PIB do ano passado. O que se deve a outros governos fica à parte.
-tile-gdp-with-colonies = O PIB do ano passado conta também as colônias.
+tile-debt-tip = Títulos e dívida com o banco central ÷ PIB do ano passado. Exclui dívidas entre governos.
+tile-gdp-with-colonies = O PIB do ano passado inclui as colônias.
 tile-debt-total = { $amount } · { $gdp } do PIB do ano passado
 tile-debt-interest = Juros num ano
 tile-inflation = Inflação
@@ -70,11 +70,11 @@ tile-policy-rate = Taxa básica
 tile-policy-rate-tip = A taxa do banco central, em % ao ano.
 tile-legitimacy = Legitimidade
 tile-legitimacy-tip = Consentimento às leis em vigor.
-tile-legitimacy-parts = Os movimentos sem resposta a derrubam. As parcelas abaixo somam, até o teto de 100 %.
+tile-legitimacy-parts = Movimentos sem resposta reduzem a legitimidade. A soma das parcelas abaixo tem teto de 100 %.
 tile-legitimacy-head = Chefe de governo, { $name }
 tile-legitimacy-monuments = Monumentos concluídos
 tile-movements = Movimentos
-tile-movements-tip = Movimentos políticos com algum apoio, e o apoio de cada um.
+tile-movements-tip = Só movimentos com apoio.
 tile-works = Obras na fila
 tile-research = Pesquisa
 

@@ -205,14 +205,11 @@ fn the_folder_grows_to_its_page() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// The tabs that explain their numbers under the pointer say so in the same words.
+/// The line under a tab's title gives the unit of its numbers, not a lesson on the pointer.
 #[test]
-fn the_tabs_give_the_same_hint() {
+fn the_tabs_do_not_teach_the_pointer() {
     let folder = common::layout::root().join("assets/i18n");
-    for (locale, hint) in [
-        ("pt-BR", "Passe o cursor sobre um valor para ver o cálculo."),
-        ("en", "Hover over a value to see how it is worked out."),
-    ] {
+    for (locale, lesson) in [("pt-BR", "cursor"), ("en", "Hover")] {
         for (file, key) in [
             ("government.ftl", "gov-budget-basis"),
             ("government.ftl", "gov-money-basis"),
@@ -223,7 +220,7 @@ fn the_tabs_give_the_same_hint() {
                 .lines()
                 .find(|l| l.starts_with(&format!("{key} =")))
                 .unwrap_or_else(|| panic!("{locale} {key}"));
-            assert!(line.ends_with(hint), "{locale}: {line}");
+            assert!(!line.contains(lesson), "{locale}: {line}");
         }
     }
 }

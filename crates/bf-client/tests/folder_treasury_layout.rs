@@ -271,7 +271,7 @@ fn with_the_switch_off_the_budget_keeps_the_rule_and_the_fixed_value() {
     let mut h = open(&s, "pt-BR", &dir);
     key(&mut h, Key::G);
     settle(&mut h);
-    assert!(says(&h, "Regra histórica: alvo de") && says(&h, "até o governo fixar um valor"));
+    assert!(says(&h, "Regra histórica: alvo de") && says(&h, "até você fixar um valor"));
     assert!(!says(&h, "Pasta da Fazenda") && !says(&h, "Assumir"));
     drop(h);
     let _ = std::fs::remove_dir_all(&dir);

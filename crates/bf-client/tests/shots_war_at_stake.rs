@@ -32,21 +32,26 @@ fn who_asks_what() {
             "pt-BR",
             egui::vec2(960.0, 540.0),
             "pt-960",
-            "Em guerra, sem",
+            "Em guerra · reserva",
         ),
         (
             "pt-BR",
             egui::vec2(1280.0, 720.0),
             "pt-1280",
-            "Em guerra, sem",
+            "Em guerra · reserva",
         ),
         (
             "pt-BR",
             egui::vec2(1920.0, 1080.0),
             "pt-1920",
-            "Em guerra, sem",
+            "Em guerra · reserva",
         ),
-        ("en", egui::vec2(1280.0, 720.0), "en-1280", "At war, not"),
+        (
+            "en",
+            egui::vec2(1280.0, 720.0),
+            "en-1280",
+            "At war · reserves",
+        ),
     ] {
         let home = user.join(name);
         let save = write_campaign(&home, &s, "Em jogo", "SOV");

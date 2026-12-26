@@ -1,7 +1,7 @@
 # Alavancas do orçamento na aba Orçamento.
 
 lever-heading = Folha e Tesouro
-lever-basis = Cada linha segue a regra histórica até o governo fixar um valor. O decreto vale no mês seguinte e o efeito anda no ritmo real: contratar e demitir leva meses.
+lever-basis = A regra histórica vale até você fixar um valor. O decreto vale no mês seguinte; mudar o pessoal leva meses.
 lever-rule = Regra histórica
 lever-fixed = Fixado
 lever-limits = De { $floor } a { $ceiling }
@@ -14,7 +14,7 @@ lever-pay-rule = Regra histórica: { $share } do salário privado da profissão.
 lever-pay-note = Abaixo do privado, a vaga demora a encher e parte dos servidores sai para o privado; acima, enche mais rápido.
 lever-treasury = Reserva do Tesouro
 lever-treasury-rule = Regra histórica: { $weeks } semanas de receita em caixa antes de começar obra; acima do dobro, gasta um décimo do excesso por semana, e paga dívida se ela passar de 60 % do PIB.
-lever-treasury-note = Reserva maior adia a obra pública; menor aproxima o atraso da folha, que começa abaixo de 8 semanas.
+lever-treasury-note = Abaixo de 8 semanas, a folha começa a atrasar. Reserva maior adia obras.
 lever-surplus = Excesso
 lever-surplus-spend = Gastar
 lever-surplus-repay = Pagar dívida

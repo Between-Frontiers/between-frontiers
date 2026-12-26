@@ -550,7 +550,6 @@ fn class_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView,
             color::ACCENT,
         );
     }
-    bf_ui_kit::small(ui, &i18n.tr("population-by-class-short"));
 }
 
 /// How the households live, by profession: income, what they put aside and the needs they meet,

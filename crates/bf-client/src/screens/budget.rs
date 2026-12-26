@@ -94,7 +94,7 @@ pub fn of_gdp(i18n: &I18n, yearly: f64, gdp: f64) -> String {
 
 /// What the screen's shares of GDP are taken over, in a country with colonies: the bar shows the
 /// metropole's GDP alone, and the treasury answers for both.
-pub fn gdp_base(cx: &TabContext<'_>, gdp: f64) -> Option<String> {
+fn gdp_base(cx: &TabContext<'_>, gdp: f64) -> Option<String> {
     let colonies = cx
         .world
         .and_then(|w| w.countries.iter().find(|c| c.tag() == cx.tag))
@@ -105,6 +105,18 @@ pub fn gdp_base(cx: &TabContext<'_>, gdp: f64) -> Option<String> {
             &[("gdp", arg(money(cx.i18n, gdp)))],
         )
     })
+}
+
+/// The line under a tab's title: the unit of its figures, with what its shares of GDP are taken
+/// over on hover.
+pub fn basis(ui: &mut Ui, cx: &TabContext<'_>, key: &str, gdp: f64) {
+    let line = cx.i18n.tr(key);
+    match gdp_base(cx, gdp) {
+        Some(base) => bf_ui_kit::noted(ui, &base, |ui| bf_ui_kit::small(ui, &line)),
+        None => {
+            bf_ui_kit::small(ui, &line);
+        }
+    }
 }
 
 /// The four figures the tab is about, above what scrolls: revenue, spending, the balance and the
@@ -182,10 +194,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
         ),
     ];
     ui.spacing_mut().item_spacing.y = space::XS;
-    bf_ui_kit::small(ui, &i18n.tr("gov-budget-basis"));
-    if let Some(base) = gdp_base(cx, gdp) {
-        bf_ui_kit::small(ui, &base);
-    }
+    basis(ui, cx, "gov-budget-basis", gdp);
     bf_ui_kit::gap(ui, space::XS);
     let band = ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = space::LG;
@@ -534,13 +543,13 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             cx.drafts.tax = Some(Some(new));
         }
     }
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "gov-tax-adjust",
-            &[("adjust", arg(i18n.decimal(adjust, 2)))],
-        ),
+    let line = i18n.tr_args(
+        "gov-tax-adjust",
+        &[("adjust", arg(i18n.decimal(adjust, 2)))],
     );
+    bf_ui_kit::noted(ui, &i18n.tr("gov-tax-adjust-tip"), |ui| {
+        bf_ui_kit::small(ui, &line)
+    });
     pending_note(ui, cx);
     bf_ui_kit::gap(ui, space::MD);
 
@@ -608,7 +617,9 @@ fn campaign(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     let Some(c) = v.campaign else { return };
     let i18n = cx.i18n;
     bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::heading(ui, &i18n.tr("gov-campaign"));
+    bf_ui_kit::noted(ui, &i18n.tr("gov-campaign-note"), |ui| {
+        bf_ui_kit::heading(ui, &i18n.tr("gov-campaign"))
+    });
     let gdp = v.gdp_last_year;
     let running = c.years_left > 0;
     if running {
@@ -653,7 +664,6 @@ fn campaign(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             ),
         );
     }
-    bf_ui_kit::small(ui, &i18n.tr("gov-campaign-note"));
     let (ask, key) = if running {
         ("gov-campaign-stop", "gov.campaign.stop")
     } else {

@@ -99,16 +99,16 @@ fn the_forces_tab_holds_the_orders() {
         // When it was read, and what the men in service count.
         let said = if en {
             [
-                "Read monthly: March 1925",
+                "Read monthly · March 1925",
                 "Men in service, all forces",
-                "In peace: the reserve stays home.",
+                "At peace · reserves at home",
                 "Land, in the metropole ",
             ]
         } else {
             [
-                "Leitura mensal: março de 1925",
+                "Leitura mensal · março de 1925",
                 "Homens em serviço, em todas as forças",
-                "Em paz: a reserva fica em casa.",
+                "Em paz · reserva em casa",
                 "Terra, na metrópole ",
             ]
         };
@@ -181,13 +181,13 @@ fn demobilized_at_war(failures: &mut Vec<String>) {
     for (locale, home, peace) in [
         (
             "pt-BR",
-            "Em guerra, sem mobilização: a reserva fica em casa.",
-            "Em paz: a reserva",
+            "Em guerra · reserva não mobilizada",
+            "Em paz · reserva",
         ),
         (
             "en",
-            "At war, not mobilized: the reserve stays home.",
-            "In peace: the reserve",
+            "At war · reserves not mobilized",
+            "At peace · reserves",
         ),
     ] {
         let user =

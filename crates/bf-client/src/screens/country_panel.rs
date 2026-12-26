@@ -221,7 +221,13 @@ pub fn show(shared: &Shared, ui: &mut Ui, country: usize, history: Option<&Histo
         bf_ui_kit::small(ui, &names.join(" · "));
     }
     bf_ui_kit::gap(ui, space::XS);
-    for line in economy_source(i18n, table.source) {
-        bf_ui_kit::small(ui, &line);
+    // The year of the GDP, or that it is still 1925's; where the figures come from, on hover.
+    let mut lines = economy_source(i18n, table.source);
+    if let Some(year) = lines.pop() {
+        if lines.is_empty() {
+            bf_ui_kit::small(ui, &year);
+        } else {
+            bf_ui_kit::noted(ui, &lines.join("\n"), |ui| bf_ui_kit::small(ui, &year));
+        }
     }
 }
