@@ -10,6 +10,7 @@ mod shots;
 use bf_client::screens::Screen;
 use bf_sim::borders::op::OwnersView;
 use bf_sim::scenario::{Status, SubjectKind};
+use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 
 type H = egui_kittest::Harness<'static, bf_client::App>;
@@ -41,14 +42,14 @@ fn the_empire_reads_by_its_bonds_and_its_whole_gdp() {
             "País inteiro, com as colônias",
             "com as colônias: US$",
             " · Domínio",
-            "Ainda sem um ano cheio de contas externas",
+            "Contas externas em janeiro",
         ),
         (
             "en",
             "Whole country, colonies included",
             "colonies included: ",
             " · Dominion",
-            "external accounts",
+            "External accounts appear in January",
         ),
     ] {
         let user = std::env::temp_dir().join(format!("bf-empire-{locale}-{}", std::process::id()));
@@ -77,10 +78,11 @@ fn the_empire_reads_by_its_bonds_and_its_whole_gdp() {
         h.key_press(egui::Key::Y);
         h.run_steps(6);
         let mut failures = Vec::new();
-        for (key, shift, texts) in [
-            (egui::Key::B, false, vec![base]),
-            (egui::Key::M, false, vec![base, none]),
-            (egui::Key::T, true, vec![partner]),
+        let i18n = |h: &H, key: &str| h.state().shared.i18n.tr(key);
+        for (key, shift, unit, texts) in [
+            (egui::Key::B, false, Some("gov-budget-basis"), vec![]),
+            (egui::Key::M, false, Some("gov-money-basis"), vec![none]),
+            (egui::Key::T, true, None, vec![partner]),
         ] {
             let mods = egui::Modifiers {
                 shift,
@@ -92,6 +94,19 @@ fn the_empire_reads_by_its_bonds_and_its_whole_gdp() {
                 if !says(&h, t) {
                     failures.push(format!("{locale}, {key:?}: no {t:?}"));
                 }
+            }
+            // What the shares of GDP are taken over, under the pointer on the line of the unit.
+            if let Some(line) = unit.map(|k| i18n(&h, k)) {
+                let at = h
+                    .query_all(egui_kittest::kittest::by().label_contains(&line))
+                    .next()
+                    .map(|n| n.rect().center());
+                h.hover_at(at.unwrap_or_else(|| panic!("{locale}: no {line:?}")));
+                if !until(&mut h, |h| says(h, base)) {
+                    failures.push(format!("{locale}, {key:?}: no {base:?} on hover"));
+                }
+                h.hover_at(egui::pos2(2.0, 2.0));
+                h.run_steps(8);
             }
             let case = format!("{locale} {key:?}");
             failures.extend(check(&h, &case));

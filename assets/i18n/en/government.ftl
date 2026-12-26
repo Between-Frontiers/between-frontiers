@@ -4,15 +4,15 @@ gov-pct = { $value }%
 gov-pct-under = under { $value }%
 gov-pct-gdp-year = { $value }% of GDP/year
 gov-no-economy = This country has no simulated economy.
-gov-pending = Paused: changes take effect when time runs again.
-gov-budget-basis = Yearly estimate in dollars at 1925 base prices (last week × 52). Hover over a value to see how it is worked out.
+gov-pending = Paused · changes apply on resume.
+gov-budget-basis = Annual estimate in US$ at 1925 base prices.
 gov-gdp-with-colonies = The GDP behind the percentages is last year's, colonies included: { $gdp }.
-gov-money-basis = Rates and inflation in % a year; indices with 1925 = 100. Hover over a value to see how it is worked out.
+gov-money-basis = Rates and inflation in % per year · 1925 indices = 100
 
 ## Budget
 gov-revenue = Revenue per year
 gov-income-tax = Income tax
-gov-tip-income-tax = The three classes' income tax, the lines below.
+gov-tip-income-tax = Total across all three classes.
 gov-indirect-tax = Tax on consumption
 gov-cap-class = { $class } { $cap }
 gov-tip-indirect =
@@ -90,7 +90,8 @@ gov-tax-fixed = Set by the government
 gov-tip-tax-rule =
     Rule for { $year }: { $base } × fiscal correction { $adjust } = { $rule }.
     The rule rises in a straight line from 1925 to 1975. Ceiling of { $max } per class.
-gov-tax-adjust = Fiscal correction of the rule: × { $adjust } (rises when debt costs too much, falls when cash piles up).
+gov-tax-adjust = Fiscal correction of the rule: × { $adjust }
+gov-tax-adjust-tip = Rises when debt costs too much, falls when cash piles up.
 
 gov-elsewhere = See also
 gov-elsewhere-works = Public works: { $n ->
@@ -228,7 +229,7 @@ gov-campaign-yes = Confirm
 gov-campaign-no = Cancel
 gov-external = External accounts
 gov-external-year = External accounts of { $year }
-gov-external-none = No full year of external accounts yet: the lines show in January.
+gov-external-none = External accounts appear in January after a full year.
 gov-external-value = { $amount } · { $share } of GDP
 gov-external-line = { $line }: { $amount }
 gov-current-account = Current account

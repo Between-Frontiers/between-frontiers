@@ -144,7 +144,7 @@ fn each_figure_opens_its_window() {
     for chosen in [
         DEFAULT.to_vec(),
         keys[15..].to_vec(),
-        vec!["rank-population"],
+        vec!["rank-population", "rank-quality"],
     ] {
         h.state_mut()
             .shared

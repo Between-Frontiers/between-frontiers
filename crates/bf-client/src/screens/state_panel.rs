@@ -89,12 +89,9 @@ pub fn show(
                 None,
             );
             let gdp = f.gdp.map_or_else(|| "—".into(), |g| money(i18n, g));
-            bf_ui_kit::stat_block(
-                ui,
-                &i18n.tr("state-panel-gdp"),
-                &gdp,
-                Some(&i18n.tr("state-panel-gdp-note")),
-            );
+            bf_ui_kit::noted(ui, &i18n.tr("state-panel-gdp-note"), |ui| {
+                bf_ui_kit::stat_block_label(ui, &i18n.tr("state-panel-gdp"), &gdp, None)
+            });
             ui.end_row();
             let income = f
                 .income_per_head()
@@ -128,24 +125,29 @@ pub fn show(
                 Some(&employed),
             );
             ui.end_row();
-            bf_ui_kit::stat_block(
-                ui,
-                &i18n.tr("state-panel-subsistence"),
-                &i18n.compact(f.subsistence as f64),
-                Some(&i18n.tr("state-panel-subsistence-note")),
-            );
+            bf_ui_kit::noted(ui, &i18n.tr("state-panel-subsistence-note"), |ui| {
+                bf_ui_kit::stat_block_label(
+                    ui,
+                    &i18n.tr("state-panel-subsistence"),
+                    &i18n.compact(f.subsistence as f64),
+                    None,
+                )
+            });
             let jobless = f
                 .unemployment()
                 .map_or_else(|| "—".into(), |x| pct(i18n, x));
-            bf_ui_kit::stat_block(
-                ui,
-                &i18n.tr("state-panel-unemployment"),
-                &jobless,
-                Some(&i18n.tr_args(
-                    "state-panel-unemployment-note",
-                    &[("n", Arg::String(i18n.compact(f.jobless as f64)))],
-                )),
+            let note = i18n.tr_args(
+                "state-panel-unemployment-note",
+                &[("n", Arg::String(i18n.compact(f.jobless as f64)))],
             );
+            bf_ui_kit::noted(ui, &note, |ui| {
+                bf_ui_kit::stat_block_label(
+                    ui,
+                    &i18n.tr("state-panel-unemployment"),
+                    &jobless,
+                    None,
+                )
+            });
             ui.end_row();
             bf_ui_kit::stat_block(ui, &i18n.tr("bar-literacy"), &pct(i18n, f.literacy), None);
             bf_ui_kit::stat_block(ui, &i18n.tr("state-panel-urban"), &pct(i18n, f.urban), None);
@@ -157,13 +159,13 @@ pub fn show(
     if let Some(pay) = f.hand_pay {
         let [land, town] =
             pay.map(|x| x.map_or_else(|| "—".into(), |x| crate::text::money_exact(i18n, x)));
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args(
-                "state-panel-hand-pay",
-                &[("land", Arg::String(land)), ("town", Arg::String(town))],
-            ),
+        let paid = i18n.tr_args(
+            "state-panel-hand-pay",
+            &[("land", Arg::String(land)), ("town", Arg::String(town))],
         );
+        bf_ui_kit::noted(ui, &i18n.tr("state-panel-hand-pay-tip"), |ui| {
+            bf_ui_kit::stat_row_label(ui, &i18n.tr("state-panel-hand-pay-label"), &paid)
+        });
         bf_ui_kit::divider(ui);
     }
 
@@ -395,11 +397,10 @@ fn resistance(ui: &mut Ui, i18n: &I18n, r: &crate::state_view::StateResistance) 
             &[("by", Arg::String(country_name(i18n, &r.by)))],
         ),
     );
-    bf_ui_kit::stat_row(
-        ui,
-        &i18n.tr("state-panel-resistance-support"),
-        &crate::text::pct_text(i18n, i18n.decimal(f64::from(r.support) / 10.0, 1)),
-    );
+    let support = crate::text::pct_text(i18n, i18n.decimal(f64::from(r.support) / 10.0, 1));
+    bf_ui_kit::noted(ui, &i18n.tr("state-panel-resistance-note"), |ui| {
+        bf_ui_kit::stat_row_label(ui, &i18n.tr("state-panel-resistance-support"), &support)
+    });
     bf_ui_kit::stat_row(
         ui,
         &i18n.tr("state-panel-resistance-armed"),
@@ -417,7 +418,6 @@ fn resistance(ui: &mut Ui, i18n: &I18n, r: &crate::state_view::StateResistance) 
             ),
         );
     }
-    bf_ui_kit::small(ui, &i18n.tr("state-panel-resistance-note"));
 }
 
 /// Trades the panel lists by name; the rest go in one row.
@@ -426,11 +426,15 @@ const UNIFORM_SHOWN: usize = 4;
 /// The men of the state in uniform by the trade they left (`call_up_from_all`), and the share of
 /// each trade they are.
 fn uniform(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom) {
-    bf_ui_kit::caption(ui, &i18n.tr("state-panel-uniform"));
-    trades_in_uniform(ui, i18n, &c.trades, c.unrecorded);
-    if !c.trades.is_empty() {
-        bf_ui_kit::small(ui, &i18n.tr("state-panel-uniform-note"));
+    let title = i18n.tr("state-panel-uniform");
+    if c.trades.is_empty() {
+        bf_ui_kit::caption(ui, &title);
+    } else {
+        bf_ui_kit::noted(ui, &i18n.tr("state-panel-uniform-note"), |ui| {
+            bf_ui_kit::caption(ui, &title)
+        });
     }
+    trades_in_uniform(ui, i18n, &c.trades, c.unrecorded);
 }
 
 /// The rows of men in uniform by trade: the largest by name with their share, the rest in one,
@@ -481,17 +485,19 @@ fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
     } else {
         0.0
     };
-    bf_ui_kit::stat_row(ui, &i18n.tr("state-panel-scarcity-manual"), &tenth(share));
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "state-panel-scarcity-manual-note",
-            &[
-                ("empty", Arg::String(i18n.compact(short as f64))),
-                ("places", Arg::String(i18n.compact(s.places as f64))),
-            ],
-        ),
+    let counted = i18n.tr_args(
+        "state-panel-scarcity-manual-note",
+        &[
+            ("empty", Arg::String(i18n.compact(short as f64))),
+            ("places", Arg::String(i18n.compact(s.places as f64))),
+        ],
     );
+    let noted = |ui: &mut Ui, name: &str, value: &str, note: &str| {
+        bf_ui_kit::noted(ui, note, |ui| {
+            bf_ui_kit::stat_row_label(ui, &i18n.tr(name), value)
+        });
+    };
+    noted(ui, "state-panel-scarcity-manual", &tenth(share), &counted);
     if let Some(w) = &s.wage {
         bf_ui_kit::stat_row(
             ui,
@@ -504,18 +510,19 @@ fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
         } else {
             format!("{plain} → {paid}")
         };
-        bf_ui_kit::stat_row(ui, &i18n.tr("state-panel-scarcity-wage"), &line);
-        bf_ui_kit::small(ui, &i18n.tr("state-panel-scarcity-wage-note"));
-        bf_ui_kit::stat_row(
+        let note = i18n.tr("state-panel-scarcity-wage-note");
+        noted(ui, "state-panel-scarcity-wage", &line, &note);
+        let note = i18n.tr("state-panel-scarcity-relative-note");
+        noted(
             ui,
-            &i18n.tr("state-panel-scarcity-relative"),
+            "state-panel-scarcity-relative",
             &times(w.relative),
+            &note,
         );
-        bf_ui_kit::small(ui, &i18n.tr("state-panel-scarcity-relative-note"));
     }
     if let Some(x) = s.pull {
-        bf_ui_kit::stat_row(ui, &i18n.tr("state-panel-scarcity-pull"), &times(x));
-        bf_ui_kit::small(ui, &i18n.tr("state-panel-scarcity-pull-note"));
+        let note = i18n.tr("state-panel-scarcity-pull-note");
+        noted(ui, "state-panel-scarcity-pull", &times(x), &note);
     }
     let name = |prof: usize| {
         let key = bf_sim::economy::PROFESSIONS

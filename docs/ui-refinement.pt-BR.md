@@ -796,6 +796,12 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   mundo abrem o painel do país (prints 306 a 309; destinos em `screens/tiles.rs`). **Falta:** qualidade de vida, a
   posição nela e as fatias do PIB e da população do mundo não têm janela que as explique, e por isso não respondem ao
   clique. Proposta: uma seção no painel do país com as três partes do índice e a lista dos países.
+- **Feito. Menos texto de ajuda nos indicadores.** De cara ficam o rótulo, o número e a unidade, com no máximo uma
+  linha curta por bloco; a conta, a fonte e o método ficam na dica, e uma linha pontilhada embaixo do texto diz que há
+  dica (`bf_ui_kit::noted`, prints 530 a 535). Aviso de valor estimado ou de 1925 continua visível. Valem já o painel do
+  país, o do estado, o Orçamento e as alavancas; nas outras janelas os textos só ficaram mais curtos. **Falta:** passar
+  para a dica as notas da População, das Forças e das Leis, junto com o desenho novo de cada tela, e depois as das
+  outras janelas.
 - **Feito. Painel da rota no pé da tela.** Na lente do mar, o painel da rota fica ao lado da barra da caneta e dos
   painéis do HUD; sem largura ao lado deles, sobe para cima do que está no caminho, à direita, fora do meio do mapa
   (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os
