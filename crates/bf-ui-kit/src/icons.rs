@@ -38,6 +38,7 @@ pub enum Icon {
     Undo,
     Redo,
     Trash,
+    Swap,
 }
 
 impl Icon {
@@ -76,6 +77,7 @@ impl Icon {
             Icon::Undo => include_image!("../../../assets/icons/undo.svg"),
             Icon::Redo => include_image!("../../../assets/icons/redo.svg"),
             Icon::Trash => include_image!("../../../assets/icons/trash.svg"),
+            Icon::Swap => include_image!("../../../assets/icons/swap.svg"),
         }
     }
 }

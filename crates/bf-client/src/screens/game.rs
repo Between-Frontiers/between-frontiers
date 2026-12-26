@@ -1650,6 +1650,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         let table = super::journal::TableInput {
             view: snap.treaty_table.as_deref(),
             draft: snap.treaty_draft.as_deref(),
+            flags: Some(&shared.flags),
             catalogue: state
                 .rules
                 .treaties

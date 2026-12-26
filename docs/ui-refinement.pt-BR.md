@@ -786,6 +786,9 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
 - **Feito. A lente pinta por cima dos objetos da mesa.** A cor das zonas, as rotas do comércio e a luz das zonas a
   escolher ficam no papel do mapa: os objetos da mesa são desenhados depois das lentes (`MapView::paint_table`, chamado
   em `screens/game.rs`), e a caneta e o painel da rota ficam por cima deles.
+- **Feito. Propor acordo arrastando.** Os dois lados, com as cláusulas em gavetas entre eles; arrastar põe, troca de lado
+  e tira. O ponteiro no alto diz quanto falta para o outro aceitar, com os motivos em barras dos dois lados (prints 301 a
+  305; a regra em `docs/treaties.pt-BR.md`, "A mesa"). **Falta:** a proposta recebida ainda é uma lista de leitura.
 - **Feito. Painel da rota no pé da tela.** Na lente do mar, o painel da rota fica ao lado da barra da caneta e dos
   painéis do HUD; sem largura ao lado deles, sobe para cima do que está no caminho, à direita, fora do meio do mapa
   (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os

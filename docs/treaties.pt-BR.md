@@ -1140,8 +1140,19 @@ cláusulas contínuas e o teste de cada uma), propostos (com o prazo) e encerrad
 - **Teclas como no resto do cliente:** letra solta é comando global, então as ações da mesa são
   dicas de tecla (a tecla líder mostra a letra sobre cada botão; ‹…› no esboço). `Ctrl+Enter`
   propõe, como "Propor lei"; `Esc` volta; `Tab` é o foco do egui.
-- **Largura:** duas colunas acima de ~680 px; abaixo, uma coluna com rolagem, como a exigência de
-  independência.
+- **Largura:** as cláusulas entre os dois lados acima de ~860 px; entre 680 e 860, em cima deles;
+  abaixo, tudo numa coluna com rolagem.
+- **Arrastar (feito, 2026-12-26):** as cláusulas ficam em cinco gavetas por assunto (dinheiro,
+  território, segurança, comércio e moeda, política). Arrastar para um lado faz aquele lado dar;
+  arrastar um cartão para o outro lado troca quem dá (os estados escolhidos saem, os valores entram
+  nos limites do novo dador); soltar nas gavetas tira da mesa. Clicar na cláusula e depois no lado faz
+  o mesmo, e a tecla também. A cláusula recíproca não troca de lado.
+- **O ponteiro (feito, 2026-12-26):** a IA decide por limiar, sem sorteio (`treaty_table::ai_answer`:
+  saldo acima de zero aceita). Por isso a tela mostra a distância até o aceite em dinheiro ("Faltam
+  US$ X para a França aceitar"), nunca uma chance. O meio do trilho é o limiar; a posição é o saldo
+  dividido pela soma dos ganhos e das perdas. Terra que não está à venda, falta de caixa e outro
+  membro da coalizão que recusa seguram o ponteiro no lado da recusa. O fim da guerra entra na conta
+  da paz, como na semana da simulação.
 - **Duas colunas, uma por lado**, na ordem das cláusulas; cada linha abre os parâmetros
   (setas mudam o valor, dentro dos limites do catálogo) e mostra "sem efeito até…" quando a
   frente dorme (seção 4).

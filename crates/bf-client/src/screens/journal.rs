@@ -170,6 +170,7 @@ pub struct TableInput<'a> {
     /// `None` with the `negotiation` rule off.
     pub view: Option<&'a crate::treaty_view::TableView>,
     pub draft: Option<&'a crate::treaty_view::Weighed>,
+    pub flags: Option<&'a crate::flags::Flags>,
     pub catalogue: Option<&'a bf_sim::treaty::ClauseCatalogue>,
     pub today: Option<laplace_schelling::calendar::Date>,
     /// The player's agreements, breaches and reputations.
@@ -737,6 +738,7 @@ pub fn show(
                                 crises.target,
                                 view,
                                 table.draft,
+                                table.flags,
                                 &mut window.table,
                                 &mut out,
                             );
