@@ -9,7 +9,7 @@ use bf_sim::econ::state::TAX_CLASSES;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::theme::sans_medium;
 use bf_ui_kit::tokens::{size, space};
-use bf_ui_kit::{Button, ButtonSize, dossier, figure, ink, on_paper};
+use bf_ui_kit::{dossier, figure, ink, on_paper};
 use egui::Ui;
 
 use super::gov_ui::{
@@ -101,8 +101,8 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     let b = &v.budget;
     let gdp = v.gdp_last_year;
-    let revenue = fx(b.revenue);
-    let spending: f64 = v.spending().iter().sum();
+    let revenue = v.received();
+    let spending = v.paid_out();
     let balance = v.balance();
     let year = |x: f64| arg(money(i18n, x * WEEKS));
     let share = |x: f64| arg(of_gdp(i18n, x * WEEKS, gdp));
@@ -211,6 +211,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
             c.spacing_mut().item_spacing = egui::vec2(space::SM, space::XS);
         }
         accounts(&mut cols[0], cx.i18n, v);
+        other_pages(&mut cols[0], cx, v);
         controls(&mut cols[1], cx, v);
     });
 }
@@ -218,7 +219,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
 fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     let b = &v.budget;
     let gdp = v.gdp_last_year;
-    let revenue = fx(b.revenue);
+    let revenue = v.received();
     let tax = v.tax_by_class();
 
     bf_ui_kit::heading(ui, &i18n.tr("gov-revenue"));
@@ -317,14 +318,17 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
             .share(customs / revenue.max(1e-9))
             .show(ui);
     }
+    let [from, to] = v.between_governments;
+    between_governments(ui, i18n, v, "gov-from-governments", from, revenue);
     bf_ui_kit::gap(ui, space::MD);
 
     bf_ui_kit::heading(ui, &i18n.tr("gov-spending"));
     let spending = v.spending();
-    let total: f64 = spending.iter().sum();
+    let total = v.paid_out();
     let wage_pct = pct(i18n, fx(PUBLIC_PAY) * 100.0, 0);
-    let interest_cost = if fx(b.debt) > 0.0 {
-        pct(i18n, fx(b.interest) * WEEKS / fx(b.debt) * 100.0, 1)
+    let debt = fx(v.money.total_debt());
+    let interest_cost = if debt > 0.0 {
+        pct(i18n, v.debt_interest() * WEEKS / debt * 100.0, 1)
     } else {
         "—".into()
     };
@@ -342,7 +346,7 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         i18n.tr_args(
             "gov-tip-interest",
             &[
-                ("debt", arg(money(i18n, fx(b.debt)))),
+                ("debt", arg(money(i18n, debt))),
                 ("cost", arg(interest_cost)),
             ],
         ),
@@ -390,10 +394,41 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
                 .show(ui);
         }
     }
+    between_governments(ui, i18n, v, "gov-to-governments", to, total);
     bf_ui_kit::gap(ui, space::MD);
     let value = money(i18n, fx(b.issued) * WEEKS);
     let tip = i18n.tr("gov-tip-issued");
     Account::new(&i18n.tr("gov-issued"), &value, &tip).show(ui);
+}
+
+/// The week's service of the debts between governments, one side of it; nothing without any.
+fn between_governments(
+    ui: &mut Ui,
+    i18n: &I18n,
+    v: &GovernmentView,
+    key: &str,
+    week: f64,
+    total: f64,
+) {
+    if week <= 0.0 {
+        return;
+    }
+    let value = money(i18n, week * WEEKS);
+    let tip = format!(
+        "{}\n{}",
+        i18n.tr(&format!("{key}-tip")),
+        i18n.tr_args(
+            "gov-tip-yearly",
+            &[
+                ("week", arg(money(i18n, week))),
+                ("year", arg(value.clone())),
+                ("gdp", arg(of_gdp(i18n, week * WEEKS, v.gdp_last_year))),
+            ],
+        )
+    );
+    Account::new(&i18n.tr(key), &value, &tip)
+        .share(week / total.max(1e-9))
+        .show(ui);
 }
 
 /// Thousandths a rate shows as (the command's unit).
@@ -507,14 +542,23 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         bf_ui_kit::gap(ui, space::MD);
     }
 
-    super::folders_overview::show(ui, cx, v);
-    // What moves money from other tabs: where it stands, and the way there.
+    campaign(ui, cx, v);
+}
+
+/// Under the accounts, for the levers' column is the longer: who decides in each folder, and what
+/// moves money from other tabs, where it stands and the way there. The works go in one of the two.
+fn other_pages(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+    let i18n = cx.i18n;
+    bf_ui_kit::gap(ui, space::MD);
+    let works_listed = super::folders_overview::show(ui, cx, v);
     bf_ui_kit::caption(ui, &i18n.tr("gov-elsewhere"));
-    let public = v.works.iter().filter(|w| w.public).count();
-    let queue = i18n.tr_args("gov-elsewhere-works", &[("n", Arg::Num(public as f64))]);
-    let open = i18n.tr("gov-elsewhere-works-open");
-    if elsewhere(ui, &queue, &open, 'I', "gov.link.works") {
-        *cx.goto = Some(super::government::Tab::Works);
+    if !works_listed {
+        let public = v.works.iter().filter(|w| w.public).count();
+        let queue = i18n.tr_args("gov-elsewhere-works", &[("n", Arg::Num(public as f64))]);
+        let open = i18n.tr("gov-elsewhere-works-open");
+        if elsewhere(ui, &queue, &open, 'I', "gov.link.works") {
+            *cx.goto = Some(super::government::Tab::Works);
+        }
     }
     let law = cx.drafts.migration.unwrap_or(v.laws.migration);
     let line = i18n.tr_args(
@@ -526,10 +570,9 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         super::laws::open_group(ui.ctx(), cx, super::migration_law::GROUP);
         *cx.goto = Some(super::government::Tab::Laws);
     }
-    campaign(ui, cx, v);
 }
 
-/// A line about what is set on another tab, and the button that goes there; true when pressed.
+/// A line about what is set on another tab, and the link that goes there; true when pressed.
 pub(super) fn elsewhere(
     ui: &mut Ui,
     line: &str,
@@ -537,9 +580,7 @@ pub(super) fn elsewhere(
     letter: char,
     id: &'static str,
 ) -> bool {
-    let b = control_row(ui, line, |ui| {
-        Button::ghost(open).size(ButtonSize::Small).show(ui)
-    });
+    let b = control_row(ui, line, |ui| bf_ui_kit::link(ui, open));
     b.clicked() || keys::single(ui, id, letter, b.rect)
 }
 

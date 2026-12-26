@@ -68,7 +68,14 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     // The confidence, at the full width: under the bank it made one column twice the other.
     if let Some(c) = &v.confidence {
         bf_ui_kit::gap(ui, space::MD);
-        confidence(ui, cx.i18n, c);
+        // The insurance of the deposits is a law of its own with `banking_law`.
+        let banking = bf_sim::politics::BANKING_GROUP;
+        let law = super::laws::has_group(cx, banking);
+        let movement = super::laws::deposit_movement(cx);
+        if confidence(ui, cx.i18n, c, law, movement) {
+            super::laws::open_group(ui.ctx(), cx, banking);
+            *cx.goto = Some(super::government::Tab::Laws);
+        }
     }
     // The mood of the share market, at the full width: its charts need it.
     if let Some(m) = &v.mood {
@@ -387,15 +394,27 @@ fn debt(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     Account::new(&i18n.tr("gov-debt-total"), &value, &tip)
         .total()
         .show(ui);
+    if v.owed_governments > 0.0 {
+        let owed = v.owed_governments;
+        let value = i18n.tr_args(
+            "gov-debt-total-value",
+            &[
+                ("amount", arg(money(i18n, owed))),
+                ("gdp", arg(of_gdp(i18n, owed, gdp))),
+            ],
+        );
+        let tip = i18n.tr("gov-debt-governments-tip");
+        Account::new(&i18n.tr("gov-debt-governments"), &value, &tip).show(ui);
+    }
     bf_ui_kit::gap(ui, space::MD);
 
     bf_ui_kit::heading(ui, &i18n.tr("gov-interest"));
-    let interest = fx(b.interest) * WEEKS;
+    let interest = v.debt_interest() * WEEKS;
     let revenue = fx(b.revenue) * WEEKS;
     let tip = i18n.tr_args(
         "gov-tip-interest-paid",
         &[
-            ("week", arg(money(i18n, fx(b.interest)))),
+            ("week", arg(money(i18n, v.debt_interest()))),
             (
                 "revenue",
                 arg(if revenue > 0.0 {
@@ -615,8 +634,6 @@ pub(super) fn mood(level: i32, panic_at: i32) -> &'static str {
     }
 }
 
-/// C3: the three confidences, the month's terms and the effects in force; C1: the month's
-/// reading they come from. Read only: the deposit insurance is a state here (C3a is open).
 /// Two columns of account rows, each filled by its own function.
 fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
     ui.scope(|ui| {
@@ -632,8 +649,16 @@ fn pair(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
 }
 
 /// The confidence of the country's market: what each group feels and what shields it beside the
-/// effects in force, then the month's reading behind them.
-fn confidence(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
+/// effects in force, then the month's reading behind them. Read only: with `law`, the deposit
+/// insurance has a link to the law that sets it; true when pressed. `movement`: the one that asks
+/// for that law ([`super::laws::deposit_movement`]).
+fn confidence(
+    ui: &mut Ui,
+    i18n: &I18n,
+    c: &ConfidenceView,
+    law: bool,
+    movement: Option<(i32, u16)>,
+) -> bool {
     let signed = |x: i32| {
         if x > 0 {
             format!("+{}", i18n.int(i64::from(x)))
@@ -654,15 +679,25 @@ fn confidence(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
             .strong()
             .show(ui);
     }
+    let mut open = false;
     pair(
         ui,
-        |ui| confidence_levels(ui, i18n, c, &signed),
+        |ui| open = confidence_levels(ui, i18n, c, &signed, law, movement),
         |ui| confidence_effects(ui, i18n, c),
     );
     confidence_reading(ui, i18n, c);
+    open
 }
 
-fn confidence_levels(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView, signed: &dyn Fn(i32) -> String) {
+/// True when the link to the law of the deposit insurance is pressed.
+fn confidence_levels(
+    ui: &mut Ui,
+    i18n: &I18n,
+    c: &ConfidenceView,
+    signed: &dyn Fn(i32) -> String,
+    law: bool,
+    movement: Option<(i32, u16)>,
+) -> bool {
     let p = |x: f64, d: usize| pct(i18n, x, d);
     let rows = [
         (
@@ -720,15 +755,27 @@ fn confidence_levels(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView, signed: &dyn 
     }
     // With the dead band: what of the month's losses the confidence counted.
     if let (Some(band), Some(n)) = (c.deadband, c.counted()) {
+        // The counted part beside the whole loss, where the band held some of it.
+        let of = |k: usize| {
+            if n[k] == c.loss[k] {
+                signed(n[k])
+            } else {
+                let args = [
+                    ("counted", arg(signed(n[k]))),
+                    ("loss", arg(signed(c.loss[k]))),
+                ];
+                i18n.tr_args("conf-deadband-of", &args)
+            }
+        };
         bf_ui_kit::small(
             ui,
             &i18n.tr_args(
                 "conf-deadband",
                 &[
                     ("band", arg(p(f64::from(band) / 10.0, 1))),
-                    ("investors", arg(signed(n[0]))),
-                    ("banks", arg(signed(n[1]))),
-                    ("households", arg(signed(n[2]))),
+                    ("investors", arg(of(0))),
+                    ("banks", arg(of(1))),
+                    ("households", arg(of(2))),
                 ],
             ),
         );
@@ -746,6 +793,7 @@ fn confidence_levels(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView, signed: &dyn 
         }),
     );
     Account::new(&label, &value, &tip).show(ui);
+    contagion_sources(ui, i18n, c);
     let value = c.last_crisis.to_string();
     let (label, tip) = (i18n.tr("conf-last-crisis"), i18n.tr("conf-tip-last-crisis"));
     Account::new(&label, &value, &tip).show(ui);
@@ -753,9 +801,53 @@ fn confidence_levels(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView, signed: &dyn 
     let value = yes_no(c.insured);
     let (label, tip) = (i18n.tr("conf-insured"), i18n.tr("conf-tip-insured"));
     Account::new(&label, &value, &tip).show(ui);
+    let open = law && {
+        let b = bf_ui_kit::link(ui, &i18n.tr("conf-insured-law"));
+        b.clicked() || keys::single(ui, "gov.link.banking", 'G', b.rect)
+    };
+    // Who asks for the law while it is not in force.
+    if let Some((grows_at, support)) = movement.filter(|_| !c.insured) {
+        let share = crate::text::pct_read(i18n, f64::from(support) / 10.0);
+        let value = i18n.tr_args("conf-movement-value", &[("share", arg(share))]);
+        let label = i18n.tr("conf-movement");
+        let tip = i18n.tr_args("conf-tip-movement", &[("level", arg(signed(grows_at)))]);
+        Account::new(&label, &value, &tip).show(ui);
+    }
     let value = yes_no(c.lender);
     let (label, tip) = (i18n.tr("conf-lender"), i18n.tr("conf-tip-lender"));
     Account::new(&label, &value, &tip).show(ui);
+    open
+}
+
+/// Sources of the contagion the tab names.
+const SOURCES_SHOWN: usize = 3;
+
+/// Whose panic the next month takes from the investors, the heaviest first.
+fn contagion_sources(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
+    let named: Vec<String> = c
+        .sources
+        .iter()
+        .take(SOURCES_SHOWN)
+        .map(|s| {
+            let points = arg(format!("−{}", i18n.decimal(s.points.abs(), 1)));
+            match &s.tag {
+                Some(tag) => {
+                    let key = if s.debtor {
+                        "conf-contagion-debtor"
+                    } else {
+                        "conf-contagion-creditor"
+                    };
+                    let country = arg(crate::text::country_name(i18n, tag));
+                    i18n.tr_args(key, &[("country", country), ("points", points)])
+                }
+                None => i18n.tr_args("conf-contagion-world", &[("points", points)]),
+            }
+        })
+        .collect();
+    if !named.is_empty() {
+        let args = [("sources", arg(named.join(" · ")))];
+        bf_ui_kit::small(ui, &i18n.tr_args("conf-contagion-from", &args));
+    }
 }
 
 fn confidence_effects(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
@@ -1030,6 +1122,25 @@ fn foreign_capital(ui: &mut Ui, i18n: &I18n, f: &ForeignCapitalView) {
             &[("slope", arg(p(slope * 100.0, 0)))],
         );
         let label = i18n.tr("gov-foreign-share-risk");
+        Account::new(&label, &value, &tip).show(ui);
+    }
+    if let Some(t) = &f.takings {
+        let value = i18n.tr_args(
+            "gov-foreign-takings-value",
+            &[
+                ("premium", arg(p(t.premium * 100.0, 1))),
+                ("year", arg(t.year.to_string())),
+            ],
+        );
+        let tip = i18n.tr_args(
+            "gov-tip-foreign-takings",
+            &[
+                ("year", arg(t.year.to_string())),
+                ("share", arg(p(t.share * 100.0, 0))),
+                ("half", arg(i18n.int(t.half_life))),
+            ],
+        );
+        let label = i18n.tr("gov-foreign-takings");
         Account::new(&label, &value, &tip).show(ui);
     }
     let value = state(f.local_payout);

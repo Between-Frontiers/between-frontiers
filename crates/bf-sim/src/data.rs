@@ -323,6 +323,23 @@ impl GoldFile {
     }
 }
 
+/// The buildings' own cost (`BuildingDef::capital_years`), refused where it is not positive.
+/// Without the switch `cost_by_building` it leaves the catalogue: every level costs `CAPITAL_YEARS`.
+fn own_costs(buildings: &mut BuildingsFile, on: bool) -> Result<(), String> {
+    for b in &mut buildings.buildings {
+        if b.capital_years.is_some_and(|y| !y.is_finite() || y <= 0.0) {
+            return Err(format!(
+                "economy/buildings.ron: {}: capital_years must be positive",
+                b.key
+            ));
+        }
+        if !on {
+            b.capital_years = None;
+        }
+    }
+    Ok(())
+}
+
 /// The methods that belong to a rule switch (`MethodDef::switch`): with the switch off they leave
 /// the catalogue and the technologies that list them, so the world is the same as without them;
 /// with it on they stay, and the technologies that unlock them lose their own effect on research
@@ -384,6 +401,17 @@ fn switched_methods(
             if unlocks_on {
                 tech.effects.retain(|(e, _)| e != "research");
             }
+            for under in std::mem::take(&mut tech.under_switch) {
+                let Some(is_on) = switch_is_on(switches, &under.switch) else {
+                    return Err(format!(
+                        "research/technologies.ron: {}: unknown switch {}",
+                        tech.key, under.switch
+                    ));
+                };
+                if is_on {
+                    tech.methods.extend(under.methods);
+                }
+            }
         }
     }
     Ok(())
@@ -398,6 +426,7 @@ fn switch_is_on(switches: &crate::game::Switches, name: &str) -> Option<bool> {
         "tractor_cost_by_source" => Some(switches.tractor_cost_by_source),
         "tractor_harvest_by_source" => Some(switches.tractor_harvest_by_source),
         "tractor_hands_by_source" => Some(switches.tractor_hands_by_source),
+        "mechanized_works_by_technology" => Some(switches.mechanized_works_by_technology),
         _ => None,
     }
 }
@@ -852,10 +881,18 @@ impl GameData {
         let mut technologies =
             optional::<TechnologiesFile>(&data.join("research/technologies.ron"))?;
         switched_methods(&mut buildings, technologies.as_mut(), &switches)?;
+        own_costs(&mut buildings, switches.cost_by_building)?;
         let needs: NeedsFile = read(&data.join("economy/needs.ron"))?;
         let purchases: PurchasesFile = read(&data.join("economy/purchases.ron"))?;
         let mut catalogue =
             Catalogue::build(&goods, &buildings, &needs, &purchases).map_err(|e| e.to_string())?;
+        let rules = purchases.upkeep_rules;
+        if switches.households_spend_spare {
+            catalogue.spare_ceiling = Fixed::from_int(i64::from(rules.spare_ceiling_loose));
+        }
+        if switches.upkeep_replaces_wear {
+            catalogue.replaced_wear = Some(rules.replaced_wear);
+        }
         let tree = technologies
             .map(|mut file| {
                 // Without radium the tree is main's: the technology its use fades with leaves.
@@ -1891,8 +1928,11 @@ impl GameData {
             trade: switches.trade_by_pair.then(|| self.trade_geography()),
             duties: (switches.customs_duties && switches.trade_by_pair)
                 .then(|| Arc::new(self.duties())),
-            treaties: (switches.clause_tests || switches.reputation || switches.negotiation).then(
-                || {
+            treaties: (switches.clause_tests
+                || switches.reputation
+                || switches.negotiation
+                || switches.treaty_terms)
+                .then(|| {
                     Arc::new(crate::treaty_system::TreatySetup {
                         decay: self
                             .clauses
@@ -1937,8 +1977,7 @@ impl GameData {
                             Arc::new(c)
                         }),
                     })
-                },
-            ),
+                }),
             switches,
             fertility_1925: self
                 .fertility_1925
@@ -2972,7 +3011,7 @@ impl GameData {
         if self.switches.treaties_in_force
             && let (Some(d), Some(cat)) = (&self.diplomacy, &self.clauses)
         {
-            world.treaties.seed_1925(d, cat);
+            world.treaties.seed_1925(d, cat, self.switches.treaty_terms);
         }
         // Recognition withheld on the start date (owner's decision 4).
         if let (Some(cat), Some(rec)) = (&self.clauses, &self.recognition) {

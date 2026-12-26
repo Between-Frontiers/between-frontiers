@@ -91,6 +91,9 @@ pub struct StateFigures {
     /// EW1 (switches `wage_by_scarcity` and `migration_to_vacancy`): the places its plants
     /// cannot fill; `None` with both off, or with no plant that asks for hands.
     pub scarcity: Option<StateScarcity>,
+    /// `call_up_from_all`: the men of the state in uniform by the trade they left; `None` with the
+    /// switch off or with no soldier from here.
+    pub uniform: Option<crate::forces_view::CameFrom>,
 }
 
 /// EW1: the empty places of a state's plants and what they do (`econ::scarcity`).
@@ -124,10 +127,18 @@ pub struct ScarcityWage {
     /// one and the one the factor makes.
     pub plain: (f64, f64),
     pub paid: (f64, f64),
+    /// The wage here over the country's average, 1 at the average (`econ::scarcity::relative`).
+    pub relative: f64,
 }
 
-/// The state's empty places, with the switches' readings that are on.
-fn scarcity_of(cat: &Catalogue, r: &Region, switches: &Switches) -> Option<StateScarcity> {
+/// The state's empty places, with the switches' readings that are on. `relative`: its wage over
+/// the country's average.
+fn scarcity_of(
+    cat: &Catalogue,
+    r: &Region,
+    switches: &Switches,
+    relative: Option<Fixed>,
+) -> Option<StateScarcity> {
     if !switches.wage_by_scarcity && !switches.migration_to_vacancy {
         return None;
     }
@@ -167,6 +178,7 @@ fn scarcity_of(cat: &Catalogue, r: &Region, switches: &Switches) -> Option<State
                 factor: factor.to_f64_lossy(),
                 plain: (low.to_f64_lossy(), high.to_f64_lossy()),
                 paid: (paid(low), paid(high)),
+                relative: relative.map_or(1.0, Fixed::to_f64_lossy),
             }
         });
     Some(StateScarcity {
@@ -295,6 +307,9 @@ pub fn read(
         .max()
         .unwrap_or(0);
     let mut states = vec![StateFigures::default(); n];
+    let relative = switches
+        .wage_by_scarcity
+        .then(|| scarcity::relative(econ, &scarcity::factors(cat, econ)));
     for (ri, r) in econ.regions.iter().enumerate() {
         let Some(slot) = usize::from(r.state)
             .checked_sub(1)
@@ -363,7 +378,14 @@ pub fn read(
             switch_month: switches
                 .gradual_switches
                 .then(|| bf_sim::econ::yearly::switch_month(ri)),
-            scarcity: scarcity_of(cat, r, switches),
+            scarcity: scarcity_of(cat, r, switches, relative.as_ref().map(|x| x[ri])),
+            uniform: switches
+                .call_up_from_all
+                .then(|| {
+                    let people = std::array::from_fn(|k| r.pops[k].size);
+                    crate::forces_view::state_came_from(people, world.called.of(ri))
+                })
+                .filter(|c| !c.trades.is_empty() || c.unrecorded > 0),
             known: true,
             market: r.market,
             colony: r.colony,

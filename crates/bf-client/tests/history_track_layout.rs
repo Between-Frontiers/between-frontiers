@@ -1,5 +1,6 @@
 //! The historical track in the Agendas: Germany in March 1935, with its entry open, two
-//! milestones reached, three late and the push of the entry on its movements. Each part reads,
+//! milestones reached, three late and the push of the entry on its movements, one of them led by
+//! Hitler, whose card gives his part of the pressure. Each part reads,
 //! the folded ones after a click, and fits the screens in both languages.
 
 mod common;
@@ -9,6 +10,7 @@ mod rules_env;
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_sim::characters::{CharacterState, CharactersFile};
 use bf_sim::history_entries::{EntriesFile, EntryState};
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
@@ -53,6 +55,30 @@ fn session() -> bf_sim::game::Session {
     let mut factors = vec![vec![0u16; p.movements.len()]; world.countries.len()];
     factors[ger][p.movement("revisionism").expect("revisionism")] = 500;
     world.history_pressure.factors = factors;
+    // Led since 1930: the margin is 500, the leader adds 300 per mille of it and history 500.
+    let characters = std::fs::read_to_string(root().join("data/history/characters.ron"));
+    let characters: CharactersFile =
+        ron::from_str(&characters.expect("characters")).expect("parse");
+    let hitler = characters
+        .characters
+        .iter()
+        .position(|c| c.key == "hitler")
+        .expect("hitler");
+    world.characters.characters = vec![CharacterState::default(); characters.characters.len()];
+    world.characters.characters[hitler].appeared = Some((1930, 1, 8));
+    // News of another country in the overview: he appeared and died.
+    let roosevelt = characters
+        .characters
+        .iter()
+        .position(|c| c.key == "roosevelt")
+        .expect("roosevelt");
+    world.characters.characters[roosevelt] = CharacterState {
+        appeared: Some((1932, 5, 8)),
+        died: Some((1935, 2, 8)),
+    };
+    let led = &mut world.politics.movements[ger][p.movement("revisionism").expect("revisionism")];
+    led.leader = Some(hitler as u32);
+    led.pressure = 900;
     for r in &mut world.econ.regions {
         if usize::from(r.market) == ger {
             for x in &mut r.pops {
@@ -85,6 +111,7 @@ fn the_historical_track_reads_and_fits() {
                 "Lei: Sem eleições livres",
                 "Vem de: Ascensão revisionista",
                 "Ascensão revisionista: condições a",
+                "Hoje a pressão do movimento é de 90\u{a0}%; sem ele, seria de 75\u{a0}%.",
             ],
             ["Condições", "Outras potências (", "Como funciona"],
             [
@@ -103,6 +130,7 @@ fn the_historical_track_reads_and_fits() {
                 "Law: ",
                 "From: Revisionist rise",
                 "Revisionist rise: conditions at",
+                "Today the movement's pressure is 90%; without the leader it would be 75%.",
             ],
             ["Conditions", "Other powers (", "How it works"],
             [
@@ -133,7 +161,30 @@ fn the_historical_track_reads_and_fits() {
             h.run_steps(1);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        h.key_press(egui::Key::J);
+        // The overview tells of the death of a month ago, not of who came five years ago.
+        let (died, came) = if locale == "en" {
+            ("Franklin Delano Roosevelt died", "Adolf Hitler appeared")
+        } else {
+            ("Morreu Franklin Delano Roosevelt", "Surgiu Adolf Hitler")
+        };
+        if !has(&h, died) || has(&h, came) {
+            failures.push(format!("{locale}: the overview's news of the characters"));
+        }
+        for (w, hh) in [(960.0, 540.0), (1280.0, 720.0), (1600.0, 900.0)] {
+            h.set_size(egui::vec2(w, hh));
+            h.run_steps(4);
+            let case = format!("{locale} {w}×{hh} overview");
+            failures.extend(check(&h, &case));
+            failures.extend(no_overlapping_text(&h, &case));
+        }
+        // The click opens the track.
+        match h
+            .query_all(egui_kittest::kittest::by().label_contains(died))
+            .next()
+        {
+            Some(n) => n.click(),
+            None => failures.push(format!("{locale}: no {died:?} to click")),
+        }
         h.run_steps(8);
         for t in texts {
             if !has(&h, t) {

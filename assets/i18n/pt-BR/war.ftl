@@ -7,11 +7,19 @@ forces-reading-month = Leitura mensal: { $month } de { $year }.
 forces-reading-week = Leitura semanal: semana de { $date }.
 forces-summary = Resumo
 forces-men = Homens em serviço, em todas as forças
+forces-men-home = Terra, na metrópole
+forces-men-raised = Encomendados
+forces-men-colonial = Colônias
+forces-men-called = Reservistas chamados
+forces-men-sea = Marinha
+forces-men-air = Aviação
+forces-men-strategic = Forças estratégicas
 forces-reserve = Reserva treinada
 forces-share = Tamanho em paz: parcela dos homens em idade de serviço (fixada em janeiro)
 forces-goods = Bens das forças
 forces-goods-value = { $week } por semana ({ $gdp } do PIB por ano)
 forces-peace = Em paz: a reserva fica em casa.
+forces-war-unmobilized = Em guerra, sem mobilização: a reserva fica em casa.
 forces-mobilizing = Mobilização em curso: { $reported } reservistas de farda, { $home } ainda em casa.
 forces-units = Tipos
 forces-col-unit = Tipo
@@ -24,6 +32,35 @@ forces-col-equipment = Equipamento
 forces-col-training = Treino
 forces-called-up = { $unit } (reservistas)
 forces-decision-hint = Para mobilizar a reserva, abra Agendas e confirme a convocação. Para dissolver unidades, escolha uma quantidade inteira e confirme.
+forces-decision-hint-levels = Para dissolver unidades, escolha uma quantidade inteira e confirme.
+levels-title = Nível de mobilização
+levels-col-level = Nível
+levels-col-men = Reservistas, até
+levels-col-power = Poder em terra
+levels-col-cost = Custo por ano (estimativa)
+levels-col-cap = Teto de gasto militar
+levels-name-0 = 0. Só o exército em serviço
+levels-name-1 = 1. Parcial
+levels-name-2 = 2. Ampla
+levels-name-3 = 3. Geral
+levels-now = { $level } (em vigor)
+levels-cap = até { $share } do PIB
+levels-cap-peace = o da paz
+levels-note = Homens pela reserva de hoje; eles se apresentam ao longo de semanas e saem do trabalho. O custo é uma estimativa, a de infantaria equipada: conta soldo, consumo e desgaste e deixa de fora a munição de combate. Sem verba, o Tesouro paga menos e o exército recebe menos.
+levels-note-power = O poder em terra compara cada nível com o exército em serviço, que vale 100 %. Conta só o equipamento que as unidades e o depósito têm hoje: sem ele, mais homens quase não acrescentam poder.
+levels-capped = O teto da convocação corta a conta: os níveis mais altos não chamam mais homens do que ele deixa.
+levels-no-reserve = Não há reservista para chamar: nenhum nível põe mais homens de farda agora. O nível fica valendo para quem entrar na reserva depois.
+levels-slack = Há mais reservistas em armas do que o nível pede, mas ninguém volta para casa: a volta só começa quando passam dele em mais de um décimo.
+levels-down = Os reservistas acima do nível voltam para casa e para o trabalho na semana seguinte.
+levels-down-parts = { $parts ->
+    [one] Os reservistas acima do nível voltam para casa e para o trabalho em { $parts } parcela mensal.
+   *[other] Os reservistas acima do nível voltam para casa e para o trabalho em { $parts } parcelas mensais.
+}
+levels-suspends = Neste nível, o exército de paz para: a turma anual de recrutas, o tamanho em paz, a modernização e os navios e aviões novos.
+levels-colonial = Numa guerra colonial, mais reservistas de farda cansam a população mais depressa.
+levels-no-deficit = No nível 0, a Pasta da Fazenda não abre o teto de déficit da guerra.
+levels-confirm = Passar ao nível { $level }
+levels-sent = Ordem dada: vale assim que o tempo correr.
 forces-umbrella-title = Guarda-chuva nuclear
 forces-umbrella = Sob o guarda-chuva { DE($country) }: ele defende você por acordo e tem arma testada; no balanço de dissuasão, o arsenal dele conta do seu lado.
 forces-umbrella-ai = Sob um guarda-chuva, a IA não abre programa nuclear nem testa a arma.
@@ -50,7 +87,8 @@ forces-by-class-months-value = { N($months, "mês", "meses") }
 forces-by-class-there = Já está no tamanho da lei.
 forces-by-class-next = Próximo janeiro
 forces-by-class-next-value = { $next } ({ $change })
-forces-by-class-years = Janeiros até a meta, nesse passo
+forces-by-class-later = Em { $januaries } janeiros
+forces-by-class-chart = Hoje e depois de cada um dos próximos { $januaries } janeiros, com os homens em idade militar e a lei de hoje. A linha tracejada é a meta da lei.
 forces-by-class-room = Vagas para crescer por janeiro
 forces-by-class-stuck = O próximo janeiro não muda o tamanho: a turma que sai ocupa toda a entrada.
 forces-by-class-refill = A entrada de janeiro é só a parte da turma que a lei chama. As vagas para crescer são as que sobram depois de repor a turma que sai.
@@ -59,6 +97,8 @@ forces-budget = Teto do orçamento, em terra
 forces-budget-pays = Homens que o orçamento paga
 forces-budget-pays-value = { $afford } ({ $share } do PIB)
 forces-budget-cost = Soldo e manutenção de um homem, por ano
+forces-budget-army = Custo do exército de hoje, por ano
+forces-budget-army-value = { $cost } ({ $share } do PIB)
 forces-budget-step = Corte máximo por janeiro
 forces-budget-over = Acima do teto: o próximo janeiro corta o exército para { $next } homens.
 forces-budget-note = O corte é parte dos homens cujo tempo acaba; os outros têm substituto.
@@ -82,20 +122,31 @@ forces-ammo-weeks = { N($weeks, "semana", "semanas") }
 forces-ammo-rationed = Munição racionada. Mercado e depósito cobrem { $share } do pedido, antes do transporte. Resta menos de uma semana de combate no depósito.
 forces-ammo-empty = Depósito sem munição: a frente recebe só o que o mercado entrega, { $share } do que pediu.
 forces-ammo-note = Conta no ritmo da última semana, com os convocados. Na frente, a rota ainda pode levar menos.
+forces-ammo-fronts = Ver as frentes
 forces-depot-cap = Depósito contra o teto
 forces-depot-cap-value = { $held } de { $top }
 forces-depot-cap-weeks = { $held } de { N($top, "semana", "semanas") } de combate
 forces-depot-cap-unused = { $held }, sem uso nas formações
+forces-depot-unspent = Sem gastar por causa do teto
+forces-depot-unspent-value = { $unspent } de { $left } por semana
 forces-depot-cap-note = No teto, o Estado para de comprar o bem para o depósito e o dinheiro fica no Tesouro. O teto acompanha as formações em pé, sem os convocados; o da munição conta também os convocados e os reservistas que uma mobilização chamaria hoje.
+forces-depot-week = ({ $week } por semana)
+forces-depot-week-top = ({ $week } por semana, teto em { N($weeks, "semana", "semanas") })
+forces-depot-week-full = (no teto)
+forces-depot-week-note = Por semana: a compra para o depósito menos o desgaste e o que falta às formações. Fora da conta: os reservistas que uma mobilização equipa e a munição da frente.
 forces-depot-cap-over = O que passa do teto não some: sai com o desgaste e com o uso das formações.
 forces-came-from = Homens de farda, pelo ofício que deixaram
 forces-came-from-settled = Conta do último acerto, em { $date }. Quem foi chamado ou teve baixa depois só entra no próximo, no dia 1; por isso o total pode não bater com o Resumo.
 forces-came-from-unsettled = Números do começo da campanha. O primeiro acerto é no próximo dia 1; até lá, quem é chamado ou tem baixa não entra na conta.
 forces-came-from-unrecorded = Sem ofício anotado
 forces-came-from-colonies = Nas colônias
-forces-came-from-note = Na baixa, cada um volta ao ofício que deixou.
+forces-came-from-note = Entre parênteses, a parte de cada ofício da metrópole que está de farda. Na baixa, cada um volta ao ofício que deixou.
 forces-came-from-unrecorded-note = Os sem ofício anotado já eram soldados antes de a conta começar; na baixa, eles se espalham pelos ofícios do estado.
+forces-came-from-colonies-by-trade = Homens de farda das colônias, pelo ofício que deixaram
+forces-came-from-colonies-note = Entre parênteses, a parte de cada ofício das colônias que está de farda. O painel de cada estado mostra os de lá.
 forces-kit-short = A reserva só se apresenta até onde o depósito equipa: hoje dá arma para { $equipped } dos { $reserve } reservistas. O resto espera o depósito encher.
+forces-kit-goods = Falta no depósito: { $goods }
+forces-kit-good = { $good } (só para { $men } homens, { $week } por semana)
 forces-kit-enough = O depósito equipa { $equipped } reservistas como infantaria: dá para toda a reserva ({ $reserve }).
 forces-kit-none-needed = A infantaria não pede equipamento: a reserva se apresenta sem esperar o depósito.
 forces-disband-note-peace-refill = O exército de paz volta ao tamanho de paz aos poucos: cada janeiro repõe só a parte da turma que a lei chama, depois da turma que sai. Dissolver agora alivia o orçamento, mas o exército leva anos para voltar. Para ficar menor de vez, mude a lei do serviço militar.
@@ -116,6 +167,8 @@ journal-forces-cause = O exército de paz acompanha os homens em idade de servi�
 journal-force-in-service = Homens em serviço
 journal-force-reserve = Reserva ainda em casa
 journal-force-reported = Reservistas apresentados
+journal-forces-returning-title = Reservistas voltando para casa
+journal-forces-level = { $called } em armas; o nível mantém { $keeps }
 journal-forces-progress = { $reported } de { $total } apresentados
 journal-open-forces = Abrir as forças
 journal-decision = Decisão
@@ -123,6 +176,7 @@ journal-mobilize = Mobilizar a reserva…
 journal-mobilize-confirm = Confirmar a mobilização
 journal-mobilize-explain = A reserva deixa o trabalho e se apresenta aos poucos; a produção sente a falta. Um ponto de restauração é gravado antes.
 journal-mobilize-no-reserve = Não há reservista em casa: mobilizar agora não chama ninguém. A ordem fica valendo, e quem entrar na reserva depois é chamado.
+journal-mobilize-where = O nível de mobilização se escolhe na aba Forças do Governo, em Nível de mobilização.
 journal-demobilize = Mandar a reserva para casa…
 journal-demobilize-confirm = Confirmar a desmobilização
 journal-demobilize-explain = Os reservistas voltam para casa e para o trabalho.
@@ -250,6 +304,7 @@ war-since-declared-on = Declarada contra nós em { $date }, há { $count ->
    *[other] { $weeks } semanas
 }.
 war-at-stake = Em jogo
+war-at-stake-value = { $clauses } ({ DE($giver) } { A($receiver) })
 war-ammo-rationed = Munição racionada: a frente recebe { $share } do que pede, antes do transporte.
 war-ammo-place = O depósito e as compras estão em Governo, aba Forças.
 war-ammo-place-keys = O depósito e as compras estão em Governo, aba Forças ({ $window }, depois { $tab }).
@@ -304,7 +359,18 @@ war-segments-hide = Esconder { $count ->
 }
 war-segment = { $ours } – { $theirs }
 war-quiet = sem combate
-war-segment-line = Poder { $ours } nós, { $theirs } eles · baixas { $lost } nós, { $killed } eles · { $advance }
+war-us-them = { $ours } / { $theirs }
+war-segments-hint = Em cada par, nós e depois eles. O ponteiro sobre um número mostra o que está por trás dele.
+war-seg-col-states = Nosso estado – estado deles
+war-seg-col-power = Poder
+war-seg-col-losses = Baixas
+war-seg-col-advance = Avanço
+war-seg-col-density = Homens por km
+war-seg-col-dug = Trincheira
+war-seg-col-supply = Suprimento
+war-seg-col-taken = Tomado
+war-seg-into-theirs = +{ $share }
+war-seg-into-ours = −{ $share }
 war-terms-ours = Nossos termos:
 war-terms-theirs = Termos deles:
 war-term = { $term }: { $value }
@@ -316,9 +382,9 @@ war-term-terrain = Terreno
 war-term-air = Ar
 war-into-theirs = Avançamos { $share } do estado deles; em 100 % ele passa a nós.
 war-into-ours = Eles avançaram { $share } do nosso estado; em 100 % ele passa a eles.
-war-segment-density = Frente de { $width } km · { $ours } homens por km nós, { $theirs } eles · linha cheia: { $full } por km
+war-segment-density = Frente de { $width } km · linha cheia: { $full } homens por km
 war-segment-density-tip = Quanto mais denso o defensor, mais devagar o atacante avança: diante de uma linha cheia, na velocidade de base; diante de uma linha cinco vezes mais densa, 25 vezes mais devagar; diante de uma linha rala, até 1,75 vez mais rápido. A largura é a fronteira entre os dois estados.
-war-segment-dug = Entrincheirado { $share }: parado há { $weeks ->
+war-segment-dug = Parado há { $weeks ->
     [one] { $weeks } semana
    *[other] { $weeks } semanas
 }; cheio em { N($full, "semana", "semanas") }, quando o terreno do defensor conta em dobro.
@@ -616,14 +682,8 @@ war-fallout-theirs = { $state }: eles perderam { $share } da produtividade; cai 
 war-support-asked = Propôs a paz há { $weeks ->
     [1] 1 semana
    *[other] { $weeks } semanas
-}; pode propor de novo em { $again ->
-    [1] 1 semana
-   *[other] { $again } semanas
-}.
-war-support-first-ask = Ainda não propôs a paz: a primeira proposta só vem daqui a { $again ->
-    [1] 1 semana
-   *[other] { $again } semanas
-}, e a frente decide antes da mesa.
+}; pode propor de novo a partir de { $again }.
+war-support-first-ask = Ainda não propôs a paz: a primeira proposta só pode vir a partir de { $again }, e a frente decide antes da mesa.
 war-support-next-regime = Se cair, vem { $form }: é troca de regime, e a reputação de segurança cai à metade.
 war-support-next-cabinet = Se cair, só o gabinete cai: a forma de governo fica, sem corte de reputação.
 war-rebuild-ours = Reconstrução da nossa terra (níveis de volta, dos destruídos):
@@ -656,8 +716,6 @@ war-route-full = Rota: chega tudo o que a frente pede ({ $path }).
 war-route-short = Rota: chega { $fill } do que a frente pede; o gargalo é { $state } ({ $path }).
 war-route-short-sea = Rota: chega { $fill } do que a frente pede ({ $path }).
 war-route-cut = Sem rota desde a capital ou um porto: a frente vive com { $fill } do que pede, o que a tropa carrega e tira da terra.
-war-segment-supply = Suprimento: { $ours }
-war-segment-supply-both = Suprimento: { $ours } nosso, { $theirs } deles
 war-route-tip = O suprimento é a munição que o mercado entregou vezes o que a rota leva. A rota vai da capital, pelos estados que o país controla, até o estado da frente; a frente sem ligação por terra começa num porto, depois do mar. Em cada estado, o exército usa uma parte do transporte dele, dividida entre as rotas que passam ali. O gargalo é o estado cujo trecho leva menos.
 war-route-tip-depot = O suprimento é a munição que o mercado entregou, mais a que o depósito completou, vezes o que a rota leva. A rota vai da capital, pelos estados que o país controla, até o estado da frente; a frente sem ligação por terra começa num porto, depois do mar. Em cada estado, o exército usa uma parte do transporte dele, dividida entre as rotas que passam ali. O gargalo é o estado cujo trecho leva menos.
 war-supply-full = Suprimento: as rotas levam tudo o que a frente pede, { $need } t por semana em { $count ->

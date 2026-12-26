@@ -271,6 +271,8 @@ pub struct SupportLine {
     /// (`Support::asked`, `SupportRules::ask_weeks`).
     pub asked: u16,
     pub ask_weeks: u16,
+    /// The day it may next propose (`support::may_propose_on`); `None` when it need not wait.
+    pub again: Option<laplace_schelling::calendar::Date>,
     /// 2a (`peace_ask_wait`): the switch on and no proposal yet in this war; the count started
     /// at zero with the war, as the weeks did, so `asked` is the weeks of war, not the weeks since
     /// a proposal. Off, always false.
@@ -614,7 +616,7 @@ pub struct EndedWar {
     pub declared: bool,
     pub since: (i32, u8, u8),
     pub weeks: i64,
-    /// The peace signed at the table between the two leaders: its date and its clauses' keys;
+    /// The peace signed at the table between the two leaders: its date and its terms;
     /// `None` when none is found (the war ended otherwise).
     pub peace: Option<EndedPeace>,
     /// When the window saw it gone, for a war without a signed peace.
@@ -624,11 +626,11 @@ pub struct EndedWar {
     pub taken: usize,
 }
 
-/// The peace that ended a war: its date and its clauses' keys.
+/// The peace that ended a war: its date and what was signed, with who gives each clause to whom.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EndedPeace {
     pub date: (i32, u8, u8),
-    pub clauses: Vec<&'static str>,
+    pub terms: Proposal,
 }
 
 /// How many ended wars the window keeps.
@@ -669,7 +671,7 @@ pub fn ended_since(
             .max_by_key(|c| c.date.to_days())
             .map(|c| EndedPeace {
                 date: (c.date.year, c.date.month, c.date.day),
-                clauses: c.proposal.clauses.iter().map(|k| k.kind.key()).collect(),
+                terms: c.proposal.clone(),
             });
         out.push(EndedWar {
             id: w.id,
@@ -713,6 +715,7 @@ fn support_line(
     conduct: Option<&bf_sim::war::support::Conduct>,
     country: u16,
     tag: String,
+    today: laplace_schelling::calendar::Date,
 ) -> Option<SupportLine> {
     let rules = conduct.map(|c| &c.rules.support);
     let s = world.war.fighting.support_of(country)?;
@@ -807,6 +810,8 @@ fn support_line(
             .map_or(0, |i| i.occupied),
         asked: s.asked,
         ask_weeks: rules.map_or(0, |r| r.ask_weeks),
+        again: rules
+            .and_then(|r| bf_sim::war::support::may_propose_on(today, s.asked, r.ask_weeks)),
         first_wait: rules.is_some_and(|r| r.first_ask_wait)
             && s.fallen.is_none()
             && u32::from(s.asked) == s.weeks,
@@ -1433,17 +1438,21 @@ pub fn read(
             // The declared side proposes peace by itself: the enemy when the player declared.
             let proposes =
                 |l: Option<SupportLine>, p: bool| l.map(|l| SupportLine { proposes: p, ..l });
+            let today = laplace_schelling::calendar::Date::from_days(days);
             let support = [
                 proposes(
                     with_movement(
-                        support_line(world, politics, conduct, me, tag.to_owned()),
+                        support_line(world, politics, conduct, me, tag.to_owned(), today),
                         me,
                     ),
                     !declared,
                 ),
                 proposes(
                     theirs.first().and_then(|e| {
-                        with_movement(support_line(world, politics, conduct, *e, tag_of(*e)), *e)
+                        with_movement(
+                            support_line(world, politics, conduct, *e, tag_of(*e), today),
+                            *e,
+                        )
                     }),
                     declared,
                 ),

@@ -7,7 +7,7 @@ journal-empty = Nothing under way: no queue, research, fiscal alert or movement 
 journal-pin = Pin to the panel
 journal-unpin = Unpin
 journal-pinned = pinned
-journal-unknown = not measured by the simulation yet
+journal-unknown = no reading now: the simulation keeps only the weakest condition
 journal-measured = now { $value }
 journal-limit-at-least = needs ≥ { $value }
 journal-limit-at-most = needs ≤ { $value }
@@ -115,7 +115,7 @@ journal-goal-revision = Win back lost territory and standing
 journal-goal-peace = End the war
 journal-force-pressure = Pressure of the cause
 journal-force-growth = Growth a year at full pressure
-journal-force-weakest = Weakest condition: { $measure }
+journal-force-weakest = Margin of the weakest condition: { $measure }
 journal-force-leader = Movement leader
 journal-force-history = Historical pressure
 
@@ -226,6 +226,8 @@ journal-programme-test-explain = The test makes the arsenal known to all: until 
 journal-aging-title = Ships and aircraft retire in January
 journal-aging-cause = They reach the end of their service and leave the forces in January { $year }; their equipment is scrapped. AI countries replace theirs; you order yours in Forces.
 journal-aging-type = { $unit }
+journal-under-one = under 1
+journal-whole-tip = The count is { $n }: the ages of 1925 were spread evenly, so a fraction reaches the end of its service each year.
 journal-aging-cost = Replacing them in the newest generation, at today's prices
 
 outliner-partner-left = Pact broken: { $treaty }
@@ -238,6 +240,19 @@ outliner-push-against = Pressure for war: { $country }
 outliner-push-against-line = Its people demand war on us: { $weight }.
 outliner-push-against-grew = It grew against us: now { $weight }.
 
+# A historical character who appeared or died in the last twelve months (H7).
+outliner-character-appeared = { $name } appeared
+outliner-character-died = { $name } died
+outliner-character-line = { $country }. { $role }
+outliner-character-movement = Movement: { $name }
+outliner-character-group = Group: { $name }
+
 # The front's ammunition rationed (MU1).
 outliner-ammo = Ammunition rationed
 outliner-ammo-line = The front gets { $share } of what it asks for.
+
+# The crash of the world's largest exchange (ET4).
+outliner-crowd = Crowd before a building
+outliner-crowd-line = The man high above was a workman.
+outliner-crowd-tip = A crowd gathered before a building in the financial district at the sight of a man high above. He was a workman on the job.
+outliner-crowd-cause = { $country }: shares fell { $fall } or more from their top. Click to see it in Money and debt.

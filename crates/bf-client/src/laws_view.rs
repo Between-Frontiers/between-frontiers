@@ -12,8 +12,8 @@ use std::sync::{Arc, OnceLock};
 
 use bf_sim::game::{GameCommand, GameWorld};
 use bf_sim::politics::{
-    CATEGORIES, Combine, EFFECTS, InterestGroupsFile, LawsFile, LawsInForce, MovementsFile,
-    Politics, ScenarioLawsFile, Scope,
+    Bound, CATEGORIES, Combine, EFFECTS, GoalRef, InterestGroupsFile, LawsFile, LawsInForce,
+    Measure, MovementsFile, Politics, ScenarioLawsFile, Scope,
 };
 use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsState};
 use bf_sim::scenario::CountriesFile;
@@ -29,6 +29,10 @@ pub struct Live {
     pub clout: Vec<u16>,
     /// Consent to the laws in force, per mille.
     pub legitimacy: u16,
+    /// The seated head of government, who adds to the legitimacy (`characters`, [`Live::on`]).
+    pub head: Option<String>,
+    /// What the monuments add to the legitimacy, per mille ([`Live::on`]).
+    pub monuments: i32,
     /// Movements with any support: (movement kind, state).
     pub movements: Vec<(u16, MovementState)>,
     /// Laws asked for and not yet enacted.
@@ -51,10 +55,27 @@ impl Live {
             laws: p.laws_in_force(c).to_vec(),
             clout: p.clout(c).to_vec(),
             legitimacy: p.legitimacy(c),
+            head: None,
+            monuments: 0,
             movements: p.active_movements(c).map(|(k, m)| (k, *m)).collect(),
             pending: p.pending_laws(c).collect(),
             changes: p.law_changes(c).cloned().collect(),
         })
+    }
+
+    /// The same politics with what adds to the legitimacy on `date`. The month's reading is of
+    /// the 1st and the characters come on the 8th: a head who came this month adds from the next.
+    /// The monuments' part fades month by month.
+    #[must_use]
+    pub fn on(mut self, world: &GameWorld, date: Date) -> Self {
+        let c = world.countries.iter().position(|(_, c)| c.tag == self.tag);
+        self.head = c.and_then(|c| world.characters.head(c)).and_then(|i| {
+            let (year, month, _) = world.characters.characters.get(i)?.appeared?;
+            ((year, month) != (date.year, date.month))
+                .then(|| crate::characters_view::name_of(i as u32))?
+        });
+        self.monuments = c.map_or(0, |c| bf_sim::monuments::legitimacy(world, c, date));
+        self
     }
 }
 
@@ -284,6 +305,27 @@ impl LawsView {
         &self.politics.movements[kind].key
     }
 
+    /// The movement that asks for the law `law` when `indicator` passes a bound: its kind, that
+    /// bound and its support, per mille. `None` when the catalogue has none or outside a campaign.
+    pub fn movement_for(&self, law: &str, indicator: usize) -> Option<(usize, i32, u16)> {
+        let live = self.live.as_ref()?;
+        let asks =
+            |g: &GoalRef| matches!(g, GoalRef::Law(l) if self.law_key(usize::from(*l)) == law);
+        let kind = self.politics.movements.iter().position(|k| asks(&k.goal))?;
+        let bound = self.politics.movements[kind]
+            .cause
+            .iter()
+            .find_map(|c| match c {
+                (Measure::Indicator(i), Bound::AtLeast(b)) if usize::from(*i) == indicator => {
+                    Some(*b)
+                }
+                _ => None,
+            })?;
+        let mut all = live.movements.iter();
+        let support = all.find(|(k, _)| usize::from(*k) == kind);
+        Some((kind, bound, support.map_or(0, |(_, m)| m.support)))
+    }
+
     pub fn law_group(&self, law: usize) -> usize {
         usize::from(self.politics.laws[law].group)
     }
@@ -335,7 +377,7 @@ impl LawsView {
         self.changes_in(group).is_empty()
     }
 
-    /// Whom the law acts on: metropole, communities it targets, colonies.
+    /// Whom the law acts on: metropole, communities it targets, colonies (where there are any).
     pub fn scopes(&self, law: usize) -> Vec<Scope> {
         let mut out = Vec::new();
         if self.politics.applies(law, Scope::Metropole) {
@@ -343,7 +385,9 @@ impl LawsView {
         } else if self.politics.applies(law, Scope::Targeted) {
             out.push(Scope::Targeted);
         }
-        if self.politics.applies(law, Scope::Colonies) {
+        // A country without colonies has a group with no law: the colonial one.
+        let colonies = self.in_force.iter().all(Option::is_some);
+        if colonies && self.politics.applies(law, Scope::Colonies) {
             out.push(Scope::Colonies);
         }
         out
@@ -525,6 +569,10 @@ mod tests {
             assert_eq!(bra.in_force(g).is_none(), colonial, "{}", bra.group_key(g));
             assert!(fra.in_force(g).is_some(), "{}", fra.group_key(g));
         }
+        let colonial = |v: &LawsView| {
+            (0..v.politics().laws.len()).any(|l| v.scopes(l).contains(&Scope::Colonies))
+        };
+        assert!(!colonial(&bra) && colonial(&fra));
         assert!(bra.source.as_deref().is_some_and(|s| s.contains("1891")));
         assert_eq!(bra.categories().len(), 7);
     }
@@ -587,6 +635,8 @@ mod tests {
             laws,
             clout: vec![125; base.interest_group_count()],
             legitimacy: 900,
+            head: None,
+            monuments: 0,
             movements: Vec::new(),
             pending: Vec::new(),
             changes: Vec::new(),

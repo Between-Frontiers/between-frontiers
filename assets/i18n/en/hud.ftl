@@ -46,11 +46,11 @@ tile-treasury = Treasury
 tile-treasury-tip = Cash in the treasury now.
 tile-treasury-reserve = Reserve kept before new public works: { $reserve }
 tile-balance = Budget balance
-tile-balance-tip = Estimated yearly balance = last week's (revenue − spending) × 52. Revenue adds up taxes, state firms and customs.
+tile-balance-tip = Estimated yearly balance = last week's (revenue − spending) × 52. Revenue adds up taxes, state firms, customs and what other governments pay on their debts; spending includes what is paid to them.
 tile-taxes = Taxes
 tile-taxes-tip = Last week's taxes, a year at that pace, over last year's GDP.
 tile-debt = Public debt
-tile-debt-tip = All the state owes, over last year's GDP.
+tile-debt-tip = The public debt in bonds and with the central bank, over last year's GDP. What is owed to other governments is kept apart.
 tile-debt-total = { $amount } · { $gdp } of last year's GDP
 tile-debt-interest = Interest in a year
 tile-inflation = Inflation
@@ -59,6 +59,9 @@ tile-policy-rate = Central bank rate
 tile-policy-rate-tip = The central bank's rate, percent a year.
 tile-legitimacy = Legitimacy
 tile-legitimacy-tip = Consent to the laws in force.
+tile-legitimacy-parts = Movements left unanswered bring it down. The parts below add to it, up to 100%.
+tile-legitimacy-head = Head of government, { $name }
+tile-legitimacy-monuments = Finished monuments
 tile-movements = Movements
 tile-movements-tip = Political movements with any support, and their support.
 tile-works = Works in the queue

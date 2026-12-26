@@ -107,7 +107,7 @@ Outras peças da mesma correção:
 
 - **Folha do Estado no PIB.** O PIB medido soma o que o Estado paga a servidores, soldados e
   clero (produção pública pelo custo, como nas contas nacionais).
-- **O que os ricos não gastam é investido.** O plano de consumo tem teto (`SPARE_CEILING`, 120
+- **O que os ricos não gastam é investido.** O plano de consumo tem teto (`spare_ceiling`, 120
   vezes o custo ponderado das necessidades de cima); o orçamento que ele não consegue colocar vai
   ao fundo (`PopPlan::unplaced`), em vez de ficar parado na poupança. Os donos de 1925 são 0,6 % da
   população com 14 a 20 % da renda.
@@ -199,7 +199,7 @@ investimento por acaso). Três regras faltavam para o crescimento não disparar:
 
 Com a demografia (#54), o informal dos ricos caiu sozinho (Alemanha 8 % contra 4 % da OIT, França
 9 % contra 3 %), mas Itália e Espanha seguem em 26 % (8 e 4 % na OIT). Foi testado deixar os
-serviços sem o teto do plano de consumo (`SPARE_CEILING`): o que o teto deixa de fora iria para a
+serviços sem o teto do plano de consumo (`spare_ceiling`): o que o teto deixa de fora iria para a
 necessidade de serviços, em vez de ir ao fundo de investimento. Rodada de 100 anos contra a `main`
 em fc887b3: informal dos EUA 18 → 28 %, Alemanha 8 → 12 %, França 9 → 16 %, Itália 26 → 31 %; PIB
 mundial de 2025 115,5 → 103,7 tri; crescimento por habitante de 1991–2008 +1,4 → +1,3 %; ranking
@@ -879,6 +879,64 @@ anos). "Claro" é p de permutação abaixo de 0,05 no país; por acaso seriam do
   janeiro, contra 40 a 512 nas outras quedas de janeiro de 1987 a 1999. Não aparece no total de
   níveis (−0,9 %, como nos outros janeiros) nem no PIB mundial (fevereiro de 1992 fica 1,8 % acima
   do de 1991).
+
+## A manutenção como reposição (MT1, duas chaves)
+
+Decisão do dono de 2026-12-25 (opção A): as duas entraram desligadas. Em 2026-12-26 o dono ligou
+`households_spend_spare` no perfil `rd1` (QD1; medidas em `rules-together.pt-BR.md`). A
+`upkeep_replaces_wear` segue desligada.
+
+Sem elas, o fundo de investimento recebe tudo o que as famílias não conseguem gastar e devolve 3 % do
+saldo por semana numa manutenção que não conserta planta nenhuma; a planta se gasta em janeiro,
+tenha o fundo pago ou não.
+
+- **`households_spend_spare`.** O teto do plano de consumo passa de 120 para 100 mil vezes o custo
+  das necessidades de conforto e luxo (`upkeep_rules`, `purchases.ron`): na prática, a família gasta
+  tudo o que não poupa, e ao fundo vai só a poupança.
+- **`upkeep_replaces_wear`.** A manutenção geral some. Todo mês, antes de escolher obra nova, o fundo
+  encomenda um doze avos do desgaste do ano (`replaced_wear`, 1,5 %) de cada planta privada que dá
+  lucro, a de maior retorno primeiro, até onde vai o caixa (`last_plant::mend`). O que o caixa não
+  paga, ou o que o mercado não tem, se acumula em `Plant::wear`, e janeiro tira os níveis inteiros.
+  A planta que dá prejuízo, a do Estado e o artesanato não recebem reposição.
+
+As duas foram desenhadas para andar juntas: sem a primeira, o que sobra das famílias continua
+chegando ao fundo e, sem a manutenção geral, vira obra. Com `upkeep_replaces_wear` ligada, a
+`last_plant_upkeep` não faz nada, para o mesmo desgaste não ser pago duas vezes; com
+`hand_farms_last`, a fazenda à mão não se gasta nem é reposta.
+
+**Simplificação.** O fundo do país paga também a planta de dono estrangeiro que está nele.
+
+## A obra mecanizada e a técnica (CZ1, chave desligada)
+
+A obra mecanizada (`mechanized_construction`) rende 2,15 vezes a obra à mão por trabalhador, e nenhuma
+técnica a prende: qualquer construtora pode adotá-la desde 1925. Nos Estados Unidos a obra por
+empregado ficou no mesmo lugar até a guerra; o ganho medido por hora, de cerca de 2 % ao ano, é de
+1958 a 1967 (BLS, Working Paper 478, tabela 1).
+
+Com `mechanized_works_by_technology`, ela espera a técnica que a lista em `under_switch`
+(`data/research/technologies.ron`), hoje a mineração a céu aberto (uso industrial em 1950): é a
+mesma frota de tratores e caminhões pesados. A de terraplenagem, de 1931, viria duas décadas cedo
+demais. O tamanho do salto não muda, só a data.
+
+## O custo da obra por prédio (FX1, chave desligada)
+
+Decisão do dono de 2026-12-26: cada construção tem o seu custo. Hoje um nível de qualquer prédio
+custa `CAPITAL_YEARS` (3) anos do valor que adiciona, da loja à ferrovia.
+
+Com `cost_by_building`, o nível custa os `capital_years` do prédio (`buildings.ron`). Fontes, conta e
+situação de cada número: `data/economy/SOURCES.md`.
+
+- **O número é o do prédio novo.** A fonte dá o estoque líquido, que desconta o que já se gastou. No
+  jogo um nível produz inteiro até sair, e quem constrói paga o novo.
+- **Quem lê.** `monthly::level_capital`, e por ela a obra do fundo e do Estado, a troca de método, a
+  reposição, a conversão de guerra, a participação estrangeira e a abertura de 1925. O retorno do
+  capital estrangeiro (`foreign_capital::site_return`) divide pelos mesmos anos. O capital por
+  método (seção "Capital por método") continua multiplicando o nível do primeiro método.
+- **Sem número:** o artesanato informal e o transporte tradicional, que ninguém constrói, e o
+  monumento, que não adiciona valor (o custo dele vem da decisão que o ergue).
+
+**O que se espera, sem medida ainda.** O retorno anda ao contrário do custo: o da loja sobe 4 vezes,
+o da ferrovia cai a um quinto. O risco é o fundo parar de erguer moradia, ferrovia e usina.
 
 ## Aberto
 

@@ -9,7 +9,6 @@ use bf_sim::agendas::AgendaCondition;
 use bf_ui_kit::surface::ink;
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold};
 use bf_ui_kit::tokens::{size, space};
-use bf_ui_kit::{Button, ButtonSize};
 use egui::{Align2, RichText, Sense, Stroke, Ui, Vec2, pos2};
 use laplace_schelling::calendar::Date;
 
@@ -664,13 +663,11 @@ pub fn on_country(ui: &mut Ui, i18n: &I18n, h: &HistoryView, tag: &str) -> bool 
         );
     }
     bf_ui_kit::small(ui, &i18n.tr("history-on-weight"));
-    let b = Button::ghost(&i18n.tr("history-on-open"))
-        .size(ButtonSize::Medium)
-        .show(ui);
+    let b = bf_ui_kit::link(ui, &i18n.tr("history-on-open"));
     b.clicked() || keys::single(ui, "country.history", 'H', b.rect)
 }
 
-/// In the draft of a demand on `target`, beside the casus belli: the popular pressure for war
+/// In the draft of a demand on `target`, under its name: the popular pressure for war
 /// between it and the player, with where it comes from.
 pub(super) fn on_demand(ui: &mut Ui, i18n: &I18n, h: &HistoryView, target: &str) {
     for p in h.war_push.iter().filter(|p| p.share > 0.0) {
@@ -868,6 +865,25 @@ fn character(ui: &mut Ui, i18n: &I18n, h: &HistoryView, c: &CharacterLine) {
     bf_ui_kit::small(ui, &state);
     // H7b: what it changes while it lives.
     bf_ui_kit::small(ui, &effect(i18n, c));
+    if let Some(p) = c.push {
+        let share = |v: i32| arg(crate::text::pct_read(i18n, f64::from(v) / 10.0));
+        // The month's pressure is of the 1st and the characters come on the 8th.
+        let new = c.appeared.is_some_and(|d| (d.0, d.1) == h.month);
+        let line = if new {
+            i18n.tr("history-character-push-next")
+        } else if p.leader > 0 {
+            i18n.tr_args(
+                "history-character-push",
+                &[
+                    ("pressure", share(p.pressure)),
+                    ("without", share(p.pressure - p.leader)),
+                ],
+            )
+        } else {
+            i18n.tr("history-character-push-none")
+        };
+        bf_ui_kit::small(ui, &line);
+    }
     if let Some(o) = c.office {
         bf_ui_kit::small(
             ui,
@@ -878,6 +894,29 @@ fn character(ui: &mut Ui, i18n: &I18n, h: &HistoryView, c: &CharacterLine) {
         );
     }
     bf_ui_kit::gap(ui, space::XS);
+}
+
+/// In the country panel of `tag`: who heads its government now (`characters`), with the date, the
+/// one of history and the effect on hover. Nothing with the switch off, or for a country whose
+/// head is not in the characters' file or died.
+pub(super) fn head_of_government(ui: &mut Ui, i18n: &I18n, h: &HistoryView, tag: &str) {
+    let mut all = h.characters.iter();
+    let Some(c) = all.find(|c| c.tag == tag && c.head && c.alive()) else {
+        return;
+    };
+    let mut tip = Vec::new();
+    if let Some(d) = c.appeared {
+        let date = ("date", arg(day(i18n, d)));
+        tip.push(i18n.tr_args("history-character-in-office", &[date]));
+    }
+    if let Some(o) = c.office {
+        let date = ("date", arg(date_short(i18n, o)));
+        tip.push(i18n.tr_args("history-character-office-ref", &[date]));
+    }
+    tip.push(effect(i18n, c));
+    ui.scope(|ui| bf_ui_kit::stat_row(ui, &i18n.tr("history-character-head"), &c.name))
+        .response
+        .on_hover_text(bf_ui_kit::tooltip_text(&tip.join("\n")));
 }
 
 /// H7b: what the character changes, by role: on while it lives, else what it would change.

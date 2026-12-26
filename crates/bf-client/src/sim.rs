@@ -315,8 +315,22 @@ fn population_of(
         _ => {
             let table = rules.as_ref().and_then(|r| r.communities.as_deref());
             let cat = rules.as_ref().map(|r| &*r.catalogue);
-            crate::population::read(session.world(), session.player(), date, table, cat)
-                .map(Arc::new)
+            let to_vacancy = rules
+                .as_ref()
+                .is_some_and(|r| r.switches.migration_to_vacancy);
+            let spend_spare = rules
+                .as_ref()
+                .is_some_and(|r| r.switches.households_spend_spare);
+            crate::population::read(
+                session.world(),
+                session.player(),
+                date,
+                table,
+                cat,
+                to_vacancy,
+                spend_spare,
+            )
+            .map(Arc::new)
         }
     }
 }
@@ -366,18 +380,32 @@ fn forces_of(
     last: &Option<Arc<crate::forces_view::ForcesView>>,
 ) -> Option<Arc<crate::forces_view::ForcesView>> {
     let date = session.clock().date;
-    // An order placed or cancelled, or a formation disbanded, shows at once, not at the turn of
-    // the month.
+    // An order placed or cancelled, a formation disbanded, a war that begins or ends or another
+    // level of mobilization shows at once, not at the turn of the month.
     let now = || {
         let w = session.world();
         let tag = session.player()?;
         let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
         let peace = &rules.as_ref()?.war.as_ref()?.1;
         let stock = w.war.countries.get(ci).map(crate::forces_view::stock)?;
-        Some((stock, crate::forces_view::week_read(w, peace, ci, date)))
+        let level = peace.mobilization.is_some();
+        let level = level.then(|| w.mobilization.of(ci as u16));
+        Some((
+            stock,
+            bf_sim::war::budget::at_war(w, ci),
+            crate::forces_view::week_read(w, peace, ci, date),
+            level,
+        ))
     };
     match last {
-        Some(f) if f.month == (date.year, date.month) && now() == Some((f.stock, f.week)) => {
+        Some(f)
+            if f.month == (date.year, date.month)
+                && now() == Some((f.stock, f.at_war, f.week, f.levels.as_ref().map(|l| l.now)))
+                // The January that sizes the army runs on its first Monday, not on the 1st.
+                && f.by_class
+                    .as_ref()
+                    .is_none_or(|b| b.next_year == crate::forces_view::next_sizing(date)) =>
+        {
             Some(Arc::clone(f))
         }
         _ => {
@@ -395,6 +423,11 @@ fn forces_of(
             )?;
             if let Some(c) = v.came_from.as_mut() {
                 c.settled = crate::forces_view::last_settlement(session.clock());
+            }
+            // Only a war weighed by the commitment (G8) tires more with more men called up.
+            if let Some(l) = v.levels.as_mut() {
+                let conduct = r.fight.as_ref().and_then(|x| x.conduct.as_deref());
+                l.colonial &= conduct.is_some_and(|c| c.rules.support.duration_by_commitment);
             }
             // AL1–AL3: the treaty caps by type on what may be ordered.
             if let (Some(o), Some(ci)) = (
@@ -914,17 +947,18 @@ fn peace_cooldown(r: &bf_sim::game::Rules) -> Option<u32> {
         .map(|s| s.rules.cooldown_months)
 }
 
-/// The player's agreements, read again when they changed or the year turned.
+/// The player's agreements, read again when they changed or the month turned.
 fn agreements_of(
     session: &Session,
     rules: &Rules,
     last: &Option<Arc<crate::agreements_view::AgreementsView>>,
 ) -> Option<Arc<crate::agreements_view::AgreementsView>> {
-    let year = session.clock().date.year;
+    let date = session.clock().date;
+    let month = (date.year, date.month);
     let w = session.world();
     match last {
         Some(v)
-            if v.signature == crate::agreements_view::signature(w, year)
+            if v.signature == crate::agreements_view::signature(w, month)
                 && session.player() == Some(v.me.as_str()) =>
         {
             Some(Arc::clone(v))
@@ -932,8 +966,13 @@ fn agreements_of(
         _ => {
             let negotiation = rules.as_ref().is_some_and(|r| r.switches.negotiation);
             let ai_denounce = rules.as_ref().is_some_and(|r| r.switches.ai_denounce);
-            let mut v =
-                crate::agreements_view::read(w, session.player()?, year, negotiation, ai_denounce)?;
+            let mut v = crate::agreements_view::read(
+                w,
+                session.player()?,
+                month,
+                negotiation,
+                ai_denounce,
+            )?;
             // 3: how long a treaty signed at the table holds the pair after it ends.
             v.peace_holds = rules.as_ref().and_then(peace_cooldown);
             // AL6: what denouncing a clause of caps by type is worth, a year of breaches.
@@ -1447,6 +1486,9 @@ impl Monthly {
     fn read(session: &Session, rules: &Rules, extras: &Extras, last: &Monthly) -> Self {
         let influence = influence_of(session, rules, &last.influence);
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
+        let forces = forces_of(session, rules, &last.forces);
+        let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
+        let journal = journal_of(session, rules, &last.journal).map(|j| j.with_levels(levels));
         Self {
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
@@ -1475,7 +1517,7 @@ impl Monthly {
             fronts: fronts_of(session, rules, &last.fronts),
             control: control_of(session, &last.control),
             figures: figures_of(session, rules, &last.figures),
-            journal: journal_of(session, rules, &last.journal),
+            journal,
             population: population_of(session, rules, &last.population),
             demands: demands_of(session, rules, &last.demands),
             history: history_of(session, rules, &last.history),
@@ -1484,7 +1526,7 @@ impl Monthly {
             influence,
             owners: owners_of(session, rules, &last.owners),
             liberation: liberation_of(session, rules, &last.liberation),
-            forces: forces_of(session, rules, &last.forces),
+            forces,
         }
     }
 }
@@ -1581,6 +1623,10 @@ fn snapshot_of(
                             points: r.pressure.is_some(),
                             military: r.ai_budget.is_some(),
                             war_cap: r.ai_budget.as_ref().map(|b| b.rule.war_deficit),
+                            levels: r
+                                .war
+                                .as_ref()
+                                .is_some_and(|(_, p)| p.mobilization.is_some()),
                             orders: january && r.fight.is_some(),
                             units,
                             service: r.ai_mobilise.is_some()
@@ -1647,6 +1693,9 @@ fn snapshot_of(
                         .filter(|_| r.switches.confidence_deadband)
                         .map(|c| c.deadband);
                     v.pull = r.switches.contagion_pull;
+                    if let Some(rule) = r.confidence.as_deref() {
+                        v.sources = crate::confidence_view::contagion_sources(w, ci, rule, v.pull);
+                    }
                     Some(v)
                 });
             g.mood = session
@@ -1663,7 +1712,9 @@ fn snapshot_of(
             g
         })
         .map(Arc::new),
-        laws: crate::laws_view::Live::read(session.world(), session.player()).map(Arc::new),
+        laws: crate::laws_view::Live::read(session.world(), session.player())
+            .map(|l| l.on(session.world(), session.clock().date))
+            .map(Arc::new),
     }
 }
 

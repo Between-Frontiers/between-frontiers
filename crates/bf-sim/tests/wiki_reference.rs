@@ -33,6 +33,18 @@ const SWITCHES: &[(&str, &str)] = &[
         "Independência: com o valor colonial e a guerra ligados, a metrópole pesa contra o custo o valor completo da colônia (tributo, mercado cativo, capital e colonos), e não só o tributo.",
     ),
     (
+        "households_spend_spare",
+        "As famílias gastam tudo o que não poupam, por mais que passe das necessidades delas. Desligada, o que passa de 120 vezes o custo do conforto e do luxo vai para o fundo de investimento do país.",
+    ),
+    (
+        "cost_by_building",
+        "Cada prédio novo custa o capital que o ramo dele prende: a loja e a confecção ficam baratas, a ferrovia, a usina e a moradia ficam caras. Desligada, todo prédio custa três anos do valor que adiciona.",
+    ),
+    (
+        "mechanized_works_by_technology",
+        "A obra mecanizada espera uma técnica do pós-guerra, a mineração a céu aberto. Desligada, qualquer construtora pode adotá-la desde 1925.",
+    ),
+    (
         "power_rivalry",
         "Duas grandes potências de regimes opostos e tamanho próximo viram rivais ao longo de 10 anos depois que acaba uma guerra entre grandes potências ou que uma delas cai, e a hostilidade entre as duas sobe. A rivalidade se desfaz no mesmo ritmo quando um dos lados muda de regime, fica para trás ou assina um acordo com o outro.",
     ),
@@ -525,6 +537,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A fábrica que vende menos do que pode fazer demite parte da equipe a cada mês.",
     ),
     (
+        "laid_off_wait",
+        "A fábrica só começa a demitir abaixo de 90 % de uso, e o demitido fica sem trabalho, contado como desempregado, até uma fábrica contratar de novo; a cada mês, 4 % dos que esperam desistem e vão para o trabalho de rua. Precisa da chave `jobs_follow_use`. Desligada, o demitido já está na rua no mesmo mês.",
+    ),
+    (
         "land_not_for_sale",
         "Em paz, a IA não assina tratado que entregue terra sua (estado, país libertado ou união) nem que renuncie a uma reivindicação sua, seja qual for o pagamento. Entre países em guerra nada muda. Desligada, a conta do tratado dá valor zero aos dois, e qualquer pagamento os compra.",
     ),
@@ -845,6 +861,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O lucro da empresa do Estado vai ao Tesouro sem sair também do fundo de investimento do país, e o prejuízo dela não engorda o fundo. Desligada, o fundo perde toda semana o que essas empresas lucram e ganha o que elas perdem.",
     ),
     (
+        "staple_farms_switch_if_sold",
+        "A fazenda de trigo, milho ou arroz só troca de método por conta própria onde o país usa e vende pelo menos 90 % do que essas fazendas podem colher, a mesma barra da fazenda nova. Desligada, ela se moderniza mesmo com a colheita sem comprador.",
+    ),
+    (
         "state_industry",
         "O governo constrói fábricas: os níveis que o Tesouro pagou são do Estado, e o lucro ou o prejuízo deles vai ao Tesouro.",
     ),
@@ -901,6 +921,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Os tratados de 1925 valem como acordos: chamam aliados para as crises e a quebra fica registrada.",
     ),
     (
+        "treaty_terms",
+        "Os acordos de 1925 acabam na data que já estava marcada ou prometida quando o jogo começa: as ocupações da Nicarágua e do Ruhr em 1925, a da Renânia e a união aduaneira do Sarre em 1935. O fim que a história só decidiu depois não entra. Precisa de `treaties_in_force`. Desligada, eles duram até alguém os denunciar.",
+    ),
+    (
         "umbrella_direction",
         "Na guerra que o país declara, ou na crise em que exige, a bomba do aliado que só o defende não conta no equilíbrio; contam os aliados que entram no ataque. O guarda-chuva vale para quem é atacado.",
     ),
@@ -911,6 +935,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "union_services",
         "Em uma união aduaneira, serviços e finanças também se negociam entre os países.",
+    ),
+    (
+        "upkeep_replaces_wear",
+        "Todo mês, antes de obra nova, o fundo do país paga o desgaste das fábricas e fazendas privadas que dão lucro, até onde vai o caixa, e o que não paga se gasta. Desligada, o fundo gasta 3 % do saldo por semana numa manutenção que não conserta nada, e tudo se gasta em janeiro.",
     ),
     (
         "wage_by_scarcity",

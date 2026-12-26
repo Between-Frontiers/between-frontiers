@@ -1163,7 +1163,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                         _ => false,
                     };
                     if !state_shown {
-                        country_panel::show(shared, ui, country);
+                        country_panel::show(shared, ui, country, snap.history.as_deref());
                         // Its historical agenda, the wars its people demand and what others
                         // have against it.
                         if let (Some(h), Some(world)) = (&snap.history, &shared.world) {
@@ -1413,6 +1413,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.government = None;
             state.research_open = true;
         }
+        if res.open_routes {
+            state.government = None;
+            state.war = Some(super::war::Window {
+                to_fronts: true,
+                ..Default::default()
+            });
+        }
         // "Renegotiate" in the debts tab: the negotiation table, in the Agendas, with the
         // revision on it.
         if let Some(draft) = res.renegotiate.clone() {
@@ -1445,6 +1452,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 c,
                 GameCommand::NuclearTest { .. } | GameCommand::NuclearProgramme { share: None, .. }
             ) {
+                state.restore_point_before(shared, Reason::War);
+            }
+            // Another level of mobilization moves men in or out of work for months.
+            if matches!(c, GameCommand::SetMobilization { .. }) {
                 state.restore_point_before(shared, Reason::War);
             }
             // Capital controls freeze every position abroad: a point first.
@@ -2684,13 +2695,22 @@ fn overview(
     if res.open_war && state.war.is_none() {
         toggle_war(state);
     }
-    if res.open_forces {
+    // With the levels of mobilization, the forces tab decides what the journal did.
+    let levels = snap.forces.as_deref().is_some_and(|f| f.levels.is_some());
+    if res.open_forces || (res.ask_mobilize && levels) {
         open_forces(state);
+    }
+    if res.open_money {
+        state.pick = None;
+        state.government = Some(super::government::Window {
+            tab: super::government::Tab::Money,
+            ..Default::default()
+        });
     }
     if res.open_history {
         open_track(state);
     }
-    if res.ask_mobilize {
+    if res.ask_mobilize && !levels {
         // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
         state.journal = Some(super::journal::Window {
             picked: Some("forces".into()),

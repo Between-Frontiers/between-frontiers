@@ -18,9 +18,9 @@ gov-tip-indirect =
     A lei de tributação em vigor põe teto no imposto de renda: { $caps }.
     O que os tetos impedem a regra de cobrar (a média do corte das três classes) é cobrado no consumo, até { $ceiling }.
     Alíquota sobre consumo: { $rate }. Última semana: { $week }.
-gov-state-firms = Lucro de estatais
+gov-state-firms = Estado na indústria
 gov-tip-state-firms =
-    O Estado é dono de { $ownership } da indústria; { $paid } do que essa parte rende vai ao Tesouro, pela lei de propriedade em vigor.
+    O Estado é dono de { $ownership } da indústria; { $paid } do que essa parte rende vai ao Tesouro, pela lei de propriedade em vigor. O lucro das empresas do próprio Estado entra inteiro.
     Última semana: { $week }.
 gov-customs = Receita aduaneira
 gov-tip-customs =
@@ -61,6 +61,10 @@ gov-tip-works = Pontos de construção pagos às obras públicas da fila, confor
 gov-tip-interest =
     Juros da dívida em mãos privadas e no exterior ({ $cost } ao ano sobre { $debt } de dívida).
     Os juros do banco central voltam ao Tesouro e não entram aqui.
+gov-to-governments = A outros governos
+gov-to-governments-tip = Juros e principal que o Tesouro pagou das dívidas entre governos (reparações e dívidas de guerra). Os credores e os prazos estão em Dívidas entre governos. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda e dívida, nas contas externas.
+gov-from-governments = De outros governos
+gov-from-governments-tip = Juros e principal que outros governos pagaram ao Tesouro pelas dívidas entre governos (reparações e dívidas de guerra). Os devedores e os prazos estão em Dívidas entre governos. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda e dívida, nas contas externas.
 gov-tip-yearly = Última semana: { $week }; × 52 = { $year } ({ $gdp } do PIB).
 gov-tip-spending = { $gdp } do PIB.
 gov-balance = Saldo
@@ -94,7 +98,7 @@ gov-elsewhere-works = Obra pública: { $n ->
    *[other] { $n } obras na fila
 }
 gov-elsewhere-works-open = Abrir Obras
-gov-elsewhere-migration = Lei de migração: { $law }
+gov-elsewhere-migration = Mudança de moradia dentro do país: { $law }
 gov-elsewhere-migration-open = Abrir Leis
 
 gov-cat-0 = Infraestrutura ({ $share })
@@ -107,9 +111,9 @@ gov-tip-priority =
     Na fila: { $works } obras desta categoria, { $done } dos pontos entregues.
 gov-works-stopped = Todos os pesos em zero: nenhuma obra pública nova.
 
-gov-migration = Lei de migração
+gov-migration = Mudança de moradia dentro do país
 gov-migration-both = Vale junto com a lei em vigor neste grupo.
-gov-migration-open = Aberta
+gov-migration-open = Livre
 gov-migration-restricted = Restrita
 gov-migration-open-tip = Qualquer um pode se mudar para a cidade que pagar melhor.
 gov-migration-restricted-tip = Só 1/4 do fluxo dentro do estado e 1/10 entre estados passam.
@@ -184,6 +188,8 @@ gov-tip-debt-fx =
 gov-debt-total = Total
 gov-debt-total-value = { $amount } · { $gdp } do PIB
 gov-tip-debt-total = Soma dos quatro credores contra o PIB do último ano ({ $gdp_value }) = { $gdp }.
+gov-debt-governments = À parte: a outros governos
+gov-debt-governments-tip = Reparações e dívidas de guerra, feitas por tratado, fora do total acima. O valor é pelo câmbio de hoje; em Dívidas entre governos, onde estão os credores, ele aparece sem o câmbio. O que se paga por ano está no Orçamento, em "A outros governos".
 gov-interest = Juros
 gov-interest-paid = Juros pagos por ano
 gov-tip-interest-paid =
@@ -271,5 +277,8 @@ gov-tip-foreign-by-gap = O fundo manda para fora uma parte do dinheiro livre ant
 gov-foreign-share-risk = Risco pela parte de fora
 gov-foreign-share-risk-value = +{ $premium } ao ano pedido aqui
 gov-tip-foreign-share-risk = Quanto mais das fábricas do país é de fora, mais retorno um fundo estrangeiro pede para construir aqui: a parte de fora vezes { $slope } ao ano, somado ao prêmio pelas expropriações passadas. É a concorrência com as fábricas de fora que já estão aqui e o risco político de uma presença estrangeira grande.
+gov-foreign-takings = Expropriações passadas
+gov-foreign-takings-value = +{ $premium } ao ano · última em { $year }
+gov-tip-foreign-takings = Retorno a mais que um fundo estrangeiro pede para construir aqui porque o país já tomou fábricas de fora sem pagar. Em { $year } foram { $share } do capital estrangeiro no país. O peso de cada expropriação cai à metade a cada { $half } anos e se soma ao risco pela parte de fora.
 gov-foreign-local-payout = Dividendo fica no país
 gov-tip-foreign-local-payout = Ligado, do lucro de uma fábrica de fora a parte que uma fábrica nacional paga aos donos fica com os capitalistas daqui, e o dono estrangeiro leva o resto.

@@ -2868,6 +2868,8 @@ pub struct DepotLine {
     pub top: Fixed,
     /// The weeks of combat the ceiling stands for, of the ammunition; `None` for equipment.
     pub weeks: Option<u32>,
+    /// What the depot gains (or loses) of it in the coming week ([`depot_week`]).
+    pub week: Fixed,
 }
 
 /// The depot of country `ci` against its ceilings, in the order of the goods, with what it holds of goods
@@ -2883,6 +2885,7 @@ pub fn depot_reading(
     let c = world.war.countries.get(ci)?;
     let callable = callable_men(mil, peace, cap, world, ci, c, c.reserve);
     let tops = depot_tops(mil, peace, cap, &c.formations, callable);
+    let week = |g| depot_week(world, mil, peace, ci, c, g);
     let mut goods: Vec<u16> = tops.iter().chain(&c.depot).map(|(g, _)| *g).collect();
     goods.sort_unstable();
     goods.dedup();
@@ -2894,10 +2897,65 @@ pub fn depot_reading(
                 held: held(&c.depot, good),
                 top: held(&tops, good),
                 weeks: (good == mil.rules.ammunition).then_some(cap.ammo_weeks),
+                week: week(good),
             })
             .filter(|l| l.held.is_positive() || l.top.is_positive())
             .collect(),
     )
+}
+
+/// What the forces have for the depot in a week, and the part its ceilings keep unspent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DepotUnspent {
+    /// The military room over what the forces use and order.
+    pub left: Fixed,
+    /// Of it, what stays in the Treasury because a good is at its ceiling (D2).
+    pub unspent: Fixed,
+}
+
+/// The rule of the purchases above the needs (`Forces`, step 5), on today's room, prices and
+/// depot, with the needs, the orders in progress and the staff school of the last week. `None`
+/// with the switch off, before the first week, or when the state buys nothing for the depot (AE1).
+/// For the screen; the tick does not call it.
+pub fn depot_unspent(
+    world: &GameWorld,
+    mil: &Military,
+    peace: &PeaceRules,
+    cat: &crate::econ::Catalogue,
+    ci: usize,
+) -> Option<DepotUnspent> {
+    let cap = peace.depot_cap.as_ref()?;
+    let c = world.war.countries.get(ci)?;
+    let m = world.econ.markets.get(ci)?;
+    let nobody = (peace.no_army_no_orders || peace.no_army_no_purchases)
+        && c.without_forces()
+        && !in_a_war(world, ci);
+    if c.orders.is_empty() || nobody {
+        return None;
+    }
+    let price = |list: &[(u16, Fixed)]| -> Fixed {
+        list.iter()
+            .map(|(g, q)| *q * m.price[usize::from(*g)])
+            .sum()
+    };
+    let used = price(&c.orders) - price(&c.upgrade);
+    let left = (crate::econ::public::military_room(m, cat) - used).max(Fixed::ZERO);
+    let callable = callable_men(mil, peace, cap, world, ci, c, c.reserve);
+    let tops = depot_tops(mil, peace, cap, &c.formations, callable);
+    let priced = || {
+        cat.state_basket.iter().copied().filter(|(g, _)| {
+            cat.military.get(usize::from(*g)).copied().unwrap_or(false)
+                && m.price[usize::from(*g)].is_positive()
+        })
+    };
+    let total: i64 = priced().map(|(_, w)| w).sum();
+    let unspent = priced()
+        .map(|(g, w)| {
+            let takes = depot_room(&tops, &c.depot, g) * m.price[usize::from(g)];
+            (left.mul_ratio(w, total.max(1)) - takes).max(Fixed::ZERO)
+        })
+        .sum();
+    Some(DepotUnspent { left, unspent })
 }
 
 /// How much of good `g` the depot still takes under `tops` ([`depot_tops`]). Nothing when it
@@ -3003,43 +3061,130 @@ pub fn by_class_reading(
     ci: usize,
     months: Option<u16>,
 ) -> Option<(i64, ByClassParts)> {
-    let rule = peace.by_class.as_ref()?;
-    if peace.peace_size != PeaceSize::ShareOfServiceAge {
-        return None;
-    }
-    let c = world.war.countries.get(ci)?;
-    if c.mobilized || c.peace_share == Fixed::ZERO {
-        return None;
-    }
-    let of_age = men_of_service_age(&mil.rules, world, ci);
-    let land_men: i64 = c
-        .formations
-        .iter()
-        .filter(|f| {
-            mil.types[f.unit as usize].domain == Domain::Land
-                && !f.called_up
-                && !f.raised
-                && !f.colonial
-        })
-        .map(|f| men(mil, f))
-        .sum();
-    if of_age == 0 || land_men <= 0 {
-        return None;
-    }
-    let tag = &world.countries.iter().nth(ci)?.1.tag;
     let law = law_in_force(world, politics, ci);
-    let serving = months.or_else(|| world.war.reserve.of(ci as u16).map(|r| r.serving_months));
-    let parts = by_class_parts(
-        rule,
-        peace.reserve_cohorts.as_ref(),
-        serving,
-        tag,
-        (law, c.law_then),
-        (of_age, mil.rules.service_age),
-        c.peace_share * of_age as i64,
-        land_men,
-    );
-    Some((land_men, parts))
+    let r = ClassArmy::of(world, mil, peace, ci, law, months)?;
+    Some((r.land_men, r.parts(r.land_men)))
+}
+
+/// The army in peace by the class of country `ci` were `law` its `conscription` effect, for the
+/// screen of the laws: the men under arms today, the law's target and the size each of the next
+/// `januaries` gives, with today's men of service age and without the budget's cap, at `months`
+/// of service (`None`, the months in effect). `None` as in [`by_class_reading`]. The tick does
+/// not call it.
+pub fn by_class_ahead(
+    world: &GameWorld,
+    mil: &Military,
+    peace: &PeaceRules,
+    ci: usize,
+    law: i32,
+    months: Option<u16>,
+    januaries: usize,
+) -> Option<ByClassAhead> {
+    let r = ClassArmy::of(world, mil, peace, ci, law, months)?;
+    let sizes = std::iter::successors(Some(r.land_men), |&men| Some(r.january(men)))
+        .skip(1)
+        .take(januaries)
+        .collect();
+    Some(ByClassAhead {
+        here: r.land_men,
+        target: r.parts(r.land_men).target.max(Fixed::ZERO).to_int_floor(),
+        sizes,
+    })
+}
+
+/// What [`by_class_ahead`] reads of a law.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ByClassAhead {
+    pub here: i64,
+    pub target: i64,
+    /// The size each January gives, the next one first.
+    pub sizes: Vec<i64>,
+}
+
+/// What [`by_class`] takes for one country, read from the world for the screens.
+struct ClassArmy<'a> {
+    rule: &'a super::ByClassRule,
+    reserve: Option<&'a super::reserve::ReserveRule>,
+    serving: Option<u16>,
+    tag: &'a str,
+    laws: (i32, i32),
+    ages: (u64, (u32, u32)),
+    base: Fixed,
+    land_men: i64,
+}
+
+impl<'a> ClassArmy<'a> {
+    fn of(
+        world: &'a GameWorld,
+        mil: &Military,
+        peace: &'a PeaceRules,
+        ci: usize,
+        law: i32,
+        months: Option<u16>,
+    ) -> Option<Self> {
+        let rule = peace.by_class.as_ref()?;
+        if peace.peace_size != PeaceSize::ShareOfServiceAge {
+            return None;
+        }
+        let c = world.war.countries.get(ci)?;
+        if c.mobilized || c.peace_share == Fixed::ZERO {
+            return None;
+        }
+        let of_age = men_of_service_age(&mil.rules, world, ci);
+        let land_men: i64 = c
+            .formations
+            .iter()
+            .filter(|f| {
+                mil.types[f.unit as usize].domain == Domain::Land
+                    && !f.called_up
+                    && !f.raised
+                    && !f.colonial
+            })
+            .map(|f| men(mil, f))
+            .sum();
+        if of_age == 0 || land_men <= 0 {
+            return None;
+        }
+        Some(Self {
+            rule,
+            reserve: peace.reserve_cohorts.as_ref(),
+            serving: months.or_else(|| world.war.reserve.of(ci as u16).map(|r| r.serving_months)),
+            tag: &world.countries.iter().nth(ci)?.1.tag,
+            laws: (law, c.law_then),
+            ages: (of_age, mil.rules.service_age),
+            base: c.peace_share * of_age as i64,
+            land_men,
+        })
+    }
+
+    /// The parts of the rule with `men` under arms.
+    fn parts(&self, men: i64) -> ByClassParts {
+        by_class_parts(
+            self.rule,
+            self.reserve,
+            self.serving,
+            self.tag,
+            self.laws,
+            self.ages,
+            self.base,
+            men,
+        )
+    }
+
+    /// The size a January gives an army of `men`.
+    fn january(&self, men: i64) -> i64 {
+        by_class(
+            self.rule,
+            self.reserve,
+            self.serving,
+            self.tag,
+            self.laws,
+            self.ages,
+            self.base,
+            men,
+        )
+        .to_int_floor()
+    }
 }
 
 /// What the budget cap (`Switches::peace_army_budget`) reads for country `ci` this week.
@@ -3226,6 +3371,120 @@ pub fn kit_reading(
     let c = world.war.countries.get(ci)?;
     let spec = mil.spec(inf, 0);
     Some((kit_men(&spec.equipment, &c.depot, spec.men), c.reserve))
+}
+
+/// OB1 B: a good of the infantry's equipment the depot does not hold for the whole reserve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KitShort {
+    pub good: u16,
+    /// The reservists the depot's stock of it alone would equip.
+    pub men: u64,
+    /// The men it equips more (or fewer) after the coming week ([`depot_week`]).
+    pub week: i64,
+}
+
+/// The goods of the infantry's equipment that do not reach the whole reserve, the shortest
+/// first: the first is [`kit_reading`]'s count. Empty with the switch off. For the screen; the
+/// tick does not call it.
+pub fn kit_short(
+    world: &GameWorld,
+    mil: &Military,
+    peace: &PeaceRules,
+    ci: usize,
+) -> Vec<KitShort> {
+    let inf = mil.unit("infantry").filter(|_| peace.call_up_by_kit);
+    let (Some(inf), Some(c)) = (inf, world.war.countries.get(ci)) else {
+        return Vec::new();
+    };
+    let spec = mil.spec(inf, 0);
+    let week = |g: u16, per: Fixed| {
+        let gain = depot_week(world, mil, peace, ci, c, g);
+        (gain / per * Fixed::from_int(i64::from(spec.men))).to_int_floor()
+    };
+    short_goods(&spec.equipment, &c.depot, spec.men, c.reserve)
+        .into_iter()
+        .map(|(good, men)| {
+            let per = spec.equipment.iter().find(|(g, _)| *g == good);
+            KitShort {
+                good,
+                men,
+                week: per.map_or(0, |(g, per)| week(*g, *per)),
+            }
+        })
+        .collect()
+}
+
+/// What the depot of country `ci` gains of good `g` in the coming week, if the market delivers
+/// what it delivered in the last one: the purchases for the depot, less what the formations that
+/// lack equipment draw on it ([`formations_draw`]) and the wear. Without the men a mobilization
+/// calls and the front's ammunition. For the screen.
+fn depot_week(
+    world: &GameWorld,
+    mil: &Military,
+    peace: &PeaceRules,
+    ci: usize,
+    c: &CountryWar,
+    g: u16,
+) -> Fixed {
+    let ratio = world.econ.markets.get(ci).map(|m| &m.buy_ratio);
+    let ratio = ratio.and_then(|r| r.get(usize::from(g)).copied());
+    let ratio = ratio.unwrap_or(Fixed::ZERO);
+    let bought = held(&c.upgrade, g) * ratio;
+    let stock = held(&c.depot, g);
+    let lack = formations_draw(world, mil, peace, ci, c, g, held(&c.repair, g) * ratio);
+    let drawn = lack.min(stock + bought);
+    week_gain(stock, bought - drawn, mil.rules.maintenance)
+}
+
+/// What the formations of `c` still lack of good `g` once `repaired` of it, the week's purchases
+/// to make good their equipment, is shared among them: what they ask of the depot (`Forces`,
+/// step 1).
+fn formations_draw(
+    world: &GameWorld,
+    mil: &Military,
+    peace: &PeaceRules,
+    ci: usize,
+    c: &CountryWar,
+    g: u16,
+    repaired: Fixed,
+) -> Fixed {
+    let lacks: Fixed = c
+        .formations
+        .iter()
+        .map(|f| {
+            let keep = match &peace.standard {
+                Some(st) if mil.types[f.unit as usize].domain == Domain::Land => {
+                    st.of(world, ci, f.unit, f.generation)
+                }
+                _ => Fixed::ONE,
+            };
+            let spec = mil.spec(f.unit, f.generation as usize);
+            let want = held(&spec.equipment, g) * f.elements * keep;
+            (want - held(&f.equipment, g)).max(Fixed::ZERO)
+        })
+        .sum();
+    (lacks - repaired).max(Fixed::ZERO)
+}
+
+/// What a stock of the depot gains in a week with `bought` delivered, less what was drawn: the
+/// wear takes its share of what is left.
+fn week_gain(stock: Fixed, bought: Fixed, wear: Fixed) -> Fixed {
+    bought - (stock + bought) * wear
+}
+
+fn short_goods(
+    equipment: &[(u16, Fixed)],
+    depot: &[(u16, Fixed)],
+    men: u32,
+    reserve: u64,
+) -> Vec<(u16, u64)> {
+    let mut short: Vec<(u16, u64)> = equipment
+        .iter()
+        .map(|x| (x.0, kit_men(std::slice::from_ref(x), depot, men)))
+        .filter(|(_, n)| *n < reserve)
+        .collect();
+    short.sort_by_key(|&(g, n)| (n, g));
+    short
 }
 
 /// The `conscription` effect in force in the metropole of `ci`, per mille (0 without laws).
@@ -3483,6 +3742,22 @@ mod by_class_tests {
         assert_eq!(kit_men(&kit, &depot[..1], 1000), 0);
         // No equipment in the catalogue: no limit.
         assert_eq!(kit_men(&[], &depot, 1000), u64::MAX);
+        // The goods that hold a reserve of 6 000, of 5 000 and of 3 000 back, the shortest first.
+        let short = |reserve| short_goods(&kit, &depot, 1000, reserve);
+        assert_eq!(short(6_000), [(7, 3_000), (3, 5_000)]);
+        assert_eq!(short(5_000), [(7, 3_000)]);
+        assert_eq!(short(3_000), []);
+        // The wear takes a tenth of the stock and of what arrives.
+        let gain = |bought| {
+            week_gain(
+                Fixed::from_int(100),
+                Fixed::from_int(bought),
+                Fixed::from_ratio(1, 10),
+            )
+            .to_f64_lossy()
+        };
+        assert!((gain(50) - 35.0).abs() < 1e-3);
+        assert!((gain(0) + 10.0).abs() < 1e-3);
     }
 
     #[test]

@@ -127,12 +127,11 @@ pub fn show(
             for x in &a.left {
                 left(ui, i18n, x);
             }
-            // 3: the pair still held, until the month the hold runs out (read by the year).
+            // 3: the pair still held, until the month the hold runs out.
             if let Some(months) = view.peace_holds {
                 let others = a.held_by_peace(&view.me);
-                if let Some((year, month)) = a.peace_until(months)
+                if let Some((year, month)) = a.still_held(months, view.signature.5)
                     && !others.is_empty()
-                    && year >= view_year(view)
                 {
                     bf_ui_kit::small(
                         ui,
@@ -179,8 +178,14 @@ pub fn show(
             .clause
             .map_or_else(String::new, |c| i18n.tr(&format!("clause-{c}")));
         let line = i18n.tr_args(
-            "agreements-breach",
+            if b.times > 1 {
+                "agreements-breach-repeated"
+            } else {
+                "agreements-breach"
+            },
             &[
+                ("since", arg(date_long(i18n, b.since))),
+                ("times", Arg::Num(f64::from(b.times))),
                 ("date", arg(date_long(i18n, b.date))),
                 ("by", arg(country_name(i18n, &b.by))),
                 ("clause", arg(clause)),
@@ -623,5 +628,5 @@ fn denounce(
 
 /// The year the view was read in.
 fn view_year(view: &AgreementsView) -> i32 {
-    view.signature.5
+    view.signature.5.0
 }
