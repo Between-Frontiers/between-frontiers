@@ -810,4 +810,4 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
 - **Feito. Cada pasta do Governo tem o seu ícone.** Orçamento, Obras, Moeda e dívida, Dívidas entre governos, Comércio,
   Leis e Forças saíram das abas de uma janela só: ficam em pé numa estante na borda esquerda (`screens/folders_rail.rs`,
   painel `Folders` do HUD, que se move e se esconde como os outros), e o ícone abre a sua pasta. Uma abre por vez, e
-  cada uma guarda o próprio lugar e tamanho. A dica do ícone diz o nome, a tecla e o que há dentro (prints 310 a 313).
+  cada uma guarda o próprio lugar e tamanho. A dica do ícone diz o nome, a tecla e o que há dentro (prints 540 a 543).
