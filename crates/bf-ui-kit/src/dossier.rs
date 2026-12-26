@@ -86,18 +86,14 @@ pub struct TabRow {
     /// Another page was opened.
     pub changed: bool,
     pub rects: Vec<Rect>,
-    /// The place of each tab's shortcut, after its label; `None` when the row has no room for them.
-    pub keys: Option<Vec<Rect>>,
 }
 
 /// The folder's tabs in `strip`, left to right, the open one running into the sheet under it.
-/// `keys` is the size of each tab's shortcut (zero: none), kept free inside the tab.
 pub fn tabs<T: PartialEq + Clone>(
     ui: &mut Ui,
     strip: Rect,
     value: &mut T,
     options: &[(T, String)],
-    keys: &[Vec2],
 ) -> TabRow {
     let mut changed = false;
     let mut rects = Vec::with_capacity(options.len());
@@ -115,17 +111,8 @@ pub fn tabs<T: PartialEq + Clone>(
         .collect();
     let n = options.len().max(1) as f32;
     let written: f32 = labels.iter().map(|g| g.size().x).sum();
-    let key_room = |k: usize| match keys.get(k) {
-        Some(s) if s.x > 0.0 => s.x + space::XS,
-        _ => 0.0,
-    };
     let free = strip.width() - written - TAB_GAP * (n - 1.0);
-    let keyed: f32 = (0..options.len()).map(key_room).sum();
-    let room = free - keyed >= 2.0 * n * TAB_PAD_MIN;
-    let pad = ((free - if room { keyed } else { 0.0 }) / (2.0 * n))
-        .clamp(TAB_PAD_MIN, TAB_PAD)
-        .floor();
-    let mut slots = Vec::with_capacity(options.len());
+    let pad = (free / (2.0 * n)).clamp(TAB_PAD_MIN, TAB_PAD).floor();
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(strip)
@@ -133,10 +120,9 @@ pub fn tabs<T: PartialEq + Clone>(
         |ui| {
             ui.spacing_mut().item_spacing.x = TAB_GAP;
             let open_now = value.clone();
-            for (k, ((option, label), galley)) in options.iter().zip(labels).enumerate() {
+            for ((option, label), galley) in options.iter().zip(labels) {
                 let open = open_now == *option;
-                let key = if room { key_room(k) } else { 0.0 };
-                let size = vec2(galley.size().x + 2.0 * pad + key, strip.height());
+                let size = vec2(galley.size().x + 2.0 * pad, strip.height());
                 let (id, rect) = ui.allocate_space(size);
                 // What lies under the window (the map) does not see the pointer through a tab.
                 ui.interact(rect, id.with("block"), Sense::CLICK | Sense::DRAG);
@@ -146,12 +132,7 @@ pub fn tabs<T: PartialEq + Clone>(
                     egui::WidgetInfo::selected(egui::Role::RadioButton, true, open, label)
                 });
                 let lit = response.hovered() || response.has_focus();
-                let middle = paint_tab(ui, rect, pad, galley, open, lit);
-                let slot = keys.get(k).copied().unwrap_or_default();
-                slots.push(Rect::from_min_size(
-                    pos2(rect.right() - pad - slot.x, middle - slot.y / 2.0),
-                    slot,
-                ));
+                paint_tab(ui, rect, pad, galley, open, lit);
                 if response
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .clicked()
@@ -163,15 +144,11 @@ pub fn tabs<T: PartialEq + Clone>(
             }
         },
     );
-    TabRow {
-        changed,
-        rects,
-        keys: room.then_some(slots),
-    }
+    TabRow { changed, rects }
 }
 
-/// Paints a tab, its label `pad` from the left; returns the height its label is centred on.
-fn paint_tab(ui: &Ui, rect: Rect, pad: f32, label: Arc<Galley>, open: bool, lit: bool) -> f32 {
+/// Paints a tab, its label `pad` from the left.
+fn paint_tab(ui: &Ui, rect: Rect, pad: f32, label: Arc<Galley>, open: bool, lit: bool) {
     let round = CornerRadius {
         nw: d::RADIUS_TAB,
         ne: d::RADIUS_TAB,
@@ -200,7 +177,6 @@ fn paint_tab(ui: &Ui, rect: Rect, pad: f32, label: Arc<Galley>, open: bool, lit:
         label,
         d::INK,
     );
-    middle
 }
 
 /// Height over which a page fades where it goes on past the edge, and the part of it, at the very
@@ -593,17 +569,11 @@ mod tests {
         for width in [720.0, 1040.0] {
             let folder = Folder::of(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 420.0)));
             run(&ctx, |ui| {
-                let keys = [vec2(20.0, 13.0); 7];
-                let first = tabs(ui, folder.tabs, &mut 0, &options, &keys);
-                let other = tabs(ui, folder.tabs, &mut 3, &options, &keys);
+                let first = tabs(ui, folder.tabs, &mut 0, &options);
+                let other = tabs(ui, folder.tabs, &mut 3, &options);
                 assert_eq!(first.rects, other.rects, "the row moves with the open page");
                 let last = first.rects.last().unwrap().right();
                 assert!(last <= folder.sheet.right(), "{last} at {width}");
-                // The shortcuts lie inside their tabs, where there is room for them.
-                assert_eq!(first.keys.is_some(), width > 1000.0, "{width}");
-                for (slot, tab) in first.keys.iter().flatten().zip(&first.rects) {
-                    assert!(tab.contains_rect(*slot), "{slot:?} in {tab:?}");
-                }
             });
         }
     }
