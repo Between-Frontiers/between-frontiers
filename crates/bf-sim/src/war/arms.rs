@@ -374,6 +374,15 @@ impl CapRoom {
         Self(left)
     }
 
+    /// How many of `n` elements of `cat` fit, without taking them: all of them for a category
+    /// without a cap.
+    pub fn fits(&self, cat: Option<ArmsCategory>, n: Fixed) -> Fixed {
+        self.0
+            .iter()
+            .find(|(k, _)| Some(*k) == cat)
+            .map_or(n, |(_, left)| n.min(*left).max(Fixed::ZERO))
+    }
+
     /// Takes up to `n` elements of `cat` from the room and returns how many fit: all of them for
     /// a category without a cap.
     pub fn take(&mut self, cat: Option<ArmsCategory>, n: Fixed) -> Fixed {

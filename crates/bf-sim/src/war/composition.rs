@@ -295,6 +295,12 @@ pub fn compose(
     } else {
         Fixed::ZERO
     };
+    // A cap that leaves no room for one bucket gives its share of the year to the other.
+    for (pick, n) in [(wheel, &mut gw), (track, &mut gt)] {
+        if let Some((ty, generation)) = pick {
+            *n = caps.fits(super::ai_orders::category_at(mil, ty, Some(generation)), *n);
+        }
+    }
     let infantry: Fixed = c
         .formations
         .iter()
