@@ -3159,6 +3159,10 @@ pub struct Switches {
     /// rule fades over a generation; what it takes, over five years. Off: every country starts at
     /// the life its comfort, schooling and food give.
     pub life_start_1925: bool,
+    /// Nobody of `characters` dies before the day of their death in history; from that day on the
+    /// country's mortality counts, as without it (`docs/history-rails.pt-BR.md`, "A vida
+    /// histórica"). Needs `characters`. Off: the mortality counts from 1925.
+    pub historical_lives: bool,
     /// H8, the starting rule "historical pressure" (`historical_pressure`;
     /// `docs/history-rails.pt-BR.md`, "Regras de partida", HR11): switches H2 to H7 on together
     /// (`casus_belli`, `characters`, `history_agendas`, `history_entries`, `history_pressure`,
@@ -3549,6 +3553,16 @@ pub struct Switches {
     /// (`treaty::Agreement::entering`, docs/treaties.pt-BR.md, "Assinado antes de 1925"): of the
     /// scenario, the Nine-Power Treaty. Needs `treaties_in_force`. Off: they never enter.
     pub signed_treaties_enter: bool,
+    /// The payments between governments that a treaty signed by the start date already fixed for
+    /// later years change on their date (`treaty::annuity_steps`, docs/treaties.pt-BR.md, "Os
+    /// degraus da anuidade"): of the scenario, the Dawes plan's. A line whose payment an
+    /// agreement changed is no longer moved. Off: the first year's payment lasts.
+    pub annuity_steps: bool,
+    /// The creditor weighs a debt revision by what the ledger will pay (`debt_worth`,
+    /// docs/treaties.pt-BR.md, "Quanto vale a dívida"): until the principal ends, with the
+    /// payments already fixed for later years and the default the limit foresees. Off: the
+    /// yearly payment of today times the years left, whatever the principal.
+    pub debt_worth_by_flow: bool,
     /// NU1, the umbrella by the war's direction (`war::balance`, docs/war.pt-BR.md, "O
     /// guarda-chuva e a direção da guerra"): in the war a country declares, or the crisis where
     /// it demands, the bomb of an ally that only defends it does not count in the balance; only
@@ -3643,6 +3657,7 @@ impl Switches {
         "nuclear_test_when_ready",
         "ai_peace",
         "annual_rate_compound",
+        "annuity_steps",
         "anti_war",
         "arms_abroad",
         "arms_by_type",
@@ -3688,6 +3703,7 @@ impl Switches {
         "conscript_payroll",
         "career_cadre",
         "customs_duties",
+        "debt_worth_by_flow",
         "demand_rest_as_debt",
         "demob_follows_war",
         "depot_ammunition",
@@ -3740,6 +3756,7 @@ impl Switches {
         "colony_port_held",
         "loyal_local_forces",
         "helicopter",
+        "historical_lives",
         "historical_pressure",
         "history_agendas",
         "history_entries",
@@ -3905,6 +3922,7 @@ impl Switches {
             "claim_fades" => self.claim_fades = true,
             "land_not_for_sale" => self.land_not_for_sale = true,
             "payment_within_cash" => self.payment_within_cash = true,
+            "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
             "land_price" => self.land_price = true,
             "agenda_tension" => self.agenda_tension = true,
@@ -3996,6 +4014,7 @@ impl Switches {
             "colony_port_held" => self.colony_port_held = true,
             "loyal_local_forces" => self.loyal_local_forces = true,
             "helicopter" => self.helicopter = true,
+            "historical_lives" => self.historical_lives = true,
             "historical_pressure" => {
                 self.historical_pressure = true;
                 self.bundle_history();
@@ -4087,6 +4106,7 @@ impl Switches {
             "treaties_in_force" => self.treaties_in_force = true,
             "treaty_terms" => self.treaty_terms = true,
             "signed_treaties_enter" => self.signed_treaties_enter = true,
+            "annuity_steps" => self.annuity_steps = true,
             "umbrella_direction" => self.umbrella_direction = true,
             "union_services" => self.union_services = true,
             "war" => self.war = true,
@@ -4625,6 +4645,7 @@ pub fn schedule_with_diag(
                 || switches.reputation
                 || switches.treaty_terms
                 || switches.signed_treaties_enter
+                || switches.annuity_steps
             {
                 s.add(crate::treaty_system::TreatyMonth {
                     setup,
