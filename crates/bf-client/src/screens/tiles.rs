@@ -4,14 +4,44 @@
 
 use bf_ui_kit::Icon;
 
+use super::population::Section;
+use super::states_table as st;
+
 /// Where a click on a block goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Open {
     Budget,
+    Works,
     Money,
     Laws,
     Research,
     Journal,
+    /// The country's own panel, which lists its area, its ranks and its subjects.
+    Country,
+    /// The population panel, scrolled to a section.
+    Population(super::population::Section),
+    /// The economy's table of states, the largest first by a column (`None`: by name).
+    States(Option<usize>),
+}
+
+impl Open {
+    /// Message id that says where the click leads.
+    pub fn hint(self) -> &'static str {
+        use super::population::Section;
+        match self {
+            Self::Budget => "tile-open-budget",
+            Self::Works => "tile-open-works",
+            Self::Money => "tile-open-money",
+            Self::Laws => "tile-open-laws",
+            Self::Research => "tile-open-research",
+            Self::Journal => "tile-open-journal",
+            Self::Country => "tile-open-country",
+            Self::Population(Section::Top) => "tile-open-population",
+            Self::Population(Section::Rates) => "tile-open-population-rates",
+            Self::Population(Section::Schooling) => "tile-open-population-schooling",
+            Self::States(_) => "tile-open-states",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -35,22 +65,63 @@ const fn t(key: &'static str, icon: Icon, name: &'static str, open: Option<Open>
 
 /// Every block, in the order the tray lists them.
 pub const TILES: [TileDef; 25] = [
-    // The figures the panel showed before it could be arranged, in their order.
+    // The figures the panel showed before it could be arranged, in their order. Four lead nowhere
+    // yet: no window explains the quality of life, nor the country's shares of the world.
     t("quality", Icon::Heart, "bar-quality", None),
-    t("literacy", Icon::Book, "bar-literacy", None),
-    t("life", Icon::Hourglass, "bar-life", None),
-    t("urban", Icon::City, "bar-urban", None),
-    t("gdp-per-capita", Icon::Coin, "hud-per-capita", None),
-    t("gdp", Icon::Chart, "bar-gdp", None),
-    t("population", Icon::People, "bar-population", None),
-    t("density", Icon::Density, "hud-density", None),
-    t("area", Icon::Map, "hud-area", None),
-    t("states", Icon::Grid, "hud-states", None),
+    t(
+        "literacy",
+        Icon::Book,
+        "bar-literacy",
+        Some(Open::Population(Section::Schooling)),
+    ),
+    t(
+        "life",
+        Icon::Hourglass,
+        "bar-life",
+        Some(Open::Population(Section::Rates)),
+    ),
+    t(
+        "urban",
+        Icon::City,
+        "bar-urban",
+        Some(Open::States(Some(st::URBAN))),
+    ),
+    t(
+        "gdp-per-capita",
+        Icon::Coin,
+        "hud-per-capita",
+        Some(Open::States(Some(st::INCOME))),
+    ),
+    t(
+        "gdp",
+        Icon::Chart,
+        "bar-gdp",
+        Some(Open::States(Some(st::GDP))),
+    ),
+    t(
+        "population",
+        Icon::People,
+        "bar-population",
+        Some(Open::Population(Section::Top)),
+    ),
+    t(
+        "density",
+        Icon::Density,
+        "hud-density",
+        Some(Open::States(Some(st::DENSITY))),
+    ),
+    t("area", Icon::Map, "hud-area", Some(Open::Country)),
+    t("states", Icon::Grid, "hud-states", Some(Open::States(None))),
     t("gdp-share", Icon::Pie, "hud-gdp-share", None),
     t("pop-share", Icon::Globe, "hud-pop-share", None),
     t("rank-quality", Icon::Heart, "hud-rank-quality", None),
-    t("rank-population", Icon::People, "hud-rank-population", None),
-    t("subjects", Icon::Crown, "hud-subjects", None),
+    t(
+        "rank-population",
+        Icon::People,
+        "hud-rank-population",
+        Some(Open::Country),
+    ),
+    t("subjects", Icon::Crown, "hud-subjects", Some(Open::Country)),
     // Figures the windows already show.
     t("treasury", Icon::Coins, "tile-treasury", Some(Open::Budget)),
     t("balance", Icon::Coins, "tile-balance", Some(Open::Budget)),
@@ -80,7 +151,7 @@ pub const TILES: [TileDef; 25] = [
         "tile-movements",
         Some(Open::Journal),
     ),
-    t("works", Icon::City, "tile-works", Some(Open::Budget)),
+    t("works", Icon::City, "tile-works", Some(Open::Works)),
     t(
         "research",
         Icon::Flask,

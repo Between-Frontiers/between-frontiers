@@ -218,7 +218,7 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
                     value: value.clone(),
                     summary,
                     breakdown: Vec::new(),
-                    footer: vec![i18n.tr("tile-click")],
+                    footer: Vec::new(),
                     series: None,
                 },
                 value,
@@ -916,7 +916,7 @@ fn corner_panel(
         // The figures that always had a bar keep its track even when empty.
         let track = item.bar.is_some() || super::tiles::DEFAULT[..COLS].contains(key);
         let open = super::tiles::def(key).and_then(|d| d.open);
-        if cell_ui(ui, cell, item, row == 0, track, open.is_some(), key) {
+        if cell_ui(ui, i18n, cell, item, row == 0, track, open, key) {
             out.open = open;
         }
     }
@@ -928,15 +928,18 @@ fn corner_panel(
 }
 
 /// Draws a block; true when it was clicked and it opens a screen.
+#[allow(clippy::too_many_arguments)]
 fn cell_ui(
     ui: &mut Ui,
+    i18n: &I18n,
     cell: Rect,
     item: &Item,
     headline: bool,
     track: bool,
-    opens: bool,
+    open: Option<super::tiles::Open>,
     key: &str,
 ) -> bool {
+    let opens = open.is_some();
     let response = ui.interact(
         cell,
         ui.make_persistent_id(("hud-cell", key)),
@@ -947,9 +950,17 @@ fn cell_ui(
         },
     );
     let a11y = format!("{}: {}", item.tip.title, item.value);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, a11y.clone()));
+    response.widget_info(|| {
+        let role = if opens {
+            egui::Role::Button
+        } else {
+            egui::Role::Label
+        };
+        egui::WidgetInfo::labeled(role, true, a11y.clone())
+    });
     let painter = ui.painter();
-    if response.hovered() {
+    // Only what a click opens lights up.
+    if opens && response.hovered() {
         painter.rect_filled(cell.expand(2.0), radius::SM, d::FOLDER_HOVER);
     }
     let icon_size = if headline { 22.0 } else { 16.0 };
@@ -1014,7 +1025,17 @@ fn cell_ui(
         response
     };
     response
-        .on_hover_ui(|ui| tooltip(ui, item.icon, &item.tip))
+        .on_hover_ui(|ui| {
+            tooltip(ui, item.icon, &item.tip);
+            if let Some(open) = open {
+                ui.add_space(space::XS);
+                ui.label(
+                    egui::RichText::new(i18n.tr(open.hint()))
+                        .font(sans_semibold(size::SMALL))
+                        .color(color::ACCENT),
+                );
+            }
+        })
         .clicked()
 }
 
@@ -1114,7 +1135,7 @@ fn banner_ui(
     // Economic rank medallion under the banner.
     let center = Pos2::new(banner.center().x, banner.bottom() + 12.0);
     let medal = Rect::from_center_size(center, Vec2::splat(34.0));
-    let medal_response = ui.interact(medal, ui.make_persistent_id("hud-medal"), Sense::hover());
+    let medal_response = ui.interact(medal, ui.make_persistent_id("hud-medal"), Sense::click());
     let painter = ui.painter();
     painter.circle(center, 17.0, d::PAPER, Stroke::new(1.5, d::INK));
     painter.circle_stroke(center, 13.5, Stroke::new(1.0, d::SEPARATOR));
@@ -1126,14 +1147,21 @@ fn banner_ui(
         d::INK,
     );
     let medal_tip = format!(
-        "{}\n{}",
+        "{}\n{}\n\n{}",
         i18n.tr_args(
             "hud-medal-tip",
             &[("rank", Arg::String(rank_gdp.to_string()))]
         ),
-        i18n.tr(difficulty_key(world, c))
+        i18n.tr(difficulty_key(world, c)),
+        i18n.tr(super::tiles::Open::Country.hint())
     );
-    medal_response.on_hover_text(bf_ui_kit::tooltip_text(&medal_tip));
+    if medal_response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(bf_ui_kit::tooltip_text(&medal_tip))
+        .clicked()
+    {
+        out.open = Some(super::tiles::Open::Country);
+    }
 
     let tip = format!(
         "{}\n{}\n{}\n\n{}",

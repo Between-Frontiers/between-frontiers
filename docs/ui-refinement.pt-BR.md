@@ -786,6 +786,12 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
 - **Feito. A lente pinta por cima dos objetos da mesa.** A cor das zonas, as rotas do comércio e a luz das zonas a
   escolher ficam no papel do mapa: os objetos da mesa são desenhados depois das lentes (`MapView::paint_table`, chamado
   em `screens/game.rs`), e a caneta e o painel da rota ficam por cima deles.
+- **Feito. Os números do país são links.** O clique em cada um abre a janela que o explica, já no lugar certo, e a dica
+  diz para onde ele leva: população, alfabetização e expectativa de vida abrem a População; PIB, renda, densidade,
+  urbanização e estados abrem a tabela de estados da Economia, do maior para o menor; área, súditos e as posições no
+  mundo abrem o painel do país (prints 306 a 309; destinos em `screens/tiles.rs`). **Falta:** qualidade de vida, a
+  posição nela e as fatias do PIB e da população do mundo não têm janela que as explique, e por isso não respondem ao
+  clique. Proposta: uma seção no painel do país com as três partes do índice e a lista dos países.
 - **Feito. Painel da rota no pé da tela.** Na lente do mar, o painel da rota fica ao lado da barra da caneta e dos
   painéis do HUD; sem largura ao lado deles, sobe para cima do que está no caminho, à direita, fora do meio do mapa
   (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os

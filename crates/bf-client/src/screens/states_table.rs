@@ -18,8 +18,13 @@ const COL: f32 = 104.0;
 const SCROLL_GUTTER: f32 = 14.0;
 /// The columns after the metrics: the GDP the country's figures give the state, and the jobless
 /// among those who are not peasants.
-const GDP: usize = METRICS.len();
+pub const GDP: usize = METRICS.len();
 const JOBLESS: usize = GDP + 1;
+
+/// Columns of [`METRICS`] the figures of the bar open the table on.
+pub const DENSITY: usize = 1;
+pub const INCOME: usize = 2;
+pub const URBAN: usize = 4;
 
 /// The tab's state: the column sorted by (`None`: by name) and the order.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -324,6 +329,13 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_named_columns_are_theirs() {
+        assert_eq!(METRICS[DENSITY], "density");
+        assert_eq!(METRICS[INCOME], "income");
+        assert_eq!(METRICS[URBAN], "urban");
+    }
 
     #[test]
     fn the_total_sums_the_states_the_simulation_runs() {

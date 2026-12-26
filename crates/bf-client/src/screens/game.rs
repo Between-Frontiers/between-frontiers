@@ -61,6 +61,8 @@ pub struct State {
     overview_open: bool,
     /// The state whose pyramid the population panel shows.
     population: super::population::Scope,
+    /// The section the population panel scrolls to when it next shows.
+    population_to: Option<super::population::Section>,
     research_camera: Option<super::research::TreeCamera>,
     /// Month the live map lenses were last coloured for.
     live_month: Option<(i32, u8)>,
@@ -194,6 +196,7 @@ impl State {
             sea: super::sea_lens::SeaView::default(),
             overview_open: false,
             population: Default::default(),
+            population_to: None,
             research_camera: None,
             live_month: None,
             live_figures: None,
@@ -367,6 +370,18 @@ impl State {
     /// Tab of the government window, while it is open.
     pub fn government_tab(&self) -> Option<super::government::Tab> {
         self.government.as_ref().map(|w| w.tab)
+    }
+
+    /// The column the economy window's table of states is sorted by, while the table is open
+    /// (tests).
+    pub fn states_sort(&self) -> Option<Option<usize>> {
+        let w = self.economy.as_ref()?;
+        (w.tab == super::economy::Tab::States).then_some(w.states.sort)
+    }
+
+    /// The country whose panel is picked, if any (tests).
+    pub fn selected_country(&self) -> Option<usize> {
+        self.selected
     }
 
     /// The economy window's tab and the building kind it opened, while it is open (tests).
@@ -1137,7 +1152,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         shared.persist_hud();
     }
     if let Some(screen) = bar_out.open {
-        open_from_tile(state, screen);
+        open_from_tile(state, shared, player, screen);
     }
     if bar_out.open_menu {
         state.menu_open = true;
@@ -1244,9 +1259,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // The player's population, read once a month.
     if let Some(r) = place(PanelId::Population) {
         let view = snap.population.as_deref().zip(shared.world.as_ref());
-        if super::population::show(ui, r, &shared.i18n, view, &mut state.population)
-            && !state.edit.on
-        {
+        let closed = super::population::show(
+            ui,
+            r,
+            &shared.i18n,
+            view,
+            &mut state.population,
+            &mut state.population_to,
+        );
+        if closed && !state.edit.on {
             crate::hud::toggle_panel(&mut shared.hud, PanelId::Population);
             shared.persist_hud();
         }
@@ -2494,40 +2515,65 @@ fn keep_window_place(shared: &mut Shared, key: &str, place: crate::hud::WindowPl
 }
 
 /// Opens the screen a block of the country figures reads from.
-fn open_from_tile(state: &mut State, open: super::tiles::Open) {
-    use super::government::{Tab, Window};
+fn open_from_tile(
+    state: &mut State,
+    shared: &mut Shared,
+    player: Option<usize>,
+    open: super::tiles::Open,
+) {
+    use super::government::Tab;
     use super::tiles::Open;
-    // The window opens afresh: a choice on the map asked from the old one is over.
+    // The window opens afresh: a choice on the map asked from the old one is over. The panels
+    // over the map need it clear of windows.
     state.pick = None;
-    let tab = match open {
-        Open::Budget => Tab::Budget,
-        Open::Money => Tab::Money,
-        Open::Laws => Tab::Laws,
-        Open::Research => {
-            state.research_open = true;
-            state.government = None;
-            state.journal = None;
-            state.influence = None;
-            state.economy = None;
-            state.war = None;
-            return;
-        }
-        Open::Journal => {
-            state.journal = Some(super::journal::Window::default());
-            state.government = None;
-            state.research_open = false;
-            return;
-        }
-    };
-    state.government = Some(Window {
-        tab,
-        ..Window::default()
-    });
+    state.government = None;
     state.journal = None;
     state.influence = None;
     state.economy = None;
     state.war = None;
     state.research_open = false;
+    let folder = |tab| {
+        Some(super::government::Window {
+            tab,
+            ..Default::default()
+        })
+    };
+    match open {
+        Open::Budget => state.government = folder(Tab::Budget),
+        Open::Works => state.government = folder(Tab::Works),
+        Open::Money => state.government = folder(Tab::Money),
+        Open::Laws => state.government = folder(Tab::Laws),
+        Open::Research => state.research_open = true,
+        Open::Journal => state.journal = Some(super::journal::Window::default()),
+        Open::Country => {
+            state.selected = player;
+            state.selected_state = None;
+        }
+        Open::Population(section) => {
+            // The figures of the bar are the whole country's. The country panel gives way: on a
+            // narrow screen the two do not fit.
+            state.population = super::population::Scope(None);
+            state.population_to = Some(section);
+            state.selected = None;
+            state.selected_state = None;
+            if !shared.hud.layout.place(PanelId::Population).visible {
+                crate::hud::toggle_panel(&mut shared.hud, PanelId::Population);
+                shared.persist_hud();
+            }
+        }
+        // The bar counts the metropole, and so does the table it opens.
+        Open::States(sort) => {
+            state.economy = Some(super::economy::Window {
+                tab: super::economy::Tab::States,
+                place: super::economy::Place::Metropole,
+                states: super::states_table::StatesUi {
+                    sort,
+                    ascending: false,
+                },
+                ..Default::default()
+            });
+        }
+    }
 }
 
 /// Turns the drawing over the map on or off (a command calls this).
