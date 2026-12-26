@@ -1978,7 +1978,8 @@ impl GameData {
                 || switches.reputation
                 || switches.negotiation
                 || switches.treaty_terms
-                || switches.signed_treaties_enter)
+                || switches.signed_treaties_enter
+                || switches.annuity_steps)
                 .then(|| {
                     Arc::new(crate::treaty_system::TreatySetup {
                         decay: self
@@ -2000,6 +2001,12 @@ impl GameData {
                                 if switches.signed_treaties_enter && switches.treaties_in_force =>
                             {
                                 crate::treaty::Agreement::entering(d, cat, switches.treaty_terms)
+                            }
+                            _ => Vec::new(),
+                        },
+                        steps: match &self.war_debts {
+                            Some(debts) if switches.annuity_steps => {
+                                crate::treaty::annuity_steps(debts)
                             }
                             _ => Vec::new(),
                         },
