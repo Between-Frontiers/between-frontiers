@@ -266,10 +266,9 @@ pub fn show(
         .map(|t| (*t, i18n.tr(t.label_key())))
         .collect();
     let tips = Tab::ALL.map(|t| Tip::Command(t.command()));
-    let badges = Tab::ALL.map(|t| keys::badge_size(ui, t.command()));
     let shown = *tab;
-    let row = dossier::tabs(ui, folder.tabs, tab, &options, &badges);
-    keys::tips_over(ui, tab, &options, &tips, row.rects, row.keys);
+    let row = dossier::tabs(ui, folder.tabs, tab, &options);
+    keys::tips_over(ui, tab, &options, &tips, row.rects);
     dossier::page_begin(ui);
     let page = folder.page();
     let mut goto = None;

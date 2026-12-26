@@ -90,7 +90,7 @@ keys-profile-function-keys = Teclas F
 key-space = Espaço
 
 ## Dicas de tecla
-keys-tips-banner = Digite a letra de um item · Esc sai · Backspace apaga
+keys-tips-banner = Aperte a tecla de um item · Esc sai · Backspace apaga
 keys-tips-typed = Digitado: { $typed } · continue, ou Backspace para apagar
 
 ## Configurações
