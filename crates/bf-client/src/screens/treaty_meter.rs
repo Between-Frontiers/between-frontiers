@@ -107,7 +107,7 @@ pub fn show(ui: &mut Ui, i18n: &I18n, w: &Weighed) {
     let rail = rect.shrink2(vec2(space::SM, space::SM));
     let at = ui
         .ctx()
-        .animate_value_with_time(ui.id().with("treaty-scale"), r.at, 0.25);
+        .animate_value_with_time(ui.scope_id().with("treaty-scale"), r.at, 0.25);
     let painter = ui.painter();
     let (left, right) = (
         Rect::from_min_max(rail.min, pos2(rail.center().x, rail.bottom())),

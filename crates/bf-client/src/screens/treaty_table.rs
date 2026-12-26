@@ -504,7 +504,7 @@ pub fn show_table(
     let mut edit = Edit::default();
     let mut zones = [Rect::NOTHING; 2];
     let mut shelf_at = Rect::NOTHING;
-    let mut column = |ui: &mut Ui, mine: bool, st: &mut TableUi, edit: &mut Edit| {
+    let column = |ui: &mut Ui, mine: bool, st: &mut TableUi, edit: &mut Edit| {
         let giver = if mine { me } else { other.as_str() };
         let flag = flags.zip(world.and_then(|w| w.countries.iter().find(|c| c.tag() == giver)));
         side(
@@ -895,7 +895,7 @@ fn carry(
     }
     ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
     let label = i18n.tr(&format!("clause-{key}"));
-    egui::Area::new(ui.id().with("treaty-carried"))
+    egui::Area::new(ui.scope_id().with("treaty-carried"))
         .order(egui::Order::Tooltip)
         .interactable(false)
         .fixed_pos(at + vec2(10.0, 6.0))
@@ -1077,7 +1077,7 @@ fn clause(
             let handle = ui
                 .interact(
                     mark.rect.union(head.rect),
-                    ui.id().with(("treaty-card", ci)),
+                    ui.scope_id().with(("treaty-card", ci)),
                     Sense::drag(),
                 )
                 .on_hover_cursor(CursorIcon::Grab)
