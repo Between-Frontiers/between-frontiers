@@ -534,6 +534,7 @@ fn history_of(
         _ => crate::history_view::read(
             session.world(),
             rules.as_ref().and_then(|r| r.politics.as_deref()),
+            rules.as_ref().and_then(|r| r.history_entries.as_deref()),
             // H5: the popular pressure only where the AI weighs it.
             rules.as_ref().and_then(|r| {
                 r.ai_crisis

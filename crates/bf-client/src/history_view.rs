@@ -12,7 +12,9 @@ use std::sync::OnceLock;
 
 use bf_sim::agendas::{AgendaCondition, AgendasSetup, Text};
 use bf_sim::game::GameWorld;
-use bf_sim::history_entries::{AFTER_WINDOW_YEARS, Condition, Day, EntriesFile, Reading};
+use bf_sim::history_entries::{
+    AFTER_WINDOW_YEARS, Condition, Day, EntriesFile, EntriesSetup, Reading,
+};
 use bf_sim::history_pressure::PressureSetup;
 use bf_sim::politics::Politics;
 use laplace_schelling::calendar::Date;
@@ -26,10 +28,12 @@ pub struct ConditionLine {
 }
 
 impl ConditionLine {
-    /// The threshold, per mille, and whether it is a ceiling; `None` for a law.
+    /// The threshold, per mille, and whether it is a ceiling; `None` for what is met or not.
     pub fn limit(&self) -> Option<(u16, bool)> {
         match self.what {
-            AgendaCondition::Law(_) | AgendaCondition::NotLaw(_) => None,
+            AgendaCondition::Law(_) | AgendaCondition::NotLaw(_) | AgendaCondition::World(_) => {
+                None
+            }
             AgendaCondition::Movement(_, at)
             | AgendaCondition::Unemployment(at)
             | AgendaCondition::Dependence(_, at) => Some((at, false)),
@@ -39,9 +43,12 @@ impl ConditionLine {
 }
 
 /// The conditions of an entry or a milestone measured in `country`; empty without the politics.
+/// What reads the world outside the politics comes from `measured`, the setup's readings of the
+/// same conditions in the same order; without them it is left out.
 fn condition_lines(
     p: Option<&Politics>,
     conditions: &[Condition],
+    measured: &[Reading],
     world: &GameWorld,
     country: Option<usize>,
 ) -> Vec<ConditionLine> {
@@ -50,7 +57,8 @@ fn condition_lines(
     };
     conditions
         .iter()
-        .filter_map(|c| {
+        .enumerate()
+        .filter_map(|(i, c)| {
             Some(ConditionLine {
                 what: match c {
                     Condition::Law(k) => AgendaCondition::Law(k.clone()),
@@ -58,8 +66,10 @@ fn condition_lines(
                     Condition::Movement(k, at) => AgendaCondition::Movement(k.clone(), *at),
                     Condition::Unemployment(at) => AgendaCondition::Unemployment(*at),
                     Condition::LegitimacyAtMost(at) => AgendaCondition::LegitimacyAtMost(*at),
+                    other => AgendaCondition::World(other.clone()),
                 },
-                reading: bf_sim::history_entries::reading(p, c, world, country)?,
+                reading: (measured.get(i).copied())
+                    .or_else(|| bf_sim::history_entries::reading(p, c, world, country))?,
             })
         })
         .collect()
@@ -377,14 +387,8 @@ pub struct WarPush {
 /// or does not parse.
 fn shared() -> Option<&'static EntriesFile> {
     static FILE: OnceLock<Option<EntriesFile>> = OnceLock::new();
-    FILE.get_or_init(|| {
-        let path = crate::paths::Paths::discover()
-            .data
-            .join("history/entries.ron");
-        let text = std::fs::read_to_string(path).ok()?;
-        ron::from_str(&text).ok()
-    })
-    .as_ref()
+    FILE.get_or_init(|| EntriesFile::read(&crate::paths::Paths::discover().data.join("history")))
+        .as_ref()
 }
 
 /// The entries of country `tag`; `None` with the switch off (no state) and no agendas, or
@@ -392,15 +396,25 @@ fn shared() -> Option<&'static EntriesFile> {
 pub fn read(
     world: &GameWorld,
     politics: Option<&Politics>,
+    entries: Option<&EntriesSetup>,
     push: Option<&PressureSetup>,
     agendas: Option<&AgendasSetup>,
     tag: &str,
     date: Date,
 ) -> Option<HistoryView> {
-    read_with(shared()?, world, politics, push, agendas, tag, date)
+    read_measured(
+        shared()?,
+        world,
+        politics,
+        entries,
+        push,
+        agendas,
+        tag,
+        date,
+    )
 }
 
-/// [`read`] with the entries given.
+/// [`read`] with the entries given and without the rules' setup of them.
 pub fn read_with(
     file: &EntriesFile,
     world: &GameWorld,
@@ -410,6 +424,23 @@ pub fn read_with(
     tag: &str,
     date: Date,
 ) -> Option<HistoryView> {
+    read_measured(file, world, politics, None, push, agendas, tag, date)
+}
+
+/// [`read`] with the entries given.
+#[allow(clippy::too_many_arguments)]
+pub fn read_measured(
+    file: &EntriesFile,
+    world: &GameWorld,
+    politics: Option<&Politics>,
+    setup: Option<&EntriesSetup>,
+    push: Option<&PressureSetup>,
+    agendas: Option<&AgendasSetup>,
+    tag: &str,
+    date: Date,
+) -> Option<HistoryView> {
+    let measured =
+        |e: usize, m: Option<usize>| setup.map_or_else(Vec::new, |s| s.readings(e, m, world));
     let state = &world.history_entries;
     // The agendas (H6) and the characters (H7) stand without the entries; the war push (H5)
     // needs them.
@@ -421,8 +452,9 @@ pub fn read_with(
         .entries
         .iter()
         .zip(&state.entries)
-        .filter(|(d, _)| d.country == tag)
-        .map(|(d, s)| Entry {
+        .enumerate()
+        .filter(|(_, (d, _))| d.country == tag)
+        .map(|(n, (d, s))| Entry {
             key: d.key.clone(),
             window: d.window,
             opened: s.opened,
@@ -438,10 +470,10 @@ pub fn read_with(
                     reached: s.milestones.get(i).copied().flatten(),
                     reference: bf_sim::history_entries::parse_date(&m.reference_date),
                     source: m.source.clone(),
-                    when: condition_lines(politics, &m.when, world, country),
+                    when: condition_lines(politics, &m.when, &measured(n, Some(i)), world, country),
                 })
                 .collect(),
-            enter: condition_lines(politics, &d.enter, world, country),
+            enter: condition_lines(politics, &d.enter, &measured(n, None), world, country),
         })
         .collect();
     let pressure = match (politics, country) {

@@ -3170,6 +3170,11 @@ pub struct Switches {
     /// records the month each milestone comes and closes; nothing else reads it yet. Off: no entry
     /// is followed.
     pub history_entries: bool,
+    /// The entries of the interwar years (`data/history/entries_interwar.ron`,
+    /// `docs/history-rails.pt-BR.md`, "Entradas de 1925 a 1933"), after those of
+    /// `history_entries`: they open, mark and push as the others. Needs `history_entries`. Off:
+    /// none of them is followed.
+    pub history_entries_interwar: bool,
     /// H3, the historical pressure (`history_pressure`, `data/history/pressure.ron`,
     /// `docs/history-rails.pt-BR.md`): an open historical entry multiplies the margin of the
     /// movements it pushes, up to as much again, by its proximity to the entry's preconditions
@@ -3743,6 +3748,7 @@ impl Switches {
         "historical_pressure",
         "history_agendas",
         "history_entries",
+        "history_entries_interwar",
         "history_pressure",
         "history_war_push",
         "hospital_needs_school",
@@ -4002,6 +4008,7 @@ impl Switches {
             }
             "history_agendas" => self.history_agendas = true,
             "history_entries" => self.history_entries = true,
+            "history_entries_interwar" => self.history_entries_interwar = true,
             "history_pressure" => self.history_pressure = true,
             "history_war_push" => self.history_war_push = true,
             "hospital_needs_school" => self.hospital_needs_school = true,

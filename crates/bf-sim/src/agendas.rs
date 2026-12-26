@@ -41,6 +41,9 @@ pub enum AgendaCondition {
     /// The share of the market's demand for the good met by imports last week, per mille, at
     /// least this.
     Dependence(String, u16),
+    /// What only an entry reads of the world outside the politics, for the screen that shows both
+    /// kinds; an agenda with it does not load.
+    World(Condition),
 }
 
 /// `data/history/agendas.ron`: one agenda.
@@ -70,7 +73,7 @@ pub struct AgendasFile {
     pub agendas: Vec<AgendaDef>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Cond {
     Entry(Resolved),
     Dependence(u16, u16),
@@ -126,6 +129,7 @@ impl AgendasFile {
                     AgendaCondition::Movement(k, v) => entry(Condition::Movement(k.clone(), *v))?,
                     AgendaCondition::Unemployment(v) => entry(Condition::Unemployment(*v))?,
                     AgendaCondition::LegitimacyAtMost(v) => entry(Condition::LegitimacyAtMost(*v))?,
+                    AgendaCondition::World(c) => entry(c.clone())?,
                     AgendaCondition::Dependence(g, v) => Cond::Dependence(
                         cat.good(g)
                             .ok_or_else(|| at(&format!("unknown good {g}")))?,
@@ -205,7 +209,7 @@ impl Agenda {
         self.when
             .iter()
             .map(|w| match *w {
-                Cond::Entry(r) => crate::history_entries::read_resolved(r, world, c),
+                Cond::Entry(ref r) => crate::history_entries::read_resolved(r, world, c),
                 Cond::Dependence(g, at) => {
                     let now = dependence(world, c, g);
                     Reading {
@@ -243,7 +247,7 @@ impl AgendasSetup {
                     return false;
                 }
                 a.when.iter().all(|w| match *w {
-                    Cond::Entry(r) => {
+                    Cond::Entry(ref r) => {
                         let needs = matches!(r, Resolved::Unemployment(_));
                         let u = if needs {
                             *idle.entry(c).or_insert_with(|| unemployment_of(world, c))
