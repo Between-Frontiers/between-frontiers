@@ -92,7 +92,7 @@ gov-tip-tax-rule =
     A regra sobe em linha reta de 1925 a 1975. Teto de { $max } por classe.
 gov-tax-adjust = Correção fiscal da regra: × { $adjust } (sobe quando a dívida custa caro, cai quando sobra caixa).
 
-gov-elsewhere = Em outras abas
+gov-elsewhere = Veja também
 gov-elsewhere-works = Obra pública: { $n ->
     [0] fila vazia
     [1] 1 obra na fila

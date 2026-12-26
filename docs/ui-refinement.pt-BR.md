@@ -801,3 +801,7 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os
   outros painéis do HUD (prints 511, 515 e 516). Em 960×540 e 1024×768, com o painel de
   modos aberto e a caneta ligada, não há lugar livre, e ele fica sobre os outros.
+- **Feito. Cada pasta do Governo tem o seu ícone.** Orçamento, Obras, Moeda e dívida, Dívidas entre governos, Comércio,
+  Leis e Forças saíram das abas de uma janela só: ficam em pé numa estante na borda esquerda (`screens/folders_rail.rs`,
+  painel `Folders` do HUD, que se move e se esconde como os outros), e o ícone abre a sua pasta. Uma abre por vez, e
+  cada uma guarda o próprio lugar e tamanho. A dica do ícone diz o nome, a tecla e o que há dentro (prints 310 a 313).

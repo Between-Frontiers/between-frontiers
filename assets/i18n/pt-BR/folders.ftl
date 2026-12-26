@@ -130,7 +130,7 @@ folder-motive-war-time = O país está em guerra.
 folder-motive-service-law = O serviço vai ao prazo da lei de serviço militar em vigor.
 
 folder-offer-programme = Começar um programa nuclear
-folder-offer-programme-means = O programa começa com { $share } do PIB por ano, por fora do teto militar. Na aba Forças você muda essa parcela ou encerra o programa.
+folder-offer-programme-means = O programa começa com { $share } do PIB por ano, por fora do teto militar. Em Forças você muda essa parcela ou encerra o programa.
 
 folder-service = Meses de serviço
 folder-service-tip = Quanto tempo o recruta serve. Um serviço mais longo aumenta o exército de paz e tira mais homens do trabalho.
@@ -139,7 +139,7 @@ folder-service-means = A pasta não muda mais o prazo. Você o altera nas Agenda
 folder-move-service = { $when }, meses de serviço: de { $from } para { $to }. { $why }
 
 folder-offer-law = Mudar a lei de serviço militar: { $law }
-folder-offer-law-means = { $what } A lei muda no dia seguinte. A aba Leis mostra os grupos a favor e contra.
+folder-offer-law-means = { $what } A lei muda no dia seguinte. Em Leis se veem os grupos a favor e contra.
 
 folder-research = Pasta da Pesquisa
 folder-works = Pasta das Obras
@@ -167,7 +167,7 @@ folder-focus-done = Foco concluído: até janeiro, a pesquisa segue para a ciên
 folder-focus-done-yours = Foco concluído: a pesquisa segue para a ciência mais barata. Escolha outra técnica ou devolva o foco à pasta.
 
 folder-overview = Pastas do governo
-folder-overview-here = Nesta aba
+folder-overview-here = Aqui
 folder-overview-delegated = a pasta decide tudo
 folder-overview-yours = tudo com você
 folder-overview-some = { $n } de { $total } alavancas com você

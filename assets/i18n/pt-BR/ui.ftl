@@ -330,10 +330,18 @@ research-all-fields = Todas as áreas
 ## Janela do governo
 bar-government = Governo
 bar-economy = Economia: prédios e obras
-gov-title = Governo
 gov-tab-budget = Orçamento
 gov-tab-money = Moeda e dívida
 gov-tab-laws = Leis
+
+# Dica de cada pasta: o que há nela.
+gov-folder-budget = Impostos, gastos e saldo.
+gov-folder-works = O que o Estado constrói e em que ordem.
+gov-folder-money = Juros, inflação, câmbio e títulos.
+gov-folder-ledger = Quem deve a quem, e renegociar.
+gov-folder-trade = Tarifas por bem e por parceiro.
+gov-folder-laws = Leis em vigor e propostas.
+gov-folder-forces = Tropas, encomendas e serviço militar.
 gov-close = Fechar
 gov-coming = Ainda não feito.
 

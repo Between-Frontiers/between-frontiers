@@ -92,7 +92,7 @@ gov-tip-tax-rule =
     The rule rises in a straight line from 1925 to 1975. Ceiling of { $max } per class.
 gov-tax-adjust = Fiscal correction of the rule: × { $adjust } (rises when debt costs too much, falls when cash piles up).
 
-gov-elsewhere = On other tabs
+gov-elsewhere = See also
 gov-elsewhere-works = Public works: { $n ->
     [0] nothing in the queue
     [1] 1 in the queue

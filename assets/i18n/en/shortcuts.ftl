@@ -9,6 +9,7 @@ keys-sheet-none = No shortcut by that name or key.
 
 # The HUD's shortcuts chip and the first campaign's banner
 hud-panel-shortcuts = Shortcuts
+cmd-hud-toggle-folders = HUD: show or hide the government icons
 cmd-hud-toggle-shortcuts = HUD: show or hide the shortcuts chip
     .short = HUD keys
 shortcuts-chip = { $leader }: shortcuts · { $sheet }: list

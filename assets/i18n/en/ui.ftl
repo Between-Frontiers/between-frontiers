@@ -321,10 +321,18 @@ research-all-fields = All fields
 ## Government window
 bar-government = Government
 bar-economy = Economy: buildings and works
-gov-title = Government
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
+
+# Each folder's tip: what is in it.
+gov-folder-budget = Taxes, spending and balance.
+gov-folder-works = What the state builds, and in what order.
+gov-folder-money = Interest, inflation, exchange and bonds.
+gov-folder-ledger = Who owes whom, and renegotiating.
+gov-folder-trade = Tariffs by good and by partner.
+gov-folder-laws = Laws in force and proposals.
+gov-folder-forces = Troops, orders and military service.
 gov-close = Close
 gov-coming = Not built yet.
 

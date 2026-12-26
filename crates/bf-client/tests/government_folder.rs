@@ -1,5 +1,4 @@
-//! The Government window as a paper folder: its tabs open their pages, everything written on the
-//! sheet is in a dark ink, and the other windows and the HUD are paper too.
+//! The Government's folders: each icon of the rack opens its own, everything written on the sheet is in a dark ink, and the other windows and the HUD are paper too.
 
 mod common;
 #[path = "common/pen_case.rs"]
@@ -75,7 +74,7 @@ fn light(c: Color32) -> bool {
 }
 
 #[test]
-fn a_folder_tab_opens_its_page_written_in_ink() {
+fn each_icon_opens_its_folder_written_in_ink() {
     let (mut h, user) = opened("tabs");
     for (label, tab) in [
         ("Works", Tab::Works),
@@ -86,7 +85,7 @@ fn a_folder_tab_opens_its_page_written_in_ink() {
         ("Forces", Tab::Forces),
         ("Budget", Tab::Budget),
     ] {
-        // The tabs come before the page, whose headings may repeat a label.
+        // The rack comes before the folder, whose name repeats the icon's.
         h.get_all_by_label(label).next().expect(label).click();
         steps(&mut h);
         assert_eq!(game(&h).government_tab(), Some(tab), "{label}");
@@ -218,4 +217,55 @@ fn the_tabs_give_the_same_hint() {
             assert!(line.ends_with(hint), "{locale}: {line}");
         }
     }
+}
+
+/// The rack of icons and the open folder never cover each other, and neither leaves the screen.
+#[test]
+fn the_rack_stands_beside_the_open_folder() {
+    let (mut h, user) = opened("rack");
+    for (w, hh) in [(960.0, 540.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+        h.set_size(egui::vec2(w, hh));
+        steps(&mut h);
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, hh));
+        let (rack, window) = (frame(&h, "folders"), frame(&h, "government"));
+        assert!(screen.contains_rect(rack), "{w}×{hh}: {rack:?}");
+        assert!(screen.contains_rect(window), "{w}×{hh}: {window:?}");
+        assert!(
+            rack.right() < window.left(),
+            "{w}×{hh}: the rack {rack:?} under the folder {window:?}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A folder moved keeps its place, and the others keep theirs.
+#[test]
+fn each_folder_keeps_its_own_place() {
+    let (mut h, user) = opened_at("places", egui::vec2(1600.0, 900.0));
+    let budget = frame(&h, "government");
+    let from = budget.min + egui::vec2(300.0, d_head());
+    h.hover_at(from);
+    h.run_steps(1);
+    h.drag_at(from);
+    h.run_steps(1);
+    let to = from + egui::vec2(120.0, 0.0);
+    h.hover_at(to);
+    h.run_steps(1);
+    h.drop_at(to);
+    steps(&mut h);
+    let moved = frame(&h, "government");
+    assert!(moved.left() > budget.left() + 60.0, "{budget:?} {moved:?}");
+    h.key_press(egui::Key::L);
+    steps(&mut h);
+    let laws = frame(&h, "government");
+    assert_eq!(laws.left(), budget.left(), "the laws did not move");
+    h.key_press(egui::Key::B);
+    steps(&mut h);
+    assert_eq!(frame(&h, "government").left(), moved.left());
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// From the top of the window to the strip it is moved by.
+fn d_head() -> f32 {
+    bf_ui_kit::dossier::TABS_H + 10.0
 }

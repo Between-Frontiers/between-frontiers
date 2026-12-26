@@ -9,6 +9,7 @@ keys-sheet-none = Nenhum atalho com esse nome ou tecla.
 
 # O selo de atalhos do HUD e a faixa da primeira campanha
 hud-panel-shortcuts = Atalhos
+cmd-hud-toggle-folders = HUD: mostrar ou esconder os ícones do governo
 cmd-hud-toggle-shortcuts = HUD: mostrar ou esconder o selo de atalhos
     .short = HUD atalhos
 shortcuts-chip = { $leader }: atalhos · { $sheet }: lista
