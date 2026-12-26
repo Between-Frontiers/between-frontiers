@@ -858,6 +858,12 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if let (Some(map), Some(view), Some(world)) = (&shared.map, &mut shared.map_view, &shared.world)
     {
         view.selected_owner = state.selected;
+        // As the panel: the state's own is not shown while the country is edited.
+        view.selected_state = state
+            .selected_state
+            .filter(|_| state.selected.is_some() && !state.edit.on)
+            .and_then(|s| world.states.get(s))
+            .map(|s| s.def.id);
         view.desk = crate::text::desk(&shared.i18n, snap.date);
         let names = |c: usize| country_name(i18n, world.countries[c].tag());
         let mode = if pen_active {

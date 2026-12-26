@@ -1,5 +1,5 @@
 //! From afar the pointer means the country: a click selects it whole and the tip names it. Up
-//! close, the state, as always.
+//! close, the state, as always, and its border is lit until its panel closes.
 
 mod common;
 #[path = "common/pick_case.rs"]
@@ -84,6 +84,9 @@ fn far_the_country_near_the_state() {
         let case = format!("{texels} texels per pixel");
         assert_eq!(country, Some(france), "{case}");
         assert_eq!(g.selected_state(), (!whole).then_some(state), "{case}");
+        // The view took the state on the frame after the click.
+        let lit = h.state().shared.map_view.as_ref().unwrap().selected_state;
+        assert_eq!(lit, (!whole).then_some(id), "{case}: the lit border");
         let tips = painted(&h, &name);
         if whole {
             assert_eq!(tips, 0, "{case}: the state is named");
@@ -91,5 +94,13 @@ fn far_the_country_near_the_state() {
             assert!(tips > 0, "{case}: the state is not named");
         }
     }
+    // Esc closes the panel of the state, and its border goes out.
+    click_from(&mut h, texel, 0.5);
+    let lit = |h: &H| h.state().shared.map_view.as_ref().unwrap().selected_state;
+    assert_eq!(lit(&h), Some(id));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert_eq!(game(&h).selected_state(), None);
+    assert_eq!(lit(&h), None, "the border stays lit with the panel closed");
     let _ = std::fs::remove_dir_all(&user);
 }
