@@ -93,7 +93,7 @@ fn the_interwar_conditions_are_measured_and_named() {
         bf_client::history_view::read_measured(
             &f,
             &world,
-            data.politics.as_ref(),
+            data.politics.as_deref(),
             Some(&setup),
             None,
             None,

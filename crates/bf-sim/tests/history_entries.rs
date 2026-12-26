@@ -203,7 +203,7 @@ fn the_holder_of_a_state_is_read() {
     assert!(!holds(&d, &w, "JAP", state));
     let (chn, jap) = (index(&w, "CHN"), index(&w, "JAP"));
     w.borders.subjects = vec![None; w.countries.len()];
-    w.borders.subjects[chn] = Some(bf_sim::borders::Subject {
+    w.borders.subjects[chn] = Some(bf_sim::borders::op::Subject {
         overlord: jap as u16,
         kind: bf_sim::scenario::SubjectKind::Protectorate,
         since: Date::new(1932, 3, 1),
