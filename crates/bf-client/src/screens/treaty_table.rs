@@ -1044,6 +1044,14 @@ fn shelf(
     Rect::from_min_max(top, egui::pos2(top.x + width, ui.min_rect().bottom()))
 }
 
+/// What a parameter of a clause is called: the `rate` of a tariff ceiling is a tariff, not interest.
+fn param_name(i18n: &I18n, clause: &str, param: &str) -> String {
+    match (clause, param) {
+        ("tariff_cap", "rate") => i18n.tr("table-param-tariff"),
+        _ => i18n.tr(&format!("table-param-{param}")),
+    }
+}
+
 /// One clause on the table.
 #[allow(clippy::too_many_arguments)]
 fn clause(
@@ -1138,23 +1146,22 @@ fn clause(
                 LimitUnit::Fraction => pct(i18n, v * 100.0, if f(l.step) < 0.01 { 1 } else { 0 }),
                 LimitUnit::Years => i18n.int(v.round() as i64),
             };
-            let d =
-                super::gov_ui::control_row(ui, &i18n.tr(&format!("table-param-{name}")), |ui| {
-                    super::gov_ui::stepper_typed(
-                        ui,
-                        &shown,
-                        super::gov_ui::STEP_VALUE_W,
-                        &i18n.tr(&format!("table-param-{name}")),
-                        v > lo + step / 2.0,
-                        v < hi - step / 2.0 && step > 0.0,
-                        super::gov_ui::StepTips {
-                            family: 'V',
-                            id: &format!("treaty.param.{ci}.{name}"),
-                            row,
-                        },
-                        param_typed(i18n, l.unit, gdp, v, lo, hi),
-                    )
-                });
+            let d = super::gov_ui::control_row(ui, &param_name(i18n, key, name), |ui| {
+                super::gov_ui::stepper_typed(
+                    ui,
+                    &shown,
+                    super::gov_ui::STEP_VALUE_W,
+                    &param_name(i18n, key, name),
+                    v > lo + step / 2.0,
+                    v < hi - step / 2.0 && step > 0.0,
+                    super::gov_ui::StepTips {
+                        family: 'V',
+                        id: &format!("treaty.param.{ci}.{name}"),
+                        row,
+                    },
+                    param_typed(i18n, l.unit, gdp, v, lo, hi),
+                )
+            });
             // A number typed is in the unit shown (a share of GDP in %, a fraction in %, years),
             // and lands on the clause's steps.
             let x = match d {
@@ -1226,7 +1233,7 @@ fn clause(
                     ui,
                     &i18n.tr_args(
                         "table-out-of-limits",
-                        &[("param", arg(i18n.tr(&format!("table-param-{param}"))))],
+                        &[("param", arg(param_name(i18n, key, param)))],
                     ),
                 );
             }
@@ -2018,7 +2025,7 @@ fn read_only(
                 "years" | "grace" => years(i18n, f(value) as u16),
                 _ => pct(i18n, f(value) * 100.0, 1),
             };
-            bf_ui_kit::stat_row(ui, &i18n.tr(&format!("table-param-{name}")), &shown);
+            bf_ui_kit::stat_row(ui, &param_name(i18n, key, name), &shown);
         }
         revision_lines(ui, i18n, &c.kind);
         let names: Vec<String> = match &c.kind {

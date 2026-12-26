@@ -88,15 +88,13 @@ pub fn show(ui: &mut Ui, i18n: &I18n, w: &Weighed) {
         ],
     );
     ui.add(
-        egui::Label::new(
-            RichText::new(&words)
-                .font(sans_medium(size::STAT))
-                .color(if w.proposal.clauses.is_empty() {
-                    color::TEXT_MUTED
-                } else {
-                    tint
-                }),
-        )
+        egui::Label::new(RichText::new(&words).font(sans_medium(size::STAT)).color(
+            if w.proposal.clauses.is_empty() {
+                color::TEXT_MUTED
+            } else {
+                tint
+            },
+        ))
         .wrap(),
     );
     let (rect, resp) = ui.allocate_exact_size(

@@ -74,6 +74,8 @@ fn clauses_go_where_they_are_dropped() {
     assert_eq!(draft(&mut h), p);
     drag(&mut h, card, shelf);
     assert!(draft(&mut h).clauses.is_empty());
+    // The account of the empty table comes back before the next click: it moves the shelf.
+    weighed(&mut h);
 
     // Two clicks: the clause, then the side.
     click(&mut h, "Tributo");

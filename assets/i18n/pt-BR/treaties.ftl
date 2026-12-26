@@ -116,6 +116,7 @@ table-param-amount = Valor
 table-param-yearly = Por ano
 table-param-principal = Principal
 table-param-rate = Juro
+table-param-tariff = Tarifa máxima
 table-param-years = Prazo da dívida
 table-param-deferrable = Parte adiável
 table-param-share = Parcela

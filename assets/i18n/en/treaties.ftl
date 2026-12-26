@@ -116,6 +116,7 @@ table-param-amount = Amount
 table-param-yearly = Per year
 table-param-principal = Principal
 table-param-rate = Interest
+table-param-tariff = Highest tariff
 table-param-years = Term of the debt
 table-param-deferrable = Deferrable share
 table-param-share = Share
