@@ -26,18 +26,17 @@ fn settle(h: &mut H<'_>) {
 fn point(h: &mut H<'_>, key: &str) {
     let name = h.state().shared.i18n.tr(key);
     for part in [name.to_uppercase(), name] {
-        if let Some(n) = h
-            .query_all(egui_kittest::kittest::by().label_contains(&part))
-            .next()
-        {
-            n.scroll_to_me();
-            settle(h);
-            let at = h
-                .query_all(egui_kittest::kittest::by().label_contains(&part))
+        let found = |h: &H<'_>| {
+            h.query_all(egui_kittest::kittest::by().label_contains(&part))
                 .next()
-                .expect("still there")
-                .rect()
-                .center();
+                .map(|n| {
+                    n.scroll_to_me();
+                    n.rect().center()
+                })
+        };
+        if found(h).is_some() {
+            settle(h);
+            let at = found(h).expect("still there");
             h.event(egui::Event::PointerMoved(at));
             settle(h);
             return;
