@@ -220,7 +220,7 @@ source-social = Fontes: Our World in Data e HYDE; estimativas próprias onde fal
 ## Painel do canto
 
 hud-per-capita = PIB per capita
-hud-per-capita-tip = PIB dividido pela população. A barra vai de US$ 300 a US$ 40.000, a faixa do século.
+hud-per-capita-tip = PIB dividido pela população.
 hud-density = Densidade
 hud-density-value = { $value }/km²
 hud-density-tip = Pessoas por km² de território.
@@ -240,7 +240,6 @@ hud-rank-population = Posição em população
 hud-rank-value = { $rank }º
 hud-due-to = Isso se deve a:
 hud-world-total = Total do mundo: { $value }
-hud-life-bar = A barra vai de 20 a 85 anos.
 hud-medal-tip = { $rank }ª economia do mundo
 hud-metropole = Metrópole
 hud-colonies = Colônias
@@ -266,7 +265,7 @@ source-live-gdp-year = PIB de { $year }, o último ano completo.
 source-live-gdp-calibration = Ainda sem ano completo de jogo: vale o PIB calibrado em 1925.
 hud-gdp-split = Metrópole e colônias negociam no mesmo mercado: o PIB dele se divide entre as duas pela renda das pessoas, e no primeiro ano como no cenário.
 hud-life-scenario = Dado de 1925: a simulação ainda não calcula a expectativa de vida.
-hud-life-inherited = País nascido no jogo: a dos estados de origem em 1925, ponderada pela população de cada um.
+hud-life-inherited = País nascido no jogo: a dos países que tinham seus estados em 1925, ponderada pela população de cada estado.
 hud-quality-life-scenario = A saúde usa a expectativa de vida de 1925, que a simulação ainda não calcula.
 
 ## Modos de mapa

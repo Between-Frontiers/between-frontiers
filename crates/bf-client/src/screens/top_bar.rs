@@ -6,7 +6,6 @@
 //! - Top right: date and speed controls.
 
 use bf_i18n::{Arg, I18n};
-use bf_sim::indicators::{INCOME_CEILING, INCOME_FLOOR, LIFE_CEILING, LIFE_FLOOR};
 use bf_ui_kit::theme::{sans, sans_semibold, stamp, typed_bold};
 use bf_ui_kit::tokens::{color, dossier as d, radius, shadow, size, space};
 use bf_ui_kit::{Icon, dossier, paint_icon, tool_button};
@@ -537,13 +536,11 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
                 .map_or(unknown.clone(), |l| years(i18n, l));
             Item {
                 icon: Icon::Hourglass,
-                bar: f.life_expectancy.map(|l| {
-                    ((l - LIFE_FLOOR) / (LIFE_CEILING - LIFE_FLOOR)).clamp(0.0, 1.0) as f32
-                }),
+                bar: None,
                 tip: tip(
                     "bar-life",
                     &v,
-                    vec![i18n.tr("bar-life-tip"), i18n.tr("hud-life-bar")],
+                    vec![i18n.tr("bar-life-tip")],
                     vec![],
                     life_source,
                 ),
@@ -567,12 +564,9 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         },
         {
             let v = money_exact(i18n, gdppc);
-            let bar = ((gdppc.max(1.0).ln() - INCOME_FLOOR.ln())
-                / (INCOME_CEILING.ln() - INCOME_FLOOR.ln()))
-            .clamp(0.0, 1.0) as f32;
             Item {
                 icon: Icon::Coin,
-                bar: Some(bar),
+                bar: None,
                 tip: tip(
                     "hud-per-capita",
                     &v,
@@ -896,7 +890,7 @@ fn corner_panel(
         );
     };
 
-    // The first row large, with bars; the others compact.
+    // The first row large, with a bar for the shares; the others compact.
     for (n, (key, item)) in chosen.iter().enumerate() {
         let (row, col) = (n / COLS, n % COLS);
         let cell = if row == 0 {
@@ -913,8 +907,8 @@ fn corner_panel(
                 Vec2::new(COL_W - 6.0, ROW_H - 2.0),
             )
         };
-        // The figures that always had a bar keep its track even when empty.
-        let track = item.bar.is_some() || super::tiles::DEFAULT[..COLS].contains(key);
+        // A bar only where the figure has a known ceiling; its track stays when the data lacks.
+        let track = super::tiles::SHARES.contains(key);
         let open = super::tiles::def(key).and_then(|d| d.open);
         if cell_ui(ui, i18n, cell, item, row == 0, track, open, key) {
             out.open = open;

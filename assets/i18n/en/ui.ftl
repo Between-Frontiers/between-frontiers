@@ -211,7 +211,7 @@ source-social = Sources: Our World in Data and HYDE; own estimates where data is
 ## Corner panel
 
 hud-per-capita = GDP per capita
-hud-per-capita-tip = GDP divided by population. The bar runs from $300 to $40,000, the century's range.
+hud-per-capita-tip = GDP divided by population.
 hud-density = Density
 hud-density-value = { $value }/km²
 hud-density-tip = People per km² of territory.
@@ -231,7 +231,6 @@ hud-rank-population = Rank in population
 hud-rank-value = #{ $rank }
 hud-due-to = This is due to:
 hud-world-total = World total: { $value }
-hud-life-bar = The bar runs from 20 to 85 years.
 hud-medal-tip = #{ $rank } economy in the world
 hud-metropole = Metropole
 hud-colonies = Colonies
@@ -257,7 +256,7 @@ source-live-gdp-year = GDP of { $year }, the last full year.
 source-live-gdp-calibration = No full year of play yet: the GDP calibrated in 1925 stands.
 hud-gdp-split = Metropole and colonies trade in the same market: its GDP is split between them by people's income, and in the first year as in the scenario.
 hud-life-scenario = 1925 figure: the simulation does not compute life expectancy yet.
-hud-life-inherited = A country born in the game: that of its states' 1925 owners, weighted by the people of each.
+hud-life-inherited = A country born in the game: that of its states' 1925 owners, weighted by the people of each state.
 hud-quality-life-scenario = Health uses the 1925 life expectancy, which the simulation does not compute yet.
 
 ## Map modes

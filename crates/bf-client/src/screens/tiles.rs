@@ -1,6 +1,6 @@
 //! The blocks the country figures panel can show: each one an id kept in the HUD layout, an
 //! icon, a name and where a click takes the player. The panel shows the blocks the player chose,
-//! in their order: the first row large with a bar, the others compact.
+//! in their order: the first row large, the others compact.
 
 use bf_ui_kit::Icon;
 
@@ -181,15 +181,15 @@ pub const FIGURES: [&str; 15] = [
 
 /// The blocks of a player who never arranged them: the panel as it always was, with the public
 /// debt beside the GDP.
-pub const DEFAULT: [&str; 15] = [
+pub const DEFAULT: [&str; 14] = [
     "quality",
     "literacy",
     "life",
     "urban",
     "gdp-per-capita",
     "gdp",
-    // The debt in sight: the owner looked for it and did not find the money tab. The rank in
-    // population left the default for it (still in the tray), so the panel keeps three rows.
+    // The debt in sight: the owner looked for it and did not find the money tab. The ranks
+    // left the default (still in the tray): the country's panel and the tips give them.
     "debt",
     "population",
     "density",
@@ -197,9 +197,12 @@ pub const DEFAULT: [&str; 15] = [
     "states",
     "gdp-share",
     "pop-share",
-    "rank-quality",
     "subjects",
 ];
+
+/// The figures out of a known whole, the only ones with a bar in the large row: years of life and
+/// dollars have no ceiling to fill.
+pub const SHARES: [&str; 3] = ["quality", "literacy", "urban"];
 
 /// Blocks per row; the first row is the large one.
 pub const COLS: usize = 5;

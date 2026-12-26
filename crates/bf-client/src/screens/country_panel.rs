@@ -146,6 +146,13 @@ pub fn show(shared: &Shared, ui: &mut Ui, country: usize, history: Option<&Histo
         &i18n.tr("stat-states"),
         &i18n.int(c.states.len() as i64),
     );
+    if let Some(rank) = f.rank_quality {
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr("hud-rank-quality"),
+            &i18n.tr_args("hud-rank-value", &[("rank", Arg::String(rank.to_string()))]),
+        );
+    }
     if c.has_colonies() {
         let value = i18n.tr_args(
             "country-colonies-value",
