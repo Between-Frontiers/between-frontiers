@@ -1038,6 +1038,29 @@ limite, uma anuidade menor que evita o calote vale mais do que a dívida cheia.
 O que a previsão não vê: crescimento, inflação, empréstimos novos, teto de transferência e os outros
 dois calotes (Tesouro vazio e juro que passa de metade da receita). A receita fica como está hoje.
 
+### O alívio com perda pequena
+
+Decisão do dono de 2026-12-26 (AD4 = B). Atrás de `relief_small_loss` (desligada); precisa de
+`debt_worth_by_flow`. O credor sem jogador aceita uma revisão que lhe custe até 10 % do que a dívida
+vale, se o devedor:
+
+- gasta mais de 10 % da receita com o serviço em moeda estrangeira; ou
+- está em pânico: a confiança dos investidores ou dos bancos em −600 ou menos.
+
+Isso vale uma vez a cada cinco anos por dívida; no pânico, o prazo não conta. Os números são VALOR DE
+PROJETO (`relief` em `clauses.ron`). Os 10 % foram escolhidos já conhecendo a perda da moratória de
+1931 (4,8 %) e a de um acordo parecido com o plano Young (7,8 %), pela conta do jogo: que os dois
+passem não confirma a regra. O saldo final de Lausanne (perda de 90 %) não passa.
+
+- **Só a perda da revisão entra (`debt_relief::tolerated`).** O que o credor dá em outras cláusulas
+  continua pesando inteiro. A tolerância é somada na resposta, não na conta: a tela mostra a perda.
+- **A memória é o próprio acordo.** Com a chave ligada, a cláusula `revise_debt` fica no acordo
+  assinado, que dura cinco anos quando só trata disso. Qualquer revisão da mesma dívida conta, também
+  a que o credor aceitou sem perder. O save não muda.
+
+O que fica de fora: a IA ainda não pede alívio, só responde; e o credor não pesa o que perderia se o
+devedor quebrasse (AD4 = C, para depois).
+
 ### A fazer: a paz entre coalizões na mesa
 
 A paz da guerra terrestre (#206) já sai pela mesa (`a_peace_signed_at_the_table_ends_the_war`).

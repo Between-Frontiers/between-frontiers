@@ -192,6 +192,18 @@ impl Inputs {
         }
         i
     }
+
+    /// What `evaluate` reads, with the reputations of `world`.
+    pub fn eval<'a>(&'a self, world: &'a GameWorld) -> EvalInputs<'a> {
+        EvalInputs {
+            discount: discount(),
+            gdp: &self.gdp,
+            reputation: &world.treaties.reputation,
+            live: &self.live,
+            debts: &self.debts,
+            purses: self.purses.as_ref(),
+        }
+    }
 }
 
 /// The payments the treaty of `line` still has ahead in `year`: (years from now, payment).
@@ -234,19 +246,7 @@ pub fn worth_of_one(cat: &ClauseCatalogue, d: &crate::treaty::InterstateDebt) ->
 /// The account of `party` for `p` in `world`.
 pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &str) -> Valuation {
     let i = Inputs::with(world, cat);
-    let mut v = evaluate(
-        cat,
-        &EvalInputs {
-            discount: discount(),
-            gdp: &i.gdp,
-            reputation: &world.treaties.reputation,
-            live: &i.live,
-            debts: &i.debts,
-            purses: i.purses.as_ref(),
-        },
-        p,
-        party,
-    );
+    let mut v = evaluate(cat, &i.eval(world), p, party);
     // RV3, step 2: the land that has a price counts for both.
     for (clause, value) in land_lines(world, cat, p, party) {
         v.lines.push(ValueLine {
@@ -702,7 +702,8 @@ pub fn respond(
     respond_with(world, cat, p, party, may_counter, Fixed::ZERO)
 }
 
-/// [`respond`] with `bonus` added to every balance: FN9's end of the war ([`war_end`]).
+/// [`respond`] with `bonus` added to every balance: FN9's end of the war ([`war_end`]). The loss a
+/// creditor takes to ease a debtor joins it (AD4, [`crate::debt_relief::tolerated`]).
 pub fn respond_with(
     world: &GameWorld,
     cat: &ClauseCatalogue,
@@ -724,7 +725,10 @@ pub fn respond_with(
         return match respond_with(world, cat, &q, party, true, bonus) {
             (ProposalAnswer::Accept, _) => (ProposalAnswer::Counter(q), None),
             (ProposalAnswer::Refuse, _)
-                if account(world, cat, p, party).total + bonus > Fixed::ZERO =>
+                if account(world, cat, p, party).total
+                    + bonus
+                    + crate::debt_relief::tolerated(world, cat, p, party)
+                    > Fixed::ZERO =>
             {
                 refuse
             }
@@ -733,7 +737,7 @@ pub fn respond_with(
     }
     let account = |world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &str| {
         let mut v = account(world, cat, p, party);
-        v.total += bonus;
+        v.total += bonus + crate::debt_relief::tolerated(world, cat, p, party);
         v
     };
     let v = account(world, cat, p, party);
@@ -749,6 +753,7 @@ pub fn respond_with(
         .iter()
         .any(|(_, x)| *x < Fixed::ZERO)
     {
+        let bonus = bonus + crate::debt_relief::tolerated(world, cat, p, party);
         return match asks_price(world, cat, p, party, bonus) {
             Some(q) => (ProposalAnswer::Counter(q), None),
             None => refuse,

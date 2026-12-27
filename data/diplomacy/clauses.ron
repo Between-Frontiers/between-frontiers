@@ -177,4 +177,9 @@
         // As the default history of the debt (state.pt-BR.md): 10 % a year.
         reputation_decay: "0.100",
     ),
+    // AD4 (switch `relief_small_loss`), DESIGN VALUES: the loss a creditor takes to ease a debtor,
+    // as a share of what the debt is worth; the service that counts as high, as a share of the
+    // debtor's revenue; the years between two reliefs of one debt; the confidence of a panic, the
+    // level that opens a bank run in data/economy/confidence.ron (`run_at`).
+    relief: Some((loss: "0.100", service: "0.100", years: 5, panic: -600)),
 )
