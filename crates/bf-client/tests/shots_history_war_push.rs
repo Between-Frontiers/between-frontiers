@@ -96,6 +96,7 @@ fn history_war_push() {
     let v = bf_client::history_view::read(
         s.world(),
         rules.politics.as_deref(),
+        None,
         Some(push),
         None,
         "CHN",
