@@ -7,8 +7,11 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::save_format::{decode_world, encode_world};
 use bf_sim::treaty::{Clause, ClauseKind, Proposal, Side};
-use bf_sim::war::contingents::{CountryContingents, Stand, stocks};
+use bf_sim::war::contingents::{
+    Contingent, CountryContingents, Stand, Stock, disband, forces, stocks,
+};
 use bf_sim::war::fronts::Place;
+use bf_sim::war::state::CountryWar;
 use laplace_schelling::{Date, Fixed};
 
 fn data(on: bool) -> GameData {
@@ -294,4 +297,103 @@ fn without_a_player_the_switch_changes_nothing() {
         s.state_hash()
     };
     assert_eq!(run(true), run(false));
+}
+
+/// An army of one stock of `elements`, with the equipment of a French formation in proportion.
+fn one_stock(d: &GameData, elements: Fixed) -> CountryWar {
+    let mil = &d.war.as_ref().unwrap().military;
+    let w = d.new_world();
+    let mut cw = w.war.countries[index(&w, "FRA") as usize].clone();
+    cw.formations.retain(|f| {
+        mil.types[f.unit as usize].domain == bf_sim::war::catalogue::Domain::Land && !f.colonial
+    });
+    cw.formations.truncate(1);
+    let f = &mut cw.formations[0];
+    for (_, q) in &mut f.equipment {
+        *q = q.mul_div(elements, f.elements);
+    }
+    f.elements = elements;
+    f.training = Fixed::from_ratio(800, 1000);
+    cw
+}
+
+fn on_front(id: u32, front: u32, stock: Stock, n: Fixed) -> Contingent {
+    Contingent {
+        id,
+        name: None,
+        parts: vec![(stock, n)],
+        full: n,
+        theatre: 0,
+        stand: Stand::Front(front),
+        transit: 0,
+        from: None,
+        cohesion: Fixed::ONE,
+    }
+}
+
+/// A few elements of a large army are on their front as they are: a share in thousandths made 15
+/// of 6,000 into 18, 5 of 20,000 into none and 33 of 20,000 into 40.
+#[test]
+fn a_small_part_of_a_large_army() {
+    let d = data(true);
+    let mil = &d.war.as_ref().unwrap().military;
+    let one = Fixed::from_raw(1);
+    for (n, all) in [(15, 6_000), (5, 20_000), (33, 20_000)] {
+        let (n, all) = (Fixed::from_int(n), Fixed::from_int(all));
+        let cw = one_stock(&d, all);
+        let f = &cw.formations[0];
+        let mut cc = CountryContingents::new(0);
+        cc.list = vec![on_front(0, 1, Stock::of(f), n)];
+        let got = &forces(mil, &cw, &cc)[&1];
+        let men = mil.spec(f.unit, f.generation as usize).men as i64;
+        assert_eq!(got.men as i64, (n * men).to_int_round(), "{n:?} of {all:?}");
+        let fire = mil.land_fire(&f.equipment).mul_div(n, all);
+        assert!(fire.is_positive() && (got.fire - fire).abs() <= one);
+        assert!((got.training.unwrap() - f.training).abs() <= one);
+    }
+}
+
+/// Uneven parts of an uneven army over seven fronts: together they are the army, to the man.
+#[test]
+fn the_fronts_hold_no_more_than_the_army() {
+    let d = data(true);
+    let mil = &d.war.as_ref().unwrap().military;
+    let all = Fixed::from_raw(6_000_007);
+    let cw = one_stock(&d, all);
+    let f = &cw.formations[0];
+    let mut cc = CountryContingents::new(0);
+    let each = all.raw() / 600;
+    for i in 0..600u32 {
+        let extra = i64::from(i64::from(i) < all.raw() % 600);
+        let n = Fixed::from_raw(each + extra);
+        cc.list.push(on_front(i, i % 7, Stock::of(f), n));
+    }
+    let men = bf_sim::war::state::men(mil, f);
+    let fire = mil.land_fire(&f.equipment);
+    let sum = |cc: &CountryContingents| {
+        let on = forces(mil, &cw, cc);
+        let men: i64 = on.values().map(|x| x.men as i64).sum();
+        (men, on.values().map(|x| x.fire).sum::<Fixed>())
+    };
+    assert_eq!(sum(&cc), (men, fire));
+    // Contingents that hold more than the formations: the army, and no more.
+    cc.list
+        .push(on_front(600, 3, Stock::of(f), Fixed::from_int(50)));
+    assert_eq!(sum(&cc), (men, fire));
+}
+
+/// An emptied formation at the head of the stock does not keep the next ones from going.
+#[test]
+fn disbanding_goes_past_an_empty_formation() {
+    let d = data(true);
+    let mut cw = one_stock(&d, Fixed::from_int(40));
+    let mut empty = cw.formations[0].clone();
+    empty.elements = Fixed::ZERO;
+    cw.formations.insert(0, empty);
+    let stock = Stock::of(&cw.formations[1]);
+    let mut cc = CountryContingents::new(0);
+    cc.list = vec![on_front(0, 1, stock, Fixed::from_int(15))];
+    disband(&mut cw, &mut cc, &[0]);
+    assert!(cc.list.is_empty());
+    assert_eq!(cw.formations[1].elements, Fixed::from_int(25));
 }
