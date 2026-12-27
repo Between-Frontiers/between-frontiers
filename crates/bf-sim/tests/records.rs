@@ -40,18 +40,19 @@ fn they_fill_by_the_month_and_nothing_reads_them() {
     assert_eq!(r.contagion.len(), markets);
     assert!(r.contagion.iter().flatten().all(|&(_, taken)| taken < 0));
 
-    // The four months of births, deaths and migration, and the pyramids of January.
+    // The months of births, deaths and migration (the 15th of each), and the pyramids of January.
     let [year] = &r.vitals[..] else {
         panic!("one year: {}", r.vitals.len());
     };
-    assert_eq!((year.year, year.months), (1925, 4));
+    assert_eq!((year.year, year.months), (1925, 3));
     let home = bf_sim::demography::TerritoryId::new(usa as u16, false).index();
     let v = year.by_territory[home];
     assert!(v.births > v.deaths && v.deaths > 0, "{v:?}");
     let tfr = v.tfr.to_f64_lossy();
     assert!((1.0..8.0).contains(&tfr), "{v:?}");
     let moved: i64 = year.by_territory.iter().map(|v| v.moved).sum();
-    assert_eq!(moved, 0, "nobody leaves the world");
+    // Each state cuts its part to whole people, so the world closes but for one a state and month.
+    assert!(moved.unsigned_abs() <= 3 * regions as u64, "{moved}");
     let [january] = &r.pyramids[..] else {
         panic!("one January: {}", r.pyramids.len());
     };
