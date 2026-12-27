@@ -1,6 +1,7 @@
 # As entradas históricas do país (H2, regra history_entries), nas Agendas.
 
 journal-history = Trilho histórico
+journal-history-now = Trilho histórico aberto
 journal-history-hint = As entradas dizem o que a história fez neste país e quando. A partida só mede: nada aqui empurra o país.
 journal-history-pressure-hint = A entrada aberta reforça os movimentos que pedem as leis que ainda faltam. A força deles cresce em proporção à margem que já têm.
 history-rule-on = Regra de partida: pressão histórica. As entradas, a pressão da história, o casus belli, a pressão popular por guerra, as agendas e os personagens estão ligados juntos. Só assim o século tende a seguir a história, e mesmo assim ele desvia com o que muda na partida.
@@ -25,7 +26,9 @@ history-agenda-off = não vale agora
 history-agenda-rearm = Também soma ao impulso de rearmar.
 history-agenda-own = É a agenda do seu país: pesa só na IA; a decisão é sua.
 history-characters = Personagens
-history-characters-hint = Personagens históricos que movem uma entrada. Vivos e no posto, cada um muda o que a linha "Efeito" diz. Quem já governava antes de 1925 começa no cargo. Os outros aparecem por sorteio, dentro da janela e com a condição cumprida. Todos morrem pela mortalidade do país na idade deles, não na data da história.
+history-characters-hint = Personagens históricos que movem uma entrada. Vivos e no posto, cada um muda o que a linha "Efeito" diz. Quem já governava antes de 1925 começa no cargo. Os outros aparecem por sorteio, dentro da janela e com a condição cumprida.
+history-characters-death = Todos morrem pela mortalidade do país na idade deles, não na data da história.
+history-characters-death-historical = Nenhum morre antes da data em que morreu na história. Depois dela, cada um pode morrer a qualquer mês, pela mortalidade do país na idade dele.
 history-character-title = { $name } ({ $country })
 history-character-agitator = Agitador do movimento { $movement }
 history-character-group-leader = Líder do grupo { $group }

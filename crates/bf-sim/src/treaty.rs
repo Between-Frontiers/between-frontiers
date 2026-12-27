@@ -405,6 +405,11 @@ pub struct ClauseCatalogue {
     /// ([`crate::treaty_table::unpaid`]). Set with the rules, not read from the file.
     #[serde(skip)]
     pub within_cash: bool,
+    /// `Switches::debt_worth_by_flow`: a debt is worth what the ledger will pay on it
+    /// ([`crate::debt_worth`]), with the payments already fixed for later years. `None` off. Set
+    /// with the rules, not read from the file.
+    #[serde(skip)]
+    pub debt_flow: Option<Vec<AnnuityStep>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).
@@ -820,6 +825,9 @@ pub struct EvalInputs<'a> {
     pub live: &'a [Front],
     /// The open lines of the ledger, for the price of a revision (`revise_debt`).
     pub debts: &'a [DebtView],
+    /// `Switches::debt_worth_by_flow`: a revision is worth what the ledger will pay, with the
+    /// default each debtor's purse foresees. `None` off: the yearly payment times the years.
+    pub purses: Option<&'a BTreeMap<Tag, crate::debt_worth::Purse>>,
 }
 
 /// One open line of the ledger as the evaluation reads it ([`EvalInputs::debts`]).
@@ -830,6 +838,9 @@ pub struct DebtView {
     pub treaty: String,
     pub annuity: Fixed,
     pub years_left: u16,
+    /// What the creditor's account reads with `Switches::debt_worth_by_flow`; the steps are the
+    /// caller's to fill.
+    pub line: crate::debt_worth::Line,
 }
 
 impl DebtView {
@@ -845,6 +856,19 @@ impl DebtView {
                 treaty: d.treaty.clone(),
                 annuity: d.annuity,
                 years_left: d.years_left,
+                line: crate::debt_worth::Line {
+                    principal: d.principal,
+                    rate: d.rate,
+                    annuity: d.annuity,
+                    arrears: d.arrears,
+                    years: d.years_left,
+                    paused: if d.suspended_until > 0 {
+                        u16::try_from(d.suspended_until + 1 - ledger.year).unwrap_or(0)
+                    } else {
+                        0
+                    },
+                    steps: Vec::new(),
+                },
             })
             .collect()
     }
@@ -861,6 +885,32 @@ fn revision_value(
     treaty: &str,
     terms: &DebtTerms,
 ) -> Fixed {
+    if let Some(purses) = inputs.purses {
+        // Every line of the debtor: the default limit looks at them together.
+        let owed: Vec<&DebtView> = inputs.debts.iter().filter(|d| d.debtor == debtor).collect();
+        let ours = |d: &DebtView| d.creditor == creditor && d.treaty == treaty;
+        let now: Vec<_> = owed.iter().map(|d| d.line.clone()).collect();
+        let new: Vec<_> = owed
+            .iter()
+            .map(|d| {
+                if ours(d) {
+                    d.line.revised(terms)
+                } else {
+                    d.line.clone()
+                }
+            })
+            .collect();
+        let purse = purses.get(debtor).copied();
+        let worth = |lines: &[crate::debt_worth::Line]| -> Fixed {
+            crate::debt_worth::worth(lines, purse, inputs.discount)
+                .iter()
+                .zip(&owed)
+                .filter(|(_, d)| ours(d))
+                .map(|(w, _)| *w)
+                .sum()
+        };
+        return worth(&new) - worth(&now);
+    }
     let lines: Vec<&DebtView> = inputs
         .debts
         .iter()
@@ -1404,6 +1454,16 @@ impl Ledger {
             out.push(s);
         }
         out
+    }
+
+    /// Moves the lines still on their treaty's schedule to the payment of `step`. A line whose
+    /// payment an agreement changed left the schedule and stays as agreed.
+    pub fn step_annuity(&mut self, step: &AnnuityStep) {
+        for d in &mut self.debts {
+            if d.treaty == step.treaty && step.before.contains(&d.annuity) {
+                d.annuity = step.annuity;
+            }
+        }
     }
 
     /// Yearly service `debtor` owes on its lines in force, reference units (for the default
@@ -2614,6 +2674,57 @@ pub struct WarDebtsFile {
     /// Reference units (the economy's 2011 dollars at 1925 base prices) per 1925 dollar.
     pub price_factor: f64,
     pub lines: Vec<WarDebtLine>,
+    /// The yearly payments a treaty already fixed for later years (`annuity_steps`).
+    #[serde(default)]
+    pub schedules: Vec<DebtSchedule>,
+}
+
+/// The payments a treaty signed by the start date fixed for the years ahead (the Dawes plan's
+/// rising annuity), read with `game::Switches::annuity_steps`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DebtSchedule {
+    /// The treaty of the lines it moves.
+    pub treaty: String,
+    /// (day it starts, ISO; yearly payment of the whole treaty, in the lines' own money).
+    pub steps: Vec<(String, f64)>,
+    pub source: String,
+}
+
+/// One step of a [`DebtSchedule`] for one line, in reference units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnnuityStep {
+    /// The day it starts (ISO).
+    pub from: String,
+    pub treaty: String,
+    /// The payments the schedule had for the line before this step.
+    pub before: Vec<Fixed>,
+    pub annuity: Fixed,
+}
+
+/// Every step of the schedules, line by line.
+pub fn annuity_steps(debts: &WarDebtsFile) -> Vec<AnnuityStep> {
+    let mut out = Vec::new();
+    for s in &debts.schedules {
+        for l in debts.lines.iter().filter(|l| l.treaty == s.treaty) {
+            let terms = |l: &WarDebtLine| l.terms(debts.dollar_gold_grams, debts.price_factor);
+            let mut before = vec![terms(l).annuity];
+            for (from, amount) in &s.steps {
+                let annuity = terms(&WarDebtLine {
+                    annuity: Some(*amount),
+                    ..l.clone()
+                })
+                .annuity;
+                out.push(AnnuityStep {
+                    from: from.clone(),
+                    treaty: s.treaty.clone(),
+                    before: before.clone(),
+                    annuity,
+                });
+                before.push(annuity);
+            }
+        }
+    }
+    out
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2857,6 +2968,23 @@ pub fn validate_treaties(
     for (t, s) in shares {
         if s > 1.0 + 1e-9 {
             errors.push(format!("war debts of {t}: shares add up to {s}"));
+        }
+    }
+    for s in &debts.schedules {
+        let at = format!("schedule of {}", s.treaty);
+        if !debts.lines.iter().any(|l| l.treaty == s.treaty) {
+            errors.push(format!("{at}: no line of that treaty"));
+        }
+        let days = std::iter::once(&debts.start_date).chain(s.steps.iter().map(|(d, _)| d));
+        if s.steps.is_empty() || !days.is_sorted_by(|a, b| a < b) {
+            errors.push(format!(
+                "{at}: steps missing or out of order after the start"
+            ));
+        }
+        if s.steps.iter().any(|(_, a)| *a <= 0.0) || s.source.trim().is_empty() {
+            errors.push(format!(
+                "{at}: a payment that is not positive, or no source"
+            ));
         }
     }
     if debts.start_date != diplomacy.start_date {

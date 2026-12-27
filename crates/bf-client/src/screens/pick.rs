@@ -389,7 +389,7 @@ fn tip_rect(screen: Rect, pointer: egui::Pos2, size: egui::Vec2) -> Rect {
 }
 
 /// Small tooltip next to the pointer: the state in bold, its country below, and a line from
-/// the current map mode when there is one.
+/// the current map mode when there is one. An empty `detail` leaves no line.
 pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra: Option<&str>) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
@@ -413,11 +413,14 @@ pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra:
         )
     });
     let e_h = e.as_ref().map_or(0.0, |g| g.size().y + 3.0);
+    let d_h = if detail.is_empty() {
+        0.0
+    } else {
+        d.size().y + 2.0
+    };
     let e_w = e.as_ref().map_or(0.0, |g| g.size().x);
-    let size = egui::vec2(
-        t.size().x.max(d.size().x).max(e_w),
-        t.size().y + d.size().y + 2.0 + e_h,
-    ) + egui::vec2(20.0, 14.0);
+    let size = egui::vec2(t.size().x.max(d.size().x).max(e_w), t.size().y + d_h + e_h)
+        + egui::vec2(20.0, 14.0);
     let r = tip_rect(ui.ctx().content_rect(), pointer, size);
     painter.rect(
         r,
@@ -427,11 +430,10 @@ pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra:
         egui::StrokeKind::Inside,
     );
     let th = t.size().y;
-    let dh = d.size().y;
     painter.galley(r.min + egui::vec2(10.0, 7.0), t, color::TEXT);
     painter.galley(r.min + egui::vec2(10.0, 9.0 + th), d, color::TEXT_MUTED);
     if let Some(e) = e {
-        painter.galley(r.min + egui::vec2(10.0, 12.0 + th + dh), e, color::ACCENT);
+        painter.galley(r.min + egui::vec2(10.0, 10.0 + th + d_h), e, color::ACCENT);
     }
 }
 
@@ -461,11 +463,21 @@ fn owners_of(
                 .map(|o| o as u16),
         })
         .collect();
+    let bonds = (0..tags.len())
+        .map(|c| match w.borders.subjects.get(c) {
+            Some(s) => s.as_ref().map(|s| s.kind.clone()),
+            None => client.countries.get(c).and_then(|k| match &k.def.status {
+                bf_sim::scenario::Status::Subject { kind, .. } => Some(kind.clone()),
+                bf_sim::scenario::Status::Sovereign => None,
+            }),
+        })
+        .collect();
     bf_sim::borders::op::OwnersView {
         changes: w.borders.changes.len(),
         tags,
         owners,
         overlords,
+        bonds,
         people,
     }
 }

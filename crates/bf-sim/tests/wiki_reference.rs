@@ -149,6 +149,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A inflação anual vale como taxa do ano: os preços sobem por semana o que, composto, dá a taxa anual, e o teto de inflação passa a segurar de fato.",
     ),
     (
+        "annuity_steps",
+        "A anuidade que um tratado anterior a 1925 já tinha marcado para os anos seguintes muda na sua data. No cenário é só a reparação alemã do Plano Dawes: 1 bilhão de marcos-ouro no primeiro ano, subindo até 2,5 bilhões a partir de setembro de 1928. Se um acordo mudar a anuidade, vale o acordo. Desligada, a Alemanha paga para sempre a anuidade do primeiro ano.",
+    ),
+    (
         "anti_war",
         "A guerra longa faz crescer um movimento contra ela: greve na indústria de guerra, motim no exército e um governo que cai mais cedo; censura e repressão o freiam.",
     ),
@@ -199,6 +203,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "capital_local_payout",
         "O lucro de uma fábrica estrangeira se divide como o de uma nacional: a parte que vai para os donos (75 %) fica com os capitalistas do país onde ela está, e o dono estrangeiro leva o resto (25 %), que manda para casa ou reinveste. Precisa da chave `foreign_flow`.",
+    ),
+    (
+        "caps_bind_conversions",
+        "Com os tetos por tipo de arma, a conversão anual da infantaria e a modernização também param no teto do tratado, em qualquer país, a não ser que o governo tenha confirmado que passa dele, às claras ou em segredo; e a infantaria em caminhões deixa de contar como blindado. Precisa de `arms_by_type`. Desligada, só a encomenda é cortada, e a Alemanha quebra Versalhes sem ninguém ter decidido.",
     ),
     (
         "career_cadre",
@@ -323,6 +331,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "customs_duties",
         "O imposto de importação vai para o Tesouro e encarece o que vem de fora.",
+    ),
+    (
+        "debt_worth_by_flow",
+        "Na mesa, a revisão de uma dívida entre governos vale pelo que ainda vai ser pago: até o principal acabar, com as anuidades já marcadas e com o calote que o limite do serviço sobre a receita faz prever. Desligada, vale a anuidade de hoje vezes os anos que faltam, e o principal não conta.",
     ),
     (
         "demand_rest_as_debt",
@@ -487,6 +499,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "helicopter",
         "A tecnologia do helicóptero (1936/1942), de que as unidades de helicóptero e o assalto aéreo precisam.",
+    ),
+    (
+        "historical_lives",
+        "Nenhum personagem histórico morre antes do dia em que morreu na história; daí em diante vale a mortalidade do país na idade dele, e ele pode viver mais. Precisa de `characters`. Desligada, a mortalidade vale desde 1925.",
     ),
     (
         "historical_pressure",

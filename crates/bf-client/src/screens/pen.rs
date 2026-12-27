@@ -241,7 +241,6 @@ pub fn button(ui: &mut Ui, rect: Rect, i18n: &I18n, on: bool) -> bool {
     super::region(ui, rect, |ui| {
         let tip = keys::tip(ui.ctx(), &i18n.tr("pen-button-tip"), id::PEN);
         let r = icon_button(ui, Icon::Pen, rect.width(), &tip, on);
-        keys::badge(ui, r.rect, id::PEN);
         keys::pressed(ui, id::PEN, &r)
     })
 }
@@ -293,11 +292,6 @@ pub fn bar(ui: &mut Ui, rect: Rect, i18n: &I18n, pen: &mut Pen) {
                 ui.add_enabled_ui(live, |ui| {
                     let tip = keys::tip(ui.ctx(), &i18n.tr(text), cmd);
                     let resp = icon_button(ui, icon, r.width(), &tip, on);
-                    // The redo's keys are wider than its button and would cover the undo's; the
-                    // tip has them.
-                    if cmd != id::PEN_REDO {
-                        keys::badge(ui, resp.rect, cmd);
-                    }
                     keys::pressed(ui, cmd, &resp)
                 })
                 .inner

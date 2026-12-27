@@ -786,6 +786,15 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   conta com que a IA escolhe o nível), e a tela diz quando a folga da regra segura todos em armas (até um décimo acima
   do nível). **Falta:** o custo por ano é uma estimativa da tela (homens do nível como infantaria equipada, sem a
   munição de combate), e o número certo pede um valor vindo da simulação.
+- **Desemprego de país com colônias.** O número só aparece no fim da aba Moeda, como "Fora do emprego assalariado", e
+  soma os camponeses das colônias (no Reino Unido, 41,0 % em outubro de 1931). **Falta:** um número só da metrópole,
+  em lugar que se ache, como a barra do topo.
+- **Obras de país com colônias.** O Acompanhamento e a aba Obras juntam a metrópole e as colônias ("Moradia urbana em
+  59 estados"). **Falta:** o filtro que a aba Economia já tem.
+- **Feito. Atalhos só depois do Alt.** Nenhum botão nem aba traz a tecla impressa. O Alt acende uma etiqueta por
+  elemento, com a tecla que vale também sem ele (Espaço, F10, N, ⇧B); quem não tem tecla própria, ou só tem com Ctrl,
+  recebe uma letra livre. Uma letra que é tecla de verdade na tela não começa código nenhum (`keys::hints::assign`).
+  A dica ao passar o mouse segue dizendo a tecla (prints 295 e 296).
 - **Feito. A lente pinta por cima dos objetos da mesa.** A cor das zonas, as rotas do comércio e a luz das zonas a
   escolher ficam no papel do mapa: os objetos da mesa são desenhados depois das lentes (`MapView::paint_table`, chamado
   em `screens/game.rs`), e a caneta e o painel da rota ficam por cima deles.

@@ -1,6 +1,7 @@
 # The country's historical entries (H2, rule history_entries), in the Agendas.
 
 journal-history = Historical track
+journal-history-now = Historical track now open
 journal-history-hint = The entries say what history did in this country, and when. The game only measures: nothing here pushes the country.
 journal-history-pressure-hint = An open entry strengthens the movements that ask for the laws still to come. Their force grows in proportion to the margin they already have.
 history-rule-on = Starting rule: historical pressure. The entries, the pressure of history, the casus belli, the popular pressure for war, the agendas and the characters are on together. Only then does the century tend to follow history, and even so it deviates with what changes in the run.
@@ -25,7 +26,9 @@ history-agenda-off = does not hold now
 history-agenda-rearm = Also adds to the drive to rearm.
 history-agenda-own = Your country's agenda: it weighs only on the AI; the decision is yours.
 history-characters = Characters
-history-characters-hint = Historical characters who move an entry. Alive and in place, each changes what its "Effect" line says. Those who governed before 1925 start in office. The others appear by a draw, inside their window and with their condition met. All die by their country's mortality at their age, not on the historical date.
+history-characters-hint = Historical characters who move an entry. Alive and in place, each changes what its "Effect" line says. Those who governed before 1925 start in office. The others appear by a draw, inside their window and with their condition met.
+history-characters-death = All die by their country's mortality at their age, not on the historical date.
+history-characters-death-historical = None dies before the date of their death in history. After it, each may die in any month, by their country's mortality at their age.
 history-character-title = { $name } ({ $country })
 history-character-agitator = Agitator of the { $movement } movement
 history-character-head = Head of government
