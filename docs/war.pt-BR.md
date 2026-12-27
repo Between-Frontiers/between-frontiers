@@ -4208,6 +4208,15 @@ para as emboscadas da resistência e da colônia. A baixa sai do exército de te
 guarnição; antes, a parte era medida sem ela e aplicada a todos, o que tirava homens a mais de quem
 ocupa. Código em `war::fight::fire_part` e `take_men`.
 
+**A parte exata da frente (atrás de `exact_front_share`, desligada).** Só vale para as
+frentes do jogador; a IA não tem divisões. Os homens e o fogo de uma frente são a parte que as
+divisões dela têm do exército, tipo por tipo. A parte de cada divisão era
+arredondada ao milésimo antes da conta, e o erro se somava com o mesmo sinal em todas as divisões
+iguais: com 3.500 elementos de um tipo, uma divisão de 15 vale 4 milésimos, 14 mil homens em vez de
+15 mil, e a soma das frentes não fecha com o exército. Com a chave, os elementos do tipo na frente se
+somam primeiro e a conta tem um só arredondamento. Os contingentes já contam assim. Código em
+`war::fronts::forces`.
+
 **Reassentamento (GC7, atrás de `resettlement`, desligada).** É decisão rara do jogador, com os
 custos humanos à vista. Código em `war::resettle`; dado em `data/military/war.ron`,
 `colonial.resettle`.

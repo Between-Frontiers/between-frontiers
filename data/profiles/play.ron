@@ -67,7 +67,7 @@
         "tractor_cost_by_source", "tractor_hands_by_source", "tractor_harvest_by_source",
         "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
-        "war_memory", "warhead_cap", "volunteer_reserve",
+        "war_memory", "warhead_cap", "volunteer_reserve", "exact_front_share",
     ],
     left_out: {
         "last_plant_upkeep":

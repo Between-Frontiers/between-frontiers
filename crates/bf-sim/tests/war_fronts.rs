@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseKind, Proposal, Side};
-use bf_sim::war::fronts::{CountryFronts, Place, land_kinds};
+use bf_sim::war::fronts::{CountryFronts, Division, Kind, Place, forces, land_kinds};
+use bf_sim::war::{CountryWar, Formation};
 use laplace_schelling::{Date, Fixed};
 
 fn data(fronts: bool) -> GameData {
@@ -406,4 +407,105 @@ fn the_war_tab_order_holds_on_the_fronts() {
         attack > hold,
         "Poland's losses: {hold} holding, {attack} attacking"
     );
+}
+
+/// `exact_front_share`: an army of one kind, 3,500 elements in divisions of 15 on seven fronts,
+/// and one of a single element on an eighth. Exact, the fronts add up to the army, a man a front
+/// at most, and the single element stands with its thousand men and its fire. Off, every division
+/// counts for four thousandths of the army and the single element for nothing.
+#[test]
+fn the_fronts_add_up_to_the_army() {
+    let d = data(true);
+    let mil = &d.war.as_ref().expect("the war data").military;
+    let unit = mil.unit("infantry").expect("infantry");
+    let spec = mil.spec(unit, 0);
+    let elements = Fixed::from_int(3_500);
+    let f = Formation {
+        unit,
+        generation: 0,
+        elements,
+        colonial: false,
+        called_up: false,
+        equipment: spec
+            .equipment
+            .iter()
+            .map(|&(g, q)| (g, q * elements))
+            .collect(),
+        training: Fixed::ONE,
+        raised: false,
+    };
+    let kind = Kind::of(&f);
+    let army = bf_sim::war::men(mil, &f);
+    let fire = mil.land_fire(&f.equipment);
+    let mut cf = CountryFronts::default();
+    let mut left = elements;
+    let mut add = |n: Fixed, front: u32| {
+        let id = cf.divisions.len() as u32;
+        cf.divisions.push(Division {
+            id,
+            kind,
+            elements: n,
+            place: Place::Front(front),
+            transit: 0,
+            from: None,
+        });
+    };
+    add(Fixed::ONE, 8);
+    left -= Fixed::ONE;
+    let mut front = 0;
+    while left.is_positive() {
+        let n = left.min(Fixed::from_int(15));
+        add(n, 1 + front % 7);
+        left -= n;
+        front += 1;
+    }
+    let cw = CountryWar {
+        formations: vec![f],
+        ..Default::default()
+    };
+    let total = |x: &std::collections::BTreeMap<u32, _>| -> i64 {
+        x.values()
+            .map(|f: &bf_sim::war::fronts::FrontForce| f.men as i64)
+            .sum()
+    };
+    let on = forces(mil, &cw, &cf, true);
+    assert!((total(&on) - army).abs() <= 8, "{} of {army}", total(&on));
+    assert_eq!(on[&8].men as i64, (army + 1_750) / 3_500);
+    assert_eq!(on[&8].fire, fire.mul_ratio(1, 3_500));
+    assert!(on[&8].fire.is_positive());
+    let off = forces(mil, &cw, &cf, false);
+    assert_eq!(off[&8].men, 0);
+    assert_eq!(off[&8].fire, Fixed::ZERO);
+    assert!(total(&off) < army * 95 / 100, "{} of {army}", total(&off));
+}
+
+/// The measure of `exact_front_share` on the Soviet army at war: men and fire on each front, both
+/// ways, against the men of the divisions there.
+/// `cargo test --release -p bf-sim --test war_fronts -- --ignored --exact --nocapture the_share_measured`
+#[test]
+#[ignore = "a measure, not a check"]
+fn the_share_measured() {
+    let d = data(true);
+    let mut s = at_war(&d);
+    for (y, m) in [(1925, 6), (1925, 12)] {
+        s.sim.run_until(Date::new(y, m, 1));
+        let w = s.world();
+        let me = index(w, ME);
+        let cw = &w.war.countries[me as usize];
+        let mil = &d.war.as_ref().unwrap().military;
+        let cf = fronts(w);
+        let kinds = land_kinds(mil, cw);
+        println!(
+            "{y}-{m:02} elements by kind {:?}",
+            kinds.values().collect::<Vec<_>>()
+        );
+        let (on, off) = (forces(mil, cw, cf, true), forces(mil, cw, cf, false));
+        for (id, a) in &on {
+            let b = &off[id];
+            println!(
+                "front {id}: men {} exact, {} rounded; fire {} exact, {} rounded",
+                a.men, b.men, a.fire, b.fire
+            );
+        }
+    }
 }
