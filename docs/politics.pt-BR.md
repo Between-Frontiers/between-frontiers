@@ -329,6 +329,41 @@ própria está ocupado, e a estatística de desemprego é sobre quem procura emp
 da crise; não é a taxa histórica. Os 54 % medem outra coisa, útil com outro nome: "Fora do emprego
 assalariado". A tela só troca o que mostra; a regra da confiança segue lendo a conta dela.
 
+### Greve em paz (chave `peace_strikes`, desligada)
+
+Regra em `crates/bf-sim/src/strikes.rs`, números em `data/politics/strikes.ron`. Todos são **valores
+de desenho**, a medir: nenhum vem de fonte. Escolhas do dono GP1 a GP7, todas na recomendada.
+
+- **Tensão, sem sorteio (GP1).** Cada país guarda uma tensão de 0 a 1000. A cada mês ela sobe com o
+  apoio ao movimento `labour_rights` e com a queda do salário real em um ano no setor em que ele mais
+  caiu, e cai 4 % por si (12 % se a lei que o movimento pede já vale). O mesmo mundo dá a mesma greve.
+- **Salário real por setor.** É a folha das fábricas (tirada do lucro e da fatia do salário) por
+  trabalhador, dividida pelo nível de preços. O jogo guarda duas médias móveis, de 13 e de 52 semanas,
+  e não os doze meses: a queda é a distância entre as duas. O primeiro ano de jogo só fixa o nível.
+- **Quem para (GP2).** Com 600 de tensão, param os setores em que o salário caiu (sem queda em nenhum,
+  o maior deles). Com 850, os outros setores param junto, com menos adesão, e a greve é geral. Os
+  setores são mineração, indústria pesada, indústria leve, energia e infraestrutura, só na metrópole.
+  O campo, os serviços e as repartições não param; a indústria militar fica com a greve contra a guerra.
+- **O que para.** As fábricas rodam sem os grevistas, pelo mesmo mecanismo da greve contra a guerra
+  (`econ::monthly::on_strike`, GP7). Os grevistas não perdem o emprego. Sem produção não há folha: a
+  renda cai e as famílias vivem da poupança (GP5).
+- **Quanto dura.** O fundo de greve é um quarto da poupança de operários e qualificados, em semanas de
+  renda, entre 2 e 26. A adesão cai em linha reta até o fundo acabar.
+- **Três respostas (GP3).** *Ceder*: o salário do setor volta ao de um ano antes (alta de 5 % a 25 % da
+  fatia do salário), sai do lucro e se desfaz em três anos; custa legitimidade pelo peso dos
+  empresários. *Esperar*: a greve se esgota e deixa 300 de tensão. *Reprimir*: acaba quatro vezes mais
+  rápido, custa legitimidade pelo peso dos operários e devolve 250 de tensão um ano depois. A
+  legitimidade perdida volta em dois anos.
+- **Quem decide (GP4).** O jogador responde com `AnswerStrike`; quatro semanas de silêncio valem por
+  esperar. A IA escolhe em duas semanas a resposta mais barata: produção perdida, lucro cedido e
+  legitimidade a preço fixo, cada uma pesada por quem a sente.
+- **Sem sindicato livre (GP6).** O efeito `repression` das leis sobe os dois limites em até 200 e a
+  adesão em até 30 %: a greve é mais rara e mais dura.
+- **Intervalo.** Depois de uma greve, dois anos sem outra. Em guerra só vale a greve contra ela: a de
+  paz em curso acaba e a tensão para de se mover.
+
+Guardado em `GameWorld::strikes` (save 111), com a lista das greves encerradas e a produção perdida.
+
 ### Crise fiscal
 
 A lei de tributação limita o que o Estado arrecada. Duas pontas, cada uma com causa visível:

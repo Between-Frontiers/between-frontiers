@@ -1031,6 +1031,57 @@ fn law_changes(data: &GameData, w: &bf_sim::game::GameWorld, seen: usize) -> usi
     changes.len()
 }
 
+/// The strikes in peace (`bf_sim::strikes`): what began and ended since the last look, and each
+/// January the tension of the countries with one, with the sector whose real wage fell most.
+fn strikes_report(w: &bf_sim::game::GameWorld, d: Date, seen: &mut Vec<(usize, bool)>) {
+    use bf_sim::economy::BUILDING_GROUPS;
+    let names = |s: &mut dyn Iterator<Item = u8>| {
+        s.map(|s| BUILDING_GROUPS[usize::from(s)])
+            .collect::<Vec<_>>()
+            .join("+")
+    };
+    seen.resize(w.strikes.countries.len(), (0, false));
+    for (c, (u, (ended, on))) in w.strikes.countries.iter().zip(seen).enumerate() {
+        let (Some((_, country)), Some(m)) = (w.countries.iter().nth(c), w.econ.markets.get(c))
+        else {
+            continue;
+        };
+        let tag = &country.tag;
+        for e in &u.ended[*ended..] {
+            println!(
+                "strike-end {d} {tag} since {} sectors {} general {} answer {:?} lost {:.3} % of GDP",
+                e.since,
+                names(&mut e.sectors.iter().copied()),
+                e.general,
+                e.answer,
+                e.lost.to_f64_lossy() * 100.0 / m.gdp_last_year.to_f64_lossy().max(1.0),
+            );
+        }
+        *ended = u.ended.len();
+        if let Some(k) = u.walkout.as_ref().filter(|_| !*on) {
+            println!(
+                "strike-start {d} {tag} tension {} fund {} weeks sectors {} turnout {}",
+                u.tension,
+                k.fund,
+                names(&mut k.sectors.iter().map(|s| s.sector)),
+                k.sectors.first().map_or(0, |s| s.turnout),
+            );
+        }
+        *on = u.walkout.is_some();
+        if d.month == 1 && d.day == 2 && u.tension > 0 {
+            let worst = u.wages.iter().max_by_key(|x| x.fall());
+            println!(
+                "strike-tension {} {tag} {} fall {} in {} legitimacy {}",
+                d.year,
+                u.tension,
+                worst.map_or(0, |x| x.fall()),
+                worst.map_or("-", |x| BUILDING_GROUPS[usize::from(x.sector)]),
+                w.politics.legitimacy.get(c).copied().unwrap_or(0),
+            );
+        }
+    }
+}
+
 /// The monuments along the run (`bf_sim::monuments`): what was begun, finished and dropped, why the
 /// others wait, and the two limits of the rule as they came out.
 #[derive(Default)]
@@ -1559,6 +1610,7 @@ fn run(
     let mut fear: Vec<(bool, bool)> = Vec::new();
     let mut law_changes_seen = 0usize;
     let mut monuments = MonumentLog::new(data);
+    let mut strikes_seen = Vec::new();
     let mut seed_dumped = false;
     while session.clock().date < until {
         if crate::borders::on() {
@@ -1594,6 +1646,7 @@ fn run(
         if report {
             law_changes_seen = law_changes(data, session.world(), law_changes_seen);
             monuments.day(data, session.world(), d);
+            strikes_report(session.world(), d, &mut strikes_seen);
             if d.month == 1 && d.day == 2 {
                 movements_probe(data, session.world(), d);
             }

@@ -76,3 +76,4 @@
 75 OpenFolders
 76 OpenFoldersDelegated
 77 SetMobilization
+78 AnswerStrike

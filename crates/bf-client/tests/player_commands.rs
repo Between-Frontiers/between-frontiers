@@ -378,6 +378,10 @@ const PLAYER: &[Surface] = &[
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
+        "AnswerStrike",
+        "the rule `peace_strikes` is off and its screen, in the Agendas, comes in a PR of its own",
+    ),
+    (
         "Borders",
         "issued by treaties, peace, tests and tools; the player frees its land with Liberate",
     ),

@@ -129,6 +129,7 @@ pub fn main() -> Result<(), String> {
             mood: None,
             history_entries: None,
             monuments: None,
+            strikes: None,
             history_pressure: None,
             casus_belli: None,
             claim_memory: None,

@@ -253,16 +253,18 @@ fn crew_next_month(held: i64, target: i64) -> i64 {
 /// The building group a strike against the war stops (`war::antiwar`).
 const MILITARY_INDUSTRY: &str = "military_industry";
 
-/// The war industry on strike (`war::antiwar`): `strike` per mille of the staffing of its
-/// plants stops. The strikers keep their jobs and their place among the people (the pops are not
-/// touched), and the plants run without them.
-fn on_strike(cat: &Catalogue, r: &Region, staffing: &mut [Fixed], strike: u16) {
+/// A strike in the building group `group`, against the war (`war::antiwar`) or in peace
+/// (`crate::strikes`): `strike` per mille of the staffing of its plants stops. The strikers keep
+/// their jobs and their place among the people (the pops are not touched), and the plants run
+/// without them.
+fn on_strike(cat: &Catalogue, r: &Region, staffing: &mut [Fixed], group: &str, strike: u16) {
     if strike == 0 {
         return;
     }
     let cut = Fixed::from_ratio(i64::from(strike.min(1000)), 1000);
     for (p, s) in r.plants.iter().zip(staffing.iter_mut()) {
-        if cat.buildings[p.kind as usize].group == MILITARY_INDUSTRY {
+        let b = &cat.buildings[p.kind as usize];
+        if b.group == group && !b.public && !b.informal {
             *s -= *s * cut;
         }
     }
@@ -575,6 +577,10 @@ impl System<GameWorld> for Labour {
         let savings = self
             .savings_follow
             .then(|| super::migration::carry_savings(&world.econ, &moves));
+        // The strikes in peace of each country, by building group.
+        let stopped: Vec<_> = (0..world.econ.markets.len())
+            .map(|c| world.strikes.stoppages(c))
+            .collect();
         world
             .econ
             .regions
@@ -598,7 +604,10 @@ impl System<GameWorld> for Labour {
                 );
                 if !r.colony {
                     let strike = world.war.antiwar.strike(r.market);
-                    on_strike(&self.cat, r, &mut c.staffing, strike);
+                    on_strike(&self.cat, r, &mut c.staffing, MILITARY_INDUSTRY, strike);
+                    for (group, strike) in &stopped[r.market as usize] {
+                        on_strike(&self.cat, r, &mut c.staffing, group, *strike);
+                    }
                 }
                 c.pioneers = pioneers(&self.cat, r, &world.econ.markets[r.market as usize]);
                 c
@@ -3031,7 +3040,7 @@ mod strike_tests {
         let mv = super::super::migration::Moves::default();
         let run = |strike| {
             let mut c = labour_region(cat, r, &mv, None, None, None, None, false, None, None, None);
-            on_strike(cat, r, &mut c.staffing, strike);
+            on_strike(cat, r, &mut c.staffing, MILITARY_INDUSTRY, strike);
             c
         };
         let calm = run(0);

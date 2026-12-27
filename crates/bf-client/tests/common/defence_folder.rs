@@ -4,13 +4,27 @@
 //! loaded with `RULES`.
 
 use bf_sim::delegation::{Motive, Offer, RareAct};
-use bf_sim::game::{GameCommand, Session};
+use bf_sim::game::{GameCommand, Session, Switches};
 use laplace_schelling::calendar::Date;
+use std::sync::Mutex;
 
 pub const TAG: &str = "FRA";
 pub const RULES: &str = "war,crisis,forces,ai_budget,threat_orders,ai_nuclear,ai_mobilise,reserve_cohorts,folder_delegation";
 
+/// The campaign under the rules of `d`, played once for each set of rules in a test binary: the
+/// next test with the same rules opens the save of the first.
 pub fn campaign(d: &bf_sim::data::GameData) -> Session {
+    static PLAYED: Mutex<Vec<(Switches, Vec<u8>)>> = Mutex::new(Vec::new());
+    let mut played = PLAYED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, save)) = played.iter().find(|(rules, _)| *rules == d.switches) {
+        return Session::load(save, 2, Some(d.rules())).expect("the save reads");
+    }
+    let s = play(d);
+    played.push((d.switches, s.save("test", "folder").unwrap()));
+    s
+}
+
+fn play(d: &bf_sim::data::GameData) -> Session {
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
     s.submit(GameCommand::ChoosePlayer { tag: TAG.into() });

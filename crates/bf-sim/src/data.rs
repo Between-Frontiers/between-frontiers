@@ -132,6 +132,9 @@ pub struct GameData {
     /// The monuments to build (`data/history/monuments.ron`), resolved at load; read only with
     /// `Switches::monuments`.
     pub monuments: Option<Arc<Vec<crate::monuments::Monument>>>,
+    /// The strikes in peace (`data/politics/strikes.ron`); read only with
+    /// `Switches::peace_strikes`.
+    pub strikes: Option<crate::strikes::StrikeRules>,
     /// The historical pressure (`data/history/pressure.ron`) over the entries; read only with
     /// `Switches::history_pressure`.
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
@@ -1019,6 +1022,7 @@ impl GameData {
             })?)),
             _ => None,
         };
+        let strikes = optional::<crate::strikes::StrikeRules>(&data.join("politics/strikes.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
             optional::<crate::characters::CharactersFile>(&data.join("history/characters.ron"))?,
@@ -1203,6 +1207,7 @@ impl GameData {
             history_entries_interwar,
             history_pressure_interwar,
             monuments,
+            strikes,
             history_pressure,
             agendas,
             characters,
@@ -2277,6 +2282,7 @@ impl GameData {
             },
             history_entries: self.entries_on(&switches),
             monuments: self.monuments_setup(&switches),
+            strikes: self.strikes_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
             casus_belli: if switches.casus_belli {
@@ -2354,6 +2360,24 @@ impl GameData {
             group: p.group(crate::politics::GOVERNMENT_GROUP)?,
             capitals: self.capital_states(),
         }))
+    }
+
+    /// The strikes in peace (`Switches::peace_strikes`). A name the data lacks is an error of the
+    /// file, which `strikes::tests` loads.
+    fn strikes_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::strikes::StrikeSetup>> {
+        if !switches.peace_strikes {
+            return None;
+        }
+        let setup = crate::strikes::StrikeSetup::new(
+            self.strikes.clone()?,
+            self.politics.clone()?,
+            Arc::clone(&self.catalogue),
+            switches.wage_by_scarcity,
+        );
+        Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
     }
 
     /// What the monuments need (`Switches::monuments`, read at load too: the catalogue has their
