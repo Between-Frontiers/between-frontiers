@@ -104,7 +104,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
     };
-    Signs::read(cx.catalogue, cx.snap, cx.tag).show(ui, i18n);
+    Signs::read(cx.snap, cx.tag).show(ui, i18n);
     bf_ui_kit::gap(ui, space::SM);
     let options = Page::ALL.map(|p| (p, i18n.tr(p.label_key())));
     let numbers = ["1", "2", "3", "4", "5"];
@@ -132,12 +132,9 @@ pub struct Signs {
 }
 
 impl Signs {
-    pub fn read(
-        catalogue: &crate::laws_view::Catalogue,
-        snap: &crate::sim::Snapshot,
-        tag: &str,
-    ) -> Self {
-        let laws = catalogue.country(tag, snap.laws.as_deref());
+    pub fn read(snap: &crate::sim::Snapshot, tag: &str) -> Self {
+        let laws = crate::laws_view::Catalogue::shared()
+            .and_then(|c| c.country(tag, snap.laws.as_deref()));
         let view = snap.government.as_deref();
         let purchases = view.and_then(|v| v.purchases.as_ref());
         Self {

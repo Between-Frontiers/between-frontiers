@@ -328,7 +328,7 @@ pub fn show(
             let forces = snap.forces.as_deref().filter(|_| shown == Tab::Forces);
             let title = match forces {
                 Some(_) => {
-                    let signs = tag.map(|t| super::forces::Signs::read(catalogue, snap, t));
+                    let signs = tag.map(|t| super::forces::Signs::read(snap, t));
                     super::forces::Ministry::of(&signs.unwrap_or_default()).title_key()
                 }
                 None => shown.label_key(),
