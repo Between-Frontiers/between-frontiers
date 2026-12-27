@@ -33,6 +33,7 @@ pub mod payments;
 pub mod private_debt;
 pub mod public;
 pub mod quota;
+pub mod sales;
 pub mod scarcity;
 pub mod sectors;
 pub mod series;

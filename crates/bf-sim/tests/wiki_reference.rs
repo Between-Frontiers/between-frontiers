@@ -889,6 +889,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Independência (decisão NLD1b): com `split_nontradeables`, a demanda das compras do Estado, das obras e da manutenção pesa no preço da metrópole e no das colônias pela renda de cada parte; desligada, pela oferta de cada parte. Nos dois casos, essas compras usam a sobra das duas partes juntas.",
     ),
     (
+        "seller_gets_what_was_paid",
+        "Nos bens com preço por estado ou por parte do país (transporte, obra, serviços), quem vende recebe a média do que os compradores pagaram, e o arredondamento da semana vai ao Tesouro. Desligada, quem vende recebe o preço do próprio estado, e a diferença some do dinheiro do país ou aparece nele.",
+    ),
+    (
         "state_firm_profit_once",
         "O lucro da empresa do Estado vai ao Tesouro sem sair também do fundo de investimento do país, e o prejuízo dela não engorda o fundo. Desligada, o fundo perde toda semana o que essas empresas lucram e ganha o que elas perdem.",
     ),

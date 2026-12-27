@@ -103,6 +103,25 @@ pub fn settle(
     next
 }
 
+/// What the stocks get for what they sell this week, by market and good (`econ::sales`): the money
+/// [`settle`] puts in each pool, read before it.
+pub fn sales(cat: &Catalogue, stocks: &StockState, markets: &[Market]) -> Vec<Vec<(usize, Fixed)>> {
+    markets
+        .iter()
+        .enumerate()
+        .map(|(mi, m)| {
+            let stored = cat
+                .goods
+                .iter()
+                .enumerate()
+                .filter(|(_, g)| g.stock.is_some());
+            stored
+                .map(|(g, _)| (g, stocks.of(mi, g) * m.sell_ratio[g] * m.price[g]))
+                .collect()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
