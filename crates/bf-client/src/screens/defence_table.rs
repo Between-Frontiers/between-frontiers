@@ -155,18 +155,47 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let tips = numbers.map(|n| keys::Tip::Item('F', format!("forces.filter.{n}"), n));
     ui.horizontal(|ui| {
         keys::segmented(ui, &mut cx.orders.table.filter, &options, &tips);
-        if cx.snap.forces.as_ref().is_none_or(|f| f.orders.is_none()) {
+        let Some(f) = cx.snap.forces.as_deref() else {
             return;
-        }
+        };
+        keep_marks(cx.orders, f);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let b = Button::secondary(&i18n.tr("defence-order"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if b.clicked() || keys::single(ui, "forces.order", 'O', b.rect) {
-                cx.orders.step = Step::Orders;
+            if f.orders.is_some() {
+                let b = Button::secondary(&i18n.tr("defence-order"))
+                    .size(ButtonSize::Small)
+                    .show(ui);
+                if b.clicked() || keys::single(ui, "forces.order", 'O', b.rect) {
+                    cx.orders.step = Step::Orders;
+                }
             }
+            disband_marked(ui, cx.i18n, cx.orders);
         });
     });
+}
+
+/// The button that takes what is marked to its step.
+fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi) {
+    let sent = st.disband_sent.is_some();
+    let n = st.table.marks.len();
+    let label = if n > 0 {
+        i18n.tr_args("defence-disband-marked", &[("n", Arg::Num(n as f64))])
+    } else {
+        i18n.tr("forces-disband")
+    };
+    let on = n > 0 && !sent;
+    let b = Button::secondary(&label)
+        .size(ButtonSize::Small)
+        .enabled(on)
+        .show(ui);
+    if on && (b.clicked() || keys::single(ui, "forces.disband", 'K', b.rect)) {
+        st.step = Step::Disband;
+    }
+    let why = if sent {
+        "forces-disband-waiting"
+    } else {
+        "defence-mark-first"
+    };
+    b.on_disabled_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(why)));
 }
 
 /// The rows of one origin that the filter lets through.
@@ -632,9 +661,6 @@ fn conscripts(f: &ForcesView, filter: Option<Domain>) -> Option<i64> {
     (land && men > 0).then_some(men)
 }
 
-/// Height of the button's line at the foot.
-const ACTS_H: f32 = 34.0;
-
 /// How tall [`foot`] is.
 pub fn foot_height(f: &ForcesView, st: &OrdersUi) -> f32 {
     let filter = st.table.filter;
@@ -643,11 +669,11 @@ pub fn foot_height(f: &ForcesView, st: &OrdersUi) -> f32 {
         + usize::from(subtotal)
         + usize::from(conscripts(f, filter).is_some())
         + usize::from(f.forming_men(filter) > 0);
-    lines as f32 * ROW_H + ACTS_H + space::SM
+    lines as f32 * ROW_H + space::SM
 }
 
 /// The country's total, what the filter adds up to over it, the men in formation under it, out
-/// of the sum, and the way to disband what is marked.
+/// of the sum.
 pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let i18n = cx.i18n;
     keep_marks(cx.orders, f);
@@ -702,28 +728,6 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             cx.orders.step = Step::Orders;
         }
     }
-    ui.add_space(space::XS);
-    ui.horizontal(|ui| {
-        let sent = cx.orders.disband_sent.is_some();
-        let n = cx.orders.table.marks.len();
-        let label = if n > 0 {
-            i18n.tr_args("defence-disband-marked", &[("n", Arg::Num(n as f64))])
-        } else {
-            i18n.tr("forces-disband")
-        };
-        let b = Button::secondary(&label)
-            .size(ButtonSize::Small)
-            .enabled(n > 0 && !sent)
-            .show(ui);
-        if (b.clicked() || keys::single(ui, "forces.disband", 'K', b.rect)) && n > 0 && !sent {
-            cx.orders.step = Step::Disband;
-        }
-        if sent {
-            bf_ui_kit::small(ui, &i18n.tr("forces-disband-waiting"));
-        } else if n == 0 {
-            b.on_disabled_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("defence-mark-first")));
-        }
-    });
     ui.spacing_mut().item_spacing.y = spacing;
 }
 

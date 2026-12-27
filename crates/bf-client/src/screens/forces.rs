@@ -78,7 +78,7 @@ pub enum Step {
 }
 
 /// The least height under the tabs with the gauges fixed over the page.
-const STRIP_ROOM: f32 = 380.0;
+const STRIP_ROOM: f32 = 350.0;
 
 fn open_page_id() -> egui::Id {
     egui::Id::unique("forces.page.open")
