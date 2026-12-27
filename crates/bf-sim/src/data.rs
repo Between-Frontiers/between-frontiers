@@ -1975,6 +1975,7 @@ impl GameData {
                                     }
                                     _ => Vec::new(),
                                 });
+                            c.relief = c.relief.filter(|_| switches.relief_small_loss);
                             // RV3: the claims the AI does not renounce at the table in peace.
                             c.land_lock =
                                 switches.land_not_for_sale.then(|| crate::treaty::LandLock {

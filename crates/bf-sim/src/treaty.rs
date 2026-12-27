@@ -410,6 +410,10 @@ pub struct ClauseCatalogue {
     /// with the rules, not read from the file.
     #[serde(skip)]
     pub debt_flow: Option<Vec<AnnuityStep>>,
+    /// AD4, `Switches::relief_small_loss`: the loss a creditor takes to ease a debtor
+    /// ([`crate::debt_relief`]). Read from the file and set to `None` with the switch off.
+    #[serde(default)]
+    pub relief: Option<crate::debt_relief::ReliefRule>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).
@@ -645,6 +649,11 @@ impl ClauseCatalogue {
     /// range, bundles naming known clauses, every subject grade in exactly one bundle.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
+        if let Some(r) = &self.relief
+            && !(r.loss >= Fixed::ZERO && r.loss < Fixed::ONE && r.service > Fixed::ZERO)
+        {
+            errors.push("relief: loss outside [0, 1) or service not positive".into());
+        }
         let mut seen = BTreeSet::new();
         for c in &self.clauses {
             if !seen.insert(c.key.as_str()) {
@@ -881,7 +890,7 @@ impl DebtView {
 /// `debtor`: what the new terms are worth less what the lines are worth today (negative for a
 /// moratorium or a forgiveness). Every line takes the new annuity and term, the first
 /// `grace_years` without service.
-fn revision_value(
+pub(crate) fn revision_value(
     inputs: &EvalInputs,
     creditor: &str,
     debtor: &str,
@@ -930,6 +939,20 @@ fn revision_value(
         one = one.mul_div(Fixed::ONE, step);
     }
     one * Fixed::from_int(lines.len() as i64) - now
+}
+
+/// What the lines of `treaty` owed by `debtor` to `creditor` are worth to it today, by what the
+/// ledger will pay ([`crate::debt_worth`]).
+pub(crate) fn debt_value(inputs: &EvalInputs, creditor: &str, debtor: &str, treaty: &str) -> Fixed {
+    let owed: Vec<&DebtView> = inputs.debts.iter().filter(|d| d.debtor == debtor).collect();
+    let lines: Vec<_> = owed.iter().map(|d| d.line.clone()).collect();
+    let purse = inputs.purses.and_then(|p| p.get(debtor)).copied();
+    crate::debt_worth::worth(&lines, purse, inputs.discount)
+        .iter()
+        .zip(&owed)
+        .filter(|(_, d)| d.creditor == creditor && d.treaty == treaty)
+        .map(|(w, _)| *w)
+        .sum()
 }
 
 /// Present value of `years` yearly payments of `annuity` at `rate`, paid at the end of each year.

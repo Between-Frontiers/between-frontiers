@@ -173,17 +173,29 @@ pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<S
                         debtors.clone(),
                     ));
                 }
+                // AD4: the agreement remembers when the debt was last eased.
+                if crate::debt_relief::rule(cat).is_some() {
+                    out.kept.push(cl.clone());
+                }
             }
             _ => out.kept.push(cl.clone()),
         }
     }
+    // An agreement that only eases a debt ends when the debt may be eased again.
+    let eases = out
+        .kept
+        .iter()
+        .all(|c| matches!(c.kind, ClauseKind::ReviseDebt { .. }));
+    let term = crate::debt_relief::rule(cat)
+        .filter(|_| eases && !out.kept.is_empty())
+        .map(|r| r.years);
     out.agreement = Some(Agreement {
         id: 0,
         key: key.into(),
         side_a: proposal.side_a.clone(),
         side_b: proposal.side_b.clone(),
         signed: 0,
-        term_years: proposal.term_years,
+        term_years: proposal.term_years.or(term),
         notice_years: proposal.notice_years,
         kept: out.kept.clone(),
         status: AgreementStatus::InForce,
