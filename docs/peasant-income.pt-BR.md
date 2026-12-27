@@ -160,8 +160,8 @@ Como a conta é feita (`econ::week::own_food_value`):
   para quem planta para si. A tela multiplica pelo nível de preços do mês, para somar com o dinheiro.
 - **Dividida entre todos do estado**, porque é assim que a semana já reparte essa comida entre as famílias.
 
-Nenhuma compra, imposto, salário ou PIB muda. A `lost_living` está fora do perfil `rd1`; sem ela, ligar a RC1 muda
-só a tela, e a simulação fica idêntica.
+Nenhuma compra, imposto, salário ou PIB muda. Sem a `lost_living`, ligar a RC1 muda só a tela, e a simulação fica
+idêntica. Ela entrou no perfil `rd1` em 2026-12-27, depois desta medida.
 
 ### O que a medida deu
 
