@@ -189,9 +189,13 @@ fn france_by_cohort_1925_to_1939() {
 /// conscription read as with the switch off the first January.
 #[test]
 fn the_volunteers_renew_their_reserve() {
-    let off = load();
+    let mut off = load();
     let mut on = load();
     on.switches.volunteer_reserve = true;
+    // With the class of a conscript army bounded by the law, as in the rd1 profile: the law of a
+    // volunteer army takes few men, and that does not bound the regulars whose contract ends.
+    off.switches.call_up_from_all = true;
+    on.switches.call_up_from_all = true;
     let (mut o, mut s) = (session(&off), session(&on));
     let index = |s: &Session, tag: &str| {
         let mut all = s.world().countries.iter();
@@ -233,7 +237,21 @@ fn the_volunteers_renew_their_reserve() {
         reserves(&s);
         let r = s.world().war.reserve.of(index(&s, "GBR") as u16).unwrap();
         assert_eq!(r.cohorts[0].year, year - 1);
-        assert!(r.cohorts[0].men > 0);
+        let ci = index(&s, "GBR");
+        let mil = &on.war.as_ref().unwrap().military;
+        let regular: i64 = (s.world().war.countries[ci].formations.iter())
+            .filter(|f| {
+                let land = mil.types[f.unit as usize].domain == Domain::Land;
+                land && !f.colonial && !f.called_up && !f.raised
+            })
+            .map(|f| bf_sim::war::state::men(mil, f))
+            .sum();
+        // A seventh of the army, up to what it grew in the week the class left.
+        let (class, seventh) = (r.cohorts[0].men as f64, regular as f64 / 7.0);
+        assert!(
+            (class / seventh - 1.0).abs() < 0.02,
+            "{year}: {class} of {seventh}"
+        );
         classes.push(r.cohorts[0].men);
         assert_eq!(part(&s, "GBR"), 187_419, "{year}");
         assert_eq!(part(&s, "USA"), 160_784, "{year}");

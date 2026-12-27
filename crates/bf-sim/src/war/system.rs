@@ -1606,9 +1606,9 @@ impl Forces {
                 volunteers.map_or(0, |v| v.class(under_arms.max(0) as u64))
             };
             // The class that leaves is at most the men the law took of it: the rest of the army
-            // is its cadre, which stays.
+            // is its cadre, which stays. RV4: a volunteer leaves by contract, whatever the law takes.
             let law = self.conscription(world, ci);
-            let class = if self.peace.call_up_from_all && law > 0 {
+            let class = if self.peace.call_up_from_all && law > 0 && r.serving_months > 0 {
                 let taken = drafted_class(
                     self.men_of_service_age(world, ci),
                     mil.rules.service_age,
