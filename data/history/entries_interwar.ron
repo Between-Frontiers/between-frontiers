@@ -1,0 +1,223 @@
+// Historical entries of the interwar years, 1925 to 1933 (switch `history_entries_interwar`, off;
+// needs `history_entries`): they follow those of `entries.ron`, with the same format and rules.
+// Read the header of that file first.
+//
+// - The first group: laws dated in `data/scenario/1925/laws.ron` (`history:`), with the same act as
+//   source. An entry pushes the movements whose goal is the law of a milestone still to come, and
+//   those it lists.
+// - The second group reads the world outside the politics (`history_entries::Condition`): the
+//   agreements, who holds a state, the currency and the bonds. It only records: no movement asks
+//   for them and nothing here makes them happen.
+//
+// DESIGN VALUES, to calibrate: the windows and the entry conditions (empty: always). "WP" is a
+// Wikipedia article: it gives the date, not a page source of a document (HR12).
+(
+    entries: [
+        // Laws.
+        (
+            key: "equal_franchise",
+            country: "GBR",
+            window: (1927, 1930),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "equal_vote", when: [Law("universal_suffrage")], reference_date: "1928-07-02", source: "Representation of the People (Equal Franchise) Act 1928"),
+            ],
+        ),
+        (
+            key: "second_republic",
+            country: "ESP",
+            window: (1930, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "womens_vote", when: [Law("universal_suffrage")], reference_date: "1931-12-09", source: "Constitution of the Second Republic (art. 36, women's vote)"),
+                (key: "secular_state", when: [Law("anticlerical_state")], reference_date: "1931-12-09", source: "Constitution of the Second Republic (art. 3 and 26)"),
+                (key: "agrarian_reform", when: [Law("land_reform")], reference_date: "1932-09-15", source: "Agrarian Reform Law of 15 September 1932"),
+            ],
+        ),
+        (
+            key: "estado_novo",
+            country: "POR",
+            window: (1926, 1934),
+            enter: [],
+            exit_years: 3,
+            movements: ["regime_change"],
+            milestones: [
+                (key: "end_of_elections", when: [Law("no_free_elections")], reference_date: "1926-05-28", source: "Military coup of 28 May 1926"),
+                (key: "censorship", when: [Law("prior_censorship")], reference_date: "1933-04-11", source: "Decree-law 22469 of 11 April 1933 (prior censorship)"),
+                (key: "state_unions", when: [Law("state_unions")], reference_date: "1933-09-23", source: "Estatuto do Trabalho Nacional, decree-law 23048 of 23 September 1933"),
+            ],
+        ),
+        (
+            key: "lithuanian_coup",
+            country: "LTU",
+            window: (1926, 1929),
+            enter: [],
+            exit_years: 3,
+            movements: ["regime_change"],
+            milestones: [
+                (key: "end_of_elections", when: [Law("no_free_elections")], reference_date: "1926-12-17", source: "Coup of 17 December 1926"),
+            ],
+        ),
+        (
+            key: "royal_dictatorship",
+            country: "YUG",
+            window: (1928, 1931),
+            enter: [],
+            exit_years: 3,
+            movements: ["regime_change"],
+            milestones: [
+                (key: "end_of_elections", when: [Law("no_free_elections")], reference_date: "1929-01-06", source: "Dictatorship of 6 January 1929"),
+            ],
+        ),
+        (
+            key: "argentine_coup",
+            country: "ARG",
+            window: (1929, 1932),
+            enter: [],
+            exit_years: 3,
+            movements: ["regime_change"],
+            milestones: [
+                (key: "end_of_elections", when: [Law("no_free_elections")], reference_date: "1930-09-06", source: "Coup of 6 September 1930"),
+            ],
+        ),
+        (
+            key: "turkish_reforms",
+            country: "TUR",
+            window: (1926, 1934),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "secular_state", when: [Law("separation")], reference_date: "1928-04-10", source: "Constitutional amendment of 10 April 1928 (Islam no longer the state religion)"),
+                (key: "tariff_autonomy", when: [Law("protective_tariffs")], reference_date: "1929-10-01", source: "Customs tariff of 1929 after the Lausanne limits expired"),
+                (key: "state_industry", when: [Law("state_capitalism")], reference_date: "1933-07-11", source: "Founding of Sümerbank (étatisme)"),
+            ],
+        ),
+        (
+            key: "unemployment_insurance",
+            country: "GER",
+            window: (1926, 1929),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "unemployment_insurance", when: [Law("social_security")], reference_date: "1927-10-01", source: "Gesetz über Arbeitsvermittlung und Arbeitslosenversicherung of 16 July 1927"),
+            ],
+        ),
+        (
+            key: "vargas_labour",
+            country: "BRA",
+            window: (1930, 1934),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "state_unions", when: [Law("state_unions")], reference_date: "1931-03-19", source: "Decree 19770 of 19 March 1931 (union law under the Ministry of Labour)"),
+            ],
+        ),
+        (
+            key: "uruguayan_vote",
+            country: "URY",
+            window: (1930, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "womens_vote", when: [Law("universal_suffrage")], reference_date: "1932-12-16", source: "Ley 8927 of 16 December 1932 (women's vote)"),
+            ],
+        ),
+        // The world outside the politics.
+        // With `Switches::treaty_terms` the occupation ends by its own term; without it, only at a table.
+        (
+            key: "ruhr_evacuation",
+            country: "GER",
+            window: (1925, 1927),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "ruhr_evacuated", when: [AgreementEnded("ruhr_occupation")], reference_date: "1925-08-25", source: "WP 'Occupation of the Ruhr' (the last withdrawal); `ruhr_occupation` in data/scenario/1925/diplomacy.ron"),
+            ],
+        ),
+        (
+            key: "locarno",
+            country: "GER",
+            window: (1925, 1929),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "british_guarantee", when: [AgreementWith("border_guarantee", "GBR")], reference_date: "1926-09-14", source: "WP 'Locarno Treaties' (signed 1 December 1925, in force with Germany's entry into the League); `locarno_rhineland_pact` in diplomacy.ron"),
+                (key: "no_war_with_france", when: [AgreementWith("non_aggression", "FRA")], reference_date: "1926-09-14", source: "WP 'Locarno Treaties' (Germany, France and Belgium); `locarno_rhineland_pact` in diplomacy.ron"),
+            ],
+        ),
+        // With `Switches::gold_standard` the scenario opens on gold (data/economy/gold.ron): met at once.
+        (
+            key: "return_to_gold",
+            country: "GBR",
+            window: (1925, 1928),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "on_gold", when: [OnGold], reference_date: "1925-04-28", source: "Gold Standard Act 1925 (bullion standard at the pre-war parity); diplomacy.ron, monetary regimes"),
+            ],
+        ),
+        (
+            key: "leaving_gold",
+            country: "GBR",
+            window: (1926, 1935),
+            enter: [OnGold],
+            exit_years: 3,
+            milestones: [
+                (key: "off_gold", when: [OffGold], reference_date: "1931-09-21", source: "WP 'Gold standard'; diplomacy.ron, monetary regimes (sterling's gold period ends 21 September 1931)"),
+            ],
+        ),
+        // Held by Japan or by a subject of it. The day of the action of 1931 has no source yet: left out.
+        (
+            key: "manchukuo",
+            country: "JAP",
+            window: (1930, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "manchuria", when: [Holds("CHN-HL"), Holds("CHN-JL"), Holds("CHN-LN")], reference_date: "1932-03-01", source: "WP 'Manchukuo'; data/history/borders.ron (1932-03-01)"),
+            ],
+        ),
+        (
+            key: "westminster_canada",
+            country: "CAN",
+            window: (1926, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "sovereignty", when: [Sovereign], reference_date: "1931-12-11", source: "WP 'Statute of Westminster 1931'; data/history/borders.ron (1931-12-11)"),
+            ],
+        ),
+        (
+            key: "westminster_ireland",
+            country: "IRL",
+            window: (1926, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "sovereignty", when: [Sovereign], reference_date: "1931-12-11", source: "WP 'Statute of Westminster 1931'; data/history/borders.ron (1931-12-11)"),
+            ],
+        ),
+        (
+            key: "westminster_south_africa",
+            country: "SAF",
+            window: (1926, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "sovereignty", when: [Sovereign], reference_date: "1931-12-11", source: "WP 'Statute of Westminster 1931'; data/history/borders.ron (1931-12-11)"),
+            ],
+        ),
+        (
+            key: "iraqi_independence",
+            country: "IRQ",
+            window: (1929, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "sovereignty", when: [Sovereign], reference_date: "1932-10-03", source: "WP 'Mandatory Iraq' (mandate ends, admitted to the League); data/history/borders.ron (1932-10-03)"),
+            ],
+        ),
+    ],
+)

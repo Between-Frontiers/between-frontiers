@@ -194,6 +194,52 @@ rearmamento (GBR), seguro social (FRA) e década de Nanquim (CHN). Cada marco é
 - a colônia na África Oriental (Itália);
 - os marcos da Depressão (fio 1, que é da confiança).
 
+### Entradas de 1925 a 1933 (`history_entries_interwar`)
+
+Chave desligada, que precisa de `history_entries`. O dado fica em
+`data/history/entries_interwar.ron` e entra depois das dez entradas da onda 1, que não mudam de
+lugar. Pedido do dono em 26/12/2026: mais eventos históricos.
+
+**Eventos de lei** (dez entradas), com o ato de `data/scenario/1925/laws.ron` como fonte: voto igual
+no Reino Unido; Segunda República na Espanha; ditadura e Estado Novo em Portugal; golpes na
+Lituânia, na Iugoslávia e na Argentina; reformas da Turquia; seguro-desemprego na Alemanha;
+sindicatos de Vargas; voto das mulheres no Uruguai. Com `history_pressure`, a entrada aberta empurra
+o movimento que tem a lei como meta. Os golpes listam `regime_change`, como a Alemanha. As leis
+`anticlerical_state`, `state_capitalism` e `state_unions` não têm movimento que as peça: o marco só
+anota.
+
+**Eventos do mundo** (nove entradas), que só anotam. Nada aqui faz o acordo, a guerra ou a
+independência acontecer:
+
+| Entrada | O marco vem quando | Depende de |
+|---|---|---|
+| Fim da ocupação do Ruhr (GER) | o acordo de 1925 acabou | `treaty_terms`, ou a mesa |
+| Locarno (GER) | há garantia de fronteira com o Reino Unido e não agressão com a França | a mesa e `ai_agreements` |
+| Volta ao ouro e saída (GBR) | a moeda está no ouro; depois, fora dele | `gold_standard` |
+| Manchúria (JAP) | os três estados são do Japão ou de um súdito dele | a guerra e a paz |
+| Estatuto de Westminster (CAN, IRL, SAF) e fim do mandato (IRQ) | o país tem terra e não tem metrópole | independência por acordo |
+
+Com `gold_standard` o cenário já abre com o Reino Unido no ouro, então a volta é anotada no primeiro
+mês. A entrada da saída só abre com a moeda no ouro.
+
+**Medido** (rd1, 10 anos, uma semente, 26/12/2026). Sem a chave o hash é o de referência, `a0f9683d`;
+com ela, `c1aefe83`. Abrem 18 das 19 entradas: a saída do ouro espera `gold_standard`, desligada no
+rd1. **Nenhum marco se cumpre até o fim de 1934**, e sete entradas fecham sem ele: voto igual, volta
+ao ouro, Ruhr, Locarno, seguro-desemprego, Lituânia e Iugoslávia. As leis dos marcos não passam nem
+com o empurrão. A única lei que muda de data é o sufrágio restrito da Espanha, de 1º de janeiro de
+1932 para 1º de janeiro de 1931. A volta ao ouro e o fim do Ruhr pedem `gold_standard` e
+`treaty_terms`, também desligadas no rd1.
+
+**Leituras novas** de `Condition`: `AgreementEnded`, `AgreementWith`, `Holds`, `OnGold`, `OffGold`,
+`AtWarWith` e `Sovereign`. Só valem em entrada: agenda e personagem que as usem não carregam. Na
+pressão, cada uma conta tudo ou nada, sem meio caminho.
+
+**Fora:** o começo da ação japonesa de 1931. A data ainda não tem fonte lida, então `AtWarWith`
+existe, tem teste e não tem dado que a use.
+
+**Valores de desenho:** as janelas e as condições de entrada, quase todas vazias. As fontes "WP" são
+verbetes da Wikipédia: dão a data, não são página de documento (HR12).
+
 ### H4: o que entrou (casus belli)
 
 Chave `casus_belli`, desligada; módulo `war::casus_belli`; valores em

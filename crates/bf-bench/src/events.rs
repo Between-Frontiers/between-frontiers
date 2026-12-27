@@ -127,11 +127,9 @@ fn borders() -> Option<BordersFile> {
     ron::from_str(&text).ok()
 }
 
-/// The historical entries (`data/history/entries.ron`), for their keys, dates and sources.
+/// The historical entries (`data/history`), for their keys, dates and sources.
 fn entries() -> Option<bf_sim::history_entries::EntriesFile> {
-    let path = crate::data_root::root().join("data/history/entries.ron");
-    let text = std::fs::read_to_string(path).ok()?;
-    ron::from_str(&text).ok()
+    bf_sim::history_entries::EntriesFile::read(&crate::data_root::root().join("data/history"))
 }
 
 /// The historical characters (`data/history/characters.ron`).

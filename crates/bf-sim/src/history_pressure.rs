@@ -115,7 +115,7 @@ impl HashState for PressureState {
 }
 
 /// How close one condition is to holding, per mille.
-fn closeness(c: Resolved, world: &GameWorld, country: usize, idle: Fixed) -> i64 {
+fn closeness(c: &Resolved, world: &GameWorld, country: usize, idle: Fixed) -> i64 {
     let s = &world.politics;
     let ratio = |now: i64, at: i64| {
         if at <= 0 {
@@ -124,7 +124,7 @@ fn closeness(c: Resolved, world: &GameWorld, country: usize, idle: Fixed) -> i64
             (now * 1000 / at).clamp(0, 1000)
         }
     };
-    match c {
+    match *c {
         Resolved::Law(l) => 1000 * i64::from(s.laws_in_force(country).contains(&Some(l))),
         Resolved::NotLaw(l) => 1000 * i64::from(!s.laws_in_force(country).contains(&Some(l))),
         Resolved::Movement(k, at) => ratio(
@@ -142,6 +142,16 @@ fn closeness(c: Resolved, world: &GameWorld, country: usize, idle: Fixed) -> i64
             } else {
                 ratio(i64::from(at), now)
             }
+        }
+        // Met or not: there is no half way.
+        Resolved::AgreementEnded(_)
+        | Resolved::AgreementWith(..)
+        | Resolved::Holds(_)
+        | Resolved::OnGold
+        | Resolved::OffGold
+        | Resolved::AtWarWith(_)
+        | Resolved::Sovereign(_) => {
+            1000 * i64::from(crate::history_entries::holds(c, world, country, idle))
         }
     }
 }
@@ -174,7 +184,7 @@ pub fn month(setup: &PressureSetup, world: &GameWorld, date: Date) -> PressureSt
         let proximity = e
             .enter
             .iter()
-            .map(|c| closeness(*c, world, e.country, u))
+            .map(|c| closeness(c, world, e.country, u))
             .min()
             .unwrap_or(1000);
         let add = setup.rule.weight * proximity / 1000 * window(e.window, date) / 1000;
@@ -238,7 +248,7 @@ pub fn war_push(
         let proximity = e
             .enter
             .iter()
-            .map(|c| closeness(*c, world, e.country, u))
+            .map(|c| closeness(c, world, e.country, u))
             .min()
             .unwrap_or(1000);
         let add = setup.rule.weight * proximity / 1000 * window(e.window, date) / 1000;
@@ -291,7 +301,7 @@ pub fn sources(setup: &PressureSetup, world: &GameWorld, date: Date) -> Vec<Sour
             let proximity = e
                 .enter
                 .iter()
-                .map(|c| closeness(*c, world, e.country, u))
+                .map(|c| closeness(c, world, e.country, u))
                 .min()
                 .unwrap_or(1000);
             let window = window(e.window, date);
