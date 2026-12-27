@@ -39,7 +39,7 @@ law-group-government = Forma de governo
 ## Economia
 
 law-indirect_taxation = Tributação indireta
-law-indirect_taxation-desc = Alfândega, impostos de consumo e imposto sobre a terra; nenhum imposto sobre a renda. O Estado arrecada pouco, e o pobre paga tanto quanto o rico.
+law-indirect_taxation-desc = Só alfândega, consumo e terra. O Estado arrecada pouco, e o pobre paga tanto quanto o rico.
 law-proportional_income_tax = Imposto de renda proporcional
 law-proportional_income_tax-desc = Toda renda paga a mesma alíquota.
 law-progressive_income_tax = Imposto de renda progressivo
@@ -51,7 +51,7 @@ law-laissez_faire-desc = O Estado não é dono de indústria nem a constrói.
 law-regulated_market = Mercado regulado
 law-regulated_market-desc = Ferrovias, correios e alguns serviços públicos são do Estado; o resto é privado.
 law-mixed_economy = Economia mista
-law-mixed_economy-desc = O Estado é dono de indústrias-chave e investe ao lado do capital privado; parte do lucro vai para o tesouro.
+law-mixed_economy-desc = O Estado é dono de indústrias-chave e investe ao lado do capital privado; parte do lucro vai ao tesouro.
 law-state_capitalism = Capitalismo de Estado
 law-state_capitalism-desc = O Estado controla os setores estratégicos e lidera o investimento; o mercado cuida do resto.
 law-planned_economy = Economia planificada
@@ -257,15 +257,15 @@ law-one_party_state-desc = Um só partido ocupa todos os cargos e é dono da imp
 ## Império
 
 law-company_rule = Governo de companhia
-law-company_rule-desc = Companhias majestáticas governam e tributam a colônia.
+law-company_rule-desc = Companhias privadas, com carta do Estado, governam e tributam a colônia.
 law-direct_rule = Governo direto
 law-direct_rule-desc = Governadores e funcionários da metrópole, com um código à parte para os nativos.
 law-indirect_rule = Governo indireto
-law-indirect_rule-desc = Governantes nativos governam sob residentes coloniais.
+law-indirect_rule-desc = Governantes nativos governam, sob os olhos de residentes: funcionários que a metrópole mantém junto deles.
 law-settler_rule = Governo dos colonos
 law-settler_rule-desc = Uma minoria de colonos governa a colônia.
 law-trusteeship = Tutela
-law-trusteeship-desc = Conselhos eleitos e um caminho declarado para o autogoverno.
+law-trusteeship-desc = A metrópole administra em nome dos colonizados, com conselhos eleitos e um caminho declarado para o autogoverno.
 law-forced_labour = Trabalho forçado
 law-forced_labour-desc = Corveia, cultivo obrigatório e trabalho devido em lugar de imposto.
 law-labour_taxation = Imposto que obriga ao trabalho
@@ -283,7 +283,7 @@ law-effect-tax_cap_upper = Teto do imposto, classe alta
 law-effect-tax_collection = Arrecadação
 law-effect-health_state_share = Parcela do Estado no atendimento hospitalar
 law-effect-education_state_share = Parcela do Estado no ensino
-law-effect-school_enrolment_target = Meta de matrícula escolar
+law-effect-school_enrolment_target = Meta de matrícula no ensino primário
 law-effect-secondary_enrolment_target = Meta de matrícula no ensino médio
 law-effect-tertiary_enrolment_target = Meta de matrícula no ensino superior
 law-effect-landowner_rent = Renda dos proprietários de terra
@@ -318,6 +318,52 @@ law-effect-colonial_self_rule = Autogoverno colonial
 law-effect-frontier_access = Acesso dos colonos à fronteira
 law-effect-research_state_share = Parcela do Estado na pesquisa
 law-effect-research_priority = Prioridade do Estado para a pesquisa
+
+## O que mede cada efeito
+
+law-effect-base-migration_within_state = Parcela das mudanças que ocorreriam sem restrição.
+law-effect-base-migration_between_states = Parcela das mudanças que ocorreriam sem restrição.
+law-effect-base-tax_cap_lower = Maior parcela da renda da classe baixa que o imposto pode levar.
+law-effect-base-tax_cap_middle = Maior parcela da renda da classe média que o imposto pode levar.
+law-effect-base-tax_cap_upper = Maior parcela da renda da classe alta que o imposto pode levar.
+law-effect-base-tax_collection = Parcela do imposto lançado que chega ao tesouro.
+law-effect-base-health_state_share = Parcela do custo do atendimento hospitalar pago pelo tesouro.
+law-effect-base-education_state_share = Parcela do custo do ensino pago pelo tesouro.
+law-effect-base-school_enrolment_target = Parcela das crianças em idade de escola primária.
+law-effect-base-secondary_enrolment_target = Parcela dos jovens de 15 a 19 anos.
+law-effect-base-tertiary_enrolment_target = Parcela dos jovens de 20 a 24 anos.
+law-effect-base-landowner_rent = Parte da renda agrícola que fica com os donos da terra; 1 é a do arrendamento livre de 1925.
+law-effect-base-medicine_subsidy = Parcela do preço dos remédios pago pelo Estado. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-pension = Parcela do salário médio. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-unemployment_benefit = Parcela do salário médio. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-wage_floor = Parcela do salário médio. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-union_bargaining = Peso dos sindicatos na fixação dos salários. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-working_hours = Horas trabalhadas; 1 é a média de 1925. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-child_labour = Parcela das crianças de 10 a 14 anos que trabalham. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-unfree_labour = Parcela do trabalho que não é livre: servidão, escravidão e corveia. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-state_ownership = Parcela da indústria existente que é do Estado.
+law-effect-base-state_investment_share = Parcela do investimento novo feito pelo Estado. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-state_profit_to_treasury = Parcela do lucro das estatais que vai para o tesouro.
+law-effect-base-tariff = Parcela do valor das importações.
+law-effect-base-foreign_investment = Atração do capital estrangeiro; 1 é sem restrição.
+law-effect-base-immigration = Parcela dos que querem entrar; 1 é sem restrição.
+law-effect-base-emigration = Parcela dos que querem sair; 1 é sem restrição.
+law-effect-base-discrimination = Nas colônias, parcela da receita gasta com os colonizadores em vez dos nativos. Na metrópole, desconto no salário das comunidades visadas, que por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-segregation = Parcela dos empregos que ficam fechados às comunidades que a lei visa. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-assimilation = Velocidade da assimilação; 1 é o ritmo sem a lei.
+law-effect-base-franchise = Parcela dos adultos cujo voto pode trocar o governo.
+law-effect-base-repression = Força com que o Estado reprime movimentos e greves, de 0 a 100 %.
+law-effect-base-church_privilege = Privilégio legal e dinheiro público da religião oficial, de −100 % a 100 %; negativo é restrição. Nas colônias, sustenta as escolas religiosas.
+law-effect-base-corruption = Parcela do orçamento que se perde em desvios. Por enquanto só conta para a posição dos grupos e os movimentos.
+law-effect-base-censorship = Parcela do que se imprime e transmite que o Estado vistoria. Freia os movimentos e a mudança do apoio à guerra.
+law-effect-base-state_media = Parcela dos meios de comunicação que são do Estado.
+law-effect-base-conscription = Parcela da classe que chega a cada ano à idade de servir. Até 2 %, só voluntários.
+law-effect-base-colonial_tribute = Parcela da receita das colônias enviada à metrópole.
+law-effect-base-colonial_self_rule = Parcela dos cargos coloniais ocupados pelos colonizados.
+law-effect-base-frontier_access = Parcela da terra que o pioneiro desmata e pode manter; 1 é a terra pública de ocupação livre.
+law-effect-base-research_state_share = Parcela do gasto com pesquisa pago pelo tesouro. É quem paga; quanto o Estado quer gastar é a prioridade à pesquisa.
+law-effect-base-research_priority = Quanto o Estado quer gastar com pesquisa acima do habitual, 1 % da receita. É o tamanho do gasto; quem paga é a parcela do Estado na pesquisa.
+law-effect-base-deposit_insurance = Parcela dos depósitos bancários garantidos pelo Estado.
 
 ## Indicadores
 

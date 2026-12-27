@@ -14,16 +14,17 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 |---|---|---|---|
 | A1 | um número que resume o país, o estado ou a janela | rótulo curto, número, unidade; sem barra | `Stat` |
 | A2 | parcela com teto conhecido (0 a 100 %) | uma barra com o teto; nunca para anos, dólares ou contagem | `figures::meter` |
-| A3 | parte de um todo, até 5 partes | régua de 100 % com as partes e o total de cada uma escrito uma vez, na legenda | `figures::share_bar` |
+| A3 | parte de um todo, até 5 partes | régua de 100 % com as partes e o total de cada uma escrito uma vez, na legenda. Quando as partes tomam lado (quem perde, quem fica igual, quem ganha), cada nome fica sob a sua ponta da régua | `figures::share_bar`, `figures::sides` |
 | A4 | parte de um todo, mais de 5 partes | barras ordenadas da maior para a menor, o resto junto em "outras", que abre | `figures::RankedBars` com `rest` |
 | A5 | itens do mesmo tipo a comparar | barras ordenadas, zero comum, mesma escala em toda a lista; valores dos dois lados partem do mesmo zero | `figures::RankedBars` |
 | A5b | itens na mesma escala, cada um com teto próprio (as partes da prontidão) | o trilho de cada um acaba no teto dele; ordem pelo que falta | `figures::RankedBars` com `room` |
+| A5c | a favor e contra, com força ou peso ao lado (grupos diante de uma lei) | comprimento = peso, lado = sinal da posição, intensidade só no número; zero no meio, escala e ordem fixas em toda a pasta; o peso em coluna separada, nunca entre parênteses no nome; as pontas dizem o que é cada lado, e a posição fica na dica da barra | `figures::RankedBars` com `sides` |
 | A6 | distribuição em faixas com ordem natural (idade, renda) | barras na ordem natural, não na do valor; faixas de mesmo sentido pintadas juntas, com o total escrito uma vez | `figures::Bands` |
 | A6b | a mesma distribuição em outra data ou lugar | contorno fino sobre as barras, na mesma unidade | `figures::Bands` com `outline` |
 | A7 | mudança no tempo | linha; só com dois anos guardados ou mais; uma medida por eixo, nunca dois eixos | `Trend` |
 | A8 | o mesmo valor em todos os itens | uma linha só ("Todas as classes · 6,50"); nunca N barras iguais | `figures::RankedBars` com `all` |
 | A9 | progresso até um limiar | barra com a marca do limiar e "faltam N" | `figures::Threshold` |
-| A10 | antes contra depois, ou alternativas contra a que vale (lei, acordo, método) | colunas alinhadas; o que vale e o que foi proposto têm marca própria; diferença com sinal | `figures::compare` |
+| A10 | antes contra depois, ou alternativas contra a que vale (lei, acordo, método) | colunas alinhadas; o que vale e o que foi proposto têm marca própria; diferença com sinal. Colunas da mesma família dividem um cabeçalho (`Head::over`), a base do percentual fica na dica do cabeçalho, e a coluna que não cabe segue em outra tabela embaixo: nenhuma some. Opção que espera por algo tem um cadeado no lugar do anel e, sob o nome, o que ela pede, como link (`CompareRow::needs`). O cabeçalho fica preso ao topo enquanto as linhas rolam | `figures::compare` |
 | A11 | dado que não existe | travessão (`figures::NONE`) e nenhuma barra; zero é zero e ocupa lugar na escala | todos |
 | A12 | série sem anos guardados | o gráfico some; não se desenha linha de zeros | `Trend` |
 
@@ -84,6 +85,7 @@ C7 vale para gráfico de muitas marcas.
 | F2b | O círculo da caneta vermelha é só da página aberta (`page_tabs`). Filtro, modo e valor escolhidos têm sublinhado grosso em tinta comum (`segmented`). O que vai mal tem ícone e palavras em vermelho (`warn`), ou o sinal do número. |
 | F3 | Ícone próprio, em gravura, primeiro. Foto só de domínio público ou CC0, com arquivo de fontes. |
 | F4 | Inspiração de mecânica de outro jogo pode; o desenho dele não se copia. |
+| F5 | Grupo de leis tem emblema (`areas::paint`): uma figura cheia, de uma tinta só, que se lê a 24 px, na linha dele na lista e em nenhum outro lugar. Não copia emblema que exista nem é símbolo político. O que se escolheu à esquerda não se repete no meio. Quadro vazio à espera de foto não entra. |
 
 As cinco cores de `SERIES` foram conferidas sobre o papel, nessa ordem: cada uma se separa da vizinha também
 para quem não distingue vermelho de verde, e todas têm contraste de 3:1 com a folha.
@@ -150,7 +152,7 @@ Valem sobre A a I onde contradizem.
 | J10 | I9 | o motivo do desligado é o mesmo texto em toda resolução |
 | J11 | I11 | os prints incluem o pior caso combinado: cheio, com erro e com linha aberta ao mesmo tempo |
 | J12 | C3 | o que "ver números" abre não repete o que já está à vista |
-| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. As pastas do Governo abrem todas com 1040 de largura, centradas, e a altura que a tela deixa, até 900 |
+| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. As pastas do Governo abrem todas com 1040 de largura, centradas, e a altura que a tela deixa, até 900; só a de Leis tem até 1440 de largura, no mesmo centro. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel |
 | J14 | nova | seleção e escala de desfecho não dividem cor: a escolha é tinta comum (F2b) |
 | J15 | nova | texto de no mínimo 13 px em 1280 × 720. **Pendente**: nenhum teste mede |
 | J16 | nova | o botão principal perde o destaque quando a previsão é recusa |

@@ -15,7 +15,8 @@ use bf_sim::politics::{
     Bound, CATEGORIES, Combine, EFFECTS, GoalRef, InterestGroupsFile, LawsFile, LawsInForce,
     Measure, MovementsFile, Politics, ScenarioLawsFile, Scope,
 };
-use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsState};
+use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsState, TaxContext};
+use bf_sim::research::Stage;
 use bf_sim::scenario::CountriesFile;
 use laplace_schelling::calendar::Date;
 
@@ -39,6 +40,12 @@ pub struct Live {
     pub pending: Vec<u16>,
     /// Law changes of the campaign, oldest first.
     pub changes: Vec<LawChangeRecord>,
+    /// Laws the country lacks the technology to enter, with the technology's key and the stage
+    /// asked for. Empty: no rule of the simulation closes a law yet.
+    pub locked: Vec<(u16, String, Stage)>,
+    /// The tax the budget asks for and each class's income: a ceiling above what is asked for
+    /// moves nobody. `None` before the simulation measured them.
+    pub taxes: Option<TaxContext>,
 }
 
 impl Live {
@@ -60,6 +67,8 @@ impl Live {
             movements: p.active_movements(c).map(|(k, m)| (k, *m)).collect(),
             pending: p.pending_laws(c).collect(),
             changes: p.law_changes(c).cloned().collect(),
+            locked: Vec::new(),
+            taxes: p.taxes.get(c).copied(),
         })
     }
 
@@ -120,7 +129,7 @@ pub struct Stance {
     pub terms: Vec<Term>,
 }
 
-/// Clout on each side of a change, per mille of the country's political weight.
+/// Clout on each side of a change (who gains, who loses), per mille of the country's political weight.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Balance {
     pub for_: u32,
@@ -128,24 +137,16 @@ pub struct Balance {
     pub indifferent: u32,
 }
 
-/// Why a law cannot be proposed now. Each maps to a message.
+/// Why a law cannot be proposed now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Blocked {
+pub enum Blocked<'a> {
     InForce,
     /// A colonial law for a country without colonies.
     NotHeld,
     /// Already asked for.
     Pending,
-}
-
-impl Blocked {
-    pub fn key(self) -> &'static str {
-        match self {
-            Blocked::InForce => "laws-propose-in-force",
-            Blocked::NotHeld => "laws-propose-not-held",
-            Blocked::Pending => "laws-propose-pending",
-        }
-    }
+    /// The country lacks a technology (its key) at the stage the law asks for.
+    NeedsTech(&'a str, Stage),
 }
 
 /// The politics catalogue and the scenario's laws, read once from `data/`.
@@ -293,6 +294,11 @@ impl LawsView {
         &self.politics.groups[group].key
     }
 
+    /// The area a group belongs to.
+    pub fn category_of(&self, group: usize) -> &'static str {
+        CATEGORIES[usize::from(self.politics.groups[group].category)]
+    }
+
     pub fn law_key(&self, law: usize) -> &str {
         &self.politics.laws[law].key
     }
@@ -341,6 +347,15 @@ impl LawsView {
         let mut all = live.movements.iter();
         let support = all.find(|(k, _)| usize::from(*k) == kind);
         Some((kind, bound, support.map_or(0, |(_, m)| m.support)))
+    }
+
+    /// The law a kind of movement asks for; `None` for those that want something else (peace,
+    /// independence, the lost lands).
+    pub fn asked_by(&self, kind: usize) -> Option<usize> {
+        match self.politics.movements[kind].goal {
+            GoalRef::Law(l) => Some(usize::from(l)),
+            _ => None,
+        }
     }
 
     pub fn law_group(&self, law: usize) -> usize {
@@ -424,10 +439,45 @@ impl LawsView {
         out
     }
 
-    /// A state holding only this country's laws, for the simulation's stance function.
+    /// The effects that tell the laws of a group apart, with the value of each law in the order of
+    /// [`Self::laws_of`], neutral where the law sets none: those that most laws set first.
+    pub fn effects_apart(&self, group: usize) -> Vec<(usize, Vec<i32>)> {
+        let laws = self.laws_of(group);
+        let set = |e: usize| {
+            let sets = |l: &&usize| {
+                let mut all = self.politics.laws[**l].effects.iter();
+                all.any(|(x, _)| usize::from(*x) == e)
+            };
+            laws.iter().filter(sets).count()
+        };
+        let mut out: Vec<(usize, Vec<i32>)> = (0..EFFECTS.len())
+            .map(|e| {
+                let of = |&l: &usize| self.politics.law_effect(l, e);
+                (e, laws.iter().map(of).collect())
+            })
+            .filter(|(_, v): &(usize, Vec<i32>)| v.iter().any(|x| *x != v[0]))
+            .collect();
+        out.sort_by_key(|(e, _)| std::cmp::Reverse(set(*e)));
+        out
+    }
+
+    /// Whether other laws in force move `effect` too: what a law of the group sets is not all there
+    /// is of it.
+    pub fn shared(&self, group: usize, effect: usize) -> bool {
+        self.laws_of(group).into_iter().any(|law| {
+            let mut all = self.in_force.clone();
+            all[group] = Some(law as u16);
+            let scope = polity::scope_of(&self.politics, law);
+            self.politics.effects(&all, scope)[effect] != self.politics.law_effect(law, effect)
+        })
+    }
+
+    /// A state holding only this country's laws and taxes, for the simulation's stance function.
     fn state(&self) -> PoliticsState {
+        let taxes = self.live.as_ref().and_then(|l| l.taxes);
         PoliticsState {
             laws: vec![self.in_force.clone()],
+            taxes: taxes.into_iter().collect(),
             ..Default::default()
         }
     }
@@ -455,9 +505,10 @@ impl LawsView {
             .collect()
     }
 
-    /// Every interest group's stance on `law`, strongest support first and the indifferent last, with the sums open term
-    /// by term. For a law not in force it is the simulation's stance on the change
-    /// (`polity::stance`); for the law in force, what the law gives the group against no law.
+    /// Every interest group's stance on `law`: those that care first, each part from the group with
+    /// the most clout to the one with the least, with the sums open term by term. For a law not in
+    /// force it is the simulation's stance on the change (`polity::stance`), already the difference
+    /// from the law in force; for the law in force, what it gives the group against no law.
     pub fn stances(&self, law: usize) -> Vec<Stance> {
         let p = &self.politics;
         let in_force = self.in_force(self.law_group(law)) == Some(law);
@@ -504,8 +555,7 @@ impl LawsView {
                 }
             })
             .collect();
-        // Support first, then opposition, the indifferent last.
-        out.sort_by_key(|s| (s.total == 0, std::cmp::Reverse(s.total), s.group));
+        out.sort_by_key(|s| (s.total == 0, std::cmp::Reverse(s.clout), s.group));
         out
     }
 
@@ -532,16 +582,26 @@ impl LawsView {
         Some(b)
     }
 
+    /// The technology (its key) and the stage the country lacks to enter `law`.
+    pub fn lock(&self, law: usize) -> Option<(&str, Stage)> {
+        let mut all = self.live.as_ref()?.locked.iter();
+        let found = all.find(|(l, ..)| usize::from(*l) == law);
+        found.map(|(_, tech, stage)| (tech.as_str(), *stage))
+    }
+
     /// The command that asks for `law`, or why it cannot be asked for now.
-    pub fn propose(&self, law: usize) -> Result<GameCommand, Blocked> {
+    pub fn propose(&self, law: usize) -> Result<GameCommand, Blocked<'_>> {
         match self.in_force(self.law_group(law)) {
             None => Err(Blocked::NotHeld),
             Some(c) if c == law => Err(Blocked::InForce),
             Some(_) if self.is_pending(law) => Err(Blocked::Pending),
-            Some(_) => Ok(GameCommand::SetLaw {
-                tag: self.tag.clone(),
-                law: law as u16,
-            }),
+            Some(_) => match self.lock(law) {
+                Some((tech, stage)) => Err(Blocked::NeedsTech(tech, stage)),
+                None => Ok(GameCommand::SetLaw {
+                    tag: self.tag.clone(),
+                    law: law as u16,
+                }),
+            },
         }
     }
 }
@@ -574,6 +634,23 @@ mod tests {
     fn catalogue() -> Catalogue {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         Catalogue::load(&root.join("data"), "1925").expect("politics data")
+    }
+
+    #[test]
+    fn only_what_tells_the_laws_apart_makes_a_column() {
+        let c = catalogue();
+        let view = c.country("FRA", None).expect("France");
+        for g in 0..view.group_count() {
+            for (_, values) in view.effects_apart(g) {
+                assert_eq!(values.len(), view.laws_of(g).len());
+                assert!(values.iter().any(|v| *v != values[0]));
+            }
+        }
+        let tax = (0..view.group_count())
+            .find(|g| view.group_key(*g) == "taxation")
+            .expect("taxation");
+        assert!(!view.effects_apart(tax).is_empty());
+        assert_eq!(view.category_of(tax), "economy");
     }
 
     #[test]
@@ -634,6 +711,94 @@ mod tests {
     }
 
     #[test]
+    fn a_ceiling_above_what_is_asked_for_moves_nobody() {
+        let cat = catalogue();
+        let mut view = cat.country("BRA", None).unwrap();
+        let p = Arc::clone(&view.politics);
+        let taxation = p.group("taxation").unwrap();
+        let law = |key: &str| p.laws.iter().position(|l| l.key == key).unwrap();
+        view.in_force[taxation] = Some(law("progressive_income_tax") as u16);
+        let steep = law("steep_progressive_tax");
+        assert!(view.stances(steep).iter().any(|s| s.total != 0));
+        let mut live = Live {
+            tag: "BRA".into(),
+            laws: view.in_force.clone(),
+            clout: vec![125; view.interest_group_count()],
+            legitimacy: 900,
+            head: None,
+            monuments: 0,
+            movements: Vec::new(),
+            pending: Vec::new(),
+            changes: Vec::new(),
+            locked: Vec::new(),
+            taxes: None,
+        };
+        // Every class is asked for less than both laws allow.
+        live.taxes = Some(TaxContext {
+            wanted: [50, 90, 150],
+            income: [300, 300, 400],
+            stress: 0,
+        });
+        view.live = Some(live);
+        assert!(view.stances(steep).iter().all(|s| s.total == 0));
+    }
+
+    /// The date on the button: with the clock on a day, the law asked for that day is the one in
+    /// force when the clock shows the next.
+    #[test]
+    fn a_law_that_waits_for_a_technology_cannot_be_proposed() {
+        let cat = catalogue();
+        let mut view = cat.country("BRA", None).unwrap();
+        let taxation = view.politics().group("taxation").unwrap();
+        let current = view.in_force(taxation).unwrap();
+        let laws = view.laws_of(taxation);
+        let other = laws.into_iter().find(|&l| l != current).unwrap();
+        assert!(view.lock(other).is_none() && view.propose(other).is_ok());
+        view.live = Some(Live {
+            tag: "BRA".into(),
+            laws: view.in_force.clone(),
+            clout: vec![125; view.interest_group_count()],
+            legitimacy: 900,
+            head: None,
+            monuments: 0,
+            movements: Vec::new(),
+            pending: Vec::new(),
+            changes: Vec::new(),
+            locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
+            taxes: None,
+        });
+        let waits = Blocked::NeedsTech("radio", Stage::Prototype);
+        assert_eq!(view.propose(other).err(), Some(waits));
+        // The law in force is in force, whatever the country knows.
+        assert_eq!(view.propose(current).err(), Some(Blocked::InForce));
+    }
+
+    #[test]
+    fn a_law_asked_for_is_in_force_on_the_next_day() {
+        use bf_sim::game::GameCommand;
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = bf_sim::data::GameData::load(&root).expect("game data");
+        let start = Date::new(1925, 1, 1);
+        let rules = Some(data.rules());
+        let mut s = bf_sim::game::Session::new(data.new_world(), 1925, start, 7, rules);
+        s.submit(GameCommand::ChoosePlayer { tag: "BRA".into() });
+        s.sim.step();
+        let live = Live::read(s.world(), Some("BRA")).unwrap();
+        let view = catalogue().country("BRA", Some(&live)).unwrap();
+        let taxation = view.politics().group("taxation").unwrap();
+        let current = view.in_force(taxation);
+        let laws = view.laws_of(taxation);
+        let other = laws.into_iter().find(|&l| Some(l) != current).unwrap();
+        s.submit(view.propose(other).unwrap());
+        let day = s.clock().date;
+        s.sim.step();
+        assert_eq!(s.clock().date, day.next_day());
+        let live = Live::read(s.world(), Some("BRA")).unwrap();
+        assert_eq!(live.laws[taxation], Some(other as u16));
+        assert!(live.pending.is_empty());
+    }
+
+    #[test]
     fn live_laws_replace_the_scenario() {
         let cat = catalogue();
         let base = cat.country("BRA", None).unwrap();
@@ -657,6 +822,8 @@ mod tests {
             movements: Vec::new(),
             pending: Vec::new(),
             changes: Vec::new(),
+            locked: Vec::new(),
+            taxes: None,
         };
         let view = cat.country("BRA", Some(&live)).unwrap();
         assert_eq!(view.in_force(taxation), Some(other));
