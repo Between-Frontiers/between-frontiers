@@ -138,11 +138,9 @@ fn a_relief_neither_holds_a_pact_nor_is_breached() {
         .iter_mut()
         .find(|a| a.key == "rom_yug_alliance")
         .expect("the pact");
-    let (giver, receiver) = if pact.side_a.iter().any(|t| t == "YUG") {
-        (Side::Senior, Side::Junior)
-    } else {
-        (Side::Junior, Side::Senior)
-    };
+    // By name: a pact between equals has every party on one side.
+    let giver = Side::Parties(vec!["YUG".into()]);
+    let receiver = Side::Parties(vec!["ROM".into()]);
     let relief = Clause {
         kind: ClauseKind::ReviseDebt {
             treaty: "a debt".into(),
