@@ -1033,14 +1033,20 @@ impl GameData {
                 switches.unemployment_law_apart,
                 switches.anti_war,
             );
-            Some(
-                Politics::build(
-                    &laws,
-                    &read::<InterestGroupsFile>(&data.join("politics/interest_groups.ron"))?,
-                    &movements,
-                )
-                .map_err(|e| format!("data/politics: {e}"))?,
+            let mut politics = Politics::build(
+                &laws,
+                &read::<InterestGroupsFile>(&data.join("politics/interest_groups.ron"))?,
+                &movements,
             )
+            .map_err(|e| format!("data/politics: {e}"))?;
+            if switches.law_needs_tech {
+                let tree =
+                    (tree.as_deref()).ok_or("law_needs_tech: no research/technologies.ron")?;
+                politics
+                    .ask_technologies(tree)
+                    .map_err(|e| format!("politics/laws.ron: {e}"))?;
+            }
+            Some(politics)
         } else {
             None
         };

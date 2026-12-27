@@ -20,6 +20,7 @@ use crate::keys::{self, id};
 use crate::laws_view::{Blocked, Catalogue, LawsView, Reading, Stance, reading};
 use bf_sim::game::GameCommand;
 use bf_sim::polity::Enactor;
+use bf_sim::research::Stage;
 
 /// Width of the group list and of the stances column; the laws take the rest.
 const GROUPS_W: f32 = 236.0;
@@ -133,7 +134,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         });
         divider_v(ui, height);
         column(ui, "laws-stances", stances_w, height, |ui| {
-            if let Some(command) = stances(ui, i18n, &view, army, law) {
+            if let Some(command) = stances(ui, i18n, &view, army, law, cx.open_research) {
                 cx.commands.push(command);
                 picked.sent = Some((law, cx.snap.tick));
             }
@@ -534,6 +535,20 @@ fn law_army(ui: &mut Ui, i18n: &I18n, a: &LawArmy, paid: Option<i64>) {
     }
 }
 
+/// A sentence that names a technology and its stage.
+fn tech_text(i18n: &I18n, key: &str, tech: &str, stage: Stage) -> String {
+    i18n.tr_args(
+        key,
+        &[
+            ("tech", Arg::String(i18n.tr(&format!("tech-{tech}")))),
+            (
+                "stage",
+                Arg::String(i18n.tr(&format!("tech-stage-{}", stage.key()))),
+            ),
+        ],
+    )
+}
+
 /// Returns the command when the player proposes the law.
 fn stances(
     ui: &mut Ui,
@@ -541,6 +556,7 @@ fn stances(
     view: &LawsView,
     army: Option<(&LawArmy, Option<i64>)>,
     law: usize,
+    open_research: &mut bool,
 ) -> Option<GameCommand> {
     let mut out = None;
     let in_force = view.in_force(view.law_group(law)) == Some(law);
@@ -590,15 +606,33 @@ fn stances(
             {
                 out = Some(command);
             }
+            // The law in force asks for a technology the country lacks: no way back for now.
+            if let Some((tech, stage)) = view
+                .in_force(view.law_group(law))
+                .and_then(|l| view.lock(l))
+            {
+                bf_ui_kit::small(ui, &tech_text(i18n, "laws-no-way-back", tech, stage));
+            }
         }
         Err(why) => {
+            let text = match why {
+                Blocked::NeedsTech(tech, stage) => tech_text(i18n, why.key(), tech, stage),
+                _ => i18n.tr(why.key()),
+            };
             Button::primary(&i18n.tr("laws-propose"))
                 .size(ButtonSize::Small)
                 .enabled(false)
                 .show(ui)
-                .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(why.key())));
-            if why == Blocked::Pending {
-                bf_ui_kit::small(ui, &i18n.tr(why.key()));
+                .on_hover_text(bf_ui_kit::tooltip_text(&text));
+            match why {
+                Blocked::Pending => {
+                    bf_ui_kit::small(ui, &text);
+                }
+                Blocked::NeedsTech(..) => {
+                    bf_ui_kit::small(ui, &text);
+                    *open_research |= bf_ui_kit::link(ui, &i18n.tr("laws-open-research")).clicked();
+                }
+                Blocked::InForce | Blocked::NotHeld => {}
             }
         }
     }
