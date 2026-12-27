@@ -426,7 +426,7 @@ mod tests {
         let s: Vec<Vec<Fixed>> = s.iter().map(|v| vec![Fixed::from_int(*v)]).collect();
         let dr: Vec<&[Fixed]> = d.iter().map(|v| &v[..]).collect();
         let sr: Vec<&[Fixed]> = s.iter().map(|v| &v[..]).collect();
-        clear(&cat(), &econ, &dr, &sr, &[vec![false]])
+        clear(&cat(), &econ, &dr, &sr, &[vec![false]], true)
     }
 
     #[test]
