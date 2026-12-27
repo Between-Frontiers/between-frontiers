@@ -96,7 +96,15 @@ fn the_orders_screen_says_why() {
         if !text(&h, stalled) {
             failures.push(format!("{locale}: no stalled line"));
         }
-        if text(&h, war) {
+        // The gauge of the ammunition says it is read only at war.
+        let gauge = if en { "Ammunition: " } else { "Munição: " };
+        let at_war = h
+            .query_all(egui_kittest::kittest::by().label_contains(war))
+            .any(|n| {
+                let label = n.accesskit_node().label();
+                !label.is_some_and(|l| l.contains(gauge))
+            });
+        if at_war {
             failures.push(format!("{locale}: the war in the peace's reason"));
         }
         if !text(&h, no_date) {

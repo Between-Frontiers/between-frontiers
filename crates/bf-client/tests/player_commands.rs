@@ -106,7 +106,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "DisbandForces",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/defence_table.rs"],
     },
     Surface {
         variant: "CancelOrder",

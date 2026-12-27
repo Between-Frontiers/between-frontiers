@@ -217,7 +217,13 @@ pub fn heads(ui: &mut Ui, cx: &TabContext<'_>, f: &ForcesView) {
         Vec2::new(ui.available_width(), ROW_H - space::XS),
         Sense::hover(),
     );
-    let c = Columns::of(rect.width(), units);
+    // As wide as the lines, which leave room for the scroll bar.
+    let gutter = if cx.orders.strip_scrolls {
+        0.0
+    } else {
+        super::government::SCROLL_GUTTER
+    };
+    let c = Columns::of(rect.width() - gutter, units);
     let basis = i18n.tr("forces-basis");
     let mut heads = vec![
         ("forces-col-unit", 0.0, c.name, ""),

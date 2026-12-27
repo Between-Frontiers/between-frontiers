@@ -185,11 +185,20 @@ impl Ministry {
 
 /// At the right of the title: at peace or how far the mobilization is, and the date read.
 pub fn standing(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
-    let text = format!("{} · {}", state_text(i18n, f), reading(i18n, f));
+    // The men called and at home are a tip: the title leaves no room for them.
+    let state = if f.mobilized {
+        i18n.tr("journal-forces-mobilizing-title")
+    } else {
+        state_text(i18n, f)
+    };
+    let text = format!("{state} · {}", reading(i18n, f));
     let text = egui::RichText::new(text)
         .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
         .color(ink(ui).text_muted);
-    ui.add(egui::Label::new(text).truncate());
+    let line = ui.add(egui::Label::new(text).truncate());
+    if f.mobilized {
+        line.on_hover_text(bf_ui_kit::tooltip_text(&state_text(i18n, f)));
+    }
 }
 
 /// Over the lines of the first page: the filter and the heads of the table, or the way back to

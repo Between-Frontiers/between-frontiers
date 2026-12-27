@@ -24,7 +24,11 @@ const PT: [Tab; 5] = [
         "Suprimentos",
         "Reserva de guerra em depósito",
     ),
-    (Page::Doctrine, "Doutrina e modelos", "Geração do exército"),
+    (
+        Page::Doctrine,
+        "Doutrina e modelos",
+        "Composição das forças",
+    ),
     (
         Page::Nuclear,
         "Programa nuclear",
@@ -35,7 +39,11 @@ const EN: [Tab; 5] = [
     (Page::Strength, "Strength", "In service, whole country"),
     (Page::People, "Personnel", "Peacetime strength"),
     (Page::Supplies, "Supplies", "War reserve in store"),
-    (Page::Doctrine, "Doctrine and models", "Army generation"),
+    (
+        Page::Doctrine,
+        "Doctrine and models",
+        "Composition of the forces",
+    ),
     (
         Page::Nuclear,
         "Nuclear programme",
@@ -198,13 +206,23 @@ fn each_tab_opens_its_page_and_fits() {
                 failures.push(format!("{locale}: no {text:?} in the drawer"));
             }
         }
-        for (w, hh) in SIZES {
+        for (w, hh) in SIZES.into_iter().chain([(1600.0, 900.0)]) {
             h.set_size(egui::vec2(w, hh));
             h.run_steps(4);
-            failures.extend(check(&h, &format!("{locale} {w}×{hh} drawer")));
+            // The strip scrolls with the page in a low window, and its drawer closes.
+            if !has(&h, ready) {
+                h.query_all(by().label_contains(reserve))
+                    .next()
+                    .unwrap()
+                    .click();
+                h.run_steps(4);
+            }
+            let case = format!("{locale} {w}×{hh} drawer");
+            if !has(&h, ready) {
+                failures.push(format!("{case}: not open"));
+            }
+            failures.extend(check(&h, &case));
         }
-        h.set_size(egui::vec2(1600.0, 900.0));
-        h.run_steps(4);
         match h.query_all(by().label_contains(mobilize)).next() {
             Some(n) => n.click(),
             None => failures.push(format!("{locale}: the drawer closed on a resize")),
