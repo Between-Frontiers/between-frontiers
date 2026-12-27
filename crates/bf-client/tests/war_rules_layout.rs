@@ -34,7 +34,7 @@ const TEXTS: [(&str, [&str; 6]); 2] = [
             "New call-ups only replace losses",
             "The market delivers",
             "Ammunition rationed",
-            "Read weekly",
+            "Weekly reading",
         ],
     ),
 ];

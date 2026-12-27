@@ -16,8 +16,14 @@ use laplace_schelling::calendar::Date;
 
 type H = egui_kittest::Harness<'static, bf_client::App>;
 
+/// A line or a button that starts with `part`: the gauges name types too, after their own name.
 fn has(h: &H, part: &str) -> bool {
-    h.query_all(by().label_contains(part)).next().is_some()
+    h.query_all(by().label_contains(part)).any(|n| {
+        let node = n.accesskit_node();
+        // Plain text says itself in its value.
+        let said = node.label().or_else(|| node.value());
+        said.is_some_and(|l| l.starts_with(part))
+    })
 }
 
 /// Clicks what is not plain text and starts with `part`.
@@ -59,6 +65,8 @@ struct Texts {
     total: &'static str,
     strategic: &'static str,
     none: &'static str,
+    /// The way to the marks a filter hides, one and two of them.
+    out: [&'static str; 2],
     ask: &'static str,
     yes: &'static str,
     depot: &'static str,
@@ -70,17 +78,18 @@ struct Texts {
 const PT: Texts = Texts {
     locale: "pt-BR",
     home: "Terra, na metrópole:",
-    infantry: "Infantaria, 1ª geração:",
+    infantry: "Infantaria:",
     sea: "Mar",
-    battleships: "Encouraçados, ",
+    battleships: "Encouraçados:",
     all: "Todos",
-    navy: "Marinha:",
+    navy: "Marinha, 1 marcado",
     subtotal: "Subtotal: Mar",
-    total: "Em serviço no país:",
+    total: "Total nacional:",
     strategic: "Estratégico",
     none: "Nenhuma força estratégica em serviço.",
-    ask: "Dissolver 2 tipos…",
-    yes: "Dissolver",
+    out: ["1 fora do filtro · Infantaria ›", "2 fora do filtro ›"],
+    ask: "Dissolver 2 tipos",
+    yes: "Dissolver ",
     depot: "Volta ao depósito",
     forming: "Em formação",
     queue: "Encomendas",
@@ -89,17 +98,21 @@ const PT: Texts = Texts {
 const EN: Texts = Texts {
     locale: "en",
     home: "Land, in the metropole:",
-    infantry: "Infantry, generation 1:",
+    infantry: "Infantry:",
     sea: "Sea",
-    battleships: "Battleships, ",
+    battleships: "Battleships:",
     all: "All",
-    navy: "Navy:",
+    navy: "Navy, 1 marked",
     subtotal: "Subtotal: Sea",
-    total: "In service, whole country:",
+    total: "National total:",
     strategic: "Strategic",
     none: "No strategic forces in service.",
-    ask: "Disband 2 types…",
-    yes: "Disband",
+    out: [
+        "1 outside the filter · Infantry ›",
+        "2 outside the filter ›",
+    ],
+    ask: "Disband 2 types",
+    yes: "Disband ",
     depot: "Back to the depot",
     forming: "In formation",
     queue: "Orders",
@@ -178,13 +191,17 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     failures.extend(click(&mut h, t.sea).err());
     failures.extend(said(&h, t.home, false, "at sea"));
     failures.extend(said(&h, t.subtotal, true, "at sea"));
+    failures.extend(said(&h, t.out[0], true, "at sea"));
     failures.extend(said(&h, t.total, true, "at sea"));
     failures.extend(click(&mut h, t.battleships).err());
     fits(&mut h, "at sea", failures);
     failures.extend(click(&mut h, t.strategic).err());
     failures.extend(said(&h, t.none, true, "strategic"));
     fits(&mut h, "strategic", failures);
-    // The marks and the open lines stay through the filters.
+    // The marks and the open lines stay through the filters, and the link leads to them.
+    failures.extend(click(&mut h, t.out[1]).err());
+    failures.extend(said(&h, t.infantry, true, "at the mark"));
+    failures.extend(said(&h, t.out[1], false, "at the mark"));
     failures.extend(click(&mut h, t.all).err());
     failures.extend(said(&h, t.infantry, true, "back in all"));
     failures.extend(said(&h, t.navy, true, "back in all"));
@@ -215,7 +232,7 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     let before = ["infantry", "battleship"].map(|u| elements(&h, u));
     let stock = forces(&h).stock;
     let yes = h
-        .query_all(by().role(Role::Button).label(t.yes))
+        .query_all(by().role(Role::Button).label_contains(t.yes))
         .next()
         .map(|n| n.click());
     if yes.is_none() {

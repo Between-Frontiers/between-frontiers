@@ -57,11 +57,24 @@ fn reach(h: &mut H, part: &str) -> bool {
             .map(|n| n.scroll_to_me())
             .is_some();
         if found {
-            h.run_steps(2);
+            // The scroll moves over some frames.
+            h.run_steps(12);
             return true;
         }
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
         h.run_steps(2);
+    }
+    false
+}
+
+/// Pages down until `part` shows; false when it never does.
+fn page_to(h: &mut H, part: &str) -> bool {
+    for _ in 0..20 {
+        if has(h, part) {
+            return true;
+        }
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
+        h.run_steps(4);
     }
     false
 }
@@ -103,19 +116,19 @@ fn the_orders_by_the_threat_are_a_lever() {
     for (locale, title, off_line, start, on_line, stop) in [
         (
             "pt-BR",
-            "Encomendar pela ameaça",
+            "Compras automáticas",
             "Ligado, em janeiro o governo encomendaria",
-            "Ligar a encomenda pela ameaça",
+            "Ligar as compras automáticas pela ameaça",
             "Em janeiro o governo encomenda navios e aviões",
-            "Desligar a encomenda pela ameaça",
+            "Desligar as compras automáticas pela ameaça",
         ),
         (
             "en",
-            "Order by the threat",
+            "Automatic purchases",
             "On, in January the government would order",
-            "Turn on the orders by the threat",
+            "Turn on the automatic purchases by the threat",
             "In January the government orders ships and aircraft",
-            "Turn off the orders by the threat",
+            "Turn off the automatic purchases by the threat",
         ),
     ] {
         for (s, name, line, button) in [(&off, "off", off_line, start), (&on, "on", on_line, stop)]
@@ -124,8 +137,16 @@ fn the_orders_by_the_threat_are_a_lever() {
             if !reach(&mut h, title) {
                 failures.push(format!("{locale} {name}: no \"{title}\""));
             }
-            for part in [line, button] {
-                if !has(&h, part) {
+            // The line opens on what January orders.
+            if let Some(n) = h
+                .query_all(egui_kittest::kittest::by().label_contains(title))
+                .next()
+            {
+                n.click();
+            }
+            h.run_steps(4);
+            for part in [button, line] {
+                if !page_to(&mut h, part) {
                     failures.push(format!("{locale} {name}: no \"{part}\""));
                 }
             }
@@ -149,6 +170,6 @@ fn without_the_switch_there_is_no_lever() {
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
         h.run_steps(2);
     }
-    assert!(!has(&h, "Encomendar pela ameaça"));
+    assert!(!has(&h, "Compras automáticas"));
     let _ = std::fs::remove_dir_all(&user);
 }

@@ -33,6 +33,47 @@ pub struct ForceRow {
     pub standard: Option<f64>,
     /// Where its men come from: a row never mixes two origins.
     pub origin: MenOf,
+    /// The equipment furthest short, by value; `None` when nothing is.
+    pub lack: Option<Lack>,
+}
+
+/// The equipment a type lacks most, and what is coming of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lack {
+    pub good: u16,
+    /// What is missing, at this week's prices, real dollars.
+    pub value: f64,
+    /// The share of last week's purchases of it the market delivered, 0–1.
+    pub delivered: f64,
+}
+
+/// A good of the forces: what the depot holds of it and what the state orders this week, at this
+/// week's prices, real dollars.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GoodLine {
+    pub good: u16,
+    pub depot: f64,
+    pub week: f64,
+}
+
+/// The goods in the depot and those ordered this week, the dearest stock first.
+fn goods_lines(c: &CountryWar, price: &[Fixed]) -> Vec<GoodLine> {
+    let mut by = std::collections::BTreeMap::<u16, [f64; 2]>::new();
+    for (at, list) in [&c.depot, &c.orders].into_iter().enumerate() {
+        for (g, q) in list {
+            by.entry(*g).or_default()[at] += f(*q * price[usize::from(*g)]);
+        }
+    }
+    let mut rows: Vec<GoodLine> = by
+        .into_iter()
+        .map(|(good, [depot, week])| GoodLine { good, depot, week })
+        .filter(|l| l.depot > 0.0 || l.week > 0.0)
+        .collect();
+    rows.sort_by(|a, b| {
+        let by_week = || b.week.total_cmp(&a.week);
+        b.depot.total_cmp(&a.depot).then_with(by_week)
+    });
+    rows
 }
 
 /// The standard of 1925 (IA10, switch `forces_1925_standard`): the army makes good only the
@@ -134,6 +175,8 @@ pub struct ForcesView {
     pub peace_share: f64,
     /// The war reserve in store, at this week's prices, real dollars.
     pub depot: f64,
+    /// [`Self::depot`] and [`Self::weekly_goods`] by good.
+    pub goods: Vec<GoodLine>,
     /// The orders of forces and what can be ordered.
     pub orders: Option<crate::orders_view::OrdersView>,
     /// The queue and the formations when read: a change (an order placed or cancelled, a
@@ -997,6 +1040,8 @@ pub struct Disband {
     pub goods: Vec<(u16, f64, f64)>,
     /// Value of all of it, at this week's prices.
     pub value: f64,
+    /// All the men who leave the service, whatever the force.
+    pub men: i64,
     /// Men of raised formations, who join the reserve.
     pub to_reserve: i64,
     /// Men of the peace army, who go home until January brings the army back to its size.
@@ -1042,6 +1087,7 @@ impl ForcesView {
             a.domain = a.domain.filter(|x| d.domain == Some(*x));
             a.elements += d.elements;
             a.value += d.value;
+            a.men += d.men;
             a.to_reserve += d.to_reserve;
             a.home += d.home;
             for (g, q, value) in d.goods {
@@ -1084,6 +1130,7 @@ impl ForcesView {
             let taken = taken.to_f64_lossy();
             d.elements += taken;
             let men = (taken * f64::from(f.men_each)).round() as i64;
+            d.men += men;
             if self.rows.get(row).map(|r| r.domain) == Some(Domain::Land) {
                 if f.raised {
                     d.to_reserve += men;
@@ -1142,6 +1189,8 @@ pub fn read(
     let c = world.war.countries.get(ci)?;
     let m = world.econ.markets.get(ci)?;
     let mut rows: Vec<ForceRow> = Vec::new();
+    // What each row lacks of each good, at this week's prices.
+    let mut lacks: Vec<std::collections::BTreeMap<u16, f64>> = Vec::new();
     for form in &c.formations {
         let ty = &military.types[form.unit as usize];
         let spec = military.spec(form.unit, form.generation as usize);
@@ -1154,15 +1203,20 @@ pub fn read(
         let held_value = f(military.value_lots(&form.equipment));
         let n = men(military, form);
         let origin = MenOf::of(military, form);
-        let row = rows.iter_mut().find(|r| {
+        let at = rows.iter().position(|r| {
             r.unit == ty.key && r.origin == origin && r.generation == form.generation + 1
         });
+        let standard = peace
+            .standard
+            .as_deref()
+            .filter(|_| ty.domain == Domain::Land)
+            .map(|st| st.of(world, ci, form.unit, form.generation));
         let equipment = if need_value > 0.0 {
             held_value / need_value
         } else {
             1.0
         };
-        match row {
+        match at.map(|i| &mut rows[i]) {
             Some(r) => {
                 let total = (r.men + n).max(1) as f64;
                 r.equipment = (r.equipment * r.men as f64 + equipment * n as f64) / total;
@@ -1179,15 +1233,30 @@ pub fn read(
                 equipment,
                 training: f(form.training),
                 called_up: form.called_up,
-                standard: peace
-                    .standard
-                    .as_deref()
-                    .filter(|_| ty.domain == Domain::Land)
-                    .map(|st| f(st.of(world, ci, form.unit, form.generation)))
-                    .filter(|x| *x < 1.0),
+                standard: standard.map(f).filter(|x| *x < 1.0),
                 origin,
+                lack: None,
             }),
         }
+        let at = at.unwrap_or(rows.len() - 1);
+        lacks.resize_with(rows.len(), Default::default);
+        // As `war::system` makes it good: up to the standard of 1925, where there is one.
+        for (g, want) in &need {
+            let held = form.equipment.iter().find(|(k, _)| k == g);
+            let held = held.map_or(Fixed::ZERO, |e| e.1);
+            let short = *want * standard.unwrap_or(Fixed::ONE) - held;
+            if short.is_positive() {
+                *lacks[at].entry(*g).or_insert(0.0) += f(short * m.price[usize::from(*g)]);
+            }
+        }
+    }
+    for (r, by) in rows.iter_mut().zip(lacks) {
+        let most = by.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        r.lack = most.map(|(good, value)| Lack {
+            good,
+            value,
+            delivered: m.buy_ratio.get(usize::from(good)).map_or(1.0, |x| f(*x)),
+        });
     }
     rows.sort_by(|a, b| (a.origin, &a.unit, a.generation).cmp(&(b.origin, &b.unit, b.generation)));
     let formations = c
@@ -1304,6 +1373,7 @@ pub fn read(
         weekly_goods,
         peace_share: f(c.peace_share),
         depot,
+        goods: goods_lines(c, &m.price),
         army: None,
         standard: peace.standard.as_deref().and_then(|st| {
             let share = f(st.share.get(ci).copied().unwrap_or(Fixed::ONE));
@@ -1917,6 +1987,7 @@ mod tests {
                 called_up: false,
                 standard: None,
                 origin: MenOf::Home,
+                lack: None,
             }],
             men_by: Vec::new(),
             men: 0,
@@ -1929,6 +2000,7 @@ mod tests {
             weekly_goods: 0.0,
             peace_share: 0.0,
             depot: 0.0,
+            goods: Vec::new(),
             army: None,
             standard: None,
             orders: None,

@@ -76,9 +76,9 @@ fn the_forces_tab_is_unchanged_with_the_rules_off() {
                 .is_some()
         };
         let always = if locale == "en" {
-            "Mobilization under way"
+            "Mobilization: "
         } else {
-            "Mobilização em curso"
+            "Mobilização: "
         };
         // What can be mobilized, with what the sum counts (the caption is in capitals).
         let sum = if locale == "en" {

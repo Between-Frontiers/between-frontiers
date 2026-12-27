@@ -2,10 +2,10 @@
 
 gov-tab-forces = Defence
 defence-ministry = Ministry of Defence
-defence-signs-clout = Armed forces: { $share } of political weight
+defence-signs-clout = The military: { $share } of political weight
 defence-signs-revision = Support for revisionism: { $share }
-defence-signs-goods = Military share of the state's purchases: { $share }
-defence-signs-tip = What weighs for arms in the government. The military share is the ceiling of what the forces buy; until one is fixed, the rule's holds.
+defence-signs-goods = Military purchases: ceiling of { $share }
+defence-signs-tip = What weighs for arms in the government. The ceiling of military purchases shows only when you fix it, in the Budget.
 defence-page-strength = Strength
 defence-page-people = Personnel
 defence-page-supplies = Supplies
@@ -18,41 +18,41 @@ defence-gauge-men-tip = Men in uniform in the whole country, in every force. Tho
 defence-gauge-forming = { $men } forming
 defence-gauge-reserve = Trained reserve
 defence-gauge-reserve-tip = Men at home who have served. Click to see the classes and how many can be called.
-defence-reserve-classes = Classes
+defence-reserve-classes = Year classes
 defence-reserve-class = Class of { $year }
 defence-reserve-older = Classes up to { $year }
 defence-reserve-training = Training: { $share }
 defence-reserve-callable = Can be called now
 defence-reserve-ceiling = The ceiling of the call-up is { $top } men in uniform; the rest of the reserve stays at home.
 defence-reserve-kit = With equipment in the depot
-defence-reserve-ready = Ready in
+defence-reserve-ready = Time to call up
 defence-reserve-weeks = { $weeks ->
     [one] { $weeks } week
    *[other] { $weeks } weeks
 }
-defence-reserve-all = All classes ›
+defence-reserve-all = All year classes ›
 defence-reserve-mobilize = Mobilize, in Agendas ›
 defence-reserve-mobilization = Mobilization, in Agendas ›
 defence-reserve-level = Level of mobilization ›
 defence-reserve-none-left = There is no reservist to call.
 defence-reserve-at-ceiling = The call-up is already at its ceiling.
 defence-gauge-equipment = Equipment
-defence-gauge-equipment-tip = What the troops have over what they need, averaged by men. The line below is the type furthest short.
+defence-gauge-equipment-tip = The country’s equipment: what the troops have over what they need, averaged by men. The line below is the type furthest short, among those with 1% of the men. Click to go to it.
 defence-gauge-training = Training
-defence-gauge-training-tip = Averaged by men. The line below is the least trained type.
+defence-gauge-training-tip = The country’s training, averaged by men. The line below is the least trained type, among those with 1% of the men. Click to go to it.
 defence-gauge-worst = { $unit }: { $share }
 defence-gauge-ammunition = Ammunition
-defence-gauge-ammunition-tip = Weeks of combat the depot covers, on top of what the market delivers.
+defence-gauge-ammunition-tip = Weeks of combat the depot covers, on top of what the market delivers. The share of the front’s demand both cover is before transport.
 defence-gauge-weeks = { $weeks } wk
-defence-gauge-front = front: { $share }
+defence-gauge-front = covers { $share } of demand
 defence-gauge-reservists = Reservists
 defence-gauge-war-only = only at war
-defence-gauge-kit = Short to call up
-defence-gauge-kit-tip = Reservists the depot cannot equip yet. The pace is that of the item furthest short.
+defence-gauge-kit = Without equipment
+defence-gauge-kit-tip = Reservists the depot cannot equip yet: they cannot be called up. The pace is that of the item furthest short.
 defence-gauge-week = { $men } a week
 defence-gauge-depot = Depot
 defence-gauge-depot-tip = War reserve of equipment and ammunition, at this week’s prices.
-defence-gauge-goods = Goods, % of GDP
+defence-gauge-goods = Goods a year
 defence-gauge-goods-tip = Equipment, supplies and ammunition bought: this week’s pace for a year, over last year’s GDP.
 defence-gauge-goods-week = { $week }/wk
 defence-gauge-level = Mobilization
@@ -71,15 +71,14 @@ defence-alarm-kit = In red: equipment is short for over { $limit } of the reserv
 defence-alarm-support = In red: under { $limit }, the government may fall.
 forces-none = No armed forces loaded.
 defence-filter-all = All
-defence-order = Order…
-defence-generation = generation { $n }
-defence-generation-short = gen. { $n }
+defence-order = Order units…
+defence-generation = Gen. { $n }
 defence-col-units = Units
 defence-worst = worst { $share }
 defence-standard = standard { $share }
 defence-said-men = { $men } men
 defence-subtotal = Subtotal: { $domain }
-defence-total = In service, whole country
+defence-total = National total
 defence-conscripts = of whom doing military service
 defence-conscripts-tip = Conscripts of the peacetime army in the metropole. They are already in the total.
 defence-forming = In formation
@@ -88,17 +87,55 @@ defence-forming-tip = Men of the orders still to be delivered. They are not in t
 defence-mark-tip = Click to mark these troops and disband some of them.
 defence-mark-first = Mark the types to disband in the table.
 defence-disband-marked = { $n ->
+    [one] Disband { $n } type · { $men } men…
+   *[other] Disband { $n } types · { $men } men…
+}
+defence-disband-all = All
+defence-to-orders = Order units ›
+defence-goods-total = Total
+defence-goods-week = Bought this week
+defence-goods-good = Good
+defence-goods = Depot and purchases
+defence-disband-depot-one = Back to the depot, in { $good }
+defence-disband-back-never = do not come back
+defence-disband-back-service = Ships, aircraft and weapons
+defence-disband-back-volunteers = it does not: an army of volunteers
+defence-disband-back-year = up to { $men } a year, in January
+defence-disband-back-january = in January
+defence-disband-back = Comes back by itself
+defence-disband-yes = Disband { $men } men
+defence-disband-of-units = { $n ->
+    [one] of { $most } unit · { $men } men
+   *[other] of { $most } units · { $men } men
+}
+defence-disband-of = { $n ->
+    [one] of { $most } formation · { $men } men
+   *[other] of { $most } formations · { $men } men
+}
+defence-disband-marked-short = { $n ->
     [one] Disband { $n } type…
    *[other] Disband { $n } types…
 }
-defence-disband-all = All
+defence-marked-in = { $n ->
+    [one] { $n } marked
+   *[other] { $n } marked
+}
+defence-marked-out-tip = Marked types the filter hides. They will be disbanded too. Click to see them.
+defence-marked-out = { $n } outside the filter ›
+defence-marked-out-one = 1 outside the filter · { $unit } ›
+defence-lack-tip = It is furthest short of { $good }: { $value }. It is made good first from the depot, then from the week’s purchase, of which the market delivers { $share }.
+defence-lack-market = lacks { $good } · market delivers { $share }
+defence-lack = lacks { $good }
+defence-mobilizing = Mobilization: { $reported } reported, { $home } to go
+defence-gauge-goods-gdp = { $share } of GDP
+defence-gauge-men-country = In service · country
 defence-none-land = No land forces in service.
 defence-none-sea = No ships in service.
 defence-none-air = No aircraft in service.
 defence-none-strategic = No strategic forces in service.
 forces-basis = The state replaces equipment little by little. In peace, the money left over modernizes part of the troops every week, and the rest stocks the depot. Units short of equipment draw on the depot first. Training rises every week until it is complete.
-forces-reading-month = Read monthly · { $month } { $year }
-forces-reading-week = Read weekly · week of { $date }
+forces-reading-month = Monthly reading · { $month } { $year }
+forces-reading-week = Weekly reading · week of { $date }
 forces-men-home = Land, in the metropole
 forces-men-raised = Land, raised by order
 forces-men-colonial = Land, in the colonies
@@ -106,14 +143,13 @@ forces-men-called = Reservists called up
 forces-men-sea = Navy
 forces-men-air = Air force
 forces-men-strategic = Strategic forces
-forces-share = Peacetime strength · % of service-age men, set in January
-forces-goods = Goods for the forces
-forces-goods-value = { $week } a week ({ $gdp } of GDP a year)
+forces-share = Peacetime strength · % of service-age men
+forces-came-from-tip = The count is settled on the 1st. Anyone called up or discharged since then enters at the next one, so the total may not match the strip.
+forces-share-later = read in January
 forces-peace = At peace · reserves at home
 forces-war-unmobilized = At war · reserves not mobilized
 forces-mobilizing = Mobilization under way: { $reported } reservists in uniform, { $home } still at home.
-forces-col-unit = Type
-forces-depot = War reserve in store
+forces-col-unit = Origin / type
 forces-col-men = Men
 forces-col-equipment = Equipment
 forces-col-training = Training
@@ -220,7 +256,7 @@ forces-depot-week-full = (at the ceiling)
 forces-depot-week-note = A week: what is bought for the depot less the wear and what the formations lack. Left out: the reservists a mobilization equips and the ammunition of the front.
 forces-depot-cap-over = What is above the ceiling does not vanish: it leaves by wear and by the formations' use.
 forces-came-from = Men in uniform, by the trade they left
-forces-came-from-settled = As of the last settlement, on { $date }. Anyone called up or discharged since then enters at the next one, on the 1st, so the total may not match the Summary.
+forces-came-from-settled = As of { $date }.
 forces-came-from-unsettled = Initial figures. Call-ups and discharges count from the first of next month.
 forces-came-from-unrecorded = No recorded trade
 forces-came-from-colonies = In the colonies
@@ -302,16 +338,19 @@ unit-missile_defense = Missile defence
 
 # Orders of forces, in the forces tab.
 orders-title = Orders
+orders-all-types = Only { $domain } · see all ›
+orders-queue = In the queue
+orders-room-tip = What the week’s military budget leaves once the standing forces are supplied.
 orders-rule = Orders are paid in queue order, after keeping the existing forces supplied; when the military budget is not enough, they wait.
-orders-room = Left in the military budget this week, once the forces are supplied: { $room }
-orders-threat = Order by the threat
+orders-room = Available this week
+orders-threat = Automatic purchases
 orders-threat-on = on
 orders-threat-off = off
 orders-threat-detail-on = In January the government orders ships and aircraft with { $share } of the year's room, as the AI does. The room over the needs is { $room } of GDP a year; over the peace ceiling of { $cap } of GDP, it gives a threat ratio of { $ratio }. At a full ratio the order is { $full } of the room.
 orders-threat-detail-off = Ships and aircraft only by your own orders. On, in January the government would order { $share } of the year's room: the room over the needs is { $room } of GDP a year, a threat ratio of { $ratio } over the peace ceiling of { $cap }; at a full ratio, { $full }.
 orders-threat-mobilized = Mobilized, the government does not order by the threat.
-orders-threat-start = Turn on the orders by the threat
-orders-threat-stop = Turn off the orders by the threat
+orders-threat-start = Turn on the automatic purchases by the threat
+orders-threat-stop = Turn off the automatic purchases by the threat
 orders-none = No orders.
 orders-generation = { $unit }, generation { $generation }
 orders-colonial-unit = { $unit } (colonial)
@@ -638,6 +677,7 @@ war-expedition-note = More men cover the unit better (the guerrilla loses more f
 composition-apply = Apply
 army-heading = Army generation
 army-basis = A second-generation army fights on a linear front, by fire and attrition, commanded from the centre; a third-generation one acts on the commander's intent, concentrates on one point, breaks through and exploits. The generation comes from the readiness, summed term by term and read at the start of each month.
+army-terms = Where the readiness comes from
 army-second = 2nd generation · readiness { $total } of 1,000; moves to the 3rd at { $up } ({ $short } to go)
 army-third = 3rd generation · readiness { $total } of 1,000; falls back to the 2nd below { $down }
 army-short-second = 2nd generation, moving to the 3rd
@@ -661,7 +701,7 @@ army-hold-school = The school does not teach the doctrine yet: armoured warfare 
 army-hold-tradition = No tradition on record: it counts half the people's literacy. Teaching people to read raises this term.
 army-hold-training = Training incomplete: new recruits dilute it.
 army-hold-equipment = No formation in equipment newer than 1925's; the military budget's surplus modernizes it little by little.
-army-hold-motorized = No formation on wheels or tracks; order mechanized or armoured ones in New order.
+army-hold-motorized = No formation on wheels or tracks.
 army-hold-experience = Only war grants experience.
 army-hold-regime = The form of government changed: the officer corps answers to politics for { $count ->
     [one] { $years } more year
@@ -710,8 +750,9 @@ war-blockaded-basis = The enemy fleet cuts { $count ->
    *[other] { $pairs } pairs
 } of our sea trade, worth { $total } a year. By land, trade goes on.
 programme-title = Nuclear programme
+programme-line = 0.1% of GDP a year or more, outside the military ceiling.
 programme-basis = A share of GDP a year, outside the military ceiling. Until the bomb, the money buys the laboratory and moves fission, enrichment and the bomb ahead; after it, three quarters go to the warhead order, which grows as far as that money buys; each warhead takes a weapon core (less in the thermonuclear) and an assembly, and they join one by one.
-programme-start = Start the programme (0.1% of GDP a year)
+programme-start = Start the programme
 programme-share = Share of GDP a year
 programme-step-tip = A tenth of a point of GDP a year
 programme-cost = Cost a year at this share

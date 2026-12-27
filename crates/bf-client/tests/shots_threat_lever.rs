@@ -36,13 +36,13 @@ fn threat_lever() {
                 "pt-BR",
                 egui::vec2(1600.0, 900.0),
                 "pt",
-                "Encomendar pela ameaça",
+                "Compras automáticas",
             ),
             (
                 "en",
                 egui::vec2(1280.0, 720.0),
                 "en-1280",
-                "Order by the threat",
+                "Automatic purchases",
             ),
         ] {
             let state = if on { "on" } else { "off" };

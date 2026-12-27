@@ -17,13 +17,9 @@ type H = egui_kittest::Harness<'static, bf_client::App>;
 type Tab = (Page, &'static str, &'static str);
 
 const PT: [Tab; 5] = [
-    (Page::Strength, "Efetivo", "Em serviço no país"),
+    (Page::Strength, "Efetivo", "Total nacional"),
     (Page::People, "Pessoal", "Efetivo em paz"),
-    (
-        Page::Supplies,
-        "Suprimentos",
-        "Reserva de guerra em depósito",
-    ),
+    (Page::Supplies, "Suprimentos", "Compra da semana"),
     (
         Page::Doctrine,
         "Doutrina e modelos",
@@ -36,9 +32,9 @@ const PT: [Tab; 5] = [
     ),
 ];
 const EN: [Tab; 5] = [
-    (Page::Strength, "Strength", "In service, whole country"),
+    (Page::Strength, "Strength", "National total"),
     (Page::People, "Personnel", "Peacetime strength"),
-    (Page::Supplies, "Supplies", "War reserve in store"),
+    (Page::Supplies, "Supplies", "Bought this week"),
     (
         Page::Doctrine,
         "Doctrine and models",
@@ -178,7 +174,7 @@ fn each_tab_opens_its_page_and_fits() {
             [
                 "Ministry of Defence",
                 "Trained reserve: ",
-                "Ready in",
+                "Time to call up",
                 "Mobilize, in Agendas",
                 "Armed forces in peace",
             ]
@@ -186,7 +182,7 @@ fn each_tab_opens_its_page_and_fits() {
             [
                 "Ministério da Defesa",
                 "Reserva treinada: ",
-                "Prontos em",
+                "Prazo de convocação",
                 "Mobilizar, em Agendas",
                 "Forças armadas em paz",
             ]
