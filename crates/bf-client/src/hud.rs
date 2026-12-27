@@ -30,6 +30,8 @@ pub enum PanelId {
     Country,
     /// Date, speed and the window buttons, top right.
     Time,
+    /// The government's folders in their rack.
+    Folders,
     /// Works, research and pinned agendas.
     Outliner,
     /// The map mode picker.
@@ -46,9 +48,10 @@ pub enum PanelId {
 
 impl PanelId {
     /// Placement order: fixed panels first, the ones that shrink to fit last.
-    pub const ALL: [PanelId; 7] = [
+    pub const ALL: [PanelId; 8] = [
         PanelId::Country,
         PanelId::Time,
+        PanelId::Folders,
         PanelId::MapModes,
         PanelId::CountryPanel,
         PanelId::Outliner,
@@ -61,6 +64,7 @@ impl PanelId {
         match self {
             PanelId::Country => "country",
             PanelId::Time => "time",
+            PanelId::Folders => "folders",
             PanelId::Outliner => "overview",
             PanelId::MapModes => "map-modes",
             PanelId::CountryPanel => "country-panel",
@@ -78,6 +82,7 @@ impl PanelId {
         match self {
             PanelId::Country => "hud-panel-country",
             PanelId::Time => "hud-panel-time",
+            PanelId::Folders => "hud-panel-folders",
             PanelId::Outliner => "hud-panel-overview",
             PanelId::MapModes => "hud-panel-map-modes",
             PanelId::CountryPanel => "hud-panel-country-panel",
@@ -279,7 +284,8 @@ fn default_place(p: PanelId) -> Placement {
     match p {
         PanelId::Country => Placement::at(Anchor::TopLeft, GAP, GAP),
         PanelId::Time => Placement::at(Anchor::TopRight, -GAP, GAP),
-        PanelId::Outliner => Placement::at(Anchor::TopLeft, GAP, LEFT_BOTTOM),
+        // At the left edge; the overview, which asks for the same place, goes beside it.
+        PanelId::Folders | PanelId::Outliner => Placement::at(Anchor::TopLeft, GAP, LEFT_BOTTOM),
         PanelId::MapModes => Placement::at(Anchor::BottomLeft, GAP, -GAP),
         PanelId::CountryPanel => Placement::at(Anchor::TopRight, -16.0, RIGHT_BOTTOM),
         // Beside the overview, hidden until the player opens it.

@@ -40,10 +40,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         super::money_folder::strip(ui, cx, v);
         bf_ui_kit::gap(ui, space::SM);
     }
-    bf_ui_kit::small(ui, &cx.i18n.tr("gov-money-basis"));
-    if let Some(base) = super::budget::gdp_base(cx, v.gdp_last_year) {
-        bf_ui_kit::small(ui, &base);
-    }
+    super::budget::basis(ui, cx, "gov-money-basis", v.gdp_last_year);
     bf_ui_kit::gap(ui, space::SM);
     ui.spacing_mut().item_spacing.x = space::XXL;
     bf_ui_kit::columns(ui, 2, |cols| {

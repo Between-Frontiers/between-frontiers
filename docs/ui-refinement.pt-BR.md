@@ -806,6 +806,18 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
 - **Feito. A lente pinta por cima dos objetos da mesa.** A cor das zonas, as rotas do comércio e a luz das zonas a
   escolher ficam no papel do mapa: os objetos da mesa são desenhados depois das lentes (`MapView::paint_table`, chamado
   em `screens/game.rs`), e a caneta e o painel da rota ficam por cima deles.
+- **Feito. Os números do país são links.** O clique em cada um abre a janela que o explica, já no lugar certo, e a dica
+  diz para onde ele leva: população e expectativa de vida abrem a População; PIB, renda, densidade,
+  urbanização, alfabetização e estados abrem a tabela de estados da Economia, do maior para o menor; área, súditos e as posições no
+  mundo abrem o painel do país (prints 306 a 309; destinos em `screens/tiles.rs`). **Falta:** qualidade de vida, a
+  posição nela e as fatias do PIB e da população do mundo não têm janela que as explique, e por isso não respondem ao
+  clique. Proposta: uma seção no painel do país com as três partes do índice e a lista dos países.
+- **Feito. Menos texto de ajuda nos indicadores.** De cara ficam o rótulo, o número e a unidade, com no máximo uma
+  linha curta por bloco; a conta, a fonte e o método ficam na dica, e uma linha pontilhada embaixo do texto diz que há
+  dica (`bf_ui_kit::noted`, prints 530 a 535). Aviso de valor estimado ou de 1925 continua visível. Valem já o painel do
+  país, o do estado, o Orçamento e as alavancas; nas outras janelas os textos só ficaram mais curtos. **Falta:** passar
+  para a dica as notas da População, das Forças e das Leis, junto com o desenho novo de cada tela, e depois as das
+  outras janelas.
 - **Feito. Propor acordo arrastando.** Os dois lados, com as cláusulas em gavetas entre eles; arrastar põe, troca de lado
   e tira. O ponteiro no alto diz quanto falta para o outro aceitar, com os motivos em barras dos dois lados (prints 301 a
   305; a regra em `docs/treaties.pt-BR.md`, "A mesa"). **Falta:** a proposta recebida ainda é uma lista de leitura.
@@ -814,3 +826,7 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os
   outros painéis do HUD (prints 511, 515 e 516). Em 960×540 e 1024×768, com o painel de
   modos aberto e a caneta ligada, não há lugar livre, e ele fica sobre os outros.
+- **Feito. Cada pasta do Governo tem o seu ícone.** Orçamento, Obras, Moeda e dívida, Dívidas entre governos, Comércio,
+  Leis e Forças saíram das abas de uma janela só: ficam em pé numa estante na borda esquerda (`screens/folders_rail.rs`,
+  painel `Folders` do HUD, que se move e se esconde como os outros), e o ícone abre a sua pasta. Uma abre por vez, e
+  cada uma guarda o próprio lugar e tamanho. A dica do ícone diz o nome, a tecla e o que há dentro (prints 540 a 543).

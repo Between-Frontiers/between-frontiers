@@ -88,6 +88,20 @@ pub fn small(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// What `add` draws, with `tip` under the pointer: the sum, the source or the method behind it. A
+/// dotted line under the text `add` returns says there is one.
+pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
+    let drawn = ui.scope(add);
+    let text = drawn.inner.rect;
+    ui.painter().extend(egui::Shape::dotted_line(
+        &[text.left_bottom(), text.right_bottom()],
+        ink(ui).text_faint,
+        3.0,
+        0.6,
+    ));
+    drawn.response.on_hover_text(tooltip_text(tip));
+}
+
 /// A text that leads to another screen, tab or place on the map: accent and underlined, for the
 /// accent alone is also the colour of headings and notes. A screen reader hears a button, as it opens
 /// no page of its own. What acts where it stands is a [`Button`].
@@ -684,6 +698,11 @@ pub fn field<R>(ui: &mut Ui, label: &str, hint: Option<&str>, add: impl FnOnce(&
 /// letter, which is wide: it goes in the text's letter then, and under the label if that is not
 /// enough. It never runs into the label nor past the sheet.
 pub fn stat_row(ui: &mut Ui, label: &str, value: &str) {
+    stat_row_label(ui, label, value);
+}
+
+/// [`stat_row`], for [`noted`]: gives back the label.
+pub fn stat_row_label(ui: &mut Ui, label: &str, value: &str) -> Response {
     let plain = sans_medium(size::BODY);
     let typed = figure(ui, plain.clone());
     let width = |text: &str, font: &FontId| {
@@ -703,17 +722,20 @@ pub fn stat_row(ui: &mut Ui, label: &str, value: &str) {
     if let Some(font) = beside {
         let text = text(font);
         ui.horizontal(|ui| {
-            ui.label(name);
+            let label = ui.label(name);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(text);
             });
-        });
+            label
+        })
+        .inner
     } else {
         let text = text(&plain);
-        ui.label(name);
+        let label = ui.label(name);
         ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
             ui.add(egui::Label::new(text).wrap());
         });
+        label
     }
 }
 
@@ -739,9 +761,14 @@ fn stat_size(ui: &Ui, value: &str, width: f32) -> f32 {
 
 /// A headline number: caption, value, detail.
 pub fn stat_block(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) {
+    stat_block_label(ui, label, value, detail);
+}
+
+/// [`stat_block`], for [`noted`]: gives back the caption.
+pub fn stat_block_label(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) -> Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = space::XXS;
-        caption(ui, label);
+        let label = caption(ui, label);
         // A number never wraps nor ends in an ellipsis: "US$ 35,3 bilhões" stays on one line, and
         // a longer one ("US$ 1.299 bilhões") gets smaller rather than run over the next block.
         let size = stat_size(ui, value, ui.available_width());
@@ -760,7 +787,9 @@ pub fn stat_block(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) {
                     .color(ink(ui).text_muted),
             );
         }
-    });
+        label
+    })
+    .inner
 }
 
 /// Selectable list row with a colour mark, title, subtitle and trailing text.

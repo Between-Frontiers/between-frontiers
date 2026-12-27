@@ -3,7 +3,7 @@
 cmd-gov-tab-ledger = Government: debts between governments
     .short = Debts abroad
 gov-tab-ledger = Debts between governments
-ledger-basis = Debts between governments, made by treaties. Reference dollars (2011 dollars at 1925 prices), as of last month.
+ledger-basis = Treaty debts last month · 2011 US$ at 1925 prices
 ledger-none = No debt between this government and another.
 ledger-nothing = None.
 ledger-we-owe = We owe

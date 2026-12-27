@@ -4,15 +4,15 @@ gov-pct = { $value } %
 gov-pct-under = menos de { $value } %
 gov-pct-gdp-year = { $value } % do PIB/ano
 gov-no-economy = Este país não tem economia simulada.
-gov-pending = Pausado: as mudanças valem quando o tempo voltar a correr.
-gov-budget-basis = Estimativa anual em dólares a preços-base de 1925 (última semana × 52). Passe o cursor sobre um valor para ver o cálculo.
+gov-pending = Pausado · mudanças valem ao retomar.
+gov-budget-basis = Estimativa anual em US$ a preços-base de 1925.
 gov-gdp-with-colonies = O PIB das porcentagens é o do ano passado, com as colônias: { $gdp }.
-gov-money-basis = Taxas e inflação em % ao ano; índices com 1925 = 100. Passe o cursor sobre um valor para ver o cálculo.
+gov-money-basis = Taxas e inflação em % ao ano · índices de 1925 = 100
 
 ## Orçamento
 gov-revenue = Receita por ano
 gov-income-tax = Imposto de renda
-gov-tip-income-tax = O imposto de renda das três classes, as linhas abaixo.
+gov-tip-income-tax = Soma das três classes.
 gov-indirect-tax = Imposto sobre consumo
 gov-cap-class = { $class } { $cap }
 gov-tip-indirect =
@@ -90,9 +90,10 @@ gov-tax-fixed = Fixadas pelo governo
 gov-tip-tax-rule =
     Regra de { $year }: { $base } × correção fiscal { $adjust } = { $rule }.
     A regra sobe em linha reta de 1925 a 1975. Teto de { $max } por classe.
-gov-tax-adjust = Correção fiscal da regra: × { $adjust } (sobe quando a dívida custa caro, cai quando sobra caixa).
+gov-tax-adjust = Correção fiscal da regra: × { $adjust }
+gov-tax-adjust-tip = Sobe quando a dívida custa caro, cai quando sobra caixa.
 
-gov-elsewhere = Em outras abas
+gov-elsewhere = Veja também
 gov-elsewhere-works = Obra pública: { $n ->
     [0] fila vazia
     [1] 1 obra na fila
@@ -228,7 +229,7 @@ gov-campaign-yes = Confirmar
 gov-campaign-no = Cancelar
 gov-external = Contas externas
 gov-external-year = Contas externas de { $year }
-gov-external-none = Ainda sem um ano cheio de contas externas: as linhas aparecem em janeiro.
+gov-external-none = Contas externas em janeiro, após um ano completo.
 gov-external-value = { $amount } · { $share } do PIB
 gov-external-line = { $line }: { $amount }
 gov-current-account = Conta corrente

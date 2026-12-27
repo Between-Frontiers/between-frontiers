@@ -27,18 +27,27 @@ pub const SIDE_BY_SIDE: f32 = 1200.0;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Scope(pub Option<u16>);
 
+/// A place in the panel a figure of the bar leads to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    /// The age pyramid of the whole country.
+    Top,
+    Rates,
+}
+
 const ROW: f32 = 13.0;
 const LABEL: f32 = 46.0;
 const SHARE: f32 = 52.0;
 
 /// Draws the panel; `view` is `None` until the first day has passed. True when the player closed
-/// it.
+/// it. `to` is the section to scroll to, over once shown.
 pub fn show(
     ui: &mut Ui,
     rect: Rect,
     i18n: &I18n,
     view: Option<(&PopulationView, &World)>,
     scope: &mut Scope,
+    to: &mut Option<Section>,
 ) -> bool {
     super::sheet(ui, rect, "population");
     ui.interact(
@@ -64,12 +73,29 @@ pub fn show(
         egui::ScrollArea::vertical()
             .id_salt("population-scroll")
             .auto_shrink([false, false])
-            .show(ui, |ui| body(ui, i18n, world, view, scope));
+            .show(ui, |ui| body(ui, i18n, world, view, scope, to));
     });
     close
 }
 
-fn body(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: &mut Scope) {
+fn body(
+    ui: &mut Ui,
+    i18n: &I18n,
+    world: &World,
+    view: &PopulationView,
+    scope: &mut Scope,
+    to: &mut Option<Section>,
+) {
+    let to = to.take();
+    let arrive = |ui: &Ui, at: Section| {
+        if to == Some(at) {
+            ui.scroll_to_cursor_animation(
+                Some(egui::Align::TOP),
+                egui::style::ScrollAnimation::none(),
+            );
+        }
+    };
+    arrive(ui, Section::Top);
     ui.spacing_mut().item_spacing.y = space::SM;
     bf_ui_kit::muted(
         ui,
@@ -89,6 +115,7 @@ fn body(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: &
     community_section(ui, i18n, world, view, *scope);
     schooling_section(ui, i18n, world, view, *scope);
     bf_ui_kit::divider(ui);
+    arrive(ui, Section::Rates);
     for part in &view.parts {
         rates_section(ui, i18n, part, view.parts.len() > 1);
         fertility_section(ui, i18n, part);
@@ -521,7 +548,6 @@ fn class_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView,
             color::ACCENT,
         );
     }
-    bf_ui_kit::small(ui, &i18n.tr("population-by-class-short"));
 }
 
 /// How the households live, by profession: income, what they put aside and the needs they meet,

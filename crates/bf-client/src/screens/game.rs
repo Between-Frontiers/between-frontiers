@@ -61,6 +61,8 @@ pub struct State {
     overview_open: bool,
     /// The state whose pyramid the population panel shows.
     population: super::population::Scope,
+    /// The section the population panel scrolls to when it next shows.
+    population_to: Option<super::population::Section>,
     research_camera: Option<super::research::TreeCamera>,
     /// Month the live map lenses were last coloured for.
     live_month: Option<(i32, u8)>,
@@ -194,6 +196,7 @@ impl State {
             sea: super::sea_lens::SeaView::default(),
             overview_open: false,
             population: Default::default(),
+            population_to: None,
             research_camera: None,
             live_month: None,
             live_figures: None,
@@ -367,6 +370,18 @@ impl State {
     /// Tab of the government window, while it is open.
     pub fn government_tab(&self) -> Option<super::government::Tab> {
         self.government.as_ref().map(|w| w.tab)
+    }
+
+    /// The column the economy window's table of states is sorted by, while the table is open
+    /// (tests).
+    pub fn states_sort(&self) -> Option<Option<usize>> {
+        let w = self.economy.as_ref()?;
+        (w.tab == super::economy::Tab::States).then_some(w.states.sort)
+    }
+
+    /// The country whose panel is picked, if any (tests).
+    pub fn selected_country(&self) -> Option<usize> {
+        self.selected
     }
 
     /// The economy window's tab and the building kind it opened, while it is open (tests).
@@ -1071,6 +1086,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }
         }
     }
+    // The government's folders, before the panels that may repeat their names.
+    if let Some(r) = place(PanelId::Folders) {
+        let open = state.government.as_ref().map(|w| w.tab);
+        if let Some(tab) = super::folders_rail::show(ui, r, &shared.i18n, open)
+            && !state.edit.on
+        {
+            open_folder(state, tab);
+        }
+    }
     if fold_lens {
         shared.hud.layout.map_modes_open = false;
         shared.hud.changed();
@@ -1153,7 +1177,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         shared.persist_hud();
     }
     if let Some(screen) = bar_out.open {
-        open_from_tile(state, screen);
+        open_from_tile(state, shared, player, screen);
     }
     if bar_out.open_menu {
         state.menu_open = true;
@@ -1260,9 +1284,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // The player's population, read once a month.
     if let Some(r) = place(PanelId::Population) {
         let view = snap.population.as_deref().zip(shared.world.as_ref());
-        if super::population::show(ui, r, &shared.i18n, view, &mut state.population)
-            && !state.edit.on
-        {
+        let closed = super::population::show(
+            ui,
+            r,
+            &shared.i18n,
+            view,
+            &mut state.population,
+            &mut state.population_to,
+        );
+        if closed && !state.edit.on {
             crate::hud::toggle_panel(&mut shared.hud, PanelId::Population);
             shared.persist_hud();
         }
@@ -1435,14 +1465,16 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
 
     // Government window.
-    let mut gov_place = shared.hud.layout.window("government");
     if let Some(window) = &mut state.government
         && !picking
         && !state.research_open
     {
+        let place_key = window.tab.place_key();
+        let mut gov_place = shared.hud.layout.window(place_key);
         let res = super::government::show(
             ui,
             rect,
+            place(PanelId::Folders),
             super::government::Sources {
                 i18n: &shared.i18n,
                 catalogue: &state.rules.catalogue,
@@ -1454,7 +1486,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             window,
             &mut gov_place,
         );
-        keep_window_place(shared, "government", gov_place, res.place_done);
+        keep_window_place(shared, place_key, gov_place, res.place_done);
         if res.open_research {
             state.government = None;
             state.research_open = true;
@@ -2053,22 +2085,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if fired(id::WAR) {
             toggle_war(state);
         }
-        for (cmd, tab) in [
-            (id::TAB_BUDGET, Tab::Budget),
-            (id::TAB_MONEY, Tab::Money),
-            (id::TAB_LAWS, Tab::Laws),
-            (id::TAB_LEDGER, Tab::Ledger),
-            (id::TAB_FORCES, Tab::Forces),
-            (id::TAB_WORKS, Tab::Works),
-            (id::TAB_TRADE, Tab::Trade),
-        ] {
-            if fired(cmd) {
-                state.research_open = false;
-                state.journal = None;
-                state.influence = None;
-                state.economy = None;
-                state.war = None;
-                state.government.get_or_insert_with(Default::default).tab = tab;
+        for tab in Tab::ALL {
+            if fired(tab.command()) {
+                open_folder(state, tab);
             }
         }
         if fired(id::PEN) && can_draw {
@@ -2349,6 +2368,16 @@ fn toggle_government(state: &mut State) {
     state.war = None;
 }
 
+/// Opens one of the government's folders in place of any other window.
+fn open_folder(state: &mut State, tab: Tab) {
+    state.research_open = false;
+    state.journal = None;
+    state.influence = None;
+    state.economy = None;
+    state.war = None;
+    state.government.get_or_insert_with(Default::default).tab = tab;
+}
+
 /// Opens the war window, or closes it; the other windows give way.
 fn toggle_war(state: &mut State) {
     let open = state.war.is_none();
@@ -2435,6 +2464,9 @@ const SIDE_GUTTER: f32 = 12.0;
 /// How near the map comes to show the place of a monument.
 const SITE_ZOOM: f32 = 40.0;
 
+/// The narrowest screen with room for the rack of folders beside the widest window.
+const RACK_BESIDE: f32 = 1100.0 + 2.0 * (super::folders_rail::SIZE.x + crate::hud::GAP * 2.0);
+
 /// The size each panel of the HUD asks for now; a panel not on screen asks for none.
 fn hud_sizes(
     state: &State,
@@ -2453,6 +2485,12 @@ fn hud_sizes(
         );
     }
     out.insert(PanelId::Time, top_bar::time_size(screen));
+    // The rack of folders stays beside a window, but for one that takes nearly all the screen.
+    let beside = !window || state.government.is_some() || screen.width() >= RACK_BESIDE;
+    let folders = beside && !state.research_open && state.pick.is_none();
+    if editing || (player.is_some() && folders) {
+        out.insert(PanelId::Folders, super::folders_rail::SIZE);
+    }
     // The windows cover the map; the mode picker and the overview would show through.
     if let Some(view) = &shared.map_view
         && (editing || !window)
@@ -2516,40 +2554,65 @@ fn keep_window_place(shared: &mut Shared, key: &str, place: crate::hud::WindowPl
 }
 
 /// Opens the screen a block of the country figures reads from.
-fn open_from_tile(state: &mut State, open: super::tiles::Open) {
-    use super::government::{Tab, Window};
+fn open_from_tile(
+    state: &mut State,
+    shared: &mut Shared,
+    player: Option<usize>,
+    open: super::tiles::Open,
+) {
+    use super::government::Tab;
     use super::tiles::Open;
-    // The window opens afresh: a choice on the map asked from the old one is over.
+    // The window opens afresh: a choice on the map asked from the old one is over. The panels
+    // over the map need it clear of windows.
     state.pick = None;
-    let tab = match open {
-        Open::Budget => Tab::Budget,
-        Open::Money => Tab::Money,
-        Open::Laws => Tab::Laws,
-        Open::Research => {
-            state.research_open = true;
-            state.government = None;
-            state.journal = None;
-            state.influence = None;
-            state.economy = None;
-            state.war = None;
-            return;
-        }
-        Open::Journal => {
-            state.journal = Some(super::journal::Window::default());
-            state.government = None;
-            state.research_open = false;
-            return;
-        }
-    };
-    state.government = Some(Window {
-        tab,
-        ..Window::default()
-    });
+    state.government = None;
     state.journal = None;
     state.influence = None;
     state.economy = None;
     state.war = None;
     state.research_open = false;
+    let folder = |tab| {
+        Some(super::government::Window {
+            tab,
+            ..Default::default()
+        })
+    };
+    match open {
+        Open::Budget => state.government = folder(Tab::Budget),
+        Open::Works => state.government = folder(Tab::Works),
+        Open::Money => state.government = folder(Tab::Money),
+        Open::Laws => state.government = folder(Tab::Laws),
+        Open::Research => state.research_open = true,
+        Open::Journal => state.journal = Some(super::journal::Window::default()),
+        Open::Country => {
+            state.selected = player;
+            state.selected_state = None;
+        }
+        Open::Population(section) => {
+            // The figures of the bar are the whole country's. The country panel gives way: on a
+            // narrow screen the two do not fit.
+            state.population = super::population::Scope(None);
+            state.population_to = Some(section);
+            state.selected = None;
+            state.selected_state = None;
+            if !shared.hud.layout.place(PanelId::Population).visible {
+                crate::hud::toggle_panel(&mut shared.hud, PanelId::Population);
+                shared.persist_hud();
+            }
+        }
+        // The bar counts the metropole, and so does the table it opens.
+        Open::States(sort) => {
+            state.economy = Some(super::economy::Window {
+                tab: super::economy::Tab::States,
+                place: super::economy::Place::Metropole,
+                states: super::states_table::StatesUi {
+                    sort,
+                    ascending: false,
+                },
+                ..Default::default()
+            });
+        }
+    }
 }
 
 /// Turns the drawing over the map on or off (a command calls this).

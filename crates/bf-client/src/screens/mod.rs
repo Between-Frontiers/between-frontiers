@@ -12,6 +12,7 @@ pub mod embargo;
 pub mod fleet;
 pub mod folder_offer;
 pub mod folders_overview;
+pub mod folders_rail;
 pub mod forces;
 pub mod fronts;
 pub mod game;

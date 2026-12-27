@@ -99,7 +99,7 @@ fn the_resistance_and_the_memory_read_in_the_panels() {
     for (locale, state_parts, memory_parts) in [
         (
             "pt-BR",
-            ["RESISTÊNCIA CONTRA", "Combatentes armados", "pega em armas"],
+            ["RESISTÊNCIA CONTRA", "Combatentes armados", "Apoio do povo"],
             [
                 "MEMÓRIA DA GUERRA",
                 "povo sob o inimigo",
@@ -108,7 +108,7 @@ fn the_resistance_and_the_memory_read_in_the_panels() {
         ),
         (
             "en",
-            ["RESISTANCE AGAINST", "Armed fighters", "take up arms"],
+            ["RESISTANCE AGAINST", "Armed fighters", "Popular support"],
             ["MEMORY OF WAR", "people under the enemy", "memory of war"],
         ),
     ] {
@@ -128,6 +128,27 @@ fn the_resistance_and_the_memory_read_in_the_panels() {
                 failures.push(format!("{locale}: no \"{part}\" in the state panel"));
             }
         }
+        // How the support arms fighters, under the pointer.
+        let (row, note) = (
+            state_parts[2],
+            if locale == "en" {
+                "take up arms"
+            } else {
+                "pega em armas"
+            },
+        );
+        let at = h
+            .query_all(egui_kittest::kittest::by().label_contains(row))
+            .next()
+            .map(|n| n.rect().center());
+        if let Some(at) = at {
+            h.hover_at(at);
+        }
+        if !until(&mut h, |h| nodes(h).iter().any(|n| n.label.contains(note))) {
+            failures.push(format!("{locale}: no \"{note}\" on hover"));
+        }
+        h.hover_at(egui::pos2(2.0, 2.0));
+        h.run_steps(8);
         sizes(&mut h, &format!("{locale} state"), &mut failures);
         drop(h);
         let _ = std::fs::remove_dir_all(&user);

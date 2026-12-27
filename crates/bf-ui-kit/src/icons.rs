@@ -38,6 +38,13 @@ pub enum Icon {
     Undo,
     Redo,
     Trash,
+    /// The government's folders: a sheet of accounts, a crane, a bond, a steamer, scales, a helmet.
+    Budget,
+    Works,
+    Bond,
+    Ship,
+    Scales,
+    Helmet,
     Swap,
 }
 
@@ -77,6 +84,12 @@ impl Icon {
             Icon::Undo => include_image!("../../../assets/icons/undo.svg"),
             Icon::Redo => include_image!("../../../assets/icons/redo.svg"),
             Icon::Trash => include_image!("../../../assets/icons/trash.svg"),
+            Icon::Budget => include_image!("../../../assets/icons/budget.svg"),
+            Icon::Works => include_image!("../../../assets/icons/works.svg"),
+            Icon::Bond => include_image!("../../../assets/icons/bond.svg"),
+            Icon::Ship => include_image!("../../../assets/icons/ship.svg"),
+            Icon::Scales => include_image!("../../../assets/icons/scales.svg"),
+            Icon::Helmet => include_image!("../../../assets/icons/helmet.svg"),
             Icon::Swap => include_image!("../../../assets/icons/swap.svg"),
         }
     }
