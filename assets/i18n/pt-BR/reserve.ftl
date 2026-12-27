@@ -1,4 +1,4 @@
-# Reserva por turma e prazo do serviço (aba Forças e Agendas)
+# Reserva por turma e prazo do serviço (pasta Defesa e Agendas)
 reserve-title = Reserva
 reserve-trained = Reserva treinada em casa
 reserve-service = Serviço de { N($months, "mês", "meses") }; a turma fica { N($years, "ano", "anos") } na reserva.

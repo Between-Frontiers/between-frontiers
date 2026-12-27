@@ -1,7 +1,7 @@
 # Budget levers in the budget tab.
 
 lever-heading = Payroll and treasury
-lever-basis = Each line follows the historical rule until the government fixes a value. The decree holds from the next month and the effect moves at the real pace: hiring and firing take months.
+lever-basis = The historical rule holds until you fix a value. A decree applies next month; staffing changes take months.
 lever-rule = Historical rule
 lever-fixed = Fixed
 lever-limits = From { $floor } to { $ceiling }
@@ -14,7 +14,7 @@ lever-pay-rule = Historical rule: { $share } of the profession's private wage.
 lever-pay-note = Below the private wage, posts fill slowly and some servants leave for the private sector; above it, they fill faster.
 lever-treasury = Treasury reserve
 lever-treasury-rule = Historical rule: { $weeks } weeks of revenue in cash before starting works; above twice that, a tenth of the excess is spent each week, and debt is repaid when it is above 60% of GDP.
-lever-treasury-note = A larger reserve delays public works; a smaller one brings payroll arrears closer, which start below 8 weeks.
+lever-treasury-note = Below 8 weeks, the payroll falls behind. A larger reserve delays works.
 lever-surplus = Excess
 lever-surplus-spend = Spend
 lever-surplus-repay = Repay debt
@@ -35,7 +35,7 @@ lever-purchases-note = Below the rule is austerity by choice; above it, the exce
 lever-purchases-fixed = Fixed, % of the rule's budget
 lever-military = Military share of purchases
 lever-military-rule = Historical rule: { $share } of the goods budget (the basket's military weight); this week's military ceiling: { $room }.
-lever-military-note = The share only moves money between civilian and military goods; the military ceiling pays for upkeep, orders and the depot (Forces tab).
+lever-military-note = The share only moves money between civilian and military goods; the military ceiling pays for upkeep, orders and the depot (in Defence).
 lever-military-fixed = Fixed, % of the goods budget
 lever-military-effect = In a week, against the rule: { $amount } on the military ceiling (not cash: it comes from civilian goods or goes back to them)
 issue-heading = Where to issue

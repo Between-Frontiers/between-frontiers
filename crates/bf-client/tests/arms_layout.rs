@@ -120,6 +120,8 @@ fn the_arms_caps_fit() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         if !reach(&mut h, fighters, cut) {
             failures.push(format!("{locale}: no cut of the order to the cap"));
         }

@@ -4,6 +4,7 @@
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::forces::{self, Page};
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 
@@ -68,7 +69,11 @@ fn the_forces_tab_explains_the_war_rules() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
-        for t in texts {
+        // The pay and the ceiling are on the people tab, the ammunition on the supplies one.
+        for (i, t) in texts.into_iter().enumerate() {
+            let page = if i < 3 { Page::People } else { Page::Supplies };
+            forces::open_page(&h.ctx, page);
+            h.run_steps(4);
             let found = h
                 .query_all(egui_kittest::kittest::by().label_contains(t))
                 .next();
@@ -78,16 +83,21 @@ fn the_forces_tab_explains_the_war_rules() {
             }
             h.run_steps(4);
         }
-        // Back to the top of the tab: rows scrolled out of view still report where they were.
-        h.get_by_label(if locale == "en" { "Summary" } else { "Resumo" })
-            .scroll_to_me();
-        h.run_steps(4);
-        for (w, hh) in SIZES {
-            h.set_size(egui::vec2(w, hh));
+        for page in [Page::People, Page::Supplies] {
+            forces::open_page(&h.ctx, page);
             h.run_steps(4);
-            let case = format!("{locale} {w}×{hh} war rules");
-            failures.extend(check(&h, &case));
-            failures.extend(no_overlapping_text(&h, &case));
+            // Back to the top of the tab: rows scrolled out of view still report where they were.
+            for _ in 0..20 {
+                h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageUp);
+                h.run_steps(2);
+            }
+            for (w, hh) in SIZES {
+                h.set_size(egui::vec2(w, hh));
+                h.run_steps(4);
+                let case = format!("{locale} {w}×{hh} war rules, {page:?}");
+                failures.extend(check(&h, &case));
+                failures.extend(no_overlapping_text(&h, &case));
+            }
         }
         let _ = std::fs::remove_dir_all(&user);
     }

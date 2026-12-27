@@ -146,6 +146,13 @@ pub fn show(shared: &Shared, ui: &mut Ui, country: usize, history: Option<&Histo
         &i18n.tr("stat-states"),
         &i18n.int(c.states.len() as i64),
     );
+    if let Some(rank) = f.rank_quality {
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr("hud-rank-quality"),
+            &i18n.tr_args("hud-rank-value", &[("rank", Arg::String(rank.to_string()))]),
+        );
+    }
     if c.has_colonies() {
         let value = i18n.tr_args(
             "country-colonies-value",
@@ -214,7 +221,13 @@ pub fn show(shared: &Shared, ui: &mut Ui, country: usize, history: Option<&Histo
         bf_ui_kit::small(ui, &names.join(" · "));
     }
     bf_ui_kit::gap(ui, space::XS);
-    for line in economy_source(i18n, table.source) {
-        bf_ui_kit::small(ui, &line);
+    // The year of the GDP, or that it is still 1925's; where the figures come from, on hover.
+    let mut lines = economy_source(i18n, table.source);
+    if let Some(year) = lines.pop() {
+        if lines.is_empty() {
+            bf_ui_kit::small(ui, &year);
+        } else {
+            bf_ui_kit::noted(ui, &lines.join("\n"), |ui| bf_ui_kit::small(ui, &year));
+        }
     }
 }

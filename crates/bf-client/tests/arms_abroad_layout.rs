@@ -170,7 +170,7 @@ fn arms_abroad_reads_and_moves() {
             "Caças",
             "Em casa:",
             "No território da União Soviética",
-            "Acrescentar cláusula…",
+            "União Soviética dá",
             "Segurança",
             "Cooperação militar",
         ),
@@ -179,7 +179,7 @@ fn arms_abroad_reads_and_moves() {
             "Fighters",
             "At home:",
             "On the territory of the Soviet Union",
-            "Add a clause…",
+            "Soviet Union gives",
             "Security",
             "Military cooperation",
         ),
@@ -188,6 +188,8 @@ fn arms_abroad_reads_and_moves() {
         h.key_press(egui::Key::G);
         h.run_steps(4);
         h.key_press(egui::Key::T);
+        h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         if !reach(&mut h, fighters, home) {
             failures.push(format!("{locale}: no choice of the place"));
@@ -254,9 +256,9 @@ fn arms_abroad_reads_and_moves() {
             None => failures.push(format!("{locale}: no table")),
         }
         steps(&mut h);
-        // The Soviet column's clauses: the Soviet Union gives.
-        if !press(&mut h, add, 1) {
-            failures.push(format!("{locale}: no \"{add}\" in the other column"));
+        // The Soviet sheet made active: the clauses clicked are what the Soviet Union gives.
+        if !press(&mut h, add, 0) {
+            failures.push(format!("{locale}: no \"{add}\" over the other sheet"));
         }
         if !press(&mut h, drawer, 0) {
             failures.push(format!("{locale}: no \"{drawer}\" in the tray"));
@@ -269,7 +271,7 @@ fn arms_abroad_reads_and_moves() {
             panic!("not in a campaign");
         };
         let table = g.journal_window().map(|w| &w.table);
-        let held = table.map(|t| (t.adding, t.lifted.clone(), t.drawer));
+        let held = table.map(|t| (t.theirs, t.drawer));
         let draft = table.and_then(|t| t.draft.clone());
         let on_it = draft.as_ref().map(|(_, p)| p.clauses.clone());
         let given = draft.is_some_and(|(_, p)| {
@@ -278,7 +280,7 @@ fn arms_abroad_reads_and_moves() {
         });
         if !given {
             failures.push(format!(
-                "{locale}: the clause is not on the table: {on_it:?}, in hand {held:?}"
+                "{locale}: the clause is not on the table: {on_it:?}, the active side and drawer {held:?}"
             ));
         }
         top(&mut h);
@@ -328,6 +330,8 @@ fn the_commission_does_not_see_abroad() {
             h.key_press(egui::Key::G);
             h.run_steps(4);
             h.key_press(egui::Key::T);
+            h.run_steps(4);
+            bf_client::screens::forces::open_orders(&h.ctx);
             h.run_steps(4);
             if !reach(&mut h, fighters, want) {
                 failures.push(format!("{locale} blind {blind}: no \"{want}\""));

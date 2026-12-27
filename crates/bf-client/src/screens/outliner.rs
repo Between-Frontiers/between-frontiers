@@ -802,6 +802,7 @@ fn rationed(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
     let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Danger));
     let typed = keys::item(ui, 'Z', "outliner.ammo".into(), "B", resp.rect);
     if resp.clicked() || typed {
+        super::forces::open_page(ui.ctx(), super::forces::Page::Supplies);
         out.open_forces = true;
     }
 }

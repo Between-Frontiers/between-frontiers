@@ -1,16 +1,17 @@
-//! Government: one window over the map with a tab per area the player governs (budget, money
-//! and debt, laws). Each tab is a function in its own module that draws into the window's body
-//! and pushes the commands the player gave; this module owns the window (a paper folder, see
-//! `bf_ui_kit::dossier`), the tabs and the hand-off of the commands to the simulation.
+//! Government: a folder for each area the player governs (budget, works, money and debt, laws...),
+//! opened from the rack at the left edge (`folders_rail`), one at a time, each with its own name,
+//! place and size. What a folder holds is a function in its own module that draws into the
+//! window's body and pushes the commands the player gave; this module owns the window (see
+//! `bf_ui_kit::dossier`) and the hand-off of the commands to the simulation.
 
 use bf_i18n::I18n;
 use bf_sim::game::GameCommand;
-use bf_ui_kit::{dossier, tokens::space};
+use bf_ui_kit::{Icon, dossier, tokens::space};
 use egui::{Rect, Ui, Vec2};
 
 use super::region;
 use crate::government::GovernmentView;
-use crate::keys::{self, Tip, id};
+use crate::keys::{self, id};
 use crate::sim::Snapshot;
 use crate::world::World;
 use bf_sim::econ::Catalogue;
@@ -18,7 +19,7 @@ use bf_sim::econ::migration::MigrationLaw;
 use bf_sim::econ::money::CentralBank;
 use bf_sim::econ::state::{PUBLIC_CATEGORIES, TAX_CLASSES};
 
-/// The window's tabs, in the order they show.
+/// The folders, in the order they stand in the rack.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
@@ -45,7 +46,7 @@ impl Tab {
         Tab::Forces,
     ];
 
-    /// The command that opens the window on this tab.
+    /// The command that opens this folder.
     pub fn command(self) -> &'static str {
         match self {
             Tab::Budget => id::TAB_BUDGET,
@@ -58,7 +59,8 @@ impl Tab {
         }
     }
 
-    fn label_key(self) -> &'static str {
+    /// The folder's name.
+    pub fn label_key(self) -> &'static str {
         match self {
             Tab::Budget => "gov-tab-budget",
             Tab::Money => "gov-tab-money",
@@ -67,6 +69,44 @@ impl Tab {
             Tab::Forces => "gov-tab-forces",
             Tab::Works => "gov-tab-works",
             Tab::Trade => "gov-tab-trade",
+        }
+    }
+
+    /// One line on what is in the folder.
+    pub fn tip_key(self) -> &'static str {
+        match self {
+            Tab::Budget => "gov-folder-budget",
+            Tab::Money => "gov-folder-money",
+            Tab::Laws => "gov-folder-laws",
+            Tab::Ledger => "gov-folder-ledger",
+            Tab::Forces => "gov-folder-forces",
+            Tab::Works => "gov-folder-works",
+            Tab::Trade => "gov-folder-trade",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Tab::Budget => Icon::Budget,
+            Tab::Money => Icon::Coin,
+            Tab::Laws => Icon::Scales,
+            Tab::Ledger => Icon::Bond,
+            Tab::Forces => Icon::Helmet,
+            Tab::Works => Icon::Works,
+            Tab::Trade => Icon::Ship,
+        }
+    }
+
+    /// The name the layout keeps the folder's place and size under.
+    pub fn place_key(self) -> &'static str {
+        match self {
+            Tab::Budget => "government-budget",
+            Tab::Money => "government-money",
+            Tab::Laws => "government-laws",
+            Tab::Ledger => "government-ledger",
+            Tab::Forces => "government-forces",
+            Tab::Works => "government-works",
+            Tab::Trade => "government-trade",
         }
     }
 }
@@ -135,7 +175,7 @@ impl Drafts {
     }
 }
 
-/// The open window: its tab and the player's pending changes.
+/// The open window: its folder and the player's pending changes.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
     pub tab: Tab,
@@ -180,6 +220,10 @@ pub struct TabContext<'a> {
     pub open_research: &'a mut bool,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
+    /// The link to the war's support, at the top of the war window, was pressed.
+    pub open_war: &'a mut bool,
+    /// A link to the entry of the forces in the Agendas was pressed.
+    pub open_forces_entry: &'a mut bool,
 }
 
 #[derive(Default)]
@@ -194,6 +238,11 @@ pub struct GovernmentResponse {
     pub open_research: bool,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
+    /// Open the war window at the top, on the support.
+    pub open_war: bool,
+    /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
+    /// window.
+    pub open_forces_entry: bool,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -220,6 +269,7 @@ pub struct Sources<'a> {
 pub fn show(
     ui: &mut Ui,
     screen: Rect,
+    rack: Option<Rect>,
     src: Sources<'_>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
@@ -234,14 +284,20 @@ pub fn show(
     } = src;
     let mut out = GovernmentResponse::default();
     let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    // How tall the open tab wants the window, as of the last frame.
+    // Beside the rack of folders, when it stands at the left.
+    let left = rack
+        .filter(|r| r.center().x < screen.center().x)
+        .map_or(screen.left(), |r| r.right())
+        + space::LG;
+    // How tall the open folder wants the window, as of the last frame.
     let want_id = ui.make_persistent_id(("gov-want", window.tab as u8));
     let want: f32 = ui.data(|d| d.get_temp(want_id)).unwrap_or(WINDOW.y);
     let size = Vec2::new(WINDOW.x, want.max(WINDOW.y)).min(Vec2::new(
-        screen.width() - 32.0,
+        screen.right() - space::LG - left,
         screen.bottom() - top - space::LG,
     ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
+    let x = (screen.center().x - size.x / 2.0).max(left);
+    let default = Rect::from_min_size(egui::pos2(x, top), size);
     let (rect, folder, moved) =
         super::window_folder(ui, "government", default, screen, place, MIN_WINDOW);
     out.place_done |= moved;
@@ -261,26 +317,32 @@ pub fn show(
         works,
         tariffs,
     } = window;
-    let options: Vec<(Tab, String)> = Tab::ALL
-        .iter()
-        .map(|t| (*t, i18n.tr(t.label_key())))
-        .collect();
-    let tips = Tab::ALL.map(|t| Tip::Command(t.command()));
     let shown = *tab;
-    let row = dossier::tabs(ui, folder.tabs, tab, &options);
-    keys::tips_over(ui, tab, &options, &tips, row.rects);
+    dossier::icon_tab(ui, folder.tabs, shown.icon());
     dossier::page_begin(ui);
     let page = folder.page();
     let mut goto = None;
+    let mut foot = 0.0;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
-            bf_ui_kit::title(ui, &i18n.tr("gov-title"));
+            let forces = snap.forces.as_deref().filter(|_| shown == Tab::Forces);
+            let title = match forces {
+                Some(_) => {
+                    let signs = tag.map(|t| super::forces::Signs::read(snap, t));
+                    super::forces::Ministry::of(&signs.unwrap_or_default()).title_key()
+                }
+                None => shown.label_key(),
+            };
+            bf_ui_kit::title(ui, &i18n.tr(title));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, id::BACK);
                 let close = bf_ui_kit::close_button(ui, &label, &tip);
                 if close.clicked() || keys::single(ui, "gov.close", 'X', close.rect) {
                     out.close = true;
+                }
+                if let Some(f) = forces {
+                    super::forces::standing(ui, i18n, f);
                 }
             });
         });
@@ -306,10 +368,13 @@ pub fn show(
             goto: &mut goto,
             open_research: &mut out.open_research,
             open_routes: &mut out.open_routes,
+            open_war: &mut out.open_war,
+            open_forces_entry: &mut out.open_forces_entry,
         };
         // What stays while the tab scrolls.
         match *tab {
             Tab::Budget => super::budget::head(ui, &mut cx),
+            Tab::Forces => super::forces::head(ui, &mut cx),
             Tab::Ledger => {
                 super::ledger::show(ui, &mut cx);
                 return;
@@ -319,7 +384,21 @@ pub fn show(
         // Each tab keeps its own place.
         // The laws fit their columns to the height left; the columns say what they hold.
         let grows = *tab != Tab::Laws;
-        dossier::scroll(ui, ("gov-tab", *tab as u8), grows, |ui| {
+        let page = match *tab {
+            Tab::Forces => cx.orders.page as u8,
+            _ => 0,
+        };
+        // What stays at the bottom: the total of the forces' table.
+        foot = match *tab {
+            Tab::Forces => super::forces::foot_height(&cx),
+            _ => 0.0,
+        };
+        let mut under = ui.available_rect_before_wrap();
+        let mut body = under;
+        body.max.y -= foot;
+        under.min.y = body.max.y;
+        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(body));
+        dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), grows, |ui| {
             // Room on the right for the scroll bar.
             let width = ui.available_width() - SCROLL_GUTTER;
             ui.set_max_width(width);
@@ -334,13 +413,17 @@ pub fn show(
                 Tab::Trade => super::tariffs::show(ui, &mut cx),
             }
         });
+        if foot > 0.0 {
+            under.max.x -= SCROLL_GUTTER;
+            region(ui, under, |ui| super::forces::foot(ui, &mut cx));
+        }
     });
     if let Some(to) = goto {
         *tab = to;
     }
     // A page opened in this frame is measured in the next one, under its own name.
     if let Some(bottom) = dossier::page_need(ui).filter(|_| *tab == shown) {
-        let now = (bottom - page.top() + rect.height() - page.height()).ceil();
+        let now = (bottom + foot - page.top() + rect.height() - page.height()).ceil();
         if (now - want).abs() > 0.5 {
             ui.data_mut(|d| d.insert_temp(want_id, now));
             ui.ctx().request_repaint();

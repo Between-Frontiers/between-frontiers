@@ -4,6 +4,7 @@
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::forces::{self, Page};
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 
@@ -11,6 +12,8 @@ mod common;
 use common::layout::*;
 #[path = "common/war_rules.rs"]
 mod war_rules;
+
+type H = egui_kittest::Harness<'static, bf_client::App>;
 
 /// Text of each of the three sections, and one the tab always has in a mobilization.
 const TEXTS: [(&str, [&str; 5]); 2] = [
@@ -67,7 +70,7 @@ fn the_forces_tab_is_unchanged_with_the_rules_off() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
-        let has = |t: &str| {
+        let has = |h: &H, t: &str| {
             h.query_all(egui_kittest::kittest::by().label_contains(t))
                 .next()
                 .is_some()
@@ -77,21 +80,34 @@ fn the_forces_tab_is_unchanged_with_the_rules_off() {
         } else {
             "Mobilização em curso"
         };
-        if !has(always) {
-            failures.push(format!("{locale}: not on the forces tab, or not mobilized"));
-        }
         // What can be mobilized, with what the sum counts (the caption is in capitals).
         let sum = if locale == "en" {
             "CAN BE MOBILIZED ON LAND, IN THE METROPOLE"
         } else {
             "MOBILIZÁVEL EM TERRA, NA METRÓPOLE"
         };
-        if !has(sum) {
-            failures.push(format!("{locale}: no {sum:?}"));
+        for page in Page::ALL {
+            forces::open_page(&h.ctx, page);
+            h.run_steps(4);
+            if !has(&h, always) {
+                failures.push(format!(
+                    "{locale} {page:?}: not the folder, or not mobilized"
+                ));
+            }
+            if page == Page::People && !has(&h, sum) {
+                failures.push(format!("{locale}: no {sum:?}"));
+            }
+            for t in texts {
+                if has(&h, t) {
+                    failures.push(format!("{locale} {page:?}: {t:?} with its rule off"));
+                }
+            }
         }
+        forces::open_orders(&h.ctx);
+        h.run_steps(4);
         for t in texts {
-            if has(t) {
-                failures.push(format!("{locale}: {t:?} with its rule off"));
+            if has(&h, t) {
+                failures.push(format!("{locale} orders: {t:?} with its rule off"));
             }
         }
         let _ = std::fs::remove_dir_all(&user);

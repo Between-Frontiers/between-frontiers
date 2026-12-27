@@ -11,6 +11,7 @@ pub mod surface;
 pub mod texture;
 pub mod theme;
 pub mod tokens;
+pub mod troops;
 pub mod window;
 
 pub use components::*;

@@ -34,7 +34,7 @@ fn the_folder_tabs() {
         "Dívidas entre governos",
         "Comércio",
         "Leis",
-        "Forças",
+        "Defesa",
     ];
     let en = [
         "Budget",
@@ -43,7 +43,7 @@ fn the_folder_tabs() {
         "Debts between governments",
         "Trade",
         "Laws",
-        "Forces",
+        "Defence",
     ];
     let names = [
         "budget", "works", "money", "debts", "trade", "laws", "forces",

@@ -151,8 +151,13 @@ fn open(
     let Some(t) = told else {
         let mut fixed = own;
         head(ui, i18n, label, &mut fixed, id);
-        let note = fixed.then(|| i18n.tr(note));
-        bf_ui_kit::lever_rule_line(ui, &rule, note.as_deref());
+        if lever == Lever::Treasury {
+            // The arrears a short reserve brings stay in sight.
+            let note = fixed.then(|| i18n.tr(note));
+            bf_ui_kit::lever_rule_line(ui, &rule, note.as_deref());
+        } else {
+            bf_ui_kit::noted(ui, &i18n.tr(note), |ui| bf_ui_kit::small(ui, &rule));
+        }
         return fixed;
     };
     let who = if own { Holder::Player } else { Holder::Folder };
@@ -568,6 +573,7 @@ pub fn show(
             let open = i18n.tr("folder-military-open");
             if super::budget::elsewhere(ui, &line, &open, 'E', "gov.link.forces") {
                 *cx.goto = Some(super::government::Tab::Forces);
+                super::forces::open_page(ui.ctx(), super::forces::Page::Supplies);
             }
         } else {
             military(ui, i18n, p, &mut l);
@@ -588,19 +594,16 @@ fn military(ui: &mut Ui, i18n: &I18n, p: &PurchasesView, l: &mut Levers) {
     if head(ui, i18n, "lever-military", &mut fixed, "gov.lever.military") {
         l.military = fixed.then(|| start(&p.military));
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &i18n.tr_args(
-            "lever-military-rule",
-            &[
-                ("share", arg(pct_of_milli(i18n, p.military.rule))),
-                ("room", arg(crate::text::money(i18n, p.military_room))),
-            ],
-        ),
-        l.military
-            .map(|_| i18n.tr("lever-military-note"))
-            .as_deref(),
+    let rule = i18n.tr_args(
+        "lever-military-rule",
+        &[
+            ("share", arg(pct_of_milli(i18n, p.military.rule))),
+            ("room", arg(crate::text::money(i18n, p.military_room))),
+        ],
     );
+    bf_ui_kit::noted(ui, &i18n.tr("lever-military-note"), |ui| {
+        bf_ui_kit::small(ui, &rule)
+    });
     if let Some(now) = l.military
         && let Some(v) = step_row(
             ui,

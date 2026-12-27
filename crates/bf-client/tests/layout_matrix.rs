@@ -622,11 +622,7 @@ fn the_debts_tab_holds_many_and_long() {
             failures.extend(close_on_the_sheet(
                 &h,
                 &case,
-                if locale == "en" {
-                    ("Government", "Close")
-                } else {
-                    ("Governo", "Fechar")
-                },
+                (t.tabs[2], if locale == "en" { "Close" } else { "Fechar" }),
             ));
             if h.query_all(egui_kittest::kittest::by().label_contains("Serbs"))
                 .next()

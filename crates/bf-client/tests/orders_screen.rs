@@ -74,13 +74,15 @@ fn the_orders_screen_says_why() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        let forces = if en { "Forces" } else { "Forças" };
+        let forces = if en { "Defence" } else { "Defesa" };
         if let Some(n) = h
             .query_all(egui_kittest::kittest::by().label(forces))
             .next()
         {
             n.click();
         }
+        h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         let text = |h: &egui_kittest::Harness<'_, bf_client::App>, part: &str| {
             h.query_all(egui_kittest::kittest::by().label_contains(part))
@@ -94,7 +96,15 @@ fn the_orders_screen_says_why() {
         if !text(&h, stalled) {
             failures.push(format!("{locale}: no stalled line"));
         }
-        if text(&h, war) {
+        // The gauge of the ammunition says it is read only at war.
+        let gauge = if en { "Ammunition: " } else { "Munição: " };
+        let at_war = h
+            .query_all(egui_kittest::kittest::by().label_contains(war))
+            .any(|n| {
+                let label = n.accesskit_node().label();
+                !label.is_some_and(|l| l.contains(gauge))
+            });
+        if at_war {
             failures.push(format!("{locale}: the war in the peace's reason"));
         }
         if !text(&h, no_date) {

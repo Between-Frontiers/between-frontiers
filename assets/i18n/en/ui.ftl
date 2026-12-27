@@ -110,7 +110,7 @@ stat-population = Population
 stat-gdp = GDP
 stat-gdp-per-capita = GDP per capita
 stat-gdp-unit = 2011 international dollars
-stat-gdp-unit-live = Dollars at the simulation's base prices
+stat-gdp-unit-live = US$ at simulation base prices
 stat-area = Area
 stat-area-value = { $value } km²
 stat-states = States
@@ -211,7 +211,7 @@ source-social = Sources: Our World in Data and HYDE; own estimates where data is
 ## Corner panel
 
 hud-per-capita = GDP per capita
-hud-per-capita-tip = GDP divided by population. The bar runs from $300 to $40,000, the century's range.
+hud-per-capita-tip = GDP divided by population.
 hud-density = Density
 hud-density-value = { $value }/km²
 hud-density-tip = People per km² of territory.
@@ -231,7 +231,6 @@ hud-rank-population = Rank in population
 hud-rank-value = #{ $rank }
 hud-due-to = This is due to:
 hud-world-total = World total: { $value }
-hud-life-bar = The bar runs from 20 to 85 years.
 hud-medal-tip = #{ $rank } economy in the world
 hud-metropole = Metropole
 hud-colonies = Colonies
@@ -253,12 +252,12 @@ hud-engine = Simulation day { $tick } · state { $hash }
 unit-scenario = In 2011 international dollars (Maddison Project), those of the 1925 scenario.
 unit-live = In dollars at the simulation's base prices: fixed catalogue prices, no inflation. Not to be added to or compared directly with the scenario's 2011 dollars.
 source-live = Source: the simulation, read every month.
-source-live-gdp-year = GDP of { $year }, the last full year.
-source-live-gdp-calibration = No full year of play yet: the GDP calibrated in 1925 stands.
+source-live-gdp-year = { $year } GDP · last full year
+source-live-gdp-calibration = GDP calibrated to 1925 until the first full year ends.
 hud-gdp-split = Metropole and colonies trade in the same market: its GDP is split between them by people's income, and in the first year as in the scenario.
-hud-life-scenario = 1925 figure: the simulation does not compute life expectancy yet.
-hud-life-inherited = A country born in the game: that of its states' 1925 owners, weighted by the people of each.
-hud-quality-life-scenario = Health uses the 1925 life expectancy, which the simulation does not compute yet.
+hud-life-scenario = 1925 value. Life expectancy is not yet simulated.
+hud-life-inherited = A country born in the game: that of its states' 1925 owners, weighted by the people of each state.
+hud-quality-life-scenario = Health uses 1925 life expectancy, which is not yet simulated.
 
 ## Map modes
 
@@ -321,10 +320,18 @@ research-all-fields = All fields
 ## Government window
 bar-government = Government
 bar-economy = Economy: buildings and works
-gov-title = Government
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
+
+# Each folder's tip: what is in it.
+gov-folder-budget = Taxes, spending and balance.
+gov-folder-works = What the state builds, and in what order.
+gov-folder-money = Interest, inflation, exchange and bonds.
+gov-folder-ledger = Who owes whom, and renegotiating.
+gov-folder-trade = Tariffs by good and by partner.
+gov-folder-laws = Laws in force and proposals.
+gov-folder-forces = Troops, orders and military service.
 gov-close = Close
 gov-coming = Not built yet.
 
@@ -334,18 +341,18 @@ laws-not-held = Does not apply: no colonies
 laws-not-held-hint = The country has no colonies; these laws only hold for those that do.
 laws-in-force = In force
 laws-targeted = Targeted
-laws-no-effects = Changes no effect.
-laws-scope-metropole = Holds in the metropole
+laws-no-effects = No modifier
+laws-scope-metropole = Metropole
 laws-scope-targeted = Holds in the communities the law targets
-laws-scope-colonies = Holds in the colonies
-laws-source = Legal source of the laws in force (1925)
+laws-scope-colonies = Colonies
+laws-source = 1925 legal sources
 laws-propose = Propose law
-laws-propose-pending = Already proposed; the simulation decides on the next day.
+laws-propose-pending = Already proposed · decision tomorrow.
 laws-propose-in-force = This law is already in force.
-laws-propose-not-held = The country has no colonies, and this law only holds in them.
+laws-propose-not-held = Holds only in colonies, and the country has none.
 laws-changes = What changes
 laws-changes-from = Against the law in force, { $law }:
-laws-changes-none = No effect changes.
+laws-changes-none = Effects unchanged
 laws-stances = Interest groups
 laws-stances-hint = The percentage measures the group's clout. The sum of the points tells whether the law in force favours it. Points per effect = weight for the group × distance from the neutral value.
 laws-stances-hint-change = Each term is how much one effect of the change weighs for the group, in points (the weight the group gives the effect times how much it moves, with every law in force counted). The sum is the group's stance on the change; there is no ideology. In brackets, the group's clout.

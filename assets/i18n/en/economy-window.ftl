@@ -4,7 +4,7 @@ cmd-window-economy = Economy: buildings and works
 economy-title = Economy
 economy-tab-buildings = Buildings
 economy-waiting = The figures arrive at the end of the first week.
-economy-basis = What your country has built, by kind of building. Output and profit are per year, at this month's prices; use is the share of capacity that runs. Click a building to see its states and the method each one runs.
+economy-basis = Annual output and profit at this month's prices. Use = capacity in operation.
 economy-group-all = All
 economy-group-chip = { $group } · { $levels }
 economy-col-building = Building

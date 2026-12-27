@@ -59,6 +59,34 @@ fn every_literal_message_id_exists() {
 }
 
 /// Every command has a name and a short label for the drawn keyboard, in every locale.
+/// A function the locale does not have shows on screen as its own name: "United Kingdom V()".
+#[test]
+fn every_text_calls_only_functions_of_its_language() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
+    for (locale, known) in [
+        ("pt-BR", &["DE", "EM", "A", "POR", "ART", "N", "V"][..]),
+        ("en", &["ART", "N", "V"][..]),
+    ] {
+        let mut wrong = Vec::new();
+        for entry in std::fs::read_dir(root.join(locale)).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            for (k, line) in text.lines().enumerate() {
+                for call in line.split('{').skip(1) {
+                    let Some((name, _)) = call.trim_start().split_once('(') else {
+                        continue;
+                    };
+                    let is_name = !name.is_empty() && name.bytes().all(|b| b.is_ascii_uppercase());
+                    if is_name && !known.contains(&name) {
+                        wrong.push(format!("{}:{}: {name}", path.display(), k + 1));
+                    }
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{locale}: {wrong:#?}");
+    }
+}
+
 #[test]
 fn every_command_has_a_name_and_a_short_label() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");

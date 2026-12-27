@@ -38,12 +38,32 @@ pub enum Icon {
     Undo,
     Redo,
     Trash,
+    /// The government's folders: a sheet of accounts, a crane, a bond, a steamer, scales, a helmet.
+    Budget,
+    Works,
+    Bond,
+    Ship,
+    Scales,
+    Helmet,
     Swap,
+    Check,
+    /// Asks for attention.
+    Alert,
+    /// Refused, not allowed.
+    Forbid,
+    Letter,
+    /// A sheet still to be written.
+    Sheet,
 }
 
 impl Icon {
     pub fn source(self) -> ImageSource<'static> {
         match self {
+            Icon::Check => include_image!("../../../assets/icons/check.svg"),
+            Icon::Alert => include_image!("../../../assets/icons/alert.svg"),
+            Icon::Forbid => include_image!("../../../assets/icons/forbid.svg"),
+            Icon::Letter => include_image!("../../../assets/icons/letter.svg"),
+            Icon::Sheet => include_image!("../../../assets/icons/sheet.svg"),
             Icon::Coins => include_image!("../../../assets/icons/coins.svg"),
             Icon::Flask => include_image!("../../../assets/icons/flask.svg"),
             Icon::People => include_image!("../../../assets/icons/people.svg"),
@@ -77,6 +97,12 @@ impl Icon {
             Icon::Undo => include_image!("../../../assets/icons/undo.svg"),
             Icon::Redo => include_image!("../../../assets/icons/redo.svg"),
             Icon::Trash => include_image!("../../../assets/icons/trash.svg"),
+            Icon::Budget => include_image!("../../../assets/icons/budget.svg"),
+            Icon::Works => include_image!("../../../assets/icons/works.svg"),
+            Icon::Bond => include_image!("../../../assets/icons/bond.svg"),
+            Icon::Ship => include_image!("../../../assets/icons/ship.svg"),
+            Icon::Scales => include_image!("../../../assets/icons/scales.svg"),
+            Icon::Helmet => include_image!("../../../assets/icons/helmet.svg"),
             Icon::Swap => include_image!("../../../assets/icons/swap.svg"),
         }
     }

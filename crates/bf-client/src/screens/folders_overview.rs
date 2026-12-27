@@ -110,7 +110,12 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) -> bool {
         if button.clicked() || keys::item(ui, 'P', id, key, button.rect) {
             match page {
                 Page::Here => {}
-                Page::Tab(tab) => *cx.goto = Some(tab),
+                Page::Tab(tab) => {
+                    if tab == Tab::Forces {
+                        super::forces::open_page(ui.ctx(), super::forces::Page::Supplies);
+                    }
+                    *cx.goto = Some(tab);
+                }
                 Page::Research => *cx.open_research = true,
             }
         }

@@ -8,6 +8,7 @@ mod aging_case;
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_client::screens::forces;
 use egui_kittest::kittest::Queryable;
 use shots::*;
 
@@ -110,6 +111,7 @@ fn aging_and_warheads() {
         settle(&mut h);
         h.key_press(egui::Key::G);
         settle(&mut h);
+        forces::open_page(&h.ctx, forces::Page::Nuclear);
         h.key_press(egui::Key::T);
         settle(&mut h);
         scroll_to(&mut h, line);

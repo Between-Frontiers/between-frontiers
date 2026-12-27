@@ -5,6 +5,7 @@
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::forces;
 use bf_client::sim::{Command, SimHandle};
 use bf_sim::game::{GameCommand, Session};
 use egui_kittest::kittest::Queryable;
@@ -72,7 +73,7 @@ const TEXTS: [Texts; 2] = [
         returning: "Reservistas voltando para casa",
         count: "{c} em armas; o nível mantém {k}",
         button: "Mandar a reserva para casa",
-        pointer: "se escolhe na aba Forças",
+        pointer: "se escolhe em Defesa",
         hint: "abra Agendas",
         slack: "mas ninguém volta para casa",
         power: "Poder em terra",
@@ -98,7 +99,7 @@ const TEXTS: [Texts; 2] = [
         returning: "Reservists going home",
         count: "{c} under arms; the level keeps {k}",
         button: "Send the reserve home",
-        pointer: "is chosen in the Government's Forces tab",
+        pointer: "is chosen in the Government's Defence",
         hint: "open Agendas",
         slack: "but nobody goes home",
         power: "Land power",
@@ -229,6 +230,7 @@ fn put(s: &mut Session, level: u8) {
 fn forces(h: &mut H) {
     h.key_press(egui::Key::G);
     h.run_steps(4);
+    forces::open_page(&h.ctx, forces::Page::People);
     h.key_press(egui::Key::T);
     h.run_steps(6);
 }

@@ -9,6 +9,7 @@
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_client::screens::forces;
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 use shots::*;
@@ -93,6 +94,7 @@ fn peace_by_class() {
         settle(&mut h);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::People);
         h.key_press(egui::Key::T);
         settle(&mut h);
         h.query_all(egui_kittest::kittest::by().label_contains(title))

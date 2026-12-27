@@ -4,6 +4,7 @@
 //! 960 × 540 to 4K.
 
 mod common;
+use bf_client::screens::forces;
 use common::layout::*;
 #[path = "common/aging_case.rs"]
 mod aging_case;
@@ -154,6 +155,7 @@ fn the_retirements_and_the_cap_read() {
         let (mut h, user) = open(&capped, locale, "USA");
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Nuclear);
         h.key_press(egui::Key::T);
         h.run_steps(4);
         for part in [cap, line] {

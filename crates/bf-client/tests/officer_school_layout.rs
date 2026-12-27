@@ -3,6 +3,7 @@
 //! languages, 960 × 540 to 4K.
 
 mod common;
+use bf_client::screens::forces;
 use common::layout::*;
 #[path = "common/rules_env.rs"]
 mod rules_env;
@@ -56,6 +57,7 @@ fn the_forces_tab_reads_the_school() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         h.run_steps(6);
         for part in [title, pace] {

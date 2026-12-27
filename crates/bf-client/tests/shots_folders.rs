@@ -11,6 +11,7 @@ mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_client::screens::forces;
 use bf_sim::game::GameCommand;
 use bf_sim::research::Stage;
 use defence_folder::{RULES, TAG, campaign};
@@ -82,6 +83,7 @@ fn the_folders_and_their_list() {
             },
         );
         shot(&mut h, THEME, &format!("500-budget-{tag}"));
+        forces::open_page(&h.ctx, forces::Page::Supplies);
         key(&mut h, Key::T);
         reach(&mut h, "Meses de serviço");
         shot(&mut h, THEME, &format!("501-forces-{tag}"));

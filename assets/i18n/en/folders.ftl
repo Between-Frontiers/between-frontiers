@@ -109,7 +109,7 @@ folder-military-still = The folder follows the weight of military goods in the s
 folder-military-means = The folder no longer changes this share. Handed back, it starts from today's value, one step at a time.
 folder-military-means-basket = The folder no longer changes this share. Handed back, it returns to the weight of military goods in the state's basket of purchases.
 folder-military-elsewhere = Military share of purchases: { $share }, in the Defence folder
-folder-military-open = Open Forces
+folder-military-open = Open Defence
 folder-orders = Orders of January
 folder-orders-tip = Ships and aircraft ordered at the start of each year with part of what is left of the military budget. The orders you place by hand join the same queue.
 folder-orders-january = the folder's
@@ -130,7 +130,7 @@ folder-motive-war-time = The country is at war.
 folder-motive-service-law = Service goes to the length set by the conscription law in force.
 
 folder-offer-programme = Start a nuclear programme
-folder-offer-programme-means = The programme starts at { $share } of GDP a year, outside the military ceiling. On the Forces tab you change that share or end the programme.
+folder-offer-programme-means = The programme starts at { $share } of GDP a year, outside the military ceiling. In Defence you change that share or end the programme.
 
 folder-service = Months of service
 folder-service-tip = How long a conscript serves. A longer service makes the army in peace larger and keeps more men out of work.
@@ -139,7 +139,7 @@ folder-service-means = The folder no longer changes the length. You change it in
 folder-move-service = { $when }, months of service: from { $from } to { $to }. { $why }
 
 folder-offer-law = Change the conscription law: { $law }
-folder-offer-law-means = { $what } The law changes the next day. The Laws tab shows the groups for and against it.
+folder-offer-law-means = { $what } The law changes the next day. Laws shows the groups for and against it.
 
 folder-research = Research folder
 folder-works = Works folder
@@ -167,7 +167,7 @@ folder-focus-done = Focus completed: until January, research goes to the cheapes
 folder-focus-done-yours = Focus completed: research goes to the cheapest science. Choose another technology or hand the focus back to the folder.
 
 folder-overview = Government folders
-folder-overview-here = On this tab
+folder-overview-here = Here
 folder-overview-delegated = the folder decides everything
 folder-overview-yours = all yours
 folder-overview-some = { $n } of { $total } levers are yours

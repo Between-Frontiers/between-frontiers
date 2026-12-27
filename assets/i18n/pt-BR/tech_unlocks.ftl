@@ -20,4 +20,4 @@ research-search-found = { $n ->
    *[other] { $n } tecnologias
 }
 research-programme-only-short = Só com programa nuclear
-research-programme-only = Só com programa nuclear: esta tecnologia só entra na pesquisa de um país com programa nuclear (Governo → Forças).
+research-programme-only = Só com programa nuclear: esta tecnologia só entra na pesquisa de um país com programa nuclear (Governo → Defesa).

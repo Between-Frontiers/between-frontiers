@@ -10,6 +10,7 @@ mod shots;
 #[path = "common/war_rules.rs"]
 mod war_rules;
 
+use bf_client::screens::forces;
 use bf_sim::game::GameCommand;
 use common::layout::{Node, nodes};
 use egui::accesskit::Role;
@@ -148,9 +149,9 @@ fn mobilization_level() {
         press(&mut h, entry);
         h.run_steps(8);
         let pointer = if pt {
-            "O nível de mobilização se escolhe na aba Forças"
+            "O nível de mobilização se escolhe em Defesa"
         } else {
-            "The level of mobilization is chosen in the Government's Forces tab"
+            "The level of mobilization is chosen in the Government's Defence"
         };
         scroll(&mut h, pointer);
         let journal = format!("491-level-journal-{name}");
@@ -166,6 +167,7 @@ fn mobilization_level() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::People);
         h.key_press(egui::Key::T);
         h.run_steps(8);
         // The middle of the table: its head and its rows stand around it.

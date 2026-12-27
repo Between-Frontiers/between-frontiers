@@ -777,6 +777,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Greve em paz: o apoio ao movimento trabalhista e a queda do salário real em um ano sobem a tensão de cada país. Passado o limite, param os setores em que o salário caiu; com tensão maior, os outros param junto. O governo cede (o salário volta ao de um ano antes), espera (os grevistas vivem da poupança e voltam aos poucos) ou reprime (acaba antes e custa legitimidade). Desligada, só a guerra provoca greve.",
     ),
     (
+        "tariff_offers",
+        "Preferência de tarifa entre quem tem vínculo: a mesa passa a dar valor às cláusulas que baixam tarifa (o que se exporta a mais, contra o que as próprias fábricas deixam de vender). Em janeiro, um domínio ou colônia da Coroa e o país que manda nele, quando um dos dois cobra tarifa alta, assinam por alguns anos o mesmo desconto nos dois sentidos, se os dois ganham. O jogador recebe a proposta na mesa. Desligada, a mesa não dá valor à tarifa e a IA não oferece desconto.",
+    ),
+    (
         "peace_of_the_war",
         "Só um tratado da própria guerra a encerra: assinado depois que ela começou, ou no mesmo dia se entrega o que a guerra exige. Desligada, qualquer tratado assinado pelos dois líderes nos últimos sete dias encerra a guerra, até um pacto anterior a ela.",
     ),

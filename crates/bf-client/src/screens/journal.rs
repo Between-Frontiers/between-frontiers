@@ -76,6 +76,16 @@ impl Window {
         true
     }
 
+    /// What Escape closes: first what is open on the agreement's table, then the inner screen.
+    pub fn escape(&mut self) -> bool {
+        (self.drafting() && self.table.fold()) || self.up()
+    }
+
+    /// The table shows, with an agreement being drafted.
+    fn drafting(&self) -> bool {
+        self.picked.as_deref() == Some(TABLE) || self.table.counter.is_some()
+    }
+
     /// The table of an agreement: its two sides ask for the widest window.
     pub fn two_sides(&self) -> bool {
         self.table.counter.is_some()
@@ -554,7 +564,14 @@ pub fn show(
         out.open_war = true;
     }
     let mut up = false;
-    region(ui, rect.shrink(space::XL), |ui| {
+    // The table has the whole window for its sheets.
+    let drafting = window.drafting() && table.view.is_some();
+    let margin = if drafting {
+        egui::vec2(space::LG, space::MD)
+    } else {
+        egui::Vec2::splat(space::XL)
+    };
+    region(ui, rect.shrink2(margin), |ui| {
         ui.horizontal(|ui| {
             let agendas = i18n.tr("journal-title");
             let inside = inside(i18n, world, demands, crises, &table, window);
@@ -565,11 +582,24 @@ pub fn show(
                 here: inside.as_deref().unwrap_or(&agendas),
                 tip: &keys::tip(ui.ctx(), &i18n.tr("journal-up"), crate::keys::id::BACK),
             }
-            .show(ui, ui.available_width() - CLOSE_ROOM);
+            .show(
+                ui,
+                if drafting {
+                    // The other party stands after it.
+                    (ui.available_width() * 0.42).min(420.0)
+                } else {
+                    ui.available_width() - CLOSE_ROOM
+                },
+            );
             let key = path
                 .nearest
                 .is_some_and(|r| keys::single(ui, "journal.decision.back", 'B', r));
             up = path.pressed.is_some() || key;
+            if drafting {
+                ui.add_space(space::MD);
+                let st = &mut window.table;
+                super::treaty_table::show_party(ui, i18n, world, table.flags, st);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, crate::keys::id::BACK);
@@ -577,9 +607,14 @@ pub fn show(
                 if close.clicked() || keys::single(ui, "journal.close", 'X', close.rect) {
                     out.close = true;
                 }
+                if drafting {
+                    super::treaty_table::show_party_map(ui, i18n, &mut window.table);
+                }
             });
         });
-        bf_ui_kit::divider(ui);
+        if !drafting {
+            bf_ui_kit::divider(ui);
+        }
         if up {
             window.up();
         }
@@ -742,31 +777,31 @@ pub fn show(
             .and_then(|p| p.strip_prefix(RECEIVED))
             .and_then(|id| id.parse::<u32>().ok())
             .and_then(|id| table.view?.incoming.iter().find(|l| l.id == id));
-        let on_table = window.picked.as_deref() == Some(TABLE) || window.table.counter.is_some();
+        let on_table = window.drafting();
         if let Some(view) = table.view.filter(|_| on_table || picked_received.is_some()) {
-            egui::ScrollArea::vertical()
-                .id_salt("treaty-table")
-                .auto_shrink([false, false])
-                .show(ui, |ui| {
-                    ui.set_max_width(ui.available_width() - space::LG);
-                    super::scroll_keys(ui);
-                    if on_table {
-                        if let Some(me) = crises.me {
-                            out.treaty_draft = super::treaty_table::show_table(
-                                ui,
-                                i18n,
-                                world,
-                                table.catalogue,
-                                me,
-                                crises.target,
-                                view,
-                                table.draft,
-                                table.flags,
-                                &mut window.table,
-                                &mut out,
-                            );
-                        }
-                    } else if let Some(l) = picked_received {
+            if on_table {
+                if let Some(me) = crises.me {
+                    out.treaty_draft = super::treaty_table::show_table(
+                        ui,
+                        i18n,
+                        world,
+                        table.catalogue,
+                        me,
+                        crises.target,
+                        view,
+                        table.draft,
+                        table.flags,
+                        &mut window.table,
+                        &mut out,
+                    );
+                }
+            } else if let Some(l) = picked_received {
+                egui::ScrollArea::vertical()
+                    .id_salt("treaty-table")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_max_width(ui.available_width() - space::LG);
+                        super::scroll_keys(ui);
                         super::treaty_table::show_received(
                             ui,
                             i18n,
@@ -775,8 +810,8 @@ pub fn show(
                             &mut window.table,
                             &mut out,
                         );
-                    }
-                });
+                    });
+            }
             // An answer sent, or a counter dropped, goes back to the agendas.
             if out.treaty.is_some() {
                 window.picked = None;
@@ -1708,7 +1743,7 @@ fn entry_detail(
         if keys::pressed(ui, id::JOURNAL_GO, &open) || keys::fired(ui.ctx(), id::JOURNAL_GO) {
             out.open = Some(e.screen);
             if matches!(e.kind, Kind::NuclearProgramme { .. }) {
-                super::forces::show_programme(ui.ctx());
+                super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
             }
         }
     });

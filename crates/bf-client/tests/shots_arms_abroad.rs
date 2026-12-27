@@ -13,6 +13,7 @@ mod rules_env;
 mod shots;
 
 use bf_client::screens::Screen;
+use bf_client::screens::treaty_table::Drawer;
 use egui_kittest::kittest::{NodeT, Queryable};
 use shots::*;
 
@@ -48,7 +49,7 @@ fn arms_abroad() {
             "Caças",
             "Em casa:",
             "Propor acordo",
-            "Acrescentar cláusula…",
+            "União Soviética dá",
             "Cooperação militar",
         ),
         (
@@ -58,7 +59,7 @@ fn arms_abroad() {
             "Fighters",
             "At home:",
             "Propose an agreement",
-            "Add a clause…",
+            "Soviet Union gives",
             "Military cooperation",
         ),
     ] {
@@ -69,6 +70,8 @@ fn arms_abroad() {
         h.key_press(egui::Key::G);
         h.run_steps(4);
         h.key_press(egui::Key::T);
+        h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         let mut found = false;
         for _ in 0..16 {
@@ -122,11 +125,14 @@ fn arms_abroad() {
             .expect("the table")
             .click();
         h.run_steps(6);
-        press(&mut h, add, 1);
+        press(&mut h, add, 0);
+        if let Screen::Game(g) = &mut h.state_mut().screen {
+            g.journal_window_mut().table.drawer = Drawer::Security;
+        }
+        h.run_steps(4);
         h.query_all(egui_kittest::kittest::by().label(clause))
             .next()
-            .expect("the clause in the picker")
-            .scroll_to_me();
+            .expect("the clause in the tray");
         h.run_steps(4);
         shot(
             &mut h,
@@ -178,6 +184,8 @@ fn commission_blind() {
         h.key_press(egui::Key::G);
         h.run_steps(4);
         h.key_press(egui::Key::T);
+        h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         let mut found = false;
         for _ in 0..16 {
