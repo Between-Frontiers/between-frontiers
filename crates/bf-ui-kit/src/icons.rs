@@ -39,11 +39,24 @@ pub enum Icon {
     Redo,
     Trash,
     Swap,
+    Check,
+    /// Asks for attention.
+    Alert,
+    /// Refused, not allowed.
+    Forbid,
+    Letter,
+    /// A sheet still to be written.
+    Sheet,
 }
 
 impl Icon {
     pub fn source(self) -> ImageSource<'static> {
         match self {
+            Icon::Check => include_image!("../../../assets/icons/check.svg"),
+            Icon::Alert => include_image!("../../../assets/icons/alert.svg"),
+            Icon::Forbid => include_image!("../../../assets/icons/forbid.svg"),
+            Icon::Letter => include_image!("../../../assets/icons/letter.svg"),
+            Icon::Sheet => include_image!("../../../assets/icons/sheet.svg"),
             Icon::Coins => include_image!("../../../assets/icons/coins.svg"),
             Icon::Flask => include_image!("../../../assets/icons/flask.svg"),
             Icon::People => include_image!("../../../assets/icons/people.svg"),

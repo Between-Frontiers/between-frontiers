@@ -1163,13 +1163,23 @@ cláusulas contínuas e o teste de cada uma), propostos (com o prazo) e encerrad
 - **Teclas como no resto do cliente:** letra solta é comando global, então as ações da mesa são
   dicas de tecla (a tecla líder mostra a letra sobre cada botão; ‹…› no esboço). `Ctrl+Enter`
   propõe, como "Propor lei"; `Esc` volta; `Tab` é o foco do egui.
-- **Largura:** as cláusulas entre os dois lados acima de ~860 px; entre 680 e 860, em cima deles;
-  abaixo, tudo numa coluna com rolagem.
+- **As duas folhas (feito, 2026-12-26; substitui o esboço acima):** uma folha por lado, uma linha por
+  cláusula, com o que ela pesa na conta do outro país. Em cima, a resposta, a régua e a faixa do que
+  vale para os dois (prazo, aviso, uniões). Embaixo, as gavetas numa fileira só e o botão de propor;
+  a partir de 1300 × 620 na janela, as gavetas vão para o lado das folhas. Trocar de gaveta ou abrir
+  uma lista não move nada de lugar. Abaixo do mínimo a janela inteira rola.
+- **A linha:** clicar abre os controles da cláusula (só os que ela tem) e "Passar para…"; o
+  território se escolhe no mapa ou na lista. A coluna diz "veto" para a cláusula que não tem preço e
+  um travessão para a que existe e não pesa.
+- **O desfecho** (`treaty_sheet::outcome`) lê a resposta de `ai_answer`, nunca o sinal do saldo, nesta
+  ordem: caixa de quem paga, cláusula inválida, proposta igual já recusada, veto, resposta. Aceite em
+  que o jogador só dá não aparece em verde. A previsão é a da primeira rodada, e nas seguintes a tela
+  diz isso.
 - **Arrastar (feito, 2026-12-26):** as cláusulas ficam em cinco gavetas por assunto (dinheiro,
-  território, segurança, comércio e moeda, política). Arrastar para um lado faz aquele lado dar;
-  arrastar um cartão para o outro lado troca quem dá (os estados escolhidos saem, os valores entram
-  nos limites do novo dador); soltar nas gavetas tira da mesa. Clicar na cláusula e depois no lado faz
-  o mesmo, e a tecla também. A cláusula recíproca não troca de lado.
+  território, segurança, comércio e moeda, política). Clicar numa põe na folha ativa ("Põe em: …");
+  arrastar escolhe a folha, e a resposta mostrada é a que o soltar traria. Arrastar uma linha para a
+  outra folha troca quem dá (os estados escolhidos saem, os valores entram nos limites do novo
+  dador); soltar nas gavetas tira da mesa. A cláusula recíproca e as uniões vão para a faixa dos dois.
 - **O ponteiro (feito, 2026-12-26):** a IA decide por limiar, sem sorteio (`treaty_table::ai_answer`:
   saldo acima de zero aceita). Por isso a tela mostra a distância até o aceite em dinheiro ("Faltam
   US$ X para a França aceitar"), nunca uma chance. O meio do trilho é o limiar; a posição é o saldo

@@ -3264,19 +3264,13 @@ fn negotiation_table() {
             },
         );
         wait(&mut h);
-        let add = if en {
-            "Add a clause…"
-        } else {
-            "Acrescentar cláusula…"
-        };
-        press(&mut h, add, 0);
-        wait(&mut h);
         let name = format!("180-table-picker-{tag}");
         shot(&mut h, &name);
         keep(&name);
         press(&mut h, if en { "Payment" } else { "Pagamento" }, 0);
         wait(&mut h);
-        press(&mut h, add, 1);
+        // The clauses that follow are the other side's.
+        press(&mut h, if en { "France gives" } else { "França dá" }, 0);
         wait(&mut h);
         press(&mut h, if en { "Tribute" } else { "Tributo" }, 0);
         wait(&mut h);
@@ -4195,17 +4189,9 @@ fn crisis_to_peace_by_keyboard() {
     keep(&mut h, "233-keyboard-war-attack");
     // 4. Peace: the table with Czechoslovakia, a payment of ours, propose.
     act(&mut h, "war.peace");
-    act(&mut h, "treaty.add.true");
     act(&mut h, "treaty.pick.payment");
     wait(&mut h);
     keep(&mut h, "234-keyboard-peace-table");
-    // The button is below the fold: the page scrolls by key, then its tip shows.
-    h.key_press(egui::Key::Escape);
-    h.run_steps(2);
-    for _ in 0..3 {
-        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
-        h.run_steps(3);
-    }
     act(&mut h, "treaty.propose");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);

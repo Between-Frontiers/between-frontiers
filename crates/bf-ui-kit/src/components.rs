@@ -5,6 +5,7 @@ use egui::{
     StrokeKind, TextFormat, Ui, Vec2, WidgetText, text::LayoutJob,
 };
 
+use crate::icons::Icon;
 use crate::surface::{figure, ink, on_paper};
 use crate::texture::{Grain, grain_shape, paint_grain};
 use crate::theme::{sans, sans_medium, sans_semibold, serif, serif_medium, stamp};
@@ -284,6 +285,8 @@ pub struct Button<'a> {
     enabled: bool,
     width: Option<f32>,
     align_left: bool,
+    icon: Option<Icon>,
+    menu: bool,
 }
 
 impl<'a> Button<'a> {
@@ -296,6 +299,8 @@ impl<'a> Button<'a> {
             enabled: true,
             width: None,
             align_left: false,
+            icon: None,
+            menu: false,
         }
     }
 
@@ -342,6 +347,18 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// An engraving before the label.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The mark of a button that opens a list, after the label.
+    pub fn menu(mut self) -> Self {
+        self.menu = true;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let (height, font) = match self.size {
             ButtonSize::Large => (control::HEIGHT_LG, sans_semibold(size::BODY_LG)),
@@ -359,13 +376,17 @@ impl<'a> Button<'a> {
             space::LG + 4.0
         };
 
+        const ICON: f32 = 16.0;
+        const MENU: f32 = 8.0;
+        let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        let after = if self.menu { MENU + space::SM } else { 0.0 };
         let mut label =
             ui.painter()
                 .layout_no_wrap(self.label.to_owned(), font.clone(), Color32::PLACEHOLDER);
         // In a column, a label wider than the column wraps instead of running over what is
         // beside it; the button grows by the extra lines.
         let mut extra_h = 0.0;
-        let room = ui.available_width() - pad * 2.0;
+        let room = ui.available_width() - pad * 2.0 - before - after;
         if self.width.is_none()
             && !ui.layout().is_horizontal()
             && label.size().x > room
@@ -381,10 +402,8 @@ impl<'a> Button<'a> {
             ui.painter()
                 .layout_no_wrap(d.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
         });
-        let content_w = label
-            .size()
-            .x
-            .max(detail.as_ref().map_or(0.0, |d| d.size().x));
+        let content_w =
+            (label.size().x + before + after).max(detail.as_ref().map_or(0.0, |d| d.size().x));
         let width = match self.width {
             Some(w) if w.is_infinite() => ui.available_width(),
             Some(w) => w,
@@ -476,8 +495,29 @@ impl<'a> Button<'a> {
         };
         let label_w = label.size().x;
         let label_h = label.size().y;
+        let left = x_of(label_w + before + after);
+        let middle = top + label_h / 2.0;
+        if let Some(icon) = self.icon {
+            let at = egui::pos2(left + ICON / 2.0, middle);
+            crate::icons::paint_icon(
+                ui,
+                icon,
+                Rect::from_center_size(at, Vec2::splat(ICON)),
+                text,
+            );
+        }
+        if self.menu {
+            let (x, y) = (left + before + label_w + space::SM, middle - MENU / 4.0);
+            let points = vec![
+                egui::pos2(x, y),
+                egui::pos2(x + MENU, y),
+                egui::pos2(x + MENU / 2.0, y + MENU * 0.6),
+            ];
+            ui.painter()
+                .add(egui::Shape::convex_polygon(points, text, Stroke::NONE));
+        }
         ui.painter()
-            .galley(egui::pos2(x_of(label_w), top), label, text);
+            .galley(egui::pos2(left + before, top), label, text);
         if let Some(d) = detail {
             let w = d.size().x;
             ui.painter()
