@@ -356,9 +356,11 @@ laws-indifferent = { $n ->
  }
 laws-propose = Propose law · takes effect on { $date }
 laws-propose-not-held = Holds only in colonies, and the country has none.
+laws-no-way-back = Research missing to return to the law in force: { $tech }, stage { $stage }.
 laws-changes = What changes
 laws-changes-from = Against the law in force, { $law }:
 laws-changes-part = { $over }: { $part }
+laws-changes-cap = Ceiling, { $part } class
 laws-changes-none = Effects unchanged
 laws-stances = Interest groups
 laws-stances-hint = The bar measures the clout of the group in the country and points to the side it takes on the law in force. The stance, in points, adds up what each effect of the law weighs for the group: the weight it gives the effect times the difference between this law and no law.

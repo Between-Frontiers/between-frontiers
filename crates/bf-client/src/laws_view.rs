@@ -16,7 +16,7 @@ use bf_sim::politics::{
     Measure, MovementsFile, Politics, ScenarioLawsFile, Scope,
 };
 use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsState, TaxContext};
-use bf_sim::research::Stage;
+use bf_sim::research::{Stage, TechTree};
 use bf_sim::scenario::CountriesFile;
 use laplace_schelling::calendar::Date;
 
@@ -41,7 +41,7 @@ pub struct Live {
     /// Law changes of the campaign, oldest first.
     pub changes: Vec<LawChangeRecord>,
     /// Laws the country lacks the technology to enter, with the technology's key and the stage
-    /// asked for. Empty: no rule of the simulation closes a law yet.
+    /// asked for (`law_needs_tech`, [`Live::locks`]).
     pub locked: Vec<(u16, String, Stage)>,
     /// The tax the budget asks for and each class's income: a ceiling above what is asked for
     /// moves nobody. `None` before the simulation measured them.
@@ -70,6 +70,21 @@ impl Live {
             locked: Vec::new(),
             taxes: p.taxes.get(c).copied(),
         })
+    }
+
+    /// The same politics with the laws a technology keeps closed (`law_needs_tech`).
+    #[must_use]
+    pub fn locks(mut self, world: &GameWorld, politics: &Politics, tree: &TechTree) -> Self {
+        let Some(c) = world.countries.iter().position(|(_, c)| c.tag == self.tag) else {
+            return self;
+        };
+        self.locked = (0..politics.laws.len())
+            .filter_map(|l| {
+                let (t, stage) = politics.law_needs(&world.research, c, l)?;
+                Some((l as u16, tree.techs[usize::from(t)].key.clone(), stage))
+            })
+            .collect();
+        self
     }
 
     /// The same politics with what adds to the legitimacy on `date`. The month's reading is of
@@ -822,11 +837,16 @@ mod tests {
             movements: Vec::new(),
             pending: Vec::new(),
             changes: Vec::new(),
-            locked: Vec::new(),
+            locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             taxes: None,
         };
         let view = cat.country("BRA", Some(&live)).unwrap();
         assert_eq!(view.in_force(taxation), Some(other));
+        // A law in force is held whatever it asks for; the way back to it would be closed.
+        assert_eq!(view.propose(other), Err(Blocked::InForce));
+        assert_eq!(view.lock(other), Some(("radio", Stage::Prototype)));
+        let first = base.in_force(taxation).unwrap();
+        assert!(view.lock(first).is_none() && view.propose(first).is_ok());
         let stances = view.stances(base.in_force(taxation).unwrap());
         let b = LawsView::balance(&stances).unwrap();
         assert_eq!(b.for_ + b.against + b.indifferent, 1000);

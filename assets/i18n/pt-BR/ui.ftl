@@ -365,9 +365,11 @@ laws-indifferent = { $n ->
  }
 laws-propose = Propor lei · entra em vigor em { $date }
 laws-propose-not-held = Só vale em colônias, e o país não tem nenhuma.
+laws-no-way-back = Para voltar à lei em vigor, falta pesquisa: { $tech }, estágio { $stage }.
 laws-changes = O que muda
 laws-changes-from = Em relação à lei em vigor, { $law }:
 laws-changes-part = { $over }: { $part }
+laws-changes-cap = Teto, classe { $part }
 laws-changes-none = Efeitos inalterados
 laws-stances = Grupos de interesse
 laws-stances-hint = A barra mede a força do grupo no país e aponta para o lado em que ele fica diante da lei em vigor. A posição, em pontos, soma o que cada efeito da lei pesa para o grupo: o peso que ele dá ao efeito vezes a diferença entre esta lei e nenhuma lei.

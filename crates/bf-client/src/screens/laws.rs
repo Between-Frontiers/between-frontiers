@@ -771,6 +771,17 @@ impl Chosen<'_> {
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.y = space::XXS;
                 self.changes(ui, current);
+                // The law in force asks for a technology the country lacks: no way back for now.
+                if let Some((tech, stage)) = view.lock(current) {
+                    let at = [
+                        ("tech", Arg::String(i18n.tr(&format!("tech-{tech}")))),
+                        (
+                            "stage",
+                            Arg::String(i18n.tr(&format!("tech-stage-{}", stage.key()))),
+                        ),
+                    ];
+                    bf_ui_kit::small(ui, &i18n.tr_args("laws-no-way-back", &at));
+                }
             });
         }
         if let Some((army, paid)) = self.army {
@@ -811,7 +822,10 @@ impl Chosen<'_> {
                     ("over", Arg::String(i18n.tr(over))),
                     ("part", Arg::String(i18n.tr(part))),
                 ];
-                i18n.tr_args("laws-changes-part", &words)
+                // The whole head does not fit a line, and the law is of the tax.
+                let cap = over == "laws-over-tax-cap";
+                let key = ["laws-changes-part", "laws-changes-cap"][usize::from(cap)];
+                i18n.tr_args(key, &words)
             });
             // Another law in force moves the same effect: the number is not the one in the table.
             if view.politics().law_effect(law, c.effect) != c.to {

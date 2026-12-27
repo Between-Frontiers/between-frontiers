@@ -1,5 +1,5 @@
 //! The folder of the laws with a law the country lacks the technology for: a campaign's snapshot
-//! with the lock written into it, since no rule of the simulation closes a law yet.
+//! with the lock written into it, since the campaign of the tests runs without `law_needs_tech`.
 #![allow(dead_code)]
 
 use std::sync::Arc;

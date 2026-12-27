@@ -530,7 +530,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "history_entries_interwar",
-        "As entradas históricas de 1925 a 1933 se somam às da onda 1: dez de lei, com dezesseis marcos, que empurram o movimento que pede a lei, e nove do mundo, com marcos de acordo, padrão-ouro, posse da Manchúria e soberania, que só anotam. Precisa de `history_entries`.",
+        "As entradas históricas de 1925 a 1933 se somam às da onda 1: dezesseis de lei, com vinte e três marcos, que empurram o movimento que pede a lei quando há um, e doze do mundo, com marcos de acordo, padrão-ouro, posse de território e soberania, que só anotam. Precisa de `history_entries`.",
     ),
     (
         "history_pressure",
@@ -783,6 +783,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "government_programmes",
         "Programa de governo: todo janeiro, o país sem jogador aprova no máximo uma lei de uma lista, por decisão do próprio governo e sem passar pelos degraus. A lista vem de quem chefia o governo, de uma forma de governo adotada nos últimos 5 anos ou do desemprego alto num governo eleito, nunca de uma data. A economia planificada, a coletivização, o capital fechado e a autarquia esperam um governo consolidado: 5 anos no cargo e uma legitimidade mínima. Desligada, as leis só mudam pelos movimentos, pelos grupos de interesse, pela guerra e pelo serviço militar.",
+    ),
+    (
+        "law_needs_tech",
+        "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
     (
         "tariff_offers",
