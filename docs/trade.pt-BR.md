@@ -319,8 +319,8 @@ Recomendação: 1, com 3 para Andorra. É o processo real e serve além dos micr
 ## 13. A tarifa que vale (passo 1 das decisões de comércio)
 
 Até aqui a tarifa só pesava na escolha entre vendedores estrangeiros (seção 3): não arrecadava
-nada e não protegia nada. Com a chave `customs_duties` (desligada, `data/rules.ron`; precisa de
-`trade_by_pair`), ela passa a fazer as duas coisas da vida real.
+nada e não protegia nada. Com a chave `customs_duties` (desligada em `data/rules.ron`, ligada no perfil `rd1` desde 2026-12-27;
+precisa de `trade_by_pair`), ela passa a fazer as duas coisas da vida real.
 
 **A taxa de cada país.** É a da lei de comércio (`free_trade` 2 %, `revenue_tariffs` 10 %,
 `protective_tariffs` 25 %, `autarky` 60 %), deslocada pela diferença entre a taxa de 1925 do país
@@ -443,7 +443,8 @@ receita paga escola e saúde cedo demais. No Equador de 1985, com a receita, a a
 a esperança de vida 75,6 anos e a fecundidade 1,87 com 2,2 mil dólares por habitante; na base, 67 %,
 62 anos e 4,95. A Colômbia, a Venezuela, a Guatemala e o Equador param de crescer depois de 1985
 (Colômbia 24 contra 40 milhões em 2025). A resposta da alfabetização e da saúde ao gasto é do
-thread dos serviços públicos; por isso a chave fica desligada (`customs_duties: false`) até lá.
+thread dos serviços públicos; por isso a chave ficou desligada até 2026-12-27, quando
+o dono a ligou no perfil `rd1` com o defeito conhecido (`rules-together.pt-BR.md`, "A crise ligada").
 
 ### Lacuna: o preço de chegada
 

@@ -40,13 +40,16 @@ fn every_profile_names_known_switches_once() {
 /// account (NE2), and the tax cut climbs back (ES2). The small armies of 1925 are in (FM1a) and
 /// so is the law by years (MB2), without the quality of 1925 or the training by class. Hunger
 /// reads the first tier's own goods (FO1). Households spend all they do not save (QD1), without the
-/// upkeep as replacement or the opening at rest. The shadow AI, which only records, is out too: the
-/// same hash for less CPU.
+/// upkeep as replacement or the opening at rest. The chain of the crisis is in and is calibrated
+/// while on (2026-12-27): the share market with its mood, the fear that keeps money, the jobs that
+/// follow use, the settlement in reserves with the gold standard and the capital that follows
+/// interest, and the customs duties. The shadow AI, which only records, is out too: the same hash
+/// for less CPU.
 #[test]
 fn rd1_is_the_measured_profile() {
     let names = GameData::profile(&data(), "rd1").expect("rd1");
     let list: Vec<&str> = names.split(',').collect();
-    assert_eq!(list.len(), 102);
+    assert_eq!(list.len(), 112);
     assert!(!list.contains(&"shadow_ai"), "it only records");
     assert!(!list.contains(&"account_by_people"));
     for cp in ["foreign_flow", "capital_brake", "capital_local_payout"] {
@@ -75,6 +78,21 @@ fn rd1_is_the_measured_profile() {
     assert!(list.contains(&"law_by_years"), "MB2");
     assert!(list.contains(&"basics_by_own_goods"), "FO1");
     assert!(list.contains(&"households_spend_spare"), "QD1");
+    // The chain of the crisis: each group needs its first switch.
+    for crisis in [
+        "share_market",
+        "market_mood",
+        "fear_keeps_money",
+        "jobs_follow_use",
+        "laid_off_wait",
+        "lost_living",
+        "payments_settle",
+        "gold_standard",
+        "capital_follows_rate",
+        "customs_duties",
+    ] {
+        assert!(list.contains(&crisis), "{crisis} is in rd1");
+    }
     for out in ["upkeep_replaces_wear", "opening_at_rest"] {
         assert!(!list.contains(&out), "{out} is not in rd1");
     }
