@@ -92,6 +92,27 @@ fn only_a_small_loss_from_a_debtor_in_strain() {
     }
 }
 
+/// The revision kept as a memory does not hold an agreement whose other clauses have ended.
+#[test]
+fn the_memory_of_a_relief_does_not_hold_an_agreement() {
+    let (mut w, cat) = start(ON, 15);
+    let mut p = pause(&w, 1);
+    p.clauses.push(Clause {
+        kind: ClauseKind::NonAggression,
+        giver: Side::Junior,
+        receiver: Side::Senior,
+        until: Some("1927-01-01".into()),
+        note: None,
+    });
+    let s = settle(&cat, &p, "agreement-0").unwrap();
+    queue(&mut w, &s, 1925).unwrap();
+    let a = w.treaties.agreements.last().unwrap();
+    let (id, kept) = (a.id, a.kept.len());
+    assert_eq!(kept, 2);
+    assert!(!w.treaties.lapsed("1926-12-31").contains(&id));
+    assert!(w.treaties.lapsed("1927-01-01").contains(&id));
+}
+
 #[test]
 fn once_every_five_years_but_for_a_panic() {
     let (mut w, cat) = start(ON, 15);

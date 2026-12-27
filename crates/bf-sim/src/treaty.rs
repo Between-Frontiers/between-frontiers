@@ -1915,15 +1915,20 @@ impl TreatyState {
     }
 
     /// The agreements whose every clause has passed its own end on `date` (ISO): nothing binds
-    /// the parties any more. In the order of the agreements.
+    /// the parties any more. A debt revision binds nobody (it is done when signed, and kept as a
+    /// memory by [`crate::debt_relief`]): it does not hold the others. In the order of the
+    /// agreements.
     pub fn lapsed(&self, date: &str) -> Vec<u32> {
         self.agreements
             .iter()
             .filter(|a| {
-                !a.kept.is_empty()
-                    && a.kept
-                        .iter()
-                        .all(|c| c.until.as_deref().is_some_and(|u| u <= date))
+                let mut binding = a
+                    .kept
+                    .iter()
+                    .filter(|c| !matches!(c.kind, ClauseKind::ReviseDebt { .. }))
+                    .peekable();
+                binding.peek().is_some()
+                    && binding.all(|c| c.until.as_deref().is_some_and(|u| u <= date))
             })
             .map(|a| a.id)
             .collect()
