@@ -1,6 +1,6 @@
 //! What the world remembers only to show it: the wars that ended, who gave notice of an
 //! agreement, the terms a debt had before each revision, why capital left or stayed, the
-//! confidence month by month. A record only (`docs/saves.pt-BR.md`, "Registros para a tela"):
+//! confidence month by month, the births and deaths of each year. A record only (`docs/saves.pt-BR.md`, "Registros para a tela"):
 //! no rule reads it and the world's hash leaves it out, so a world runs the same with it.
 //!
 //! Each system writes its part in its `apply`; [`RecordsMonth`] writes the two that no system
@@ -13,6 +13,7 @@ use laplace_schelling::{Access, Cadence, Date, Fixed, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
 use crate::agendas::AgendasSetup;
+use crate::demography::AGE_GROUPS;
 use crate::econ::confidence::ContagionSource;
 use crate::game::GameWorld;
 use crate::treaty::Proposal;
@@ -127,6 +128,34 @@ pub struct Armies {
     pub men: Vec<i64>,
 }
 
+/// What changed the people of a territory in a year, in people.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Vitals {
+    pub births: i64,
+    pub deaths: i64,
+    /// Immigrants minus emigrants.
+    pub moved: i64,
+    /// Children per woman, the mean of the year's months.
+    pub tfr: Fixed,
+}
+
+/// The births, deaths and migration of a year, by territory (`demography::TerritoryId`: every
+/// country at home, then its colonies).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VitalYear {
+    pub year: i32,
+    /// Months added up: twelve in a whole year.
+    pub months: u8,
+    pub by_territory: Vec<Vitals>,
+}
+
+/// The people of every territory by age group in a January.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pyramid {
+    pub year: i32,
+    pub by_territory: Vec<[i64; AGE_GROUPS]>,
+}
+
 /// An agenda in force and the month it came into force; `None` when it already was at the
 /// first reading.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,6 +214,10 @@ pub struct Records {
     pub read_agendas: bool,
     /// Oldest first.
     pub transfers: Vec<Transfer>,
+    /// Oldest first, the current year last.
+    pub vitals: Vec<VitalYear>,
+    /// Oldest first, one each January.
+    pub pyramids: Vec<Pyramid>,
 }
 
 impl Records {
@@ -211,6 +244,32 @@ impl Records {
                 to,
                 kind,
                 amount,
+            }),
+        }
+    }
+
+    /// A month of births, deaths and migration by territory, added to its year; `tfr` is the
+    /// month's.
+    pub fn vital_month(&mut self, year: i32, month: Vec<Vitals>) {
+        match self.vitals.last_mut().filter(|v| v.year == year) {
+            Some(v) => {
+                if v.by_territory.len() < month.len() {
+                    v.by_territory.resize(month.len(), Vitals::default());
+                }
+                let before = i64::from(v.months);
+                for (sum, m) in v.by_territory.iter_mut().zip(&month) {
+                    sum.births += m.births;
+                    sum.deaths += m.deaths;
+                    sum.moved += m.moved;
+                    sum.tfr =
+                        Fixed::from_raw((sum.tfr.raw() * before + m.tfr.raw()) / (before + 1));
+                }
+                v.months += 1;
+            }
+            None => self.vitals.push(VitalYear {
+                year,
+                months: 1,
+                by_territory: month,
             }),
         }
     }
@@ -377,6 +436,31 @@ mod tests {
         let years: Vec<_> = r.local_payout.iter().map(|p| p.year).collect();
         assert_eq!(years, [1926, 1927]);
         assert_eq!(r.local_payout[1].by_host, [Fixed::ZERO, two, Fixed::ZERO]);
+    }
+
+    #[test]
+    fn a_year_adds_its_months_and_means_the_fertility() {
+        let mut r = Records::default();
+        let month = |births, tfr| {
+            vec![Vitals {
+                births,
+                deaths: 1,
+                moved: -2,
+                tfr: Fixed::from_int(tfr),
+            }]
+        };
+        r.vital_month(1925, month(10, 4));
+        r.vital_month(1925, month(20, 2));
+        r.vital_month(1926, month(5, 3));
+        let years: Vec<_> = r.vitals.iter().map(|v| (v.year, v.months)).collect();
+        assert_eq!(years, [(1925, 2), (1926, 1)]);
+        let whole = Vitals {
+            births: 30,
+            deaths: 2,
+            moved: -4,
+            tfr: Fixed::from_int(3),
+        };
+        assert_eq!(r.vitals[0].by_territory, [whole]);
     }
 
     #[test]

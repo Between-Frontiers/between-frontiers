@@ -40,6 +40,36 @@ fn they_fill_by_the_month_and_nothing_reads_them() {
     assert_eq!(r.contagion.len(), markets);
     assert!(r.contagion.iter().flatten().all(|&(_, taken)| taken < 0));
 
+    // The four months of births, deaths and migration, and the pyramids of January.
+    let [year] = &r.vitals[..] else {
+        panic!("one year: {}", r.vitals.len());
+    };
+    assert_eq!((year.year, year.months), (1925, 4));
+    let home = bf_sim::demography::TerritoryId::new(usa as u16, false).index();
+    let v = year.by_territory[home];
+    assert!(v.births > v.deaths && v.deaths > 0, "{v:?}");
+    let tfr = v.tfr.to_f64();
+    assert!((1.0..8.0).contains(&tfr), "{v:?}");
+    let moved: i64 = year.by_territory.iter().map(|v| v.moved).sum();
+    assert_eq!(moved, 0, "nobody leaves the world");
+    let [january] = &r.pyramids[..] else {
+        panic!("one January: {}", r.pyramids.len());
+    };
+    let people = |t: usize| january.by_territory[t].iter().sum::<i64>();
+    assert!(people(home) > 100_000_000, "{}", people(home));
+    // What a century of them weighs in a save (docs/saves.pt-BR.md, "Tamanho").
+    let whole = encode_world(w, None).unwrap().len();
+    let weight = |change: fn(&mut bf_sim::records::Records)| {
+        let mut less = w.clone();
+        change(&mut less.records);
+        whole - encode_world(&less, None).unwrap().len()
+    };
+    println!(
+        "save {whole} bytes, a year of vitals {}, a year of pyramids {}",
+        weight(|r| r.vitals.clear()),
+        weight(|r| r.pyramids.clear())
+    );
+
     // The agendas of 1925 already held at the first reading.
     let active = d
         .rules()
