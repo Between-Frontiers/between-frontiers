@@ -46,30 +46,25 @@ fn clauses_go_where_they_are_dropped() {
     assert_eq!(p.clauses[0].giver, Side::Senior);
     weighed(&mut h);
     let w = game(&mut h).snapshot().treaty_draft.unwrap();
-    let r = treaty_meter::read(&w);
+    let r = treaty_meter::read(&w, 1e9);
     assert_eq!(w.likely, Some(Likely::Accept));
-    assert!(r.signs && r.at > 0.0, "{r:?}");
+    assert!(r.signs && r.at.unwrap() > 0.0, "{r:?}");
 
     // To the other side: France pays, loses and does not sign.
-    let card = place(&h, "Pagamento").center();
+    let card = place(&h, "O Reino Unido paga à França").center();
     drag(&mut h, card, theirs);
     let p = draft(&mut h);
     assert_eq!(p.clauses.len(), 1);
     assert_eq!(p.clauses[0].giver, Side::Junior);
     weighed(&mut h);
     let w = game(&mut h).snapshot().treaty_draft.unwrap();
-    let r = treaty_meter::read(&w);
+    let r = treaty_meter::read(&w, 1e9);
     assert_ne!(w.likely, Some(Likely::Accept));
-    assert!(!r.signs && r.at <= 0.0, "{r:?}");
+    assert!(!r.signs && r.at.is_none_or(|at| at <= 0.0), "{r:?}");
 
     // Dropped off the table nothing changes; on the shelf it leaves.
     let shelf = place(&h, "Tributo").center();
-    let card = h
-        .query_all(egui_kittest::kittest::by().label("Pagamento"))
-        .map(|n| n.rect())
-        .max_by(|a, b| a.left().total_cmp(&b.left()))
-        .unwrap()
-        .center();
+    let card = place(&h, "A França paga ao Reino Unido").center();
     drag(&mut h, card, egui::pos2(4.0, 890.0));
     assert_eq!(draft(&mut h), p);
     drag(&mut h, card, shelf);

@@ -70,7 +70,6 @@ crisis-blocked-open = Já há uma crise aberta com este país.
 crisis-demand-title = Exigir de outro país
 crisis-demand-from = Exigir { DE($country) }…
 crisis-demand-pick-target = Selecione no mapa o país de quem exigir, ou escolha pelo nome.
-crisis-demand-of = { DE($country, caps: 1) }
 crisis-demand-clauses = O que exigir
 crisis-demand-union = O país inteiro (anexação)
 crisis-demand-states = Estados a ceder

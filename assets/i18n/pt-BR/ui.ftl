@@ -39,7 +39,7 @@ menu-continue-empty = Nenhuma campanha salva
 menu-play = Iniciar jogo
 menu-settings = Configurações
 menu-quit = Sair
-menu-back = Voltar
+menu-home = Menu inicial
 
 ## Configurações
 
@@ -401,6 +401,7 @@ pick-find-count = { $n ->
 ## Escolher um país pelo nome (teclado)
 find-country = Escolher país pelo nome…
 find-country-cancel = Cancelar
+find-country-change = trocar
 find-country-count = { $n ->
     [1] 1 país
    *[other] { $n } países

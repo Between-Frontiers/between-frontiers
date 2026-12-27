@@ -88,7 +88,6 @@ pub fn show(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    bf_ui_kit::title(ui, &i18n.tr("embargo-title"));
     bf_ui_kit::small(ui, &i18n.tr("embargo-basis"));
     // The order sent shows until the simulation has taken it.
     if let Some((target, on)) = st.sent.clone() {
@@ -112,15 +111,17 @@ pub fn show(
     bf_ui_kit::heading(ui, &i18n.tr("embargo-impose"));
     match st.target.clone() {
         None => {
-            if let Some(w) = world
-                && let Some(tag) =
-                    super::country_find::show(ui, i18n, w, &view.tag, &mut st.find, "embargo", 'C')
-            {
-                st.target = Some(tag);
-                st.lift = None;
-            }
-            if st.target.is_none() && map_pick::button(ui, i18n, "embargo", "1") {
-                st.pick = Some(Request::new(Purpose::Country(CountryFor::Embargo)));
+            if let Some(w) = world {
+                let id = "embargo";
+                let find = &mut st.find;
+                let asked =
+                    super::country_find::row(ui, i18n, w, &view.tag, find, id, 'C', (id, "1"));
+                if asked.tag.is_some() {
+                    st.target = asked.tag;
+                    st.lift = None;
+                } else if asked.on_map {
+                    st.pick = Some(Request::new(Purpose::Country(CountryFor::Embargo)));
+                }
             }
         }
         Some(target) => confirm(ui, i18n, view, &target, st, out),

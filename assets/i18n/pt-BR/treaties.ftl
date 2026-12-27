@@ -71,17 +71,70 @@ clause-neutrality-effect = Quem dá não ajuda quem estiver em guerra com quem r
 clause-military_cooperation = Cooperação militar
 clause-military_cooperation-effect = Quem dá deixa quem recebe fabricar e testar armas e treinar homens no seu território, longe dos olhos dos outros tratados de quem recebe.
 
-## Frentes: por que a cláusula está sem efeito e o que a acorda
-front-borders = Sem efeito até as operações de fronteira entrarem no jogo (fronteiras, parte B).
-front-ledger = Sem efeito até o livro de dívidas entre governos entrar no jogo (tratados, etapa 2).
-front-recognition = Sem efeito até o reconhecimento entre Estados entrar no jogo (tratados, etapa 2).
-front-trade = Sem efeito até a tarifa entrar no comércio mundial (fase 4).
-front-money = Sem efeito até o regime monetário mover o câmbio (fase 4).
-front-war = Sem efeito até forças, crises e guerra entrarem no jogo (fase 5).
-front-communities = Sem efeito até as comunidades entrarem na população.
-front-foreign_capital = Sem efeito até o capital estrangeiro entrar no jogo (fase 4).
-front-research = Sem efeito até a transferência de técnicas entrar na pesquisa.
-front-politics = Sem efeito até a política entrar no jogo.
+## Frentes: o que a mesa ainda não põe na conta de uma cláusula que tem efeito
+front-borders = Tem efeito, mas a mesa ainda não põe preço em troca de terra.
+front-ledger = Tem efeito, mas a mesa ainda não põe preço em dívida entre governos.
+front-recognition = Tem efeito, mas a mesa ainda não põe preço em reconhecimento.
+front-trade = Tem efeito, mas a mesa ainda não põe preço no comércio.
+front-money = Tem efeito, mas a mesa ainda não põe preço na moeda.
+front-war = Tem efeito, mas a mesa ainda não põe preço na segurança.
+front-communities = Tem efeito, mas a mesa ainda não põe preço nas comunidades.
+front-foreign_capital = Tem efeito, mas a mesa ainda não põe preço no capital estrangeiro.
+front-research = Tem efeito, mas a mesa ainda não põe preço em técnicas.
+front-politics = Tem efeito, mas a mesa ainda não põe preço na política.
+
+## A cláusula dita com quem dá e quem recebe
+say-cede_states = { ART($giver, caps: 1) } { V($giver, "cede", "cedem") } estados { A($receiver) }
+say-release_country = { ART($giver, caps: 1) } { V($giver, "cria", "criam") } um país novo com terra sua
+say-union = { ART($giver, caps: 1) } { V($giver, "passa", "passam") } a fazer parte { DE($receiver) }
+say-debt = { ART($giver, caps: 1) } { V($giver, "passa", "passam") } a dever { A($receiver) }
+say-assume_debt = { ART($receiver, caps: 1) } { V($receiver, "assume", "assumem") } dívida { DE($giver) }
+say-revise_debt = { ART($giver, caps: 1) } { V($giver, "muda", "mudam") } a dívida { DE($receiver) }
+say-payment = { ART($giver, caps: 1) } { V($giver, "paga", "pagam") } { A($receiver) }
+say-techniques = { ART($giver, caps: 1) } { V($giver, "passa", "passam") } técnicas { A($receiver) }
+say-recognition = { ART($giver, caps: 1) } { V($giver, "reconhece", "reconhecem") } { ART($receiver) }
+say-non_aggression = { ART($giver, caps: 1) } não { V($giver, "ataca", "atacam") } { ART($receiver) }
+say-defence = { ART($giver, caps: 1) } { V($giver, "defende", "defendem") } { ART($receiver) }
+say-consultation = { ART($giver, caps: 1) } { V($giver, "consulta", "consultam") } { ART($receiver) }
+say-border_guarantee = { ART($giver, caps: 1) } { V($giver, "garante", "garantem") } a fronteira { DE($receiver) }
+say-demilitarized = { ART($giver, caps: 1) } { V($giver, "desmilitariza", "desmilitarizam") } estados
+say-arms_limit = { ART($giver, caps: 1) } { V($giver, "limita", "limitam") } as próprias armas
+say-base = { ART($giver, caps: 1) } { V($giver, "dá", "dão") } uma base { A($receiver) }
+say-passage = { ART($giver, caps: 1) } { V($giver, "dá", "dão") } passagem { A($receiver) }
+say-occupation = { ART($receiver, caps: 1) } { V($receiver, "ocupa", "ocupam") } estados { DE($giver) }
+say-tariff_cap = { ART($giver, caps: 1) } { V($giver, "limita", "limitam") } a tarifa sobre bens { DE($receiver) }
+say-tariff_preference = { ART($giver, caps: 1) } { V($giver, "baixa", "baixam") } a tarifa sobre bens { DE($receiver) }
+say-customs_union = { ART($giver, caps: 1) } { V($giver, "adota", "adotam") } a tarifa { DE($receiver) }
+say-currency_peg = { ART($giver, caps: 1) } { V($giver, "segue", "seguem") } a moeda { DE($receiver) }
+say-monetary_union = { ART($giver, caps: 1) } { V($giver, "usa", "usam") } a mesma moeda que { ART($receiver) }
+say-capital_protection = { ART($giver, caps: 1) } { V($giver, "protege", "protegem") } o capital { DE($receiver) }
+say-financial_control = { ART($receiver, caps: 1) } { V($receiver, "controla", "controlam") } a receita { DE($giver) }
+say-tribute = { ART($giver, caps: 1) } { V($giver, "paga", "pagam") } tributo { A($receiver) }
+say-foreign_policy = { ART($giver, caps: 1) } só { V($giver, "assina", "assinam") } tratado com o aval { DE($receiver) }
+say-intervention = { ART($receiver, caps: 1) } { V($receiver, "pode", "podem") } impor lei { A($giver) }
+say-minorities = { ART($giver, caps: 1) } { V($giver, "protege", "protegem") } a comunidade nomeada
+say-troops_quota = { ART($giver, caps: 1) } { V($giver, "empresta", "emprestam") } tropas { A($receiver) }
+say-offence = { ART($giver, caps: 1) } { V($giver, "ataca", "atacam") } ao lado { DE($receiver) }
+say-neutrality = { ART($giver, caps: 1) } não { V($giver, "ajuda", "ajudam") } inimigos { DE($receiver) }
+say-military_cooperation = { ART($giver, caps: 1) } { V($giver, "abriga", "abrigam") } armas e treino { DE($receiver) }
+
+## Por que uma cláusula não muda nada hoje
+idle-assume_debt = A dívida de mercado ainda não passa de um Tesouro a outro.
+idle-techniques = As técnicas ainda não passam de um país a outro por tratado.
+idle-recognition = Reconhecer sem as fronteiras de hoje ainda não muda nada.
+idle-consultation = Consultar ainda não muda o que os governos fazem.
+idle-demilitarized = A guerra ainda não olha para zonas sem tropa.
+idle-passage = A passagem ainda não muda por onde as forças andam.
+idle-occupation = A ocupação por tratado ainda não põe tropas nos estados.
+idle-currency_peg = O câmbio ainda não segue a moeda de outro país.
+idle-monetary_union = Ainda não há moeda comum.
+idle-capital_protection = A proteção ainda não muda o que um governo faz com o capital de fora.
+idle-financial_control = A receita de um país ainda não é arrecadada por outro.
+idle-intervention = Um país ainda não impõe lei nem governo a outro por tratado.
+idle-minorities = As leis ainda não olham para a comunidade protegida.
+idle-troops_quota = As tropas ainda não passam ao comando de outro país.
+idle-tariff = As tarifas de tratado estão desligadas nesta partida.
+idle-war = Só vale com a guerra ligada nesta partida.
 
 ## Termos da conta de cada lado
 term-money = Dinheiro (valor presente)
@@ -128,11 +181,10 @@ table-out-of-limits = { $param } fora do limite do catálogo.
 table-unrecognised = As partes não se reconhecem: esta cláusula não pode ser assinada sem reconhecimento mútuo.
 table-at-sight = { ART($country, caps: 1) } { V($country, "paga", "pagam") } à vista até { $limit }.
 table-at-sight-credit = Caixa { $cash } mais crédito { $credit }. Crédito: um ano do déficit que a regra do orçamento já admite.
-table-at-sight-over = O Tesouro { DE($country) } não tem como pagar isso à vista.
+table-at-sight-over = O Tesouro { DE($country) } paga à vista até { $limit }: falta o resto.
 table-rest-as-debt = Passar o que falta para dívida
 table-accept-at-sight = Falta dinheiro à vista para aceitar.
 table-accept-at-sight-counter = { table-accept-at-sight } Contraproponha.
-table-clause-value = Vale { $me } para você, { $other } para a outra parte.
 table-clause-mine = Vale { $value } para você.
 table-states = { $count ->
     [one] { $n } estado
@@ -175,7 +227,20 @@ table-meter-unpriced = { ART($country, caps: 1) } { V($country, "recusa", "recus
 table-meter-accepts = { ART($country, caps: 1) } { V($country, "aceita", "aceitam") }: { V($country, "ganha", "ganham") } { $money }.
 table-meter-short = Faltam { $money } para { ART($country) } aceitar.
 table-meter-even = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: nem ganha nem perde. Qualquer ganho basta.
-table-meter-land = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: esta terra não está à venda.
+table-meter-land = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: { $land } não { $count ->
+    [one] está
+   *[other] estão
+} à venda.
+table-meter-union = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: não { V($country, "abre", "abrem") } mão de ser um país.
+table-meter-release = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: não { V($country, "abre", "abrem") } mão de terra para um país novo.
+table-meter-border = { ART($country, caps: 1) } { V($country, "recusa", "recusam") } reconhecer a fronteira: { V($country, "reivindica", "reivindicam") } terra do outro lado.
+table-meter-clause = Rever a cláusula
+table-meter-line = 0: o aceite começa aqui
+table-account-open = Ver conta
+table-account-close = Esconder conta
+table-of-gdp = % do PIB { DE($country) }
+table-states-none = escolha os estados
+table-states-more = { $first } e mais { $n }
 table-meter-cash = { ART($country, caps: 1) } não { V($country, "tem", "têm") } como pagar isso à vista.
 table-meter-member = Outro membro do lado { DE($country) } recusa a sua parte.
 table-meter-victory = { ART($country, caps: 1) } { V($country, "aceita", "aceitam") }: é o que { V($country, "foi", "foram") } buscar na guerra.

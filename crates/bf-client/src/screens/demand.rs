@@ -185,6 +185,12 @@ fn mobilization(ui: &mut Ui, i18n: &I18n, d: &Demand) {
 /// Wide enough for the situation and the answers side by side.
 const TWO_COLUMNS: f32 = 680.0;
 
+/// "India demands an answer", the title of the window.
+pub fn title(i18n: &I18n, d: &Demand) -> String {
+    let unit = country_name(i18n, &d.view.unit);
+    i18n.tr_args("independence-demand-title", &[("unit", Arg::String(unit))])
+}
+
 pub fn show(
     ui: &mut Ui,
     i18n: &I18n,
@@ -197,13 +203,6 @@ pub fn show(
     let v = &d.view;
     ui.spacing_mut().item_spacing.y = space::SM;
     let unit = country_name(i18n, &v.unit);
-    bf_ui_kit::title(
-        ui,
-        &i18n.tr_args(
-            "independence-demand-title",
-            &[("unit", Arg::String(unit.clone()))],
-        ),
-    );
     ui.add(
         egui::Label::new(
             RichText::new(i18n.tr_args(

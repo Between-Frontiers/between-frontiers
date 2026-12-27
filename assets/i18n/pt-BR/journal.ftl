@@ -2,6 +2,7 @@
 
 bar-journal = Agendas
 journal-title = Agendas
+journal-up = Voltar às agendas
 journal-not-ready = As agendas aparecem depois do primeiro dia da campanha.
 journal-empty = Nada em curso: nem fila, pesquisa, alerta fiscal ou movimento para acompanhar.
 journal-pin = Fixar no painel

@@ -148,7 +148,6 @@ pub fn show(
     gold: Option<&GoldView>,
     out: &mut Response,
 ) -> bool {
-    bf_ui_kit::heading(ui, &title(i18n, o));
     let folder = match o.act {
         RareAct::Devalue => "folder-money",
         RareAct::NuclearProgramme { .. } | RareAct::ConscriptionLaw { .. } => "folder-defence",

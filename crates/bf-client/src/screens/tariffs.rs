@@ -931,22 +931,16 @@ fn partners(
     if shown.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("tariff-partners-none"));
     }
-    if let Some(world) = cx.world
-        && let Some(tag) = country_find::show(
-            ui,
-            i18n,
-            world,
-            cx.tag,
-            &mut cx.tariffs.find,
-            "gov.tariff",
-            'A',
-        )
-        && !cx.tariffs.picked.contains(&tag)
-    {
-        cx.tariffs.picked.push(tag);
-    }
-    if map_pick::button(ui, i18n, "gov.tariff", "1") {
-        cx.tariffs.pick = Some(Request::new(Purpose::Country(CountryFor::Tariff)));
+    if let Some(world) = cx.world {
+        let id = "gov.tariff";
+        let find = &mut cx.tariffs.find;
+        let asked = country_find::row(ui, i18n, world, cx.tag, find, id, 'A', (id, "1"));
+        if let Some(tag) = asked.tag.filter(|t| !cx.tariffs.picked.contains(t)) {
+            cx.tariffs.picked.push(tag);
+        }
+        if asked.on_map {
+            cx.tariffs.pick = Some(Request::new(Purpose::Country(CountryFor::Tariff)));
+        }
     }
     out
 }

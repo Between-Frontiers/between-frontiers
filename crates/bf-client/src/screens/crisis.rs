@@ -325,6 +325,20 @@ pub fn list_label(i18n: &I18n, l: &CrisisLine) -> String {
     )
 }
 
+/// The title of the window while a crisis shows: who demands of whom.
+pub fn title(i18n: &I18n, l: &CrisisLine) -> String {
+    let article = |tag: &str| arg(crate::text::country_article(i18n, tag));
+    i18n.tr_args(
+        "crisis-title",
+        &[
+            ("by", arg(country_name(i18n, &l.by))),
+            ("by_article", article(&l.by)),
+            ("target", arg(country_name(i18n, &l.target))),
+            ("article", article(&l.target)),
+        ],
+    )
+}
+
 /// One crisis, with the player's choice when there is one.
 pub fn show_crisis(
     ui: &mut Ui,
@@ -335,21 +349,6 @@ pub fn show_crisis(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    bf_ui_kit::title(
-        ui,
-        &i18n.tr_args(
-            "crisis-title",
-            &[
-                ("by", arg(country_name(i18n, &l.by))),
-                ("by_article", arg(crate::text::country_article(i18n, &l.by))),
-                ("target", arg(country_name(i18n, &l.target))),
-                (
-                    "article",
-                    arg(crate::text::country_article(i18n, &l.target)),
-                ),
-            ],
-        ),
-    );
     bf_ui_kit::small(ui, &i18n.tr(stage_key(l)));
     if l.stage == Stage::Waiting {
         deadline(ui, i18n, l);
@@ -452,16 +451,27 @@ pub fn show_demand(
     out: &mut Response,
 ) -> Option<(String, Proposal)> {
     ui.spacing_mut().item_spacing.y = space::SM;
-    bf_ui_kit::title(ui, &i18n.tr("crisis-demand-title"));
     let world = world?;
     // The target: found by name, or selected on the map; the search works from the keyboard.
-    if let Some(tag) =
-        super::country_find::show(ui, i18n, world, me, &mut d.find, "crisis.demand", 'C')
-    {
-        d.chosen = Some(tag);
+    // One line once there is a target.
+    let mut on_map = false;
+    if d.find.open || d.chosen.as_deref().or(target).is_none() {
+        let asked = super::country_find::row(
+            ui,
+            i18n,
+            world,
+            me,
+            &mut d.find,
+            "crisis.demand",
+            'C',
+            ("crisis.demand.country", "1"),
+        );
+        if let Some(tag) = asked.tag {
+            d.chosen = Some(tag);
+        }
+        // Written on `d` below, after a new target starts the draft again.
+        on_map = asked.on_map;
     }
-    // Written on `d` below, after a new target starts the draft again.
-    let on_map = !d.confirming && map_pick::button(ui, i18n, "crisis.demand.country", "1");
     let chosen = d.chosen.clone();
     let Some(target) = chosen.as_deref().or(target) else {
         if on_map {
@@ -480,16 +490,10 @@ pub fn show_demand(
     if on_map {
         d.pick = Some(Request::new(Purpose::Country(CountryFor::Demand)));
     }
-    bf_ui_kit::heading(
-        ui,
-        &i18n.tr_args(
-            "crisis-demand-of",
-            &[
-                ("country", arg(country_name(i18n, target))),
-                ("article", arg(crate::text::country_article(i18n, target))),
-            ],
-        ),
-    );
+    if !d.find.open {
+        let change = (!d.confirming).then_some((&mut d.find, "crisis.demand", 'C'));
+        super::country_find::chosen(ui, i18n, None, target, change);
+    }
     // Before the clauses: it holds whatever is asked, and the list of states can be long.
     if let Some(h) = history {
         super::history::on_demand(ui, i18n, h, target);
@@ -817,7 +821,6 @@ pub fn show_call(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    bf_ui_kit::title(ui, &call_label(i18n, c));
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(

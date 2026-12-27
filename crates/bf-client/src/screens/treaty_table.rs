@@ -30,8 +30,10 @@ use super::map_pick::{self, CountryFor, Purpose, Request};
 use super::treaty_meter;
 use crate::flags::Flags;
 use crate::keys;
-use crate::text::{country_name, date_long, money};
-use crate::treaty_view::{Account, ClauseNote, LandSold, Likely, OpenLine, TableView, Weighed};
+use crate::text::{country_name, date_long, money, money_short};
+use crate::treaty_view::{
+    Account, AtSightNote, ClauseNote, LandSold, Likely, OpenLine, TableView, Weighed,
+};
 use crate::world::World;
 
 fn arg(s: String) -> Arg<'static> {
@@ -171,6 +173,10 @@ pub struct TableUi {
     pub drawer: Drawer,
     /// A clause picked up from the shelf with a click, waiting for the side that gives it.
     pub lifted: Option<String>,
+    /// The clause that is open to be set; the others stay in one line.
+    pub open: Option<usize>,
+    /// The two accounts show their terms.
+    pub account_open: bool,
     /// The clause whose states are being picked.
     pub states_of: Option<usize>,
     /// An answer to a proposal received waiting for its second click: (id, accept).
@@ -213,6 +219,7 @@ impl TableUi {
             states.retain(|k| !offered.contains(&k.as_str()));
             states.extend(chosen);
             self.states_of = Some(ci);
+            self.open = Some(ci);
         }
     }
 }
@@ -327,7 +334,8 @@ pub fn default_kind(cat: &ClauseCatalogue, key: &str, giver_gdp: f64) -> Option<
         "demilitarized" => Demilitarized { states: Vec::new() },
         "occupation" => Occupation { states: Vec::new() },
         "base" => Base { at: Vec::new() },
-        "recognition" => Recognition { border: false },
+        // Without the borders it changes nothing yet (`idle-recognition`).
+        "recognition" => Recognition { border: true },
         "offence" => Offence {
             against: Vec::new(),
         },
@@ -402,6 +410,28 @@ pub enum Sent {
     Answer(u32, ProposalAnswer),
 }
 
+/// The title of the window while the table shows: the label of the button that opens it, without
+/// the mark of what is still to come.
+pub fn title(i18n: &I18n, st: &TableUi) -> String {
+    let key = if st.counter.is_some() {
+        "table-counter-title"
+    } else {
+        st.title.unwrap_or("table-title")
+    };
+    i18n.tr(key).trim_end_matches('…').to_owned()
+}
+
+/// The title of the window while a proposal received shows.
+pub fn received_title(i18n: &I18n, world: Option<&World>, line: &OpenLine) -> String {
+    match &line.land {
+        Some(l) => land_title(i18n, world, &line.from, l),
+        None => i18n.tr_args(
+            "table-received-title",
+            &[("country", arg(country_name(i18n, &line.from)))],
+        ),
+    }
+}
+
 /// The table, drafting a proposal to `other` (or a counter to the proposal received
 /// `st.counter`). Returns the draft to weigh.
 #[allow(clippy::too_many_arguments)]
@@ -420,32 +450,36 @@ pub fn show_table(
 ) -> Option<(String, Proposal)> {
     ui.spacing_mut().item_spacing.y = space::SM;
     let countering = st.counter.is_some();
-    bf_ui_kit::title(
-        ui,
-        &i18n.tr(if countering {
-            "table-counter-title"
-        } else if let Some(t) = st.title {
-            t
-        } else {
-            "table-title"
-        }),
-    );
     let Some(cat) = cat else {
         bf_ui_kit::muted(ui, &i18n.tr("table-off"));
         return None;
     };
-    // The other party found by name (keyboard): a new draft with it, fixed against the map.
-    let mut on_map = false;
-    if !countering
-        && st.title.is_none()
-        && let Some(world) = world
-    {
-        if let Some(tag) =
-            super::country_find::show(ui, i18n, world, me, &mut st.find, "treaty.table", 'C')
-        {
+    // The other party: one line once there is one, the two ways to choose it before. Found by name
+    // it is a new draft, fixed against the map.
+    let may_change = !countering && st.title.is_none();
+    let party = st
+        .draft
+        .as_ref()
+        .map(|(t, _)| t.clone())
+        .filter(|t| countering || st.fixed || other == Some(t.as_str()))
+        .or_else(|| other.filter(|o| *o != me).map(str::to_owned));
+    if let Some(party) = party.filter(|_| !(may_change && st.find.open)) {
+        super::country_find::chosen(
+            ui,
+            i18n,
+            flags.zip(world),
+            &party,
+            may_change.then_some((&mut st.find, "treaty.table", 'C')),
+        );
+    } else if let Some(world) = world.filter(|_| may_change) {
+        let id = "treaty.table";
+        let asked = super::country_find::row(ui, i18n, world, me, &mut st.find, id, 'C', (id, "0"));
+        if let Some(tag) = asked.tag {
             *st = TableUi::with(me, &tag);
         }
-        on_map = map_pick::button(ui, i18n, "treaty.table", "0");
+        if asked.on_map {
+            st.pick = Some(Request::new(Purpose::Country(CountryFor::Treaty)));
+        }
     }
     // A new other party starts a new draft; a counter keeps its own.
     if !countering && !st.fixed {
@@ -454,23 +488,20 @@ pub fn show_table(
                 if st.draft.as_ref().map(|(t, _)| t.as_str()) != Some(o) {
                     *st = TableUi {
                         draft: Some((o.to_owned(), empty(me, o))),
+                        find: std::mem::take(&mut st.find),
+                        pick: st.pick.take(),
                         ..TableUi::default()
                     };
                 }
             }
             _ => {
-                if on_map {
-                    st.pick = Some(Request::new(Purpose::Country(CountryFor::Treaty)));
-                }
                 bf_ui_kit::muted(ui, &i18n.tr("table-pick-country"));
                 return None;
             }
         }
     }
-    if on_map {
-        st.pick = Some(Request::new(Purpose::Country(CountryFor::Treaty)));
-    }
     let (other, mut p) = st.draft.clone()?;
+    let gdp = |t: &str| table.gdp.get(t).copied().unwrap_or(0.0);
     // The scale keeps the last account while the new one is made, faded: it does not blink.
     if let Some(last) = weighed.filter(|w| w.other == other) {
         ui.scope(|ui| {
@@ -480,13 +511,16 @@ pub fn show_table(
             bf_ui_kit::card_frame().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = space::XS;
-                treaty_meter::show(ui, i18n, last);
-                accounts(ui, i18n, me, last);
+                let half = treaty_meter::half(gdp(&other));
+                let review = treaty_meter::show(ui, i18n, world, last, half);
+                if review.is_some() && last.proposal == p {
+                    st.open = review;
+                }
+                accounts(ui, i18n, me, last, &mut st.account_open);
             });
         });
     }
     let w = weighed.filter(|w| w.other == other && w.proposal == p);
-    let gdp = |t: &str| table.gdp.get(t).copied().unwrap_or(0.0);
     if let Some(Likely::Counter(q)) = w.and_then(|w| w.likely.as_ref()) {
         ui.horizontal_wrapped(|ui| {
             likely_counter(ui, i18n, &other, q);
@@ -495,7 +529,7 @@ pub fn show_table(
                 .show(ui);
             if b.clicked() || keys::single(ui, "treaty.likely", 'U', b.rect) {
                 p = q.clone();
-                st.states_of = None;
+                (st.states_of, st.open) = (None, None);
             }
         });
     }
@@ -549,7 +583,16 @@ pub fn show_table(
     if edit.remove.is_some() || edit.swap.is_some() {
         st.states_of = None;
     }
+    let before = p.clauses.len();
+    let (added, removed, split) = (edit.add.is_some(), edit.remove, edit.to_debt.is_some());
     edit.apply(&mut p, cat, gdp(me), gdp(&other));
+    st.open = match (st.open, removed) {
+        // The new clause opens; the payment that went whole into a debt is no longer there.
+        _ if added && p.clauses.len() > before => Some(before),
+        _ if split => None,
+        (Some(o), Some(r)) if o >= r => (o > r).then(|| o - 1),
+        (open, _) => open,
+    };
     // Term and notice.
     bf_ui_kit::gap(ui, space::SM);
     term(ui, i18n, &mut p);
@@ -799,7 +842,8 @@ fn side(
             continue;
         }
         any = true;
-        clause(ui, i18n, world, cat, ci, c, w, giver, gdp, st, edit);
+        let sides = (giver, if mine { &p.side_b } else { &p.side_a });
+        clause(ui, i18n, world, cat, ci, c, w, sides, gdp, st, edit);
     }
     if !any {
         empty_slot(ui, &i18n.tr("table-drop-here"));
@@ -900,7 +944,7 @@ fn carry(
         .interactable(false)
         .fixed_pos(at + vec2(10.0, 6.0))
         .show(ui.ctx(), |ui| {
-            chip(ui, Drawer::of(key).icon(), &label, None, true);
+            chip(ui, Drawer::of(key).icon(), &label, None, Slip::Held);
         });
     if ui.input(|i| i.pointer.any_released()) {
         if takes.is_some() {
@@ -916,20 +960,37 @@ fn carry(
     }
 }
 
+/// How a slip of the shelf stands: ready to be taken, in hand, or off because it changes nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Slip {
+    Ready,
+    Held,
+    Off,
+}
+
 /// A clause as a slip of paper: its drawer's icon and its name. `width`: the whole column's.
-fn chip(ui: &mut Ui, icon: Icon, label: &str, width: Option<f32>, lit: bool) -> egui::Response {
+fn chip(ui: &mut Ui, icon: Icon, label: &str, width: Option<f32>, slip: Slip) -> egui::Response {
+    let (ink, mark_ink) = match slip {
+        Slip::Off => (color::TEXT_MUTED, color::TEXT_MUTED),
+        _ => (color::TEXT, color::ACCENT),
+    };
     const MARK: f32 = 16.0;
-    let mut job =
-        egui::text::LayoutJob::simple_singleline(label.to_owned(), sans(size::BODY), color::TEXT);
+    let mut job = egui::text::LayoutJob::simple_singleline(label.to_owned(), sans(size::BODY), ink);
     let around = MARK + 3.0 * space::SM;
     if let Some(w) = width {
         job.wrap = egui::text::TextWrapping::truncate_at_width(w - around);
     }
     let galley = ui.painter().layout_job(job);
     let w = width.unwrap_or(galley.size().x + around);
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, CHIP_H), Sense::click_and_drag());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let (fill, line) = if lit {
+    let sense = match slip {
+        Slip::Off => Sense::hover(),
+        _ => Sense::click_and_drag(),
+    };
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, CHIP_H), sense);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, slip != Slip::Off, label));
+    let (fill, line) = if slip == Slip::Off {
+        (color::SURFACE_SUNKEN, color::BORDER)
+    } else if slip == Slip::Held {
         (color::ACCENT_SOFT, color::ACCENT)
     } else if resp.hovered() || resp.has_focus() {
         (color::SURFACE_HOVER, color::BORDER_STRONG)
@@ -947,10 +1008,10 @@ fn chip(ui: &mut Ui, icon: Icon, label: &str, width: Option<f32>, lit: bool) -> 
         egui::pos2(rect.left() + space::SM + MARK / 2.0, rect.center().y),
         vec2(MARK, MARK),
     );
-    bf_ui_kit::icons::paint_icon(ui, icon, mark, color::ACCENT);
+    bf_ui_kit::icons::paint_icon(ui, icon, mark, mark_ink);
     let y = rect.center().y - galley.size().y / 2.0;
     ui.painter()
-        .galley(egui::pos2(mark.right() + space::SM, y), galley, color::TEXT);
+        .galley(egui::pos2(mark.right() + space::SM, y), galley, ink);
     resp
 }
 
@@ -992,25 +1053,29 @@ fn shelf(
             .filter(|d| DRAFTABLE.contains(&d.key.as_str()) && Drawer::of(&d.key) == st.drawer);
         for (k, def) in of_drawer.enumerate() {
             let held = st.lifted.as_deref() == Some(def.key.as_str());
-            let b = chip(
-                ui,
-                st.drawer.icon(),
-                &i18n.tr(&format!("clause-{}", def.key)),
-                column.then_some(width),
-                held,
-            )
-            .on_hover_cursor(CursorIcon::Grab)
-            .on_hover_ui(|ui| {
-                bf_ui_kit::body(ui, &i18n.tr(&format!("clause-{}-effect", def.key)));
-                bf_ui_kit::small(
-                    ui,
-                    &i18n.tr(if def.once {
-                        "table-once"
-                    } else {
-                        "table-in-force"
-                    }),
-                );
-            });
+            let name = i18n.tr(&format!("clause-{}", def.key));
+            let wide = column.then_some(width);
+            if let Some(why) = cat.idle(&def.key) {
+                chip(ui, st.drawer.icon(), &name, wide, Slip::Off).on_hover_ui(|ui| {
+                    bf_ui_kit::body(ui, &i18n.tr(&format!("clause-{}-effect", def.key)));
+                    bf_ui_kit::small(ui, &i18n.tr(&format!("idle-{why}")));
+                });
+                continue;
+            }
+            let slip = if held { Slip::Held } else { Slip::Ready };
+            let b = chip(ui, st.drawer.icon(), &name, wide, slip)
+                .on_hover_cursor(CursorIcon::Grab)
+                .on_hover_ui(|ui| {
+                    bf_ui_kit::body(ui, &i18n.tr(&format!("clause-{}-effect", def.key)));
+                    bf_ui_kit::small(
+                        ui,
+                        &i18n.tr(if def.once {
+                            "table-once"
+                        } else {
+                            "table-in-force"
+                        }),
+                    );
+                });
             b.dnd_set_drag_payload(Carried::New(def.key.clone()));
             let typed = keys::item(
                 ui,
@@ -1052,7 +1117,66 @@ fn param_name(i18n: &I18n, clause: &str, param: &str) -> String {
     }
 }
 
-/// One clause on the table.
+/// Whether a clause's value is told in its line, and how: its money, its rate or its states.
+fn figure(i18n: &I18n, world: Option<&World>, kind: &ClauseKind) -> Option<String> {
+    use ClauseKind::*;
+    let rate = |x: Fixed| pct(i18n, f(x) * 100.0, 0);
+    Some(match kind {
+        Payment { amount } => money_short(i18n, f(*amount)),
+        Tribute { yearly } => i18n.tr_args(
+            "table-per-year",
+            &[("money", arg(money_short(i18n, f(*yearly))))],
+        ),
+        Debt { terms: Some(t) } | ReviseDebt { terms: t, .. } => money_short(i18n, f(t.principal)),
+        AssumeDebt { share } => rate(*share),
+        TariffCap { rate: Some(r) } => rate(*r),
+        TariffPreference { margin } => rate(*margin),
+        CedeStates { states } | Demilitarized { states } | Occupation { states } => {
+            named_states(i18n, world, states)
+        }
+        Base { at } => named_states(i18n, world, at),
+        _ => return None,
+    })
+}
+
+/// "Alsácia", "Alsácia e mais 2", or that they are still to pick.
+fn named_states(i18n: &I18n, world: Option<&World>, keys: &[String]) -> String {
+    let Some(first) = keys.first() else {
+        return i18n.tr("table-states-none");
+    };
+    let name = world
+        .and_then(|w| w.states.iter().find(|s| s.def.key == *first))
+        .map_or_else(|| first.clone(), |s| crate::text::state_name(i18n, &s.def));
+    if keys.len() == 1 {
+        return name;
+    }
+    let n = arg((keys.len() - 1).to_string());
+    i18n.tr_args("table-states-more", &[("first", arg(name)), ("n", n)])
+}
+
+/// A clause that changes nothing, or that the account does not price, says so.
+fn standing(ui: &mut Ui, i18n: &I18n, n: &ClauseNote) {
+    if let Some(why) = n.idle {
+        warn(ui, &i18n.tr(&format!("idle-{why}")));
+    } else if let Some(front) = n.dormant {
+        bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
+    }
+}
+
+/// The six dots of what can be dragged.
+fn grip(ui: &mut Ui) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::hover());
+    for x in [-2.5, 2.5] {
+        for y in [-5.0, 0.0, 5.0] {
+            let at = rect.center() + vec2(x, y);
+            ui.painter().circle_filled(at, 1.2, color::TEXT_MUTED);
+        }
+    }
+    resp
+}
+
+/// One clause on the table: a line that says who does what to whom and for how much, and, open,
+/// what can be set in it. What is wrong with it shows either way.
 #[allow(clippy::too_many_arguments)]
 fn clause(
     ui: &mut Ui,
@@ -1062,38 +1186,29 @@ fn clause(
     ci: usize,
     c: &Clause,
     w: Option<&Weighed>,
-    giver: &str,
+    (giver, takers): (&str, &[String]),
     gdp: f64,
     st: &mut TableUi,
     edit: &mut Edit,
 ) {
     let key = c.kind.key();
+    let note = w.and_then(|w| w.notes.get(ci));
+    let open = st.open == Some(ci);
     bf_ui_kit::card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = space::XS;
+        let receiver = takers.first().map_or("", String::as_str);
+        let said = i18n.tr_args(
+            &format!("say-{key}"),
+            &[
+                ("giver", arg(country_name(i18n, giver))),
+                ("receiver", arg(country_name(i18n, receiver))),
+            ],
+        );
         ui.horizontal(|ui| {
-            // The head of the card is its handle.
-            let name = RichText::new(i18n.tr(&format!("clause-{key}"))).strong();
-            let mark = bf_ui_kit::icons::icon(ui, Drawer::of(key).icon(), 18.0, color::ACCENT);
-            let buttons = 2.0 * (CARD_BUTTON + space::SM);
-            let head = ui
-                .scope(|ui| {
-                    ui.set_max_width((ui.available_width() - buttons).max(40.0));
-                    ui.add(egui::Label::new(name).selectable(false).truncate())
-                })
-                .inner;
-            let handle = ui
-                .interact(
-                    mark.rect.union(head.rect),
-                    ui.scope_id().with(("treaty-card", ci)),
-                    Sense::drag(),
-                )
-                .on_hover_cursor(CursorIcon::Grab)
-                .on_hover_text(bf_ui_kit::tooltip_text(
-                    &i18n.tr(&format!("clause-{key}-effect")),
-                ));
-            handle.dnd_set_drag_payload(Carried::Placed(ci));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let mark = grip(ui);
+            let line = ui.available_rect_before_wrap();
+            let after = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let tip = i18n.tr("table-remove");
                 let b = bf_ui_kit::icons::tool_button(ui, Icon::Trash, CARD_BUTTON, &tip, false);
                 if b.clicked()
@@ -1107,127 +1222,58 @@ fn clause(
                 {
                     edit.remove = Some(ci);
                 }
-                if may_swap(c) {
-                    let tip = i18n.tr("table-swap");
-                    let b = bf_ui_kit::icons::tool_button(ui, Icon::Swap, CARD_BUTTON, &tip, false);
-                    let typed = keys::item(
-                        ui,
-                        'O',
-                        format!("treaty.swap.{ci}"),
-                        &(ci + 1).to_string(),
-                        b.rect,
-                    );
-                    if b.clicked() || typed {
-                        edit.swap = Some(ci);
+                let mut left = b.rect.left();
+                if let Some(value) = figure(i18n, world, &c.kind) {
+                    let shown = ui.label(RichText::new(value).font(sans(size::BODY)).strong());
+                    left = shown.rect.left();
+                    if let Some(a) = note.and_then(|n| n.at_sight.first()) {
+                        shown.on_hover_text(bf_ui_kit::tooltip_text(&at_sight_tip(i18n, a)));
                     }
                 }
+                let name = RichText::new(&said)
+                    .font(sans(size::BODY))
+                    .color(color::TEXT);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(name).selectable(false).truncate());
+                });
+                left
             });
-        });
-        // The numeric parameters, inside the catalogue's limits.
-        let def = cat.get(key);
-        for (row, (name, value)) in bf_sim::treaty::params(&c.kind).into_iter().enumerate() {
-            let Some(l) = def.and_then(|d| d.limits.iter().find(|l| l.param == name)) else {
-                continue;
-            };
-            let scale = match l.unit {
-                LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly => gdp,
-                LimitUnit::Fraction | LimitUnit::Years => 1.0,
-            };
-            let (lo, hi, step) = (f(l.min) * scale, f(l.max) * scale, f(l.step) * scale);
-            let v = f(value);
-            let shown = match l.unit {
-                LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly => {
-                    if gdp > 0.0 {
-                        pct(i18n, v / gdp * 100.0, 1)
-                    } else {
-                        "—".into()
-                    }
-                }
-                LimitUnit::Fraction => pct(i18n, v * 100.0, if f(l.step) < 0.01 { 1 } else { 0 }),
-                LimitUnit::Years => i18n.int(v.round() as i64),
-            };
-            let d = super::gov_ui::control_row(ui, &param_name(i18n, key, name), |ui| {
-                super::gov_ui::stepper_typed(
-                    ui,
-                    &shown,
-                    super::gov_ui::STEP_VALUE_W,
-                    &param_name(i18n, key, name),
-                    v > lo + step / 2.0,
-                    v < hi - step / 2.0 && step > 0.0,
-                    super::gov_ui::StepTips {
-                        family: 'V',
-                        id: &format!("treaty.param.{ci}.{name}"),
-                        row,
-                    },
-                    param_typed(i18n, l.unit, gdp, v, lo, hi),
-                )
-            });
-            // A number typed is in the unit shown (a share of GDP in %, a fraction in %, years),
-            // and lands on the clause's steps.
-            let x = match d {
-                super::gov_ui::StepOut::Step(d) => Some(v + f64::from(d) * step),
-                super::gov_ui::StepOut::Set(t) => {
-                    let x = match l.unit {
-                        LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly => t / 100.0 * gdp,
-                        LimitUnit::Fraction => t / 100.0,
-                        LimitUnit::Years => t,
-                    };
-                    Some(if step > 0.0 {
-                        lo + ((x - lo) / step).round() * step
-                    } else {
-                        x
-                    })
-                }
-                super::gov_ui::StepOut::None => None,
-            };
-            if let Some(x) = x {
-                let x = x.clamp(lo, hi);
-                edit.param = Some((ci, name, Fixed::from_f64_lossy(x)));
-            }
-            match l.unit {
-                LimitUnit::ShareOfGdp => {
-                    bf_ui_kit::small(ui, &money(i18n, v));
-                }
-                LimitUnit::ShareOfGdpYearly => {
-                    bf_ui_kit::small(
-                        ui,
-                        &i18n.tr_args("table-per-year", &[("money", arg(money(i18n, v)))]),
-                    );
-                }
-                LimitUnit::Fraction | LimitUnit::Years => {}
-            }
-        }
-        revision_lines(ui, i18n, &c.kind);
-        if let ClauseKind::Debt { terms: Some(t) } = &c.kind {
-            bf_ui_kit::small(
-                ui,
-                &i18n.tr_args(
-                    "table-annuity",
-                    &[("money", arg(money(i18n, f(t.annuity))))],
-                ),
+            // The line opens with a click and is what the pointer carries.
+            let room = Rect::from_min_max(
+                mark.rect.left_top().min(line.left_top()),
+                egui::pos2(after.inner - space::XS, after.response.rect.bottom()),
             );
-        }
-        if let ClauseKind::Recognition { border } = &c.kind {
-            let mut on = *border;
-            let b = ui.checkbox(&mut on, i18n.tr("table-recognition-border"));
-            if keys::item(
+            let handle = ui
+                .interact(
+                    room,
+                    ui.scope_id().with(("treaty-card", ci)),
+                    Sense::click_and_drag(),
+                )
+                .on_hover_cursor(CursorIcon::Grab)
+                .on_hover_ui(|ui| {
+                    bf_ui_kit::body(ui, &said);
+                    bf_ui_kit::small(ui, &i18n.tr(&format!("clause-{key}-effect")));
+                });
+            handle
+                .widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &said));
+            handle.dnd_set_drag_payload(Carried::Placed(ci));
+            let typed = keys::item(
                 ui,
-                'B',
-                format!("treaty.border.{ci}"),
+                'F',
+                format!("treaty.open.{ci}"),
                 &(ci + 1).to_string(),
-                b.rect,
-            ) {
-                edit.border = Some((ci, !*border));
-            } else if b.changed() {
-                edit.border = Some((ci, on));
+                handle.rect,
+            );
+            if handle.clicked() || typed {
+                st.open = (!open).then_some(ci);
             }
+        });
+        if open {
+            settings(ui, i18n, world, cat, ci, c, giver, gdp, st, edit);
         }
-        states(ui, i18n, world, ci, c, giver, st, edit);
         // What the table says of it.
-        if let Some(n) = w.and_then(|w| w.notes.get(ci)) {
-            if let Some(front) = n.dormant {
-                bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
-            }
+        if let Some(n) = note {
+            standing(ui, i18n, n);
             for param in &n.limits {
                 warn(
                     ui,
@@ -1258,23 +1304,132 @@ fn clause(
                 }
             }
         }
-        if let Some(w) = w {
-            let mine = w.me.clauses.get(ci).copied().unwrap_or(0.0);
-            let theirs = w.other_account.clauses.get(ci).copied().unwrap_or(0.0);
-            if mine != 0.0 || theirs != 0.0 {
-                bf_ui_kit::small(
-                    ui,
-                    &i18n.tr_args(
-                        "table-clause-value",
-                        &[
-                            ("me", arg(signed(i18n, mine))),
-                            ("other", arg(signed(i18n, theirs))),
-                        ],
-                    ),
-                );
-            }
-        }
     });
+}
+
+/// What can be set in the clause that is open: its parameters, its states, the side that gives it.
+#[allow(clippy::too_many_arguments)]
+fn settings(
+    ui: &mut Ui,
+    i18n: &I18n,
+    world: Option<&World>,
+    cat: &ClauseCatalogue,
+    ci: usize,
+    c: &Clause,
+    giver: &str,
+    gdp: f64,
+    st: &mut TableUi,
+    edit: &mut Edit,
+) {
+    let key = c.kind.key();
+    // The numeric parameters, inside the catalogue's limits.
+    let def = cat.get(key);
+    for (row, (name, value)) in bf_sim::treaty::params(&c.kind).into_iter().enumerate() {
+        let Some(l) = def.and_then(|d| d.limits.iter().find(|l| l.param == name)) else {
+            continue;
+        };
+        let scale = match l.unit {
+            LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly => gdp,
+            LimitUnit::Fraction | LimitUnit::Years => 1.0,
+        };
+        let (lo, hi, step) = (f(l.min) * scale, f(l.max) * scale, f(l.step) * scale);
+        let v = f(value);
+        let shown = match l.unit {
+            LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly => {
+                if gdp > 0.0 {
+                    pct(i18n, v / gdp * 100.0, 1)
+                } else {
+                    "—".into()
+                }
+            }
+            LimitUnit::Fraction => pct(i18n, v * 100.0, if f(l.step) < 0.01 { 1 } else { 0 }),
+            LimitUnit::Years => i18n.int(v.round() as i64),
+        };
+        let d = super::gov_ui::control_row(ui, &param_name(i18n, key, name), |ui| {
+            super::gov_ui::stepper_typed(
+                ui,
+                &shown,
+                super::gov_ui::STEP_VALUE_W,
+                &param_name(i18n, key, name),
+                v > lo + step / 2.0,
+                v < hi - step / 2.0 && step > 0.0,
+                super::gov_ui::StepTips {
+                    family: 'V',
+                    id: &format!("treaty.param.{ci}.{name}"),
+                    row,
+                },
+                param_typed(i18n, l.unit, gdp, v, lo, hi),
+            )
+        });
+        // A number typed is in the unit shown (a share of GDP in %, a fraction in %, years),
+        // and lands on the clause's steps.
+        let x = match d {
+            super::gov_ui::StepOut::Step(d) => Some(v + f64::from(d) * step),
+            super::gov_ui::StepOut::Set(t) => {
+                let x = match l.unit {
+                    LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly => t / 100.0 * gdp,
+                    LimitUnit::Fraction => t / 100.0,
+                    LimitUnit::Years => t,
+                };
+                Some(if step > 0.0 {
+                    lo + ((x - lo) / step).round() * step
+                } else {
+                    x
+                })
+            }
+            super::gov_ui::StepOut::None => None,
+        };
+        if let Some(x) = x {
+            let x = x.clamp(lo, hi);
+            edit.param = Some((ci, name, Fixed::from_f64_lossy(x)));
+        }
+        // The money is in the clause's line; here, what the share is of.
+        if matches!(l.unit, LimitUnit::ShareOfGdp | LimitUnit::ShareOfGdpYearly) {
+            let country = arg(country_name(i18n, giver));
+            bf_ui_kit::small(ui, &i18n.tr_args("table-of-gdp", &[("country", country)]));
+        }
+    }
+    revision_lines(ui, i18n, &c.kind);
+    if let ClauseKind::Debt { terms: Some(t) } = &c.kind {
+        bf_ui_kit::small(
+            ui,
+            &i18n.tr_args(
+                "table-annuity",
+                &[("money", arg(money(i18n, f(t.annuity))))],
+            ),
+        );
+    }
+    if let ClauseKind::Recognition { border } = &c.kind {
+        let mut on = *border;
+        let b = ui.checkbox(&mut on, i18n.tr("table-recognition-border"));
+        if keys::item(
+            ui,
+            'B',
+            format!("treaty.border.{ci}"),
+            &(ci + 1).to_string(),
+            b.rect,
+        ) {
+            edit.border = Some((ci, !*border));
+        } else if b.changed() {
+            edit.border = Some((ci, on));
+        }
+    }
+    states(ui, i18n, world, ci, c, giver, st, edit);
+    if may_swap(c) {
+        let b = Button::ghost(&i18n.tr("table-swap"))
+            .size(ButtonSize::Small)
+            .show(ui);
+        let typed = keys::item(
+            ui,
+            'O',
+            format!("treaty.swap.{ci}"),
+            &(ci + 1).to_string(),
+            b.rect,
+        );
+        if b.clicked() || typed {
+            edit.swap = Some(ci);
+        }
+    }
 }
 
 /// The terms a debt revision sets: of which treaty, and what the debt becomes.
@@ -1495,47 +1650,73 @@ fn signed(i18n: &I18n, x: f64) -> String {
     }
 }
 
-/// The two accounts under the scale, the other side's on the right as on the table; a bar has the
-/// same length for the same money on both.
-fn accounts(ui: &mut Ui, i18n: &I18n, me: &str, w: &Weighed) {
+/// The two accounts under the scale, the other side's on the right as on the table: the totals,
+/// and the terms on demand when one of them adds up more than one. A bar has the same length for
+/// the same money on both.
+fn accounts(ui: &mut Ui, i18n: &I18n, me: &str, w: &Weighed, open: &mut bool) {
     if w.proposal.clauses.is_empty() {
         return;
     }
     let scale =
         treaty_meter::largest(&w.me, 0.0).max(treaty_meter::largest(&w.other_account, w.war_end));
+    let parts = |a: &Account, war_end: f64| a.terms.len() + usize::from(war_end != 0.0);
+    let several = parts(&w.me, 0.0) > 1 || parts(&w.other_account, w.war_end) > 1;
+    let detail = several && *open;
+    let mine = |ui: &mut Ui| account(ui, i18n, me, &w.me, 0.0, scale, true, detail);
+    let theirs = |ui: &mut Ui| {
+        let a = &w.other_account;
+        account(ui, i18n, &w.other, a, w.war_end, scale, false, detail);
+    };
     if ui.available_width() >= TWO_COLUMNS {
-        ui.spacing_mut().item_spacing.x = space::XL;
-        bf_ui_kit::columns(ui, 2, |cols| {
-            account(&mut cols[0], i18n, me, &w.me, 0.0, scale);
-            account(
-                &mut cols[1],
-                i18n,
-                &w.other,
-                &w.other_account,
-                w.war_end,
-                scale,
-            );
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XL;
+            bf_ui_kit::columns(ui, 2, |cols| {
+                mine(&mut cols[0]);
+                theirs(&mut cols[1]);
+            });
         });
     } else {
-        account(ui, i18n, &w.other, &w.other_account, w.war_end, scale);
-        account(ui, i18n, me, &w.me, 0.0, scale);
+        theirs(ui);
+        mine(ui);
+    }
+    if several {
+        let text = i18n.tr(if *open {
+            "table-account-close"
+        } else {
+            "table-account-open"
+        });
+        let b = bf_ui_kit::link(ui, &text);
+        if b.clicked() || keys::single(ui, "treaty.account", 'L', b.rect) {
+            *open = !*open;
+        }
     }
 }
 
-/// One party's account: the total and each reason, with its bar against `scale`. `war_end`: what
-/// the end of the war adds to it.
-fn account(ui: &mut Ui, i18n: &I18n, tag: &str, a: &Account, war_end: f64, scale: f64) {
+/// One party's account: the total and, with `detail`, each reason with its bar against `scale`.
+/// `war_end`: what the end of the war adds to it. `mine`: the player's own, told as good or bad.
+#[allow(clippy::too_many_arguments)]
+fn account(
+    ui: &mut Ui,
+    i18n: &I18n,
+    tag: &str,
+    a: &Account,
+    war_end: f64,
+    scale: f64,
+    mine: bool,
+    detail: bool,
+) {
     // Clauses the table does not price yet: "US$ 0" would read as worthless.
-    if a.terms.is_empty() && war_end == 0.0 && !a.clauses.is_empty() {
+    if a.terms.is_empty() && war_end == 0.0 {
         let country = arg(country_name(i18n, tag));
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args("table-account-unpriced", &[("country", country)]),
-        );
+        let text = if a.clauses.is_empty() {
+            i18n.tr("table-account-empty")
+        } else {
+            i18n.tr_args("table-account-unpriced", &[("country", country)])
+        };
+        bf_ui_kit::small(ui, &text);
         return;
     }
     let sum = a.total + war_end;
-    let total = signed(i18n, sum);
     ui.horizontal_wrapped(|ui| {
         ui.label(
             RichText::new(i18n.tr_args(
@@ -1546,35 +1727,21 @@ fn account(ui: &mut Ui, i18n: &I18n, tag: &str, a: &Account, war_end: f64, scale
             .strong(),
         );
         ui.label(
-            RichText::new(total)
+            RichText::new(signed(i18n, sum))
                 .font(sans(size::BODY))
-                .color(if sum > 0.0 {
-                    color::POSITIVE
-                } else {
-                    color::DANGER
-                }),
+                .color(treaty_meter::worth_ink(sum, mine)),
         );
     });
+    if !detail {
+        return;
+    }
+    let mut reason =
+        |name: &str, v: f64| treaty_meter::reason(ui, name, &signed(i18n, v), v, scale, mine);
     for (t, v) in &a.terms {
-        treaty_meter::reason(
-            ui,
-            &i18n.tr(&format!("term-{}", t.key())),
-            &signed(i18n, *v),
-            *v,
-            scale,
-        );
+        reason(&i18n.tr(&format!("term-{}", t.key())), *v);
     }
     if war_end != 0.0 {
-        treaty_meter::reason(
-            ui,
-            &i18n.tr("table-term-war-end"),
-            &signed(i18n, war_end),
-            war_end,
-            scale,
-        );
-    }
-    if a.terms.is_empty() && war_end == 0.0 {
-        bf_ui_kit::small(ui, &i18n.tr("table-account-empty"));
+        reason(&i18n.tr("table-term-war-end"), war_end);
     }
 }
 
@@ -1681,7 +1848,7 @@ fn coalition(ui: &mut Ui, i18n: &I18n, w: &Weighed) {
     }
 }
 
-fn warn(ui: &mut Ui, text: &str) {
+fn warn(ui: &mut Ui, text: &str) -> egui::Response {
     ui.add(
         egui::Label::new(
             RichText::new(text)
@@ -1689,30 +1856,39 @@ fn warn(ui: &mut Ui, text: &str) {
                 .color(color::DANGER),
         )
         .wrap(),
-    );
+    )
 }
 
-/// PG1: how far each payer of a payment can pay at sight, and the warning past it.
+/// PG1: how far a payer can pay at sight, and where it comes from.
+fn at_sight_tip(i18n: &I18n, a: &AtSightNote) -> String {
+    let up_to = i18n.tr_args(
+        "table-at-sight",
+        &[
+            ("country", arg(country_name(i18n, &a.payer))),
+            ("limit", arg(money(i18n, a.cash + a.credit))),
+        ],
+    );
+    let from = i18n.tr_args(
+        "table-at-sight-credit",
+        &[
+            ("cash", arg(money(i18n, a.cash))),
+            ("credit", arg(money(i18n, a.credit))),
+        ],
+    );
+    format!("{up_to} {from}")
+}
+
+/// PG1: the warning of a payment past what its payer can pay at sight.
 fn at_sight(ui: &mut Ui, i18n: &I18n, n: &ClauseNote) {
-    for a in &n.at_sight {
-        let who = || ("country", arg(country_name(i18n, &a.payer)));
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args(
-                "table-at-sight",
-                &[who(), ("limit", arg(money(i18n, a.cash + a.credit)))],
-            ),
-        )
-        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(
-            "table-at-sight-credit",
+    for a in n.at_sight.iter().filter(|a| a.over > Fixed::ZERO) {
+        let text = i18n.tr_args(
+            "table-at-sight-over",
             &[
-                ("cash", arg(money(i18n, a.cash))),
-                ("credit", arg(money(i18n, a.credit))),
+                ("country", arg(country_name(i18n, &a.payer))),
+                ("limit", arg(money(i18n, a.cash + a.credit))),
             ],
-        )));
-        if a.over > Fixed::ZERO {
-            warn(ui, &i18n.tr_args("table-at-sight-over", &[who()]));
-        }
+        );
+        warn(ui, &text).on_hover_text(bf_ui_kit::tooltip_text(&at_sight_tip(i18n, a)));
     }
 }
 
@@ -1729,16 +1905,6 @@ pub fn show_received(
     ui.spacing_mut().item_spacing.y = space::SM;
     let me = line.to.as_str();
     let other = line.from.as_str();
-    bf_ui_kit::title(
-        ui,
-        &match &line.land {
-            Some(l) => land_title(i18n, world, other, l),
-            None => i18n.tr_args(
-                "table-received-title",
-                &[("country", arg(country_name(i18n, other)))],
-            ),
-        },
-    );
     if let Some(l) = &line.land {
         land_card(ui, i18n, world, other, l, out);
     }
@@ -1803,7 +1969,8 @@ pub fn show_received(
     };
     bf_ui_kit::stat_row(ui, &i18n.tr("table-term"), &term);
     bf_ui_kit::stat_row(ui, &i18n.tr("table-notice"), &years(i18n, p.notice_years));
-    account(ui, i18n, me, &w.me, 0.0, treaty_meter::largest(&w.me, 0.0));
+    let scale = treaty_meter::largest(&w.me, 0.0);
+    account(ui, i18n, me, &w.me, 0.0, scale, true, w.me.terms.len() > 1);
     coalition(ui, i18n, w);
     bf_ui_kit::small(
         ui,
@@ -2046,16 +2213,13 @@ fn read_only(
                 .collect();
             ui.add(egui::Label::new(shown.join(", ")).wrap());
         }
-        if let Some(n) = w.notes.get(ci)
-            && let Some(front) = n.dormant
-        {
-            bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
-        }
         if let Some(n) = w.notes.get(ci) {
+            standing(ui, i18n, n);
             at_sight(ui, i18n, n);
         }
         let mine = w.me.clauses.get(ci).copied().unwrap_or(0.0);
-        if worth && mine != 0.0 {
+        // A payment is worth its amount, already told above.
+        if worth && mine != 0.0 && !matches!(c.kind, ClauseKind::Payment { .. }) {
             bf_ui_kit::small(
                 ui,
                 &i18n.tr_args("table-clause-mine", &[("value", arg(signed(i18n, mine)))]),
@@ -2387,5 +2551,34 @@ mod tests {
         assert_eq!(q.side_a, vec!["GBR".to_owned()]);
         assert_eq!(q.clauses[0].giver, Side::Junior);
         assert_eq!(swapped(&q), p);
+    }
+
+    /// Each kind of clause has its sentence, and each reason to be off its own, in both languages.
+    #[test]
+    fn every_clause_is_told_with_its_two_sides() {
+        let mut cat = catalogue();
+        let mut wanted: Vec<String> = vec!["idle-recognition".into()];
+        for live in [false, true] {
+            (cat.war_live, cat.tariffs_live) = (live, live);
+            for key in ClauseKind::KEYS {
+                wanted.push(format!("say-{key}"));
+                wanted.extend(cat.idle(key).map(|why| format!("idle-{why}")));
+            }
+        }
+        for locale in ["pt-BR", "en"] {
+            let file = format!(
+                "{}/../../assets/i18n/{locale}/treaties.ftl",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let text = std::fs::read_to_string(file).unwrap();
+            for id in &wanted {
+                let line = format!("\n{id} = ");
+                assert!(text.contains(&line), "{locale}: {id}");
+            }
+        }
+        // With everything on, what the war and the trade read is offered.
+        for key in ["defence", "tariff_cap", "customs_union", "payment"] {
+            assert_eq!(cat.idle(key), None, "{key}");
+        }
     }
 }
