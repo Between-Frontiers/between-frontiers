@@ -739,6 +739,10 @@
     // law of the list its head, its new form of government or a crisis brings. The heads need
     // `characters`. Off: laws change only by the movements, the interest groups and war.
     government_programmes: false,
+    // Each country keeps the interest groups its government rests on (data/politics/governing.ron,
+    // data/scenario/1925/governing.ron; docs/politics.pt-BR.md, "Quem governa"). Off: in the laws a
+    // country without a player chooses, every group weighs its clout.
+    who_governs: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

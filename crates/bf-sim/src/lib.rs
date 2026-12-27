@@ -19,6 +19,7 @@ pub mod economy;
 pub mod foreign_capital;
 pub mod foreign_stakes;
 pub mod game;
+pub mod governing;
 pub mod history_entries;
 pub mod history_pressure;
 pub mod indicators;
