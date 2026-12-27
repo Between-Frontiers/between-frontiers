@@ -35,6 +35,8 @@ const SHARE_W: f32 = 250.0;
 /// Within a column of a share: the number, the worst type at its right, the mark and the bar.
 const PCT_W: f32 = 48.0;
 const WORST_W: f32 = 66.0;
+/// The standard of 1925 is written there too, a little into the free space of the next column.
+const STANDARD_W: f32 = WORST_W + 20.0;
 const MARK_W: f32 = 18.0;
 const BAR_W: f32 = 88.0;
 const BAR_H: f32 = 7.0;
@@ -279,8 +281,26 @@ fn in_units(filter: Option<Domain>) -> bool {
 /// short and hidden in the line.
 struct Share {
     shown: f64,
+    /// IA10: what the army makes good, where it is held to the share it had in 1925.
+    standard: Option<f64>,
     short: bool,
     worst: Option<f64>,
+}
+
+impl Share {
+    fn said(&self, i18n: &I18n) -> String {
+        let held = pct(i18n, self.shown * 100.0, 0);
+        match self.standard {
+            Some(s) => i18n.tr_args(
+                "forces-equipment-standard",
+                &[
+                    ("held", arg(held)),
+                    ("standard", arg(pct(i18n, s * 100.0, 0))),
+                ],
+            ),
+            None => held,
+        }
+    }
 }
 
 /// What a line of the table shows.
@@ -311,11 +331,7 @@ impl Line {
             (&self.training, "forces-col-training"),
         ] {
             if let Some(s) = share {
-                said = format!(
-                    "{said} · {} {}",
-                    i18n.tr(key),
-                    pct(i18n, s.shown * 100.0, 0)
-                );
+                said = format!("{said} · {} {}", i18n.tr(key), s.said(i18n));
             }
         }
         said
@@ -324,7 +340,12 @@ impl Line {
 
 /// The shares of `rows`. `hides`: the types are not on show under the line.
 fn shares(rows: &[ForceRow], hides: bool) -> [Option<Share>; 2] {
-    let of = |shown: fn(&ForceRow) -> f64, due: fn(&ForceRow) -> f64| {
+    let standard = rows
+        .iter()
+        .any(|r| r.standard.is_some())
+        .then(|| average(rows, |r| r.standard.unwrap_or(1.0)))
+        .flatten();
+    let of = |shown: fn(&ForceRow) -> f64, due: fn(&ForceRow) -> f64, standard| {
         // One type may hold more than it needs; the average of several does not count it.
         let value = match rows {
             [one] => shown(one),
@@ -332,6 +353,7 @@ fn shares(rows: &[ForceRow], hides: bool) -> [Option<Share>; 2] {
         };
         Some(Share {
             shown: value,
+            standard,
             short: average(rows, due).is_some_and(|x| x < SHORT),
             worst: worst(rows, due)
                 .filter(|(_, x)| hides && rows.len() > 1 && *x < SHORT)
@@ -339,8 +361,8 @@ fn shares(rows: &[ForceRow], hides: bool) -> [Option<Share>; 2] {
         })
     };
     [
-        of(|r| r.equipment, equipped),
-        of(|r| r.training, |r| r.training),
+        of(|r| r.equipment, equipped, standard),
+        of(|r| r.training, |r| r.training, None),
     ]
 }
 
@@ -387,27 +409,40 @@ fn numbers(ui: &Ui, i18n: &I18n, rect: Rect, c: &Columns, line: &Line) {
             fill.set_width(bar_w * s.shown.clamp(0.0, 1.0) as f32);
             let tint = if s.short { inks.danger } else { inks.accent };
             ui.painter().rect_filled(fill, radius::HAIR, tint);
+            if let Some(standard) = s.standard {
+                let x = bar.left() + bar_w * standard.clamp(0.0, 1.0) as f32;
+                let mark = Stroke::new(1.5, inks.text);
+                ui.painter().vline(x, bar.expand(2.0).y_range(), mark);
+            }
         }
         if s.short || s.worst.is_some() {
             let x = bar_right - bar_w.max(0.0) - MARK_W / 2.0 - space::XXS;
             let at = Rect::from_center_size(Pos2::new(x, rect.center().y), Vec2::splat(size::BODY));
             paint_icon(ui, Icon::Alert, at, inks.danger);
         }
-        if let Some(w) = s.worst {
-            let share = [("share", arg(pct(i18n, w * 100.0, 0)))];
-            let text = i18n.tr_args("defence-worst", &share);
-            let (g, _) = super::journal::one_line(
+        let beside = match (s.worst, s.standard) {
+            (Some(w), _) => Some(("defence-worst", w, inks.danger, WORST_W)),
+            (None, Some(w)) => Some(("defence-standard", w, inks.text_muted, STANDARD_W)),
+            (None, None) => None,
+        };
+        if let Some((key, share, tint, room)) = beside {
+            let text = i18n.tr_args(key, &[("share", arg(pct(i18n, share * 100.0, 0)))]);
+            let (g, cut) = super::journal::one_line(
                 ui.painter(),
                 &text,
                 sans(size::SMALL),
-                inks.danger,
-                WORST_W * c.scale - space::XS,
+                tint,
+                room * c.scale - space::XS,
             );
+            // The mark on the bar and the tip still tell the standard.
+            if cut && s.worst.is_none() {
+                continue;
+            }
             let at = Pos2::new(
                 rect.left() + end + space::XS,
                 rect.center().y - g.size().y / 2.0,
             );
-            ui.painter().galley(at, g, inks.danger);
+            ui.painter().galley(at, g, tint);
         }
     }
 }
@@ -638,15 +673,9 @@ fn type_row(
     if r.domain != Domain::Land {
         tip = format!("{tip}\n{}", amount(i18n, r.domain, r.elements, 0));
     }
-    if let Some(s) = r.standard {
-        // IA10: held to the 1925 share of the full equipment.
-        let held = i18n.tr_args(
-            "forces-equipment-standard",
-            &[
-                ("held", arg(pct(i18n, r.equipment * 100.0, 0))),
-                ("standard", arg(pct(i18n, s * 100.0, 0))),
-            ],
-        );
+    // IA10: held to the 1925 share of the full equipment.
+    if let Some(share) = line.equipment.as_ref().filter(|s| s.standard.is_some()) {
+        let held = share.said(i18n);
         tip = format!("{tip}\n{held}\n{}", i18n.tr("forces-standard-tip"));
     }
     if can {

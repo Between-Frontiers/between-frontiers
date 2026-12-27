@@ -76,6 +76,7 @@ defence-generation = generation { $n }
 defence-generation-short = gen. { $n }
 defence-col-units = Units
 defence-worst = worst { $share }
+defence-standard = standard { $share }
 defence-said-men = { $men } men
 defence-subtotal = Subtotal: { $domain }
 defence-total = In service, whole country
