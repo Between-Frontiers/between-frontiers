@@ -55,19 +55,18 @@ fn the_entry_reads_the_crisis_and_what_can_be_done() {
 
     let since = Date::new(1931, 6, 1);
     w.slump.countries[usa] = Slump {
-        profit: Fixed::from_int(70),
+        drop: 80,
         fall: 300,
         weak: 4,
         jobless: Fixed::from_ratio(15, 100),
-        trend: Some(Fixed::from_ratio(8, 100)),
-        lit: [false, true, true, false],
+        lit: [true, false, true],
         open: Some(Crisis {
             since,
-            opened_by: [false, true, true, false],
-            profit: Fixed::from_int(100),
+            opened_by: [true, false, true],
             jobless: Fixed::from_ratio(8, 100),
             calm: 0,
         }),
+        ..Slump::default()
     };
     let e = read(&w, &r).expect("the entry");
     assert_eq!((e.id.as_str(), e.tone), ("slump", Tone::Warning));
@@ -77,44 +76,46 @@ fn the_entry_reads_the_crisis_and_what_can_be_done() {
             .find(|c| c.label.id == id)
             .and_then(|c| c.holds)
     };
+    assert_eq!(holds("slump-sign-output"), Some(true));
     assert_eq!(holds("slump-sign-run"), Some(false));
     assert_eq!(holds("slump-sign-profit"), Some(true));
-    assert_eq!(holds("slump-sign-jobless"), Some(true));
-    // 70 against 80 (a fifth under 100), 15 % against 13 %.
-    for id in ["slump-exit-calm", "slump-exit-profit", "slump-exit-jobless"] {
-        assert_eq!(holds(id), Some(false), "{id}");
-    }
+    assert_eq!(holds("slump-jobless"), None, "said, lights nothing");
+    assert_eq!(holds("slump-exit-calm"), Some(false));
 
     let answer = |e: &Entry, k: &str| e.answers.iter().find(|a| a.key == k).cloned();
     let deposits = answer(&e, "deposits").expect("the banking law");
-    assert_eq!((deposits.screen, deposits.taken), (Screen::Laws, None));
+    assert_eq!(
+        (deposits.folder, deposits.taken),
+        (Some(Screen::Laws), false)
+    );
     for (k, screen) in [
         ("rate", Screen::Money),
         ("works", Screen::Works),
         ("deficit", Screen::Budget),
         ("tariff", Screen::Trade),
     ] {
-        assert_eq!(answer(&e, k).expect(k).screen, screen, "{k}");
+        assert_eq!(answer(&e, k).expect(k).folder, Some(screen), "{k}");
     }
 
-    // The run turns it red; the answers taken say so; the levels of before close it.
+    // The routine works are said, and are no answer given.
+    assert!(!answer(&e, "works").unwrap().taken);
+
+    // The run turns it red; the answers taken say so; the calm year closes it.
     let p = r.politics.as_deref().unwrap();
     let law = p.law("deposit_insurance").unwrap();
     w.politics.laws[usa][usize::from(p.laws[law].group)] = Some(law as u16);
     w.econ.markets[usa].levers.deficit_cap = Some(40);
     let now = &mut w.slump.countries[usa];
-    now.lit = [true, false, false, false];
-    now.profit = Fixed::from_int(80);
-    now.jobless = Fixed::from_ratio(13, 100);
+    now.lit = [false, true, false];
     now.open.as_mut().unwrap().calm = CALM_MONTHS;
     let e = read(&w, &r).expect("the entry");
     assert_eq!(e.tone, Tone::Danger);
     assert!(e.exit.iter().all(|c| c.holds == Some(true)));
     assert_eq!(
-        answer(&e, "deposits").unwrap().taken.unwrap().id,
+        answer(&e, "deposits").unwrap().stands.unwrap().id,
         "slump-taken-law"
     );
-    let cap = answer(&e, "deficit").unwrap().taken.unwrap();
+    let cap = answer(&e, "deficit").unwrap().stands.unwrap();
     assert!(matches!(
         cap.args[0].1,
         bf_client::journal::Arg::Value(Value::Share(v)) if (v - 0.04).abs() < 1e-9

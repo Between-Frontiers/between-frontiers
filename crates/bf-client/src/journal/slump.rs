@@ -4,17 +4,20 @@
 
 use super::*;
 use bf_sim::econ::gold::Regime;
-use bf_sim::slump::{CALM_MONTHS, GOLD_WEEKS, JOBLESS_RISE, PROFIT_FALL, PROFIT_MONTHS};
+use bf_sim::slump::{CALM_MONTHS, OUTPUT_FALL, PROFIT_FALL, PROFIT_MONTHS};
 
 /// Something the government may do about the crisis. Its texts are `slump-answer-{key}`, with
 /// `-does`, `-costs` and `-pace`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     pub key: &'static str,
-    /// The folder that owns the control.
-    pub screen: Screen,
-    /// How it already stands, when the country has done it.
-    pub taken: Option<Label>,
+    /// The folder that owns the control; `None` for the gold standard, a decision of the journal's
+    /// own window.
+    pub folder: Option<Screen>,
+    /// The country has done it.
+    pub taken: bool,
+    /// How it stands today, done or not.
+    pub stands: Option<Label>,
     /// Keys of the interest groups that gain and that lose with it. Only a law has them: the
     /// simulation gives the groups no opinion of the other answers.
     pub backs: Vec<String>,
@@ -22,11 +25,13 @@ pub struct Answer {
 }
 
 impl Answer {
-    fn new(key: &'static str, screen: Screen, taken: Option<Label>) -> Self {
+    /// An answer that is done once there is something to say of it.
+    fn new(key: &'static str, folder: Option<Screen>, stands: Option<Label>) -> Self {
         Self {
             key,
-            screen,
-            taken,
+            folder,
+            taken: stands.is_some(),
+            stands,
             backs: Vec::new(),
             opposes: Vec::new(),
         }
@@ -44,7 +49,7 @@ pub(super) fn entry(
         return;
     };
     let Some(open) = &s.open else { return };
-    let [run, profit, jobless, short] = s.lit;
+    let [output, run, profit] = s.lit;
     let mut e = super::entry(
         Kind::Slump { since: open.since },
         if run { Tone::Danger } else { Tone::Warning },
@@ -53,9 +58,16 @@ pub(super) fn entry(
         Screen::Budget,
     );
 
-    // What is lit now. The gold counts only while the country is on it.
+    // What is lit now, then the jobless and the gold, which light nothing. The gold is said only
+    // while the country is on it.
     let months = |n: u8| Value::Count(i64::from(n));
     let fall = |v: i32| Value::Share(f64::from(v) / 1000.0);
+    e.enter.push(
+        Condition::new(label("slump-sign-output"))
+            .measured(fall(s.drop))
+            .limit(Cmp::AtLeast, fall(OUTPUT_FALL))
+            .holds(output),
+    );
     e.enter
         .push(Condition::new(label("slump-sign-run")).holds(run));
     e.enter.push(
@@ -64,21 +76,15 @@ pub(super) fn entry(
             .limit(Cmp::AtLeast, fall(PROFIT_FALL))
             .holds(profit),
     );
-    let rise = f(s.jobless - s.trend.unwrap_or(s.jobless));
     e.enter.push(
-        Condition::new(label("slump-sign-jobless"))
-            .measured(Value::Share(rise))
-            .limit(Cmp::AtLeast, fall(JOBLESS_RISE))
-            .holds(jobless),
+        Condition::new(label("slump-jobless").value("then", Value::Share(f(open.jobless))))
+            .measured(Value::Share(f(s.jobless))),
     );
     let gold = rules.gold.and(world.gold.countries.get(c));
     let on_gold = gold.is_some_and(|g| g.regime == Regime::Gold);
     if let Some(g) = gold.filter(|_| on_gold) {
         e.enter.push(
-            Condition::new(label("slump-sign-gold"))
-                .measured(Value::Weeks(f64::from(g.weeks_short)))
-                .limit(Cmp::AtLeast, Value::Weeks(f64::from(GOLD_WEEKS)))
-                .holds(short),
+            Condition::new(label("slump-gold")).measured(Value::Weeks(f64::from(g.weeks_short))),
         );
     }
 
@@ -99,24 +105,11 @@ pub(super) fn entry(
 
     e.answers = answers(world, c, m, rules, works, gold.is_some().then_some(on_gold));
 
-    // What is left for it to close: all three.
     e.exit.push(
         Condition::new(label("slump-exit-calm"))
             .measured(months(open.calm))
             .limit(Cmp::AtLeast, months(CALM_MONTHS))
             .holds(open.calm >= CALM_MONTHS),
-    );
-    e.exit.push(
-        Condition::new(label("slump-exit-profit"))
-            .measured(Value::Money(f(s.profit)))
-            .limit(Cmp::AtLeast, Value::Money(f(open.profit_back())))
-            .holds(s.profit >= open.profit_back()),
-    );
-    e.exit.push(
-        Condition::new(label("slump-exit-jobless"))
-            .measured(Value::Share(f(s.jobless)))
-            .limit(Cmp::AtMost, Value::Share(f(open.jobless_back())))
-            .holds(s.jobless <= open.jobless_back()),
     );
     out.push(e);
 }
@@ -140,28 +133,32 @@ fn answers(
     }
     if let Some(on) = on_gold {
         let left = (!on).then(|| label("slump-taken-gold"));
-        out.push(Answer::new("gold", Screen::Money, left));
+        out.push(Answer::new("gold", None, left));
     }
     let rate = m.money.rate_command;
     out.push(Answer::new(
         "rate",
-        Screen::Money,
+        Some(Screen::Money),
         rate.map(|r| label("slump-taken-rate").value("rate", Value::Percent(f(r)))),
     ));
     let queued = works.public;
-    out.push(Answer::new(
-        "works",
-        Screen::Works,
-        (queued > 0).then(|| label("slump-taken-works").value("n", Value::Count(queued as i64))),
-    ));
+    // The state always has some routine works: the count is said, but is no answer given.
+    out.push(Answer {
+        taken: false,
+        ..Answer::new(
+            "works",
+            Some(Screen::Works),
+            Some(label("slump-stands-works").value("n", Value::Count(queued as i64))),
+        )
+    });
     out.push(Answer::new(
         "deficit",
-        Screen::Budget,
+        Some(Screen::Budget),
         (m.levers.deficit_cap).map(|v| {
             label("slump-taken-deficit").value("cap", Value::Share(f64::from(v) / 1000.0))
         }),
     ));
-    out.push(Answer::new("tariff", Screen::Trade, None));
+    out.push(Answer::new("tariff", Some(Screen::Trade), None));
     out
 }
 
@@ -177,9 +174,9 @@ fn by_law(world: &GameWorld, c: usize, p: &Politics, law: usize, key: &'static s
             Some(d) => label("slump-taken-law-since").arg("date", Arg::Date(d)),
             None => label("slump-taken-law"),
         };
-        return Answer::new(key, Screen::Laws, Some(taken));
+        return Answer::new(key, Some(Screen::Laws), Some(taken));
     }
-    let mut a = Answer::new(key, Screen::Laws, None);
+    let mut a = Answer::new(key, Some(Screen::Laws), None);
     for (ig, stance) in bf_sim::polity::stances(p, s, c, law).iter().enumerate() {
         let side = match stance.total {
             0 => continue,

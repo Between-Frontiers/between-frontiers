@@ -213,6 +213,8 @@ pub struct Response {
     /// Entry ids whose pin was toggled.
     pub toggle_pin: Vec<String>,
     pub open: Option<crate::journal::Screen>,
+    /// A decision of this window an entry leads to (its id in `Window::picked`).
+    pub decide: Option<&'static str>,
     /// The player confirmed freeing land: (states, the catalogue's tag, as a subject).
     pub liberate: Option<(Vec<String>, Option<String>, bool)>,
     /// The player confirmed mobilizing (`true`) or sending the reserve home (`false`).
@@ -1287,6 +1289,9 @@ pub fn show(
                     ui.set_max_width(detail.width() - SCROLL_GUTTER);
                     super::scroll_keys(ui);
                     entry_detail(ui, i18n, world, picked, pinned, &mut out);
+                    if let Some(id) = out.decide.take() {
+                        window.picked = Some(id.to_owned());
+                    }
                     decision(ui, i18n, picked, &mut window.confirm, &mut out);
                     if let Some(s) = &picked.service {
                         service(
@@ -1757,14 +1762,14 @@ fn answers(
     section(ui, i18n, "slump-answers");
     for a in list {
         bf_ui_kit::gap(ui, space::XS);
-        let (glyph, tint) = if a.taken.is_some() {
+        let (glyph, tint) = if a.taken {
             (Mark::Reached, color::POSITIVE)
         } else {
             (Mark::Ahead, color::TEXT_MUTED)
         };
         let key = |part: &str| i18n.tr(&format!("slump-answer-{}{part}", a.key));
         mark_line(ui, glyph, tint, key(""), Some(key("-pace")));
-        if let Some(l) = &a.taken {
+        if let Some(l) = &a.stands {
             bf_ui_kit::small(ui, &text(i18n, world, l));
         }
         bf_ui_kit::small(ui, &key("-does"));
@@ -1778,8 +1783,12 @@ fn answers(
         }
         // Several answers open the same folder: the link's id is the answer's.
         ui.push_id(a.key, |ui| {
-            if bf_ui_kit::link(ui, &i18n.tr(open_key(a.screen))).clicked() {
-                out.open = Some(a.screen);
+            let key = a.folder.map_or("slump-open-gold", open_key);
+            if bf_ui_kit::link(ui, &i18n.tr(key)).clicked() {
+                match a.folder {
+                    Some(screen) => out.open = Some(screen),
+                    None => out.decide = Some(GOLD),
+                }
             }
         });
     }

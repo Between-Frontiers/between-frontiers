@@ -1880,6 +1880,46 @@ prédio": o homem no alto era um operário trabalhando. É só cor. Ela é lida 
 nada no save. Sai para qualquer país que o jogador controle, só com `share_market` e `market_mood` ligadas. Dez anos
 depois, uma queda que coube entre dois dezembros some do gráfico, e a queda seguinte volta a dar a notícia.
 
+## Crise econômica (chave `economic_crisis`, 2026-12-27)
+
+O jogador não tinha como saber que o país entrou em crise, nem o que podia fazer a respeito. Com a chave,
+`bf_sim::slump` lê cada país no dia 1 do mês e abre uma crise pelo que a simulação mede, nunca por data. Nesta
+fase ela só avisa e mostra as respostas. Desligada, nada é medido.
+
+### O sinal
+
+- **Produção:** a produção real por semana dos últimos três meses, 5 % ou mais abaixo da dos mesmos três meses do ano
+  anterior. Abre a crise sozinha.
+- **Corrida aos bancos** junto de **lucro** das empresas 20 % abaixo da tendência por três meses seguidos. Um sem o
+  outro não abre.
+- **Fecha** com 12 meses seguidos sem nenhum dos três sinais. Não se exige a volta ao nível de antes: um país que
+  empobrece de vez ficaria em crise para sempre.
+- **Só informam:** o desemprego, comparado com o do dia em que a crise abriu, e as semanas com a cobertura em ouro abaixo
+  da legal.
+
+Os 5 % são **valor de desenho**: uma queda de 10 % em dois anos contém ao menos um ano de queda de 5,1 %. A produção se
+divide pelas semanas do mês, porque um trimestre de 14 semanas contra um de 13 já daria 7 % de diferença. Quando uma
+região muda de país, a produção guardada acompanha a renda que mudou de mãos, para uma província perdida não parecer crise.
+
+### O que o jogador vê
+
+Um aviso no mês em que a crise abre e a entrada "Crise econômica" nas Agendas: os sinais com o medido e o limite, o que as
+regras de sempre já fazem, o que o governo pode fazer (garantir depósitos, sair do ouro, baixar juros, obras, déficit,
+tarifas) com efeito, custo e prazo, e o que falta para fechar. Cada resposta leva à pasta que tem o comando.
+
+### Por que não o primeiro sinal
+
+A primeira regra abria com a corrida sozinha, ou com dois entre lucro, desemprego e ouro, e só fechava de volta ao nível de
+antes. Medida numa rodada de 101 anos com as dez chaves da crise ligadas, em 14 países, ela reprovou no critério escrito
+antes:
+
+- a Argentina abriu em 1953 e não fechou mais;
+- 5 dos 14 países abriram entre 1925 e 1928;
+- 47 quedas de 10 % ou mais do PIB real em dois anos passaram sem aviso.
+
+Cada país só tem uma corrida em 101 anos, porque a primeira faz do banco central o emprestador de última instância. O
+ouro não saía na rodada, e o desemprego foi lido pela parcela ociosa da confiança.
+
 ## Decisões do dono
 
 Todas decididas em 2026-11-16, como recomendado:

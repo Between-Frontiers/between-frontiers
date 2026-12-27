@@ -1439,7 +1439,9 @@ pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
         }
         match check(world, rules, &op) {
             Ok(()) => {
+                let before = world.slump.moving(&world.econ);
                 let (born, ended, repatriated) = execute(world, rules, &op, date);
+                world.slump.moved(&world.econ, &before);
                 world.borders.changes.push(ChangeRecord {
                     date,
                     op,

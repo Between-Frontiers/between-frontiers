@@ -3600,6 +3600,10 @@ pub struct Switches {
     /// country without a player chooses, the others and the discontented weigh less. Off: every
     /// group weighs its clout.
     pub who_governs: bool,
+    /// The economic crisis (`crate::slump`, docs/confidence.pt-BR.md, "Crise econômica"): on the 1st
+    /// of each month each country compares its output with the year before, and the player's journal
+    /// opens an entry with what can be done about a slump. Off: nothing is read.
+    pub economic_crisis: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4070,6 +4074,7 @@ impl Switches {
         "peace_strikes",
         "government_programmes",
         "who_governs",
+        "economic_crisis",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4335,6 +4340,7 @@ impl Switches {
             "peace_strikes" => self.peace_strikes = true,
             "government_programmes" => self.government_programmes = true,
             "who_governs" => self.who_governs = true,
+            "economic_crisis" => self.economic_crisis = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4849,6 +4855,11 @@ pub fn schedule_with_diag(
                 },
                 shares,
                 mood,
+            });
+        }
+        if switches.economic_crisis {
+            s.add(crate::slump::SlumpMonth {
+                cat: Arc::clone(&cat),
             });
         }
         if let Some(tree) = &tree {
