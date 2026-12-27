@@ -3048,9 +3048,9 @@ fn disband_forces() {
             h.run_steps(4);
         };
         let (land, air, ask) = if en {
-            ("Land, in the metropole:", "Air force:", "Disband 1 type")
+            ("Land, at home:", "Air force:", "Disband… · 1")
         } else {
-            ("Terra, na metrópole:", "Aviação:", "Dissolver 1 tipo")
+            ("Terra, na metrópole:", "Aviação:", "Dissolver… · 1")
         };
         let (infantry, fighters) = if en {
             ("Infantry", "Fighters")

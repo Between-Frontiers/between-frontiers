@@ -24,6 +24,85 @@ fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
     }
 }
 
+struct Texts {
+    reserve: &'static str,
+    equipment: &'static str,
+    home: &'static str,
+    armour: &'static str,
+    air: &'static str,
+    sea: &'static str,
+    strategic: &'static str,
+    all: &'static str,
+    ask: &'static str,
+    keep: &'static str,
+    navy: &'static str,
+    ships: &'static str,
+    aviation: &'static str,
+    planes: &'static str,
+}
+const PT: Texts = Texts {
+    reserve: "Reserva treinada: ",
+    equipment: "Equipamento: ",
+    home: "Terra, na metrópole:",
+    armour: "Blindados",
+    air: "Ar",
+    sea: "Mar",
+    strategic: "Estratégico",
+    all: "Todos",
+    ask: "Dissolver… · ",
+    keep: "Manter",
+    navy: "Marinha:",
+    ships: "Contratorpedeiros",
+    aviation: "Aviação:",
+    planes: "Caças",
+};
+const EN: Texts = Texts {
+    reserve: "Trained reserve: ",
+    equipment: "Equipment: ",
+    home: "Land, at home:",
+    armour: "Armour",
+    air: "Air",
+    sea: "Sea",
+    strategic: "Strategic",
+    all: "All",
+    ask: "Disband… · ",
+    keep: "Keep",
+    navy: "Navy:",
+    ships: "Destroyers",
+    aviation: "Air force:",
+    planes: "Fighters",
+};
+
+/// Every size in both languages.
+fn both<S: Copy>(sizes: [S; 2]) -> impl Iterator<Item = (&'static str, &'static str, S)> {
+    [("pt-BR", "pt"), ("en", "en")]
+        .into_iter()
+        .flat_map(move |(locale, lang)| sizes.map(|s| (locale, lang, s)))
+}
+
+/// Clicks what is not plain text and starts with `part`, scrolled to first.
+fn click(h: &mut egui_kittest::Harness<'_, bf_client::App>, part: &str) {
+    for scroll in [true, false] {
+        let node = h
+            .query_all(egui_kittest::kittest::by().label_contains(part))
+            .find(|n| {
+                let node = n.accesskit_node();
+                node.role() != egui::accesskit::Role::Label
+                    && node.label().is_some_and(|l| l.starts_with(part))
+            })
+            .unwrap_or_else(|| panic!("no {part:?}"));
+        if scroll {
+            node.scroll_to_me();
+            h.run_steps(8);
+        } else {
+            node.click();
+            h.run_steps(4);
+        }
+    }
+    h.event(egui::Event::PointerGone);
+    settle(h);
+}
+
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn the_defence_folder() {
@@ -50,125 +129,59 @@ fn the_defence_folder() {
                 settle(&mut h);
             }
             // As the folder opens: no mark, no drawer, the origins closed.
-            shot(&mut h, THEME, &format!("632-peace-opening-{lang}-{tag}"));
-            // The drawer of the reserve.
-            let reserve = if lang == "en" {
-                "Trained reserve: "
-            } else {
-                "Reserva treinada: "
-            };
-            for name in [Some(format!("629-peace-reserve-{lang}-{tag}")), None] {
-                h.query_all(egui_kittest::kittest::by().label_contains(reserve))
-                    .next()
-                    .unwrap()
-                    .click();
-                h.run_steps(4);
-                h.event(egui::Event::PointerGone);
-                h.run_steps(4);
-                if let Some(name) = name {
-                    shot(&mut h, THEME, &name);
-                }
-            }
-            // The table open on an origin with a type marked, one domain, and the steps.
-            let click = |h: &mut egui_kittest::Harness<'_, bf_client::App>, part: &str| {
-                let found = h
-                    .query_all(egui_kittest::kittest::by().label_contains(part))
-                    .find(|n| {
-                        let node = n.accesskit_node();
-                        node.role() != egui::accesskit::Role::Label
-                            && node.label().is_some_and(|l| l.starts_with(part))
-                    })
-                    .map(|n| n.scroll_to_me());
-                found.unwrap_or_else(|| panic!("no {part:?}"));
-                h.run_steps(8);
-                let found = h
-                    .query_all(egui_kittest::kittest::by().label_contains(part))
-                    .find(|n| {
-                        let node = n.accesskit_node();
-                        node.role() != egui::accesskit::Role::Label
-                            && node.label().is_some_and(|l| l.starts_with(part))
-                    });
-                found.unwrap_or_else(|| panic!("no {part:?}")).click();
-                h.run_steps(4);
-                h.event(egui::Event::PointerGone);
-                settle(h);
-            };
-            let [
-                home,
-                marked,
-                sea,
-                all,
-                ask,
-                air,
-                strategic,
-                navy,
-                ships,
-                aviation,
-                planes,
-                asks,
-            ] = if lang == "en" {
-                [
-                    "Land, in the metropole:",
-                    "Armour",
-                    "Sea",
-                    "All",
-                    "Disband 1 type",
-                    "Air",
-                    "Strategic",
-                    "Navy:",
-                    "Destroyers",
-                    "Air force:",
-                    "Fighters",
-                    "Disband 3 types",
-                ]
-            } else {
-                [
-                    "Terra, na metrópole:",
-                    "Blindados",
-                    "Mar",
-                    "Todos",
-                    "Dissolver 1 tipo",
-                    "Ar",
-                    "Estratégico",
-                    "Marinha:",
-                    "Contratorpedeiros",
-                    "Aviação:",
-                    "Caças",
-                    "Dissolver 3 tipos",
-                ]
-            };
-            click(&mut h, home);
-            click(&mut h, marked);
-            shot(&mut h, THEME, &format!("625-peace-open-{lang}-{tag}"));
-            click(&mut h, sea);
-            shot(&mut h, THEME, &format!("626-peace-sea-{lang}-{tag}"));
-            for (domain, name) in [(air, "633-peace-air"), (strategic, "634-peace-strategic")] {
-                click(&mut h, domain);
-                shot(&mut h, THEME, &format!("{name}-{lang}-{tag}"));
-            }
-            click(&mut h, all);
-            click(&mut h, ask);
-            shot(&mut h, THEME, &format!("627-peace-disband-{lang}-{tag}"));
+            shot(&mut h, THEME, &format!("640-peace-opening-{lang}-{tag}"));
+            let t = if lang == "en" { &EN } else { &PT };
+            click(&mut h, t.reserve);
+            shot(&mut h, THEME, &format!("641-peace-reserve-{lang}-{tag}"));
+            click(&mut h, t.reserve);
+            // Straight into a domain, with nothing marked and nothing opened.
+            click(&mut h, t.air);
+            shot(&mut h, THEME, &format!("642-peace-air-{lang}-{tag}"));
+            // The gauge of the equipment leads to the worst type from under the filter.
+            click(&mut h, t.equipment);
+            shot(
+                &mut h,
+                THEME,
+                &format!("643-peace-worst-from-air-{lang}-{tag}"),
+            );
+            // Marked, then with its origin closed over the mark.
+            click(&mut h, t.armour);
+            shot(&mut h, THEME, &format!("644-peace-marked-{lang}-{tag}"));
+            click(&mut h, t.home);
+            shot(
+                &mut h,
+                THEME,
+                &format!("645-peace-marked-closed-{lang}-{tag}"),
+            );
+            click(&mut h, t.sea);
+            shot(&mut h, THEME, &format!("646-peace-sea-{lang}-{tag}"));
+            click(&mut h, t.strategic);
+            shot(&mut h, THEME, &format!("647-peace-strategic-{lang}-{tag}"));
+            click(&mut h, t.all);
+            click(&mut h, t.ask);
+            shot(&mut h, THEME, &format!("648-peace-disband-{lang}-{tag}"));
             // The same step with marks of three origins.
-            click(&mut h, if lang == "en" { "Keep" } else { "Manter" });
-            for part in [marked, navy, ships, aviation, planes, asks] {
+            click(&mut h, t.keep);
+            for part in [
+                t.home, t.armour, t.navy, t.ships, t.aviation, t.planes, t.ask,
+            ] {
                 click(&mut h, part);
             }
             shot(
                 &mut h,
                 THEME,
-                &format!("635-peace-disband-many-{lang}-{tag}"),
+                &format!("649-peace-disband-many-{lang}-{tag}"),
             );
             forces::open_orders(&h.ctx);
             settle(&mut h);
-            shot(&mut h, THEME, &format!("628-peace-orders-{lang}-{tag}"));
-            for (i, page) in Page::ALL.into_iter().enumerate() {
+            shot(&mut h, THEME, &format!("650-peace-orders-{lang}-{tag}"));
+            for (i, page) in Page::ALL.into_iter().enumerate().skip(1) {
                 forces::open_page(&h.ctx, page);
                 settle(&mut h);
                 shot(
                     &mut h,
                     THEME,
-                    &format!("{}-peace-{page:?}-{lang}-{tag}", 620 + i),
+                    &format!("{}-peace-{page:?}-{lang}-{tag}", 650 + i),
                 );
             }
         }
@@ -192,41 +205,46 @@ fn the_defence_folder() {
         });
     }
     ordered.sim.run_until(Date::new(1925, 9, 2));
-    for (size, tag) in sizes {
-        let home = user.join(format!("ordered-{tag}"));
+    for (locale, lang, (size, tag)) in both(sizes) {
+        let home = user.join(format!("ordered-{lang}-{tag}"));
         let save = write_campaign(&home, &ordered, "Encomendas", "GBR");
-        let mut h = harness(home, "pt-BR", size);
+        let mut h = harness(home, locale, size);
         open(&mut h, save);
         settle(&mut h);
         for key in [egui::Key::G, egui::Key::T] {
             h.key_press(key);
             settle(&mut h);
         }
-        shot(&mut h, THEME, &format!("636-ordered-Strength-pt-{tag}"));
+        shot(&mut h, THEME, &format!("656-ordered-Strength-{lang}-{tag}"));
         forces::open_orders(&h.ctx);
         settle(&mut h);
-        shot(&mut h, THEME, &format!("637-ordered-orders-pt-{tag}"));
+        shot(&mut h, THEME, &format!("657-ordered-orders-{lang}-{tag}"));
     }
     // At war with the ten gauges of the strip.
     let rules = format!("{},call_up_by_kit,mobilization_levels", war_rules::ON);
     env.set(&rules);
     let mut war = war_rules::at_war(&rules);
     war_rules::ammunition(&mut war, 400, 550);
-    for (size, tag) in sizes {
-        let home = user.join(format!("war-{tag}"));
+    for (locale, lang, (size, tag)) in both(sizes) {
+        let home = user.join(format!("war-{lang}-{tag}"));
         let save = write_campaign(&home, &war, "Guerra", war_rules::TAG);
-        let mut h = harness(home, "pt-BR", size);
+        let mut h = harness(home, locale, size);
         open(&mut h, save);
         settle(&mut h);
         for key in [egui::Key::G, egui::Key::T] {
             h.key_press(key);
             settle(&mut h);
         }
-        for (i, page) in [Page::Strength, Page::Supplies].into_iter().enumerate() {
+        let pages = [Page::Strength, Page::Supplies, Page::People];
+        for (i, page) in pages.into_iter().enumerate() {
             forces::open_page(&h.ctx, page);
             settle(&mut h);
-            shot(&mut h, THEME, &format!("{}-war-{page:?}-pt-{tag}", 630 + i));
+            let name = format!("{}-war-{page:?}-{lang}-{tag}", 658 + i);
+            shot(&mut h, THEME, &name);
         }
+        // The drawer where the men at work and the depot keep part of the reserve at home.
+        click(&mut h, if lang == "en" { EN.reserve } else { PT.reserve });
+        shot(&mut h, THEME, &format!("661-war-reserve-{lang}-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }
