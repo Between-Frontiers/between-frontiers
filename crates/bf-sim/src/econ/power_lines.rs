@@ -406,6 +406,15 @@ impl HashState for PowerLinesState {
             l.flow.hash_state(h);
         }
         self.sent.hash_state(h);
+        // A world saved before anyone put up lines (versions 113 to 116) keeps the hash it was
+        // saved with.
+        if self.works.is_empty()
+            && self.asked.is_empty()
+            && self.due.is_empty()
+            && self.requests.is_empty()
+        {
+            return;
+        }
         h.write_len(self.works.len());
         for w in &self.works {
             w.a.hash_state(h);
@@ -838,6 +847,45 @@ pub fn could_arrive(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A save of versions 113 to 116 with lines keeps the hash it recorded, or it would not load;
+    /// what came after counts as soon as there is any.
+    #[test]
+    fn the_hash_of_before_the_works_stands() {
+        let of = |s: &PowerLinesState| {
+            let mut h = StateHasher::new();
+            s.hash_state(&mut h);
+            h.finish()
+        };
+        let old = PowerLinesState {
+            opened: true,
+            lines: vec![Line {
+                a: 1,
+                b: 2,
+                class: 1,
+                circuits: 3,
+                flow: Fixed::from_int(5),
+            }],
+            sent: vec![Fixed::ONE, Fixed::ZERO],
+            ..Default::default()
+        };
+        // As version 116 wrote it down.
+        let mut h = StateHasher::new();
+        true.hash_state(&mut h);
+        h.write_len(1);
+        1u32.hash_state(&mut h);
+        2u32.hash_state(&mut h);
+        1u8.hash_state(&mut h);
+        3u16.hash_state(&mut h);
+        Fixed::from_int(5).hash_state(&mut h);
+        vec![Fixed::ONE, Fixed::ZERO].hash_state(&mut h);
+        assert_eq!(of(&old), h.finish());
+        let due = PowerLinesState {
+            due: vec![Fixed::ZERO],
+            ..old.clone()
+        };
+        assert_ne!(of(&due), of(&old));
+    }
 
     /// Regions in a row, 100 km apart, each with a line to the next, of these classes and
     /// circuits. A circuit of class 0 carries 100 a week, of class 1, 400.
