@@ -957,6 +957,25 @@ usa o mesmo grão das janelas (`bf_ui_kit::texture`).
 **Opções.** Em Ajustes, a mesa e a inclinação se desligam em separado. Sem a mesa, a câmera volta a parar na
 beira do mapa; sem a inclinação, o mapa fica plano.
 
+## Teatros
+
+A lente "Teatros", na família Laços, mostra os 12 teatros de `data/map/theatres.ron`, que dizem
+onde um exército fica. O cliente só lê o arquivo; nada dela muda a simulação. O desenho está em
+`map/theatres.rs`:
+
+- **Cor:** cada teatro tem a sua (`palette::map::THEATRES`), por cima da cor do país, que ainda
+  aparece um pouco. Com um teatro escolhido, os outros desbotam.
+- **Contorno:** um traço de tinta sobre papel onde dois teatros se encontram em terra, tirado de
+  `provinces.arcs`. No mar, a costa já é o contorno. Cada linha é guardada em cinco níveis de
+  detalhe, e o zoom escolhe o mais grosso que ainda parece liso.
+- **Nome:** de longe, o do teatro toma o lugar do nome dos países; de perto voltam os dos países.
+  A dica do mapa diz o teatro nas duas distâncias.
+
+O primeiro clique escolhe o teatro e não faz mais nada. O clique seguinte dentro dele faz o de
+sempre: de longe o país, de perto o estado. O clique no mar solta tudo. A escolha é
+`MapView::selected_theatre`, que qualquer tela lê e escreve: `None` apaga o realce, e o valor
+escrito com a lente desligada aparece quando ela liga.
+
 ## Fronteiras entre estados
 
 `bf-mapgen borders` grava em `assets/map/borders.ron` o comprimento em km da fronteira entre

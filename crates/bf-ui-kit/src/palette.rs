@@ -135,6 +135,22 @@ pub mod map {
     /// The rest of the line a front being drawn may take.
     pub const FRONT_LINE: Rgb = [150, 150, 150];
 
+    /// The theatres, in the order of `data/map/theatres.ron`: neighbours far apart in hue.
+    pub const THEATRES: [Rgb; 12] = [
+        [92, 122, 164],  // Europe
+        [204, 156, 72],  // Middle East
+        [176, 98, 78],   // Central Asia
+        [140, 98, 146],  // Far East
+        [112, 148, 84],  // South Asia
+        [70, 142, 138],  // South-East Asia
+        [214, 134, 104], // North Africa
+        [132, 130, 62],  // Africa south of the Sahara
+        [80, 134, 150],  // North America
+        [196, 108, 118], // Central America and the Caribbean
+        [150, 126, 84],  // South America
+        [108, 104, 162], // Pacific
+    ];
+
     /// On gold; behind exchange control, hatched.
     pub const GOLD_ON: Rgb = [201, 164, 76];
     pub const GOLD_CONTROL: Rgb = [160, 70, 60];

@@ -38,6 +38,9 @@ pub enum Lens {
     Pick,
     /// The gold standard: on gold in gold, behind exchange control hatched, floating faded.
     Gold,
+    /// The theatres of `data/map/theatres.ron` (`map::theatres`); the one chosen is
+    /// `MapView::selected_theatre`.
+    Theatres,
     /// A metric of each state (index into `state_metric::METRICS`), from the monthly figures.
     State(usize),
 }
@@ -74,7 +77,7 @@ impl Lens {
     }
 }
 
-fn mix(a: Rgb, b: Rgb, t: f32) -> [u8; 4] {
+pub(super) fn mix(a: Rgb, b: Rgb, t: f32) -> [u8; 4] {
     let t = t.clamp(0.0, 1.0);
     let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     [m(a[0], b[0]), m(a[1], b[1]), m(a[2], b[2]), 255]
@@ -100,6 +103,7 @@ pub fn state_color(world: &World, state: usize, lens: Lens, year: i32) -> Option
         | Lens::Fronts
         | Lens::Pick
         | Lens::Gold
+        | Lens::Theatres
         | Lens::State(_) => None,
         Lens::Resource(i) => {
             let key = RESOURCES[i];
@@ -165,6 +169,9 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     }
     if lens == Lens::Gold {
         return gold_palette(world, out);
+    }
+    if lens == Lens::Theatres {
+        return super::theatres::palette(world, out, None);
     }
     if let Lens::State(m) = lens {
         return state_palette(world, out, m);
