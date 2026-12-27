@@ -938,6 +938,7 @@ fn market_extra(
     waiting: super::construction::Waiting<'_>,
     propaganda: Option<(&[(GoodIx, i64)], Fixed)>,
     dividend: Option<Fixed>,
+    lines: Fixed,
 ) -> MarketExtra {
     // The state's own purchases and construction join the demand.
     let mut demand = vec![Fixed::ZERO; cat.goods.len()];
@@ -973,7 +974,8 @@ fn market_extra(
         demand[gi as usize] += supply[gi as usize];
     }
     if let Some(cg) = cat.construction {
-        demand[cg as usize] += super::construction::queue_want(m, waiting);
+        // The queue of works, and the power lines going up beside it.
+        demand[cg as usize] += super::construction::queue_want(m, waiting) + lines;
     }
     for (gi, &left) in m.construction.iter().enumerate() {
         if left > Fixed::ZERO {
@@ -2021,6 +2023,11 @@ impl System<GameWorld> for Week {
         let holders = (self.occupied_works && self.occupier_works)
             .then(|| super::construction::holders(world))
             .flatten();
+        // Points the power lines going up ask for, by market.
+        let line_wants = match cat.power_lines {
+            Some(_) => world.power_lines.wants(world),
+            None => Vec::new(),
+        };
         // The monuments in works, each with its own least time.
         let pace = self
             .monuments
@@ -2253,6 +2260,7 @@ impl System<GameWorld> for Week {
                     }),
                     self.peace_dividend
                         .then(|| world.dividend.get(mi).copied().unwrap_or(Fixed::ZERO)),
+                    line_wants.get(mi).copied().unwrap_or(Fixed::ZERO),
                 )
             })
             .collect();
@@ -2487,7 +2495,7 @@ impl System<GameWorld> for Week {
         }
     }
 
-    fn apply(&self, ctx: &TickCtx, changes: WeekChanges, world: &mut GameWorld) {
+    fn apply(&self, ctx: &TickCtx, mut changes: WeekChanges, world: &mut GameWorld) {
         let stopped = self
             .occupied_works
             .then(|| super::construction::stopped(world))
@@ -2496,6 +2504,8 @@ impl System<GameWorld> for Week {
         let holders = (self.occupied_works && self.occupier_works)
             .then(|| super::construction::holders(world))
             .flatten();
+        let line_hands =
+            (changes.power_lines.as_ref()).map(|p| super::power_lines::hands(world, &p.works));
         // The monuments in works, each with its own least time.
         let pace = self
             .monuments
@@ -2660,9 +2670,20 @@ impl System<GameWorld> for Week {
                 if let Some((_, sales)) = &mut book {
                     sales[mi][cg].paid += d.private_cost + d.public_cost;
                 }
-                m.pool -= d.private_cost;
-                m.treasury -= d.public_cost;
-                m.budget.works = d.public_cost;
+                // The power lines take the same share of what they asked.
+                let (by_fund, by_state) = match (&mut changes.power_lines, &line_hands) {
+                    (Some(lines), Some(hands)) => {
+                        let (fund, state) = lines.deliver(hands, mi, m.buy_ratio[cg]);
+                        (fund * m.price[cg], state * m.price[cg])
+                    }
+                    _ => (Fixed::ZERO, Fixed::ZERO),
+                };
+                if let Some((_, sales)) = &mut book {
+                    sales[mi][cg].paid += by_fund + by_state;
+                }
+                m.pool -= d.private_cost + by_fund;
+                m.treasury -= d.public_cost + by_state;
+                m.budget.works = d.public_cost + by_state;
                 done.extend(d.done);
             }
             for gi in 0..cat.goods.len() {
@@ -2700,7 +2721,8 @@ impl System<GameWorld> for Week {
         if let Some(split) = changes.split {
             world.split_goods = split;
         }
-        if let Some(lines) = changes.power_lines {
+        if let Some(mut lines) = changes.power_lines {
+            lines.finish();
             world.power_lines = lines;
         }
         let mut remitted: Vec<(u16, u16, Fixed, Fixed)> = Vec::new();
