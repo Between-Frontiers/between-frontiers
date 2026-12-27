@@ -961,6 +961,8 @@ impl GameData {
         let fertility_before_fall = optional(&scenario.join("fertility_before_fall.ron"))?;
         let literacy_campaign = optional(&data.join("economy/literacy_campaign.ron"))?;
         let countries: CountriesFile = read(&scenario.join("countries.ron"))?;
+        let start = crate::history_entries::parse_date(&countries.start_date)
+            .ok_or_else(|| format!("countries.ron: start_date {:?}", countries.start_date))?;
         let life_1925 = optional::<LifeFile>(&scenario.join("life.ron"))?
             .map(|f| f.resolve(&countries))
             .transpose()?
@@ -1051,7 +1053,7 @@ impl GameData {
                 p,
                 entries_file.as_ref(),
                 &tags,
-                laplace_schelling::Date::new(1925, 1, 1),
+                start,
             )?)),
             _ => None,
         };
@@ -1093,7 +1095,7 @@ impl GameData {
             &countries,
             tree.clone(),
             politics.as_deref(),
-            laplace_schelling::Date::new(1925, 1, 1),
+            start,
         );
         border_rules.recognition = clauses.as_ref().map(|c| c.policy.recognition_default);
         let border_rules = Arc::new(border_rules);
@@ -2420,7 +2422,7 @@ impl GameData {
             return None;
         }
         let characters = self.characters.clone().filter(|_| switches.characters);
-        let start = laplace_schelling::Date::new(1925, 1, 1);
+        let start = crate::history_entries::parse_date(&self.countries.start_date)?;
         let setup =
             (self.programmes.as_ref()?).resolve(self.politics.as_deref()?, characters, start);
         Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
