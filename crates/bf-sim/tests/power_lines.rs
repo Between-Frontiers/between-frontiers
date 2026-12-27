@@ -188,23 +188,19 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// Saves of versions 113 and 114 have every field but the last; those of 115, all but the last
-/// four of its lists.
+/// Saves of version 116 end without the last four lists of the power lines, those of 115 without
+/// who governs either, and those of 113 and 114 without the lines at all. In a new world each of
+/// these is an empty list, a zero.
 #[test]
-fn saves_of_113_to_115_open() {
+fn saves_of_113_to_116_open() {
     let w = off().new_world();
     let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
-    for _ in 0..4 {
-        assert_eq!(b.pop(), Some(0));
-    }
-    b[at..at + 4].copy_from_slice(&115u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
-    for _ in 0..3 {
-        assert_eq!(b.pop(), Some(0));
-    }
-    for old in [114u32, 113] {
+    for (old, zeros) in [(116u32, 4), (115, 1), (114, 3), (113, 0)] {
+        for _ in 0..zeros {
+            assert_eq!(b.pop(), Some(0));
+        }
         b[at..at + 4].copy_from_slice(&old.to_le_bytes());
         assert_eq!(decode_world(&b).unwrap(), w);
     }

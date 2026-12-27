@@ -121,7 +121,9 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
   menos do que uma usina para a mesma energia e cabe na parte da infraestrutura do Tesouro.
 - **Jogador:** `BuildLine` pede uma linha pública entre dois estados vizinhos do país, e `CancelLine`
   desiste dela e perde o que já foi pago. O jogo só confere se o país pode erguer a linha; se
-  compensa é com o jogador. As telas vêm em outra entrega.
+  compensa é com o jogador. Como nas outras obras que o jogador pede (`AddWork`), nem o caixa nem a
+  prioridade da infraestrutura limitam o pedido: o Tesouro paga o que a semana entrega, mesmo no
+  vermelho. As telas vêm em outra entrega.
 - **Obra:** consome pontos de construção como as outras e na mesma proporção em que elas recebem.
   Leva no mínimo o mesmo número de semanas. Nada passa antes do fim. Se a frente ou uma fronteira
   separa as pontas, a obra para.
