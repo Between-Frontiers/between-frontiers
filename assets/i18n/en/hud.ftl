@@ -51,7 +51,6 @@ tile-open-journal = Click to open the Agendas.
 tile-open-country = Click to open your country's panel.
 tile-open-population = Click to open Population.
 tile-open-population-rates = Click to open Population, at the rates.
-tile-open-population-schooling = Click to open Population, at schooling.
 tile-open-states = Click to open Economy, state by state.
 tile-treasury = Treasury
 tile-treasury-tip = Cash in the treasury now.

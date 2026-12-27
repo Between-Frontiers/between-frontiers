@@ -100,7 +100,6 @@ fn check_open(h: &Harness<'_, App>, open: Open) -> Result<(), String> {
         Open::Population(section) => {
             let start = match section {
                 Section::Top => "Population",
-                Section::Schooling => "Schooling: ",
                 Section::Rates => "Rates",
             };
             match under_the_top(h, start) {
@@ -173,6 +172,11 @@ fn each_figure_opens_its_window() {
             settle(&mut h);
             if let Err(e) = check_open(&h, open) {
                 failures.push(format!("{key}: {e}"));
+            }
+            // The research covers the screen, the bar too.
+            if open == Open::Research {
+                h.key_press(egui::Key::Escape);
+                settle(&mut h);
             }
         }
     }
