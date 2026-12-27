@@ -329,7 +329,7 @@ impl HashState for SlumpState {
 mod tests {
     use super::*;
 
-    /// Runs `months` from January 1926 with the output per week and the profit and run given.
+    /// Runs `months` from February 1926 with the output per week and the profit and run given.
     fn run(
         months: usize,
         week: impl Fn(usize) -> i64,
@@ -337,7 +337,7 @@ mod tests {
     ) -> Vec<Slump> {
         let mut year = [Fixed::ZERO; 2];
         let mut s = Slump::default();
-        let (mut y, mut mo) = (1926, 1u8);
+        let (mut y, mut mo) = (1926, 2u8);
         (0..months)
             .map(|i| {
                 let date = Date::new(y, mo, 1);
