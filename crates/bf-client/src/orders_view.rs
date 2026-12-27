@@ -82,6 +82,8 @@ pub struct Orderable {
     pub pay_year: f64,
     /// No generation of it can be equipped: the screen shows it with the reason, not the order.
     pub no_maker: bool,
+    /// No country makes any generation of it yet: it is no choice to offer.
+    pub unknown: bool,
     /// A treaty cap by type on it (`Switches::arms_by_type`, AL1–AL3), in the treaty's unit.
     pub cap: Option<ArmsCap>,
 }
@@ -449,6 +451,21 @@ pub fn threat_share(
     })
 }
 
+/// Some country has at the industrial stage every technology a generation of the type needs.
+fn made_somewhere(world: &GameWorld, military: &Military, ty: u16) -> bool {
+    use bf_sim::research::Stage;
+    let made = |stages: &Vec<Stage>, requires: &[u16]| {
+        let industrial = |t: &u16| {
+            let stage = stages.get(usize::from(*t));
+            stage.is_some_and(|s| *s >= Stage::Industrial)
+        };
+        requires.iter().all(industrial)
+    };
+    let generations = &military.types[usize::from(ty)].generations;
+    let mut countries = world.research.stage.iter();
+    countries.any(|c| generations.iter().any(|g| made(c, &g.requires)))
+}
+
 /// The player's orders, or `None` without forces.
 pub fn read(
     world: &GameWorld,
@@ -528,6 +545,7 @@ pub fn read(
                 upkeep_year: f(o.upkeep_year),
                 pay_year: f(o.pay_year),
                 no_maker,
+                unknown: no_maker && !made_somewhere(world, military, o.unit),
                 cap: None,
             }
         })
@@ -586,6 +604,7 @@ mod tests {
             upkeep_year: 4.0e6,
             pay_year: 1.0e6,
             no_maker: false,
+            unknown: false,
             cap: None,
         }
     }
@@ -661,6 +680,9 @@ mod tests {
         .unwrap();
         let infantry = v.orderable.iter().find(|o| o.unit == "infantry").unwrap();
         assert!(infantry.no_maker, "{infantry:?}");
+        assert!(!infantry.unknown, "others make it: {infantry:?}");
+        let missile = v.orderable.iter().find(|o| o.unit == "ballistic_missile");
+        assert!(missile.unwrap().unknown, "nobody makes a missile in 1925");
         assert!(!v.at_war, "in peace the waiting line has no war in it");
     }
 

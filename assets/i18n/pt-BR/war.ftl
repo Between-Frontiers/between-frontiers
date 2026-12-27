@@ -4,8 +4,8 @@ gov-tab-forces = Defesa
 defence-ministry = Ministério da Defesa
 defence-signs-clout = Militares: { $share } do peso político
 defence-signs-revision = Apoio ao revisionismo: { $share }
-defence-signs-goods = Parte militar das compras do Estado: { $share }
-defence-signs-tip = O que pesa a favor das armas no governo. A parte militar é o teto das compras das forças; sem um valor fixado, vale o da regra.
+defence-signs-goods = Compras militares: teto de { $share }
+defence-signs-tip = O que pesa a favor das armas no governo. O teto das compras militares só aparece quando você o fixa, no Orçamento.
 defence-page-strength = Efetivo
 defence-page-people = Pessoal
 defence-page-supplies = Suprimentos
@@ -25,7 +25,7 @@ defence-reserve-training = Treino: { $share }
 defence-reserve-callable = Podem ser chamados agora
 defence-reserve-ceiling = O teto da convocação é de { $top } homens de farda; o resto da reserva fica em casa.
 defence-reserve-kit = Com equipamento no depósito
-defence-reserve-ready = Prontos em
+defence-reserve-ready = Prazo de convocação
 defence-reserve-weeks = { $weeks ->
     [one] { $weeks } semana
    *[other] { $weeks } semanas
@@ -37,22 +37,22 @@ defence-reserve-level = Nível de mobilização ›
 defence-reserve-none-left = Não há reservista a chamar.
 defence-reserve-at-ceiling = A convocação já está no teto.
 defence-gauge-equipment = Equipamento
-defence-gauge-equipment-tip = Média do que as tropas têm sobre o que precisam, pelo número de homens. A linha de baixo é o tipo mais desfalcado.
+defence-gauge-equipment-tip = Equipamento do país: média do que as tropas têm sobre o que precisam, pelo número de homens. A linha de baixo é o tipo mais desfalcado, entre os que somam 1 % do efetivo. Clique para ir até ele.
 defence-gauge-training = Treino
-defence-gauge-training-tip = Média pelo número de homens. A linha de baixo é o tipo menos treinado.
+defence-gauge-training-tip = Treino do país: média pelo número de homens. A linha de baixo é o tipo menos treinado, entre os que somam 1 % do efetivo. Clique para ir até ele.
 defence-gauge-worst = { $unit }: { $share }
 defence-gauge-ammunition = Munição
-defence-gauge-ammunition-tip = Semanas de combate que o depósito cobre, somado ao que o mercado entrega.
+defence-gauge-ammunition-tip = Semanas de combate que o depósito cobre, somado ao que o mercado entrega. A parte do pedido da frente que os dois cobrem é antes do transporte.
 defence-gauge-weeks = { $weeks } sem.
-defence-gauge-front = frente: { $share }
+defence-gauge-front = cobre { $share } do pedido
 defence-gauge-reservists = Reservistas
 defence-gauge-war-only = só em guerra
-defence-gauge-kit = Falta para convocar
-defence-gauge-kit-tip = Reservistas que o depósito ainda não equipa. O ritmo é o do item que mais falta.
+defence-gauge-kit = Sem equipamento
+defence-gauge-kit-tip = Reservistas que o depósito ainda não equipa: não podem ser convocados. O ritmo é o do item que mais falta.
 defence-gauge-week = { $men } por sem.
 defence-gauge-depot = Depósito
 defence-gauge-depot-tip = Reserva de guerra em equipamento e munição, aos preços da semana.
-defence-gauge-goods = Bens, % do PIB
+defence-gauge-goods = Bens por ano
 defence-gauge-goods-tip = Compras de equipamento, consumo e munição: o ritmo desta semana por um ano, sobre o PIB do ano passado.
 defence-gauge-goods-week = { $week }/sem.
 defence-gauge-level = Mobilização
@@ -72,14 +72,13 @@ defence-alarm-support = Em vermelho: abaixo de { $limit }, o governo pode cair.
 forces-none = Sem forças armadas carregadas.
 defence-filter-all = Todos
 defence-order = Encomendar…
-defence-generation = { $n }ª geração
-defence-generation-short = { $n }ª
+defence-generation = { $n }ª ger.
 defence-col-units = Unidades
 defence-worst = pior { $share }
 defence-standard = padrão { $share }
 defence-said-men = { $men } homens
 defence-subtotal = Subtotal: { $domain }
-defence-total = Em serviço no país
+defence-total = Total nacional
 defence-conscripts = dos quais cumprindo o serviço militar
 defence-conscripts-tip = Conscritos do exército de paz na metrópole. Já estão no total.
 defence-forming = Em formação
@@ -88,10 +87,48 @@ defence-forming-tip = Homens das encomendas ainda não entregues. Ficam fora do 
 defence-mark-tip = Clique para marcar e dissolver parte destas tropas.
 defence-mark-first = Marque na tabela os tipos a dissolver.
 defence-disband-marked = { $n ->
+    [one] Dissolver { $n } tipo · { $men } homens…
+   *[other] Dissolver { $n } tipos · { $men } homens…
+}
+defence-disband-all = Tudo
+defence-to-orders = Encomendar ›
+defence-goods-total = Total
+defence-goods-week = Compra da semana
+defence-goods-good = Bem
+defence-goods = Depósito e compras
+defence-disband-depot-one = Volta ao depósito, em { $good }
+defence-disband-back-never = não voltam
+defence-disband-back-service = Navios, aviões e armas
+defence-disband-back-volunteers = não volta: exército de voluntários
+defence-disband-back-year = até { $men } por ano, em janeiro
+defence-disband-back-january = em janeiro
+defence-disband-back = Volta sozinho
+defence-disband-yes = Dissolver { $men } homens
+defence-disband-of-units = { $n ->
+    [one] de { $most } unidade · { $men } homens
+   *[other] de { $most } unidades · { $men } homens
+}
+defence-disband-of = { $n ->
+    [one] de { $most } formação · { $men } homens
+   *[other] de { $most } formações · { $men } homens
+}
+defence-disband-marked-short = { $n ->
     [one] Dissolver { $n } tipo…
    *[other] Dissolver { $n } tipos…
 }
-defence-disband-all = Tudo
+defence-marked-in = { $n ->
+    [one] { $n } marcado
+   *[other] { $n } marcados
+}
+defence-marked-out-tip = Tipos marcados que o filtro esconde. Eles também serão dissolvidos. Clique para vê-los.
+defence-marked-out = { $n } fora do filtro ›
+defence-marked-out-one = 1 fora do filtro · { $unit } ›
+defence-lack-tip = O que mais falta é { $good }: { $value }. A reposição vem primeiro do depósito e depois da compra da semana, da qual o mercado entrega { $share }.
+defence-lack-market = falta { $good } · mercado entrega { $share }
+defence-lack = falta { $good }
+defence-mobilizing = Mobilização: { $reported } apresentados, faltam { $home }
+defence-gauge-goods-gdp = { $share } do PIB
+defence-gauge-men-country = Em serviço · país
 defence-none-land = Nenhuma tropa de terra em serviço.
 defence-none-sea = Nenhum navio em serviço.
 defence-none-air = Nenhum avião em serviço.
@@ -106,14 +143,13 @@ forces-men-called = Reservistas chamados
 forces-men-sea = Marinha
 forces-men-air = Aviação
 forces-men-strategic = Forças estratégicas
-forces-share = Efetivo em paz · % dos homens em idade de serviço, fixada em janeiro
-forces-goods = Bens das forças
-forces-goods-value = { $week } por semana ({ $gdp } do PIB por ano)
+forces-share = Efetivo em paz · % dos homens em idade de serviço
+forces-came-from-tip = A conta se acerta no dia 1. Quem foi chamado ou teve baixa depois só entra no próximo acerto; por isso o total pode não bater com o efetivo da faixa.
+forces-share-later = medido em janeiro
 forces-peace = Em paz · reserva em casa
 forces-war-unmobilized = Em guerra · reserva não mobilizada
 forces-mobilizing = Mobilização em curso: { $reported } reservistas de farda, { $home } ainda em casa.
-forces-col-unit = Tipo
-forces-depot = Reserva de guerra em depósito
+forces-col-unit = Origem / tipo
 forces-col-men = Homens
 forces-col-equipment = Equipamento
 forces-col-training = Treino
@@ -220,7 +256,7 @@ forces-depot-week-full = (no teto)
 forces-depot-week-note = Por semana: a compra para o depósito menos o desgaste e o que falta às formações. Fora da conta: os reservistas que uma mobilização equipa e a munição da frente.
 forces-depot-cap-over = O que passa do teto não some: sai com o desgaste e com o uso das formações.
 forces-came-from = Homens de farda, pelo ofício que deixaram
-forces-came-from-settled = Conta do último acerto, em { $date }. Quem foi chamado ou teve baixa depois só entra no próximo, no dia 1; por isso o total pode não bater com o Resumo.
+forces-came-from-settled = Conta de { $date }.
 forces-came-from-unsettled = Dados iniciais. Convocações e baixas entram no próximo dia 1.
 forces-came-from-unrecorded = Sem ofício anotado
 forces-came-from-colonies = Nas colônias
@@ -302,16 +338,19 @@ unit-missile_defense = Defesa antimíssil
 
 # Encomendas de forças, na pasta Defesa.
 orders-title = Encomendas
+orders-all-types = Só { $domain } · ver todos ›
+orders-queue = Na fila
+orders-room-tip = O que sobra do orçamento militar da semana depois de abastecer as forças que já existem.
 orders-rule = As encomendas são pagas na ordem da fila, depois de manter abastecidas as forças que já existem; quando o orçamento militar não basta, elas esperam.
-orders-room = Sobra do orçamento militar nesta semana, depois de abastecer as forças: { $room }
-orders-threat = Encomendar pela ameaça
-orders-threat-on = ligado
-orders-threat-off = desligado
+orders-room = Disponível nesta semana
+orders-threat = Compras automáticas
+orders-threat-on = ligadas
+orders-threat-off = desligadas
 orders-threat-detail-on = Em janeiro o governo encomenda navios e aviões com { $share } da sobra do ano, como a IA. A sobra sobre as necessidades é { $room } do PIB por ano; sobre o teto de paz de { $cap } do PIB, dá a razão de ameaça de { $ratio }. Com a razão cheia, a encomenda é { $full } da sobra.
 orders-threat-detail-off = Navios e aviões só pelas suas encomendas. Ligado, em janeiro o governo encomendaria { $share } da sobra do ano: a sobra sobre as necessidades é { $room } do PIB por ano, razão de ameaça de { $ratio } sobre o teto de paz de { $cap }; com a razão cheia, { $full }.
 orders-threat-mobilized = Mobilizado, o governo não encomenda pela ameaça.
-orders-threat-start = Ligar a encomenda pela ameaça
-orders-threat-stop = Desligar a encomenda pela ameaça
+orders-threat-start = Ligar as compras automáticas pela ameaça
+orders-threat-stop = Desligar as compras automáticas pela ameaça
 orders-none = Nenhuma encomenda.
 orders-generation = { $unit }, geração { $generation }
 orders-colonial-unit = { $unit } (colonial)
@@ -638,6 +677,7 @@ war-expedition-note = Mais homens cobrem melhor a unidade (a guerrilha perde mai
 composition-apply = Aplicar
 army-heading = Geração do exército
 army-basis = Um exército de segunda geração luta em frente linear, pelo fogo e pelo desgaste, com o comando no centro; um de terceira age pela intenção do comandante, concentra num ponto, rompe e aproveita. A geração sai da prontidão, somada termo a termo e lida no começo de cada mês.
+army-terms = De onde vem a prontidão
 army-second = 2ª geração · prontidão { $total } de 1.000; passa à 3ª em { $up } (faltam { $short })
 army-third = 3ª geração · prontidão { $total } de 1.000; volta à 2ª abaixo de { $down }
 army-short-second = 2ª geração, rumo à 3ª
@@ -661,7 +701,7 @@ army-hold-school = A escola ainda não ensina a doutrina: a guerra blindada est�
 army-hold-tradition = Sem tradição registrada: conta metade da alfabetização do povo. Alfabetizar sobe este termo.
 army-hold-training = Treino incompleto: recrutas novos diluem o treino.
 army-hold-equipment = Nenhuma formação em equipamento mais novo que o de 1925; a sobra do orçamento militar moderniza aos poucos.
-army-hold-motorized = Nenhuma formação em roda ou lagarta; encomende mecanizadas ou blindadas na Nova encomenda.
+army-hold-motorized = Nenhuma formação em roda ou lagarta.
 army-hold-experience = Só a guerra gera experiência.
 army-hold-regime = A forma de governo mudou: o corpo de oficiais responde à política por mais { $count ->
     [one] { $years } ano
@@ -710,8 +750,9 @@ war-blockaded-basis = A frota inimiga corta { $count ->
    *[other] { $pairs } pares
 } do nosso comércio por mar, que somavam { $total } por ano. Por terra, o comércio segue.
 programme-title = Programa nuclear
+programme-line = 0,1 % do PIB por ano ou mais, fora do teto militar.
 programme-basis = Uma parcela do PIB por ano, por fora do teto militar. Até a bomba, o dinheiro compra o laboratório e adianta a fissão, o enriquecimento e a bomba; depois, três quartos vão para a encomenda de ogivas, que cresce até onde esse dinheiro compra; cada ogiva leva um núcleo de arma (menos na termonuclear) e um conjunto de montagem, e elas entram uma a uma.
-programme-start = Começar o programa (0,1 % do PIB por ano)
+programme-start = Começar o programa
 programme-share = Parcela do PIB por ano
 programme-step-tip = Um décimo de ponto do PIB por ano
 programme-cost = Custo por ano nessa parcela

@@ -139,7 +139,7 @@ fn the_defence_levers_are_taken_and_handed_back_and_the_moves_say_why() {
             ],
             ["parte militar das compras: de", "As potências hostis"],
             "Abrir Defesa",
-            "a encomenda pela ameaça",
+            "as compras automáticas pela ameaça",
         ),
         (
             "en",
@@ -154,7 +154,7 @@ fn the_defence_levers_are_taken_and_handed_back_and_the_moves_say_why() {
             ],
             ["military share of purchases: from", "The hostile powers"],
             "Open Defence",
-            "the orders by the threat",
+            "the automatic purchases by the threat",
         ),
     ] {
         let dir = user(locale);
@@ -286,7 +286,7 @@ fn with_the_switch_off_the_budget_and_the_forces_are_as_they_were() {
     key(&mut h, Key::T);
     forces::open_orders(&h.ctx);
     h.run_steps(4);
-    assert!(says(&h, "Ligar a encomenda pela ameaça"));
+    assert!(says(&h, "Ligar as compras automáticas pela ameaça"));
     for page in Page::ALL {
         forces::open_page(&h.ctx, page);
         h.run_steps(4);

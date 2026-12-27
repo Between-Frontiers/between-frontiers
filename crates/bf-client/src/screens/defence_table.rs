@@ -28,15 +28,17 @@ const ROW_H: f32 = 26.0;
 /// The columns: the name, the units (outside land), the men, the equipment and the training. They
 /// keep their widths when a line opens or the filter changes; what the window has beyond their
 /// sum goes to the name.
-const NAME_W: f32 = 330.0;
-const UNITS_W: f32 = 90.0;
-const MEN_W: f32 = 120.0;
+const NAME_W: f32 = 382.0;
+const UNITS_W: f32 = 80.0;
+const MEN_W: f32 = 104.0;
 const SHARE_W: f32 = 250.0;
+/// The training has no standard to write at its right.
+const TRAINING_W: f32 = 214.0;
 /// Within a column of a share: the number, the worst type at its right, the mark and the bar.
 const PCT_W: f32 = 48.0;
 const WORST_W: f32 = 66.0;
-/// The standard of 1925 is written there too, a little into the free space of the next column.
-const STANDARD_W: f32 = WORST_W + 20.0;
+/// The same room in the equipment, where the standard of 1925 is written too.
+const STANDARD_W: f32 = WORST_W + 22.0;
 const MARK_W: f32 = 18.0;
 const BAR_W: f32 = 88.0;
 const BAR_H: f32 = 7.0;
@@ -78,11 +80,29 @@ pub struct TableUi {
     /// country, open in one domain.
     turned: Vec<(Option<Domain>, MenOf)>,
     pub marks: Vec<Mark>,
+    /// The type to scroll to, asked from outside the lines.
+    sought: Option<Mark>,
 }
 
 impl TableUi {
     fn opened(&self, origin: MenOf) -> bool {
         self.filter.is_some() != self.turned.contains(&(self.filter, origin))
+    }
+
+    /// Puts the type of `row` in sight: its origin open, under a filter that lets it through.
+    pub(super) fn reveal(&mut self, row: &ForceRow) {
+        if self.filter.is_some_and(|d| d != row.domain) {
+            self.filter = None;
+        }
+        if !self.opened(row.origin) {
+            self.turn(row.origin);
+        }
+        self.sought = Some(Mark {
+            unit: row.unit.clone(),
+            generation: row.generation,
+            origin: row.origin,
+            count: 1,
+        });
     }
 
     fn turn(&mut self, origin: MenOf) {
@@ -126,17 +146,17 @@ struct Columns {
 
 impl Columns {
     fn of(width: f32, units: bool) -> Self {
-        let full = NAME_W + MEN_W + 2.0 * SHARE_W;
+        let full = NAME_W + MEN_W + SHARE_W + TRAINING_W;
         let scale = (width / full).min(1.0);
         let units_w = if units { UNITS_W * scale } else { 0.0 };
-        let share = SHARE_W * scale;
-        let men = width - 2.0 * share;
+        let equipment = width - TRAINING_W * scale;
+        let men = equipment - SHARE_W * scale;
         let units = men - MEN_W * scale;
         Self {
             name: units - units_w,
             units,
             men,
-            equipment: width - share,
+            equipment,
             training: width,
             scale,
         }
@@ -170,22 +190,72 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
                     cx.orders.step = Step::Orders;
                 }
             }
-            disband_marked(ui, cx.i18n, cx.orders);
+            disband_marked(ui, cx.i18n, cx.orders, f);
         });
     });
 }
 
 /// The button that takes what is marked to its step.
-fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi) {
+fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
     let sent = st.disband_sent.is_some();
     let n = st.table.marks.len();
-    let label = if n > 0 {
-        i18n.tr_args("defence-disband-marked", &[("n", Arg::Num(n as f64))])
-    } else {
-        i18n.tr("forces-disband")
+    let of = |m: &Mark| f.rows.iter().position(|r| m.is(r));
+    let marked: Vec<(usize, u32)> = st
+        .table
+        .marks
+        .iter()
+        .filter_map(|m| Some((of(m)?, m.count)))
+        .collect();
+    // The marks the filter leaves out: they are disbanded with the others.
+    let hidden: Vec<&ForceRow> = marked
+        .iter()
+        .map(|(i, _)| &f.rows[*i])
+        .filter(|r| st.table.filter.is_some_and(|d| d != r.domain))
+        .collect();
+    let types = || ("n", Arg::Num(n as f64));
+    let out = match hidden[..] {
+        [] => None,
+        [one] => Some([
+            i18n.tr_args(
+                "defence-marked-out-one",
+                &[("unit", arg(unit_name(i18n, &one.unit)))],
+            ),
+            i18n.tr_args("defence-marked-out", &[("n", Arg::Num(1.0))]),
+        ]),
+        _ => {
+            let text = i18n.tr_args(
+                "defence-marked-out",
+                &[("n", Arg::Num(hidden.len() as f64))],
+            );
+            Some([text.clone(), text])
+        }
     };
+    let men = f.disband_all(&marked).map_or(0, |d| d.men);
+    let labels = if n > 0 {
+        let men = ("men", arg(i18n.int(men)));
+        [
+            i18n.tr_args("defence-disband-marked", &[types(), men]),
+            i18n.tr_args("defence-disband-marked-short", &[types()]),
+        ]
+    } else {
+        [i18n.tr("forces-disband"), i18n.tr("forces-disband")]
+    };
+    // The longest wording the row has room for, the link before the button.
+    let wide = |text: &str| {
+        let g = ui
+            .painter()
+            .layout_no_wrap(text.to_owned(), sans(size::BODY), ink(ui).text);
+        g.size().x + space::MD * 2.0
+    };
+    let room = ui.available_width();
+    let link = |i: usize| out.as_ref().map_or(0.0, |o| wide(&o[i]));
+    let (b_at, l_at) = [(0, 0), (0, 1), (1, 0), (1, 1)]
+        .into_iter()
+        .find(|(b, l)| wide(&labels[*b]) + link(*l) <= room)
+        .unwrap_or((1, 1));
+    let label = &labels[b_at];
     let on = n > 0 && !sent;
-    let b = Button::secondary(&label)
+    let b = Button::secondary(label)
         .size(ButtonSize::Small)
         .enabled(on)
         .show(ui);
@@ -198,6 +268,13 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi) {
         "defence-mark-first"
     };
     b.on_disabled_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(why)));
+    if let (Some(out), Some(first)) = (&out, hidden.first()) {
+        let b = bf_ui_kit::link(ui, &out[l_at])
+            .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("defence-marked-out-tip")));
+        if b.clicked() || keys::single(ui, "forces.marked", 'M', b.rect) {
+            st.table.reveal(first);
+        }
+    }
 }
 
 /// The rows of one origin that the filter lets through.
@@ -250,7 +327,12 @@ pub fn heads(ui: &mut Ui, cx: &TabContext<'_>, f: &ForcesView) {
         let right = if tip.is_empty() {
             cell.right()
         } else {
-            cell.right() - WORST_W * c.scale
+            let beside = if key == "forces-col-equipment" {
+                STANDARD_W
+            } else {
+                WORST_W
+            };
+            cell.right() - beside * c.scale
         };
         let (galley, _) = super::journal::one_line(ui.painter(), &text, font, tint, cell.width());
         let x = if from == 0.0 {
@@ -306,10 +388,11 @@ impl Share {
 /// What a line of the table shows.
 struct Line {
     name: String,
-    /// After the name, in muted ink.
-    note: String,
-    /// The note where the whole of it does not fit.
-    short: String,
+    /// After the name, in muted ink: the first of these the line has room for.
+    notes: Vec<String>,
+    /// The last note is what tells the line from another of the same name: the name gives way
+    /// to it.
+    keep: bool,
     units: Option<f64>,
     men: i64,
     equipment: Option<Share>,
@@ -321,8 +404,8 @@ impl Line {
     /// The line in words, for who does not see it.
     fn said(&self, i18n: &I18n) -> String {
         let mut said = self.name.clone();
-        if !self.note.is_empty() {
-            said = format!("{said}, {}", self.note);
+        if let Some(note) = self.notes.first() {
+            said = format!("{said}, {note}");
         }
         let men = [("men", arg(i18n.int(self.men)))];
         said = format!("{said}: {}", i18n.tr_args("defence-said-men", &men));
@@ -389,14 +472,17 @@ fn numbers(ui: &Ui, i18n: &I18n, rect: Rect, c: &Columns, line: &Line) {
         right(c.units, &text, font.clone(), inks.text);
     }
     right(c.men, &i18n.int(line.men), font.clone(), inks.text);
-    for (end, share) in [(c.equipment, &line.equipment), (c.training, &line.training)] {
+    for (end, wide, beside_w, share) in [
+        (c.equipment, SHARE_W, STANDARD_W, &line.equipment),
+        (c.training, TRAINING_W, WORST_W, &line.training),
+    ] {
         let Some(s) = share else {
             continue;
         };
-        let end = end - WORST_W * c.scale;
+        let end = end - beside_w * c.scale;
         let tint = if s.short { inks.danger } else { inks.text };
         right(end, &pct(i18n, s.shown * 100.0, 0), font.clone(), tint);
-        let room = (SHARE_W - WORST_W) * c.scale - PCT_W - MARK_W - space::SM;
+        let room = (wide - beside_w) * c.scale - PCT_W - MARK_W - space::SM;
         let bar_w = room.min(BAR_W);
         let bar_right = rect.left() + end - PCT_W - space::XS;
         if bar_w >= BAR_LEAST {
@@ -421,18 +507,18 @@ fn numbers(ui: &Ui, i18n: &I18n, rect: Rect, c: &Columns, line: &Line) {
             paint_icon(ui, Icon::Alert, at, inks.danger);
         }
         let beside = match (s.worst, s.standard) {
-            (Some(w), _) => Some(("defence-worst", w, inks.danger, WORST_W)),
-            (None, Some(w)) => Some(("defence-standard", w, inks.text_muted, STANDARD_W)),
+            (Some(w), _) => Some(("defence-worst", w, inks.danger)),
+            (None, Some(w)) => Some(("defence-standard", w, inks.text_muted)),
             (None, None) => None,
         };
-        if let Some((key, share, tint, room)) = beside {
+        if let Some((key, share, tint)) = beside {
             let text = i18n.tr_args(key, &[("share", arg(pct(i18n, share * 100.0, 0)))]);
             let (g, cut) = super::journal::one_line(
                 ui.painter(),
                 &text,
                 sans(size::SMALL),
                 tint,
-                room * c.scale - space::XS,
+                beside_w * c.scale,
             );
             // The mark on the bar and the tip still tell the standard.
             if cut && s.worst.is_none() {
@@ -455,22 +541,28 @@ fn name(ui: &Ui, rect: Rect, x: f32, to: f32, line: &Line) {
     } else {
         sans(size::BODY)
     };
-    let room = rect.left() + to - x - space::SM;
+    let small = sans(size::SMALL);
+    let muted = inks.text_muted;
+    let whole = |text: &str| {
+        let g = ui
+            .painter()
+            .layout_no_wrap(text.to_owned(), small.clone(), muted);
+        g.size().x
+    };
+    let kept = line.notes.last().filter(|_| line.keep);
+    let kept = kept.map_or(0.0, |note| whole(note) + space::SM * 2.0);
+    let room = rect.left() + to - x - space::SM - kept;
     let (g, _) = super::journal::one_line(ui.painter(), &line.name, font, inks.text, room);
     let y = rect.center().y;
     let after = x + g.size().x + space::SM;
     ui.painter()
         .galley(Pos2::new(x, y - g.size().y / 2.0), g, inks.text);
     let left = rect.left() + to - after - space::SM;
-    let small = sans(size::SMALL);
-    let muted = inks.text_muted;
-    let (mut g, cut) =
-        super::journal::one_line(ui.painter(), &line.note, small.clone(), muted, left);
-    if cut && !line.short.is_empty() {
-        g = super::journal::one_line(ui.painter(), &line.short, small, muted, left).0;
-    } else if line.note.is_empty() || left < 40.0 {
+    let fits = line.notes.iter().find(|note| whole(note) <= left);
+    let Some(note) = fits.or(line.notes.last().filter(|_| left >= 40.0)) else {
         return;
-    }
+    };
+    let g = super::journal::one_line(ui.painter(), note, small.clone(), muted, left).0;
     let at = Pos2::new(after, y - g.size().y / 2.0);
     ui.painter().galley(at, g, muted);
 }
@@ -527,15 +619,18 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         let origin = group[0].origin;
         let open = st.table.opened(origin);
         let [equipment, training] = shares(group, !open);
+        let marked = st.table.marks.iter().filter(|m| m.origin == origin).count();
+        let marked = (marked > 0 && !open)
+            .then(|| i18n.tr_args("defence-marked-in", &[("n", Arg::Num(marked as f64))]));
         let line = Line {
             name: i18n.tr(origin.key()),
-            note: String::new(),
-            short: String::new(),
+            notes: marked.into_iter().collect(),
+            keep: true,
             units: units.then(|| group.iter().map(|r| r.elements).sum()),
             men: group.iter().map(|r| r.men).sum(),
             equipment,
             training,
-            strong: false,
+            strong: true,
         };
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
@@ -570,7 +665,8 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         );
         if open {
             for r in group {
-                type_row(ui, i18n, f, r, number(r).unwrap_or(0), units, &mut st.table);
+                let at = (number(r).unwrap_or(0), units);
+                type_row(ui, i18n, cx.catalogue, f, r, at, &mut st.table);
             }
         }
     }
@@ -594,22 +690,41 @@ pub(super) fn arrow(ui: &Ui, center: Pos2, open: bool) {
 fn type_row(
     ui: &mut Ui,
     i18n: &I18n,
+    cat: &bf_sim::econ::Catalogue,
     f: &ForcesView,
     r: &ForceRow,
-    row: usize,
-    units: bool,
+    (row, units): (usize, bool),
     st: &mut TableUi,
 ) {
     let can = f.disbandable(row) > 0;
     let marked = st.marks.iter().any(|m| m.is(r));
     let [equipment, training] = shares(std::slice::from_ref(r), false);
+    // The generation is written where it tells two lines of a type apart.
+    let twins = f
+        .rows
+        .iter()
+        .any(|x| x.origin == r.origin && x.unit == r.unit && x.generation != r.generation);
+    let made = twins.then(|| generation(i18n, r.generation));
+    let lack = r.lack.filter(|_| equipped(r) < SHORT);
+    let mut notes = Vec::new();
+    if let Some(l) = &lack {
+        let good = || ("good", arg(good_name(i18n, cat, l.good).to_lowercase()));
+        let share = ("share", arg(pct(i18n, l.delivered * 100.0, 0)));
+        for text in [
+            i18n.tr_args("defence-lack-market", &[good(), share]),
+            i18n.tr_args("defence-lack", &[good()]),
+        ] {
+            notes.push(match &made {
+                Some(made) => format!("{made} · {text}"),
+                None => text,
+            });
+        }
+    }
+    notes.extend(made);
     let line = Line {
         name: unit_name(i18n, &r.unit),
-        note: generation(i18n, r.generation),
-        short: i18n.tr_args(
-            "defence-generation-short",
-            &[("n", Arg::Num(f64::from(r.generation)))],
-        ),
+        notes,
+        keep: twins,
         units: units.then_some(r.elements),
         men: r.men,
         equipment,
@@ -618,6 +733,10 @@ fn type_row(
     };
     let sense = if can { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), sense);
+    if st.sought.as_ref().is_some_and(|m| m.is(r)) {
+        st.sought = None;
+        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+    }
     let said = line.said(i18n);
     response.widget_info(|| {
         if can {
@@ -669,7 +788,7 @@ fn type_row(
     numbers(ui, i18n, rect, &c, &line);
     let faint = Stroke::new(1.0, inks.border.gamma_multiply(0.5));
     ui.painter().hline(rect.x_range(), rect.bottom(), faint);
-    let mut tip = line.name.clone();
+    let mut tip = format!("{}, {}", line.name, generation(i18n, r.generation));
     if r.domain != Domain::Land {
         tip = format!("{tip}\n{}", amount(i18n, r.domain, r.elements, 0));
     }
@@ -677,6 +796,17 @@ fn type_row(
     if let Some(share) = line.equipment.as_ref().filter(|s| s.standard.is_some()) {
         let held = share.said(i18n);
         tip = format!("{tip}\n{held}\n{}", i18n.tr("forces-standard-tip"));
+    }
+    if let Some(l) = &lack {
+        let what = i18n.tr_args(
+            "defence-lack-tip",
+            &[
+                ("good", arg(good_name(i18n, cat, l.good).to_lowercase())),
+                ("value", arg(money(i18n, l.value))),
+                ("share", arg(pct(i18n, l.delivered * 100.0, 0))),
+            ],
+        );
+        tip = format!("{tip}\n{what}");
     }
     if can {
         tip = format!("{tip}\n{}", i18n.tr("defence-mark-tip"));
@@ -700,11 +830,12 @@ fn type_row(
     }
 }
 
-/// The men who do their military service, where a filter counts them.
+/// The men who do their military service, where a filter counts them. Not once the country is
+/// mobilized: they are then the core of the army at war.
 fn conscripts(f: &ForcesView, filter: Option<Domain>) -> Option<i64> {
     let land = matches!(filter, None | Some(Domain::Land));
     let men = f.pay.as_ref().map_or(0, |p| p.conscripts);
-    (land && men > 0).then_some(men)
+    (land && men > 0 && !f.at_war && !f.mobilized).then_some(men)
 }
 
 /// How tall [`foot`] is.
@@ -732,8 +863,8 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         let [equipment, training] = shares(rows, false);
         let line = Line {
             name: name_of,
-            note: String::new(),
-            short: String::new(),
+            notes: Vec::new(),
+            keep: false,
             units: counted.then(|| rows.iter().map(|r| r.elements).sum()),
             men: rows.iter().map(|r| r.men).sum(),
             equipment,
@@ -809,8 +940,8 @@ fn aside(
 ) -> egui::Response {
     let line = Line {
         name: text,
-        note,
-        short: String::new(),
+        notes: Some(note).filter(|n| !n.is_empty()).into_iter().collect(),
+        keep: false,
         units: None,
         men,
         equipment: None,
@@ -882,14 +1013,7 @@ pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.set_width((ui.available_width() * 0.4).min(NAME_W));
                 ui.strong(unit_name(i18n, &r.unit));
-                bf_ui_kit::small(
-                    ui,
-                    &format!(
-                        "{} · {}",
-                        i18n.tr(r.origin.key()),
-                        generation(i18n, r.generation)
-                    ),
-                );
+                bf_ui_kit::small(ui, &i18n.tr(r.origin.key()));
             });
             let step = super::gov_ui::stepper_typed(
                 ui,
@@ -917,45 +1041,59 @@ pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                     m.count = most;
                 }
             }
-            let taken = f.disband(row, m.count).map_or(0.0, |d| d.elements);
-            ui.label(amount(i18n, r.domain, taken, f.men_each(row)));
+            // Out of how many, and the men of the ones chosen.
+            let taken = f.disband(row, m.count).unwrap_or_default();
+            let key = match r.domain {
+                Domain::Land => "defence-disband-of",
+                Domain::Sea | Domain::Air | Domain::Strategic => "defence-disband-of-units",
+            };
+            let of = ("n", Arg::Num(f64::from(most)));
+            let men = ("men", arg(i18n.int(taken.men)));
+            ui.label(i18n.tr_args(key, &[of, ("most", arg(i18n.int(most.into()))), men]));
         });
     }
     bf_ui_kit::gap(ui, space::SM);
     // Where the men go.
+    let told = |ui: &mut Ui, key: &str, value: &str, tip: &str| {
+        bf_ui_kit::stat_row_label(ui, &i18n.tr(key), value)
+            .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(tip)));
+    };
     if plan.to_reserve > 0 {
         let men = i18n.int(plan.to_reserve);
-        bf_ui_kit::stat_row(ui, &i18n.tr("forces-disband-reserve"), &men);
+        told(
+            ui,
+            "forces-disband-reserve",
+            &men,
+            "forces-disband-note-raised",
+        );
     }
     if plan.home > 0 {
-        bf_ui_kit::stat_row(ui, &i18n.tr("forces-disband-home"), &i18n.int(plan.home));
-    }
-    let depot = money(i18n, plan.value);
-    bf_ui_kit::stat_row(ui, &i18n.tr("forces-disband-depot"), &depot);
-    goods(ui, cx.i18n, cx.catalogue, &plan);
-    let any = |of: fn(Domain) -> bool| rows.iter().any(|(i, _)| of(f.rows[*i].domain));
-    let mut notes = Vec::new();
-    if plan.home > 0 {
+        let men = i18n.int(plan.home);
         // 3b: a January refills only with the share of the class the law takes.
-        notes.push(if f.refill {
+        let note = if f.refill {
             "forces-disband-note-peace-refill"
         } else {
             "forces-disband-note-peace"
-        });
+        };
+        told(ui, "forces-disband-home", &men, note);
+        if let Some(back) = comes_back(i18n, f) {
+            told(ui, "defence-disband-back", &back, note);
+        }
     }
-    if plan.to_reserve > 0 {
-        notes.push("forces-disband-note-raised");
+    if rows.iter().any(|(i, _)| f.rows[*i].domain != Domain::Land) {
+        told(
+            ui,
+            "defence-disband-back-service",
+            &i18n.tr("defence-disband-back-never"),
+            "forces-disband-note-service",
+        );
     }
-    if any(|d| d != Domain::Land) {
-        notes.push("forces-disband-note-service");
-    }
-    for note in notes {
-        bf_ui_kit::small(ui, &i18n.tr(note));
-    }
+    goods(ui, cx.i18n, cx.catalogue, &plan);
     bf_ui_kit::gap(ui, space::SM);
     let waiting = st.disband_sent.is_some();
     ui.horizontal(|ui| {
-        let yes = Button::danger(&i18n.tr("forces-disband-yes"))
+        let men = [("men", arg(i18n.int(plan.men)))];
+        let yes = Button::danger(&i18n.tr_args("defence-disband-yes", &men))
             .size(ButtonSize::Medium)
             .enabled(!waiting)
             .show(ui);
@@ -983,7 +1121,20 @@ pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     }
 }
 
-/// The equipment that goes back to the depot, the dearest first.
+/// How the peace army makes up for the men sent home, as far as the week's reading tells it.
+fn comes_back(i18n: &I18n, f: &ForcesView) -> Option<String> {
+    if f.service.as_ref()?.law_months == 0 {
+        return Some(i18n.tr("defence-disband-back-volunteers"));
+    }
+    if !f.refill {
+        return Some(i18n.tr("defence-disband-back-january"));
+    }
+    let room = f.by_class.as_ref()?.room?;
+    Some(i18n.tr_args("defence-disband-back-year", &[("men", arg(i18n.int(room)))]))
+}
+
+/// The equipment that goes back to the depot, the dearest first: its value, and the goods where
+/// there are several.
 fn goods(
     ui: &mut Ui,
     i18n: &I18n,
@@ -994,6 +1145,16 @@ fn goods(
         bf_ui_kit::small(ui, &i18n.tr("forces-disband-no-goods"));
         return;
     }
+    let value = money(i18n, plan.value);
+    if let [(good, ..)] = plan.goods[..] {
+        let key = i18n.tr_args(
+            "defence-disband-depot-one",
+            &[("good", arg(good_name(i18n, catalogue, good).to_lowercase()))],
+        );
+        bf_ui_kit::stat_row(ui, &key, &value);
+        return;
+    }
+    bf_ui_kit::stat_row(ui, &i18n.tr("forces-disband-depot"), &value);
     let shown: Vec<String> = plan
         .goods
         .iter()

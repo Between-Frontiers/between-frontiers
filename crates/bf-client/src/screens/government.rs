@@ -384,9 +384,13 @@ pub fn show(
         // Each tab keeps its own place.
         // The laws fit their columns to the height left; the columns say what they hold.
         let grows = *tab != Tab::Laws;
+        // So does each page of the forces, and each step of the first one.
         let page = match *tab {
-            Tab::Forces => cx.orders.page as u8,
-            _ => 0,
+            Tab::Forces if cx.orders.page == super::forces::Page::Strength => {
+                (cx.orders.page as u8, cx.orders.step as u8)
+            }
+            Tab::Forces => (cx.orders.page as u8, 0),
+            _ => (0, 0),
         };
         // What stays at the bottom: the total of the forces' table.
         foot = match *tab {

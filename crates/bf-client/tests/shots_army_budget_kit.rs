@@ -152,6 +152,11 @@ fn shots_of(
         };
         let cost = h.query_all(egui_kittest::kittest::by().label_contains(cost));
         assert_eq!(cost.count(), 1, "{case}{name}");
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("262-army-budget-kit-{case}{name}"));
+        // The goods are with the supplies.
+        forces::open_page(&h.ctx, forces::Page::Supplies);
+        settle(&mut h);
         let label = if locale == "en" {
             "Short in the depot: "
         } else {
@@ -164,6 +169,10 @@ fn shots_of(
         }
         settle(&mut h);
         assert_eq!(told, usize::from(!short.is_empty()), "{case}{name}");
-        shot(&mut h, THEME, &format!("262-army-budget-kit-{case}{name}"));
+        shot(
+            &mut h,
+            THEME,
+            &format!("263-army-budget-goods-{case}{name}"),
+        );
     }
 }

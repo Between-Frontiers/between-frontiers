@@ -3038,7 +3038,11 @@ fn disband_forces() {
         let said = |part: &'static str| egui_kittest::kittest::by().label_contains(part);
         let click = |h: &mut Harness<'_, App>, part: &'static str| {
             h.query_all(said(part))
-                .next()
+                .find(|n| {
+                    let node = n.accesskit_node();
+                    node.role() != egui::accesskit::Role::Label
+                        && node.label().is_some_and(|l| l.starts_with(part))
+                })
                 .unwrap_or_else(|| panic!("no {part:?}"))
                 .click();
             h.run_steps(4);
@@ -3049,14 +3053,14 @@ fn disband_forces() {
             ("Terra, na metrópole:", "Aviação:", "Dissolver 1 tipo")
         };
         let (infantry, fighters) = if en {
-            ("Infantry, ", "Fighters, ")
+            ("Infantry", "Fighters")
         } else {
-            ("Infantaria, ", "Caças, ")
+            ("Infantaria", "Caças")
         };
         let yes = || {
             egui_kittest::kittest::by()
                 .role(egui::accesskit::Role::Button)
-                .label(if en { "Disband" } else { "Dissolver" })
+                .label_contains(if en { "Disband " } else { "Dissolver " })
         };
         click(&mut h, land);
         click(&mut h, infantry);
