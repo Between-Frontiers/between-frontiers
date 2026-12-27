@@ -810,7 +810,6 @@ impl World {
         }
     }
 
-    /// Whether any deposit or land data was loaded.
     /// Reads the theatres of the states of this map.
     pub fn load_theatres(&mut self, path: &Path) -> Result<(), WorldError> {
         let file: bf_sim::war::theatres::TheatresFile = read_ron(path)?;
@@ -821,6 +820,7 @@ impl World {
         Ok(())
     }
 
+    /// Whether any deposit or land data was loaded.
     pub fn has_resources(&self) -> bool {
         self.deposits.iter().any(|d| !d.is_empty()) || self.land.iter().any(Option::is_some)
     }

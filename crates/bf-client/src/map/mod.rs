@@ -14,6 +14,7 @@ pub mod rails;
 pub mod sea;
 pub mod ship;
 pub mod table;
+pub mod theatre_ink;
 pub mod theatres;
 pub mod trade_routes;
 pub mod vector;
