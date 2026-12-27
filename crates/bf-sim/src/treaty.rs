@@ -422,6 +422,10 @@ pub struct ClauseCatalogue {
     /// with the rules, not read from the file.
     #[serde(skip)]
     pub debt_flow: Option<Vec<AnnuityStep>>,
+    /// AD4, `Switches::relief_small_loss`: the loss a creditor takes to ease a debtor
+    /// ([`crate::debt_relief`]). Read from the file and set to `None` with the switch off.
+    #[serde(default)]
+    pub relief: Option<crate::debt_relief::ReliefRule>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).
@@ -695,6 +699,11 @@ impl ClauseCatalogue {
     /// range, bundles naming known clauses, every subject grade in exactly one bundle.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
+        if let Some(r) = &self.relief
+            && !(r.loss >= Fixed::ZERO && r.loss < Fixed::ONE && r.service > Fixed::ZERO)
+        {
+            errors.push("relief: loss outside [0, 1) or service not positive".into());
+        }
         let mut seen = BTreeSet::new();
         for c in &self.clauses {
             if !seen.insert(c.key.as_str()) {
@@ -931,7 +940,7 @@ impl DebtView {
 /// `debtor`: what the new terms are worth less what the lines are worth today (negative for a
 /// moratorium or a forgiveness). Every line takes the new annuity and term, the first
 /// `grace_years` without service.
-fn revision_value(
+pub(crate) fn revision_value(
     inputs: &EvalInputs,
     creditor: &str,
     debtor: &str,
@@ -980,6 +989,20 @@ fn revision_value(
         one = one.mul_div(Fixed::ONE, step);
     }
     one * Fixed::from_int(lines.len() as i64) - now
+}
+
+/// What the lines of `treaty` owed by `debtor` to `creditor` are worth to it today, by what the
+/// ledger will pay ([`crate::debt_worth`]).
+pub(crate) fn debt_value(inputs: &EvalInputs, creditor: &str, debtor: &str, treaty: &str) -> Fixed {
+    let owed: Vec<&DebtView> = inputs.debts.iter().filter(|d| d.debtor == debtor).collect();
+    let lines: Vec<_> = owed.iter().map(|d| d.line.clone()).collect();
+    let purse = inputs.purses.and_then(|p| p.get(debtor)).copied();
+    crate::debt_worth::worth(&lines, purse, inputs.discount)
+        .iter()
+        .zip(&owed)
+        .filter(|(_, d)| d.creditor == creditor && d.treaty == treaty)
+        .map(|(w, _)| *w)
+        .sum()
 }
 
 /// Present value of `years` yearly payments of `annuity` at `rate`, paid at the end of each year.
@@ -1942,15 +1965,20 @@ impl TreatyState {
     }
 
     /// The agreements whose every clause has passed its own end on `date` (ISO): nothing binds
-    /// the parties any more. In the order of the agreements.
+    /// the parties any more. A debt revision binds nobody (it is done when signed, and kept as a
+    /// memory by [`crate::debt_relief`]): it does not hold the others. In the order of the
+    /// agreements.
     pub fn lapsed(&self, date: &str) -> Vec<u32> {
         self.agreements
             .iter()
             .filter(|a| {
-                !a.kept.is_empty()
-                    && a.kept
-                        .iter()
-                        .all(|c| c.until.as_deref().is_some_and(|u| u <= date))
+                let mut binding = a
+                    .kept
+                    .iter()
+                    .filter(|c| !matches!(c.kind, ClauseKind::ReviseDebt { .. }))
+                    .peekable();
+                binding.peek().is_some()
+                    && binding.all(|c| c.until.as_deref().is_some_and(|u| u <= date))
             })
             .map(|a| a.id)
             .collect()

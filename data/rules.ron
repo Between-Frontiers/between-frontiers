@@ -895,6 +895,11 @@
     // payment times the years (`docs/treaties.pt-BR.md`, "Quanto vale a dívida"). Off: the
     // principal does not count in the account.
     debt_worth_by_flow: false,
+    // AD4: the creditor of a debtor whose service is high or who is in panic takes a loss of up to
+    // a tenth of what the debt is worth, once every five years but for a panic
+    // (`docs/treaties.pt-BR.md`, "O alívio com perda pequena"; numbers in
+    // data/diplomacy/clauses.ron, `relief`). Needs `debt_worth_by_flow`. Off: any loss is refused.
+    relief_small_loss: false,
     // NU1, the umbrella by the war's direction (`docs/war.pt-BR.md`, "O guarda-chuva e a direção
     // da guerra"): in the war a country declares, the bomb of an ally that only defends it does
     // not count in the balance. Off: each side counts its protectors.

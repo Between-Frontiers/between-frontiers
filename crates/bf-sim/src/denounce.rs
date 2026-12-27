@@ -34,7 +34,8 @@ pub struct Exit {
     pub value: Fixed,
 }
 
-/// Whether the agreement holds security clauses alone.
+/// Whether the agreement holds security clauses alone. A debt revision in it is a memory of what
+/// was done ([`crate::debt_relief`]), not a promise.
 fn security_only(a: &Agreement) -> bool {
     a.kept.iter().all(|c| {
         matches!(
@@ -43,6 +44,7 @@ fn security_only(a: &Agreement) -> bool {
                 | ClauseKind::BorderGuarantee
                 | ClauseKind::NonAggression
                 | ClauseKind::Consultation
+                | ClauseKind::ReviseDebt { .. }
         )
     })
 }
