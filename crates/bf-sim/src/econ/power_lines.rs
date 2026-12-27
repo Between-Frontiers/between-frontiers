@@ -406,7 +406,7 @@ impl HashState for PowerLinesState {
             l.flow.hash_state(h);
         }
         self.sent.hash_state(h);
-        // A world saved before anyone put up lines (versions 113 to 116) keeps the hash it was
+        // A world saved before anyone put up lines (versions 113 to 117) keeps the hash it was
         // saved with.
         if self.works.is_empty()
             && self.asked.is_empty()
@@ -848,7 +848,7 @@ pub fn could_arrive(
 mod tests {
     use super::*;
 
-    /// A save of versions 113 to 116 with lines keeps the hash it recorded, or it would not load;
+    /// A save of versions 113 to 117 with lines keeps the hash it recorded, or it would not load;
     /// what came after counts as soon as there is any.
     #[test]
     fn the_hash_of_before_the_works_stands() {
@@ -869,7 +869,7 @@ mod tests {
             sent: vec![Fixed::ONE, Fixed::ZERO],
             ..Default::default()
         };
-        // As version 116 wrote it down.
+        // As version 117 wrote it down.
         let mut h = StateHasher::new();
         true.hash_state(&mut h);
         h.write_len(1);

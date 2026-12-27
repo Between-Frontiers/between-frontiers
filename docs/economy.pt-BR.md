@@ -513,7 +513,7 @@ Segundo caso, com dado só (#222, 2026-11-18): a união aduaneira de San Marino 
   `main`.
 Não se conserta agora.
 
-**Regra desligada: o emprego acompanha o uso** (`game::Switches::jobs_follow_use`,
+**Regra desligada por padrão e ligada no `rd1` desde 2026-12-27: o emprego acompanha o uso** (`game::Switches::jobs_follow_use`,
 `monthly::LAYOFF_PER_MONTH`). A fábrica contrata de imediato o que o uso pede e demite 15 % do
 excesso por mês (meia-vida de uns quatro meses): retenção de mão de obra, com ajuste do emprego
 ao produto em alguns meses (Hamermesh, *Labor Demand*, 1993; Fay e Medoff, AER 75(4), 1985). Ligada
