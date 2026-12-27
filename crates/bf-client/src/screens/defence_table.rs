@@ -7,12 +7,12 @@ use bf_sim::game::GameCommand;
 use bf_sim::war::Domain;
 use bf_ui_kit::icons::{Icon, paint_icon};
 use bf_ui_kit::theme::{sans, sans_semibold};
-use bf_ui_kit::tokens::{radius, size, space};
+use bf_ui_kit::tokens::{control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, dossier, figure, ink, troops};
 use egui::{Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 use super::budget::pct;
-use super::defence_strip::{SHORT, average, equipped, worst};
+use super::defence_strip::{SHORT, average, equipped, uniform, worst};
 use super::forces::{OrdersUi, Page, Step, amount, good_name, unit_name};
 use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView, MenOf};
@@ -34,6 +34,8 @@ const MEN_W: f32 = 104.0;
 const SHARE_W: f32 = 250.0;
 /// The training has no standard to write at its right.
 const TRAINING_W: f32 = 214.0;
+/// The training where every type has the same: a number, with nothing to compare in a bar.
+const TRAINING_FLAT_W: f32 = 60.0;
 /// Within a column of a share: the number, the worst type at its right, the mark and the bar.
 const PCT_W: f32 = 48.0;
 const WORST_W: f32 = 66.0;
@@ -140,16 +142,19 @@ struct Columns {
     men: f32,
     equipment: f32,
     training: f32,
+    /// The training is the same in every type.
+    flat: bool,
     /// How much of its full width a column has.
     scale: f32,
 }
 
 impl Columns {
-    fn of(width: f32, units: bool) -> Self {
-        let full = NAME_W + MEN_W + SHARE_W + TRAINING_W;
+    fn of(width: f32, units: bool, flat: bool) -> Self {
+        let training_w = if flat { TRAINING_FLAT_W } else { TRAINING_W };
+        let full = NAME_W + MEN_W + SHARE_W + training_w;
         let scale = (width / full).min(1.0);
         let units_w = if units { UNITS_W * scale } else { 0.0 };
-        let equipment = width - TRAINING_W * scale;
+        let equipment = width - training_w * scale;
         let men = equipment - SHARE_W * scale;
         let units = men - MEN_W * scale;
         Self {
@@ -158,9 +163,15 @@ impl Columns {
             men,
             equipment,
             training: width,
+            flat,
             scale,
         }
     }
+}
+
+/// Read on the whole country, so the columns stay where they are under every filter.
+fn flat(f: &ForcesView) -> bool {
+    uniform(&f.rows, |r| r.training)
 }
 
 /// The filter and the way to the orders, over the table.
@@ -230,11 +241,9 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
             Some([text.clone(), text])
         }
     };
-    let men = f.disband_all(&marked).map_or(0, |d| d.men);
     let labels = if n > 0 {
-        let men = ("men", arg(i18n.int(men)));
         [
-            i18n.tr_args("defence-disband-marked", &[types(), men]),
+            i18n.tr_args("defence-disband-marked", &[types()]),
             i18n.tr_args("defence-disband-marked-short", &[types()]),
         ]
     } else {
@@ -255,10 +264,13 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
         .unwrap_or((1, 1));
     let label = &labels[b_at];
     let on = n > 0 && !sent;
-    let b = Button::secondary(label)
-        .size(ButtonSize::Small)
-        .enabled(on)
-        .show(ui);
+    // With nothing marked it has no border: it reads as off.
+    let b = if n > 0 {
+        Button::secondary(label)
+    } else {
+        Button::ghost(label)
+    };
+    let b = b.size(ButtonSize::Small).enabled(on).show(ui);
     if on && (b.clicked() || keys::single(ui, "forces.disband", 'K', b.rect)) {
         st.step = Step::Disband;
     }
@@ -302,7 +314,7 @@ pub fn heads(ui: &mut Ui, cx: &TabContext<'_>, f: &ForcesView) {
     } else {
         super::government::SCROLL_GUTTER
     };
-    let c = Columns::of(rect.width() - gutter, units);
+    let c = Columns::of(rect.width() - gutter, units, flat(f));
     let basis = i18n.tr("forces-basis");
     let mut heads = vec![
         ("forces-col-unit", 0.0, c.name, ""),
@@ -327,10 +339,10 @@ pub fn heads(ui: &mut Ui, cx: &TabContext<'_>, f: &ForcesView) {
         let right = if tip.is_empty() {
             cell.right()
         } else {
-            let beside = if key == "forces-col-equipment" {
-                STANDARD_W
-            } else {
-                WORST_W
+            let beside = match key {
+                "forces-col-equipment" => STANDARD_W,
+                _ if c.flat => 0.0,
+                _ => WORST_W,
             };
             cell.right() - beside * c.scale
         };
@@ -472,9 +484,14 @@ fn numbers(ui: &Ui, i18n: &I18n, rect: Rect, c: &Columns, line: &Line) {
         right(c.units, &text, font.clone(), inks.text);
     }
     right(c.men, &i18n.int(line.men), font.clone(), inks.text);
+    let training = if c.flat {
+        (c.training, TRAINING_FLAT_W, 0.0, &line.training)
+    } else {
+        (c.training, TRAINING_W, WORST_W, &line.training)
+    };
     for (end, wide, beside_w, share) in [
         (c.equipment, SHARE_W, STANDARD_W, &line.equipment),
-        (c.training, TRAINING_W, WORST_W, &line.training),
+        training,
     ] {
         let Some(s) = share else {
             continue;
@@ -518,14 +535,14 @@ fn numbers(ui: &Ui, i18n: &I18n, rect: Rect, c: &Columns, line: &Line) {
                 &text,
                 sans(size::SMALL),
                 tint,
-                beside_w * c.scale,
+                beside_w * c.scale - space::SM,
             );
             // The mark on the bar and the tip still tell the standard.
             if cut && s.worst.is_none() {
                 continue;
             }
             let at = Pos2::new(
-                rect.left() + end + space::XS,
+                rect.left() + end + space::SM,
                 rect.center().y - g.size().y / 2.0,
             );
             ui.painter().galley(at, g, tint);
@@ -639,7 +656,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             egui::WidgetInfo::selected(egui::Role::DisclosureTriangle, true, open, &said)
         });
         under_pointer(ui, rect, &response);
-        let c = Columns::of(rect.width(), units);
+        let c = Columns::of(rect.width(), units, flat(f));
         let tint = ink(ui).text;
         arrow(
             ui,
@@ -753,7 +770,7 @@ fn type_row(
     if can {
         under_pointer(ui, rect, &response);
     }
-    let c = Columns::of(rect.width(), units);
+    let c = Columns::of(rect.width(), units, flat(f));
     let y = rect.center().y;
     let mut x = rect.left() + ARROW_W + space::SM;
     if can {
@@ -872,7 +889,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             strong,
         };
         let rect = said_row(ui, &line.said(i18n), Sense::hover()).rect;
-        let c = Columns::of(rect.width(), units);
+        let c = Columns::of(rect.width(), units, flat(f));
         name(ui, rect, rect.left() + space::SM, c.name, &line);
         numbers(ui, i18n, rect, &c, &line);
         rect
@@ -890,18 +907,24 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     if let Some(men) = conscripts(f, filter) {
         let text = i18n.tr("defence-conscripts");
         let tip = i18n.tr("defence-conscripts-tip");
-        aside(ui, i18n, units, (text, String::new(), men, tip), false);
+        aside(
+            ui,
+            i18n,
+            (units, flat(f)),
+            (text, Vec::new(), men, tip),
+            false,
+        );
     }
     let men = f.forming_men(filter);
     if men > 0 {
-        let until = until(f, filter).map(|m| {
-            let month = [("month", arg(month_year(i18n, m)))];
-            i18n.tr_args("defence-forming-until", &month)
-        });
+        let out = i18n.tr("defence-forming-out");
+        let notes = match until(f, filter).map(|m| month_year(i18n, m)) {
+            Some(month) => vec![format!("{out} · {month} ›"), format!("{month} ›")],
+            None => vec![format!("{out} ›")],
+        };
         let text = i18n.tr("defence-forming");
         let tip = i18n.tr("defence-forming-tip");
-        let line = (text, until.unwrap_or_default(), men, tip);
-        let r = aside(ui, i18n, units, line, true);
+        let r = aside(ui, i18n, (units, flat(f)), (text, notes, men, tip), true);
         if r.clicked() || keys::single(ui, "forces.forming", 'E', r.rect) {
             cx.orders.step = Step::Orders;
         }
@@ -934,13 +957,14 @@ fn said_row(ui: &mut Ui, said: &str, sense: Sense) -> egui::Response {
 fn aside(
     ui: &mut Ui,
     i18n: &I18n,
-    units: bool,
-    (text, note, men, tip): (String, String, i64, String),
+    // Whether the lines count units, and whether the training is the same in all.
+    columns: (bool, bool),
+    (text, notes, men, tip): (String, Vec<String>, i64, String),
     leads: bool,
 ) -> egui::Response {
     let line = Line {
         name: text,
-        notes: Some(note).filter(|n| !n.is_empty()).into_iter().collect(),
+        notes,
         keep: false,
         units: None,
         men,
@@ -955,7 +979,7 @@ fn aside(
     };
     let response = said_row(ui, &line.said(i18n), sense);
     let rect = response.rect;
-    let c = Columns::of(rect.width(), units);
+    let c = Columns::of(rect.width(), columns.0, columns.1);
     if leads {
         under_pointer(ui, rect, &response);
     }
@@ -981,25 +1005,32 @@ pub fn back(ui: &mut Ui, cx: &mut TabContext<'_>) {
 /// Goods named in the disband step; the rest are counted.
 const GOODS_SHOWN: usize = 4;
 
-/// The step that disbands what is marked: how many elements of each, what goes to the depot and
-/// where the men go, then the confirming click. Sends one `DisbandForces` per formation touched.
+/// What the marks say to disband, as `(row, count)`, and what it does.
+type Plan = (Vec<(usize, u32)>, crate::forces_view::Disband);
+
+fn plan(st: &OrdersUi, f: &ForcesView) -> Option<Plan> {
+    let row_of = |m: &Mark| f.rows.iter().position(|r| m.is(r));
+    let marks = st.table.marks.iter();
+    let rows: Vec<(usize, u32)> = marks.filter_map(|m| Some((row_of(m)?, m.count))).collect();
+    let all = f.disband_all(&rows)?;
+    Some((rows, all))
+}
+
+/// How tall [`confirm`] is where it stays under the page.
+pub const CONFIRM_H: f32 = control::HEIGHT_MD + space::SM * 2.0;
+
+/// The step that disbands what is marked: how many units of each, where the men go and what goes
+/// to the depot. [`confirm`] has its click.
 pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let i18n = cx.i18n;
     let st = &mut *cx.orders;
     keep_marks(st, f);
     let row_of = |m: &Mark| f.rows.iter().position(|r| m.is(r));
-    let rows: Vec<(usize, u32)> = st
-        .table
-        .marks
-        .iter()
-        .filter_map(|m| Some((row_of(m)?, m.count)))
-        .collect();
-    let Some(plan) = f.disband_all(&rows) else {
+    let Some((rows, plan)) = plan(st, f) else {
         st.step = Step::Table;
         return;
     };
     bf_ui_kit::heading(ui, &i18n.tr("forces-disband-yes"));
-    let (mut close, mut sent) = (false, false);
     for (i, m) in st.table.marks.iter_mut().enumerate() {
         let Some(row) = row_of(m) else {
             continue;
@@ -1041,59 +1072,84 @@ pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                     m.count = most;
                 }
             }
-            // Out of how many, and the men of the ones chosen.
-            let taken = f.disband(row, m.count).unwrap_or_default();
-            let key = match r.domain {
-                Domain::Land => "defence-disband-of",
-                Domain::Sea | Domain::Air | Domain::Strategic => "defence-disband-of-units",
-            };
+            // Out of how many, and the men of the ones chosen; one type alone has the total's.
             let of = ("n", Arg::Num(f64::from(most)));
-            let men = ("men", arg(i18n.int(taken.men)));
-            ui.label(i18n.tr_args(key, &[of, ("most", arg(i18n.int(most.into()))), men]));
+            let most = ("most", arg(i18n.int(most.into())));
+            let mut text = i18n.tr_args("defence-disband-of-units", &[of, most]);
+            if rows.len() > 1 {
+                let men = f.disband(row, m.count).map_or(0, |d| d.men);
+                let men = i18n.tr_args("defence-said-men", &[("men", arg(i18n.int(men)))]);
+                text = format!("{text} · {men}");
+            }
+            ui.label(text);
         });
     }
     bf_ui_kit::gap(ui, space::SM);
-    // Where the men go.
     let told = |ui: &mut Ui, key: &str, value: &str, tip: &str| {
         bf_ui_kit::stat_row_label(ui, &i18n.tr(key), value)
             .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(tip)));
     };
-    if plan.to_reserve > 0 {
-        let men = i18n.int(plan.to_reserve);
-        told(
-            ui,
-            "forces-disband-reserve",
-            &men,
-            "forces-disband-note-raised",
-        );
-    }
-    if plan.home > 0 {
-        let men = i18n.int(plan.home);
+    // All the men, and how many of them join the reserve: those of land units raised by order
+    // (`war::disband`), and no one else.
+    let men = [
+        ("men", arg(i18n.int(plan.men))),
+        ("reserve", arg(i18n.int(plan.to_reserve))),
+    ];
+    let key = if plan.to_reserve > 0 {
+        "defence-disband-leave-reserve"
+    } else {
+        "defence-disband-leave-none"
+    };
+    told(
+        ui,
+        "defence-disband-leave",
+        &i18n.tr_args(key, &men),
+        "defence-disband-leave-tip",
+    );
+    // Only the army in peace of the metropole comes back to its size by itself.
+    let own = |i: usize| f.rows[i].origin == MenOf::Home;
+    let returns = rows.iter().any(|(i, _)| own(*i));
+    if returns && let Some(back) = comes_back(i18n, f) {
         // 3b: a January refills only with the share of the class the law takes.
         let note = if f.refill {
             "forces-disband-note-peace-refill"
         } else {
             "forces-disband-note-peace"
         };
-        told(ui, "forces-disband-home", &men, note);
-        if let Some(back) = comes_back(i18n, f) {
-            told(ui, "defence-disband-back", &back, note);
-        }
+        told(ui, "defence-disband-back", &back, note);
     }
-    if rows.iter().any(|(i, _)| f.rows[*i].domain != Domain::Land) {
-        told(
-            ui,
-            "defence-disband-back-service",
-            &i18n.tr("defence-disband-back-never"),
-            "forces-disband-note-service",
-        );
+    if rows.iter().any(|(i, _)| !own(*i)) {
+        let key = if returns {
+            "defence-disband-back-others"
+        } else {
+            "defence-disband-back-service"
+        };
+        let never = i18n.tr("defence-disband-back-never");
+        told(ui, key, &never, "forces-disband-note-service");
     }
     goods(ui, cx.i18n, cx.catalogue, &plan);
-    bf_ui_kit::gap(ui, space::SM);
+    if cx.orders.strip_scrolls {
+        bf_ui_kit::gap(ui, space::SM);
+        confirm(ui, cx, f);
+    }
+}
+
+/// The click that disbands and the one that keeps, under the lines of [`disband`]. Sends one
+/// `DisbandForces` per formation touched.
+pub fn confirm(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let i18n = cx.i18n;
+    let st = &mut *cx.orders;
+    let Some((rows, plan)) = plan(st, f) else {
+        return;
+    };
     let waiting = st.disband_sent.is_some();
+    let (mut close, mut sent) = (false, false);
     ui.horizontal(|ui| {
-        let men = [("men", arg(i18n.int(plan.men)))];
-        let yes = Button::danger(&i18n.tr_args("defence-disband-yes", &men))
+        let args = [
+            ("n", Arg::Num(rows.len() as f64)),
+            ("men", arg(i18n.int(plan.men))),
+        ];
+        let yes = Button::danger(&i18n.tr_args("defence-disband-yes", &args))
             .size(ButtonSize::Medium)
             .enabled(!waiting)
             .show(ui);
@@ -1191,13 +1247,19 @@ mod tests {
     #[test]
     fn the_columns_keep_their_place_under_every_filter() {
         for width in [600.0, 950.0, 1000.0, 1800.0] {
-            let (a, b) = (Columns::of(width, false), Columns::of(width, true));
+            let (a, b) = (
+                Columns::of(width, false, false),
+                Columns::of(width, true, false),
+            );
             assert_eq!((a.units, a.men, a.equipment), (b.units, b.men, b.equipment));
             assert_eq!(a.training, width);
             assert!(b.name < a.name && b.name > 100.0, "{width}: {}", b.name);
         }
-        let c = Columns::of(950.0, false);
+        let c = Columns::of(950.0, false, false);
         assert_eq!((c.name, c.men - c.units), (NAME_W, MEN_W));
+        // What the training gives up goes to the name.
+        let c = Columns::of(950.0, false, true);
+        assert_eq!(c.name, NAME_W + TRAINING_W - TRAINING_FLAT_W);
     }
 
     #[test]

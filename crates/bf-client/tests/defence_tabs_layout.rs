@@ -18,8 +18,8 @@ type Tab = (Page, &'static str, &'static str);
 
 const PT: [Tab; 5] = [
     (Page::Strength, "Efetivo", "Total nacional"),
-    (Page::People, "Pessoal", "Efetivo em paz"),
-    (Page::Supplies, "Suprimentos", "Compra da semana"),
+    (Page::People, "Pessoal", "Para mobilizar a reserva"),
+    (Page::Supplies, "Suprimentos", "Depósito e compras"),
     (
         Page::Doctrine,
         "Doutrina e modelos",
@@ -33,8 +33,8 @@ const PT: [Tab; 5] = [
 ];
 const EN: [Tab; 5] = [
     (Page::Strength, "Strength", "National total"),
-    (Page::People, "Personnel", "Peacetime strength"),
-    (Page::Supplies, "Supplies", "Bought this week"),
+    (Page::People, "Personnel", "To mobilize the reserve"),
+    (Page::Supplies, "Supplies", "Depot and purchases"),
     (
         Page::Doctrine,
         "Doctrine and models",
@@ -123,7 +123,6 @@ fn each_tab_opens_its_page_and_fits() {
                     "In service: ",
                     "Trained reserve: ",
                     "Equipment: ",
-                    "Training: ",
                     "Depot: ",
                 ]
             } else {
@@ -131,7 +130,6 @@ fn each_tab_opens_its_page_and_fits() {
                     "Em serviço: ",
                     "Reserva treinada: ",
                     "Equipamento: ",
-                    "Treino: ",
                     "Depósito: ",
                 ]
             };

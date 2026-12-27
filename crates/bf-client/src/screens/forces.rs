@@ -11,13 +11,13 @@ use bf_ui_kit::tokens::space;
 use bf_ui_kit::{Button, ButtonSize, ink};
 use egui::Ui;
 
-use super::budget::{of_gdp, pct};
+use super::budget::{WEEKS, of_gdp, pct};
 use super::defence_strip::{self, Spot};
 use super::defence_table;
 use super::government::TabContext;
 use crate::forces_view::ForcesView;
 use crate::keys;
-use crate::text::{country_name, money};
+use crate::text::{country_name, money, money_short};
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -106,7 +106,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     let spacing = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = space::XS;
-    Signs::read(cx.snap, cx.tag).show(ui, i18n);
+    Signs::read(cx.snap, cx.tag).show(ui, i18n, called_up(i18n, f));
     bf_ui_kit::gap(ui, space::XS);
     let options = Page::ALL.map(|p| (p, i18n.tr(p.label_key())));
     let numbers = ["1", "2", "3", "4", "5"];
@@ -147,8 +147,9 @@ impl Signs {
         }
     }
 
-    fn show(self, ui: &mut Ui, i18n: &I18n) {
-        let text: Vec<String> = [
+    /// The signs in a line, after how far the call-up is.
+    fn show(self, ui: &mut Ui, i18n: &I18n, called_up: Option<String>) {
+        let signs = [
             ("defence-signs-clout", self.clout.map(f64::from)),
             ("defence-signs-revision", self.revisionism.map(f64::from)),
             ("defence-signs-goods", self.goods),
@@ -157,8 +158,8 @@ impl Signs {
         .filter_map(|(key, per_mille)| {
             let share = arg(crate::text::pct_read(i18n, per_mille? / 10.0));
             Some(i18n.tr_args(key, &[("share", share)]))
-        })
-        .collect();
+        });
+        let text: Vec<String> = called_up.into_iter().chain(signs).collect();
         if !text.is_empty() {
             bf_ui_kit::small(ui, &text.join(" · "))
                 .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("defence-signs-tip")));
@@ -186,27 +187,33 @@ impl Ministry {
     }
 }
 
-/// At the right of the title: at peace or how far the mobilization is, and the date read.
-pub fn standing(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
-    let state = if f.mobilized {
-        i18n.tr_args(
-            "defence-mobilizing",
-            &[
-                ("reported", arg(i18n.int(f.called_up))),
-                ("home", arg(i18n.int(f.reserve))),
-            ],
-        )
+/// The reservists who have reported and those still at home, once the reserve is called.
+fn called_up(i18n: &I18n, f: &ForcesView) -> Option<String> {
+    let args = [
+        ("reported", arg(i18n.int(f.called_up))),
+        ("home", arg(i18n.int(f.reserve))),
+    ];
+    let key = if f.reserve > 0 {
+        "defence-signs-reported"
     } else {
-        state_text(i18n, f)
+        "defence-signs-reported-all"
     };
+    f.mobilized.then(|| i18n.tr_args(key, &args))
+}
+
+/// At the right of the title: at peace, mobilized or at war, and the date read.
+pub fn standing(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
+    let state = i18n.tr(match (f.at_war, f.mobilized) {
+        (true, true) => "forces-war",
+        (true, false) => "forces-war-unmobilized",
+        (false, true) => "forces-peace-mobilized",
+        (false, false) => "forces-peace",
+    });
     let text = format!("{state} · {}", reading(i18n, f));
     let text = egui::RichText::new(text)
         .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
         .color(ink(ui).text_muted);
-    let line = ui.add(egui::Label::new(text).truncate());
-    if f.mobilized {
-        line.on_hover_text(bf_ui_kit::tooltip_text(&state_text(i18n, f)));
-    }
+    ui.add(egui::Label::new(text).truncate());
 }
 
 /// Over the lines of the first page: the filter and the heads of the table, or the way back to
@@ -227,17 +234,29 @@ fn strength_head(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
 pub fn foot_height(cx: &TabContext<'_>) -> f32 {
     let st = &*cx.orders;
     match cx.snap.forces.as_deref() {
-        Some(f) if st.page == Page::Strength && st.step == Step::Table && !st.strip_scrolls => {
-            defence_table::foot_height(f, st)
-        }
+        Some(f) if st.page == Page::Strength && !st.strip_scrolls => match st.step {
+            Step::Table => defence_table::foot_height(f, st),
+            Step::Disband => defence_table::CONFIRM_H,
+            Step::Orders => 0.0,
+        },
         _ => 0.0,
     }
 }
 
-/// The total of the table, in sight while its lines scroll.
+/// The total of the table, or the click that disbands, in sight while the lines scroll.
 pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    if let Some(f) = cx.snap.forces.as_deref() {
-        defence_table::foot(ui, cx, f);
+    let Some(f) = cx.snap.forces.as_deref() else {
+        return;
+    };
+    match cx.orders.step {
+        Step::Disband => {
+            let rule = egui::Stroke::new(1.0, ink(ui).border);
+            let area = ui.max_rect();
+            ui.painter().hline(area.x_range(), area.top(), rule);
+            ui.add_space(space::SM);
+            defence_table::confirm(ui, cx, f);
+        }
+        _ => defence_table::foot(ui, cx, f),
     }
 }
 
@@ -284,13 +303,11 @@ fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
 /// mobilization, the reserve by year and the trades the men left.
 fn people(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let i18n = cx.i18n;
-    let share = if f.peace_share > 0.0 {
-        crate::text::pct_read(i18n, f.peace_share * 100.0)
-    } else {
-        // The first January still has to set it.
-        i18n.tr("forces-share-later")
-    };
-    bf_ui_kit::stat_row(ui, &i18n.tr("forces-share"), &share);
+    // The first January still has to measure it.
+    if f.peace_share > 0.0 {
+        let share = crate::text::pct_read(i18n, f.peace_share * 100.0);
+        bf_ui_kit::stat_row(ui, &i18n.tr("forces-share"), &share);
+    }
     if let Some(b) = f.by_class.as_ref().filter(|_| !f.mobilized) {
         by_class(ui, i18n, b);
     }
@@ -311,7 +328,7 @@ fn people(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         reserve(ui, i18n, sv);
     }
     if let Some(c) = &f.came_from {
-        came_from(ui, i18n, c);
+        came_from(ui, i18n, c, &mut cx.orders.trades_open);
     }
     if f.levels.is_none() {
         bf_ui_kit::gap(ui, space::MD);
@@ -325,14 +342,20 @@ fn supplies(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let i18n = cx.i18n;
     super::defence_folder::show(ui, cx);
     defence_strip::land(ui, Spot::Goods);
+    // What the depot lacks is at the top of the goods.
+    if !f.kit_short.is_empty() {
+        defence_strip::land(ui, Spot::Kit);
+    }
     if f.depot_cap.is_none() {
         defence_strip::land(ui, Spot::Depot);
     }
     goods(ui, cx, f);
     defence_strip::land(ui, Spot::Kit);
     if let Some((equipped, reserve)) = f.kit {
-        kit(ui, i18n, equipped, reserve);
-        kit_goods(ui, i18n, cx.catalogue, f);
+        // Short, the goods it lacks say it over their own numbers.
+        if f.kit_short.is_empty() {
+            kit(ui, i18n, equipped, reserve);
+        }
     }
     defence_strip::land(ui, Spot::Ammunition);
     if let Some(a) = &f.ammunition {
@@ -342,6 +365,47 @@ fn supplies(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         defence_strip::land(ui, Spot::Depot);
         depot(ui, i18n, cx.catalogue, rows, f.depot_unspent);
     }
+}
+
+/// A line of [`goods`]: the name, the depot and the purchases of a year.
+struct Goods {
+    texts: [String; 3],
+    /// What the depot holds, for the bar.
+    depot: Option<f64>,
+    /// The reservists the depot's stock of it equips, where they are not all, and the tip.
+    short: Option<(String, String)>,
+}
+
+impl Goods {
+    /// The heads and the total.
+    fn text(texts: [String; 3]) -> Self {
+        Self {
+            texts,
+            depot: None,
+            short: None,
+        }
+    }
+}
+
+/// OB1 B: how far the stock of a good goes in the reserve, and how fast it moves.
+fn kit_line(i18n: &I18n, f: &ForcesView, k: &bf_sim::war::system::KitShort) -> (String, String) {
+    let n = |x: u64| arg(i18n.int(i64::try_from(x).unwrap_or(i64::MAX)));
+    let (equipped, reserve) = f.kit.unwrap_or_default();
+    let sign = match k.week {
+        0 => "",
+        1.. => "+",
+        _ => "−",
+    };
+    let week = arg(format!("{sign}{}", i18n.int(k.week.abs())));
+    let text = i18n.tr_args(
+        "forces-kit-good",
+        &[("men", n(k.men)), ("reserve", n(reserve)), ("week", week)],
+    );
+    let tip = [
+        ("equipped", n(equipped.unwrap_or(0))),
+        ("reserve", n(reserve)),
+    ];
+    (text, i18n.tr_args("forces-kit-short", &tip))
 }
 
 /// Widths of the columns of [`goods`], at its right.
@@ -363,6 +427,11 @@ fn goods(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                     cx.orders.page = Page::Strength;
                     cx.orders.step = Step::Orders;
                 }
+                if let Some(o) = &f.orders {
+                    let room = money_short(i18n, o.spare_week.max(0.0));
+                    bf_ui_kit::small(ui, &format!("{}: {room}", i18n.tr("orders-room")))
+                        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-room-tip")));
+                }
             });
         }
     });
@@ -373,35 +442,54 @@ fn goods(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         i18n.tr("defence-goods-week"),
     ];
     let most = f.goods.iter().map(|g| g.depot).fold(0.0, f64::max);
-    let mut lines: Vec<([String; 3], Option<f64>)> = vec![(head, None)];
-    lines.extend(f.goods.iter().map(|g| {
-        let money = |x: f64| {
-            if x > 0.0 {
-                money(i18n, x)
-            } else {
-                "—".into()
-            }
-        };
-        let texts = [
-            good_name(i18n, cx.catalogue, g.good),
-            money(g.depot),
-            money(g.week),
-        ];
-        (texts, Some(g.depot))
-    }));
-    let total = [
+    let value = |x: f64| {
+        if x > 0.0 {
+            money_short(i18n, x)
+        } else {
+            "—".into()
+        }
+    };
+    let short = |good: u16| f.kit_short.iter().find(|k| k.good == good);
+    let mut lines: Vec<Goods> = vec![Goods::text(head)];
+    // First what the reserve lacks, the shortest at the top, in the depot or not.
+    let lacking = f.kit_short.iter().map(|k| {
+        let line = f.goods.iter().find(|g| g.good == k.good);
+        (k.good, line.map_or((0.0, 0.0), |g| (g.depot, g.week)))
+    });
+    let others = f.goods.iter().filter(|g| short(g.good).is_none());
+    let others = others.map(|g| (g.good, (g.depot, g.week)));
+    for (good, (depot, week)) in lacking.chain(others) {
+        lines.push(Goods {
+            texts: [
+                good_name(i18n, cx.catalogue, good),
+                value(depot),
+                value(week * WEEKS),
+            ],
+            // An empty depot has no bar to compare.
+            depot: Some(depot).filter(|x| *x > 0.0),
+            short: short(good).map(|k| kit_line(i18n, f, k)),
+        });
+    }
+    lines.push(Goods::text([
         i18n.tr("defence-goods-total"),
-        money(i18n, f.depot),
-        money(i18n, f.weekly_goods),
-    ];
-    lines.push((total, None));
+        value(f.depot),
+        value(f.weekly_goods * WEEKS),
+    ]));
     let last = lines.len() - 1;
     let spacing = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = 0.0;
-    for (i, ([name, depot, week], share)) in lines.into_iter().enumerate() {
+    for (i, line) in lines.into_iter().enumerate() {
+        let Goods {
+            texts: [name, depot, week],
+            depot: share,
+            short,
+        } = line;
         let size = egui::vec2(ui.available_width(), 22.0);
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-        let said = format!("{name}: {depot}, {week}");
+        let mut said = format!("{name}: {depot}, {week}");
+        if let Some((text, _)) = &short {
+            said = format!("{said}. {text}");
+        }
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
         let inks = ink(ui);
         let (font, tint) = match i {
@@ -411,9 +499,17 @@ fn goods(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         };
         let values = rect.right() - GOOD_VALUE_W;
         let name_w = GOOD_NAME_W.min(rect.width() - 2.0 * GOOD_VALUE_W - space::MD);
-        let (g, _) = super::journal::one_line(ui.painter(), &name, font.clone(), tint, name_w);
         let y = rect.center().y;
-        let at = egui::pos2(rect.left(), y - g.size().y / 2.0);
+        let mut x = rect.left();
+        if short.is_some() {
+            let side = egui::Vec2::splat(size::BODY);
+            let at = egui::Rect::from_center_size(egui::pos2(x + size::BODY / 2.0, y), side);
+            bf_ui_kit::icons::paint_icon(ui, bf_ui_kit::icons::Icon::Alert, at, inks.danger);
+            x += size::BODY + space::XS;
+        }
+        let room = name_w - (x - rect.left());
+        let (g, _) = super::journal::one_line(ui.painter(), &name, font.clone(), tint, room);
+        let at = egui::pos2(x, y - g.size().y / 2.0);
         ui.painter().galley(at, g, tint);
         let typed = if i == 0 {
             font
@@ -425,11 +521,20 @@ fn goods(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             let at = egui::pos2(right - g.size().x, y - g.size().y / 2.0);
             ui.painter().galley(at, g, tint);
         }
-        if let Some(depot) = share {
-            let track = egui::Rect::from_min_max(
-                egui::pos2(rect.left() + name_w + space::SM, y - 4.0),
-                egui::pos2(values - GOOD_VALUE_W, y + 4.0),
-            );
+        let free = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + name_w + space::SM, y - 4.0),
+            egui::pos2(values - GOOD_VALUE_W, y + 4.0),
+        );
+        if let Some((text, tip)) = short {
+            // The count of the reservists takes the place of the bar.
+            let tint = inks.text_muted;
+            let small = small.clone();
+            let (g, _) = super::journal::one_line(ui.painter(), &text, small, tint, free.width());
+            let at = egui::pos2(free.left(), y - g.size().y / 2.0);
+            ui.painter().galley(at, g, tint);
+            response.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+        } else if let Some(depot) = share {
+            let track = free;
             if most > 0.0 && track.width() > space::XL {
                 let share = (depot / most) as f32;
                 super::gov_ui::share_bar(ui, track, share, inks.accent, true);
@@ -1089,7 +1194,7 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
         // The Tuesday the week starts on.
         Some(w) => {
             let day = laplace_schelling::calendar::Date::from_days(w * 7 - 2);
-            let day = crate::text::date_long(i18n, day);
+            let day = crate::text::date_short(i18n, day);
             i18n.tr_args("forces-reading-week", &[("date", arg(day))])
         }
         None => i18n.tr_args(
@@ -1100,52 +1205,6 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
             ],
         ),
     }
-}
-
-/// At peace, mobilizing or at war with the reserve at home.
-fn state_text(i18n: &I18n, f: &ForcesView) -> String {
-    if f.mobilized {
-        i18n.tr_args(
-            "forces-mobilizing",
-            &[
-                ("reported", arg(i18n.int(f.called_up))),
-                ("home", arg(i18n.int(f.reserve))),
-            ],
-        )
-    } else {
-        i18n.tr(if f.at_war {
-            "forces-war-unmobilized"
-        } else {
-            "forces-peace"
-        })
-    }
-}
-
-/// OB1 B: the goods of the infantry's equipment the depot lacks for the reserve.
-fn kit_goods(ui: &mut Ui, i18n: &I18n, cat: &bf_sim::econ::Catalogue, f: &ForcesView) {
-    if f.kit_short.is_empty() {
-        return;
-    }
-    let good = |x: &bf_sim::war::system::KitShort| {
-        let men = i18n.int(i64::try_from(x.men).unwrap_or(i64::MAX));
-        let week = i18n.int(x.week.abs());
-        let sign = match x.week {
-            0 => "",
-            1.. => "+",
-            _ => "−",
-        };
-        i18n.tr_args(
-            "forces-kit-good",
-            &[
-                ("good", arg(good_name(i18n, cat, x.good))),
-                ("men", arg(men)),
-                ("week", arg(format!("{sign}{week}"))),
-            ],
-        )
-    };
-    let goods: Vec<String> = f.kit_short.iter().map(good).collect();
-    let goods = [("goods", arg(goods.join(" · ")))];
-    bf_ui_kit::small(ui, &i18n.tr_args("forces-kit-goods", &goods));
 }
 
 /// A level of mobilization picked and not yet in force: `sent` once confirmed, until the
@@ -1505,8 +1564,22 @@ fn depot_week(i18n: &I18n, r: &crate::forces_view::DepotRow) -> String {
     format!(" {}", i18n.tr_args(key, &args))
 }
 
+/// Share of the men without a trade on record from which the trades show only when asked.
+const MOST_UNRECORDED: f64 = 0.9;
+
+/// A line that opens what is under it; whether it was clicked.
+fn opening(ui: &mut Ui, text: &str, open: bool) -> bool {
+    let row = ui.horizontal(|ui| {
+        let size = egui::Vec2::splat(space::MD);
+        let (at, turn) = ui.allocate_exact_size(size, egui::Sense::click());
+        defence_table::arrow(ui, at.center(), open);
+        bf_ui_kit::link(ui, text).clicked() || turn.clicked()
+    });
+    row.inner
+}
+
 /// The men in uniform by the trade they left (`call_up_from_all`).
-fn came_from(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom) {
+fn came_from(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom, open: &mut bool) {
     let mut rows: Vec<(String, i64, Option<f64>)> = c
         .trades
         .iter()
@@ -1527,7 +1600,22 @@ fn came_from(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom) {
         return;
     }
     bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::caption(ui, &i18n.tr("forces-came-from"));
+    let title = i18n.tr("forces-came-from");
+    let all: i64 = rows.iter().map(|r| r.1).sum();
+    let unknown = c.unrecorded as f64 / all as f64;
+    if unknown >= MOST_UNRECORDED {
+        // Nearly no trade to read yet: a line that says so, and opens.
+        let share = [("share", arg(pct(i18n, unknown * 100.0, 0)))];
+        let share = i18n.tr_args("forces-came-from-share", &share);
+        if opening(ui, &format!("{title} · {share}"), *open) {
+            *open = !*open;
+        }
+        if !*open {
+            return;
+        }
+    } else {
+        bf_ui_kit::caption(ui, &title);
+    }
     // The strip may be of this week; these numbers stand still between settlements.
     let settled = match c.settled {
         Some(d) => i18n.tr_args(
@@ -1746,7 +1834,39 @@ fn reserve(ui: &mut Ui, i18n: &I18n, s: &crate::forces_view::ServiceView) {
     if s.cohorts.is_empty() {
         return;
     }
-    cohort_bars(ui, i18n, &s.cohorts);
+    let size = |c: &(i32, u64, f64)| i18n.compact_short(c.1 as f64);
+    let (first, last) = (&s.cohorts[0], &s.cohorts[s.cohorts.len() - 1]);
+    if s.cohorts.len() == 1 || s.cohorts.iter().any(|c| size(c) != size(first)) {
+        cohort_bars(ui, i18n, &s.cohorts);
+        return;
+    }
+    // Bars of one height compare nothing: a line, with the training of the two ends in the tip.
+    let years = [
+        ("n", arg(s.cohorts.len().to_string())),
+        ("from", arg(last.0.to_string())),
+        ("to", arg(first.0.to_string())),
+    ];
+    let each = i18n.tr_args("reserve-classes-each", &[("men", arg(size(first)))]);
+    let tip = format!(
+        "{}\n{}\n\n{}",
+        cohort_said(i18n, first),
+        cohort_said(i18n, last),
+        i18n.tr("reserve-youngest-first")
+    );
+    bf_ui_kit::stat_row_label(ui, &i18n.tr_args("reserve-classes-alike", &years), &each)
+        .on_hover_text(bf_ui_kit::tooltip_text(&tip));
+}
+
+fn cohort_said(i18n: &I18n, (year, men, training): &(i32, u64, f64)) -> String {
+    let men = i64::try_from(*men).unwrap_or(i64::MAX);
+    i18n.tr_args(
+        "reserve-class-said",
+        &[
+            ("year", arg(year.to_string())),
+            ("men", arg(i18n.int(men))),
+            ("share", arg(pct(i18n, training * 100.0, 0))),
+        ],
+    )
 }
 
 /// Height of the bars of the classes, and of the line of years under them.
@@ -1773,7 +1893,7 @@ fn cohort_bars(ui: &mut Ui, i18n: &I18n, cohorts: &[(i32, u64, f64)]) {
     // Every class is written where it has the room, else one in so many.
     let every = (COHORT_TEXT_W / wide).ceil().max(1.0) as usize;
     let base = area.top() + text_h + COHORT_H;
-    for (i, (year, men, training)) in cohorts.iter().rev().enumerate() {
+    for (i, cohort @ (year, men, _)) in cohorts.iter().rev().enumerate() {
         let left = area.left() + i as f32 * wide;
         let cell = egui::Rect::from_min_max(
             egui::pos2(left, area.top()),
@@ -1782,14 +1902,7 @@ fn cohort_bars(ui: &mut Ui, i18n: &I18n, cohorts: &[(i32, u64, f64)]) {
         let id = ui.make_persistent_id(("reserve-cohort", year));
         let response = ui.interact(cell, id, egui::Sense::hover());
         let men = i64::try_from(*men).unwrap_or(i64::MAX);
-        let said = i18n.tr_args(
-            "reserve-class-said",
-            &[
-                ("year", arg(year.to_string())),
-                ("men", arg(i18n.int(men))),
-                ("share", arg(pct(i18n, training * 100.0, 0))),
-            ],
-        );
+        let said = cohort_said(i18n, cohort);
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
         let inks = ink(ui);
         let high = COHORT_H * (men as f64 / most as f64) as f32;
@@ -1860,6 +1973,8 @@ pub struct OrdersUi {
     pub table: super::defence_table::TableUi,
     /// The line of the government's own purchases is open.
     pub threat_open: bool,
+    /// The trades the men left are open, where most of the men have none on record.
+    pub trades_open: bool,
     /// The nuclear programme's rare decision waiting for its second click: `true` the test,
     /// `false` the end.
     pub programme_confirm: Option<bool>,
@@ -1892,7 +2007,10 @@ const MAX_COUNT: u32 = 200;
 /// The queue of orders and the order to make, below the table.
 pub fn orders(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    let Some(view) = cx.snap.forces.as_deref().and_then(|f| f.orders.as_ref()) else {
+    let Some(f) = cx.snap.forces.as_deref() else {
+        return;
+    };
+    let Some(view) = &f.orders else {
         return;
     };
     bf_ui_kit::heading(ui, &i18n.tr("orders-title"))
@@ -1901,11 +2019,24 @@ pub fn orders(ui: &mut Ui, cx: &mut TabContext<'_>) {
     bf_ui_kit::stat_row_label(ui, &i18n.tr("orders-room"), &room)
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-room-tip")));
     bf_ui_kit::gap(ui, space::SM);
-    new_order(ui, i18n, view, cx.orders, cx.tag, cx.commands);
-    bf_ui_kit::gap(ui, space::MD);
-    bf_ui_kit::heading(ui, &i18n.tr("orders-queue"));
-    queue(ui, i18n, view, cx.orders, cx.tag, cx.commands);
-    bf_ui_kit::gap(ui, space::MD);
+    // With orders under way, the queue and its Cancel come before the catalogue.
+    let models = |r: &crate::orders_view::OrderRow| {
+        let other = |unit: &str, g: Option<u8>| unit == r.unit && g.is_some() && g != r.generation;
+        r.generation.is_some_and(|g| g > 1)
+            || view.rows.iter().any(|x| other(&x.unit, x.generation))
+            || f.rows.iter().any(|x| other(&x.unit, Some(x.generation)))
+    };
+    let several: Vec<bool> = view.rows.iter().map(models).collect();
+    let queued = !view.rows.is_empty();
+    for part in [queued, !queued] {
+        if part {
+            bf_ui_kit::heading(ui, &i18n.tr("orders-queue"));
+            queue(ui, i18n, view, &several, cx.orders, cx.tag, cx.commands);
+        } else {
+            new_order(ui, i18n, view, cx.orders, cx.tag, cx.commands);
+        }
+        bf_ui_kit::gap(ui, space::MD);
+    }
     if !super::defence_folder::orders(ui, cx, view.threat.as_ref())
         && let Some(t) = &view.threat
     {
@@ -2019,6 +2150,8 @@ fn queue(
     ui: &mut Ui,
     i18n: &I18n,
     view: &crate::orders_view::OrdersView,
+    // By row: the type has more than one model, and the generation tells which.
+    several: &[bool],
     st: &mut OrdersUi,
     tag: &str,
     commands: &mut Vec<GameCommand>,
@@ -2029,11 +2162,11 @@ fn queue(
         return;
     }
     let width = ui.available_width();
-    for r in &view.rows {
+    for (r, several) in view.rows.iter().zip(several) {
         ui.horizontal_wrapped(|ui| {
             ui.set_max_width(width);
             let mut name = unit_name(i18n, &r.unit);
-            if let Some(g) = r.generation {
+            if let Some(g) = r.generation.filter(|_| *several) {
                 name = i18n.tr_args(
                     "orders-generation",
                     &[("unit", arg(name)), ("generation", arg(g.to_string()))],
@@ -2457,10 +2590,22 @@ fn army_terms(ui: &mut Ui, i18n: &I18n, a: &crate::army_view::ArmyView, orders: 
         let Some(h) = &t.hold else {
             continue;
         };
+        // What the player can do about it is the tip.
+        if let HoldView::SchoolWithoutDoctrine(stage) = h {
+            let name = [(
+                "stage",
+                arg(i18n.tr(&format!("tech-stage-{stage}")).to_lowercase()),
+            )];
+            let key = if *stage == "unknown" {
+                "army-hold-school-unknown"
+            } else {
+                "army-hold-school-stage"
+            };
+            bf_ui_kit::small(ui, &i18n.tr_args(key, &name))
+                .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(h.key(), &name)));
+            continue;
+        }
         let args: Vec<(&str, Arg<'_>)> = match h {
-            HoldView::SchoolWithoutDoctrine(stage) => {
-                vec![("stage", arg(i18n.tr(&format!("tech-stage-{stage}"))))]
-            }
             HoldView::RegimeChange { years_left } => vec![
                 ("years", arg(years_left.to_string())),
                 ("count", Arg::Num(f64::from(*years_left))),

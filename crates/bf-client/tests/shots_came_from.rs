@@ -92,6 +92,24 @@ fn soldiers_by_the_trade_they_left() {
         forces::open_page(&h.ctx, forces::Page::People);
         h.key_press(egui::Key::T);
         settle(&mut h);
+        // With nearly no trade recorded the section is one line, which opens.
+        let section = if name == "pt" {
+            "Homens de farda, pelo ofício que deixaram ·"
+        } else {
+            "Men in uniform, by the trade they left ·"
+        };
+        let line = h
+            .query_all(egui_kittest::kittest::by().label_contains(section))
+            .next()
+            .map(|n| n.scroll_to_me());
+        if line.is_some() {
+            h.run_steps(8);
+            h.query_all(egui_kittest::kittest::by().label_contains(section))
+                .next()
+                .expect("the line of the section")
+                .click();
+            settle(&mut h);
+        }
         h.query_all(egui_kittest::kittest::by().label_contains(row))
             .next()
             .expect("a trade of the section")
