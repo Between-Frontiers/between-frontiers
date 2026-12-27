@@ -10,6 +10,7 @@ pub mod gpu;
 pub mod ground;
 pub mod landmark;
 pub mod lens;
+pub mod rails;
 pub mod sea;
 pub mod ship;
 pub mod table;
@@ -842,6 +843,8 @@ pub struct MapView {
     pub cities: cities::Cities,
     /// The trade zones, seen with the ground.
     pub zones: zones::Zones,
+    /// The railways between the cities, seen with them.
+    pub rails: rails::Rails,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -877,6 +880,7 @@ impl MapView {
             stop: Stop::default(),
             cities: cities::Cities::default(),
             zones: zones::Zones::default(),
+            rails: rails::Rails::default(),
             english: false,
             lens: lens::Lens::Political,
             palette: Arc::new(map.palette.clone()),
@@ -1217,6 +1221,14 @@ impl MapView {
             (world, &self.cities),
             &mut self.zones,
             uniforms.ground,
+        );
+        rails::paint(
+            &ui.painter().with_clip_rect(rect),
+            rect,
+            &camera,
+            (world, &self.cities, map),
+            &mut self.rails,
+            shown,
         );
         if self.show_labels {
             self.paint_labels(ui, rect, &camera, map, names, mode);

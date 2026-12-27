@@ -877,6 +877,24 @@ abaixo de 0,5 % do que a zona vende, ou compra, não é citado; se nenhum passa 
 **Limite.** A simulação não guarda por onde a mercadoria passa. Um porto de passagem, como Roterdã ou
 Singapura, só aparece pelo que o próprio estado produz e consome.
 
+## Ferrovias
+
+De perto, uma linha escura com travessas claras liga as cidades de dois estados vizinhos por terra que têm,
+os dois, ferrovia naquele mês da partida, no mesmo país ou não. **O traçado é ilustrativo:** a
+simulação sabe quanta ferrovia cada estado tem, não por onde ela passa. As linhas são relidas uma vez por
+mês, então a rede cresce e encolhe ao longo do século. Nada volta para a simulação, e a opção do chão em
+Ajustes desliga.
+
+**Quais aparecem** (`rails::choose`). A força da linha é o número de níveis do estado que tem menos. Entram
+as que chegam ao mínimo (`LEAST`, o quartil de baixo dos pares de janeiro de 1925, fixo nos outros anos) e
+estão entre as três mais fortes de pelo menos uma das duas cidades. Quem já aparece só perde o mínimo
+abaixo de 90 % dele, para não sumir e voltar. Linha com mais de 1,5 texel seguido sobre a água fica de fora, e uma
+vista mostra no máximo 120, as mais fortes. A linha para na borda das cidades.
+
+**Como se desenham** (`rails::paint`). As linhas da vista vão numa malha só: uma faixa por linha, com uma textura
+pequena que se repete e traz o leito e uma travessa. Assim o número de formas não cresce com o de travessas.
+O custo se mede com `rail_cost`, que alterna com e sem ferrovias e troca, a cada volta, quem vem primeiro.
+
 ## Marcos
 
 Os monumentos ficam em `data/history/monuments.ron`, no formato de `docs/monuments.pt-BR.md`. Os que
