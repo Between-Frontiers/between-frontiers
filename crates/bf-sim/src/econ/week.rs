@@ -312,6 +312,8 @@ pub struct WeekChanges {
     received: Option<Vec<Vec<Fixed>>>,
     /// What the stocks got for what they sold, by market and good; empty off.
     stock_sales: Vec<Vec<(usize, Fixed)>>,
+    /// The lines after the week's flows (`econ::power_lines`); `None` with the switch off.
+    power_lines: Option<super::power_lines::PowerLinesState>,
 }
 
 /// Cost-weighted choice among the goods that meet a need: shares fall with the square of the
@@ -2114,6 +2116,7 @@ impl System<GameWorld> for Week {
         // Local goods clear state by state first; the country-wide buyers get what is left.
         let region_demand: Vec<&[Fixed]> = orders.iter().map(|o| &o.demand[..]).collect();
         let region_supply: Vec<&[Fixed]> = orders.iter().map(|o| &o.supply[..]).collect();
+        let mut power = super::power_lines::PowerWeek::new(cat, self.tree.as_deref(), world);
         let mut cleared = super::local::clear(
             cat,
             econ,
@@ -2121,6 +2124,7 @@ impl System<GameWorld> for Week {
             &region_supply,
             &national,
             self.paid_is_got,
+            power.as_mut(),
         );
         // What the army got of its orders, at the state's price, by market.
         let mut army_cost = Vec::new();
@@ -2479,6 +2483,7 @@ impl System<GameWorld> for Week {
             army_cost,
             received,
             stock_sales,
+            power_lines: power.map(|p| p.state),
         }
     }
 
@@ -2694,6 +2699,9 @@ impl System<GameWorld> for Week {
         }
         if let Some(split) = changes.split {
             world.split_goods = split;
+        }
+        if let Some(lines) = changes.power_lines {
+            world.power_lines = lines;
         }
         let mut remitted: Vec<(u16, u16, Fixed, Fixed)> = Vec::new();
         // The metropole's GDP of the week, for the yearly series (`econ::series`).

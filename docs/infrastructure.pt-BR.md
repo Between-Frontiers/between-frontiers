@@ -14,7 +14,8 @@ Fora isso, valem as regras de qualquer bem.
 - **Alcance do bem:** `local: true` em `data/economy/goods.ron`. Hoje, transporte e eletricidade.
 - **Rede nacional:** a eletricidade passa a correr pelo país inteiro quando o país leva a
   tecnologia da rede nacional (`national_with: "national_grid"`) ao estágio industrial. Antes
-  disso, cada estado vive das próprias usinas e das vizinhas.
+  disso, cada estado vive das próprias usinas e das vizinhas. Com a chave `power_lines`, a energia
+  só passa por linha: ver "Linhas de energia".
 
 ## Como fecha
 
@@ -63,6 +64,42 @@ sobrando espera, as de maior ganho primeiro: a fábrica eletrifica quando há us
 Com a rede nacional, a eletricidade não limita a troca. No primeiro janeiro não há troca: o
 mercado ainda não fechou nenhuma semana, e as usinas de 1925 foram dimensionadas para os métodos
 com que as fábricas começam.
+
+## Linhas de energia
+
+Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.rs`, números em
+`data/economy/power_lines.ron`. Nesta versão ninguém ergue linha nova: existem só as da abertura.
+
+- **A energia passa só por linha.** Acaba a oferta de graça de metade da sobra às vizinhas, e a
+  tecnologia da rede nacional deixa de ligar o país inteiro. Sem linha, nada passa. O transporte
+  não muda.
+- **Uma linha por divisa**, entre dois estados que se tocam por terra, com um ou mais circuitos.
+  **Sistema** é o conjunto de estados ligados por linhas; um país pode ter vários.
+- **Três classes**, cada uma liberada por uma tecnologia. A semana leva 60 % da capacidade.
+
+| Linha | Tecnologia | Por circuito | Perda a cada 100 km | Linhas seguidas por semana | 100 km de linha sobre as usinas que ela atende |
+|---|---|---|---|---|---|
+| 110 kV | `electrification` | 30 MW | 5,0 % | 2 | 32 % |
+| 220 kV | `national_grid` | 127 MW | 2,1 % | 4 | 8 % |
+| 400 kV | `ehv_transmission` | 520 MW | 1,0 % | 8 | 3 % |
+
+- **Custo:** o de 220 e 110 kV e o da usina são do relatório do USGS de 1921. O de 400 kV é conta
+  nossa entre os preços de 345 e 500 kV da FPC de 1964. A última coluna é conta nossa. A
+  simulação ainda não usa o custo.
+- **Como a sobra corre:** primeiro aos estados em falta a uma linha de distância, depois a duas,
+  até o alcance. A sobra se divide na proporção da falta. Linha cheia corta igual todos os que
+  passam por ela, e o que ela cortou é pedido de novo aos outros caminhos, em até três voltas. Cada
+  par usa um caminho só: o de menos linhas e, entre esses, o de menor perda.
+- **Quem paga a perda:** o vendedor recebe pelo que chega, ao preço do estado que compra.
+- **1925:** na primeira semana nasce uma linha de 110 kV onde a regra antiga faria passar energia,
+  com circuitos para essa energia, nunca entre centros a mais de 500 km. São as linhas deduzidas
+  do jogo, não um mapa histórico.
+- **Campanha em curso que liga a chave:** o país que já tinha a rede nacional recebe linhas de
+  220 kV em todas as divisas internas.
+- **Fronteira e guerra:** a linha para quando os dois lados têm donos ou ocupantes diferentes, e
+  volta quando a mesma mão tem os dois.
+- **Troca de método:** a fábrica conta a sobra do estado mais o que as linhas ainda podem trazer.
+  A espera por energia continua a valer depois da rede nacional.
 
 ## Mapa
 

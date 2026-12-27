@@ -3341,7 +3341,7 @@ existiam em 1925: o país novo segue uma dessas medianas e contá-lo repetiria o
 Sem conscrição não há classe: a reserva de 1925 do Reino Unido, dos Estados Unidos e dos outros
 exércitos de voluntários só envelhecia e sumia em 15 anos. Com a chave, que exige
 `reserve_cohorts`, o contrato do voluntário dá a classe. Dados em `reserve_cohorts.volunteers`
-(`data/military/peace.ron`), com a página; país sem linha fica como antes. Save 115.
+(`data/military/peace.ron`), com a página; país sem linha fica como antes. Save 116.
 
 | Peça | Como é na vida real | No jogo |
 |---|---|---|

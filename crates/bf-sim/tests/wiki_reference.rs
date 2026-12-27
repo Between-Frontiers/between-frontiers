@@ -45,6 +45,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A obra mecanizada espera uma técnica do pós-guerra, a mineração a céu aberto. Desligada, qualquer construtora pode adotá-la desde 1925.",
     ),
     (
+        "power_lines",
+        "A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. Por ora só há as linhas da abertura: ninguém ergue outra.",
+    ),
+    (
         "power_rivalry",
         "Duas grandes potências de regimes opostos e tamanho próximo viram rivais ao longo de 10 anos depois que acaba uma guerra entre grandes potências ou que uma delas cai, e a hostilidade entre as duas sobe. A rivalidade se desfaz no mesmo ritmo quando um dos lados muda de regime, fica para trás ou assina um acordo com o outro.",
     ),
