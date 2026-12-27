@@ -175,7 +175,7 @@ impl Inputs {
         }
         if let Some(steps) = &cat.debt_flow {
             for d in &mut i.debts {
-                d.line.steps = steps_ahead(steps, &d.treaty, d.annuity, world.econ.ledger.year);
+                d.line.steps = steps_ahead(steps, d, world.econ.ledger.year);
             }
             let purses = i.debts.iter().filter_map(|d| {
                 let at = world
@@ -191,17 +191,17 @@ impl Inputs {
     }
 }
 
-/// The payments `treaty` still has ahead for a line that pays `annuity` in `year`: (years from
-/// now, payment). A step counts from the first whole year after its day.
+/// The payments the treaty of `line` still has ahead in `year`: (years from now, payment).
+/// A step counts from the first whole year after its day.
 fn steps_ahead(
     steps: &[crate::treaty::AnnuityStep],
-    treaty: &str,
-    annuity: Fixed,
+    line: &crate::treaty::DebtView,
     year: i32,
 ) -> Vec<(u16, Fixed)> {
-    let mut now = annuity;
+    let mut now = line.annuity;
     let mut out = Vec::new();
-    for s in steps.iter().filter(|s| s.treaty == treaty) {
+    let ours = |s: &&crate::treaty::AnnuityStep| s.line == line.id && s.treaty == line.treaty;
+    for s in steps.iter().filter(ours) {
         let from = s.from.get(..4).and_then(|y| y.parse::<i32>().ok());
         let (Some(from), true) = (from, s.before.contains(&now)) else {
             continue;
