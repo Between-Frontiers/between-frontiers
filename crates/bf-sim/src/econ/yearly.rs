@@ -662,7 +662,9 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
         econ.markets.len(),
     );
     let unsold = rule.if_sold.then(|| unsold(cat, econ));
-    econ.regions
+    // By region: the switch each plant wants, and its gain.
+    let candidates: Vec<Vec<Option<(u8, Fixed)>>> = econ
+        .regions
         .par_iter()
         .enumerate()
         .map(|(ri, r)| {
@@ -673,8 +675,7 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
             let view = super::local::View::last_week(cat, m, r, &national[r.market as usize])
                 .with_split(cat, super::split::of(&world.split_goods, ri))
                 .with_received(cat, world.sales.of(ri));
-            let candidates: Vec<Option<(u8, Fixed)>> = r
-                .plants
+            r.plants
                 .iter()
                 .map(|p| {
                     if !turn {
@@ -748,13 +749,56 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                         _ => None,
                     }
                 })
-                .collect();
+                .collect()
+        })
+        .collect();
+    // What the power lines could bring to the switches a state cannot feed by itself.
+    let brought = cat.power_lines.as_deref().map(|rules| {
+        let li = rules.local_index();
+        let (spare, want): (Vec<Fixed>, Vec<Fixed>) = econ
+            .regions
+            .par_iter()
+            .zip(&candidates)
+            .enumerate()
+            .map(|(ri, (r, wants))| {
+                let m = &econ.markets[r.market as usize];
+                let sent = world.power_lines.sent.get(ri).copied();
+                let spare = own_spare(cat, r, m, li) - sent.unwrap_or(Fixed::ZERO);
+                let more: Fixed = r
+                    .plants
+                    .iter()
+                    .zip(wants)
+                    .filter_map(|(p, c)| {
+                        let extra = more_use(cat, r, m, p, (*c)?.0, cat.local[li]);
+                        Some(extra.max(Fixed::ZERO))
+                    })
+                    .sum();
+                let left = spare.max(Fixed::ZERO) - more;
+                (left.max(Fixed::ZERO), (-left).max(Fixed::ZERO))
+            })
+            .unzip();
+        (
+            li,
+            super::power_lines::could_arrive(rules, world, spare, want),
+        )
+    });
+    econ.regions
+        .par_iter()
+        .zip(candidates)
+        .enumerate()
+        .map(|(ri, (r, candidates))| {
+            let m = &econ.markets[r.market as usize];
             let gains: Vec<Fixed> = candidates
                 .iter()
                 .map(|c| c.map_or(Fixed::ZERO, |(_, g)| g))
                 .collect();
-            let (methods, held) =
-                power_at_hand(cat, r, m, &national[r.market as usize], candidates);
+            // The lines also took part of what the state could spare last week.
+            let by_line = brought.as_ref().map(|(li, arrives)| {
+                let sent = world.power_lines.sent.get(ri).copied();
+                (*li, arrives[ri], sent.unwrap_or(Fixed::ZERO))
+            });
+            let national = &national[r.market as usize];
+            let (methods, held) = power_at_hand(cat, r, m, national, by_line, candidates);
             Wishes {
                 methods,
                 gains,
@@ -1038,52 +1082,75 @@ fn switch_cost(cat: &Catalogue, kind: usize, method: u8, tfp: Fixed) -> Fixed {
     super::monthly::method_capital(cat, kind, method as usize, tfp).mul_ratio(equipment, 1000)
 }
 
-/// The methods the plants of `r` run next year, from the switches they want (`candidates`, new
-/// method and gain). A switch that needs more of the state's own transport or power than the
-/// state has to spare waits, the most profitable first: a mill is electrified when there is a
-/// line to plug it into. Also the levels that wait, by the local good that falls short.
-fn power_at_hand(
+/// What plant `p` would use of good `g` with `method` on top of what it uses now.
+fn more_use(
     cat: &Catalogue,
     r: &super::Region,
     m: &super::Market,
-    national: &[bool],
-    candidates: Vec<Option<(u8, Fixed)>>,
-) -> (Vec<u8>, Vec<i64>) {
-    let mut methods: Vec<u8> = r.plants.iter().map(|p| p.method).collect();
-    let nl = cat.local.len();
-    let mut held = vec![0; nl];
-    let scale = |p: &super::Plant| super::week::plant_run(cat, r, m, p).2;
-    let use_of = |p: &super::Plant, method: u8, g: u16| -> Fixed {
+    p: &super::Plant,
+    method: u8,
+    g: u16,
+) -> Fixed {
+    let scale = super::week::plant_run(cat, r, m, p).2;
+    let use_of = |method: u8| -> Fixed {
         cat.buildings[p.kind as usize].methods[method as usize]
             .inputs
             .iter()
             .filter(|(gi, _)| *gi == g)
             .map(|(_, q)| *q)
             .sum::<Fixed>()
-            * scale(p)
+            * scale
     };
-    // What the state makes of each local good at full use, less what it used last week.
+    use_of(method) - use_of(p.method)
+}
+
+/// What the state makes of local good `li` at full use, less what it used last week.
+fn own_spare(cat: &Catalogue, r: &super::Region, m: &super::Market, li: usize) -> Fixed {
+    let g = cat.local[li];
+    let made: Fixed = r
+        .plants
+        .iter()
+        .map(|p| {
+            let q: Fixed = cat.buildings[p.kind as usize].methods[p.method as usize]
+                .outputs
+                .iter()
+                .filter(|(gi, _)| *gi == g)
+                .map(|(_, q)| *q)
+                .sum();
+            q * super::week::plant_capacity(cat, r, m, p)
+        })
+        .sum();
+    let used = r.local.get(li).map_or(Fixed::ZERO, |l| l.demand);
+    made - used
+}
+
+/// The methods the plants of `r` run next year, from the switches they want (`candidates`, new
+/// method and gain). A switch that needs more of the state's own transport or power than the
+/// state has to spare waits, the most profitable first: a mill is electrified when there is a
+/// line to plug it into. Also the levels that wait, by the local good that falls short. `by_line`
+/// (`econ::power_lines`): the electricity's place among the local goods, what the lines could
+/// bring and what they took last week.
+fn power_at_hand(
+    cat: &Catalogue,
+    r: &super::Region,
+    m: &super::Market,
+    national: &[bool],
+    by_line: Option<(usize, Fixed, Fixed)>,
+    candidates: Vec<Option<(u8, Fixed)>>,
+) -> (Vec<u8>, Vec<i64>) {
+    let mut methods: Vec<u8> = r.plants.iter().map(|p| p.method).collect();
+    let nl = cat.local.len();
+    let mut held = vec![0; nl];
     let mut spare = vec![Fixed::ZERO; nl];
-    for (li, &g) in cat.local.iter().enumerate() {
+    for (li, spare) in spare.iter_mut().enumerate() {
         if national.get(li).copied().unwrap_or(false) {
-            spare[li] = Fixed::MAX;
+            *spare = Fixed::MAX;
             continue;
         }
-        let made: Fixed = r
-            .plants
-            .iter()
-            .map(|p| {
-                let q: Fixed = cat.buildings[p.kind as usize].methods[p.method as usize]
-                    .outputs
-                    .iter()
-                    .filter(|(gi, _)| *gi == g)
-                    .map(|(_, q)| *q)
-                    .sum();
-                q * super::week::plant_capacity(cat, r, m, p)
-            })
-            .sum();
-        let used = r.local.get(li).map_or(Fixed::ZERO, |l| l.demand);
-        spare[li] = (made - used).max(Fixed::ZERO);
+        *spare = own_spare(cat, r, m, li).max(Fixed::ZERO);
+        if let Some((_, arrives, sent)) = by_line.filter(|b| b.0 == li) {
+            *spare = (*spare - sent).max(Fixed::ZERO) + arrives;
+        }
     }
     let mut wanted: Vec<(Fixed, usize, u8)> = candidates
         .iter()
@@ -1096,7 +1163,7 @@ fn power_at_hand(
         let extra: Vec<Fixed> = cat
             .local
             .iter()
-            .map(|&g| use_of(p, mi, g) - use_of(p, p.method, g))
+            .map(|&g| more_use(cat, r, m, p, mi, g))
             .collect();
         if extra.iter().zip(&spare).all(|(e, s)| *e <= *s) {
             for (s, e) in spare.iter_mut().zip(&extra) {
@@ -1236,14 +1303,14 @@ mod tests {
             Some((1, Fixed::from_int(5))),
             Some((1, Fixed::from_int(9))),
         ];
-        let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], wants.clone());
+        let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants.clone());
         assert_eq!(got, (vec![0, 0, 1], vec![1]));
         // With the grid across the country, the state's own plants do not limit anyone.
-        let got = power_at_hand(&cat, &r, &Market::empty(3), &[true], wants.clone());
+        let got = power_at_hand(&cat, &r, &Market::empty(3), &[true], None, wants.clone());
         assert_eq!(got, (vec![0, 1, 1], vec![0]));
         // Nothing to spare: both wait.
         let (cat, r) = world(100);
-        let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], wants);
+        let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants);
         assert_eq!(got, (vec![0, 0, 0], vec![2]));
     }
 }

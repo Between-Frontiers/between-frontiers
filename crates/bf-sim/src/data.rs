@@ -789,6 +789,46 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
     ron::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The longitude and latitude of the centre of every map state, degrees.
+fn centres_degrees(map: &MapFile) -> BTreeMap<u16, (f64, f64)> {
+    let meta = &map.meta;
+    let miller = |lat: f64| {
+        1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
+            .tan()
+            .ln()
+    };
+    let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
+    map.states
+        .iter()
+        .map(|s| {
+            let lon = f64::from(s.center.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
+            let y = top - f64::from(s.center.1) / f64::from(meta.height.max(1)) * (top - bottom);
+            let lat = (((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4).to_degrees();
+            (s.id, (lon, lat))
+        })
+        .collect()
+}
+
+/// Kilometres in a degree of latitude.
+const DEGREE_KM: f64 = 111.32;
+
+/// Between the centres of the map states that touch by land, km, by (lower, higher) id.
+fn border_km(map: &MapFile) -> BTreeMap<(u16, u16), i64> {
+    let centres = centres_degrees(map);
+    map.states
+        .iter()
+        .flat_map(|s| s.neighbours.iter().map(|n| (s.id.min(*n), s.id.max(*n))))
+        .filter_map(|(a, b)| {
+            let (p, q) = (centres.get(&a)?, centres.get(&b)?);
+            let around = (p.0 - q.0).abs();
+            // The short way round, and the degree of longitude at the latitude between them.
+            let east = around.min(360.0 - around) * ((p.1 + q.1) / 2.0).to_radians().cos();
+            let km = east.hypot(p.1 - q.1) * DEGREE_KM;
+            Some(((a, b), (km.round() as i64).max(1)))
+        })
+        .collect()
+}
+
 fn optional<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
     if path.is_file() {
         read(path).map(Some)
@@ -938,6 +978,20 @@ impl GameData {
                 .map(|s| s.id)
                 .collect();
             catalogue.inland.sort_unstable();
+        }
+        if switches.power_lines {
+            let file: crate::econ::power_lines::PowerLinesFile =
+                read(&data.join("economy/power_lines.ron"))?;
+            // Power no longer flows across a country for the technology alone.
+            for g in &mut catalogue.goods {
+                if g.national_with.as_deref() == Some(file.grid_tech.as_str()) {
+                    g.national_with = None;
+                }
+            }
+            catalogue.power_lines = Some(Arc::new(
+                file.resolve(&catalogue, border_km(&map))
+                    .map_err(|e| format!("economy/power_lines.ron: {e}"))?,
+            ));
         }
         let seas = optional::<crate::sea::SeasFile>(&root.join("assets/map/seas.ron"))?
             .map(crate::sea::SeaGraph::new)
@@ -1379,39 +1433,25 @@ impl GameData {
         out
     }
 
-    /// The state of each country's capital on the start date: of its metropolitan states, the
-    /// one whose centre lies nearest the capital (`capital_lon_lat`).
     /// The centre of every map state, km east and north (longitude scaled by the cosine of the
     /// state's own latitude): for the weeks by rail between two fronts (`war::fronts`).
     fn state_centres_km(&self) -> BTreeMap<u16, (i64, i64)> {
-        let meta = &self.map.meta;
-        let miller = |lat: f64| {
-            1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
-                .tan()
-                .ln()
-        };
-        let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
-        self.map
-            .states
-            .iter()
-            .map(|s| {
-                let lon = f64::from(s.center.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
-                let y =
-                    top - f64::from(s.center.1) / f64::from(meta.height.max(1)) * (top - bottom);
-                let lat =
-                    (((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4).to_degrees();
-                let km = 111.32;
+        centres_degrees(&self.map)
+            .into_iter()
+            .map(|(id, (lon, lat))| {
                 (
-                    s.id,
+                    id,
                     (
-                        (lon * km * lat.to_radians().cos()).round() as i64,
-                        (lat * km).round() as i64,
+                        (lon * DEGREE_KM * lat.to_radians().cos()).round() as i64,
+                        (lat * DEGREE_KM).round() as i64,
                     ),
                 )
             })
             .collect()
     }
 
+    /// The state of each country's capital on the start date: of its metropolitan states, the
+    /// one whose centre lies nearest the capital (`capital_lon_lat`).
     fn capital_states(&self) -> BTreeMap<String, u16> {
         let meta = &self.map.meta;
         let miller = |lat: f64| {

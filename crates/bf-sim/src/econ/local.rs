@@ -170,6 +170,60 @@ pub fn prices_last_week(
     price
 }
 
+/// What one region sends another in a week, and what comes out at the other end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Move {
+    pub from: u32,
+    pub to: u32,
+    pub sent: Fixed,
+    pub arrives: Fixed,
+}
+
+/// Each surplus is offered to the neighbours short of the good, pro rata to their shortage; a
+/// neighbour offered more than it lacks takes what it lacks, and every offer to it shrinks alike.
+/// Nothing depends on the order of the regions. `skip`: the regions that send nothing.
+pub fn neighbour_moves(
+    econ: &Economy,
+    skip: impl Fn(usize) -> bool,
+    surplus: &[Fixed],
+    deficit: &[Fixed],
+) -> Vec<Move> {
+    let nr = econ.regions.len();
+    let mut offered_to = vec![Fixed::ZERO; nr];
+    let mut moves = Vec::new();
+    for (ri, r) in econ.regions.iter().enumerate() {
+        if skip(ri) || surplus[ri] <= Fixed::ZERO {
+            continue;
+        }
+        let short = || {
+            r.neighbours
+                .iter()
+                .filter(|&&n| deficit[n as usize] > Fixed::ZERO)
+        };
+        let total: Fixed = short().map(|&n| deficit[n as usize]).sum();
+        if total <= Fixed::ZERO {
+            continue;
+        }
+        let offer = surplus[ri] * SPILL;
+        for &n in short() {
+            let q = offer * deficit[n as usize] / total;
+            offered_to[n as usize] += q;
+            moves.push(Move {
+                from: ri as u32,
+                to: n,
+                sent: q,
+                arrives: q,
+            });
+        }
+    }
+    for m in &mut moves {
+        let n = m.to as usize;
+        m.sent *= fill(deficit[n], offered_to[n]);
+        m.arrives = m.sent;
+    }
+    moves
+}
+
 /// The outcome of one week, for every region (global order).
 pub struct Cleared {
     /// New state of each local good in each region.
@@ -185,7 +239,8 @@ pub struct Cleared {
 }
 
 /// Clears the local goods state by state. `demand` and `supply` are each region's, from its
-/// plants and people; `national` from [`national`]. `with_near` fills [`Cleared::near`].
+/// plants and people; `national` from [`national`]. `with_near` fills [`Cleared::near`]. `power`
+/// carries the electricity by the lines in the place of the neighbours' exchange.
 pub fn clear(
     cat: &Catalogue,
     econ: &Economy,
@@ -193,6 +248,7 @@ pub fn clear(
     supply: &[&[Fixed]],
     national: &[Vec<bool>],
     with_near: bool,
+    mut power: Option<&mut super::power_lines::PowerWeek<'_>>,
 ) -> Cleared {
     let nr = econ.regions.len();
     let nl = cat.local.len();
@@ -215,49 +271,16 @@ pub fn clear(
             surplus[ri] = s - own[ri];
             deficit[ri] = d - own[ri];
         }
-        // Neighbours: each surplus is offered to the neighbours short of the good, pro rata to
-        // their shortage; a neighbour offered more than it lacks takes what it lacks, and every
-        // offer to it shrinks alike. Nothing depends on the order of the regions.
-        let mut offered_to = vec![Fixed::ZERO; nr];
-        let shares = |ri: usize| -> Vec<(usize, Fixed)> {
-            let r = &econ.regions[ri];
-            let short: Vec<usize> = r
-                .neighbours
-                .iter()
-                .map(|&n| n as usize)
-                .filter(|&n| deficit[n] > Fixed::ZERO)
-                .collect();
-            let total: Fixed = short.iter().map(|&n| deficit[n]).sum();
-            if total <= Fixed::ZERO || surplus[ri] <= Fixed::ZERO {
-                return Vec::new();
-            }
-            let offer = surplus[ri] * SPILL;
-            short
-                .into_iter()
-                .map(|n| (n, offer * deficit[n] / total))
-                .collect()
-        };
         let skip = |ri: usize| national[econ.regions[ri].market as usize][li];
-        for ri in 0..nr {
-            if skip(ri) {
-                continue;
-            }
-            for (n, q) in shares(ri) {
-                offered_to[n] += q;
-            }
-        }
-        let taken: Vec<Fixed> = (0..nr).map(|n| fill(deficit[n], offered_to[n])).collect();
+        let moves = match power.as_deref_mut().filter(|p| p.local_index() == li) {
+            Some(p) => p.moves(&surplus, &deficit),
+            None => neighbour_moves(econ, skip, &surplus, &deficit),
+        };
         let mut given = vec![Fixed::ZERO; nr];
         let mut received = vec![Fixed::ZERO; nr];
-        for (ri, gave) in given.iter_mut().enumerate() {
-            if skip(ri) {
-                continue;
-            }
-            for (n, q) in shares(ri) {
-                let q = q * taken[n];
-                *gave += q;
-                received[n] += q;
-            }
+        for m in &moves {
+            given[m.from as usize] += m.sent;
+            received[m.to as usize] += m.arrives;
         }
         for ri in 0..nr {
             if skip(ri) {
@@ -285,11 +308,10 @@ pub fn clear(
             if skip(ri) {
                 continue;
             }
-            let mut money = own[ri] * regions[ri][li].price;
-            for (n, q) in shares(ri) {
-                money += q * taken[n] * regions[n][li].price;
-            }
-            near[ri][li] = (own[ri] + given[ri], money);
+            near[ri][li] = (own[ri] + given[ri], own[ri] * regions[ri][li].price);
+        }
+        for m in moves.iter().filter(|_| with_near) {
+            near[m.from as usize][li].1 += m.arrives * regions[m.to as usize][li].price;
         }
     }
     Cleared {
@@ -367,7 +389,7 @@ pub fn local_index(cat: &Catalogue, g: GoodIx) -> Option<usize> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::econ::catalogue::Good;
     use crate::econ::state::empty_pops;
@@ -391,7 +413,7 @@ mod tests {
         }
     }
 
-    fn region(neighbours: Vec<u32>) -> Region {
+    pub(crate) fn region(neighbours: Vec<u32>) -> Region {
         Region {
             market: 0,
             colony: false,
@@ -426,7 +448,7 @@ mod tests {
         let s: Vec<Vec<Fixed>> = s.iter().map(|v| vec![Fixed::from_int(*v)]).collect();
         let dr: Vec<&[Fixed]> = d.iter().map(|v| &v[..]).collect();
         let sr: Vec<&[Fixed]> = s.iter().map(|v| &v[..]).collect();
-        clear(&cat(), &econ, &dr, &sr, &[vec![false]], true)
+        clear(&cat(), &econ, &dr, &sr, &[vec![false]], true, None)
     }
 
     #[test]
