@@ -21,7 +21,7 @@ pub mod troops;
 pub mod window;
 
 pub use components::*;
-pub use figures::{Fold, Stat, collapse, seal};
+pub use figures::{Fold, Stat, collapse, open_fold, seal};
 pub use icons::{Icon, close_button, icon, icon_button, paint_icon, tool_button};
 pub use surface::{figure, ink, on_paper, one_line, roomy, row_height, sized};
 pub use theme::install;

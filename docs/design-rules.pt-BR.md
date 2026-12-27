@@ -23,6 +23,7 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | A6b | a mesma distribuição em outra data ou lugar | contorno fino sobre as barras, na mesma unidade | `figures::Bands` com `outline` |
 | A7 | mudança no tempo | linha; só com dois anos guardados ou mais; uma medida por eixo, nunca dois eixos | `Trend` |
 | A8 | o mesmo valor em todos os itens | uma linha só ("Todas as classes · 6,50"); nunca N barras iguais | `figures::RankedBars` com `all` |
+| A8b | a mesma medida em vários itens, com diferença pequena (filhos por mulher por classe) | um ponto por item num eixo comum, que vai do menor ao maior e não do zero, com a média marcada; barra não, porque sairiam todas quase iguais | `figures::dots` |
 | A9 | progresso até um limiar | barra com a marca do limiar e "faltam N" | `figures::Threshold` |
 | A10 | antes contra depois, ou alternativas contra a que vale (lei, acordo, método) | colunas alinhadas; o que vale e o que foi proposto têm marca própria; diferença com sinal. Colunas da mesma família dividem um cabeçalho (`Head::over`), a base do percentual fica na dica do cabeçalho, e a coluna que não cabe segue em outra tabela embaixo: nenhuma some. Opção que espera por algo tem um cadeado no lugar do anel e, sob o nome, o que ela pede, como link (`CompareRow::needs`). O cabeçalho fica preso ao topo enquanto as linhas rolam | `figures::compare` |
 | A11 | dado que não existe | travessão (`figures::NONE`) e nenhuma barra; zero é zero e ocupa lugar na escala | todos |

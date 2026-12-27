@@ -830,8 +830,7 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   linha curta por bloco; a conta, a fonte e o método ficam na dica, e uma linha pontilhada embaixo do texto diz que há
   dica (`bf_ui_kit::noted`, prints 530 a 535). Aviso de valor estimado ou de 1925 continua visível. Valem já o painel do
   país, o do estado, o Orçamento e as alavancas; nas outras janelas os textos só ficaram mais curtos. **Falta:** passar
-  para a dica as notas da População, das Forças e das Leis, junto com o desenho novo de cada tela, e depois as das
-  outras janelas.
+  para a dica as notas das outras janelas, junto com o desenho novo de cada tela.
 - **Feito. Propor acordo arrastando.** Os dois lados, com as cláusulas em gavetas entre eles; arrastar põe, troca de lado
   e tira. O ponteiro no alto diz quanto falta para o outro aceitar, com os motivos em barras dos dois lados (prints 301 a
   305; a regra em `docs/treaties.pt-BR.md`, "A mesa"). **Falta:** a proposta recebida ainda é uma lista de leitura.
@@ -854,3 +853,12 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   grupos, e só a régua do pé os diz. (A soma de 99,3 % saiu: a tela distribui o que a simulação corta de cada grupo, `governing_view::whole`.)
 - **Pesquisa, depois dos ajustes da meta.** "Bloqueada" e "Desconhecida" não se explicam à vista, só na dica; os rótulos
   do cartão da árvore têm 10 px.
+- **Feito. População em figuras.** A primeira tela montada só com componentes do kit: no alto, habitantes, crescimento
+  ao ano e filhos por mulher; depois a régua das três idades, a pirâmide pintada por elas e as cinco maiores classes. O
+  resto (famílias, comunidades, educação, taxas, por que nascem, de onde vieram) fica em partes que abrem, e o estado
+  se escolhe numa lista ordenada por população, com o contorno do país sobre a pirâmide dele (prints 582 a 590).
+  **Falta:** o contorno de uma data anterior e a linha da população, que esperam o registro anual no jogo salvo.
+- **Orçamento.** Separar o caixa do fluxo do ano, e trocar os seletores repetidos por um só para cada regra, com
+  destaque só na exceção.
+- **Tabelas a trocar por figuras.** Segmentos da frente (Guerra), reassentamento, reputação dos países (Acordos), painel do
+  estado e estado das unidades ainda mostram grades de números de cara. Cada uma passa pelas regras A1 a A12 (`docs/design-rules.pt-BR.md`) quando a tela for refeita.

@@ -1896,6 +1896,24 @@ fn sea_lens() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
+/// The folded parts of the population panel, the last with the waves.
+const PT_PARTS: [&str; 6] = [
+    "Como vivem as famílias",
+    "Comunidades",
+    "Educação: ",
+    "Taxas",
+    "Por que nascem tantos ou tão poucos",
+    "De onde vieram e para onde foram",
+];
+const EN_PARTS: [&str; 6] = [
+    "How households live",
+    "Communities",
+    "Schooling: ",
+    "Rates",
+    "Why so many or so few are born",
+    "Where they came from and went",
+];
+
 /// The population panel: Brazil in 1925 and in 1960 (the whole country, then its largest
 /// state), and Italy, a country of emigrants, in 1930; top and bottom of the panel, in
 /// Portuguese at 1600 × 900 and in English at 1280 × 720.
@@ -1926,13 +1944,13 @@ fn population_panel() {
             false,
         ),
     ];
-    for (locale, size, tag, bottom, classes, scale) in [
+    for (locale, size, tag, bottom, parts, scale) in [
         (
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
             "Ondas abertas",
-            "Filhos por mulher por classe: País inteiro",
+            PT_PARTS,
             "ui_scale: 100",
         ),
         (
@@ -1940,7 +1958,7 @@ fn population_panel() {
             egui::vec2(1280.0, 720.0),
             "en-1280",
             "Open waves",
-            "Children per woman by class: Whole country",
+            EN_PARTS,
             "ui_scale: 100",
         ),
         (
@@ -1948,7 +1966,7 @@ fn population_panel() {
             egui::vec2(1280.0, 720.0),
             "pt-1280-125",
             "Ondas abertas",
-            "Filhos por mulher por classe: País inteiro",
+            PT_PARTS,
             "ui_scale: 125",
         ),
     ] {
@@ -1966,34 +1984,43 @@ fn population_panel() {
             h.run_steps(4);
             let n = 90 + i * 2;
             shot(&mut h, &format!("{n}-population-{name}-{tag}"));
-            // Children per woman by class, of the whole country.
-            h.get_by_label(classes).scroll_to_me();
-            h.run_steps(4);
-            shot(&mut h, &format!("{n}-population-{name}-classes-{tag}"));
-            // Communities, of the whole country and then of the state the pyramid shows.
-            let communities = if locale == "pt-BR" {
-                "Comunidades:"
-            } else {
-                "Communities:"
-            };
-            let scroll_to_communities = |h: &mut egui_kittest::Harness<'_, bf_client::App>| {
-                h.get_all(egui_kittest::kittest::by().label_contains(communities))
-                    .next()
-                    .expect("communities heading")
-                    .scroll_to_me();
+            let press = |h: &mut egui_kittest::Harness<'_, bf_client::App>, text: &str| {
+                let find = |h: &egui_kittest::Harness<'_, bf_client::App>, click: bool| {
+                    let node = h
+                        .get_all(egui_kittest::kittest::by().label_contains(text))
+                        .next()
+                        .unwrap_or_else(|| panic!("{text}"));
+                    if click {
+                        node.click();
+                    } else {
+                        node.scroll_to_me();
+                    }
+                };
+                find(h, false);
+                h.run_steps(4);
+                find(h, true);
                 h.run_steps(4);
             };
-            scroll_to_communities(&mut h);
-            shot(&mut h, &format!("{n}-population-{name}-communities-{tag}"));
+            // Each part, opened alone and closed again.
+            for (k, part) in parts.iter().enumerate() {
+                press(&mut h, part);
+                shot(&mut h, &format!("{n}-population-{name}-part{k}-{tag}"));
+                if k + 1 < parts.len() {
+                    press(&mut h, part);
+                }
+            }
             if *state {
-                h.get_by_label("›").click();
-                h.run_steps(3);
-                shot(&mut h, &format!("{n}-population-{name}-state-{tag}"));
-                scroll_to_communities(&mut h);
-                shot(
+                press(
                     &mut h,
-                    &format!("{n}-population-{name}-state-communities-{tag}"),
+                    if locale == "pt-BR" {
+                        "Escolher um estado"
+                    } else {
+                        "Pick a state"
+                    },
                 );
+                shot(&mut h, &format!("{n}-population-{name}-states-{tag}"));
+                press(&mut h, "São Paulo: ");
+                shot(&mut h, &format!("{n}-population-{name}-state-{tag}"));
             }
             h.get_by_label(bottom).scroll_to_me();
             h.run_steps(4);
@@ -2794,10 +2821,25 @@ fn schooling_screens() {
                 .scroll_to_me();
             h.run_steps(4);
         };
-        to(&mut h, schooling);
+        let press = |h: &mut Harness<'_, App>, text: &str| {
+            to(h, text);
+            h.get_all(egui_kittest::kittest::by().label_contains(text))
+                .next()
+                .unwrap_or_else(|| panic!("{text}"))
+                .click();
+            h.run_steps(3);
+        };
+        press(&mut h, schooling);
         shot(&mut h, &format!("96-schooling-bra-1930-{tag}"));
-        h.get_by_label("›").click();
-        h.run_steps(3);
+        press(
+            &mut h,
+            if locale == "pt-BR" {
+                "Escolher um estado"
+            } else {
+                "Pick a state"
+            },
+        );
+        press(&mut h, "São Paulo: ");
         shot(
             &mut h,
             &format!("96-schooling-bra-1930-pyramid-state-{tag}"),

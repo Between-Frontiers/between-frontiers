@@ -23,6 +23,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | A6b | the same distribution at another date or place | a thin outline over the bars, in the same unit | `figures::Bands` with `outline` |
 | A7 | change over time | a line; only with two stored years or more; one measure per axis, never two axes | `Trend` |
 | A8 | the same value in every item | a single line ("All classes · 6.50"); never N equal bars | `figures::RankedBars` with `all` |
+| A8b | the same measure of several items that differ by little (children per woman by class) | a dot per item on one axis, from the least to the most and not from zero, with the mean marked; no bars, which would come out nearly alike | `figures::dots` |
 | A9 | progress towards a threshold | a bar with the threshold marked and "N to go" | `figures::Threshold` |
 | A10 | before against after, or alternatives against the one in force (law, treaty, method) | aligned columns; what is in force and what is proposed have their own mark; the difference with its sign. Columns of one family share a head (`Head::over`), the base of a percentage is in the tip of the head, and the columns that do not fit go on in another table below: none is left out. An option that waits for something has a padlock in place of the ring, and under its name what it waits for, as a link (`CompareRow::needs`). The head stays at the top while the rows scroll | `figures::compare` |
 | A11 | data that does not exist | a dash (`figures::NONE`) and no bar; zero is zero and has its place on the scale | all |
