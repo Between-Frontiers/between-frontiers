@@ -310,7 +310,7 @@ pub struct Bond {
     pub lord: usize,
     pub tariffs: (Fixed, Fixed),
     pub margin: Fixed,
-    /// A customs union between them, or a war.
+    /// A customs union between them, a war, or a tariff one of them set against the other.
     pub shut: bool,
 }
 
@@ -336,7 +336,15 @@ pub fn bonds(setup: &OfferSetup, world: &GameWorld) -> Vec<Bond> {
             continue;
         }
         let mut margin = Fixed::ZERO;
-        let mut shut = world.war.conflicts.at_war(c as u16, bond.overlord);
+        // Who presses the other with points of tariff (`pressure.rs`) does not sign it a cut.
+        let against = |buyer: usize, seller: usize| {
+            world
+                .tariffs
+                .table(buyer)
+                .is_some_and(|t| t.partner(seller) > Fixed::ZERO)
+        };
+        let mut shut =
+            world.war.conflicts.at_war(c as u16, bond.overlord) || against(c, o) || against(o, c);
         for l in &links {
             let pair = (usize::from(l.giver), usize::from(l.receiver));
             if pair == (c, o) || pair == (o, c) {

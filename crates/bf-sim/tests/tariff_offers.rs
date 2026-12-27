@@ -93,6 +93,17 @@ fn free_trade_on_either_side_leaves_nothing_to_offer() {
     assert!(offers(&w).is_empty());
 }
 
+/// Points of tariff set against the other are a dispute, not a rate to bargain with.
+#[test]
+fn who_presses_the_other_with_a_tariff_signs_no_preference() {
+    let mut w = world(250, 1_000_000_000);
+    let (gbr, can) = (index(&w, "GBR"), index(&w, "CAN"));
+    w.tariffs.table_mut(gbr).set_partner(can as u16, Some(250));
+    assert!(offers(&w).is_empty());
+    w.tariffs.table_mut(gbr).set_partner(can as u16, None);
+    assert_eq!(offers(&w).len(), 1);
+}
+
 #[test]
 fn without_trade_between_them_there_is_no_offer() {
     assert!(offers(&world(250, 0)).is_empty());
@@ -127,6 +138,10 @@ fn january_signs_it_or_asks_the_player() {
         let law = p.law("protective_tariffs").expect("in laws.ron");
         let gbr = index(&w, "GBR");
         w.politics.laws[gbr][usize::from(p.laws[law].group)] = Some(law as u16);
+        // Britain's plants are the larger, so it gains only if it sells Canada a little more.
+        let n = w.countries.len();
+        let can = index(&w, "CAN");
+        w.econ.trade.last_year[gbr * n + can] = Fixed::from_int(1_060_000_000);
         w.econ.trade.year = w.econ.trade.last_year.clone();
         let mut s = Session::new(w, 1925, start, 2, Some(data().rules()));
         if let Some(p) = player {

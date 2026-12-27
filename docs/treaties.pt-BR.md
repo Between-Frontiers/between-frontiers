@@ -931,10 +931,15 @@ preferência, no teto de tarifa e na união aduaneira, para a IA e para o jogado
 Coroa, `bundles` de `clauses.ron`) e o país que manda nele. Condições:
 
 1. um dos dois cobra 10 % ou mais;
-2. não há preferência nem união entre eles, nem guerra;
+2. não há preferência nem união entre eles, nem guerra, nem pontos de tarifa que um tenha posto contra
+   o outro (a pressão de `pressure.rs`);
 3. a margem é a mesma nos dois sentidos: metade da tarifa mais baixa, em pontos inteiros,
    e de três pontos para cima;
 4. os dois ganham na conta.
+
+Com a mesma margem nos dois sentidos, os dois só ganham quando o comércio entre eles é quase
+equilibrado: quem vende bem menos do que compra perde mais em fábrica própria do que ganha em
+exportação, e recusa.
 
 O acordo dura cinco anos e pode ser assinado de novo no janeiro em que acaba. Sair do vínculo não o
 encerra. O jogador recebe a proposta na mesa e pode propor a dele. Com o Reino Unido em livre
