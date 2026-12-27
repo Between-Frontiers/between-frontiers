@@ -335,11 +335,14 @@ Regra em `crates/bf-sim/src/strikes.rs`, números em `data/politics/strikes.ron`
 de desenho**, a medir: nenhum vem de fonte. Escolhas do dono GP1 a GP7, todas na recomendada.
 
 - **Tensão, sem sorteio (GP1).** Cada país guarda uma tensão de 0 a 1000. A cada mês ela sobe com o
-  apoio ao movimento `labour_rights` e com a queda do salário real em um ano no setor em que ele mais
-  caiu, e cai 4 % por si (12 % se a lei que o movimento pede já vale). O mesmo mundo dá a mesma greve.
+  apoio ao movimento `labour_rights` e com a queda do salário real em um ano, e cai 4 % por si (12 %
+  se a lei que o movimento pede já vale). O mesmo mundo dá a mesma greve.
 - **Salário real por setor.** É a folha das fábricas (tirada do lucro e da fatia do salário) por
   trabalhador, dividida pelo nível de preços. O jogo guarda duas médias móveis, de 13 e de 52 semanas,
   e não os doze meses: a queda é a distância entre as duas. O primeiro ano de jogo só fixa o nível.
+- **Queda do país.** É a média dos setores, pesada pelos trabalhadores de cada um. Setor em alta ou com
+  queda menor que 2 % conta zero, mas entra na conta com os seus trabalhadores. Assim um setor pequeno
+  em crise não leva o país inteiro à greve, e a alta de um não esconde a queda de outro.
 - **Quem para (GP2).** Com 600 de tensão, param os setores em que o salário caiu (sem queda em nenhum,
   o maior deles). Com 850, os outros setores param junto, com menos adesão, e a greve é geral. Os
   setores são mineração, indústria pesada, indústria leve, energia e infraestrutura, só na metrópole.

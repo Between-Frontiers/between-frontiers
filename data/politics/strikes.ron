@@ -9,10 +9,11 @@
     // Whose savings pay for the days without wages.
     strikers: ["laborer", "skilled_worker"],
     tension: (
-        // Added each month at full support, and at a full fall of the real wage.
+        // Added each month at full support, and at a full fall of the real wage of every worker of
+        // the sectors (the mean, in which a sector that did not fall counts as zero).
         support: 60,
-        wage_fall: 600,
-        // A fall under this moves nobody.
+        wage_fall: 1500,
+        // A sector whose wage fell less than this moves nobody.
         fall_from: 20,
         // Of the tension, lost each month; and once the law the movement wants is in force.
         ease: 40,
