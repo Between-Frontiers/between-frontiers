@@ -1,0 +1,19 @@
+// Tariff preference inside a bond (`crates/bf-sim/src/preference.rs`, switch `tariff_offers`, off;
+// docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem vínculo"). Every number here is a
+// DESIGN VALUE, to be measured: none is taken from a source. Per mille unless said otherwise.
+(
+    // One of the two charges at least this tariff: below it there is nothing to offer.
+    tariff_from: 100,
+    // The margin, the same both ways: this share of the lower of the two tariffs, in whole
+    // points, and no offer under `margin_from`: a point or two
+    // would be a treaty with nothing in it.
+    margin_share: 500,
+    margin_from: 30,
+    // The agreement's term and notice, years.
+    term_years: 5,
+    notice_years: 1,
+    // What a country keeps of one more unit exported, and loses of one unit its own plants no
+    // longer sell at home: the rest is inputs, and work that finds another place.
+    export_worth: 300,
+    home_worth: 300,
+)

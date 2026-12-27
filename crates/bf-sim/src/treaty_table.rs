@@ -173,6 +173,9 @@ impl Inputs {
         if cat.war_live {
             i.live.push(Front::War);
         }
+        if cat.trade_worth.is_some() && cat.tariffs_live {
+            i.live.push(Front::Trade);
+        }
         if let Some(steps) = &cat.debt_flow {
             for d in &mut i.debts {
                 d.line.steps = steps_ahead(steps, d, world.econ.ledger.year);
@@ -249,6 +252,16 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         v.lines.push(ValueLine {
             clause,
             term: ValueTerm::Territory,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
+    // What a tariff clause moves in the trade between them (`Switches::tariff_offers`).
+    for (clause, value) in crate::preference::lines(world, cat, p, party, discount()) {
+        v.lines.push(ValueLine {
+            clause,
+            term: ValueTerm::Trade,
             value,
             dormant: None,
         });
