@@ -22,12 +22,14 @@ fn state<'a>(h: &'a Harness<'_, App>) -> &'a game::State {
     }
 }
 
-/// The figure of the bar whose name starts its label.
+/// The figure of the bar whose name starts its label: the topmost, for the country's panel tells
+/// the ranks too.
 fn figure(h: &Harness<'_, App>, name: &str) -> Node {
     let start = format!("{name}: ");
     nodes(h)
         .into_iter()
-        .find(|n| n.figure && n.label.starts_with(&start))
+        .filter(|n| n.figure && n.label.starts_with(&start))
+        .min_by(|a, b| a.rect.top().total_cmp(&b.rect.top()))
         .unwrap_or_else(|| panic!("no figure {name}"))
 }
 

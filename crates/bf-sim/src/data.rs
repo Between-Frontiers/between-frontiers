@@ -1968,6 +1968,13 @@ impl GameData {
                         clauses: self.clauses.clone().map(|mut c| {
                             c.war_live = switches.war;
                             c.within_cash = switches.payment_within_cash;
+                            c.debt_flow =
+                                switches.debt_worth_by_flow.then(|| match &self.war_debts {
+                                    Some(debts) if switches.annuity_steps => {
+                                        crate::treaty::annuity_steps(debts)
+                                    }
+                                    _ => Vec::new(),
+                                });
                             // RV3: the claims the AI does not renounce at the table in peace.
                             c.land_lock =
                                 switches.land_not_for_sale.then(|| crate::treaty::LandLock {
@@ -2258,7 +2265,9 @@ impl GameData {
             agenda_tension: self.agenda_tension_setup(&switches).map(Arc::new),
             // GF1: the rivalry of the great powers, read by the relations' measures.
             rivalry: self.rivalry_setup(&switches).map(Arc::new),
-            characters: self.characters.clone().filter(|_| switches.characters),
+            characters: (self.characters.as_ref())
+                .filter(|_| switches.characters)
+                .map(|c| Arc::new(c.with_historical_lives(switches.historical_lives))),
             // DT1: who neighbours whom, for the central banks.
             bank_borders: switches
                 .central_bank_by_cause

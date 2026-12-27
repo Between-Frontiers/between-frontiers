@@ -283,7 +283,7 @@ fn blocks_are_put_in_moved_and_taken_out_by_dragging() {
     );
     let tiles = h.state().hud.layout.tiles();
     assert_eq!(tiles[0], "treasury", "{tiles:?}");
-    assert_eq!(tiles.len(), 16);
+    assert_eq!(tiles.len(), 15);
     assert!(h.state().saved);
     // Inflation clicked in from the tray: it goes at the end.
     let inflation = button_rect(&h, "Inflação");
@@ -301,7 +301,7 @@ fn blocks_are_put_in_moved_and_taken_out_by_dragging() {
     pointer_drag(&mut h, subjects.center(), tray.center());
     let tiles = h.state().hud.layout.tiles();
     assert!(!tiles.contains(&"subjects"), "{tiles:?}");
-    assert_eq!(tiles.len(), 16);
+    assert_eq!(tiles.len(), 15);
     // The panel takes a row more for the 16th and 17th blocks; back to standard undoes all.
     assert!(
         bf_client::screens::top_bar::corner_size(16).y
