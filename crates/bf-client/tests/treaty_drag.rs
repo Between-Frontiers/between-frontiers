@@ -12,7 +12,6 @@ mod treaty_drag_case;
 use bf_client::screens::treaty_meter;
 use bf_client::treaty_view::Likely;
 use bf_sim::treaty::Side;
-use egui_kittest::kittest::Queryable;
 use treaty_drag_case::*;
 
 fn click(h: &mut H, label: &str) {

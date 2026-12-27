@@ -1,4 +1,6 @@
-//! Prints of the negotiation table, with the rules of `data/rules.ron`: empty, a clause in the air,
+//! Prints of the negotiation table, with the profile `rd1` and the three rules
+//! that limit the table (land not for sale, its price, payment within the cash), which it leaves off:
+//! empty, a clause in the air,
 //! what is missing for France to sign, what it signs, land that is not for sale and eight clauses
 //! on each side; and two other windows with their path in the title. Portuguese at 1280 × 720 and
 //! 1920 × 1080.
@@ -31,7 +33,10 @@ fn settle(h: &mut H) {
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn the_table_by_the_pointer() {
     let env = rules_env::rules_env();
-    env.set("");
+    let names = bf_sim::data::GameData::profile(&root().join("data"), "rd1").expect("the profile");
+    env.set(&format!(
+        "{names},land_not_for_sale,land_price,payment_within_cash"
+    ));
     let d = bf_sim::data::GameData::load(&root()).expect("game data");
     let cat = d.clauses.clone().expect("the catalogue");
     let s = session(&d);
