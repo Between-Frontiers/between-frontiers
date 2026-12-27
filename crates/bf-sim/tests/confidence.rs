@@ -45,6 +45,7 @@ fn month(profit: i64, fragility: i32) -> Inputs {
 fn no_links(n: usize) -> Links {
     Links {
         creditors_of: vec![Vec::new(); n],
+        debtors_of: None,
     }
 }
 
@@ -150,6 +151,7 @@ fn a_world_in_panic_recovers_only_with_the_pull() {
     let r = rule();
     let links = Links {
         creditors_of: vec![Vec::new(), vec![(0, 1000)], vec![(0, 500), (1, 500)]],
+        debtors_of: None,
     };
     let x = [month(1000, 0); 3];
     for pull in [false, true] {
@@ -198,6 +200,7 @@ fn infects_in_the_right_order(pull: bool) {
     };
     let links = Links {
         creditors_of: vec![Vec::new(), vec![(0, 1000)], Vec::new()],
+        debtors_of: None,
     };
     let mut prev = [calm(200), calm(200), calm(200)];
     let x = [month(500, 400), month(1000, 0), month(1000, 0)];
@@ -278,4 +281,39 @@ fn fear_holds_back_the_fund() {
         assert_eq!(open_to_works(Some(&e), -free), -free);
     }
     assert_eq!(open_to_works(None, free), free);
+}
+
+/// `contagion_by_loans`: a creditor of 24 countries, each owing only to it and frightened as
+/// much, falls below all of them in one month without the switch and stays above with it.
+#[test]
+fn the_debtors_together_never_pull_below_the_most_frightened() {
+    let r = rule();
+    let n = 25;
+    let debtors = || {
+        (1..n)
+            .map(|b| (b, 1000 / (n as i64 - 1)))
+            .collect::<Vec<_>>()
+    };
+    let creditors_of: Vec<_> = (0..n)
+        .map(|b| if b == 0 { Vec::new() } else { vec![(0, 1000)] })
+        .collect();
+    let mut by_loans = vec![Vec::new(); n];
+    by_loans[0] = debtors();
+    let opts = Options {
+        pull: true,
+        ..Default::default()
+    };
+    let mut prev = vec![calm(-400); n];
+    prev[0] = calm(0);
+    let x = vec![month(1000, 0); n];
+    let after = |debtors_of| {
+        let links = Links {
+            creditors_of: creditors_of.clone(),
+            debtors_of,
+        };
+        step_with(&r, &prev, &x, &links, 1960, opts)[0].investor
+    };
+    assert!(after(None) < -400, "{}", after(None));
+    let held = after(Some(by_loans));
+    assert!((-400..0).contains(&held), "{held}");
 }

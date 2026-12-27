@@ -1738,7 +1738,10 @@ fn snapshot_of(
                         .map(|c| c.deadband);
                     v.pull = r.switches.contagion_pull;
                     if let Some(rule) = r.confidence.as_deref() {
-                        v.sources = crate::confidence_view::contagion_sources(w, ci, rule, v.pull);
+                        let by_loans = r.switches.contagion_by_loans;
+                        v.sources = crate::confidence_view::contagion_sources(
+                            w, ci, rule, v.pull, by_loans,
+                        );
                     }
                     Some(v)
                 });

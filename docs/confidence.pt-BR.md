@@ -1114,6 +1114,19 @@ A chave conserta a armadilha, mas deixa à mostra o amplificador sem zona morta.
 (zona morta, peso da perda, `run_at`) é número para a calibração, não para esta chave. Ligar a
 `contagion_pull` no perfil cheio antes disso derruba os EUA.
 
+### O contágio pelo tamanho do empréstimo (chave `contagion_by_loans`, 2026-12-27, desligada)
+
+O pânico de um devedor puxa o credor com metade do peso. Até aqui, o tamanho do puxão era a parte do credor nas dívidas
+do devedor. Essas partes somam um inteiro para cada devedor, mas não para cada credor: quem empresta a muitos países
+soma vários inteiros. Com `capital_follows_rate`, que cria créditos entre quase todos os países, o peso mensal dos
+Estados Unidos chegou a 2,9, e o país caía abaixo de todos os que o puxavam, sem perda própria.
+
+Com a chave, o devedor pesa pela parte dele no que o credor emprestou. Os devedores somam no máximo um inteiro, e o
+puxão de um mês inteiro (credores 0,3, devedores 0,15 e média do mundo 0,05) fica em no máximo metade da distância. Junto com a
+`contagion_pull`, o contágio de um mês nunca leva um país abaixo do mais assustado a que ele está ligado
+(teste `the_debtors_together_never_pull_below_the_most_frightened`). Os pesos de `confidence.ron` não mudam, e
+desligada a regra antiga segue. O efeito no jogo ainda não foi medido.
+
 ## A faixa morta (chave `confidence_deadband`, 2026-12-04)
 
 Pedido do orquestrador: a fragilidade dos EUA contamina toda medida. O estudo 3 e a RD1
