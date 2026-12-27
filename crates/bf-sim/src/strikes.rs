@@ -452,10 +452,9 @@ fn toward(x: Fixed, to: Fixed, n: i64) -> Fixed {
     if step == Fixed::ZERO { to } else { x + step }
 }
 
-/// The month of the tension: up with the support (`support`, per mille) and the fall of the
-/// wage, down by itself, faster once the movement `won` its law.
+/// The month of the tension: up with the support (`support`, per mille) and the mean fall of the
+/// wage (`mean_fall`), down by itself, faster once the movement `won` its law.
 pub fn tension_after(t: &TensionRules, tension: u16, support: u16, fall: u16, won: bool) -> u16 {
-    let fall = if fall < t.fall_from { 0 } else { fall };
     let up = u32::from(support) * u32::from(t.support) / 1000
         + u32::from(fall) * u32::from(t.wage_fall) / 1000;
     let ease = u32::from(if won { t.ease_won } else { t.ease });
@@ -654,11 +653,7 @@ fn week(setup: &StrikeSetup, world: &GameWorld, c: usize, date: Date, now: &[Sec
                 .is_some_and(|laws| laws.contains(&Some(l))),
             _ => false,
         };
-        let fall = falls(rules, &u, now, total)
-            .into_iter()
-            .map(|(_, f)| f)
-            .max()
-            .unwrap_or(0);
+        let fall = mean_fall(&rules.tension, &falls(rules, &u, now, total), now, total);
         let support = st.map_or(0, |s| s.support);
         u.tension = tension_after(&rules.tension, u.tension, support, fall, won);
     }
@@ -721,6 +716,21 @@ fn falls(rules: &StrikeRules, u: &Unrest, now: &[Sector], total: Fixed) -> Vec<(
         })
         .map(|w| (w.sector, w.fall()))
         .collect()
+}
+
+/// The fall of the real wage over all the `total` workers of the sectors, per mille: that of each
+/// sector that would stop for its wage, by its workers. The others count as no fall, so that a
+/// rise in one does not hide a fall in another.
+fn mean_fall(t: &TensionRules, falls: &[(u8, u16)], now: &[Sector], total: Fixed) -> u16 {
+    if total <= Fixed::ZERO {
+        return 0;
+    }
+    let sum: i128 = falls
+        .iter()
+        .filter(|(_, f)| *f >= t.fall_from)
+        .map(|(s, f)| i128::from(now[usize::from(*s)].hands.raw()) * i128::from(*f))
+        .sum();
+    (sum / i128::from(total.raw())).clamp(0, 1000) as u16
 }
 
 fn enough_workers(rules: &StrikeRules, world: &GameWorld, c: usize, total: Fixed) -> bool {
@@ -1021,12 +1031,32 @@ mod tests {
             |support, fall, n| (0..n).fold(0, |x, _| tension_after(&t, x, support, fall, false));
         // Support alone, without a fall, stays under the mark.
         assert!(months(100, 0, 240) < t.strike);
-        // A tenth off the wage gets there, and not in the first months.
-        assert!(months(100, 100, 6) < t.strike);
-        assert!(months(100, 100, 24) >= t.strike);
-        // Under the least fall nothing moves.
-        assert_eq!(months(0, t.fall_from - 1, 24), 0);
+        // A twentieth off everybody's wage gets there, and not in the first months.
+        assert!(months(100, 50, 6) < t.strike);
+        assert!(months(100, 50, 24) >= t.strike);
         assert!(tension_after(&t, 500, 0, 0, true) < tension_after(&t, 500, 0, 0, false));
+    }
+
+    #[test]
+    fn the_fall_is_the_mean_of_all_the_workers() {
+        let t = rules().tension;
+        let hands = |n: &[i64]| -> Vec<Sector> {
+            n.iter()
+                .map(|n| Sector {
+                    hands: Fixed::from_int(*n),
+                    ..Sector::default()
+                })
+                .collect()
+        };
+        let mean =
+            |falls: &[(u8, u16)]| mean_fall(&t, falls, &hands(&[100, 300]), Fixed::from_int(400));
+        assert_eq!(mean(&[(0, 200), (1, 200)]), 200);
+        // A quarter of the workers: a quarter of the fall, whatever the others gained.
+        assert_eq!(mean(&[(0, 200), (1, 0)]), 50);
+        // A sector under the least fall moves nobody.
+        assert_eq!(mean(&[(0, 200), (1, t.fall_from - 1)]), 50);
+        assert_eq!(mean(&[]), 0);
+        assert_eq!(mean_fall(&t, &[], &[], Fixed::ZERO), 0);
     }
 
     #[test]
