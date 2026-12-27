@@ -128,7 +128,10 @@ fn the_posture_is_given_in_the_fronts_tab_and_read_in_the_war_tab() {
         for label in [attack, hold] {
             let last = count(&h, label) - 1;
             click(&mut h, label, last);
-            if !until(&mut h, apart) {
+            // The order that is already the front's changes nothing: read once the simulation
+            // answered, instead of waiting for a mark that never comes.
+            settle(&mut h);
+            if !apart(&h) {
                 continue;
             }
             said = true;
