@@ -210,7 +210,8 @@ impl ContingentsState {
 }
 
 impl CountryContingents {
-    fn new(country: u16) -> Self {
+    /// A country with none yet.
+    pub fn new(country: u16) -> Self {
         Self {
             country,
             size: SIZE,
