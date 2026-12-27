@@ -2587,5 +2587,12 @@ mod tests {
         for key in ["defence", "tariff_cap", "customs_union", "payment"] {
             assert_eq!(cat.idle(key), None, "{key}");
         }
+        // Without a war, the arms rules still read theirs.
+        cat.war_live = false;
+        assert_eq!(cat.idle("military_cooperation"), Some("war"));
+        assert_eq!(cat.idle("arms_limit"), Some("war"));
+        (cat.caps_live, cat.cooperation_live) = (true, true);
+        assert_eq!(cat.idle("military_cooperation"), None);
+        assert_eq!(cat.idle("arms_limit"), None);
     }
 }

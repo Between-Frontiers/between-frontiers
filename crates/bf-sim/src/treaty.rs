@@ -402,6 +402,13 @@ pub struct ClauseCatalogue {
     /// alone: the account does not price a tariff yet. Set with the rules, not read from the file.
     #[serde(skip)]
     pub tariffs_live: bool,
+    /// What reads the arms clauses without a war: the caps by type (`Switches::arms_by_type`), and
+    /// the military cooperation that hides arms abroad (`arms_abroad` with `arms_secret`). Read by
+    /// [`ClauseCatalogue::idle`] alone. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub caps_live: bool,
+    #[serde(skip)]
+    pub cooperation_live: bool,
     /// RV3, `Switches::land_not_for_sale`: what the AI does not give in peace
     /// ([`crate::treaty_table::locked`]). `None` off. Set with the rules, not read from the file.
     #[serde(skip)]
@@ -657,6 +664,8 @@ impl ClauseCatalogue {
             "minorities" => "minorities",
             "troops_quota" => "troops_quota",
             "tariff_cap" | "tariff_preference" | "customs_union" if !self.tariffs_live => "tariff",
+            "arms_limit" if self.caps_live => return None,
+            "military_cooperation" if self.cooperation_live => return None,
             "non_aggression"
             | "defence"
             | "border_guarantee"
