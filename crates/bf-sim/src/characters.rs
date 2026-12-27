@@ -379,7 +379,7 @@ pub fn month(setup: &CharactersSetup, world: &GameWorld, date: Date, seed: u64) 
             (c.window.0..=c.window.1).contains(&date.year)
                 && c.when
                     .iter()
-                    .all(|w| crate::history_entries::holds(*w, world, c.country, u))
+                    .all(|w| crate::history_entries::holds(w, world, c.country, u))
                 && Rng::stream(seed, tick, APPEAR_STREAM, c.entity).below(APPEAR_ONE_IN) == 0
         };
         if appears {

@@ -11,6 +11,10 @@
 //! It never writes the rest of the world: the milestones are the scorecard's (`bf-bench
 //! --events-out`), and the pressure that an open entry adds comes with H3. Every milestone has a
 //! reference date with a page source (HR12); a milestone without one is not in the data.
+//!
+//! The entries of `data/history/entries_interwar.ron` follow the others with
+//! `Switches::history_entries_interwar`. Their conditions also read the world outside the
+//! politics: the agreements, who holds a state, the currency, the wars and the bonds.
 
 use std::sync::Arc;
 
@@ -38,6 +42,20 @@ pub enum Condition {
     Unemployment(u16),
     /// Legitimacy at most this, per mille.
     LegitimacyAtMost(u16),
+    /// The agreement of 1925 with this key (`diplomacy.ron`) has ended.
+    AgreementEnded(String),
+    /// An agreement in force has a clause of this kind (catalogue key) that the country gives
+    /// to the other (tag of 1925) or receives from it.
+    AgreementWith(String, String),
+    /// The state (key of the map) is held by the country or by a subject of it.
+    Holds(String),
+    /// The currency is on gold; off it. Neither without `Switches::gold_standard`.
+    OnGold,
+    OffGold,
+    /// At war with this country (tag of 1925).
+    AtWarWith(String),
+    /// Holds land and answers to no overlord.
+    Sovereign,
 }
 
 /// `data/history/entries.ron`: one milestone.
@@ -82,14 +100,37 @@ pub struct EntriesFile {
     pub entries: Vec<EntryDef>,
 }
 
+/// What the keys of the conditions name, besides the laws and the movements.
+#[derive(Clone, Copy)]
+pub struct Names<'a> {
+    pub politics: &'a Politics,
+    /// The countries' tags, in scenario order.
+    pub tags: &'a [&'a str],
+    /// The state with this key.
+    pub state: &'a dyn Fn(&str) -> Option<u16>,
+    /// The keys of the treaties of the scenario.
+    pub treaties: &'a [&'a str],
+    /// Whether each country starts as a subject of another.
+    pub subjects: &'a [bool],
+}
+
 /// A condition with its catalogue keys resolved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Resolved {
     Law(u16),
     NotLaw(u16),
     Movement(u16, u16),
     Unemployment(u16),
     LegitimacyAtMost(u16),
+    AgreementEnded(Arc<str>),
+    /// The clause's key and the other's tag.
+    AgreementWith(Arc<str>, Arc<str>),
+    Holds(u16),
+    OnGold,
+    OffGold,
+    AtWarWith(u16),
+    /// Whether the country starts as a subject: the bond while no border operation has run.
+    Sovereign(bool),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,6 +168,49 @@ pub(crate) fn resolve_condition(p: &Politics, c: &Condition) -> Result<Resolved,
         ),
         Condition::Unemployment(at) => Resolved::Unemployment(*at),
         Condition::LegitimacyAtMost(at) => Resolved::LegitimacyAtMost(*at),
+        Condition::AgreementEnded(_)
+        | Condition::AgreementWith(..)
+        | Condition::Holds(_)
+        | Condition::OnGold
+        | Condition::OffGold
+        | Condition::AtWarWith(_)
+        | Condition::Sovereign => return Err(format!("{c:?} is read only in an entry")),
+    })
+}
+
+/// [`resolve_condition`] for an entry of country `country`, with the readings of the world.
+fn resolve_in(n: &Names, country: usize, c: &Condition) -> Result<Resolved, String> {
+    Ok(match c {
+        Condition::AgreementEnded(k) => {
+            if !n.treaties.contains(&k.as_str()) {
+                return Err(format!("unknown treaty {k}"));
+            }
+            Resolved::AgreementEnded(k.as_str().into())
+        }
+        Condition::AgreementWith(clause, t) => {
+            if !crate::treaty::ClauseKind::KEYS.contains(&clause.as_str()) {
+                return Err(format!("unknown clause {clause}"));
+            }
+            if !n.tags.contains(&t.as_str()) {
+                return Err(format!("unknown country {t}"));
+            }
+            Resolved::AgreementWith(clause.as_str().into(), t.as_str().into())
+        }
+        Condition::Holds(k) => {
+            Resolved::Holds((n.state)(k).ok_or_else(|| format!("unknown state {k}"))?)
+        }
+        Condition::OnGold => Resolved::OnGold,
+        Condition::OffGold => Resolved::OffGold,
+        Condition::AtWarWith(t) => Resolved::AtWarWith(
+            n.tags
+                .iter()
+                .position(|x| x == t)
+                .ok_or_else(|| format!("unknown country {t}"))? as u16,
+        ),
+        Condition::Sovereign => {
+            Resolved::Sovereign(n.subjects.get(country).copied().unwrap_or(false))
+        }
+        _ => resolve_condition(n.politics, c)?,
     })
 }
 
@@ -138,12 +222,38 @@ pub fn parse_date(d: &str) -> Option<Date> {
 }
 
 impl EntriesFile {
-    /// Checks every key and date, and resolves them against the catalogue and the countries'
-    /// tags (scenario order).
+    /// The entries of the folder `data/history`: those of `entries.ron`, then those of
+    /// `entries_interwar.ron`. The state of a run has the first ones alone without
+    /// `Switches::history_entries_interwar`. `None` without the first file.
+    pub fn read(history: &std::path::Path) -> Option<Self> {
+        let file = |name: &str| -> Option<Self> {
+            ron::from_str(&std::fs::read_to_string(history.join(name)).ok()?).ok()
+        };
+        let mut all = file("entries.ron")?;
+        if let Some(more) = file("entries_interwar.ron") {
+            all.entries.extend(more.entries);
+        }
+        Some(all)
+    }
+
+    /// [`EntriesFile::resolve_with`] for entries that name no state nor treaty.
     pub fn resolve(&self, p: &Politics, tags: &[&str]) -> Result<EntriesSetup, String> {
+        self.resolve_with(&Names {
+            politics: p,
+            tags,
+            state: &|_| None,
+            treaties: &[],
+            subjects: &[],
+        })
+    }
+
+    /// Checks every key and date, and resolves them against the catalogue, the countries, the
+    /// map and the treaties.
+    pub fn resolve_with(&self, n: &Names) -> Result<EntriesSetup, String> {
+        let (p, tags) = (n.politics, n.tags);
         let mut entries = Vec::new();
         for e in &self.entries {
-            let at = |m: &str| format!("history/entries.ron, {}: {m}", e.key);
+            let at = |m: &str| format!("historical entry {}: {m}", e.key);
             let country = tags
                 .iter()
                 .position(|t| *t == e.country)
@@ -153,7 +263,7 @@ impl EntriesFile {
             }
             let all = |cs: &[Condition]| {
                 cs.iter()
-                    .map(|c| resolve_condition(p, c).map_err(|m| at(&m)))
+                    .map(|c| resolve_in(n, country, c).map_err(|m| at(&m)))
                     .collect::<Result<Vec<_>, _>>()
             };
             let mut milestones = Vec::new();
@@ -250,9 +360,42 @@ impl HashState for EntriesState {
     }
 }
 
-pub(crate) fn holds(c: Resolved, world: &GameWorld, country: usize, unemployment: Fixed) -> bool {
+/// Whether an agreement in force has a clause `kind` between country `c` and tag `other`, given by
+/// either to the other.
+fn bound(world: &GameWorld, c: usize, kind: &str, other: &str) -> bool {
+    let Some((_, me)) = world.countries.iter().nth(c) else {
+        return false;
+    };
+    let me = me.tag.as_str();
+    world.treaties.agreements.iter().any(|a| {
+        a.kept.iter().filter(|k| k.kind.key() == kind).any(|k| {
+            let (gives, takes) = (a.side(&k.giver), a.side(&k.receiver));
+            (gives.contains(&me) && takes.contains(&other))
+                || (gives.contains(&other) && takes.contains(&me))
+        })
+    })
+}
+
+/// Whether country `c`, or a subject of it, holds `state`.
+fn holds_state(world: &GameWorld, c: usize, state: u16) -> bool {
+    world
+        .econ
+        .regions
+        .iter()
+        .find(|r| r.state == state)
+        .is_some_and(|r| {
+            let owner = usize::from(r.market);
+            owner == c
+                || (world.borders.subjects.get(owner))
+                    .and_then(Option::as_ref)
+                    .is_some_and(|s| usize::from(s.overlord) == c)
+        })
+}
+
+pub(crate) fn holds(c: &Resolved, world: &GameWorld, country: usize, unemployment: Fixed) -> bool {
     let s = &world.politics;
-    match c {
+    let gold = || world.gold.countries.get(country).map(|g| g.regime);
+    match *c {
         Resolved::Law(l) => s.laws_in_force(country).contains(&Some(l)),
         Resolved::NotLaw(l) => !s.laws_in_force(country).contains(&Some(l)),
         Resolved::Movement(k, at) => s
@@ -262,18 +405,31 @@ pub(crate) fn holds(c: Resolved, world: &GameWorld, country: usize, unemployment
             .is_some_and(|m| m.support >= at),
         Resolved::Unemployment(at) => unemployment >= Fixed::from_raw(i64::from(at)),
         Resolved::LegitimacyAtMost(at) => s.legitimacy(country) <= at,
+        Resolved::AgreementEnded(ref k) => world.treaties.ended.iter().any(|a| a.key == **k),
+        Resolved::AgreementWith(ref k, ref t) => bound(world, country, k, t),
+        Resolved::Holds(state) => holds_state(world, country, state),
+        Resolved::OnGold => gold() == Some(crate::econ::gold::Regime::Gold),
+        Resolved::OffGold => gold().is_some_and(|g| g != crate::econ::gold::Regime::Gold),
+        Resolved::AtWarWith(t) => world.war.conflicts.at_war(country as u16, t),
+        Resolved::Sovereign(starts_subject) => {
+            let subject = match world.borders.subjects.get(country) {
+                Some(s) => s.is_some(),
+                None => starts_subject,
+            };
+            !subject && (world.econ.regions.iter()).any(|r| usize::from(r.market) == country)
+        }
     }
 }
 
 /// One condition measured now, for a screen: whether it holds, and the value set against its
-/// threshold, per mille (`None` for a law, which is in force or not).
+/// threshold, per mille (`None` for what is met or not, as a law in force).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub holds: bool,
     pub now: Option<i64>,
 }
 
-pub(crate) fn read_resolved(c: Resolved, world: &GameWorld, country: usize) -> Reading {
+pub(crate) fn read_resolved(c: &Resolved, world: &GameWorld, country: usize) -> Reading {
     let idle = match c {
         Resolved::Unemployment(_) => crate::agendas::unemployment_of(world, country),
         _ => Fixed::ZERO,
@@ -281,8 +437,7 @@ pub(crate) fn read_resolved(c: Resolved, world: &GameWorld, country: usize) -> R
     let s = &world.politics;
     Reading {
         holds: holds(c, world, country, idle),
-        now: match c {
-            Resolved::Law(_) | Resolved::NotLaw(_) => None,
+        now: match *c {
             Resolved::Movement(k, _) => Some(
                 s.movements
                     .get(country)
@@ -291,15 +446,36 @@ pub(crate) fn read_resolved(c: Resolved, world: &GameWorld, country: usize) -> R
             ),
             Resolved::Unemployment(_) => Some(idle.raw()),
             Resolved::LegitimacyAtMost(_) => Some(i64::from(s.legitimacy(country))),
+            _ => None,
         },
     }
 }
 
+impl EntriesSetup {
+    /// The conditions to open entry `entry`, or those of its milestone `milestone`, measured now
+    /// in its country, in the order of the file. Empty for an entry the setup does not have.
+    pub fn readings(&self, entry: usize, milestone: Option<usize>, w: &GameWorld) -> Vec<Reading> {
+        let Some(e) = self.entries.get(entry) else {
+            return Vec::new();
+        };
+        let conditions = match milestone {
+            None => Some(&e.enter),
+            Some(m) => e.milestones.get(m),
+        };
+        conditions
+            .into_iter()
+            .flatten()
+            .map(|c| read_resolved(c, w, e.country))
+            .collect()
+    }
+}
+
 /// Condition `c` of an entry measured now in `country`, as [`month`] measures it; `None` when
-/// the catalogue lacks its key.
+/// the catalogue lacks its key, or when it reads the world outside the politics
+/// ([`EntriesSetup::readings`] measures those).
 pub fn reading(p: &Politics, c: &Condition, world: &GameWorld, country: usize) -> Option<Reading> {
     let c = resolve_condition(p, c).ok()?;
-    Some(read_resolved(c, world, country))
+    Some(read_resolved(&c, world, country))
 }
 
 /// One month of every entry: what opened, which milestones came, what closed.
@@ -314,7 +490,7 @@ pub fn month(setup: &EntriesSetup, world: &GameWorld, date: Date) -> EntriesStat
             continue;
         }
         let u = idle.get(e.country).copied().unwrap_or(Fixed::ZERO);
-        let all = |cs: &[Resolved]| cs.iter().all(|c| holds(*c, world, e.country, u));
+        let all = |cs: &[Resolved]| cs.iter().all(|c| holds(c, world, e.country, u));
         let entering = all(&e.enter);
         let Some(_) = st.opened else {
             let inside = (e.window.0..=e.window.1).contains(&date.year);
