@@ -53,14 +53,14 @@ fn resistance_and_memory() {
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
-            "pega em armas",
+            "Apoio do povo",
             "MEMÓRIA DA GUERRA",
         ),
         (
             "en",
             egui::vec2(1280.0, 720.0),
             "en-1280",
-            "take up arms",
+            "Popular support",
             "MEMORY OF WAR",
         ),
     ] {

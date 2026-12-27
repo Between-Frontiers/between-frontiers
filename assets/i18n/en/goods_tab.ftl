@@ -1,6 +1,6 @@
 # Economy → Goods: the country's market good by good
 economy-tab-goods = Goods
-goods-basis = The country's market, good by good: last week's pace × 52, in dollars at base prices so the goods add up. The price is the market's over the base price. Click a good to see who makes and who uses it.
+goods-basis = US$ at base prices · last week × 52. Price relative to base.
 goods-category-all = All
 goods-search = Search a good:
 goods-none = No good by that name in this category.

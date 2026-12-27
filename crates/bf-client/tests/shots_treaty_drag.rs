@@ -17,6 +17,7 @@ mod treaty_drag_case;
 use bf_client::screens::journal;
 use bf_client::screens::treaty_table::{Drawer, default_kind};
 use bf_sim::treaty::{Clause, ClauseKind, Side};
+use egui_kittest::kittest::{NodeT, Queryable, by};
 use shots::{harness, root, shot};
 use treaty_drag_case::*;
 
@@ -53,7 +54,7 @@ fn the_table_by_the_pointer() {
         settle(&mut h);
         shot(&mut h, THEME, &format!("570-empty-{name}"));
 
-        let to = place(&h, "O Reino Unido dá").center() + egui::vec2(20.0, 50.0);
+        let to = place(&h, "Reino Unido dá").center() + egui::vec2(20.0, 90.0);
         let from = place(&h, "Pagamento").center();
         lift(&mut h, from, to);
         settle(&mut h);
@@ -141,6 +142,81 @@ fn the_table_by_the_pointer() {
             settle(&mut h);
             shot(&mut h, THEME, &format!("{n}-{what}-{name}"));
         }
+        // What the drawing left to the rules: each kind of open line, two vetoes, everything at once,
+        // and the list of the clauses that change nothing.
+        let land: Vec<String> = h.state().shared.world.as_ref().unwrap().states_of("FRA")[..3]
+            .iter()
+            .map(|s| s.def.key.clone())
+            .collect();
+        let cession = || {
+            clause(
+                ClauseKind::CedeStates {
+                    states: land.clone(),
+                },
+                false,
+            )
+        };
+        let many = || -> Vec<Clause> {
+            ["payment", "tribute", "tariff_cap", "defence", "neutrality"]
+                .iter()
+                .flat_map(|key| [clause(kind(key), true), clause(kind(key), false)])
+                .chain([cession(), clause(kind("customs_union"), true)])
+                .collect()
+        };
+        for (n, what, drawer, clauses, opened, account) in [
+            (591, "cession", Drawer::Land, vec![cession()], 0, false),
+            (
+                592,
+                "tariff",
+                Drawer::Trade,
+                vec![clause(kind("tariff_cap"), false)],
+                0,
+                true,
+            ),
+            (
+                593,
+                "tribute",
+                Drawer::Money,
+                vec![clause(kind("tribute"), true)],
+                0,
+                false,
+            ),
+            (
+                594,
+                "two-vetoes",
+                Drawer::Politics,
+                vec![cession(), clause(kind("union"), false)],
+                1,
+                false,
+            ),
+            (595, "all-at-once", Drawer::Security, many(), 10, true),
+        ] {
+            let t = &mut game(&mut h).journal_window_mut().table;
+            t.drawer = drawer;
+            t.draft.as_mut().unwrap().1.clauses = clauses;
+            t.open = Some(opened);
+            t.account_open = account;
+            h.run_steps(2);
+            weighed(&mut h);
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("{n}-{what}-{name}"));
+        }
+        let t = &mut game(&mut h).journal_window_mut().table;
+        (t.open, t.account_open) = (None, false);
+        t.drawer = Drawer::Security;
+        settle(&mut h);
+        let idle = h
+            .query_all(by().label_contains("Sem efeito: "))
+            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
+            .map(|n| n.rect().center());
+        if let Some(at) = idle {
+            button(&mut h, at, true);
+            button(&mut h, at, false);
+        }
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("596-idle-{name}"));
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
         for (n, page) in [(576, journal::EMBARGO), (577, journal::LIBERATE)] {
             game(&mut h).journal_window_mut().picked = Some(page.into());
             settle(&mut h);

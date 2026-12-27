@@ -133,7 +133,9 @@ pub fn head(
             }
         });
     });
-    bf_ui_kit::small(ui, why);
+    if !why.is_empty() {
+        bf_ui_kit::small(ui, why);
+    }
     act
 }
 

@@ -308,13 +308,6 @@ pub fn show(
         ui.painter()
             .rect_filled(handle, radius::MD, color::ACCENT.gamma_multiply(0.9));
         let name = i18n.tr(p.label());
-        ui.painter().text(
-            handle.left_center() + vec2(space::SM, 0.0),
-            Align2::LEFT_CENTER,
-            format!(":: {name}"),
-            sans_semibold(size::SMALL),
-            color::ON_ACCENT,
-        );
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name.clone()));
         // Hide, at the right end of the handle.
         let hide_text = i18n.tr("hud-hide");
@@ -323,13 +316,24 @@ pub fn show(
             sans_semibold(size::SMALL),
             color::ON_ACCENT,
         );
+        // A narrow panel (the rack of folders) has room for a cross, not for the word.
+        let word = galley.size().x + space::MD * 2.0;
+        let narrow = handle.width() < word * 1.5;
+        let hide_w = if narrow { HANDLE_H - 4.0 } else { word };
         let hide = Rect::from_min_size(
-            pos2(
-                handle.right() - galley.size().x - space::MD * 2.0,
-                handle.top() + 2.0,
-            ),
-            vec2(galley.size().x + space::MD * 2.0, HANDLE_H - 4.0),
+            pos2(handle.right() - hide_w, handle.top() + 2.0),
+            vec2(hide_w, HANDLE_H - 4.0),
         );
+        let mut title = egui::text::LayoutJob::simple_singleline(
+            format!(":: {name}"),
+            sans_semibold(size::SMALL),
+            color::ON_ACCENT,
+        );
+        let room = hide.left() - handle.left() - 2.0 * space::SM;
+        title.wrap = egui::text::TextWrapping::truncate_at_width(room.max(0.0));
+        let title = ui.painter().layout_job(title);
+        let at = handle.left_center() + vec2(space::SM, -title.size().y / 2.0);
+        ui.painter().galley(at, title, color::ON_ACCENT);
         let hide_resp = ui.interact(hide, id.with("hide"), Sense::click());
         hide_resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{hide_text} {name}"))
@@ -343,11 +347,17 @@ pub fn show(
                 color::ON_ACCENT_WELL
             },
         );
-        ui.painter().galley(
-            hide.center() - galley.size() / 2.0,
-            galley,
-            color::ON_ACCENT,
-        );
+        if narrow {
+            let cross = Rect::from_center_size(hide.center(), vec2(7.0, 7.0));
+            let line = Stroke::new(1.5, color::ON_ACCENT);
+            ui.painter()
+                .line_segment([cross.left_top(), cross.right_bottom()], line);
+            ui.painter()
+                .line_segment([cross.right_top(), cross.left_bottom()], line);
+        } else {
+            let at = hide.center() - galley.size() / 2.0;
+            ui.painter().galley(at, galley, color::ON_ACCENT);
+        }
         let typed = keys::item(ui, 'Y', format!("hud.hide.{}", p.key()), p.key(), hide);
         if hide_resp.clicked() || typed {
             hud::toggle_panel(hud_state, p);

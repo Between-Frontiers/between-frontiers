@@ -1,16 +1,17 @@
-//! Government: one window over the map with a tab per area the player governs (budget, money
-//! and debt, laws). Each tab is a function in its own module that draws into the window's body
-//! and pushes the commands the player gave; this module owns the window (a paper folder, see
-//! `bf_ui_kit::dossier`), the tabs and the hand-off of the commands to the simulation.
+//! Government: a folder for each area the player governs (budget, works, money and debt, laws...),
+//! opened from the rack at the left edge (`folders_rail`), one at a time, each with its own name,
+//! place and size. What a folder holds is a function in its own module that draws into the
+//! window's body and pushes the commands the player gave; this module owns the window (see
+//! `bf_ui_kit::dossier`) and the hand-off of the commands to the simulation.
 
 use bf_i18n::I18n;
 use bf_sim::game::GameCommand;
-use bf_ui_kit::{dossier, tokens::space};
+use bf_ui_kit::{Icon, dossier, tokens::space};
 use egui::{Rect, Ui, Vec2};
 
 use super::region;
 use crate::government::GovernmentView;
-use crate::keys::{self, Tip, id};
+use crate::keys::{self, id};
 use crate::sim::Snapshot;
 use crate::world::World;
 use bf_sim::econ::Catalogue;
@@ -18,7 +19,7 @@ use bf_sim::econ::migration::MigrationLaw;
 use bf_sim::econ::money::CentralBank;
 use bf_sim::econ::state::{PUBLIC_CATEGORIES, TAX_CLASSES};
 
-/// The window's tabs, in the order they show.
+/// The folders, in the order they stand in the rack.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
@@ -45,7 +46,7 @@ impl Tab {
         Tab::Forces,
     ];
 
-    /// The command that opens the window on this tab.
+    /// The command that opens this folder.
     pub fn command(self) -> &'static str {
         match self {
             Tab::Budget => id::TAB_BUDGET,
@@ -58,7 +59,8 @@ impl Tab {
         }
     }
 
-    fn label_key(self) -> &'static str {
+    /// The folder's name.
+    pub fn label_key(self) -> &'static str {
         match self {
             Tab::Budget => "gov-tab-budget",
             Tab::Money => "gov-tab-money",
@@ -67,6 +69,44 @@ impl Tab {
             Tab::Forces => "gov-tab-forces",
             Tab::Works => "gov-tab-works",
             Tab::Trade => "gov-tab-trade",
+        }
+    }
+
+    /// One line on what is in the folder.
+    pub fn tip_key(self) -> &'static str {
+        match self {
+            Tab::Budget => "gov-folder-budget",
+            Tab::Money => "gov-folder-money",
+            Tab::Laws => "gov-folder-laws",
+            Tab::Ledger => "gov-folder-ledger",
+            Tab::Forces => "gov-folder-forces",
+            Tab::Works => "gov-folder-works",
+            Tab::Trade => "gov-folder-trade",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Tab::Budget => Icon::Budget,
+            Tab::Money => Icon::Coin,
+            Tab::Laws => Icon::Scales,
+            Tab::Ledger => Icon::Bond,
+            Tab::Forces => Icon::Helmet,
+            Tab::Works => Icon::Works,
+            Tab::Trade => Icon::Ship,
+        }
+    }
+
+    /// The name the layout keeps the folder's place and size under.
+    pub fn place_key(self) -> &'static str {
+        match self {
+            Tab::Budget => "government-budget",
+            Tab::Money => "government-money",
+            Tab::Laws => "government-laws",
+            Tab::Ledger => "government-ledger",
+            Tab::Forces => "government-forces",
+            Tab::Works => "government-works",
+            Tab::Trade => "government-trade",
         }
     }
 }
@@ -135,7 +175,7 @@ impl Drafts {
     }
 }
 
-/// The open window: its tab and the player's pending changes.
+/// The open window: its folder and the player's pending changes.
 #[derive(Clone, Debug, Default)]
 pub struct Window {
     pub tab: Tab,
@@ -220,6 +260,7 @@ pub struct Sources<'a> {
 pub fn show(
     ui: &mut Ui,
     screen: Rect,
+    rack: Option<Rect>,
     src: Sources<'_>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
@@ -234,14 +275,20 @@ pub fn show(
     } = src;
     let mut out = GovernmentResponse::default();
     let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    // How tall the open tab wants the window, as of the last frame.
+    // Beside the rack of folders, when it stands at the left.
+    let left = rack
+        .filter(|r| r.center().x < screen.center().x)
+        .map_or(screen.left(), |r| r.right())
+        + space::LG;
+    // How tall the open folder wants the window, as of the last frame.
     let want_id = ui.make_persistent_id(("gov-want", window.tab as u8));
     let want: f32 = ui.data(|d| d.get_temp(want_id)).unwrap_or(WINDOW.y);
     let size = Vec2::new(WINDOW.x, want.max(WINDOW.y)).min(Vec2::new(
-        screen.width() - 32.0,
+        screen.right() - space::LG - left,
         screen.bottom() - top - space::LG,
     ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
+    let x = (screen.center().x - size.x / 2.0).max(left);
+    let default = Rect::from_min_size(egui::pos2(x, top), size);
     let (rect, folder, moved) =
         super::window_folder(ui, "government", default, screen, place, MIN_WINDOW);
     out.place_done |= moved;
@@ -261,20 +308,14 @@ pub fn show(
         works,
         tariffs,
     } = window;
-    let options: Vec<(Tab, String)> = Tab::ALL
-        .iter()
-        .map(|t| (*t, i18n.tr(t.label_key())))
-        .collect();
-    let tips = Tab::ALL.map(|t| Tip::Command(t.command()));
     let shown = *tab;
-    let row = dossier::tabs(ui, folder.tabs, tab, &options);
-    keys::tips_over(ui, tab, &options, &tips, row.rects);
+    dossier::icon_tab(ui, folder.tabs, shown.icon());
     dossier::page_begin(ui);
     let page = folder.page();
     let mut goto = None;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
-            bf_ui_kit::title(ui, &i18n.tr("gov-title"));
+            bf_ui_kit::title(ui, &i18n.tr(shown.label_key()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, id::BACK);

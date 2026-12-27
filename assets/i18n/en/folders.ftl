@@ -130,7 +130,7 @@ folder-motive-war-time = The country is at war.
 folder-motive-service-law = Service goes to the length set by the conscription law in force.
 
 folder-offer-programme = Start a nuclear programme
-folder-offer-programme-means = The programme starts at { $share } of GDP a year, outside the military ceiling. On the Forces tab you change that share or end the programme.
+folder-offer-programme-means = The programme starts at { $share } of GDP a year, outside the military ceiling. In Forces you change that share or end the programme.
 
 folder-service = Months of service
 folder-service-tip = How long a conscript serves. A longer service makes the army in peace larger and keeps more men out of work.
@@ -139,7 +139,7 @@ folder-service-means = The folder no longer changes the length. You change it in
 folder-move-service = { $when }, months of service: from { $from } to { $to }. { $why }
 
 folder-offer-law = Change the conscription law: { $law }
-folder-offer-law-means = { $what } The law changes the next day. The Laws tab shows the groups for and against it.
+folder-offer-law-means = { $what } The law changes the next day. Laws shows the groups for and against it.
 
 folder-research = Research folder
 folder-works = Works folder
@@ -167,7 +167,7 @@ folder-focus-done = Focus completed: until January, research goes to the cheapes
 folder-focus-done-yours = Focus completed: research goes to the cheapest science. Choose another technology or hand the focus back to the folder.
 
 folder-overview = Government folders
-folder-overview-here = On this tab
+folder-overview-here = Here
 folder-overview-delegated = the folder decides everything
 folder-overview-yours = all yours
 folder-overview-some = { $n } of { $total } levers are yours

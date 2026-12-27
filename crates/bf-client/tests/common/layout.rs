@@ -203,9 +203,11 @@ pub fn no_overlapping_text_on(h: &Harness<'_, App>, name: &str, case: &str) -> V
 }
 
 fn no_overlapping_among(h: &Harness<'_, App>, among: Vec<Node>, case: &str) -> Vec<String> {
+    // A figure of the bar is a button when a click opens its window, and reads as a text all the
+    // same.
     let labels: Vec<Node> = among
         .into_iter()
-        .filter(|n| n.role == egui::accesskit::Role::Label && !n.label.is_empty())
+        .filter(|n| (n.role == egui::accesskit::Role::Label || n.figure) && !n.label.is_empty())
         .collect();
     let mut out = Vec::new();
     // A sum or a count shown narrower than it is wide was cut.

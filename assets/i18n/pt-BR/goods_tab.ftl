@@ -1,6 +1,6 @@
 # Economia → Bens: o mercado do país bem a bem
 economy-tab-goods = Bens
-goods-basis = O mercado do país, bem a bem: o ritmo da última semana × 52, em dólares a preços-base, para os bens se somarem. O preço é o do mercado sobre o preço-base. Clique num bem para ver quem faz e quem usa.
+goods-basis = US$ a preços-base · última semana × 52. Preço relativo à base.
 goods-category-all = Todos
 goods-search = Buscar bem:
 goods-none = Nenhum bem com esse nome nesta categoria.

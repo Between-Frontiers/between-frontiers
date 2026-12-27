@@ -32,10 +32,14 @@ fn the_largest_figures_fit_the_country_panel() {
         );
         failures.extend(no_overlapping_text(&h, &format!("{locale} 960×540")));
         let all = nodes(&h);
-        // The check knows the figures at the top by their parent in the tree.
+        // The check knows the figures at the top by their parent in the tree: buttons those a
+        // click opens, labels the others.
         let figures = all
             .iter()
-            .filter(|n| n.figure && n.role == egui::accesskit::Role::Label)
+            .filter(|n| {
+                use egui::accesskit::Role;
+                n.figure && matches!(n.role, Role::Label | Role::Button) && n.label.contains(": ")
+            })
             .count();
         assert!(figures >= 10, "{locale}: {figures} country figures");
         // Nor does one leave its column for the panel's margin.
