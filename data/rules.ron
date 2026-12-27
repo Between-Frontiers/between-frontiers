@@ -1018,4 +1018,9 @@
     // What the forces order, as the budget cuts it, is sought abroad too, with trade_by_pair
     // (docs/war.pt-BR.md, "A encomenda das forças lá fora"). Off: only at home.
     forces_orders_trade: false,
+    // Power crosses a border only by a line, which carries so much a week and loses a part on the
+    // way; the national grid opens a better line (docs/infrastructure.pt-BR.md, "Linhas de
+    // energia"; data/economy/power_lines.ron). Read at load. Off: half of a state's spare power
+    // reaches its neighbours for free, and the national grid takes it across the whole country.
+    power_lines: false,
 )

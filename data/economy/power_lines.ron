@@ -1,0 +1,41 @@
+// Power lines between states (switch `power_lines`, off; docs/infrastructure.pt-BR.md, "Linhas de
+// energia"; `econ::power_lines`).
+//
+// SOURCES of the cost, both works of the U.S. government, so in the public domain (17 U.S.C. 105),
+// read on the page image:
+// - W. S. Murray and others, "A Superpower System for the Region between Boston and Washington",
+//   U.S. Geological Survey Professional Paper 123, 1921: table 95, p. 215, investment per mile
+//   with right of way, one tower line of one circuit: US$ 18,760 at 220 kV and US$ 16,780 at
+//   110 kV; p. 23, US$ 109.50 per kilowatt of steam plant. Dollars of mid-1919.
+// - Federal Power Commission, "National Power Survey", part I, 1964: table 45, p. 151, investment
+//   per mile of one circuit: US$ 60,000 at 230 kV, 77,000 at 345 kV, 99,000 at 500 kV; relative
+//   load 1, 2 3/4 and 6.
+//
+// OUR ARITHMETIC over them:
+// - every price per kilometre (a mile is 1.6093 km);
+// - what a line costs against the plants it serves (docs/infrastructure.pt-BR.md);
+// - the 400 kV line, which neither source prices: between 345 and 500 kV, 1.41 times the 230 kV
+//   line in cost and 3.75 times in load, carried to the dollars of 1919 by the 220 kV line.
+//
+// DESIGN VALUES: `reach`, `load_factor`, `opening_km`; and the megawatts and losses of 110 and
+// 220 kV and the losses of 400 kV, worked out from typical resistance and impedance. The 1921
+// report loads a 220 kV circuit with 75 to 150 MW and loses in the wires about 1.7 % each 100 km
+// (table 94, p. 214), close to these.
+(
+    // Before the switch this technology made power flow free across the whole country: a campaign
+    // that already has it starts with lines of the class it now opens.
+    grid_tech: "national_grid",
+    // The opening strings no line between centres farther apart than this, km.
+    opening_km: 500,
+    // Mean load of a line over its capacity, per mille: the week carries this part of it.
+    load_factor: 600,
+    // Dollars of 1919 per kilowatt of steam plant, to weigh a line against a plant.
+    plant_dollars_per_kw: 109.5,
+    // `reach`: how many lines of the class in a row power crosses in a week. A path of mixed
+    // classes adds up the shares of the reach it uses. `loss`: per mille each 100 km.
+    classes: [
+        (key: "kv110", tech: "electrification", megawatts: 30, loss: 50, reach: 2, dollars_per_km: 10427),
+        (key: "kv220", tech: "national_grid", megawatts: 127, loss: 21, reach: 4, dollars_per_km: 11657),
+        (key: "kv400", tech: "ehv_transmission", megawatts: 520, loss: 10, reach: 8, dollars_per_km: 16480),
+    ],
+)
