@@ -357,6 +357,10 @@ pub struct GameWorld {
     /// `mobilization_levels`); empty while it is off.
     #[serde(default)]
     pub mobilization: crate::war::levels::LevelState,
+    /// What is kept only to be shown (`crate::records`): no rule reads it and the hash leaves it
+    /// out.
+    #[serde(default)]
+    pub records: crate::records::Records,
 }
 
 impl HashState for GameWorld {
@@ -769,6 +773,7 @@ impl GameWorld {
             life_start: Default::default(),
             sectors: Default::default(),
             mobilization: Default::default(),
+            records: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -2386,6 +2391,9 @@ pub struct Rules {
     pub agenda_tension: Option<Arc<crate::agenda_tension::TensionSetup>>,
     /// GF1: the rivalry of the great powers (`Switches::power_rivalry`).
     pub rivalry: Option<Arc<crate::rivalry::RivalrySetup>>,
+    /// The agendas whose dates the records keep (`crate::records`, with
+    /// `Switches::history_agendas`).
+    pub recorded_agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     /// H7: the historical characters, without effect (`Switches::characters`).
     pub characters: Option<Arc<crate::characters::CharactersSetup>>,
 }
@@ -3174,6 +3182,11 @@ pub struct Switches {
     /// records the month each milestone comes and closes; nothing else reads it yet. Off: no entry
     /// is followed.
     pub history_entries: bool,
+    /// The entries of the interwar years (`data/history/entries_interwar.ron`,
+    /// `docs/history-rails.pt-BR.md`, "Entradas de 1925 a 1933"), after those of
+    /// `history_entries`: they open, mark and push as the others. Needs `history_entries`. Off:
+    /// none of them is followed.
+    pub history_entries_interwar: bool,
     /// H3, the historical pressure (`history_pressure`, `data/history/pressure.ron`,
     /// `docs/history-rails.pt-BR.md`): an open historical entry multiplies the margin of the
     /// movements it pushes, up to as much again, by its proximity to the entry's preconditions
@@ -3765,6 +3778,7 @@ impl Switches {
         "historical_pressure",
         "history_agendas",
         "history_entries",
+        "history_entries_interwar",
         "history_pressure",
         "history_war_push",
         "hospital_needs_school",
@@ -4028,6 +4042,7 @@ impl Switches {
             }
             "history_agendas" => self.history_agendas = true,
             "history_entries" => self.history_entries = true,
+            "history_entries_interwar" => self.history_entries_interwar = true,
             "history_pressure" => self.history_pressure = true,
             "history_war_push" => self.history_war_push = true,
             "hospital_needs_school" => self.hospital_needs_school = true,
@@ -4255,6 +4270,7 @@ pub fn schedule_with_diag(
         claim_memory,
         agenda_tension,
         rivalry,
+        recorded_agendas,
         characters,
     }) = rules
     {
@@ -4281,6 +4297,13 @@ pub fn schedule_with_diag(
         // GF1: the rivalry of the great powers.
         if let Some(setup) = rivalry {
             s.add(crate::rivalry::RivalryMonth { setup });
+        }
+        // What is kept only to be shown: the armies and the agendas.
+        if war.is_some() || recorded_agendas.is_some() {
+            s.add(crate::records::RecordsMonth {
+                military: war.as_ref().map(|(m, _)| Arc::clone(m)),
+                agendas: recorded_agendas,
+            });
         }
         // H7: the characters appear and die; they write only their own record.
         if let Some(setup) = characters.clone() {

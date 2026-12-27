@@ -78,6 +78,24 @@ fn germany_does_not_break_versailles_by_converting() {
     }
 }
 
+/// The share of the year of the tanks the cap bars goes to the lorries: Germany converts as many
+/// elements in January with the switch on as off.
+#[test]
+fn the_barred_share_goes_to_the_lorries() {
+    let run = |on: bool| {
+        let d = data(on);
+        let mut s = session(&d, d.new_world());
+        s.sim.run_until(Date::new(1925, 1, 15));
+        conversions(s.world(), "GER")
+            .iter()
+            .map(|(_, n)| *n)
+            .sum::<Fixed>()
+    };
+    let (off, on) = (run(false), run(true));
+    assert!(off.is_positive());
+    assert_eq!(on, off);
+}
+
 /// A country without a cap converts the same with the switch on.
 #[test]
 fn a_country_without_a_cap_converts_the_same() {

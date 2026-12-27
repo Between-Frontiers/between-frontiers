@@ -588,6 +588,10 @@
     // Historical entries that only measure (H2, `data/history/entries.ron`): each entry opens in
     // its window when its condition holds and records each milestone. Off: none is followed.
     history_entries: false,
+    // The entries of the interwar years (`data/history/entries_interwar.ron`;
+    // `docs/history-rails.pt-BR.md`, "Entradas de 1925 a 1933"), after the others. Needs
+    // `history_entries`. Off: none of them is followed.
+    history_entries_interwar: false,
     // The historical pressure (H3, data/history/pressure.ron): an open entry multiplies the
     // margin of the movements it pushes, up to as much again, by its proximity to the entry's
     // preconditions and its window; a zero margin stays zero. Needs `history_entries`. Off: no

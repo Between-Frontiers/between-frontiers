@@ -25,7 +25,9 @@ struct Uniforms {
     thread: vec4<f32>,
     table: f32,   // 1: the table lies around the map
     fold: f32,    // how much the folds of the sheet show
-    _pad: vec2<f32>,
+    selected_state: u32,  // id of the state whose border is lit, 0 for none
+    _pad: u32,
+    lit_box: vec4<f32>,  // texels around that state: least x and y, greatest x and y
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -65,6 +67,13 @@ fn vs_main(@builtin(vertex_index) i: u32) -> VsOut {
     return out;
 }
 
+// The lit border of the selected state, `g` from 0 at its outer edge to 1 on the border: a light
+// line with a dark one around it, so that it reads over a pale country too.
+fn glow(col: vec3<f32>, g: f32) -> vec3<f32> {
+    let rim = mix(col, col * 0.35, smoothstep(0.0, 0.35, g) * 0.8);
+    return mix(rim, LIGHT, smoothstep(0.4, 0.6, g));
+}
+
 fn id_at(t: vec2<f32>) -> u32 {
     let size = vec2<i32>(u.map_size);
     let p = clamp(vec2<i32>(floor(t)), vec2<i32>(0, 0), size - vec2<i32>(1, 1));
@@ -88,6 +97,28 @@ fn owner_of(id: u32) -> u32 {
 fn state_of(id: u32) -> u32 {
     if (id == 0u) { return 0u; }
     return textureLoad(owners, table_coord(id), 0).r >> 16u;
+}
+
+// How close the selected state's border is, as `g` of `glow`: looked for around the pixel, on the
+// sea's side too.
+fn glow_far(t: vec2<f32>, state: u32) -> f32 {
+    // Far from the state there is nothing to look for.
+    let room = LIT * texel_per_px;
+    if (any(t < u.lit_box.xy - room) || any(t > u.lit_box.zw + room)) { return 0.0; }
+    let inside = state == u.selected_state;
+    var g = 0.0;
+    for (var ring = 4; ring >= 1; ring--) {
+        for (var i = 0; i < 8; i++) {
+            let turn = f32(i) * 0.7853982;
+            let at = t + vec2<f32>(cos(turn), sin(turn)) * f32(ring) * texel_per_px;
+            if ((state_of(id_at(at)) == u.selected_state) != inside) {
+                g = max(g, 1.0 - (f32(ring) - 0.5) / LIT);
+            }
+        }
+        // Nothing around the widest ring, nothing nearer: most of the screen stops here.
+        if (g == 0.0) { break; }
+    }
+    return g;
 }
 
 // Whether the neighbour `n` is land of another state (water is a coast, not a state border).
@@ -117,7 +148,10 @@ fn value_noise(p: vec2<f32>) -> f32 {
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
 }
 
+// Pixels the lit border reaches to each side (`LIT` in `vector.wgsl`).
+const LIT: f32 = 4.5;
 const INK: vec3<f32> = vec3<f32>(0.075, 0.063, 0.051);
+const LIGHT: vec3<f32> = vec3<f32>(1.0, 0.98, 0.90);
 const GOLD: vec3<f32> = vec3<f32>(0.902, 0.757, 0.392);
 const SEA_DEEP: vec3<f32> = vec3<f32>(0.106, 0.180, 0.231);
 const SEA_SHALLOW: vec3<f32> = vec3<f32>(0.255, 0.384, 0.427);
@@ -448,9 +482,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             col = mix(col, RIVER, textureLoad(near_rivers, near, 0).r * u.ground * 0.92);
         }
         let edge = textureLoad(near_borders, near, 0);
-        col = mix(col, col * 0.62, province_k * 0.5 * edge.b);
+        // The upper half of `b` is the lit border.
+        col = mix(col, col * 0.62, province_k * 0.5 * min(edge.b * 2.0, 1.0));
         col = mix(col, col * 0.42, (0.12 + state_k * 0.63) * edge.g);
         col = mix(col, INK, edge.r);
+        // Over the ink and under the country's outline, which stays whole.
+        col = glow(col, max(edge.b * 2.0 - 1.0, 0.0));
         col = mix(col, GOLD, edge.a);
         return vec4<f32>(folded(col, t) * (1.0 - u.dim), 1.0);
     }
@@ -485,6 +522,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     }
     if (country_edge) {
         col = mix(col, INK, select(0.85, 0.7, coast));
+    }
+    // Over the ink and under the country's outline, which stays whole.
+    if (u.selected_state != 0u) {
+        col = glow(col, glow_far(t, st));
     }
     if (u.selected != 0u && id != 0u) {
         let sel_edge = (me == u.selected) != (o0 == u.selected)
