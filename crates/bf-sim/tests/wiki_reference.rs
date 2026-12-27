@@ -781,6 +781,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Programa de governo: todo janeiro, o país sem jogador aprova no máximo uma lei de uma lista, por decisão do próprio governo e sem passar pelos degraus. A lista vem de quem chefia o governo, de uma forma de governo adotada nos últimos 5 anos ou do desemprego alto num governo eleito, nunca de uma data. A economia planificada, a coletivização, o capital fechado e a autarquia esperam um governo consolidado: 5 anos no cargo e uma legitimidade mínima. Desligada, as leis só mudam pelos movimentos, pelos grupos de interesse, pela guerra e pelo serviço militar.",
     ),
     (
+        "law_needs_tech",
+        "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
+    ),
+    (
         "tariff_offers",
         "Preferência de tarifa entre quem tem vínculo: a mesa passa a dar valor às cláusulas que baixam tarifa (o que se exporta a mais, contra o que as próprias fábricas deixam de vender). Em janeiro, um domínio ou colônia da Coroa e o país que manda nele, quando um dos dois cobra tarifa alta, assinam por alguns anos o mesmo desconto nos dois sentidos, se os dois ganham. O jogador recebe a proposta na mesa. Desligada, a mesa não dá valor à tarifa e a IA não oferece desconto.",
     ),

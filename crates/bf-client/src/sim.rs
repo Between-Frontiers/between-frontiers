@@ -1758,6 +1758,13 @@ fn snapshot_of(
         .map(Arc::new),
         laws: crate::laws_view::Live::read(session.world(), session.player())
             .map(|l| l.on(session.world(), session.clock().date))
+            .map(|l| {
+                let r = rules.as_ref();
+                match r.and_then(|r| Some((r.politics.as_deref()?, r.tree.as_deref()?))) {
+                    Some((politics, tree)) => l.locks(session.world(), politics, tree),
+                    None => l,
+                }
+            })
             .map(Arc::new),
     }
 }
