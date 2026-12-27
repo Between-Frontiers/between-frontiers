@@ -438,6 +438,25 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
 - **Valores de desenho:** a ordem das listas, o ritmo, a consolidação e quem recebe cada programa. Os
   atos vêm de `laws.ron`, citados no campo `source`.
 
+### Lei presa a pesquisa (chave `law_needs_tech`, desligada)
+
+Uma lei pode pedir uma técnica num estágio (`requires` em `data/politics/laws.ron`). Vale a pesquisa do
+próprio país, não a do mundo. A conta é uma só, `Politics::law_open`.
+
+| Lei | Pede | Por quê |
+|---|---|---|
+| `public_broadcaster`, `state_broadcasting` | `radio`, protótipo | sem rádio funcionando não há emissora. Os atos datados de `laws.ron` são de 1925 a 1936; a Finlândia (1926) e a Noruega (1933) partem do protótipo em 1925 |
+| `universal_secondary` | `mass_schooling`, industrial | o secundário para todos precisa de um primário que já forme alunos e professores em massa. Escolha de desenho: há um só ato datado, o britânico de 1945 |
+
+- **A trava é só na entrada.** Quem já tem a lei fica com ela: em 1925, 28 países têm rádio público ou
+  do Estado sem a técnica. Quem sai só volta quando a tiver, e a tela avisa antes.
+- **Jogador:** o pedido não vale, e a tela de Leis diz o que falta, com link para a Pesquisa.
+- **Movimento:** se o próximo degrau está travado, a causa conta como não atendida. O movimento não
+  cresce e não tira legitimidade por algo que ninguém pode dar.
+- **Grupos de interesse:** o degrau travado não entra na escolha, e o seguinte não toma o lugar dele.
+- **Programa de governo:** a lei travada é pulada e volta a ser vista no outro janeiro.
+- **Save:** nada novo.
+
 ### Placar contra a história
 
 `bf-bench --game` grava em `politics.events`, para cada mudança datada de `laws.ron`, uma pergunta
