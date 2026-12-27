@@ -66,7 +66,7 @@ fn they_fill_by_the_month_and_nothing_reads_them() {
         whole - encode_world(&less, None).unwrap().len()
     };
     println!(
-        "save {whole} bytes, a year of vitals {}, a year of pyramids {}",
+        "save {whole} bytes, a year of vitals {}, a pyramid {}",
         weight(|r| r.vitals.clear()),
         weight(|r| r.pyramids.clear())
     );

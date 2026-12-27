@@ -149,6 +149,10 @@ pub struct VitalYear {
     pub by_territory: Vec<Vitals>,
 }
 
+/// The years between two pyramids kept. One a year would add 0.6 MB to the save of 2025, a third of
+/// it; docs/saves.pt-BR.md, "Registros para a tela".
+pub const PYRAMID_YEARS: i32 = 5;
+
 /// The people of every territory by age group in a January.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pyramid {
@@ -216,7 +220,7 @@ pub struct Records {
     pub transfers: Vec<Transfer>,
     /// Oldest first, the current year last.
     pub vitals: Vec<VitalYear>,
-    /// Oldest first, one each January.
+    /// Oldest first, one each [`PYRAMID_YEARS`] Januaries.
     pub pyramids: Vec<Pyramid>,
 }
 

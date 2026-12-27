@@ -26,7 +26,7 @@ use crate::econ::{Catalogue, Economy, Region, milli, prof, workers};
 use crate::game::GameWorld;
 use crate::politics::{Politics, Scope};
 use crate::polity::{POLITY, effects_in_force};
-use crate::records::{Pyramid, Vitals};
+use crate::records::{PYRAMID_YEARS, Pyramid, Vitals};
 use crate::remainders::VitalRest;
 use crate::research_system::RESEARCH;
 
@@ -1895,11 +1895,12 @@ impl System<GameWorld> for Demography {
         state.diaspora = std::mem::take(&mut changes.plan.diaspora);
         state.waves = std::mem::take(&mut changes.plan.waves);
         state.waves_ended.append(&mut changes.plan.ended);
-        // Kept only to be shown: the month by territory, and in January the pyramids.
+        // Kept only to be shown: the month by territory, and in some Januaries the pyramids.
         let territories = TerritoryId::count(world.econ.markets.len());
         let mut month = vec![Vitals::default(); territories];
         let mut fertility = vec![(0i128, 0i128); territories];
-        let mut pyramids = (ctx.date.month == 1).then(|| vec![[0i64; AGE_GROUPS]; territories]);
+        let mut pyramids = (ctx.date.month == 1 && ctx.date.year % PYRAMID_YEARS == 0)
+            .then(|| vec![[0i64; AGE_GROUPS]; territories]);
         for (ri, (r, m)) in world
             .econ
             .regions
