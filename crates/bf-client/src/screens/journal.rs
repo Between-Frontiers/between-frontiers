@@ -6,7 +6,7 @@ use crate::keys::{self, id};
 use bf_i18n::{Arg as I18nArg, I18n};
 use bf_ui_kit::theme::{sans, sans_medium};
 use bf_ui_kit::tokens::{color, radius, size, space};
-use bf_ui_kit::{Button, ButtonSize};
+use bf_ui_kit::{Button, ButtonSize, TitlePath, WindowSize};
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, Vec2};
 
 use super::region;
@@ -15,7 +15,8 @@ use crate::text::{date_long, money};
 use crate::world::World;
 
 /// Window size: two columns, short enough for 1280 × 720 under the HUD.
-const WINDOW: Vec2 = Vec2::new(1000.0, 680.0);
+/// Kept beside the title for the button that closes the window.
+const CLOSE_ROOM: f32 = 48.0;
 const LIST_W: f32 = 330.0;
 /// The smallest the player may make the window.
 const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
@@ -57,6 +58,97 @@ pub struct Window {
     pub service: Option<u16>,
     /// Asked to open on the historical track: the list scrolls to it once.
     pub to_history: bool,
+    /// A decision or another inner screen shows in place of the list, as last drawn.
+    pub inside: bool,
+}
+
+impl Window {
+    /// Back from an inner screen to the agendas, leaving what was being drafted in it; false when
+    /// the agendas show already.
+    pub fn up(&mut self) -> bool {
+        if !std::mem::take(&mut self.inside) {
+            return false;
+        }
+        *self = Self {
+            service: self.service.take(),
+            ..Self::default()
+        };
+        true
+    }
+
+    /// The table of an agreement: its two sides ask for the widest window.
+    pub fn two_sides(&self) -> bool {
+        self.table.counter.is_some()
+            || self
+                .picked
+                .as_deref()
+                .is_some_and(|p| p == TABLE || p.starts_with(RECEIVED))
+    }
+}
+
+/// The name of the inner screen the window shows, if it shows one.
+fn inside(
+    i18n: &I18n,
+    world: Option<&World>,
+    demands: Option<&crate::demands_view::DemandsView>,
+    crises: CrisisInput<'_>,
+    table: &TableInput<'_>,
+    window: &Window,
+) -> Option<String> {
+    let picked = window.picked.as_deref();
+    let of = |prefix: &str| picked.and_then(|p| p.strip_prefix(prefix));
+    let number = |prefix: &str| of(prefix).and_then(|id| id.parse::<u32>().ok());
+    if picked == Some(LIBERATE) {
+        return Some(i18n.tr("liberate-title"));
+    }
+    if let Some(d) = of(DEMAND).and_then(|u| demands?.demands.iter().find(|d| d.view.unit == u)) {
+        return Some(super::demand::title(i18n, d));
+    }
+    if picked == Some(AGREEMENTS) && table.agreements.is_some() {
+        return Some(i18n.tr("agreements-title"));
+    }
+    if picked == Some(GOLD) && table.gold.is_some() {
+        return Some(i18n.tr("gold-decision-title"));
+    }
+    if let Some(o) = of(OFFER).and_then(|id| table.folder?.offers.iter().find(|o| o.id() == id)) {
+        return Some(super::folder_offer::title(i18n, o));
+    }
+    if let (Some(enemy), Some(war)) = (of(SCORCH), table.war)
+        && super::scorch::fronts(war).iter().any(|(e, _)| *e == enemy)
+    {
+        return Some(super::scorch::title(i18n, enemy));
+    }
+    if let (Some(id), Some(war)) = (number(RESETTLE), table.war)
+        && let Some((_, r)) = super::resettle::wars(war)
+            .into_iter()
+            .find(|(w, _)| *w == id)
+    {
+        return Some(super::resettle::title(i18n, r));
+    }
+    if picked == Some(STATUS) && table.status.is_some() {
+        return Some(i18n.tr("status-title"));
+    }
+    if picked == Some(EMBARGO) && table.trade.is_some() {
+        return Some(i18n.tr("embargo-title"));
+    }
+    if picked == Some(MONUMENTS) && table.monuments.is_some() {
+        return Some(i18n.tr("monuments-title"));
+    }
+    if let Some(view) = table.view {
+        if picked == Some(TABLE) || window.table.counter.is_some() {
+            return Some(super::treaty_table::title(i18n, &window.table));
+        }
+        if let Some(l) = number(RECEIVED).and_then(|id| view.incoming.iter().find(|l| l.id == id)) {
+            return Some(super::treaty_table::received_title(i18n, world, l));
+        }
+    }
+    if let Some(c) = number(CALL).and_then(|id| crises.view?.calls.iter().find(|c| c.war == id)) {
+        return Some(super::crisis::call_label(i18n, c));
+    }
+    if let Some(l) = number(CRISIS).and_then(|id| crises.view?.crises.iter().find(|c| c.id == id)) {
+        return Some(super::crisis::title(i18n, l));
+    }
+    (picked == Some(CRISIS_DEMAND)).then(|| i18n.tr("crisis-demand-title"))
 }
 
 /// The id the decision "Libertar território" takes in `Window::picked`.
@@ -170,6 +262,7 @@ pub struct TableInput<'a> {
     /// `None` with the `negotiation` rule off.
     pub view: Option<&'a crate::treaty_view::TableView>,
     pub draft: Option<&'a crate::treaty_view::Weighed>,
+    pub flags: Option<&'a crate::flags::Flags>,
     pub catalogue: Option<&'a bf_sim::treaty::ClauseCatalogue>,
     pub today: Option<laplace_schelling::calendar::Date>,
     /// The player's agreements, breaches and reputations.
@@ -448,20 +541,35 @@ pub fn show(
 ) -> Response {
     let mut out = Response::default();
     let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(Vec2::new(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
+    let size = if window.two_sides() {
+        WindowSize::Table
+    } else {
+        WindowSize::Medium
+    };
+    let default = size.rect(screen, top);
     let (rect, moved) = super::window_frame(ui, "journal", default, screen, place, MIN_WINDOW);
     out.place_done |= moved;
     if window.picked.as_deref() == Some(OPEN_WAR) {
         window.picked = None;
         out.open_war = true;
     }
+    let mut up = false;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
-            bf_ui_kit::title(ui, &i18n.tr("journal-title"));
+            let agendas = i18n.tr("journal-title");
+            let inside = inside(i18n, world, demands, crises, &table, window);
+            window.inside = inside.is_some();
+            let above = [agendas.as_str()];
+            let path = TitlePath {
+                up: if inside.is_some() { &above } else { &[] },
+                here: inside.as_deref().unwrap_or(&agendas),
+                tip: &keys::tip(ui.ctx(), &i18n.tr("journal-up"), crate::keys::id::BACK),
+            }
+            .show(ui, ui.available_width() - CLOSE_ROOM);
+            let key = path
+                .nearest
+                .is_some_and(|r| keys::single(ui, "journal.decision.back", 'B', r));
+            up = path.pressed.is_some() || key;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, crate::keys::id::BACK);
@@ -472,16 +580,11 @@ pub fn show(
             });
         });
         bf_ui_kit::divider(ui);
+        if up {
+            window.up();
+        }
         // A decision takes the whole window: it is rare, and it asks for attention.
         if window.picked.as_deref() == Some(LIBERATE) {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.liberate = Liberate::default();
-                return;
-            }
             super::liberate::show(ui, i18n, world, liberation, &mut window.liberate, &mut out);
             return;
         }
@@ -491,14 +594,6 @@ pub fn show(
             .and_then(|p| p.strip_prefix(DEMAND))
             .and_then(|unit| demands?.demands.iter().find(|d| d.view.unit == unit));
         if let (Some(d), Some(all)) = (demand, demands) {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.demand = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("demand")
                 .auto_shrink([false, false])
@@ -515,14 +610,6 @@ pub fn show(
             .agreements
             .filter(|_| window.picked.as_deref() == Some(AGREEMENTS))
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.agreements = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("agreements")
                 .auto_shrink([false, false])
@@ -538,14 +625,6 @@ pub fn show(
             .gold
             .filter(|_| window.picked.as_deref() == Some(GOLD))
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.gold = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("gold-decision")
                 .auto_shrink([false, false])
@@ -563,13 +642,6 @@ pub fn show(
             .and_then(|p| p.strip_prefix(OFFER))
             .and_then(|id| table.folder?.offers.iter().find(|o| o.id() == id));
         if let Some(o) = offer {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("folder-offer")
                 .auto_shrink([false, false])
@@ -593,14 +665,6 @@ pub fn show(
                 .into_iter()
                 .find(|(e, _)| *e == enemy)
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.scorch = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("scorch")
                 .auto_shrink([false, false])
@@ -622,14 +686,6 @@ pub fn show(
                 .into_iter()
                 .find(|(w, _)| *w == id)
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.resettle = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("resettle")
                 .auto_shrink([false, false])
@@ -645,14 +701,6 @@ pub fn show(
             .status
             .filter(|_| window.picked.as_deref() == Some(STATUS))
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.status = Default::default();
-                return;
-            }
             // Its own scroll areas: the list of colonies and the one shown.
             super::status::show(ui, i18n, world, view, &mut window.status, &mut out);
             return;
@@ -662,14 +710,6 @@ pub fn show(
             .trade
             .filter(|_| window.picked.as_deref() == Some(EMBARGO))
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.embargo = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("embargo")
                 .auto_shrink([false, false])
@@ -685,14 +725,6 @@ pub fn show(
             .monuments
             .filter(|_| window.picked.as_deref() == Some(MONUMENTS))
         {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.monuments = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("monuments")
                 .auto_shrink([false, false])
@@ -712,14 +744,6 @@ pub fn show(
             .and_then(|id| table.view?.incoming.iter().find(|l| l.id == id));
         let on_table = window.picked.as_deref() == Some(TABLE) || window.table.counter.is_some();
         if let Some(view) = table.view.filter(|_| on_table || picked_received.is_some()) {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.table = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("treaty-table")
                 .auto_shrink([false, false])
@@ -737,6 +761,7 @@ pub fn show(
                                 crises.target,
                                 view,
                                 table.draft,
+                                table.flags,
                                 &mut window.table,
                                 &mut out,
                             );
@@ -773,16 +798,6 @@ pub fn show(
             .and_then(|id| crises.view?.calls.iter().find(|c| c.war == id));
         let on_demand = window.picked.as_deref() == Some(CRISIS_DEMAND);
         if on_demand || picked_crisis.is_some() || picked_call.is_some() {
-            let back = Button::ghost(&format!("←  {}", i18n.tr("journal-agendas")))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if back.clicked() || keys::single(ui, "journal.decision.back", 'B', back.rect) {
-                window.picked = None;
-                window.crisis_demand = Default::default();
-                window.crisis = Default::default();
-                window.call = Default::default();
-                return;
-            }
             egui::ScrollArea::vertical()
                 .id_salt("crisis")
                 .auto_shrink([false, false])

@@ -62,7 +62,6 @@ crisis-blocked-open = A crisis with this country is already open.
 crisis-demand-title = Demand of another country
 crisis-demand-from = Demand of { ART($country) }…
 crisis-demand-pick-target = Select on the map the country to demand of, or choose it by name.
-crisis-demand-of = Of { ART($country) }
 crisis-demand-clauses = What to demand
 crisis-demand-union = The whole country (annexation)
 crisis-demand-states = States to cede

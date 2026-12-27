@@ -78,9 +78,14 @@ fn choose(h: &mut H, state: usize, key: &str) {
     assert!(game(h).place_menu().is_none(), "{key}: the menu stays");
 }
 
+/// Escape until nothing is open: from an inner screen of the Agendas it goes up one level first.
 fn escape(h: &mut H) {
     h.key_press(Key::Escape);
     h.run_steps(4);
+    if game(h).journal_window().is_some() {
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+    }
 }
 
 fn no_window(h: &H) -> bool {

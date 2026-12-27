@@ -1,6 +1,6 @@
 //! The negotiation table (`docs/treaties.pt-BR.md`, section 13) for the journal: the proposals
 //! that involve the player, open and closed, and the weighing of a draft on the table, by the
-//! same reading the simulation's answer uses (`treaty_table::account` and `respond`), the
+//! same reading the simulation's answer uses (`treaty_table::account` and `ai_answer`), the
 //! cooldown of a refused proposal (`blocked`), the clauses that sleep (`dormant`), the
 //! parameters outside the catalogue's limits (`treaty::limit_violations`) and the clauses that
 //! recognition forbids (`treaty::recognition_conflicts`). Read off the tick, in the simulation's
@@ -55,6 +55,28 @@ pub enum Likely {
     Refuse(Option<ValueTerm>),
 }
 
+/// What decides the answer to a draft before the balance does, or past it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    /// It gives land that is not for sale.
+    Land,
+    /// It cannot pay at sight what the draft asks of it.
+    Cash,
+    /// The balance suits it, and another member of its side refuses its own part.
+    Member,
+    /// IA14: the draft gives it what it went to war for.
+    Victory,
+}
+
+/// The rules of the war that weigh in the answer to a peace.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Peace {
+    /// FN9: `support.end_years`, 0 with `Switches::coalition_peace` off.
+    pub end_years: u32,
+    /// `Switches::ai_peace`: the AI accepts the peace that gives it its war's demand.
+    pub own_victory: bool,
+}
+
 /// PG1 (`Switches::payment_within_cash`): what a country that pays can pay at sight, for a payment
 /// clause; there is none between countries at war with each other, where the limit does not hold.
 #[derive(Clone, Debug, PartialEq)]
@@ -69,8 +91,10 @@ pub struct AtSightNote {
 /// What the table says of one clause of a draft.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClauseNote {
-    /// The front it waits for: signed, shown, without effect.
+    /// The front the account waits for: it puts no price on the clause.
     pub dormant: Option<Front>,
+    /// Why signing it changes nothing today (`idle-<key>` in `treaties.ftl`).
+    pub idle: Option<&'static str>,
     /// Its parameters outside the catalogue's limits.
     pub limits: Vec<&'static str>,
     /// Recognition forbids it: the giver and the receiver do not recognise each other.
@@ -90,6 +114,12 @@ pub struct Weighed {
     pub proposal: Proposal,
     pub me: Account,
     pub other_account: Account,
+    /// What the end of the war between them is worth to the other side, on top of its account.
+    pub war_end: f64,
+    /// What decides the other side's answer whatever its balance (for a draft).
+    pub bar: Option<Bar>,
+    /// The clause behind [`Bar::Land`] or [`Bar::Cash`], and the states of it not for sale.
+    pub veto: Option<(usize, Vec<String>)>,
     /// The other side's likely answer (for a draft the player sends).
     pub likely: Option<Likely>,
     /// An identical proposal was refused or lapsed: when, and when it may come back.
@@ -142,6 +172,39 @@ impl Weighed {
     }
 }
 
+/// Why `kind`, signed, changes nothing today; recognition without the borders is read by no rule.
+fn idle(cat: &ClauseCatalogue, kind: &ClauseKind) -> Option<&'static str> {
+    match kind {
+        ClauseKind::Recognition { border: false } => Some("recognition"),
+        k => cat.idle(k.key()),
+    }
+}
+
+/// The states of a clause `owner` does not sell; all of them when each alone has a price.
+fn not_for_sale(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    kind: &ClauseKind,
+    owner: &str,
+) -> Vec<String> {
+    let ClauseKind::CedeStates { states } = kind else {
+        return Vec::new();
+    };
+    let kept: Vec<String> = states
+        .iter()
+        .filter(|k| {
+            index_of(world, owner)
+                .is_none_or(|o| treaty_table::land_worth(world, cat, o, k).is_none())
+        })
+        .cloned()
+        .collect();
+    if kept.is_empty() {
+        states.clone()
+    } else {
+        kept
+    }
+}
+
 fn index_of(world: &GameWorld, tag: &str) -> Option<u16> {
     world
         .countries
@@ -159,6 +222,7 @@ pub fn weigh(
     other: &str,
     proposal: &Proposal,
     sending: bool,
+    peace: Peace,
 ) -> Weighed {
     let n = proposal.clauses.len();
     let treaty_table::Inputs { gdp, live, .. } = treaty_table::Inputs::with(world, cat);
@@ -167,6 +231,7 @@ pub fn weigh(
         .iter()
         .map(|c| ClauseNote {
             dormant: cat.dormant(c.kind.key(), &live),
+            idle: idle(cat, &c.kind),
             ..ClauseNote::default()
         })
         .collect();
@@ -208,8 +273,48 @@ pub fn weigh(
             }
         }
     }
+    let war_end = treaty_table::war_end(world, proposal, other, peace.end_years);
+    let mut bar = None;
+    let mut veto = None;
+    // The simulation's own answer of Monday, asked as if the draft were already on the table.
     let likely = (sending && n > 0).then(|| {
-        match treaty_table::respond(world, cat, proposal, other, true) {
+        let sent = treaty_table::Pending {
+            id: 0,
+            from: me.to_owned(),
+            to: other.to_owned(),
+            proposal: proposal.clone(),
+            sent: Date::from_days(0),
+            deadline: Date::from_days(0),
+            round: 1,
+        };
+        let answer = treaty_table::ai_answer(world, cat, &sent, peace.own_victory, peace.end_years);
+        let its_own = || {
+            treaty_table::respond_with(world, cat, proposal, other, false, war_end).0
+                == ProposalAnswer::Accept
+        };
+        bar = if peace.own_victory && treaty_table::own_victory(world, &sent) {
+            Some(if answer.0 == ProposalAnswer::Accept {
+                Bar::Victory
+            } else {
+                Bar::Member
+            })
+        } else if let Some(ci) = treaty_table::locked(world, cat, proposal, other) {
+            let states = not_for_sale(world, cat, &proposal.clauses[ci].kind, other);
+            veto = Some((ci, states));
+            Some(Bar::Land)
+        } else if let Some(ci) = notes.iter().position(|n| {
+            n.at_sight
+                .iter()
+                .any(|a| a.payer == other && a.over > Fixed::ZERO)
+        }) {
+            veto = Some((ci, Vec::new()));
+            Some(Bar::Cash)
+        } else if matches!(answer.0, ProposalAnswer::Refuse) && its_own() {
+            Some(Bar::Member)
+        } else {
+            None
+        };
+        match answer {
             (ProposalAnswer::Accept, _) => Likely::Accept,
             (ProposalAnswer::Counter(q), _) => Likely::Counter(q),
             (ProposalAnswer::Refuse, why) => Likely::Refuse(why),
@@ -219,6 +324,9 @@ pub fn weigh(
         other: other.to_owned(),
         me: Account::of(&treaty_table::account(world, cat, proposal, me), n),
         other_account: Account::of(&treaty_table::account(world, cat, proposal, other), n),
+        war_end: war_end.to_f64_lossy(),
+        bar,
+        veto,
         likely,
         blocked: if sending {
             treaty_table::blocked(world, me, other, proposal)
@@ -436,7 +544,7 @@ pub fn read(
         round: p.round,
         weighed: Weighed {
             members: members(world, cat, me, &p.proposal, end_years),
-            ..weigh(world, cat, me, other, &p.proposal, false)
+            ..weigh(world, cat, me, other, &p.proposal, false, Peace::default())
         },
         land: land_sold(world, cat, me, p),
     };

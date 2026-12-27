@@ -996,13 +996,22 @@ pub fn lever_rule_line(ui: &mut Ui, rule: &str, note: Option<&str>) {
 /// [`Ui::columns`] whose columns lay out top-down without justifying: a wrapped paragraph keeps
 /// its words at their spacing instead of stretching each line to the column's edge.
 pub fn columns<R>(ui: &mut Ui, n: usize, add: impl FnOnce(&mut [Ui]) -> R) -> R {
+    columns_by(ui, &vec![1.0; n], add)
+}
+
+/// [`columns`] whose widths go by `shares` of the room.
+pub fn columns_by<R>(ui: &mut Ui, shares: &[f32], add: impl FnOnce(&mut [Ui]) -> R) -> R {
     let spacing = ui.spacing().item_spacing.x;
-    let total_spacing = spacing * (n as f32 - 1.0);
-    let width = (ui.available_width() - total_spacing) / (n as f32);
+    let total_spacing = spacing * (shares.len() as f32 - 1.0);
+    let unit = (ui.available_width() - total_spacing) / shares.iter().sum::<f32>();
     let top_left = ui.cursor().min;
-    let mut cols: Vec<Ui> = (0..n)
-        .map(|i| {
-            let pos = top_left + egui::vec2(i as f32 * (width + spacing), 0.0);
+    let mut x = 0.0;
+    let mut cols: Vec<Ui> = shares
+        .iter()
+        .map(|share| {
+            let width = unit * share;
+            let pos = top_left + egui::vec2(x, 0.0);
+            x += width + spacing;
             let rect =
                 egui::Rect::from_min_max(pos, egui::pos2(pos.x + width, ui.max_rect().bottom()));
             let mut c = ui.new_child(
@@ -1015,14 +1024,16 @@ pub fn columns<R>(ui: &mut Ui, n: usize, add: impl FnOnce(&mut [Ui]) -> R) -> R 
         })
         .collect();
     let out = add(&mut cols[..]);
-    let mut widest = width;
+    // How far the contents outgrow a column's share, over the whole row.
+    let mut widest = unit;
     let mut tallest = 0.0f32;
-    for c in &cols {
-        widest = widest.max(c.min_rect().width());
+    for (c, share) in cols.iter().zip(shares) {
+        widest = widest.max(c.min_rect().width() / share);
         tallest = tallest.max(c.min_size().y);
     }
     let size = egui::vec2(
-        ui.available_width().max(total_spacing + widest * n as f32),
+        ui.available_width()
+            .max(total_spacing + widest * shares.iter().sum::<f32>()),
         tallest,
     );
     ui.advance_cursor_after_rect(egui::Rect::from_min_size(top_left, size));

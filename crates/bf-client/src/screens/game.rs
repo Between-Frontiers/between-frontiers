@@ -1651,7 +1651,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // Journal window.
     if state.journal.is_some() && !picking && !state.research_open && state.government.is_none() {
         let pinned = state.save.meta.pinned.clone();
-        let mut journal_place = shared.hud.layout.window("journal");
+        // The table of an agreement opens at its own size and keeps its own place.
+        let two_sides = state.journal.as_ref().is_some_and(|w| w.two_sides());
+        let place_key = if two_sides { "treaty" } else { "journal" };
+        let mut journal_place = shared.hud.layout.window(place_key);
         // A demand goes to the country selected on the map, when it is not the player's.
         let target = shared.world.as_ref().and_then(|w| {
             let c = w.countries.get(state.selected?)?;
@@ -1666,6 +1669,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         let table = super::journal::TableInput {
             view: snap.treaty_table.as_deref(),
             draft: snap.treaty_draft.as_deref(),
+            flags: Some(&shared.flags),
             catalogue: state
                 .rules
                 .treaties
@@ -1719,7 +1723,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .sim
                 .send(Command::Issue(GameCommand::GrantStatus { unit, community }));
         }
-        keep_window_place(shared, "journal", journal_place, res.place_done);
+        keep_window_place(shared, place_key, journal_place, res.place_done);
         for id in res.toggle_pin {
             state.toggle_pin(shared, &id, now);
         }
@@ -2106,6 +2110,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.research_open = false;
             } else if state.government.is_some() {
                 state.government = None;
+            } else if state.journal.as_mut().is_some_and(|w| w.up()) {
+                // Up from a decision to the agendas.
             } else if state.journal.is_some()
                 || state.influence.is_some()
                 || state.economy.is_some()

@@ -133,7 +133,7 @@ fn press(h: &mut egui_kittest::Harness<'static, bf_client::App>, text: &str, nth
     if !button(h, text, nth) {
         return false;
     }
-    h.run_steps(4);
+    steps(h);
     let query = egui_kittest::kittest::by()
         .label(text)
         .role(egui::accesskit::Role::Button);
@@ -164,13 +164,14 @@ fn arms_abroad_reads_and_moves() {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let s = arms_abroad_case::abroad(&data, false);
     let mut failures = Vec::new();
-    for (locale, fighters, home, sov, add, clause) in [
+    for (locale, fighters, home, sov, add, drawer, clause) in [
         (
             "pt-BR",
             "Caças",
             "Em casa:",
             "No território da União Soviética",
             "Acrescentar cláusula…",
+            "Segurança",
             "Cooperação militar",
         ),
         (
@@ -179,6 +180,7 @@ fn arms_abroad_reads_and_moves() {
             "At home:",
             "On the territory of the Soviet Union",
             "Add a clause…",
+            "Security",
             "Military cooperation",
         ),
     ] {
@@ -256,11 +258,28 @@ fn arms_abroad_reads_and_moves() {
         if !press(&mut h, add, 1) {
             failures.push(format!("{locale}: no \"{add}\" in the other column"));
         }
+        if !press(&mut h, drawer, 0) {
+            failures.push(format!("{locale}: no \"{drawer}\" in the tray"));
+        }
         if !press(&mut h, clause, 0) {
             failures.push(format!("{locale}: no \"{clause}\" in the picker"));
         }
-        if !has(&h, clause) {
-            failures.push(format!("{locale}: the clause is not on the table"));
+        // The tray shows its name anyway: the clause has to be in the draft, the Soviet Union giving.
+        let Screen::Game(g) = &h.state().screen else {
+            panic!("not in a campaign");
+        };
+        let table = g.journal_window().map(|w| &w.table);
+        let held = table.map(|t| (t.adding, t.lifted.clone(), t.drawer));
+        let draft = table.and_then(|t| t.draft.clone());
+        let on_it = draft.as_ref().map(|(_, p)| p.clauses.clone());
+        let given = draft.is_some_and(|(_, p)| {
+            matches!(&p.clauses[..], [c] if c.kind.key() == "military_cooperation"
+                && c.giver == bf_sim::treaty::Side::Junior)
+        });
+        if !given {
+            failures.push(format!(
+                "{locale}: the clause is not on the table: {on_it:?}, in hand {held:?}"
+            ));
         }
         top(&mut h);
         sizes(&mut h, &format!("{locale} table"), &mut failures);

@@ -117,7 +117,6 @@ pub fn show(
     state: &mut GoldUi,
 ) -> Option<Option<GoldChoice>> {
     let mut out = None;
-    bf_ui_kit::heading(ui, &i18n.tr("gold-decision-title"));
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(

@@ -397,6 +397,18 @@ pub struct ClauseCatalogue {
     /// on the table. Set with the rules, not read from the file.
     #[serde(skip)]
     pub war_live: bool,
+    /// The tariffs of the agreements in force act in the trade by pair
+    /// (`Switches::treaties_in_force` with `trade_by_pair`). Read by [`ClauseCatalogue::idle`]
+    /// alone: the account does not price a tariff yet. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub tariffs_live: bool,
+    /// What reads the arms clauses without a war: the caps by type (`Switches::arms_by_type`), and
+    /// the military cooperation that hides arms abroad (`arms_abroad` with `arms_secret`). Read by
+    /// [`ClauseCatalogue::idle`] alone. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub caps_live: bool,
+    #[serde(skip)]
+    pub cooperation_live: bool,
     /// RV3, `Switches::land_not_for_sale`: what the AI does not give in peace
     /// ([`crate::treaty_table::locked`]). `None` off. Set with the rules, not read from the file.
     #[serde(skip)]
@@ -630,6 +642,44 @@ impl ClauseCatalogue {
     /// The bundle that stands for a subject grade of `countries.ron`.
     pub fn bundle_for(&self, grade: &SubjectKind) -> Option<&Bundle> {
         self.bundles.iter().find(|b| b.grades.contains(grade))
+    }
+
+    /// Why a clause of kind `key`, signed at the table, changes nothing today: no rule reads it.
+    /// The key of the sentence (`idle-<key>` in `treaties.ftl`); `None`: it acts. Unlike
+    /// [`ClauseCatalogue::dormant`], which says what the account prices, it only guides the screen.
+    /// A rule that starts to read a clause takes it out of the list.
+    pub fn idle(&self, key: &str) -> Option<&'static str> {
+        Some(match key {
+            "assume_debt" => "assume_debt",
+            "techniques" => "techniques",
+            "consultation" => "consultation",
+            "demilitarized" => "demilitarized",
+            "passage" => "passage",
+            "occupation" => "occupation",
+            "currency_peg" => "currency_peg",
+            "monetary_union" => "monetary_union",
+            "capital_protection" => "capital_protection",
+            "financial_control" => "financial_control",
+            "intervention" => "intervention",
+            "minorities" => "minorities",
+            "troops_quota" => "troops_quota",
+            "tariff_cap" | "tariff_preference" | "customs_union" if !self.tariffs_live => "tariff",
+            "arms_limit" if self.caps_live => return None,
+            "military_cooperation" if self.cooperation_live => return None,
+            "non_aggression"
+            | "defence"
+            | "border_guarantee"
+            | "arms_limit"
+            | "base"
+            | "offence"
+            | "neutrality"
+            | "military_cooperation"
+                if !self.war_live =>
+            {
+                "war"
+            }
+            _ => return None,
+        })
     }
 
     /// The first front a clause needs that is not live: why it sleeps. `None`: it acts.
