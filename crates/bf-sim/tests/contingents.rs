@@ -241,9 +241,10 @@ fn the_army_at_war() {
     let before = men(&s);
     s.submit(GameCommand::SwitchCountry { tag: "FRA".into() });
     s.sim.run_until(Date::new(1925, 7, 3));
-    assert!(s.world().contingents.of(me).is_none());
     assert_eq!(men(&s), before);
+    // The layer follows in the forces' next week.
     s.sim.run_until(Date::new(1925, 7, 14));
+    assert!(s.world().contingents.of(me).is_none());
     whole(&d, s.world(), "FRA");
 }
 
@@ -252,7 +253,7 @@ fn the_army_at_war() {
 fn the_army_after_the_war() {
     let mut d = data(true);
     if let Some(c) = d.war.as_mut().and_then(|w| w.conduct.as_mut()) {
-        c.support.overrun = 1;
+        c.support.overrun = 300;
     }
     let mut s = start(&d, Some("SOV"));
     attack_poland(&mut s);
