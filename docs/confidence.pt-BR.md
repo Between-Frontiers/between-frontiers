@@ -1921,6 +1921,23 @@ antes:
 Cada país só tem uma corrida em 101 anos, porque a primeira faz do banco central o emprestador de última instância. O
 ouro não saía na rodada, e o desemprego foi lido pela parcela ociosa da confiança.
 
+### Medido: a regra atual
+
+101 anos, perfil `rd1` com 112 chaves, empurrão de 4 por mil, 14 países, contra o mesmo critério, escrito antes:
+
+| Limite | Resultado |
+|---|---|
+| Falso alarme em até 1 de cada 3 aberturas | passa: 24 de 145 |
+| Mediana de até 5 aberturas por país | reprova: 8 |
+| Aberta em até 15 % dos meses de paz | reprova em 7 países; o pior é o Chile, com 48 % |
+| Até um quarto dos países abre em 1925–28 | reprova: 6 de 14 |
+| Nenhuma queda de 10 % em dois anos sem aviso | reprova em 1: Bélgica, 1947–49 |
+
+Das 145 aberturas julgadas, 143 vêm de queda de fato da produção. A crise abre muito porque a economia simulada oscila
+muito: o PIB chileno muda 5 % ou mais em 44 dos 75 anos desde 1950. Isso é da calibração, e o sinal não foi afinado para
+esconder. A queda belga é a saída do Congo em janeiro de 1950: a produção por semana subiu durante 1949, e o aviso não abriu
+com razão. Os Estados Unidos não abrem em 1929, porque nessa rodada a produção deles não cai.
+
 ## Decisões do dono
 
 Todas decididas em 2026-11-16, como recomendado:

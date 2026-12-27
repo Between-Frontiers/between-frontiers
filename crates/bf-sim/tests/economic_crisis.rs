@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::game::Session;
-use bf_sim::save_format::{decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::{Date, Fixed};
 
 fn at(switches: &str, to: Date) -> Session {
@@ -18,8 +18,18 @@ fn at(switches: &str, to: Date) -> Session {
 }
 
 #[test]
-fn off_nothing_is_read() {
-    assert!(at("", Date::new(1925, 2, 3)).world().slump.is_empty());
+fn off_nothing_is_read_and_a_save_of_117_opens() {
+    let s = at("", Date::new(1925, 2, 3));
+    let w = s.world();
+    assert!(w.slump.is_empty());
+    // A version 117 body is this one without its last field, which is one empty list.
+    let mut bytes = encode_world(w, None).unwrap();
+    let v = WORLD_MAGIC.len();
+    assert_eq!(bytes[v..v + 4], WORLD_VERSION.to_le_bytes());
+    bytes[v..v + 4].copy_from_slice(&117u32.to_le_bytes());
+    let opened = decode_world(&bytes).unwrap();
+    assert_eq!((&opened.econ, &opened.part_time), (&w.econ, &w.part_time));
+    assert!(opened.slump.is_empty());
 }
 
 #[test]
