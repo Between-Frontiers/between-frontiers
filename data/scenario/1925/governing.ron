@@ -5,9 +5,12 @@
 // The source gives the fact (who sat in the cabinet, who backed it); reading a party or a policy
 // as an interest group is INTERPRETATION. Every line is still to be confirmed in a document before
 // the switch goes on in a profile (`to_confirm`). A line ends with the country's first change of
-// government. Japan, Argentina, Belgium, Switzerland, Yugoslavia and Egypt had a page read that
-// does not say who backed the government: no line, they take the approximate table of
-// data/politics/governing.ron.
+// government.
+//
+// NOT SOURCED: Japan, Argentina, Belgium, Switzerland, Yugoslavia and Egypt had a page read that
+// does not say who backed the government. They have no line and, like every other country missing
+// here, take the table of data/politics/governing.ron: an approximation that FAILED its test
+// against the governments of 1925, a last resort and never a source.
 (
     countries: [
         (tag: "GER", groups: ["landed_estates", "business", "professional_classes"], to_confirm: true,
@@ -19,33 +22,33 @@
         (tag: "BRA", groups: ["landed_estates", "churches"], to_confirm: true,
             source: "WP First Brazilian Republic, rev. 1391400645: the agrarian oligarchies of the states held the presidency. WP Artur Bernardes, rev. 1391153250: a status quo candidate, who brought the State closer to the Catholic Church."),
         (tag: "ITA", groups: ["landed_estates", "business", "military"], to_confirm: true,
-            source: "WP National Fascist Party, rev. 1390009137: the Blackshirts gained the support of landowners in the Po Valley; in October 1922 Mussolini was backed by the military, the business class and the right wing of the population."),
+            source: "WP National Fascist Party, rev. 1390009137: the Blackshirts gained the support of landowners in the Po Valley; in October 1922 Mussolini was backed by the military, the business class and the right wing of the population. Backers read from the party's page, not the government's."),
         (tag: "USA", groups: ["business"], to_confirm: true,
             source: "WP Presidency of Calvin Coolidge, rev. 1390818291: held that promoting the interests of manufacturers was good for society, and opposed the McNary-Haugen farm bill."),
         (tag: "CHN", groups: ["military", "officialdom"], to_confirm: true,
             source: "WP Beiyang government, rev. 1390125502: figures of the Beiyang Army had considerable influence, and many posts were held by officials without that tie."),
         (tag: "FRA", groups: ["workers", "professional_classes"], to_confirm: true,
-            source: "WP Cartel des Gauches, rev. 1390313397: governmental alliance of the Radical-Socialists and the socialist SFIO under Herriot; its secular policy met Catholic opposition."),
+            source: "WP Cartel des Gauches, rev. 1390313397: governmental alliance of the Radical-Socialists and the socialist SFIO under Herriot; its secular policy met Catholic opposition. Fact: the party in office; the groups are read from the party."),
         (tag: "CAN", groups: ["business", "peasantry"], to_confirm: true,
             source: "WP William Lyon Mackenzie King, rev. 1392218158: governed with the votes of the Progressives, many of whom represented farmers, and had vital supporters in industrial Ontario and Quebec."),
         (tag: "NLD", groups: ["churches"], to_confirm: true,
-            source: "WP Second Ruijs de Beerenbrouck cabinet, rev. 1379902446: Roman Catholic, Anti-Revolutionary and Christian Historical parties, 18 September 1922 to 4 August 1925."),
+            source: "WP Second Ruijs de Beerenbrouck cabinet, rev. 1379902446: Roman Catholic, Anti-Revolutionary and Christian Historical parties, 18 September 1922 to 4 August 1925. Fact: the party in office; the groups are read from the party."),
         (tag: "CZE", groups: ["peasantry", "workers"], to_confirm: true,
-            source: "WP Pětka, rev. 1385534048: five governing parties, the Agrarians of Švehla, the National Democrats, the Social Democrats, the Socialists and the People's Party."),
+            source: "WP Pětka, rev. 1385534048: five governing parties, the Agrarians of Švehla, the National Democrats, the Social Democrats, the Socialists and the People's Party. Fact: the party in office; the groups are read from the party."),
         (tag: "AUS", groups: ["business", "peasantry"], to_confirm: true,
             source: "WP Stanley Bruce, rev. 1393370550: coalition with the agrarian Country Party, which held 5 of 11 posts; the National Union, of Melbourne businessmen, financed the Nationalist Party."),
         (tag: "SWE", groups: ["workers"], to_confirm: true,
-            source: "WP Hjalmar Branting, rev. 1376371589: third Social Democratic government, after the 1924 election; the party stood for the vote and the rights of workers."),
+            source: "WP Hjalmar Branting, rev. 1376371589: third Social Democratic government, after the 1924 election; the party stood for the vote and the rights of workers. Fact: the party in office; the groups are read from the party."),
         (tag: "HUN", groups: ["landed_estates", "business"], to_confirm: true,
             source: "WP István Bethlen, rev. 1378831596: united the wealthy industrialists of Budapest and the old Magyar gentry of the countryside in a lasting coalition."),
         (tag: "DEN", groups: ["workers"], to_confirm: true,
-            source: "WP Thorvald Stauning, rev. 1378154007: first purely Social Democratic cabinet, 1924 to 1926, led by a trade unionist; the party was then a class party."),
+            source: "WP Thorvald Stauning, rev. 1378154007: first purely Social Democratic cabinet, 1924 to 1926, led by a trade unionist; the party was then a class party. Fact: the party in office; the groups are read from the party."),
         (tag: "ROM", groups: ["business"], to_confirm: true,
             source: "WP National Liberal Party (Romania, 1875), rev. 1389024598: party of the local bourgeoisie; protection and subsidies for industry; its elites controlled major enterprises and part of the banks."),
         (tag: "GBR", groups: ["business", "professional_classes"], to_confirm: true,
-            source: "WP Second Baldwin ministry, rev. 1353339009: a Conservative cabinet from November 1924. WP Conservative Party (UK), rev. 1393058763: its base has historically been business owners, farmers, homeowners and middle-class voters."),
+            source: "WP Second Baldwin ministry, rev. 1353339009: a Conservative cabinet from November 1924. WP Conservative Party (UK), rev. 1393058763: its base has historically been business owners, farmers, homeowners and middle-class voters. Fact: the party in office; the groups are read from the party."),
         (tag: "AUT", groups: ["churches", "peasantry"], to_confirm: true,
-            source: "WP Rudolf Ramek, rev. 1350707601: Christian Social chancellor, 1924 to 1926. WP Christian Social Party (Austria), rev. 1388979124: clerical and Catholic, with many priests in the party and the votes of the rural population."),
+            source: "WP Rudolf Ramek, rev. 1350707601: Christian Social chancellor, 1924 to 1926. WP Christian Social Party (Austria), rev. 1388979124: clerical and Catholic, with many priests in the party and the votes of the rural population. Fact: the party in office; the groups are read from the party."),
         // Weak: the pages name no backers; a cabinet outside the parties is read as its officials and
         // the professions.
         (tag: "POL", groups: ["officialdom", "professional_classes"], to_confirm: true,
