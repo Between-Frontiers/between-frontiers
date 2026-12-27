@@ -210,7 +210,8 @@ impl ContingentsState {
 }
 
 impl CountryContingents {
-    fn new(country: u16) -> Self {
+    /// A country with none yet.
+    pub fn new(country: u16) -> Self {
         Self {
             country,
             size: SIZE,
@@ -968,7 +969,8 @@ pub fn week(
 }
 
 /// The force of each front: its contingents' share of their formations' men and fire, and the
-/// training of those men with the cohesion they have.
+/// training of those men with the cohesion they have. A contingent's share is what its elements
+/// add to the running total of the stock, so the fronts together never hold more than the stock.
 pub fn forces(
     mil: &Military,
     cw: &CountryWar,
@@ -986,6 +988,8 @@ pub fn forces(
         e.2 += f.elements;
         e.3 += f.training * f.elements;
     }
+    // Elements of each stock already counted on a front.
+    let mut used: BTreeMap<Stock, Fixed> = BTreeMap::new();
     let mut out = BTreeMap::new();
     for (front, list) in cc.on_line() {
         let (mut men, mut fire) = (0i64, Fixed::ZERO);
@@ -996,12 +1000,21 @@ pub fn forces(
                 let Some(&(sf, sm, se, st)) = of.get(s).filter(|x| x.2.is_positive()) else {
                     continue;
                 };
-                let part = (*n / se).min(Fixed::ONE);
-                let m = (Fixed::from_int(sm) * part).to_int_round();
+                let used = used.entry(*s).or_default();
+                let from = *used;
+                *used = (from + *n).min(se);
+                let to = *used;
+                // Thousandths of a share are too few: 5 elements of 20 thousand would be none.
+                let share = |all: i64| {
+                    let upto =
+                        |n: Fixed| i128::from(all) * i128::from(n.raw()) / i128::from(se.raw());
+                    (upto(to) - upto(from)) as i64
+                };
+                let m = share(sm);
                 men += m;
-                fire += sf * part;
-                elements += *n;
-                trained += st * part * c.cohesion;
+                fire += Fixed::from_raw(share(sf.raw()));
+                elements += to - from;
+                trained += Fixed::from_raw(share(st.raw())) * c.cohesion;
                 *by_class
                     .entry(mil.spec(s.kind.unit, s.kind.generation as usize).mobility)
                     .or_default() += m;
@@ -1072,7 +1085,10 @@ pub fn disband(cw: &mut CountryWar, cc: &mut CountryContingents, ids: &[u32]) {
     for c in cc.list.iter_mut().filter(|c| ids.contains(&c.id)) {
         for (s, n) in &mut c.parts {
             while n.is_positive()
-                && let Some(i) = cw.formations.iter().position(|f| Stock::of(f) == *s)
+                && let Some(i) = cw
+                    .formations
+                    .iter()
+                    .position(|f| Stock::of(f) == *s && f.elements.is_positive())
             {
                 let gone = super::state::disband_elements(cw, i, *n);
                 if !gone.is_positive() {
