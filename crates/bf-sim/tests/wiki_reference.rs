@@ -786,7 +786,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "who_governs",
-        "Quem governa: cada país guarda os grupos de interesse em que o governo se apoia. Em seis países a lista de 1925 vem de uma fonte; nos outros, de uma tabela aproximada pela forma de governo e pelo voto. Ela só muda quando muda a forma de governo, quando um país nasce ou quando o gabinete cai numa guerra. Na escolha das leis do país sem jogador, quem está fora do governo, ou quem está dentro e perdeu com as leis desde a posse, pesa metade. Desligada, cada grupo pesa a sua força.",
+        "Quem governa: cada país guarda os grupos de interesse em que o governo se apoia. Em vinte países a lista de 1925 vem de uma fonte; nos outros, de uma tabela aproximada pela forma de governo e pelo voto. Ela só muda quando muda a forma de governo, quando um país nasce ou quando o gabinete cai numa guerra. Na escolha das leis do país sem jogador, quem está fora do governo, ou quem está dentro e perdeu com as leis desde a posse, pesa metade. Desligada, cada grupo pesa a sua força.",
     ),
     (
         "tariff_offers",

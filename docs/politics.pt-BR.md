@@ -443,14 +443,16 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
 Regra em `crates/bf-sim/src/governing.rs`. Cada país guarda os grupos de interesse em que o governo se
 apoia, o dia da posse e as leis em vigor naquele dia (`GameWorld::governing`).
 
-- **De onde vem a lista.** Em Alemanha, México, Espanha, Brasil, Polônia e Turquia, de `data/scenario/1925/governing.ron`,
+- **De onde vem a lista.** Em vinte países, de `data/scenario/1925/governing.ron`,
   com a página lida em cada linha. A fonte dá o fato; ler partido como grupo de interesse é
   interpretação, e toda linha ainda espera confirmação em documento antes de a chave entrar num perfil. As de Polônia
-  e Turquia são as mais fracas: as páginas não dizem quem apoiava o gabinete.
+  e Turquia são as mais fracas: as páginas não dizem quem apoiava o gabinete. Japão, Argentina, Bélgica,
+  Suíça, Iugoslávia e Egito tiveram a página lida e ficam sem linha, porque ela não diz a base.
 - **Nos outros, uma aproximação.** `data/politics/governing.ron` dá a lista pela forma de governo e pelo
   voto. Contra doze governos de 1925, com o critério escrito antes, a tabela **reprovou**: 8 certos onde
   se pediam 9, e proprietários em 79 dos 83 países. Consertado esse erro de desenho, os empresários são o
-  grupo mais comum (51 de 83) e ela acerta 7 dos 12. A Itália segue errada, sem linha própria.
+  grupo mais comum (51 de 83) e ela acerta 7 dos 12. Os cinco que ela erra (Itália, Alemanha, Polônia,
+  Turquia e México) têm linha própria.
 - **Quando muda.** Só quando muda a forma de governo, quando um país nasce (ele copia a forma do antigo
   dono, não o governo) ou quando o gabinete cai numa guerra. No último caso, onde há voto, os dois lados
   trocam de lugar; onde não há, nada muda. Na monarquia constitucional, funcionalismo e militares ficam.

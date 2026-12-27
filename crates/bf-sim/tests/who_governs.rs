@@ -93,9 +93,12 @@ fn with_form(w: &GameWorld, form: &str, vote: Option<&str>) -> usize {
         .find(|&c| {
             in_force(w, c, "government") == form
                 && vote.is_none_or(|v| in_force(w, c, "franchise") == v)
-                && ["GER", "MEX", "ESP", "BRA", "POL", "TUR"]
-                    .iter()
-                    .all(|t| index(w, t) != c)
+                && [
+                    "GER", "MEX", "ESP", "BRA", "POL", "TUR", "ITA", "USA", "CHN", "FRA", "CAN",
+                    "NLD", "CZE", "AUS", "SWE", "HUN", "DEN", "ROM", "GBR", "AUT",
+                ]
+                .iter()
+                .all(|t| index(w, t) != c)
         })
         .unwrap_or_else(|| panic!("nobody under {form}"))
 }
@@ -111,7 +114,7 @@ fn off_nobody_is_said_to_govern() {
 fn the_list_comes_from_the_source_or_from_the_table() {
     let w = seated();
     let (_, sources) = data().governing.as_ref().unwrap();
-    assert_eq!(sources.countries.len(), 6);
+    assert_eq!(sources.countries.len(), 20);
     for d in &sources.countries {
         // Every tag exists, and every line still waits for its document.
         let groups: Vec<&str> = d.groups.iter().map(String::as_str).collect();

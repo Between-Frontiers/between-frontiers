@@ -80,7 +80,7 @@ pub struct GoverningSetup {
 }
 
 /// The government of one country.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Government {
     /// The form of government it was formed under; `None` until there is one.
     pub form: Option<u16>,
@@ -92,6 +92,19 @@ pub struct Government {
     pub laws: Vec<Option<u16>>,
     /// The cabinet fell in a war and the next one is not formed yet.
     pub fell: bool,
+}
+
+impl Default for Government {
+    /// None yet: the day means nothing until there is a form.
+    fn default() -> Self {
+        Self {
+            form: None,
+            groups: Vec::new(),
+            since: Date::new(1, 1, 1),
+            laws: Vec::new(),
+            fell: false,
+        }
+    }
 }
 
 /// `GameWorld::governing`: by country; empty while the switch is off.
