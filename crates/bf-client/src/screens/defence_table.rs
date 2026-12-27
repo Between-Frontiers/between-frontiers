@@ -288,6 +288,8 @@ struct Line {
     name: String,
     /// After the name, in muted ink.
     note: String,
+    /// The note where the whole of it does not fit.
+    short: String,
     units: Option<f64>,
     men: i64,
     equipment: Option<Share>,
@@ -425,13 +427,17 @@ fn name(ui: &Ui, rect: Rect, x: f32, to: f32, line: &Line) {
     ui.painter()
         .galley(Pos2::new(x, y - g.size().y / 2.0), g, inks.text);
     let left = rect.left() + to - after - space::SM;
-    if line.note.is_empty() || left < 40.0 {
+    let small = sans(size::SMALL);
+    let muted = inks.text_muted;
+    let (mut g, cut) =
+        super::journal::one_line(ui.painter(), &line.note, small.clone(), muted, left);
+    if cut && !line.short.is_empty() {
+        g = super::journal::one_line(ui.painter(), &line.short, small, muted, left).0;
+    } else if line.note.is_empty() || left < 40.0 {
         return;
     }
-    let small = sans(size::SMALL);
-    let (g, _) = super::journal::one_line(ui.painter(), &line.note, small, inks.text_muted, left);
     let at = Pos2::new(after, y - g.size().y / 2.0);
-    ui.painter().galley(at, g, inks.text_muted);
+    ui.painter().galley(at, g, muted);
 }
 
 fn under_pointer(ui: &Ui, rect: Rect, response: &egui::Response) {
@@ -489,6 +495,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         let line = Line {
             name: i18n.tr(origin.key()),
             note: String::new(),
+            short: String::new(),
             units: units.then(|| group.iter().map(|r| r.elements).sum()),
             men: group.iter().map(|r| r.men).sum(),
             equipment,
@@ -564,6 +571,10 @@ fn type_row(
     let line = Line {
         name: unit_name(i18n, &r.unit),
         note: generation(i18n, r.generation),
+        short: i18n.tr_args(
+            "defence-generation-short",
+            &[("n", Arg::Num(f64::from(r.generation)))],
+        ),
         units: units.then_some(r.elements),
         men: r.men,
         equipment,
@@ -693,6 +704,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         let line = Line {
             name: name_of,
             note: String::new(),
+            short: String::new(),
             units: counted.then(|| rows.iter().map(|r| r.elements).sum()),
             men: rows.iter().map(|r| r.men).sum(),
             equipment,
@@ -769,6 +781,7 @@ fn aside(
     let line = Line {
         name: text,
         note,
+        short: String::new(),
         units: None,
         men,
         equipment: None,
