@@ -135,6 +135,9 @@ pub struct GameData {
     /// The strikes in peace (`data/politics/strikes.ron`); read only with
     /// `Switches::peace_strikes`.
     pub strikes: Option<crate::strikes::StrikeRules>,
+    /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
+    /// `Switches::tariff_offers`.
+    pub preference: Option<crate::preference::PreferenceRules>,
     /// The historical pressure (`data/history/pressure.ron`) over the entries; read only with
     /// `Switches::history_pressure`.
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
@@ -1023,6 +1026,7 @@ impl GameData {
             _ => None,
         };
         let strikes = optional::<crate::strikes::StrikeRules>(&data.join("politics/strikes.ron"))?;
+        let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
             optional::<crate::characters::CharactersFile>(&data.join("history/characters.ron"))?,
@@ -1208,6 +1212,7 @@ impl GameData {
             history_pressure_interwar,
             monuments,
             strikes,
+            preference,
             history_pressure,
             agendas,
             characters,
@@ -2019,6 +2024,7 @@ impl GameData {
                         clauses: self.clauses.clone().map(|mut c| {
                             c.war_live = switches.war;
                             c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
+                            c.trade_worth = self.trade_worth(&switches);
                             c.caps_live = switches.arms_by_type;
                             c.cooperation_live = switches.arms_by_type
                                 && switches.arms_secret
@@ -2284,6 +2290,7 @@ impl GameData {
             history_entries: self.entries_on(&switches),
             monuments: self.monuments_setup(&switches),
             strikes: self.strikes_setup(&switches),
+            tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
             casus_belli: if switches.casus_belli {
@@ -2379,6 +2386,38 @@ impl GameData {
             switches.wage_by_scarcity,
         );
         Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
+    }
+
+    /// What prices a tariff clause (`Switches::tariff_offers`); none where the tariffs of the
+    /// agreements do not act in the trade, or without the table.
+    fn trade_worth(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<crate::preference::TradeWorth> {
+        (switches.tariff_offers
+            && switches.negotiation
+            && switches.treaties_in_force
+            && switches.trade_by_pair)
+            .then_some(())?;
+        Some(crate::preference::TradeWorth {
+            rules: self.preference.clone()?,
+            goods: Arc::clone(&self.catalogue),
+            duties: switches.customs_duties.then(|| Arc::new(self.duties())),
+        })
+    }
+
+    /// The January step of the tariff preferences (`Switches::tariff_offers`).
+    fn offer_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::preference::OfferSetup>> {
+        let mut clauses = self.clauses.clone()?;
+        clauses.trade_worth = Some(self.trade_worth(switches)?);
+        clauses.tariffs_live = true;
+        Some(Arc::new(crate::preference::OfferSetup {
+            clauses: Arc::new(clauses),
+            borders: Arc::clone(&self.border_rules),
+        }))
     }
 
     /// What the monuments need (`Switches::monuments`, read at load too: the catalogue has their

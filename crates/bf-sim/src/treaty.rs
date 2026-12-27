@@ -399,7 +399,7 @@ pub struct ClauseCatalogue {
     pub war_live: bool,
     /// The tariffs of the agreements in force act in the trade by pair
     /// (`Switches::treaties_in_force` with `trade_by_pair`). Read by [`ClauseCatalogue::idle`]
-    /// alone: the account does not price a tariff yet. Set with the rules, not read from the file.
+    /// alone: the account prices a tariff with `trade_worth`. Set with the rules, not read from the file.
     #[serde(skip)]
     pub tariffs_live: bool,
     /// What reads the arms clauses without a war: the caps by type (`Switches::arms_by_type`), and
@@ -422,6 +422,10 @@ pub struct ClauseCatalogue {
     /// with the rules, not read from the file.
     #[serde(skip)]
     pub debt_flow: Option<Vec<AnnuityStep>>,
+    /// `Switches::tariff_offers`: what a tariff clause is worth ([`crate::preference`]). `None`
+    /// off: the account does not price a tariff. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub trade_worth: Option<crate::preference::TradeWorth>,
     /// AD4, `Switches::relief_small_loss`: the loss a creditor takes to ease a debtor
     /// ([`crate::debt_relief`]). Read from the file and set to `None` with the switch off.
     #[serde(default)]

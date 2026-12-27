@@ -911,6 +911,41 @@ históricos. A proposta chega à mesa como qualquer outra, com 4 semanas de praz
   (1935-03-01, os quinze anos de Versalhes, art. 49), porque os acordos não copiam o fim do
   tratado.
 
+### Preferência de tarifa entre quem tem vínculo (chave `tariff_offers`, desligada)
+
+Precisa de `negotiation`, `treaties_in_force` e `trade_by_pair`. Código em
+`crates/bf-sim/src/preference.rs`, números em `data/diplomacy/preference.ron` (todos valores de
+desenho, a medir). Não guarda nada novo no save: a memória são os acordos.
+
+**O que a cláusula de tarifa vale na mesa.** A linha "comércio" da conta passa a ter valor na
+preferência, no teto de tarifa e na união aduaneira, para a IA e para o jogador:
+
+- Quem recebe o desconto vende mais, pela mesma elasticidade do comércio por par (`trade.sigma`),
+  sobre o comércio do último ano cheio. Conta 30 % desse a mais como ganho.
+- Quem dá o desconto perde o que as próprias fábricas deixam de vender (30 % do valor). Se a tarifa é
+  cobrada (`customs_duties`), perde também a receita.
+- O total é o valor presente pelos anos do prazo. Cada cláusula é avaliada sozinha.
+- A conta não vê a demora do comércio em mudar de parceiro, nem o ganho de quem compra mais barato.
+
+**Quem oferece.** Em janeiro (dia 7), cada súdito cujo vínculo aceita a cláusula (domínio e colônia da
+Coroa, `bundles` de `clauses.ron`) e o país que manda nele. Condições:
+
+1. um dos dois cobra 10 % ou mais;
+2. não há preferência nem união entre eles, nem guerra, nem pontos de tarifa que um tenha posto contra
+   o outro (a pressão de `pressure.rs`);
+3. a margem é a mesma nos dois sentidos: metade da tarifa mais baixa, em pontos inteiros,
+   e de três pontos para cima;
+4. os dois ganham na conta.
+
+Com a mesma margem nos dois sentidos, os dois só ganham quando o comércio entre eles é quase
+equilibrado: quem vende bem menos do que compra perde mais em fábrica própria do que ganha em
+exportação, e recusa.
+
+O acordo dura cinco anos e pode ser assinado de novo no janeiro em que acaba. Sair do vínculo não o
+encerra. O jogador recebe a proposta na mesa e pode propor a dele. Com o Reino Unido em livre
+comércio (2 %), a margem possível seria de um ponto, e não há proposta: a regra só age depois que
+ele sobe a tarifa.
+
 ### O prazo previsto
 
 Atrás de `treaty_terms` (desligada; precisa de `treaties_in_force`). O acordo de 1925 acaba na data

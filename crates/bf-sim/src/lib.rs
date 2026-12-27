@@ -29,6 +29,7 @@ pub mod media;
 pub mod monuments;
 pub mod politics;
 pub mod polity;
+pub mod preference;
 pub mod pressure;
 pub mod records;
 pub mod relations;
