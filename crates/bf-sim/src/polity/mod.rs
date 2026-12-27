@@ -252,7 +252,7 @@ impl PoliticsState {
             return false;
         }
         if had == groups {
-            return true;
+            return self.movements.iter().all(|m| m.len() == p.movements.len());
         }
         let new_movements = p
             .movements
