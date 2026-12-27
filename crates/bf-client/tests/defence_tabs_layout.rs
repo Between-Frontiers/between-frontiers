@@ -18,7 +18,7 @@ type Tab = (Page, &'static str, &'static str);
 
 const PT: [Tab; 4] = [
     (Page::Strength, "Efetivo", "Total nacional"),
-    (Page::People, "Pessoal", "Para mobilizar a reserva"),
+    (Page::People, "Pessoal", "Mobilizar, em Agendas"),
     (Page::Supplies, "Suprimentos", "Depósito e compras"),
     (
         Page::Doctrine,
@@ -28,7 +28,7 @@ const PT: [Tab; 4] = [
 ];
 const EN: [Tab; 4] = [
     (Page::Strength, "Strength", "National total"),
-    (Page::People, "Personnel", "To mobilize the reserve"),
+    (Page::People, "Personnel", "Mobilize, in Agendas"),
     (Page::Supplies, "Supplies", "Depot and purchases"),
     (
         Page::Doctrine,

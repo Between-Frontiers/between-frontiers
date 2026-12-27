@@ -59,7 +59,7 @@ fn depot_against_its_ceiling() {
             egui::vec2(1280.0, 720.0),
             "en-1280",
             "DEPOT AGAINST ITS CEILING",
-            " a week",
+            " per week",
             "Unspent at the ceiling",
         ),
     ] {

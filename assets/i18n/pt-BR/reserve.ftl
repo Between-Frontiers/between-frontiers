@@ -1,6 +1,6 @@
 # Reserva por turma e prazo do serviço (pasta Defesa e Agendas)
 reserve-title = Reserva
-reserve-trained = Reserva treinada em casa
+reserve-trained = Reserva treinada, não mobilizada
 reserve-service = Serviço de { N($months, "mês", "meses") }; a turma fica { N($years, "ano", "anos") } na reserva.
 reserve-service-moving = Serviço de { N($law, "mês", "meses") } pela lei, { $now } em efeito agora (sobe 12 por ano); a turma fica { N($years, "ano", "anos") } na reserva.
 reserve-no-conscription = Sem novas turmas por conscrição: o exército de paz é de voluntários.

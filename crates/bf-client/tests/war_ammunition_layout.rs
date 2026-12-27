@@ -96,8 +96,8 @@ fn the_war_window_warns_of_the_rationing() {
             "Munição racionada: a frente recebe",
             "Defesa, no Governo (T",
             "Abrir as forças",
-            "O mercado entrega",
-            ["Ver as frentes", "Uma frente por país inimigo"],
+            "Mercado atendeu",
+            ["Ver as frentes ›", "Uma frente por país inimigo"],
         ),
         (
             "en",
@@ -105,8 +105,8 @@ fn the_war_window_warns_of_the_rationing() {
             "Ammunition rationed: the front gets",
             "Government's Defence (T",
             "Open the forces",
-            "The market delivers",
-            ["See the fronts", "One front per enemy country"],
+            "The market met",
+            ["See the fronts ›", "One front per enemy country"],
         ),
     ] {
         // Little in the depot and a market that delivers half: rationed.

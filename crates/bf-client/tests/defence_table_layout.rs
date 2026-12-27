@@ -71,7 +71,8 @@ struct Texts {
     fighters: &'static str,
     ask: &'static str,
     yes: &'static str,
-    men: &'static str,
+    /// What a line of the step says its units take along.
+    leave: [&'static str; 2],
     depot: &'static str,
     forming: &'static str,
     queue: &'static str,
@@ -94,8 +95,8 @@ const PT: Texts = Texts {
     air: "Ar",
     fighters: "Caças:",
     ask: "Dissolver… · 3",
-    yes: "Dissolver 3 tipos · ",
-    men: " homens",
+    yes: "Dissolver 3 unidades · ",
+    leave: [" homem sai", " homens saem"],
     depot: "Volta ao depósito",
     forming: "Em formação",
     queue: "Encomendas",
@@ -120,8 +121,8 @@ const EN: Texts = Texts {
     air: "Air",
     fighters: "Fighters:",
     ask: "Disband… · 3",
-    yes: "Disband 3 types · ",
-    men: " men",
+    yes: "Disband 3 units · ",
+    leave: [" man leaves", " men leave"],
     depot: "Back to the depot",
     forming: "In formation",
     queue: "Orders",
@@ -245,8 +246,9 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     let before = ["infantry", "battleship"].map(|u| elements(&h, u));
     let stock = forces(&h).stock;
     // The button says the men of its lines, and they are the ones the game takes.
-    let labels: Vec<String> = h
-        .query_all(by().label_contains(t.men))
+    let labels: Vec<String> = [t.yes, t.leave[0], t.leave[1]]
+        .iter()
+        .flat_map(|part| h.query_all(by().label_contains(part)))
         .filter_map(|n| {
             let node = n.accesskit_node();
             node.label().or_else(|| node.value())
@@ -262,8 +264,8 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
         .map(number);
     let of_lines: Vec<i64> = labels
         .iter()
-        .filter(|l| l.ends_with(t.men) && l.contains(" uni") && !l.starts_with(t.yes))
-        .filter_map(|l| l.rsplit_once(" · ").map(|(_, men)| number(men)))
+        .filter_map(|l| t.leave.iter().find_map(|x| l.strip_suffix(x)))
+        .map(number)
         .collect();
     let taken = taken_by_the_game(s, &forces(&h));
     if of_lines.len() != 3 || of_button != Some(of_lines.iter().sum()) || of_button != Some(taken) {

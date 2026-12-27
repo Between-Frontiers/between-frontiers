@@ -6,7 +6,7 @@ use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
 use bf_sim::war::Domain;
 use bf_ui_kit::icons::{Icon, paint_icon};
-use bf_ui_kit::theme::{sans, sans_semibold};
+use bf_ui_kit::theme::{sans, sans_medium, sans_semibold};
 use bf_ui_kit::tokens::{control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, dossier, figure, ink, troops};
 use egui::{Pos2, Rect, Sense, Stroke, Ui, Vec2};
@@ -17,7 +17,7 @@ use super::forces::{OrdersUi, Page, Step, amount, good_name, unit_name};
 use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView, MenOf};
 use crate::keys;
-use crate::text::{money, month_year};
+use crate::text::{money_short, month_year};
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -446,13 +446,17 @@ fn shares(rows: &[ForceRow], hides: bool) -> [Option<Share>; 2] {
             [one] => shown(one),
             _ => average(rows, shown)?,
         };
+        let short = average(rows, due).is_some_and(|x| x < SHORT);
+        let percent = |x: f64| (x * 100.0).round();
         Some(Share {
             shown: value,
             standard,
-            short: average(rows, due).is_some_and(|x| x < SHORT),
+            short,
+            // Beside a share already in red, a worst that reads the same says nothing more.
             worst: worst(rows, due)
                 .filter(|(_, x)| hides && rows.len() > 1 && *x < SHORT)
-                .map(|(r, _)| shown(r)),
+                .map(|(r, _)| shown(r))
+                .filter(|&x| !short || percent(x) != percent(value)),
         })
     };
     [
@@ -529,17 +533,20 @@ fn numbers(ui: &Ui, i18n: &I18n, rect: Rect, c: &Columns, line: &Line) {
             (None, None) => None,
         };
         if let Some((key, share, tint)) = beside {
-            let text = i18n.tr_args(key, &[("share", arg(pct(i18n, share * 100.0, 0)))]);
-            let (g, cut) = super::journal::one_line(
-                ui.painter(),
-                &text,
-                sans(size::SMALL),
-                tint,
-                beside_w * c.scale - space::SM,
-            );
-            // The mark on the bar and the tip still tell the standard.
-            if cut && s.worst.is_none() {
-                continue;
+            let figure = pct(i18n, share * 100.0, 0);
+            let text = i18n.tr_args(key, &[("share", arg(figure.clone()))]);
+            let fit = |text: &str| {
+                let room = beside_w * c.scale - space::SM;
+                super::journal::one_line(ui.painter(), text, sans(size::SMALL), tint, room)
+            };
+            let (mut g, cut) = fit(&text);
+            if cut {
+                // The mark on the bar and the tip still tell the standard.
+                if s.worst.is_none() {
+                    continue;
+                }
+                // Short of room the figure stays; the tip names it the worst.
+                g = fit(&figure).0;
             }
             let at = Pos2::new(
                 rect.left() + end + space::SM,
@@ -726,11 +733,13 @@ fn type_row(
     let mut notes = Vec::new();
     if let Some(l) = &lack {
         let good = || ("good", arg(good_name(i18n, cat, l.good).to_lowercase()));
-        let share = ("share", arg(pct(i18n, l.delivered * 100.0, 0)));
-        for text in [
-            i18n.tr_args("defence-lack-market", &[good(), share]),
-            i18n.tr_args("defence-lack", &[good()]),
-        ] {
+        // Without a reading of the market there is no share to say.
+        let market = l.delivered.map(|x| {
+            let share = ("share", arg(pct(i18n, x * 100.0, 0)));
+            i18n.tr_args("defence-lack-market", &[good(), share])
+        });
+        let short = i18n.tr_args("defence-lack", &[good()]);
+        for text in market.into_iter().chain([short]) {
             notes.push(match &made {
                 Some(made) => format!("{made} · {text}"),
                 None => text,
@@ -815,14 +824,17 @@ fn type_row(
         tip = format!("{tip}\n{held}\n{}", i18n.tr("forces-standard-tip"));
     }
     if let Some(l) = &lack {
-        let what = i18n.tr_args(
-            "defence-lack-tip",
-            &[
+        let args = |share: String| {
+            [
                 ("good", arg(good_name(i18n, cat, l.good).to_lowercase())),
-                ("value", arg(money(i18n, l.value))),
-                ("share", arg(pct(i18n, l.delivered * 100.0, 0))),
-            ],
-        );
+                ("value", arg(money_short(i18n, l.value))),
+                ("share", arg(share)),
+            ]
+        };
+        let what = match l.delivered {
+            Some(x) => i18n.tr_args("defence-lack-tip", &args(pct(i18n, x * 100.0, 0))),
+            None => i18n.tr_args("defence-lack-tip-unasked", &args(String::new())),
+        };
         tip = format!("{tip}\n{what}");
     }
     if can {
@@ -926,6 +938,13 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         let tip = i18n.tr("defence-forming-tip");
         let r = aside(ui, i18n, (units, flat(f)), (text, notes, men, tip), true);
         if r.clicked() || keys::single(ui, "forces.forming", 'E', r.rect) {
+            // One order alone behind the line: the queue opens on it.
+            let rows = f.orders.as_ref().map_or(&[][..], |o| &o.rows);
+            let mut of = rows.iter().filter(|o| filter.is_none_or(|d| o.domain == d));
+            cx.orders.sought = match (of.next(), of.next()) {
+                (Some(o), None) => Some((o.index, true)),
+                _ => None,
+            };
             cx.orders.step = Step::Orders;
         }
     }
@@ -998,12 +1017,16 @@ pub fn back(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let label = format!("‹ {}", cx.i18n.tr(Page::Strength.label_key()));
     let b = bf_ui_kit::link(ui, &label);
     if b.clicked() || keys::single(ui, "forces.back", 'B', b.rect) {
+        cx.orders.sought = None;
         cx.orders.step = Step::Table;
     }
 }
 
-/// Goods named in the disband step; the rest are counted.
-const GOODS_SHOWN: usize = 4;
+/// The disband step: the share of a row the type and its origin take, the column of the click
+/// that takes every unit, and the height of a line of what it does.
+const DISBAND_NAME: f32 = 0.36;
+const ALL_W: f32 = 116.0;
+const TOLD_H: f32 = 24.0;
 
 /// What the marks say to disband, as `(row, count)`, and what it does.
 type Plan = (Vec<(usize, u32)>, crate::forces_view::Disband);
@@ -1016,78 +1039,131 @@ fn plan(st: &OrdersUi, f: &ForcesView) -> Option<Plan> {
     Some((rows, all))
 }
 
-/// How tall [`confirm`] is where it stays under the page.
-pub const CONFIRM_H: f32 = control::HEIGHT_MD + space::SM * 2.0;
-
-/// The step that disbands what is marked: how many units of each, where the men go and what goes
-/// to the depot. [`confirm`] has its click.
+/// The step that disbands what is marked: how many units of each. [`confirm`] has where the men
+/// go, what goes to the depot and its click.
 pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let i18n = cx.i18n;
     let st = &mut *cx.orders;
     keep_marks(st, f);
     let row_of = |m: &Mark| f.rows.iter().position(|r| m.is(r));
-    let Some((rows, plan)) = plan(st, f) else {
+    if plan(st, f).is_none() {
         st.step = Step::Table;
         return;
     };
     bf_ui_kit::heading(ui, &i18n.tr("forces-disband-yes"));
+    let spacing = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = 0.0;
     for (i, m) in st.table.marks.iter_mut().enumerate() {
         let Some(row) = row_of(m) else {
             continue;
         };
-        let r = &f.rows[row];
-        let most = f.disbandable(row);
-        ui.horizontal(|ui| {
-            let (at, _) = ui.allocate_exact_size(Vec2::splat(ICON_W), Sense::hover());
-            troops::paint(ui, &r.unit, at, ink(ui).text);
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.set_width((ui.available_width() * 0.4).min(NAME_W));
-                ui.strong(unit_name(i18n, &r.unit));
-                bf_ui_kit::small(ui, &i18n.tr(r.origin.key()));
-            });
-            let step = super::gov_ui::stepper_typed(
-                ui,
-                &m.count.to_string(),
-                super::gov_ui::STEP_VALUE_W,
-                &i18n.tr("forces-disband-count-tip"),
-                m.count > 1,
-                m.count < most,
-                super::gov_ui::StepTips {
-                    family: 'Q',
-                    id: &format!("forces.disband.count.{i}"),
-                    row: i + 1,
-                },
-                super::gov_ui::typed_int(i18n, m.count.into(), 1, most.into()),
-            );
-            if let Some(to) = super::gov_ui::step_to(step, m.count as i32, 1, 1.0, 1, most as i32) {
-                m.count = to as u32;
-            }
-            if m.count < most {
-                let b = Button::ghost(&i18n.tr("defence-disband-all"))
+        let men = f.disband(row, m.count).map_or(0, |d| d.men);
+        disband_row(ui, i18n, (&f.rows[row], f.disbandable(row), men), m, i);
+    }
+    ui.spacing_mut().item_spacing.y = spacing;
+    if st.strip_scrolls {
+        bf_ui_kit::gap(ui, space::SM);
+        confirm(ui, cx, f);
+    }
+}
+
+/// A marked type: its origin, how many units go out of how many, and at the right the men who
+/// leave with them and the click that takes them all.
+fn disband_row(
+    ui: &mut Ui,
+    i18n: &I18n,
+    (r, most, men): (&ForceRow, u32, i64),
+    m: &mut Mark,
+    i: usize,
+) {
+    let middle = egui::Layout::left_to_right(egui::Align::Center);
+    ui.horizontal(|ui| {
+        let (at, _) = ui.allocate_exact_size(Vec2::splat(ICON_W), Sense::hover());
+        troops::paint(ui, &r.unit, at, ink(ui).text);
+        let wide = (ui.available_width() * DISBAND_NAME).min(NAME_W);
+        ui.allocate_ui_with_layout(Vec2::new(wide, control::HEIGHT_SM), middle, |ui| {
+            ui.set_min_width(wide);
+            ui.strong(unit_name(i18n, &r.unit));
+            let origin = egui::RichText::new(i18n.tr(r.origin.key()))
+                .font(sans(size::SMALL))
+                .color(ink(ui).text_muted);
+            ui.add(egui::Label::new(origin).truncate());
+        });
+        let step = super::gov_ui::stepper_typed(
+            ui,
+            &m.count.to_string(),
+            super::gov_ui::STEP_VALUE_W,
+            &i18n.tr("forces-disband-count-tip"),
+            m.count > 1,
+            m.count < most,
+            super::gov_ui::StepTips {
+                family: 'Q',
+                id: &format!("forces.disband.count.{i}"),
+                row: i + 1,
+            },
+            super::gov_ui::typed_int(i18n, m.count.into(), 1, most.into()),
+        );
+        if let Some(to) = super::gov_ui::step_to(step, m.count as i32, 1, 1.0, 1, most as i32) {
+            m.count = to as u32;
+        }
+        let of = ("n", Arg::Num(f64::from(most)));
+        let all = ("most", arg(i18n.int(most.into())));
+        let of = i18n.tr_args("defence-disband-of-units", &[of, all]);
+        let leave = [("n", Arg::Num(men as f64)), ("men", arg(i18n.int(men)))];
+        let leave = i18n.tr_args("defence-disband-row-men", &leave);
+        // In a narrow folder the men who leave stay; the button beside them has the whole number.
+        let wide = |text: &str| {
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            let g = ui
+                .painter()
+                .layout_no_wrap(text.to_owned(), font, ink(ui).text);
+            g.size().x
+        };
+        let need = wide(&of) + wide(&leave) + ALL_W + 4.0 * space::SM;
+        if need <= ui.available_width() {
+            ui.label(of);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // A unit alone has no other number to go to; its line keeps the column.
+            let column = Vec2::new(ALL_W, control::HEIGHT_SM);
+            if most > 1 {
+                let all = ("most", arg(i18n.int(most.into())));
+                let b = Button::secondary(&i18n.tr_args("defence-disband-all", &[all]))
                     .size(ButtonSize::Small)
+                    .width(ALL_W)
+                    .enabled(m.count < most)
                     .show(ui);
                 let id = format!("forces.disband.all.{i}");
-                if b.clicked() || keys::item(ui, 'A', id, &(i + 1).to_string(), b.rect) {
+                let digit = (i + 1).to_string();
+                if m.count < most && (b.clicked() || keys::item(ui, 'A', id, &digit, b.rect)) {
                     m.count = most;
                 }
+            } else {
+                ui.allocate_exact_size(column, Sense::hover());
             }
-            // Out of how many, and the men of the ones chosen; one type alone has the total's.
-            let of = ("n", Arg::Num(f64::from(most)));
-            let most = ("most", arg(i18n.int(most.into())));
-            let mut text = i18n.tr_args("defence-disband-of-units", &[of, most]);
-            if rows.len() > 1 {
-                let men = f.disband(row, m.count).map_or(0, |d| d.men);
-                let men = i18n.tr_args("defence-said-men", &[("men", arg(i18n.int(men)))]);
-                text = format!("{text} · {men}");
-            }
-            ui.label(text);
+            ui.add_space(space::SM);
+            ui.label(leave);
         });
-    }
-    bf_ui_kit::gap(ui, space::SM);
-    let told = |ui: &mut Ui, key: &str, value: &str, tip: &str| {
-        bf_ui_kit::stat_row_label(ui, &i18n.tr(key), value)
-            .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(tip)));
+    });
+}
+
+/// A line of what the disband does: its name, what it says and the tip.
+struct Told {
+    name: String,
+    value: String,
+    tip: String,
+}
+
+/// What the disband does: who leaves the service, how they are made up for and what goes back to
+/// the depot.
+fn told(
+    i18n: &I18n,
+    catalogue: &bf_sim::econ::Catalogue,
+    st: &OrdersUi,
+    f: &ForcesView,
+) -> Vec<Told> {
+    let Some((rows, plan)) = plan(st, f) else {
+        return Vec::new();
     };
     // All the men, and how many of them join the reserve: those of land units raised by order
     // (`war::disband`), and no one else.
@@ -1100,53 +1176,100 @@ pub fn disband(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     } else {
         "defence-disband-leave-none"
     };
-    told(
-        ui,
-        "defence-disband-leave",
-        &i18n.tr_args(key, &men),
-        "defence-disband-leave-tip",
-    );
-    // Only the army in peace of the metropole comes back to its size by itself.
-    let own = |i: usize| f.rows[i].origin == MenOf::Home;
-    let returns = rows.iter().any(|(i, _)| own(*i));
-    if returns && let Some(back) = comes_back(i18n, f) {
+    let mut out = vec![Told {
+        name: i18n.tr("defence-disband-leave"),
+        value: i18n.tr_args(key, &men),
+        tip: i18n.tr("defence-disband-leave-tip"),
+    }];
+    out.extend(replaced(i18n, f, &rows));
+    out.push(to_depot(i18n, catalogue, &plan));
+    out
+}
+
+/// How the men of `rows` are made up for, in one line: the army in peace of the metropole comes
+/// back to its size by itself, and only it.
+fn replaced(i18n: &I18n, f: &ForcesView, rows: &[(usize, u32)]) -> Option<Told> {
+    let origins = || rows.iter().map(|(i, _)| f.rows[*i].origin);
+    let mut said = Vec::new();
+    let mut tips = Vec::new();
+    let home = origins().any(|o| o == MenOf::Home);
+    let others: Vec<Domain> = origins()
+        .filter(|o| *o != MenOf::Home)
+        .map(MenOf::domain)
+        .collect();
+    let land = others.contains(&Domain::Land);
+    if home && let Some(back) = comes_back(i18n, f) {
+        // Troops of land on both sides: the army in peace has its whole name.
+        let who = if land {
+            i18n.tr(MenOf::Home.key())
+        } else {
+            i18n.tr(super::forces::domain_key(Domain::Land))
+        };
+        said.push((who, back));
         // 3b: a January refills only with the share of the class the law takes.
-        let note = if f.refill {
+        tips.push(i18n.tr(if f.refill {
             "forces-disband-note-peace-refill"
         } else {
             "forces-disband-note-peace"
-        };
-        told(ui, "defence-disband-back", &back, note);
+        }));
     }
-    if rows.iter().any(|(i, _)| !own(*i)) {
-        let key = if returns {
-            "defence-disband-back-others"
+    if !others.is_empty() {
+        let only = |of: &[Domain]| others.iter().all(|d| of.contains(d));
+        let who = if only(&[Domain::Sea]) {
+            "defence-disband-back-ships"
+        } else if only(&[Domain::Air]) {
+            "defence-disband-back-aircraft"
+        } else if only(&[Domain::Sea, Domain::Air]) {
+            "defence-disband-back-ships-aircraft"
         } else {
-            "defence-disband-back-service"
+            "defence-disband-back-rest"
         };
-        let never = i18n.tr("defence-disband-back-never");
-        told(ui, key, &never, "forces-disband-note-service");
+        said.push((i18n.tr(who), i18n.tr("defence-disband-back-never")));
+        tips.push(i18n.tr("forces-disband-note-service"));
     }
-    goods(ui, cx.i18n, cx.catalogue, &plan);
-    if cx.orders.strip_scrolls {
-        bf_ui_kit::gap(ui, space::SM);
-        confirm(ui, cx, f);
-    }
+    let value = match &said[..] {
+        [] => return None,
+        // One answer for all that is marked.
+        [(_, back)] if !(home && !others.is_empty()) => back.clone(),
+        all => {
+            let each: Vec<String> = all.iter().map(|(who, x)| format!("{who} · {x}")).collect();
+            each.join("    ")
+        }
+    };
+    Some(Told {
+        name: i18n.tr("defence-disband-back"),
+        value,
+        tip: tips.join("\n\n"),
+    })
 }
 
-/// The click that disbands and the one that keeps, under the lines of [`disband`]. Sends one
-/// `DisbandForces` per formation touched.
+/// How tall [`confirm`] is where it stays under the page.
+pub fn confirm_height(cx: &TabContext<'_>, f: &ForcesView) -> f32 {
+    let lines = told(cx.i18n, cx.catalogue, cx.orders, f).len();
+    lines as f32 * TOLD_H + space::XS + control::HEIGHT_MD + space::SM * 2.0
+}
+
+/// What the disband does, the click that carries it out and the one that keeps, under the lines
+/// of [`disband`]. Sends one `DisbandForces` per formation touched.
 pub fn confirm(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let i18n = cx.i18n;
+    let lines = told(i18n, cx.catalogue, cx.orders, f);
+    let spacing = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    lines.iter().for_each(|line| told_row(ui, line));
+    ui.add_space(space::XS);
+    ui.spacing_mut().item_spacing.y = spacing;
     let st = &mut *cx.orders;
     let Some((rows, plan)) = plan(st, f) else {
         return;
     };
+    let units: u32 = rows.iter().map(|(_, count)| count).sum();
     let waiting = st.disband_sent.is_some();
     let (mut close, mut sent) = (false, false);
     ui.horizontal(|ui| {
         let args = [
-            ("n", Arg::Num(rows.len() as f64)),
+            ("n", Arg::Num(f64::from(units))),
+            ("units", arg(i18n.int(units.into()))),
             ("men", arg(i18n.int(plan.men))),
         ];
         let yes = Button::danger(&i18n.tr_args("defence-disband-yes", &args))
@@ -1189,55 +1312,57 @@ fn comes_back(i18n: &I18n, f: &ForcesView) -> Option<String> {
     Some(i18n.tr_args("defence-disband-back-year", &[("men", arg(i18n.int(room)))]))
 }
 
-/// The equipment that goes back to the depot, the dearest first: its value, and the goods where
-/// there are several.
-fn goods(
-    ui: &mut Ui,
+/// The equipment that goes back to the depot: its value and, where there are several goods, each,
+/// the dearest first.
+fn to_depot(
     i18n: &I18n,
     catalogue: &bf_sim::econ::Catalogue,
     plan: &crate::forces_view::Disband,
-) {
-    if plan.goods.is_empty() {
-        bf_ui_kit::small(ui, &i18n.tr("forces-disband-no-goods"));
-        return;
-    }
-    let value = money(i18n, plan.value);
-    if let [(good, ..)] = plan.goods[..] {
-        let key = i18n.tr_args(
-            "defence-disband-depot-one",
-            &[("good", arg(good_name(i18n, catalogue, good).to_lowercase()))],
-        );
-        bf_ui_kit::stat_row(ui, &key, &value);
-        return;
-    }
-    bf_ui_kit::stat_row(ui, &i18n.tr("forces-disband-depot"), &value);
-    let shown: Vec<String> = plan
-        .goods
-        .iter()
-        .take(GOODS_SHOWN)
-        .map(|(g, _, v)| {
-            i18n.tr_args(
-                "forces-disband-good",
-                &[
-                    ("good", arg(good_name(i18n, catalogue, *g))),
-                    ("value", arg(money(i18n, *v))),
-                ],
-            )
-        })
-        .collect();
-    let mut line = shown.join(" · ");
-    let more = plan.goods.len().saturating_sub(GOODS_SHOWN);
-    if more > 0 {
-        line = i18n.tr_args(
-            "forces-disband-goods-more",
-            &[
-                ("goods", arg(line)),
-                ("n", arg(i18n.int(more as i64))),
-                ("count", Arg::Num(more as f64)),
-            ],
-        );
-    }
-    ui.add(egui::Label::new(line).wrap());
+) -> Told {
+    let total = money_short(i18n, plan.value);
+    let (name, value) = match &plan.goods[..] {
+        [] => {
+            let none = i18n.tr("forces-disband-no-goods");
+            (i18n.tr("forces-disband-depot"), none)
+        }
+        [(good, ..)] => {
+            let good = arg(good_name(i18n, catalogue, *good).to_lowercase());
+            let name = i18n.tr_args("defence-disband-depot-one", &[("good", good)]);
+            (name, total)
+        }
+        goods => {
+            let each = goods.iter().map(|(g, _, v)| {
+                let args = [
+                    ("good", arg(good_name(i18n, catalogue, *g).to_lowercase())),
+                    ("value", arg(money_short(i18n, *v))),
+                ];
+                i18n.tr_args("forces-disband-good", &args)
+            });
+            let parts: Vec<String> = std::iter::once(total).chain(each).collect();
+            (i18n.tr("forces-disband-depot"), parts.join(" · "))
+        }
+    };
+    // Whole in the tip: the line may cut the last goods.
+    let tip = value.clone();
+    Told { name, value, tip }
+}
+
+/// A line of [`told`], on one line whatever it says.
+fn told_row(ui: &mut Ui, line: &Told) {
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), TOLD_H), Sense::hover());
+    let said = format!("{}: {}", line.name, line.value);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+    let inks = ink(ui);
+    let font = sans(size::BODY);
+    let (from, to) = (rect.left_center(), rect.right_center());
+    let half = rect.width() / 2.0;
+    let name = (font, inks.text_muted);
+    let name = super::journal::put_line(ui, &line.name, name, from, egui::Align::Min, half);
+    let room = rect.width() - name - space::LG;
+    let value = (sans_medium(size::BODY), inks.text);
+    super::journal::put_line(ui, &line.value, value, to, egui::Align::Max, room);
+    response.on_hover_text(bf_ui_kit::tooltip_text(&line.tip));
 }
 
 #[cfg(test)]

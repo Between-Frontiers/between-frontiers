@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 /// Direct drawing and literal colours still in `src/screens/`.
-const LEFT: usize = 358;
+const LEFT: usize = 357;
 
 /// They draw on the map, not on a sheet.
 const ON_THE_MAP: [&str; 3] = ["fronts.rs", "map_pick.rs", "pen.rs"];
