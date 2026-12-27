@@ -48,7 +48,7 @@ fn they_fill_by_the_month_and_nothing_reads_them() {
     let home = bf_sim::demography::TerritoryId::new(usa as u16, false).index();
     let v = year.by_territory[home];
     assert!(v.births > v.deaths && v.deaths > 0, "{v:?}");
-    let tfr = v.tfr.to_f64();
+    let tfr = v.tfr.to_f64_lossy();
     assert!((1.0..8.0).contains(&tfr), "{v:?}");
     let moved: i64 = year.by_territory.iter().map(|v| v.moved).sum();
     assert_eq!(moved, 0, "nobody leaves the world");
