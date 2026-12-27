@@ -1936,7 +1936,7 @@ ouro não saía na rodada, e o desemprego foi lido pela parcela ociosa da confia
 Das 145 aberturas julgadas, 143 vêm de queda de fato da produção. A crise abre muito porque a economia simulada oscila
 muito: o PIB chileno muda 5 % ou mais em 44 dos 75 anos desde 1950. Isso é da calibração, e o sinal não foi afinado para
 esconder. A queda belga é a saída do Congo em janeiro de 1950: a produção por semana subiu durante 1949, e o aviso não abriu
-com razão. Os Estados Unidos não abrem em 1929, porque nessa rodada a produção deles não cai.
+com razão. Os Estados Unidos não abrem em 1929, porque nessa rodada a produção deles cai só 1,6 % em 1929 e 0,7 % em 1930.
 
 ## Decisões do dono
 
