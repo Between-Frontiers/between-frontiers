@@ -372,8 +372,9 @@ Preços e moeda ampla (1925 = 100) e juro do banco central (%), média de fevere
    credor de muitos países cai abaixo de quem o puxou. A confiança do investidor passa de −500 em 14 de 14 países lidos entre
    setembro de 1925 e fevereiro de 1926 e quase não volta até 1933.
 3. A abertura de 1925: o cofre do fundo e a obra que desaba em 1926.
-4. A alta da bolsa antes da queda. O valor das ações conta o lucro de todas as fábricas e fica 4,7 vezes acima do real; por isso o
-   empréstimo sobre ações chega a 185 % do PIB dos Estados Unidos em 1927 (conta sobre a rodada), contra 8,2 % em 1929.
+4. A alta da bolsa antes da queda. O valor das ações conta o lucro de todas as fábricas e fica muito acima do real; por isso o
+   empréstimo sobre ações, que é uma parte desse valor, chega a 185 % do PIB dos Estados Unidos em 1927 (conta sobre a rodada do
+   perfil, não leitura direta), também muito acima do real.
 5. O lucro das fábricas quase não cai na crise, porque o salário é parte fixa do valor produzido.
 6. O padrão-ouro (rodada sem empurrão): a Alemanha abre com 12 % de cobertura, contra 40 % exigidos, e sai já em agosto de 1925; Suíça
    e Áustria saem em 1926, o Reino Unido em janeiro de 1929 e a Holanda em novembro de 1930. França e Itália não
