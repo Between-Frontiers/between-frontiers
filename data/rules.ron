@@ -724,6 +724,11 @@
     // rule's weight is not spent on the civilian goods; part lowers taxes, the rest stays for the
     // public works. Off: the civilian goods take the cut.
     peace_dividend: false,
+    // Strikes in peace (docs/politics.pt-BR.md, "Greve em paz"; data/politics/strikes.ron): the
+    // support for the labour movement and the fall of the real wage raise a tension; past a mark the
+    // sectors whose wage fell stop, and the government concedes, waits or represses. Off: nobody
+    // strikes but against a war.
+    peace_strikes: false,
     // Only an agreement of the war itself ends it: signed after the war began, or that same day if
     // it gives the war's demand. Needs `war`. Off: any agreement the two leaders signed in the
     // last seven days does, a pact signed before the war included.

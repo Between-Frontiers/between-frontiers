@@ -126,6 +126,8 @@ pub struct PoliticsSystem {
     lost_living: bool,
     /// H7b, the characters' effects (`Switches::characters`); `None` off.
     characters: Option<Arc<crate::characters::CharactersSetup>>,
+    /// What the answer to a strike costs in legitimacy (`Switches::peace_strikes`); `None` off.
+    strikes: Option<Arc<crate::strikes::StrikeSetup>>,
 }
 
 impl PoliticsSystem {
@@ -178,6 +180,7 @@ impl PoliticsSystem {
             own_plot: false,
             lost_living: false,
             characters: None,
+            strikes: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -211,6 +214,12 @@ impl PoliticsSystem {
         characters: Option<Arc<crate::characters::CharactersSetup>>,
     ) -> Self {
         self.characters = characters;
+        self
+    }
+
+    /// The same system with the strikes in peace (`Switches::peace_strikes`).
+    pub fn with_strikes(mut self, strikes: Option<Arc<crate::strikes::StrikeSetup>>) -> Self {
+        self.strikes = strikes;
         self
     }
 
@@ -442,8 +451,13 @@ impl PoliticsSystem {
             0
         };
         let monuments = crate::monuments::legitimacy(world, c, date);
+        // What the answer to the last strike still costs (`Switches::peace_strikes`).
+        let strike = self
+            .strikes
+            .as_ref()
+            .map_or(0, |s| world.strikes.dent(c, &s.rules.answers));
         let legitimacy =
-            (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments).clamp(0, 1000);
+            (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments - strike).clamp(0, 1000);
         out.movements.push((c, movements, legitimacy as u16));
         if !decide {
             return;

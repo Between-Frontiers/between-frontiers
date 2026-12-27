@@ -765,6 +765,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Quando o gasto militar cai, o dinheiro que sobra não vai à compra de bens do Estado: parte vira obras públicas e parte vira imposto menor, pela lei de propriedade do país, enquanto a queda é recente.",
     ),
     (
+        "peace_strikes",
+        "Greve em paz: o apoio ao movimento trabalhista e a queda do salário real em um ano sobem a tensão de cada país. Passado o limite, param os setores em que o salário caiu; com tensão maior, os outros param junto. O governo cede (o salário volta ao de um ano antes), espera (os grevistas vivem da poupança e voltam aos poucos) ou reprime (acaba antes e custa legitimidade). Desligada, só a guerra provoca greve.",
+    ),
+    (
         "peace_of_the_war",
         "Só um tratado da própria guerra a encerra: assinado depois que ela começou, ou no mesmo dia se entrega o que a guerra exige. Desligada, qualquer tratado assinado pelos dois líderes nos últimos sete dias encerra a guerra, até um pacto anterior a ela.",
     ),

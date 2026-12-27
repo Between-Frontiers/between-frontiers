@@ -1,0 +1,65 @@
+// Strikes in peace (`crates/bf-sim/src/strikes.rs`, switch `peace_strikes`, off;
+// docs/politics.pt-BR.md, "Greve em paz"). Every number here is a DESIGN VALUE, to be measured:
+// none is taken from a source. Shares are per mille unless said otherwise.
+(
+    // The movement whose support feeds the tension.
+    movement: "labour_rights",
+    // The building groups whose workers strike. The arms industry is left to the war's strike.
+    sectors: ["extraction", "heavy_industry", "light_industry", "energy", "infrastructure"],
+    // Whose savings pay for the days without wages.
+    strikers: ["laborer", "skilled_worker"],
+    tension: (
+        // Added each month at full support, and at a full fall of the real wage.
+        support: 60,
+        wage_fall: 600,
+        // A fall under this moves nobody.
+        fall_from: 20,
+        // Of the tension, lost each month; and once the law the movement wants is in force.
+        ease: 40,
+        ease_won: 120,
+        // A sector counts for the fall with at least this share of the sectors' workers.
+        sector_from: 40,
+        // No strike where the sectors have less than this share of all workers in jobs.
+        workers_from: 50,
+        // The strike starts at `strike`; the other sectors join from `general` on.
+        strike: 600,
+        general: 850,
+        // What a whole repression adds to both marks, and to the workers who then stop.
+        repression_mark: 200,
+        repression_turnout: 300,
+    ),
+    walkout: (
+        // Of a sector's workers, those who stop at full tension; and of those, in the sectors
+        // that join in support.
+        turnout: 800,
+        support_turnout: 500,
+        // The strike fund, in weeks: the least, the most, and the share of the savings used.
+        weeks: (2, 26),
+        savings: 250,
+        // Weeks of fund a repressed strike loses each week.
+        repressed_pace: 4,
+        // Weeks the player has to answer (silence waits), and the AI takes.
+        answer_weeks: 4,
+        ai_weeks: 2,
+        // Weeks without another strike.
+        rest: 104,
+    ),
+    answers: (
+        // The raise takes the wage back to a year ago, between these two factors, per mille; it
+        // wears off over the years.
+        raise: (1050, 1250),
+        raise_years: 3,
+        // Legitimacy lost at once: conceding, by the weight of the owners; repressing, by the
+        // weight of the workers. It comes back over `dent_weeks`.
+        concede_dent: 40,
+        repress_dent: 80,
+        dent_weeks: 104,
+        // The tension left by each end: conceded, waited out, repressed.
+        after: (100, 300, 200),
+        // What a repressed strike adds to the tension a year later.
+        grudge: 250,
+        // What the AI gives for one per mille of legitimacy, in thousandths of one per mille of
+        // GDP.
+        legitimacy_price: 50,
+    ),
+)

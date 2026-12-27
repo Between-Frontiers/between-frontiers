@@ -97,6 +97,8 @@ Exceções:
   fila e abre a encomenda, para que o nível seja do Estado quando ficar pronto.
 - `SendDivisionsTimed` é a forma que a sessão dá ao `SendDivisions` no clique: grava as semanas
   de trânsito de cada divisão na hora. As telas emitem `SendDivisions`.
+- `AnswerStrike` responde a uma greve em paz (ceder, esperar ou reprimir; regra `peace_strikes`,
+  desligada). A tela, nas Agendas, vem em PR próprio; até lá, quatro semanas sem resposta valem por esperar.
 - `QueueMonument` é a forma que a sessão dá ao `BuildMonument` no clique: confere as condições e põe
   a obra na fila. As telas emitem `BuildMonument`.
 - `OpenFolders` é da sessão: com a delegação por pastas ligada (`folder_delegation`), vai antes da
