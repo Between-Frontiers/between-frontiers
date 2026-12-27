@@ -1491,10 +1491,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.government = None;
             state.research_open = true;
         }
-        if res.open_routes {
+        if res.open_routes || res.open_war {
             state.government = None;
             state.war = Some(super::war::Window {
-                to_fronts: true,
+                to_fronts: res.open_routes,
+                ..Default::default()
+            });
+        }
+        if res.open_forces_entry {
+            state.government = None;
+            state.journal = Some(super::journal::Window {
+                picked: Some("forces".to_owned()),
                 ..Default::default()
             });
         }
@@ -2814,6 +2821,9 @@ fn overview(
     }
     // With the levels of mobilization, the forces tab decides what the journal did.
     let levels = snap.forces.as_deref().is_some_and(|f| f.levels.is_some());
+    if res.ask_mobilize && levels {
+        super::forces::open_page(ui.ctx(), super::forces::Page::People);
+    }
     if res.open_forces || (res.ask_mobilize && levels) {
         open_forces(state);
     }

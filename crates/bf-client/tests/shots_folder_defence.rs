@@ -10,6 +10,7 @@ mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_client::screens::forces;
 use defence_folder::{RULES, TAG, campaign};
 use egui::Key;
 use egui_kittest::kittest::Queryable;
@@ -86,14 +87,19 @@ fn defence_folder_and_offer() {
         settle(&mut h);
         reach(&mut h, share);
         shot(&mut h, THEME, &format!("490-budget-{tag}"));
+        forces::open_page(&h.ctx, forces::Page::Supplies);
         h.key_press(Key::T);
         settle(&mut h);
         shot(&mut h, THEME, &format!("491-forces-{tag}"));
+        forces::open_orders(&h.ctx);
+        settle(&mut h);
         reach(&mut h, orders);
         shot(&mut h, THEME, &format!("492-orders-{tag}"));
         if before {
             continue;
         }
+        forces::open_page(&h.ctx, forces::Page::Supplies);
+        settle(&mut h);
         reach(&mut h, take_all);
         assert!(click_containing(&mut h, take_all), "take the folder");
         settle(&mut h);

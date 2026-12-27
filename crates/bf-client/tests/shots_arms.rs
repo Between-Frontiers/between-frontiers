@@ -63,6 +63,8 @@ fn arms_caps() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         for _ in 0..6 {
             h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
             h.run_steps(2);
@@ -214,6 +216,8 @@ fn arms_secret() {
         h.key_press(egui::Key::G);
         h.run_steps(4);
         h.key_press(egui::Key::T);
+        h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         assert!(
             reach(&mut h, fighters, state),

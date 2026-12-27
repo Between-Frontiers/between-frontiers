@@ -305,6 +305,23 @@ impl LawsView {
         &self.politics.movements[kind].key
     }
 
+    /// Political weight of the armed forces, per mille; `None` before it was measured.
+    pub fn military_clout(&self) -> Option<u16> {
+        let groups = &self.politics.interest_groups;
+        self.clout(groups.iter().position(|g| g.key == "military")?)
+    }
+
+    /// Support of the movement that wants the lost lands back, per mille; `None` when the
+    /// campaign has no such movement.
+    pub fn revisionism(&self) -> Option<u16> {
+        let live = self.live.as_ref()?;
+        let movements = &self.politics.movements;
+        let kind = movements.iter().position(|k| k.key == "revisionism")?;
+        let mut all = live.movements.iter();
+        let support = all.find(|(k, _)| usize::from(*k) == kind);
+        Some(support.map_or(0, |(_, m)| m.support))
+    }
+
     /// The movement that asks for the law `law` when `indicator` passes a bound: its kind, that
     /// bound and its support, per mille. `None` when the catalogue has none or outside a campaign.
     pub fn movement_for(&self, law: &str, indicator: usize) -> Option<(usize, i32, u16)> {

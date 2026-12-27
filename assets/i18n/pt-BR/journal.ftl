@@ -230,8 +230,8 @@ journal-programme-cause = { $share } do PIB por ano para o Projeto: o dinheiro a
 journal-programme-progress = { $done } de { $total } passos em produção
 journal-programme-warheads = Ogivas prontas
 journal-programme-months = Meses do passo em curso, no ritmo do último mês
-journal-programme-where = Encerrar o programa se decide em Forças, no Governo, em Programa nuclear.
-journal-programme-where-test = Há ogiva para testar. O teste e o fim do programa se decidem em Forças, no Governo, em Programa nuclear.
+journal-programme-where = Encerrar o programa se decide em Defesa, no Governo, em Programa nuclear.
+journal-programme-where-test = Há ogiva para testar. O teste e o fim do programa se decidem em Defesa, no Governo, em Programa nuclear.
 journal-programme-end = Encerrar o programa…
 journal-programme-end-confirm = Confirmar o fim do programa
 journal-programme-end-explain = O dinheiro para na hora; a pesquisa feita fica, as ogivas prontas ficam, e as usinas seguem rodando para o mercado. Um ponto de restauração é gravado antes.
@@ -241,7 +241,7 @@ journal-programme-test-explain = O teste torna o arsenal conhecido de todos: at�
 
 # Navios e aviões que saem em janeiro.
 journal-aging-title = Navios e aviões dão baixa em janeiro
-journal-aging-cause = Chegam ao fim da vida e saem das forças em janeiro de { $year }; o equipamento vira sucata. Os países da IA repõem os seus; os seus, você encomenda em Forças.
+journal-aging-cause = Chegam ao fim da vida e saem das forças em janeiro de { $year }; o equipamento vira sucata. Os países da IA repõem os seus; os seus, você encomenda em Defesa.
 journal-aging-type = { $unit }
 journal-under-one = menos de 1
 journal-whole-tip = A conta é de { $n }: as idades de 1925 foram espalhadas por igual, e a cada ano chega ao fim da vida uma fração.

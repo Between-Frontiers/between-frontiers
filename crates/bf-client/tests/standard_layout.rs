@@ -3,6 +3,7 @@
 //! 4K in both languages. Skipped without the local quality file of 1925.
 
 mod common;
+use bf_client::screens::forces;
 use common::layout::*;
 #[path = "common/rules_env.rs"]
 mod rules_env;
@@ -46,12 +47,17 @@ fn the_standard_of_1925_reads_in_the_forces_tab() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         h.run_steps(4);
         let labels: Vec<String> = nodes(&h).into_iter().map(|n| n.label).collect();
         if !labels.iter().any(|l| l.starts_with(line)) {
             failures.push(format!("{locale}: no line of the standard"));
         }
+        // The cells are in the table of the strength tab.
+        forces::open_page(&h.ctx, forces::Page::Strength);
+        h.run_steps(4);
+        let labels: Vec<String> = nodes(&h).into_iter().map(|n| n.label).collect();
         if !labels.iter().any(|l| l.contains(cell)) {
             failures.push(format!("{locale}: no equipment cell with the standard"));
         }

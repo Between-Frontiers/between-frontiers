@@ -192,18 +192,18 @@ fn the_war_leads_to_the_occupied_state_and_to_the_forces() {
             .collect()
     };
     let mut failures = Vec::new();
-    for (locale, open_forces, lost, orders) in [
+    for (locale, open_forces, lost, generation) in [
         (
             "pt-BR",
             "Abrir as forças",
             "NOSSOS, OCUPADOS PELO INIMIGO",
-            "Nova encomenda",
+            "Geração do exército",
         ),
         (
             "en",
             "Open the forces",
             "OURS, HELD BY THE ENEMY",
-            "New order",
+            "Army generation",
         ),
     ] {
         let (mut h, user) = open(&s, locale, "POL");
@@ -245,7 +245,7 @@ fn the_war_leads_to_the_occupied_state_and_to_the_forces() {
 
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::W);
         h.run_steps(4);
-        if !press(&mut h, open_forces) || !find(&mut h, orders) {
+        if !press(&mut h, open_forces) || !find(&mut h, generation) {
             failures.push(format!("{locale}: the button does not lead to the forces"));
         }
         drop(h);

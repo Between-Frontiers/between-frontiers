@@ -8,6 +8,7 @@ mod shots;
 #[path = "common/war_rules.rs"]
 mod war_rules;
 
+use bf_client::screens::forces;
 use egui_kittest::kittest::Queryable;
 use shots::*;
 
@@ -44,6 +45,7 @@ fn the_war_rules_in_the_forces_tab() {
         settle(&mut h);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::People);
         h.key_press(egui::Key::T);
         settle(&mut h);
         let row = if locale == "en" {

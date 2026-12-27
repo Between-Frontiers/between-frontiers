@@ -54,6 +54,8 @@ fn threat_lever() {
             h.key_press(egui::Key::G);
             h.run_steps(4);
             h.key_press(egui::Key::T);
+            h.run_steps(4);
+            bf_client::screens::forces::open_orders(&h.ctx);
             settle(&mut h);
             for _ in 0..40 {
                 let found = h

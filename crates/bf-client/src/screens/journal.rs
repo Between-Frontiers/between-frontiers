@@ -1743,7 +1743,7 @@ fn entry_detail(
         if keys::pressed(ui, id::JOURNAL_GO, &open) || keys::fired(ui.ctx(), id::JOURNAL_GO) {
             out.open = Some(e.screen);
             if matches!(e.kind, Kind::NuclearProgramme { .. }) {
-                super::forces::show_programme(ui.ctx());
+                super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
             }
         }
     });

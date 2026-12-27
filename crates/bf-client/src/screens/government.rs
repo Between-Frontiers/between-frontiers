@@ -220,6 +220,10 @@ pub struct TabContext<'a> {
     pub open_research: &'a mut bool,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
+    /// The link to the war's support, at the top of the war window, was pressed.
+    pub open_war: &'a mut bool,
+    /// A link to the entry of the forces in the Agendas was pressed.
+    pub open_forces_entry: &'a mut bool,
 }
 
 #[derive(Default)]
@@ -234,6 +238,11 @@ pub struct GovernmentResponse {
     pub open_research: bool,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
+    /// Open the war window at the top, on the support.
+    pub open_war: bool,
+    /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
+    /// window.
+    pub open_forces_entry: bool,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -313,15 +322,27 @@ pub fn show(
     dossier::page_begin(ui);
     let page = folder.page();
     let mut goto = None;
+    let mut foot = 0.0;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
-            bf_ui_kit::title(ui, &i18n.tr(shown.label_key()));
+            let forces = snap.forces.as_deref().filter(|_| shown == Tab::Forces);
+            let title = match forces {
+                Some(_) => {
+                    let signs = tag.map(|t| super::forces::Signs::read(snap, t));
+                    super::forces::Ministry::of(&signs.unwrap_or_default()).title_key()
+                }
+                None => shown.label_key(),
+            };
+            bf_ui_kit::title(ui, &i18n.tr(title));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, id::BACK);
                 let close = bf_ui_kit::close_button(ui, &label, &tip);
                 if close.clicked() || keys::single(ui, "gov.close", 'X', close.rect) {
                     out.close = true;
+                }
+                if let Some(f) = forces {
+                    super::forces::standing(ui, i18n, f);
                 }
             });
         });
@@ -347,10 +368,13 @@ pub fn show(
             goto: &mut goto,
             open_research: &mut out.open_research,
             open_routes: &mut out.open_routes,
+            open_war: &mut out.open_war,
+            open_forces_entry: &mut out.open_forces_entry,
         };
         // What stays while the tab scrolls.
         match *tab {
             Tab::Budget => super::budget::head(ui, &mut cx),
+            Tab::Forces => super::forces::head(ui, &mut cx),
             Tab::Ledger => {
                 super::ledger::show(ui, &mut cx);
                 return;
@@ -360,7 +384,21 @@ pub fn show(
         // Each tab keeps its own place.
         // The laws fit their columns to the height left; the columns say what they hold.
         let grows = *tab != Tab::Laws;
-        dossier::scroll(ui, ("gov-tab", *tab as u8), grows, |ui| {
+        let page = match *tab {
+            Tab::Forces => cx.orders.page as u8,
+            _ => 0,
+        };
+        // What stays at the bottom: the total of the forces' table.
+        foot = match *tab {
+            Tab::Forces => super::forces::foot_height(&cx),
+            _ => 0.0,
+        };
+        let mut under = ui.available_rect_before_wrap();
+        let mut body = under;
+        body.max.y -= foot;
+        under.min.y = body.max.y;
+        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(body));
+        dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), grows, |ui| {
             // Room on the right for the scroll bar.
             let width = ui.available_width() - SCROLL_GUTTER;
             ui.set_max_width(width);
@@ -375,13 +413,17 @@ pub fn show(
                 Tab::Trade => super::tariffs::show(ui, &mut cx),
             }
         });
+        if foot > 0.0 {
+            under.max.x -= SCROLL_GUTTER;
+            region(ui, under, |ui| super::forces::foot(ui, &mut cx));
+        }
     });
     if let Some(to) = goto {
         *tab = to;
     }
     // A page opened in this frame is measured in the next one, under its own name.
     if let Some(bottom) = dossier::page_need(ui).filter(|_| *tab == shown) {
-        let now = (bottom - page.top() + rect.height() - page.height()).ceil();
+        let now = (bottom + foot - page.top() + rect.height() - page.height()).ceil();
         if (now - want).abs() > 0.5 {
             ui.data_mut(|d| d.insert_temp(want_id, now));
             ui.ctx().request_repaint();

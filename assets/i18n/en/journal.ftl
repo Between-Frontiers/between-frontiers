@@ -214,8 +214,8 @@ journal-programme-cause = { $share } of GDP a year for the Project: the money mo
 journal-programme-progress = { $done } of { $total } steps in production
 journal-programme-warheads = Warheads ready
 journal-programme-months = Months of the step under way, at last month's pace
-journal-programme-where = Ending the programme is decided in the Government's Forces, under Nuclear programme.
-journal-programme-where-test = There is a warhead to test. The test and the end of the programme are decided in the Government's Forces, under Nuclear programme.
+journal-programme-where = Ending the programme is decided in the Government's Defence, under Nuclear programme.
+journal-programme-where-test = There is a warhead to test. The test and the end of the programme are decided in the Government's Defence, under Nuclear programme.
 journal-programme-end = End the programme…
 journal-programme-end-confirm = Confirm the end of the programme
 journal-programme-end-explain = The money stops at once; the research already done stays, the warheads built stay, and the plants keep running for the market. A restore point is saved first.
@@ -225,7 +225,7 @@ journal-programme-test-explain = The test makes the arsenal known to all: until 
 
 # Ships and aircraft that retire in January.
 journal-aging-title = Ships and aircraft retire in January
-journal-aging-cause = They reach the end of their service and leave the forces in January { $year }; their equipment is scrapped. AI countries replace theirs; you order yours in Forces.
+journal-aging-cause = They reach the end of their service and leave the forces in January { $year }; their equipment is scrapped. AI countries replace theirs; you order yours in Defence.
 journal-aging-type = { $unit }
 journal-under-one = under 1
 journal-whole-tip = The count is { $n }: the ages of 1925 were spread evenly, so a fraction reaches the end of its service each year.

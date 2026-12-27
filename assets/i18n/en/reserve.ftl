@@ -1,4 +1,4 @@
-# Reserve by class and length of service (Forces tab and Agendas)
+# Reserve by class and length of service (Defence folder and Agendas)
 reserve-title = Reserve
 reserve-trained = Trained reserve at home
 reserve-service = Service of { N($months, "month", "months") }; a class stays { N($years, "year", "years") } in the reserve.

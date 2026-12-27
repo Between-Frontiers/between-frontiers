@@ -92,7 +92,7 @@ fn the_forces_tab_holds_the_orders() {
             h.run_steps(4);
             true
         };
-        if !click(&mut h, if en { "Forces" } else { "Forças" }) {
+        if !click(&mut h, if en { "Defence" } else { "Defesa" }) {
             failures.push(format!("{locale}: no forces tab"));
             continue;
         }
@@ -100,16 +100,16 @@ fn the_forces_tab_holds_the_orders() {
         let said = if en {
             [
                 "Read monthly · March 1925",
-                "Men in service, all forces",
+                "In service: ",
                 "At peace · reserves at home",
-                "Land, in the metropole ",
+                "Land, in the metropole: ",
             ]
         } else {
             [
                 "Leitura mensal · março de 1925",
-                "Homens em serviço, em todas as forças",
+                "Em serviço: ",
                 "Em paz · reserva em casa",
-                "Terra, na metrópole ",
+                "Terra, na metrópole: ",
             ]
         };
         for t in said {
@@ -121,6 +121,8 @@ fn the_forces_tab_holds_the_orders() {
             }
         }
         // The queue holds the three orders.
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         let queue = h
             .query_all(egui_kittest::kittest::by().label(if en { "Cancel" } else { "Cancelar" }))
             .count();
@@ -154,8 +156,10 @@ fn the_forces_tab_holds_the_orders() {
             }
         }
         // Back to the top of the tab: rows scrolled out of view still report where they were.
-        h.get_by_label(if en { "Summary" } else { "Resumo" })
-            .scroll_to_me();
+        for _ in 0..20 {
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageUp);
+            h.run_steps(2);
+        }
         h.run_steps(4);
         for (w, hh) in SIZES {
             h.set_size(egui::vec2(w, hh));

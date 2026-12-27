@@ -9,6 +9,8 @@ mod shots;
 #[path = "common/standard_case.rs"]
 mod standard_case;
 
+use bf_client::screens::forces;
+use egui_kittest::kittest::Queryable;
 use shots::*;
 
 #[test]
@@ -23,9 +25,19 @@ fn standard_of_1925() {
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let s = standard_case::china(&data);
-    for (locale, size, name) in [
-        ("pt-BR", egui::vec2(1600.0, 900.0), "pt"),
-        ("en", egui::vec2(1280.0, 720.0), "en-1280"),
+    for (locale, size, name, home_army) in [
+        (
+            "pt-BR",
+            egui::vec2(1600.0, 900.0),
+            "pt",
+            "Terra, na metrópole:",
+        ),
+        (
+            "en",
+            egui::vec2(1280.0, 720.0),
+            "en-1280",
+            "Land, in the metropole:",
+        ),
     ] {
         let home = user.join(name);
         let save = write_campaign(&home, &s, "Padrão", "CHN");
@@ -33,9 +45,17 @@ fn standard_of_1925() {
         open(&mut h, save);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         h.run_steps(4);
         shot(&mut h, "standard", &format!("260-standard-{name}"));
+        // The table: the standard beside the equipment held, of the origin and of each type.
+        forces::open_page(&h.ctx, forces::Page::Strength);
+        h.run_steps(4);
+        shot(&mut h, "standard", &format!("261-table-{name}"));
+        h.get_by_label_contains(home_army).click();
+        h.run_steps(8);
+        shot(&mut h, "standard", &format!("262-table-open-{name}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

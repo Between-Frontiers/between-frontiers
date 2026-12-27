@@ -8,6 +8,7 @@ mod shots;
 
 use bf_client::App;
 use bf_client::app::Transition;
+use bf_client::screens::forces;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use shots::*;
@@ -240,6 +241,7 @@ fn nuclear_finish() {
         // The forces tab: the programme, the test asked, its second step.
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Nuclear);
         h.key_press(egui::Key::T);
         wait(&mut h);
         act(&mut h, "forces.programme.test");

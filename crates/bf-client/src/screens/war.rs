@@ -464,7 +464,10 @@ fn war(
             None => i18n.tr("war-ammo-place"),
         };
         bf_ui_kit::small(ui, &place);
-        out.open_forces |= bf_ui_kit::link(ui, &i18n.tr("journal-open-forces")).clicked();
+        if bf_ui_kit::link(ui, &i18n.tr("journal-open-forces")).clicked() {
+            super::forces::open_page(ui.ctx(), super::forces::Page::Supplies);
+            out.open_forces = true;
+        }
     }
     // The war's support decides the peace (G4): the first block, each side's.
     bf_ui_kit::gap(ui, space::XS);
@@ -715,8 +718,11 @@ fn war(
         fronts.response.scroll_to_me(Some(egui::Align::TOP));
     }
     bf_ui_kit::small(ui, &i18n.tr("war-fronts-basis"));
-    if let Some(a) = army {
-        out.open_forces |= generation(ui, i18n, a);
+    if let Some(a) = army
+        && generation(ui, i18n, a)
+    {
+        super::forces::open_page(ui.ctx(), super::forces::Page::Doctrine);
+        out.open_forces = true;
     }
     for (k, f) in w.fronts.iter().enumerate() {
         front(ui, i18n, world, v, k, f, drawn, window, out);

@@ -43,6 +43,8 @@ fn open(s: &bf_sim::game::Session, locale: &str, name: &str) -> (H, std::path::P
     h.run_steps(4);
     h.key_press(egui::Key::T);
     h.run_steps(4);
+    bf_client::screens::forces::open_orders(&h.ctx);
+    h.run_steps(4);
     (h, user)
 }
 

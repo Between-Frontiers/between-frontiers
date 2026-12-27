@@ -144,14 +144,14 @@ fn each_tab_and_each_panel_opens_at_its_own_place() {
             .click();
         steps(h);
     };
-    tab(&mut h, "Forces");
+    tab(&mut h, "Defence");
     let fresh = heights(&h, "government");
     tab(&mut h, "Laws");
     tab(&mut h, "Budget");
     let budget = heights(&h, "government");
     wheel(&mut h, egui::pos2(640.0, 450.0));
     assert_ne!(budget, heights(&h, "government"), "the budget scrolls");
-    tab(&mut h, "Forces");
+    tab(&mut h, "Defence");
     assert_eq!(fresh, heights(&h, "government"), "the forces stay in place");
     press(&mut h, egui::Key::G);
     // The side panel, on a screen too low for all of it: a state after the country scrolled down.

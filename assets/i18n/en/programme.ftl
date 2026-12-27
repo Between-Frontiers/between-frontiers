@@ -1,4 +1,4 @@
-# Nuclear programme: core plants and uranium ore (Forces tab)
+# Nuclear programme: core plants and uranium ore (Defence folder)
 programme-core-plants = Core plants
 programme-none = none
 programme-core-plant-value = { $levels } { $levels ->
