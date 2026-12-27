@@ -8,7 +8,8 @@
 
 use bf_sim::data::GameData;
 use bf_sim::demography::TerritoryId;
-use bf_sim::econ::{Market, Region, week, workers};
+use bf_sim::econ::yearly::{SwitchRule, held_switches};
+use bf_sim::econ::{Catalogue, Market, Region, week, workers};
 use bf_sim::economy::BUILDING_GROUPS;
 use bf_sim::game::{GameWorld, Session};
 use laplace_schelling::{Fixed, Weekday};
@@ -131,6 +132,9 @@ pub struct Country {
     pub pool: Vec<f64>,
     /// GDP of the year, reference units.
     pub gdp: Vec<f64>,
+    /// Whether electricity flows across the whole country at the year's end
+    /// (`econ::local::national`): its states then all see the country's price and supply.
+    pub grid: Vec<bool>,
 }
 
 #[derive(Serialize)]
@@ -198,6 +202,16 @@ pub struct StateSeries {
     pub migration: Vec<f64>,
     pub life_expectancy: Vec<f64>,
     pub fertility: Vec<f64>,
+    /// Electricity over the year: made in the state and asked for by its plants and people
+    /// (units), the share of the demand met, and the price over the base price, both weighted by
+    /// the weeks' demand (zero where nobody asked for any).
+    pub power_made: Vec<f64>,
+    pub power_demand: Vec<f64>,
+    pub power_met: Vec<f64>,
+    pub power_price: Vec<f64>,
+    /// Levels whose next method waits for power the state does not have, at the year's end
+    /// (`yearly::held_switches`).
+    pub power_held: Vec<i64>,
 }
 
 /// Stocks seen on 1 January, by territory.
@@ -219,6 +233,10 @@ pub struct History {
     /// Population of every region on 1 January, and its value added summed over the year.
     region_jan: Vec<f64>,
     value_added: Vec<f64>,
+    /// Electricity by region over the year: made, asked for, met, and price times demand.
+    power: Vec<[f64; 4]>,
+    /// What decides which switches of method wait (`StateSeries::power_held`).
+    switch_rule: SwitchRule,
     production: Vec<Vec<f64>>,
     revenue: Vec<f64>,
     spending: Vec<f64>,
@@ -301,6 +319,8 @@ impl History {
                 .map(|r| r.population() as f64)
                 .collect(),
             value_added: vec![0.0; w.econ.regions.len()],
+            power: vec![[0.0; 4]; w.econ.regions.len()],
+            switch_rule: SwitchRule::new(data.catalogue.clone(), data.tree.clone(), &data.switches),
             production: vec![vec![0.0; GOODS.len()]; TerritoryId::count(markets)],
             revenue: vec![0.0; markets],
             spending: vec![0.0; markets],
@@ -387,6 +407,7 @@ impl History {
                 levels_foreign: vec![0; years],
                 pool: vec![0.0; years],
                 gdp: vec![0.0; years],
+                grid: vec![false; years],
             });
         }
     }
@@ -398,6 +419,7 @@ impl History {
     fn week(&mut self, data: &GameData, w: &GameWorld) {
         let cat = &data.catalogue;
         let grain = cat.good("grain").map(usize::from);
+        let power = local_power(cat);
         for (ri, r) in w.econ.regions.iter().enumerate() {
             let mi = r.market as usize;
             let m = &w.econ.markets[mi];
@@ -436,6 +458,16 @@ impl History {
                 va += grown * cat.goods[g].base_price.to_f64_lossy();
             }
             self.value_added[ri] += va;
+            if let Some((li, g)) = power {
+                let p = &mut self.power[ri];
+                p[0] += out[g];
+                if let Some(l) = r.local.get(li) {
+                    let d = l.demand.to_f64_lossy();
+                    p[1] += d;
+                    p[2] += d * l.buy.to_f64_lossy();
+                    p[3] += d * l.price.to_f64_lossy() / cat.goods[g].base_price.to_f64_lossy();
+                }
+            }
             for (k, keys) in self.goods.iter().enumerate() {
                 self.production[t][k] += keys.iter().map(|g| out[*g]).sum::<f64>();
             }
@@ -557,6 +589,10 @@ impl History {
             va_sum[r.market as usize] += self.value_added[ri].max(0.0);
             pop_sum[r.market as usize] += pops[ri];
         }
+        let power = local_power(&data.catalogue);
+        let held = held_switches(&self.switch_rule, w, self.year + 1);
+        let grid =
+            bf_sim::econ::local::national(&data.catalogue, data.tree.as_deref(), &w.research, nm);
         let mut territory_gdp = vec![0.0f64; rep.territories.len()];
         for (ri, r) in regions.iter().enumerate() {
             let mi = r.market as usize;
@@ -580,6 +616,13 @@ impl History {
             st.migration.push(mean(3));
             st.life_expectancy.push(mean(4));
             st.fertility.push(mean(5));
+            let [made, demand, met, price] = self.power[ri];
+            let share = |x: f64| if demand > 0.0 { x / demand } else { 0.0 };
+            st.power_made.push(made);
+            st.power_demand.push(demand);
+            st.power_met.push(share(met));
+            st.power_price.push(share(price));
+            st.power_held.push(power.map_or(0, |(li, _)| held[ri][li]));
         }
         // Schooling by territory.
         let nt = rep.territories.len();
@@ -717,6 +760,7 @@ impl History {
             c.research_points
                 .push(self.points.get(mi).copied().unwrap_or(0.0));
             c.gdp.push(gdp);
+            c.grid.push(power.is_some_and(|(li, _)| grid[mi][li]));
         }
         let (hosted, owned) = foreign_stock(data, w, self.year);
         let mut levels = vec![0i64; rep.countries.len()];
@@ -743,6 +787,7 @@ impl History {
         self.region_jan = regions.iter().map(|r| r.population() as f64).collect();
         self.price_jan = now;
         self.value_added.iter_mut().for_each(|x| *x = 0.0);
+        self.power.fill([0.0; 4]);
         self.production
             .iter_mut()
             .for_each(|row| row.iter_mut().for_each(|x| *x = 0.0));
@@ -873,6 +918,12 @@ pub(crate) fn sector_shares(data: &GameData, w: &GameWorld, market: usize) -> [f
     let s = &stocks(data, w, None)[market * 2];
     let total: f64 = s.employment.iter().sum::<f64>().max(1.0);
     s.employment.map(|e| e / total)
+}
+
+/// Electricity among the local goods, and among all goods.
+fn local_power(cat: &Catalogue) -> Option<(usize, usize)> {
+    let g = cat.good("electricity")?;
+    Some((bf_sim::econ::local::local_index(cat, g)?, usize::from(g)))
 }
 
 /// Civil servants, clergy and soldiers at work.

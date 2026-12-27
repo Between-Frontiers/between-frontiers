@@ -4808,22 +4808,11 @@ pub fn schedule_with_diag(
         if switches.gradual_switches {
             // Before `Yearly`, which with this on keeps the methods the plants have.
             s.add(crate::econ::yearly::MethodSwitches {
-                rule: crate::econ::yearly::SwitchRule {
-                    cat: Arc::clone(&cat),
-                    tree: tree.clone(),
-                    wage_floor: switches.small_market_wage_floor,
-                    fixed_methods: switches.fixed_methods,
-                    loop_fix: switches.construction_loop_fix,
-                    fear_keeps: switches.fear_keeps_money,
-                    own_input: switches.own_input_fix,
-                    input_loss: switches.method_by_input_loss,
-                    scarcity: switches.wage_by_scarcity,
-                    by_level: switches.switch_by_level,
-                    tractor: switches.tractor_pace_by_gain,
-                    family_hours: switches.family_hours_unpaid,
-                    real_loss: switches.switch_by_real_loss,
-                    if_sold: switches.staple_farms_switch_if_sold,
-                },
+                rule: crate::econ::yearly::SwitchRule::new(
+                    Arc::clone(&cat),
+                    tree.clone(),
+                    &switches,
+                ),
             });
         }
         s.add(crate::econ::yearly::Yearly {
