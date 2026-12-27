@@ -38,7 +38,6 @@ impl Open {
             Self::Country => "tile-open-country",
             Self::Population(Section::Top) => "tile-open-population",
             Self::Population(Section::Rates) => "tile-open-population-rates",
-            Self::Population(Section::Schooling) => "tile-open-population-schooling",
             Self::States(_) => "tile-open-states",
         }
     }
@@ -72,7 +71,7 @@ pub const TILES: [TileDef; 25] = [
         "literacy",
         Icon::Book,
         "bar-literacy",
-        Some(Open::Population(Section::Schooling)),
+        Some(Open::States(Some(st::LITERACY))),
     ),
     t(
         "life",
