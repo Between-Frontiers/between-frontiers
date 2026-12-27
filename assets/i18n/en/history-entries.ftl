@@ -100,6 +100,7 @@ history-years = { $years ->
    *[other] { $years } years in a row
 }
 history-condition-law = Law: { $law }
+history-condition-law-or = { $a } or { $b }
 history-condition-not-law = Without the law: { $law }
 history-condition-movement = Support: { $movement }
 history-condition-unemployment = Unemployment
@@ -158,6 +159,15 @@ history-entry-westminster_canada = Statute of Westminster
 history-entry-westminster_ireland = Statute of Westminster
 history-entry-westminster_south_africa = Statute of Westminster
 history-entry-iraqi_independence = End of the mandate
+history-entry-church_and_state = Church and state
+history-entry-trade_unions_act = Trade Unions Act
+history-entry-siamese_constitution = Constitution of 1932
+history-entry-manhood_suffrage = Manhood suffrage
+history-entry-japanese_health_insurance = Health insurance
+history-entry-old_age_pensions = Old age pensions
+history-entry-weihaiwei_returned = Return of Weihaiwei
+history-entry-franc_on_gold = The franc on gold
+history-entry-quota_90 = Quota 90
 
 history-milestone-political_police = Political police
 history-milestone-state_unions = State unions
@@ -194,6 +204,13 @@ history-milestone-on_gold = Currency on gold
 history-milestone-off_gold = Currency off gold
 history-milestone-manchuria = Manchuria held
 history-milestone-sovereignty = Sovereignty
+history-milestone-defence_of_the_republic = Law for the Defence of the Republic
+history-milestone-church_separated = Church separated from the state
+history-milestone-unions_recognised = Unions recognised by law
+history-milestone-vote_for_all = Vote for men and women
+history-milestone-vote_for_all_men = Vote for all men
+history-milestone-old_age_pension = Pension for the elderly
+history-milestone-weihaiwei = Weihaiwei held by China
 
 # The agenda and the popular pressure in the country panel and the draft of a demand. $weight: "+20%".
 history-on-title = Historical agenda

@@ -200,15 +200,22 @@ Chave desligada, que precisa de `history_entries`. O dado fica em
 `data/history/entries_interwar.ron` e entra depois das dez entradas da onda 1, que não mudam de
 lugar. Pedido do dono em 26/12/2026: mais eventos históricos.
 
-**Eventos de lei** (dez entradas), com o ato de `data/scenario/1925/laws.ron` como fonte: voto igual
+**Eventos de lei** (dezesseis entradas), com o ato de `data/scenario/1925/laws.ron` como fonte: voto igual
 no Reino Unido; Segunda República na Espanha; ditadura e Estado Novo em Portugal; golpes na
 Lituânia, na Iugoslávia e na Argentina; reformas da Turquia; seguro-desemprego na Alemanha;
-sindicatos de Vargas; voto das mulheres no Uruguai. Com `history_pressure`, a entrada aberta empurra
+sindicatos de Vargas; voto das mulheres no Uruguai. Segunda leva, de 27/12/2026: Igreja separada do
+Estado no Chile; sindicatos no Raj; voto universal no Sião; voto masculino e seguro-saúde no Japão;
+pensão dos idosos no Canadá; e a Lei de Defesa da República, marco novo da Segunda República. Com `history_pressure`, a entrada aberta empurra
 o movimento que tem a lei como meta. Os golpes listam `regime_change`, como a Alemanha. As leis
-`anticlerical_state`, `state_capitalism` e `state_unions` não têm movimento que as peça: o marco só
-anota.
+`anticlerical_state`, `state_capitalism`, `state_unions`, `health_insurance` e `press_licensing` não
+têm movimento que as peça: o marco só anota.
 
-**Eventos do mundo** (nove entradas), que só anotam. Nada aqui faz o acordo, a guerra ou a
+**A lei da época ou a mais avançada** (`AnyLaw`): o voto masculino do Japão também se cumpre com o voto
+universal, e a pensão do Canadá (`workers_insurance`) também com a previdência geral
+(`social_security`), porque um programa de governo pode pular o passo que a história deu. Esses dois
+marcos não empurram movimento. Os outros seguem pedindo a lei exata.
+
+**Eventos do mundo** (doze entradas), que só anotam. Nada aqui faz o acordo, a guerra ou a
 independência acontecer:
 
 | Entrada | O marco vem quando | Depende de |
@@ -216,6 +223,8 @@ independência acontecer:
 | Fim da ocupação do Ruhr (GER) | o acordo de 1925 acabou | `treaty_terms`, ou a mesa |
 | Locarno (GER) | há garantia de fronteira com o Reino Unido e não agressão com a França | a mesa e `ai_agreements` |
 | Volta ao ouro e saída (GBR) | a moeda está no ouro; depois, fora dele | `gold_standard` |
+| Franco Poincaré (FRA) e Quota 90 (ITA) | a moeda está no ouro | `gold_standard` |
+| Devolução de Weihaiwei (CHN) | a China tem o estado | cessão por acordo |
 | Manchúria (JAP) | os três estados são do Japão ou de um súdito dele | a guerra e a paz |
 | Estatuto de Westminster (CAN, IRL, SAF) e fim do mandato (IRQ) | o país tem terra e não tem metrópole | independência por acordo |
 
@@ -230,8 +239,9 @@ com o empurrão. A única lei que muda de data é o sufrágio restrito da Espanh
 1932 para 1º de janeiro de 1931. A volta ao ouro e o fim do Ruhr pedem `gold_standard` e
 `treaty_terms`, também desligadas no rd1.
 
-**Leituras novas** de `Condition`: `AgreementEnded`, `AgreementWith`, `Holds`, `OnGold`, `OffGold`,
-`AtWarWith` e `Sovereign`. Só valem em entrada: agenda e personagem que as usem não carregam. Na
+**Leituras novas** de `Condition`: `AnyLaw`, que vale também em agenda, programa e personagem, e mais
+`AgreementEnded`, `AgreementWith`, `Holds`, `OnGold`, `OffGold`,
+`AtWarWith` e `Sovereign`. Estas só valem em entrada: agenda e personagem que as usem não carregam. Na
 pressão, cada uma conta tudo ou nada, sem meio caminho.
 
 **Fora:** o começo da ação japonesa de 1931. A data ainda não tem fonte lida, então `AtWarWith`
