@@ -833,6 +833,8 @@ pub struct EvalInputs<'a> {
 /// One open line of the ledger as the evaluation reads it ([`EvalInputs::debts`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DebtView {
+    /// Id of the line in the ledger.
+    pub id: u32,
     pub debtor: Tag,
     pub creditor: Tag,
     pub treaty: String,
@@ -851,6 +853,7 @@ impl DebtView {
             .debts
             .iter()
             .map(|d| DebtView {
+                id: d.id,
                 debtor: tag(d.debtor),
                 creditor: tag(d.creditor),
                 treaty: d.treaty.clone(),
@@ -1460,7 +1463,7 @@ impl Ledger {
     /// payment an agreement changed left the schedule and stays as agreed.
     pub fn step_annuity(&mut self, step: &AnnuityStep) {
         for d in &mut self.debts {
-            if d.treaty == step.treaty && step.before.contains(&d.annuity) {
+            if d.id == step.line && d.treaty == step.treaty && step.before.contains(&d.annuity) {
                 d.annuity = step.annuity;
             }
         }
@@ -2695,6 +2698,8 @@ pub struct DebtSchedule {
 pub struct AnnuityStep {
     /// The day it starts (ISO).
     pub from: String,
+    /// The line, by the id [`ledger_1925`] gives it. It keeps it when its creditor changes.
+    pub line: u32,
     pub treaty: String,
     /// The payments the schedule had for the line before this step.
     pub before: Vec<Fixed>,
@@ -2705,7 +2710,8 @@ pub struct AnnuityStep {
 pub fn annuity_steps(debts: &WarDebtsFile) -> Vec<AnnuityStep> {
     let mut out = Vec::new();
     for s in &debts.schedules {
-        for l in debts.lines.iter().filter(|l| l.treaty == s.treaty) {
+        let lines = (0u32..).zip(&debts.lines);
+        for (line, l) in lines.filter(|(_, l)| l.treaty == s.treaty) {
             let terms = |l: &WarDebtLine| l.terms(debts.dollar_gold_grams, debts.price_factor);
             let mut before = vec![terms(l).annuity];
             for (from, amount) in &s.steps {
@@ -2716,6 +2722,7 @@ pub fn annuity_steps(debts: &WarDebtsFile) -> Vec<AnnuityStep> {
                 .annuity;
                 out.push(AnnuityStep {
                     from: from.clone(),
+                    line,
                     treaty: s.treaty.clone(),
                     before: before.clone(),
                     annuity,
@@ -3059,7 +3066,8 @@ pub fn validate_recognition(
 }
 
 /// The ledger on the start date: the war debts in force, when the switch is on. Country indices
-/// are the scenario order.
+/// are the scenario order. The id of a line is its place in the file ([`annuity_steps`] counts on
+/// it), since `validate_treaties` refuses a line with an unknown country.
 pub fn ledger_1925(
     debts: &WarDebtsFile,
     policy: &Policy,
