@@ -785,6 +785,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Programa de governo: todo janeiro, o país sem jogador aprova no máximo uma lei de uma lista, por decisão do próprio governo e sem passar pelos degraus. A lista vem de quem chefia o governo, de uma forma de governo adotada nos últimos 5 anos ou do desemprego alto num governo eleito, nunca de uma data. A economia planificada, a coletivização, o capital fechado e a autarquia esperam um governo consolidado: 5 anos no cargo e uma legitimidade mínima. Desligada, as leis só mudam pelos movimentos, pelos grupos de interesse, pela guerra e pelo serviço militar.",
     ),
     (
+        "who_governs",
+        "Quem governa: cada país guarda os grupos de interesse em que o governo se apoia. Em quatro países a lista de 1925 vem de uma fonte; nos outros, de uma tabela aproximada pela forma de governo e pelo voto. Ela só muda quando muda a forma de governo, quando um país nasce ou quando o gabinete cai numa guerra. Na escolha das leis do país sem jogador, quem está fora do governo, ou quem está dentro e perdeu com as leis desde a posse, pesa metade. Desligada, cada grupo pesa a sua força.",
+    ),
+    (
         "tariff_offers",
         "Preferência de tarifa entre quem tem vínculo: a mesa passa a dar valor às cláusulas que baixam tarifa (o que se exporta a mais, contra o que as próprias fábricas deixam de vender). Em janeiro, um domínio ou colônia da Coroa e o país que manda nele, quando um dos dois cobra tarifa alta, assinam por alguns anos o mesmo desconto nos dois sentidos, se os dois ganham. O jogador recebe a proposta na mesa. Desligada, a mesa não dá valor à tarifa e a IA não oferece desconto.",
     ),

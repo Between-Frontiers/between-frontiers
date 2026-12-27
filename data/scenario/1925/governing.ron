@@ -1,0 +1,21 @@
+// Between Frontiers: who governs on 1925-01-01, where a source was read. Contract:
+// crates/bf-sim/src/governing.rs (SeatedFile). Read only with the switch `who_governs`
+// (docs/politics.pt-BR.md, "Quem governa"). Licence: CC BY-SA 4.0. WP = Wikipedia (en), facts only.
+//
+// The source gives the fact (who sat in the cabinet, who backed it); reading a party or a policy
+// as an interest group is INTERPRETATION. Every line is still to be confirmed in a document before
+// the switch goes on in a profile (`to_confirm`). A line ends with the country's first change of
+// government. Known errors with no line, for want of a page read: Italy, Poland and Turkey take
+// the table of data/politics/governing.ron, which is wrong for the three.
+(
+    countries: [
+        (tag: "GER", groups: ["landed_estates", "business", "professional_classes"], to_confirm: true,
+            source: "WP First Luther cabinet, rev. 1392471214: five parties from the DDP to the DNVP, which left on 26 October 1925. WP German National People's Party, rev. 1393268041: supported by landowners and wealthy industrialists."),
+        (tag: "MEX", groups: ["workers", "peasantry"], to_confirm: true,
+            source: "WP Plutarco Elías Calles, rev. 1384003857: Laborist Party's candidate in 1924, backed by the unions of the CROM and the peasants' unions."),
+        (tag: "ESP", groups: ["military", "churches"], to_confirm: true,
+            source: "WP Dictatorship of Miguel Primo de Rivera, rev. 1386915288: took power with the army's support; the Catholic Church backed the dictatorship."),
+        (tag: "BRA", groups: ["landed_estates", "churches"], to_confirm: true,
+            source: "WP First Brazilian Republic, rev. 1391400645: the agrarian oligarchies of the states held the presidency. WP Artur Bernardes, rev. 1391153250: a status quo candidate, who brought the State closer to the Catholic Church."),
+    ],
+)

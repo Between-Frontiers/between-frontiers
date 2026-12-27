@@ -1,0 +1,35 @@
+// Between Frontiers: who governs, by form of government and vote. Contract:
+// crates/bf-sim/src/governing.rs (GoverningFile). Read only with the switch `who_governs`
+// (docs/politics.pt-BR.md, "Quem governa").
+//
+// AN APPROXIMATION, NOT HISTORY. The table was checked against twelve governments of 1925 with
+// the criterion written first, and FAILED (8 right, 9 asked for): the form of government and the
+// vote say little about who governs. It stands in for the countries with no line in
+// data/scenario/1925/governing.ron and for the governments formed after the start. The two rows
+// of mass vote had the landed estates too; they were taken out because they put the estates in
+// government in 79 of 83 countries. The table as it stands gets 7 of the 12: it misses Italy,
+// Germany, Poland, Turkey and Mexico. Every number and row here is a DESIGN CHOICE.
+(
+    by_form: [
+        (laws: ["constitutional_monarchy"], groups: ["landed_estates", "officialdom", "military"]),
+        (laws: ["absolute_monarchy", "military_dictatorship"],
+            groups: ["landed_estates", "officialdom", "churches", "military"]),
+        (laws: ["one_party_state"], groups: ["workers", "officialdom", "military"]),
+        (laws: ["theocracy"], groups: ["landed_estates", "officialdom", "churches"]),
+        (laws: ["colonial_administration"], groups: ["business", "officialdom", "military"]),
+    ],
+    // Parliaments, presidencies and free cities.
+    by_vote: [
+        (laws: ["universal_suffrage"], groups: ["business", "professional_classes"]),
+        (laws: ["male_suffrage"], groups: ["peasantry", "business", "professional_classes"]),
+        (laws: ["restricted_suffrage"], groups: ["landed_estates", "business", "churches"]),
+        (laws: ["no_free_elections"], groups: ["landed_estates", "officialdom", "military"]),
+    ],
+    no_vote: ["no_free_elections"],
+    // The crown names the ministers: a cabinet that falls leaves its officials and officers.
+    fixed: [
+        (laws: ["constitutional_monarchy"], groups: ["officialdom", "military"]),
+    ],
+    outside: 500,
+    discontent: -300,
+)

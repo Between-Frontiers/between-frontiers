@@ -130,6 +130,8 @@ pub struct PoliticsSystem {
     strikes: Option<Arc<crate::strikes::StrikeSetup>>,
     /// The governments' programmes (`Switches::government_programmes`); `None` off.
     programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
+    /// Who governs (`Switches::who_governs`); `None` off.
+    governing: Option<Arc<crate::governing::GoverningSetup>>,
 }
 
 impl PoliticsSystem {
@@ -184,6 +186,7 @@ impl PoliticsSystem {
             characters: None,
             strikes: None,
             programmes: None,
+            governing: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -232,6 +235,15 @@ impl PoliticsSystem {
         programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     ) -> Self {
         self.programmes = programmes;
+        self
+    }
+
+    /// The same system with who governs (`Switches::who_governs`).
+    pub fn with_governing(
+        mut self,
+        governing: Option<Arc<crate::governing::GoverningSetup>>,
+    ) -> Self {
+        self.governing = governing;
         self
     }
 
@@ -483,7 +495,15 @@ impl PoliticsSystem {
         // themselves when they back it by a wide margin.
         let repression = effects[0][self.wired.repression].clamp(0, 1000);
         let threshold = THRESHOLD * legitimacy / 1000;
-        let clout = &s.clout[c];
+        // Who governs: the groups outside the government weigh less in what it does.
+        let clout: Vec<u16> = match self.governing.as_deref() {
+            Some(g) => {
+                let governing = out.governing.as_ref().unwrap_or(&world.governing);
+                g.weigh(p, s, governing, c, &s.clout[c])
+            }
+            None => s.clout[c].clone(),
+        };
+        let clout = &clout;
         // H7b: a group leader moves its group's backing of the laws it pushes.
         let led = |l: usize| -> i32 {
             let (Some(ch), Some(leaders)) = (self.characters.as_deref(), s.leaders.get(c)) else {
@@ -642,6 +662,8 @@ pub struct Changes {
     movements: Vec<(usize, Vec<MovementState>, u16)>,
     /// Recompute the economy's reading of every country's laws.
     refresh: bool,
+    /// Who governs, on the days a government is formed.
+    governing: Option<crate::governing::GoverningState>,
 }
 
 impl System<GameWorld> for PoliticsSystem {
@@ -675,6 +697,9 @@ impl System<GameWorld> for PoliticsSystem {
         let s = &world.politics;
         let p = &*self.politics;
         let mut out = Changes::default();
+        if let Some(g) = self.governing.as_deref() {
+            out.governing = g.step(p, world, ctx.date);
+        }
         // Laws asked for by command, the newest request of each group.
         let group = |l: u16| p.laws.get(usize::from(l)).map(|law| usize::from(law.group));
         for (i, &(c, l)) in s.pending.iter().enumerate() {
@@ -790,6 +815,9 @@ impl System<GameWorld> for PoliticsSystem {
 
     fn apply(&self, ctx: &TickCtx, changes: Changes, world: &mut GameWorld) {
         let p = &*self.politics;
+        if let Some(g) = changes.governing {
+            world.governing = g;
+        }
         let s = &mut world.politics;
         let mut changed = Vec::new();
         for (c, l, by) in changes.enact {

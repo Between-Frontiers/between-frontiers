@@ -809,6 +809,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
         r.focus[c] = None;
         r.points[c] = Fixed::ZERO;
     }
+    world.governing.forget(c);
     let p = &mut world.politics;
     if !p.is_empty() {
         let mut laws = p.laws[parent].clone();
