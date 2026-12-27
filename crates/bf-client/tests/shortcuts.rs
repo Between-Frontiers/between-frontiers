@@ -1,11 +1,13 @@
 //! Shortcuts you can find: F1 opens the sheet of keys over any window and Escape closes the
-//! sheet alone; the sheet's search narrows it; the main windows open with one key.
+//! sheet alone; the sheet's search narrows it; the main windows open with one key, the same that
+//! shows on their buttons after Alt.
 
 mod common;
 
 use bf_client::app::Transition;
 use bf_client::saves;
 use bf_client::screens::Screen;
+use bf_client::screens::government::Tab;
 use common::layout::app;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -60,6 +62,42 @@ fn the_keys_are_found_and_answer() {
         steps(&mut h);
         assert_eq!(open(&h), vec![window], "{key:?} opens {window}");
     }
+    // The keys show only after Alt, and they are the real ones: the letter that opens a window
+    // without the tips opens it with them.
+    let code = |h: &Harness<'_, bf_client::App>, id: &str| {
+        h.state().shared.keys.code_of(id).map(str::to_owned)
+    };
+    assert_eq!(code(&h, "window.economy"), None, "no key shows before Alt");
+    h.key_press(egui::Key::AltLeft);
+    steps(&mut h);
+    for (id, key) in [
+        ("time.pause", "Space"),
+        ("window.economy", "N"),
+        ("window.menu", "F10"),
+        ("gov.tab_budget", "B"),
+        ("gov.tab_works", "Shift+B"),
+    ] {
+        assert_eq!(code(&h, id).as_deref(), Some(key), "{id}");
+    }
+    let tab = |h: &Harness<'_, bf_client::App>| match &h.state().screen {
+        Screen::Game(g) => g.government_tab(),
+        _ => None,
+    };
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
+    steps(&mut h);
+    assert_eq!(tab(&h), Some(Tab::Works), "Shift+B is the works' key");
+    h.key_press(egui::Key::B);
+    steps(&mut h);
+    assert_eq!(tab(&h), Some(Tab::Budget), "B is the budget's");
+    h.key_press(egui::Key::N);
+    steps(&mut h);
+    assert_eq!(open(&h), vec!["economy"], "N, with the tips lit");
+    h.key_press(egui::Key::Escape);
+    steps(&mut h);
+    assert_eq!(code(&h, "window.economy"), None, "Escape puts them out");
+    h.key_press(egui::Key::G);
+    steps(&mut h);
+    assert_eq!(open(&h), vec!["government"]);
     // F1 over the government: the sheet, with every key; the search narrows it.
     h.key_press(egui::Key::F1);
     steps(&mut h);

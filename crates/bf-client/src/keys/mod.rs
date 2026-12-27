@@ -94,103 +94,6 @@ pub fn shortcut(ctx: &Context, cmd: &str) -> Option<String> {
     frame(ctx).static_info.labels.get(cmd).cloned()
 }
 
-/// The command's own key printed in the top right corner of its button or tab, so that it can
-/// be read without the leader key. Nothing when the command has no key.
-pub fn badge(ui: &Ui, rect: Rect, cmd: &str) {
-    badge_at(ui, rect, cmd, false);
-}
-
-/// [`badge`] centred on the top edge, for tabs side by side: it stays over its own tab.
-pub fn badge_centred(ui: &Ui, rect: Rect, cmd: &str) {
-    badge_at(ui, rect, cmd, true);
-}
-
-/// The size of a command's badge; zero without a shortcut.
-pub fn badge_size(ui: &Ui, cmd: &str) -> egui::Vec2 {
-    badge_parts(ui, cmd).map_or(egui::Vec2::ZERO, |b| b.size)
-}
-
-/// A badge ready to paint: whether Shift goes before the key, the key, and the whole size.
-struct Badge {
-    shift: bool,
-    key: Arc<egui::Galley>,
-    size: egui::Vec2,
-}
-
-/// Room of the arrow that stands for Shift.
-const ARROW_W: f32 = 8.0;
-
-fn badge_parts(ui: &Ui, cmd: &str) -> Option<Badge> {
-    let key = shortcut(ui.ctx(), cmd)?;
-    // Shift as a small arrow (the fonts have no ⇧): "⇧B" instead of "Shift+B".
-    let (shift, key) = match key.strip_prefix("Shift+") {
-        Some(rest) => (true, rest.to_owned()),
-        None => (false, key),
-    };
-    let key = ui.painter().layout_no_wrap(
-        key,
-        bf_ui_kit::theme::sans_semibold(bf_ui_kit::tokens::size::TIP),
-        bf_ui_kit::tokens::dossier::ON_ACTIVE,
-    );
-    let arrow_w = if shift { ARROW_W } else { 0.0 };
-    let size = key.size() + egui::vec2(6.0 + arrow_w, 1.0);
-    Some(Badge { shift, key, size })
-}
-
-fn badge_at(ui: &Ui, rect: Rect, cmd: &str, centred: bool) {
-    let Some(badge) = badge_parts(ui, cmd) else {
-        return;
-    };
-    let size = badge.size;
-    let left = if centred {
-        rect.center().x - size.x / 2.0
-    } else {
-        rect.right() - size.x + 2.0
-    };
-    let at = Rect::from_min_size(egui::pos2(left, rect.top() - size.y + 4.0), size);
-    paint_badge(ui, at, badge);
-}
-
-fn paint_badge(ui: &Ui, at: Rect, badge: Badge) {
-    use bf_ui_kit::tokens::{dossier, radius};
-    let Badge { shift, key, .. } = badge;
-    let arrow_w = if shift { ARROW_W } else { 0.0 };
-    let painter = ui.painter();
-    painter.rect(
-        at,
-        radius::SM,
-        dossier::ACTIVE,
-        egui::Stroke::new(1.0, dossier::PAPER),
-        egui::StrokeKind::Inside,
-    );
-    if shift {
-        // An outlined arrow up, as printed on the key.
-        let x = at.left() + 3.0;
-        let (top, bottom) = (at.top() + 2.5, at.bottom() - 2.5);
-        let mid = top + (bottom - top) * 0.5;
-        let w = arrow_w - 2.0;
-        let p = |dx: f32, y: f32| egui::pos2(x + dx, y);
-        let points = vec![
-            p(w / 2.0, top),
-            p(w, mid),
-            p(w * 0.72, mid),
-            p(w * 0.72, bottom),
-            p(w * 0.28, bottom),
-            p(w * 0.28, mid),
-            p(0.0, mid),
-        ];
-        painter.add(egui::Shape::closed_line(
-            points,
-            egui::Stroke::new(1.0, dossier::ON_ACTIVE),
-        ));
-    }
-    painter.galley(
-        at.min + egui::vec2(3.0 + arrow_w, 0.5),
-        key,
-        dossier::ON_ACTIVE,
-    );
-}
-
 /// `text (key)`, or `text` when the command has no key.
 pub fn tip(ctx: &Context, text: &str, cmd: &str) -> String {
     match shortcut(ctx, cmd) {
@@ -280,33 +183,22 @@ pub fn segmented<T: PartialEq + Clone>(
     tips: &[Tip<'_>],
 ) -> bool {
     let (changed, rects) = bf_ui_kit::segmented_rects(ui, value, options);
-    tips_over(ui, value, options, tips, rects, None) || changed
+    tips_over(ui, value, options, tips, rects) || changed
 }
 
 /// The key tips of options already drawn at `rects`: a typed one picks its option. True when it
-/// did. A command's badge goes in its place in `slots`, or over the option without them.
+/// did.
 pub fn tips_over<T: PartialEq + Clone>(
     ui: &Ui,
     value: &mut T,
     options: &[(T, String)],
     tips: &[Tip<'_>],
     rects: Vec<Rect>,
-    slots: Option<Vec<Rect>>,
 ) -> bool {
     let mut changed = false;
     for (i, rect) in rects.into_iter().enumerate() {
         let typed = match tips.get(i) {
-            Some(Tip::Command(cmd)) => {
-                match slots.as_ref().and_then(|s| s.get(i)) {
-                    Some(slot) => {
-                        if let Some(badge) = badge_parts(ui, cmd) {
-                            paint_badge(ui, *slot, badge);
-                        }
-                    }
-                    None => badge_centred(ui, rect, cmd),
-                }
-                target(ui, cmd, rect)
-            }
+            Some(Tip::Command(cmd)) => target(ui, cmd, rect),
             Some(Tip::Item(family, id, key)) => item(ui, *family, id.clone(), key, rect),
             None => false,
         };
@@ -341,6 +233,8 @@ pub struct Keys {
     hint_mode: bool,
     typed: String,
     codes: BTreeMap<String, String>,
+    /// The elements on screen whose tip is a real key, by that key.
+    by_key: HashMap<Chord, String>,
     activate: Option<String>,
     /// The mode whose keys come before the base ones; a screen asks for it every frame.
     layer: Layer,
@@ -375,6 +269,7 @@ impl Keys {
                 hint_mode: false,
                 typed: String::new(),
                 codes: BTreeMap::new(),
+                by_key: HashMap::new(),
                 activate: None,
                 layer: Layer::Base,
                 capturing: false,
@@ -508,14 +403,22 @@ impl Keys {
                     if phys == lead || phys.is_modifier() || !*pressed || typing {
                         continue;
                     }
+                    let chord = Chord::with_mods(phys, self.mods(*modifiers));
                     if self.hint_mode {
-                        self.hint_key(*key);
+                        // A key shown on screen acts by itself, unless a code is half typed.
+                        match self.by_key.get(&chord) {
+                            Some(id) if self.typed.is_empty() => {
+                                if !*repeat {
+                                    self.activate = Some(id.clone());
+                                }
+                            }
+                            _ => self.hint_key(*key),
+                        }
                         continue;
                     }
                     if *repeat {
                         continue;
                     }
-                    let chord = Chord::with_mods(phys, self.mods(*modifiers));
                     let cmd = self
                         .resolved
                         .holder_in(layer, chord)
@@ -607,7 +510,11 @@ impl Keys {
     }
 
     fn resolve_typed(&mut self) {
-        match hints::match_typed(&self.codes, &self.typed) {
+        let mut typed = self.codes.clone();
+        for id in self.by_key.values() {
+            typed.remove(id);
+        }
+        match hints::match_typed(&typed, &self.typed) {
             Typed::Hit(id) => {
                 self.activate = Some(id);
                 self.typed.clear();
@@ -619,15 +526,40 @@ impl Keys {
 
     /// Gives this frame's elements their codes and paints them; call after the screens drew.
     pub fn end_frame(&mut self, ctx: &Context, i18n: &I18n, screen: Rect) {
-        let targets = ctx
+        let mut targets = ctx
             .data_mut(|d| d.remove_temp::<Vec<Target>>(targets_id()))
             .unwrap_or_default();
+        self.by_key.clear();
         if !self.hint_mode {
             self.codes.clear();
             return;
         }
+        for t in &mut targets {
+            if matches!(t.spec, Spec::Command(_))
+                && let Some(chord) = self.plain_key(&t.id)
+            {
+                t.spec = Spec::Key(chord_label(chord, self.config.layout, i18n));
+                self.by_key.insert(chord, t.id.clone());
+            }
+        }
         self.codes = hints::assign(&targets);
         paint(ctx, i18n, &targets, &self.codes, &self.typed, screen);
+    }
+
+    /// The key a command answers to here with one press, Shift at most: the one its tip shows.
+    /// Not the keys the tips themselves use, nor one that the mode on screen took for another
+    /// command.
+    fn plain_key(&self, cmd: &str) -> Option<Chord> {
+        self.resolved.keys(cmd).iter().copied().find(|c| {
+            !c.ctrl
+                && !c.alt
+                && !matches!(c.key, PhysKey::Escape | PhysKey::Backspace)
+                && self
+                    .resolved
+                    .holder_in(self.layer, *c)
+                    .or_else(|| self.resolved.holder(*c))
+                    == Some(cmd)
+        })
     }
 
     fn static_info(&self, i18n: &I18n) -> StaticInfo {
@@ -693,6 +625,38 @@ pub fn key_label(key: PhysKey, layout: Layout, i18n: &I18n) -> String {
     }
 }
 
+/// Room of the arrow that stands for Shift in a tip.
+const ARROW_W: f32 = 9.0;
+
+/// A tip's text without its Shift, which is drawn as an arrow (the fonts have no ⇧).
+fn split_shift<'a>(t: &Target, code: &'a str) -> (bool, &'a str) {
+    match (&t.spec, code.strip_prefix("Shift+")) {
+        (Spec::Key(_), Some(rest)) => (true, rest),
+        _ => (false, code),
+    }
+}
+
+/// An outlined arrow up, as printed on the key, at the left of `at`.
+fn paint_shift(painter: &egui::Painter, at: Rect) {
+    let x = at.left();
+    let (top, bottom) = (at.center().y - 4.5, at.center().y + 4.5);
+    let mid = at.center().y;
+    let w = ARROW_W - 2.0;
+    let p = |dx: f32, y: f32| egui::pos2(x + dx, y);
+    painter.add(egui::Shape::closed_line(
+        vec![
+            p(w / 2.0, top),
+            p(w, mid),
+            p(w * 0.72, mid),
+            p(w * 0.72, bottom),
+            p(w * 0.28, bottom),
+            p(w * 0.28, mid),
+            p(0.0, mid),
+        ],
+        egui::Stroke::new(1.0, bf_ui_kit::tokens::color::ON_ACCENT),
+    ));
+}
+
 fn paint(
     ctx: &Context,
     i18n: &I18n,
@@ -712,26 +676,35 @@ fn paint(
     let mut shown: Vec<(&Target, &String)> = targets
         .iter()
         .filter_map(|t| codes.get(&t.id).map(|c| (t, c)))
-        .filter(|(t, c)| c.starts_with(typed) && seen.insert(&t.id))
+        .filter(|(t, c)| {
+            let left = match t.spec {
+                Spec::Key(_) => typed.is_empty(),
+                _ => c.starts_with(typed),
+            };
+            left && seen.insert(&t.id)
+        })
         .collect();
     shown.sort_by(|a, b| a.0.id.cmp(&b.0.id));
     let sizes: Vec<(Rect, egui::Vec2, Side)> = shown
         .iter()
         .map(|(t, code)| {
+            let (shift, text) = split_shift(t, code);
             let g = painter.layout_no_wrap(
-                (*code).clone(),
+                text.to_owned(),
                 sans_semibold(size::HINT),
                 color::ON_ACCENT,
             );
+            let arrow = if shift { ARROW_W } else { 0.0 };
             (
                 t.rect,
-                egui::vec2((g.size().x + 8.0).max(18.0), 18.0),
+                egui::vec2((g.size().x + arrow + 8.0).max(18.0), 18.0),
                 t.side,
             )
         })
         .collect();
     let places = hints::place_labels(&sizes, screen);
-    for ((_, code), r) in shown.iter().zip(places) {
+    for ((t, code), r) in shown.iter().zip(places) {
+        let (shift, code) = split_shift(t, code);
         painter.rect(
             r.translate(egui::vec2(0.0, 1.5)),
             radius::SM,
@@ -763,7 +736,19 @@ fn paint(
             egui::TextFormat::simple(sans_semibold(size::HINT), color::ON_ACCENT),
         );
         let g = painter.layout_job(job);
-        painter.galley(r.center() - g.size() / 2.0, g, color::ON_ACCENT);
+        let arrow = if shift { ARROW_W } else { 0.0 };
+        let left = r.center().x - (g.size().x + arrow) / 2.0;
+        if shift {
+            paint_shift(
+                &painter,
+                Rect::from_x_y_ranges(left..=left + ARROW_W, r.y_range()),
+            );
+        }
+        painter.galley(
+            egui::pos2(left + arrow, r.center().y - g.size().y / 2.0),
+            g,
+            color::ON_ACCENT,
+        );
     }
     // What the mode is, at the bottom of the screen.
     let text = if typed.is_empty() {

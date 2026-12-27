@@ -90,7 +90,7 @@ keys-profile-function-keys = Function keys
 key-space = Space
 
 ## Key tips
-keys-tips-banner = Type an item's letter · Esc leaves · Backspace erases
+keys-tips-banner = Press an item's key · Esc leaves · Backspace erases
 keys-tips-typed = Typed: { $typed } · go on, or Backspace to erase
 
 ## Settings
