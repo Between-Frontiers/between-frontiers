@@ -967,7 +967,9 @@ plano começando em 1º de setembro:
 | 1/9/1928 | 2,50 |
 
 Cada credor recebe a sua parte (Spa). A linha cuja anuidade um acordo mudou saiu do calendário e
-não anda mais; uma moratória que deixa a anuidade como estava não a tira.
+não anda mais; uma moratória que deixa a anuidade como estava não a tira. O degrau acha a sua linha
+pelo número dela no livro: duas linhas que passem a pagar o mesmo não trocam de calendário, e a
+linha segue nele quando um país anexado passa o crédito a outro.
 
 O que fica de fora:
 

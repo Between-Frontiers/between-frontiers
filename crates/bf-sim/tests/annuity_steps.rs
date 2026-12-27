@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::treaty::Ledger;
+use bf_sim::treaty::{Ledger, annuity_steps};
 use bf_sim::treaty_system::TreatySetup;
 use laplace_schelling::{Date, Fixed};
 
@@ -84,6 +84,34 @@ fn a_line_an_agreement_changed_leaves_the_schedule() {
     }
     assert_eq!(l.debts[0].annuity, agreed);
     assert!(l.debts[1].annuity > before * 2);
+}
+
+#[test]
+fn two_lines_that_come_to_pay_the_same_keep_their_own_steps() {
+    let d = data("annuity_steps");
+    let mut debts = d.war_debts.clone().unwrap();
+    // At 1.25 billion Belgium (8 %) is paid what Italy (10 %) was at 1 billion.
+    debts.schedules[0].steps = vec![
+        ("1925-09-01".into(), 1_250_000_000.0),
+        ("1926-09-01".into(), 2_000_000_000.0),
+    ];
+    let steps = annuity_steps(&debts);
+    let mut l = d.new_world().econ.ledger;
+    let (italy, belgium) = (2, 3);
+    let first = l.debts[italy].annuity;
+    let go = |l: &mut Ledger, day: &str| {
+        for s in steps.iter().filter(|s| s.from == day) {
+            l.step_annuity(s);
+        }
+    };
+    go(&mut l, "1925-09-01");
+    assert_eq!(l.debts[belgium].annuity, first, "the case under test");
+    // The creditor changes and the line does not.
+    l.debts[belgium].creditor = l.debts[0].creditor;
+    go(&mut l, "1926-09-01");
+    let share = |i: usize| l.debts[i].annuity.to_f64_lossy() / first.to_f64_lossy();
+    near(share(italy), 2.0);
+    near(share(belgium), 1.6);
 }
 
 #[test]
