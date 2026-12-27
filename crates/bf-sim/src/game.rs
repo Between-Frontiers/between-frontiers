@@ -375,6 +375,10 @@ pub struct GameWorld {
     /// (`WAR`).
     #[serde(default)]
     pub contingents: crate::war::contingents::ContingentsState,
+    /// The power lines between states (`econ::power_lines`, switch `power_lines`); empty while it is
+    /// off. Written with the economy (`ECON`).
+    #[serde(default)]
+    pub power_lines: crate::econ::power_lines::PowerLinesState,
 }
 
 impl HashState for GameWorld {
@@ -663,6 +667,11 @@ impl HashState for GameWorld {
             h.section("contingents");
             self.contingents.hash_state(h);
         }
+        // Worlds without power lines keep their hash.
+        if !self.power_lines.is_empty() {
+            h.section("power_lines");
+            self.power_lines.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -815,6 +824,7 @@ impl GameWorld {
             strikes: Default::default(),
             sales: Default::default(),
             contingents: Default::default(),
+            power_lines: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3737,6 +3747,11 @@ pub struct Switches {
     /// over its needs times its threat ratio (that room over the IA5 peace ceiling), instead of
     /// the fixed `share`. Needs `ai_budget`. Off: the fixed `share` (0 in the data).
     pub threat_orders: bool,
+    /// Power lines (`econ::power_lines`, docs/infrastructure.pt-BR.md, "Linhas de energia"): power
+    /// crosses a border only by a line, which carries so much and loses a part, and the national
+    /// grid opens a better line. Read at load. Off: half of a state's spare power reaches its
+    /// neighbours for free, and the national grid makes it flow across the whole country.
+    pub power_lines: bool,
     /// Trade by pair (`econ::trade`, docs/trade.pt-BR.md): each buyer splits what it seeks among
     /// the sellers by the cost of arrival. Off, the world pool shares trade pro rata.
     pub trade_by_pair: bool,
@@ -3838,6 +3853,7 @@ impl Switches {
         "account_by_people",
         "account_full_value",
         "agenda_tension",
+        "power_lines",
         "power_rivalry",
         "rival_race",
         "ai_agreements",
@@ -4141,6 +4157,7 @@ impl Switches {
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
             "land_price" => self.land_price = true,
             "agenda_tension" => self.agenda_tension = true,
+            "power_lines" => self.power_lines = true,
             "power_rivalry" => self.power_rivalry = true,
             "rival_race" => self.rival_race = true,
             "clause_tests" => self.clause_tests = true,
