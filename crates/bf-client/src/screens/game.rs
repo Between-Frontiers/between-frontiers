@@ -104,6 +104,8 @@ pub struct State {
     naming: Option<String>,
     /// The campaign folder was found past the size that warns, this session.
     warned_size: bool,
+    /// What was on the desk the frame before, for the sounds.
+    sound: crate::sound::Watch,
 }
 
 /// A save the simulation is writing: its answer, and what to record once it is on disk.
@@ -173,6 +175,7 @@ impl State {
             writing: Vec::new(),
             naming: None,
             warned_size: false,
+            sound: Default::default(),
             save,
             sim,
             selected: None,
@@ -261,6 +264,35 @@ impl State {
             out.push("research");
         }
         out
+    }
+
+    /// The sounds this frame asks for, against the one before.
+    pub fn sounds(&mut self) -> Vec<crate::sound::Cue> {
+        let mut windows = Vec::new();
+        if let Some(w) = &self.government {
+            windows.push(("government", w.tab as u8));
+        }
+        if let Some(w) = &self.economy {
+            windows.push(("economy", w.tab as u8));
+        }
+        if let Some(w) = &self.war {
+            windows.push(("war", w.tab as u8));
+        }
+        if let Some(w) = &self.influence {
+            windows.push(("influence", w.side as u8));
+        }
+        if self.journal.is_some() {
+            windows.push(("journal", 0));
+        }
+        if self.research_open {
+            windows.push(("research", 0));
+        }
+        let desk = crate::sound::Desk {
+            windows,
+            sheet: (self.selected, self.selected_state),
+        };
+        let notices = self.sim.peek(crate::sound::Notices::read);
+        self.sound.look(desk, notices)
     }
 
     /// The drawings over the map (tests).

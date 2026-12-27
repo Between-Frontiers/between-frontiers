@@ -253,6 +253,14 @@ settings-map-vector = Divisas lisas no mapa visto de perto
 settings-map-vector-hint = Desligadas, o mapa pesa menos em computador sem placa de vídeo, mas aproxima menos e, de perto, fica sem rios, cidades e monumentos.
 settings-map-table = Mesa em volta do mapa ao afastar
 settings-map-tilt = Inclinar o mapa ao aproximar
+settings-sound = Som
+settings-volume-master = Volume geral
+settings-volume-effects = Efeitos
+settings-volume-music = Música
+settings-volume-tip = De 0 a 100 %. Efeitos e música tocam dentro do volume geral.
+settings-muted = Mudo
+settings-sound-none = Esta versão do jogo foi feita sem saída de som.
+settings-sound-no-music = Ainda não há música no jogo.
 saves-error-load = Não foi possível abrir a campanha: { $error }
 hud-engine = Dia { $tick } da simulação · estado { $hash }
 
