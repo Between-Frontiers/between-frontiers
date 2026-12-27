@@ -378,6 +378,30 @@ const PLAYER: &[Surface] = &[
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
+        "MergeContingents",
+        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "SplitContingents",
+        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "RegroupContingents",
+        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "DisbandContingents",
+        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "NameContingent",
+        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "SetContingentSize",
+        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
         "AnswerStrike",
         "the rule `peace_strikes` is off and its screen, in the Agendas, comes in a PR of its own",
     ),

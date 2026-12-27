@@ -306,6 +306,11 @@ impl CountryFronts {
         }
     }
 
+    /// Whether an order may send men to `to`: a front there is, the reserve or nowhere.
+    pub fn takes(&self, to: Place) -> bool {
+        !matches!(to, Place::Front(f) if self.front(f).is_none())
+    }
+
     /// Sends divisions to `to`, with the weeks in transit `weeks(from, to)` gives.
     pub fn send(&mut self, ids: &[u32], to: Place, weeks: impl Fn(Place, Place) -> u16) {
         if let Place::Front(f) = to
@@ -716,6 +721,9 @@ pub struct FrontForce {
     pub men: u64,
     pub fire: Fixed,
     pub mobility: Mobility,
+    /// The training of its men, with the contingents (`super::contingents`); the divisions fight
+    /// with the army's.
+    pub training: Option<Fixed>,
 }
 
 /// The force of each front, its divisions' share of their formations' men and fire.
@@ -762,6 +770,7 @@ pub fn forces(mil: &Military, cw: &CountryWar, cf: &CountryFronts) -> BTreeMap<u
                 men: men.max(0) as u64,
                 fire,
                 mobility,
+                training: None,
             },
         );
     }
@@ -849,11 +858,24 @@ pub fn transit_weeks(
     from: Place,
     to: Place,
 ) -> u16 {
-    let at = |p: Place| -> Option<(i64, i64)> {
-        let states: Vec<u16> = match p {
-            Place::Front(id) => cf.front(id)?.states.clone(),
-            Place::Reserve | Place::Idle => vec![capital?],
-        };
+    let at = |p: Place| -> Vec<u16> {
+        match p {
+            Place::Front(id) => cf.front(id).map(|f| f.states.clone()).unwrap_or_default(),
+            Place::Reserve | Place::Idle => capital.into_iter().collect(),
+        }
+    };
+    rail_weeks(rules, centre_km, &at(from), &at(to))
+}
+
+/// Weeks by rail between the centres of two groups of states, at least one; one where a group has
+/// no place on the map.
+pub fn rail_weeks(
+    rules: &FrontRules,
+    centre_km: &BTreeMap<u16, (i64, i64)>,
+    from: &[u16],
+    to: &[u16],
+) -> u16 {
+    let centre = |states: &[u16]| -> Option<(i64, i64)> {
         let pts: Vec<(i64, i64)> = states
             .iter()
             .filter_map(|s| centre_km.get(s))
@@ -868,7 +890,7 @@ pub fn transit_weeks(
             pts.iter().map(|p| p.1).sum::<i64>() / n,
         ))
     };
-    let km = match (at(from), at(to)) {
+    let km = match (centre(from), centre(to)) {
         (Some(a), Some(b)) => {
             let (dx, dy) = ((a.0 - b.0).abs(), (a.1 - b.1).abs());
             // Octagonal distance: within 4 % of the straight line, in integers.

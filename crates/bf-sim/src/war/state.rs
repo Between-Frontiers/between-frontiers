@@ -1498,12 +1498,12 @@ const LAND_MEN_PER_ELEMENT: u64 = 1000;
 /// The elements `disband` would take from formation `index` of `c`, and their equipment in the
 /// formation's order; `None` when nothing would be disbanded (no such formation, called-up
 /// reservists, none asked).
-fn disbanded(c: &CountryWar, index: usize, elements: u32) -> Option<(Fixed, Vec<(u16, Fixed)>)> {
+fn disbanded(c: &CountryWar, index: usize, elements: Fixed) -> Option<(Fixed, Vec<(u16, Fixed)>)> {
     let f = c.formations.get(index)?;
-    if f.called_up || !f.elements.is_positive() || elements == 0 {
+    if f.called_up || !f.elements.is_positive() || !elements.is_positive() {
         return None;
     }
-    let n = Fixed::from_int(i64::from(elements)).min(f.elements);
+    let n = elements.min(f.elements);
     let share = n / f.elements;
     Some((
         n,
@@ -1514,7 +1514,7 @@ fn disbanded(c: &CountryWar, index: usize, elements: u32) -> Option<(Fixed, Vec<
 /// What disbanding `elements` elements of formation `index` would send to the depot, by good:
 /// what the forces tab shows before the click. The same account as [`disband`].
 pub fn disband_preview(c: &CountryWar, index: usize, elements: u32) -> Vec<(u16, Fixed)> {
-    disbanded(c, index, elements)
+    disbanded(c, index, Fixed::from_int(i64::from(elements)))
         .map(|(_, freed)| freed.into_iter().filter(|(_, q)| q.is_positive()).collect())
         .unwrap_or_default()
 }
@@ -1524,6 +1524,11 @@ pub fn disband_preview(c: &CountryWar, index: usize, elements: u32) -> Vec<(u16,
 /// formation join the reserve. A formation left empty leaves the list. Called-up reservists are
 /// left to `Mobilize`. Returns the elements disbanded.
 pub fn disband(c: &mut CountryWar, index: usize, elements: u32) -> Fixed {
+    disband_elements(c, index, Fixed::from_int(i64::from(elements)))
+}
+
+/// [`disband`], of any part of the formation.
+pub(crate) fn disband_elements(c: &mut CountryWar, index: usize, elements: Fixed) -> Fixed {
     let Some((n, freed)) = disbanded(c, index, elements) else {
         return Fixed::ZERO;
     };

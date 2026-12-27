@@ -370,6 +370,11 @@ pub struct GameWorld {
     /// is off.
     #[serde(default)]
     pub sales: crate::econ::sales::SalesState,
+    /// The player's land army in contingents, by theatre (`crate::war::contingents`, switch
+    /// `contingents`); empty while it is off, and without a player. Written with the forces
+    /// (`WAR`).
+    #[serde(default)]
+    pub contingents: crate::war::contingents::ContingentsState,
 }
 
 impl HashState for GameWorld {
@@ -653,6 +658,11 @@ impl HashState for GameWorld {
             h.section("sales");
             self.sales.hash_state(h);
         }
+        // Worlds without contingents keep their hash.
+        if !self.contingents.is_empty() {
+            h.section("contingents");
+            self.contingents.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -720,6 +730,15 @@ impl HashState for GameWorld {
 }
 
 impl GameWorld {
+    /// The contingents of country `tag`, if it has them.
+    fn contingents_of(
+        &mut self,
+        tag: &str,
+    ) -> Option<&mut crate::war::contingents::CountryContingents> {
+        let ci = self.countries.iter().position(|(_, c)| c.tag == tag)?;
+        self.contingents.of_mut(ci as u16)
+    }
+
     pub fn from_scenario<'a>(
         scenario: &str,
         countries: impl IntoIterator<Item = &'a CountryDef>,
@@ -795,6 +814,7 @@ impl GameWorld {
             records: Default::default(),
             strikes: Default::default(),
             sales: Default::default(),
+            contingents: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1287,6 +1307,38 @@ pub enum GameCommand {
         tag: String,
         answer: crate::strikes::StrikeAnswer,
     },
+    /// Joins contingents of one place into `into`, which keeps its number and name
+    /// (`crate::war::contingents`, switch `contingents`, as the five below). Those on a front or
+    /// on their way refuse, as they do to be split or regrouped.
+    MergeContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        into: u32,
+    },
+    /// Cuts each contingent into `parts` equal ones.
+    SplitContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        parts: u8,
+    },
+    /// Puts contingents of one place together and cuts them into `parts` equal ones.
+    RegroupContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        parts: u8,
+    },
+    /// Disbands contingents: the equipment goes to the depot and the men of the orders to the
+    /// reserve; reservists called up stay. The peace army comes back to its size in January.
+    DisbandContingents { tag: String, contingents: Vec<u32> },
+    /// Names a contingent; `None` takes the name off.
+    NameContingent {
+        tag: String,
+        contingent: u32,
+        name: Option<String>,
+    },
+    /// The size of the contingents made from now on, in thousands of men
+    /// (`war::contingents::SIZES`).
+    SetContingentSize { tag: String, size: u32 },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1555,6 +1607,56 @@ impl Command<GameWorld> for GameCommand {
                     world.strikes.answer(ci, *answer);
                 }
             }
+            // An order the contingents refuse does nothing: the screen asks first (`check_*`).
+            GameCommand::MergeContingents {
+                tag,
+                contingents,
+                into,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    let _ = cc.merge(contingents, *into);
+                }
+            }
+            GameCommand::SplitContingents {
+                tag,
+                contingents,
+                parts,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    let _ = cc.split(contingents, *parts);
+                }
+            }
+            GameCommand::RegroupContingents {
+                tag,
+                contingents,
+                parts,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    let _ = cc.regroup(contingents, *parts);
+                }
+            }
+            GameCommand::DisbandContingents { tag, contingents } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag)
+                    && let Some(cc) = world.contingents.of_mut(ci as u16)
+                    && let Some(cw) = world.war.countries.get_mut(ci)
+                {
+                    crate::war::contingents::disband(cw, cc, contingents);
+                }
+            }
+            GameCommand::NameContingent {
+                tag,
+                contingent,
+                name,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.name(*contingent, name.as_deref());
+                }
+            }
+            GameCommand::SetContingentSize { tag, size } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.set_size(*size);
+                }
+            }
             GameCommand::OrderForces {
                 tag,
                 unit,
@@ -1735,13 +1837,20 @@ impl Command<GameWorld> for GameCommand {
                     && let Some(cf) = world.war.fronts.of_mut(me as u16)
                 {
                     cf.delete(*front);
+                    if let Some(cc) = world.contingents.of_mut(me as u16) {
+                        cc.front_deleted(*front);
+                    }
                 }
             }
             GameCommand::SendDivisions { tag, divisions, to } => {
                 if let Some(me) = world.countries.iter().position(|(_, c)| c.tag == *tag)
                     && let Some(cf) = world.war.fronts.of_mut(me as u16)
                 {
-                    cf.order(divisions, *to);
+                    match world.contingents.of_mut(me as u16) {
+                        Some(cc) if cf.takes(*to) => cc.order(divisions, *to, &[]),
+                        Some(_) => {}
+                        None => cf.order(divisions, *to),
+                    }
                 }
             }
             GameCommand::Resettle { tag, region } => {
@@ -1807,6 +1916,12 @@ impl Command<GameWorld> for GameCommand {
                     && let Some(cf) = world.war.fronts.of_mut(me as u16)
                 {
                     let ids: Vec<u32> = divisions.iter().map(|d| d.0).collect();
+                    if let Some(cc) = world.contingents.of_mut(me as u16) {
+                        if cf.takes(*to) {
+                            cc.order(&ids, *to, divisions);
+                        }
+                        return;
+                    }
                     cf.order(&ids, *to);
                     for d in &mut cf.divisions {
                         if d.transit == u16::MAX
@@ -3330,6 +3445,11 @@ pub struct Switches {
     /// "Frentes desenhadas", the owner's FR1 to FR11): only the player's country; the AI keeps the
     /// rule of before.
     pub fronts: bool,
+    /// The player's land army in contingents (`war::contingents`, `data/map/theatres.ron`,
+    /// docs/war.pt-BR.md, "Contingentes e teatros"): in peace too, colonial troops included, each
+    /// in a theatre, joined, split, regrouped, named and disbanded by order. Needs `war` and
+    /// `fronts`. Off: the divisions of `fronts`, in war only.
+    pub contingents: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -3820,6 +3940,7 @@ impl Switches {
         "foreign_flow",
         "foreign_technique",
         "fronts",
+        "contingents",
         "gold_standard",
         "gradual_switches",
         "guerrilla_garrison",
@@ -4085,6 +4206,7 @@ impl Switches {
             "foreign_flow" => self.foreign_flow = true,
             "foreign_technique" => self.foreign_technique = true,
             "fronts" => self.fronts = true,
+            "contingents" => self.contingents = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,
@@ -4835,6 +4957,34 @@ impl FrontsTransit {
             return None;
         }
         let capital = self.fight.capitals.get(tag).copied();
+        if let (Some(cc), Some(theatres)) = (
+            world.contingents.of(me as u16),
+            self.fight.theatres.as_deref(),
+        ) {
+            let ground = crate::war::contingents::Ground {
+                theatres,
+                rules: &self.rules,
+                centre_km: &self.fight.centre_km,
+                capital,
+            };
+            let bases = ground.bases(world, me as u16);
+            let stand = to.into();
+            let timed = cc
+                .list
+                .iter()
+                .filter(|c| divisions.contains(&c.id) && c.stand != stand)
+                .map(|c| {
+                    let from = c.from.unwrap_or(c.stand);
+                    let w = ground.weeks(cf, &bases, c, from, stand);
+                    (c.id, w.saturating_add(1))
+                })
+                .collect();
+            return Some(GameCommand::SendDivisionsTimed {
+                tag: tag.to_owned(),
+                divisions: timed,
+                to,
+            });
+        }
         let timed = cf
             .divisions
             .iter()

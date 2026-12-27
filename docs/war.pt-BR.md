@@ -5608,6 +5608,42 @@ mapa.
     `record::by_building` soma tudo. A região sai da lista quando tudo volta;
   - o transporte devastado só entra quando a infraestrutura tiver estado por região.
 
+### Contingentes e teatros (chave `contingents`, desligada)
+
+Regra em `crates/bf-sim/src/war/contingents.rs` e `war/theatres.rs`; teatros em
+`data/map/theatres.ron`. Precisa de `war` e `fronts`. Só o jogador tem contingentes: a IA segue a
+regra de antes, e um mundo sem jogador fica idêntico com a chave ligada ou desligada.
+
+- **O que é.** O contingente toma o lugar da divisão das frentes. Guarda homens de qualquer tipo e
+  origem, existe também em paz e inclui a tropa recrutada nas colônias. Os homens, o equipamento e o
+  treino continuam nas formações: a soma das partes é sempre igual a elas, por tipo e origem.
+- **Teatros.** São 12, em 6 continentes. Cada estado do mapa cai num só, pelo prefixo da chave ou por
+  exceção escrita no arquivo. Estado sem teatro e nome que não casa são erros ao carregar. O save
+  guarda o número do teatro: a lista só cresce no fim.
+- **Onde estão no começo.** O dado de 1925 só diz metrópole ou colônias. A tropa se espalha pela
+  população, como em `place_soldiers`. **É estimativa**: `estimated` fica ligado até a primeira ordem
+  de envio do jogador, e a tela deve dizer isso.
+- **Tamanho.** O contingente novo tem 5, 15, 30 ou 60 mil homens, à escolha do jogador; começa em 15.
+  A reposição enche os que estão abaixo do tamanho, primeiro os que já têm aquele tipo: tropa
+  convertida ou modernizada fica onde estava. O que sobra vira contingente novo no teatro da
+  capital (o colonial, onde está a maior parte dos coloniais). O teto é de 600 por país; daí em
+  diante os homens entram nos que existem.
+- **Ordens.** Juntar, dividir, redividir, dissolver, dar nome e fixar o tamanho dos novos. As três
+  primeiras são recusadas numa frente, em viagem ou entre teatros diferentes. `check_merge`,
+  `check_split` e `check_regroup` dizem o motivo e a coesão que resulta, para a prévia da tela.
+- **Coesão.** Homem que muda de contingente conta 700 por mil do treino (**valor de desenho**, por
+  analogia com o reservista chamado). Contingente inteiro que entra em outro conta 850. Dividir em
+  partes iguais não custa. A coesão volta a 1 em oito semanas e só multiplica o treino daquele
+  contingente. A reposição não custa coesão: o treino da formação já cai quando entra recruta.
+- **Na guerra.** A frente aberta recebe os contingentes do teatro dela e a reserva que está lá. Os
+  outros ficam onde estão até o jogador mandar. Cada frente luta com o treino dos homens dela, e não
+  com a média do exército. No fim da guerra, cada um volta a ser do teatro em que está.
+- **Limite desta fatia.** O envio a uma frente ainda usa a conta das divisões, distância em linha
+  reta por trem, também por cima do mar. Porto, rota e meta por teatro vêm depois. `soldiers`, que
+  alimenta guarnição e consumo, ainda não lê o teatro.
+- **Instrução.** `in_instruction` calcula, para a tela, quantos conscritos ainda aprendem o ofício.
+  Nenhuma regra lê esse número.
+
 ### As frentes da IA (FN13, chave `ai_fronts`, desligada)
 
 Decisão do dono em 2026-12-03 ("recomendadas"): objetivo nos estados reivindicados e reserva na
