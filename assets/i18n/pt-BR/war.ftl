@@ -1,6 +1,13 @@
 # Forças armadas (fase 5, fatia A).
 
 gov-tab-forces = Forças
+defence-page-strength = Efetivo
+defence-page-people = Pessoal
+defence-page-supplies = Suprimentos
+defence-page-doctrine = Doutrina e modelos
+defence-page-nuclear = Programa nuclear
+defence-doctrine-none = Nenhuma doutrina nem modelo em vigor.
+defence-nuclear-none = Nenhum programa nuclear nem guarda-chuva de aliado.
 forces-none = Sem forças armadas carregadas.
 forces-basis = O Estado repõe o equipamento aos poucos. Em paz, a verba que sobra moderniza parte das tropas toda semana, e o restante abastece o depósito. Unidades sem equipamento recorrem primeiro ao depósito. O treino sobe toda semana, até ficar completo.
 forces-reading-month = Leitura mensal · { $month } de { $year }
@@ -31,7 +38,7 @@ forces-col-men = Homens
 forces-col-equipment = Equipamento
 forces-col-training = Treino
 forces-called-up = { $unit } (reservistas)
-forces-decision-hint = Para mobilizar a reserva, abra Agendas e confirme a convocação. Para dissolver unidades, escolha uma quantidade inteira e confirme.
+defence-mobilize-hint = Para mobilizar a reserva, abra Agendas.
 forces-decision-hint-levels = Para dissolver unidades, escolha uma quantidade inteira e confirme.
 levels-title = Nível de mobilização
 levels-col-level = Nível

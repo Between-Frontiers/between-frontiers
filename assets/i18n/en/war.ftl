@@ -1,6 +1,13 @@
 # Armed forces (phase 5, slice A).
 
 gov-tab-forces = Forces
+defence-page-strength = Strength
+defence-page-people = Personnel
+defence-page-supplies = Supplies
+defence-page-doctrine = Doctrine and models
+defence-page-nuclear = Nuclear programme
+defence-doctrine-none = No doctrine or model in force.
+defence-nuclear-none = No nuclear programme and no ally’s umbrella.
 forces-none = No armed forces loaded.
 forces-basis = The state replaces equipment little by little. In peace, the money left over modernizes part of the troops every week, and the rest stocks the depot. Units short of equipment draw on the depot first. Training rises every week until it is complete.
 forces-reading-month = Read monthly · { $month } { $year }
@@ -31,7 +38,7 @@ forces-col-men = Men
 forces-col-equipment = Equipment
 forces-col-training = Training
 forces-called-up = { $unit } (reservists)
-forces-decision-hint = To mobilize the reserve, open Agendas and confirm the call-up. To disband units, pick a whole number and confirm.
+defence-mobilize-hint = To mobilize the reserve, open Agendas.
 forces-decision-hint-levels = To disband units, pick a whole number and confirm.
 levels-title = Level of mobilization
 levels-col-level = Level

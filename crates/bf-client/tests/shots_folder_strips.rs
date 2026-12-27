@@ -70,6 +70,10 @@ fn the_strips_of_the_folders() {
                 ("trade", Modifiers::SHIFT, Key::T),
                 ("works", Modifiers::SHIFT, Key::B),
             ] {
+                bf_client::screens::forces::open_page(
+                    &h.ctx,
+                    bf_client::screens::forces::Page::Supplies,
+                );
                 h.key_press_modifiers(modifiers, key);
                 settle(&mut h);
                 shot(&mut h, THEME, &format!("520-{page}-{tag}-1-delegated"));

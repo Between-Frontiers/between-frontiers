@@ -351,6 +351,7 @@ pub fn show(
         // What stays while the tab scrolls.
         match *tab {
             Tab::Budget => super::budget::head(ui, &mut cx),
+            Tab::Forces => super::forces::head(ui, &mut cx),
             Tab::Ledger => {
                 super::ledger::show(ui, &mut cx);
                 return;
@@ -360,7 +361,11 @@ pub fn show(
         // Each tab keeps its own place.
         // The laws fit their columns to the height left; the columns say what they hold.
         let grows = *tab != Tab::Laws;
-        dossier::scroll(ui, ("gov-tab", *tab as u8), grows, |ui| {
+        let page = match *tab {
+            Tab::Forces => cx.orders.page as u8,
+            _ => 0,
+        };
+        dossier::scroll(ui, ("gov-tab", *tab as u8, page), grows, |ui| {
             // Room on the right for the scroll bar.
             let width = ui.available_width() - SCROLL_GUTTER;
             ui.set_max_width(width);

@@ -7,6 +7,7 @@
 #[path = "common/rules_env.rs"]
 mod rules_env;
 
+use bf_client::screens::forces;
 use std::path::PathBuf;
 
 use bf_client::app::Transition;
@@ -4806,6 +4807,7 @@ fn composition_section() {
         }
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         h.run_steps(8);
         h.get_by_label(heading).scroll_to_me();
@@ -5137,6 +5139,7 @@ fn army_generation() {
         }
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         h.run_steps(8);
         h.get_by_label(heading).scroll_to_me();

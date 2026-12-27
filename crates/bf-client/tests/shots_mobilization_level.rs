@@ -10,6 +10,7 @@ mod shots;
 #[path = "common/war_rules.rs"]
 mod war_rules;
 
+use bf_client::screens::forces;
 use bf_sim::game::GameCommand;
 use common::layout::{Node, nodes};
 use egui::accesskit::Role;
@@ -166,6 +167,7 @@ fn mobilization_level() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::People);
         h.key_press(egui::Key::T);
         h.run_steps(8);
         // The middle of the table: its head and its rows stand around it.

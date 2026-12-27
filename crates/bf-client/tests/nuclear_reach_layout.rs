@@ -5,6 +5,7 @@
 //! languages, 960 × 540 to 4K.
 
 mod common;
+use bf_client::screens::forces;
 use common::layout::*;
 #[path = "common/nuclear_reach_case.rs"]
 mod nuclear_reach_case;
@@ -196,6 +197,7 @@ fn the_crisis_and_the_forces_read_the_umbrella() {
         h.run_steps(2);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Nuclear);
         h.key_press(egui::Key::T);
         h.run_steps(6);
         if !has(&h, umbrella) {

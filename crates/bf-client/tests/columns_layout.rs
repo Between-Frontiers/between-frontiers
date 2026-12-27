@@ -83,6 +83,8 @@ fn the_confidence_and_the_army_in_peace_read_in_columns() {
             (egui::Key::M, [investors, effects]),
             (egui::Key::T, [ceiling, pays]),
         ] {
+            // What the budget pays is on the people tab of the defence folder.
+            bf_client::screens::forces::open_page(&h.ctx, bf_client::screens::forces::Page::People);
             h.key_press(key);
             settle(&mut h);
             for (w, hh) in SIZES {

@@ -14,6 +14,7 @@ use rules_env::rules_env;
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::forces::{self, Page};
 use egui::Key;
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
@@ -72,6 +73,31 @@ fn top(h: &mut H) {
         h.key_press_modifiers(egui::Modifiers::SHIFT, Key::PageUp);
         h.run_steps(2);
     }
+}
+
+/// Brings up the tab where the lever of `at` is: the orders of January are on the strength tab,
+/// the military share and the months of service on the supplies one.
+fn page_of(h: &mut H, at: usize) {
+    let page = if at == 1 {
+        Page::Strength
+    } else {
+        Page::Supplies
+    };
+    forces::open_page(&h.ctx, page);
+    h.run_steps(4);
+    settle(h);
+}
+
+/// Whether each lever shows with `prefix`, on its own tab; ends on the supplies tab.
+fn missing(h: &mut H, prefix: &str, levers: [&'static str; 3]) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    for at in [1, 0, 2] {
+        page_of(h, at);
+        if !shows(h, &format!("{prefix}: {}", levers[at])) {
+            out.push(levers[at]);
+        }
+    }
+    out
 }
 
 fn fits(h: &mut H, what: &str, failures: &mut Vec<String>) {
@@ -146,34 +172,40 @@ fn the_defence_levers_are_taken_and_handed_back_and_the_moves_say_why() {
                 failures.push(format!("{locale}: the folder's moves do not say \"{t}\""));
             }
         }
-        if says(&h, iu2) {
-            failures.push(format!("{locale}: two controls for the orders of January"));
-        }
-        for l in levers {
-            if !shows(&h, &format!("{take}: {l}")) {
-                failures.push(format!("{locale}: {l} cannot be taken"));
-            }
+        for l in missing(&mut h, take, levers) {
+            failures.push(format!("{locale}: {l} cannot be taken"));
         }
         if failures.is_empty() {
             let [share, orders, _] = levers;
+            page_of(&mut h, 1);
+            if says(&h, iu2) {
+                failures.push(format!("{locale}: two controls for the orders of January"));
+            }
             click(&mut h, &format!("{take}: {orders}"));
-            if !shows(&h, &format!("{back}: {orders}")) || shows(&h, &format!("{back}: {share}")) {
+            let taken = shows(&h, &format!("{back}: {orders}"));
+            page_of(&mut h, 0);
+            if !taken || shows(&h, &format!("{back}: {share}")) {
                 failures.push(format!("{locale}: taking the orders took something else"));
             }
+            page_of(&mut h, 1);
             click(&mut h, &format!("{back}: {orders}"));
+            page_of(&mut h, 0);
             click(&mut h, take_all);
-            for l in levers {
-                if !shows(&h, &format!("{back}: {l}")) {
-                    failures.push(format!("{locale}: {l} was not taken with the folder"));
-                }
+            for l in missing(&mut h, back, levers) {
+                failures.push(format!("{locale}: {l} was not taken with the folder"));
             }
-            top(&mut h);
-            fits(&mut h, &format!("{locale} defence folder"), &mut failures);
+            for at in [1, 0] {
+                page_of(&mut h, at);
+                top(&mut h);
+                fits(
+                    &mut h,
+                    &format!("{locale} defence folder {at}"),
+                    &mut failures,
+                );
+            }
             click(&mut h, back_all);
-            for l in levers {
-                if !shows(&h, &format!("{take}: {l}")) {
-                    failures.push(format!("{locale}: {l} did not go back with the folder"));
-                }
+            for l in missing(&mut h, take, levers) {
+                failures.push(format!("{locale}: {l} did not go back with the folder"));
             }
             top(&mut h);
             fits(&mut h, &format!("{locale} delegated"), &mut failures);
@@ -253,7 +285,11 @@ fn with_the_switch_off_the_budget_and_the_forces_are_as_they_were() {
     assert!(shows(&h, "Parte militar das compras") && !shows(&h, "Abrir Forças"));
     key(&mut h, Key::T);
     assert!(says(&h, "Ligar a encomenda pela ameaça"));
-    assert!(!shows(&h, "Assumir a pasta") && !says(&h, "Encomendas de janeiro"));
+    for page in Page::ALL {
+        forces::open_page(&h.ctx, page);
+        h.run_steps(4);
+        assert!(!shows(&h, "Assumir a pasta") && !says(&h, "Encomendas de janeiro"));
+    }
     drop(h);
     let _ = std::fs::remove_dir_all(&dir);
 }

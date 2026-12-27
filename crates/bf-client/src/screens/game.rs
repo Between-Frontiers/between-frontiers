@@ -2814,6 +2814,9 @@ fn overview(
     }
     // With the levels of mobilization, the forces tab decides what the journal did.
     let levels = snap.forces.as_deref().is_some_and(|f| f.levels.is_some());
+    if res.ask_mobilize && levels {
+        super::forces::open_page(ui.ctx(), super::forces::Page::People);
+    }
     if res.open_forces || (res.ask_mobilize && levels) {
         open_forces(state);
     }

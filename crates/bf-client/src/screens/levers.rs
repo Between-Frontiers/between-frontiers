@@ -573,6 +573,7 @@ pub fn show(
             let open = i18n.tr("folder-military-open");
             if super::budget::elsewhere(ui, &line, &open, 'E', "gov.link.forces") {
                 *cx.goto = Some(super::government::Tab::Forces);
+                super::forces::open_page(ui.ctx(), super::forces::Page::Supplies);
             }
         } else {
             military(ui, i18n, p, &mut l);

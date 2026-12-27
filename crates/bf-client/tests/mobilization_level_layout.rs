@@ -5,6 +5,7 @@
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::forces;
 use bf_client::sim::{Command, SimHandle};
 use bf_sim::game::{GameCommand, Session};
 use egui_kittest::kittest::Queryable;
@@ -229,6 +230,7 @@ fn put(s: &mut Session, level: u8) {
 fn forces(h: &mut H) {
     h.key_press(egui::Key::G);
     h.run_steps(4);
+    forces::open_page(&h.ctx, forces::Page::People);
     h.key_press(egui::Key::T);
     h.run_steps(6);
 }

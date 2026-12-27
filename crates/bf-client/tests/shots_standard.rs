@@ -9,6 +9,7 @@ mod shots;
 #[path = "common/standard_case.rs"]
 mod standard_case;
 
+use bf_client::screens::forces;
 use shots::*;
 
 #[test]
@@ -33,6 +34,7 @@ fn standard_of_1925() {
         open(&mut h, save);
         h.key_press(egui::Key::G);
         h.run_steps(4);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         h.run_steps(4);
         shot(&mut h, "standard", &format!("260-standard-{name}"));

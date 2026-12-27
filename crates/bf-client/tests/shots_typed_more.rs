@@ -6,6 +6,7 @@
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_client::screens::forces;
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 use shots::*;
@@ -54,6 +55,7 @@ fn typed_programme_share() {
         settle(&mut h);
         h.key_press(egui::Key::G);
         settle(&mut h);
+        forces::open_page(&h.ctx, forces::Page::Nuclear);
         h.key_press(egui::Key::T);
         settle(&mut h);
         let label = if locale == "en" {

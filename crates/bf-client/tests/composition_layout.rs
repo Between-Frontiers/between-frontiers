@@ -6,6 +6,7 @@
 use bf_client::App;
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::forces;
 use bf_sim::game::GameCommand;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -94,6 +95,7 @@ fn the_composition_fits_and_answers_its_keys() {
         steps(&mut h);
         h.key_press(egui::Key::G);
         steps(&mut h);
+        forces::open_page(&h.ctx, forces::Page::Doctrine);
         h.key_press(egui::Key::T);
         steps(&mut h);
         let Some(n) = h

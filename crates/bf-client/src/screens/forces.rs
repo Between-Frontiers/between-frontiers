@@ -30,6 +30,71 @@ fn domain_key(d: Domain) -> &'static str {
     }
 }
 
+/// The folder's pages, in the order of their tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Page {
+    /// The forces by type, disbanding them and the orders of new ones.
+    #[default]
+    Strength,
+    /// The men: the army in peace, the reserve, their pay and the mobilization.
+    People,
+    /// The goods: what the state buys for the forces, the depot and the ammunition.
+    Supplies,
+    /// The army's generation, its school, the 1925 standard and the composition.
+    Doctrine,
+    Nuclear,
+}
+
+impl Page {
+    pub const ALL: [Page; 5] = [
+        Page::Strength,
+        Page::People,
+        Page::Supplies,
+        Page::Doctrine,
+        Page::Nuclear,
+    ];
+
+    fn label_key(self) -> &'static str {
+        match self {
+            Page::Strength => "defence-page-strength",
+            Page::People => "defence-page-people",
+            Page::Supplies => "defence-page-supplies",
+            Page::Doctrine => "defence-page-doctrine",
+            Page::Nuclear => "defence-page-nuclear",
+        }
+    }
+}
+
+fn open_page_id() -> egui::Id {
+    egui::Id::unique("forces.page.open")
+}
+
+/// The next time the folder shows, it opens on `page`: where a link of another window leads.
+pub fn open_page(ctx: &egui::Context, page: Page) {
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), page));
+}
+
+/// What stays while a page scrolls: when the forces were read and the tabs.
+pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
+    let i18n = cx.i18n;
+    if let Some(page) = ui.data_mut(|d| d.remove_temp::<Page>(open_page_id())) {
+        cx.orders.page = page;
+    }
+    let Some(f) = cx.snap.forces.as_deref() else {
+        return;
+    };
+    bf_ui_kit::small(
+        ui,
+        &format!("{} · {}", state_text(i18n, f), reading(i18n, f)),
+    );
+    bf_ui_kit::gap(ui, space::SM);
+    let options = Page::ALL.map(|p| (p, i18n.tr(p.label_key())));
+    let numbers = ["1", "2", "3", "4", "5"];
+    let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
+    keys::segmented(ui, &mut cx.orders.page, &options, &tips);
+    bf_ui_kit::gap(ui, space::SM);
+}
+
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
     let Some(f) = cx.snap.forces.as_deref() else {
@@ -37,56 +102,116 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         return;
     };
     ui.spacing_mut().item_spacing.y = space::XS;
-    super::defence_folder::show(ui, cx);
-    bf_ui_kit::small(ui, &reading(i18n, f));
-    bf_ui_kit::gap(ui, space::SM);
-    *cx.open_routes |= summary(
-        ui,
-        i18n,
-        cx.catalogue,
-        f,
-        cx.view.map_or(0.0, |v| v.gdp_last_year),
-    );
-    levels(ui, cx, f);
-    if let Some(sv) = &f.service {
-        reserve(ui, i18n, sv);
+    match cx.orders.page {
+        Page::Strength => strength(ui, cx, f),
+        Page::People => people(ui, cx, f),
+        Page::Supplies => supplies(ui, cx, f),
+        Page::Doctrine => doctrine(ui, cx, f),
+        Page::Nuclear => nuclear(ui, cx, f),
     }
-    if let Some(rows) = &f.depot_cap {
-        depot(ui, i18n, cx.catalogue, rows, f.depot_unspent);
-    }
-    if let Some(c) = &f.came_from {
-        came_from(ui, i18n, c);
-    }
-    if let Some(a) = &f.army {
-        bf_ui_kit::gap(ui, space::MD);
-        army(ui, i18n, a);
-        if let Some(s) = &a.school {
-            school(ui, i18n, s, cx.tag, cx.orders, cx.commands);
-        }
-    }
+}
+
+/// The men in service, the reserve, the table by type with its disband step, and the orders.
+fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    summary(ui, cx.i18n, f);
     bf_ui_kit::gap(ui, space::MD);
-    // IA10: the standard of 1925, above the table its cells refer to.
-    if let Some(sd) = &f.standard {
-        standard(ui, i18n, sd);
-    }
-    table(ui, i18n, f, cx.orders);
+    table(ui, cx.i18n, f, cx.orders);
     disband(ui, cx);
     bf_ui_kit::gap(ui, space::MD);
     orders(ui, cx);
     bf_ui_kit::gap(ui, space::MD);
-    composition(ui, cx);
-    bf_ui_kit::gap(ui, space::MD);
-    programme(ui, cx);
-    umbrella(ui, i18n, f);
-    bf_ui_kit::gap(ui, space::MD);
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr(if f.levels.is_some() {
-            "forces-decision-hint-levels"
-        } else {
-            "forces-decision-hint"
-        }),
+    bf_ui_kit::small(ui, &cx.i18n.tr("forces-decision-hint-levels"));
+}
+
+/// The army in peace, what the budget pays, the pay, the ceiling of the call-up, the levels of
+/// mobilization, the reserve by year and the trades the men left.
+fn people(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let i18n = cx.i18n;
+    let share = if f.peace_share > 0.0 {
+        crate::text::pct_read(i18n, f.peace_share * 100.0)
+    } else {
+        "—".into()
+    };
+    bf_ui_kit::stat_row(ui, &i18n.tr("forces-share"), &share);
+    if let Some(b) = f.by_class.as_ref().filter(|_| !f.mobilized) {
+        by_class(ui, i18n, b);
+    }
+    if let Some(b) = f.budget.as_ref().filter(|_| !f.mobilized) {
+        let gdp = cx.view.map_or(0.0, |v| v.gdp_last_year);
+        budget(ui, i18n, b, f.by_class.as_ref().map(|c| c.next), gdp);
+    }
+    if let Some(p) = &f.pay {
+        conscript_pay(ui, i18n, p);
+    }
+    if let Some(r) = f.room.as_ref().filter(|_| f.mobilized || f.called_up > 0) {
+        call_up_room(ui, i18n, r, f.mobilized, f.reserve);
+    }
+    levels(ui, cx, f);
+    if let Some(sv) = &f.service {
+        reserve(ui, i18n, sv);
+    }
+    if let Some(c) = &f.came_from {
+        came_from(ui, i18n, c);
+    }
+    if f.levels.is_none() {
+        bf_ui_kit::gap(ui, space::MD);
+        bf_ui_kit::small(ui, &i18n.tr("defence-mobilize-hint"));
+    }
+}
+
+/// The folder's own lever, what the state buys for the forces and holds in store, the equipment
+/// a call-up lacks and the ammunition of the front.
+fn supplies(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let i18n = cx.i18n;
+    super::defence_folder::show(ui, cx);
+    let gdp = cx.view.map_or(0.0, |v| v.gdp_last_year);
+    let goods = i18n.tr_args(
+        "forces-goods-value",
+        &[
+            ("week", arg(money(i18n, f.weekly_goods))),
+            ("gdp", arg(of_gdp(i18n, f.weekly_goods * WEEKS, gdp))),
+        ],
     );
+    bf_ui_kit::stat_row(ui, &i18n.tr("forces-goods"), &goods);
+    bf_ui_kit::stat_row(ui, &i18n.tr("forces-depot"), &money(i18n, f.depot));
+    if let Some((equipped, reserve)) = f.kit {
+        kit(ui, i18n, equipped, reserve);
+        kit_goods(ui, i18n, cx.catalogue, f);
+    }
+    if let Some(a) = &f.ammunition {
+        *cx.open_routes |= ammunition(ui, i18n, a);
+    }
+    if let Some(rows) = &f.depot_cap {
+        depot(ui, i18n, cx.catalogue, rows, f.depot_unspent);
+    }
+}
+
+fn doctrine(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let i18n = cx.i18n;
+    if let Some(a) = &f.army {
+        army(ui, i18n, a);
+        if let Some(s) = &a.school {
+            school(ui, i18n, s, cx.tag, cx.orders, cx.commands);
+        }
+        bf_ui_kit::gap(ui, space::MD);
+    }
+    // IA10: the standard of 1925, which the table's equipment reads.
+    if let Some(sd) = &f.standard {
+        standard(ui, i18n, sd);
+        bf_ui_kit::gap(ui, space::MD);
+    }
+    composition(ui, cx);
+    if f.army.is_none() && f.standard.is_none() && f.composition.is_none() {
+        bf_ui_kit::muted(ui, &i18n.tr("defence-doctrine-none"));
+    }
+}
+
+fn nuclear(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    programme(ui, cx);
+    umbrella(ui, cx.i18n, f);
+    if f.programme.is_none() && f.umbrella.is_none() {
+        bf_ui_kit::muted(ui, &cx.i18n.tr("defence-nuclear-none"));
+    }
 }
 
 /// N-IA: the ally whose tested arsenal shelters the country, and what the AI reads of it.
@@ -215,15 +340,6 @@ fn warhead_cap(ui: &mut Ui, cx: &mut TabContext<'_>, p: &crate::forces_view::Pro
     });
 }
 
-fn show_programme_id() -> egui::Id {
-    egui::Id::unique("forces.programme.show")
-}
-
-/// The next time the tab shows, it opens on the nuclear programme: where the Agendas' entry leads.
-pub fn show_programme(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(show_programme_id(), ()));
-}
-
 /// The nuclear programme (N1): its share of GDP a year (a stepper of one per mille, or start and
 /// end), what it costs and spent, the chain step by step with the months left at the month's
 /// credit, and the stock: warheads, plants and the fissile material (`GameCommand::
@@ -234,17 +350,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let Some(p) = cx.snap.forces.as_deref().and_then(|f| f.programme.as_ref()) else {
         return;
     };
-    let title = bf_ui_kit::heading(ui, &i18n.tr("programme-title"));
-    if ui
-        .data_mut(|d| d.remove_temp::<()>(show_programme_id()))
-        .is_some()
-    {
-        // Below the edge where the page fades.
-        let mut top = title.rect;
-        top.min.y -= space::XXL;
-        let still = egui::style::ScrollAnimation::none();
-        ui.scroll_to_rect_animation(top, Some(egui::Align::Min), still);
-    }
+    bf_ui_kit::heading(ui, &i18n.tr("programme-title"));
     bf_ui_kit::small(ui, &i18n.tr("programme-basis"));
     let tag = cx.tag.to_owned();
     let pm = |x: u16| crate::text::pct_read(i18n, f64::from(x) / 10.0);
@@ -728,57 +834,29 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
     }
 }
 
-/// The figures of the forces. True when the link to the fronts is pressed.
-fn summary(
-    ui: &mut Ui,
-    i18n: &I18n,
-    cat: &bf_sim::econ::Catalogue,
-    f: &ForcesView,
-    gdp: f64,
-) -> bool {
+/// The men in service, by part, and the reserve.
+fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
     bf_ui_kit::heading(ui, &i18n.tr("forces-summary"));
-    let n = |x: i64| i18n.int(x);
-    let lines = [
-        ("forces-men", n(f.men)),
-        ("forces-reserve", n(f.reserve)),
-        (
-            "forces-share",
-            if f.peace_share > 0.0 {
-                crate::text::pct_read(i18n, f.peace_share * 100.0)
-            } else {
-                "—".into()
-            },
-        ),
-        (
-            "forces-goods",
-            i18n.tr_args(
-                "forces-goods-value",
-                &[
-                    ("week", arg(money(i18n, f.weekly_goods))),
-                    ("gdp", arg(of_gdp(i18n, f.weekly_goods * WEEKS, gdp))),
-                ],
-            ),
-        ),
-        ("forces-depot", money(i18n, f.depot)),
-    ];
-    for (key, value) in lines {
-        bf_ui_kit::stat_row(ui, &i18n.tr(key), &value);
-        // The parts of the total, when it has more than one: the lines below on the army in
-        // peace are of the first alone.
-        if key == "forces-men" && f.men_by.len() > 1 {
-            let part = |(p, x): &(crate::forces_view::MenOf, i64)| {
-                format!("{} {}", i18n.tr(p.key()), n(*x))
-            };
-            let parts: Vec<String> = f.men_by.iter().map(part).collect();
-            bf_ui_kit::small(ui, &parts.join(" · "));
-        }
+    bf_ui_kit::stat_row(ui, &i18n.tr("forces-men"), &i18n.int(f.men));
+    // The parts of the total, when it has more than one.
+    if f.men_by.len() > 1 {
+        let part = |(p, x): &(crate::forces_view::MenOf, i64)| {
+            format!("{} {}", i18n.tr(p.key()), i18n.int(*x))
+        };
+        let parts: Vec<String> = f.men_by.iter().map(part).collect();
+        bf_ui_kit::small(ui, &parts.join(" · "));
     }
-    let state = if f.mobilized {
+    bf_ui_kit::stat_row(ui, &i18n.tr("forces-reserve"), &i18n.int(f.reserve));
+}
+
+/// At peace, mobilizing or at war with the reserve at home.
+fn state_text(i18n: &I18n, f: &ForcesView) -> String {
+    if f.mobilized {
         i18n.tr_args(
             "forces-mobilizing",
             &[
-                ("reported", arg(n(f.called_up))),
-                ("home", arg(n(f.reserve))),
+                ("reported", arg(i18n.int(f.called_up))),
+                ("home", arg(i18n.int(f.reserve))),
             ],
         )
     } else {
@@ -787,48 +865,34 @@ fn summary(
         } else {
             "forces-peace"
         })
+    }
+}
+
+/// OB1 B: the goods of the infantry's equipment the depot lacks for the reserve.
+fn kit_goods(ui: &mut Ui, i18n: &I18n, cat: &bf_sim::econ::Catalogue, f: &ForcesView) {
+    if f.kit_short.is_empty() {
+        return;
+    }
+    let good = |x: &bf_sim::war::system::KitShort| {
+        let men = i18n.int(i64::try_from(x.men).unwrap_or(i64::MAX));
+        let week = i18n.int(x.week.abs());
+        let sign = match x.week {
+            0 => "",
+            1.. => "+",
+            _ => "−",
+        };
+        i18n.tr_args(
+            "forces-kit-good",
+            &[
+                ("good", arg(good_name(i18n, cat, x.good))),
+                ("men", arg(men)),
+                ("week", arg(format!("{sign}{week}"))),
+            ],
+        )
     };
-    bf_ui_kit::small(ui, &state);
-    if let Some((equipped, reserve)) = f.kit {
-        kit(ui, i18n, equipped, reserve);
-        if !f.kit_short.is_empty() {
-            let good = |x: &bf_sim::war::system::KitShort| {
-                let men = i18n.int(i64::try_from(x.men).unwrap_or(i64::MAX));
-                let week = i18n.int(x.week.abs());
-                let sign = match x.week {
-                    0 => "",
-                    1.. => "+",
-                    _ => "−",
-                };
-                i18n.tr_args(
-                    "forces-kit-good",
-                    &[
-                        ("good", arg(good_name(i18n, cat, x.good))),
-                        ("men", arg(men)),
-                        ("week", arg(format!("{sign}{week}"))),
-                    ],
-                )
-            };
-            let goods: Vec<String> = f.kit_short.iter().map(good).collect();
-            let goods = [("goods", arg(goods.join(" · ")))];
-            bf_ui_kit::small(ui, &i18n.tr_args("forces-kit-goods", &goods));
-        }
-    }
-    if let Some(b) = f.by_class.as_ref().filter(|_| !f.mobilized) {
-        by_class(ui, i18n, b);
-    }
-    if let Some(b) = f.budget.as_ref().filter(|_| !f.mobilized) {
-        budget(ui, i18n, b, f.by_class.as_ref().map(|c| c.next), gdp);
-    }
-    if let Some(p) = &f.pay {
-        conscript_pay(ui, i18n, p);
-    }
-    if let Some(r) = f.room.as_ref().filter(|_| f.mobilized || f.called_up > 0) {
-        call_up_room(ui, i18n, r, f.mobilized, f.reserve);
-    }
-    f.ammunition
-        .as_ref()
-        .is_some_and(|a| ammunition(ui, i18n, a))
+    let goods: Vec<String> = f.kit_short.iter().map(good).collect();
+    let goods = [("goods", arg(goods.join(" · ")))];
+    bf_ui_kit::small(ui, &i18n.tr_args("forces-kit-goods", &goods));
 }
 
 /// A level of mobilization picked and not yet in force: `sent` once confirmed, until the
@@ -1534,6 +1598,8 @@ fn table(ui: &mut Ui, i18n: &I18n, f: &ForcesView, st: &mut OrdersUi) {
 /// The order being made in the forces tab, and the step to confirm a large one or a cancellation.
 #[derive(Clone, Debug, Default)]
 pub struct OrdersUi {
+    /// The page of the folder on show.
+    pub page: Page,
     /// Unit key picked.
     pub unit: Option<String>,
     /// Elements to order (0 reads as 1).
