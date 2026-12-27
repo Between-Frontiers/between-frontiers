@@ -181,11 +181,15 @@ fn a_law_that_waits_for_a_technology_leads_to_the_research() {
             .build_ui_state(|ui, s: &mut Locked| s.draw(ui), case(locale));
         h.run_steps(6);
         press(&mut h, group);
-        assert!(!h.state().open_research);
+        assert_eq!(h.state().open_technology, None);
         h.get_by_role_and_label(egui::accesskit::Role::Link, needs)
             .click();
         h.run_steps(4);
-        assert!(h.state().open_research, "{code}: the row leads nowhere");
+        assert_eq!(
+            h.state().open_technology.as_deref(),
+            Some(locked_law_case::TECH),
+            "{code}: the row leads nowhere"
+        );
         // And from the foot.
         let mut h = Harness::builder()
             .with_size(egui::vec2(1280.0, 720.0))
@@ -201,10 +205,14 @@ fn a_law_that_waits_for_a_technology_leads_to_the_research() {
         shut.click();
         h.run_steps(4);
         assert_eq!(h.state().commands, 0, "{code}: the law was proposed");
-        assert!(!h.state().open_research);
+        assert_eq!(h.state().open_technology, None);
         h.get_by_role_and_label(button, needs).click();
         h.run_steps(4);
-        assert!(h.state().open_research, "{code}: the foot leads nowhere");
+        assert_eq!(
+            h.state().open_technology.as_deref(),
+            Some(locked_law_case::TECH),
+            "{code}: the foot leads nowhere"
+        );
         drop(h);
         let _ = std::fs::remove_dir_all(&user);
     }

@@ -17,7 +17,7 @@ use egui_kittest::kittest::{NodeT, Queryable, by};
 
 /// The law that waits, its group and the technology it waits for.
 pub const LAW: &str = "universal_secondary";
-const TECH: &str = "mass_schooling";
+pub const TECH: &str = "mass_schooling";
 const STAGE: Stage = Stage::Industrial;
 
 pub struct Locked {
@@ -30,7 +30,7 @@ pub struct Locked {
     signed: ledger_view::Signed,
     dressed: bool,
     /// What the folder answered so far.
-    pub open_research: bool,
+    pub open_technology: Option<String>,
     pub commands: usize,
 }
 
@@ -62,7 +62,7 @@ impl Locked {
             place: WindowPlace::default(),
             signed: Default::default(),
             dressed: false,
-            open_research: false,
+            open_technology: None,
             commands: 0,
         }
     }
@@ -93,7 +93,7 @@ impl Locked {
             &mut self.window,
             &mut self.place,
         );
-        self.open_research |= res.open_research;
+        self.open_technology = res.open_technology.or(self.open_technology.take());
         self.commands += res.commands.len();
     }
 }

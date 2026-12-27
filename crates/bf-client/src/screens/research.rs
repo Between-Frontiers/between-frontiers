@@ -238,6 +238,13 @@ impl TreeCamera {
         }
     }
 
+    /// Opens on technology `t`: in the middle, with only its links lit.
+    pub fn look_at(&mut self, t: usize) {
+        self.center = Some(t);
+        self.pinned = Some(t);
+        self.query.clear();
+    }
+
     fn to_screen(&self, canvas: Rect, p: Pos2) -> Pos2 {
         canvas.min + self.pan + p.to_vec2() * self.zoom
     }
@@ -1277,5 +1284,68 @@ mod tests {
         assert!(!open(tree, &view, t), "closed without a programme");
         view.programme = true;
         assert!(open(tree, &view, t), "open with one");
+    }
+
+    /// Opened from a law that waits for a technology, the tree has its card in the middle and
+    /// its links lit, from the smallest window to 4K.
+    #[test]
+    fn the_tree_opens_on_the_technology_asked_for() {
+        use egui_kittest::kittest::Queryable;
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = bf_sim::data::GameData::load(&root).expect("game data");
+        let i18n = I18n::load(&root.join("assets/i18n"), bf_i18n::Locale::En).expect("texts");
+        let rules = data.rules();
+        let tree = rules.tree.as_ref().expect("the tree");
+        let t = tree.tech("mass_schooling").expect("mass schooling");
+        let name = i18n.tr("tech-mass_schooling");
+        let view = ResearchView {
+            stages: vec![Stage::Unknown; tree.techs.len()],
+            progress: vec![0.0; tree.techs.len()],
+            focus: None,
+            points: 0.0,
+            firsts: vec![[0; 5]; tree.techs.len()],
+            programme: false,
+            folder: None,
+        };
+        for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
+            // Another era in view and a search under way: neither holds the tree back.
+            let mut camera = TreeCamera::new(ERAS.len() as u8 - 1);
+            camera.query = "radar".into();
+            camera.look_at(t);
+            assert_eq!(camera.pinned, Some(t));
+            let mut dressed = false;
+            let mut h = egui_kittest::Harness::builder()
+                .with_size(size)
+                .build_ui_state(
+                    |ui, camera: &mut TreeCamera| {
+                        // The fonts are there from the next frame on.
+                        if !std::mem::replace(&mut dressed, true) {
+                            bf_ui_kit::install(ui.ctx());
+                            ui.ctx().request_repaint();
+                            return;
+                        }
+                        let screen = ui.ctx().content_rect();
+                        show(
+                            ui,
+                            screen,
+                            &i18n,
+                            tree,
+                            &data.catalogue,
+                            None,
+                            &view,
+                            camera,
+                        );
+                    },
+                    camera,
+                );
+            h.run_steps(6);
+            let at = h.get_by_label(&name).rect().center();
+            let off = at - Rect::from_min_size(Pos2::ZERO, size).center();
+            // The tree is clamped to its own edges: the card is in view, not on the pixel.
+            assert!(
+                off.x.abs() < size.x * 0.3 && off.y.abs() < size.y * 0.35,
+                "{size:?}: the card is at {at:?}"
+            );
+        }
     }
 }
