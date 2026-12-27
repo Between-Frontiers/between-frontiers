@@ -140,6 +140,13 @@ pub struct GameData {
     /// The governments' programmes (`data/politics/programmes.ron`), resolved with the
     /// characters at [`GameData::rules`]; read only with `Switches::government_programmes`.
     pub programmes: Option<crate::programmes::ProgrammesFile>,
+    /// Who governs, by form of government and in the countries with a source
+    /// (`data/politics/governing.ron`, `data/scenario/1925/governing.ron`); read only with
+    /// `Switches::who_governs`.
+    pub governing: Option<(
+        crate::governing::GoverningFile,
+        crate::governing::SeatedFile,
+    )>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1033,14 +1040,20 @@ impl GameData {
                 switches.unemployment_law_apart,
                 switches.anti_war,
             );
-            Some(
-                Politics::build(
-                    &laws,
-                    &read::<InterestGroupsFile>(&data.join("politics/interest_groups.ron"))?,
-                    &movements,
-                )
-                .map_err(|e| format!("data/politics: {e}"))?,
+            let mut politics = Politics::build(
+                &laws,
+                &read::<InterestGroupsFile>(&data.join("politics/interest_groups.ron"))?,
+                &movements,
             )
+            .map_err(|e| format!("data/politics: {e}"))?;
+            if switches.law_needs_tech {
+                let tree =
+                    (tree.as_deref()).ok_or("law_needs_tech: no research/technologies.ron")?;
+                politics
+                    .ask_technologies(tree)
+                    .map_err(|e| format!("politics/laws.ron: {e}"))?;
+            }
+            Some(politics)
         } else {
             None
         };
@@ -1097,6 +1110,8 @@ impl GameData {
         };
         let strikes = optional::<crate::strikes::StrikeRules>(&data.join("politics/strikes.ron"))?;
         let programmes = optional(&data.join("politics/programmes.ron"))?;
+        let governing = optional(&data.join("politics/governing.ron"))?
+            .zip(optional(&scenario.join("governing.ron"))?);
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1284,6 +1299,7 @@ impl GameData {
             monuments,
             strikes,
             programmes,
+            governing,
             preference,
             history_pressure,
             agendas,
@@ -2354,6 +2370,7 @@ impl GameData {
             monuments: self.monuments_setup(&switches),
             strikes: self.strikes_setup(&switches),
             programmes: self.programmes_setup(&switches),
+            governing: self.governing_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2466,6 +2483,22 @@ impl GameData {
         let setup =
             (self.programmes.as_ref()?).resolve(self.politics.as_deref()?, characters, start);
         Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
+    }
+
+    /// Who governs (`Switches::who_governs`). A name the data lacks is an error of the files, which
+    /// `tests/who_governs.rs` loads.
+    fn governing_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::governing::GoverningSetup>> {
+        if !switches.who_governs {
+            return None;
+        }
+        let (table, seated) = self.governing.as_ref()?;
+        let setup = table.resolve(seated, self.politics.as_deref()?);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("governing.ron: {e}")),
+        ))
     }
 
     /// What prices a tariff clause (`Switches::tariff_offers`); none where the tariffs of the

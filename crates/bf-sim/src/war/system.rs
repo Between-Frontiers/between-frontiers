@@ -2366,6 +2366,10 @@ impl System<GameWorld> for Forces {
             // change of regime, which the treaties read (owner's decision P3).
             if let Some(k) = self.fight.as_ref().and_then(|f| f.conduct.as_ref()) {
                 for (c, fall) in &week.support.falls {
+                    // With who governs kept (`crate::governing`), the next cabinet is formed.
+                    if matches!(fall, super::support::Fall::Cabinet) {
+                        world.governing.cabinet_fell(usize::from(*c));
+                    }
                     if let (super::support::Fall::Regime { from, to }, Some(g)) =
                         (fall, k.government)
                         && let Some(slot) = world

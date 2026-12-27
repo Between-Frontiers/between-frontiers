@@ -561,6 +561,10 @@ pub struct LawDef {
     /// each country (`CountryLaws::targets`), not on everyone.
     #[serde(default)]
     pub targeted: bool,
+    /// The technology (a key of `data/research/technologies.ron`) and the stage a country must have
+    /// reached in its own research to enter the law (`Switches::law_needs_tech`).
+    #[serde(default)]
+    pub requires: Option<(String, crate::research::Stage)>,
     /// (effect key of [`EFFECTS`], per mille). Effects of the colonies system only in colonial
     /// groups.
     pub effects: Vec<(String, i32)>,
@@ -716,6 +720,8 @@ pub struct Law {
     pub key: String,
     pub group: u16,
     pub targeted: bool,
+    /// The technology asked for to enter the law ([`LawDef::requires`]).
+    pub requires: Option<(String, crate::research::Stage)>,
     /// (index into [`EFFECTS`], per mille).
     pub effects: Vec<(u8, i32)>,
 }
@@ -935,6 +941,9 @@ pub struct Politics {
     pub laws: Vec<Law>,
     pub interest_groups: Vec<InterestGroup>,
     pub movements: Vec<MovementKind>,
+    /// By law, the technology (its place in the tree) and the stage it asks for; empty until
+    /// [`Politics::ask_technologies`].
+    needs: Vec<Option<(u16, crate::research::Stage)>>,
 }
 
 fn profession(owner: &str, key: &str) -> Result<u8, PoliticsError> {
@@ -985,6 +994,45 @@ fn is_date(s: &str) -> bool {
 }
 
 impl Politics {
+    /// `Switches::law_needs_tech`: from here on [`Politics::law_open`] asks for the technology of
+    /// each law. An error names a law whose technology the tree lacks.
+    pub fn ask_technologies(&mut self, tree: &crate::research::TechTree) -> Result<(), String> {
+        self.needs = (self.laws.iter())
+            .map(|l| {
+                let Some((key, stage)) = &l.requires else {
+                    return Ok(None);
+                };
+                let t = (tree.tech(key))
+                    .ok_or_else(|| format!("law {}: unknown technology {key}", l.key))?;
+                Ok(Some((t as u16, *stage)))
+            })
+            .collect::<Result<_, String>>()?;
+        Ok(())
+    }
+
+    /// What a country at these stages lacks to enter `law`: the technology and the stage asked for.
+    /// The lock is only on entering: a country keeps the law it holds.
+    pub fn law_needs(
+        &self,
+        research: &crate::research::ResearchState,
+        country: usize,
+        law: usize,
+    ) -> Option<(u16, crate::research::Stage)> {
+        let (t, stage) = self.needs.get(law).copied().flatten()?;
+        let has = (research.stage.get(country)).and_then(|s| s.get(usize::from(t)));
+        has.is_none_or(|s| *s < stage).then_some((t, stage))
+    }
+
+    /// Whether `country` may enter `law` now ([`Politics::law_needs`]).
+    pub fn law_open(
+        &self,
+        research: &crate::research::ResearchState,
+        country: usize,
+        law: usize,
+    ) -> bool {
+        self.law_needs(research, country, law).is_none()
+    }
+
     pub fn build(
         laws: &LawsFile,
         interest_groups: &InterestGroupsFile,
@@ -1055,6 +1103,7 @@ impl Politics {
                 key: l.key.clone(),
                 group: group as u16,
                 targeted: l.targeted,
+                requires: l.requires.clone(),
                 effects,
             });
         }

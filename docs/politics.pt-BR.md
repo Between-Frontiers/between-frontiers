@@ -438,6 +438,52 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
 - **Valores de desenho:** a ordem das listas, o ritmo, a consolidação e quem recebe cada programa. Os
   atos vêm de `laws.ron`, citados no campo `source`.
 
+### Quem governa (chave `who_governs`, desligada)
+
+Regra em `crates/bf-sim/src/governing.rs`. Cada país guarda os grupos de interesse em que o governo se
+apoia, o dia da posse e as leis em vigor naquele dia (`GameWorld::governing`).
+
+- **De onde vem a lista.** Em vinte países, de `data/scenario/1925/governing.ron`,
+  com a página lida em cada linha. A fonte dá o fato; ler partido como grupo de interesse é
+  interpretação, e toda linha ainda espera confirmação em documento antes de a chave entrar num perfil. As de Polônia
+  e Turquia são as mais fracas: as páginas não dizem quem apoiava o gabinete. Japão, Argentina, Bélgica,
+  Suíça, Iugoslávia e Egito tiveram a página lida e ficam sem linha, porque ela não diz a base.
+- **Nos outros, uma aproximação.** `data/politics/governing.ron` dá a lista pela forma de governo e pelo
+  voto. Contra doze governos de 1925, com o critério escrito antes, a tabela **reprovou**: 8 certos onde
+  se pediam 9, e proprietários em 79 dos 83 países. Consertado esse erro de desenho, os empresários são o
+  grupo mais comum (51 de 83) e ela acerta 7 dos 12. Os cinco que ela erra (Itália, Alemanha, Polônia,
+  Turquia e México) têm linha própria.
+- **Quando muda.** Só quando muda a forma de governo, quando um país nasce (ele copia a forma do antigo
+  dono, não o governo) ou quando o gabinete cai numa guerra. No último caso, onde há voto, os dois lados
+  trocam de lugar; onde não há, nada muda. Na monarquia constitucional, funcionalismo e militares ficam.
+  Lei comum não mexe na lista.
+- **Satisfação.** O que as leis mudadas desde a posse deram a cada grupo, na unidade das posturas, de
+  -1000 a 1000. É zero na posse: mede a mudança, não o nível.
+- **O que faz.** Na escolha de leis de janeiro do país sem jogador, o grupo fora do governo e o do
+  governo com satisfação abaixo de -300 pesam metade; a soma dos pesos é a mesma. A legitimidade não lê
+  nada disso: ela já conta quem está na rua.
+- **Valores de desenho:** a tabela inteira, o peso de metade e o limite de -300.
+- **Limites.** Não há eleição nem golpe: uma ditadura estável não muda de base.
+
+### Lei presa a pesquisa (chave `law_needs_tech`, desligada)
+
+Uma lei pode pedir uma técnica num estágio (`requires` em `data/politics/laws.ron`). Vale a pesquisa do
+próprio país, não a do mundo. A conta é uma só, `Politics::law_open`.
+
+| Lei | Pede | Por quê |
+|---|---|---|
+| `public_broadcaster`, `state_broadcasting` | `radio`, protótipo | sem rádio funcionando não há emissora. Os atos datados de `laws.ron` são de 1925 a 1936; a Finlândia (1926) e a Noruega (1933) partem do protótipo em 1925 |
+| `universal_secondary` | `mass_schooling`, industrial | o secundário para todos precisa de um primário que já forme alunos e professores em massa. Escolha de desenho: há um só ato datado, o britânico de 1945 |
+
+- **A trava é só na entrada.** Quem já tem a lei fica com ela: em 1925, 28 países têm rádio público ou
+  do Estado sem a técnica. Quem sai só volta quando a tiver, e a tela avisa antes.
+- **Jogador:** o pedido não vale, e a tela de Leis diz o que falta, com link para a Pesquisa.
+- **Movimento:** se o próximo degrau está travado, a causa conta como não atendida. O movimento não
+  cresce e não tira legitimidade por algo que ninguém pode dar.
+- **Grupos de interesse:** o degrau travado não entra na escolha, e o seguinte não toma o lugar dele.
+- **Programa de governo:** a lei travada é pulada e volta a ser vista no outro janeiro.
+- **Save:** nada novo.
+
 ### Placar contra a história
 
 `bf-bench --game` grava em `politics.events`, para cada mudança datada de `laws.ron`, uma pergunta
