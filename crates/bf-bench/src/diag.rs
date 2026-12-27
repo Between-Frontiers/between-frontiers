@@ -130,6 +130,7 @@ pub fn main() -> Result<(), String> {
             history_entries: None,
             monuments: None,
             strikes: None,
+            tariff_offers: None,
             history_pressure: None,
             casus_belli: None,
             claim_memory: None,

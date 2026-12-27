@@ -2378,6 +2378,8 @@ pub struct Rules {
     pub war_memory: Option<crate::war::memory::MemoryRules>,
     /// IA16: the AI's alliances against a common enemy (`Switches::ai_alliance`).
     pub ai_alliance: Option<Arc<crate::alliance::AllianceSetup>>,
+    /// The tariff preferences offered inside a bond (`Switches::tariff_offers`).
+    pub tariff_offers: Option<Arc<crate::preference::OfferSetup>>,
     /// FN16: the AI leaves a defence it would not honour (`Switches::ai_denounce`).
     pub ai_denounce: Option<Arc<crate::alliance::AllianceSetup>>,
     /// FN11: the AI enters a war under way without a duty (`Switches::ai_join_war`).
@@ -3420,6 +3422,13 @@ pub struct Switches {
     /// tension by country; past a mark the sectors whose wage fell stop, and the government
     /// concedes, waits or represses. Off: nobody strikes but against a war.
     pub peace_strikes: bool,
+    /// Tariff preference inside a bond (`crate::preference`, `data/diplomacy/preference.ron`,
+    /// docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem vínculo"; the owner's OT1 to
+    /// OT5): the table's account prices the clauses that cut a tariff, and each January a subject
+    /// and its overlord, one of them with a high tariff, sign the same margin both ways if both
+    /// gain. Needs `negotiation`, `treaties_in_force` and `trade_by_pair`. Off: the account does not
+    /// price a tariff and the AI offers none.
+    pub tariff_offers: bool,
     /// The reach of the mass media (`media`, slice 1; owner's decision MD1, reach measured): each
     /// country's newspapers, radio and television sets and internet users per thousand people as
     /// gradual stocks, and the share they reach (the indicator `media_reach`). Off: nothing is
@@ -3858,6 +3867,7 @@ impl Switches {
         "peace_ask_wait",
         "peace_dividend",
         "peace_strikes",
+        "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
         "peace_refill_by_class",
@@ -4114,6 +4124,7 @@ impl Switches {
             "payments_settle" => self.payments_settle = true,
             "peace_dividend" => self.peace_dividend = true,
             "peace_strikes" => self.peace_strikes = true,
+            "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
@@ -4277,6 +4288,7 @@ pub fn schedule_with_diag(
         grievance,
         war_memory,
         ai_alliance,
+        tariff_offers,
         ai_denounce,
         ai_join,
         rival_aid,
@@ -4370,6 +4382,10 @@ pub fn schedule_with_diag(
         // IA16: the AI's alliances against a common enemy (`Switches::ai_alliance`).
         if let Some(setup) = ai_alliance {
             s.add(crate::alliance::AiAlliance { setup });
+        }
+        // The tariff preferences inside a bond (`Switches::tariff_offers`).
+        if let Some(setup) = tariff_offers {
+            s.add(crate::preference::TariffOffers { setup });
         }
         // FN16: the AI leaves a defence it would not honour (`Switches::ai_denounce`).
         if let Some(setup) = ai_denounce {

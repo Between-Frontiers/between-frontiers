@@ -1082,6 +1082,33 @@ fn strikes_report(w: &bf_sim::game::GameWorld, d: Date, seen: &mut Vec<(usize, b
     }
 }
 
+/// The bonds that take a tariff preference, each January before the offers (`tariff_offers`): the
+/// two tariffs, what each sells the other in the last year, and the margin in force.
+fn bonds_report(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
+    let Some(setup) = data.rules().tariff_offers else {
+        return;
+    };
+    let tag = |c: usize| {
+        w.countries
+            .iter()
+            .nth(c)
+            .map_or("-", |(_, c)| c.tag.as_str())
+    };
+    for b in bf_sim::preference::bonds(&setup, w) {
+        println!(
+            "tariff-bond {} {} of {} tariffs {:.3} {:.3} sells {:.3e} buys {:.3e} margin {:.2}",
+            d.year,
+            tag(b.subject),
+            tag(b.lord),
+            b.tariffs.0.to_f64_lossy(),
+            b.tariffs.1.to_f64_lossy(),
+            w.econ.trade.exports(b.subject, b.lord).to_f64_lossy(),
+            w.econ.trade.exports(b.lord, b.subject).to_f64_lossy(),
+            b.margin.to_f64_lossy(),
+        );
+    }
+}
+
 /// The monuments along the run (`bf_sim::monuments`): what was begun, finished and dropped, why the
 /// others wait, and the two limits of the rule as they came out.
 #[derive(Default)]
@@ -1648,6 +1675,7 @@ fn run(
             monuments.day(data, session.world(), d);
             strikes_report(session.world(), d, &mut strikes_seen);
             if d.month == 1 && d.day == 2 {
+                bonds_report(data, session.world(), d);
                 movements_probe(data, session.world(), d);
             }
         }

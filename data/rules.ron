@@ -729,6 +729,12 @@
     // sectors whose wage fell stop, and the government concedes, waits or represses. Off: nobody
     // strikes but against a war.
     peace_strikes: false,
+    // Tariff preference inside a bond (docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem
+    // vínculo"; data/diplomacy/preference.ron): the table prices the clauses that cut a tariff, and
+    // each January a subject and its overlord, one of them with a high tariff, sign the same margin
+    // both ways if both gain. Needs `negotiation`, `treaties_in_force` and `trade_by_pair`. Off: the
+    // account does not price a tariff and the AI offers none.
+    tariff_offers: false,
     // Only an agreement of the war itself ends it: signed after the war began, or that same day if
     // it gives the war's demand. Needs `war`. Off: any agreement the two leaders signed in the
     // last seven days does, a pact signed before the war included.
