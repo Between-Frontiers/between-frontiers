@@ -753,6 +753,12 @@ registra o motivo no log e segue sem rios.
 
 **Ondas.** De perto, as duas faixas claras ao longo da costa dão lugar a linhas finas, cada vez mais
 espaçadas e fracas longe da terra. Não se mexem: o mapa parado não precisa ser redesenhado.
+A distância até a terra vem de uma textura de 8 bits com um quarto da resolução. O shader a interpola
+por conta própria (`off_coast`), porque sem placa de vídeo o filtro devolve o resultado em passos de 1/255,
+que são 0,63 texel, e a linha saía em degraus.
+A largura da linha sai de quanto a distância muda de um pixel para o vizinho (`dpdx` e `dpdy`), e não de uma
+conta que supõe subida constante: no meio de um estreito ou de um golfo a distância quase não sobe, e a
+linha virava uma mancha de bordas retas.
 
 **Limite.** Os cursos são os de hoje, não os de 1925.
 
