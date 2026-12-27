@@ -87,13 +87,13 @@ fn in_force(w: &GameWorld, c: usize, group: &str) -> &'static str {
     &p.laws[usize::from(l)].key
 }
 
-/// A country under `form` and with none of the four lines of the scenario.
+/// A country under `form` and with none of the lines of the scenario.
 fn with_form(w: &GameWorld, form: &str, vote: Option<&str>) -> usize {
     (0..w.politics.laws.len())
         .find(|&c| {
             in_force(w, c, "government") == form
                 && vote.is_none_or(|v| in_force(w, c, "franchise") == v)
-                && ["GER", "MEX", "ESP", "BRA"]
+                && ["GER", "MEX", "ESP", "BRA", "POL", "TUR"]
                     .iter()
                     .all(|t| index(w, t) != c)
         })
@@ -111,7 +111,7 @@ fn off_nobody_is_said_to_govern() {
 fn the_list_comes_from_the_source_or_from_the_table() {
     let w = seated();
     let (_, sources) = data().governing.as_ref().unwrap();
-    assert_eq!(sources.countries.len(), 4);
+    assert_eq!(sources.countries.len(), 6);
     for d in &sources.countries {
         // Every tag exists, and every line still waits for its document.
         let groups: Vec<&str> = d.groups.iter().map(String::as_str).collect();
