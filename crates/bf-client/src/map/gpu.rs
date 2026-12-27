@@ -45,6 +45,8 @@ pub struct Uniforms {
 
 /// Lives in egui-wgpu's callback resources for the whole session.
 pub struct MapGpu {
+    /// What the map draws to, for who draws over it.
+    pub target: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     uniforms: wgpu::Buffer,
@@ -296,6 +298,7 @@ impl MapGpu {
         });
 
         let gpu = Self {
+            target,
             pipeline,
             bind_group,
             uniforms,
@@ -476,6 +479,7 @@ mod tests {
             ("map.wgsl", include_str!("map.wgsl")),
             ("vector.wgsl", include_str!("vector.wgsl")),
             ("city.wgsl", include_str!("city.wgsl")),
+            ("theatres.wgsl", include_str!("theatres.wgsl")),
         ] {
             let module = naga::front::wgsl::parse_str(source)
                 .unwrap_or_else(|e| panic!("{name}: {}", e.emit_to_string(source)));
