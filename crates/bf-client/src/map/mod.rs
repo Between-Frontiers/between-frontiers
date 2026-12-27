@@ -14,7 +14,9 @@ pub mod rails;
 pub mod sea;
 pub mod ship;
 pub mod table;
+pub mod trade_routes;
 pub mod vector;
+pub mod water;
 pub mod zones;
 
 use std::collections::BTreeSet;
@@ -32,6 +34,10 @@ const FIELD_RANGE: f32 = 40.0;
 /// Texels per pixel below which the provinces and the borders are drawn as vectors: from there on
 /// a texel covers more than a pixel and its steps would show.
 const VECTOR_BELOW: f32 = 1.0;
+/// Texels per screen pixel from which the pointer takes a country whole: where the province
+/// borders are gone and those of the states thin down (`province_k` and `state_k` in `map.wgsl`).
+/// A state is a few pixels wide by then.
+const COUNTRIES_FROM: f32 = 2.2;
 /// Pixels per texel at which the ground starts to show up close, and at which it is all there.
 const GROUND_FROM: f32 = 1.0;
 const GROUND_FULL: f32 = 2.5;
@@ -547,6 +553,11 @@ impl Camera {
         };
     }
 
+    /// Whether any of the table is in the view: it is drawn then.
+    fn shows_table(&self, map: &MapData, rect: Rect) -> bool {
+        self.table && !sheet(map).contains_rect(self.sight(rect))
+    }
+
     /// Whether the table shows around the map.
     fn table_in_sight(&self, map: &MapData, view: Vec2) -> bool {
         let rim = RIM * table::unit(map);
@@ -764,6 +775,8 @@ pub struct MapResponse {
     /// The monument of 1925 whose drawing is under the pointer, when the cities show.
     pub hovered_landmark: Option<landmark::Standing>,
     pub clicked_sea: bool,
+    /// The camera is so far back that the pointer means the country, not one of its states.
+    pub far: bool,
     /// Where the pointer is over the map, in texels, on land or at sea.
     pub hovered_at: Option<Pos2>,
     /// Where the click fell, in texels, on land or at sea.
@@ -815,6 +828,10 @@ pub struct MapView {
     pub camera: Option<Camera>,
     pub hovered_owner: Option<usize>,
     pub selected_owner: Option<usize>,
+    /// Id of the state whose border is lit.
+    pub selected_state: Option<u16>,
+    /// The box around the last state lit, in texels.
+    lit: Option<(u16, [f32; 4])>,
     pub show_labels: bool,
     /// 0 turns the terrain shading off, 1 is full.
     pub relief_strength: f32,
@@ -851,6 +868,8 @@ impl MapView {
             camera: None,
             hovered_owner: None,
             selected_owner: None,
+            selected_state: None,
+            lit: None,
             show_labels: true,
             relief_strength: 1.0,
             vector: true,
@@ -874,6 +893,23 @@ impl MapView {
         self.palette_version += 1;
     }
 
+    /// The box around the selected state; found once, it reads the whole map.
+    fn lit_box(&mut self, map: &MapData) -> [f32; 4] {
+        let Some(state) = self.selected_state else {
+            return [0.0; 4];
+        };
+        if let Some((s, found)) = self.lit
+            && s == state
+        {
+            return found;
+        }
+        let found = map.states_bounds(&[state].into()).map_or([0.0; 4], |r| {
+            [r.min.x, r.min.y, r.max.x + 2.0, r.max.y + 2.0]
+        });
+        self.lit = Some((state, found));
+        found
+    }
+
     /// How much of the ground shows, 0 to 1. The other lenses speak through their colours, so
     /// they keep them whole.
     fn ground_shown(&self, texel_per_px: f32) -> f32 {
@@ -885,7 +921,24 @@ impl MapView {
         k * k * (3.0 - 2.0 * k)
     }
 
+    /// The map and what lies on the table around it.
     pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        map: &MapData,
+        world: &World,
+        names: &dyn Fn(usize) -> String,
+        mode: MapMode,
+    ) -> MapResponse {
+        let out = self.show_sheet(ui, rect, map, world, names, mode);
+        self.paint_table(ui, rect, map);
+        out
+    }
+
+    /// The map alone, for who draws on it: what lies on the table comes over the sheet's edge, so
+    /// `paint_table` goes after all that is laid on the map.
+    pub fn show_sheet(
         &mut self,
         ui: &mut Ui,
         rect: Rect,
@@ -1093,8 +1146,9 @@ impl MapView {
         let view_size = view / camera.zoom;
         let origin = camera.center - view_size / 2.0;
         let texel_per_px = 1.0 / (camera.zoom * ppp);
+        out.far = texel_per_px >= COUNTRIES_FROM;
         let sight = camera.sight(rect);
-        let table_shown = camera.table && !sheet(map).contains_rect(sight);
+        let table_shown = camera.shows_table(map, rect);
         let uniforms = gpu::Uniforms {
             view_origin: [origin.x, origin.y],
             view_size: [view_size.x, view_size.y],
@@ -1122,7 +1176,9 @@ impl MapView {
             } else {
                 0.0
             },
-            _pad: [0.0; 2],
+            selected_state: self.selected_state.map_or(0, u32::from),
+            _pad: 0,
+            lit_box: self.lit_box(map),
         };
         let shown = if uniforms.vector == 1 && uniforms.ground > 0.0 {
             cities::Cities::shown(1.0 / texel_per_px)
@@ -1174,9 +1230,6 @@ impl MapView {
             &mut self.rails,
             shown,
         );
-        if table_shown {
-            table::paint(ui, rect, &camera, map, &self.desk);
-        }
         if self.show_labels {
             self.paint_labels(ui, rect, &camera, map, names, mode);
             if shown > 0.0 {
@@ -1184,6 +1237,13 @@ impl MapView {
             }
         }
         out
+    }
+
+    /// What lies on the table, over the edge of the map.
+    pub fn paint_table(&self, ui: &Ui, rect: Rect, map: &MapData) {
+        if let Some(camera) = self.camera.filter(|c| c.shows_table(map, rect)) {
+            table::paint(ui, rect, &camera, map, &self.desk);
+        }
     }
 
     /// The names of the cities, under each; where two meet, the greater city keeps its own.

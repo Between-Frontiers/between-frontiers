@@ -1,5 +1,6 @@
 //! Key tips: with the leader key, a letter shows over every element the player can act on;
-//! typing it acts.
+//! typing it acts. A command that already answers to one key shows that key instead of a letter,
+//! so that the tips teach the key that works without them.
 //!
 //! Codes come from the element, not from where it sits: a command brings its own letter, a
 //! list item (a law group, a resource) brings a family letter and its own key. Within one
@@ -12,6 +13,9 @@ use egui::Rect;
 /// How an element asks for its code.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Spec {
+    /// A command's own key, as printed on the board. The key acts by itself; when it is a letter
+    /// or a digit, no code on the screen starts with it.
+    Key(String),
     /// A registered command's own letter; wins a tie with [`Spec::Single`].
     Command(char),
     /// One character, preferably this one.
@@ -39,6 +43,7 @@ pub enum Side {
 }
 
 const ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const DIGITS: &str = "0123456789";
 
 /// Codes for one screen's targets, by target id. Depends only on the set of targets, never on
 /// the order they were drawn in.
@@ -47,8 +52,17 @@ pub fn assign(targets: &[Target]) -> BTreeMap<String, String> {
     // (rank, id, letter): commands first.
     let mut singles: Vec<(u8, &str, char)> = Vec::new();
     let mut families: BTreeMap<char, Vec<(&str, &str)>> = BTreeMap::new();
+    // First characters in use: the real keys first, they are not ours to choose.
+    let mut used: HashSet<char> = HashSet::new();
     for t in targets {
         match &t.spec {
+            Spec::Key(label) => {
+                let mut chars = label.chars();
+                if let (Some(c), None) = (chars.next(), chars.next()) {
+                    used.insert(c.to_ascii_uppercase());
+                }
+                out.insert(t.id.clone(), label.clone());
+            }
             Spec::Command(c) => singles.push((0, &t.id, c.to_ascii_uppercase())),
             Spec::Single(c) => singles.push((1, &t.id, c.to_ascii_uppercase())),
             Spec::Item { family, key } => families
@@ -60,8 +74,34 @@ pub fn assign(targets: &[Target]) -> BTreeMap<String, String> {
     singles.sort();
     let mut seen_ids = HashSet::new();
     singles.retain(|s| seen_ids.insert(s.1));
-    // First characters in use: families first, they hold many items each.
-    let mut used: HashSet<char> = families.keys().copied().collect();
+    // Then the families, they hold many items each. One whose letter is a real key here moves to a
+    // letter nothing else on the screen asks for, or to any free one.
+    let wanted: HashSet<char> = families
+        .keys()
+        .copied()
+        .chain(singles.iter().map(|s| s.2))
+        .collect();
+    let mut placed: Vec<(char, Vec<(&str, &str)>)> = Vec::new();
+    let mut moved = Vec::new();
+    for (family, items) in families {
+        if used.insert(family) {
+            placed.push((family, items));
+        } else {
+            moved.push(items);
+        }
+    }
+    for items in moved {
+        let free = |c: &char| !used.contains(c);
+        let letters = || ALPHABET.chars().chain(DIGITS.chars());
+        let letter = letters()
+            .filter(free)
+            .find(|c| !wanted.contains(c))
+            .or_else(|| letters().find(free));
+        if let Some(c) = letter {
+            used.insert(c);
+            placed.push((c, items));
+        }
+    }
     // A single that asks for its own letter wins over one that only falls back to it: first
     // pass gives preferred letters, in id order; second pass places the rest.
     let mut pending = Vec::new();
@@ -78,6 +118,7 @@ pub fn assign(targets: &[Target]) -> BTreeMap<String, String> {
             .map(|c| c.to_ascii_uppercase())
             .filter(char::is_ascii_alphanumeric)
             .chain(ALPHABET.chars())
+            .chain(DIGITS.chars())
             .find(|c| !used.contains(c));
         if let Some(c) = letter {
             used.insert(c);
@@ -85,7 +126,7 @@ pub fn assign(targets: &[Target]) -> BTreeMap<String, String> {
         }
         // Out of letters: the element goes without a tip; the mouse still reaches it.
     }
-    for (family, mut items) in families {
+    for (family, mut items) in placed {
         items.sort();
         items.dedup_by(|a, b| a.0 == b.0);
         let mut taken = HashSet::new();
@@ -95,7 +136,7 @@ pub fn assign(targets: &[Target]) -> BTreeMap<String, String> {
                 .map(|c| c.to_ascii_uppercase())
                 .filter(char::is_ascii_alphanumeric)
                 .chain(ALPHABET.chars())
-                .chain("0123456789".chars())
+                .chain(DIGITS.chars())
                 .find(|c| !taken.contains(c));
             if let Some(c) = second {
                 taken.insert(c);
@@ -318,6 +359,55 @@ mod tests {
         let codes = assign(&[single("a.b", 'H'), item("x.1", 'H', "one")]);
         assert_ne!(codes["a.b"], "H");
         assert_prefix_free(&codes);
+    }
+
+    fn key(id: &str, label: &str) -> Target {
+        Target {
+            id: id.into(),
+            spec: Spec::Key(label.into()),
+            rect: Rect::NOTHING,
+            side: Side::Auto,
+        }
+    }
+
+    /// A real key keeps its label; whatever asked for the same letter moves off it.
+    #[test]
+    fn a_real_key_is_never_the_start_of_a_code() {
+        let targets = [
+            key("window.economy", "N"),
+            key("window.menu", "F10"),
+            key("time.pause", "Space"),
+            key("gov.tab_works", "Shift+B"),
+            single("campaign.save_named", 'N'),
+            single("map.pen", 'X'),
+            item("orders.a", 'N', "armour"),
+            item("orders.b", 'N', "bombers"),
+            item("rows.a", 'F', "armour"),
+        ];
+        let codes = assign(&targets);
+        assert_eq!(codes.len(), targets.len());
+        assert_eq!(codes["window.economy"], "N");
+        assert_eq!(codes["window.menu"], "F10");
+        assert_eq!(codes["time.pause"], "Space");
+        assert_eq!(codes["gov.tab_works"], "Shift+B");
+        assert_eq!(codes["map.pen"], "X");
+        // F10 is one key, not an F: the family keeps its letter.
+        assert_eq!(codes["rows.a"], "FA");
+        for id in ["campaign.save_named", "orders.a", "orders.b"] {
+            assert!(!codes[id].starts_with('N'), "{id}: {}", codes[id]);
+        }
+        let typed: BTreeMap<String, String> = codes
+            .into_iter()
+            .filter(|(id, _)| {
+                targets
+                    .iter()
+                    .any(|t| t.id == *id && !matches!(t.spec, Spec::Key(_)))
+            })
+            .collect();
+        assert_prefix_free(&typed);
+        let mut shuffled = targets.to_vec();
+        shuffled.reverse();
+        assert_eq!(assign(&shuffled), assign(&targets));
     }
 
     /// Labels of a dense row of small buttons and a column of rows never overlap, and stay

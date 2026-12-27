@@ -1,4 +1,5 @@
-//! Prints of the shortcuts you can find: the keys on the buttons and tabs, and the sheet (F1).
+//! Prints of the shortcuts you can find: the keys on the buttons and tabs after Alt, and the sheet
+//! (F1).
 //! `cargo test -p bf-client --release --test shots_shortcuts -- --ignored`; images in
 //! `target/screenshots/shortcuts/`.
 
@@ -17,8 +18,9 @@ fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
     }
 }
 
-/// Britain in February 1926: the government open, each button of the top bar and each tab with
-/// its own key in a corner; then the sheet of keys (F1) over it, and the sheet searched.
+/// Britain in February 1926: the government open, with no key in sight; the same after Alt, each
+/// button of the top bar and each tab with its own key; then the sheet of keys (F1) over it, and
+/// the sheet searched.
 /// Portuguese at 1600 × 900, English at 1280 × 720.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
@@ -43,7 +45,12 @@ fn shortcuts_in_sight() {
         settle(&mut h);
         h.key_press(egui::Key::G);
         settle(&mut h);
-        shot(&mut h, THEME, &format!("296-keys-on-buttons-{tag}"));
+        shot(&mut h, THEME, &format!("295-no-keys-{tag}"));
+        h.key_press(egui::Key::AltLeft);
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("296-keys-after-alt-{tag}"));
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
         h.key_press(egui::Key::F1);
         settle(&mut h);
         shot(&mut h, THEME, &format!("297-keys-sheet-{tag}"));

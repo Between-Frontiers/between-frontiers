@@ -68,6 +68,21 @@ impl AgreementLine {
         Some((year, (last - year * 12) as u8))
     }
 
+    /// The day (ISO) the last clause ends when every clause has its own end; `None` while one
+    /// lasts without end. An agreement may end this way with no term of its own.
+    pub fn clauses_until(&self) -> Option<&str> {
+        let mut last = None;
+        for c in &self.clauses {
+            last = last.max(Some(c.until.as_deref()?));
+        }
+        last
+    }
+
+    /// [`Self::peace_until`] while the hold lasts, read in `now` (year, month).
+    pub fn still_held(&self, cooldown: u32, now: (i32, u8)) -> Option<(i32, u8)> {
+        self.peace_until(cooldown).filter(|&until| until >= now)
+    }
+
     fn of(a: &Agreement, me: &str) -> Self {
         let tags = |v: Vec<&str>| v.into_iter().map(str::to_owned).collect::<Vec<_>>();
         AgreementLine {
@@ -169,14 +184,39 @@ pub fn held_pairs(
 /// One breach that touches the player's country.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BreachLine {
+    /// The day of the last one, when the same breach repeats.
     pub date: laplace_schelling::calendar::Date,
+    /// The day of the first one, and how many times it was recorded: a clause that fails its
+    /// monthly test is one line, not one a month.
+    pub since: laplace_schelling::calendar::Date,
+    pub times: u32,
     pub agreement: String,
     pub clause: Option<&'static str>,
     pub by: String,
     pub harmed: Vec<String>,
-    /// What the harmed lose, real dollars.
+    /// What the harmed lose with the last one, real dollars.
     pub value: f64,
     pub cause: BreachCause,
+}
+
+/// The breaches, latest first, with the repeats of one (same agreement, clause, breaker, harmed
+/// and cause) on the line of its last day.
+fn grouped(latest_first: impl Iterator<Item = BreachLine>) -> Vec<BreachLine> {
+    let mut out: Vec<BreachLine> = Vec::new();
+    for b in latest_first {
+        let same = out.iter_mut().find(|o| {
+            (&o.agreement, o.clause, &o.by, &o.harmed, &o.cause)
+                == (&b.agreement, b.clause, &b.by, &b.harmed, &b.cause)
+        });
+        match same {
+            Some(o) => {
+                o.since = b.since;
+                o.times += 1;
+            }
+            None => out.push(b),
+        }
+    }
+    out
 }
 
 /// One country's reputation: what its broken promises weigh, by kind.
@@ -239,11 +279,11 @@ pub struct AgreementsView {
     pub signature: Signature,
 }
 
-/// The agreements, ended ones, breaches, denunciations asked, reputations, the year, and the
+/// The agreements, ended ones, breaches, denunciations asked, reputations, the month, and the
 /// caps by type in force (a denunciation of caps drops some).
-pub type Signature = (usize, usize, usize, usize, usize, i32, usize, usize);
+pub type Signature = (usize, usize, usize, usize, usize, (i32, u8), usize, usize);
 
-pub fn signature(world: &GameWorld, year: i32) -> Signature {
+pub fn signature(world: &GameWorld, month: (i32, u8)) -> Signature {
     let t = &world.treaties;
     (
         t.agreements.len(),
@@ -251,7 +291,7 @@ pub fn signature(world: &GameWorld, year: i32) -> Signature {
         t.breaches.len(),
         t.table.denounce.len(),
         t.reputation.len(),
-        year,
+        month,
         t.agreements
             .iter()
             .flat_map(|a| &a.kept)
@@ -341,7 +381,7 @@ fn exits(t: &bf_sim::treaty::TreatyState, me: &str) -> Vec<(u32, ExitLine)> {
 pub fn read(
     world: &GameWorld,
     me: &str,
-    year: i32,
+    month: (i32, u8),
     can_denounce: bool,
     ai_denounce: bool,
 ) -> Option<AgreementsView> {
@@ -372,39 +412,41 @@ pub fn read(
         })
         .collect();
     let find = |id: u32| t.agreements.iter().chain(&t.ended).find(|a| a.id == id);
-    let breaches = t
-        .breaches
-        .iter()
-        .rev()
-        .filter(|b| b.by == me || b.harmed.iter().any(|h| h == me))
-        .filter(|b| {
-            let told =
-                |a: &AgreementLine| a.id == b.agreement && a.left.iter().any(|x| x.by == b.by);
-            !matches!(b.cause, BreachCause::Denounced) || !ended.iter().any(told)
-        })
-        .map(|b| {
-            let a = find(b.agreement);
-            let bond = b.agreement == bf_sim::war::third::BOND;
-            BreachLine {
-                date: b.date,
-                agreement: if bond {
-                    crate::crisis_view::BOND_KEY.to_owned()
-                } else {
-                    a.map_or_else(String::new, |a| a.key.clone())
-                },
-                clause: if bond {
-                    Some("defence")
-                } else {
-                    a.and_then(|a| a.kept.get(usize::from(b.clause)))
-                        .map(|c| c.kind.key())
-                },
-                by: b.by.clone(),
-                harmed: b.harmed.clone(),
-                value: b.value.to_f64_lossy(),
-                cause: b.cause,
-            }
-        })
-        .collect();
+    let breaches = grouped(
+        t.breaches
+            .iter()
+            .rev()
+            .filter(|b| b.by == me || b.harmed.iter().any(|h| h == me))
+            .filter(|b| {
+                let told =
+                    |a: &AgreementLine| a.id == b.agreement && a.left.iter().any(|x| x.by == b.by);
+                !matches!(b.cause, BreachCause::Denounced) || !ended.iter().any(told)
+            })
+            .map(|b| {
+                let a = find(b.agreement);
+                let bond = b.agreement == bf_sim::war::third::BOND;
+                BreachLine {
+                    date: b.date,
+                    since: b.date,
+                    times: 1,
+                    agreement: if bond {
+                        crate::crisis_view::BOND_KEY.to_owned()
+                    } else {
+                        a.map_or_else(String::new, |a| a.key.clone())
+                    },
+                    clause: if bond {
+                        Some("defence")
+                    } else {
+                        a.and_then(|a| a.kept.get(usize::from(b.clause)))
+                            .map(|c| c.kind.key())
+                    },
+                    by: b.by.clone(),
+                    harmed: b.harmed.clone(),
+                    value: b.value.to_f64_lossy(),
+                    cause: b.cause,
+                }
+            }),
+    );
     let causes = t
         .causes
         .iter()
@@ -476,7 +518,7 @@ pub fn read(
             let others = left.into_iter().map(|(_, x)| x);
             others.filter(|x| x.by != me).collect()
         }),
-        signature: signature(world, year),
+        signature: signature(world, month),
     })
 }
 
@@ -499,6 +541,37 @@ mod tests {
             arms_clauses: 0,
             left: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_breach_repeated_every_month_is_one_line() {
+        let breach = |month: u8, by: &str, value: f64| {
+            let date = laplace_schelling::calendar::Date::new(1931, month, 1);
+            BreachLine {
+                date,
+                since: date,
+                times: 1,
+                agreement: "versailles".into(),
+                clause: Some("arms_limit"),
+                by: by.into(),
+                harmed: vec!["FRA".into()],
+                value,
+                cause: BreachCause::TestFailed,
+            }
+        };
+        let lines = grouped(
+            [
+                breach(7, "GER", 3.0),
+                breach(6, "HUN", 9.0),
+                breach(6, "GER", 2.0),
+                breach(5, "GER", 1.0),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(lines.len(), 2);
+        assert_eq!((lines[0].times, lines[0].value), (3, 3.0));
+        assert_eq!((lines[0].since.month, lines[0].date.month), (5, 7));
+        assert_eq!((lines[1].by.as_str(), lines[1].times), ("HUN", 1));
     }
 
     /// The last month shown is the last one `shadow::peace_holds` counts: the hold is
@@ -527,6 +600,28 @@ mod tests {
             Some((1955, 11))
         );
         assert_eq!(line("agreement-1", None).peace_until(60), None);
+        // The line goes with the hold, in the middle of the year.
+        let a = line("agreement-1", Some(1950));
+        assert_eq!(a.still_held(54, (1955, 5)), Some((1955, 5)));
+        assert_eq!(a.still_held(54, (1955, 6)), None);
+    }
+
+    /// The end of the last clause, and none while one clause has no end.
+    #[test]
+    fn an_agreement_ends_with_its_last_clause() {
+        let clause = |until: Option<&str>| ClauseLine {
+            key: "occupation",
+            givers: vec!["GER".into()],
+            receivers: vec!["FRA".into()],
+            mine: true,
+            until: until.map(str::to_owned),
+        };
+        let mut a = line("rhineland_occupation", None);
+        assert_eq!(a.clauses_until(), None);
+        a.clauses = vec![clause(Some("1935-03-01")), clause(Some("1935-01-10"))];
+        assert_eq!(a.clauses_until(), Some("1935-03-01"));
+        a.clauses.push(clause(None));
+        assert_eq!(a.clauses_until(), None);
     }
 
     /// Only a treaty signed at the table, and only the parties across it from the player.

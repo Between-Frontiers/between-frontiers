@@ -5,7 +5,6 @@
 use bf_i18n::Arg;
 use bf_sim::delegation::Lever;
 use bf_ui_kit::tokens::space;
-use bf_ui_kit::{Button, ButtonSize};
 use egui::Ui;
 
 use super::gov_ui::control_row;
@@ -33,9 +32,10 @@ fn research(cx: &TabContext<'_>) -> Option<Count> {
     Some(if taken { (all, 0) } else { (0, all) })
 }
 
-pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+/// True when the works' page is among the listed.
+pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) -> bool {
     if !v.folders || v.folder.is_none() {
-        return;
+        return false;
     }
     let i18n = cx.i18n;
     bf_ui_kit::caption(ui, &i18n.tr("folder-overview"));
@@ -72,11 +72,13 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         ),
         ("folder-research", "research", Page::Research, research(cx)),
     ];
+    let mut works = false;
     for (name, key, page, count) in folders {
         // A folder without levers in this campaign.
         let Some((own, delegated)) = count.filter(|(own, delegated)| own + delegated > 0) else {
             continue;
         };
+        works |= key == "works";
         let name = i18n.tr(name);
         let who = if own == 0 {
             i18n.tr("folder-overview-delegated")
@@ -99,7 +101,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         }
         let open = i18n.tr("folder-overview-open");
         let button = control_row(ui, &format!("{name}: {who}"), |ui| {
-            Button::ghost(&open).size(ButtonSize::Small).show(ui)
+            bf_ui_kit::link(ui, &open)
         });
         // Which one it opens, to who hears the page instead of seeing it.
         let said = format!("{open}: {name}");
@@ -114,4 +116,5 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         }
     }
     bf_ui_kit::gap(ui, space::SM);
+    works
 }

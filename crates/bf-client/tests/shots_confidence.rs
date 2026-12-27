@@ -1,5 +1,5 @@
 //! Prints of the money tab's confidence (C3, with the month's reading of C1): the United States
-//! with `private_debt` and `confidence` on, to mid-1930.
+//! with `private_debt`, `confidence` and `banking_law` on, to mid-1930.
 //! `cargo test -p bf-client --release --test shots_confidence -- --ignored`; images in
 //! `target/screenshots/confidence/`.
 
@@ -16,10 +16,11 @@ use shots::*;
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn confidence_section() {
     let env = rules_env::rules_env();
-    env.set("private_debt,confidence");
+    env.set("private_debt,confidence,banking_law");
     let user = std::env::temp_dir().join(format!("bf-shots-confidence-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    let switches = bf_sim::game::Switches::parse("private_debt,confidence").expect("switches");
+    let switches =
+        bf_sim::game::Switches::parse("private_debt,confidence,banking_law").expect("switches");
     let s = session("USA", Date::new(1930, 7, 1), switches);
     for (locale, size, name, tab, heading, last, profit, investors) in [
         (
@@ -110,10 +111,11 @@ fn confidence_section() {
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn a_fear_short_of_panic() {
     let env = rules_env::rules_env();
-    env.set("private_debt,confidence");
+    env.set("private_debt,confidence,banking_law");
     let user = std::env::temp_dir().join(format!("bf-shots-fear-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    let switches = bf_sim::game::Switches::parse("private_debt,confidence").expect("switches");
+    let switches =
+        bf_sim::game::Switches::parse("private_debt,confidence,banking_law").expect("switches");
     let mut s = session("USA", Date::new(1926, 7, 10), switches);
     let w = s.sim.world_mut();
     let usa = w
@@ -121,14 +123,21 @@ fn a_fear_short_of_panic() {
         .iter()
         .position(|(_, c)| c.tag == "USA")
         .expect("the United States");
-    w.confidence.markets[usa].investor = -550;
-    for (locale, size, name, tab, investors) in [
+    // The households in fear past the 1st of January, which moves the movement for the insurance.
+    while s.clock().date < Date::new(1927, 1, 10) {
+        s.sim.world_mut().confidence.markets[usa].household = -900;
+        s.sim.step();
+    }
+    let market = &mut s.sim.world_mut().confidence.markets[usa];
+    (market.investor, market.household) = (-550, -550);
+    for (locale, size, name, tab, investors, movement) in [
         (
             "pt-BR",
             egui::vec2(1920.0, 1080.0),
             "pt",
             "Moeda e dívida",
             "Investidores",
+            "Movimento pela garantia",
         ),
         (
             "pt-BR",
@@ -136,6 +145,7 @@ fn a_fear_short_of_panic() {
             "pt-1280",
             "Moeda e dívida",
             "Investidores",
+            "Movimento pela garantia",
         ),
         (
             "en",
@@ -143,6 +153,7 @@ fn a_fear_short_of_panic() {
             "en-1280",
             "Money and debt",
             "Investors",
+            "Movement for the guarantee",
         ),
     ] {
         let home = user.join(name);
@@ -155,6 +166,14 @@ fn a_fear_short_of_panic() {
         h.get_by_label(investors).scroll_to_me();
         h.run_steps(8);
         shot(&mut h, "confidence", &format!("243-confidence-fear-{name}"));
+        h.get_by_label(movement).scroll_to_me();
+        h.run_steps(8);
+        h.get_by_label(movement).hover();
+        for _ in 0..40 {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            h.run_steps(1);
+        }
+        shot(&mut h, "confidence", &format!("244-movement-{name}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

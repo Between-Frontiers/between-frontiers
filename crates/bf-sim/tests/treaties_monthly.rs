@@ -23,6 +23,8 @@ fn setup() -> TreatySetup {
         decay: Fixed::from_ratio(1, 10),
         government: Vec::new(),
         clauses: None,
+        entering: Vec::new(),
+        steps: Vec::new(),
     }
 }
 

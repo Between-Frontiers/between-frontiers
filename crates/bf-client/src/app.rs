@@ -46,6 +46,8 @@ pub struct Shared {
     /// and its overlay on the GPU.
     pub sea: Option<Result<std::sync::Arc<crate::map::sea::SeaLayer>, String>>,
     pub sea_texture: Option<Vec<(egui::TextureHandle, egui::Rect)>>,
+    /// The routes of the trade on the sea lens, with the thread that looks for their ways.
+    pub trade_routes: Option<crate::map::trade_routes::TradeRoutes>,
     /// The map's owners changed (a border operation): the GPU side is built again next frame.
     pub map_gpu_dirty: bool,
     toast: Option<(String, f64)>,
@@ -273,6 +275,7 @@ impl App {
             first_tips: false,
             sea: None,
             sea_texture: None,
+            trade_routes: None,
             map_gpu_dirty: false,
             toast: None,
         };
@@ -319,6 +322,10 @@ impl App {
         if let Some(view) = &mut shared.map_view {
             view.camera = None;
             view.selected_owner = None;
+            view.selected_state = None;
+        }
+        if let Some(routes) = &mut shared.trade_routes {
+            routes.forget();
         }
         // Outside a campaign the scenario's figures stand; a campaign reads its own again.
         let owners_changed = shared

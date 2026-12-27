@@ -284,7 +284,7 @@ pub struct GameWorld {
     #[serde(default)]
     pub switching: crate::econ::switching::SwitchingState,
     /// Who lost a job or an income from the land, by region (`econ::livelihood`, switch
-    /// `lost_living`); empty while it is off. Written with the economy (`ECON`).
+    /// `lost_living` or `laid_off_wait`); empty while both are off. Written with the economy (`ECON`).
     #[serde(default)]
     pub livelihood: crate::econ::livelihood::LivelihoodState,
     /// The share market of each country (`econ::shares`, switch `share_market`); empty while it
@@ -2558,6 +2558,12 @@ pub struct Switches {
     /// Versailles's bans on them (arts. 171, 198, 191). Read at load (the scenario's treaties).
     /// Off: the treaties cap men and the tonnage of capital ships and carriers only.
     pub arms_by_type: bool,
+    /// TC1, the caps by type bind the conversions (`war::arms::CapRoom`, docs/war.pt-BR.md, "O
+    /// teto na conversão"): the yearly conversions and the modernization of any country stop at
+    /// a cap its government did not confirm passing, and a land type counts as armour only in
+    /// the generations with armoured vehicles (TC1a). Needs `arms_by_type`. Off: only the orders
+    /// are cut, and the infantry on lorries counts as tanks.
+    pub caps_bind_conversions: bool,
     /// Secret rearmament (the owner's AL5, AL8 and AL9 alternative; `war::arms::SecretRules`):
     /// with `arms_by_type`, a cap passed in secret leaves evidence instead of a breach; an
     /// inspection or the others' intelligence finds it (a breach worth the months hidden), and
@@ -2900,6 +2906,11 @@ pub struct Switches {
     /// money changes method when the other one loses clearly less. Off: only when the other one
     /// earns.
     pub switch_by_real_loss: bool,
+    /// `econ::yearly::unsold` (docs/trades-1925.pt-BR.md, "Só moderniza quem vende"): a grain, maize
+    /// or rice farm changes method only where the country runs and sells at least nine tenths of
+    /// what those farms can grow, the bar a new farm already clears. A method the government
+    /// ordered is not held. Off: a farm modernizes with its harvest unsold.
+    pub staple_farms_switch_if_sold: bool,
     /// TR1 (`econ::yearly`, docs/trades-1925.pt-BR.md): a farm that weighs a machine counts as
     /// saved only the hands it pays: its peasants eat whether they work or not. Off: every hand
     /// a machine replaces counts as a wage saved.
@@ -3105,6 +3116,23 @@ pub struct Switches {
     /// never received it, no longer pays it, nor gains by their loss. Off: the fund loses each
     /// week what those firms earn, and gains what they lose.
     pub state_firm_profit_once: bool,
+    /// MT1 a (`economy::UpkeepRules::spare_ceiling_loose`, docs/economy.pt-BR.md, "A manutenção
+    /// como reposição"): households spend what is left of their income after saving, whatever
+    /// multiple of their needs it reaches. Off: what is above `spare_ceiling` times the upper
+    /// needs goes to the investment fund.
+    pub households_spend_spare: bool,
+    /// FX1 (`economy::BuildingDef::capital_years`, docs/economy.pt-BR.md, "O custo da obra por
+    /// prédio"): a new level costs the years of its value added that its own trade ties up. Off:
+    /// three years for every building.
+    pub cost_by_building: bool,
+    /// MT1 b (`econ::last_plant::mend`, same section): the fund pays by month for what the
+    /// private plants wear out, before any new work, and buys no general upkeep. Off: it spends
+    /// 3 % of itself a week on upkeep that mends no plant, and the plants wear out in January.
+    pub upkeep_replaces_wear: bool,
+    /// CZ1 (`research::UnderSwitch`, same document, "A obra mecanizada e a técnica"): mechanized
+    /// construction waits for the technology that lists it. Off: any builder may take it up from
+    /// 1925 on.
+    pub mechanized_works_by_technology: bool,
     /// Each lever of the player's country is the player's, its folder's or the law's
     /// (`delegation`, `docs/delegation.pt-BR.md`). So far money and trade: an autonomous central
     /// bank sets its own rate, and the government's stays aside until the bank answers to the
@@ -3131,6 +3159,10 @@ pub struct Switches {
     /// rule fades over a generation; what it takes, over five years. Off: every country starts at
     /// the life its comfort, schooling and food give.
     pub life_start_1925: bool,
+    /// Nobody of `characters` dies before the day of their death in history; from that day on the
+    /// country's mortality counts, as without it (`docs/history-rails.pt-BR.md`, "A vida
+    /// histórica"). Needs `characters`. Off: the mortality counts from 1925.
+    pub historical_lives: bool,
     /// H8, the starting rule "historical pressure" (`historical_pressure`;
     /// `docs/history-rails.pt-BR.md`, "Regras de partida", HR11): switches H2 to H7 on together
     /// (`casus_belli`, `characters`, `history_agendas`, `history_entries`, `history_pressure`,
@@ -3142,6 +3174,11 @@ pub struct Switches {
     /// records the month each milestone comes and closes; nothing else reads it yet. Off: no entry
     /// is followed.
     pub history_entries: bool,
+    /// The entries of the interwar years (`data/history/entries_interwar.ron`,
+    /// `docs/history-rails.pt-BR.md`, "Entradas de 1925 a 1933"), after those of
+    /// `history_entries`: they open, mark and push as the others. Needs `history_entries`. Off:
+    /// none of them is followed.
+    pub history_entries_interwar: bool,
     /// H3, the historical pressure (`history_pressure`, `data/history/pressure.ron`,
     /// `docs/history-rails.pt-BR.md`): an open historical entry multiplies the margin of the
     /// movements it pushes, up to as much again, by its proximity to the entry's preconditions
@@ -3302,6 +3339,13 @@ pub struct Switches {
     /// could make lays off part of its crew each month. Off, every level employs its full crew
     /// whatever it sells.
     pub jobs_follow_use: bool,
+    /// The laid off wait for a job (`econ::monthly::Labour::laid_off_wait`,
+    /// docs/depression.pt-BR.md, "O demitido espera"): a plant keeps its whole crew down to 90 %
+    /// of use, and whoever it lays off does no street work, and counts as unemployed, until a
+    /// plant hires again or, 4 % a month, until the street is what he does. Needs
+    /// `jobs_follow_use`; without it, nothing happens. Off: the laid off are on the street the
+    /// same month.
+    pub laid_off_wait: bool,
     /// FN3, the range of the nuclear launchers (`war::range`, docs/war.pt-BR.md, "Alcance dos
     /// lançadores"): each launcher type and generation reaches so many km from the country's
     /// states and the bases its agreements give it, the missile submarine from any coast; the
@@ -3505,6 +3549,25 @@ pub struct Switches {
     /// reads to call third parties, and what a breach is recorded against. Off: only the
     /// agreements signed in play are kept.
     pub treaties_in_force: bool,
+    /// The agreements of 1925 end on the date already fixed or promised when the game starts
+    /// (`diplomacy::Treaty::term_end`, docs/treaties.pt-BR.md, "O prazo previsto"), and an
+    /// agreement whose every clause passed its end leaves the list. Needs `treaties_in_force`.
+    /// Off: they last until someone denounces them.
+    pub treaty_terms: bool,
+    /// The treaties already signed when the game starts and not yet in force enter on their date
+    /// (`treaty::Agreement::entering`, docs/treaties.pt-BR.md, "Assinado antes de 1925"): of the
+    /// scenario, the Nine-Power Treaty. Needs `treaties_in_force`. Off: they never enter.
+    pub signed_treaties_enter: bool,
+    /// The payments between governments that a treaty signed by the start date already fixed for
+    /// later years change on their date (`treaty::annuity_steps`, docs/treaties.pt-BR.md, "Os
+    /// degraus da anuidade"): of the scenario, the Dawes plan's. A line whose payment an
+    /// agreement changed is no longer moved. Off: the first year's payment lasts.
+    pub annuity_steps: bool,
+    /// The creditor weighs a debt revision by what the ledger will pay (`debt_worth`,
+    /// docs/treaties.pt-BR.md, "Quanto vale a dívida"): until the principal ends, with the
+    /// payments already fixed for later years and the default the limit foresees. Off: the
+    /// yearly payment of today times the years left, whatever the principal.
+    pub debt_worth_by_flow: bool,
     /// NU1, the umbrella by the war's direction (`war::balance`, docs/war.pt-BR.md, "O
     /// guarda-chuva e a direção da guerra"): in the war a country declares, or the crisis where
     /// it demands, the bomb of an ally that only defends it does not count in the balance; only
@@ -3599,6 +3662,7 @@ impl Switches {
         "nuclear_test_when_ready",
         "ai_peace",
         "annual_rate_compound",
+        "annuity_steps",
         "anti_war",
         "arms_abroad",
         "arms_by_type",
@@ -3612,6 +3676,7 @@ impl Switches {
         "capital_by_gap",
         "capital_follows_rate",
         "capital_local_payout",
+        "caps_bind_conversions",
         "carry_vital_rest",
         "casus_belli",
         "central_bank_by_cause",
@@ -3643,6 +3708,7 @@ impl Switches {
         "conscript_payroll",
         "career_cadre",
         "customs_duties",
+        "debt_worth_by_flow",
         "demand_rest_as_debt",
         "demob_follows_war",
         "depot_ammunition",
@@ -3664,6 +3730,10 @@ impl Switches {
         "farm_productivity_seed",
         "basics_by_own_goods",
         "state_firm_profit_once",
+        "households_spend_spare",
+        "cost_by_building",
+        "upkeep_replaces_wear",
+        "mechanized_works_by_technology",
         "fear_keeps_money",
         "fertility_before_fall",
         "fertility_custom",
@@ -3691,9 +3761,11 @@ impl Switches {
         "colony_port_held",
         "loyal_local_forces",
         "helicopter",
+        "historical_lives",
         "historical_pressure",
         "history_agendas",
         "history_entries",
+        "history_entries_interwar",
         "history_pressure",
         "history_war_push",
         "hospital_needs_school",
@@ -3703,6 +3775,7 @@ impl Switches {
         "influence_ties",
         "jobs_beyond_town_room",
         "jobs_follow_use",
+        "laid_off_wait",
         "land_not_for_sale",
         "land_price",
         "last_plant_upkeep",
@@ -3774,9 +3847,11 @@ impl Switches {
         "self_rule_literacy",
         "shadow_ai",
         "shop_staff_by_census",
+        "signed_treaties_enter",
         "small_market_wage_floor",
         "split_nontradeables",
         "split_state_buyers",
+        "staple_farms_switch_if_sold",
         "state_industry",
         "supply_path",
         "switch_by_level",
@@ -3790,6 +3865,7 @@ impl Switches {
         "trade_by_pair",
         "trade_gross",
         "treaties_in_force",
+        "treaty_terms",
         "umbrella_direction",
         "unemployment_law_apart",
         "union_services",
@@ -3840,6 +3916,7 @@ impl Switches {
             "capital_by_gap" => self.capital_by_gap = true,
             "capital_follows_rate" => self.capital_follows_rate = true,
             "capital_local_payout" => self.capital_local_payout = true,
+            "caps_bind_conversions" => self.caps_bind_conversions = true,
             "carry_vital_rest" => self.carry_vital_rest = true,
             "casus_belli" => self.casus_belli = true,
             "central_bank_by_cause" => self.central_bank_by_cause = true,
@@ -3851,6 +3928,7 @@ impl Switches {
             "claim_fades" => self.claim_fades = true,
             "land_not_for_sale" => self.land_not_for_sale = true,
             "payment_within_cash" => self.payment_within_cash = true,
+            "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
             "land_price" => self.land_price = true,
             "agenda_tension" => self.agenda_tension = true,
@@ -3912,6 +3990,10 @@ impl Switches {
             "fallout_deaths" => self.fallout_deaths = true,
             "basics_by_own_goods" => self.basics_by_own_goods = true,
             "state_firm_profit_once" => self.state_firm_profit_once = true,
+            "households_spend_spare" => self.households_spend_spare = true,
+            "cost_by_building" => self.cost_by_building = true,
+            "upkeep_replaces_wear" => self.upkeep_replaces_wear = true,
+            "mechanized_works_by_technology" => self.mechanized_works_by_technology = true,
             "fear_keeps_money" => self.fear_keeps_money = true,
             "fertility_before_fall" => self.fertility_before_fall = true,
             "fertility_custom" => self.fertility_custom = true,
@@ -3938,12 +4020,14 @@ impl Switches {
             "colony_port_held" => self.colony_port_held = true,
             "loyal_local_forces" => self.loyal_local_forces = true,
             "helicopter" => self.helicopter = true,
+            "historical_lives" => self.historical_lives = true,
             "historical_pressure" => {
                 self.historical_pressure = true;
                 self.bundle_history();
             }
             "history_agendas" => self.history_agendas = true,
             "history_entries" => self.history_entries = true,
+            "history_entries_interwar" => self.history_entries_interwar = true,
             "history_pressure" => self.history_pressure = true,
             "history_war_push" => self.history_war_push = true,
             "hospital_needs_school" => self.hospital_needs_school = true,
@@ -3952,6 +4036,7 @@ impl Switches {
             "independence" => self.independence = true,
             "influence_ties" => self.influence_ties = true,
             "jobs_follow_use" => self.jobs_follow_use = true,
+            "laid_off_wait" => self.laid_off_wait = true,
             "launcher_range" => self.launcher_range = true,
             "law_by_years" => self.law_by_years = true,
             "officer_school" => self.officer_school = true,
@@ -3977,6 +4062,7 @@ impl Switches {
             "shop_staff_by_census" => self.shop_staff_by_census = true,
             "switch_by_level" => self.switch_by_level = true,
             "switch_by_real_loss" => self.switch_by_real_loss = true,
+            "staple_farms_switch_if_sold" => self.staple_farms_switch_if_sold = true,
             "family_hours_unpaid" => self.family_hours_unpaid = true,
             "tractor_cost_by_source" => self.tractor_cost_by_source = true,
             "tractor_harvest_by_source" => self.tractor_harvest_by_source = true,
@@ -4025,6 +4111,9 @@ impl Switches {
             "trade_by_pair" => self.trade_by_pair = true,
             "trade_gross" => self.trade_gross = true,
             "treaties_in_force" => self.treaties_in_force = true,
+            "treaty_terms" => self.treaty_terms = true,
+            "signed_treaties_enter" => self.signed_treaties_enter = true,
+            "annuity_steps" => self.annuity_steps = true,
             "umbrella_direction" => self.umbrella_direction = true,
             "union_services" => self.union_services = true,
             "war" => self.war = true,
@@ -4253,6 +4342,7 @@ pub fn schedule_with_diag(
                     .with_media(media.clone().filter(|_| switches.media_effects))
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
+                    .with_lost_living(switches.lost_living)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone()),
             );
@@ -4382,6 +4472,7 @@ pub fn schedule_with_diag(
         s.add(crate::econ::monthly::Labour {
             cat: Arc::clone(&cat),
             jobs_follow_use: switches.jobs_follow_use,
+            laid_off_wait: switches.laid_off_wait,
             colony_distance: switches.colony_migration_distance,
             colony_one_road: switches.colony_one_road,
             soldiers_follow: switches.demob_follows_war,
@@ -4431,6 +4522,7 @@ pub fn schedule_with_diag(
         s.add(crate::econ::monthly::Investment {
             family_hours: switches.family_hours_unpaid && switches.new_level_family_hours,
             put_back: switches.farm_levels_put_back,
+            hand_farms: switches.hand_farms_last,
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             cat: Arc::clone(&cat),
@@ -4510,6 +4602,7 @@ pub fn schedule_with_diag(
                     tractor: switches.tractor_pace_by_gain,
                     family_hours: switches.family_hours_unpaid,
                     real_loss: switches.switch_by_real_loss,
+                    if_sold: switches.staple_farms_switch_if_sold,
                 },
             });
         }
@@ -4533,6 +4626,7 @@ pub fn schedule_with_diag(
             tractor: switches.tractor_pace_by_gain,
             family_hours: switches.family_hours_unpaid,
             real_loss: switches.switch_by_real_loss,
+            if_sold: switches.staple_farms_switch_if_sold,
             taxes_climb_back: switches.taxes_climb_back,
             taxes_come_down: switches.taxes_come_down,
             hand_farms: switches.hand_farms_last,
@@ -4554,10 +4648,16 @@ pub fn schedule_with_diag(
                     end_years,
                 });
             }
-            if switches.clause_tests || switches.reputation {
+            if switches.clause_tests
+                || switches.reputation
+                || switches.treaty_terms
+                || switches.signed_treaties_enter
+                || switches.annuity_steps
+            {
                 s.add(crate::treaty_system::TreatyMonth {
                     setup,
                     tests: switches.clause_tests,
+                    terms: switches.treaty_terms,
                 });
             }
         }

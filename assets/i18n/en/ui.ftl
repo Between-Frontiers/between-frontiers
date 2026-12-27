@@ -282,6 +282,7 @@ legend-local = Demand met in the state
 legend-unmet = Short
 legend-met = Met
 tip-local = { $good }: { $share } of demand met
+legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
    *[other] { $states } states
@@ -373,6 +374,11 @@ laws-balance-none = No group with clout backs this change. Even so, a proposal i
 laws-balance-minority = The groups against have more political clout. Even so, the law is enacted on the day after the proposal.
 laws-balance-majority = Most of the clout backs this change.
 laws-effects-inert = A new law acts on the economy as soon as it is in force. Some effects, such as pensions, the minimum wage and working hours, only count for the groups' stances for now.
+laws-army-size = Land army in peace
+laws-army-target = The law's target
+laws-army-later = In { $januaries } Januaries
+laws-army-note = Reckoned with today's men of service age and months of service.
+laws-army-budget = Today's budget pays for { $men } men; the army does not grow past that.
 
 cmd-system-pick-find = Find a country by name
     .short = Find country

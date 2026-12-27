@@ -7,11 +7,19 @@ forces-reading-month = Read monthly: { $month } { $year }.
 forces-reading-week = Read weekly: week of { $date }.
 forces-summary = Summary
 forces-men = Men in service, all forces
+forces-men-home = Land, in the metropole
+forces-men-raised = Raised by order
+forces-men-colonial = Colonies
+forces-men-called = Reservists called up
+forces-men-sea = Navy
+forces-men-air = Air force
+forces-men-strategic = Strategic forces
 forces-reserve = Trained reserve
 forces-share = Peace size: share of the men of service age (set in January)
 forces-goods = Goods for the forces
 forces-goods-value = { $week } a week ({ $gdp } of GDP a year)
 forces-peace = In peace: the reserve stays home.
+forces-war-unmobilized = At war, not mobilized: the reserve stays home.
 forces-mobilizing = Mobilization under way: { $reported } reservists in uniform, { $home } still at home.
 forces-units = Types
 forces-col-unit = Type
@@ -24,6 +32,35 @@ forces-col-equipment = Equipment
 forces-col-training = Training
 forces-called-up = { $unit } (reservists)
 forces-decision-hint = To mobilize the reserve, open Agendas and confirm the call-up. To disband units, pick a whole number and confirm.
+forces-decision-hint-levels = To disband units, pick a whole number and confirm.
+levels-title = Level of mobilization
+levels-col-level = Level
+levels-col-men = Reservists, up to
+levels-col-power = Land power
+levels-col-cost = Cost a year (estimate)
+levels-col-cap = Military spending ceiling
+levels-name-0 = 0. Only the army in service
+levels-name-1 = 1. Partial
+levels-name-2 = 2. Broad
+levels-name-3 = 3. General
+levels-now = { $level } (in force)
+levels-cap = up to { $share } of GDP
+levels-cap-peace = as in peace
+levels-note = Men from today's reserve; they report over weeks and leave work. The cost is an estimate, that of equipped infantry: it counts pay, consumption and wear and leaves out combat ammunition. When money is short, the treasury pays less and the army gets less.
+levels-note-power = Land power compares each level with the army in service, which counts as 100%. It counts only the equipment the units and the depot hold today: without it, more men add almost no power.
+levels-capped = The ceiling of the call-up cuts the count: the higher levels call no more men than it allows.
+levels-no-reserve = There is no reservist to call up: no level puts more men in uniform now. The level stands for whoever enters the reserve later.
+levels-slack = More reservists are under arms than the level asks for, but nobody goes home: the return starts only when they pass it by more than a tenth.
+levels-down = The reservists above the level go back home and to work the following week.
+levels-down-parts = { $parts ->
+    [one] The reservists above the level go back home and to work in { $parts } monthly batch.
+   *[other] The reservists above the level go back home and to work in { $parts } monthly batches.
+}
+levels-suspends = At this level the peace army stops: the yearly class of recruits, the size in peace, the modernization and the new ships and aircraft.
+levels-colonial = In a colonial war, more reservists in uniform tire the people faster.
+levels-no-deficit = At level 0, the Treasury folder does not open the deficit cap of a war.
+levels-confirm = Move to level { $level }
+levels-sent = Order given: it takes effect as soon as time runs.
 forces-umbrella-title = Nuclear umbrella
 forces-umbrella = { ART($country, caps: 1) } defends you by agreement and has a tested weapon: in the balance of deterrence, its arsenal counts on your side.
 forces-umbrella-ai = Under an umbrella, the AI opens no nuclear programme and does not test the weapon.
@@ -50,7 +87,8 @@ forces-by-class-months-value = { N($months, "month", "months") }
 forces-by-class-there = It is already at the law's size.
 forces-by-class-next = Next January
 forces-by-class-next-value = { $next } ({ $change })
-forces-by-class-years = Januaries to the target, at that pace
+forces-by-class-later = In { $januaries } Januaries
+forces-by-class-chart = Today and after each of the next { $januaries } Januaries, with today's men of service age and law. The dashed line is the law's target.
 forces-by-class-room = Places to grow each January
 forces-by-class-stuck = Next January does not change the size: the class that leaves takes the whole intake.
 forces-by-class-refill = A January brings in only the share of the class the law takes. The places to grow are those left after replacing the class that leaves.
@@ -59,6 +97,8 @@ forces-budget = Budget ceiling, on land
 forces-budget-pays = Men the budget pays for
 forces-budget-pays-value = { $afford } ({ $share } of GDP)
 forces-budget-cost = A man's pay and upkeep, a year
+forces-budget-army = Cost of today's army, a year
+forces-budget-army-value = { $cost } ({ $share } of GDP)
 forces-budget-step = Most a January cuts
 forces-budget-over = Over the ceiling: next January cuts the army to { $next } men.
 forces-budget-note = The cut is part of the men whose term ends; the rest get a successor.
@@ -82,20 +122,31 @@ forces-ammo-weeks = { N($weeks, "week", "weeks") }
 forces-ammo-rationed = Ammunition rationed. The market and the depot cover { $share } of the order, before transport. Less than a week of combat is left in the depot.
 forces-ammo-empty = No ammunition in the depot: the front gets only what the market delivers, { $share } of what it asked for.
 forces-ammo-note = At last week's pace, with the men called up. On the way to the front, the route may still carry less.
+forces-ammo-fronts = See the fronts
 forces-depot-cap = Depot against its ceiling
 forces-depot-cap-value = { $held } of { $top }
 forces-depot-cap-weeks = { $held } of { N($top, "week", "weeks") } of combat
 forces-depot-cap-unused = { $held }, no formation uses it
+forces-depot-unspent = Unspent at the ceiling
+forces-depot-unspent-value = { $unspent } of { $left } a week
 forces-depot-cap-note = At the ceiling the state stops buying the good for the depot, and the money stays in the Treasury. The ceiling follows the standing formations, without the called-up men; the one for ammunition also counts the called-up men and the reservists a mobilization would call today.
+forces-depot-week = ({ $week } a week)
+forces-depot-week-top = ({ $week } a week, ceiling in { N($weeks, "week", "weeks") })
+forces-depot-week-full = (at the ceiling)
+forces-depot-week-note = A week: what is bought for the depot less the wear and what the formations lack. Left out: the reservists a mobilization equips and the ammunition of the front.
 forces-depot-cap-over = What is above the ceiling does not vanish: it leaves by wear and by the formations' use.
 forces-came-from = Men in uniform, by the trade they left
 forces-came-from-settled = As of the last settlement, on { $date }. Anyone called up or discharged since then enters at the next one, on the 1st, so the total may not match the Summary.
 forces-came-from-unsettled = Numbers from the start of the campaign. The first settlement is on the next 1st; until then, anyone called up or discharged is not counted.
 forces-came-from-unrecorded = No recorded trade
 forces-came-from-colonies = In the colonies
-forces-came-from-note = Discharged, each goes back to the trade they left.
+forces-came-from-note = In brackets, the share of each trade in the metropole that is in uniform. Discharged, each goes back to the trade they left.
 forces-came-from-unrecorded-note = Those with no recorded trade were soldiers before the count began; discharged, they spread over the trades of their state.
+forces-came-from-colonies-by-trade = Men of the colonies in uniform, by the trade they left
+forces-came-from-colonies-note = In brackets, the share of each trade in the colonies that is in uniform. Each state's panel shows its own.
 forces-kit-short = The reserve reports only as far as the depot equips it: today there are arms for { $equipped } of the { $reserve } reservists. The rest wait for the depot to fill.
+forces-kit-goods = Short in the depot: { $goods }
+forces-kit-good = { $good } (enough for { $men } men, { $week } a week)
 forces-kit-enough = The depot equips { $equipped } reservists as infantry: enough for the whole reserve ({ $reserve }).
 forces-kit-none-needed = The infantry needs no equipment: the reserve reports without waiting for the depot.
 forces-disband-note-peace-refill = The army in peace comes back to its size in peace slowly: each January brings in only the share of the class the law takes, after the class that leaves. Disbanding now eases the budget, but the army takes years to come back. To stay smaller for good, change the law of military service.
@@ -116,6 +167,8 @@ journal-forces-cause = The army in peace follows the men of service age and the 
 journal-force-in-service = Men in service
 journal-force-reserve = Reserve still at home
 journal-force-reported = Reservists reported
+journal-forces-returning-title = Reservists going home
+journal-forces-level = { $called } under arms; the level keeps { $keeps }
 journal-forces-progress = { $reported } of { $total } reported
 journal-open-forces = Open the forces
 journal-decision = Decision
@@ -123,6 +176,7 @@ journal-mobilize = Mobilize the reserve…
 journal-mobilize-confirm = Confirm the mobilization
 journal-mobilize-explain = The reserve leaves work and reports little by little; output feels the loss. A restore point is saved first.
 journal-mobilize-no-reserve = There is no reservist at home: mobilizing now calls no one. The order stands, and whoever enters the reserve later is called up.
+journal-mobilize-where = The level of mobilization is chosen in the Government's Forces tab, under Level of mobilization.
 journal-demobilize = Send the reserve home…
 journal-demobilize-confirm = Confirm the demobilization
 journal-demobilize-explain = The reservists go back home and to work.
@@ -250,6 +304,7 @@ war-since-declared-on = Declared on us on { $date }, { $count ->
    *[other] { $weeks } weeks
 } ago.
 war-at-stake = At stake
+war-at-stake-value = { $clauses } (from { ART($giver) } to { ART($receiver) })
 war-ammo-rationed = Ammunition rationed: the front gets { $share } of what it asks for, before transport.
 war-ammo-place = The depot and its purchases are in Government, Forces tab.
 war-ammo-place-keys = The depot and its purchases are in Government, Forces tab ({ $window }, then { $tab }).
@@ -304,7 +359,18 @@ war-segments-hide = Hide { $count ->
 }
 war-segment = { $ours } – { $theirs }
 war-quiet = no fighting
-war-segment-line = Power { $ours } us, { $theirs } them · losses { $lost } us, { $killed } them · { $advance }
+war-us-them = { $ours } / { $theirs }
+war-segments-hint = In each pair, us and then them. Point at a number to see what is behind it.
+war-seg-col-states = Our state – their state
+war-seg-col-power = Power
+war-seg-col-losses = Losses
+war-seg-col-advance = Advance
+war-seg-col-density = Men per km
+war-seg-col-dug = Dug in
+war-seg-col-supply = Supply
+war-seg-col-taken = Taken
+war-seg-into-theirs = +{ $share }
+war-seg-into-ours = −{ $share }
 war-terms-ours = Our terms:
 war-terms-theirs = Their terms:
 war-term = { $term }: { $value }
@@ -316,9 +382,9 @@ war-term-terrain = Terrain
 war-term-air = Air
 war-into-theirs = We advanced { $share } into their state; at 100% it passes to us.
 war-into-ours = They advanced { $share } into our state; at 100% it passes to them.
-war-segment-density = Front of { $width } km · { $ours } men per km us, { $theirs } them · full line: { $full } per km
+war-segment-density = Front of { $width } km · full line: { $full } men per km
 war-segment-density-tip = The denser the defender, the slower the attacker advances: against a full line, at the base speed; against a line five times as dense, 25 times slower; against a thin line, up to 1.75 times faster. The width is the border between the two states.
-war-segment-dug = Dug in { $share }: still for { $weeks ->
+war-segment-dug = Still for { $weeks ->
     [one] { $weeks } week
    *[other] { $weeks } weeks
 }; full at { N($full, "week", "weeks") }, when the defender's terrain counts double.
@@ -616,14 +682,8 @@ war-fallout-theirs = { $state }: they lost { $share } of the productivity; it ha
 war-support-asked = It proposed peace { $weeks ->
     [one] 1 week
    *[other] { $weeks } weeks
-} ago; it may propose again in { $again ->
-    [one] 1 week
-   *[other] { $again } weeks
-}.
-war-support-first-ask = It has not proposed peace yet: the first proposal waits { $again ->
-    [one] 1 week
-   *[other] { $again } weeks
-} more, and the front decides before the table.
+} ago; it may propose again from { $again }.
+war-support-first-ask = It has not proposed peace yet: the first proposal may come from { $again }, and the front decides before the table.
 war-support-next-regime = If it falls, { $form } comes in: a change of regime, and the security reputation is halved.
 war-support-next-cabinet = If it falls, only the cabinet goes: the form of government stays, with no cut to the reputation.
 war-rebuild-ours = Rebuilding our land (levels back, of those destroyed):
@@ -656,8 +716,6 @@ war-route-full = Route: all the front asks arrives ({ $path }).
 war-route-short = Route: { $fill } of what the front asks arrives; the bottleneck is { $state } ({ $path }).
 war-route-short-sea = Route: { $fill } of what the front asks arrives ({ $path }).
 war-route-cut = No route from the capital or a port: the front lives on { $fill } of what it asks, what the troops carry and take from the land.
-war-segment-supply = Supply: { $ours }
-war-segment-supply-both = Supply: { $ours } ours, { $theirs } theirs
 war-route-tip = Supply is the ammunition the market delivered times what the route carries. The route runs from the capital, through the states the country controls, to the front's state; a front with no land link starts at a port, after the sea. In each state the army uses a share of its transport, split among the routes that pass there. The bottleneck is the state whose leg carries least.
 war-route-tip-depot = Supply is the ammunition the market delivered, plus what the depot made up, times what the route carries. The route runs from the capital, through the states the country controls, to the front's state; a front with no land link starts at a port, after the sea. In each state the army uses a share of its transport, split among the routes that pass there. The bottleneck is the state whose leg carries least.
 war-supply-full = Supply: the routes carry all the front asks, { $need } t a week in { $count ->

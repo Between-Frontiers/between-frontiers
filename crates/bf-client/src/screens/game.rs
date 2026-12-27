@@ -775,6 +775,12 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let sizes = hud_sizes(state, shared, ui.ctx(), rect, player);
     let places = shared.hud.resolved(rect, &sizes).clone();
     let place = |p: PanelId| places.rect(p);
+    // What the bars and panels at the foot of the screen keep clear of.
+    let taken: Vec<Rect> = PanelId::ALL
+        .into_iter()
+        .filter_map(place)
+        .chain(places.free)
+        .collect();
 
     let map_rect = rect;
     let mut fold_lens = false;
@@ -852,6 +858,12 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if let (Some(map), Some(view), Some(world)) = (&shared.map, &mut shared.map_view, &shared.world)
     {
         view.selected_owner = state.selected;
+        // As the panel: the state's own is not shown while the country is edited.
+        view.selected_state = state
+            .selected_state
+            .filter(|_| state.selected.is_some() && !state.edit.on)
+            .and_then(|s| world.states.get(s))
+            .map(|s| s.def.id);
         view.desk = crate::text::desk(&shared.i18n, snap.date);
         let names = |c: usize| country_name(i18n, world.countries[c].tag());
         let mode = if pen_active {
@@ -862,20 +874,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             MapMode::Interactive
         };
         view.english = i18n.locale() == bf_i18n::Locale::En;
-        let response = view.show(ui, map_rect, map, world, &names, mode);
-        if let Some(camera) = view.camera
-            && !state.research_open
-        {
-            if pen_active {
-                let now = ui.input(|i| i.time);
-                state.pen.pointer(&response.pen, camera.zoom, now);
-            }
-            super::pen::paint(ui, map_rect, &camera, &mut state.pen);
-            if pen_active {
-                super::pen::text_field(ui, map_rect, &camera, i18n, &mut state.pen);
-                super::pen::cursor(ui, map_rect, &camera, &state.pen, response.pen.hover);
-            }
-        }
+        let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
         if picking {
             // Choosing on the map: a click puts a lit place in or takes it out, and with one
             // place to choose it goes back to the window. It selects nothing else.
@@ -933,23 +932,19 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         } else if let Some(id) = response.clicked_province {
-            // A click picks the state; its panel leads up to the country.
+            // A click picks the state, and its panel leads up to the country; from afar, the
+            // country itself.
             let p = &world.provinces[id as usize - 1];
             state.selected = p.owner;
-            state.selected_state = p.state.filter(|_| p.owner.is_some());
+            state.selected_state = p.state.filter(|_| p.owner.is_some() && !response.far);
         }
-        if let (Some(layer), Some(texture), Some(camera)) = (&sea_layer, &sea_texture, view.camera)
-            && !state.research_open
-        {
-            let date = format!(
-                "{:04}-{:02}-{:02}",
-                snap.date.year, snap.date.month, snap.date.day
-            );
-            let res = super::sea_lens::show(
-                ui,
-                map_rect,
-                rect,
-                &super::sea_lens::Sources {
+        let date = format!(
+            "{:04}-{:02}-{:02}",
+            snap.date.year, snap.date.month, snap.date.day
+        );
+        let sea = match (&sea_layer, &sea_texture, view.camera) {
+            (Some(layer), Some(texture), Some(camera)) if !state.research_open => {
+                Some(super::sea_lens::Sources {
                     i18n,
                     world,
                     layer,
@@ -957,9 +952,52 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     camera,
                     date: &date,
                     month: snap.date.month,
-                },
-                &mut state.sea,
-            );
+                    pointer: response.hovered_at.filter(|_| state.place_menu.is_none()),
+                })
+            }
+            _ => None,
+        };
+        let route = sea
+            .as_ref()
+            .zip(sea_layer.as_ref())
+            .and_then(|(src, layer)| {
+                let routes = shared.trade_routes.get_or_insert_with(|| {
+                    crate::map::trade_routes::TradeRoutes::new(
+                        std::sync::Arc::clone(layer),
+                        world.map.meta.clone(),
+                        ui.ctx().clone(),
+                    )
+                });
+                routes.follow(
+                    world,
+                    &view.cities,
+                    layer,
+                    snap.trade.as_ref(),
+                    &snap.closed_trade,
+                    &date,
+                );
+                super::sea_lens::show(ui, map_rect, rect, src, &mut state.sea, routes)
+            });
+        // Over all that is laid on the map, and under the player's own drawings.
+        view.paint_table(ui, map_rect, map);
+        if let Some(camera) = view.camera
+            && !state.research_open
+        {
+            if pen_active {
+                let now = ui.input(|i| i.time);
+                state.pen.pointer(&response.pen, camera.zoom, now);
+            }
+            super::pen::paint(ui, map_rect, &camera, &mut state.pen);
+            if pen_active {
+                super::pen::text_field(ui, map_rect, &camera, i18n, &mut state.pen);
+                super::pen::cursor(ui, map_rect, &camera, &state.pen, response.pen.hover);
+            }
+        }
+        if let Some(src) = &sea {
+            let mut taken = taken.clone();
+            taken.extend(pen_active.then(|| super::pen::bar_place(rect, &taken)));
+            let sea = &mut state.sea;
+            let res = super::sea_lens::route_panel(ui, rect, &taken, src, sea, route.as_ref());
             if let Some(s) = res.toggle
                 && !state.sea.closed.remove(&s)
             {
@@ -994,12 +1032,21 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             )
             && let Some((state_name, owner)) = world.place_name(i18n, id)
         {
-            let owner = owner.map(names).unwrap_or_else(|| i18n.tr("map-unowned"));
             let extra = world.provinces[id as usize - 1].state.and_then(|s| {
                 super::lens_panel::tooltip_line(i18n, world, s, view.lens, snap.date.year)
                     .or_else(|| super::lens_panel::zone_tip(i18n, world, view, s))
             });
-            paint_tip(ui, pos, &state_name, &owner, extra.as_deref());
+            match owner.map(names) {
+                // From afar the country; the state only with what the lens says of it.
+                Some(country) if response.far => {
+                    let of = extra.as_ref().map_or("", |_| state_name.as_str());
+                    paint_tip(ui, pos, &country, of, extra.as_deref());
+                }
+                owner => {
+                    let owner = owner.unwrap_or_else(|| i18n.tr("map-unowned"));
+                    paint_tip(ui, pos, &state_name, &owner, extra.as_deref());
+                }
+            }
         }
         // The government and journal windows cover the map; the mode picker would show
         // through.
@@ -1163,7 +1210,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                         _ => false,
                     };
                     if !state_shown {
-                        country_panel::show(shared, ui, country);
+                        country_panel::show(shared, ui, country, snap.history.as_deref());
                         // Its historical agenda, the wars its people demand and what others
                         // have against it.
                         if let (Some(h), Some(world)) = (&snap.history, &shared.world) {
@@ -1266,8 +1313,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
 
     // The drawing toolbar, between the panels at the bottom.
     if pen_active && state.pen.on {
-        let panels = PanelId::ALL.into_iter().filter_map(place);
-        let bar = super::pen::bar_place(rect, panels);
+        let bar = super::pen::bar_place(rect, &taken);
         super::pen::bar(ui, bar, &shared.i18n, &mut state.pen);
     }
 
@@ -1413,6 +1459,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.government = None;
             state.research_open = true;
         }
+        if res.open_routes {
+            state.government = None;
+            state.war = Some(super::war::Window {
+                to_fronts: true,
+                ..Default::default()
+            });
+        }
         // "Renegotiate" in the debts tab: the negotiation table, in the Agendas, with the
         // revision on it.
         if let Some(draft) = res.renegotiate.clone() {
@@ -1445,6 +1498,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 c,
                 GameCommand::NuclearTest { .. } | GameCommand::NuclearProgramme { share: None, .. }
             ) {
+                state.restore_point_before(shared, Reason::War);
+            }
+            // Another level of mobilization moves men in or out of work for months.
+            if matches!(c, GameCommand::SetMobilization { .. }) {
                 state.restore_point_before(shared, Reason::War);
             }
             // Capital controls freeze every position abroad: a point first.
@@ -2684,13 +2741,22 @@ fn overview(
     if res.open_war && state.war.is_none() {
         toggle_war(state);
     }
-    if res.open_forces {
+    // With the levels of mobilization, the forces tab decides what the journal did.
+    let levels = snap.forces.as_deref().is_some_and(|f| f.levels.is_some());
+    if res.open_forces || (res.ask_mobilize && levels) {
         open_forces(state);
+    }
+    if res.open_money {
+        state.pick = None;
+        state.government = Some(super::government::Window {
+            tab: super::government::Tab::Money,
+            ..Default::default()
+        });
     }
     if res.open_history {
         open_track(state);
     }
-    if res.ask_mobilize {
+    if res.ask_mobilize && !levels {
         // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
         state.journal = Some(super::journal::Window {
             picked: Some("forces".into()),

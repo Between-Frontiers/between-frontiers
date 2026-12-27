@@ -124,6 +124,9 @@ pub struct Building {
     pub informal: bool,
     /// Laid only by the 1925 setup (`BuildingDef::traditional`).
     pub traditional: bool,
+    /// Years of the value it adds that a level costs (`BuildingDef::capital_years`); `None`:
+    /// `monthly::CAPITAL_YEARS`.
+    pub capital_years: Option<Fixed>,
     /// Goods of one new level, per mille of its cost, and whether each is the building itself
     /// (bought from the building trade as construction points) ([`PurchasesFile`]).
     pub construction: Vec<(GoodIx, i64, bool)>,
@@ -208,6 +211,12 @@ pub struct Catalogue {
     /// What the state and the investment pool buy, per mille ([`PurchasesFile`]).
     pub state_basket: Vec<(GoodIx, i64)>,
     pub upkeep_basket: Vec<(GoodIx, i64)>,
+    /// How many times the upper needs a household's plan reaches with its spare money
+    /// (`game::Switches::households_spend_spare` loosens it at load).
+    pub spare_ceiling: Fixed,
+    /// The plants' wear the fund makes good by month, ten-thousandths a year, in the place of the
+    /// upkeep basket (`game::Switches::upkeep_replaces_wear`); `None` off.
+    pub replaced_wear: Option<i64>,
 }
 
 #[derive(Debug)]
@@ -358,6 +367,7 @@ impl Catalogue {
                 state_firm: b.state_firm,
                 informal: b.informal,
                 traditional: b.traditional,
+                capital_years: b.capital_years.map(fx),
                 agriculture: b.group == "agriculture",
                 labor_share: super::labor_share(&b.group),
                 construction: group_of(&b.group)?
@@ -514,6 +524,8 @@ impl Catalogue {
                 .collect::<Result<_, _>>()?,
             state_basket: basket(&purchases.state)?,
             upkeep_basket: basket(&purchases.upkeep)?,
+            spare_ceiling: Fixed::from_int(i64::from(purchases.upkeep_rules.spare_ceiling)),
+            replaced_wear: None,
             good_group: {
                 let mut group = vec![None; goods.len()];
                 for b in &bs {

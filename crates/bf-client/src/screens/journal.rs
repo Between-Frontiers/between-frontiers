@@ -216,6 +216,8 @@ pub fn value(i18n: &I18n, v: Value) -> String {
         Value::Count(n) => i18n.int(n),
         Value::Year(y) => y.to_string(),
         Value::Number(x) => i18n.decimal(x, 2),
+        Value::Whole(x) if x > 0.0 && x < 0.5 => i18n.tr("journal-under-one"),
+        Value::Whole(x) => i18n.int(x.round() as i64),
     };
     out.replace(' ', "\u{a0}")
 }
@@ -1158,6 +1160,11 @@ pub fn show(
                     super::scroll_keys(ui);
                     decisions(ui, window);
                     bf_ui_kit::gap(ui, space::SM);
+                    if let Some(h) = history
+                        && super::history::open_entries(ui, i18n, h)
+                    {
+                        window.to_history = true;
+                    }
                     bf_ui_kit::heading(ui, &i18n.tr("journal-agendas"));
                     if !journal.entries.iter().any(|e| is_agenda(&e.kind)) {
                         bf_ui_kit::small(ui, &i18n.tr("journal-agendas-none"));
@@ -1386,7 +1393,13 @@ fn difference(m: Value, limit: Value) -> Option<Value> {
 }
 
 /// A line with its mark on the left, wrapped text, and a value on the right.
-fn mark_line(ui: &mut Ui, glyph: Mark, tint: Color32, line: String, right: Option<String>) {
+fn mark_line(
+    ui: &mut Ui,
+    glyph: Mark,
+    tint: Color32,
+    line: String,
+    right: Option<String>,
+) -> egui::Response {
     let width = ui.available_width();
     let p = ui.painter().clone();
     let right = right.map(|r| p.layout_no_wrap(r, sans(size::SMALL), color::TEXT_MUTED));
@@ -1394,7 +1407,7 @@ fn mark_line(ui: &mut Ui, glyph: Mark, tint: Color32, line: String, right: Optio
     let text_w = (width - 12.0 - space::SM - right_w).max(40.0);
     let galley = p.layout(line, sans(size::SMALL), color::TEXT, text_w);
     let height = galley.size().y.max(16.0);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     let mark_rect = Rect::from_min_size(rect.min, Vec2::new(12.0, 16.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(mark_rect));
     mark(&mut child, glyph, tint);
@@ -1410,6 +1423,7 @@ fn mark_line(ui: &mut Ui, glyph: Mark, tint: Color32, line: String, right: Optio
             color::TEXT_MUTED,
         );
     }
+    response
 }
 
 fn section(ui: &mut Ui, i18n: &I18n, key: &str) {
@@ -1418,8 +1432,9 @@ fn section(ui: &mut Ui, i18n: &I18n, key: &str) {
 }
 
 /// The decision of an agenda, in two steps: the first click asks, the second confirms. Only the
-/// forces' entry has one (mobilize, or send the reserve home); the nuclear programme's says that
-/// its test and its end are given in the forces tab, where the entry's button leads.
+/// forces' entry has one (mobilize, or send the reserve home), and with the levels of mobilization
+/// it only says where they are; the nuclear programme's says that its test and its end are given
+/// in the forces tab, where the entry's button leads.
 fn decision(ui: &mut Ui, i18n: &I18n, e: &Entry, confirm: &mut Option<String>, out: &mut Response) {
     if let Kind::NuclearProgramme { can_test } = e.kind {
         bf_ui_kit::gap(ui, space::SM);
@@ -1434,11 +1449,15 @@ fn decision(ui: &mut Ui, i18n: &I18n, e: &Entry, confirm: &mut Option<String>, o
         );
         return;
     }
-    let Kind::Forces { mobilized } = e.kind else {
+    let Kind::Forces { mobilized, levels } = e.kind else {
         return;
     };
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &i18n.tr("journal-decision"));
+    if levels {
+        bf_ui_kit::small(ui, &i18n.tr("journal-mobilize-where"));
+        return;
+    }
     let (ask, sure, explain) = if mobilized {
         (
             "journal-demobilize",
@@ -1482,9 +1501,45 @@ fn decision(ui: &mut Ui, i18n: &I18n, e: &Entry, confirm: &mut Option<String>, o
     }
 }
 
+/// The effect of a choice of months of service with the army in peace by the class (1a).
+fn by_class_effect(i18n: &I18n, change: Option<crate::forces_view::ServiceChange>) -> String {
+    let Some(c) = change else {
+        return i18n.tr("service-effect-none");
+    };
+    let key = match c.men {
+        0 => return i18n.tr("service-effect-same"),
+        1.. => "service-effect-class-longer",
+        _ => "service-effect-class-shorter",
+    };
+    let text = bf_i18n::Arg::String;
+    let target = i18n.tr_args(
+        key,
+        &[
+            ("men", text(i18n.int(c.men.abs()))),
+            ("cost", text(crate::text::money(i18n, c.cost.abs()))),
+        ],
+    );
+    let mut args = vec![
+        ("here", text(i18n.int(c.here))),
+        ("later", text(i18n.int(c.later))),
+        (
+            "januaries",
+            bf_i18n::Arg::Num(crate::forces_view::JANUARIES as f64),
+        ),
+    ];
+    // OB1 A: under the budget's ceiling that size is only what the class would give.
+    let key = if let Some(paid) = c.paid {
+        args.push(("paid", text(i18n.int(paid))));
+        "service-effect-class-held"
+    } else {
+        "service-effect-class-strength"
+    };
+    format!("{target} {}", i18n.tr_args(key, &args))
+}
+
 /// The decision to lengthen or shorten the military service (switch `reserve_cohorts`): the
 /// months asked within the rule's bounds, and before the confirmation what the army in peace
-/// gains or loses, in how many years and at what cost a year. Two steps, a restore point first
+/// gains or loses, how fast and at what cost a year. Two steps, a restore point first
 /// (written where the commands are sent, `screens/game.rs`).
 fn service(
     ui: &mut Ui,
@@ -1553,6 +1608,8 @@ fn service(
         ),
     );
     let effect = match s.change(*m) {
+        // 1a: the law's target, and how far the army gets toward it.
+        Some(_) if s.by_class.is_some() => by_class_effect(i18n, s.by_class_change(*m)),
         None => i18n.tr("service-effect-none"),
         Some((0, _, _)) => i18n.tr("service-effect-same"),
         Some((men, years, cost)) if men > 0 => i18n.tr_args(
@@ -1561,18 +1618,6 @@ fn service(
                 ("men", bf_i18n::Arg::String(i18n.int(men))),
                 ("years", bf_i18n::Arg::Num(f64::from(years))),
                 ("cost", bf_i18n::Arg::String(crate::text::money(i18n, cost))),
-            ],
-        ),
-        // 1a: a class's step a January, which may take more than one.
-        Some((men, years, cost)) if years > 1 => i18n.tr_args(
-            "service-effect-shorter-years",
-            &[
-                ("men", bf_i18n::Arg::String(i18n.int(-men))),
-                ("years", bf_i18n::Arg::Num(f64::from(years))),
-                (
-                    "cost",
-                    bf_i18n::Arg::String(crate::text::money(i18n, -cost)),
-                ),
             ],
         ),
         Some((men, _, cost)) => i18n.tr_args(
@@ -1643,7 +1688,7 @@ fn entry_detail(
             crate::journal::Screen::Research => "journal-open-research",
             crate::journal::Screen::Forces => "journal-open-forces",
         };
-        let open = Button::ghost(&i18n.tr(go)).size(ButtonSize::Small).show(ui);
+        let open = bf_ui_kit::link(ui, &i18n.tr(go));
         let open = open.on_hover_text(keys::tip(ui.ctx(), &i18n.tr(go), id::JOURNAL_GO));
         if keys::pressed(ui, id::JOURNAL_GO, &open) || keys::fired(ui.ctx(), id::JOURNAL_GO) {
             out.open = Some(e.screen);
@@ -1697,7 +1742,19 @@ fn entry_detail(
                 (Mark::Minus, color::DANGER)
             };
             let right = f.value.map(|v| value(i18n, v));
-            mark_line(ui, glyph, tint, text(i18n, world, &f.label), right);
+            let line = text(i18n, world, &f.label);
+            let Some(Value::Whole(n)) = f.value else {
+                mark_line(ui, glyph, tint, line, right);
+                continue;
+            };
+            let read = format!("{line}: {}", right.as_deref().unwrap_or_default());
+            let shown = mark_line(ui, glyph, tint, line, right);
+            shown.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, read.clone()));
+            let tip = i18n.tr_args(
+                "journal-whole-tip",
+                &[("n", I18nArg::String(i18n.decimal(n, 2)))],
+            );
+            shown.on_hover_text(bf_ui_kit::tooltip_text(&tip));
         }
     }
     if !e.exit.is_empty() {

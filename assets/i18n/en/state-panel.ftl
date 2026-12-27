@@ -44,12 +44,17 @@ state-panel-resistance-armed = Armed fighters
 state-panel-resistance-week = Last week, ambushes killed or wounded { $occupier } of the garrison, and the resistance lost { $fighters }.
 state-panel-resistance-note = Support follows the people's hostility to the occupier, little by little, and only some of those who back it take up arms. Each fighter calls for more garrison.
 # The hands that are short (EW1).
+state-panel-uniform = In uniform, by the trade they left
+state-panel-uniform-others = Other trades
+state-panel-uniform-note = In brackets, the share of each trade of the state that is in uniform.
 state-panel-scarcity = Short of hands
 state-panel-scarcity-manual = Empty manual jobs
 state-panel-scarcity-manual-note = { $empty } of { $places } jobs for farm labourers and labourers
 state-panel-scarcity-factor = Wage from the shortage
 state-panel-scarcity-wage = Wages' share
 state-panel-scarcity-wage-note = How much of the value made goes to wages, from the building that pays least to the one that pays most: without the shortage and with it.
+state-panel-scarcity-relative = Wage against the average
+state-panel-scarcity-relative-note = × 1 is the country's average, colonies included. This is the wage investors and changes of method weigh here: above the average, a building that employs many people earns less and machines pay off sooner.
 state-panel-scarcity-pull = Pull on migrants within the country
 state-panel-scarcity-pull-note = Immigration from abroad follows the empty manual jobs of the whole territory, not of this state alone.
 state-panel-scarcity-none = No empty job in the buildings here.

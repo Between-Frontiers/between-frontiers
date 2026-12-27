@@ -2,6 +2,7 @@
 //! `peace_refill_by_class`) in the forces tab: a country whose new conscription law grows its
 //! army a class a January. The AI moves the laws (`ai_mobilise`) until late 1930; the player then
 //! takes the country with the most Januaries still to go.
+//! Then the laws tab, with the army each conscription law asks for.
 //! `cargo test -p bf-client --release --test shots_peace_by_class -- --ignored`; images in
 //! `target/screenshots/forces/`.
 
@@ -45,7 +46,7 @@ fn peace_by_class() {
     while s.clock().date < Date::new(1930, 12, 1) {
         s.sim.step();
     }
-    // The country still growing toward its law, the most Januaries away.
+    // The country growing toward its law that is the most men away after five Januaries.
     let world = s.world();
     let (tag, line) = (0..world.war.countries.len())
         .filter_map(|ci| {
@@ -55,11 +56,12 @@ fn peace_by_class() {
                 &peace,
                 rules.politics.as_deref(),
                 ci,
+                s.clock().date,
             )?;
             let tag = world.countries.iter().nth(ci)?.1.tag.clone();
             (l.target > l.here).then_some((tag, l))
         })
-        .max_by_key(|(_, l)| (l.years.unwrap_or(0), l.target - l.here))
+        .max_by_key(|(_, l)| l.later.map(|later| l.target - later))
         .expect("an army growing toward its law");
     eprintln!("{tag}: {line:?}");
     s.submit(bf_sim::game::GameCommand::ChoosePlayer { tag: tag.clone() });
@@ -99,6 +101,39 @@ fn peace_by_class() {
             .scroll_to_me();
         settle(&mut h);
         shot(&mut h, THEME, &format!("259-peace-by-class-{name}"));
+        let chart = if locale == "en" {
+            "Today and after each of the next 5 Januaries"
+        } else {
+            "Hoje e depois de cada um dos próximos 5 janeiros"
+        };
+        h.query_all(egui_kittest::kittest::by().label_contains(chart))
+            .next()
+            .expect("the size year by year")
+            .scroll_to_me();
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("259-peace-size-chart-{name}"));
+        h.key_press(egui::Key::L);
+        settle(&mut h);
+        let (group, law) = if locale == "en" {
+            ("Conscription: ", "Universal service")
+        } else {
+            ("Serviço militar: ", "Serviço militar universal")
+        };
+        let button = || egui_kittest::kittest::by().role(egui::accesskit::Role::Button);
+        for scroll in [true, false] {
+            let row = h.query_all(button().label_contains(group)).next();
+            let row = row.expect("the group");
+            if scroll {
+                row.scroll_to_me();
+            } else {
+                row.click();
+            }
+            settle(&mut h);
+        }
+        let card = h.query_all(button().label(law)).next();
+        card.expect("the law").click();
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("laws-conscription-{name}"));
     }
     // SAFETY: as above.
     unsafe { std::env::remove_var("BF_RULES") };

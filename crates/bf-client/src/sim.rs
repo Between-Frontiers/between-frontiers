@@ -100,6 +100,8 @@ pub struct Snapshot {
     pub agreements: Option<Arc<crate::agreements_view::AgreementsView>>,
     /// Every country's trade by partner, read once a month; `None` with trade by pair off.
     pub trade: Option<Arc<crate::trade_view::TradeView>>,
+    /// The pairs of countries whose trade an embargo, a war or a blockade closes now.
+    pub closed_trade: Arc<Vec<(u16, u16)>>,
     /// The player's tariffs, read when a week went by or the table changed.
     pub tariffs: Option<Arc<crate::tariff_view::TariffView>>,
     /// The relations' measures (switch `relations`), read once a month.
@@ -315,8 +317,22 @@ fn population_of(
         _ => {
             let table = rules.as_ref().and_then(|r| r.communities.as_deref());
             let cat = rules.as_ref().map(|r| &*r.catalogue);
-            crate::population::read(session.world(), session.player(), date, table, cat)
-                .map(Arc::new)
+            let to_vacancy = rules
+                .as_ref()
+                .is_some_and(|r| r.switches.migration_to_vacancy);
+            let spend_spare = rules
+                .as_ref()
+                .is_some_and(|r| r.switches.households_spend_spare);
+            crate::population::read(
+                session.world(),
+                session.player(),
+                date,
+                table,
+                cat,
+                to_vacancy,
+                spend_spare,
+            )
+            .map(Arc::new)
         }
     }
 }
@@ -366,18 +382,32 @@ fn forces_of(
     last: &Option<Arc<crate::forces_view::ForcesView>>,
 ) -> Option<Arc<crate::forces_view::ForcesView>> {
     let date = session.clock().date;
-    // An order placed or cancelled, or a formation disbanded, shows at once, not at the turn of
-    // the month.
+    // An order placed or cancelled, a formation disbanded, a war that begins or ends or another
+    // level of mobilization shows at once, not at the turn of the month.
     let now = || {
         let w = session.world();
         let tag = session.player()?;
         let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
         let peace = &rules.as_ref()?.war.as_ref()?.1;
         let stock = w.war.countries.get(ci).map(crate::forces_view::stock)?;
-        Some((stock, crate::forces_view::week_read(w, peace, ci, date)))
+        let level = peace.mobilization.is_some();
+        let level = level.then(|| w.mobilization.of(ci as u16));
+        Some((
+            stock,
+            bf_sim::war::budget::at_war(w, ci),
+            crate::forces_view::week_read(w, peace, ci, date),
+            level,
+        ))
     };
     match last {
-        Some(f) if f.month == (date.year, date.month) && now() == Some((f.stock, f.week)) => {
+        Some(f)
+            if f.month == (date.year, date.month)
+                && now() == Some((f.stock, f.at_war, f.week, f.levels.as_ref().map(|l| l.now)))
+                // The January that sizes the army runs on its first Monday, not on the 1st.
+                && f.by_class
+                    .as_ref()
+                    .is_none_or(|b| b.next_year == crate::forces_view::next_sizing(date)) =>
+        {
             Some(Arc::clone(f))
         }
         _ => {
@@ -395,6 +425,11 @@ fn forces_of(
             )?;
             if let Some(c) = v.came_from.as_mut() {
                 c.settled = crate::forces_view::last_settlement(session.clock());
+            }
+            // Only a war weighed by the commitment (G8) tires more with more men called up.
+            if let Some(l) = v.levels.as_mut() {
+                let conduct = r.fight.as_ref().and_then(|x| x.conduct.as_deref());
+                l.colonial &= conduct.is_some_and(|c| c.rules.support.duration_by_commitment);
             }
             // AL1–AL3: the treaty caps by type on what may be ordered.
             if let (Some(o), Some(ci)) = (
@@ -499,6 +534,7 @@ fn history_of(
         _ => crate::history_view::read(
             session.world(),
             rules.as_ref().and_then(|r| r.politics.as_deref()),
+            rules.as_ref().and_then(|r| r.history_entries.as_deref()),
             // H5: the popular pressure only where the AI weighs it.
             rules.as_ref().and_then(|r| {
                 r.ai_crisis
@@ -608,6 +644,7 @@ struct Monthly {
     methods: Option<Arc<crate::methods_view::MethodsView>>,
     agreements: Option<Arc<crate::agreements_view::AgreementsView>>,
     trade: Option<Arc<crate::trade_view::TradeView>>,
+    closed_trade: Arc<Vec<(u16, u16)>>,
     tariffs: Option<Arc<crate::tariff_view::TariffView>>,
     relations: Option<Arc<RelationsView>>,
     war: Option<Arc<crate::war_view::WarView>>,
@@ -880,7 +917,27 @@ fn trade_of(
     let secession = rules.as_ref().is_some_and(|r| r.switches.secession_trade);
     match last {
         Some(t) if t.month == (date.year, date.month) => Some(Arc::clone(t)),
-        _ => crate::trade_view::read(session.world(), date, secession).map(Arc::new),
+        _ => {
+            let geography = rules.as_ref().and_then(|r| r.trade.as_deref());
+            crate::trade_view::read(session.world(), date, secession, geography).map(Arc::new)
+        }
+    }
+}
+
+/// The pairs whose trade is closed, the same value while they are the same.
+fn closed_trade_of(
+    session: &Session,
+    rules: &Rules,
+    last: &Arc<Vec<(u16, u16)>>,
+) -> Arc<Vec<(u16, u16)>> {
+    let war = rules
+        .as_ref()
+        .is_some_and(|r| r.switches.war && r.switches.trade_by_pair);
+    let now = crate::trade_view::closed(session.world(), war);
+    if **last == now {
+        Arc::clone(last)
+    } else {
+        Arc::new(now)
     }
 }
 
@@ -914,17 +971,18 @@ fn peace_cooldown(r: &bf_sim::game::Rules) -> Option<u32> {
         .map(|s| s.rules.cooldown_months)
 }
 
-/// The player's agreements, read again when they changed or the year turned.
+/// The player's agreements, read again when they changed or the month turned.
 fn agreements_of(
     session: &Session,
     rules: &Rules,
     last: &Option<Arc<crate::agreements_view::AgreementsView>>,
 ) -> Option<Arc<crate::agreements_view::AgreementsView>> {
-    let year = session.clock().date.year;
+    let date = session.clock().date;
+    let month = (date.year, date.month);
     let w = session.world();
     match last {
         Some(v)
-            if v.signature == crate::agreements_view::signature(w, year)
+            if v.signature == crate::agreements_view::signature(w, month)
                 && session.player() == Some(v.me.as_str()) =>
         {
             Some(Arc::clone(v))
@@ -932,8 +990,13 @@ fn agreements_of(
         _ => {
             let negotiation = rules.as_ref().is_some_and(|r| r.switches.negotiation);
             let ai_denounce = rules.as_ref().is_some_and(|r| r.switches.ai_denounce);
-            let mut v =
-                crate::agreements_view::read(w, session.player()?, year, negotiation, ai_denounce)?;
+            let mut v = crate::agreements_view::read(
+                w,
+                session.player()?,
+                month,
+                negotiation,
+                ai_denounce,
+            )?;
             // 3: how long a treaty signed at the table holds the pair after it ends.
             v.peace_holds = rules.as_ref().and_then(peace_cooldown);
             // AL6: what denouncing a clause of caps by type is worth, a year of breaches.
@@ -976,6 +1039,8 @@ pub type RelationsInput = Arc<(
 #[derive(Debug)]
 pub struct RelationsView {
     pub month: (i32, u8),
+    /// The yearly history reaches back to the year the trend is measured from.
+    pub trend_known: bool,
     pub measures: bf_sim::relations::Relations,
     pub weights: bf_sim::relations::Weights,
     /// The countries' tags, in the simulation's order (the measures' indices).
@@ -1162,8 +1227,12 @@ fn relations_of(
                             .collect(),
                     })
                 });
+            let years = || session.world().econ.history.iter().map(|h| h.year);
             Some(Arc::new(RelationsView {
                 month: (date.year, date.month),
+                trend_known: years()
+                    .max()
+                    .is_some_and(|y| years().any(|h| h == y - setup.rules.trend_years)),
                 measures,
                 budget,
                 drive,
@@ -1447,6 +1516,9 @@ impl Monthly {
     fn read(session: &Session, rules: &Rules, extras: &Extras, last: &Monthly) -> Self {
         let influence = influence_of(session, rules, &last.influence);
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
+        let forces = forces_of(session, rules, &last.forces);
+        let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
+        let journal = journal_of(session, rules, &last.journal).map(|j| j.with_levels(levels));
         Self {
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
@@ -1468,6 +1540,7 @@ impl Monthly {
             methods: methods_of(session, rules, &last.methods),
             agreements: agreements_of(session, rules, &last.agreements),
             trade: trade_of(session, rules, &last.trade),
+            closed_trade: closed_trade_of(session, rules, &last.closed_trade),
             tariffs: tariffs_of(session, rules, &last.tariffs),
             relations: relations_of(session, rules, extras, &last.relations),
             war: war_of(session, rules, &last.war),
@@ -1475,7 +1548,7 @@ impl Monthly {
             fronts: fronts_of(session, rules, &last.fronts),
             control: control_of(session, &last.control),
             figures: figures_of(session, rules, &last.figures),
-            journal: journal_of(session, rules, &last.journal),
+            journal,
             population: population_of(session, rules, &last.population),
             demands: demands_of(session, rules, &last.demands),
             history: history_of(session, rules, &last.history),
@@ -1484,7 +1557,7 @@ impl Monthly {
             influence,
             owners: owners_of(session, rules, &last.owners),
             liberation: liberation_of(session, rules, &last.liberation),
-            forces: forces_of(session, rules, &last.forces),
+            forces,
         }
     }
 }
@@ -1529,6 +1602,7 @@ fn snapshot_of(
         methods: monthly.methods,
         agreements: monthly.agreements,
         trade: monthly.trade,
+        closed_trade: monthly.closed_trade,
         tariffs: monthly.tariffs,
         relations: monthly.relations,
         war: monthly.war,
@@ -1581,6 +1655,10 @@ fn snapshot_of(
                             points: r.pressure.is_some(),
                             military: r.ai_budget.is_some(),
                             war_cap: r.ai_budget.as_ref().map(|b| b.rule.war_deficit),
+                            levels: r
+                                .war
+                                .as_ref()
+                                .is_some_and(|(_, p)| p.mobilization.is_some()),
                             orders: january && r.fight.is_some(),
                             units,
                             service: r.ai_mobilise.is_some()
@@ -1647,6 +1725,9 @@ fn snapshot_of(
                         .filter(|_| r.switches.confidence_deadband)
                         .map(|c| c.deadband);
                     v.pull = r.switches.contagion_pull;
+                    if let Some(rule) = r.confidence.as_deref() {
+                        v.sources = crate::confidence_view::contagion_sources(w, ci, rule, v.pull);
+                    }
                     Some(v)
                 });
             g.mood = session
@@ -1663,7 +1744,9 @@ fn snapshot_of(
             g
         })
         .map(Arc::new),
-        laws: crate::laws_view::Live::read(session.world(), session.player()).map(Arc::new),
+        laws: crate::laws_view::Live::read(session.world(), session.player())
+            .map(|l| l.on(session.world(), session.clock().date))
+            .map(Arc::new),
     }
 }
 

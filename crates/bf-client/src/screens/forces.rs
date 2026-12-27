@@ -1,7 +1,8 @@
 //! Government tab: the armed forces. What is under arms by unit type, with its equipment and
 //! training, the reserve and what it costs each week; the orders of new forces, and disbanding
 //! some of a type, with what goes back to the depot shown before the confirming click.
-//! Mobilizing is a decision of the journal's agendas, with a confirmation step.
+//! Mobilizing is a decision of the journal's agendas, with a confirmation step; with the levels of
+//! mobilization (`mobilization_levels`) it is here, and the agendas lead to it.
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
@@ -39,12 +40,19 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     super::defence_folder::show(ui, cx);
     bf_ui_kit::small(ui, &reading(i18n, f));
     bf_ui_kit::gap(ui, space::SM);
-    summary(ui, i18n, f, cx.view.map_or(0.0, |v| v.gdp_last_year));
+    *cx.open_routes |= summary(
+        ui,
+        i18n,
+        cx.catalogue,
+        f,
+        cx.view.map_or(0.0, |v| v.gdp_last_year),
+    );
+    levels(ui, cx, f);
     if let Some(sv) = &f.service {
         reserve(ui, i18n, sv);
     }
     if let Some(rows) = &f.depot_cap {
-        depot(ui, i18n, cx.catalogue, rows);
+        depot(ui, i18n, cx.catalogue, rows, f.depot_unspent);
     }
     if let Some(c) = &f.came_from {
         came_from(ui, i18n, c);
@@ -71,7 +79,14 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     programme(ui, cx);
     umbrella(ui, i18n, f);
     bf_ui_kit::gap(ui, space::MD);
-    bf_ui_kit::small(ui, &i18n.tr("forces-decision-hint"));
+    bf_ui_kit::small(
+        ui,
+        &i18n.tr(if f.levels.is_some() {
+            "forces-decision-hint-levels"
+        } else {
+            "forces-decision-hint"
+        }),
+    );
 }
 
 /// N-IA: the ally whose tested arsenal shelters the country, and what the AI reads of it.
@@ -713,7 +728,14 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
     }
 }
 
-fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView, gdp: f64) {
+/// The figures of the forces. True when the link to the fronts is pressed.
+fn summary(
+    ui: &mut Ui,
+    i18n: &I18n,
+    cat: &bf_sim::econ::Catalogue,
+    f: &ForcesView,
+    gdp: f64,
+) -> bool {
     bf_ui_kit::heading(ui, &i18n.tr("forces-summary"));
     let n = |x: i64| i18n.int(x);
     let lines = [
@@ -741,6 +763,15 @@ fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView, gdp: f64) {
     ];
     for (key, value) in lines {
         bf_ui_kit::stat_row(ui, &i18n.tr(key), &value);
+        // The parts of the total, when it has more than one: the lines below on the army in
+        // peace are of the first alone.
+        if key == "forces-men" && f.men_by.len() > 1 {
+            let part = |(p, x): &(crate::forces_view::MenOf, i64)| {
+                format!("{} {}", i18n.tr(p.key()), n(*x))
+            };
+            let parts: Vec<String> = f.men_by.iter().map(part).collect();
+            bf_ui_kit::small(ui, &parts.join(" · "));
+        }
     }
     let state = if f.mobilized {
         i18n.tr_args(
@@ -751,17 +782,43 @@ fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView, gdp: f64) {
             ],
         )
     } else {
-        i18n.tr("forces-peace")
+        i18n.tr(if f.at_war {
+            "forces-war-unmobilized"
+        } else {
+            "forces-peace"
+        })
     };
     bf_ui_kit::small(ui, &state);
     if let Some((equipped, reserve)) = f.kit {
         kit(ui, i18n, equipped, reserve);
+        if !f.kit_short.is_empty() {
+            let good = |x: &bf_sim::war::system::KitShort| {
+                let men = i18n.int(i64::try_from(x.men).unwrap_or(i64::MAX));
+                let week = i18n.int(x.week.abs());
+                let sign = match x.week {
+                    0 => "",
+                    1.. => "+",
+                    _ => "−",
+                };
+                i18n.tr_args(
+                    "forces-kit-good",
+                    &[
+                        ("good", arg(good_name(i18n, cat, x.good))),
+                        ("men", arg(men)),
+                        ("week", arg(format!("{sign}{week}"))),
+                    ],
+                )
+            };
+            let goods: Vec<String> = f.kit_short.iter().map(good).collect();
+            let goods = [("goods", arg(goods.join(" · ")))];
+            bf_ui_kit::small(ui, &i18n.tr_args("forces-kit-goods", &goods));
+        }
     }
     if let Some(b) = f.by_class.as_ref().filter(|_| !f.mobilized) {
         by_class(ui, i18n, b);
     }
     if let Some(b) = f.budget.as_ref().filter(|_| !f.mobilized) {
-        budget(ui, i18n, b, f.by_class.as_ref().map(|c| c.next));
+        budget(ui, i18n, b, f.by_class.as_ref().map(|c| c.next), gdp);
     }
     if let Some(p) = &f.pay {
         conscript_pay(ui, i18n, p);
@@ -769,9 +826,168 @@ fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView, gdp: f64) {
     if let Some(r) = f.room.as_ref().filter(|_| f.mobilized || f.called_up > 0) {
         call_up_room(ui, i18n, r, f.mobilized, f.reserve);
     }
-    if let Some(a) = &f.ammunition {
-        ammunition(ui, i18n, a);
+    f.ammunition
+        .as_ref()
+        .is_some_and(|a| ammunition(ui, i18n, a))
+}
+
+/// A level of mobilization picked and not yet in force: `sent` once confirmed, until the
+/// simulation's next step applies it.
+#[derive(Clone, Copy, PartialEq)]
+struct LevelDraft {
+    level: u8,
+    sent: bool,
+}
+
+/// The levels of mobilization (`mobilization_levels`, `GameCommand::SetMobilization`): what each
+/// calls up and costs, the choice, and before the confirmation what else it changes. The restore
+/// point is written where the commands are sent (`screens/game.rs`).
+fn levels(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let Some(l) = &f.levels else { return };
+    let i18n = cx.i18n;
+    let name = |level: usize| i18n.tr(&format!("levels-name-{level}"));
+    // The ceiling holds only the share of the purchases the defence folder moves, and the deficit
+    // of a war only the treasury folder's.
+    let folder = cx
+        .view
+        .filter(|v| v.folders)
+        .and_then(|v| v.folder.as_ref());
+    let capped = folder.is_some_and(|x| x.military_moves && !x.military_taken);
+    let deficit = folder.is_some_and(|x| x.war_cap.is_some() && !x.cap_taken);
+    bf_ui_kit::gap(ui, space::MD);
+    bf_ui_kit::heading(ui, &i18n.tr("levels-title"));
+    egui::Grid::new("forces-levels")
+        .num_columns(if capped { 5 } else { 4 })
+        .spacing(egui::vec2(space::LG, space::XS))
+        .striped(true)
+        .show(ui, |ui| {
+            let cap = capped.then_some("levels-col-cap");
+            let heads = [
+                "levels-col-level",
+                "levels-col-men",
+                "levels-col-power",
+                "levels-col-cost",
+            ];
+            for key in heads.into_iter().chain(cap) {
+                ui.strong(i18n.tr(key));
+            }
+            ui.end_row();
+            for (k, s) in l.steps.iter().enumerate() {
+                let label = name(k);
+                if k == usize::from(l.level()) {
+                    ui.strong(i18n.tr_args("levels-now", &[("level", arg(label))]));
+                } else {
+                    ui.label(label);
+                }
+                number(ui, i18n.int(s.men));
+                let power = s.power.map(|p| crate::text::pct_read(i18n, p.round()));
+                number(ui, power.unwrap_or_else(|| "—".into()));
+                let cost = s.cost_year.map(|c| money(i18n, c));
+                number(ui, cost.unwrap_or_else(|| "—".into()));
+                if capped {
+                    let text = match s.war_cap {
+                        Some(m) => {
+                            let share = crate::text::pct_read(i18n, f64::from(m) / 10.0);
+                            i18n.tr_args("levels-cap", &[("share", arg(share))])
+                        }
+                        None => i18n.tr("levels-cap-peace"),
+                    };
+                    ui.label(text);
+                }
+                ui.end_row();
+            }
+        });
+    bf_ui_kit::small(ui, &i18n.tr("levels-note"));
+    if l.steps.iter().any(|s| s.power.is_some()) {
+        bf_ui_kit::small(ui, &i18n.tr("levels-note-power"));
     }
+    if l.capped {
+        bf_ui_kit::small(ui, &i18n.tr("levels-capped"));
+    }
+    if l.steps.iter().all(|s| s.men == 0) {
+        bf_ui_kit::small(ui, &i18n.tr("levels-no-reserve"));
+    }
+
+    let id = egui::Id::unique(("forces.levels.draft", cx.tag));
+    let now = l.level();
+    let mut draft: Option<LevelDraft> = ui.data_mut(|d| d.get_temp(id));
+    draft = draft.filter(|d| d.level != now);
+    let mut value = draft.map_or(now, |d| d.level);
+    let options: Vec<(u8, String)> = (0..l.steps.len()).map(|k| (k as u8, name(k))).collect();
+    bf_ui_kit::gap(ui, space::XS);
+    let (mut changed, rects) = bf_ui_kit::segmented_rects(ui, &mut value, &options);
+    for ((level, _), rect) in options.iter().zip(rects) {
+        let key = level.to_string();
+        if keys::item(ui, 'L', format!("forces.level.{key}"), &key, rect) && value != *level {
+            value = *level;
+            changed = true;
+        }
+    }
+    if changed {
+        draft = (value != now).then_some(LevelDraft {
+            level: value,
+            sent: false,
+        });
+    }
+    // Who goes home: before the confirmation, and while the level in force still has them.
+    let down = match draft {
+        Some(d) => l.steps[usize::from(d.level)].returns,
+        None => l.returning,
+    };
+    if down {
+        let text = match l.back_in {
+            Some(n) => i18n.tr_args("levels-down-parts", &[("parts", Arg::Num(f64::from(n)))]),
+            None => i18n.tr("levels-down"),
+        };
+        bf_ui_kit::small(ui, &text);
+    } else {
+        // In the first week of a mobilization the level is still to come.
+        let level = draft.map(|d| d.level).or(l.now);
+        if level.is_some_and(|k| l.steps[usize::from(k)].slack) {
+            bf_ui_kit::small(ui, &i18n.tr("levels-slack"));
+        }
+    }
+    if let Some(d) = draft {
+        if d.level >= l.suspends_from && now < l.suspends_from {
+            bf_ui_kit::small(ui, &i18n.tr("levels-suspends"));
+        }
+        if l.colonial && d.level > now {
+            bf_ui_kit::small(ui, &i18n.tr("levels-colonial"));
+        }
+        if l.at_war && d.level == 0 && deficit {
+            bf_ui_kit::small(ui, &i18n.tr("levels-no-deficit"));
+        }
+        if d.sent {
+            accent(ui, &i18n.tr("levels-sent"));
+        } else {
+            ui.horizontal(|ui| {
+                let ask = i18n.tr_args(
+                    "levels-confirm",
+                    &[("level", arg(name(usize::from(d.level))))],
+                );
+                let yes = Button::primary(&ask).size(ButtonSize::Small).show(ui);
+                if yes.clicked() || keys::single(ui, "forces.level.yes", 'Y', yes.rect) {
+                    cx.commands.push(GameCommand::SetMobilization {
+                        tag: cx.tag.to_owned(),
+                        level: d.level,
+                    });
+                    draft = Some(LevelDraft { sent: true, ..d });
+                }
+                let no = Button::ghost(&i18n.tr("journal-decision-cancel"))
+                    .size(ButtonSize::Small)
+                    .show(ui);
+                if no.clicked() || keys::single(ui, "forces.level.no", 'N', no.rect) {
+                    draft = None;
+                }
+            });
+        }
+    }
+    ui.data_mut(|m| match draft {
+        Some(d) => {
+            m.insert_temp(id, d);
+        }
+        None => m.remove::<LevelDraft>(id),
+    });
 }
 
 /// OB1b (`conscript_payroll`): what the conscript and the reservist called up earn, beside the
@@ -848,8 +1064,9 @@ fn call_up_room(
 }
 
 /// MU1 (`depot_ammunition`): what the market delivers of the front's ammunition, how long the
-/// depot makes up the rest at this pace, and the rationing under a week of combat.
-fn ammunition(ui: &mut Ui, i18n: &I18n, a: &crate::forces_view::AmmunitionLine) {
+/// depot makes up the rest at this pace, and the rationing under a week of combat. True when the
+/// link to the fronts, whose routes carry it, is pressed.
+fn ammunition(ui: &mut Ui, i18n: &I18n, a: &crate::forces_view::AmmunitionLine) -> bool {
     // Short of the whole order it never reads 100 %.
     let share = |x: f64| {
         let digits = usize::from((0.995..1.0).contains(&x));
@@ -874,6 +1091,8 @@ fn ammunition(ui: &mut Ui, i18n: &I18n, a: &crate::forces_view::AmmunitionLine) 
         None => bf_ui_kit::stat_row(ui, &i18n.tr("forces-ammo-alone"), &weeks(a.weeks_alone)),
     }
     bf_ui_kit::small(ui, &i18n.tr("forces-ammo-note"));
+    let b = bf_ui_kit::link(ui, &i18n.tr("forces-ammo-fronts"));
+    b.clicked() || keys::single(ui, "forces.ammo.fronts", 'F', b.rect)
 }
 
 /// A line that asks for attention without being a danger.
@@ -894,6 +1113,7 @@ fn depot(
     i18n: &I18n,
     cat: &bf_sim::econ::Catalogue,
     rows: &[crate::forces_view::DepotRow],
+    unspent: Option<(f64, f64)>,
 ) {
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::caption(ui, &i18n.tr("forces-depot-cap"));
@@ -920,26 +1140,66 @@ fn depot(
                 &[("held", arg(money(i18n, r.held)))],
             )
         };
+        let value = format!("{value}{}", depot_week(i18n, r));
         bf_ui_kit::stat_row(ui, &good_name(i18n, cat, r.good), &value);
     }
+    if let Some((left, unspent)) = unspent {
+        let value = i18n.tr_args(
+            "forces-depot-unspent-value",
+            &[
+                ("unspent", arg(money(i18n, unspent))),
+                ("left", arg(money(i18n, left))),
+            ],
+        );
+        bf_ui_kit::stat_row(ui, &i18n.tr("forces-depot-unspent"), &value);
+    }
     bf_ui_kit::small(ui, &i18n.tr("forces-depot-cap-note"));
+    bf_ui_kit::small(ui, &i18n.tr("forces-depot-week-note"));
     if rows.iter().any(|r| r.held > r.top) {
         bf_ui_kit::small(ui, &i18n.tr("forces-depot-cap-over"));
     }
 }
 
+/// What a good of the depot gains or loses in a week, and the weeks to the ceiling at that pace.
+/// A full depot only says so. Empty when the figure would read zero.
+fn depot_week(i18n: &I18n, r: &crate::forces_view::DepotRow) -> String {
+    if r.full() {
+        return format!(" {}", i18n.tr("forces-depot-week-full"));
+    }
+    let amount = |x: f64| {
+        if r.weeks {
+            i18n.decimal(x, 1)
+        } else {
+            money(i18n, x)
+        }
+    };
+    let week = amount(r.week.abs());
+    if week == amount(0.0) {
+        return String::new();
+    }
+    let sign = if r.week > 0.0 { "+" } else { "−" };
+    let mut args = vec![("week", arg(format!("{sign}{week}")))];
+    let key = if let Some(n) = r.to_top() {
+        args.push(("weeks", Arg::Num(n)));
+        "forces-depot-week-top"
+    } else {
+        "forces-depot-week"
+    };
+    format!(" {}", i18n.tr_args(key, &args))
+}
+
 /// The men in uniform by the trade they left (`call_up_from_all`).
 fn came_from(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom) {
-    let mut rows: Vec<(String, i64)> = c
+    let mut rows: Vec<(String, i64, Option<f64>)> = c
         .trades
         .iter()
-        .map(|&(i, n)| {
+        .map(|&(i, n, share)| {
             let key = bf_sim::economy::PROFESSIONS.get(i).copied().unwrap_or("?");
-            (i18n.tr(&format!("profession-{key}")), n)
+            (i18n.tr(&format!("profession-{key}")), n, Some(share))
         })
         .collect();
-    rows.push((i18n.tr("forces-came-from-unrecorded"), c.unrecorded));
-    rows.push((i18n.tr("forces-came-from-colonies"), c.colonies));
+    rows.push((i18n.tr("forces-came-from-unrecorded"), c.unrecorded, None));
+    rows.push((i18n.tr("forces-came-from-colonies"), c.colonies, None));
     rows.retain(|r| r.1 > 0);
     if rows.is_empty() {
         return;
@@ -955,14 +1215,25 @@ fn came_from(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom) {
         None => i18n.tr("forces-came-from-unsettled"),
     };
     bf_ui_kit::small(ui, &settled);
-    for (name, n) in rows {
-        bf_ui_kit::stat_row(ui, &name, &i18n.int(n));
+    for (name, n, share) in rows {
+        let men = i18n.int(n);
+        let value = match share {
+            Some(s) => format!("{men} ({})", crate::text::share_text(i18n, s, 1)),
+            None => men,
+        };
+        bf_ui_kit::stat_row(ui, &name, &value);
     }
     if !c.trades.is_empty() {
         bf_ui_kit::small(ui, &i18n.tr("forces-came-from-note"));
     }
     if c.unrecorded > 0 {
         bf_ui_kit::small(ui, &i18n.tr("forces-came-from-unrecorded-note"));
+    }
+    if c.colonies_by_trade() {
+        bf_ui_kit::gap(ui, space::SM);
+        bf_ui_kit::caption(ui, &i18n.tr("forces-came-from-colonies-by-trade"));
+        super::state_panel::trades_in_uniform(ui, i18n, &c.colony_trades, c.colony_unrecorded);
+        bf_ui_kit::small(ui, &i18n.tr("forces-came-from-colonies-note"));
     }
 }
 
@@ -985,8 +1256,14 @@ fn kit(ui: &mut Ui, i18n: &I18n, equipped: Option<u64>, reserve: u64) {
 
 /// OB1 A (`peace_army_budget`): the men the budget pays and, when the army is over it, the cut a
 /// January makes. `by_class`: the size next January gives with 1a, whose lines already show the
-/// army.
-fn budget(ui: &mut Ui, i18n: &I18n, b: &crate::forces_view::BudgetLine, by_class: Option<i64>) {
+/// army. `gdp`: last year's, of which the ceiling is a share.
+fn budget(
+    ui: &mut Ui,
+    i18n: &I18n,
+    b: &crate::forces_view::BudgetLine,
+    by_class: Option<i64>,
+    gdp: f64,
+) {
     let row = |ui: &mut Ui, key: &str, value: &str| {
         bf_ui_kit::stat_row(ui, &i18n.tr(key), value);
     };
@@ -1003,6 +1280,15 @@ fn budget(ui: &mut Ui, i18n: &I18n, b: &crate::forces_view::BudgetLine, by_class
     }
     let cost = crate::text::money(i18n, b.per_man_year);
     row(ui, "forces-budget-cost", &cost);
+    let army = b.here as f64 * b.per_man_year;
+    let army = i18n.tr_args(
+        "forces-budget-army-value",
+        &[
+            ("cost", arg(money(i18n, army))),
+            ("share", arg(of_gdp(i18n, army, gdp))),
+        ],
+    );
+    row(ui, "forces-budget-army", &army);
     if b.here <= b.afford {
         return;
     }
@@ -1040,7 +1326,7 @@ fn by_class(ui: &mut Ui, i18n: &I18n, b: &crate::forces_view::ByClassLine) {
     });
     // At the law's size, or held there by the class that leaves, next January has no number to
     // show: a sentence says why.
-    let moves = b.held_by_budget || (b.target != b.here && b.years.is_some());
+    let moves = b.held_by_budget || (b.target != b.here && b.next != b.here);
     if moves {
         let next = i18n.tr_args(
             "forces-by-class-next-value",
@@ -1048,9 +1334,22 @@ fn by_class(ui: &mut Ui, i18n: &I18n, b: &crate::forces_view::ByClassLine) {
         );
         bf_ui_kit::stat_row(ui, &i18n.tr("forces-by-class-next"), &next);
     }
-    if let Some(years) = b.years.filter(|_| moves) {
-        let years = i18n.int(i64::from(years));
-        bf_ui_kit::stat_row(ui, &i18n.tr("forces-by-class-years"), &years);
+    if let Some(later) = b.later.filter(|_| moves) {
+        let januaries = Arg::Num(crate::forces_view::JANUARIES as f64);
+        let label = i18n.tr_args("forces-by-class-later", &[("januaries", januaries)]);
+        bf_ui_kit::stat_row(ui, &label, &i18n.int(later));
+        // Today's size stands at the January before the next one.
+        let sizes = std::iter::once(b.here).chain(b.ahead.iter().copied());
+        let points: Vec<(i32, f64)> = (b.next_year - 1..).zip(sizes.map(|x| x as f64)).collect();
+        let note = i18n.tr_args(
+            "forces-by-class-chart",
+            &[("januaries", Arg::Num(b.ahead.len() as f64))],
+        );
+        let floor = b.here as f64 * 0.05;
+        super::year_chart::Series::toward(points, b.target as f64, vec![note], floor, |v| {
+            i18n.compact(v)
+        })
+        .show(ui);
     }
     if let Some(room) = b.room {
         bf_ui_kit::stat_row(ui, &i18n.tr("forces-by-class-room"), &i18n.int(room));
@@ -1060,7 +1359,7 @@ fn by_class(ui: &mut Ui, i18n: &I18n, b: &crate::forces_view::ByClassLine) {
         bf_ui_kit::small(ui, &i18n.tr("forces-by-class-budget"));
     } else if b.target == b.here {
         bf_ui_kit::small(ui, &i18n.tr("forces-by-class-there"));
-    } else if b.years.is_none() {
+    } else if b.next == b.here {
         bf_ui_kit::small(ui, &i18n.tr("forces-by-class-stuck"));
     }
     if b.room.is_some() {

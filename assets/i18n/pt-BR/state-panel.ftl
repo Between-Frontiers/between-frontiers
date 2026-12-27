@@ -44,12 +44,17 @@ state-panel-resistance-armed = Combatentes armados
 state-panel-resistance-week = Na última semana, as emboscadas mataram ou feriram { $occupier } da guarnição, e a resistência perdeu { $fighters }.
 state-panel-resistance-note = O apoio segue a hostilidade do povo ao ocupante, aos poucos, e só uma parte dos que apoiam pega em armas. Cada combatente pede mais guarnição.
 # A falta de braços (EW1).
+state-panel-uniform = De farda, pelo ofício que deixaram
+state-panel-uniform-others = Outros ofícios
+state-panel-uniform-note = Entre parênteses, a parte de cada ofício do estado que está de farda.
 state-panel-scarcity = Falta de braços
 state-panel-scarcity-manual = Vagas braçais vazias
 state-panel-scarcity-manual-note = { $empty } de { $places } vagas de trabalhador rural e de operário
 state-panel-scarcity-factor = Salário pela falta de braços
 state-panel-scarcity-wage = Parte do salário
 state-panel-scarcity-wage-note = Quanto do valor produzido vira salário, do prédio que paga menos ao que paga mais: sem a falta de braços e com ela.
+state-panel-scarcity-relative = Salário contra a média do país
+state-panel-scarcity-relative-note = × 1 é a média do país, com as colônias. É este salário que o investidor e a troca de método pesam aqui: acima da média, prédio que emprega muita gente rende menos e máquina compensa mais cedo.
 state-panel-scarcity-pull = Atração sobre quem migra no país
 state-panel-scarcity-pull-note = A imigração de fora segue as vagas braçais do território inteiro, não só deste estado.
 state-panel-scarcity-none = Nenhuma vaga vazia nos prédios daqui.

@@ -33,6 +33,18 @@ const SWITCHES: &[(&str, &str)] = &[
         "Independência: com o valor colonial e a guerra ligados, a metrópole pesa contra o custo o valor completo da colônia (tributo, mercado cativo, capital e colonos), e não só o tributo.",
     ),
     (
+        "households_spend_spare",
+        "As famílias gastam tudo o que não poupam, por mais que passe das necessidades delas. Desligada, o que passa de 120 vezes o custo do conforto e do luxo vai para o fundo de investimento do país.",
+    ),
+    (
+        "cost_by_building",
+        "Cada prédio novo custa o capital que o ramo dele prende: a loja e a confecção ficam baratas, a ferrovia, a usina e a moradia ficam caras. Desligada, todo prédio custa três anos do valor que adiciona.",
+    ),
+    (
+        "mechanized_works_by_technology",
+        "A obra mecanizada espera uma técnica do pós-guerra, a mineração a céu aberto. Desligada, qualquer construtora pode adotá-la desde 1925.",
+    ),
+    (
         "power_rivalry",
         "Duas grandes potências de regimes opostos e tamanho próximo viram rivais ao longo de 10 anos depois que acaba uma guerra entre grandes potências ou que uma delas cai, e a hostilidade entre as duas sobe. A rivalidade se desfaz no mesmo ritmo quando um dos lados muda de regime, fica para trás ou assina um acordo com o outro.",
     ),
@@ -137,6 +149,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A inflação anual vale como taxa do ano: os preços sobem por semana o que, composto, dá a taxa anual, e o teto de inflação passa a segurar de fato.",
     ),
     (
+        "annuity_steps",
+        "A anuidade que um tratado anterior a 1925 já tinha marcado para os anos seguintes muda na sua data. No cenário é só a reparação alemã do Plano Dawes: 1 bilhão de marcos-ouro no primeiro ano, subindo até 2,5 bilhões a partir de setembro de 1928. Se um acordo mudar a anuidade, vale o acordo. Desligada, a Alemanha paga para sempre a anuidade do primeiro ano.",
+    ),
+    (
         "anti_war",
         "A guerra longa faz crescer um movimento contra ela: greve na indústria de guerra, motim no exército e um governo que cai mais cedo; censura e repressão o freiam.",
     ),
@@ -187,6 +203,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "capital_local_payout",
         "O lucro de uma fábrica estrangeira se divide como o de uma nacional: a parte que vai para os donos (75 %) fica com os capitalistas do país onde ela está, e o dono estrangeiro leva o resto (25 %), que manda para casa ou reinveste. Precisa da chave `foreign_flow`.",
+    ),
+    (
+        "caps_bind_conversions",
+        "Com os tetos por tipo de arma, a conversão anual da infantaria e a modernização também param no teto do tratado, em qualquer país, a não ser que o governo tenha confirmado que passa dele, às claras ou em segredo; e a infantaria em caminhões deixa de contar como blindado. Precisa de `arms_by_type`. Desligada, só a encomenda é cortada, e a Alemanha quebra Versalhes sem ninguém ter decidido.",
     ),
     (
         "career_cadre",
@@ -311,6 +331,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "customs_duties",
         "O imposto de importação vai para o Tesouro e encarece o que vem de fora.",
+    ),
+    (
+        "debt_worth_by_flow",
+        "Na mesa, a revisão de uma dívida entre governos vale pelo que ainda vai ser pago: até o principal acabar, com as anuidades já marcadas e com o calote que o limite do serviço sobre a receita faz prever. Desligada, vale a anuidade de hoje vezes os anos que faltam, e o principal não conta.",
     ),
     (
         "demand_rest_as_debt",
@@ -477,6 +501,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A tecnologia do helicóptero (1936/1942), de que as unidades de helicóptero e o assalto aéreo precisam.",
     ),
     (
+        "historical_lives",
+        "Nenhum personagem histórico morre antes do dia em que morreu na história; daí em diante vale a mortalidade do país na idade dele, e ele pode viver mais. Precisa de `characters`. Desligada, a mortalidade vale desde 1925.",
+    ),
+    (
         "historical_pressure",
         "A regra de partida da fase 7: liga juntas as entradas históricas, a pressão histórica, o motivo de guerra, a pressão popular na IA, as agendas e os personagens; só ligada o jogo tenta seguir o século XX, e desligada a história segue só as causas simuladas, sem promessa de resultado histórico.",
     ),
@@ -487,6 +515,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "history_entries",
         "As entradas históricas da onda 1 abrem na janela quando a condição vale e anotam o mês de cada marco; só medem, para o placar.",
+    ),
+    (
+        "history_entries_interwar",
+        "As entradas históricas de 1925 a 1933 se somam às da onda 1: treze eventos de lei, que empurram o movimento que pede a lei, e marcos de acordo, padrão-ouro, posse da Manchúria e soberania, que só anotam. Precisa de `history_entries`.",
     ),
     (
         "history_pressure",
@@ -523,6 +555,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "jobs_follow_use",
         "A fábrica que vende menos do que pode fazer demite parte da equipe a cada mês.",
+    ),
+    (
+        "laid_off_wait",
+        "A fábrica só começa a demitir abaixo de 90 % de uso, e o demitido fica sem trabalho, contado como desempregado, até uma fábrica contratar de novo; a cada mês, 4 % dos que esperam desistem e vão para o trabalho de rua. Precisa da chave `jobs_follow_use`. Desligada, o demitido já está na rua no mesmo mês.",
     ),
     (
         "land_not_for_sale",
@@ -829,6 +865,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Metade dos escriturários das lojas de 1925 passa a ser gente de braço (entregador, carregador, ajudante), com a mesma equipe no total. Desligada, quase toda a equipe da loja é de escriturários.",
     ),
     (
+        "signed_treaties_enter",
+        "O tratado já assinado em 1º de janeiro de 1925, mas ainda sem valer, entra em vigor na sua data. No cenário é só o das Nove Potências, em agosto de 1925: as oito potências prometem não atacar a China e consultar as outras, e nenhuma promete defendê-la. Tratado assinado depois não entra sozinho. Precisa de `treaties_in_force`. Desligada, ele nunca entra.",
+    ),
+    (
         "small_market_wage_floor",
         "Um país pequeno demais para ter salário próprio usa o menor salário dos outros.",
     ),
@@ -843,6 +883,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "state_firm_profit_once",
         "O lucro da empresa do Estado vai ao Tesouro sem sair também do fundo de investimento do país, e o prejuízo dela não engorda o fundo. Desligada, o fundo perde toda semana o que essas empresas lucram e ganha o que elas perdem.",
+    ),
+    (
+        "staple_farms_switch_if_sold",
+        "A fazenda de trigo, milho ou arroz só troca de método por conta própria onde o país usa e vende pelo menos 90 % do que essas fazendas podem colher, a mesma barra da fazenda nova. Desligada, ela se moderniza mesmo com a colheita sem comprador.",
     ),
     (
         "state_industry",
@@ -901,6 +945,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Os tratados de 1925 valem como acordos: chamam aliados para as crises e a quebra fica registrada.",
     ),
     (
+        "treaty_terms",
+        "Os acordos de 1925 acabam na data que já estava marcada ou prometida quando o jogo começa: as ocupações da Nicarágua e do Ruhr em 1925, a da Renânia e a união aduaneira do Sarre em 1935. O fim que a história só decidiu depois não entra. Precisa de `treaties_in_force`. Desligada, eles duram até alguém os denunciar.",
+    ),
+    (
         "umbrella_direction",
         "Na guerra que o país declara, ou na crise em que exige, a bomba do aliado que só o defende não conta no equilíbrio; contam os aliados que entram no ataque. O guarda-chuva vale para quem é atacado.",
     ),
@@ -911,6 +959,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "union_services",
         "Em uma união aduaneira, serviços e finanças também se negociam entre os países.",
+    ),
+    (
+        "upkeep_replaces_wear",
+        "Todo mês, antes de obra nova, o fundo do país paga o desgaste das fábricas e fazendas privadas que dão lucro, até onde vai o caixa, e o que não paga se gasta. Desligada, o fundo gasta 3 % do saldo por semana numa manutenção que não conserta nada, e tudo se gasta em janeiro.",
     ),
     (
         "wage_by_scarcity",

@@ -1527,9 +1527,6 @@ no text was copied. The source of each country, and who checked its licence, is 
   <https://www.irishstatutebook.ie/eli/1923/act/17/enacted/en/print>, CC BY 4.0.
 - **Finlex**, decree 95/1917, <https://www.finlex.fi/fi/lainsaadanto/saadoskokoelma/1917/95-004>,
   CC BY 4.0.
-- **Legilux**, Mémorial, law and order of 6 August 1921,
-  <https://legilux.public.lu/eli/etat/leg/loi/1921/08/06/n4/jo> and
-  <https://legilux.public.lu/eli/etat/leg/agd/1921/08/06/n2/jo>, CC BY 4.0.
 - **Normattiva**, R.D. 30 December 1923 no. 3158,
   <https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:regio.decreto:1923-12-30;3158>: free
   reproduction naming the source; the text there is free of charge and not the authentic one.
@@ -1543,3 +1540,18 @@ no text was copied. The source of each country, and who checked its licence, is 
   1924 I p. 127 (Germany), Gesetzblatt für die Freie Stadt Danzig 1922 no. 19. Public domain: Norsk
   Lovtidende 1915 (Norway), Amtliches Kreisblatt des Kreises Ottweiler of 14 October 1924 (Saar;
   Saarländische Universitäts- und Landesbibliothek, Public Domain Mark 1.0).
+
+## Reparation annuities (`war_debts.ron`, `schedules`)
+
+- **Federal Reserve Bulletin, May 1924**, report of the First Committee of Experts of 9 April 1924
+  (the Dawes plan), section X, p. 365; the same amounts on p. 354.
+  <https://fraser.stlouisfed.org/files/docs/publications/FRB/1920s/frb_051924.pdf>.
+  - **Taken:** the five annuities, in gold marks: 1,000, 1,220, 1,200, 1,750 and 2,500 million.
+  - **Definition (section XI):** everything Germany owes the Allies for the war, reparation,
+    restitution, occupation armies and control commissions, whoever pays it (budget, railways,
+    industrial debentures).
+  - **Not taken:** the margin of 250 million in the third and fourth years and the supplement by the
+    index of prosperity.
+  - **Licence:** printed by the US Government Printing Office for the Federal Reserve Board; the
+    report is by an international committee. Only the amounts were taken, no text was copied. The
+    terms page of the site that hosts the copy could not be read.

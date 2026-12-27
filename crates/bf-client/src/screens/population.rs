@@ -11,7 +11,7 @@ use egui::{Align2, Rect, RichText, Sense, Ui, vec2};
 
 use crate::keys;
 use crate::population::{
-    ClassTfr, CommunityLine, Part, PopulationView, Push, Road, WaveEnd, WaveLine,
+    ClassTfr, CommunityLine, HouseholdLine, Part, PopulationView, Push, Road, WaveEnd, WaveLine,
 };
 use crate::text::country_name;
 use crate::world::World;
@@ -85,6 +85,7 @@ fn body(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: &
 
     pyramid_section(ui, i18n, world, view, scope);
     class_section(ui, i18n, world, view, *scope);
+    household_section(ui, i18n, world, view, *scope);
     community_section(ui, i18n, world, view, *scope);
     schooling_section(ui, i18n, world, view, *scope);
     bf_ui_kit::divider(ui);
@@ -104,6 +105,21 @@ fn month(i18n: &I18n, (year, month): (i32, u8)) -> String {
             ("year", Arg::String(year.to_string())),
         ],
     )
+}
+
+/// The figures of the whole country add its colonies, which the bar above keeps apart: said by
+/// name where there are any.
+fn whole_country(i18n: &I18n, world: &World, view: &PopulationView) -> String {
+    let colonies = world
+        .countries
+        .iter()
+        .find(|c| c.tag() == view.tag)
+        .is_some_and(crate::world::Country::has_colonies);
+    i18n.tr(if colonies {
+        "population-whole-empire"
+    } else {
+        "population-whole-country"
+    })
 }
 
 fn state_name(i18n: &I18n, world: &World, state: u16) -> String {
@@ -133,7 +149,7 @@ fn pyramid_section(
     }
     let steps = states.len() + 1;
     let name = match at {
-        0 => i18n.tr("population-whole-country"),
+        0 => whole_country(i18n, world, view),
         i => state_name(i18n, world, states[i - 1].0),
     };
     ui.horizontal(|ui| {
@@ -193,7 +209,7 @@ fn pyramid_section(
     if levels.is_some() {
         level_legend(ui, i18n);
     }
-    bf_ui_kit::caption(ui, &i18n.tr("population-no-sexes"));
+    bf_ui_kit::small(ui, &i18n.tr("population-no-sexes"));
 }
 
 const LEVEL_KEYS: [&str; 5] = [
@@ -223,7 +239,7 @@ fn level_legend(ui: &mut Ui, i18n: &I18n) {
 /// the share of their ages, mean years, and jobs waiting for graduates.
 fn schooling_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: Scope) {
     let (place, s) = match scope.0 {
-        None => (i18n.tr("population-whole-country"), view.schooling.as_ref()),
+        None => (whole_country(i18n, world, view), view.schooling.as_ref()),
         Some(st) => (
             state_name(i18n, world, st),
             view.state_schooling
@@ -313,7 +329,7 @@ fn schooling_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationV
 /// the pyramid shows, with their share and people.
 fn community_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: Scope) {
     let (place, lines): (String, &[CommunityLine]) = match scope.0 {
-        None => (i18n.tr("population-whole-country"), &view.communities),
+        None => (whole_country(i18n, world, view), &view.communities),
         Some(s) => (
             state_name(i18n, world, s),
             view.state_communities
@@ -425,7 +441,7 @@ fn community_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationV
 /// Children per woman of each profession, of the country or of the state the pyramid shows.
 fn class_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: Scope) {
     let (place, lines): (String, &[ClassTfr]) = match scope.0 {
-        None => (i18n.tr("population-whole-country"), &view.classes),
+        None => (whole_country(i18n, world, view), &view.classes),
         Some(s) => (
             state_name(i18n, world, s),
             view.state_classes
@@ -506,6 +522,122 @@ fn class_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView,
         );
     }
     bf_ui_kit::small(ui, &i18n.tr("population-by-class-short"));
+}
+
+/// How the households live, by profession: income, what they put aside and the needs they meet,
+/// of the country or of the state the pyramid shows.
+fn household_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationView, scope: Scope) {
+    let (place, lines): (String, &[HouseholdLine]) = match scope.0 {
+        None => (whole_country(i18n, world, view), &view.households),
+        Some(s) => (
+            state_name(i18n, world, s),
+            view.state_households
+                .iter()
+                .find(|(x, _)| *x == s)
+                .map_or(&[][..], |(_, l)| l),
+        ),
+    };
+    if lines.is_empty() {
+        return;
+    }
+    let where_it_goes = i18n.tr(if view.spend_spare {
+        "population-households-spend-all"
+    } else {
+        "population-households-spend-capped"
+    });
+    ui.add_space(space::XS);
+    ui.label(
+        RichText::new(i18n.tr_args("population-households", &[("place", Arg::String(place))]))
+            .font(sans_medium(size::BODY))
+            .color(color::TEXT),
+    )
+    .on_hover_text(format!(
+        "{}\n{where_it_goes}",
+        i18n.tr("population-households-note")
+    ));
+    const COL: f32 = 54.0;
+    const LINE: f32 = 16.0;
+    let width = ui.available_width() - space::MD;
+    let pct = |v: f64| crate::text::pct_text(i18n, i18n.decimal(v * 100.0, 0));
+    let row = |ui: &mut Ui, cells: [String; 6], head: bool| {
+        let (rect, response) = ui.allocate_exact_size(vec2(width, LINE), Sense::hover());
+        let p = ui.painter_at(rect);
+        let y = rect.center().y;
+        let (name_font, name_tint) = if head {
+            (sans(size::CAPTION), color::TEXT_FAINT)
+        } else {
+            (sans(size::SMALL), color::TEXT)
+        };
+        let (font, tint) = if head {
+            (name_font.clone(), name_tint)
+        } else {
+            (figure(ui, sans(size::SMALL)), color::TEXT_MUTED)
+        };
+        let [name, numbers @ ..] = cells;
+        let mut start = rect.right();
+        for (i, text) in numbers.into_iter().enumerate().rev() {
+            let at = egui::pos2(rect.right() - COL * (4 - i) as f32, y);
+            start = p
+                .text(at, Align2::RIGHT_CENTER, text, font.clone(), tint)
+                .left();
+        }
+        // The name ends in "…" where the income begins.
+        let mut job = egui::text::LayoutJob::simple_singleline(name, name_font, name_tint);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(start - space::SM - rect.left());
+        let name = p.layout_job(job);
+        p.galley(
+            egui::pos2(rect.left(), y - name.size().y / 2.0),
+            name,
+            name_tint,
+        );
+        response
+    };
+    row(
+        ui,
+        [
+            "population-class",
+            "population-households-income",
+            "population-households-saved",
+            "population-households-basic",
+            "population-households-daily",
+            "population-households-comfort",
+        ]
+        .map(|k| i18n.tr(k)),
+        true,
+    );
+    for l in lines {
+        let key = bf_sim::economy::PROFESSIONS
+            .get(l.prof)
+            .copied()
+            .unwrap_or("?");
+        let name = i18n.tr(&format!("profession-{key}"));
+        let cash = l
+            .cash_weeks
+            .map_or_else(|| "—".into(), |w| i18n.decimal(w, 0));
+        let tip = i18n.tr_args(
+            "population-households-tip",
+            &[
+                ("name", Arg::String(name.clone())),
+                ("people", Arg::String(i18n.compact(l.people as f64))),
+                ("weeks", Arg::String(cash)),
+                ("luxury", Arg::String(pct(l.met[3]))),
+            ],
+        );
+        row(
+            ui,
+            [
+                name,
+                i18n.int(l.income.round() as i64),
+                pct(l.saved),
+                pct(l.met[0]),
+                pct(l.met[1]),
+                pct(l.met[2]),
+            ],
+            false,
+        )
+        .on_hover_text(tip);
+    }
+    bf_ui_kit::small(ui, &where_it_goes);
 }
 
 /// One bar per five-year group, the oldest on top, with its share of the people.
@@ -609,7 +741,29 @@ fn rates_section(ui: &mut Ui, i18n: &I18n, part: &Part, split: bool) {
         per_mille(r.migration)
     };
     bf_ui_kit::stat_row(ui, &i18n.tr("population-migration"), &net);
-    bf_ui_kit::caption(ui, &i18n.tr("population-rates-when"));
+    bf_ui_kit::small(ui, &i18n.tr("population-rates-when"));
+    if let Some(v) = &part.vacancy {
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr("population-vacancy"),
+            &format!("× {}", i18n.decimal(v.pull, 2)),
+        );
+        let share = v.empty as f64 / v.places as f64;
+        bf_ui_kit::small(
+            ui,
+            &i18n.tr_args(
+                "population-vacancy-note",
+                &[
+                    ("empty", Arg::String(i18n.compact(v.empty as f64))),
+                    ("places", Arg::String(i18n.compact(v.places as f64))),
+                    (
+                        "share",
+                        Arg::String(crate::text::share_text(i18n, share, 1)),
+                    ),
+                ],
+            ),
+        );
+    }
 }
 
 fn fertility_section(ui: &mut Ui, i18n: &I18n, part: &Part) {
@@ -708,7 +862,7 @@ fn fertility_section(ui: &mut Ui, i18n: &I18n, part: &Part) {
             ),
         );
     }
-    bf_ui_kit::caption(ui, &i18n.tr("population-why-note"));
+    bf_ui_kit::small(ui, &i18n.tr("population-why-note"));
 }
 
 fn roads(ui: &mut Ui, i18n: &I18n, head: &str, note: &str, list: &[Road]) {
@@ -717,7 +871,7 @@ fn roads(ui: &mut Ui, i18n: &I18n, head: &str, note: &str, list: &[Road]) {
             .font(sans_medium(size::BODY))
             .color(color::TEXT),
     );
-    bf_ui_kit::caption(ui, &i18n.tr(note));
+    bf_ui_kit::small(ui, &i18n.tr(note));
     if list.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("population-none"));
         return;

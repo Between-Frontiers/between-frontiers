@@ -178,8 +178,24 @@ pub struct Extra<'a> {
     pub tiles: &'a [&'static str],
 }
 
+/// What adds to the legitimacy beside the consent to the laws: the seated head of government and
+/// the monuments.
+fn legitimacy_parts(i18n: &I18n, l: &crate::laws_view::Live) -> Vec<(String, String)> {
+    let plus = |v: i32| format!("+{}", crate::text::pct_read(i18n, f64::from(v) / 10.0));
+    let head = l.head.as_ref().map(|name| {
+        let name = bf_i18n::Arg::String(name.clone());
+        (
+            i18n.tr_args("tile-legitimacy-head", &[("name", name)]),
+            plus(bf_sim::characters::HEAD_LEGITIMACY),
+        )
+    });
+    let monuments =
+        (l.monuments > 0).then(|| (i18n.tr("tile-legitimacy-monuments"), plus(l.monuments)));
+    head.into_iter().chain(monuments).collect()
+}
+
 /// Blocks that read the treasury, the debt, politics, works and research.
-fn extra_items(i18n: &I18n, x: &Extra<'_>) -> Vec<(&'static str, Item)> {
+fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str, Item)> {
     use super::budget::WEEKS;
     // Money short enough for a block: "−US$ 590 mi".
     let signed_money = |_: &I18n, v: f64| {
@@ -277,6 +293,9 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>) -> Vec<(&'static str, Item)> {
             }),
         ],
     );
+    if colonies && gdp > 0.0 {
+        debt.1.tip.summary.push(i18n.tr("tile-gdp-with-colonies"));
+    }
     if let Some(g) = g {
         let m = &g.money;
         debt.1.tip.breakdown = [
@@ -290,8 +309,15 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>) -> Vec<(&'static str, Item)> {
         .map(|(k, v)| (i18n.tr(k), money_short(i18n, v)))
         .chain(std::iter::once((
             i18n.tr("tile-debt-interest"),
-            money_short(i18n, fx(g.budget.interest) * WEEKS),
+            money_short(i18n, g.debt_interest() * WEEKS),
         )))
+        // Reparations and war debts: owed, and not in the figure above.
+        .chain((g.owed_governments > 0.0).then(|| {
+            (
+                i18n.tr("gov-debt-governments"),
+                money_short(i18n, g.owed_governments),
+            )
+        }))
         .collect();
     }
     out.push(debt);
@@ -308,14 +334,22 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>) -> Vec<(&'static str, Item)> {
         vec![i18n.tr("tile-policy-rate-tip")],
     ));
     let laws = x.snap.laws.as_deref();
-    out.push(simple(
+    let mut legitimacy = simple(
         "legitimacy",
         laws.map_or(unknown.clone(), |l| {
             pct(i18n, f64::from(l.legitimacy) / 1000.0)
         }),
         laws.map(|l| f32::from(l.legitimacy) / 1000.0),
         vec![i18n.tr("tile-legitimacy-tip")],
-    ));
+    );
+    if let Some(l) = laws {
+        legitimacy.1.tip.breakdown = legitimacy_parts(i18n, l);
+        if !legitimacy.1.tip.breakdown.is_empty() {
+            let note = i18n.tr("tile-legitimacy-parts");
+            legitimacy.1.tip.summary.push(note);
+        }
+    }
+    out.push(legitimacy);
     let mut movements = simple(
         "movements",
         laws.map_or(unknown.clone(), |l| i18n.int(l.movements.len() as i64)),
@@ -816,7 +850,7 @@ fn corner_panel(
         .copied()
         .zip(row1.into_iter().chain(row2).chain(row3))
         .collect();
-    let mut extra_all = extra_items(i18n, extra);
+    let mut extra_all = extra_items(i18n, extra, world.countries[p].has_colonies());
     // The money blocks kept year by year get their chart too.
     let table = world.figures();
     for (key, item) in &mut extra_all {
@@ -1163,7 +1197,6 @@ fn time_panel(
     let command = |ui: &mut Ui, icon: Icon, side: f32, text: &str, cmd: &'static str, on: bool| {
         let tip = keys::tip(ui.ctx(), text, cmd);
         let response = tool_button(ui, icon, side, &tip, on);
-        keys::badge(ui, response.rect, cmd);
         keys::pressed(ui, cmd, &response)
     };
     at(minus_rect, &mut |ui| {

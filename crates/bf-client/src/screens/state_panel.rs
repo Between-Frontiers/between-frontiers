@@ -44,7 +44,7 @@ pub fn head(ui: &mut Ui, i18n: &I18n, world: &World, flags: &Flags, state: usize
                 "state-panel-country",
                 &[("country", Arg::String(country_name(i18n, c.tag())))],
             );
-            let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
+            let b = bf_ui_kit::link(ui, &label);
             let tip = keys::tip(ui.ctx(), &i18n.tr("state-panel-up"), keys::id::BACK);
             let b = b.on_hover_text(tip);
             up = b.clicked() || keys::single(ui, "state.country", 'P', b.rect);
@@ -157,7 +157,7 @@ pub fn show(
     if let Some(pay) = f.hand_pay {
         let [land, town] =
             pay.map(|x| x.map_or_else(|| "—".into(), |x| crate::text::money_exact(i18n, x)));
-        bf_ui_kit::caption(
+        bf_ui_kit::small(
             ui,
             &i18n.tr_args(
                 "state-panel-hand-pay",
@@ -172,6 +172,15 @@ pub fn show(
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = space::XS;
             scarcity(ui, i18n, s);
+        });
+        bf_ui_kit::divider(ui);
+    }
+
+    // The hands the army took from here.
+    if let Some(c) = &f.uniform {
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = space::XS;
+            uniform(ui, i18n, c);
         });
         bf_ui_kit::divider(ui);
     }
@@ -411,6 +420,48 @@ fn resistance(ui: &mut Ui, i18n: &I18n, r: &crate::state_view::StateResistance) 
     bf_ui_kit::small(ui, &i18n.tr("state-panel-resistance-note"));
 }
 
+/// Trades the panel lists by name; the rest go in one row.
+const UNIFORM_SHOWN: usize = 4;
+
+/// The men of the state in uniform by the trade they left (`call_up_from_all`), and the share of
+/// each trade they are.
+fn uniform(ui: &mut Ui, i18n: &I18n, c: &crate::forces_view::CameFrom) {
+    bf_ui_kit::caption(ui, &i18n.tr("state-panel-uniform"));
+    trades_in_uniform(ui, i18n, &c.trades, c.unrecorded);
+    if !c.trades.is_empty() {
+        bf_ui_kit::small(ui, &i18n.tr("state-panel-uniform-note"));
+    }
+}
+
+/// The rows of men in uniform by trade: the largest by name with their share, the rest in one,
+/// and those with no recorded trade.
+pub(super) fn trades_in_uniform(
+    ui: &mut Ui,
+    i18n: &I18n,
+    trades: &[(usize, i64, f64)],
+    unrecorded: i64,
+) {
+    let (named, rest) = trades.split_at(trades.len().min(UNIFORM_SHOWN));
+    for &(i, men, share) in named {
+        let key = bf_sim::economy::PROFESSIONS.get(i).copied().unwrap_or("?");
+        let share = crate::text::share_text(i18n, share, 1);
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr(&format!("profession-{key}")),
+            &format!("{} ({share})", i18n.int(men)),
+        );
+    }
+    let others: i64 = rest.iter().map(|t| t.1).sum();
+    for (key, men) in [
+        ("state-panel-uniform-others", others),
+        ("forces-came-from-unrecorded", unrecorded),
+    ] {
+        if men > 0 {
+            bf_ui_kit::stat_row(ui, &i18n.tr(key), &i18n.int(men));
+        }
+    }
+}
+
 /// EW1: the empty places here, by profession, with the wage they raise (`wage_by_scarcity`) and
 /// the migrants they pull (`migration_to_vacancy`).
 fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
@@ -455,6 +506,12 @@ fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
         };
         bf_ui_kit::stat_row(ui, &i18n.tr("state-panel-scarcity-wage"), &line);
         bf_ui_kit::small(ui, &i18n.tr("state-panel-scarcity-wage-note"));
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr("state-panel-scarcity-relative"),
+            &times(w.relative),
+        );
+        bf_ui_kit::small(ui, &i18n.tr("state-panel-scarcity-relative-note"));
     }
     if let Some(x) = s.pull {
         bf_ui_kit::stat_row(ui, &i18n.tr("state-panel-scarcity-pull"), &times(x));

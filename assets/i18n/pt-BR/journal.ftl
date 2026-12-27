@@ -7,7 +7,7 @@ journal-empty = Nada em curso: nem fila, pesquisa, alerta fiscal ou movimento pa
 journal-pin = Fixar no painel
 journal-unpin = Desafixar
 journal-pinned = fixada
-journal-unknown = a simulação ainda não mede
+journal-unknown = sem leitura agora: a simulação só guarda a condição mais fraca
 journal-measured = agora { $value }
 journal-limit-at-least = precisa ≥ { $value }
 journal-limit-at-most = precisa ≤ { $value }
@@ -115,7 +115,7 @@ journal-goal-revision = Recuperar território e posição perdidos
 journal-goal-peace = Acabar com a guerra
 journal-force-pressure = Pressão da causa
 journal-force-growth = Crescimento por ano com pressão máxima
-journal-force-weakest = Condição mais fraca: { $measure }
+journal-force-weakest = Folga da condição mais fraca: { $measure }
 journal-force-leader = Líder do movimento
 journal-force-history = Pressão histórica
 
@@ -242,6 +242,8 @@ journal-programme-test-explain = O teste torna o arsenal conhecido de todos: at�
 journal-aging-title = Navios e aviões dão baixa em janeiro
 journal-aging-cause = Chegam ao fim da vida e saem das forças em janeiro de { $year }; o equipamento vira sucata. Os países da IA repõem os seus; os seus, você encomenda em Forças.
 journal-aging-type = { $unit }
+journal-under-one = menos de 1
+journal-whole-tip = A conta é de { $n }: as idades de 1925 foram espalhadas por igual, e a cada ano chega ao fim da vida uma fração.
 journal-aging-cost = Repor na geração mais nova, a preços de hoje
 
 outliner-partner-left = Pacto rompido: { $treaty }
@@ -258,6 +260,19 @@ outliner-push-against = Pressão por guerra: { $country }
 outliner-push-against-line = O povo cobra guerra contra nós: { $weight }.
 outliner-push-against-grew = Cresceu contra nós: agora { $weight }.
 
+# Personagem histórico que surgiu ou morreu nos últimos doze meses (H7).
+outliner-character-appeared = Surgiu { $name }
+outliner-character-died = Morreu { $name }
+outliner-character-line = { $country }. { $role }
+outliner-character-movement = Movimento: { $name }
+outliner-character-group = Grupo: { $name }
+
 # A munição da frente racionada (MU1).
 outliner-ammo = Munição racionada
 outliner-ammo-line = A frente recebe { $share } do que pede.
+
+# A queda da maior bolsa do mundo (ET4).
+outliner-crowd = Multidão diante de um prédio
+outliner-crowd-line = O homem no alto era um operário.
+outliner-crowd-tip = Uma multidão se juntou diante de um prédio do centro financeiro ao ver um homem no alto. Era um operário trabalhando.
+outliner-crowd-cause = { $country }: as ações caíram { $fall } ou mais desde o pico. Clique para ver em Moeda e dívida.

@@ -39,12 +39,6 @@ O dono decidiu começar a rodada já, em paralelo com a calibração. A lista fo
 
 **Do julgamento externo, para os próximos lotes:**
 
-- Do 2b ficaram para depois: um link da munição, na aba Forças, para a rota de cada frente na janela
-  Guerra; e a linha "Em paz: a reserva fica em casa", que aparece também num país em guerra que não
-  mobilizou.
-- Em Forças, pôr ao lado do total de homens por ofício a data do último acerto mensal da população. O
-  Resumo lê as formações, que perdem baixas toda semana; em guerra os dois se afastam até o acerto
-  seguinte (285.967 e 302.126 homens na Itália, em 30/10/1929).
 - Feito no lote 4: Prédios diz o que é o "+85", Métodos compara lado a lado em tabela e Estados tem busca por nome.
 - Gráfico de otimismo e pessimismo (pedido do dono, para o jogador avançado): em Moeda e dívida, junto
   da seção Confiança, recolhido por padrão, sem painel novo. A linha do humor com o zero no meio e,
@@ -91,8 +85,7 @@ A tela não resolve sozinha; o dono decide depois se entra.
 |---|---|
 | Guerras encerradas no save: datas, como acabou, estados ocupados no fim | A aba Guerra mostra as guerras passadas também depois de carregar um save; hoje o registro some |
 | O aviso de denúncia de um acordo: quem avisou e quando | A linha do acordo diz quem pediu a saída e quanto falta para ela valer |
-| Séries separadas da metrópole e das colônias | O gráfico do país mostra cada parte; hoje soma as duas ou mostra só a metrópole |
-| O que já foi pago de cada dívida entre governos, e as revisões anteriores dela | A linha "Pago desde a assinatura" volta à aba Dívidas e o histórico lista todas as revisões, não só a última |
+| As revisões anteriores de cada dívida entre governos | O histórico lista todas as revisões, não só a última |
 
 ## Guerra: janela e decisões das Agendas
 
@@ -201,26 +194,15 @@ tela de 1280 a coluna do jogador passa da altura da janela antes do fim.
 
 ### Janela Guerra, aba Guerra
 
-- **As linhas de rótulo e valor esticadas.** Em 1600 de largura, "Em jogo … Pagamento",
-  "População sob o inimigo … 0 %" e as linhas da Frota têm o rótulo na margem esquerda e o valor
-  na direita, a mais de 900 px um do outro. Sugestão: largura máxima de leitura para as
-  `stat_row`, ou duas colunas de pares.
-- **Linhas vazias.** "Ocupados por nós: nenhum" e "Nossos, ocupados: nenhum" ocupam espaço sem
-  dizer nada. A barra da população sob o inimigo aparece a 0 % sem escala. Sugestão: com nada
-  ocupado, uma linha só ("Nenhum território ocupado") e a barra só quando houver gente sob o
-  inimigo.
-- **Nota de desenvolvimento à vista do jogador.** Na Frota: "O comando da frota (a missão por
-  zona) vem na próxima fatia; por ora a frota segue a regra acima." Sugestão: tirar da tela
-  quando o comando S1 entrar; até lá, dizer só a regra.
-- **O cartão da frente:**
-  - "Avanço na semana: parada em média (até 0,0 km num segmento)" repete o zero;
-  - "Baixas na semana 0 nós · 0 eles" e "Baixas do inimigo desde o início 0" ficam em linhas
-    separadas mesmo zeradas.
-
-  Sugestão: com a frente parada, "frente parada", e as baixas numa linha "semana / desde o
-  início".
-- **Número cru de regra.** "2ª geração · prontidão 459 de 1.000; passa à 3ª em 650 (faltam
-  191)". Sugestão: barra de progresso até a próxima geração, com os números na dica.
+- **Linhas esticadas (feito).** Os pares de rótulo e valor têm largura máxima de leitura (440).
+- **Linhas vazias (feito).** Com nada ocupado, uma linha só diz isso.
+- **Nota de desenvolvimento na Frota (feito).** O texto saiu da tela.
+- **O cartão da frente (feito).** Com a frente parada, "Frente parada nesta semana"; os números dos
+  dois lados ficam numa tabela "Nós / Eles".
+- **Número cru de regra (feito).** A geração do exército tem barra de progresso.
+- **Segmentos em até seis linhas de texto cada (feito).** Viraram uma tabela, com uma linha por
+  segmento: poder, baixas, avanço, homens por km, entrincheiramento, suprimento e o que foi tomado.
+  Os termos do poder, o passo do avanço, a linha cheia e a rota ficam na dica de cada número.
 
 ### Agendas, lista de decisões
 
@@ -234,27 +216,24 @@ tela de 1280 a coluna do jogador passa da altura da janela antes do fim.
 
 ### Frentes (prints 410 a 413)
 
-- **Botões demais por frente.** Cada frente tem cinco botões em linha, e em 1280 quebram em duas.
+- **Botões demais por frente (feito: menu "⋯").** Cada frente tem cinco botões em linha, e em 1280 quebram em duas.
   Sugestão, que muda botão de lugar e pede decisão do dono: "Desenhar no mapa" e "Editar os
   estados" num só botão com menu, e "Apagar a frente…" num "⋯".
-- **Duas posturas, uma por aba.**
+- **Duas posturas, uma por aba (feito: com `fronts`, a aba Guerra só a lê e leva a Frentes).**
   - A aba Guerra tem "Postura: Segurar | Atacar" por inimigo (`SetPosture`).
   - A aba Frentes tem a postura por frente (`SetFrontPosture`).
 
   Com a regra `fronts` ligada, as duas aparecem juntas e podem discordar: no caso da passada, a
   aba Guerra mostrava "Atacar" e as frentes, "manter".
-- **Objetivo de outro inimigo (print 416).** A lista do objetivo traz todo estado inimigo vizinho
-  da frente: a frente contra a Polônia oferece a Bucovina, da Romênia. Candidato: filtrar pelo
-  inimigo da frente ou dizer o país na linha.
+- **Objetivo de outro inimigo (print 416, feito).** A frente contra a Polônia também encosta na
+  Romênia e luta com as duas, então a lista do objetivo continua com a Bucovina: agora depois dos
+  estados da Polônia e com o país na linha, "Bucovina (Romênia)".
 
 ### Suprimento pela rota (prints 400 e 401, FN1 e FN1b)
 
-- **Texto corrido denso.** O cartão da frente ganha uma linha longa: as toneladas por semana, o
-  estado mais mal servido, a parte que chega, o gargalo e o caminho (mar e terra). Cada segmento
-  repete a rota em mais uma linha. Sugestão: um ícone de suprimento colorido pela parte que chega,
-  com o resto na dica; nos segmentos, só a porcentagem.
-- **A lista do transporte do exército** fica entre a Frota e as Frentes, longe da frente que ela
-  abastece. Sugestão: mostrá-la dentro do cartão da frente, ou numa aba de logística.
+- **Texto corrido denso (feito).** O cartão da frente diz a parte que chega ao estado mais mal
+  servido, com o resto na dica; nos segmentos, uma coluna com a porcentagem de cada lado.
+- **A lista do transporte do exército (feito)** vem logo depois das frentes.
 
 ### Pausado e rodando
 
@@ -268,9 +247,8 @@ rolagem fica onde estava.
 
 ### Pactos deixados por outros países (FN16, prints 436 e 437)
 
-- **A saída que toca o país aparece duas vezes** na tela de acordos: em Quebras (cláusula por
-  cláusula) e em Pactos deixados (uma linha por pacto). Sugestão: em Quebras, agrupar as
-  cláusulas de uma mesma denúncia numa linha só e tirar dali o que já está em Pactos deixados.
+- **A saída que toca o país aparecia duas vezes** na tela de acordos. Feito: a saída
+  fica só em Encerrados, e Quebras diz numa linha que não há outra.
 - **A denúncia com aviso não aparece.** O sim só encurta o prazo do pacto, sem registro de quem
   denunciou; o pacto segue em Em vigor com o prazo novo. Os pactos de 1925 não têm aviso. Para
   mostrar, precisa de registro no sim (quem e quando), junto com o "histórico de guerras no save".
@@ -392,10 +370,16 @@ rolagem fica onde estava.
   em, ainda não apareceu na janela, não apareceu, ou morreu em tal dia com a idade, ao lado da
   data da história. Também mostra o começo do cargo na história. O item do Wikidata fica na dica
   do nome. A seção avisa que os personagens ainda não mudam nada.
+- O Acompanhamento avisa quem surgiu ou morreu nos últimos doze meses, em qualquer país, e o clique
+  abre o Trilho histórico. Quem já governava em 1925 só vira aviso se morrer, e quem morre antes de
+  aparecer não vira. O aviso sai na virada do mês, quando a tela relê o trilho: quem aparece
+  no dia 8 é notícia no dia 1º seguinte.
 - **Falta:**
   - retrato e uma linha de biografia;
-  - o chefe de governo no painel do país e na barra do topo;
-  - aviso quando um personagem aparece ou morre;
+  - o chefe de governo à vista na barra do topo (hoje só na dica da legitimidade; no painel do país
+    ele já aparece, com a data do cargo e o efeito na dica);
+  - para a rodada final, a decidir com o dono: a linha do chefe no painel do país deve levar às
+    Agendas? Hoje ela só mostra a dica; a ficha está no Trilho histórico (tecla J);
   - quando as regras que o personagem move entrarem (o termo do agitador em `leader_push`, o
     líder de grupo na postura, as variantes de `Enactor`), mostrar o efeito dele ao lado do
     estado.
@@ -407,11 +391,12 @@ rolagem fica onde estava.
   - o agitador lidera o movimento e soma 30 % da margem de uma causa que vale;
   - o líder de grupo move o apoio do grupo às leis dele em 15 % de uma unidade de postura;
   - o chefe de governo no cargo soma 5 % à legitimidade.
+  O agitador que lidera traz também a pressão do movimento hoje e quanto ela seria sem ele, ou o
+  aviso de que ele não soma nada quando a causa não vale. Na barra do topo, a dica do cartão da
+  legitimidade dá as parcelas que somam: o chefe de governo, pelo nome, e os monumentos concluídos.
+  Quem apareceu no mês só entra na conta no dia 1º seguinte, e a ficha do agitador diz isso.
   No histórico de leis, a lei que um movimento liderado venceu diz "liderado por" e o nome.
 - **Falta:**
-  - a parcela do líder em número no painel do personagem (hoje ela aparece só nas forças da
-    agenda do movimento, como "líder");
-  - a legitimidade do chefe de governo como parcela na barra do topo;
   - o dado ainda não tem líder de grupo: o print mostra só agitador e chefe de governo.
 
 ### Regra de partida pressão histórica (H8, print 256)
@@ -436,21 +421,16 @@ rolagem fica onde estava.
 ### A primeira paz espera e a paz segura o par (2a e 3, prints 257 e 258)
 
 - **Tela mínima.**
-  - Com `peace_ask_wait`, o lado da IA na janela Guerra diz que ainda não propôs a paz e em
-    quantas semanas a primeira proposta vem, se o lado dela é o que propõe (o declarado).
+  - Com `peace_ask_wait`, o lado da IA na janela Guerra diz que ainda não propôs a paz e a
+    data a partir da qual a primeira proposta pode vir, se o lado dela é o que propõe (o declarado).
   - Antes, a linha "Propôs a paz há N semanas" aparecia sem proposta nenhuma, porque com a
     chave o contador começa em zero com a guerra.
   - Com `crisis_after_peace`, cada acordo assinado na mesa (em vigor) diz que a IA do outro
     lado não abre crise contra o jogador enquanto ele vale e por 5 anos depois do fim. Os
-    encerrados dizem até quando a paz ainda segura o par.
+    encerrados dizem até quando a paz ainda segura o par, e a linha sai no mês seguinte.
 - **Falta:**
-  - a data da primeira proposta possível, em vez das semanas;
   - o botão de paz do jogador não espera, porque a regra só segura o pedido automático do lado
-    declarado. Se o refinamento quiser simetria, é regra, não tela;
-  - nos encerrados, a linha é lida por ano (a tela de acordos se relê quando o ano vira). No
-    último ano ela pode ficar até dezembro, depois do mês em que a paz deixou de segurar;
-  - a proteção também no rascunho de exigência da IA contra o jogador. No painel do país ela já
-    aparece, com o mês em que acaba, junto das relações.
+    declarado. Se o refinamento quiser simetria, é regra, não tela.
 - **Chaves sem escolha na nova partida.** A regra de partida (H8) já se escolhe ao criar a campanha
   (veja a seção da H8); as demais chaves só aparecem, em "Avançado".
 ### Exército de paz pela turma e reposição (1a e 3b, print 259)
@@ -458,19 +438,27 @@ rolagem fica onde estava.
 - **Tela mínima.**
   - Com `peace_army_by_class`, o resumo da aba Forças diz quantos homens em terra na metrópole
     a lei em vigor pede, o tamanho de hoje, a turma por ano e os meses de serviço.
-  - Diz também o tamanho que o próximo janeiro dá e, nesse passo, quantos janeiros faltam até
-    o tamanho da lei.
-  - No diálogo do serviço nas Agendas, o efeito de mudar os meses vem dos alvos pela turma, um
-    passo por janeiro, em vez da escala pelos meses.
+  - Sob "Homens em serviço", uma linha separa o total: terra na metrópole (a mesma conta da
+    turma), encomendados, colônias, reservistas chamados, marinha e aviação.
+  - Diz também o tamanho que o próximo janeiro dá e o de cinco janeiros, este até o que o
+    orçamento de hoje paga.
+  - No diálogo do serviço nas Agendas, o efeito de mudar os meses vem dos alvos pela turma, em
+    vez da escala pelos meses: quanto a meta muda, o custo e o tamanho em cinco janeiros.
+    Quando o orçamento de hoje paga menos que esse tamanho, a frase diz quantos homens ele paga e
+    dá o tamanho em cinco janeiros como o que seria sem o teto.
   - Com `peace_refill_by_class`, uma linha diz quanto da entrada sobra depois de repor a turma
     que sai. A nota de dissolver diz que o exército volta aos poucos, não num janeiro.
+  - Na tela de leis, cada lei do serviço militar diz a meta do exército de terra em paz, e a
+    escolhida diz também o tamanho de hoje, o do próximo janeiro e o de cinco janeiros. A conta
+    (`by_class_ahead`) repete a regra a cada janeiro, com os homens em idade militar e os meses
+    de hoje. Não há número de janeiros até a meta: com a 3b, cada janeiro soma menos que o
+    anterior. Quando o orçamento paga menos, uma linha diz quantos homens ele paga.
+  - Na aba Forças, um gráfico traz o tamanho de hoje e o de cada um dos cinco janeiros, com a meta
+    da lei tracejada. Não aparece quando o próximo janeiro não muda nada ou quando o orçamento o
+    segura. O tamanho já corta no que o orçamento paga.
+    Falta a curva das colônias: o gráfico só mostra a metrópole.
 - **Falta:**
-  - os janeiros até o alvo são contados no passo deste janeiro. Com a 3b, o passo muda com o
-    tamanho (a turma que sai cresce com o exército), então a conta é aproximada;
-  - um gráfico do tamanho de paz por ano, com o alvo da lei;
-  - na escolha da lei de conscrição (tela de leis), o alvo e os janeiros da lei nova;
-  - "Homens em serviço" soma as forças coloniais e as encomendadas, e a linha da turma, só o
-    exército de terra na metrópole. A diferença não tem nome na tela.
+  - os tamanhos dos anos que passaram: o estado não guarda essa série.
 
 ### Faixa morta e puxão do contágio (confiança, print 260)
 
@@ -480,10 +468,12 @@ rolagem fica onde estava.
     depois de tirar a faixa.
   - Com `contagion_pull`, a dica do contágio diz que o pânico dos outros puxa para o nível deles,
     em vez de somar todo mês.
+  - Onde a faixa segurou parte da perda, a linha diz a contada e a bruta ("30 de 80").
+  - Sob o contágio do mês, os três que mais puxam no mês seguinte com os níveis de hoje: país a quem
+    devemos, país que nos deve ou a média do mundo, com os pontos de cada um.
 - **Falta:**
-  - a perda bruta do mês ao lado da contada, para ver quanto a faixa segurou;
-  - no contágio, de quem veio o puxão (credor, devedor, média do mundo), hoje um número só;
-  - a faixa como marca nos medidores.
+  - de quem veio o puxão do mês que passou: o estado só guarda a soma. A faixa não cabe como marca
+    nos medidores: ela é da perda do mês, e eles mostram o nível da confiança.
 
 ### Saída pela diferença de retorno e risco pela parte de fora (capital, print 261)
 
@@ -493,25 +483,30 @@ rolagem fica onde estava.
     freio perde a frase do teto de saída, que não vale mais, e fica só com o teto de entrada.
   - Com `host_share_risk`, uma linha diz quanto retorno ao ano um fundo de fora pede a mais para
     construir no país, pela parte de fora das fábricas daqui.
+  - Se o país já tomou fábricas de fora sem pagar, a linha seguinte diz o retorno a mais que isso
+    ainda custa e o ano da última vez; a dica diz a parte tomada e em quantos anos o peso cai à
+    metade. Aparece com ou sem `host_share_risk`, porque a regra vale nos dois casos.
 - **Falta:**
   - quanto saiu no mês pela diferença, e o g e o h do fundo do jogador (hoje não ficam no estado);
-  - o prêmio pelas expropriações passadas ao lado do risco pela parte de fora (é o mesmo termo);
   - no mapa ou no estado, onde o fundo do jogador acha o melhor lugar.
 
 ### Teto do orçamento e convocação pelo equipamento (OB1 A e B, print 262)
 
 - **Tela mínima.**
   - Com `peace_army_budget`, o resumo da aba Forças diz quantos homens em terra o orçamento paga
-    (a parte do PIB, o custo de um homem por ano), o tamanho de hoje e, acima do teto, que cada
+    (a parte do PIB, o custo de um homem por ano), quanto custa o exército de hoje, também como parte
+    do PIB, o tamanho de hoje e, acima do teto, que cada
     janeiro corta no máximo a parte da turma que a lei chama. Com 1a, a linha da turma mostra o próximo janeiro já sob
     o teto.
   - Com `call_up_by_kit`, uma linha diz para quantos reservistas o depósito tem arma, contra a
-    reserva.
+    reserva. Quando não dá para todos, outra diz quais bens faltam e para quantos homens dá cada
+    um, do mais curto para o mais folgado, e quantos homens a mais (ou a menos) a semana que vem
+    equipa: a compra para o depósito, com a entrega do mercado na última semana, menos o desgaste e o
+    que as formações com falta tiram dele.
 - **Falta:**
   - o teto é lido com os preços e a folha desta semana; o de janeiro pode sair diferente;
-  - o gasto militar de verdade ao lado do teto (o teto é só de terra, sem marinha nem força
-    aérea);
-  - na convocação, qual bem do equipamento falta, e quanto o depósito ganha por semana.
+  - o ganho por semana do depósito não desconta os reservistas que uma mobilização equipa nem a
+    munição da frente (a da frente tem linha própria).
 
 ### Falta de braços no estado (EW1, print 263)
 
@@ -521,34 +516,41 @@ rolagem fica onde estava.
     vazias por profissão.
   - Com `wage_by_scarcity`: o fator do salário, a parte do salário no valor produzido antes e
     depois dele (do tipo de prédio que paga menos ao que paga mais) e o aviso de que prédio novo
-    não tira gente dos outros se pedir profissão com 5 % ou mais de vagas vazias.
-  - Com `migration_to_vacancy`: a atração do estado sobre quem migra dentro do país.
+    não tira gente dos outros se pedir profissão com 5 % ou mais de vagas vazias. Traz também o
+    salário do estado contra a média do país (`scarcity::relative`), que é o que o investimento e a
+    troca de método leem.
+  - Com `migration_to_vacancy`: a atração do estado sobre quem migra dentro do país. A de quem vem
+    de fora é do território inteiro (metrópole ou colônias) e fica na tela da população, sob as
+    taxas, com as vagas braçais vazias e o total delas.
 - **Falta:**
-  - o salário do estado contra a média do país, que é o que o investimento e a troca de método
-    leem (`scarcity::relative`);
-  - a atração sobre quem vem de fora, que é do território inteiro, na aba da migração;
   - quantos chegaram ao estado no mês por causa das vagas;
   - uma camada do mapa com as vagas vazias, para achar onde falta gente.
 
 ### Depósito contra o teto (D2, print 264)
 
 - **Tela mínima.** Com `depot_cap`, a aba Forças ganha, depois da reserva, uma linha por bem
-  militar: o valor no depósito e o do teto, e a munição em semanas de combate. Duas notas dizem o
-  que acontece no teto e com o que passa dele.
-- **Falta:**
-  - quanto o depósito de cada bem ganha ou perde por semana, e em quanto tempo chega ao teto;
-  - quanto dinheiro deixou de ser gasto por causa do teto.
+  militar: o valor no depósito e o do teto, e a munição em semanas de combate. Ao lado, quanto o
+  bem ganha ou perde por semana (compra menos desgaste e menos o que falta às formações) e, se sobe,
+  em quantas semanas chega ao teto nesse passo; a menos de 1 % dele a linha diz "no teto", porque
+  a compra para no teto e o desgaste vem depois. Duas notas dizem o que acontece no teto e com o
+  que passa dele.
+- Uma linha diz quanto dinheiro os tetos deixam sem gastar por semana e de quanto sobra para o
+  depósito (`war::depot_unspent`). É a conta da próxima compra com o orçamento, os preços e o
+  depósito de hoje, e as necessidades e encomendas da última semana. A regra não muda.
 
 ### Soldados pelo ofício que deixaram (`call_up_from_all`, print 266)
 
 - **Tela mínima.** Com a chave, a aba Forças mostra os homens de farda da metrópole por ofício que
-  deixaram, do maior para o menor. Os sem ofício anotado (soldados do começo do jogo ou de save
+  deixaram, do maior para o menor, com a parte do ofício que está de farda. Os sem ofício anotado (soldados do começo do jogo ou de save
   anterior ao 82) e os das colônias têm linha própria; a soma é o grupo dos soldados do país.
 - O registro guarda pessoas com a família; a tela converte em homens (`econ::WORKER_SHARE`).
+- O painel do estado, nas colônias também, diz o mesmo dos homens de lá: os quatro ofícios que mais
+  deram soldados, o resto numa linha, e a parte de cada ofício do estado que está de farda.
+- A aba Forças traz o mesmo quadro para o conjunto das colônias, quando 1 % ou mais dos homens de lá
+  tem ofício anotado. A mobilização não chama ninguém nas colônias: só a tropa colonial encomendada
+  anota ofício lá.
 - **Falta:**
-  - a parte de cada ofício que está de farda (quanto da indústria a guerra tirou);
-  - o mesmo por estado, no mapa ou na aba da população;
-  - as colônias por ofício.
+  - uma camada do mapa com a parte dos trabalhadores de farda.
 
 ### Soldo, teto da convocação e munição da frente (OB1b, CV1 e MU1, print 267)
 
@@ -593,6 +595,18 @@ rolagem fica onde estava.
 - **Feito no lote 4.** "Escolas, saúde e pesquisa" cabe na coluna dos nomes; antes a barra da linha
   saía do alinhamento das outras.
 
+### Pagamentos entre governos no Orçamento
+
+- "A outros governos" e "De outros governos" contam juros e principal das dívidas entre governos,
+  que correm toda semana. A simulação soma o que se paga em `Budget::interest`; a tela separa, e o
+  total da despesa não muda.
+- **Falta:**
+  - tributo (mensal), pagamento à vista de um acordo (único) e dinheiro de ocupação, dos dois lados,
+    de quem paga e de quem recebe. O Orçamento mostra a última semana × 52, e um pagamento desses
+    sairia multiplicado. Entram quando a simulação der a soma dos últimos 12 meses (candidato à
+    lista da SV1); hoje ela guarda a semana, o ano corrente e o ano fechado, que está nas contas
+    externas de Moeda e dívida.
+
 ## Candidatos a simplificação
 
 Pedido do dono de 2026-12-03 para a rodada de decisões de diversão: onde o realismo pesa contra o
@@ -622,10 +636,9 @@ jogador. Uma linha por item: o que é, por que pesa e a ideia. Nenhuma regra mud
   Agora a linha diz a direção ("se a União Soviética atacar"), lista só quem tem ogiva, com
   artigo ("dos Estados Unidos"), e os aliados sem bomba vêm numa linha à parte.
 
-- **Frações de navio na baixa de janeiro (print 425).** A entrada das Agendas diz "Encouraçados
-  1,10" e "Caças 14,62". As idades de 1925 foram espalhadas por igual, e as coortes guardam
-  frações de elemento. Ideia: arredondar para inteiros na tela ("1 encouraçado") e deixar a
-  fração na dica, ou juntar os aviões numa linha só, já que o jogador não encomenda caça a caça.
+- **Frações de navio na baixa de janeiro (print 425, feito).** A entrada das Agendas diz navios e
+  aviões inteiros ("Encouraçados 1", ou "menos de 1"), e a fração da conta fica na dica. As idades
+  de 1925 foram espalhadas por igual, e as coortes guardam frações de elemento.
 - **A IA ergue os monumentos na data da história (MN8).** Com a regra do dinheiro escolhida, num
   estudo de uma partida, 10 dos 14 monumentos que a IA ergueu começaram no primeiro mês da janela.
   O mapa repete a história em vez de surpreender. Ideia: a janela começar alguns anos depois ou
@@ -716,6 +729,11 @@ Apareceram na passada e vão para o thread da guerra ou de interface, sem espera
   novo com a máquina livre.
 - **Nova York em 1280 × 720, zoom 16, custou 1,13 ms a mais por quadro no #827,** a pior mediana daquela
   medida e dentro do limite de 1,5 ms. Medir de novo com a máquina livre.
+- **Quadrado claro no mar ao sul de Icária.** Defeito do main: a onda da costa engrossa e vira mancha onde a distância
+  até a terra quase não muda de um texel para o outro. A causa é a largura da linha em `ripples` (`map.wgsl`), não o
+  campo de distância. Medido em Python fora do jogo, câmera reta, não visto no jogo. O conserto, pela inclinação do
+  campo, zera as manchas nos zooms 2,5 a 40 com placa; sem placa, só junto com as ondas em linha fina. Vai no PR das
+  ondas.
 - **O conferidor de esquema antes do push acusa qualquer arquivo de `data/`,** mesmo os que só o cliente lê, como
   `cities.ron` e `canals.ron`. Nesses o aviso é falso.
 
@@ -731,10 +749,10 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   simulação não guarda a série deles; guardá-la muda o save.
 - **Seguro de depósitos como escolha (C3a).** Com `banking_law`, a lei entra na tela de leis,
   grupo Bancos, na categoria Economia, e o jogador a muda como as outras. A tela do dinheiro
-  continua mostrando só o estado (sim/não). Falta, para a rodada final:
-  - um botão ao lado desse estado que leve à lei;
-  - o movimento pela garantia e a pressão dele perto da confiança das famílias;
-  - o custo da garantia, quando a regra tiver um (hoje não tem).
+  mostra o estado (sim/não), com o link "Ver a lei do seguro" embaixo. Sem o seguro, a linha seguinte dá o apoio ao
+  movimento pela garantia, e a dica diz em que nível da confiança das famílias ele cresce. A descrição do movimento
+  falava em falta de trabalho; agora fala do medo pelos bancos, que é a causa na regra. **Falta** o custo da
+  garantia, quando a regra tiver um (hoje não tem).
 - **Feito no lote 5. Os medidores da confiança.** A barra sai do zero e tem marcas onde a palavra
   muda. O pânico é o limite da regra (`run_at`, −600, onde os bancos quebram e a corrida abre), e não
   mais −500; o medo é qualquer nível abaixo de zero. As marcas de +200 e +600 seguem sendo escolha da
@@ -744,27 +762,44 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   topo, no painel do país e no preço dos bens (`screens/year_chart.rs`).
 - **Feito no #757.** As leis são fichas de papel; o Acompanhamento tem números e títulos
   datilografados; uma seta no fim da folha indica que a página continua.
-- **Zonas comerciais no mapa (print 513).** O brilho dourado não tem legenda: só a dica do mouse diz o que
-  ele marca. A dica já cita os bens que a zona vende para fora e compra de fora.
+- **Feito. Zonas comerciais no mapa (print 513).** O brilho dourado tem legenda no pé do painel de modos do mapa, no
+  modo Político (print 514), enquanto o relevo de perto estiver ligado e houver comércio na simulação. A dica do mouse
+  cita os bens que a zona vende para fora e compra de fora.
 - **Feito: P1 no programa nuclear e na Guerra.** O teste da arma e o fim do programa ficam só na aba
   Forças; a entrada das Agendas diz onde e o botão dela abre a aba já no programa. Na Guerra, o nome
   do estado ocupado abre o painel dele, e a geração do exército leva à aba Forças.
 - **Lista das pastas do governo na aba Orçamento.** Não há aba "Visão geral": a lista só diz quem decide em cada
   pasta e abre a página dela. Rever na rodada final se o lugar é esse.
-- **De onde vem a pressão por guerra.** No painel do país, "Vem de Lei de Preservação da Paz: Polícia política" lê
-  mal: falta o artigo ("Vem da Lei…") e falta dizer o que a lei é.
-- **Pressão no fim do rascunho de exigência.** As duas linhas da pressão ficam depois de uma lista longa de
-  estados, abaixo da dobra. Decidir na rodada final se sobem para antes da lista.
-- **"Abrir as forças" sem cara de botão.** Na janela Guerra, o botão fantasma aparece como texto solto, sem borda
-  nem cor de link. Rever o estilo de todos os botões desse tipo.
-- **"Em jogo: União" não diz com quem.** Na janela Guerra, a linha mostra só o nome da cláusula exigida ("União") e
-  parece um nome de país cortado. Falta dizer quem pede e a quem ("união da Polônia à União Soviética").
-- **A folha da árvore de pesquisa cobre os números da barra do topo.** Ela começa em y = 72 e os números do país
-  ficam por baixo dela. Decidir na rodada final: a barra some enquanto a folha está aberta, ou a folha desce.
-- **Dois caminhos para Obras na aba Orçamento.** Com as pastas ligadas, a lista das pastas ("Abrir") e "Em outras
-  abas" ("Abrir Obras") levam as duas à mesma aba. Decidir na rodada final se a linha de "Em outras abas" sai.
-- **"Só a minha lista" sem selo da pasta.** Na aba Obras, a chave que impede a regra de propor obra nova não diz se
-  é da Pasta das Obras ou do jogador, ao contrário das alavancas ao lado dela.
-- **Meia folha em branco no Orçamento.** Ao rolar a coluna da direita até a lista das pastas, a da esquerda já
-  acabou e fica vazia. Decidir na rodada final se as colunas rolam juntas, se a lista sobe ou se
-  a da esquerda (receita e despesa) fica parada ao rolar, à vista enquanto se mexe nas pastas.
+- **Feito. Pressão no alto do rascunho de exigência.** A pressão popular pela guerra vem logo abaixo do nome do
+  alvo, antes das cláusulas: não depende do que se pede, e a lista de estados a deixava abaixo da dobra.
+- **Feito. Link com cara de link.** O que leva a outra tela, aba ou lugar no mapa usa `bf_ui_kit::link` (cor de
+  destaque e sublinhado); o que age onde está segue botão. Vale para "Abrir Obras", "Abrir Leis", "Abrir as forças",
+  "Ver no mapa" e os outros que eram botão fantasma. O botão de voltar das Agendas continua como estava.
+- **Feito. A folha da pesquisa abaixo dos números do país.** Ela começa onde as outras janelas começam. Em tela
+  baixa (menos de 520 de altura para a folha, como em 960 × 540) segue no lugar antigo, para a árvore caber.
+- **Feito em parte. Meia folha em branco no Orçamento.** A lista das pastas e "Em outras abas" passaram para a coluna da
+  esquerda, abaixo da receita e da despesa. Com as pastas ligadas, só a linha da Pasta das Obras leva a Obras;
+  "Abrir Obras" fica para quando a lista das pastas não aparece.
+  **Falta:** a coluna das alavancas ainda é a mais longa; no fim da rolagem, em tela baixa, a da esquerda acaba antes.
+- **Nível de mobilização (`mobilization_levels`).** A escolha fica na aba Forças, e a entrada das Agendas só aponta para
+  ela. A tabela compara o poder em terra de cada nível com o do exército em serviço (`war::levels::power_at`, a mesma
+  conta com que a IA escolhe o nível), e a tela diz quando a folga da regra segura todos em armas (até um décimo acima
+  do nível). **Falta:** o custo por ano é uma estimativa da tela (homens do nível como infantaria equipada, sem a
+  munição de combate), e o número certo pede um valor vindo da simulação.
+- **Desemprego de país com colônias.** O número só aparece no fim da aba Moeda, como "Fora do emprego assalariado", e
+  soma os camponeses das colônias (no Reino Unido, 41,0 % em outubro de 1931). **Falta:** um número só da metrópole,
+  em lugar que se ache, como a barra do topo.
+- **Obras de país com colônias.** O Acompanhamento e a aba Obras juntam a metrópole e as colônias ("Moradia urbana em
+  59 estados"). **Falta:** o filtro que a aba Economia já tem.
+- **Feito. Atalhos só depois do Alt.** Nenhum botão nem aba traz a tecla impressa. O Alt acende uma etiqueta por
+  elemento, com a tecla que vale também sem ele (Espaço, F10, N, ⇧B); quem não tem tecla própria, ou só tem com Ctrl,
+  recebe uma letra livre. Uma letra que é tecla de verdade na tela não começa código nenhum (`keys::hints::assign`).
+  A dica ao passar o mouse segue dizendo a tecla (prints 295 e 296).
+- **Feito. A lente pinta por cima dos objetos da mesa.** A cor das zonas, as rotas do comércio e a luz das zonas a
+  escolher ficam no papel do mapa: os objetos da mesa são desenhados depois das lentes (`MapView::paint_table`, chamado
+  em `screens/game.rs`), e a caneta e o painel da rota ficam por cima deles.
+- **Feito. Painel da rota no pé da tela.** Na lente do mar, o painel da rota fica ao lado da barra da caneta e dos
+  painéis do HUD; sem largura ao lado deles, sobe para cima do que está no caminho, à direita, fora do meio do mapa
+  (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os
+  outros painéis do HUD (prints 511, 515 e 516). Em 960×540 e 1024×768, com o painel de
+  modos aberto e a caneta ligada, não há lugar livre, e ele fica sobre os outros.
