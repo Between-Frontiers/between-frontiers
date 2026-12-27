@@ -133,7 +133,7 @@ fn press(h: &mut egui_kittest::Harness<'static, bf_client::App>, text: &str, nth
     if !button(h, text, nth) {
         return false;
     }
-    h.run_steps(4);
+    steps(h);
     let query = egui_kittest::kittest::by()
         .label(text)
         .role(egui::accesskit::Role::Button);
@@ -268,13 +268,18 @@ fn arms_abroad_reads_and_moves() {
         let Screen::Game(g) = &h.state().screen else {
             panic!("not in a campaign");
         };
-        let draft = g.journal_window().and_then(|w| w.table.draft.clone());
+        let table = g.journal_window().map(|w| &w.table);
+        let held = table.map(|t| (t.adding, t.lifted.clone(), t.drawer));
+        let draft = table.and_then(|t| t.draft.clone());
+        let on_it = draft.as_ref().map(|(_, p)| p.clauses.clone());
         let given = draft.is_some_and(|(_, p)| {
             matches!(&p.clauses[..], [c] if c.kind.key() == "military_cooperation"
                 && c.giver == bf_sim::treaty::Side::Junior)
         });
         if !given {
-            failures.push(format!("{locale}: the clause is not on the table"));
+            failures.push(format!(
+                "{locale}: the clause is not on the table: {on_it:?}, in hand {held:?}"
+            ));
         }
         top(&mut h);
         sizes(&mut h, &format!("{locale} table"), &mut failures);
