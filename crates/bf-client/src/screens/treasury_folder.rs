@@ -116,7 +116,7 @@ fn all(cx: &mut TabContext<'_>, v: &GovernmentView, which: &[Lever], take: bool)
 }
 
 /// What the head of a lever says: its value, what the lever is, and why it stands there or, once
-/// the player's, what that means.
+/// the player's, what that means: a warning in sight, the rest in the tip.
 pub(super) struct Told {
     pub value: String,
     pub tip: String,
@@ -213,11 +213,16 @@ pub(super) fn told(
             (milli(now), "folder-purchases-tip", why)
         }
     };
-    Told {
-        value,
-        tip: i18n.tr(tip),
-        why,
+    let tip = i18n.tr(tip);
+    let warns = lever == Lever::Treasury || (lever == Lever::DeficitCap && f.war_cap.is_some());
+    if own && !warns {
+        return Told {
+            value,
+            tip: format!("{tip}\n{why}"),
+            why: String::new(),
+        };
     }
+    Told { value, tip, why }
 }
 
 /// The folder's last moves, with why.

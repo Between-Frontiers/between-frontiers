@@ -148,9 +148,9 @@ fn mobilization_level() {
         press(&mut h, entry);
         h.run_steps(8);
         let pointer = if pt {
-            "O nível de mobilização se escolhe na aba Forças"
+            "O nível de mobilização se escolhe em Forças"
         } else {
-            "The level of mobilization is chosen in the Government's Forces tab"
+            "The level of mobilization is chosen in the Government's Forces"
         };
         scroll(&mut h, pointer);
         let journal = format!("491-level-journal-{name}");

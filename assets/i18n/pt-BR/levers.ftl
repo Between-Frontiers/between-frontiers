@@ -1,7 +1,7 @@
 # Alavancas do orçamento na aba Orçamento.
 
 lever-heading = Folha e Tesouro
-lever-basis = Cada linha segue a regra histórica até o governo fixar um valor. O decreto vale no mês seguinte e o efeito anda no ritmo real: contratar e demitir leva meses.
+lever-basis = A regra histórica vale até você fixar um valor. O decreto vale no mês seguinte; mudar o pessoal leva meses.
 lever-rule = Regra histórica
 lever-fixed = Fixado
 lever-limits = De { $floor } a { $ceiling }
@@ -14,7 +14,7 @@ lever-pay-rule = Regra histórica: { $share } do salário privado da profissão.
 lever-pay-note = Abaixo do privado, a vaga demora a encher e parte dos servidores sai para o privado; acima, enche mais rápido.
 lever-treasury = Reserva do Tesouro
 lever-treasury-rule = Regra histórica: { $weeks } semanas de receita em caixa antes de começar obra; acima do dobro, gasta um décimo do excesso por semana, e paga dívida se ela passar de 60 % do PIB.
-lever-treasury-note = Reserva maior adia a obra pública; menor aproxima o atraso da folha, que começa abaixo de 8 semanas.
+lever-treasury-note = Abaixo de 8 semanas, a folha começa a atrasar. Reserva maior adia obras.
 lever-surplus = Excesso
 lever-surplus-spend = Gastar
 lever-surplus-repay = Pagar dívida
@@ -35,7 +35,7 @@ lever-purchases-note = Abaixo da regra é austeridade escolhida; acima, o que pa
 lever-purchases-fixed = Fixado, % do orçamento da regra
 lever-military = Parte militar das compras
 lever-military-rule = Regra histórica: { $share } do orçamento de bens (o peso militar da cesta); teto militar desta semana: { $room }.
-lever-military-note = A parte só muda o dinheiro entre bens civis e militares; o teto militar paga a reposição, as encomendas e o depósito (aba Forças).
+lever-military-note = A parte só muda o dinheiro entre bens civis e militares; o teto militar paga a reposição, as encomendas e o depósito (em Forças).
 lever-military-fixed = Fixado, % do orçamento de bens
 lever-military-effect = Na semana, contra a regra: { $amount } no teto militar (não é caixa: sai dos bens civis ou volta a eles)
 issue-heading = Onde emitir

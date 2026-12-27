@@ -4,7 +4,7 @@ cmd-window-economy = Economia: prédios e obras
 economy-title = Economia
 economy-tab-buildings = Prédios
 economy-waiting = Os números chegam no fim da primeira semana.
-economy-basis = O que o seu país tem construído, por tipo de prédio. Produção e lucro valem por ano, aos preços deste mês; o uso é a parte da capacidade que roda. Clique num prédio para ver os estados e o método de cada um.
+economy-basis = Produção e lucro anuais a preços deste mês. Uso = capacidade utilizada.
 economy-group-all = Todos
 economy-group-chip = { $group } · { $levels }
 economy-col-building = Prédio

@@ -458,14 +458,10 @@ fn war(
             )
             .wrap(),
         );
-        // Where to act, with the keys that lead there.
-        let keys_ = [id::GOVERNMENT, id::TAB_FORCES].map(|c| keys::shortcut(ui.ctx(), c));
-        let place = match keys_ {
-            [Some(window), Some(tab)] => i18n.tr_args(
-                "war-ammo-place-keys",
-                &[("window", arg(window)), ("tab", arg(tab))],
-            ),
-            _ => i18n.tr("war-ammo-place"),
+        // Where to act, with the key that leads there.
+        let place = match keys::shortcut(ui.ctx(), id::TAB_FORCES) {
+            Some(tab) => i18n.tr_args("war-ammo-place-keys", &[("tab", arg(tab))]),
+            None => i18n.tr("war-ammo-place"),
         };
         bf_ui_kit::small(ui, &place);
         out.open_forces |= bf_ui_kit::link(ui, &i18n.tr("journal-open-forces")).clicked();

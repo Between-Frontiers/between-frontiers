@@ -1,4 +1,4 @@
-//! The mid-century folder: a manila card around a sheet of paper, its pages as tabs along the top,
+//! The mid-century folder: a manila card around a sheet of paper, with a tab that carries its icon,
 //! and what is written on the sheet (stamped headings, hatched bars, double lines under a total,
 //! the choice in force circled with a red pen).
 //!
@@ -14,28 +14,29 @@ use egui::{
 };
 
 use crate::components::lerp_color;
+use crate::icons::{Icon, paint_icon};
 use crate::surface::PAPER as SHEET;
 use crate::texture::{Grain, paint_grain};
-use crate::theme::{stamp, typed, typed_bold};
+use crate::theme::stamp;
 use crate::tokens::{dossier as d, shadow, space};
 
-/// Height of the row of tabs over the card.
+/// Height of the strip over the card where the folder's tab stands.
 pub const TABS_H: f32 = 32.0;
 /// The card showing around the sheet, at the sides and the foot.
 pub const CARD_EDGE: f32 = 14.0;
-/// How much lower a tab that is not open is.
-const TAB_DROP: f32 = 4.0;
-const TAB_GAP: f32 = 2.0;
-/// Room beside a tab's label; less of it when the folder is narrow.
-const TAB_PAD: f32 = 12.0;
-const TAB_PAD_MIN: f32 = 4.0;
+/// Width of the folder's tab, and the side of the icon on it.
+const ICON_TAB_W: f32 = 56.0;
+const ICON_SIDE: f32 = 22.0;
+/// In a rack: how high a folder's tab stands over its card, and how far the open one is pulled out.
+const RACK_TAB: f32 = 5.0;
+pub const RACK_PULL: f32 = 6.0;
 
 /// Where the parts of a folder lie in its window's rectangle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Folder {
     pub tabs: Rect,
     pub card: Rect,
-    /// The sheet, flush with the card's top so that the open tab runs into it.
+    /// The sheet, flush with the card's top so that the tab runs into it.
     pub sheet: Rect,
 }
 
@@ -63,7 +64,7 @@ impl Folder {
         page
     }
 
-    /// Paints the card and the sheet; the tabs come with [`tabs`].
+    /// Paints the card and the sheet; its tab comes with [`icon_tab`].
     pub fn paint(&self, ui: &Ui) {
         let painter = ui.painter();
         painter.add(shadow::DOSSIER.as_shape(self.card, d::RADIUS_FOLDER));
@@ -80,103 +81,55 @@ impl Folder {
     }
 }
 
-/// Where a row of tabs was drawn.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TabRow {
-    /// Another page was opened.
-    pub changed: bool,
-    pub rects: Vec<Rect>,
+/// The folder's one tab, over the left end of its sheet: the icon it is known by.
+pub fn icon_tab(ui: &Ui, strip: Rect, icon: Icon) {
+    let rect = Rect::from_min_size(strip.min, vec2(ICON_TAB_W, strip.height() + 1.0));
+    ui.painter().rect_filled(rect, tab_corners(), d::PAPER);
+    let at = Rect::from_center_size(rect.center(), Vec2::splat(ICON_SIDE));
+    paint_icon(ui, icon, at, d::INK);
 }
 
-/// The folder's tabs in `strip`, left to right, the open one running into the sheet under it.
-pub fn tabs<T: PartialEq + Clone>(
-    ui: &mut Ui,
-    strip: Rect,
-    value: &mut T,
-    options: &[(T, String)],
-) -> TabRow {
-    let mut changed = false;
-    let mut rects = Vec::with_capacity(options.len());
-    // The two weights have the same width: the row does not move when a page opens.
-    let labels: Vec<Arc<Galley>> = options
-        .iter()
-        .map(|(option, label)| {
-            let font = if value == option {
-                typed_bold(d::size::TAB)
-            } else {
-                typed(d::size::TAB)
-            };
-            ui.painter().layout_no_wrap(label.clone(), font, d::INK)
-        })
-        .collect();
-    let n = options.len().max(1) as f32;
-    let written: f32 = labels.iter().map(|g| g.size().x).sum();
-    let free = strip.width() - written - TAB_GAP * (n - 1.0);
-    let pad = (free / (2.0 * n)).clamp(TAB_PAD_MIN, TAB_PAD).floor();
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(strip)
-            .layout(egui::Layout::left_to_right(egui::Align::Min)),
-        |ui| {
-            ui.spacing_mut().item_spacing.x = TAB_GAP;
-            let open_now = value.clone();
-            for ((option, label), galley) in options.iter().zip(labels) {
-                let open = open_now == *option;
-                let size = vec2(galley.size().x + 2.0 * pad, strip.height());
-                let (id, rect) = ui.allocate_space(size);
-                // What lies under the window (the map) does not see the pointer through a tab.
-                ui.interact(rect, id.with("block"), Sense::CLICK | Sense::DRAG);
-                let response = ui.interact(rect, id, Sense::click());
-                rects.push(rect);
-                response.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::RadioButton, true, open, label)
-                });
-                let lit = response.hovered() || response.has_focus();
-                paint_tab(ui, rect, pad, galley, open, lit);
-                if response
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .clicked()
-                    && !open
-                {
-                    *value = option.clone();
-                    changed = true;
-                }
-            }
-        },
-    );
-    TabRow { changed, rects }
-}
-
-/// Paints a tab, its label `pad` from the left.
-fn paint_tab(ui: &Ui, rect: Rect, pad: f32, label: Arc<Galley>, open: bool, lit: bool) {
-    let round = CornerRadius {
+fn tab_corners() -> CornerRadius {
+    CornerRadius {
         nw: d::RADIUS_TAB,
         ne: d::RADIUS_TAB,
         sw: 0,
         se: 0,
-    };
-    let painter = ui.painter();
-    let mut at = rect;
-    if open {
-        // One point into the sheet, over the card's edge.
-        at.max.y += 1.0;
-        painter.rect_filled(at, round, d::PAPER);
-    } else {
-        at.min.y += TAB_DROP;
-        painter.rect(
-            at,
-            round,
-            if lit { d::FOLDER } else { d::FOLDER_TAB },
-            Stroke::new(1.0, d::FOLDER_EDGE),
-            StrokeKind::Inside,
-        );
     }
-    let middle = at.center().y;
-    painter.galley(
-        pos2(rect.left() + pad, middle - label.size().y / 2.0),
-        label,
-        d::INK,
-    );
+}
+
+/// A folder standing in a rack, closed: a manila card with its tab and its icon. The open one is
+/// pulled out, showing its paper.
+pub fn rack_folder(ui: &mut Ui, rect: Rect, icon: Icon, name: &str, open: bool) -> Response {
+    let id = ui.make_persistent_id(("rack", name));
+    let response = ui.interact(rect, id, Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, name));
+    let lit = response.hovered() || response.has_focus();
+    let at = if open {
+        rect.translate(vec2(RACK_PULL, 0.0))
+    } else {
+        rect
+    };
+    let tab = Rect::from_min_size(at.min, vec2(at.width() * 0.45, RACK_TAB + 4.0));
+    let card = at.with_min_y(at.top() + RACK_TAB);
+    let fill = match (open, lit) {
+        (true, _) => d::PAPER,
+        (false, true) => d::FOLDER_HOVER,
+        (false, false) => d::FOLDER,
+    };
+    let edge = Stroke::new(1.0, d::FOLDER_EDGE);
+    let painter = ui.painter();
+    painter.add(shadow::DOSSIER.as_shape(card, d::RADIUS_FOLDER));
+    painter.rect(tab, tab_corners(), d::FOLDER_TAB, edge, StrokeKind::Inside);
+    painter.rect(card, d::RADIUS_FOLDER, fill, edge, StrokeKind::Inside);
+    if response.has_focus() {
+        let line = Stroke::new(1.5, d::STAMP);
+        painter.rect_stroke(card, d::RADIUS_FOLDER, line, StrokeKind::Outside);
+    }
+    let ink = if open { d::STAMP } else { d::INK };
+    let square = Rect::from_center_size(card.center(), Vec2::splat(ICON_SIDE));
+    paint_icon(ui, icon, square, ink);
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// Height over which a page fades where it goes on past the edge, and the part of it, at the very
@@ -546,35 +499,6 @@ mod tests {
                 assert!(at.contains_rect(label), "{word} {k}: {at:?}");
                 assert!(pen_ring(rect, seed).is_valid());
             }
-        }
-    }
-
-    #[test]
-    fn tabs_fit_a_narrow_strip_and_keep_their_places() {
-        let ctx = context();
-        let options: Vec<(usize, String)> = [
-            "Orçamento",
-            "Obras",
-            "Moeda e dívida",
-            "Dívidas entre governos",
-            "Comércio",
-            "Leis",
-            "Forças",
-        ]
-        .iter()
-        .enumerate()
-        .map(|(k, s)| (k, (*s).to_owned()))
-        .collect();
-        // The narrowest the government window gets, and its usual size.
-        for width in [720.0, 1040.0] {
-            let folder = Folder::of(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 420.0)));
-            run(&ctx, |ui| {
-                let first = tabs(ui, folder.tabs, &mut 0, &options);
-                let other = tabs(ui, folder.tabs, &mut 3, &options);
-                assert_eq!(first.rects, other.rects, "the row moves with the open page");
-                let last = first.rects.last().unwrap().right();
-                assert!(last <= folder.sheet.right(), "{last} at {width}");
-            });
         }
     }
 

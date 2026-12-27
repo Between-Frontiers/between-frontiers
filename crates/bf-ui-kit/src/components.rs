@@ -5,6 +5,7 @@ use egui::{
     StrokeKind, TextFormat, Ui, Vec2, WidgetText, text::LayoutJob,
 };
 
+use crate::icons::Icon;
 use crate::surface::{figure, ink, on_paper};
 use crate::texture::{Grain, grain_shape, paint_grain};
 use crate::theme::{sans, sans_medium, sans_semibold, serif, serif_medium, stamp};
@@ -86,6 +87,20 @@ pub fn small(ui: &mut Ui, text: &str) -> Response {
         )
         .wrap(),
     )
+}
+
+/// What `add` draws, with `tip` under the pointer: the sum, the source or the method behind it. A
+/// dotted line under the text `add` returns says there is one.
+pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
+    let drawn = ui.scope(add);
+    let text = drawn.inner.rect;
+    ui.painter().extend(egui::Shape::dotted_line(
+        &[text.left_bottom(), text.right_bottom()],
+        ink(ui).text_faint,
+        3.0,
+        0.6,
+    ));
+    drawn.response.on_hover_text(tooltip_text(tip));
 }
 
 /// A text that leads to another screen, tab or place on the map: accent and underlined, for the
@@ -284,6 +299,8 @@ pub struct Button<'a> {
     enabled: bool,
     width: Option<f32>,
     align_left: bool,
+    icon: Option<Icon>,
+    menu: bool,
 }
 
 impl<'a> Button<'a> {
@@ -296,6 +313,8 @@ impl<'a> Button<'a> {
             enabled: true,
             width: None,
             align_left: false,
+            icon: None,
+            menu: false,
         }
     }
 
@@ -342,6 +361,18 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// An engraving before the label.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The mark of a button that opens a list, after the label.
+    pub fn menu(mut self) -> Self {
+        self.menu = true;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let (height, font) = match self.size {
             ButtonSize::Large => (control::HEIGHT_LG, sans_semibold(size::BODY_LG)),
@@ -359,13 +390,17 @@ impl<'a> Button<'a> {
             space::LG + 4.0
         };
 
+        const ICON: f32 = 16.0;
+        const MENU: f32 = 8.0;
+        let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        let after = if self.menu { MENU + space::SM } else { 0.0 };
         let mut label =
             ui.painter()
                 .layout_no_wrap(self.label.to_owned(), font.clone(), Color32::PLACEHOLDER);
         // In a column, a label wider than the column wraps instead of running over what is
         // beside it; the button grows by the extra lines.
         let mut extra_h = 0.0;
-        let room = ui.available_width() - pad * 2.0;
+        let room = ui.available_width() - pad * 2.0 - before - after;
         if self.width.is_none()
             && !ui.layout().is_horizontal()
             && label.size().x > room
@@ -381,10 +416,8 @@ impl<'a> Button<'a> {
             ui.painter()
                 .layout_no_wrap(d.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
         });
-        let content_w = label
-            .size()
-            .x
-            .max(detail.as_ref().map_or(0.0, |d| d.size().x));
+        let content_w =
+            (label.size().x + before + after).max(detail.as_ref().map_or(0.0, |d| d.size().x));
         let width = match self.width {
             Some(w) if w.is_infinite() => ui.available_width(),
             Some(w) => w,
@@ -476,8 +509,29 @@ impl<'a> Button<'a> {
         };
         let label_w = label.size().x;
         let label_h = label.size().y;
+        let left = x_of(label_w + before + after);
+        let middle = top + label_h / 2.0;
+        if let Some(icon) = self.icon {
+            let at = egui::pos2(left + ICON / 2.0, middle);
+            crate::icons::paint_icon(
+                ui,
+                icon,
+                Rect::from_center_size(at, Vec2::splat(ICON)),
+                text,
+            );
+        }
+        if self.menu {
+            let (x, y) = (left + before + label_w + space::SM, middle - MENU / 4.0);
+            let points = vec![
+                egui::pos2(x, y),
+                egui::pos2(x + MENU, y),
+                egui::pos2(x + MENU / 2.0, y + MENU * 0.6),
+            ];
+            ui.painter()
+                .add(egui::Shape::convex_polygon(points, text, Stroke::NONE));
+        }
         ui.painter()
-            .galley(egui::pos2(x_of(label_w), top), label, text);
+            .galley(egui::pos2(left + before, top), label, text);
         if let Some(d) = detail {
             let w = d.size().x;
             ui.painter()
@@ -684,6 +738,11 @@ pub fn field<R>(ui: &mut Ui, label: &str, hint: Option<&str>, add: impl FnOnce(&
 /// letter, which is wide: it goes in the text's letter then, and under the label if that is not
 /// enough. It never runs into the label nor past the sheet.
 pub fn stat_row(ui: &mut Ui, label: &str, value: &str) {
+    stat_row_label(ui, label, value);
+}
+
+/// [`stat_row`], for [`noted`]: gives back the label.
+pub fn stat_row_label(ui: &mut Ui, label: &str, value: &str) -> Response {
     let plain = sans_medium(size::BODY);
     let typed = figure(ui, plain.clone());
     let width = |text: &str, font: &FontId| {
@@ -703,17 +762,20 @@ pub fn stat_row(ui: &mut Ui, label: &str, value: &str) {
     if let Some(font) = beside {
         let text = text(font);
         ui.horizontal(|ui| {
-            ui.label(name);
+            let label = ui.label(name);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(text);
             });
-        });
+            label
+        })
+        .inner
     } else {
         let text = text(&plain);
-        ui.label(name);
+        let label = ui.label(name);
         ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
             ui.add(egui::Label::new(text).wrap());
         });
+        label
     }
 }
 
@@ -739,9 +801,14 @@ fn stat_size(ui: &Ui, value: &str, width: f32) -> f32 {
 
 /// A headline number: caption, value, detail.
 pub fn stat_block(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) {
+    stat_block_label(ui, label, value, detail);
+}
+
+/// [`stat_block`], for [`noted`]: gives back the caption.
+pub fn stat_block_label(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) -> Response {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = space::XXS;
-        caption(ui, label);
+        let label = caption(ui, label);
         // A number never wraps nor ends in an ellipsis: "US$ 35,3 bilhões" stays on one line, and
         // a longer one ("US$ 1.299 bilhões") gets smaller rather than run over the next block.
         let size = stat_size(ui, value, ui.available_width());
@@ -760,7 +827,9 @@ pub fn stat_block(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) {
                     .color(ink(ui).text_muted),
             );
         }
-    });
+        label
+    })
+    .inner
 }
 
 /// Selectable list row with a colour mark, title, subtitle and trailing text.
