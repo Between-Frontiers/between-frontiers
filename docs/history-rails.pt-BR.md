@@ -222,6 +222,14 @@ independência acontecer:
 Com `gold_standard` o cenário já abre com o Reino Unido no ouro, então a volta é anotada no primeiro
 mês. A entrada da saída só abre com a moeda no ouro.
 
+**Medido** (rd1, 10 anos, uma semente, 26/12/2026). Sem a chave o hash é o de referência, `a0f9683d`;
+com ela, `c1aefe83`. Abrem 18 das 19 entradas: a saída do ouro espera `gold_standard`, desligada no
+rd1. **Nenhum marco se cumpre até o fim de 1934**, e sete entradas fecham sem ele: voto igual, volta
+ao ouro, Ruhr, Locarno, seguro-desemprego, Lituânia e Iugoslávia. As leis dos marcos não passam nem
+com o empurrão. A única lei que muda de data é o sufrágio restrito da Espanha, de 1º de janeiro de
+1932 para 1º de janeiro de 1931. A volta ao ouro e o fim do Ruhr pedem `gold_standard` e
+`treaty_terms`, também desligadas no rd1.
+
 **Leituras novas** de `Condition`: `AgreementEnded`, `AgreementWith`, `Holds`, `OnGold`, `OffGold`,
 `AtWarWith` e `Sovereign`. Só valem em entrada: agenda e personagem que as usem não carregam. Na
 pressão, cada uma conta tudo ou nada, sem meio caminho.
