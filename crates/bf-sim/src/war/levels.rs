@@ -218,7 +218,8 @@ pub fn power_at(s: &LevelSetup, world: &GameWorld, ci: usize, level: u8) -> Fixe
         if s.peace.reserve_cohorts.is_some()
             && let Some(r) = world.war.reserve.of(ci as u16)
         {
-            let (got, t) = super::reserve::call(&mut r.clone(), n);
+            let mut part = world.part_time.of(ci as u16).copied();
+            let (got, t) = super::reserve::call_all(&mut r.clone(), part.as_mut(), n);
             n = got;
             training = t;
         }
