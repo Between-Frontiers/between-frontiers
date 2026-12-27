@@ -147,12 +147,8 @@ fn the_army_in_peace() {
     assert_eq!(tired(mine(s.world(), "FRA")), 0);
 }
 
-/// The Soviet Union declares on Poland: the front takes the European contingents and leaves the
-/// Asian ones, refuses to mix those on it, and its losses come off them and the formations alike.
-#[test]
-fn the_army_at_war() {
-    let d = data(true);
-    let mut s = start(&d, Some("SOV"));
+/// The Soviet Union, played, demands the union of Poland and declares the war: the first of April.
+fn attack_poland(s: &mut Session) {
     let tag = || "SOV".to_string();
     s.sim.run_until(Date::new(1925, 3, 2));
     s.submit(GameCommand::Demand {
@@ -181,6 +177,16 @@ fn the_army_at_war() {
         war: true,
     });
     s.sim.run_until(Date::new(1925, 4, 1));
+}
+
+/// The Soviet Union declares on Poland: the front takes the European contingents and leaves the
+/// Asian ones, refuses to mix those on it, and its losses come off them and the formations alike.
+#[test]
+fn the_army_at_war() {
+    let d = data(true);
+    let mut s = start(&d, Some("SOV"));
+    let tag = || "SOV".to_string();
+    attack_poland(&mut s);
     whole(&d, s.world(), "SOV");
     let me = index(s.world(), "SOV");
     let cf = s.world().war.fronts.of(me).expect("fronts").clone();
@@ -224,6 +230,50 @@ fn the_army_at_war() {
     s.sim.run_until(Date::new(1925, 7, 2));
     let cc = mine(s.world(), "SOV");
     assert!(cc.list.iter().all(|c| c.stand != Stand::Front(front)));
+
+    // The country left goes back to the AI's rule, its men in the formations; the new one gets
+    // contingents of its own.
+    let men = |s: &Session| {
+        let mil = &d.war.as_ref().unwrap().military;
+        let w = s.world();
+        stocks(mil, &w.war.countries[me as usize])
+    };
+    let before = men(&s);
+    s.submit(GameCommand::SwitchCountry { tag: "FRA".into() });
+    s.sim.run_until(Date::new(1925, 7, 3));
+    assert!(s.world().contingents.of(me).is_none());
+    assert_eq!(men(&s), before);
+    s.sim.run_until(Date::new(1925, 7, 14));
+    whole(&d, s.world(), "FRA");
+}
+
+/// The war over, every contingent is of the theatre it stands in again, and none is lost.
+#[test]
+fn the_army_after_the_war() {
+    let mut d = data(true);
+    if let Some(c) = d.war.as_mut().and_then(|w| w.conduct.as_mut()) {
+        c.support.overrun = 1;
+    }
+    let mut s = start(&d, Some("SOV"));
+    attack_poland(&mut s);
+    let me = index(s.world(), "SOV");
+    assert!(s.world().war.fronts.of(me).is_some());
+    let mut weeks = 0;
+    while s.world().war.fronts.of(me).is_some() {
+        weeks += 1;
+        assert!(weeks < 160, "the war goes on");
+        for _ in 0..7 {
+            s.sim.step();
+        }
+    }
+    println!("peace after {weeks} weeks");
+    whole(&d, s.world(), "SOV");
+    let cc = mine(s.world(), "SOV");
+    assert!(
+        cc.list
+            .iter()
+            .all(|c| c.stand == Stand::Theatre && c.transit == 0)
+    );
 }
 
 /// Nobody plays: the switch changes nothing at all.
