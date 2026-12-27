@@ -98,18 +98,10 @@ fn a_folder_tab_opens_its_page_written_in_ink() {
                 .any(|f| f.0 == d::PAPER && window.contains_rect(f.1)),
             "{label}: the sheet"
         );
-        // White on a pressed or primary button is the one light text of a sheet; the letters of
-        // the shortcuts lie on dark badges of their own, inside the tabs.
-        let badge = |at: Rect| {
-            fills
-                .iter()
-                .any(|f| f.0 == d::ACTIVE && f.1.expand(1.0).contains_rect(at))
-        };
+        // White on a pressed or primary button is the one light text of a sheet.
         let pale: Vec<_> = texts
             .iter()
-            .filter(|t| {
-                window.contains_rect(t.1) && light(t.0) && t.0 != d::ON_ACTIVE && !badge(t.1)
-            })
+            .filter(|t| window.contains_rect(t.1) && light(t.0) && t.0 != d::ON_ACTIVE)
             .collect();
         assert!(pale.is_empty(), "{label}: light text on paper: {pale:?}");
     }

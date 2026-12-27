@@ -570,6 +570,10 @@
     // The technology `helicopter` (1936/1942): the helicopter units need it, air assault needs
     // it with `gas_turbine`. Off: no such technology; the helicopter units need `gas_turbine`.
     helicopter: false,
+    // Nobody of `characters` dies before the day of their death in history; from that day on the
+    // country's mortality counts (`docs/history-rails.pt-BR.md`, "A vida histórica"). Off: the
+    // mortality counts from 1925.
+    historical_lives: false,
     // The starting rule "historical pressure" (H8, `docs/history-rails.pt-BR.md`, "Regras de
     // partida"): switches H2 to H7 on together (casus_belli, characters, history_agendas,
     // history_entries, history_pressure, history_war_push). Only this configuration is meant to
@@ -873,6 +877,10 @@
     // the Dawes plan's, up to the standard year of 1928-29 (`docs/treaties.pt-BR.md`, "Os degraus
     // da anuidade"). Off: the first year's payment lasts.
     annuity_steps: false,
+    // The creditor weighs a debt revision by what the ledger will pay on it, not by the yearly
+    // payment times the years (`docs/treaties.pt-BR.md`, "Quanto vale a dívida"). Off: the
+    // principal does not count in the account.
+    debt_worth_by_flow: false,
     // NU1, the umbrella by the war's direction (`docs/war.pt-BR.md`, "O guarda-chuva e a direção
     // da guerra"): in the war a country declares, the bomb of an ally that only defends it does
     // not count in the balance. Off: each side counts its protectors.
