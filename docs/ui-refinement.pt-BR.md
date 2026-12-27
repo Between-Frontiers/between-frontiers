@@ -791,8 +791,8 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   escolher ficam no papel do mapa: os objetos da mesa são desenhados depois das lentes (`MapView::paint_table`, chamado
   em `screens/game.rs`), e a caneta e o painel da rota ficam por cima deles.
 - **Feito. Os números do país são links.** O clique em cada um abre a janela que o explica, já no lugar certo, e a dica
-  diz para onde ele leva: população, alfabetização e expectativa de vida abrem a População; PIB, renda, densidade,
-  urbanização e estados abrem a tabela de estados da Economia, do maior para o menor; área, súditos e as posições no
+  diz para onde ele leva: população e expectativa de vida abrem a População; PIB, renda, densidade,
+  urbanização, alfabetização e estados abrem a tabela de estados da Economia, do maior para o menor; área, súditos e as posições no
   mundo abrem o painel do país (prints 306 a 309; destinos em `screens/tiles.rs`). **Falta:** qualidade de vida, a
   posição nela e as fatias do PIB e da população do mundo não têm janela que as explique, e por isso não respondem ao
   clique. Proposta: uma seção no painel do país com as três partes do índice e a lista dos países.
