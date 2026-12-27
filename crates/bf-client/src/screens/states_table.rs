@@ -24,6 +24,7 @@ const JOBLESS: usize = GDP + 1;
 /// Columns of [`METRICS`] the figures of the bar open the table on.
 pub const DENSITY: usize = 1;
 pub const INCOME: usize = 2;
+pub const LITERACY: usize = 3;
 pub const URBAN: usize = 4;
 
 /// The tab's state: the column sorted by (`None`: by name) and the order.
@@ -335,6 +336,7 @@ mod tests {
         assert_eq!(METRICS[DENSITY], "density");
         assert_eq!(METRICS[INCOME], "income");
         assert_eq!(METRICS[URBAN], "urban");
+        assert_eq!(METRICS[LITERACY], "literacy");
     }
 
     #[test]

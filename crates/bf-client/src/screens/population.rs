@@ -32,7 +32,6 @@ pub struct Scope(pub Option<u16>);
 pub enum Section {
     /// The age pyramid of the whole country.
     Top,
-    Schooling,
     Rates,
 }
 
@@ -114,7 +113,6 @@ fn body(
     class_section(ui, i18n, world, view, *scope);
     household_section(ui, i18n, world, view, *scope);
     community_section(ui, i18n, world, view, *scope);
-    arrive(ui, Section::Schooling);
     schooling_section(ui, i18n, world, view, *scope);
     bf_ui_kit::divider(ui);
     arrive(ui, Section::Rates);
