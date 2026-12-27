@@ -960,6 +960,14 @@ saldos, não as vendas) não passa da última casa decimal de cada grupo e fábr
 arredondamento não passa de 0,25 % do que se pagou nos bens que se acertam à parte. Os dois restos
 vão ao Tesouro, e a semana não cria nem destrói dinheiro.
 
+**Quem move dinheiro para dentro ou fora do mercado na semana ajusta `had`** (o dinheiro que o país
+tinha antes, em `sales::close`). O Tesouro recebe `had` menos o dinheiro que sobrou no fim, inteiro, e não
+só o que o livro das vendas explica. Regra nova que crie dinheiro de propósito dentro da semana
+(crédito criado pelo banco, emissão) e não ajuste `had` tem o efeito desfeito pelo Tesouro, sem aviso.
+Um furo novo também iria para lá: o livro só o mede (`crumbs`, não salvo). `bf-bench --game
+--sales-out ARQUIVO` grava, por país e ano, o maior dinheiro sem linha, quantos grupos e fábricas
+o país paga e a soma do arredondamento com sinal.
+
 Nos bens comuns o arredondamento passa de 0,25 % quando pouco da procura é atendido: com 8,6 % do
 pedido de ferramentas atendido, meia casa da fração já vale 0,58 %. A diferença existe também com a
 chave desligada, sem linha que a mostre.

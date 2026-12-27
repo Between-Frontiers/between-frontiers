@@ -1409,7 +1409,17 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
                         }
                     }
                 }
-                (spent.min(pop.savings.max(Fixed::ZERO)), sat)
+                let paid = spent.min(pop.savings.max(Fixed::ZERO));
+                // A group that spends all it has can order a last digit of a good more than its
+                // savings pay: the book keeps what was paid.
+                if paid < spent
+                    && let Some((gi, _)) =
+                        orders.orders[plan.orders.start as usize..plan.orders.end as usize].last()
+                    && let Some(s) = sales.get_mut(*gi as usize)
+                {
+                    s.paid -= spent - paid;
+                }
+                (paid, sat)
             }
             None => (Fixed::ZERO, [Fixed::ZERO; 4]),
         };
@@ -2104,7 +2114,14 @@ impl System<GameWorld> for Week {
         // Local goods clear state by state first; the country-wide buyers get what is left.
         let region_demand: Vec<&[Fixed]> = orders.iter().map(|o| &o.demand[..]).collect();
         let region_supply: Vec<&[Fixed]> = orders.iter().map(|o| &o.supply[..]).collect();
-        let mut cleared = super::local::clear(cat, econ, &region_demand, &region_supply, &national);
+        let mut cleared = super::local::clear(
+            cat,
+            econ,
+            &region_demand,
+            &region_supply,
+            &national,
+            self.paid_is_got,
+        );
         // What the army got of its orders, at the state's price, by market.
         let mut army_cost = Vec::new();
         if let Some((_, li)) = army {

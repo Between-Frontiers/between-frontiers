@@ -177,8 +177,16 @@ pub fn country_wide(
 }
 
 /// Closes the week: the treasury takes what the buyers paid and no seller got, and the crumbs, so
-/// that the week makes and destroys no money. `had` is each
-/// market's money before the week, less the profits that leave it.
+/// that the week makes and destroys no money. `had` is each market's money before the week, with
+/// what the rules of the week bring into the market or take out of it on purpose: today the
+/// settlement of the week before and the profits that leave.
+///
+/// The treasury takes `had − now` whole, whatever the book says: `rounding` is `left − crumbs`,
+/// and `crumbs` is `now − had + left`. So this undoes, without a word, any money the week makes or
+/// destroys. A rule that moves money into or out of a market during the week (credit a bank
+/// creates, money the state issues) must put it in `had`, or its money goes back out through the
+/// treasury. A new hole goes there too: the book only measures it, in `crumbs`, and
+/// `bf-bench --sales-out` writes the largest of each year.
 pub fn close(
     regions: &[Region],
     markets: &mut [Market],
