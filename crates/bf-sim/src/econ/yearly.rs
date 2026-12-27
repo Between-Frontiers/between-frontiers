@@ -632,7 +632,8 @@ fn method_switches(
             let turn = cohort.is_none_or(|c| usize::from(switch_month(ri)) - 1 == c);
             // Transport and power are judged at the state's price and supply.
             let view = super::local::View::last_week(cat, m, r, &national[r.market as usize])
-                .with_split(cat, super::split::of(&world.split_goods, ri));
+                .with_split(cat, super::split::of(&world.split_goods, ri))
+                .with_received(cat, world.sales.of(ri));
             let candidates: Vec<Option<(u8, Fixed)>> = r
                 .plants
                 .iter()
@@ -656,7 +657,8 @@ fn method_switches(
                     } else {
                         0
                     };
-                    let current = now.profit_with_family(&view.price, tfp, wage, family);
+                    let price = view.plan_price(b);
+                    let current = now.profit_with_family(&price, tfp, wage, family);
                     // A method the government fixed (`econ::industry`, M1): the plant moves
                     // to it whatever it earns, ahead of the market's switches, or keeps its
                     // method while it cannot run the fixed one.
@@ -667,7 +669,7 @@ fn method_switches(
                         p.kind as usize,
                         &unlocks,
                         r.market as usize,
-                        &view.price,
+                        &price,
                         &view.buy,
                         tfp,
                         wage,
@@ -688,7 +690,7 @@ fn method_switches(
                         p.kind as usize,
                         &unlocks,
                         r.market as usize,
-                        &view.price,
+                        &price,
                         &view.buy,
                         tfp,
                         wage,

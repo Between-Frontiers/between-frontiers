@@ -4,9 +4,11 @@
 //! buyers that are not in any state (the state's own purchases, upkeep). A state short of
 //! transport pays more for it, and its farms, mines and factories reach the market only in part.
 
+use std::borrow::Cow;
+
 use laplace_schelling::Fixed;
 
-use super::catalogue::{Catalogue, GoodIx};
+use super::catalogue::{Building, Catalogue, GoodIx};
 use super::state::{Economy, LocalGood, Market, Region};
 use super::{PriceBand, fill, milli};
 use crate::research::{ResearchState, Stage, TechTree};
@@ -62,6 +64,8 @@ pub struct View {
     pub price: Vec<Fixed>,
     pub buy: Vec<Fixed>,
     pub sell: Vec<Fixed>,
+    /// What the state's sellers get for each good (`econ::sales`); empty where it is `price`.
+    pub got: Vec<Fixed>,
 }
 
 impl View {
@@ -72,6 +76,7 @@ impl View {
             price: m.price.clone(),
             buy: m.buy_ratio.clone(),
             sell: m.sell_ratio.clone(),
+            got: Vec::new(),
         };
         for (li, (&g, l)) in cat.local.iter().zip(local).enumerate() {
             if national.get(li).copied().unwrap_or(false) {
@@ -103,6 +108,42 @@ impl View {
             self.sell[g] = l.sell;
         }
         self
+    }
+
+    /// `received` (`SalesState::of`: the local goods, then the split ones) as what the sellers
+    /// get, where they sold apart. Empty, the sellers get the price.
+    pub fn with_received(mut self, cat: &Catalogue, received: &[Fixed]) -> Self {
+        if received.is_empty() {
+            return self;
+        }
+        self.got.clone_from(&self.price);
+        for (&g, &p) in cat.local.iter().chain(&cat.split).zip(received) {
+            if p.is_positive() {
+                self.got[g as usize] = p;
+            }
+        }
+        self
+    }
+
+    /// What the state's sellers get for good `g`.
+    pub fn got(&self, g: usize) -> Fixed {
+        self.got.get(g).copied().unwrap_or(self.price[g])
+    }
+
+    /// The prices building `b` plans with: what it pays for its inputs, what it gets for what it
+    /// makes. No building buys the good it sells among those that clear apart.
+    pub fn plan_price(&self, b: &Building) -> Cow<'_, [Fixed]> {
+        let mut price = Cow::Borrowed(self.price.as_slice());
+        if self.got.is_empty() {
+            return price;
+        }
+        for (g, _) in b.methods.iter().flat_map(|m| &m.outputs) {
+            let g = *g as usize;
+            if price[g] != self.got[g] {
+                price.to_mut()[g] = self.got[g];
+            }
+        }
+        price
     }
 }
 
@@ -138,6 +179,9 @@ pub struct Cleared {
     pub sold_here: Vec<Vec<Fixed>>,
     /// What is left after the neighbours, offered to the country-wide buyers.
     pub leftover: Vec<Vec<Fixed>>,
+    /// What each region sold to its own people and its neighbours, and the money they paid, each
+    /// at the price of its state (`econ::sales`).
+    pub near: Vec<Vec<(Fixed, Fixed)>>,
 }
 
 /// Clears the local goods state by state. `demand` and `supply` are each region's, from its
@@ -154,6 +198,7 @@ pub fn clear(
     let mut regions = vec![vec![LocalGood::default(); nl]; nr];
     let mut sold_here = vec![vec![Fixed::ZERO; nl]; nr];
     let mut leftover = vec![vec![Fixed::ZERO; nl]; nr];
+    let mut near = vec![vec![(Fixed::ZERO, Fixed::ZERO); nl]; nr];
     for (li, &g) in cat.local.iter().enumerate() {
         let g = g as usize;
         let base = cat.goods[g].base_price;
@@ -232,11 +277,22 @@ pub fn clear(
                 demand: d,
             };
         }
+        for ri in 0..nr {
+            if skip(ri) {
+                continue;
+            }
+            let mut money = own[ri] * regions[ri][li].price;
+            for (n, q) in shares(ri) {
+                money += q * taken[n] * regions[n][li].price;
+            }
+            near[ri][li] = (own[ri] + given[ri], money);
+        }
     }
     Cleared {
         regions,
         sold_here,
         leftover,
+        near,
     }
 }
 

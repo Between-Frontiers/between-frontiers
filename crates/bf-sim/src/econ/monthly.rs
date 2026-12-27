@@ -1588,7 +1588,8 @@ impl System<GameWorld> for Investment {
                 }
                 let m = &econ.markets[r.market as usize];
                 let view = super::local::View::last_week(cat, m, r, &national[r.market as usize])
-                    .with_split(cat, super::split::of(&world.split_goods, ri));
+                    .with_split(cat, super::split::of(&world.split_goods, ri))
+                    .with_received(cat, world.sales.of(ri));
                 // Hands a new plant can hire here: idle peasants, jobless labourers and those
                 // working on their own in town, who take a plant's wage over the street.
                 let idle_of = |pi: usize| (workers(r.pops[pi].size) - r.pops[pi].employed).max(0);
@@ -1659,6 +1660,7 @@ impl System<GameWorld> for Investment {
                         }
                         _ => &unlocks,
                     };
+                    let price = view.plan_price(b);
                     let fixed = fixed_method(
                         cat,
                         world,
@@ -1666,7 +1668,7 @@ impl System<GameWorld> for Investment {
                         kind,
                         unlocks,
                         r.market as usize,
-                        &view.price,
+                        &price,
                         &view.buy,
                         tfp,
                         wage,
@@ -1684,7 +1686,7 @@ impl System<GameWorld> for Investment {
                             kind,
                             unlocks,
                             r.market as usize,
-                            &view.price,
+                            &price,
                             &view.buy,
                             tfp,
                             wage,
@@ -1703,7 +1705,7 @@ impl System<GameWorld> for Investment {
                                 kind,
                                 unlocks,
                                 r.market as usize,
-                                &view.price,
+                                &price,
                                 &view.buy,
                                 tfp,
                                 wage,
