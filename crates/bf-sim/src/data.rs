@@ -2302,6 +2302,7 @@ impl GameData {
             agenda_tension: self.agenda_tension_setup(&switches).map(Arc::new),
             // GF1: the rivalry of the great powers, read by the relations' measures.
             rivalry: self.rivalry_setup(&switches).map(Arc::new),
+            recorded_agendas: self.agendas_on(&switches),
             characters: (self.characters.as_ref())
                 .filter(|_| switches.characters)
                 .map(|c| Arc::new(c.with_historical_lives(switches.historical_lives))),
