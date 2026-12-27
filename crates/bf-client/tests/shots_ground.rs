@@ -34,6 +34,11 @@ fn texel(lon: f64, lat: f64) -> egui::Pos2 {
     )
 }
 
+/// Islands all over: no sea of the view is far from a coast.
+fn aegean() -> egui::Pos2 {
+    texel(25.2, 37.3)
+}
+
 fn look(h: &mut App<'_>, at: egui::Pos2, zoom: f32, ground: bool) {
     let view = h.state_mut().shared.map_view.as_mut().expect("the map");
     view.camera = Some(Camera::at(at, zoom));
@@ -99,6 +104,78 @@ fn ground() {
         look(&mut h, texel(6.0, 48.5), 3.0, true);
         settle(&mut h);
         shot(&mut h, THEME, &format!("457-climate-near-{tag}"));
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The ripples along the coast, thin lines and not stairs: `--ignored --exact ripples`.
+#[test]
+#[ignore = "draws pictures to be looked at"]
+fn ripples() {
+    let user = user("ripples");
+    for (size, tag) in [
+        (egui::vec2(1280.0, 720.0), "1280"),
+        (egui::vec2(1920.0, 1080.0), "1920"),
+    ] {
+        let mut h = game(&user, size);
+        // The first three are the common coast; at the others the distance to the land hardly
+        // rises along a stretch, where a line whose width ignores that becomes a blot.
+        let all: &[f32] = &[2.5, 6.0, 16.0, 40.0];
+        for (name, at, zooms) in [
+            ("460-rotterdam", texel(3.6, 52.0), all),
+            ("461-shanghai", texel(122.3, 31.0), all),
+            ("462-aegean", aegean(), all),
+            ("463-icaria", texel(26.54, 37.14), all),
+            ("464-ellesmere", texel(-83.32, 78.84), &[2.5, 6.0]),
+            ("465-greenland", texel(-52.91, 70.93), &[6.0, 10.0]),
+            ("466-sulu-sea", texel(121.20, 10.84), all),
+            ("467-gulf-of-finland", texel(22.85, 59.45), &[4.0, 6.0]),
+            ("468-arctic", texel(-87.89, 80.55), &[10.0, 16.0, 40.0]),
+        ] {
+            for &zoom in zooms {
+                look(&mut h, at, zoom, true);
+                settle(&mut h);
+                shot(&mut h, THEME, &format!("{name}-{zoom}-{tag}"));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// What a frame costs where the sea is all near a coast, the camera moving: to be run with the
+/// shader of before and of after, in turns. `--ignored --nocapture --exact ripple_cost`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn ripple_cost() {
+    let user = user("ripple-cost");
+    for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+        let mut h = game(&user, size);
+        for zoom in [2.5_f32, 6.0, 16.0, 40.0] {
+            let mut times = Vec::new();
+            for i in 0..50 {
+                look(
+                    &mut h,
+                    aegean() + egui::vec2(i as f32 / zoom, 0.0),
+                    zoom,
+                    true,
+                );
+                let t = std::time::Instant::now();
+                h.run_steps(1);
+                h.render().expect("render");
+                // The first frames build the cities.
+                if i >= 10 {
+                    times.push(t.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            times.sort_by(f64::total_cmp);
+            println!(
+                "Aegean, {} x {}, zoom {zoom}, {:.2} ms (p90 {:.2})",
+                size.x,
+                size.y,
+                times[times.len() / 2],
+                times[times.len() * 9 / 10]
+            );
+        }
     }
     let _ = std::fs::remove_dir_all(&user);
 }
