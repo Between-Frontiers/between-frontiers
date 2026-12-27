@@ -1491,10 +1491,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.government = None;
             state.research_open = true;
         }
-        if res.open_routes {
+        if res.open_routes || res.open_war {
             state.government = None;
             state.war = Some(super::war::Window {
-                to_fronts: true,
+                to_fronts: res.open_routes,
                 ..Default::default()
             });
         }

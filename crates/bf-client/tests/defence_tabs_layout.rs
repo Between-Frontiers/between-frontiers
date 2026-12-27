@@ -1,4 +1,5 @@
-//! The five tabs of the defence folder: each opens by its name, keeps its own content, and all fit
+//! The five tabs of the defence folder: each opens by its name, keeps its own content,
+//! shows the gauges of the country, and all fit
 //! from 960 × 540 to 4K in both languages; the tabs and the date stay where they are when a page
 //! scrolls.
 
@@ -16,18 +17,14 @@ type H = egui_kittest::Harness<'static, bf_client::App>;
 type Tab = (Page, &'static str, &'static str);
 
 const PT: [Tab; 5] = [
-    (Page::Strength, "Efetivo", "Resumo"),
+    (Page::Strength, "Efetivo", "Nova encomenda"),
     (Page::People, "Pessoal", "Efetivo em paz"),
     (
         Page::Supplies,
         "Suprimentos",
         "Reserva de guerra em depósito",
     ),
-    (
-        Page::Doctrine,
-        "Doutrina e modelos",
-        "Nenhuma doutrina nem modelo",
-    ),
+    (Page::Doctrine, "Doutrina e modelos", "Geração do exército"),
     (
         Page::Nuclear,
         "Programa nuclear",
@@ -35,14 +32,10 @@ const PT: [Tab; 5] = [
     ),
 ];
 const EN: [Tab; 5] = [
-    (Page::Strength, "Strength", "Summary"),
+    (Page::Strength, "Strength", "New order"),
     (Page::People, "Personnel", "Peacetime strength"),
     (Page::Supplies, "Supplies", "War reserve in store"),
-    (
-        Page::Doctrine,
-        "Doctrine and models",
-        "No doctrine or model",
-    ),
+    (Page::Doctrine, "Doctrine and models", "Army generation"),
     (
         Page::Nuclear,
         "Nuclear programme",
@@ -120,6 +113,29 @@ fn each_tab_opens_its_page_and_fits() {
                 failures.extend(check(&h, &case));
                 failures.extend(no_overlapping_text(&h, &case));
             }
+            // The gauges are there on every page.
+            let gauges = if locale == "en" {
+                [
+                    "In service: ",
+                    "Trained reserve: ",
+                    "Equipment: ",
+                    "Training: ",
+                    "Depot: ",
+                ]
+            } else {
+                [
+                    "Em serviço: ",
+                    "Reserva treinada: ",
+                    "Equipamento: ",
+                    "Treino: ",
+                    "Depósito: ",
+                ]
+            };
+            for g in gauges {
+                if !has(&h, g) {
+                    failures.push(format!("{locale} {page:?}: no gauge {g:?}"));
+                }
+            }
             // Scrolled to the end, the tabs are where they were.
             h.set_size(egui::vec2(1280.0, 720.0));
             h.run_steps(4);
@@ -133,6 +149,21 @@ fn each_tab_opens_its_page_and_fits() {
             }
             h.set_size(egui::vec2(1600.0, 900.0));
             h.run_steps(4);
+        }
+        // A gauge leads to the page with the lines behind it.
+        let (depot, lines) = if locale == "en" {
+            ("Depot: ", tabs[2].2)
+        } else {
+            ("Depósito: ", tabs[2].2)
+        };
+        h.query_all(by().label_contains(depot))
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(4);
+        settle(&mut h);
+        if !has(&h, lines) {
+            failures.push(format!("{locale}: {depot:?} does not lead to {lines:?}"));
         }
         drop(h);
         let _ = std::fs::remove_dir_all(&user);

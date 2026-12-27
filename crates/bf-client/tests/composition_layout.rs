@@ -72,9 +72,9 @@ fn the_composition_fits_and_answers_its_keys() {
     unsafe { std::env::set_var("BF_RULES", RULES) };
     let session = session();
     let mut failures = Vec::new();
-    for (locale, heading, summary) in [
-        ("pt-BR", "Composição das forças", "Resumo"),
-        ("en", "Composition of the forces", "Summary"),
+    for (locale, heading) in [
+        ("pt-BR", "Composição das forças"),
+        ("en", "Composition of the forces"),
     ] {
         let user = std::env::temp_dir().join(format!("bf-comp-{locale}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&user);
@@ -112,16 +112,21 @@ fn the_composition_fits_and_answers_its_keys() {
             "forces.composition.0.up",
             "forces.composition.1.up",
         ] {
+            // Fixing the target adds its rows under the ones in sight.
+            for _ in 0..8 {
+                h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
+                h.run_steps(2);
+            }
             if !act(&mut h, id) {
                 failures.push(format!("{locale}: no key tip for {id}"));
             }
         }
         // Back to the top of the tab: rows scrolled out above still report where they were;
         // below the fold the check lets a scrolling area hold them.
-        h.query_all(egui_kittest::kittest::by().label(summary))
-            .next()
-            .expect("the summary")
-            .scroll_to_me();
+        for _ in 0..20 {
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageUp);
+            h.run_steps(2);
+        }
         for (w, hh) in WALK_SIZES {
             h.set_size(egui::vec2(w, hh));
             steps(&mut h);

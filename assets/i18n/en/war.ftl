@@ -8,12 +8,52 @@ defence-page-doctrine = Doctrine and models
 defence-page-nuclear = Nuclear programme
 defence-doctrine-none = No doctrine or model in force.
 defence-nuclear-none = No nuclear programme and no ally’s umbrella.
+defence-gauge-men = In service
+defence-gauge-men-tip = Men in uniform in the whole country, in every force. Those of orders still to be delivered are left out.
+defence-gauge-forming = { $men } forming
+defence-gauge-reserve = Trained reserve
+defence-gauge-reserve-tip = Men at home who have served. Only a mobilization, in the Agendas, calls them.
+defence-gauge-report = { $weeks ->
+    [one] reports in { $weeks } wk
+   *[other] reports in { $weeks } wk
+}
+defence-gauge-equipment = Equipment
+defence-gauge-equipment-tip = What the troops have over what they need, averaged by men. The line below is the type furthest short.
+defence-gauge-training = Training
+defence-gauge-training-tip = Averaged by men. The line below is the least trained type.
+defence-gauge-worst = { $unit }: { $share }
+defence-gauge-ammunition = Ammunition
+defence-gauge-ammunition-tip = Weeks of combat the depot covers, on top of what the market delivers.
+defence-gauge-weeks = { $weeks } wk
+defence-gauge-front = front: { $share }
+defence-gauge-reservists = Reservists
+defence-gauge-war-only = only at war
+defence-gauge-kit = Short to call up
+defence-gauge-kit-tip = Reservists the depot cannot equip yet. The pace is that of the item furthest short.
+defence-gauge-week = { $men } a week
+defence-gauge-depot = Depot
+defence-gauge-depot-tip = War reserve of equipment and ammunition, at this week’s prices.
+defence-gauge-goods = Goods, % of GDP
+defence-gauge-goods-tip = Equipment, supplies and ammunition bought: this week’s pace for a year, over last year’s GDP.
+defence-gauge-goods-week = { $week }/wk
+defence-gauge-level = Mobilization
+defence-gauge-level-tip = Level in force and reservists in uniform.
+defence-gauge-called = { $men } called up
+defence-gauge-support = War support
+defence-gauge-support-tip = The people’s support this week, in the war where it is lowest.
+defence-gauge-falls = { $weeks ->
+    [one] government falls in { $weeks } wk
+   *[other] government falls in { $weeks } wk
+}
+defence-gauge-tends = tends to { $target }
+defence-alarm-share = In red: a type is under { $limit } of what it should have.
+defence-alarm-weeks = In red: under { $weeks } weeks of combat.
+defence-alarm-kit = In red: equipment is short for over { $limit } of the reserve.
+defence-alarm-support = In red: under { $limit }, the government may fall.
 forces-none = No armed forces loaded.
 forces-basis = The state replaces equipment little by little. In peace, the money left over modernizes part of the troops every week, and the rest stocks the depot. Units short of equipment draw on the depot first. Training rises every week until it is complete.
 forces-reading-month = Read monthly · { $month } { $year }
 forces-reading-week = Read weekly · week of { $date }
-forces-summary = Summary
-forces-men = Men in service, all forces
 forces-men-home = Land, in the metropole
 forces-men-raised = Raised by order
 forces-men-colonial = Colonies
@@ -21,7 +61,6 @@ forces-men-called = Reservists called up
 forces-men-sea = Navy
 forces-men-air = Air force
 forces-men-strategic = Strategic forces
-forces-reserve = Trained reserve
 forces-share = Peacetime strength · % of service-age men, set in January
 forces-goods = Goods for the forces
 forces-goods-value = { $week } a week ({ $gdp } of GDP a year)

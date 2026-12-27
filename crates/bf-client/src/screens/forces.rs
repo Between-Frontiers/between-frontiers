@@ -12,6 +12,7 @@ use bf_ui_kit::{Button, ButtonSize, ink};
 use egui::Ui;
 
 use super::budget::{WEEKS, of_gdp, pct};
+use super::defence_strip::{self, Spot};
 use super::government::TabContext;
 use crate::forces_view::ForcesView;
 use crate::keys;
@@ -65,6 +66,9 @@ impl Page {
     }
 }
 
+/// The least height under the tabs with the gauges fixed over the page.
+const STRIP_ROOM: f32 = 380.0;
+
 fn open_page_id() -> egui::Id {
     egui::Id::unique("forces.page.open")
 }
@@ -93,6 +97,12 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
     keys::segmented(ui, &mut cx.orders.page, &options, &tips);
     bf_ui_kit::gap(ui, space::SM);
+    // The gauges stay in sight where the lines under them still have room.
+    cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
+    if !cx.orders.strip_scrolls {
+        defence_strip::show(ui, cx, f);
+        bf_ui_kit::gap(ui, space::SM);
+    }
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
@@ -102,6 +112,10 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         return;
     };
     ui.spacing_mut().item_spacing.y = space::XS;
+    if cx.orders.strip_scrolls {
+        defence_strip::show(ui, cx, f);
+        bf_ui_kit::gap(ui, space::SM);
+    }
     match cx.orders.page {
         Page::Strength => strength(ui, cx, f),
         Page::People => people(ui, cx, f),
@@ -113,8 +127,9 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
 
 /// The men in service, the reserve, the table by type with its disband step, and the orders.
 fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
-    summary(ui, cx.i18n, f);
+    parts(ui, cx.i18n, f);
     bf_ui_kit::gap(ui, space::MD);
+    defence_strip::land(ui, Spot::Units);
     table(ui, cx.i18n, f, cx.orders);
     disband(ui, cx);
     bf_ui_kit::gap(ui, space::MD);
@@ -146,7 +161,9 @@ fn people(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     if let Some(r) = f.room.as_ref().filter(|_| f.mobilized || f.called_up > 0) {
         call_up_room(ui, i18n, r, f.mobilized, f.reserve);
     }
+    defence_strip::land(ui, Spot::Levels);
     levels(ui, cx, f);
+    defence_strip::land(ui, Spot::Reserve);
     if let Some(sv) = &f.service {
         reserve(ui, i18n, sv);
     }
@@ -172,16 +189,23 @@ fn supplies(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             ("gdp", arg(of_gdp(i18n, f.weekly_goods * WEEKS, gdp))),
         ],
     );
+    defence_strip::land(ui, Spot::Goods);
     bf_ui_kit::stat_row(ui, &i18n.tr("forces-goods"), &goods);
+    if f.depot_cap.is_none() {
+        defence_strip::land(ui, Spot::Depot);
+    }
     bf_ui_kit::stat_row(ui, &i18n.tr("forces-depot"), &money(i18n, f.depot));
+    defence_strip::land(ui, Spot::Kit);
     if let Some((equipped, reserve)) = f.kit {
         kit(ui, i18n, equipped, reserve);
         kit_goods(ui, i18n, cx.catalogue, f);
     }
+    defence_strip::land(ui, Spot::Ammunition);
     if let Some(a) = &f.ammunition {
         *cx.open_routes |= ammunition(ui, i18n, a);
     }
     if let Some(rows) = &f.depot_cap {
+        defence_strip::land(ui, Spot::Depot);
         depot(ui, i18n, cx.catalogue, rows, f.depot_unspent);
     }
 }
@@ -834,11 +858,9 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
     }
 }
 
-/// The men in service, by part, and the reserve.
-fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
-    bf_ui_kit::heading(ui, &i18n.tr("forces-summary"));
-    bf_ui_kit::stat_row(ui, &i18n.tr("forces-men"), &i18n.int(f.men));
-    // The parts of the total, when it has more than one.
+/// The parts of the men in service, when there is more than one; the gauges have the total and
+/// the reserve.
+fn parts(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
     if f.men_by.len() > 1 {
         let part = |(p, x): &(crate::forces_view::MenOf, i64)| {
             format!("{} {}", i18n.tr(p.key()), i18n.int(*x))
@@ -846,7 +868,6 @@ fn summary(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
         let parts: Vec<String> = f.men_by.iter().map(part).collect();
         bf_ui_kit::small(ui, &parts.join(" · "));
     }
-    bf_ui_kit::stat_row(ui, &i18n.tr("forces-reserve"), &i18n.int(f.reserve));
 }
 
 /// At peace, mobilizing or at war with the reserve at home.
@@ -1600,6 +1621,8 @@ fn table(ui: &mut Ui, i18n: &I18n, f: &ForcesView, st: &mut OrdersUi) {
 pub struct OrdersUi {
     /// The page of the folder on show.
     pub page: Page,
+    /// The gauges scroll with the page: the window is too low to keep them in sight.
+    pub strip_scrolls: bool,
     /// Unit key picked.
     pub unit: Option<String>,
     /// Elements to order (0 reads as 1).

@@ -8,12 +8,52 @@ defence-page-doctrine = Doutrina e modelos
 defence-page-nuclear = Programa nuclear
 defence-doctrine-none = Nenhuma doutrina nem modelo em vigor.
 defence-nuclear-none = Nenhum programa nuclear nem guarda-chuva de aliado.
+defence-gauge-men = Em serviço
+defence-gauge-men-tip = Homens de farda no país inteiro, em todas as forças. Os das encomendas ainda não entregues ficam de fora.
+defence-gauge-forming = { $men } em formação
+defence-gauge-reserve = Reserva treinada
+defence-gauge-reserve-tip = Homens em casa que já serviram. Só uma mobilização, nas Agendas, os chama.
+defence-gauge-report = { $weeks ->
+    [one] chega em { $weeks } sem.
+   *[other] chega em { $weeks } sem.
+}
+defence-gauge-equipment = Equipamento
+defence-gauge-equipment-tip = Média do que as tropas têm sobre o que precisam, pelo número de homens. A linha de baixo é o tipo mais desfalcado.
+defence-gauge-training = Treino
+defence-gauge-training-tip = Média pelo número de homens. A linha de baixo é o tipo menos treinado.
+defence-gauge-worst = { $unit }: { $share }
+defence-gauge-ammunition = Munição
+defence-gauge-ammunition-tip = Semanas de combate que o depósito cobre, somado ao que o mercado entrega.
+defence-gauge-weeks = { $weeks } sem.
+defence-gauge-front = frente: { $share }
+defence-gauge-reservists = Reservistas
+defence-gauge-war-only = só em guerra
+defence-gauge-kit = Falta para convocar
+defence-gauge-kit-tip = Reservistas que o depósito ainda não equipa. O ritmo é o do item que mais falta.
+defence-gauge-week = { $men } por sem.
+defence-gauge-depot = Depósito
+defence-gauge-depot-tip = Reserva de guerra em equipamento e munição, aos preços da semana.
+defence-gauge-goods = Bens, % do PIB
+defence-gauge-goods-tip = Compras de equipamento, consumo e munição: o ritmo desta semana por um ano, sobre o PIB do ano passado.
+defence-gauge-goods-week = { $week }/sem.
+defence-gauge-level = Mobilização
+defence-gauge-level-tip = Nível em vigor e reservistas de farda.
+defence-gauge-called = { $men } chamados
+defence-gauge-support = Apoio à guerra
+defence-gauge-support-tip = Apoio da população nesta semana, na guerra em que ele está mais baixo.
+defence-gauge-falls = { $weeks ->
+    [one] governo cai em { $weeks } sem.
+   *[other] governo cai em { $weeks } sem.
+}
+defence-gauge-tends = tende a { $target }
+defence-alarm-share = Em vermelho: há tipo abaixo de { $limit } do que deve ter.
+defence-alarm-weeks = Em vermelho: menos de { $weeks } semanas de combate.
+defence-alarm-kit = Em vermelho: falta equipamento para mais de { $limit } da reserva.
+defence-alarm-support = Em vermelho: abaixo de { $limit }, o governo pode cair.
 forces-none = Sem forças armadas carregadas.
 forces-basis = O Estado repõe o equipamento aos poucos. Em paz, a verba que sobra moderniza parte das tropas toda semana, e o restante abastece o depósito. Unidades sem equipamento recorrem primeiro ao depósito. O treino sobe toda semana, até ficar completo.
 forces-reading-month = Leitura mensal · { $month } de { $year }
 forces-reading-week = Leitura semanal · semana de { $date }
-forces-summary = Resumo
-forces-men = Homens em serviço, em todas as forças
 forces-men-home = Terra, na metrópole
 forces-men-raised = Encomendados
 forces-men-colonial = Colônias
@@ -21,7 +61,6 @@ forces-men-called = Reservistas chamados
 forces-men-sea = Marinha
 forces-men-air = Aviação
 forces-men-strategic = Forças estratégicas
-forces-reserve = Reserva treinada
 forces-share = Efetivo em paz · % dos homens em idade de serviço, fixada em janeiro
 forces-goods = Bens das forças
 forces-goods-value = { $week } por semana ({ $gdp } do PIB por ano)

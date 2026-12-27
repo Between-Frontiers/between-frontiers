@@ -220,6 +220,8 @@ pub struct TabContext<'a> {
     pub open_research: &'a mut bool,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
+    /// The link to the war's support, at the top of the war window, was pressed.
+    pub open_war: &'a mut bool,
 }
 
 #[derive(Default)]
@@ -234,6 +236,8 @@ pub struct GovernmentResponse {
     pub open_research: bool,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
+    /// Open the war window at the top, on the support.
+    pub open_war: bool,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -347,6 +351,7 @@ pub fn show(
             goto: &mut goto,
             open_research: &mut out.open_research,
             open_routes: &mut out.open_routes,
+            open_war: &mut out.open_war,
         };
         // What stays while the tab scrolls.
         match *tab {

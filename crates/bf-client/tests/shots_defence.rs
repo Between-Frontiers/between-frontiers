@@ -1,0 +1,80 @@
+//! Prints of the defence folder: Britain in 1925, at peace, on each tab, and the Soviet Union at war, at
+//! 1280 × 720 and 1920 × 1080. `cargo test -p bf-client --test shots_defence -- --ignored`;
+//! images in `target/screenshots/defence/`.
+
+#[path = "common/rules_env.rs"]
+mod rules_env;
+#[path = "common/shots.rs"]
+mod shots;
+#[path = "common/war_rules.rs"]
+mod war_rules;
+
+use bf_client::screens::forces::{self, Page};
+use laplace_schelling::calendar::Date;
+use shots::*;
+
+const THEME: &str = "defence";
+
+fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        h.run_steps(1);
+    }
+}
+
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn the_defence_folder() {
+    let env = rules_env::rules_env();
+    let user = std::env::temp_dir().join(format!("bf-shots-defence-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let sizes = [
+        (egui::vec2(1280.0, 720.0), "1280"),
+        (egui::vec2(1920.0, 1080.0), "1920"),
+    ];
+    env.set("war,crisis,forces");
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let peace = session("GBR", Date::new(1925, 5, 2), data.switches);
+    for (locale, lang) in [("pt-BR", "pt"), ("en", "en")] {
+        for (size, tag) in sizes {
+            let home = user.join(format!("peace-{lang}-{tag}"));
+            let save = write_campaign(&home, &peace, "Defesa", "GBR");
+            let mut h = harness(home, locale, size);
+            open(&mut h, save);
+            settle(&mut h);
+            for key in [egui::Key::G, egui::Key::T] {
+                h.key_press(key);
+                settle(&mut h);
+            }
+            for (i, page) in Page::ALL.into_iter().enumerate() {
+                forces::open_page(&h.ctx, page);
+                settle(&mut h);
+                shot(
+                    &mut h,
+                    THEME,
+                    &format!("{}-peace-{page:?}-{lang}-{tag}", 600 + i),
+                );
+            }
+        }
+    }
+    env.set(war_rules::ON);
+    let mut war = war_rules::at_war(war_rules::ON);
+    war_rules::ammunition(&mut war, 400, 550);
+    for (size, tag) in sizes {
+        let home = user.join(format!("war-{tag}"));
+        let save = write_campaign(&home, &war, "Guerra", war_rules::TAG);
+        let mut h = harness(home, "pt-BR", size);
+        open(&mut h, save);
+        settle(&mut h);
+        for key in [egui::Key::G, egui::Key::T] {
+            h.key_press(key);
+            settle(&mut h);
+        }
+        for (i, page) in [Page::Strength, Page::Supplies].into_iter().enumerate() {
+            forces::open_page(&h.ctx, page);
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("{}-war-{page:?}-pt-{tag}", 610 + i));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}

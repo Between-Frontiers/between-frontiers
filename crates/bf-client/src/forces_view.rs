@@ -108,6 +108,10 @@ pub struct ForcesView {
     /// The parts of `men`, those with anyone, in the order of [`MenOf`].
     pub men_by: Vec<(MenOf, i64)>,
     pub reserve: i64,
+    /// Weeks a mobilization takes to bring the whole reserve in (`reserve.call_up_weeks`).
+    pub report_weeks: u32,
+    /// Men of the orders still to be delivered; they are not in [`Self::men`].
+    pub forming: i64,
     /// Reservists who have reported.
     pub called_up: i64,
     pub mobilized: bool,
@@ -1244,6 +1248,8 @@ pub fn read(
         men_by: men_by(military, &c.formations),
         called_up: rows.iter().filter(|r| r.called_up).map(|r| r.men).sum(),
         reserve: c.reserve as i64,
+        report_weeks: military.rules.reserve.call_up_weeks,
+        forming: forming(military, &c.queue),
         mobilized: c.mobilized,
         at_war: bf_sim::war::budget::at_war(world, ci),
         weekly_goods,
@@ -1301,6 +1307,18 @@ pub fn read(
             )
         }),
     })
+}
+
+/// The men the orders of `queue` have still to bring: what is ordered and not delivered, at the men
+/// of the generation laid down, or of the first one before the first payment.
+fn forming(military: &Military, queue: &[bf_sim::war::ForceOrder]) -> i64 {
+    let men = |o: &bf_sim::war::ForceOrder| {
+        let ty = military.unit(&o.unit)?;
+        let left = (o.ordered - o.delivered).max(Fixed::ZERO);
+        let spec = military.spec(ty, usize::from(o.generation.unwrap_or(0)));
+        Some((left * i64::from(spec.men)).to_int_round())
+    };
+    queue.iter().filter_map(men).sum()
 }
 
 /// The length of service and the reserve by cohort (`war::reserve`, switch `reserve_cohorts`):
@@ -1849,6 +1867,8 @@ mod tests {
             men_by: Vec::new(),
             men: 0,
             reserve: 0,
+            report_weeks: 0,
+            forming: 0,
             called_up: 0,
             mobilized: false,
             at_war: false,
