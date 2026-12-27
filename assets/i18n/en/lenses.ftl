@@ -37,7 +37,7 @@ legend-bloc-leaderless = { $name } · no leader · { $count ->
    *[other] { $members } members
 }
 legend-influence-scope = Measured today: credit between governments and goodwill; the rest is switched off.
-legend-influence-scope-tip = Measured today: credit between governments and goodwill. Trade and investment are switched off in the game's rules. Protection comes with war (phase 5). A subject shows zero, and the influence window says why.
+legend-influence-scope-tip = Measured today: credit between governments and goodwill. Trade and investment are switched off in the game's rules. Protection is not measured yet. A subject shows zero, and the influence window says why.
 legend-influence-unmeasured = No channel measured
 tip-influence-unmeasured = A tie with no channel measured: the influence window says what is missing
 lens-ties-war = Wars: who holds what

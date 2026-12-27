@@ -66,7 +66,6 @@ pub fn show(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    bf_ui_kit::title(ui, &i18n.tr("agreements-title"));
     bf_ui_kit::small(ui, &i18n.tr("agreements-basis"));
     // AL9: secret rearmament suspected, either way.
     if !view.suspects.is_empty() {

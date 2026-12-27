@@ -86,9 +86,8 @@ pub fn show(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    // The title and what the grant is, at the head of the scroll that holds the colony shown.
+    // What the grant is, at the head of the scroll that holds the colony shown.
     let head = |ui: &mut Ui| {
-        bf_ui_kit::title(ui, &i18n.tr("status-title"));
         wrap(ui, i18n.tr("status-basis"), color::TEXT_MUTED);
     };
     if v.units.is_empty() {

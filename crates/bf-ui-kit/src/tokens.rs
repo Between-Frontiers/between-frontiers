@@ -198,6 +198,15 @@ pub mod space {
     pub const HUGE: f32 = 56.0;
 }
 
+/// The sizes a window opens at, width and height; which one, by what it holds
+/// ([`crate::WindowSize`]).
+pub mod window {
+    pub const NARROW: [f32; 2] = [640.0, 700.0];
+    pub const MEDIUM: [f32; 2] = [1000.0, 680.0];
+    pub const WIDE: [f32; 2] = [1200.0, 760.0];
+    pub const TABLE: [f32; 2] = [1440.0, 860.0];
+}
+
 pub mod radius {
     /// Thin bars and small samples.
     pub const HAIR: u8 = 1;

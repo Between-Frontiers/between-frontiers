@@ -729,9 +729,21 @@ impl ZoneLight {
 
 /// The button every window puts beside its list. True when clicked, or by its key tip.
 pub fn button(ui: &mut Ui, i18n: &I18n, key: &str, n: &str) -> bool {
-    let b = Button::secondary(&i18n.tr("pick-on-map"))
-        .size(ButtonSize::Small)
-        .show(ui)
-        .on_hover_text(i18n.tr("pick-on-map-tip"));
+    ask(ui, i18n, key, n, None)
+}
+
+/// [`button`] as wide as its column.
+pub fn button_across(ui: &mut Ui, i18n: &I18n, key: &str, n: &str) -> bool {
+    let width = ui.available_width();
+    ask(ui, i18n, key, n, Some(width))
+}
+
+fn ask(ui: &mut Ui, i18n: &I18n, key: &str, n: &str, width: Option<f32>) -> bool {
+    let label = i18n.tr("pick-on-map");
+    let mut b = Button::secondary(&label).size(ButtonSize::Small);
+    if let Some(width) = width {
+        b = b.width(width);
+    }
+    let b = b.show(ui).on_hover_text(i18n.tr("pick-on-map-tip"));
     b.clicked() || keys::item(ui, 'Q', format!("pick.{key}"), n, b.rect)
 }

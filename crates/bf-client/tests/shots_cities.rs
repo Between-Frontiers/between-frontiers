@@ -430,6 +430,130 @@ fn canal_cost() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
+/// The railways of 1925 where there are many, and in the places `BF_NO_RAILS` names as
+/// `name:longitude:latitude`, taken from the list of 1925, where there must be none.
+#[test]
+#[ignore = "draws pictures to be looked at"]
+fn railways() {
+    let user = user("railways");
+    let none = std::env::var("BF_NO_RAILS").unwrap_or_default();
+    let none: Vec<(String, (f64, f64))> = none
+        .split_whitespace()
+        .map(|p| {
+            let p: Vec<&str> = p.split(':').collect();
+            let of = |i: usize| p[i].parse().expect("a number");
+            (format!("534-none-{}", p[0]), (of(1), of(2)))
+        })
+        .collect();
+    let some = [
+        ("530-germany-belgium", (6.9, 51.0)),
+        ("531-north-east-us", (-75.5, 40.8)),
+        ("532-north-india", (80.5, 26.5)),
+        ("533-japan", (137.5, 35.4)),
+    ];
+    let places = some.map(|(name, at)| (name.to_owned(), at));
+    let places: Vec<_> = places.into_iter().chain(none).collect();
+    for (size, tag) in [
+        (egui::vec2(1920.0, 1080.0), "1920"),
+        (egui::vec2(1280.0, 720.0), "1280"),
+    ] {
+        let mut h = game(&user, size);
+        for (name, at) in &places {
+            for zoom in [6.0, 16.0, 40.0] {
+                look(&mut h, *at, zoom);
+                settle(&mut h);
+                shot(&mut h, THEME, &format!("{name}-1925-{zoom}-{tag}"));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The same places in two distant years of one game, and how many lines each year has:
+/// `BF_YEAR` is the later one.
+#[test]
+#[ignore = "draws pictures to be looked at, after a long run"]
+fn railways_through_the_years() {
+    let user = user("railways-years");
+    let year = std::env::var("BF_YEAR").map_or(1955, |y| y.parse().expect("a year"));
+    for year in [1925, year] {
+        let switches = bf_sim::data::GameData::load(&root())
+            .expect("game data")
+            .switches;
+        let s = session("BEL", Date::new(year, 1, 8), switches);
+        let save = write_campaign(&user, &s, &format!("Ferrovias {year}"), "BEL");
+        for (size, tag) in [
+            (egui::vec2(1920.0, 1080.0), "1920"),
+            (egui::vec2(1280.0, 720.0), "1280"),
+        ] {
+            let mut h = harness(user.clone(), "pt-BR", size);
+            open(&mut h, save.clone());
+            settle(&mut h);
+            for (name, at) in [
+                ("535-north-india", (80.5, 26.5)),
+                ("536-south-east-brazil", (-46.0, -21.5)),
+            ] {
+                look(&mut h, at, 6.0);
+                settle(&mut h);
+                shot(&mut h, THEME, &format!("{name}-{year}-{tag}"));
+            }
+            let view = h.state().shared.map_view.as_ref().expect("the map");
+            println!("{year}: {} lines", view.rails.lines().len());
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// What a frame costs with the railways and without them, the camera moving where they are many:
+/// `--ignored --nocapture --exact rail_cost`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn rail_cost() {
+    let user = user("rail-cost");
+    for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+        let mut h = game(&user, size);
+        for (name, at, zoom) in [
+            ("Germany", (6.9, 51.0), 6.0),
+            ("Germany", (6.9, 51.0), 16.0),
+            ("Germany", (6.9, 51.0), 40.0),
+            ("North-east US", (-75.5, 40.8), 6.0),
+            ("North India", (80.5, 26.5), 6.0),
+        ] {
+            // One way and the other in turns, and each of them first in every other round, so that
+            // a busy machine and the place in the round weigh on both alike.
+            let mut times = [Vec::new(), Vec::new()];
+            for round in 0..5 {
+                for with in [round % 2, 1 - round % 2] {
+                    let view = h.state_mut().shared.map_view.as_mut().expect("the map");
+                    view.rails.hidden = with == 0;
+                    for i in 0..14 {
+                        let step = f64::from(i) * 0.05 / f64::from(zoom);
+                        look(&mut h, (at.0 + step, at.1), zoom);
+                        let t = std::time::Instant::now();
+                        h.run_steps(1);
+                        h.render().expect("render");
+                        // The first round builds the cities and lays the lines.
+                        if round > 0 && i >= 2 {
+                            times[with].push(t.elapsed().as_secs_f64() * 1e3);
+                        }
+                    }
+                }
+            }
+            let mut line = format!("{name}, {} x {}, zoom {zoom}", size.x, size.y);
+            for (t, way) in times.iter_mut().zip(["without", "with railways"]) {
+                t.sort_by(f64::total_cmp);
+                line += &format!(
+                    ", {way} {:.2} ms (p90 {:.2})",
+                    t[t.len() / 2],
+                    t[t.len() * 9 / 10]
+                );
+            }
+            println!("{line}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
 const NEW_YORK: (f64, f64) = (-74.02, 40.71);
 
 /// What a frame costs with the ships and without them, the camera moving over New York, Tokyo and

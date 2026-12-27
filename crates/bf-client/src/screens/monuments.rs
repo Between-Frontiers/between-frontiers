@@ -160,7 +160,6 @@ pub fn show(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    bf_ui_kit::title(ui, &i18n.tr("monuments-title"));
     bf_ui_kit::small(ui, &i18n.tr("monuments-basis"));
     // The order sent shows until the simulation has taken it.
     if let Some(key) = st.sent.clone() {

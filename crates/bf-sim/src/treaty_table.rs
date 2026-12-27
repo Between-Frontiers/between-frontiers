@@ -926,6 +926,35 @@ fn members_refuse(
     None
 }
 
+/// How the AI that governs `p.to` answers `p` on Monday, with the switches of [`week_full`]. The
+/// table's screen foretells the answer to a draft with it.
+pub fn ai_answer(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Pending,
+    own_victory_accepted: bool,
+    end_years: u32,
+) -> (ProposalAnswer, Option<ValueTerm>) {
+    let (answer, why) = if own_victory_accepted && own_victory(world, p) {
+        (ProposalAnswer::Accept, None)
+    } else {
+        let bonus = war_end(world, &p.proposal, &p.to, end_years);
+        respond_with(world, cat, &p.proposal, &p.to, p.round < MAX_ROUNDS, bonus)
+    };
+    // RV3d: between two AIs, the full price is not enough to sell land.
+    let (answer, why) = if answer != ProposalAnswer::Refuse
+        && !is_player(world, &p.from)
+        && crate::land_offers::sellers(world, cat, &p.proposal)
+            .into_iter()
+            .any(|s| !crate::land_offers::ai_sells_to_ai(world, s))
+    {
+        (ProposalAnswer::Refuse, Some(ValueTerm::Territory))
+    } else {
+        (answer, why)
+    };
+    coalition_answer(world, cat, p, answer, why, end_years)
+}
+
 /// [`week`]; with `own_victory_accepted` (IA14, `Switches::ai_peace`), the AI accepts the peace
 /// that gives it its war's demand, or part of it, whatever the clause's account.
 pub fn week_with(
@@ -977,24 +1006,7 @@ pub fn week_full(
                 date,
             );
         } else if !is_player(world, &p.to) {
-            let (answer, why) = if own_victory_accepted && own_victory(world, &p) {
-                (ProposalAnswer::Accept, None)
-            } else {
-                let bonus = war_end(world, &p.proposal, &p.to, end_years);
-                respond_with(world, cat, &p.proposal, &p.to, p.round < MAX_ROUNDS, bonus)
-            };
-            // RV3d: between two AIs, the full price is not enough to sell land.
-            let (answer, why) = if answer != ProposalAnswer::Refuse
-                && !is_player(world, &p.from)
-                && crate::land_offers::sellers(world, cat, &p.proposal)
-                    .into_iter()
-                    .any(|s| !crate::land_offers::ai_sells_to_ai(world, s))
-            {
-                (ProposalAnswer::Refuse, Some(ValueTerm::Territory))
-            } else {
-                (answer, why)
-            };
-            let (answer, why) = coalition_answer(world, cat, &p, answer, why, end_years);
+            let (answer, why) = ai_answer(world, cat, &p, own_victory_accepted, end_years);
             settle_answer(world, cat, p, answer, why, date);
         } else if date >= p.deadline {
             close(world, &p, Outcome::Lapsed, date);

@@ -522,7 +522,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "history_entries_interwar",
-        "As entradas históricas de 1925 a 1933 se somam às da onda 1: treze eventos de lei, que empurram o movimento que pede a lei, e marcos de acordo, padrão-ouro, posse da Manchúria e soberania, que só anotam. Precisa de `history_entries`.",
+        "As entradas históricas de 1925 a 1933 se somam às da onda 1: dez de lei, com dezesseis marcos, que empurram o movimento que pede a lei, e nove do mundo, com marcos de acordo, padrão-ouro, posse da Manchúria e soberania, que só anotam. Precisa de `history_entries`.",
     ),
     (
         "history_pressure",

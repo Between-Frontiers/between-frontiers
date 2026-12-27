@@ -47,7 +47,6 @@ pub fn show(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::MD;
-    bf_ui_kit::title(ui, &i18n.tr("liberate-title"));
     bf_ui_kit::small(ui, &i18n.tr("liberate-intro"));
     let Some(view) = view else {
         bf_ui_kit::muted(ui, &i18n.tr("journal-not-ready"));
