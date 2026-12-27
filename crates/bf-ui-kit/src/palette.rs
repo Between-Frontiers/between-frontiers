@@ -247,6 +247,17 @@ pub mod tech {
     ];
 }
 
+/// The parts of a whole or the lines of a chart, by who they are: the first has the first colour, and
+/// so on, never by size. In this order each stands apart from its neighbour on the sheet, to a
+/// colour-blind reader too. There is no sixth: what does not fit goes into the rest.
+pub const SERIES: [Color32; 5] = [
+    Color32::from_rgb(0x2B, 0x6C, 0xA3),
+    Color32::from_rgb(0xB0, 0x78, 0x18),
+    Color32::from_rgb(0x0F, 0x8F, 0x78),
+    Color32::from_rgb(0x6E, 0x4F, 0xA0),
+    Color32::from_rgb(0xB5, 0x48, 0x2F),
+];
+
 /// Levels of schooling in the pyramid: none, reads without school, primary, secondary, tertiary
 /// (a ramp from sand to dark blue, as ink on paper).
 pub const SCHOOLING: [Color32; 5] = [

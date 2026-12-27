@@ -967,7 +967,7 @@ fn confidence_reading(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
             } else {
                 Vec::new()
             };
-            let series = super::year_chart::Series::new(years, lines, floor, |v| write(i18n, v));
+            let series = bf_ui_kit::Trend::new(years, lines, floor, |v| write(i18n, v));
             Account::new(&i18n.tr(label), &write(i18n, read(r)), &tip)
                 .drawing(Drawing::Curve(&months))
                 .series(&series)

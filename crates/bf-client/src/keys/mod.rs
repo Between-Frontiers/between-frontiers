@@ -186,6 +186,17 @@ pub fn segmented<T: PartialEq + Clone>(
     tips_over(ui, value, options, tips, rects) || changed
 }
 
+/// [`segmented`] for the pages of a window.
+pub fn page_tabs<T: PartialEq + Clone>(
+    ui: &mut Ui,
+    value: &mut T,
+    options: &[(T, String)],
+    tips: &[Tip<'_>],
+) -> bool {
+    let (changed, rects) = bf_ui_kit::page_tabs(ui, value, options);
+    tips_over(ui, value, options, tips, rects) || changed
+}
+
 /// The key tips of options already drawn at `rects`: a typed one picks its option. True when it
 /// did.
 pub fn tips_over<T: PartialEq + Clone>(

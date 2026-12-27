@@ -1,6 +1,6 @@
 # Reserve by class and length of service (Defence folder and Agendas)
 reserve-title = Reserve
-reserve-trained = Trained reserve at home
+reserve-trained = Trained reserve, not called up
 reserve-service = Service of { N($months, "month", "months") }; a class stays { N($years, "year", "years") } in the reserve.
 reserve-service-moving = Service of { N($law, "month", "months") } by law, { $now } in effect now (rising 12 a year); a class stays { N($years, "year", "years") } in the reserve.
 reserve-no-conscription = No new classes by conscription: the army in peace is of volunteers.

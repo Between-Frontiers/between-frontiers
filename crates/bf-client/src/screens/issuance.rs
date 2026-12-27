@@ -10,9 +10,7 @@ use bf_i18n::{Arg, I18n};
 use bf_sim::delegation::Lever;
 use bf_sim::econ::levers::IssuanceView;
 use bf_sim::game::GameCommand;
-use bf_ui_kit::ink;
-use bf_ui_kit::tokens::space;
-use egui::{RichText, Ui};
+use egui::Ui;
 
 use super::gov_ui::{StepTips, control_row, stepper};
 use super::government::TabContext;
@@ -134,7 +132,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &IssuanceView) {
         if abroad > 0 && view.local_limit < 1.0 {
             let asked = f64::from(split[1]) / f64::from(abroad);
             if asked > view.local_limit + 1e-9 {
-                warn(
+                bf_ui_kit::warn(
                     ui,
                     &i18n.tr_args(
                         "issue-original-sin",
@@ -162,14 +160,14 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &IssuanceView) {
         ] {
             bf_ui_kit::stat_row(ui, &i18n.tr(key), &money(i18n, sold));
             if let Some(u) = unsold.filter(|u| *u > 0.5) {
-                warn(
+                bf_ui_kit::warn(
                     ui,
                     &i18n.tr_args("issue-unsold-home", &[("money", arg(money(i18n, u)))]),
                 );
             }
         }
         if view.unsold_abroad > 0.5 {
-            warn(
+            bf_ui_kit::warn(
                 ui,
                 &i18n.tr_args(
                     "issue-unsold-abroad",
@@ -186,16 +184,4 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &IssuanceView) {
         cx.drafts.touch(cx.snap.tick);
         cx.drafts.issuance = Some(next);
     }
-}
-
-fn warn(ui: &mut Ui, text: &str) {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                .color(ink(ui).danger),
-        )
-        .wrap(),
-    );
-    let _ = space::XS;
 }

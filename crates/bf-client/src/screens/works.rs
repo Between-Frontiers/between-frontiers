@@ -253,11 +253,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     });
     match bottleneck_line(i18n, &view) {
         Some(line) => {
-            ui.label(
-                RichText::new(line)
-                    .font(bf_ui_kit::theme::sans(size::SMALL))
-                    .color(ink(ui).danger),
-            );
+            bf_ui_kit::warn(ui, &line);
         }
         None => {
             bf_ui_kit::small(ui, &i18n.tr("works-held-none"));
@@ -510,11 +506,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         if cx.works.cancel == Some(r.key) {
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(cols.num);
-                ui.label(
-                    RichText::new(i18n.tr("works-cancel-explain"))
-                        .font(bf_ui_kit::theme::sans(size::SMALL))
-                        .color(ink(ui).danger),
-                );
+                bf_ui_kit::warn(ui, &i18n.tr("works-cancel-explain"));
                 let yes = Button::danger(&i18n.tr("works-cancel-yes"))
                     .size(ButtonSize::Small)
                     .show(ui);

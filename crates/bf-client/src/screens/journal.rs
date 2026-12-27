@@ -385,6 +385,28 @@ fn is_agenda(kind: &Kind) -> bool {
     AGENDAS.contains(&group_key(kind))
 }
 
+/// [`one_line`] painted centred on `at.y`, from `at.x` on (`Align::Min`) or up to it; the width it
+/// takes. The one place where the lines of a table made of cells are drawn.
+pub fn put_line(
+    ui: &Ui,
+    text: &str,
+    (font, tint): (egui::FontId, Color32),
+    at: egui::Pos2,
+    align: egui::Align,
+    room: f32,
+) -> f32 {
+    let (g, _) = one_line(ui.painter(), text, font, tint, room);
+    let size = g.size();
+    let x = match align {
+        egui::Align::Min => at.x,
+        egui::Align::Center => at.x - size.x / 2.0,
+        egui::Align::Max => at.x - size.x,
+    };
+    ui.painter()
+        .galley(egui::pos2(x, at.y - size.y / 2.0), g, tint);
+    size.x
+}
+
 /// One line of text no wider than `width`, ended with "…" when it does not fit; the flag
 /// says whether it was cut. A number is never cut: when the text holds one, the "…" falls in
 /// the words before it ("Fábrica de máq… em 55 estados"), unless the number's part alone does

@@ -5,8 +5,8 @@ defence-ministry = Ministério da Defesa
 defence-signs-clout = Militares: { $share } do peso político
 defence-signs-revision = Apoio ao revisionismo: { $share }
 defence-signs-goods = Parte militar das compras do Estado: fixada em { $share }
-defence-signs-reported = Apresentados: { $reported } · faltam { $home } da reserva
-defence-signs-reported-all = Apresentados: { $reported } · toda a reserva
+defence-signs-reported = Apresentados: { $reported } · ainda podem ser chamados { $callable }
+defence-signs-reported-all = Apresentados: { $reported } · reserva toda chamada
 defence-signs-tip = O que pesa a favor das armas no governo. A parte militar das compras do Estado só aparece quando você a fixa, no Orçamento.
 defence-page-strength = Efetivo
 defence-page-people = Pessoal
@@ -14,13 +14,12 @@ defence-page-supplies = Suprimentos
 defence-page-doctrine = Doutrina e modelos
 defence-page-nuclear = Programa nuclear
 defence-doctrine-none = Nenhuma doutrina nem modelo em vigor.
-defence-nuclear-none = Nenhum programa nuclear nem guarda-chuva de aliado.
 defence-gauge-men = Em serviço
 defence-gauge-men-tip = Homens de farda no país inteiro, em todas as forças. Os das encomendas ainda não entregues ficam de fora.
 defence-gauge-forming = { $men } em formação
 defence-gauge-reserve = Reserva treinada
 defence-gauge-reserve-tip = Homens em casa que já serviram. Clique para ver as turmas e quantos podem ser chamados.
-defence-reserve-classes = Turmas
+defence-reserve-classes = { N($n, "turma", "turmas") }
 defence-reserve-class = Turma de { $year }
 defence-reserve-older = Turmas até { $year }
 defence-reserve-training = Treino: { $share }
@@ -28,6 +27,7 @@ defence-reserve-callable = Podem ser chamados agora
 defence-reserve-every = Todos
 defence-reserve-ceiling = O teto da convocação é de { $top } homens de farda; o resto da reserva fica em casa.
 defence-reserve-kit = Com equipamento no depósito
+defence-reserve-lacks = O que falta no depósito ›
 defence-reserve-ready = Prazo de convocação
 defence-reserve-weeks = { $weeks ->
     [one] { $weeks } semana
@@ -53,10 +53,11 @@ defence-gauge-weeks = { $weeks } sem.
 defence-gauge-front = { $share } antes do transporte
 defence-gauge-reservists = Reservistas
 defence-gauge-war-only = só em guerra
-defence-gauge-kit = Reserva sem arma
-defence-gauge-kit-all = toda
+defence-gauge-kit-all = toda sem arma
+defence-gauge-kit-some = { $men } sem arma
 defence-gauge-kit-pace = equipa { $men } por sem.
 defence-gauge-kit-good = { $good } · { $men } por sem.
+defence-gauge-kit-falls = { $good } cai { $men } por sem.
 defence-gauge-kit-tip = Reservistas que o depósito ainda não equipa: não podem ser convocados. O ritmo é o do item que mais falta.
 defence-gauge-depot = Depósito
 defence-gauge-depot-tip = Reserva de guerra em equipamento e munição, aos preços da semana.
@@ -100,31 +101,38 @@ defence-disband-marked = { $n ->
     [one] Dissolver… · { $n } tipo marcado
    *[other] Dissolver… · { $n } tipos marcados
 }
-defence-disband-all = Tudo
+defence-disband-all = Todas as { $most }
 defence-to-orders = Encomendar ›
 defence-goods-total = Total
 defence-goods-week = Compras por ano
+defence-goods-met = atendido { $share }
 defence-goods-good = Bem
 defence-goods = Depósito e compras
 defence-disband-depot-one = Volta ao depósito, em { $good }
-defence-disband-back-never = nenhuma, é preciso encomendar
-defence-disband-back-service = Reposição
+defence-disband-back-never = só por nova encomenda
 defence-disband-back-volunteers = não (exército de voluntários)
 defence-disband-back-year = até { $men } por ano, em janeiro
 defence-disband-back-january = em janeiro
-defence-disband-back = Reposição automática
-defence-disband-back-others = Reposição dos outros tipos
+defence-disband-back = Reposição
+defence-disband-back-ships = Navios
+defence-disband-back-aircraft = Aviões
+defence-disband-back-ships-aircraft = Navios e aviões
+defence-disband-back-rest = Os demais
 defence-disband-leave = Deixam a farda
 defence-disband-leave-none = { $men } homens · nenhum entra na reserva
 defence-disband-leave-reserve = { $men } homens · { $reserve } entram na reserva
 defence-disband-leave-tip = Só quem serve em tropa de terra levantada por encomenda entra na reserva, com o treino que tinha. Os outros voltam para casa.
 defence-disband-yes = { $n ->
-    [one] Dissolver { $n } tipo · { $men } homens
-   *[other] Dissolver { $n } tipos · { $men } homens
+    [one] Dissolver { $units } unidade · { $men } homens
+   *[other] Dissolver { $units } unidades · { $men } homens
 }
 defence-disband-of-units = { $n ->
     [one] de { $most } unidade
    *[other] de { $most } unidades
+}
+defence-disband-row-men = { $n ->
+    [one] { $men } homem sai
+   *[other] { $men } homens saem
 }
 defence-disband-marked-short = Dissolver… · { $n }
 defence-marked-in = { $n ->
@@ -135,6 +143,7 @@ defence-marked-out-tip = Tipos marcados que o filtro esconde. Eles também serã
 defence-marked-out = { $n } fora do filtro ›
 defence-marked-out-one = 1 fora do filtro · { $unit } ›
 defence-lack-tip = O que mais falta é { $good }: { $value }. A reposição vem primeiro do depósito e depois do mercado, que na semana passada atendeu { $share } do pedido desse bem.
+defence-lack-tip-unasked = O que mais falta é { $good }: { $value }. A reposição vem primeiro do depósito e depois do mercado, onde ninguém pediu esse bem na semana passada.
 defence-lack-market = falta { $good } · mercado atendeu { $share } do pedido
 defence-lack = falta { $good }
 defence-gauge-goods-gdp = { $share } do PIB
@@ -164,7 +173,6 @@ forces-col-men = Homens
 forces-col-equipment = Equipamento
 forces-col-training = Treino
 forces-called-up = { $unit } (reservistas)
-defence-mobilize-hint = Para mobilizar a reserva, abra Agendas.
 levels-title = Nível de mobilização
 levels-col-level = Nível
 levels-col-men = Reservistas, até
@@ -200,11 +208,7 @@ forces-disband = Dissolver…
 forces-disband-count-tip = Unidades a dissolver: 1.000 homens em terra, um navio, um avião, uma arma
 forces-disband-depot = Volta ao depósito
 forces-disband-good = { $good } { $value }
-forces-disband-goods-more = { $goods } e mais { $count ->
-    [one] { $n } bem
-   *[other] { $n } bens
-}
-forces-disband-no-goods = Sem equipamento: nada volta ao depósito.
+forces-disband-no-goods = nada, sem equipamento
 forces-disband-note-peace = O exército de paz volta ao tamanho de paz em janeiro: dissolver agora alivia o orçamento até lá. Para ficar menor de vez, mude a lei do serviço militar.
 forces-by-class = Terra, na metrópole, em tempo de paz
 forces-by-class-here = Efetivo atual
@@ -243,14 +247,15 @@ forces-room-work = De { $of_age } homens de 18 a 45 anos na metrópole, { $work 
 forces-room-full = Novas convocações só para repor perdas. Os demais { $reserve } reservistas continuam no trabalho civil.
 forces-ammo = Munição da frente
 forces-ammo-available = Disponível para a frente, antes do transporte
-forces-ammo-market = O mercado entrega
+forces-ammo-market = Mercado atendeu
+forces-ammo-market-value = { $share } do pedido
 forces-ammo-left = O depósito cobre o que falta por
 forces-ammo-alone = Só com o depósito, a frente luta por
 forces-ammo-weeks = { N($weeks, "semana", "semanas") }
 forces-ammo-rationed = Munição racionada. Mercado e depósito cobrem { $share } do pedido, antes do transporte. Resta menos de uma semana de combate no depósito.
 forces-ammo-empty = Depósito sem munição: a frente recebe só o que o mercado entrega, { $share } do que pediu.
 forces-ammo-note = Ritmo da última semana com convocados. A rota pode entregar menos.
-forces-ammo-fronts = Ver as frentes
+forces-ammo-fronts = Ver as frentes ›
 forces-depot-cap = Depósito contra o teto
 forces-depot-cap-value = { $held } de { $top }
 forces-depot-cap-weeks = { $held } de { N($top, "semana", "semanas") } de combate
@@ -274,7 +279,9 @@ forces-came-from-unrecorded-note = Os sem ofício anotado já eram soldados ante
 forces-came-from-colonies-by-trade = Homens de farda das colônias, pelo ofício que deixaram
 forces-came-from-colonies-note = Entre parênteses, a parte de cada ofício das colônias que está de farda. O painel de cada estado mostra os de lá.
 forces-kit-short = A reserva só se apresenta até onde o depósito equipa: hoje dá arma para { $equipped } dos { $reserve } reservistas. O resto espera o depósito encher.
-forces-kit-good = equipa { $men } de { $reserve } reservistas · { $week } por sem.
+forces-kit-good-still = equipa { $men } reservistas · parado
+forces-kit-good-grows = equipa { $men } reservistas · sobe { $week } por sem.
+forces-kit-good-falls = equipa { $men } reservistas · cai { $week } por sem.
 forces-kit-enough = O depósito equipa { $equipped } reservistas como infantaria: dá para toda a reserva ({ $reserve }).
 forces-kit-none-needed = A infantaria não pede equipamento: a reserva se apresenta sem esperar o depósito.
 forces-disband-note-peace-refill = O exército de paz volta ao tamanho de paz aos poucos: cada janeiro repõe só a parte da turma que a lei chama, depois da turma que sai. Dissolver agora alivia o orçamento, mas o exército leva anos para voltar. Para ficar menor de vez, mude a lei do serviço militar.
@@ -361,10 +368,13 @@ orders-threat-stop = Desligar as compras automáticas pela ameaça
 orders-none = Nenhuma encomenda.
 orders-generation = { $unit }, geração { $generation }
 orders-colonial-unit = { $unit } (colonial)
-orders-delivered = { $done } de { $ordered } entregues
-orders-raising = { $share } dos homens já se apresentaram; o treino vem depois
-orders-building = { $share } do equipamento construído; entram inteiros, no fim
-orders-weeks = entregue { N($weeks, "semana", "semanas") } depois da encomenda, prevista para { $month } de { $year }
+orders-delivered = { $done } de { $ordered }
+orders-raising = { $share } dos homens já se apresentaram; o treino vem depois.
+orders-building = { $share } construído
+orders-building-by = { $n ->
+    [one] { $share } construído · entra em { $month }
+   *[other] { $share } construído · os { $left } entram juntos em { $month }
+}
 orders-waiting = { $count ->
     [one] Parada há { $weeks } semana
    *[other] Parada há { $weeks } semanas
@@ -373,7 +383,8 @@ orders-waiting-war = { $count ->
     [one] Parada há { $weeks } semana
    *[other] Parada há { $weeks } semanas
 }: o teto militar vai todo para manter e abastecer as forças (em guerra, a munição de combate). Anda quando sobrar, ou se o teto subir nas compras do Estado.
-orders-no-forecast = sem previsão enquanto o teto militar não tiver sobra
+orders-no-forecast = Sem previsão enquanto o teto militar não tiver sobra.
+orders-no-forecast-short = sem previsão
 orders-no-maker-short = Sem fabricante:
 orders-abroad = comprado fora: { $makers }{ $more ->
     [0] {""}
@@ -759,8 +770,9 @@ war-blockaded-basis = A frota inimiga corta { $count ->
    *[other] { $pairs } pares
 } do nosso comércio por mar, que somavam { $total } por ano. Por terra, o comércio segue.
 programme-title = Programa nuclear
-programme-line = 0,1 % do PIB por ano ou mais, fora do teto militar.
-programme-basis = Uma parcela do PIB por ano, por fora do teto militar. Até a bomba, o dinheiro compra o laboratório e adianta a fissão, o enriquecimento e a bomba; depois, três quartos vão para a encomenda de ogivas, que cresce até onde esse dinheiro compra; cada ogiva leva um núcleo de arma (menos na termonuclear) e um conjunto de montagem, e elas entram uma a uma.
+programme-line = 0,1 % do PIB por ano ou mais.
+programme-line-ceiling = 0,1 % do PIB por ano ou mais, fora do teto militar.
+programme-basis = Uma parcela do PIB por ano. Até a bomba, o dinheiro compra o laboratório e adianta a fissão, o enriquecimento e a bomba; depois, três quartos vão para a encomenda de ogivas, que cresce até onde esse dinheiro compra; cada ogiva leva um núcleo de arma (menos na termonuclear) e um conjunto de montagem, e elas entram uma a uma.
 programme-start = Começar o programa
 programme-share = Parcela do PIB por ano
 programme-step-tip = Um décimo de ponto do PIB por ano

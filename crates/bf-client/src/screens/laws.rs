@@ -147,7 +147,7 @@ fn column(ui: &mut Ui, id: &str, width: f32, height: f32, add: impl FnOnce(&mut 
     ui.allocate_ui_with_layout(Vec2::new(width, height), layout, |ui| {
         ui.set_width(width);
         ui.set_height(height);
-        bf_ui_kit::dossier::scroll(ui, id, true, |ui| {
+        bf_ui_kit::dossier::scroll(ui, id, |ui| {
             ui.set_width(width - space::MD);
             ui.spacing_mut().item_spacing = Vec2::new(space::SM, space::SM);
             add(ui);
