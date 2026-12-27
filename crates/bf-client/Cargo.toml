@@ -7,6 +7,14 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["audio"]
+# Sounds read and mixed, with nowhere to play them.
+audio = ["dep:rodio"]
+# The computer's sound device. On Linux it asks for ALSA's development package (alsa-lib-devel,
+# libasound2-dev) to build.
+audio-out = ["audio", "rodio/playback"]
+
 [dependencies]
 laplace-schelling.workspace = true
 bf-sim.workspace = true
@@ -25,6 +33,7 @@ serde.workspace = true
 ron.workspace = true
 directories.workspace = true
 libc.workspace = true
+rodio = { workspace = true, optional = true }
 
 [dev-dependencies]
 egui_kittest.workspace = true

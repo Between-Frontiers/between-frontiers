@@ -7,6 +7,7 @@ pub mod components;
 pub mod dossier;
 pub mod icons;
 pub mod palette;
+pub mod sound;
 pub mod surface;
 pub mod texture;
 pub mod theme;

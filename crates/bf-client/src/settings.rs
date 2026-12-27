@@ -78,6 +78,11 @@ pub struct Settings {
     pub shortcut_uses: Option<u32>,
     /// The shortcuts' chip kept for good.
     pub shortcut_chip_pinned: bool,
+    /// Volumes from 0 to 100: all the sound, and the effects and the music within it.
+    pub volume_master: u32,
+    pub volume_effects: u32,
+    pub volume_music: u32,
+    pub muted: bool,
 }
 
 impl Default for Settings {
@@ -101,6 +106,10 @@ impl Default for Settings {
             first_tips_done: false,
             shortcut_uses: None,
             shortcut_chip_pinned: false,
+            volume_master: 80,
+            volume_effects: 50,
+            volume_music: 70,
+            muted: false,
         }
     }
 }
