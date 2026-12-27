@@ -220,6 +220,9 @@ pub struct Week {
     /// `game::Switches::monuments`: the works of the monuments keep to their own time and open
     /// no level; `None` off.
     pub monuments: Option<Arc<crate::monuments::MonumentsSetup>>,
+    /// The years a raise conceded to strikers takes to wear off (`crate::strikes`); 0 with
+    /// `game::Switches::peace_strikes` off.
+    pub raise_years: u16,
 }
 
 /// What a pop wants to buy this week.
@@ -1087,6 +1090,8 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // EW1 (A): what the state's empty manual places raise its wage share by (`econ::scarcity`);
     // 1 with the switch off.
     scarcity: Fixed,
+    // The raises conceded to strikers, by building kind (`crate::strikes`); empty without any.
+    raises: &[(u16, Fixed)],
     // OB1b: the soldiers' pay over the soldier's wage (`war::conscript`); 1 with the switch off.
     soldier_pay: Fixed,
     // `Switches::fear_keeps_money`.
@@ -1169,7 +1174,9 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
         let wage_bill = if b.public || b.informal {
             value_added.max(Fixed::ZERO)
         } else {
-            value_added.max(Fixed::ZERO) * super::scarcity::labor_share(b.labor_share, scarcity)
+            let raise = raises.iter().find(|x| x.0 == p.kind).map(|x| x.1);
+            let factor = raise.map_or(scarcity, |f| scarcity * f);
+            value_added.max(Fixed::ZERO) * super::scarcity::labor_share(b.labor_share, factor)
         };
         let profit = value_added - wage_bill;
         let weight_total = method.job_weight;
@@ -2300,6 +2307,9 @@ impl System<GameWorld> for Week {
         let scarcity = self
             .wage_by_scarcity
             .then(|| super::scarcity::factors(cat, econ));
+        let raises: Vec<_> = (0..markets.len())
+            .map(|c| world.strikes.raises(cat, c, self.raise_years))
+            .collect();
         let regions: Vec<RegionSettlement> = if self.foreign_flow {
             let (foreign, year) = (&world.foreign, ctx.date.year);
             econ.regions
@@ -2337,6 +2347,7 @@ impl System<GameWorld> for Week {
                         owned(ri),
                         &terms,
                         scarcity.as_ref().map_or(Fixed::ONE, |f| f[ri]),
+                        if r.colony { &[] } else { &raises[mi] },
                         soldiers_of(r).pay,
                         self.fear_keeps_money,
                         self.basics_by_own_goods,
@@ -2368,6 +2379,7 @@ impl System<GameWorld> for Week {
                         owned(ri),
                         &terms,
                         scarcity.as_ref().map_or(Fixed::ONE, |f| f[ri]),
+                        if r.colony { &[] } else { &raises[mi] },
                         soldiers_of(r).pay,
                         self.fear_keeps_money,
                         self.basics_by_own_goods,
@@ -3111,6 +3123,7 @@ mod tests {
                     owned,
                     &terms,
                     Fixed::ONE,
+                    &[],
                     Fixed::ONE,
                     false,
                     false,
@@ -3188,6 +3201,7 @@ mod tests {
                     &[],
                     &terms,
                     Fixed::ONE,
+                    &[],
                     Fixed::ONE,
                     false,
                     own,
@@ -3263,6 +3277,7 @@ mod tests {
                         &[],
                         &terms,
                         Fixed::ONE,
+                        &[],
                         Fixed::ONE,
                         keeps,
                         false,
@@ -3352,6 +3367,7 @@ mod tests {
                     &[],
                     &terms,
                     Fixed::ONE,
+                    &[],
                     Fixed::ONE,
                     false,
                     false,
@@ -3370,6 +3386,7 @@ mod tests {
                     &[],
                     &terms,
                     Fixed::ONE,
+                    &[],
                     Fixed::ONE,
                     false,
                     false,

@@ -361,6 +361,10 @@ pub struct GameWorld {
     /// out.
     #[serde(default)]
     pub records: crate::records::Records,
+    /// The tension and the strikes in peace of each country (`crate::strikes`, switch
+    /// `peace_strikes`); empty while it is off. Written with the economy (`ECON`).
+    #[serde(default)]
+    pub strikes: crate::strikes::StrikeState,
 }
 
 impl HashState for GameWorld {
@@ -634,6 +638,11 @@ impl HashState for GameWorld {
             h.section("mobilization");
             self.mobilization.hash_state(h);
         }
+        // Worlds without strikes in peace keep their hash.
+        if !self.strikes.is_empty() {
+            h.section("strikes");
+            self.strikes.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -774,6 +783,7 @@ impl GameWorld {
             sectors: Default::default(),
             mobilization: Default::default(),
             records: Default::default(),
+            strikes: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1260,6 +1270,12 @@ pub enum GameCommand {
     /// whole reserve. The forces system calls the men up or sends them home over the weeks that
     /// follow. With `Switches::mobilization_levels` off, any level above 0 is `Mobilize`.
     SetMobilization { tag: String, level: u8 },
+    /// The government of the country `tag` answers the strike under way (`crate::strikes`):
+    /// concedes, waits or represses. Nothing without a strike, or once it conceded or repressed.
+    AnswerStrike {
+        tag: String,
+        answer: crate::strikes::StrikeAnswer,
+    },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1521,6 +1537,11 @@ impl Command<GameWorld> for GameCommand {
                     let level = (*level).min(crate::war::levels::TOP);
                     c.mobilized = level > 0;
                     world.mobilization.set(ci as u16, level);
+                }
+            }
+            GameCommand::AnswerStrike { tag, answer } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    world.strikes.answer(ci, *answer);
                 }
             }
             GameCommand::OrderForces {
@@ -2381,6 +2402,8 @@ pub struct Rules {
     pub history_entries: Option<Arc<crate::history_entries::EntriesSetup>>,
     /// The monuments built by decision (`Switches::monuments`).
     pub monuments: Option<Arc<crate::monuments::MonumentsSetup>>,
+    /// The strikes in peace (`Switches::peace_strikes`).
+    pub strikes: Option<Arc<crate::strikes::StrikeSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3392,6 +3415,11 @@ pub struct Switches {
     /// with the money at hand. Read at load too (the building's place in the catalogue). Off: no
     /// monument begins.
     pub monuments: bool,
+    /// Strikes in peace (`crate::strikes`, `data/politics/strikes.ron`, docs/politics.pt-BR.md,
+    /// "Greve em paz"): the support for the labour movement and the fall of the real wage raise a
+    /// tension by country; past a mark the sectors whose wage fell stop, and the government
+    /// concedes, waits or represses. Off: nobody strikes but against a war.
+    pub peace_strikes: bool,
     /// The reach of the mass media (`media`, slice 1; owner's decision MD1, reach measured): each
     /// country's newspapers, radio and television sets and internet users per thousand people as
     /// gradual stocks, and the share they reach (the indicator `media_reach`). Off: nothing is
@@ -3829,6 +3857,7 @@ impl Switches {
         "peace_army_budget",
         "peace_ask_wait",
         "peace_dividend",
+        "peace_strikes",
         "peace_of_the_war",
         "mobilization_levels",
         "peace_refill_by_class",
@@ -4084,6 +4113,7 @@ impl Switches {
             "occupier_works" => self.occupier_works = true,
             "payments_settle" => self.payments_settle = true,
             "peace_dividend" => self.peace_dividend = true,
+            "peace_strikes" => self.peace_strikes = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
@@ -4258,6 +4288,7 @@ pub fn schedule_with_diag(
         mood,
         history_entries,
         monuments,
+        strikes,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4360,7 +4391,8 @@ pub fn schedule_with_diag(
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
                     // H7b: the characters' effects.
-                    .with_characters(characters.clone()),
+                    .with_characters(characters.clone())
+                    .with_strikes(strikes.clone()),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());
@@ -4426,6 +4458,12 @@ pub fn schedule_with_diag(
                 });
             }
         }
+        // The strikes in peace: before the week that runs the plants without the strikers.
+        if let Some(setup) = &strikes {
+            s.add(crate::strikes::StrikeWeek {
+                setup: Arc::clone(setup),
+            });
+        }
         s.add(crate::econ::week::Week {
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
@@ -4477,6 +4515,7 @@ pub fn schedule_with_diag(
             split_buyers: switches.split_state_buyers && switches.split_nontradeables,
             conscripts,
             monuments: monuments.clone(),
+            raise_years: strikes.as_ref().map_or(0, |s| s.rules.answers.raise_years),
         });
         // The war economy (EG1): civilian plants convert to the military goods and back.
         if let Some(rules) = &war_economy {

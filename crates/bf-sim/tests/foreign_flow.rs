@@ -166,6 +166,7 @@ fn the_foreign_share_of_profit_leaves_for_the_owners_fund() {
     let (data, w) = world_in(1926);
     let rules = data.rules();
     let week = Week {
+        raise_years: 0,
         by_level: false,
         tractor: false,
         peace_dividend: false,
