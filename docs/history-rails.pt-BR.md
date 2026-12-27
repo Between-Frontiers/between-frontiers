@@ -239,6 +239,13 @@ com o empurrão. A única lei que muda de data é o sufrágio restrito da Espanh
 1932 para 1º de janeiro de 1931. A volta ao ouro e o fim do Ruhr pedem `gold_standard` e
 `treaty_terms`, também desligadas no rd1.
 
+**Medido na segunda leva** (rd1, 10 anos, uma semente, 27/12/2026). Sem a chave o hash é o de
+referência em 10 e em 101 anos; com ela, `6b0b44c1`. As nove entradas novas abrem. Um marco se
+cumpre: o voto masculino do Japão, em janeiro de 1930, e a lei passa na mesma data sem a chave. Seis
+das novas fecham sem o marco: Chile, sindicatos no Raj, seguro-saúde do Japão, pensão do Canadá,
+franco e Quota 90. O Sião e Weihaiwei seguem abertos no fim de 1934. Com `payments_settle` e
+`gold_standard` ligadas, França e Itália também não voltam ao ouro nesses dez anos.
+
 **Leituras novas** de `Condition`: `AnyLaw`, que vale também em agenda, programa e personagem, e mais
 `AgreementEnded`, `AgreementWith`, `Holds`, `OnGold`, `OffGold`,
 `AtWarWith` e `Sovereign`. Estas só valem em entrada: agenda e personagem que as usem não carregam. Na
