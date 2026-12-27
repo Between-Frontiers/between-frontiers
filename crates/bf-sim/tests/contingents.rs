@@ -251,30 +251,37 @@ fn the_army_at_war() {
 /// The war over, every contingent is of the theatre it stands in again, and none is lost.
 #[test]
 fn the_army_after_the_war() {
-    let mut d = data(true);
-    if let Some(c) = d.war.as_mut().and_then(|w| w.conduct.as_mut()) {
-        c.support.overrun = 300;
-    }
-    let mut s = start(&d, Some("SOV"));
+    let mut s = start(&data(true), Some("SOV"));
     attack_poland(&mut s);
     let me = index(s.world(), "SOV");
-    assert!(s.world().war.fronts.of(me).is_some());
+    let on = |w: &GameWorld| {
+        let front = |s: Stand| matches!(s, Stand::Front(_));
+        mine(w, "SOV")
+            .list
+            .iter()
+            .filter(|c| front(c.stand))
+            .count()
+    };
+    assert!(on(s.world()) > 0);
+    // The same war under rules by which Poland falls at the first steps into it.
+    let mut d = data(true);
+    if let Some(c) = d.war.as_mut().and_then(|w| w.conduct.as_mut()) {
+        c.support.overrun = 1;
+    }
+    let world = decode_world(&encode_world(s.world(), None).unwrap()).unwrap();
+    let mut s = Session::new(world, 1925, Date::new(1925, 4, 1), 2, Some(d.rules()));
     let mut weeks = 0;
     while s.world().war.fronts.of(me).is_some() {
         weeks += 1;
-        assert!(weeks < 160, "the war goes on");
+        assert!(weeks < 26, "the war goes on");
         for _ in 0..7 {
             s.sim.step();
         }
     }
-    println!("peace after {weeks} weeks");
     whole(&d, s.world(), "SOV");
     let cc = mine(s.world(), "SOV");
-    assert!(
-        cc.list
-            .iter()
-            .all(|c| c.stand == Stand::Theatre && c.transit == 0)
-    );
+    let home = |c: &bf_sim::war::contingents::Contingent| c.stand == Stand::Theatre;
+    assert!(cc.list.iter().all(|c| home(c) && c.transit == 0));
 }
 
 /// Nobody plays: the switch changes nothing at all.
