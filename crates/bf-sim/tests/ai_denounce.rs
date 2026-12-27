@@ -7,7 +7,9 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::treaty::BreachCause;
+use bf_sim::treaty::{
+    Agreement, AgreementStatus, BreachCause, Clause, ClauseKind, DebtTerms, Side,
+};
 use laplace_schelling::{Date, Fixed};
 
 const BASE: &str = "war,crisis,forces,treaties_in_force,reputation,ai_alliance";
@@ -121,6 +123,77 @@ fn with_notice_it_is_denounced() {
             .iter()
             .any(|(k, ..)| k == "rom_yug_alliance")
     );
+}
+
+/// AD4: a debt eased in the same treaty (`debt_relief`) is a memory. The pact is left all the same,
+/// only its defence is breached, the ended pact still tells of the relief, and an agreement that
+/// only eased a debt is left alone.
+#[test]
+fn a_relief_neither_holds_a_pact_nor_is_breached() {
+    let d = data(&format!("{BASE},ai_denounce"));
+    let mut world = d.new_world();
+    let pact = world
+        .treaties
+        .agreements
+        .iter_mut()
+        .find(|a| a.key == "rom_yug_alliance")
+        .expect("the pact");
+    let (giver, receiver) = if pact.side_a.iter().any(|t| t == "YUG") {
+        (Side::Senior, Side::Junior)
+    } else {
+        (Side::Junior, Side::Senior)
+    };
+    let relief = Clause {
+        kind: ClauseKind::ReviseDebt {
+            treaty: "a debt".into(),
+            terms: DebtTerms {
+                principal: Fixed::ONE,
+                rate: Fixed::ZERO,
+                annuity: Fixed::ONE,
+                years: 10,
+                currency: Default::default(),
+                deferrable: Fixed::ZERO,
+                transfer_cap: None,
+                pledge: None,
+                contingent: Fixed::ZERO,
+                grace_years: 1,
+            },
+        },
+        giver,
+        receiver,
+        until: None,
+        note: None,
+    };
+    let at = pact.kept.len();
+    pact.kept.push(relief.clone());
+    pact.notice_years = 0;
+    let id = pact.id;
+    let alone = Agreement {
+        id: 0,
+        key: "relief".into(),
+        side_a: pact.side_a.clone(),
+        side_b: pact.side_b.clone(),
+        signed: 1925,
+        term_years: Some(5),
+        notice_years: 0,
+        kept: vec![relief],
+        status: AgreementStatus::InForce,
+    };
+    let alone = world.treaties.sign(alone);
+    let mut s = Session::new(world, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));
+    s.sim.run_until(Date::new(1925, 2, 1));
+    let w = s.world();
+    let ended = w.treaties.ended.iter().find(|a| a.id == id).expect("ended");
+    assert!(matches!(ended.kept[at].kind, ClauseKind::ReviseDebt { .. }));
+    let clauses: Vec<_> = w
+        .treaties
+        .breaches
+        .iter()
+        .filter(|b| b.agreement == id && b.by == "YUG")
+        .map(|b| usize::from(b.clause))
+        .collect();
+    assert!(!clauses.is_empty() && !clauses.contains(&at), "{clauses:?}");
+    assert!(w.treaties.in_force(alone).is_some());
 }
 
 /// The conference (`--ignored`): 1925–1950, each January's exits, and the pacts in force at the

@@ -1187,6 +1187,8 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
         .iter()
         .enumerate()
         .filter(|(_, c)| a.side(&c.giver).contains(&tag))
+        // AD4: a debt already eased is a memory, not a promise to break.
+        .filter(|(_, c)| !matches!(c.kind, crate::treaty::ClauseKind::ReviseDebt { .. }))
         .map(|(i, c)| {
             let v = if matches!(
                 c.kind,
