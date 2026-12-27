@@ -371,13 +371,15 @@ impl System<GameWorld> for Research {
                 .as_deref()
                 .is_some_and(|_| world.war.nuclear.of(c as u16).is_some());
             let allowed = |t: usize| in_programme || !tree.techs[t].programme_only;
-            // New science: the chosen technology, or the cheapest open one.
+            // New science: the chosen technology, or what it still requires; without one, the
+            // cheapest open.
             let open = |t: usize| {
                 stages[t] == Stage::Unknown && requirements_met(c, t, &stages) && allowed(t)
             };
             let target = state.focus[c]
                 .map(usize::from)
-                .filter(|&t| t < nt && open(t))
+                .filter(|&t| t < nt)
+                .and_then(|t| tree.next_toward(&stages, t, in_programme))
                 .or_else(|| {
                     (0..nt)
                         .filter(|&t| open(t))

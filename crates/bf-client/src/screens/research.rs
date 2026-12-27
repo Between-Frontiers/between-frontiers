@@ -1,8 +1,10 @@
 //! Research: the technology tree as a graph. Columns are levels (two per era, pushed right by the
 //! requirements, each asking for more research), rows are fields; curves link each technology to
 //! what it requires. Each card shows the stage the player's country has reached (science,
-//! prototype, industrial, diffused). Drag to pan, scroll to zoom, click an open technology to
-//! focus research on it.
+//! prototype, industrial, diffused). Drag to pan, scroll to zoom. A click on a technology still
+//! unknown makes it the goal: what it requires is researched first, in the order the strip above
+//! the tree shows ([`super::research_queue`]); a second click lets it go. A click on a known one
+//! keeps its links lit.
 
 use std::collections::BTreeSet;
 
@@ -17,6 +19,7 @@ use egui::epaint::CubicBezierShape;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align2, Color32, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 
+use super::research_queue::Queue;
 use crate::keys::{self, Tip, id};
 use crate::sim::ResearchView;
 use bf_sim::war::Military;
@@ -29,6 +32,8 @@ const GAP_Y: f32 = 12.0;
 const HEADER: f32 = 40.0;
 const MINIMAP: Vec2 = Vec2::new(220.0, 132.0);
 const ZOOM_MIN: f32 = 0.15;
+/// Below this zoom a card is only its stage, and the curves only the ones looked at.
+const FAR: f32 = 0.45;
 const ZOOM_MAX: f32 = 1.6;
 
 #[derive(Default)]
@@ -55,7 +60,7 @@ pub fn current_era(year: i32) -> u8 {
     ERAS.iter().rposition(|start| *start <= year).unwrap_or(0) as u8
 }
 
-fn open(tree: &TechTree, view: &ResearchView, t: usize) -> bool {
+pub(super) fn open(tree: &TechTree, view: &ResearchView, t: usize) -> bool {
     view.stages[t] == Stage::Unknown
         && !closed_by_programme(tree, view, t)
         && tree.techs[t]
@@ -66,7 +71,7 @@ fn open(tree: &TechTree, view: &ResearchView, t: usize) -> bool {
 
 /// A programme-only technology (the production reactor) for a country without a nuclear
 /// programme: out of its research, whatever it knows.
-fn closed_by_programme(tree: &TechTree, view: &ResearchView, t: usize) -> bool {
+pub(super) fn closed_by_programme(tree: &TechTree, view: &ResearchView, t: usize) -> bool {
     tree.techs[t].programme_only && !view.programme
 }
 
@@ -205,6 +210,10 @@ pub struct TreeCamera {
     layout: Option<TreeLayout>,
     /// Era to bring into view on the next frame.
     jump: Option<u8>,
+    /// Technology to bring to the middle on the next frame.
+    pub(super) center: Option<usize>,
+    /// A known technology clicked: its links stay lit until another click.
+    pinned: Option<usize>,
     /// What the player searched: a technology, or a building, method, good or unit it opens.
     pub query: String,
     /// The technologies the search found, for `found_for`.
@@ -221,6 +230,8 @@ impl TreeCamera {
             field: None,
             layout: None,
             jump: Some(era),
+            center: None,
+            pinned: None,
             query: String::new(),
             found: BTreeSet::new(),
             found_for: String::new(),
@@ -310,27 +321,26 @@ pub fn show(
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = space::SM;
 
+    let queue = Queue::read(tree, view);
     // Header: title, effort, focus, and a jump to each era.
     ui.horizontal(|ui| {
         bf_ui_kit::title(ui, &i18n.tr("research-title"));
         ui.add_space(space::LG);
-        let focus = view
-            .focus
-            .map(|t| i18n.tr(&format!("tech-{}", tree.techs[t as usize].key)))
-            .unwrap_or_else(|| i18n.tr("research-focus-auto"));
-        bf_ui_kit::muted(
-            ui,
-            &i18n.tr_args(
-                "research-summary",
-                &[
-                    (
-                        "points",
-                        Arg::String(i18n.decimal(f64::from(view.points), 0)),
-                    ),
-                    ("focus", Arg::String(focus)),
-                ],
-            ),
+        let points = (
+            "points",
+            Arg::String(i18n.decimal(f64::from(view.points), 0)),
         );
+        // The strip below names the goal and what comes before it.
+        let summary = if queue.is_some() {
+            i18n.tr_args("research-points", &[points])
+        } else {
+            let focus = view
+                .focus
+                .map(|t| i18n.tr(&format!("tech-{}", tree.techs[t as usize].key)))
+                .unwrap_or_else(|| i18n.tr("research-focus-auto"));
+            i18n.tr_args("research-summary", &[points, ("focus", Arg::String(focus))])
+        };
+        bf_ui_kit::muted(ui, &summary);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let label = i18n.tr("research-close");
             let tip = keys::tip(ui.ctx(), &label, crate::keys::id::BACK);
@@ -357,6 +367,11 @@ pub fn show(
         });
     });
     super::research_folder::show(ui, i18n, view, &mut out);
+    if let Some(q) = &queue
+        && let Some(t) = super::research_queue::show(ui, i18n, tree, view, q)
+    {
+        camera.center = Some(t);
+    }
     let eras: Vec<(u8, String)> = (0..ERAS.len() as u8)
         .map(|e| (e, i18n.tr(&format!("tech-era-{e}"))))
         .collect();
@@ -455,7 +470,18 @@ pub fn show(
         Pos2::new(ui.max_rect().left(), ui.cursor().top() + space::XS),
         ui.max_rect().max,
     );
-    if let Some(f) = graph(ui, canvas, i18n, tree, cat, military, view, camera, &layout) {
+    if let Some(f) = graph(
+        ui,
+        canvas,
+        i18n,
+        tree,
+        cat,
+        military,
+        view,
+        queue.as_ref(),
+        camera,
+        &layout,
+    ) {
         out.focus = Some(f);
     }
     camera.layout = Some(layout);
@@ -471,6 +497,7 @@ fn graph(
     cat: &Catalogue,
     military: Option<&Military>,
     view: &ResearchView,
+    queue: Option<&Queue>,
     camera: &mut TreeCamera,
     layout: &TreeLayout,
 ) -> Option<Option<u16>> {
@@ -486,6 +513,12 @@ fn graph(
         let level = usize::from(era * LEVELS_PER_ERA).min(layout.levels.saturating_sub(1));
         camera.pan.x = space::LG - column_x(level) * camera.zoom;
         camera.pan.y = space::LG;
+    }
+    if let Some(t) = camera.center.take() {
+        camera.pan = area.size() * 0.5 - (layout.pos[t].to_vec2() + NODE * 0.5) * camera.zoom;
+    }
+    if bg.clicked() {
+        camera.pinned = None;
     }
     if bg.dragged() {
         camera.pan += bg.drag_delta();
@@ -556,29 +589,34 @@ fn graph(
             Rect::from_min_size(camera.to_screen(canvas, layout.pos[t]), NODE * z).contains(p)
         })
     });
-    let chain = hovered.or(view.focus.map(usize::from)).map(|t| {
-        let mut set = BTreeSet::new();
-        let mut stack = vec![t];
-        while let Some(x) = stack.pop() {
-            if set.insert(x) {
-                stack.extend(tree.techs[x].requires.iter().map(|&r| r as usize));
+    // Inspected: its whole chain, up and down. Otherwise the way to the goal, and nothing more.
+    let inspected = hovered.or(camera.pinned);
+    let on_way = |t: usize| queue.is_some_and(|q| q.holds(t));
+    let chain = inspected
+        .map(|t| {
+            let mut set = BTreeSet::new();
+            let mut stack = vec![t];
+            while let Some(x) = stack.pop() {
+                if set.insert(x) {
+                    stack.extend(tree.techs[x].requires.iter().map(|&r| r as usize));
+                }
             }
-        }
-        let mut stack = vec![t];
-        let mut down = BTreeSet::new();
-        while let Some(x) = stack.pop() {
-            if down.insert(x) {
-                stack.extend(layout.dependents[x].iter().map(|&d| d as usize));
+            let mut stack = vec![t];
+            let mut down = BTreeSet::new();
+            while let Some(x) = stack.pop() {
+                if down.insert(x) {
+                    stack.extend(layout.dependents[x].iter().map(|&d| d as usize));
+                }
             }
-        }
-        set.extend(down);
-        set
-    });
+            set.extend(down);
+            set
+        })
+        .or_else(|| queue.map(|q| (0..tree.techs.len()).filter(|&t| q.holds(t)).collect()));
     let lit = |t: usize| chain.as_ref().is_none_or(|c| c.contains(&t));
     let in_field = |t: usize| camera.field.is_none_or(|f| tree.techs[t].field == f);
     let searching = !camera.query.trim().is_empty();
     let faded = |t: usize| {
-        if hovered.is_some() {
+        if inspected.is_some() {
             !lit(t)
         } else if searching {
             !camera.found.contains(&t)
@@ -614,7 +652,11 @@ fn graph(
             } else {
                 (color::BORDER_STRONG, 1.2)
             };
-            let off = if hovered.is_some() {
+            // From afar the curves are a tangle: only the ones being looked at.
+            if z < FAR && !on_chain {
+                continue;
+            }
+            let off = if inspected.is_some() {
                 !on_chain
             } else {
                 !in_field(t) && !in_field(r)
@@ -627,8 +669,8 @@ fn graph(
                 Color32::TRANSPARENT,
                 Stroke::new(width * z.max(0.6), col),
             );
-            // The path to the technology in focus moves, like an animated edge.
-            if on_chain && view.focus.is_some_and(|f| leads_to(tree, t, f as usize)) {
+            // The way to the goal moves, like an animated edge.
+            if on_chain && on_way(t) && on_way(r) {
                 animated = true;
                 let points = curve.flatten(Some(0.5));
                 painter.extend(Shape::dashed_line_with_offset(
@@ -660,7 +702,7 @@ fn graph(
         );
         let name = i18n.tr(&format!("tech-{}", tree.techs[t].key));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-        if let Some(f) = card(
+        card(
             ui,
             &painter,
             r,
@@ -668,12 +710,19 @@ fn graph(
             i18n,
             tree,
             view,
+            queue,
             t,
             &response,
             !layout.dependents[t].is_empty(),
             &dim,
-        ) {
-            picked = Some(f);
+        );
+        if response.clicked() {
+            if view.stages[t] != Stage::Unknown {
+                camera.pinned = (camera.pinned != Some(t)).then_some(t);
+            } else {
+                camera.pinned = None;
+                picked = Some((view.focus != Some(t as u16)).then_some(t as u16));
+            }
         }
         response.on_hover_ui(|ui| tooltip(ui, i18n, tree, cat, military, view, t));
     }
@@ -730,21 +779,6 @@ fn graph(
     picked
 }
 
-/// Whether `t` is `focus` or one of the technologies it needs.
-fn leads_to(tree: &TechTree, t: usize, focus: usize) -> bool {
-    let mut stack = vec![focus];
-    let mut seen = BTreeSet::new();
-    while let Some(x) = stack.pop() {
-        if x == t {
-            return true;
-        }
-        if seen.insert(x) {
-            stack.extend(tree.techs[x].requires.iter().map(|&r| r as usize));
-        }
-    }
-    false
-}
-
 #[allow(clippy::too_many_arguments)]
 fn card(
     ui: &Ui,
@@ -754,11 +788,12 @@ fn card(
     i18n: &I18n,
     tree: &TechTree,
     view: &ResearchView,
+    queue: Option<&Queue>,
     t: usize,
     response: &egui::Response,
     has_dependents: bool,
     dim: &dyn Fn(Color32, usize) -> Color32,
-) -> Option<Option<u16>> {
+) {
     let tech = &tree.techs[t];
     let stage = view.stages[t];
     let focused = view.focus == Some(t as u16);
@@ -768,8 +803,11 @@ fn card(
     } else {
         color::SURFACE_RAISED
     };
+    let place = queue.and_then(|q| q.place(t));
     let (border, width) = if focused {
         (color::ACCENT, 2.0)
+    } else if queue.is_some_and(|q| q.holds(t)) {
+        (color::ACCENT, 1.4)
     } else if can_focus {
         (color::ACCENT.gamma_multiply(0.55), 1.0)
     } else if stage >= Stage::Industrial {
@@ -798,23 +836,17 @@ fn card(
             );
         }
     }
-    let mut picked = None;
-    if focused {
-        // already the focus
-    } else if can_focus && response.clicked() {
-        picked = Some(Some(t as u16));
-    }
-    if response.hovered() && can_focus {
+    if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if z < 0.45 {
+    if z < FAR {
         // Far away: only the stage, as a coloured strip.
         let strip = Rect::from_min_size(
             r.left_bottom() - Vec2::new(0.0, 5.0),
             Vec2::new(r.width(), 5.0),
         );
         painter.rect_filled(strip, radius::XS, dim(stage_color(stage), t));
-        return picked;
+        return;
     }
 
     let inner = r.shrink(space::SM * z);
@@ -847,10 +879,25 @@ fn card(
     );
 
     let line = inner.top() + 21.0 * z;
-    let (status, status_color) = if focused {
+    let unknown = stage == Stage::Unknown;
+    let (status, status_color) = if unknown && response.hovered() {
+        let key = if focused {
+            "research-unset-goal"
+        } else if can_focus {
+            "research-set-focus"
+        } else {
+            "research-set-goal"
+        };
+        (i18n.tr(key), color::ACCENT_HOVER)
+    } else if focused && unknown && !can_focus {
+        (i18n.tr("research-goal"), color::ACCENT)
+    } else if focused || place == Some(1) {
         (i18n.tr("research-focused"), color::ACCENT)
-    } else if can_focus && response.hovered() {
-        (i18n.tr("research-set-focus"), color::ACCENT_HOVER)
+    } else if let Some(n) = place {
+        (
+            i18n.tr_args("research-queued", &[("n", Arg::String(n.to_string()))]),
+            color::ACCENT,
+        )
     } else if stage == Stage::Unknown && closed_by_programme(tree, view, t) {
         (i18n.tr("research-programme-only-short"), color::DANGER)
     } else if stage == Stage::Unknown && !can_focus {
@@ -901,7 +948,6 @@ fn card(
             painter.rect_filled(done, radius::XS, dim(stage_color(*s), t));
         }
     }
-    picked
 }
 
 fn minimap(

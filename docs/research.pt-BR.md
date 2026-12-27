@@ -38,7 +38,10 @@ por quatro estágios inspirados na escala TRL:
 
 ## Escolha
 
-O jogador escolhe a tecnologia em foco; o resto do esforço se espalha pelas candidatas. Os outros
+O jogador escolhe a tecnologia em foco, aberta ou não. Uma que ainda tem requisito faltando vira meta:
+a pesquisa vai primeiro para o que falta, na ordem de `TechTree::way_to` (por nível, cada uma depois do
+que ela pede), e passa sozinha para a seguinte (`TechTree::next_toward`). O que só o programa nuclear
+abre fica fora da fila: sem ele, a pesquisa faz o resto do caminho e volta à mais barata. O resto do esforço se espalha pelas candidatas. Os outros
 países escolhem sozinhos, por regra determinística (barata, pedida pela demanda, do ramo forte do
 país), até a IA da fase 6.
 
@@ -387,4 +390,10 @@ e o filtro por área acende as dela sem esconder o resto.
 Arrastar move, a roda do mouse aproxima, o minimapa no canto mostra onde se está e leva a
 qualquer ponto, e "Ajustar" mostra a árvore inteira. Passar o mouse por uma tecnologia acende o
 que ela pede e o que ela libera; o caminho até a tecnologia em foco fica animado. As abas de era
-levam à primeira coluna da era. Com o zoom afastado, o cartão vira só a faixa do estágio.
+levam à primeira coluna da era. Com o zoom afastado, o cartão vira só a faixa do estágio, e das
+curvas ficam só as da tecnologia inspecionada ou do caminho até a meta.
+
+Clicar numa tecnologia desconhecida a marca como meta; clicar de novo desfaz. A faixa acima da árvore
+mostra a meta, quantas faltam, a soma dos pontos e a fila numerada, com a parte já feita da primeira;
+clicar num passo leva a árvore até ele. O cartão de cada passo traz o lugar dele na fila. Clicar numa
+tecnologia já conhecida mantém acesas as ligações dela até outro clique.

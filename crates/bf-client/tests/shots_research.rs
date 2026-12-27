@@ -99,3 +99,44 @@ fn research_unlocks() {
     }
     let _ = std::fs::remove_dir_all(&user);
 }
+
+/// The goal: Britain in February 1926 with a technology far ahead chosen, the strip with the
+/// queue, the way lit on the tree close and from afar.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn research_goal() {
+    let user = std::env::temp_dir().join(format!("bf-shots-goal-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let rules = data.rules();
+    let tree = rules.tree.as_ref().expect("the tree");
+    let mut s = session("GBR", Date::new(1926, 2, 1), data.switches);
+    for (n, goal) in [(578, "radar"), (580, "production_reactor")] {
+        s.submit(bf_sim::game::GameCommand::SetResearch {
+            tag: "GBR".into(),
+            tech: Some(tree.tech(goal).expect(goal) as u16),
+        });
+        let save = write_campaign(&user.join(goal), &s, "Pesquisa", "GBR");
+        for (k, (tag, size)) in [
+            ("1280", egui::vec2(1280.0, 720.0)),
+            ("1920", egui::vec2(1920.0, 1080.0)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut h = harness(user.join(goal).join(tag), "pt-BR", size);
+            let ctx = h.ctx.clone();
+            h.state_mut().apply(Transition::Game(save.clone()), &ctx);
+            settle(&mut h);
+            h.key_press(egui::Key::R);
+            settle(&mut h);
+            save_shot(&mut h, &format!("{}-goal-{goal}-{tag}", n + k));
+            if h.query_by_label("Ajustar").is_some() {
+                h.get_by_label("Ajustar").click();
+                settle(&mut h);
+                save_shot(&mut h, &format!("{}-goal-{goal}-afar-{tag}", n + k));
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
