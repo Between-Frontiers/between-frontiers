@@ -63,6 +63,8 @@ pub struct ForcesChanges {
     programmes: Option<ProgrammesWeek>,
     /// The reserves by cohort (`war::reserve`), with the switch `reserve_cohorts` on.
     reserve: Option<super::reserve::ReserveState>,
+    /// RV4: the part-time forces, with the switch `reserve_cohorts` on.
+    part_time: Option<super::reserve::PartTimeState>,
     /// FN4: the ships' and aircraft's cohorts after January, with the switch `force_aging` on.
     ages: Option<super::aging::ForceAges>,
     /// D1: the installments of the countries demobilizing, with `demob_follows_war` on.
@@ -333,7 +335,8 @@ pub(crate) fn bands(ages: &[i64]) -> Vec<AgeBand> {
 }
 
 /// One country's week in [`Forces`]: its forces, the conversions between types, the reserve, the
-/// step of the demobilization, the fill of the reserve, and what its defence folder ordered.
+/// step of the demobilization, the fill of the reserve, what its defence folder ordered, and
+/// its part-time force.
 type CountryWeek = (
     CountryWar,
     Vec<super::composition::Conversion>,
@@ -341,6 +344,7 @@ type CountryWeek = (
     Option<u64>,
     Option<Fixed>,
     Option<FolderOrders>,
+    Option<super::reserve::PartTime>,
 );
 
 impl Forces {
@@ -1067,7 +1071,7 @@ impl Forces {
         let mut conversions: Vec<super::composition::Conversion> =
             world.war.composition.of(ci as u16).cloned().collect();
         let Some(m) = world.econ.markets.get(ci) else {
-            return (c, conversions, None, None, None, None);
+            return (c, conversions, None, None, None, None, None);
         };
         let newest = |ty: u16| self.newest(world, ci, ty);
         // The player's orders stay within the caps by type it did not confirm passing (AL3).
@@ -1100,6 +1104,17 @@ impl Forces {
             .unwrap_or_default();
         // Made this week: its youngest cohort is already last year's class.
         let fresh = world.war.reserve.of(ci as u16).is_none();
+        // RV4: the volunteers' part-time force, set apart from the reserve of 1925 the first
+        // week. A campaign that goes on with the rule newly on starts it empty: it recruits.
+        let volunteers = (self.peace.reserve_cohorts.as_ref()).and_then(|r| r.volunteers(&tag));
+        let mut part = volunteers.filter(|v| v.part_time > 0).map(|v| {
+            let known = world.part_time.of(ci as u16).copied();
+            known.unwrap_or_else(|| super::reserve::PartTime {
+                country: ci as u16,
+                men: if fresh { v.part_time.min(c.reserve) } else { 0 },
+                training: standards.and_then(|s| s.of(ci)).unwrap_or(Fixed::ONE),
+            })
+        });
         let mut res = self.peace.reserve_cohorts.as_ref().map(|r| {
             let mut x = world.war.reserve.of(ci as u16).cloned().unwrap_or_else(|| {
                 let months = r.months_1925(&tag, self.conscription(world, ci));
@@ -1108,8 +1123,8 @@ impl Forces {
                     service_months: months,
                     serving_months: months,
                     cohorts: super::reserve::initial(
-                        c.reserve,
-                        r.years(&tag),
+                        c.reserve - part.as_ref().map_or(0, |p| p.men),
+                        r.years_at(&tag, months),
                         ctx.date.year,
                         // GV3: the reservists were trained as the army they left.
                         standards.and_then(|s| s.of(ci)).unwrap_or(Fixed::ONE),
@@ -1123,7 +1138,7 @@ impl Forces {
             x
         });
         if let Some(r) = &res {
-            c.reserve = r.men();
+            c.reserve = r.men() + part.as_ref().map_or(0, |p| p.men);
         }
         // January: a longer service reaches the army a year at a time; the months it grew keep
         // that share of the class on.
@@ -1272,7 +1287,7 @@ impl Forces {
                 // By cohort, the youngest first, each with its training; else the 1925 rule.
                 let mut training = Fixed::from_ratio(i64::from(rules.reserve.training), 1000);
                 if let Some(r) = res.as_mut() {
-                    let (got, t) = super::reserve::call(r, n);
+                    let (got, t) = super::reserve::call_all(r, part.as_mut(), n);
                     n = got;
                     training = t;
                 }
@@ -1338,7 +1353,7 @@ impl Forces {
                 }
                 None => leaving,
             };
-            c.reserve += back.max(0) as u64;
+            let mut home = back.max(0) as u64;
             if let Some(r) = res.as_mut() {
                 let called: Vec<&Formation> = c.formations.iter().filter(|f| f.called_up).collect();
                 let elements: Fixed = called.iter().map(|f| f.elements).sum();
@@ -1352,9 +1367,11 @@ impl Forces {
                     Fixed::ZERO
                 };
                 if back > 0 || self.peace.demob.is_none() {
-                    super::reserve::back(r, back.max(0) as u64, ctx.date.year, training);
+                    let part = part.as_mut().zip(volunteers);
+                    home = super::reserve::back_all(r, part, home, ctx.date.year, training);
                 }
             }
+            c.reserve += home;
             if back >= called {
                 c.formations.retain(|f| !f.called_up);
                 demob_step = None;
@@ -1586,7 +1603,7 @@ impl Forces {
                 (under_arms.max(0) as u64) * u64::from(12u16.saturating_sub(kept))
                     / u64::from(r.serving_months)
             } else {
-                0
+                volunteers.map_or(0, |v| v.class(under_arms.max(0) as u64))
             };
             // The class that leaves is at most the men the law took of it: the rest of the army
             // is its cadre, which stays.
@@ -1601,7 +1618,11 @@ impl Forces {
             } else {
                 class
             };
-            super::reserve::year_passes(r, rule, rule.years(&tag), ctx.date.year, class, training);
+            let years = rule.years_at(&tag, r.serving_months);
+            super::reserve::year_passes(r, rule, years, ctx.date.year, class, training);
+            if let Some((p, v)) = part.as_mut().zip(volunteers) {
+                p.recruit(v, training);
+            }
         }
         // 5. This week's orders. The military budget is the part of the goods budget that is not
         // the civilian basket's, as before the forces. It pays first what the forces consume and
@@ -1793,7 +1814,8 @@ impl Forces {
                 // D2: each good up to the depot's ceiling; its share of the money beyond it is
                 // not spent.
                 let tops = self.peace.depot_cap.as_ref().map(|cap| {
-                    let reserve = res.as_ref().map_or(c.reserve, |r| r.men());
+                    let part = part.as_ref().map_or(0, |p| p.men);
+                    let reserve = res.as_ref().map_or(c.reserve, |r| r.men() + part);
                     let callable = callable_men(mil, &self.peace, cap, world, ci, &c, reserve);
                     depot_tops(mil, &self.peace, cap, &c.formations, callable)
                 });
@@ -1816,9 +1838,9 @@ impl Forces {
         c.orders = orders;
         c.repair = repair;
         if let Some(r) = &res {
-            c.reserve = r.men();
+            c.reserve = r.men() + part.as_ref().map_or(0, |p| p.men);
         }
-        (c, conversions, res, demob_step, fill, ordered)
+        (c, conversions, res, demob_step, fill, ordered, part)
     }
 }
 
@@ -1930,6 +1952,7 @@ impl System<GameWorld> for Forces {
                 sea: None,
                 programmes: None,
                 reserve: None,
+                part_time: None,
                 ages: None,
                 demob: None,
                 levels: None,
@@ -1944,6 +1967,7 @@ impl System<GameWorld> for Forces {
         let mut countries: Vec<CountryWar> = Vec::new();
         let mut conversions: Vec<Vec<super::composition::Conversion>> = Vec::new();
         let mut reserves: Vec<super::reserve::CountryReserve> = Vec::new();
+        let mut part_time = super::reserve::PartTimeState::default();
         let mut demob = super::demob::DemobState::default();
         // MU1: the ammunition each country at war has this week over what it asked for.
         let mut ammunition = BTreeMap::new();
@@ -1988,7 +2012,7 @@ impl System<GameWorld> for Forces {
             // With the levels, a country without one stands at peace.
             let level = level.or(self.peace.mobilization.as_ref().map(|_| 0));
             let cw = world.war.countries.get(ci).unwrap_or(&empty);
-            let (c, k, r, d, fill, orders) = self.country_week(
+            let (c, k, r, d, fill, orders, part) = self.country_week(
                 ctx,
                 world,
                 ci,
@@ -2004,6 +2028,7 @@ impl System<GameWorld> for Forces {
             conversions.push(k);
             folder = folder.or(orders.map(|o| (ci, o)));
             reserves.extend(r);
+            part_time.countries.extend(part);
             if let Some(n) = d {
                 demob.countries.push((ci as u16, n));
             }
@@ -2020,6 +2045,7 @@ impl System<GameWorld> for Forces {
             .map(|_| super::reserve::ReserveState {
                 countries: reserves,
             });
+        let part_time = reserve.is_some().then_some(part_time);
         let conversions = self
             .fight
             .is_some()
@@ -2091,6 +2117,7 @@ impl System<GameWorld> for Forces {
             sea,
             programmes,
             reserve,
+            part_time,
             ages,
             demob,
             levels,
@@ -2115,6 +2142,9 @@ impl System<GameWorld> for Forces {
         }
         if let Some(r) = changes.reserve {
             world.war.reserve = r;
+        }
+        if let Some(p) = changes.part_time {
+            world.part_time = p;
         }
         if let Some(a) = changes.ages {
             world.force_ages = a;
@@ -3705,6 +3735,7 @@ mod by_class_tests {
             min_months: 6,
             max_months: 36,
             countries: Vec::new(),
+            volunteers: Vec::new(),
         };
         let at = |r: &crate::war::ByClassRule| {
             by_class(

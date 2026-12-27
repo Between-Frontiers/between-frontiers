@@ -813,6 +813,13 @@ const SWITCHES: &[(&str, &str)] = &[
         "A reserva militar por turma: quem termina o serviço entra na reserva, perde treino com o tempo e a mobilização chama os mais novos primeiro.",
     ),
     (
+        "volunteer_reserve",
+        "Os países sem serviço obrigatório também renovam a reserva. O soldado que cumpre o \
+         contrato fica nela pelos anos que deve, e a força de meio período mantém o tamanho em \
+         paz. Precisa de `reserve_cohorts`. Desligada, a reserva de 1925 desses países some em \
+         15 anos.",
+    ),
+    (
         "scorched_earth",
         "O jogador pode mandar queimar, ao recuar, as fábricas, as minas e a energia da terra que vai perder; quem a toma recebe terra devastada.",
     ),

@@ -183,3 +183,65 @@ fn france_by_cohort_1925_to_1939() {
         }
     }
 }
+
+/// RV4, a peace of six years: the reserve of 1925 is the same in all; the Territorial Army keeps
+/// its size and the British regulars their five classes, Germany has none, and the countries of
+/// conscription read as with the switch off the first January.
+#[test]
+fn the_volunteers_renew_their_reserve() {
+    let off = load();
+    let mut on = load();
+    on.switches.volunteer_reserve = true;
+    let (mut o, mut s) = (session(&off), session(&on));
+    let index = |s: &Session, tag: &str| {
+        let mut all = s.world().countries.iter();
+        all.position(|(_, c)| c.tag == tag).unwrap()
+    };
+    let reserves = |s: &Session| -> Vec<u64> {
+        let w = s.world();
+        for c in &w.war.reserve.countries {
+            let part = w.part_time.of(c.country).map_or(0, |p| p.men);
+            assert_eq!(
+                w.war.countries[usize::from(c.country)].reserve,
+                c.men() + part
+            );
+        }
+        w.war.countries.iter().map(|c| c.reserve).collect()
+    };
+    o.sim.run_until(Date::new(1925, 1, 9));
+    s.sim.run_until(Date::new(1925, 1, 9));
+    assert_eq!(reserves(&o), reserves(&s));
+    assert!(o.world().part_time.is_empty());
+    let part = |s: &Session, tag: &str| s.world().part_time.of(index(s, tag) as u16).unwrap().men;
+    let regulars = |s: &Session, tag: &str| {
+        let r = s.world().war.reserve.of(index(s, tag) as u16).unwrap();
+        (r.cohorts.len(), r.men())
+    };
+    assert_eq!(part(&s, "GBR"), 187_419);
+    assert_eq!(regulars(&s, "GBR"), (5, 92_000));
+    assert_eq!(part(&s, "USA"), 160_784);
+    assert_eq!(part(&s, "CAN"), 34_085);
+    o.sim.run_until(Date::new(1926, 1, 15));
+    s.sim.run_until(Date::new(1926, 1, 15));
+    let rows = ["GBR", "USA", "GER", "NZL", "CAN"].map(|t| index(&s, t));
+    for (ci, (a, b)) in reserves(&o).into_iter().zip(reserves(&s)).enumerate() {
+        assert!(rows.contains(&ci) || a == b, "country {ci}: {a} and {b}");
+    }
+    let mut classes = Vec::new();
+    for year in 1926..=1931 {
+        s.sim.run_until(Date::new(year, 1, 15));
+        reserves(&s);
+        let r = s.world().war.reserve.of(index(&s, "GBR") as u16).unwrap();
+        assert_eq!(r.cohorts[0].year, year - 1);
+        assert!(r.cohorts[0].men > 0);
+        classes.push(r.cohorts[0].men);
+        assert_eq!(part(&s, "GBR"), 187_419, "{year}");
+        assert_eq!(part(&s, "USA"), 160_784, "{year}");
+        assert_eq!(part(&s, "CAN"), 34_085, "{year}");
+        assert_eq!(regulars(&s, "GER"), (0, 0), "{year}");
+    }
+    assert_eq!(regulars(&s, "GBR"), (5, classes[1..].iter().sum()));
+    let bytes = bf_sim::save_format::encode_world(s.world(), None).unwrap();
+    let back = bf_sim::save_format::decode_world(&bytes).unwrap();
+    assert_eq!(back.part_time, s.world().part_time);
+}

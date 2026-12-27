@@ -3336,6 +3336,26 @@ existiam em 1925: o país novo segue uma dessas medianas e contá-lo repetiria o
 - População, PIB e alfabetização não foram comparados: com uma rodada de cada lado não se separa a regra do acaso.
 - Os 36 países ainda sem soldado em 2022 são de 1925: a parte B1.
 
+### Reserva dos voluntários (RV4, atrás de `volunteer_reserve`, desligada)
+
+Sem conscrição não há classe: a reserva de 1925 do Reino Unido, dos Estados Unidos e dos outros
+exércitos de voluntários só envelhecia e sumia em 15 anos. Com a chave, que exige
+`reserve_cohorts`, o contrato do voluntário dá a classe. Dados em `reserve_cohorts.volunteers`
+(`data/military/peace.ron`), com a página; país sem linha fica como antes. Save 114.
+
+| Peça | Como é na vida real | No jogo |
+|---|---|---|
+| O regular que sai | cumpre 7 anos no Reino Unido e deve 5 de reserva | em janeiro, 1/7 do exército de paz da metrópole entra na reserva e sai dela em 5 anos |
+| Quem não deve reserva | Estados Unidos: nenhuma obrigação; Alemanha: proibida pelo tratado | ninguém entra |
+| O meio período (Exército Territorial, Guarda Nacional) | treina todo ano e se renova por alistamento | conta à parte (`GameWorld::part_time`): não envelhece nem perde treino. **Desenho** |
+| A mobilização | os ex-regulares completam as unidades de linha | chama primeiro os ex-regulares, do mais novo ao mais velho, e depois o meio período. **Desenho** |
+| A volta | cada um volta à sua força | completa primeiro o meio período até o tamanho de 1925. O resto entra como turma, ou vai para casa de vez onde ninguém deve reserva. **Desenho** |
+| As perdas do meio período | recompostas por alistamento | em paz, recupera por ano o que falta dividido pelos anos do alistamento |
+
+Com conscrição (`serving_months` acima de zero) vale a regra das turmas; o meio período continua à
+parte. Os 109 mil ex-regulares que a conta dá ao Reino Unido passam dos 92 mil do anuário em 18 %:
+o realistamento e a baixa por saúde ficam fora.
+
 ## Encomenda de forças (fatia A2)
 
 O jogador encomenda tropas, navios e aviões; o Estado paga com o teto militar, logo depois das

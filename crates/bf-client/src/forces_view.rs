@@ -1770,7 +1770,7 @@ pub fn service_view(
         serving_months: r.serving_months,
         min_months: rule.min_months,
         max_months: rule.max_months,
-        reserve_years: rule.years(tag),
+        reserve_years: rule.years_at(tag, r.serving_months),
         peace_men: held,
         cost_per_man: if held > 0 { cost / held as f64 } else { 0.0 },
         cohorts: r
