@@ -26,6 +26,8 @@ const BARE: f64 = 0.01;
 /// The gauges a row holds, and the least width of one.
 const PER_ROW: usize = 8;
 const LEAST: f32 = 116.0;
+/// Width of the drawer of the reserve.
+const DRAWER_W: f32 = 360.0;
 
 /// Lines of the folder a gauge leads to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -70,6 +72,8 @@ enum To {
     Spot(Spot),
     /// The support of the war, in its window.
     War,
+    /// The drawer of the reserve, under the gauge.
+    Reserve,
 }
 
 struct Gauge {
@@ -171,20 +175,16 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
     } else {
         (String::new(), Spot::Units)
     };
-    let weeks = f64::from(f.report_weeks);
-    let reserve = if f.reserve > 0 {
-        i18n.tr_args("defence-gauge-report", &[("weeks", count(weeks))])
-    } else {
-        String::new()
-    };
     let mut out = vec![
         calm("defence-gauge-men", int(f.men), forming, men_to),
-        calm(
-            "defence-gauge-reserve",
-            int(f.reserve),
-            reserve,
-            Spot::Reserve,
-        ),
+        Gauge {
+            key: "defence-gauge-reserve",
+            value: int(f.reserve),
+            detail: i18n.tr("defence-reserve-classes"),
+            alarm: None,
+            value_short: false,
+            to: To::Reserve,
+        },
     ];
     let rows = &f.rows;
     out.extend(quality(
@@ -336,24 +336,117 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             ui.painter()
                 .vline(cell.left(), cell.shrink(space::XS).y_range(), rule);
         }
-        if gauge(ui, cx.i18n, cell, g) {
-            match g.to {
-                To::War => *cx.open_war = true,
-                To::Spot(spot) => {
-                    cx.orders.page = spot.page();
-                    cx.orders.step = match spot {
-                        Spot::Orders => Step::Orders,
-                        _ => Step::Table,
-                    };
-                    ui.data_mut(|d| d.insert_temp(spot_id(), spot));
-                }
+        let response = gauge(ui, cx.i18n, cell, g);
+        match g.to {
+            To::Reserve => {
+                egui::Popup::menu(&response)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .show(|ui| reserve(ui, cx, f));
             }
+            To::War if response.clicked() => *cx.open_war = true,
+            To::Spot(spot) if response.clicked() => go(ui, cx, spot),
+            To::War | To::Spot(_) => {}
         }
     }
     ui.painter().hline(area.x_range(), area.bottom(), rule);
 }
 
-fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> bool {
+/// To the lines of `spot`.
+fn go(ui: &Ui, cx: &mut TabContext<'_>, spot: Spot) {
+    cx.orders.page = spot.page();
+    cx.orders.step = match spot {
+        Spot::Orders => Step::Orders,
+        _ => Step::Table,
+    };
+    ui.data_mut(|d| d.insert_temp(spot_id(), spot));
+}
+
+/// The reservists a mobilization can call now: the reserve, up to the ceiling of the men in
+/// uniform.
+fn callable(f: &ForcesView) -> i64 {
+    let left = f.room.map(|r| i64::try_from(r.left()).unwrap_or(i64::MAX));
+    f.reserve.min(left.unwrap_or(i64::MAX))
+}
+
+/// The drawer of the reserve: the class that left last and the older ones, how many can be
+/// called, equipped and when they are ready, and the ways to all the classes and to the
+/// mobilization.
+fn reserve(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let i18n = cx.i18n;
+    ui.set_width(DRAWER_W);
+    bf_ui_kit::heading(ui, &i18n.tr("defence-gauge-reserve"));
+    let cohorts = f.service.as_ref().map_or(&[][..], |s| &s.cohorts);
+    if let [(year, men, training), older @ ..] = cohorts {
+        let sum: u64 = older.iter().map(|c| c.1).sum();
+        if let Some((last, ..)) = older.first() {
+            let key = i18n.tr_args("defence-reserve-older", &[("year", arg(last.to_string()))]);
+            bf_ui_kit::stat_row(ui, &key, &i18n.int(sum as i64));
+        }
+        let key = i18n.tr_args("defence-reserve-class", &[("year", arg(year.to_string()))]);
+        let tip = i18n.tr_args(
+            "defence-reserve-training",
+            &[("share", arg(pct(i18n, training * 100.0, 0)))],
+        );
+        bf_ui_kit::stat_row_label(ui, &key, &i18n.int(*men as i64))
+            .on_hover_text(bf_ui_kit::tooltip_text(&tip));
+    }
+    let can = callable(f);
+    if let Some(r) = &f.room {
+        bf_ui_kit::stat_row(ui, &i18n.tr("defence-reserve-callable"), &i18n.int(can));
+        if can < f.reserve {
+            let top = arg(i18n.int(i64::try_from(r.top).unwrap_or(i64::MAX)));
+            bf_ui_kit::small(
+                ui,
+                &i18n.tr_args("defence-reserve-ceiling", &[("top", top)]),
+            );
+        }
+    }
+    if let Some((Some(equipped), _)) = f.kit {
+        let men = i64::try_from(equipped).unwrap_or(i64::MAX).min(f.reserve);
+        bf_ui_kit::stat_row(ui, &i18n.tr("defence-reserve-kit"), &i18n.int(men));
+    }
+    let weeks = [("weeks", count(f64::from(f.report_weeks)))];
+    let weeks = i18n.tr_args("defence-reserve-weeks", &weeks);
+    bf_ui_kit::stat_row(ui, &i18n.tr("defence-reserve-ready"), &weeks);
+    bf_ui_kit::gap(ui, space::SM);
+    ui.horizontal(|ui| {
+        let classes = !cohorts.is_empty();
+        if classes && bf_ui_kit::link(ui, &i18n.tr("defence-reserve-all")).clicked() {
+            go(ui, cx, Spot::Reserve);
+            ui.close();
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if f.levels.is_some() {
+                if bf_ui_kit::link(ui, &i18n.tr("defence-reserve-level")).clicked() {
+                    go(ui, cx, Spot::Levels);
+                    ui.close();
+                }
+                return;
+            }
+            // Mobilized, the entry is where the reserve is sent home.
+            let (key, on) = if f.mobilized {
+                ("defence-reserve-mobilization", true)
+            } else {
+                ("defence-reserve-mobilize", can > 0)
+            };
+            let there = ui
+                .add_enabled_ui(on, |ui| bf_ui_kit::link(ui, &i18n.tr(key)))
+                .inner;
+            let why = if f.reserve == 0 {
+                "defence-reserve-none-left"
+            } else {
+                "defence-reserve-at-ceiling"
+            };
+            let there = there.on_disabled_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(why)));
+            if there.clicked() {
+                *cx.open_forces_entry = true;
+                ui.close();
+            }
+        });
+    });
+}
+
+fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
     let response = ui.interact(
         cell,
         ui.make_persistent_id(("forces-gauge", g.key)),
@@ -409,6 +502,16 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> bool {
     let on_type = alarm && !g.value_short;
     let detail = if alarm { inks.danger } else { inks.text_muted };
     write(ui, &g.detail, small, detail, on_type);
+    if g.to == To::Reserve {
+        // It opens here, and not on another page.
+        let font = sans(size::SMALL);
+        let (wide, row) = ui.fonts_mut(|f| {
+            let text = f.layout_no_wrap(g.detail.clone(), font.clone(), detail);
+            (text.size().x, f.row_height(&font))
+        });
+        let at = Pos2::new(left + wide + space::SM, y - row / 2.0);
+        super::defence_table::arrow(ui, at, true);
+    }
     let mut tip = i18n.tr(&format!("{}-tip", g.key));
     if !g.detail.is_empty() {
         tip = format!("{}\n\n{tip}", g.detail);
@@ -419,7 +522,6 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> bool {
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(bf_ui_kit::tooltip_text(&tip))
-        .clicked()
 }
 
 #[cfg(test)]

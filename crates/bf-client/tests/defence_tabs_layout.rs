@@ -165,6 +165,55 @@ fn each_tab_opens_its_page_and_fits() {
         if !has(&h, lines) {
             failures.push(format!("{locale}: {depot:?} does not lead to {lines:?}"));
         }
+        // The reserve opens its drawer, which fits and leads to the Agendas.
+        let [name, reserve, ready, mobilize, entry] = if locale == "en" {
+            [
+                "Ministry of Defence",
+                "Trained reserve: ",
+                "Ready in",
+                "Mobilize, in Agendas",
+                "Armed forces in peace",
+            ]
+        } else {
+            [
+                "Ministério da Defesa",
+                "Reserva treinada: ",
+                "Prontos em",
+                "Mobilizar, em Agendas",
+                "Forças armadas em paz",
+            ]
+        };
+        if !has(&h, name) {
+            failures.push(format!("{locale}: the folder is not the {name:?}"));
+        }
+        h.query_all(by().label_contains(reserve))
+            .next()
+            .unwrap()
+            .click();
+        h.run_steps(4);
+        h.event(egui::Event::PointerGone);
+        h.run_steps(4);
+        for text in [ready, mobilize] {
+            if !has(&h, text) {
+                failures.push(format!("{locale}: no {text:?} in the drawer"));
+            }
+        }
+        for (w, hh) in SIZES {
+            h.set_size(egui::vec2(w, hh));
+            h.run_steps(4);
+            failures.extend(check(&h, &format!("{locale} {w}×{hh} drawer")));
+        }
+        h.set_size(egui::vec2(1600.0, 900.0));
+        h.run_steps(4);
+        match h.query_all(by().label_contains(mobilize)).next() {
+            Some(n) => n.click(),
+            None => failures.push(format!("{locale}: the drawer closed on a resize")),
+        }
+        h.run_steps(4);
+        settle(&mut h);
+        if !has(&h, entry) || has(&h, name) {
+            failures.push(format!("{locale}: {mobilize:?} does not lead to {entry:?}"));
+        }
         drop(h);
         let _ = std::fs::remove_dir_all(&user);
     }

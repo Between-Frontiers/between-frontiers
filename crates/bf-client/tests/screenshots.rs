@@ -2659,7 +2659,7 @@ fn armed_forces() {
         (
             "pt-BR",
             egui::vec2(1600.0, 900.0),
-            "Forças",
+            "Defesa",
             "Forças armadas em paz",
             "Mobilizar a reserva…",
             "Confirmar a mobilização",
@@ -2668,7 +2668,7 @@ fn armed_forces() {
         (
             "en",
             egui::vec2(1280.0, 720.0),
-            "Forces",
+            "Defence",
             "Armed forces in peace",
             "Mobilize the reserve…",
             "Confirm the mobilization",
@@ -2928,7 +2928,8 @@ fn force_orders() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        h.get_by_label(if en { "Forces" } else { "Forças" }).click();
+        h.get_by_label(if en { "Defence" } else { "Defesa" })
+            .click();
         h.run_steps(4);
         bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
@@ -3031,7 +3032,8 @@ fn disband_forces() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        h.get_by_label(if en { "Forces" } else { "Forças" }).click();
+        h.get_by_label(if en { "Defence" } else { "Defesa" })
+            .click();
         h.run_steps(4);
         let said = |part: &'static str| egui_kittest::kittest::by().label_contains(part);
         let click = |h: &mut Harness<'_, App>, part: &'static str| {

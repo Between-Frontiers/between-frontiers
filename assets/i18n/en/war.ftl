@@ -1,6 +1,11 @@
 # Armed forces (phase 5, slice A).
 
-gov-tab-forces = Forces
+gov-tab-forces = Defence
+defence-ministry = Ministry of Defence
+defence-signs-clout = Armed forces: { $share } of political weight
+defence-signs-revision = support for revisionism: { $share }
+defence-signs-goods = military share of the state's purchases: { $share }
+defence-signs-tip = What weighs for arms in the government.
 defence-page-strength = Strength
 defence-page-people = Personnel
 defence-page-supplies = Supplies
@@ -12,11 +17,25 @@ defence-gauge-men = In service
 defence-gauge-men-tip = Men in uniform in the whole country, in every force. Those of orders still to be delivered are left out.
 defence-gauge-forming = { $men } forming
 defence-gauge-reserve = Trained reserve
-defence-gauge-reserve-tip = Men at home who have served. Only a mobilization, in the Agendas, calls them.
-defence-gauge-report = { $weeks ->
-    [one] reports in { $weeks } wk
-   *[other] reports in { $weeks } wk
+defence-gauge-reserve-tip = Men at home who have served. Click to see the classes and how many can be called.
+defence-reserve-classes = Classes
+defence-reserve-class = Class of { $year }
+defence-reserve-older = Classes up to { $year }
+defence-reserve-training = Training: { $share }
+defence-reserve-callable = Can be called now
+defence-reserve-ceiling = The ceiling of the call-up is { $top } men in uniform; the rest of the reserve stays at home.
+defence-reserve-kit = With equipment in the depot
+defence-reserve-ready = Ready in
+defence-reserve-weeks = { $weeks ->
+    [one] { $weeks } week
+   *[other] { $weeks } weeks
 }
+defence-reserve-all = All classes ›
+defence-reserve-mobilize = Mobilize, in Agendas ›
+defence-reserve-mobilization = Mobilization, in Agendas ›
+defence-reserve-level = Level of mobilization ›
+defence-reserve-none-left = There is no reservist to call.
+defence-reserve-at-ceiling = The call-up is already at its ceiling.
 defence-gauge-equipment = Equipment
 defence-gauge-equipment-tip = What the troops have over what they need, averaged by men. The line below is the type furthest short.
 defence-gauge-training = Training
@@ -239,7 +258,7 @@ journal-mobilize = Mobilize the reserve…
 journal-mobilize-confirm = Confirm the mobilization
 journal-mobilize-explain = The reserve leaves work and reports little by little; output feels the loss. A restore point is saved first.
 journal-mobilize-no-reserve = There is no reservist at home: mobilizing now calls no one. The order stands, and whoever enters the reserve later is called up.
-journal-mobilize-where = The level of mobilization is chosen in the Government's Forces, under Level of mobilization.
+journal-mobilize-where = The level of mobilization is chosen in the Government's Defence, under Level of mobilization.
 journal-demobilize = Send the reserve home…
 journal-demobilize-confirm = Confirm the demobilization
 journal-demobilize-explain = The reservists go back home and to work.
@@ -369,8 +388,8 @@ war-since-declared-on = Declared on us on { $date }, { $count ->
 war-at-stake = At stake
 war-at-stake-value = { $clauses } (from { ART($giver) } to { ART($receiver) })
 war-ammo-rationed = Ammunition rationed: the front gets { $share } of what it asks for, before transport.
-war-ammo-place = The depot and its purchases are in the Government's Forces.
-war-ammo-place-keys = The depot and its purchases are in the Government's Forces ({ $tab }).
+war-ammo-place = The depot and its purchases are in the Government's Defence.
+war-ammo-place-keys = The depot and its purchases are in the Government's Defence ({ $tab }).
 war-support = Support for the war
 war-support-soon = Each side's support, which decides peace and surrender, shows after the war's first week.
 war-occupation = Occupation

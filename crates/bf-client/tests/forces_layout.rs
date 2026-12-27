@@ -92,7 +92,7 @@ fn the_forces_tab_holds_the_orders() {
             h.run_steps(4);
             true
         };
-        if !click(&mut h, if en { "Forces" } else { "Forças" }) {
+        if !click(&mut h, if en { "Defence" } else { "Defesa" }) {
             failures.push(format!("{locale}: no forces tab"));
             continue;
         }

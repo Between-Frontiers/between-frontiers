@@ -33,9 +33,10 @@ fn the_defence_folder() {
         (egui::vec2(1280.0, 720.0), "1280"),
         (egui::vec2(1920.0, 1080.0), "1920"),
     ];
-    env.set("war,crisis,forces");
-    let data = bf_sim::data::GameData::load(&root()).expect("game data");
-    let peace = session("GBR", Date::new(1925, 5, 2), data.switches);
+    // Peace with the rules a campaign is played with.
+    env.set(&bf_sim::data::GameData::profile(&root().join("data"), "rd1").expect("rd1"));
+    let switches = bf_sim::data::GameData::switches_in(&root().join("data")).expect("switches");
+    let peace = session("GBR", Date::new(1925, 5, 2), switches);
     for (locale, lang) in [("pt-BR", "pt"), ("en", "en")] {
         for (size, tag) in sizes {
             let home = user.join(format!("peace-{lang}-{tag}"));
@@ -46,6 +47,24 @@ fn the_defence_folder() {
             for key in [egui::Key::G, egui::Key::T] {
                 h.key_press(key);
                 settle(&mut h);
+            }
+            // The drawer of the reserve.
+            let reserve = if lang == "en" {
+                "Trained reserve: "
+            } else {
+                "Reserva treinada: "
+            };
+            for name in [Some(format!("609-peace-reserve-{lang}-{tag}")), None] {
+                h.query_all(egui_kittest::kittest::by().label_contains(reserve))
+                    .next()
+                    .unwrap()
+                    .click();
+                h.run_steps(4);
+                h.event(egui::Event::PointerGone);
+                h.run_steps(4);
+                if let Some(name) = name {
+                    shot(&mut h, THEME, &name);
+                }
             }
             // The table open on an origin with a type marked, one domain, and the steps.
             let click = |h: &mut egui_kittest::Harness<'_, bf_client::App>, part: &str| {

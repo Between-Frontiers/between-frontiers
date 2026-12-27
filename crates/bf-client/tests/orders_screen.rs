@@ -74,7 +74,7 @@ fn the_orders_screen_says_why() {
         h.run_steps(4);
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        let forces = if en { "Forces" } else { "Forças" };
+        let forces = if en { "Defence" } else { "Defesa" };
         if let Some(n) = h
             .query_all(egui_kittest::kittest::by().label(forces))
             .next()

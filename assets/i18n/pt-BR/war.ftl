@@ -1,6 +1,11 @@
 # Forças armadas (fase 5, fatia A).
 
-gov-tab-forces = Forças
+gov-tab-forces = Defesa
+defence-ministry = Ministério da Defesa
+defence-signs-clout = Militares: { $share } do peso político
+defence-signs-revision = apoio ao revisionismo: { $share }
+defence-signs-goods = parte militar das compras do Estado: { $share }
+defence-signs-tip = O que pesa a favor das armas no governo.
 defence-page-strength = Efetivo
 defence-page-people = Pessoal
 defence-page-supplies = Suprimentos
@@ -12,11 +17,25 @@ defence-gauge-men = Em serviço
 defence-gauge-men-tip = Homens de farda no país inteiro, em todas as forças. Os das encomendas ainda não entregues ficam de fora.
 defence-gauge-forming = { $men } em formação
 defence-gauge-reserve = Reserva treinada
-defence-gauge-reserve-tip = Homens em casa que já serviram. Só uma mobilização, nas Agendas, os chama.
-defence-gauge-report = { $weeks ->
-    [one] chega em { $weeks } sem.
-   *[other] chega em { $weeks } sem.
+defence-gauge-reserve-tip = Homens em casa que já serviram. Clique para ver as turmas e quantos podem ser chamados.
+defence-reserve-classes = Turmas
+defence-reserve-class = Turma de { $year }
+defence-reserve-older = Turmas até { $year }
+defence-reserve-training = Treino: { $share }
+defence-reserve-callable = Podem ser chamados agora
+defence-reserve-ceiling = O teto da convocação é de { $top } homens de farda; o resto da reserva fica em casa.
+defence-reserve-kit = Com equipamento no depósito
+defence-reserve-ready = Prontos em
+defence-reserve-weeks = { $weeks ->
+    [one] { $weeks } semana
+   *[other] { $weeks } semanas
 }
+defence-reserve-all = Todas as turmas ›
+defence-reserve-mobilize = Mobilizar, em Agendas ›
+defence-reserve-mobilization = Mobilização, em Agendas ›
+defence-reserve-level = Nível de mobilização ›
+defence-reserve-none-left = Não há reservista a chamar.
+defence-reserve-at-ceiling = A convocação já está no teto.
 defence-gauge-equipment = Equipamento
 defence-gauge-equipment-tip = Média do que as tropas têm sobre o que precisam, pelo número de homens. A linha de baixo é o tipo mais desfalcado.
 defence-gauge-training = Treino
@@ -239,7 +258,7 @@ journal-mobilize = Mobilizar a reserva…
 journal-mobilize-confirm = Confirmar a mobilização
 journal-mobilize-explain = A reserva deixa o trabalho e se apresenta aos poucos; a produção sente a falta. Um ponto de restauração é gravado antes.
 journal-mobilize-no-reserve = Não há reservista em casa: mobilizar agora não chama ninguém. A ordem fica valendo, e quem entrar na reserva depois é chamado.
-journal-mobilize-where = O nível de mobilização se escolhe em Forças, no Governo, em Nível de mobilização.
+journal-mobilize-where = O nível de mobilização se escolhe em Defesa, no Governo, em Nível de mobilização.
 journal-demobilize = Mandar a reserva para casa…
 journal-demobilize-confirm = Confirmar a desmobilização
 journal-demobilize-explain = Os reservistas voltam para casa e para o trabalho.
@@ -279,7 +298,7 @@ unit-nuclear_warhead = Ogivas nucleares
 unit-satellite = Satélites
 unit-missile_defense = Defesa antimíssil
 
-# Encomendas de forças, na aba Forças.
+# Encomendas de forças, na pasta Defesa.
 orders-title = Encomendas
 orders-rule = As encomendas são pagas na ordem da fila, depois de manter abastecidas as forças que já existem; quando o orçamento militar não basta, elas esperam.
 orders-room = Sobra do orçamento militar nesta semana, depois de abastecer as forças: { $room }
@@ -369,8 +388,8 @@ war-since-declared-on = Declarada contra nós em { $date }, há { $count ->
 war-at-stake = Em jogo
 war-at-stake-value = { $clauses } ({ DE($giver) } { A($receiver) })
 war-ammo-rationed = Munição racionada: a frente recebe { $share } do que pede, antes do transporte.
-war-ammo-place = O depósito e as compras estão em Forças, no Governo.
-war-ammo-place-keys = O depósito e as compras estão em Forças, no Governo ({ $tab }).
+war-ammo-place = O depósito e as compras estão em Defesa, no Governo.
+war-ammo-place-keys = O depósito e as compras estão em Defesa, no Governo ({ $tab }).
 war-support = Apoio à guerra
 war-support-soon = O apoio de cada lado, que decide a paz e a rendição, aparece depois da primeira semana de guerra.
 war-occupation = Ocupação

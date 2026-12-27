@@ -104,10 +104,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
     };
-    bf_ui_kit::small(
-        ui,
-        &format!("{} · {}", state_text(i18n, f), reading(i18n, f)),
-    );
+    Signs::read(cx.catalogue, cx.snap, cx.tag).show(ui, i18n);
     bf_ui_kit::gap(ui, space::SM);
     let options = Page::ALL.map(|p| (p, i18n.tr(p.label_key())));
     let numbers = ["1", "2", "3", "4", "5"];
@@ -121,6 +118,81 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
         bf_ui_kit::gap(ui, space::SM);
         strength_head(ui, cx, f);
     }
+}
+
+/// What weighs for arms in the government. Each is `None` before it is read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Signs {
+    /// Political weight of the armed forces, per mille.
+    pub clout: Option<u16>,
+    /// Support for revisionism, per mille.
+    pub revisionism: Option<u16>,
+    /// Military share of the state's purchases, per mille.
+    pub goods: Option<f64>,
+}
+
+impl Signs {
+    pub fn read(
+        catalogue: &crate::laws_view::Catalogue,
+        snap: &crate::sim::Snapshot,
+        tag: &str,
+    ) -> Self {
+        let laws = catalogue.country(tag, snap.laws.as_deref());
+        let view = snap.government.as_deref();
+        let purchases = view.and_then(|v| v.purchases.as_ref());
+        Self {
+            clout: laws.as_ref().and_then(|l| l.military_clout()),
+            revisionism: laws.as_ref().and_then(|l| l.revisionism()),
+            goods: purchases.map(|p| p.military.fixed.unwrap_or(p.military.rule)),
+        }
+    }
+
+    fn show(self, ui: &mut Ui, i18n: &I18n) {
+        let text: Vec<String> = [
+            ("defence-signs-clout", self.clout.map(f64::from)),
+            ("defence-signs-revision", self.revisionism.map(f64::from)),
+            ("defence-signs-goods", self.goods),
+        ]
+        .into_iter()
+        .filter_map(|(key, per_mille)| {
+            let share = arg(crate::text::pct_read(i18n, per_mille? / 10.0));
+            Some(i18n.tr_args(key, &[("share", share)]))
+        })
+        .collect();
+        if !text.is_empty() {
+            bf_ui_kit::small(ui, &text.join(" · "))
+                .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("defence-signs-tip")));
+        }
+    }
+}
+
+/// What the country calls the ministry of its armed forces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ministry {
+    Defence,
+}
+
+impl Ministry {
+    /// By the signs of the government. The limit that would make it the Ministry of War is still
+    /// to be set: until then every country has the Defence.
+    pub fn of(_signs: &Signs) -> Self {
+        Ministry::Defence
+    }
+
+    pub fn title_key(self) -> &'static str {
+        match self {
+            Ministry::Defence => "defence-ministry",
+        }
+    }
+}
+
+/// At the right of the title: at peace or how far the mobilization is, and the date read.
+pub fn standing(ui: &mut Ui, i18n: &I18n, f: &ForcesView) {
+    let text = format!("{} · {}", state_text(i18n, f), reading(i18n, f));
+    let text = egui::RichText::new(text)
+        .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
+        .color(ink(ui).text_muted);
+    ui.add(egui::Label::new(text).truncate());
 }
 
 /// Over the lines of the first page: the filter and the heads of the table, or the way back to

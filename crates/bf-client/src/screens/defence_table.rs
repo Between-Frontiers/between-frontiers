@@ -500,7 +500,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     ui.spacing_mut().item_spacing.y = spacing;
 }
 
-fn arrow(ui: &Ui, center: Pos2, open: bool) {
+pub(super) fn arrow(ui: &Ui, center: Pos2, open: bool) {
     let r = 3.5;
     let points = if open {
         [(-r, -r / 2.0), (r, -r / 2.0), (0.0, r)]

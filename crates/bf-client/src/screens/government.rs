@@ -222,6 +222,8 @@ pub struct TabContext<'a> {
     pub open_routes: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
     pub open_war: &'a mut bool,
+    /// A link to the entry of the forces in the Agendas was pressed.
+    pub open_forces_entry: &'a mut bool,
 }
 
 #[derive(Default)]
@@ -238,6 +240,9 @@ pub struct GovernmentResponse {
     pub open_routes: bool,
     /// Open the war window at the top, on the support.
     pub open_war: bool,
+    /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
+    /// window.
+    pub open_forces_entry: bool,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -320,13 +325,24 @@ pub fn show(
     let mut foot = 0.0;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
-            bf_ui_kit::title(ui, &i18n.tr(shown.label_key()));
+            let forces = snap.forces.as_deref().filter(|_| shown == Tab::Forces);
+            let title = match forces {
+                Some(_) => {
+                    let signs = tag.map(|t| super::forces::Signs::read(catalogue, snap, t));
+                    super::forces::Ministry::of(&signs.unwrap_or_default()).title_key()
+                }
+                None => shown.label_key(),
+            };
+            bf_ui_kit::title(ui, &i18n.tr(title));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, id::BACK);
                 let close = bf_ui_kit::close_button(ui, &label, &tip);
                 if close.clicked() || keys::single(ui, "gov.close", 'X', close.rect) {
                     out.close = true;
+                }
+                if let Some(f) = forces {
+                    super::forces::standing(ui, i18n, f);
                 }
             });
         });
@@ -353,6 +369,7 @@ pub fn show(
             open_research: &mut out.open_research,
             open_routes: &mut out.open_routes,
             open_war: &mut out.open_war,
+            open_forces_entry: &mut out.open_forces_entry,
         };
         // What stays while the tab scrolls.
         match *tab {

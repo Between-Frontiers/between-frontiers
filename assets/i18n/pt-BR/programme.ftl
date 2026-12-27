@@ -1,4 +1,4 @@
-# Programa nuclear: usinas de núcleos e minério de urânio (aba Forças)
+# Programa nuclear: usinas de núcleos e minério de urânio (pasta Defesa)
 programme-core-plants = Usinas de núcleos
 programme-none = nenhuma
 programme-core-plant-value = { $levels } { $levels ->

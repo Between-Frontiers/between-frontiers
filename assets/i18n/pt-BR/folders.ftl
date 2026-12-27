@@ -109,7 +109,7 @@ folder-military-still = A pasta segue o peso dos bens militares na cesta de comp
 folder-military-means = A pasta não muda mais esta parte. Devolvida, ela parte do valor de hoje, um passo por vez.
 folder-military-means-basket = A pasta não muda mais esta parte. Devolvida, ela volta ao peso dos bens militares na cesta de compras do Estado.
 folder-military-elsewhere = Parte militar das compras: { $share }, na Pasta da Defesa
-folder-military-open = Abrir Forças
+folder-military-open = Abrir Defesa
 folder-orders = Encomendas de janeiro
 folder-orders-tip = Navios e aviões encomendados no começo de cada ano com uma parte do que sobra do orçamento militar. As encomendas que você faz à mão entram na mesma fila.
 folder-orders-january = da pasta
@@ -130,7 +130,7 @@ folder-motive-war-time = O país está em guerra.
 folder-motive-service-law = O serviço vai ao prazo da lei de serviço militar em vigor.
 
 folder-offer-programme = Começar um programa nuclear
-folder-offer-programme-means = O programa começa com { $share } do PIB por ano, por fora do teto militar. Em Forças você muda essa parcela ou encerra o programa.
+folder-offer-programme-means = O programa começa com { $share } do PIB por ano, por fora do teto militar. Em Defesa você muda essa parcela ou encerra o programa.
 
 folder-service = Meses de serviço
 folder-service-tip = Quanto tempo o recruta serve. Um serviço mais longo aumenta o exército de paz e tira mais homens do trabalho.

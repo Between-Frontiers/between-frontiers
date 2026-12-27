@@ -82,7 +82,7 @@ fn each_icon_opens_its_folder_written_in_ink() {
         ("Debts between governments", Tab::Ledger),
         ("Trade", Tab::Trade),
         ("Laws", Tab::Laws),
-        ("Forces", Tab::Forces),
+        ("Defence", Tab::Forces),
         ("Budget", Tab::Budget),
     ] {
         // The rack comes before the folder, whose name repeats the icon's.
