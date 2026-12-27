@@ -821,6 +821,9 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
 - **Feito. Propor acordo arrastando.** Os dois lados, com as cláusulas em gavetas entre eles; arrastar põe, troca de lado
   e tira. O ponteiro no alto diz quanto falta para o outro aceitar, com os motivos em barras dos dois lados (prints 301 a
   305; a regra em `docs/treaties.pt-BR.md`, "A mesa"). **Falta:** a proposta recebida ainda é uma lista de leitura.
+- **Feito. A mesa do acordo em duas folhas.** O desenho v3 com as duas críticas: uma linha por cláusula, a resposta no
+  alto e as gavetas numa fileira. **Falta:** a câmera enquadrar o outro país enquanto a mesa está aberta, e a proposta
+  recebida nas mesmas folhas.
 - **Feito. Painel da rota no pé da tela.** Na lente do mar, o painel da rota fica ao lado da barra da caneta e dos
   painéis do HUD; sem largura ao lado deles, sobe para cima do que está no caminho, à direita, fora do meio do mapa
   (`hud::at_foot`, a mesma conta da barra da caneta). Com o mapa inteiro à vista ele continua sobre a mesa, como os

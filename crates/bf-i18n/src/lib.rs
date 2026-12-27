@@ -175,7 +175,8 @@ impl I18n {
         let mut bundle = FluentBundle::new_concurrent(vec![locale.langid()]);
         // Bidi isolation marks render as boxes in the game font and are useless for pt-BR and en.
         bundle.set_use_isolating(false);
-        // The messages that say which article their name takes.
+        // The messages that say which article their name takes, and every country: a name with "and"
+        // in it is not a list.
         let mut named = vec![];
         for (name, text) in sources {
             let resource = FluentResource::try_new(text).map_err(|(_, errors)| {
@@ -183,7 +184,8 @@ impl I18n {
             })?;
             named.extend(resource.entries().filter_map(|entry| match entry {
                 fluent_syntax::ast::Entry::Message(m)
-                    if m.attributes.iter().any(|a| a.id.name == "article") =>
+                    if m.attributes.iter().any(|a| a.id.name == "article")
+                        || is_country(m.id.name) =>
                 {
                     Some(m.id.name.to_owned())
                 }
@@ -364,6 +366,12 @@ pub fn message_ids(source: &str) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// `country-` and the tag alone: not its capital, its adjective or another text about it.
+fn is_country(id: &str) -> bool {
+    id.strip_prefix("country-")
+        .is_some_and(|tag| tag.len() == 3 && tag.bytes().all(|b| b.is_ascii_uppercase()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,6 +435,25 @@ hello = Olá, { $name }!\n    .tip = dica\n";
         assert_eq!(v("Itália"), "A Itália recusa");
         assert_eq!(v("Estados Unidos"), "Os Estados Unidos recusam");
         assert_eq!(v("os Estados Unidos"), "Os Estados Unidos recusam");
+    }
+
+    #[test]
+    fn an_english_verb_is_plural_only_for_a_list() {
+        let i = bundle(
+            Locale::En,
+            "country-USA = United States\n    .article = the\n\
+             country-TTO = Trinidad and Tobago\n\
+             v = { ART($n, caps: 1) } { V($n, \"refuses\", \"refuse\") }\n",
+        );
+        let v = |a: &str| i.tr_args("v", &[("n", a.into())]);
+        assert_eq!(v("France"), "France refuses");
+        assert_eq!(v("United States"), "The United States refuses");
+        assert_eq!(v("the United States"), "The United States refuses");
+        assert_eq!(v("Trinidad and Tobago"), "Trinidad and Tobago refuses");
+        assert_eq!(
+            v("France and United States"),
+            "France and the United States refuse"
+        );
     }
 
     #[test]

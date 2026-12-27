@@ -8,9 +8,10 @@
 //! passes the name alone; one already written with its article ("a Itália") and a list ("França e
 //! Itália") work too, and any other text only gets the bare preposition.
 //!
-//! In English only `ART` exists ("against the Soviet Union"). Two more rules serve the numbers and
-//! the verbs: `N($weeks, "week", "weeks")` writes the number with its noun, in both languages, and
-//! `V($country, "recusa", "recusam")` is the verb of a country, plural for "os Estados Unidos".
+//! In English, of these, only `ART` exists ("against the Soviet Union"). Two more rules serve the
+//! numbers and the verbs, in both languages: `N($weeks, "week", "weeks")` writes the number with its
+//! noun, and `V($country, "refuses", "refuse")` is the verb of a country, plural for a list and, in
+//! Portuguese, for "os Estados Unidos".
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -72,8 +73,26 @@ pub(crate) fn add_portuguese(bundle: &mut FluentBundle<FluentResource>, names: A
     }
 }
 
-/// "the Soviet Union", "France and the Soviet Union": the definite article of the names in English.
+/// "the Soviet Union", "France and the Soviet Union": the definite article of the names in English,
+/// and their verb, plural only for a list ("the United States refuses").
 pub(crate) fn add_english(bundle: &mut FluentBundle<FluentResource>, names: Articles) {
+    let names = Arc::new(names);
+    let verbs = Arc::clone(&names);
+    bundle
+        .add_function("V", move |args, _| {
+            let [
+                FluentValue::String(name),
+                FluentValue::String(one),
+                FluentValue::String(many),
+            ] = args
+            else {
+                return FluentValue::Error;
+            };
+            let bare = name.strip_prefix("the ").unwrap_or(name);
+            let list = !verbs.contains_key(bare) && name.contains(" and ");
+            FluentValue::from(if list { many } else { one }.to_string())
+        })
+        .expect("each function is added once");
     bundle
         .add_function("ART", move |args, named| {
             let Some(FluentValue::String(text)) = args.first() else {

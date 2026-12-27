@@ -2129,7 +2129,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.research_open = false;
             } else if state.government.is_some() {
                 state.government = None;
-            } else if state.journal.as_mut().is_some_and(|w| w.up()) {
+            } else if egui::Popup::is_any_open(ui.ctx()) {
+                // A list open over a window closes itself.
+            } else if state.journal.as_mut().is_some_and(|w| w.escape()) {
                 // Up from a decision to the agendas.
             } else if state.journal.is_some()
                 || state.influence.is_some()
