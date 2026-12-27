@@ -323,6 +323,7 @@ fn laws(
             let by = match by {
                 Enactor::Command => i18n.tr("laws-by-command"),
                 Enactor::Groups => i18n.tr("laws-by-groups"),
+                Enactor::Programme(_) => i18n.tr("laws-by-programme"),
                 // H7b: a law the movement won led by a character names it.
                 Enactor::Led(m, ch) if crate::characters_view::name_of(ch).is_some() => i18n
                     .tr_args(

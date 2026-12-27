@@ -128,6 +128,8 @@ pub struct PoliticsSystem {
     characters: Option<Arc<crate::characters::CharactersSetup>>,
     /// What the answer to a strike costs in legitimacy (`Switches::peace_strikes`); `None` off.
     strikes: Option<Arc<crate::strikes::StrikeSetup>>,
+    /// The governments' programmes (`Switches::government_programmes`); `None` off.
+    programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
 }
 
 impl PoliticsSystem {
@@ -181,6 +183,7 @@ impl PoliticsSystem {
             lost_living: false,
             characters: None,
             strikes: None,
+            programmes: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -220,6 +223,15 @@ impl PoliticsSystem {
     /// The same system with the strikes in peace (`Switches::peace_strikes`).
     pub fn with_strikes(mut self, strikes: Option<Arc<crate::strikes::StrikeSetup>>) -> Self {
         self.strikes = strikes;
+        self
+    }
+
+    /// The same system with the governments' programmes (`Switches::government_programmes`).
+    pub fn with_programmes(
+        mut self,
+        programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
+    ) -> Self {
+        self.programmes = programmes;
         self
     }
 
@@ -316,7 +328,9 @@ impl PoliticsSystem {
         })
     }
 
-    /// One year of movements in country `c`, and the laws its government yields.
+    /// One year of movements in country `c`, and the laws its government yields. `idle` is the
+    /// unemployment the programmes read (zero with their switch off).
+    #[allow(clippy::too_many_arguments)]
     fn year(
         &self,
         date: Date,
@@ -324,6 +338,7 @@ impl PoliticsSystem {
         c: usize,
         facts: &[Facts; 2],
         decide: bool,
+        idle: Fixed,
         out: &mut Changes,
     ) {
         let p = &*self.politics;
@@ -525,8 +540,15 @@ impl PoliticsSystem {
                     && date.year - r.date.year <= REGIME_YEARS
             })
         });
+        // The government's own programme decides first, and its law group waits for nobody.
+        let asked = (self.programmes.as_deref())
+            .and_then(|x| x.next(world, c, date, legitimacy, idle))
+            .map(|(l, i)| {
+                out.enact.push((c as u16, l, Enactor::Programme(i)));
+                usize::from(p.laws[usize::from(l)].group)
+            });
         for (g, group) in p.groups.iter().enumerate() {
-            if laws[g].is_none() || self.resting(s, c, g, date) {
+            if laws[g].is_none() || asked == Some(g) || self.resting(s, c, g, date) {
                 continue;
             }
             let mut best: Option<(u16, Enactor, i32)> = None;
@@ -754,8 +776,13 @@ impl System<GameWorld> for PoliticsSystem {
             let player = world
                 .player
                 .and_then(|id| world.countries.iter().position(|(i, _)| i == id));
+            let idle = match self.programmes {
+                Some(_) => crate::econ::gold::unemployment(&econ.regions, econ.markets.len()),
+                None => Vec::new(),
+            };
             for (c, f) in facts.iter().enumerate().take(n) {
-                self.year(ctx.date, world, c, f, player != Some(c), &mut out);
+                let u = idle.get(c).copied().unwrap_or(Fixed::ZERO);
+                self.year(ctx.date, world, c, f, player != Some(c), u, &mut out);
             }
         }
         out

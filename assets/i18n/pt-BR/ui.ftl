@@ -384,6 +384,7 @@ laws-history = Mudanças na campanha
 laws-history-line = { $date }: { $from } → { $to } ({ $by })
 laws-by-command = por decisão do governo
 laws-by-groups = pelos grupos de interesse
+laws-by-programme = pelo programa do governo
 laws-by-movement = pelo movimento { $movement }
 laws-by-led = pelo movimento { $movement }, liderado por { $name }
 laws-balance-none = Nenhum grupo com força apoia esta troca. Mesmo assim, a proposta é promulgada no dia seguinte.

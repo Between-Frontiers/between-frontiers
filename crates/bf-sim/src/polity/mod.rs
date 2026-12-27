@@ -62,6 +62,9 @@ pub enum Enactor {
     /// H7b: the country itself, under the pressure of this movement kind led by this character
     /// (an index into `data/history/characters.ron`).
     Led(u16, u32),
+    /// The country itself, by this programme of its government (an index into
+    /// `data/politics/programmes.ron`; `crate::programmes`).
+    Programme(u16),
 }
 
 impl HashState for Enactor {
@@ -77,6 +80,10 @@ impl HashState for Enactor {
                 h.write_u8(3);
                 h.write_u16(*m);
                 h.write_u32(*c);
+            }
+            Enactor::Programme(i) => {
+                h.write_u8(4);
+                h.write_u16(*i);
             }
         }
     }
@@ -503,7 +510,8 @@ mod system;
 pub use pressure::{AGITATOR_SHARE, Pressure, PressureTerm};
 
 pub use system::{
-    COOLDOWN_YEARS, PoliticsSystem, ScoreRow, Scoreboard, backing, score_against_history,
+    COOLDOWN_YEARS, PoliticsSystem, REGIME_YEARS, ScoreRow, Scoreboard, backing,
+    score_against_history,
 };
 
 #[cfg(test)]

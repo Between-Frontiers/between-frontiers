@@ -1,0 +1,94 @@
+// Government programmes (`crates/bf-sim/src/programmes.rs`, switch `government_programmes`, off;
+// docs/politics.pt-BR.md, "Programa de governo"). Each January a government without a player asks
+// for at most one law of its programme, the first of the list still to come.
+//
+// The acts named in `source` are the dated changes of `scenario/1925/laws.ron`, each with its own
+// source there. The order of the lists, the pace, the consolidation and who gets a programme are
+// DESIGN VALUES. No date decides anything here.
+(
+    // What a government needs before a law that changes the economic system: full years of the head
+    // in office and legitimacy, per mille. DESIGN VALUES: the years are those the game already
+    // gives a new regime (`polity::REGIME_YEARS`); legitimacy must be above the floor, which is the
+    // line at which the movement for a change of regime finds its cause (`movements.ron`,
+    // `regime_change`). Both were set before any run with the switch on.
+    consolidation: (
+        years: 5,
+        legitimacy: 500,
+        laws: ["planned_economy", "collective_farming", "closed_capital", "autarky"],
+    ),
+    // The first one that applies to a country is its programme.
+    programmes: [
+        (
+            // A single party that already owns the economy's commanding heights.
+            key: "revolutionary",
+            when: [Law("one_party_state")],
+            one_of: [["state_capitalism", "planned_economy"]],
+            every_years: 2,
+            laws: [
+                (law: "planned_economy", from: ["laissez_faire", "regulated_market", "mixed_economy", "state_capitalism"]),
+                (law: "collective_farming", from: ["bonded_tenure", "great_estates", "freehold_farming", "land_reform"]),
+                (law: "internal_passports", from: ["free_movement"]),
+                (law: "police_state", from: ["civil_liberties", "emergency_powers", "political_police"]),
+            ],
+            source: "laws.ron: SOV 1928-10-01, 1930-01-05, 1932-12-27, 1934-07-10; the pace is theirs",
+        ),
+        (
+            // The nationalist single party: a head who brings it, or a regime that has just fallen.
+            key: "nationalist",
+            heads: ["mussolini"],
+            after: ["one_party_state", "military_dictatorship"],
+            every_years: 1,
+            laws: [
+                (law: "state_unions", from: ["unions_banned", "unions_tolerated", "collective_bargaining"]),
+                (law: "prior_censorship", from: ["free_press", "press_licensing"]),
+                (law: "political_police", from: ["civil_liberties", "emergency_powers"]),
+                (law: "no_free_elections", from: ["restricted_suffrage", "male_suffrage", "universal_suffrage"]),
+            ],
+            source: "laws.ron: ITA 1925-10-02, 1926-11-06, 1926-11-25, 1928-05-17; POR 1926 to 1933; GER 1933",
+        ),
+        (
+            // A new government in a country bound by the capitulations.
+            key: "nation_building",
+            heads: ["chiang"],
+            after: [
+                "parliamentary_monarchy", "parliamentary_republic", "presidential_republic",
+                "constitutional_monarchy", "military_dictatorship", "one_party_state",
+            ],
+            when: [Law("capitulations")],
+            every_years: 1,
+            laws: [
+                (law: "protective_tariffs", from: ["free_trade", "revenue_tariffs"]),
+                (law: "factory_acts", from: ["unregulated_labour"]),
+                (law: "open_capital", from: ["capitulations"]),
+            ],
+            source: "laws.ron: CHN 1929-02-01, 1929-12-30, 1943-01-11; TUR 1929-10-01, 1936-06-08; PRS 1928-05-10",
+        ),
+        (
+            // An elected government in a slump: who votes and who rules say it is elected.
+            key: "crisis_reform",
+            when: [Unemployment(150), NotLaw("no_free_elections")],
+            one_of: [["parliamentary_monarchy", "parliamentary_republic", "presidential_republic", "free_city"]],
+            every_years: 1,
+            laws: [
+                (law: "regulated_market", from: ["laissez_faire"]),
+                (law: "collective_bargaining", from: ["unions_banned", "unions_tolerated"]),
+                (law: "social_security", from: ["family_and_charity", "poor_relief", "workers_insurance"]),
+                (law: "labour_code", from: ["unregulated_labour", "factory_acts", "eight_hour_day"]),
+            ],
+            source: "laws.ron: USA 1933-05-18, 1935-07-05, 1935-08-14, 1938-06-25; the unemployment is that of the New Deal in history/entries.ron",
+        ),
+        (
+            // A regime that opens.
+            key: "opening",
+            after: ["parliamentary_monarchy", "parliamentary_republic", "presidential_republic"],
+            every_years: 1,
+            laws: [
+                (law: "universal_suffrage", from: ["no_free_elections", "restricted_suffrage", "male_suffrage"]),
+                (law: "free_press", from: ["press_licensing", "prior_censorship", "state_press_monopoly"]),
+                (law: "civil_liberties", from: ["emergency_powers", "political_police", "police_state"]),
+                (law: "free_emigration", from: ["regulated_emigration", "exit_permits"]),
+            ],
+            source: "design; laws.ron: ESP 1931-12-09, ITA 1945-02-01, JAP 1945-12-17 for the vote",
+        ),
+    ],
+)

@@ -407,6 +407,37 @@ Em 1º de janeiro, para cada país sem jogador e cada grupo de leis que não mud
   dele se soma à margem de uma causa que já vale (hoje zero; nunca cria causa). O `revisionism` é o
   movimento que a pressão histórica e o casus belli vão alimentar quando houver fronteira e guerra.
 
+### Programa de governo (chave `government_programmes`, desligada)
+
+Regra em `crates/bf-sim/src/programmes.rs`, listas em `data/politics/programmes.ron`. Das 54 mudanças
+de lei datadas até 1933 em `laws.ron`, 35 vão num sentido em que nenhum movimento empurra: a censura
+pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um programa a ele.
+
+- **O que é.** Uma lista de leis em ordem. Em 1º de janeiro, o país sem jogador aprova a primeira que
+  ainda falta, direto, sem degraus. O registro guarda `Enactor::Programme`, e a tela de Leis mostra
+  "pelo programa do governo".
+- **De onde vem.** Do chefe de governo (pede `characters`), de uma forma de governo adotada na campanha
+  há até 5 anos (`REGIME_YEARS`) ou do estado medido do país. Nunca de uma data. Vale o primeiro
+  programa do arquivo que se aplica. O primeiro ano da campanha não conta: no dia em que ela começa
+  ninguém tomou posse nem foi contratado.
+
+| Programa | Quem o recebe | Leis, em ordem | Ritmo |
+|---|---|---|---|
+| `revolutionary` | partido único com economia já estatal | planificação, coletivização, passaporte interno, Estado policial | 1 a cada 2 anos |
+| `nationalist` | Mussolini, ou regime que cai para partido único ou ditadura militar | sindicatos do Estado, censura prévia, polícia política, fim das eleições livres | 1 por ano |
+| `nation_building` | Chiang ou forma de governo nova, em país com capitulações | tarifa de proteção, leis de fábrica, fim das capitulações | 1 por ano |
+| `crisis_reform` | governo eleito com desemprego de 15 % ou mais | mercado regulado, negociação coletiva, seguro social, código do trabalho | 1 por ano |
+| `opening` | regime que passa a república ou monarquia parlamentar | voto universal, imprensa livre, liberdades civis, emigração livre | 1 por ano |
+
+- **Não volta atrás.** Cada lei diz quais leis substitui (`from`). Com outra em vigor, o passo é pulado.
+  Também é pulado o grupo que mudou há menos de 5 anos.
+- **Consolidação.** Planificação, coletivização, capital fechado e autarquia mudam o sistema econômico
+  e esperam: o chefe com 5 anos completos no cargo **e** a legitimidade acima do piso do arquivo (500 por mil, a linha em que o movimento de mudança de regime ganha causa). Sem chefe
+  com nome, contam os anos da forma de governo adotada na campanha. Enquanto uma delas espera, as
+  seguintes da lista esperam também.
+- **Valores de desenho:** a ordem das listas, o ritmo, a consolidação e quem recebe cada programa. Os
+  atos vêm de `laws.ron`, citados no campo `source`.
+
 ### Placar contra a história
 
 `bf-bench --game` grava em `politics.events`, para cada mudança datada de `laws.ron`, uma pergunta
@@ -610,8 +641,8 @@ em nada.
    grupos.
 4. Indicadores que faltam: inflação, desigualdade, alcance da mídia, imigrantes, território
    perdido (pede as fronteiras de 1914, fase 4).
-5. Agenda de regime (fase 7): o regime revolucionário que estatiza (China 1953, URSS 1928) e a
-   compra forçada da safra; sem ela, a China fica no "nunca" do placar e no paliativo da folha.
+5. Agenda de regime (fase 7): o regime revolucionário que estatiza (China 1953, URSS 1928), que a
+   chave `government_programmes` começa a cobrir, e a compra forçada da safra; sem ela, a China fica no "nunca" do placar e no paliativo da folha.
 6. Movimento de abertura da imigração já está no catálogo (`immigration_reform`); o `nativism`
    espera `immigrant_share`, que a demografia (#54) vai dar
    (`world.demography.immigrant_share(&world.econ, country)`), ligado em um ponto só
