@@ -322,6 +322,7 @@ impl App {
         if let Some(view) = &mut shared.map_view {
             view.camera = None;
             view.selected_owner = None;
+            view.selected_state = None;
         }
         if let Some(routes) = &mut shared.trade_routes {
             routes.forget();

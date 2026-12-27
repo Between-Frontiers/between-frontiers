@@ -36,7 +36,11 @@ pub struct Uniforms {
     pub table: f32,
     /// How much the folds of the sheet show, 0 to 1.
     pub fold: f32,
-    pub _pad: [f32; 2],
+    /// Id of the state whose border is lit, 0 for none.
+    pub selected_state: u32,
+    pub _pad: u32,
+    /// Texels around that state: least x and y, greatest x and y.
+    pub lit_box: [f32; 4],
 }
 
 /// Lives in egui-wgpu's callback resources for the whole session.

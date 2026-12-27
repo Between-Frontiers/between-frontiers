@@ -1,6 +1,7 @@
 // The provinces and their borders up close, drawn into two textures the map's shader reads:
 // the province under each pixel (`fs_fill`) and how much of each kind of border covers it
-// (`fs_line`: r = country or coast, g = state, b = province, a = the selected country's outline).
+// (`fs_line`: r = country or coast, g = state, b = province up to 0.5 and the selected state's lit
+// border above it, a = the selected country's outline).
 // The rivers go into a third one (`fs_river`: r = how much of the pixel is river, g = how deep it
 // lies in the farms along it: 0.5 is their edge, 1 a texel inside).
 
@@ -11,11 +12,14 @@ struct Uniforms {
     size: vec2<f32>,    // of the textures
     rivers: u32,
     tilt: f32,
+    selected_state: u32,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var owners: texture_2d<u32>;
 
+// Pixels the lit border reaches to each side (`LIT` in `map.wgsl`).
+const LIT: f32 = 4.5;
 const STEP: f32 = 1.0 / 64.0;
 
 fn to_px(steps: vec2<u32>) -> vec2<f32> {
@@ -56,6 +60,8 @@ struct Line {
     @location(1) @interpolate(flat) len: f32,
     @location(2) @interpolate(flat) half_width: f32,
     @location(3) @interpolate(flat) kind: vec4<f32>,
+    // Pixels the lit border reaches to each side along the selected state, 0 elsewhere.
+    @location(4) @interpolate(flat) lit: f32,
 };
 
 // Owner index in bits 0-14, state in bits 16-31; 0 for water.
@@ -92,8 +98,13 @@ fn vs_line(
         out.kind = vec4<f32>(0.0, 1.0, 0.0, 0.0);
         out.half_width = 1.3 * (1.0 + near) * 0.75;
     } else {
-        out.kind = vec4<f32>(0.0, 0.0, 1.0, 0.0);
+        out.kind = vec4<f32>(0.0, 0.0, 0.5, 0.0);
         out.half_width = 0.9;
+    }
+    if (u.selected_state != 0u
+        && ((l >> 16u) == u.selected_state) != ((r >> 16u) == u.selected_state)) {
+        // Wider where the country's outline runs over it.
+        out.lit = select(LIT, LIT * 1.4, lo != ro);
     }
     place(&out, i, head.xy, next.xy);
     return out;
@@ -153,7 +164,7 @@ fn place(line: ptr<function, Line>, i: u32, head: vec2<u32>, next: vec2<u32>) {
     out.len = length(d);
     let along = select(vec2<f32>(1.0, 0.0), d / out.len, out.len > 0.0001);
     let across = vec2<f32>(-along.y, along.x);
-    let reach = out.half_width + 1.0;
+    let reach = max(out.half_width, out.lit) + 1.0;
     let x = array<f32, 6>(0.0, 1.0, 0.0, 0.0, 1.0, 1.0)[i];
     let y = array<f32, 6>(-1.0, -1.0, 1.0, 1.0, -1.0, 1.0)[i];
     out.at = vec2<f32>(mix(-reach, out.len + reach, x), y * reach);
@@ -166,7 +177,11 @@ fn fs_line(in: Line) -> @location(0) vec4<f32> {
     // Round ends, so that two stretches join without a notch.
     let past = in.at.x - clamp(in.at.x, 0.0, in.len);
     let d = length(vec2<f32>(past, in.at.y));
-    return in.kind * clamp(in.half_width + 0.5 - d, 0.0, 1.0);
+    var kind = in.kind * clamp(in.half_width + 0.5 - d, 0.0, 1.0);
+    if (d < in.lit) {
+        kind.b = 1.0 - 0.5 * d / in.lit;
+    }
+    return kind;
 }
 
 @fragment
