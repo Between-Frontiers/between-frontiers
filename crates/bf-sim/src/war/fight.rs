@@ -50,6 +50,9 @@ pub struct FightSetup {
     pub capitals: BTreeMap<String, u16>,
     /// Fronts drawn by the player (switch `fronts`); none with it off.
     pub fronts: Option<Arc<super::fronts::FrontRules>>,
+    /// The theatres of the player's contingents (switch `contingents`, which needs `fronts`);
+    /// none with it off.
+    pub theatres: Option<Arc<super::theatres::Theatres>>,
     /// The centre of each map state, km east and north, for the weeks in transit.
     pub centre_km: BTreeMap<u16, (i64, i64)>,
     /// War support and occupation (G3, G4), when `data/military/war.ron` exists.
@@ -254,6 +257,8 @@ pub struct FightWeek {
     /// The movement against the war after the week, with its switch on.
     /// The player's fronts after this week (switch `fronts`), and the land men each lost.
     pub fronts: Option<super::fronts::CountryFronts>,
+    /// The player's contingents after this week, before its losses (switch `contingents`).
+    pub contingents: Option<super::contingents::CountryContingents>,
     /// By front: (land men lost this week, land men it had).
     pub front_losses: BTreeMap<u32, (u64, u64)>,
     pub antiwar: Option<super::antiwar::AntiWarState>,
@@ -833,6 +838,8 @@ pub fn fight_week(
     // The player's fronts and divisions (switch `fronts`, FR1 to FR11): the line followed, the
     // divisions in step with the formations, transit and the reserve; then what stands on each
     // front. The AI keeps the rule of before.
+    // The contingents stand in the divisions' place where the player has them.
+    let mut contingents = player.and_then(|p| world.contingents.of(p).cloned());
     let mut fronts = setup.fronts.as_ref().zip(player).and_then(|(r, p)| {
         if !count.contains_key(&(p, u16::MAX)) {
             return None;
@@ -848,14 +855,22 @@ pub fn fight_week(
                     country: p,
                     ..Default::default()
                 });
-        let kinds = super::fronts::land_kinds(mil, cw);
-        super::fronts::sync_divisions(r, &mut cf, &kinds, |cf| {
-            if cf.started {
-                super::fronts::Place::Reserve
-            } else {
-                super::fronts::Place::Idle
-            }
-        });
+        let capital = world
+            .countries
+            .iter()
+            .nth(p as usize)
+            .and_then(|(_, c)| setup.capitals.get(&c.tag))
+            .copied();
+        if contingents.is_none() {
+            let kinds = super::fronts::land_kinds(mil, cw);
+            super::fronts::sync_divisions(r, &mut cf, &kinds, |cf| {
+                if cf.started {
+                    super::fronts::Place::Reserve
+                } else {
+                    super::fronts::Place::Idle
+                }
+            });
+        }
         let line = super::fronts::contact(world, &out.fighting, &setup.neighbours, p);
         let before: std::collections::BTreeSet<u32> = cf.fronts.iter().map(|f| f.id).collect();
         let lost = super::fronts::follow_line(
@@ -868,12 +883,17 @@ pub fn fight_week(
         for f in cf.fronts.iter_mut().filter(|f| !before.contains(&f.id)) {
             f.attack = out.fighting.posture(p, f.enemy).unwrap_or(false);
         }
-        let capital = world
-            .countries
-            .iter()
-            .nth(p as usize)
-            .and_then(|(_, c)| setup.capitals.get(&c.tag))
-            .copied();
+        if let (Some(cc), Some(theatres)) = (contingents.as_mut(), setup.theatres.as_deref()) {
+            let ground = super::contingents::Ground {
+                theatres,
+                rules: r,
+                centre_km: &setup.centre_km,
+                capital,
+            };
+            let bases = ground.bases(world, p);
+            super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost);
+            return Some((r.clone(), p, cf));
+        }
         // Divisions just sent (by a command) have their weeks of transit worked out here.
         let snap = cf.clone();
         let weeks = |a, b| super::fronts::transit_weeks(r, &snap, &setup.centre_km, capital, a, b);
@@ -896,14 +916,17 @@ pub fn fight_week(
             let cw = &world.war.countries[*p as usize];
             let raw = strength(mil, cw).men.max(1);
             let kept = strengths.get(p).map_or(0, |s| s.men);
-            super::fronts::forces(mil, cw, cf)
-                .into_iter()
-                .map(|(k, mut f)| {
-                    f.men = (u128::from(f.men) * u128::from(kept) / u128::from(raw)) as u64;
-                    f.fire *= Fixed::from_ratio(kept as i64, raw as i64);
-                    (k, f)
-                })
-                .collect()
+            match &contingents {
+                Some(cc) => super::contingents::forces(mil, cw, cc),
+                None => super::fronts::forces(mil, cw, cf),
+            }
+            .into_iter()
+            .map(|(k, mut f)| {
+                f.men = (u128::from(f.men) * u128::from(kept) / u128::from(raw)) as u64;
+                f.fire *= Fixed::from_ratio(kept as i64, raw as i64);
+                (k, f)
+            })
+            .collect()
         })
         .unwrap_or_default();
     // A week of war adds to the experience of every army on a front.
@@ -1367,6 +1390,9 @@ pub fn fight_week(
                 me.fire = fire;
                 if let Some(f) = front_force.get(&id) {
                     me.mobility = f.mobility;
+                    if let Some(t) = f.training {
+                        me.training = t;
+                    }
                 }
             } else if front_fire(k, i, 0).is_some() {
                 // A stretch no front covers: no one stands there (FR8).
@@ -1527,6 +1553,9 @@ pub fn fight_week(
     out.fighting.still.sort();
     out.fighting.still.dedup_by_key(|x| (x.0, x.1));
     out.fighting.last_week = out.segments.clone();
+    if fronts.is_some() {
+        out.contingents = contingents;
+    }
     out.fronts = fronts.map(|(_, _, cf)| cf);
     conduct_week(
         setup,

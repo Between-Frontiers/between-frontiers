@@ -2224,13 +2224,26 @@ impl System<GameWorld> for Forces {
             }
             if let Some(mut cf) = week.fronts.clone() {
                 if let Some(cw) = world.war.countries.get_mut(cf.country as usize) {
-                    super::fronts::take_front_losses(
-                        &self.military,
-                        cw,
-                        &mut cf,
-                        &week.front_losses,
-                        exact,
-                    );
+                    match week.contingents.take() {
+                        Some(mut cc) => {
+                            super::contingents::take_losses(
+                                &self.military,
+                                cw,
+                                &mut cc,
+                                &week.front_losses,
+                            );
+                            if let Some(x) = world.contingents.of_mut(cc.country) {
+                                *x = cc;
+                            }
+                        }
+                        None => super::fronts::take_front_losses(
+                            &self.military,
+                            cw,
+                            &mut cf,
+                            &week.front_losses,
+                            exact,
+                        ),
+                    }
                 }
                 world.war.fronts.countries = vec![cf];
             } else if !world.war.fronts.is_empty() {
@@ -2452,6 +2465,25 @@ impl System<GameWorld> for Forces {
             if !world.war.colonial.is_empty() {
                 super::colonial::week(k, &self.military, world, &ctx.date.to_string());
             }
+        }
+        // The player's contingents follow what the week did to the formations.
+        if let Some(f) = &self.fight
+            && let (Some(rules), Some(theatres)) = (&f.fronts, &f.theatres)
+        {
+            let player = world.countries.iter().enumerate();
+            let player = player
+                .filter(|(_, (id, _))| Some(*id) == world.player)
+                .map(|(i, (_, c))| (i as u16, f.capitals.get(&c.tag).copied()))
+                .next();
+            let ground = super::contingents::Ground {
+                theatres,
+                rules,
+                centre_km: &f.centre_km,
+                capital: player.and_then(|p| p.1),
+            };
+            super::contingents::tend(&self.military, &ground, world, player.map(|p| p.0));
+        } else if !world.contingents.is_empty() {
+            world.contingents = Default::default();
         }
     }
 }

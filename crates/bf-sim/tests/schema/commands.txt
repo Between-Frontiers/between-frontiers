@@ -77,3 +77,9 @@
 76 OpenFoldersDelegated
 77 SetMobilization
 78 AnswerStrike
+79 MergeContingents
+80 SplitContingents
+81 RegroupContingents
+82 DisbandContingents
+83 NameContingent
+84 SetContingentSize

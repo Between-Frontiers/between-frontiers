@@ -28,6 +28,7 @@ pub mod civil;
 pub mod colonial;
 pub mod composition;
 pub mod conscript;
+pub mod contingents;
 pub mod conversion;
 pub mod crisis;
 pub mod demob;

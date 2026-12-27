@@ -469,6 +469,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O jogador desenha as frentes no mapa e manda as divisões uma a uma; o trecho da linha que ele deixa sem frente fica vazio. A IA segue a regra de antes.",
     ),
     (
+        "contingents",
+        "O exército de terra do jogador vira uma lista de contingentes, também em paz e com a tropa colonial. Cada um fica num teatro do mapa e aceita ordens: juntar, dividir, redividir, dar nome e dissolver. Misturar homens baixa a coesão, que volta em oito semanas. Precisa de `war` e `fronts`. Desligada, só há divisões, e só em guerra.",
+    ),
+    (
         "gold_standard",
         "O padrão-ouro: quem está no ouro segura a paridade com os juros e as reservas, e sai quando a cobertura não dá.",
     ),

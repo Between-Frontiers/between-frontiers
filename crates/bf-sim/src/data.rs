@@ -42,6 +42,8 @@ pub struct GameData {
     pub tree: Option<Arc<TechTree>>,
     /// Who lives where, when `data/scenario/1925/communities.ron` exists.
     pub communities: Option<crate::communities::Communities>,
+    /// The theatres of the map (`data/map/theatres.ron`); read only with `Switches::contingents`.
+    pub theatres: Option<Arc<crate::war::theatres::Theatres>>,
     /// Schooling of 1925 by unit (`scenario/1925/education.ron`) and the adult literacy
     /// campaign (`economy/literacy_campaign.ron`), when they exist.
     pub education_1925: Option<crate::demography::education::EducationFile>,
@@ -939,6 +941,15 @@ impl GameData {
             .transpose()
             .map_err(|e| format!("assets/map/seas.ron: {e}"))?;
         let communities = crate::communities::load(&data, &map)?;
+        let theatres =
+            optional::<crate::war::theatres::TheatresFile>(&data.join("map/theatres.ron"))?
+                .map(|f| {
+                    let states = map.states.iter().map(|s| (s.id, s.key.as_str()));
+                    crate::war::theatres::Theatres::resolve(&f, states)
+                })
+                .transpose()
+                .map_err(|e| format!("map/theatres.ron: {e}"))?
+                .map(Arc::new);
         let education_1925 = optional(&scenario.join("education.ron"))?;
         let fertility_1925 = optional(&scenario.join("fertility.ron"))?.map(Arc::new);
         let fertility_before_fall = optional(&scenario.join("fertility_before_fall.ron"))?;
@@ -1232,6 +1243,7 @@ impl GameData {
                 .as_ref()
                 .map(|c| Arc::new(crate::demography::communities::CommunityTable::new(c))),
             communities,
+            theatres,
             education_1925,
             literacy_campaign,
             fertility_1925,
@@ -1708,6 +1720,10 @@ impl GameData {
                     .and_then(|c| c.fronts.clone())
                     .filter(|_| switches.fronts)
                     .map(Arc::new),
+                theatres: self
+                    .theatres
+                    .clone()
+                    .filter(|_| switches.contingents && switches.fronts),
                 centre_km: if switches.fronts || switches.supply_path {
                     self.state_centres_km()
                 } else {
