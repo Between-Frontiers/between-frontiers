@@ -621,6 +621,13 @@ impl LawsView {
     }
 }
 
+/// Whether no rule of the simulation reads `effect` yet: it only counts for what the groups and the
+/// movements want. The list comes from the simulation's source (`build.rs`).
+pub fn unread(effect: usize) -> bool {
+    const UNREAD: &[&str] = include!(concat!(env!("OUT_DIR"), "/unread_effects.rs"));
+    UNREAD.contains(&EFFECTS[effect].key)
+}
+
 /// How an effect's value reads: a ceiling, a share or a multiplier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reading {
@@ -666,6 +673,24 @@ mod tests {
             .expect("taxation");
         assert!(!view.effects_apart(tax).is_empty());
         assert_eq!(view.category_of(tax), "economy");
+    }
+
+    /// The mark is on effects of the catalogue, and not on those a rule reads by its key.
+    #[test]
+    fn the_effects_no_rule_reads_come_from_the_source() {
+        let of = |key: &str| unread(bf_sim::politics::effect_index(key).expect(key));
+        for key in [
+            "tariff",
+            "tax_cap_lower",
+            "conscription",
+            "censorship",
+            "deposit_insurance",
+            "research_priority",
+            "secondary_enrolment_target",
+            "state_ownership",
+        ] {
+            assert!(!of(key), "{key} is read by the simulation");
+        }
     }
 
     #[test]

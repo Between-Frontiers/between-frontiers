@@ -17,7 +17,9 @@ use egui::{Sense, Ui, Vec2};
 use super::government::{Tab, TabContext};
 use crate::forces_view::{JANUARIES, LawArmy};
 use crate::keys::{self, id};
-use crate::laws_view::{Blocked, Catalogue, EffectChange, LawsView, Reading, Stance, reading};
+use crate::laws_view::{
+    Blocked, Catalogue, EffectChange, LawsView, Reading, Stance, reading, unread,
+};
 use bf_sim::game::GameCommand;
 use bf_sim::polity::Enactor;
 use bf_sim::research::Stage;
@@ -420,7 +422,10 @@ fn laws(
         if shared {
             tip = format!("{tip}\n{}", i18n.tr("laws-own-tip"));
         }
-        heads.push(match family(*effect).filter(|f| members(f.0) > 1) {
+        if unread(*effect) {
+            tip = format!("{tip}\n{}", i18n.tr("laws-unread-tip"));
+        }
+        let mut head = match family(*effect).filter(|f| members(f.0) > 1) {
             Some((over, short)) => [i18n.tr(over), i18n.tr(short), tip],
             None => {
                 let key = bf_sim::politics::effect_kind(*effect).key;
@@ -434,7 +439,9 @@ fn laws(
                 let own = |name| i18n.tr_args("laws-own", &[("effect", Arg::String(name))]);
                 [String::new(), if shared { own(name) } else { name }, tip]
             }
-        });
+        };
+        head[1] = marked(i18n, *effect, std::mem::take(&mut head[1]));
+        heads.push(head);
         for (row, value) in texts.iter_mut().zip(values) {
             row.push(value_text(i18n, *effect, *value));
         }
@@ -630,6 +637,15 @@ fn effect_name(i18n: &I18n, effect: usize) -> String {
 fn effect_base(i18n: &I18n, effect: usize) -> String {
     let key = bf_sim::politics::effect_kind(effect).key;
     i18n.tr(&format!("law-effect-base-{key}"))
+}
+
+/// The name of an effect, with the mark of one that no rule of the simulation reads yet.
+fn marked(i18n: &I18n, effect: usize, name: String) -> String {
+    if unread(effect) {
+        i18n.tr_args("laws-unread", &[("effect", Arg::String(name))])
+    } else {
+        name
+    }
 }
 
 /// The head an effect shares with others of its kind in a table, and its own under it.
@@ -833,12 +849,16 @@ impl Chosen<'_> {
             if view.politics().law_effect(law, c.effect) != c.to {
                 name = i18n.tr_args("laws-changes-all", &[("effect", Arg::String(name))]);
             }
+            let name = marked(i18n, c.effect, name);
             let mut tip = effect_base(i18n, c.effect);
             if family(c.effect).is_some() {
                 tip = format!("{full}\n{tip}");
             }
             if !matches!(reading(c.effect, c.to), Reading::Multiplier(_)) {
                 tip = format!("{tip}\n{}", i18n.tr("laws-points-tip"));
+            }
+            if unread(c.effect) {
+                tip = format!("{tip}\n{}", i18n.tr("laws-unread-tip"));
             }
             bf_ui_kit::stat_line(ui, &name, &change_text(i18n, c), &tip);
         }

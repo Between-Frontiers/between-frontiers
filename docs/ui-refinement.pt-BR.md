@@ -836,3 +836,6 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
 - **Pasta da Defesa, depois da etapa 1.** O clique no pior tipo da faixa troca o filtro para "Todos" sem dizer; o
   catálogo de encomendas pode trazer o custo por unidade na etiqueta do tipo; Pessoal em guerra ainda tem texto cinza
   demais.
+- **Pasta das Leis, depois do desenho novo.** A 1280, ao comparar, os nomes dos lados não cabem sobre as barras dos
+  grupos, e só a régua do pé os diz; o link da pesquisa que falta abre a Pesquisa sem ir à tecnologia; as forças dos
+  grupos podem somar 99,3 %, porque a simulação corta as casas de cada uma.

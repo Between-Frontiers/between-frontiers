@@ -1,5 +1,6 @@
 //! The emblems of the groups of laws: one solid figure each, in one ink, read at 24 px.
 
+use egui::text::LayoutJob;
 use egui::{Color32, ImageSource, Rect, Sense, Ui, Vec2, include_image, pos2};
 
 use crate::components::tooltip_text;
@@ -83,7 +84,23 @@ impl Entry<'_> {
         } else {
             (40.0, 24.0, size::SMALL, size::HINT)
         };
-        let more = if self.next.is_some() { NEXT_H } else { 0.0 };
+        let i = ink(ui);
+        let sub = if self.held {
+            i.text_muted
+        } else {
+            i.text_faint
+        };
+        // The law in force is named whole: on a second line where one is short.
+        let from = space::SM + side + space::SM;
+        let w = ui.available_width() - from - space::SM;
+        let mut job = LayoutJob::simple(self.current.to_owned(), sans(law), sub, w);
+        job.wrap.max_rows = 2;
+        let current = ui.painter().layout_job(job);
+        let sub_font = sans(law);
+        let law_h = one_line(ui, "A", sub_font.clone(), sub, 99.0).size().y;
+        let wrapped = (current.size().y - law_h).max(0.0);
+        let next_h = if self.next.is_some() { NEXT_H } else { 0.0 };
+        let more = next_h + wrapped;
         let size = Vec2::new(ui.available_width(), row_h + more);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let mut label = format!("{}: {}", self.title, self.current);
@@ -94,7 +111,6 @@ impl Entry<'_> {
         response.widget_info(|| {
             egui::WidgetInfo::selected(egui::Role::Button, true, selected, label.clone())
         });
-        let i = ink(ui);
         let fill = if selected {
             i.accent_soft
         } else if response.hovered() {
@@ -115,9 +131,7 @@ impl Entry<'_> {
         let x = emblem.right() + space::SM;
         let mut right = rect.right() - space::SM;
         let title_font = sans_semibold(name);
-        let sub_font = sans(law);
         let title_h = one_line(ui, "A", title_font.clone(), i.text, 99.0).size().y;
-        let law_h = one_line(ui, "A", sub_font.clone(), i.text, 99.0).size().y;
         let y = rect.top() + ((lines - title_h - law_h - 1.0) / 2.0).max(1.0);
         if let Some((share, _)) = &self.asked {
             let font = figure(ui, sans_medium(law));
@@ -133,18 +147,12 @@ impl Entry<'_> {
         }
         let title = one_line(ui, self.title, title_font, i.text, right - x);
         ui.painter().galley(pos2(x, y), title, i.text);
-        let sub = if self.held {
-            i.text_muted
-        } else {
-            i.text_faint
-        };
-        let w = rect.right() - space::SM - x;
         let y = y + title_h + 1.0;
-        let current = one_line(ui, self.current, sub_font.clone(), sub, w);
         ui.painter().galley(pos2(x, y), current, sub);
         if let Some(next) = &self.next {
             let next = one_line(ui, &format!("→ {next}"), sub_font, i.accent, w);
-            ui.painter().galley(pos2(x, y + NEXT_H), next, i.accent);
+            ui.painter()
+                .galley(pos2(x, y + wrapped + NEXT_H), next, i.accent);
         }
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
         match &self.asked {

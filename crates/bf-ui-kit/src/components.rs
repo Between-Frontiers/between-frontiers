@@ -548,12 +548,14 @@ impl<'a> Button<'a> {
                 _ => ink(ui).sunken,
             };
         }
-        let (mut text, mut sub) = (text, sub);
+        let (mut text, mut sub, mut stroke) = (text, sub, stroke);
         if !self.enabled {
+            // Flat and without an outline: a raised sheet with one is a button that works.
             fill = match self.variant {
                 Variant::Ghost => Color32::TRANSPARENT,
-                _ => ink(ui).raised.gamma_multiply(0.6),
+                _ => lerp_color(ink(ui).raised, ink(ui).border, 0.45),
             };
+            stroke = Color32::TRANSPARENT;
             text = ink(ui).text_faint;
             sub = ink(ui).text_faint;
         }
