@@ -99,7 +99,7 @@ ninguém paga por isso. Medido, uma trajetória, com a mesma base:
 - **Hipótese:** a (a) piora o erro porque a importação não se paga. Com o pagamento, ela melhora as
   cinco leituras contra a sua base, em vez de piorar quatro. É compatível, não prova: a base com
   pagamento já é muito pior.
-- **`payments_settle` segue fora do rd1.** `state.pt-BR.md` manda ligá-la só depois de o comércio
+- **`payments_settle` ficou fora do rd1 até 2026-12-27** (o dono a ligou com a cadeia da crise; `rules-together.pt-BR.md`, "A crise ligada"). `state.pt-BR.md` manda ligá-la só depois de o comércio
   acertar o sinal. Ligada agora, tira 15 % do PIB mundial e piora as cinco leituras. Não foi medida
   junto com `gold_standard` nem `capital_follows_rate`.
 
