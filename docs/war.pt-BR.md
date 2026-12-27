@@ -1980,10 +1980,11 @@ seguinte, empilhada):
     infantaria em tropa motorizada e blindada, sem olhar teto nenhum. A Alemanha passava do zero
     de Versalhes em março de 1925 sem ninguém ter decidido, também com jogador;
   - **a regra** (`war::arms::CapRoom`), para todo país: a conversão nova cabe no que falta para o
-    teto, contando o que está em serviço, na fila de encomendas e em conversão. O que não cabe fica
-    infantaria, e o dinheiro sobra no orçamento militar. A modernização segue o mesmo teto quando
-    a geração seguinte passa a contar nele (a infantaria que troca o caminhão pelo transporte
-    blindado);
+    teto, contando o que está em serviço, na fila de encomendas e em conversão. A parte da cota
+    do ano que o teto barra num tipo passa ao outro (a dos blindados alemães vai para os caminhões).
+    O que ainda não cabe fica infantaria, e o dinheiro sobra no orçamento militar. A modernização
+    segue o mesmo teto quando a geração seguinte passa a contar nele (a infantaria que troca o
+    caminhão pelo transporte blindado);
   - **passar do teto é decisão:** a categoria que o governo confirmou, às claras
     (`AllowArmsBreach`) ou em segredo (`ConcealArmsBreach`), converte como antes, e a quebra ou o
     indício seguem as regras de cima;
