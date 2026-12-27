@@ -18,7 +18,7 @@ use super::budget::{WEEKS, pct, with_gdp};
 use super::country_find::{self, FindUi};
 use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
 use super::government::TabContext;
-use super::map_pick::{self, CountryFor, Purpose, Request};
+use super::map_pick::{CountryFor, Purpose, Request};
 use super::trade_folder;
 use crate::keys::{self, Tip};
 use crate::tariff_view::{Category, PartnerLine, TOP_PARTNERS, TariffView, good_rate};

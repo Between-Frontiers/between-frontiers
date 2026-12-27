@@ -842,7 +842,8 @@ fn side(
             continue;
         }
         any = true;
-        let sides = (giver, if mine { &p.side_b } else { &p.side_a });
+        let other: &[String] = if mine { &p.side_b } else { &p.side_a };
+        let sides = (giver, other);
         clause(ui, i18n, world, cat, ci, c, w, sides, gdp, st, edit);
     }
     if !any {

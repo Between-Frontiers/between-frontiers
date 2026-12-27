@@ -12,7 +12,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui};
 
 use super::journal::Response;
-use super::map_pick::{self, CountryFor, Purpose, Request};
+use super::map_pick::{CountryFor, Purpose, Request};
 use crate::keys;
 use crate::tariff_view::TariffView;
 use crate::text::{country_article, country_name, money};
