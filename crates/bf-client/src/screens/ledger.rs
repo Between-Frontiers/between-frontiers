@@ -100,7 +100,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
 }
 
 fn scrolled(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui)) {
-    dossier::scroll(ui, ("ledger", id), true, |ui| {
+    dossier::scroll(ui, ("ledger", id), |ui| {
         ui.set_max_width(ui.available_width() - super::government::SCROLL_GUTTER);
         add(ui);
     });

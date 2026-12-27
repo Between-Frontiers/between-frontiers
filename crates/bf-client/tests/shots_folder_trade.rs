@@ -78,7 +78,8 @@ fn trade_folder_and_offers() {
             assert!(click_containing(&mut h, label), "open {name}");
             settle(&mut h);
             shot(&mut h, THEME, &format!("{n}-offer-{name}-{tag}"));
-            assert!(click_containing(&mut h, "←"), "back to the agendas");
+            // Escape goes back to the agendas.
+            h.key_press(Key::Escape);
             settle(&mut h);
         }
         h.key_press(Key::Escape);

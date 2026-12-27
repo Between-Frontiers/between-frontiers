@@ -14,7 +14,6 @@ defence-page-supplies = Supplies
 defence-page-doctrine = Doctrine and models
 defence-page-nuclear = Nuclear programme
 defence-doctrine-none = No doctrine or model in force.
-defence-nuclear-none = No nuclear programme and no ally’s umbrella.
 defence-gauge-men = In service
 defence-gauge-men-tip = Men in uniform in the whole country, in every force. Those of orders still to be delivered are left out.
 defence-gauge-forming = { $men } forming

@@ -137,31 +137,9 @@ pub fn rack_folder(ui: &mut Ui, rect: Rect, icon: Icon, name: &str, open: bool) 
 const FADE_H: f32 = 36.0;
 const FADE_BARE: f32 = 10.0;
 
-fn need_id() -> egui::Id {
-    egui::Id::unique("bf-dossier-page-need")
-}
-
-/// Forgets what the page of the last frame wanted. Before a page is written.
-pub fn page_begin(ui: &Ui) {
-    ui.data_mut(|d| d.remove::<f32>(need_id()));
-}
-
-/// The lowest point, on the screen, that what [`scroll`] holds would reach with nothing hidden,
-/// since [`page_begin`].
-pub fn page_need(ui: &Ui) -> Option<f32> {
-    ui.data(|d| d.get_temp(need_id()))
-}
-
 /// What scrolls on a sheet, in all the height left: a thin bar whenever something is hidden, and
-/// the page fading into the paper on the side where it goes on. `grows`: the folder may grow to
-/// show it whole ([`page_need`]); not for what fits itself to the height it is given.
-pub fn scroll(
-    ui: &mut Ui,
-    id: impl std::hash::Hash + std::fmt::Debug,
-    grows: bool,
-    add: impl FnOnce(&mut Ui),
-) {
-    let top = ui.cursor().top();
+/// the page fading into the paper on the side where it goes on.
+pub fn scroll(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui)) {
     // The pages of the folder leave the bar its room themselves.
     let room = std::mem::take(&mut ui.spacing_mut().scroll.floating_allocated_width);
     let out = egui::ScrollArea::vertical()
@@ -172,13 +150,6 @@ pub fn scroll(
             add(ui)
         });
     ui.spacing_mut().scroll.floating_allocated_width = room;
-    if grows {
-        let bottom = top + out.content_size.y;
-        ui.data_mut(|d| {
-            let need = d.get_temp_mut_or(need_id(), bottom);
-            *need = need.max(bottom);
-        });
-    }
     let view = out.inner_rect;
     // The bar keeps its place at the right.
     let bar = ui.spacing().scroll.bar_width + 2.0;
@@ -249,12 +220,32 @@ pub fn section(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
-/// An option of a choice: circled in red when it is in force, underlined when it is not.
+/// How [`paint_choice`] marks the option in force.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mark {
+    /// The red pen's ring: the page of the folder that is open, and nothing else.
+    Ring,
+    /// A thick line in the common ink: a filter, a mode, a value.
+    Line,
+}
+
+/// Width of the line under the option in force.
+const IN_FORCE_W: f32 = 3.0;
+
+/// An option of a choice: marked as `mark` says when it is in force, thinly underlined when it is
+/// not. Red is left to the open page and to what goes wrong.
 /// `label` is laid out with [`Color32::PLACEHOLDER`].
-pub(crate) fn paint_choice(ui: &Ui, rect: Rect, label: Arc<Galley>, in_force: bool, lit: bool) {
+pub(crate) fn paint_choice(
+    ui: &Ui,
+    rect: Rect,
+    label: Arc<Galley>,
+    mark: Mark,
+    in_force: bool,
+    lit: bool,
+) {
     let painter = ui.painter();
     let at = rect.center() - label.size() / 2.0;
-    if in_force {
+    if in_force && mark == Mark::Ring {
         painter.add(Shape::mesh(pen_ring(rect, seed_of(label.text()))));
         painter.galley(at, label, d::STAMP);
         return;
@@ -262,12 +253,18 @@ pub(crate) fn paint_choice(ui: &Ui, rect: Rect, label: Arc<Galley>, in_force: bo
     if lit {
         painter.rect_filled(rect, 0, SHEET.hover);
     }
+    let (line, words) = match (in_force, mark) {
+        (true, _) => (Stroke::new(IN_FORCE_W, SHEET.text), SHEET.text),
+        // Beside a thick line the others step back; a page not open is a link like any other.
+        (false, Mark::Line) => (Stroke::new(1.0, d::CONTROL_BORDER), SHEET.text_muted),
+        (false, Mark::Ring) => (Stroke::new(1.0, d::CONTROL_BORDER), SHEET.text),
+    };
     painter.hline(
         rect.shrink(space::XS).x_range(),
-        rect.bottom() - 1.0,
-        Stroke::new(1.0, d::CONTROL_BORDER),
+        rect.bottom() - line.width / 2.0 - 0.5,
+        line,
     );
-    painter.galley(at, label, SHEET.text);
+    painter.galley(at, label, words);
 }
 
 /// A number that is always the same for the same words: each option keeps its own ring.
@@ -507,28 +504,6 @@ mod tests {
         assert_eq!(hidden(0.0, 300.0, 400.0), (0.0, 0.0));
         assert_eq!(hidden(0.0, 500.0, 400.0), (0.0, 100.0));
         assert_eq!(hidden(100.0, 500.0, 400.0), (100.0, 0.0));
-        let ctx = context();
-        run(&ctx, |ui| {
-            page_begin(ui);
-            assert_eq!(page_need(ui), None);
-            let top = ui.cursor().top();
-            ui.scope(|ui| {
-                ui.set_max_height(100.0);
-                scroll(ui, "short", true, |ui| {
-                    ui.allocate_space(vec2(50.0, 40.0));
-                });
-            });
-            let short = page_need(ui).unwrap();
-            assert!(short - top < 100.0, "{short} from {top}");
-            scroll(ui, "itself", false, |ui| {
-                ui.allocate_space(vec2(50.0, 9000.0));
-            });
-            assert_eq!(page_need(ui), Some(short), "fits itself");
-            scroll(ui, "long", true, |ui| {
-                ui.allocate_space(vec2(50.0, 9000.0));
-            });
-            assert!(page_need(ui).unwrap() >= top + 9000.0);
-        });
     }
 
     #[test]

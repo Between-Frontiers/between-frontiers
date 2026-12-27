@@ -14,10 +14,10 @@ use egui::{Align2, Color32, Id, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2
 
 use super::budget::pct;
 use super::money::mood as word;
-use super::year_chart::year_step;
 use crate::keys;
 use crate::mood_view::{MoodAt, MoodSeries, MoodView};
 use crate::text::country_name;
+use bf_ui_kit::trend::year_step;
 
 const ROW_H: f32 = 24.0;
 const MOOD_H: f32 = 92.0;

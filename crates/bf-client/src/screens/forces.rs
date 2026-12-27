@@ -108,10 +108,21 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.spacing_mut().item_spacing.y = space::XS;
     Signs::read(cx.snap, cx.tag).show(ui, i18n, called_up(i18n, f));
     bf_ui_kit::gap(ui, space::XS);
-    let options = Page::ALL.map(|p| (p, i18n.tr(p.label_key())));
+    // A tab with nothing to hold goes, and whoever was sent there lands on the first.
+    let pages: Vec<Page> = Page::ALL
+        .into_iter()
+        .filter(|p| *p != Page::Nuclear || f.programme.is_some() || f.umbrella.is_some())
+        .collect();
+    if !pages.contains(&cx.orders.page) {
+        cx.orders.page = Page::Strength;
+    }
+    let options: Vec<_> = pages
+        .into_iter()
+        .map(|p| (p, i18n.tr(p.label_key())))
+        .collect();
     let numbers = ["1", "2", "3", "4", "5"];
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
-    keys::segmented(ui, &mut cx.orders.page, &options, &tips);
+    keys::page_tabs(ui, &mut cx.orders.page, &options, &tips);
     bf_ui_kit::gap(ui, space::XS);
     // The gauges stay in sight where the lines under them still have room.
     cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
@@ -580,9 +591,6 @@ fn doctrine(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
 fn nuclear(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     programme(ui, cx);
     umbrella(ui, cx.i18n, f);
-    if f.programme.is_none() && f.umbrella.is_none() {
-        bf_ui_kit::muted(ui, &cx.i18n.tr("defence-nuclear-none"));
-    }
 }
 
 /// N-IA: the ally whose tested arsenal shelters the country, and what the AI reads of it.
@@ -1003,14 +1011,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
 /// The second step of a rare decision: what changes, in red, then the confirming button (Y)
 /// and the way back (N) side by side. `Some(true)` confirmed, `Some(false)` kept.
 fn confirm_step(ui: &mut Ui, i18n: &I18n, explain: &str, sure: &str, id: &str) -> Option<bool> {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(i18n.tr(explain))
-                .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                .color(ink(ui).danger),
-        )
-        .wrap(),
-    );
+    bf_ui_kit::warn(ui, &i18n.tr(explain));
     ui.horizontal(|ui| {
         let yes = Button::danger(&i18n.tr(sure))
             .size(ButtonSize::Small)
@@ -1457,7 +1458,7 @@ fn ammunition(ui: &mut Ui, i18n: &I18n, a: &crate::forces_view::AmmunitionLine) 
         } else {
             "forces-ammo-empty"
         };
-        warn(ui, &i18n.tr_args(key, &[("share", arg(share(a.share)))]));
+        bf_ui_kit::warn(ui, &i18n.tr_args(key, &[("share", arg(share(a.share)))]));
     } else {
         bf_ui_kit::stat_row(ui, &i18n.tr("forces-ammo-available"), &share(a.share));
     }
@@ -1709,7 +1710,7 @@ fn budget(
         "forces-budget-over",
         &[("next", arg(i18n.int(by_class.unwrap_or(b.floor()))))],
     );
-    warn(ui, &over);
+    bf_ui_kit::warn(ui, &over);
     bf_ui_kit::small(ui, &i18n.tr("forces-budget-note"));
 }
 
@@ -1758,7 +1759,7 @@ fn by_class(ui: &mut Ui, i18n: &I18n, b: &crate::forces_view::ByClassLine) {
             &[("januaries", Arg::Num(b.ahead.len() as f64))],
         );
         let floor = b.here as f64 * 0.05;
-        super::year_chart::Series::toward(points, b.target as f64, vec![note], floor, |v| {
+        bf_ui_kit::Trend::toward(points, b.target as f64, vec![note], floor, |v| {
             i18n.compact(v)
         })
         .show(ui);
@@ -2234,10 +2235,10 @@ fn queue(
         }
         bf_ui_kit::small(ui, &parts.join(" · "));
         if r.no_maker {
-            warn(ui, &i18n.tr("orders-no-maker"));
+            bf_ui_kit::warn(ui, &i18n.tr("orders-no-maker"));
         }
         if r.waiting_weeks > 0 {
-            warn(
+            bf_ui_kit::warn(
                 ui,
                 &i18n.tr_args(
                     if view.at_war {
@@ -2283,17 +2284,6 @@ fn queue(
         });
         bf_ui_kit::gap(ui, space::XS);
     }
-}
-
-fn warn(ui: &mut Ui, text: &str) {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(text)
-                .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                .color(ink(ui).danger),
-        )
-        .wrap(),
-    );
 }
 
 fn new_order(
@@ -2380,7 +2370,7 @@ fn new_order(
     };
     if o.no_maker {
         // Said before the click, not after: the order would be refused.
-        warn(ui, &i18n.tr("orders-no-maker"));
+        bf_ui_kit::warn(ui, &i18n.tr("orders-no-maker"));
         return;
     }
     let count = st.count.max(1);
@@ -2474,7 +2464,7 @@ fn new_order(
         colonial: view.colonies && st.colonial,
     };
     if st.confirming && large {
-        warn(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "orders-confirm",
@@ -2788,7 +2778,7 @@ fn arms_cap(
     if kept >= count {
         return;
     }
-    warn(
+    bf_ui_kit::warn(
         ui,
         &i18n.tr_args(
             "orders-arms-cut",
@@ -2883,7 +2873,7 @@ fn secret_lines(ui: &mut Ui, i18n: &I18n, s: &crate::orders_view::Secret) {
         ),
     );
     if s.suspected_by > 0 {
-        warn(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "orders-arms-secret-suspected",
@@ -2957,7 +2947,7 @@ fn where_lines(
     if let Some(h) = &a.host
         && !a.host_cooperates
     {
-        warn(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "orders-arms-where-lapsed",

@@ -36,7 +36,7 @@ pub struct Account<'a> {
     /// Drawn in the bar's place: a level on a scale with a zero in the middle, or a small curve.
     pub drawing: Option<Drawing<'a>>,
     /// The figure year by year, under the tip's text.
-    pub series: Option<&'a super::year_chart::Series>,
+    pub series: Option<&'a bf_ui_kit::Trend>,
 }
 
 /// What an account row draws in the place of its bar.
@@ -71,7 +71,7 @@ impl<'a> Account<'a> {
         self
     }
 
-    pub fn series(mut self, series: &'a super::year_chart::Series) -> Self {
+    pub fn series(mut self, series: &'a bf_ui_kit::Trend) -> Self {
         self.series = Some(series);
         self
     }
@@ -131,14 +131,25 @@ impl<'a> Account<'a> {
             font.clone(),
             label_color,
         );
+        // What goes wrong has a mark, not the colour alone; a number below zero has its sign.
+        let alarm = self.tone == Some(ink(ui).danger) && !self.value.starts_with(['-', '−']);
+        let mark = if alarm { size::BODY + space::XS } else { 0.0 };
         let value = value_galley(
             ui,
             self.value,
             self.tone.unwrap_or(ink(ui).text),
-            rect.right() - label.right() - space::SM,
+            rect.right() - label.right() - space::SM - mark,
         );
-        let value_at = Align2::RIGHT_CENTER.anchor_size(rect.right_center(), value.size());
+        let mut value_at = Align2::RIGHT_CENTER.anchor_size(rect.right_center(), value.size());
         painter.galley(value_at.min, value, ink(ui).text);
+        if alarm {
+            value_at.min.x -= mark;
+            let at = Rect::from_center_size(
+                egui::pos2(value_at.left() + size::BODY / 2.0, rect.center().y),
+                Vec2::splat(size::BODY),
+            );
+            bf_ui_kit::paint_icon(ui, bf_ui_kit::Icon::Alert, at, ink(ui).danger);
+        }
         if self.total && on_paper(ui) {
             dossier::total_lines(ui, rect);
         }
