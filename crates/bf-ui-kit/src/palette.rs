@@ -47,6 +47,14 @@ pub mod map {
         Color32::from_rgba_unmultiplied(255, 208, 106, alpha)
     }
 
+    /// A railway: the dark bed and the light ties over it.
+    pub const fn rail_bed(alpha: u8) -> Color32 {
+        Color32::from_rgba_unmultiplied_const(42, 29, 18, alpha)
+    }
+    pub const fn rail_ties(alpha: u8) -> Color32 {
+        Color32::from_rgba_unmultiplied_const(239, 227, 196, alpha)
+    }
+
     /// Shortage, half and plenty.
     pub const SHORT: Rgb = [190, 60, 50];
     pub const HALF: Rgb = [215, 170, 70];

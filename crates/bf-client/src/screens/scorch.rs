@@ -56,6 +56,17 @@ pub fn open_label(i18n: &I18n, enemy: &str, s: &Scorch) -> String {
     )
 }
 
+/// The title of the window while the decision shows.
+pub fn title(i18n: &I18n, enemy: &str) -> String {
+    i18n.tr_args(
+        "scorch-title",
+        &[
+            ("country", arg(crate::text::with_article(i18n, enemy))),
+            ("article", arg(country_article(i18n, enemy))),
+        ],
+    )
+}
+
 pub fn show(
     ui: &mut Ui,
     i18n: &I18n,
@@ -66,16 +77,6 @@ pub fn show(
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
-    let name = |k: &str| {
-        i18n.tr_args(
-            k,
-            &[
-                ("country", arg(crate::text::with_article(i18n, enemy))),
-                ("article", arg(country_article(i18n, enemy))),
-            ],
-        )
-    };
-    bf_ui_kit::title(ui, &name("scorch-title"));
     let pct = |x: i32| super::budget::pct(i18n, f64::from(x) / 10.0, 1);
     bf_ui_kit::body(
         ui,

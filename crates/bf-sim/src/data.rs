@@ -2018,6 +2018,11 @@ impl GameData {
                         // The clauses that need the war count with it (`ClauseCatalogue::war_live`).
                         clauses: self.clauses.clone().map(|mut c| {
                             c.war_live = switches.war;
+                            c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
+                            c.caps_live = switches.arms_by_type;
+                            c.cooperation_live = switches.arms_by_type
+                                && switches.arms_secret
+                                && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
