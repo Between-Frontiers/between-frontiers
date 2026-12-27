@@ -777,7 +777,7 @@ impl System<GameWorld> for PoliticsSystem {
                 .player
                 .and_then(|id| world.countries.iter().position(|(i, _)| i == id));
             let idle = match self.programmes {
-                Some(_) => crate::econ::gold::unemployment(&econ.regions, econ.markets.len()),
+                Some(_) => measure::jobless(&self.cat, world),
                 None => Vec::new(),
             };
             for (c, f) in facts.iter().enumerate().take(n) {

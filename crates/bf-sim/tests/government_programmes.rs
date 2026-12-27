@@ -112,6 +112,27 @@ fn italy_enacts_its_list_one_law_a_year() {
     );
 }
 
+/// Peasants on their own land are not jobless: an elected government at full employment has no
+/// programme, and one whose townspeople lost their jobs has.
+#[test]
+fn the_crisis_programme_waits_for_real_unemployment() {
+    let w = january(seated(), 1926, None, None);
+    for tag in ["USA", "GBR", "GER", "FRA"] {
+        assert!(enacted(&w, tag).is_empty(), "{tag}");
+    }
+    let mut slump = seated().clone();
+    let usa = index(&slump, "USA");
+    for r in &mut slump.econ.regions {
+        if usize::from(r.market) == usa {
+            for p in &mut r.pops {
+                p.employed = 0;
+            }
+        }
+    }
+    let slump = january(&slump, 1926, None, None);
+    assert_eq!(years(&enacted(&slump, "USA")), [(1926, "regulated_market")]);
+}
+
 #[test]
 fn a_country_with_a_player_keeps_its_laws() {
     let w = january(seated(), 1926, None, Some("ITA"));

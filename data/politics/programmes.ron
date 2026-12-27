@@ -64,7 +64,8 @@
             source: "laws.ron: CHN 1929-02-01, 1929-12-30, 1943-01-11; TUR 1929-10-01, 1936-06-08; PRS 1928-05-10",
         ),
         (
-            // An elected government in a slump: who votes and who rules say it is elected.
+            // An elected government in a slump: who votes and who rules say it is elected. A
+            // peasant on a plot of its own is not jobless here (`polity::measure::jobless`).
             key: "crisis_reform",
             when: [Unemployment(150), NotLaw("no_free_elections")],
             one_of: [["parliamentary_monarchy", "parliamentary_republic", "presidential_republic", "free_city"]],

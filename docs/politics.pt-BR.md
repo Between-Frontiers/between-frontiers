@@ -426,7 +426,7 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
 | `revolutionary` | partido único com economia já estatal | planificação, coletivização, passaporte interno, Estado policial | 1 a cada 2 anos |
 | `nationalist` | Mussolini, ou regime que cai para partido único ou ditadura militar | sindicatos do Estado, censura prévia, polícia política, fim das eleições livres | 1 por ano |
 | `nation_building` | Chiang ou forma de governo nova, em país com capitulações | tarifa de proteção, leis de fábrica, fim das capitulações | 1 por ano |
-| `crisis_reform` | governo eleito com desemprego de 15 % ou mais | mercado regulado, negociação coletiva, seguro social, código do trabalho | 1 por ano |
+| `crisis_reform` | governo eleito com desemprego de 15 % ou mais na metrópole, sem contar o camponês que vive da própria terra | mercado regulado, negociação coletiva, seguro social, código do trabalho | 1 por ano |
 | `opening` | regime que passa a república ou monarquia parlamentar | voto universal, imprensa livre, liberdades civis, emigração livre | 1 por ano |
 
 - **Não volta atrás.** Cada lei diz quais leis substitui (`from`). Com outra em vigor, o passo é pulado.
