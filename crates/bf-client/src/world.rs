@@ -331,6 +331,8 @@ pub struct World {
     pub scenario_countries: usize,
     /// Status of every country of the scenario, to undo a campaign's border changes.
     scenario_status: Vec<Status>,
+    /// The theatres of the states (`data/map/theatres.ron`); `None` when the file is missing.
+    pub theatres: Option<std::sync::Arc<bf_sim::war::theatres::Theatres>>,
     /// The clause catalogue of treaties (`data/diplomacy/clauses.ron`): what a subject yields.
     pub clauses: Option<bf_sim::treaty::ClauseCatalogue>,
 }
@@ -487,6 +489,7 @@ impl World {
             candidates: Vec::new(),
             scenario_countries: 0,
             scenario_status: Vec::new(),
+            theatres: None,
             clauses: None,
         };
         world.scenario_countries = world.countries.len();
@@ -808,6 +811,16 @@ impl World {
     }
 
     /// Whether any deposit or land data was loaded.
+    /// Reads the theatres of the states of this map.
+    pub fn load_theatres(&mut self, path: &Path) -> Result<(), WorldError> {
+        let file: bf_sim::war::theatres::TheatresFile = read_ron(path)?;
+        let states = self.states.iter().map(|s| (s.def.id, s.def.key.as_str()));
+        let theatres = bf_sim::war::theatres::Theatres::resolve(&file, states)
+            .map_err(|e| WorldError(format!("{}: {e}", path.display())))?;
+        self.theatres = Some(std::sync::Arc::new(theatres));
+        Ok(())
+    }
+
     pub fn has_resources(&self) -> bool {
         self.deposits.iter().any(|d| !d.is_empty()) || self.land.iter().any(Option::is_some)
     }

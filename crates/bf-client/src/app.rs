@@ -8,6 +8,7 @@ use crate::map::canals::Canal;
 use crate::map::cities::{Cities, CityDef, Rivers};
 use crate::map::ground::Ground;
 use crate::map::landmark::{Models, MonumentsFile};
+use crate::map::theatres::Layer;
 use crate::map::vector::{self, Buffers, Mesh};
 use crate::map::{MapData, MapView, gpu::MapGpu, read_ids};
 use crate::paths::Paths;
@@ -473,6 +474,9 @@ fn load_world(paths: &Paths) -> Result<Loaded, String> {
     .map(|f| f.countries)
     .unwrap_or_default();
     world.clauses = read_optional(&paths.data.join("diplomacy/clauses.ron"));
+    if let Err(e) = world.load_theatres(&paths.data.join("map/theatres.ron")) {
+        log(&format!("{e}; the map goes without theatres"));
+    }
     let relief = crate::map::Relief::load(&map_dir.join("relief.png"))
         .unwrap_or_else(crate::map::Relief::flat);
     let mut map = MapData::build(&world, w, h, ids, relief);
@@ -488,8 +492,9 @@ fn load_world(paths: &Paths) -> Result<Loaded, String> {
         Err(e) => log(&format!("forest.png: {e}; the map goes without woods")),
     }
     let mesh = match load_vector(&map_dir.join("provinces.arcs"), &map) {
-        Ok((v, mut mesh)) => {
+        Ok((v, mut mesh, arcs)) => {
             map.vector = Some(v);
+            map.theatres = Layer::new(&world, &map, Some(&arcs));
             let canals: Vec<Canal> =
                 read_optional(&paths.data.join("map/canals.ron")).unwrap_or_default();
             let file = map_dir.join("rivers.arcs");
@@ -502,6 +507,7 @@ fn load_world(paths: &Paths) -> Result<Loaded, String> {
         }
         Err(e) => {
             log(&format!("provinces.arcs: {e}; the borders stay in steps"));
+            map.theatres = Layer::new(&world, &map, None);
             None
         }
     };
@@ -509,7 +515,10 @@ fn load_world(paths: &Paths) -> Result<Loaded, String> {
     Ok((world, map, mesh, cities))
 }
 
-fn load_vector(path: &std::path::Path, map: &MapData) -> Result<(vector::VectorMap, Mesh), String> {
+fn load_vector(
+    path: &std::path::Path,
+    map: &MapData,
+) -> Result<(vector::VectorMap, Mesh, bf_map::Arcs), String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let arcs = bf_map::Arcs::from_bytes(&bytes).map_err(|e| e.to_string())?;
     if (arcs.width, arcs.height, u32::from(arcs.provinces))
@@ -517,7 +526,8 @@ fn load_vector(path: &std::path::Path, map: &MapData) -> Result<(vector::VectorM
     {
         return Err("made for another map".into());
     }
-    vector::build(&arcs)
+    let (map, mesh) = vector::build(&arcs)?;
+    Ok((map, mesh, arcs))
 }
 
 fn add_rivers(

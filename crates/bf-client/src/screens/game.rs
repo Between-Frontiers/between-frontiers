@@ -889,6 +889,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             MapMode::Interactive
         };
         view.english = i18n.locale() == bf_i18n::Locale::En;
+        let on_theatres = view.lens == crate::map::lens::Lens::Theatres;
+        if on_theatres && let Some(t) = &world.theatres {
+            let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
+            view.theatre_names = t.list.iter().map(name).collect();
+        }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
         if picking {
             // Choosing on the map: a click puts a lit place in or takes it out, and with one
@@ -946,6 +951,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 picked: Some(super::journal::MONUMENTS.to_owned()),
                 ..Default::default()
             });
+        } else if on_theatres
+            && let Some(id) = response.clicked_province
+            && let Some(t) = crate::map::theatres::chosen_by_click(
+                world,
+                world.provinces[id as usize - 1].state,
+                view.selected_theatre,
+            )
+        {
+            // On the theatres' lens the first click chooses the theatre; the next, inside it, goes
+            // on to the country or the state.
+            view.selected_theatre = Some(t);
         } else if let Some(id) = response.clicked_province {
             // A click picks the state, and its panel leads up to the country; from afar, the
             // country itself.
@@ -1031,6 +1047,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             ui.ctx().request_repaint();
         }
         if response.clicked_sea && !picking {
+            if on_theatres {
+                view.selected_theatre = None;
+            }
             state.selected = None;
             state.selected_state = None;
         }

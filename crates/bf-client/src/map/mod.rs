@@ -14,6 +14,7 @@ pub mod rails;
 pub mod sea;
 pub mod ship;
 pub mod table;
+pub mod theatres;
 pub mod trade_routes;
 pub mod vector;
 pub mod water;
@@ -73,6 +74,8 @@ pub struct MapData {
     pub forest: Option<forest::Forest>,
     /// The borders as vectors, for the click; without them it reads `ids`.
     pub vector: Option<vector::VectorMap>,
+    /// The borders and the names of the theatres; `None` without `data/map/theatres.ron`.
+    pub theatres: Option<theatres::Layer>,
 }
 
 pub struct Relief {
@@ -188,6 +191,7 @@ impl MapData {
             ground,
             forest: None,
             vector: None,
+            theatres: None,
         }
     }
 
@@ -856,6 +860,12 @@ pub struct MapView {
     stop: Stop,
     /// Map mode.
     pub lens: lens::Lens,
+    /// The theatre chosen, lit while `Lens::Theatres` is on and kept while it is off.
+    pub selected_theatre: Option<u8>,
+    /// The names of the theatres in the player's language, by number, for `Lens::Theatres`.
+    pub theatre_names: Vec<String>,
+    /// The choice the present colours were made for, on `Lens::Theatres`.
+    theatre_painted: Option<Option<u8>>,
     /// Current province colours and a version that changes with them; the GPU side uploads a
     /// version it has not seen, whichever frame gets drawn.
     palette: Arc<Vec<[u8; 4]>>,
@@ -883,14 +893,23 @@ impl MapView {
             rails: rails::Rails::default(),
             english: false,
             lens: lens::Lens::Political,
+            selected_theatre: None,
+            theatre_names: Vec::new(),
+            theatre_painted: None,
             palette: Arc::new(map.palette.clone()),
             palette_version: 1,
         }
     }
 
+    /// The colour of each province id in use.
+    pub fn colours(&self) -> &[[u8; 4]] {
+        &self.palette
+    }
+
     pub fn set_palette(&mut self, palette: Vec<[u8; 4]>) {
         self.palette = Arc::new(palette);
         self.palette_version += 1;
+        self.theatre_painted = None;
     }
 
     /// The box around the selected state; found once, it reads the whole map.
@@ -947,6 +966,12 @@ impl MapView {
         names: &dyn Fn(usize) -> String,
         mode: MapMode,
     ) -> MapResponse {
+        let on_theatres = self.lens == lens::Lens::Theatres;
+        if on_theatres && self.theatre_painted != Some(self.selected_theatre) {
+            let chosen = self.selected_theatre;
+            self.set_palette(theatres::palette(world, political_palette(world), chosen));
+            self.theatre_painted = Some(chosen);
+        }
         let sense = match mode {
             MapMode::Backdrop => Sense::hover(),
             MapMode::Interactive | MapMode::Annotate { .. } => Sense::click_and_drag(),
@@ -1230,8 +1255,19 @@ impl MapView {
             &mut self.rails,
             shown,
         );
+        let theatres = map.theatres.as_ref().filter(|_| on_theatres);
+        if let Some(t) = theatres {
+            let painter = ui.painter().with_clip_rect(rect);
+            t.paint(&painter, rect, &camera, self.selected_theatre);
+        }
         if self.show_labels {
-            self.paint_labels(ui, rect, &camera, map, names, mode);
+            // From afar the theatres are named, and up close the countries.
+            if let Some(t) = theatres.filter(|_| out.far) {
+                let painter = ui.painter().with_clip_rect(rect);
+                t.paint_names(&painter, rect, &camera, &self.theatre_names);
+            } else {
+                self.paint_labels(ui, rect, &camera, map, names, mode);
+            }
             if shown > 0.0 {
                 self.paint_cities(ui, rect, &camera, sight, shown);
             }
@@ -1367,6 +1403,7 @@ mod tests {
             },
             forest: None,
             vector: None,
+            theatres: None,
         }
     }
 

@@ -41,7 +41,7 @@ enum Family {
 
 /// The ties family's list: influence both ways, then the blocs in the order of
 /// `blocs_view::KINDS`, then the wars (`lens-ties-*`).
-const TIES_ITEMS: [&str; 8] = [
+const TIES_ITEMS: [&str; 9] = [
     "influence_over",
     "influence_on",
     "military",
@@ -50,6 +50,7 @@ const TIES_ITEMS: [&str; 8] = [
     "war",
     "gold",
     "fronts",
+    "theatres",
 ];
 /// Index of the war lens in [`TIES_ITEMS`].
 const TIES_WAR: usize = 5;
@@ -57,6 +58,8 @@ const TIES_WAR: usize = 5;
 const TIES_GOLD: usize = 6;
 /// Index of the drawn fronts' lens in [`TIES_ITEMS`].
 const TIES_FRONTS: usize = 7;
+/// Index of the theatres' lens in [`TIES_ITEMS`].
+const TIES_THEATRES: usize = 8;
 
 /// Index of a ties lens in [`TIES_ITEMS`].
 fn ties_index(lens: Lens) -> Option<usize> {
@@ -66,6 +69,7 @@ fn ties_index(lens: Lens) -> Option<usize> {
         Lens::War => Some(TIES_WAR),
         Lens::Gold => Some(TIES_GOLD),
         Lens::Fronts => Some(TIES_FRONTS),
+        Lens::Theatres => Some(TIES_THEATRES),
         _ => None,
     }
 }
@@ -79,6 +83,7 @@ fn ties_lens(i: usize) -> Lens {
         TIES_WAR => Lens::War,
         TIES_GOLD => Lens::Gold,
         TIES_FRONTS => Lens::Fronts,
+        TIES_THEATRES => Lens::Theatres,
         k => Lens::Blocs(k - 2),
     }
 }
@@ -92,9 +97,12 @@ fn family(lens: Lens) -> Family {
         Lens::Farm(_) => Family::Farms,
         Lens::Local(_) => Family::Infrastructure,
         Lens::Sea => Family::Sea,
-        Lens::Influence { .. } | Lens::Blocs(_) | Lens::War | Lens::Fronts | Lens::Gold => {
-            Family::Ties
-        }
+        Lens::Influence { .. }
+        | Lens::Blocs(_)
+        | Lens::War
+        | Lens::Fronts
+        | Lens::Gold
+        | Lens::Theatres => Family::Ties,
         Lens::State(_) => Family::States,
     }
 }
@@ -681,6 +689,16 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
         gold_legend(ui, i18n, world);
         return;
     }
+    if current == Lens::Theatres {
+        let Some(t) = world.theatres.as_deref() else {
+            bf_ui_kit::small(ui, &i18n.tr("lens-no-data"));
+            return;
+        };
+        let names = t.list.iter().map(|(key, _)| theatre_name(i18n, key));
+        let hue = |i: usize| crate::map::theatres::hue(i as u8);
+        two_columns(ui, names.enumerate().map(|(i, name)| (hue(i), name)));
+        return;
+    }
     if let Lens::State(m) = current {
         state_legend(ui, i18n, world, m);
         return;
@@ -727,26 +745,9 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
             );
         }
         Lens::Climate => {
-            let w = ui.available_width();
-            let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 7.0 * 20.0), Sense::hover());
-            let painter = ui.painter();
-            for (i, key) in CLIMATES.iter().enumerate() {
-                let x = rect.left() + (i % 2) as f32 * (w / 2.0);
-                let y = rect.top() + (i / 2) as f32 * 20.0;
-                let c = map_colors::CLIMATES[i];
-                painter.rect_filled(
-                    Rect::from_min_size(Pos2::new(x, y + 3.0), Vec2::splat(12.0)),
-                    radius::XS,
-                    paint(c),
-                );
-                painter.text(
-                    Pos2::new(x + 18.0, y + 9.0),
-                    Align2::LEFT_CENTER,
-                    i18n.tr(&format!("climate-{key}")),
-                    sans(size::CAPTION),
-                    color::TEXT,
-                );
-            }
+            let name = |k: &&str| i18n.tr(&format!("climate-{k}"));
+            let names = CLIMATES.iter().map(name);
+            two_columns(ui, map_colors::CLIMATES.into_iter().zip(names));
         }
         Lens::Political
         | Lens::Pick
@@ -757,8 +758,38 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
         | Lens::War
         | Lens::Fronts
         | Lens::Gold
+        | Lens::Theatres
         | Lens::State(_) => {}
     }
+}
+
+/// A legend of many colours, each with its name, in two columns.
+fn two_columns(ui: &mut Ui, items: impl ExactSizeIterator<Item = ([u8; 3], String)>) {
+    let w = ui.available_width();
+    let rows = items.len().div_ceil(2);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, rows as f32 * 20.0), Sense::hover());
+    let painter = ui.painter();
+    for (i, (c, name)) in items.enumerate() {
+        let x = rect.left() + (i % 2) as f32 * (w / 2.0);
+        let y = rect.top() + (i / 2) as f32 * 20.0;
+        painter.rect_filled(
+            Rect::from_min_size(Pos2::new(x, y + 3.0), Vec2::splat(12.0)),
+            radius::XS,
+            paint(c),
+        );
+        painter.text(
+            Pos2::new(x + 18.0, y + 9.0),
+            Align2::LEFT_CENTER,
+            name,
+            sans(size::CAPTION),
+            color::TEXT,
+        );
+    }
+}
+
+/// The name of the theatre with this key in `data/map/theatres.ron`.
+pub fn theatre_name(i18n: &I18n, key: &str) -> String {
+    i18n.tr(&format!("theatre-{key}"))
 }
 
 /// The sea lens: the ice of each zone, and how to ask for a route.
@@ -886,6 +917,12 @@ pub fn tooltip_line(
         Lens::War => war_tip(i18n, world, state),
         Lens::Fronts => fronts_tip(i18n, world, state),
         Lens::Gold => gold_tip(i18n, world, state),
+        Lens::Theatres => {
+            let of = world.theatres.as_deref()?;
+            let t = of.of(world.states.get(state)?.def.id)?;
+            let name = Arg::String(theatre_name(i18n, &of.list[usize::from(t)].0));
+            Some(i18n.tr_args("tip-theatre", &[("theatre", name)]))
+        }
         Lens::State(m) => state_tip(i18n, world, state, m),
         Lens::Local(i) => {
             let v = world.live_local.get(state)?.get(i).copied()?;
