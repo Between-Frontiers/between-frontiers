@@ -326,9 +326,21 @@ fn condition(ui: &mut Ui, i18n: &I18n, c: &ConditionLine) {
     bf_ui_kit::stat_row(ui, &label, &value);
 }
 
-/// What an entry reads of the world outside the politics, by its name.
+/// What an entry reads beyond the conditions of an agenda, by its name.
 fn world_condition(i18n: &I18n, c: &Condition) -> String {
     match c {
+        Condition::AnyLaw(ks) => {
+            let laws = ks
+                .iter()
+                .map(|k| i18n.tr(&format!("law-{k}")))
+                .reduce(|a, b| {
+                    i18n.tr_args("history-condition-law-or", &[("a", arg(a)), ("b", arg(b))])
+                });
+            i18n.tr_args(
+                "history-condition-law",
+                &[("law", arg(laws.unwrap_or_default()))],
+            )
+        }
         Condition::AgreementEnded(k) => i18n.tr_args(
             "history-condition-agreement-ended",
             &[("treaty", arg(i18n.tr(&format!("treaty-{k}"))))],

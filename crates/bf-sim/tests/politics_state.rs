@@ -224,3 +224,28 @@ fn laws_reach_the_economy_and_regimes_change() {
         Some(one_party)
     );
 }
+
+/// The movements are held by position: a state with another number of them than the catalogue,
+/// under the same laws, is refused rather than read as other movements.
+#[test]
+fn a_state_with_another_number_of_movements_is_refused() {
+    let data = GameData::load(&root()).unwrap();
+    let p = data.politics.as_ref().unwrap();
+    let held = session(&data, 1).world().politics.clone();
+
+    let mut same = held.clone();
+    assert!(same.fit(p));
+    assert_eq!(same, held);
+
+    let mut fewer = held.clone();
+    for m in &mut fewer.movements {
+        m.pop();
+    }
+    assert!(!fewer.fit(p));
+
+    let mut more = held;
+    for m in &mut more.movements {
+        m.push(Default::default());
+    }
+    assert!(!more.fit(p));
+}

@@ -168,6 +168,23 @@ fn holds(d: &GameData, w: &GameWorld, country: &str, when: &str) -> bool {
     setup.readings(0, Some(0), w)[0].holds
 }
 
+/// The law of the time or one that goes further; the exact law, only itself.
+#[test]
+fn a_law_that_goes_further_is_read() {
+    let d = data("");
+    let mut w = d.new_world();
+    let p = d.politics.as_ref().unwrap();
+    let jap = index(&w, "JAP");
+    let any = r#"AnyLaw(["male_suffrage", "universal_suffrage"])"#;
+    assert!(!holds(&d, &w, "JAP", any));
+    for (law, exact) in [("male_suffrage", true), ("universal_suffrage", false)] {
+        let l = p.law(law).unwrap();
+        w.politics.laws[jap][usize::from(p.laws[l].group)] = Some(l as u16);
+        assert!(holds(&d, &w, "JAP", any), "{law}");
+        assert_eq!(holds(&d, &w, "JAP", r#"Law("male_suffrage")"#), exact);
+    }
+}
+
 /// The agreements: the occupation of the Ruhr is in force and then ended; the alliance of France
 /// and Poland binds either to the other, by its clause and no other.
 #[test]
