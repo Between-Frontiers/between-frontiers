@@ -111,10 +111,17 @@ fn the_interwar_conditions_are_measured_and_named() {
         (manchukuo.milestones[0].when.iter()).all(|c| !c.reading.holds && c.reading.now.is_none())
     );
     assert!(!read("CAN").entries[0].milestones[0].when[0].reading.holds);
+    let v = read("CAN");
+    let pension = (v.entries.iter())
+        .find(|e| e.key == "old_age_pensions")
+        .expect("Canada's pension");
+    assert_eq!(pension.milestones[0].when.len(), 1, "two laws, one line");
+    assert!(!pension.milestones[0].when[0].reading.holds);
     for locale in ["pt-BR", "en"] {
         let dir = root().join("assets/i18n").join(locale);
         let text = std::fs::read_to_string(dir.join("history-entries.ftl")).expect("ftl");
         for k in [
+            "law-or",
             "agreement-ended",
             "agreement-with",
             "holds",

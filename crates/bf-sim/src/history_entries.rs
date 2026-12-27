@@ -34,6 +34,9 @@ pub const AFTER_WINDOW_YEARS: i32 = 2;
 pub enum Condition {
     /// The law (catalogue key) is in force.
     Law(String),
+    /// One of these laws (catalogue keys) is in force: the one of the time, or one that goes
+    /// further. Pushes no movement (`history_pressure`).
+    AnyLaw(Vec<String>),
     /// The law is not in force.
     NotLaw(String),
     /// The movement (catalogue key) has at least this support, per mille.
@@ -118,6 +121,7 @@ pub struct Names<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Resolved {
     Law(u16),
+    AnyLaw(Vec<u16>),
     NotLaw(u16),
     Movement(u16, u16),
     Unemployment(u16),
@@ -160,6 +164,10 @@ pub(crate) fn resolve_condition(p: &Politics, c: &Condition) -> Result<Resolved,
     };
     Ok(match c {
         Condition::Law(k) => Resolved::Law(law(k)?),
+        Condition::AnyLaw(ks) if ks.is_empty() => return Err("AnyLaw lists no law".into()),
+        Condition::AnyLaw(ks) => {
+            Resolved::AnyLaw(ks.iter().map(|k| law(k)).collect::<Result<_, _>>()?)
+        }
         Condition::NotLaw(k) => Resolved::NotLaw(law(k)?),
         Condition::Movement(k, at) => Resolved::Movement(
             p.movement(k)
@@ -397,6 +405,10 @@ pub(crate) fn holds(c: &Resolved, world: &GameWorld, country: usize, unemploymen
     let gold = || world.gold.countries.get(country).map(|g| g.regime);
     match *c {
         Resolved::Law(l) => s.laws_in_force(country).contains(&Some(l)),
+        Resolved::AnyLaw(ref ls) => {
+            let laws = s.laws_in_force(country);
+            ls.iter().any(|&l| laws.contains(&Some(l)))
+        }
         Resolved::NotLaw(l) => !s.laws_in_force(country).contains(&Some(l)),
         Resolved::Movement(k, at) => s
             .movements
