@@ -1,0 +1,180 @@
+//! Power lines between states (`econ::power_lines`, `Switches::power_lines`): off, the world holds
+//! none; on, the first week strings those the free exchange would have used, the states are served
+//! as before, and a line cut by a front or a border carries nothing until both ends are in one hand.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use bf_sim::data::GameData;
+use bf_sim::econ::power_lines::live;
+use bf_sim::game::{GameWorld, Session};
+use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use laplace_schelling::hash::hash_of;
+use laplace_schelling::{Date, Fixed};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn off() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| GameData::load(&root()).unwrap())
+}
+
+fn on() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| {
+        GameData::load_with(&root(), "power_lines,seller_gets_what_was_paid").unwrap()
+    })
+}
+
+fn session(d: &GameData, threads: usize) -> Session {
+    Session::new(
+        d.new_world(),
+        1925,
+        Date::new(1925, 1, 1),
+        threads,
+        Some(d.rules()),
+    )
+}
+
+/// Share of the states' demand for power met last week.
+fn met(w: &GameWorld, d: &GameData) -> f64 {
+    let g = d.catalogue.good("electricity").unwrap();
+    let li = bf_sim::econ::local::local_index(&d.catalogue, g).unwrap();
+    let (mut want, mut got) = (0.0, 0.0);
+    for l in w.econ.regions.iter().filter_map(|r| r.local.get(li)) {
+        want += l.demand.to_f64_lossy();
+        got += (l.demand * l.buy).to_f64_lossy();
+    }
+    got / want
+}
+
+#[test]
+fn off_there_are_no_lines_and_the_grid_joins_the_country() {
+    let mut s = session(off(), 2);
+    s.sim.run_until(Date::new(1925, 3, 1));
+    assert!(s.world().power_lines.is_empty());
+    let cat = &off().catalogue;
+    assert!(cat.power_lines.is_none());
+    let g = usize::from(cat.good("electricity").unwrap());
+    assert!(cat.goods[g].national_with.is_some());
+    assert!(
+        on().catalogue.goods[g].national_with.is_none(),
+        "the technology alone joins no country"
+    );
+}
+
+#[test]
+fn the_opening_serves_the_states_as_before() {
+    let (mut before, mut after) = (session(off(), 2), session(on(), 2));
+    let first = Date::new(1925, 1, 7);
+    before.sim.run_until(first);
+    after.sim.run_until(first);
+    let (w, d) = (after.world(), on());
+    let rules = d.catalogue.power_lines.as_deref().unwrap();
+    assert!(w.power_lines.opened && !w.power_lines.lines.is_empty());
+    for l in &w.power_lines.lines {
+        let (a, b) = (&w.econ.regions[l.a as usize], &w.econ.regions[l.b as usize]);
+        assert!(l.a < l.b && a.market == b.market && a.neighbours.contains(&l.b));
+        assert!(rules.km(a.state, b.state).unwrap() <= rules.opening_km);
+        assert!(l.flow <= rules.capacity(l));
+    }
+    let (was, is) = (met(before.world(), off()), met(w, d));
+    println!(
+        "met {was:.4} -> {is:.4}, {} lines",
+        w.power_lines.lines.len()
+    );
+    assert!((is - was).abs() <= 0.01, "met {was} before, {is} after");
+}
+
+#[test]
+fn the_threads_and_the_save_change_nothing() {
+    let end = Date::new(1926, 3, 1);
+    let (mut one, mut four) = (session(on(), 1), session(on(), 4));
+    one.sim.run_until(end);
+    four.sim.run_until(end);
+    let w = one.world();
+    assert_eq!(hash_of(w), hash_of(four.world()));
+    let back = decode_world(&encode_world(w, None).unwrap()).unwrap();
+    assert_eq!(back.power_lines, w.power_lines);
+    assert_eq!(hash_of(&back), hash_of(w));
+    // Every sale is explained: at most one last digit by payee is not.
+    for (mi, crumbs) in w.sales.crumbs.iter().enumerate() {
+        let payees: usize = w
+            .econ
+            .regions
+            .iter()
+            .filter(|r| usize::from(r.market) == mi)
+            .map(|r| r.pops.len() + r.plants.len())
+            .sum();
+        assert!(crumbs.abs() <= Fixed::from_raw(payees as i64), "{mi}");
+    }
+}
+
+#[test]
+fn a_line_between_two_hands_waits() {
+    let mut s = session(on(), 2);
+    s.sim.run_until(Date::new(1925, 1, 7));
+    let mut w = s.world().clone();
+    let l = w.power_lines.lines[0].clone();
+    assert!(live(&w, std::slice::from_ref(&l))[0]);
+    // The far end becomes another country's, and then comes back.
+    let owner = w.econ.regions[l.b as usize].market;
+    let other = (0..w.econ.markets.len() as u16)
+        .find(|m| *m != owner)
+        .unwrap();
+    w.econ.regions[l.b as usize].market = other;
+    assert!(!live(&w, std::slice::from_ref(&l))[0]);
+    w.econ.regions[l.b as usize].market = owner;
+    assert!(live(&w, std::slice::from_ref(&l))[0]);
+}
+
+/// A country that had the national grid when the switch came on keeps its inner borders joined.
+#[test]
+fn a_campaign_with_the_grid_gets_the_better_line() {
+    let d = on();
+    let mut w = d.new_world();
+    let tree = d.tree.as_deref().unwrap();
+    let grid = tree.tech("national_grid").unwrap();
+    let usa = w
+        .countries
+        .iter()
+        .position(|(_, c)| c.tag == "USA")
+        .unwrap();
+    w.research.stage[usa][grid] = bf_sim::research::Stage::Industrial;
+    let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));
+    s.sim.run_until(Date::new(1925, 1, 7));
+    let w = s.world();
+    let rules = d.catalogue.power_lines.as_deref().unwrap();
+    let mut borders = 0;
+    for (ri, r) in w.econ.regions.iter().enumerate() {
+        if usize::from(r.market) != usa {
+            continue;
+        }
+        for &n in r.neighbours.iter().filter(|&&n| n as usize > ri) {
+            let l = (w.power_lines.lines.iter())
+                .find(|l| (l.a, l.b) == (ri as u32, n))
+                .expect("a line on every inner border");
+            assert_eq!(rules.classes[usize::from(l.class)].tech, rules.grid_tech);
+            borders += 1;
+        }
+    }
+    assert!(borders > 20, "{borders}");
+}
+
+/// Saves of versions 113 and 114 have every field but the last.
+#[test]
+fn saves_of_113_and_114_open() {
+    let w = off().new_world();
+    let mut b = encode_world(&w, None).unwrap();
+    let at = WORLD_MAGIC.len();
+    assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
+    for _ in 0..3 {
+        assert_eq!(b.pop(), Some(0));
+    }
+    for old in [114u32, 113] {
+        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
+        assert_eq!(decode_world(&b).unwrap(), w);
+    }
+}
