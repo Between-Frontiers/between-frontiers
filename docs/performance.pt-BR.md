@@ -668,6 +668,12 @@ só o efeito da regra.
   mesmo tempo, CPU de usuário mais sistema: −10 % em 4 anos com 1 thread (30,3 → 27,0 s) e −8 % em
   5 anos com 2 threads (38,0 → 35,0 s). Não compare a CPU de rodadas com
   alocadores diferentes; `BF_JEMALLOC=0` volta ao da glibc.
+- **Custo por quadro do mapa:** `tools/bench/frame-cost.sh SAIDA BINARIO TESTE [RODADAS]`, sobre um teste
+  de desenho já compilado (`shots_lenses`, teste `lens_cost`: todas as lentes, quatro distâncias, 1280 e
+  1920). Ele aponta o driver da Radeon, pega a trava de compilação, espera a máquina ficar sem compilação
+  nem rodada e grava data, commit e adaptador na saída. Se o adaptador não for o da placa, para e não
+  grava nada: sem o driver apontado, o `egui_kittest` prefere o desenho por software, duas a quatro
+  vezes mais lento, e o número não serve de custo.
 - **A base da `main` não se roda de novo.** `tools/bench/baseline.sh [commit]` devolve
   `~/Projects/between-frontiers/target/baseline/<sha>/`, com `bf-bench`, `game.json`,
   `history.json`, `hash.txt`, `cpu.txt` e `systems.txt`. Só roda se ainda não existe, com
