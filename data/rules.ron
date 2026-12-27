@@ -743,6 +743,10 @@
     // data/scenario/1925/governing.ron; docs/politics.pt-BR.md, "Quem governa"). Off: in the laws a
     // country without a player chooses, every group weighs its clout.
     who_governs: false,
+    // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
+    // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
+    // holds the law keeps it. Off: no law asks for anything.
+    law_needs_tech: false,
     // Tariff preference inside a bond (docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem
     // vínculo"; data/diplomacy/preference.ron): the table prices the clauses that cut a tariff, and
     // each January a subject and its overlord, one of them with a high tariff, sign the same margin

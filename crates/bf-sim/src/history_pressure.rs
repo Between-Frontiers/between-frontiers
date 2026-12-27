@@ -144,7 +144,8 @@ fn closeness(c: &Resolved, world: &GameWorld, country: usize, idle: Fixed) -> i6
             }
         }
         // Met or not: there is no half way.
-        Resolved::AgreementEnded(_)
+        Resolved::AnyLaw(_)
+        | Resolved::AgreementEnded(_)
         | Resolved::AgreementWith(..)
         | Resolved::Holds(_)
         | Resolved::OnGold

@@ -9,6 +9,9 @@
 // scenario names for that group; colonial groups act only in the colonial regions, together with
 // the metropole's economy laws.
 //
+// `requires: Some((technology, stage))`: with the switch `law_needs_tech`, a country enters the law
+// only with that technology at that stage in its own research; one that holds the law keeps it.
+//
 // The numbers are orders of magnitude to calibrate when each system is wired, not measurements:
 // what matters now is the order of the laws in each group and which effects each one moves.
 (
@@ -209,7 +212,9 @@
             ("education_state_share", 700), ("school_enrolment_target", 800), ("secondary_enrolment_target", 250),
             ("tertiary_enrolment_target", 50),
         ]),
-        (key: "universal_secondary", group: "education", effects: [
+        // Secondary school for all needs a primary school that already turns out pupils and teachers
+        // in mass (a design choice: one dated act, GBR 1945, with the technology diffused in 1925).
+        (key: "universal_secondary", group: "education", requires: Some(("mass_schooling", Industrial)), effects: [
             ("education_state_share", 900), ("school_enrolment_target", 1000), ("secondary_enrolment_target", 900),
             ("tertiary_enrolment_target", 300),
         ]),
@@ -291,11 +296,13 @@
 
         // ---- broadcasting ----
         (key: "private_broadcasting", group: "broadcasting", effects: []),
-        (key: "public_broadcaster", group: "broadcasting", effects: [
+        // No station without radio working in the country. The prototype, not the industrial stage:
+        // FIN (1926) and NOR (1933) founded theirs from there.
+        (key: "public_broadcaster", group: "broadcasting", requires: Some(("radio", Prototype)), effects: [
             // A licence-fee monopoly at arm's length from the government.
             ("state_media", 400),
         ]),
-        (key: "state_broadcasting", group: "broadcasting", effects: [("state_media", 900), ("censorship", 100)]),
+        (key: "state_broadcasting", group: "broadcasting", requires: Some(("radio", Prototype)), effects: [("state_media", 900), ("censorship", 100)]),
 
         // ---- policing ----
         (key: "civil_liberties", group: "policing", effects: [("repression", 50)]),

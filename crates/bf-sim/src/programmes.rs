@@ -246,12 +246,13 @@ impl ProgrammesSetup {
     /// The law the programme of `country` enacts now, if any, and the programme's index.
     /// `legitimacy` is the one just measured.
     ///
-    /// Laws in force, laws that would undo more than they do and laws of a group changed less
-    /// than [`COOLDOWN_YEARS`] ago are passed over; a law waiting for the consolidation holds the
+    /// Laws in force, laws that would undo more than they do, laws of a group changed less than
+    /// [`COOLDOWN_YEARS`] ago and laws whose technology is missing are passed over; a law waiting for the consolidation holds the
     /// ones after it.
     pub(crate) fn next(
         &self,
         world: &GameWorld,
+        politics: &Politics,
         country: usize,
         date: Date,
         legitimacy: i32,
@@ -273,6 +274,7 @@ impl ProgrammesSetup {
         let laws = world.politics.laws_in_force(country);
         let step = d.steps.iter().find(|s| {
             (laws.get(s.group).copied().flatten()).is_some_and(|l| s.from.contains(&l))
+                && politics.law_open(&world.research, country, usize::from(s.law))
                 && self
                     .last_change(world, country, s.group)
                     .is_none_or(|c| date.year - c.year >= COOLDOWN_YEARS)

@@ -34,6 +34,7 @@
                 (key: "womens_vote", when: [Law("universal_suffrage")], reference_date: "1931-12-09", source: "Constitution of the Second Republic (art. 36, women's vote)"),
                 (key: "secular_state", when: [Law("anticlerical_state")], reference_date: "1931-12-09", source: "Constitution of the Second Republic (art. 3 and 26)"),
                 (key: "agrarian_reform", when: [Law("land_reform")], reference_date: "1932-09-15", source: "Agrarian Reform Law of 15 September 1932"),
+                (key: "defence_of_the_republic", when: [Law("press_licensing")], reference_date: "1931-10-21", source: "Ley de Defensa de la República of 21 October 1931 (censorship lifted, suspensions by the minister)"),
             ],
         ),
         (
@@ -217,6 +218,101 @@
             exit_years: 3,
             milestones: [
                 (key: "sovereignty", when: [Sovereign], reference_date: "1932-10-03", source: "WP 'Mandatory Iraq' (mandate ends, admitted to the League); data/history/borders.ron (1932-10-03)"),
+            ],
+        ),
+        // Second batch, 27 December 2026. New entries go at the end: a save keeps them by place.
+        // Laws.
+        (
+            key: "church_and_state",
+            country: "CHL",
+            window: (1925, 1928),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "church_separated", when: [Law("separation")], reference_date: "1925-09-18", source: "Constitution of 18 September 1925"),
+            ],
+        ),
+        (
+            key: "trade_unions_act",
+            country: "RAJ",
+            window: (1925, 1929),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "unions_recognised", when: [Law("collective_bargaining")], reference_date: "1926-03-25", source: "Indian Trade Unions Act 1926 (registration and immunity)"),
+            ],
+        ),
+        (
+            key: "siamese_constitution",
+            country: "SIA",
+            window: (1931, 1935),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "vote_for_all", when: [Law("universal_suffrage")], reference_date: "1932-12-10", source: "Constitution of 10 December 1932"),
+            ],
+        ),
+        // The next one, and the pension below, also count a law that goes further: a programme of
+        // government may pass over the step history took. They push no movement.
+        (
+            key: "manhood_suffrage",
+            country: "JAP",
+            window: (1925, 1928),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "vote_for_all_men", when: [AnyLaw(["male_suffrage", "universal_suffrage"])], reference_date: "1925-05-05", source: "General Election Law of 5 May 1925"),
+            ],
+        ),
+        (
+            key: "japanese_health_insurance",
+            country: "JAP",
+            window: (1926, 1930),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "health_insurance", when: [Law("health_insurance")], reference_date: "1927-01-01", source: "Health Insurance Act 1922 in force"),
+            ],
+        ),
+        (
+            key: "old_age_pensions",
+            country: "CAN",
+            window: (1926, 1930),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "old_age_pension", when: [AnyLaw(["workers_insurance", "social_security"])], reference_date: "1927-03-31", source: "Old Age Pensions Act 1927"),
+            ],
+        ),
+        // The world outside the politics.
+        (
+            key: "weihaiwei_returned",
+            country: "CHN",
+            window: (1929, 1933),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "weihaiwei", when: [Holds("CHN-WEIHAIWEI")], reference_date: "1930-10-01", source: "WP 'British Weihaiwei'; data/history/borders.ron (1930-10-01)"),
+            ],
+        ),
+        (
+            key: "franc_on_gold",
+            country: "FRA",
+            window: (1927, 1931),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "on_gold", when: [OnGold], reference_date: "1928-06-25", source: "WP 'French franc' (Poincaré franc); diplomacy.ron, monetary regimes"),
+            ],
+        ),
+        (
+            key: "quota_90",
+            country: "ITA",
+            window: (1926, 1930),
+            enter: [],
+            exit_years: 3,
+            milestones: [
+                (key: "on_gold", when: [OnGold], reference_date: "1927-12-21", source: "WP 'Italian lira' (stabilisation at 'quota 90'); diplomacy.ron, monetary regimes"),
             ],
         ),
     ],

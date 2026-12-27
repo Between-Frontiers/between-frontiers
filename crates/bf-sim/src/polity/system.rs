@@ -431,7 +431,15 @@ impl PoliticsSystem {
                     weakest = i as u8;
                 }
             }
-            if people == 0 || recruits == 0 || satisfied {
+            // `law_needs_tech`: nobody can give the next law on the way yet, so the cause does not
+            // hold.
+            let closed = match kind.goal {
+                GoalRef::Law(l) if !satisfied => self
+                    .step_toward(laws, l)
+                    .is_some_and(|n| !p.law_open(&world.research, c, usize::from(n))),
+                _ => false,
+            };
+            if people == 0 || recruits == 0 || satisfied || closed {
                 pressure = 0;
             }
             let st = &mut movements[k];
@@ -456,7 +464,7 @@ impl PoliticsSystem {
             st.support = support.clamp(0, 1000) as u16;
             st.pressure = pressure as u16;
             st.weakest = weakest;
-            if people > 0 && !satisfied {
+            if people > 0 && !satisfied && !closed {
                 let mob = (i64::from(st.support) * recruits / people).clamp(0, 1000) as i32;
                 mobilized_total += mob;
                 if let GoalRef::Law(l) = kind.goal {
@@ -523,28 +531,8 @@ impl PoliticsSystem {
         let mut push = vec![0i32; p.laws.len()];
         let mut pusher = vec![None; p.laws.len()];
         for &(k, goal, mob) in &unanswered {
-            // Reform goes by steps: a movement pushes the next law of the group on the way from
-            // the law in force to its goal.
-            let group = &p.groups[usize::from(p.laws[usize::from(goal)].group)];
-            let g = usize::from(p.laws[usize::from(goal)].group);
-            let (Some(at), Some(to)) = (
-                group.laws.iter().position(|&x| laws[g] == Some(x)),
-                group.laws.iter().position(|&x| x == goal),
-            ) else {
+            let Some(l) = self.step_toward(laws, goal) else {
                 continue;
-            };
-            // Forms of government have no order: a regime falls at once.
-            let l = if Some(g) == self.government {
-                goal
-            } else {
-                // The next law on the way, skipping laws aimed at communities unless they are
-                // the goal itself.
-                let step = |i: usize| if to > at { i + 1 } else { i - 1 };
-                let mut i = step(at);
-                while i != to && p.laws[usize::from(group.laws[i])].targeted {
-                    i = step(i);
-                }
-                group.laws[i]
             };
             // Mobilization before repression; repression is applied per law below.
             let v = mob;
@@ -562,7 +550,7 @@ impl PoliticsSystem {
         });
         // The government's own programme decides first, and its law group waits for nobody.
         let asked = (self.programmes.as_deref())
-            .and_then(|x| x.next(world, c, date, legitimacy, idle))
+            .and_then(|x| x.next(world, p, c, date, legitimacy, idle))
             .map(|(l, i)| {
                 out.enact.push((c as u16, l, Enactor::Programme(i)));
                 usize::from(p.laws[usize::from(l)].group)
@@ -575,7 +563,7 @@ impl PoliticsSystem {
             let at = group.laws.iter().position(|&x| laws[g] == Some(x));
             for (i, &l) in group.laws.iter().enumerate() {
                 let li = usize::from(l);
-                if laws[g] == Some(l) {
+                if laws[g] == Some(l) || !p.law_open(&world.research, c, li) {
                     continue;
                 }
                 // Without a movement, only a new regime rewrites laws, and one step along the
@@ -622,6 +610,30 @@ impl PoliticsSystem {
                 out.enact.push((c as u16, l, by));
             }
         }
+    }
+
+    /// Reform goes by steps: the next law of the group on the way from the law in force to `goal`.
+    /// `None` when the country holds no law of the group or already holds the goal.
+    fn step_toward(&self, laws: &[Option<u16>], goal: u16) -> Option<u16> {
+        let p = &*self.politics;
+        let g = usize::from(p.laws[usize::from(goal)].group);
+        let group = &p.groups[g];
+        let at = group.laws.iter().position(|&x| laws[g] == Some(x))?;
+        let to = group.laws.iter().position(|&x| x == goal)?;
+        if at == to {
+            return None;
+        }
+        // Forms of government have no order: a regime falls at once.
+        if Some(g) == self.government {
+            return Some(goal);
+        }
+        // Laws aimed at communities are skipped unless they are the goal itself.
+        let step = |i: usize| if to > at { i + 1 } else { i - 1 };
+        let mut i = step(at);
+        while i != to && p.laws[usize::from(group.laws[i])].targeted {
+            i = step(i);
+        }
+        Some(group.laws[i])
     }
 
     /// Whether law group `g` of country `c` changed less than [`COOLDOWN_YEARS`] ago.
@@ -712,6 +724,7 @@ impl System<GameWorld> for PoliticsSystem {
             if !superseded
                 && s.law_in_force(usize::from(c), g)
                     .is_some_and(|cur| cur != l)
+                && p.law_open(&world.research, usize::from(c), usize::from(l))
             {
                 out.enact.push((c, l, Enactor::Command));
             }
