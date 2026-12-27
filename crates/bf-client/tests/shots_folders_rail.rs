@@ -34,7 +34,7 @@ fn the_rack_and_its_folders() {
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
-            vec![(None, "540-rack"), (Some(egui::Key::M), "541-forces")],
+            vec![(None, "540-rack"), (Some(egui::Key::T), "541-forces")],
         ),
         (
             "en",
