@@ -333,6 +333,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O imposto de importação vai para o Tesouro e encarece o que vem de fora.",
     ),
     (
+        "debt_worth_by_flow",
+        "Na mesa, a revisão de uma dívida entre governos vale pelo que ainda vai ser pago: até o principal acabar, com as anuidades já marcadas e com o calote que o limite do serviço sobre a receita faz prever. Desligada, vale a anuidade de hoje vezes os anos que faltam, e o principal não conta.",
+    ),
+    (
         "demand_rest_as_debt",
         "O dinheiro exigido numa crise e aceito sai à vista até o caixa mais um ano do déficit que a regra do orçamento admite; o que falta vira dívida com quem exigiu, em 20 anos, parcela igual, a 5 % ao ano. Desligada, o valor inteiro sai do Tesouro de uma vez, com ou sem caixa.",
     ),
@@ -495,6 +499,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "helicopter",
         "A tecnologia do helicóptero (1936/1942), de que as unidades de helicóptero e o assalto aéreo precisam.",
+    ),
+    (
+        "historical_lives",
+        "Nenhum personagem histórico morre antes do dia em que morreu na história; daí em diante vale a mortalidade do país na idade dele, e ele pode viver mais. Precisa de `characters`. Desligada, a mortalidade vale desde 1925.",
     ),
     (
         "historical_pressure",
