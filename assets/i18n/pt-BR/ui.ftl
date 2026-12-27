@@ -298,6 +298,21 @@ legend-local = Demanda atendida no estado
 legend-unmet = Falta
 legend-met = Atendida
 tip-local = { $good }: { $share } da demanda atendida
+lens-systems = Sistemas elétricos
+legend-systems = Vizinhos da mesma cor estão ligados por linhas de energia
+legend-systems-count = { $systems ->
+    [0] Nenhum sistema ainda
+    [one] { $systems } sistema no mundo
+   *[other] { $systems } sistemas no mundo
+}
+legend-systems-alone = Sem linha para outro estado
+legend-systems-off = As linhas de energia entre estados estão desligadas nesta partida.
+legend-line-working = Linha em serviço
+legend-line-full = Cheia: leva tudo o que pode
+legend-line-stopped = Parada por uma frente ou fronteira
+legend-line-going-up = Em obra
+tip-systems = Sistema elétrico de { $states } estados · usa { $demand } GWh por semana · { $met } atendidos
+tip-systems-alone = Sem linha de energia para outro estado
 legend-trade-zone = Zona comercial, no mapa de perto: quanto mais forte o brilho, mais ela compra e vende.
 tip-trade-zone = Zona comercial: { $city } · { $share } do comércio do mundo · { $states ->
     [one] { $states } estado

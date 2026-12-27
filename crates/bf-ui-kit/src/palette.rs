@@ -55,6 +55,29 @@ pub mod map {
         Color32::from_rgba_unmultiplied_const(239, 227, 196, alpha)
     }
 
+    /// A power line: the wire and its towers, and those of one that carries all it can.
+    pub const fn wire(alpha: u8) -> Color32 {
+        Color32::from_rgba_unmultiplied_const(28, 34, 48, alpha)
+    }
+    pub const fn wire_full(alpha: u8) -> Color32 {
+        Color32::from_rgba_unmultiplied_const(168, 30, 26, alpha)
+    }
+
+    /// The states that power lines join, a colour for each system; light, so that the wires show.
+    pub const SYSTEMS: [Rgb; 9] = [
+        [222, 172, 92],  // ochre
+        [122, 164, 196], // blue
+        [150, 184, 118], // green
+        [184, 146, 192], // mauve
+        [226, 146, 122], // coral
+        [112, 182, 174], // teal
+        [206, 196, 104], // straw
+        [214, 160, 182], // rose
+        [170, 148, 118], // umber
+    ];
+    /// A state no line joins to another.
+    pub const ALONE: Rgb = [168, 164, 156];
+
     /// Shortage, half and plenty.
     pub const SHORT: Rgb = [190, 60, 50];
     pub const HALF: Rgb = [215, 170, 70];
