@@ -734,6 +734,11 @@
     // sectors whose wage fell stop, and the government concedes, waits or represses. Off: nobody
     // strikes but against a war.
     peace_strikes: false,
+    // Government programmes (docs/politics.pt-BR.md, "Programa de governo";
+    // data/politics/programmes.ron): each January a government without a player enacts at most one
+    // law of the list its head, its new form of government or a crisis brings. The heads need
+    // `characters`. Off: laws change only by the movements, the interest groups and war.
+    government_programmes: false,
     // Tariff preference inside a bond (docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem
     // vínculo"; data/diplomacy/preference.ron): the table prices the clauses that cut a tariff, and
     // each January a subject and its overlord, one of them with a high tariff, sign the same margin

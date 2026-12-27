@@ -117,6 +117,8 @@ struct Character {
     died: Day,
     head: bool,
     seated: bool,
+    /// The day the office in history began, for one seated from the start.
+    since: Option<Day>,
     window: (i32, i32),
     when: Vec<crate::history_entries::Resolved>,
     /// Hash of the key: the entity of both draws.
@@ -208,14 +210,15 @@ impl CharactersFile {
                         .ok_or_else(|| at(&format!("unknown law {k}")))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let seated = match &c.office {
+            let since = match &c.office {
                 Some(o) => {
                     if !head || !item(&o.position) {
                         return Err(at("an office without a position or not a head"));
                     }
-                    parse_date(&o.start).ok_or_else(|| at("no office start"))? < start
+                    Some(parse_date(&o.start).ok_or_else(|| at("no office start"))?)
+                        .filter(|d| *d < start)
                 }
-                None => false,
+                None => None,
             };
             characters.push(Character {
                 country,
@@ -225,7 +228,8 @@ impl CharactersFile {
                 born: born.year,
                 died: day(died),
                 head,
-                seated,
+                seated: since.is_some(),
+                since: since.map(day),
                 window: c.window,
                 when: c
                     .when
@@ -399,6 +403,23 @@ impl CharactersSetup {
             historical_lives: on,
             ..self.clone()
         }
+    }
+
+    /// The head of government with this key (an index into the characters).
+    pub fn head_by_key(&self, key: &str) -> Option<usize> {
+        let entity = key_hash(key);
+        self.characters
+            .iter()
+            .position(|c| c.head && c.entity == entity)
+    }
+
+    /// The day character `ch` took office: the one in history if seated from the start, else the
+    /// day of appearing in the campaign.
+    pub fn in_office_since(&self, world: &GameWorld, ch: usize) -> Option<Day> {
+        self.characters
+            .get(ch)?
+            .since
+            .or_else(|| world.characters.characters.get(ch)?.appeared)
     }
 
     /// H7b: how the leader `ch` (an index into the characters) moves its group's backing of

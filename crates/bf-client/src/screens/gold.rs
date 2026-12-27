@@ -197,17 +197,6 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     }
 }
 
-fn warn(ui: &mut Ui, text: &str) {
-    ui.add(
-        egui::Label::new(
-            egui::RichText::new(text)
-                .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                .color(ink(ui).danger),
-        )
-        .wrap(),
-    );
-}
-
 /// The cover as a bar, with marks at the floor and the legal cover; the numbers below.
 fn cover_bar(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
     let p = |x: f64| pct(i18n, x * 100.0, 0);
@@ -281,7 +270,7 @@ fn floor_warning(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
                 ],
             ),
         };
-        warn(ui, &line);
+        bf_ui_kit::warn(ui, &line);
     } else if g.weeks_short > 0 {
         // The rate's part holds only without a rate the government fixed; the money's part
         // says whether the bank already withdraws.
@@ -305,7 +294,7 @@ fn floor_warning(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
                 &[("left", weeks(g.withdraw_weeks - g.weeks_short))],
             )
         });
-        warn(ui, &parts.join(" "));
+        bf_ui_kit::warn(ui, &parts.join(" "));
     }
 }
 
@@ -500,7 +489,7 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
             },
             &[("points", arg(points_text(i18n, c.control_premium)))],
         );
-        warn(ui, &explain);
+        bf_ui_kit::warn(ui, &explain);
         ui.horizontal(|ui| {
             let yes = Button::danger(&i18n.tr(if on {
                 "gold-controls-turn-off"

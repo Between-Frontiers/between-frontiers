@@ -39,6 +39,8 @@ wgpu = "30.0.2"
 shapefile = "0.9.0"
 geo = "0.33.1"
 earcut = "0.4.5"
+# Without `playback` it reads and mixes but opens no device, and asks nothing of the system.
+rodio = { version = "0.23.0", default-features = false, features = ["vorbis"] }
 zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # Dependencies (wgpu, egui, naga) carry no debug info: it made target/debug weigh over 20 GB and

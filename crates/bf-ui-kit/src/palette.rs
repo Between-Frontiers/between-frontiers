@@ -135,20 +135,21 @@ pub mod map {
     /// The rest of the line a front being drawn may take.
     pub const FRONT_LINE: Rgb = [150, 150, 150];
 
-    /// The theatres, in the order of `data/map/theatres.ron`: neighbours far apart in hue.
+    /// The theatres, in the order of `data/map/theatres.ron`. Neighbours, by land or by sea, stay at
+    /// least 8 apart (OKLab x 100), also to who confuses red, green or blue (Machado et al. 2009).
     pub const THEATRES: [Rgb; 12] = [
-        [92, 122, 164],  // Europe
-        [204, 156, 72],  // Middle East
-        [176, 98, 78],   // Central Asia
-        [140, 98, 146],  // Far East
-        [112, 148, 84],  // South Asia
-        [70, 142, 138],  // South-East Asia
-        [214, 134, 104], // North Africa
-        [132, 130, 62],  // Africa south of the Sahara
-        [80, 134, 150],  // North America
-        [196, 108, 118], // Central America and the Caribbean
-        [150, 126, 84],  // South America
-        [108, 104, 162], // Pacific
+        [83, 116, 161],  // Europe
+        [207, 171, 83],  // Middle East
+        [166, 88, 70],   // Central Asia
+        [131, 92, 126],  // Far East
+        [128, 151, 80],  // South Asia
+        [72, 149, 140],  // South-East Asia
+        [210, 130, 117], // North Africa
+        [129, 128, 50],  // Africa south of the Sahara
+        [82, 150, 175],  // North America
+        [203, 107, 123], // Central America and the Caribbean
+        [150, 113, 56],  // South America
+        [104, 105, 182], // Pacific
     ];
 
     /// On gold; behind exchange control, hatched.
@@ -245,6 +246,17 @@ pub mod tech {
         Color32::from_rgb(0xD0, 0xA0, 0xC8),
     ];
 }
+
+/// The parts of a whole or the lines of a chart, by who they are: the first has the first colour, and
+/// so on, never by size. In this order each stands apart from its neighbour on the sheet, to a
+/// colour-blind reader too. There is no sixth: what does not fit goes into the rest.
+pub const SERIES: [Color32; 5] = [
+    Color32::from_rgb(0x2B, 0x6C, 0xA3),
+    Color32::from_rgb(0xB0, 0x78, 0x18),
+    Color32::from_rgb(0x0F, 0x8F, 0x78),
+    Color32::from_rgb(0x6E, 0x4F, 0xA0),
+    Color32::from_rgb(0xB5, 0x48, 0x2F),
+];
 
 /// Levels of schooling in the pyramid: none, reads without school, primary, secondary, tertiary
 /// (a ramp from sand to dark blue, as ink on paper).

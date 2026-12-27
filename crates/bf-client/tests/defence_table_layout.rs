@@ -67,8 +67,12 @@ struct Texts {
     none: &'static str,
     /// The way to the marks a filter hides, one and two of them.
     out: [&'static str; 2],
+    air: &'static str,
+    fighters: &'static str,
     ask: &'static str,
     yes: &'static str,
+    /// What a line of the step says its units take along.
+    leave: [&'static str; 2],
     depot: &'static str,
     forming: &'static str,
     queue: &'static str,
@@ -88,8 +92,11 @@ const PT: Texts = Texts {
     strategic: "Estratégico",
     none: "Nenhuma força estratégica em serviço.",
     out: ["1 fora do filtro · Infantaria ›", "2 fora do filtro ›"],
-    ask: "Dissolver 2 tipos",
-    yes: "Dissolver ",
+    air: "Ar",
+    fighters: "Caças:",
+    ask: "Dissolver… · 3",
+    yes: "Dissolver 3 unidades · ",
+    leave: [" homem sai", " homens saem"],
     depot: "Volta ao depósito",
     forming: "Em formação",
     queue: "Encomendas",
@@ -97,7 +104,7 @@ const PT: Texts = Texts {
 };
 const EN: Texts = Texts {
     locale: "en",
-    home: "Land, in the metropole:",
+    home: "Land, at home:",
     infantry: "Infantry:",
     sea: "Sea",
     battleships: "Battleships:",
@@ -111,8 +118,11 @@ const EN: Texts = Texts {
         "1 outside the filter · Infantry ›",
         "2 outside the filter ›",
     ],
-    ask: "Disband 2 types",
-    yes: "Disband ",
+    air: "Air",
+    fighters: "Fighters:",
+    ask: "Disband… · 3",
+    yes: "Disband 3 units · ",
+    leave: [" man leaves", " men leave"],
     depot: "Back to the depot",
     forming: "In formation",
     queue: "Orders",
@@ -206,6 +216,10 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     failures.extend(said(&h, t.infantry, true, "back in all"));
     failures.extend(said(&h, t.navy, true, "back in all"));
     fits(&mut h, "open and marked", failures);
+    // A type of a third domain, and one step for the three.
+    failures.extend(click(&mut h, t.air).err());
+    failures.extend(click(&mut h, t.fighters).err());
+    failures.extend(click(&mut h, t.all).err());
     // The way back keeps them; so does the step.
     failures.extend(click(&mut h, t.ask).err());
     failures.extend(said(&h, t.depot, true, "disbanding"));
@@ -219,7 +233,7 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     fits(&mut h, "orders", failures);
     failures.extend(click(&mut h, t.back).err());
     failures.extend(click(&mut h, t.ask).err());
-    // Confirmed, both types lose an element.
+    // Confirmed, the ship and the men leave.
     let forces = |h: &H| match &h.state().screen {
         Screen::Game(g) => g.snapshot().forces.expect("forces"),
         _ => panic!("not in a campaign"),
@@ -231,6 +245,34 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     };
     let before = ["infantry", "battleship"].map(|u| elements(&h, u));
     let stock = forces(&h).stock;
+    // The button says the men of its lines, and they are the ones the game takes.
+    let labels: Vec<String> = [t.yes, t.leave[0], t.leave[1]]
+        .iter()
+        .flat_map(|part| h.query_all(by().label_contains(part)))
+        .filter_map(|n| {
+            let node = n.accesskit_node();
+            node.label().or_else(|| node.value())
+        })
+        .collect();
+    let number = |text: &str| -> i64 {
+        let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+        digits.parse().unwrap_or(-1)
+    };
+    let of_button = labels
+        .iter()
+        .find_map(|l| l.strip_prefix(t.yes))
+        .map(number);
+    let of_lines: Vec<i64> = labels
+        .iter()
+        .filter_map(|l| t.leave.iter().find_map(|x| l.strip_suffix(x)))
+        .map(number)
+        .collect();
+    let taken = taken_by_the_game(s, &forces(&h));
+    if of_lines.len() != 3 || of_button != Some(of_lines.iter().sum()) || of_button != Some(taken) {
+        failures.push(format!(
+            "the button says {of_button:?}, its lines {of_lines:?}, the game takes {taken}: {labels:?}"
+        ));
+    }
     let yes = h
         .query_all(by().role(Role::Button).label_contains(t.yes))
         .next()
@@ -257,4 +299,42 @@ fn run(s: &bf_sim::game::Session, t: &Texts, failures: &mut Vec<String>) {
     }
     drop(h);
     let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The men that leave the army of a copy of `s` with the commands of the step (one unit of each
+/// type marked), beside another copy left alone for the same day.
+fn taken_by_the_game(s: &bf_sim::game::Session, f: &bf_client::forces_view::ForcesView) -> i64 {
+    let marked = ["infantry", "battleship", "fighter"].map(|unit| {
+        use bf_client::forces_view::MenOf;
+        let here = |of: MenOf| matches!(of, MenOf::Home | MenOf::Sea | MenOf::Air);
+        let row = f.rows.iter().position(|r| r.unit == unit && here(r.origin));
+        (row.unwrap_or_else(|| panic!("no {unit}")), 1)
+    });
+    let plan = f.disband_all(&marked).expect("a plan");
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let bytes = s.save("test", "taken").unwrap();
+    let men = |orders: &[(u32, u32)]| -> f64 {
+        let rules = data.rules();
+        let mut copy = bf_sim::game::Session::load(&bytes, 1, Some(rules)).expect("the save reads");
+        for (formation, elements) in orders {
+            copy.submit(GameCommand::DisbandForces {
+                tag: "GBR".into(),
+                formation: *formation,
+                elements: *elements,
+            });
+        }
+        copy.sim.step();
+        let world = copy.world();
+        let me = world.countries.iter().position(|(_, c)| c.tag == "GBR");
+        let army = &world.war.countries[me.expect("Britain")].formations;
+        let each = |unit: u16| {
+            let id = &data.war.as_ref().expect("war data").military.types[unit as usize].key;
+            let row = f.rows.iter().position(|r| r.unit == *id);
+            row.map_or(0, |r| f.men_each(r))
+        };
+        army.iter()
+            .map(|x| x.elements.to_f64_lossy() * f64::from(each(x.unit)))
+            .sum()
+    };
+    (men(&[]) - men(&plan.commands)).round() as i64
 }

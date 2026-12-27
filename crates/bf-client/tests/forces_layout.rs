@@ -101,14 +101,14 @@ fn the_forces_tab_holds_the_orders() {
             [
                 "Monthly reading · March 1925",
                 "In service: ",
-                "At peace · reserves at home",
-                "Land, in the metropole: ",
+                "At peace · reserves not mobilized",
+                "Land, at home: ",
             ]
         } else {
             [
                 "Leitura mensal · março de 1925",
                 "Em serviço: ",
-                "Em paz · reserva em casa",
+                "Em paz · reserva não mobilizada",
                 "Terra, na metrópole: ",
             ]
         };

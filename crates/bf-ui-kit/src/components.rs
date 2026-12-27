@@ -89,6 +89,19 @@ pub fn small(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// A short warning: the mark and the words, in the ink kept for what goes wrong. Never the colour
+/// alone.
+pub fn warn(ui: &mut Ui, text: &str) -> Response {
+    let tint = ink(ui).danger;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XS;
+        let (at, _) = ui.allocate_exact_size(Vec2::splat(size::BODY), Sense::hover());
+        crate::paint_icon(ui, crate::Icon::Alert, at, tint);
+        ui.add(egui::Label::new(RichText::new(text).font(sans(size::SMALL)).color(tint)).wrap())
+    })
+    .inner
+}
+
 /// What `add` draws, with `tip` under the pointer: the sum, the source or the method behind it. A
 /// dotted line under the text `add` returns says there is one.
 pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
@@ -603,6 +616,25 @@ pub fn segmented_rects<T: PartialEq + Clone>(
     value: &mut T,
     options: &[(T, String)],
 ) -> (bool, Vec<Rect>) {
+    choice(ui, value, options, crate::dossier::Mark::Line)
+}
+
+/// The pages of a window: on paper the open one is circled by the red pen, which nothing else is.
+/// Also returns where each was drawn.
+pub fn page_tabs<T: PartialEq + Clone>(
+    ui: &mut Ui,
+    value: &mut T,
+    options: &[(T, String)],
+) -> (bool, Vec<Rect>) {
+    choice(ui, value, options, crate::dossier::Mark::Ring)
+}
+
+fn choice<T: PartialEq + Clone>(
+    ui: &mut Ui,
+    value: &mut T,
+    options: &[(T, String)],
+    mark: crate::dossier::Mark,
+) -> (bool, Vec<Rect>) {
     let mut changed = false;
     let mut rects = Vec::with_capacity(options.len());
     let paper = on_paper(ui);
@@ -645,6 +677,7 @@ pub fn segmented_rects<T: PartialEq + Clone>(
                         ui,
                         rect,
                         galley,
+                        mark,
                         selected,
                         hover || response.has_focus(),
                     );

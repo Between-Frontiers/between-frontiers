@@ -43,6 +43,7 @@ pub mod saves;
 pub mod screens;
 pub mod settings;
 pub mod sim;
+pub mod sound;
 pub mod state_metric;
 pub mod state_view;
 pub mod status_view;

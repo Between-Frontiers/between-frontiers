@@ -1,15 +1,17 @@
 # Reserve by class and length of service (Defence folder and Agendas)
 reserve-title = Reserve
-reserve-trained = Trained reserve at home
+reserve-trained = Trained reserve, not called up
 reserve-service = Service of { N($months, "month", "months") }; a class stays { N($years, "year", "years") } in the reserve.
 reserve-service-moving = Service of { N($law, "month", "months") } by law, { $now } in effect now (rising 12 a year); a class stays { N($years, "year", "years") } in the reserve.
-reserve-no-conscription = No conscription: the army in peace is of volunteers and the reserve takes no classes.
-reserve-mobilizable = Can be mobilized on land, in the metropole
+reserve-no-conscription = No new classes by conscription: the army in peace is of volunteers.
+reserve-mobilizable = Can be mobilized on land, at home
 reserve-in-service = In service
 reserve-total = Total
-reserve-from-1925 = These are the classes the country had in 1925. Without conscription none comes in, and the reserve ends with the last one.
+reserve-from-1925 = These are the classes the country had in 1925. Without conscription no new one comes in; the demobilized go back to the most recent.
 reserve-class-said = Class of { $year }: { $men } men, training { $share }
 reserve-by-year = Year classes, by when they left service
+reserve-classes-alike = { $n } year classes, { $from }–{ $to }
+reserve-classes-each = { $men } each
 reserve-mobilizable-note = The navy, the air force, the colonial troops and those raised by order are left out of the sum.
 reserve-youngest-first = Mobilization calls the youngest classes first; each class loses training every year out of service.
 reserve-service-shortening = Service of { N($law, "month", "months") } by law, { $now } in effect until January; a class stays { N($years, "year", "years") } in the reserve.

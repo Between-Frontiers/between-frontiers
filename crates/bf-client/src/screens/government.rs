@@ -247,9 +247,10 @@ pub struct GovernmentResponse {
 
 /// Space kept clear of the scroll bar on the right of the window's body.
 pub(super) const SCROLL_GUTTER: f32 = 16.0;
-/// Window size: wide enough for two columns of figures, short enough for 1600 × 900. It grows down
-/// to hold a longer page, as far as the screen goes.
-const WINDOW: Vec2 = Vec2::new(1040.0, 700.0);
+/// Size of every folder, whatever its page holds: wide enough for two columns of figures, as tall
+/// as the screen leaves up to this. Changing the page or the folder moves nothing under the
+/// pointer.
+const WINDOW: Vec2 = Vec2::new(1040.0, 900.0);
 
 /// The smallest the player may make the window.
 const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
@@ -289,10 +290,7 @@ pub fn show(
         .filter(|r| r.center().x < screen.center().x)
         .map_or(screen.left(), |r| r.right())
         + space::LG;
-    // How tall the open folder wants the window, as of the last frame.
-    let want_id = ui.make_persistent_id(("gov-want", window.tab as u8));
-    let want: f32 = ui.data(|d| d.get_temp(want_id)).unwrap_or(WINDOW.y);
-    let size = Vec2::new(WINDOW.x, want.max(WINDOW.y)).min(Vec2::new(
+    let size = WINDOW.min(Vec2::new(
         screen.right() - space::LG - left,
         screen.bottom() - top - space::LG,
     ));
@@ -319,7 +317,6 @@ pub fn show(
     } = window;
     let shown = *tab;
     dossier::icon_tab(ui, folder.tabs, shown.icon());
-    dossier::page_begin(ui);
     let page = folder.page();
     let mut goto = None;
     let mut foot = 0.0;
@@ -382,8 +379,6 @@ pub fn show(
             _ => {}
         }
         // Each tab keeps its own place.
-        // The laws fit their columns to the height left; the columns say what they hold.
-        let grows = *tab != Tab::Laws;
         // So does each page of the forces, and each step of the first one.
         let page = match *tab {
             Tab::Forces if cx.orders.page == super::forces::Page::Strength => {
@@ -402,7 +397,7 @@ pub fn show(
         body.max.y -= foot;
         under.min.y = body.max.y;
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(body));
-        dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), grows, |ui| {
+        dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), |ui| {
             // Room on the right for the scroll bar.
             let width = ui.available_width() - SCROLL_GUTTER;
             ui.set_max_width(width);
@@ -424,14 +419,6 @@ pub fn show(
     });
     if let Some(to) = goto {
         *tab = to;
-    }
-    // A page opened in this frame is measured in the next one, under its own name.
-    if let Some(bottom) = dossier::page_need(ui).filter(|_| *tab == shown) {
-        let now = (bottom + foot - page.top() + rect.height() - page.height()).ceil();
-        if (now - want).abs() > 0.5 {
-            ui.data_mut(|d| d.insert_temp(want_id, now));
-            ui.ctx().request_repaint();
-        }
     }
     out.place_done |= super::window_grip_in(
         ui,

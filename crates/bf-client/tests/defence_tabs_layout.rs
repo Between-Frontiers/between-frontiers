@@ -1,5 +1,5 @@
-//! The five tabs of the defence folder: each opens by its name, keeps its own content,
-//! shows the gauges of the country, and all fit
+//! The tabs of the defence folder: each opens by its name, keeps its own content, shows the
+//! gauges of the country, and all fit
 //! from 960 × 540 to 4K in both languages; the tabs and the date stay where they are when a page
 //! scrolls.
 
@@ -16,34 +16,24 @@ type H = egui_kittest::Harness<'static, bf_client::App>;
 /// A tab's name and a text only its page has.
 type Tab = (Page, &'static str, &'static str);
 
-const PT: [Tab; 5] = [
+const PT: [Tab; 4] = [
     (Page::Strength, "Efetivo", "Total nacional"),
-    (Page::People, "Pessoal", "Efetivo em paz"),
-    (Page::Supplies, "Suprimentos", "Compra da semana"),
+    (Page::People, "Pessoal", "Mobilizar, em Agendas"),
+    (Page::Supplies, "Suprimentos", "Depósito e compras"),
     (
         Page::Doctrine,
         "Doutrina e modelos",
         "Composição das forças",
     ),
-    (
-        Page::Nuclear,
-        "Programa nuclear",
-        "Nenhum programa nuclear nem",
-    ),
 ];
-const EN: [Tab; 5] = [
+const EN: [Tab; 4] = [
     (Page::Strength, "Strength", "National total"),
-    (Page::People, "Personnel", "Peacetime strength"),
-    (Page::Supplies, "Supplies", "Bought this week"),
+    (Page::People, "Personnel", "Mobilize, in Agendas"),
+    (Page::Supplies, "Supplies", "Depot and purchases"),
     (
         Page::Doctrine,
         "Doctrine and models",
         "Composition of the forces",
-    ),
-    (
-        Page::Nuclear,
-        "Nuclear programme",
-        "No nuclear programme and",
     ),
 ];
 
@@ -96,6 +86,12 @@ fn each_tab_opens_its_page_and_fits() {
         if !has(&h, tabs[0].2) {
             failures.push(format!("{locale}: does not open on {:?}", tabs[0].1));
         }
+        // With neither a programme nor an ally's umbrella, the nuclear tab has nothing to show.
+        for name in ["Programa nuclear", "Nuclear programme"] {
+            if tab(&h, name).is_some() {
+                failures.push(format!("{locale}: an empty tab {name:?}"));
+            }
+        }
         for (page, name, _) in tabs {
             let Some(n) = tab(&h, name) else {
                 failures.push(format!("{locale}: no tab {name:?}"));
@@ -123,7 +119,6 @@ fn each_tab_opens_its_page_and_fits() {
                     "In service: ",
                     "Trained reserve: ",
                     "Equipment: ",
-                    "Training: ",
                     "Depot: ",
                 ]
             } else {
@@ -131,7 +126,6 @@ fn each_tab_opens_its_page_and_fits() {
                     "Em serviço: ",
                     "Reserva treinada: ",
                     "Equipamento: ",
-                    "Treino: ",
                     "Depósito: ",
                 ]
             };

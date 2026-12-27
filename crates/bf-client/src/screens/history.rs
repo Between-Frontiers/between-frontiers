@@ -7,7 +7,7 @@
 use bf_i18n::{Arg, I18n};
 use bf_sim::agendas::AgendaCondition;
 use bf_ui_kit::surface::ink;
-use bf_ui_kit::theme::{sans, sans_medium, sans_semibold};
+use bf_ui_kit::theme::{sans, sans_medium};
 use bf_ui_kit::tokens::{size, space};
 use egui::{Align2, RichText, Sense, Stroke, Ui, Vec2, pos2};
 use laplace_schelling::calendar::Date;
@@ -80,48 +80,11 @@ fn fold(ui: &mut Ui, id: &str, title: &str) -> bool {
 /// A folded part: its title opens and closes it. True while it is open. `path` is its stable id
 /// and `key` what its key tip is drawn from.
 pub(super) fn fold_at(ui: &mut Ui, path: &str, key: &str, title: &str) -> bool {
-    let memory = egui::Id::unique(("fold", path));
-    let mut open = ui
-        .ctx()
-        .data(|d| d.get_temp::<bool>(memory))
-        .unwrap_or(false);
-    let tint = ink(ui).accent;
-    let (clicked, rect) = ui
-        .horizontal(|ui| {
-            let (rect, arrow) = ui.allocate_exact_size(Vec2::new(10.0, 16.0), Sense::click());
-            let c = rect.center();
-            let tip = if open {
-                [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-            } else {
-                [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-            };
-            ui.painter().add(egui::Shape::convex_polygon(
-                tip.iter().map(|&(x, y)| c + Vec2::new(x, y)).collect(),
-                tint,
-                Stroke::NONE,
-            ));
-            let label = ui
-                .add(
-                    egui::Label::new(
-                        RichText::new(title)
-                            .font(sans_semibold(size::SMALL))
-                            .color(tint),
-                    )
-                    .sense(Sense::click())
-                    .selectable(false),
-                )
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            (
-                arrow.clicked() || label.clicked(),
-                arrow.rect.union(label.rect),
-            )
-        })
-        .inner;
-    if clicked || keys::item(ui, 'F', path.to_owned(), key, rect) {
-        open = !open;
-        ui.ctx().data_mut(|d| d.insert_temp(memory, open));
+    let mut fold = bf_ui_kit::collapse(ui, path, title);
+    if keys::item(ui, 'F', path.to_owned(), key, fold.rect) {
+        fold.toggle(ui.ctx());
     }
-    open
+    fold.open
 }
 
 /// The entries open now, one button each, above the agendas: the track itself is at the end of a
@@ -619,17 +582,6 @@ pub(super) fn signed(i18n: &I18n, x: f64) -> String {
     )
 }
 
-fn danger(ui: &mut Ui, text: &str) {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .font(sans(size::SMALL))
-                .color(ink(ui).danger),
-        )
-        .wrap(),
-    );
-}
-
 /// In the country panel of `tag`: its agenda and the wars its people demand, then what the others
 /// have against it, with the way to the whole track. On the player's own panel, only what stands
 /// against it. True when the way to the Agendas is clicked.
@@ -666,7 +618,7 @@ pub fn on_country(ui: &mut Ui, i18n: &I18n, h: &HistoryView, tag: &str) -> bool 
         if a.against.contains(&h.tag) {
             let line = i18n.tr_args("history-on-you", &[("weight", arg(weight.clone()))]);
             if a.weight > 0 {
-                danger(ui, &line);
+                bf_ui_kit::warn(ui, &line);
             } else {
                 bf_ui_kit::small(ui, &line);
             }
@@ -687,7 +639,7 @@ pub fn on_country(ui: &mut Ui, i18n: &I18n, h: &HistoryView, tag: &str) -> bool 
     for p in wants {
         let weight = ("weight", arg(signed(i18n, p.share)));
         if p.against == h.tag {
-            danger(ui, &i18n.tr_args("history-on-push-you", &[weight]));
+            bf_ui_kit::warn(ui, &i18n.tr_args("history-on-push-you", &[weight]));
         } else {
             let against = ("against", arg(country_name(i18n, &p.against)));
             bf_ui_kit::small(ui, &i18n.tr_args("history-on-push", &[against, weight]));

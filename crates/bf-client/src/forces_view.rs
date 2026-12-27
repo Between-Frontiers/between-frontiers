@@ -43,8 +43,16 @@ pub struct Lack {
     pub good: u16,
     /// What is missing, at this week's prices, real dollars.
     pub value: f64,
-    /// The share of last week's purchases of it the market delivered, 0–1.
-    pub delivered: f64,
+    /// The share of last week's purchases of it the market delivered, 0–1; `None` when no one
+    /// asked the market for it.
+    pub delivered: Option<f64>,
+}
+
+/// What the market delivered of last week's demand for `good`, 0–1; `None` when there was none.
+fn market_met(m: &bf_sim::econ::Market, good: u16) -> Option<f64> {
+    let g = usize::from(good);
+    let asked = m.demand.get(g).is_some_and(|d| d.is_positive());
+    asked.then(|| f(m.buy_ratio[g]).clamp(0.0, 1.0))
 }
 
 /// A good of the forces: what the depot holds of it and what the state orders this week, at this
@@ -54,19 +62,29 @@ pub struct GoodLine {
     pub good: u16,
     pub depot: f64,
     pub week: f64,
+    /// As [`Lack::delivered`], where the state orders it.
+    pub delivered: Option<f64>,
+    /// The ammunition the front fights with.
+    pub ammunition: bool,
 }
 
 /// The goods in the depot and those ordered this week, the dearest stock first.
-fn goods_lines(c: &CountryWar, price: &[Fixed]) -> Vec<GoodLine> {
+fn goods_lines(c: &CountryWar, m: &bf_sim::econ::Market, ammunition: u16) -> Vec<GoodLine> {
     let mut by = std::collections::BTreeMap::<u16, [f64; 2]>::new();
     for (at, list) in [&c.depot, &c.orders].into_iter().enumerate() {
         for (g, q) in list {
-            by.entry(*g).or_default()[at] += f(*q * price[usize::from(*g)]);
+            by.entry(*g).or_default()[at] += f(*q * m.price[usize::from(*g)]);
         }
     }
     let mut rows: Vec<GoodLine> = by
         .into_iter()
-        .map(|(good, [depot, week])| GoodLine { good, depot, week })
+        .map(|(good, [depot, week])| GoodLine {
+            good,
+            depot,
+            week,
+            delivered: market_met(m, good).filter(|_| week > 0.0),
+            ammunition: good == ammunition,
+        })
         .filter(|l| l.depot > 0.0 || l.week > 0.0)
         .collect();
     rows.sort_by(|a, b| {
@@ -169,6 +187,8 @@ pub struct ForcesView {
     pub mobilized: bool,
     /// The country is at war, mobilized or not.
     pub at_war: bool,
+    /// Its market takes in colonies: the GDP its ceilings are shares of counts theirs.
+    pub colonies: bool,
     /// What the state spends on the forces' goods this week, real dollars.
     pub weekly_goods: f64,
     /// Men under arms over the men of service age (measured each January), 0 before.
@@ -1255,7 +1275,7 @@ pub fn read(
         r.lack = most.map(|(good, value)| Lack {
             good,
             value,
-            delivered: m.buy_ratio.get(usize::from(good)).map_or(1.0, |x| f(*x)),
+            delivered: market_met(m, good),
         });
     }
     rows.sort_by(|a, b| (a.origin, &a.unit, a.generation).cmp(&(b.origin, &b.unit, b.generation)));
@@ -1370,10 +1390,11 @@ pub fn read(
         forming: forming(military, &c.queue),
         mobilized: c.mobilized,
         at_war: bf_sim::war::budget::at_war(world, ci),
+        colonies: (world.econ.regions.iter()).any(|r| usize::from(r.market) == ci && r.colony),
         weekly_goods,
         peace_share: f(c.peace_share),
         depot,
-        goods: goods_lines(c, &m.price),
+        goods: goods_lines(c, m, military.rules.ammunition),
         army: None,
         standard: peace.standard.as_deref().and_then(|st| {
             let share = f(st.share.get(ci).copied().unwrap_or(Fixed::ONE));
@@ -1997,6 +2018,7 @@ mod tests {
             called_up: 0,
             mobilized: false,
             at_war: false,
+            colonies: false,
             weekly_goods: 0.0,
             peace_share: 0.0,
             depot: 0.0,

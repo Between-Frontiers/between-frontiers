@@ -174,7 +174,7 @@ fn share(
         ui,
         &i18n.tr_args(
             "folder-military-room",
-            &[("room", arg(crate::text::money(i18n, p.military_room)))],
+            &[("room", arg(crate::text::money_short(i18n, p.military_room)))],
         ),
     );
     if who == Holder::Player {

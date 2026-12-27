@@ -50,7 +50,15 @@ pub fn harness(user: PathBuf, locale: &str, size: egui::Vec2) -> Harness<'static
     let mut h = Harness::builder()
         .with_size(size)
         .wgpu()
-        .build_eframe(move |cc| App::new(cc, paths));
+        .build_eframe(move |cc| {
+            // `egui_kittest` prefers a software adapter: a measure must say which one drew it
+            // (`tools/bench/frame-cost.sh` reads this line).
+            if let Some(gpu) = &cc.wgpu_render_state {
+                let a = gpu.adapter.get_info();
+                println!("adapter: {} ({:?}, {})", a.name, a.device_type, a.driver);
+            }
+            App::new(cc, paths)
+        });
     h.set_render_cursor(false);
     h
 }

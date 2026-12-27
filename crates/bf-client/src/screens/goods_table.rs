@@ -393,7 +393,7 @@ fn price_years(ui: &mut Ui, i18n: &I18n, g: &GoodRow) {
         )];
         ui.scope(|ui| {
             ui.set_max_width(420.0);
-            super::year_chart::Series::new(points, lines, 0.1, |v| pct(i18n, v)).show(ui);
+            bf_ui_kit::Trend::new(points, lines, 0.1, |v| pct(i18n, v)).show(ui);
         });
     } else {
         bf_ui_kit::small(ui, &i18n.tr("goods-price-years-few"));

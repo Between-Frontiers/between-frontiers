@@ -51,6 +51,8 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> bool {
 
                     points_fields(shared, ui);
 
+                    sound_fields(shared, ui);
+
                     ui.horizontal(|ui| {
                         let mut labels = shared.settings.map_labels;
                         if bf_ui_kit::toggle(ui, &mut labels).changed() {
@@ -343,6 +345,67 @@ fn scale_field(shared: &mut Shared, ui: &mut Ui) {
     });
     if let Some(c) = next {
         shared.try_scale(c, now);
+    }
+}
+
+/// The sound: off, and its three volumes. A step of what is heard now plays a sheet, to judge it.
+fn sound_fields(shared: &mut Shared, ui: &mut Ui) {
+    const STEP: u32 = 10;
+    let mut s = shared.settings.clone();
+    let tip = shared.tr("settings-volume-tip");
+    let rows = [
+        ("settings-volume-master", &mut s.volume_master, true),
+        ("settings-volume-effects", &mut s.volume_effects, true),
+        ("settings-volume-music", &mut s.volume_music, false),
+    ];
+    bf_ui_kit::field(ui, &shared.tr("settings-sound"), None, |ui| {
+        for (i, (key, volume, heard)) in rows.into_iter().enumerate() {
+            ui.horizontal(|ui| {
+                let value = shared.i18n.tr_args(
+                    "settings-ui-scale-value",
+                    &[("percent", Arg::Num(f64::from(*volume)))],
+                );
+                let step = super::gov_ui::stepper(
+                    ui,
+                    &value,
+                    &tip,
+                    *volume > 0,
+                    *volume < 100,
+                    super::gov_ui::StepTips {
+                        family: 'Q',
+                        id: key,
+                        row: i + 1,
+                    },
+                );
+                if step != 0 {
+                    *volume = if step > 0 {
+                        (*volume + STEP).min(100)
+                    } else {
+                        volume.saturating_sub(STEP)
+                    };
+                    if heard {
+                        bf_ui_kit::sound::ask(ui.ctx(), bf_ui_kit::sound::Cue::Sheet);
+                    }
+                }
+                bf_ui_kit::body(ui, &shared.tr(key));
+            });
+        }
+        ui.horizontal(|ui| {
+            bf_ui_kit::toggle(ui, &mut s.muted);
+            bf_ui_kit::body(ui, &shared.tr("settings-muted"));
+        });
+        bf_ui_kit::small(
+            ui,
+            &shared.tr(if crate::sound::HEARD {
+                "settings-sound-no-music"
+            } else {
+                "settings-sound-none"
+            }),
+        );
+    });
+    if s != shared.settings {
+        shared.settings = s;
+        shared.persist_settings();
     }
 }
 

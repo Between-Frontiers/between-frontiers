@@ -2541,6 +2541,8 @@ pub struct Rules {
     pub monuments: Option<Arc<crate::monuments::MonumentsSetup>>,
     /// The strikes in peace (`Switches::peace_strikes`).
     pub strikes: Option<Arc<crate::strikes::StrikeSetup>>,
+    /// The governments' programmes (`Switches::government_programmes`).
+    pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3562,6 +3564,13 @@ pub struct Switches {
     /// tension by country; past a mark the sectors whose wage fell stop, and the government
     /// concedes, waits or represses. Off: nobody strikes but against a war.
     pub peace_strikes: bool,
+    /// Government programmes (`crate::programmes`, `data/politics/programmes.ron`,
+    /// docs/politics.pt-BR.md, "Programa de governo"): each January a government without a player
+    /// enacts at most one law of the list its head, its new form of government or a crisis brings,
+    /// with no steps in between; the laws that change the economic system wait for a settled
+    /// government. Off: laws change only by the movements, the interest groups, war and the
+    /// military service.
+    pub government_programmes: bool,
     /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
     /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
     /// state's sellers get the average of the prices of who bought from them, and what the
@@ -4023,6 +4032,7 @@ impl Switches {
         "peace_ask_wait",
         "peace_dividend",
         "peace_strikes",
+        "government_programmes",
         "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
@@ -4285,6 +4295,7 @@ impl Switches {
             "payments_settle" => self.payments_settle = true,
             "peace_dividend" => self.peace_dividend = true,
             "peace_strikes" => self.peace_strikes = true,
+            "government_programmes" => self.government_programmes = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
@@ -4464,6 +4475,7 @@ pub fn schedule_with_diag(
         history_entries,
         monuments,
         strikes,
+        programmes,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4571,7 +4583,8 @@ pub fn schedule_with_diag(
                     .with_lost_living(switches.lost_living)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())
-                    .with_strikes(strikes.clone()),
+                    .with_strikes(strikes.clone())
+                    .with_programmes(programmes),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());
@@ -4823,22 +4836,11 @@ pub fn schedule_with_diag(
         if switches.gradual_switches {
             // Before `Yearly`, which with this on keeps the methods the plants have.
             s.add(crate::econ::yearly::MethodSwitches {
-                rule: crate::econ::yearly::SwitchRule {
-                    cat: Arc::clone(&cat),
-                    tree: tree.clone(),
-                    wage_floor: switches.small_market_wage_floor,
-                    fixed_methods: switches.fixed_methods,
-                    loop_fix: switches.construction_loop_fix,
-                    fear_keeps: switches.fear_keeps_money,
-                    own_input: switches.own_input_fix,
-                    input_loss: switches.method_by_input_loss,
-                    scarcity: switches.wage_by_scarcity,
-                    by_level: switches.switch_by_level,
-                    tractor: switches.tractor_pace_by_gain,
-                    family_hours: switches.family_hours_unpaid,
-                    real_loss: switches.switch_by_real_loss,
-                    if_sold: switches.staple_farms_switch_if_sold,
-                },
+                rule: crate::econ::yearly::SwitchRule::new(
+                    Arc::clone(&cat),
+                    tree.clone(),
+                    &switches,
+                ),
             });
         }
         s.add(crate::econ::yearly::Yearly {

@@ -758,7 +758,9 @@ por conta própria (`off_coast`), porque sem placa de vídeo o filtro devolve o 
 que são 0,63 texel, e a linha saía em degraus.
 A largura da linha sai de quanto a distância muda de um pixel para o vizinho (`dpdx` e `dpdy`), e não de uma
 conta que supõe subida constante: no meio de um estreito ou de um golfo a distância quase não sobe, e a
-linha virava uma mancha de bordas retas.
+linha virava uma mancha de bordas retas. Essas derivadas são pedidas dentro de um `if` que depende do pixel
+(`ripples`); o naga aceita, mas um validador de WGSL mais estrito recusaria. Se isso acontecer, a conta de
+`px` sai do `if`.
 
 **Limite.** Os cursos são os de hoje, não os de 1925.
 
@@ -964,10 +966,14 @@ onde um exército fica. O cliente só lê o arquivo; nada dela muda a simulaçã
 `map/theatres.rs`:
 
 - **Cor:** cada teatro tem a sua (`palette::map::THEATRES`), por cima da cor do país, que ainda
-  aparece um pouco. Com um teatro escolhido, os outros desbotam.
+  aparece um pouco. Com um teatro escolhido, os outros desbotam. Teatros vizinhos, por terra ou
+  por mar, ficam a pelo menos 8 de distância (OKLab × 100) na visão comum e nos três tipos de
+  daltonismo (Machado e outros, 2009, severidade 1).
 - **Contorno:** um traço de tinta sobre papel onde dois teatros se encontram em terra, tirado de
   `provinces.arcs`. No mar, a costa já é o contorno. Cada linha é guardada em cinco níveis de
-  detalhe, e o zoom escolhe o mais grosso que ainda parece liso.
+  detalhe, e o zoom escolhe o mais grosso que ainda parece liso. Quem desenha é a placa de vídeo
+  (`map/theatre_ink.rs` e `theatres.wgsl`): as linhas vão para ela uma vez, e cada quadro só
+  manda a câmera. Primeiro todo o papel, depois toda a tinta.
 - **Nome:** de longe, o do teatro toma o lugar do nome dos países; de perto voltam os dos países.
   A dica do mapa diz o teatro nas duas distâncias.
 

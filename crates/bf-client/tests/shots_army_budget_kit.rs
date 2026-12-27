@@ -158,9 +158,9 @@ fn shots_of(
         forces::open_page(&h.ctx, forces::Page::Supplies);
         settle(&mut h);
         let label = if locale == "en" {
-            "Short in the depot: "
+            " reservists · "
         } else {
-            "Falta no depósito: "
+            " reservistas · "
         };
         let mut told = 0;
         for line in h.query_all(egui_kittest::kittest::by().label_contains(label)) {

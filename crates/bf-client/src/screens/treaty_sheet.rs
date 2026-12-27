@@ -25,8 +25,7 @@ use super::map_pick::{Purpose, Request};
 use super::treaty_meter;
 use super::treaty_table::{
     Carried, DRAFTABLE, Drawer, Edit, TERMS, TableUi, a_gives, arg, at_sight_tip, f, may_swap,
-    mutual, named_states, param_name, param_typed, revision_lines, standing, states_of, warn,
-    years,
+    mutual, named_states, param_name, param_typed, revision_lines, standing, states_of, years,
 };
 use crate::flags::Flags;
 use crate::keys;
@@ -1759,10 +1758,10 @@ fn settings(
         }
         for param in &note.limits {
             let param = param_name(i18n, key, param);
-            warn(ui, &says(i18n, "table-out-of-limits", &[("param", param)]));
+            bf_ui_kit::warn(ui, &says(i18n, "table-out-of-limits", &[("param", param)]));
         }
         if note.unrecognised {
-            warn(ui, &i18n.tr("table-unrecognised"));
+            bf_ui_kit::warn(ui, &i18n.tr("table-unrecognised"));
         }
     }
 }

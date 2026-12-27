@@ -833,3 +833,6 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   Leis e Forças saíram das abas de uma janela só: ficam em pé numa estante na borda esquerda (`screens/folders_rail.rs`,
   painel `Folders` do HUD, que se move e se esconde como os outros), e o ícone abre a sua pasta. Uma abre por vez, e
   cada uma guarda o próprio lugar e tamanho. A dica do ícone diz o nome, a tecla e o que há dentro (prints 540 a 543).
+- **Pasta da Defesa, depois da etapa 1.** O clique no pior tipo da faixa troca o filtro para "Todos" sem dizer; o
+  catálogo de encomendas pode trazer o custo por unidade na etiqueta do tipo; Pessoal em guerra ainda tem texto cinza
+  demais.
