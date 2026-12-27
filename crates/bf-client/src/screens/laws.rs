@@ -791,8 +791,10 @@ impl Chosen<'_> {
         if self.held() {
             group_sides(ui, i18n, view, &view.stances(law), self.in_force());
         }
+        // Where every option holds in the same places, the law in force says it for all.
         let reach = view.scopes(law);
-        if alike(view, view.law_group(law)) && !reach.is_empty() {
+        let said = current.is_some_and(|c| c != law);
+        if !said && alike(view, view.law_group(law)) && !reach.is_empty() {
             let at = [("where", Arg::String(places(i18n, &reach)))];
             bf_ui_kit::gap(ui, space::XS);
             bf_ui_kit::small(ui, &i18n.tr_args("laws-holds-in", &at));

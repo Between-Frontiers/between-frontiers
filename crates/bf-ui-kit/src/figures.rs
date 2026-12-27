@@ -754,8 +754,10 @@ impl Scale {
             .x
         });
         let room = ui.available_width() - value - taken - space::SM;
-        // Names give way to the bars past half of the room.
-        let name = name.ceil().min(room / 2.0).min(room - BAR_MIN).max(0.0);
+        // Names give way to the bars past half of the room; a little more of it where the bars tell
+        // the sides first and their lengths only among themselves.
+        let part = if sides.is_some() { 0.56 } else { 0.5 };
+        let name = name.ceil().min(room * part).min(room - BAR_MIN).max(0.0);
         let ends = || bars.iter().flat_map(|b| [b.amount, b.room]).flatten();
         let (lo, hi) = match sides {
             Some((limit, _)) => (-limit, limit),
