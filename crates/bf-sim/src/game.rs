@@ -383,8 +383,12 @@ pub struct GameWorld {
     /// Written with the politics (`POLITY`).
     #[serde(default)]
     pub governing: crate::governing::GoverningState,
+    /// RV4: the part-time forces of the countries of volunteers (`crate::war::reserve`, switch
+    /// `volunteer_reserve`); empty while it is off. Written with the forces (`WAR`).
+    #[serde(default)]
+    pub part_time: crate::war::reserve::PartTimeState,
     /// The economic crisis of each country (`crate::slump`, switch `economic_crisis`); empty while
-    /// it is off. Written with the economy (`ECON`).
+    /// it is off. Written by `slump::SLUMP`.
     #[serde(default)]
     pub slump: crate::slump::SlumpState,
 }
@@ -685,6 +689,10 @@ impl HashState for GameWorld {
             h.section("governing");
             self.governing.hash_state(h);
         }
+        if !self.part_time.is_empty() {
+            h.section("part_time");
+            self.part_time.hash_state(h);
+        }
         // Worlds that read no economic crisis keep their hash.
         if !self.slump.is_empty() {
             h.section("slump");
@@ -844,6 +852,7 @@ impl GameWorld {
             contingents: Default::default(),
             power_lines: Default::default(),
             governing: Default::default(),
+            part_time: Default::default(),
             slump: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
@@ -3692,6 +3701,10 @@ pub struct Switches {
     /// (`SetServiceMonths`). Read at load (`GameData::war_rules`). Off: the reserve of 1925, as
     /// before.
     pub reserve_cohorts: bool,
+    /// RV4 (`ReserveRule::volunteers`, docs/war.pt-BR.md, "Reserva dos voluntários"): an army of
+    /// volunteers leaves reservists too, for the years its contract sets, and the part-time
+    /// force keeps its size. Needs `reserve_cohorts`. Off: the reserve of 1925 fades.
+    pub volunteer_reserve: bool,
     /// GC7, the resettlement of a colonial war (`war::resettle`, docs/war.pt-BR.md): the player
     /// moves the rural people of a state of the unit into guarded villages; the movement
     /// recruits less from them, at a cost in money, lives and the new country's support. Read
@@ -4087,6 +4100,7 @@ impl Switches {
         "relief_small_loss",
         "reputation",
         "reserve_cohorts",
+        "volunteer_reserve",
         "resettlement",
         "revisionist_drive",
         "rival_aid",
@@ -4356,6 +4370,7 @@ impl Switches {
             "relations" => self.relations = true,
             "reputation" => self.reputation = true,
             "reserve_cohorts" => self.reserve_cohorts = true,
+            "volunteer_reserve" => self.volunteer_reserve = true,
             "resettlement" => self.resettlement = true,
             "revisionist_drive" => self.revisionist_drive = true,
             "rival_aid" => self.rival_aid = true,

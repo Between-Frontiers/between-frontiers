@@ -326,6 +326,26 @@
             ("BEL", 12, 0), ("NLD", 6, 19), ("SWE", 7, 0), ("CHE", 2, 28), ("GER", 0, 0), ("GBR", 0, 0),
             ("USA", 0, 0),
         ],
+        // RV4 (switch `volunteer_reserve`): the armies of volunteers. Years a regular serves,
+        // years he then owes in the reserve, the men of the part-time force and the years of its
+        // enlistment. A country without a row keeps the rule above. From the same Year-Book,
+        // except the German row:
+        // - GBR: 7 years with the colours and 5 in the reserve, infantry of the line (p. 99);
+        //   Territorial Army 187,419 (p. 93), enlisted for 4 years (p. 86).
+        // - USA: 1 or 3 years, the longer one here, and no duty after them (p. 806); National
+        //   Guard 160,784 (p. 802), enlisted for 3 (p. 806). The Organized Reserves are officers
+        //   (75,544 of 76,959, p. 802): they stay in the reserve of 1925 and fade.
+        // - GER: 12 consecutive years and no reserve (Treaty of Versailles, arts. 173, 174, 178).
+        // - NZL: 5 years and 3 in the reserve (p. 284).
+        // - CAN: Non-Permanent Active Militia, 34,085 trained men (p. 227), engaged for 3 years
+        //   (p. 223); its regulars' reserve was still being organized (p. 226): no figure.
+        volunteers: [
+            (tag: "GBR", service_years: 7, reserve_years: 5, part_time: 187419, enlistment_years: 4),
+            (tag: "USA", service_years: 3, reserve_years: 0, part_time: 160784, enlistment_years: 3),
+            (tag: "GER", service_years: 12, reserve_years: 0, part_time: 0, enlistment_years: 0),
+            (tag: "NZL", service_years: 5, reserve_years: 3, part_time: 0, enlistment_years: 0),
+            (tag: "CAN", service_years: 0, reserve_years: 0, part_time: 34085, enlistment_years: 3),
+        ],
     )),
     // The nuclear programme (docs/war.pt-BR.md, "Arma nuclear na escada de crise"; N1 and N2,
     // decided by the owner on 2026-11-19). The money buys a laboratory's goods until the bomb
