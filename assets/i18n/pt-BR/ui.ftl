@@ -135,7 +135,7 @@ liberate-choose-hint = Um país do catálogo cujo território é seu, ou um esta
 liberate-option-detail = { $states ->
         [1] 1 estado
        *[other] { $states } estados
-    } · { $people } pessoas
+    } · pessoas: { $people }
 liberate-how = Como
 liberate-independent = Independente
 liberate-subject = Súdito seu

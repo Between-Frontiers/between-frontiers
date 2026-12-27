@@ -1155,11 +1155,11 @@ fn named_states(i18n: &I18n, world: Option<&World>, keys: &[String]) -> String {
     i18n.tr_args("table-states-more", &[("first", arg(name)), ("n", n)])
 }
 
-/// A clause that changes nothing, or that the account does not price, says so.
-fn standing(ui: &mut Ui, i18n: &I18n, n: &ClauseNote) {
+/// A clause that changes nothing says so; one the account does not price, when it is `open`.
+fn standing(ui: &mut Ui, i18n: &I18n, n: &ClauseNote, open: bool) {
     if let Some(why) = n.idle {
         warn(ui, &i18n.tr(&format!("idle-{why}")));
-    } else if let Some(front) = n.dormant {
+    } else if let Some(front) = n.dormant.filter(|_| open) {
         bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
     }
 }
@@ -1195,7 +1195,10 @@ fn clause(
     let key = c.kind.key();
     let note = w.and_then(|w| w.notes.get(ci));
     let open = st.open == Some(ci);
-    bf_ui_kit::card_frame().show(ui, |ui| {
+    // Low lines: eight a side fit the window at 1080.
+    let slip = bf_ui_kit::card_frame()
+        .inner_margin(egui::Margin::symmetric(space::LG as i8, space::SM as i8));
+    slip.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = space::XS;
         let receiver = takers.first().map_or("", String::as_str);
@@ -1254,6 +1257,9 @@ fn clause(
                 .on_hover_ui(|ui| {
                     bf_ui_kit::body(ui, &said);
                     bf_ui_kit::small(ui, &i18n.tr(&format!("clause-{key}-effect")));
+                    if let Some(n) = note.filter(|_| !open) {
+                        standing(ui, i18n, n, true);
+                    }
                 });
             handle
                 .widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &said));
@@ -1274,7 +1280,7 @@ fn clause(
         }
         // What the table says of it.
         if let Some(n) = note {
-            standing(ui, i18n, n);
+            standing(ui, i18n, n, open);
             for param in &n.limits {
                 warn(
                     ui,
@@ -2215,7 +2221,7 @@ fn read_only(
             ui.add(egui::Label::new(shown.join(", ")).wrap());
         }
         if let Some(n) = w.notes.get(ci) {
-            standing(ui, i18n, n);
+            standing(ui, i18n, n, true);
             at_sight(ui, i18n, n);
         }
         let mine = w.me.clauses.get(ci).copied().unwrap_or(0.0);
