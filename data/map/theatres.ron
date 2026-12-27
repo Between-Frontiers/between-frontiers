@@ -1,0 +1,83 @@
+// Between Frontiers: the theatres an army is stationed in (docs/war.pt-BR.md, "Contingentes e
+// teatros"). A theatre belongs to a continent, which is what the screens group by. Read by
+// crates/bf-sim/src/war/theatres.rs.
+//
+// `prefixes`: the first three letters of a state's key (assets/map/provinces.ron). `states`: the
+// states whose prefix belongs to another theatre. Every state must fall in one theatre; an unknown
+// prefix or state is an error at load. The order is what the saves keep: append, never reorder.
+//
+// Conventions (choices, not data): Europe ends at the Urals and at the Straits; the Caucasus and
+// Cyprus go with the Middle East, Egypt with North Africa, Mexico with Central America.
+// Licence: CC BY-SA 4.0.
+(
+    theatres: [
+        (key: "europe", continent: Europe, prefixes: [
+            "ALB", "ALD", "AND", "AUT", "BEL", "BGR", "BIH", "BLR", "CHE", "CZE", "DEU", "DNK",
+            "ESP", "EST", "FIN", "FRA", "FRO", "GBR", "GER", "GGY", "GIB", "GRC", "HRV", "HUN",
+            "IMN", "IRL", "ISL", "ITA", "JEY", "KOS", "LIE", "LTU", "LUX", "LVA", "MCO", "MDA",
+            "MKD", "MLT", "MNE", "NLD", "NOR", "POL", "PRT", "ROU", "RUS", "SMR", "SOV", "SRB",
+            "SVK", "SVN", "SWE", "UKR",
+        ], states: [
+            "TUR-BATI-MARMARA", "TUR-ISTANBUL",
+        ]),
+        (key: "middle_east", continent: Asia, prefixes: [
+            "ARE", "ARM", "AZE", "BHR", "GEO", "IRN", "IRQ", "JOR", "KWT", "LBN", "OMN", "QAT",
+            "SAU", "SYR", "TUR", "YEM",
+        ], states: [
+            "GBR-CYPRUS", "GBR-PALESTINE",
+        ]),
+        (key: "central_asia", continent: Asia, prefixes: [
+            "KAZ", "KGZ", "TJK", "TKM", "UZB",
+        ], states: [
+            "RUS-AL", "RUS-ALT", "RUS-CHE", "RUS-IRK", "RUS-KEM", "RUS-KGN", "RUS-KRASNOYARSK",
+            "RUS-NVS", "RUS-OMS", "RUS-SVE", "RUS-TOM", "RUS-TY", "RUS-TYUMEN",
+        ]),
+        (key: "far_east", continent: Asia, prefixes: [
+            "CHN", "HKG", "JAP", "JPN", "KOR", "MAC", "MNG", "PRK", "TWN",
+        ], states: [
+            "RUS-AMU", "RUS-BU", "RUS-KAM", "RUS-KARAFUTO", "RUS-KHABAROVSK", "RUS-MAGADAN",
+            "RUS-PRI", "RUS-SA", "RUS-SAK", "RUS-ZAB",
+        ]),
+        (key: "south_asia", continent: Asia, prefixes: [
+            "AFG", "BGD", "BTN", "IND", "IOT", "LKA", "MDV", "NPL", "PAK",
+        ]),
+        (key: "southeast_asia", continent: Asia, prefixes: [
+            "BRN", "IDN", "IOA", "KHM", "LAO", "MMR", "MYS", "PGA", "PHL", "THA", "TLS", "VNM",
+        ]),
+        (key: "north_africa", continent: Africa, prefixes: [
+            "DZA", "EGY", "LBY", "MAR", "TUN",
+        ], states: [
+            "ESP-CANARIAS", "ESP-MARRUECOS", "ESP-SAHARA",
+        ]),
+        (key: "sub_saharan_africa", continent: Africa, prefixes: [
+            "AGO", "ATF", "BEN", "BFA", "BWA", "CAF", "CIV", "CMR", "COD", "COG", "CPV", "DJI",
+            "ERI", "ETH", "GAB", "GHA", "GIN", "GMB", "GNB", "GNQ", "KEN", "LBR", "LSO", "MDG",
+            "MLI", "MOZ", "MRT", "MUS", "MWI", "NAM", "NER", "NGA", "SDN", "SDS", "SEN", "SHN",
+            "SLE", "SOL", "SOM", "STP", "SWZ", "SYC", "TCD", "TGO", "TZA", "UGA", "ZAF", "ZMB",
+            "ZWE",
+        ], states: [
+            "BEL-RUANDA-URUNDI", "FRA-COMORES", "FRA-RE", "GBR-BOUVET",
+        ]),
+        (key: "north_america", continent: NorthAmerica, prefixes: [
+            "BMU", "CAN", "GRL", "SPM", "USA",
+        ]),
+        (key: "caribbean", continent: NorthAmerica, prefixes: [
+            "BHS", "BLZ", "BRB", "CLP", "CRI", "CUB", "DOM", "GTM", "HND", "HTI", "JAM", "MEX",
+            "NIC", "PAN", "PRI", "SLV", "TTO", "USG", "VIR",
+        ], states: [
+            "FRA-GUADELOUPE", "FRA-MQ", "GBR-LEEWARD", "GBR-WINDWARD", "NLD-CURACAO",
+        ]),
+        (key: "south_america", continent: SouthAmerica, prefixes: [
+            "ARG", "BOL", "BRA", "CHL", "COL", "ECU", "FLK", "GUY", "PER", "PRY", "SUR", "URY",
+            "VEN",
+        ], states: [
+            "FRA-GF",
+        ]),
+        (key: "pacific", continent: Oceania, prefixes: [
+            "ASM", "ATC", "AUS", "COK", "CSI", "FJI", "GUM", "HMD", "NCL", "NFK", "NIU", "NRU",
+            "NZL", "PCN", "PNG", "PYF", "SLB", "TON", "UMI", "VUT", "WLF", "WSM",
+        ], states: [
+            "IDN-NIEUW-GUINEA", "USA-HI",
+        ]),
+    ],
+)

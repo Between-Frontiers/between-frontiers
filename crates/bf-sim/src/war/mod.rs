@@ -65,6 +65,7 @@ pub mod support;
 pub mod system;
 pub mod target;
 pub mod terrain;
+pub mod theatres;
 pub mod third;
 pub mod training;
 pub mod view;
