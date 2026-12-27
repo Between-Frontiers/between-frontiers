@@ -201,6 +201,7 @@ Cada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra de
 | `radium` | desligada | As minas de urânio trabalham pelo rádio, que os hospitais compram, e o urânio sai como subproduto. |
 | `rail_by_line` | desligada | As ferrovias de 1925 têm o tamanho do que as linhas carregavam, e o resto do transporte vai por carroça, tropa e barco. |
 | `relations` | desligada | Mede o poder, a ameaça e a hostilidade entre os países, só para leitura: nenhuma decisão da IA ainda depende disso. |
+| `relief_small_loss` | desligada | Na mesa, o credor aceita perder até um décimo do que a dívida vale para aliviar um devedor com serviço acima de um décimo da receita ou em pânico, uma vez a cada cinco anos; no pânico, o prazo não conta (valores de desenho). Precisa de debt_worth_by_flow. Desligada, qualquer perda é recusada. |
 | `reputation` | desligada | Cada país guarda a reputação dos acordos que quebrou, que pesa na mesa de negociação. |
 | `reserve_cohorts` | desligada | A reserva militar por turma: quem termina o serviço entra na reserva, perde treino com o tempo e a mobilização chama os mais novos primeiro. |
 | `resettlement` | desligada | Na guerra colonial, o jogador pode mudar o povo do campo de um estado para aldeias guardadas: a guerrilha recruta menos ali, mas custa dinheiro, mata gente nos campos e faz o país novo ganhar apoio. |
