@@ -23,7 +23,7 @@ const TEXTS: [(&str, [&str; 6]); 2] = [
             "Novas convocações só para repor",
             "O mercado entrega",
             "Munição racionada",
-            "Leitura semanal",
+            "semana de",
         ],
     ),
     (
@@ -34,7 +34,7 @@ const TEXTS: [(&str, [&str; 6]); 2] = [
             "New call-ups only replace losses",
             "The market delivers",
             "Ammunition rationed",
-            "Weekly reading",
+            "week of",
         ],
     ),
 ];

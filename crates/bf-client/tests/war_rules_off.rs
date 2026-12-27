@@ -76,13 +76,13 @@ fn the_forces_tab_is_unchanged_with_the_rules_off() {
                 .is_some()
         };
         let always = if locale == "en" {
-            "Mobilization: "
+            "Reported: "
         } else {
-            "Mobilização: "
+            "Apresentados: "
         };
         // What can be mobilized, with what the sum counts (the caption is in capitals).
         let sum = if locale == "en" {
-            "CAN BE MOBILIZED ON LAND, IN THE METROPOLE"
+            "CAN BE MOBILIZED ON LAND, AT HOME"
         } else {
             "MOBILIZÁVEL EM TERRA, NA METRÓPOLE"
         };

@@ -32,12 +32,7 @@ fn standard_of_1925() {
             "pt",
             "Terra, na metrópole:",
         ),
-        (
-            "en",
-            egui::vec2(1280.0, 720.0),
-            "en-1280",
-            "Land, in the metropole:",
-        ),
+        ("en", egui::vec2(1280.0, 720.0), "en-1280", "Land, at home:"),
     ] {
         let home = user.join(name);
         let save = write_campaign(&home, &s, "Padrão", "CHN");

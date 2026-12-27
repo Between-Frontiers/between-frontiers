@@ -169,6 +169,8 @@ pub struct ForcesView {
     pub mobilized: bool,
     /// The country is at war, mobilized or not.
     pub at_war: bool,
+    /// Its market takes in colonies: the GDP its ceilings are shares of counts theirs.
+    pub colonies: bool,
     /// What the state spends on the forces' goods this week, real dollars.
     pub weekly_goods: f64,
     /// Men under arms over the men of service age (measured each January), 0 before.
@@ -1370,6 +1372,7 @@ pub fn read(
         forming: forming(military, &c.queue),
         mobilized: c.mobilized,
         at_war: bf_sim::war::budget::at_war(world, ci),
+        colonies: (world.econ.regions.iter()).any(|r| usize::from(r.market) == ci && r.colony),
         weekly_goods,
         peace_share: f(c.peace_share),
         depot,
@@ -1997,6 +2000,7 @@ mod tests {
             called_up: 0,
             mobilized: false,
             at_war: false,
+            colonies: false,
             weekly_goods: 0.0,
             peace_share: 0.0,
             depot: 0.0,
