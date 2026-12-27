@@ -2780,6 +2780,12 @@ impl GameData {
             if !self.switches.reserve_cohorts {
                 peace.reserve_cohorts = None;
             }
+            // RV4: the volunteers' reserves; off, they fade as in the rule by cohort.
+            if !self.switches.volunteer_reserve
+                && let Some(r) = peace.reserve_cohorts.as_mut()
+            {
+                r.volunteers.clear();
+            }
             if !self.switches.peace_army_by_class {
                 peace.by_class = None;
             }

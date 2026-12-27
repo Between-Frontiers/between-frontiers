@@ -40,8 +40,8 @@ falta de gente.
 
 Sem estado novo no save: a vaga sai das fábricas e da gente de cada semana.
 
-Limite conhecido: a vaga conta a equipe cheia de cada fábrica. Com `jobs_follow_use` ligada (fora
-do rd1), a fábrica parada pela demanda dispensa gente e essas vagas contariam como falta de mãos;
+Limite conhecido: a vaga conta a equipe cheia de cada fábrica. Com `jobs_follow_use` ligada (no
+rd1 desde 2026-12-27), a fábrica parada pela demanda dispensa gente e essas vagas contariam como falta de mãos;
 juntar as duas pede que a vaga leia a equipe em uso.
 
 ## B: a migração vai para a vaga (`migration_to_vacancy`)
