@@ -540,6 +540,32 @@ pub struct SwitchRule {
     pub if_sold: bool,
 }
 
+impl SwitchRule {
+    /// The rule the game runs with `switches`.
+    pub fn new(
+        cat: Arc<Catalogue>,
+        tree: Option<Arc<crate::research::TechTree>>,
+        switches: &crate::game::Switches,
+    ) -> Self {
+        Self {
+            cat,
+            tree,
+            wage_floor: switches.small_market_wage_floor,
+            fixed_methods: switches.fixed_methods,
+            loop_fix: switches.construction_loop_fix,
+            fear_keeps: switches.fear_keeps_money,
+            own_input: switches.own_input_fix,
+            input_loss: switches.method_by_input_loss,
+            scarcity: switches.wage_by_scarcity,
+            by_level: switches.switch_by_level,
+            tractor: switches.tractor_pace_by_gain,
+            family_hours: switches.family_hours_unpaid,
+            real_loss: switches.switch_by_real_loss,
+            if_sold: switches.staple_farms_switch_if_sold,
+        }
+    }
+}
+
 /// What the switches decide: the methods the plants run next, the equipment ordered by market,
 /// and the levels that wait for it (`Switches::switch_by_level`).
 #[derive(Default)]
@@ -596,15 +622,29 @@ pub fn unsold(cat: &Catalogue, econ: &super::Economy) -> Vec<Vec<bool>> {
     out
 }
 
-/// The methods the plants run next and the equipment the switches order, by market. `cohort`:
-/// only the regions whose index is that month modulo 12 look at their methods (the others keep
-/// theirs); `None`, all of them.
-fn method_switches(
-    rule: &SwitchRule,
-    world: &GameWorld,
-    year: i32,
-    cohort: Option<usize>,
-) -> Switched {
+/// What the plants of a region would like to run next.
+struct Wishes {
+    /// The methods the state's own transport and power allow, the switches that wait left out.
+    methods: Vec<u8>,
+    /// Gain per level of the switch each plant wants, whether it waits or not.
+    gains: Vec<Fixed>,
+    /// Levels whose switch waits, by the local good the state lacks (`Catalogue::local` order).
+    held: Vec<i64>,
+}
+
+/// By region, the levels whose next method waits for each local good (`Catalogue::local` order):
+/// the state has too little transport or power to spare for it. Every region as if it were its
+/// turn, before asking whether the fund can pay. Reads only, for the bench.
+pub fn held_switches(rule: &SwitchRule, world: &GameWorld, year: i32) -> Vec<Vec<i64>> {
+    wishes(rule, world, year, None)
+        .into_iter()
+        .map(|w| w.held)
+        .collect()
+}
+
+/// The methods the plants of every region want, as far as the state can feed them. `cohort`: see
+/// [`method_switches`].
+fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>) -> Vec<Wishes> {
     let cat = &*rule.cat;
     let econ = &world.econ;
     let unlocks = Unlocks::new(cat, year, rule.tree.as_deref(), &world.research)
@@ -622,8 +662,7 @@ fn method_switches(
         econ.markets.len(),
     );
     let unsold = rule.if_sold.then(|| unsold(cat, econ));
-    let methods = econ
-        .regions
+    econ.regions
         .par_iter()
         .enumerate()
         .map(|(ri, r)| {
@@ -714,9 +753,31 @@ fn method_switches(
                 .iter()
                 .map(|c| c.map_or(Fixed::ZERO, |(_, g)| g))
                 .collect();
-            let methods = power_at_hand(cat, r, m, &national[r.market as usize], candidates);
-            (methods, gains)
+            let (methods, held) =
+                power_at_hand(cat, r, m, &national[r.market as usize], candidates);
+            Wishes {
+                methods,
+                gains,
+                held,
+            }
         })
+        .collect()
+}
+
+/// The methods the plants run next and the equipment the switches order, by market. `cohort`:
+/// only the regions whose index is that month modulo 12 look at their methods (the others keep
+/// theirs); `None`, all of them.
+fn method_switches(
+    rule: &SwitchRule,
+    world: &GameWorld,
+    year: i32,
+    cohort: Option<usize>,
+) -> Switched {
+    let cat = &*rule.cat;
+    let econ = &world.econ;
+    let methods = wishes(rule, world, year, cohort)
+        .into_iter()
+        .map(|w| (w.methods, w.gains))
         .collect();
     let waiting = rule.by_level.then_some(&world.switching);
     let tractor = rule.tractor.then(|| {
@@ -980,16 +1041,17 @@ fn switch_cost(cat: &Catalogue, kind: usize, method: u8, tfp: Fixed) -> Fixed {
 /// The methods the plants of `r` run next year, from the switches they want (`candidates`, new
 /// method and gain). A switch that needs more of the state's own transport or power than the
 /// state has to spare waits, the most profitable first: a mill is electrified when there is a
-/// line to plug it into.
+/// line to plug it into. Also the levels that wait, by the local good that falls short.
 fn power_at_hand(
     cat: &Catalogue,
     r: &super::Region,
     m: &super::Market,
     national: &[bool],
     candidates: Vec<Option<(u8, Fixed)>>,
-) -> Vec<u8> {
+) -> (Vec<u8>, Vec<i64>) {
     let mut methods: Vec<u8> = r.plants.iter().map(|p| p.method).collect();
     let nl = cat.local.len();
+    let mut held = vec![0; nl];
     let scale = |p: &super::Plant| super::week::plant_run(cat, r, m, p).2;
     let use_of = |p: &super::Plant, method: u8, g: u16| -> Fixed {
         cat.buildings[p.kind as usize].methods[method as usize]
@@ -1043,9 +1105,15 @@ fn power_at_hand(
                 }
             }
             methods[i] = mi;
+        } else {
+            for (h, (e, s)) in held.iter_mut().zip(extra.iter().zip(&spare)) {
+                if e > s {
+                    *h += p.levels;
+                }
+            }
         }
     }
-    methods
+    (methods, held)
 }
 
 #[cfg(test)]
@@ -1169,13 +1237,13 @@ mod tests {
             Some((1, Fixed::from_int(9))),
         ];
         let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], wants.clone());
-        assert_eq!(got, vec![0, 0, 1]);
+        assert_eq!(got, (vec![0, 0, 1], vec![1]));
         // With the grid across the country, the state's own plants do not limit anyone.
         let got = power_at_hand(&cat, &r, &Market::empty(3), &[true], wants.clone());
-        assert_eq!(got, vec![0, 1, 1]);
+        assert_eq!(got, (vec![0, 1, 1], vec![0]));
         // Nothing to spare: both wait.
         let (cat, r) = world(100);
         let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], wants);
-        assert_eq!(got, vec![0, 0, 0]);
+        assert_eq!(got, (vec![0, 0, 0], vec![2]));
     }
 }

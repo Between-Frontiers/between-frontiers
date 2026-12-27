@@ -45,6 +45,7 @@ sem ele.
 | Emprego por setor | Vagas preenchidas por grupo de edifício (agropecuária; extração, energia e indústrias; o resto em serviços), mais o funcionalismo, o clero e os soldados em serviços e os camponeses sem emprego, que vivem do próprio lote, na agropecuária |
 | Produção | Soma semanal da produção das plantas (níveis × ocupação × produtividade × utilização × insumos). Cereais somam trigo, milho e arroz, com a subsistência dos camponeses |
 | Impostos, gasto, dívida, inflação | Do país inteiro (o modelo não separa as contas das colônias): receita e gasto do ano sobre o PIB, dívida no fim do ano sobre o PIB, variação do nível de preços de janeiro a janeiro |
+| Eletricidade por estado | Soma das semanas: produzida no estado (`power_made`) e pedida pelas plantas e pessoas dele (`power_demand`); parcela atendida (`power_met`) e preço sobre o preço-base (`power_price`), ponderados pela demanda de cada semana. `power_held`: níveis de planta cujo novo método espera energia que o estado não tem, no fim do ano (`yearly::held_switches`). `grid`, por país: a eletricidade já corre pelo país inteiro. `python3 tools/history/power.py PATH` resume por ano |
 
 ## Como ler
 
