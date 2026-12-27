@@ -82,6 +82,8 @@ fn the_orders_screen_says_why() {
             n.click();
         }
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         let text = |h: &egui_kittest::Harness<'_, bf_client::App>, part: &str| {
             h.query_all(egui_kittest::kittest::by().label_contains(part))
                 .next()

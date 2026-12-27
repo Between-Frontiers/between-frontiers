@@ -317,6 +317,7 @@ pub fn show(
     dossier::page_begin(ui);
     let page = folder.page();
     let mut goto = None;
+    let mut foot = 0.0;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
             bf_ui_kit::title(ui, &i18n.tr(shown.label_key()));
@@ -370,7 +371,17 @@ pub fn show(
             Tab::Forces => cx.orders.page as u8,
             _ => 0,
         };
-        dossier::scroll(ui, ("gov-tab", *tab as u8, page), grows, |ui| {
+        // What stays at the bottom: the total of the forces' table.
+        foot = match *tab {
+            Tab::Forces => super::forces::foot_height(&cx),
+            _ => 0.0,
+        };
+        let mut under = ui.available_rect_before_wrap();
+        let mut body = under;
+        body.max.y -= foot;
+        under.min.y = body.max.y;
+        let mut body = ui.new_child(egui::UiBuilder::new().max_rect(body));
+        dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), grows, |ui| {
             // Room on the right for the scroll bar.
             let width = ui.available_width() - SCROLL_GUTTER;
             ui.set_max_width(width);
@@ -385,13 +396,17 @@ pub fn show(
                 Tab::Trade => super::tariffs::show(ui, &mut cx),
             }
         });
+        if foot > 0.0 {
+            under.max.x -= SCROLL_GUTTER;
+            region(ui, under, |ui| super::forces::foot(ui, &mut cx));
+        }
     });
     if let Some(to) = goto {
         *tab = to;
     }
     // A page opened in this frame is measured in the next one, under its own name.
     if let Some(bottom) = dossier::page_need(ui).filter(|_| *tab == shown) {
-        let now = (bottom - page.top() + rect.height() - page.height()).ceil();
+        let now = (bottom + foot - page.top() + rect.height() - page.height()).ceil();
         if (now - want).abs() > 0.5 {
             ui.data_mut(|d| d.insert_temp(want_id, now));
             ui.ctx().request_repaint();

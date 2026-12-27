@@ -17,7 +17,7 @@ type H = egui_kittest::Harness<'static, bf_client::App>;
 type Tab = (Page, &'static str, &'static str);
 
 const PT: [Tab; 5] = [
-    (Page::Strength, "Efetivo", "Nova encomenda"),
+    (Page::Strength, "Efetivo", "Em serviço no país"),
     (Page::People, "Pessoal", "Efetivo em paz"),
     (
         Page::Supplies,
@@ -32,7 +32,7 @@ const PT: [Tab; 5] = [
     ),
 ];
 const EN: [Tab; 5] = [
-    (Page::Strength, "Strength", "New order"),
+    (Page::Strength, "Strength", "In service, whole country"),
     (Page::People, "Personnel", "Peacetime strength"),
     (Page::Supplies, "Supplies", "War reserve in store"),
     (Page::Doctrine, "Doctrine and models", "Army generation"),

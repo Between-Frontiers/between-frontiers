@@ -103,6 +103,13 @@ fn the_forces_tab_is_unchanged_with_the_rules_off() {
                 }
             }
         }
+        forces::open_orders(&h.ctx);
+        h.run_steps(4);
+        for t in texts {
+            if has(&h, t) {
+                failures.push(format!("{locale} orders: {t:?} with its rule off"));
+            }
+        }
         let _ = std::fs::remove_dir_all(&user);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

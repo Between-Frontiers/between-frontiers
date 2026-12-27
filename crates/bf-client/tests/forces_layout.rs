@@ -102,14 +102,14 @@ fn the_forces_tab_holds_the_orders() {
                 "Read monthly · March 1925",
                 "In service: ",
                 "At peace · reserves at home",
-                "Land, in the metropole ",
+                "Land, in the metropole: ",
             ]
         } else {
             [
                 "Leitura mensal · março de 1925",
                 "Em serviço: ",
                 "Em paz · reserva em casa",
-                "Terra, na metrópole ",
+                "Terra, na metrópole: ",
             ]
         };
         for t in said {
@@ -121,6 +121,8 @@ fn the_forces_tab_holds_the_orders() {
             }
         }
         // The queue holds the three orders.
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         let queue = h
             .query_all(egui_kittest::kittest::by().label(if en { "Cancel" } else { "Cancelar" }))
             .count();

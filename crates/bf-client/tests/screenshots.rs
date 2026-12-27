@@ -2930,6 +2930,8 @@ fn force_orders() {
         h.run_steps(4);
         h.get_by_label(if en { "Forces" } else { "Forças" }).click();
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         let title = if en { "Orders" } else { "Encomendas" };
         h.get_by_label(title).scroll_to_me();
         h.run_steps(4);
@@ -2987,9 +2989,9 @@ fn force_orders() {
 }
 
 /// Disbanding forces (phase 5, slice A2): Britain five months after ordering six thousand
-/// infantry. The forces tab with a "Disband…" on each row; the first land type asked, with what
-/// goes back to the depot and where the men go; the last type of the table (aircraft, which
-/// leave service for good) asked; and the table after its confirming click and a day. Portuguese at
+/// infantry. The defence folder with the infantry marked in its table; the step that disbands it,
+/// with what goes back to the depot and where the men go; the same step for fighters, which leave
+/// service for good; and the table after its confirming click and a day. Portuguese at
 /// 1600 × 900, English at 1280 × 720; copies in `target/screenshots/disband/`.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
@@ -3031,21 +3033,35 @@ fn disband_forces() {
         h.run_steps(4);
         h.get_by_label(if en { "Forces" } else { "Forças" }).click();
         h.run_steps(4);
-        let ask = || {
-            egui_kittest::kittest::by()
-                .role(egui::accesskit::Role::Button)
-                .label(if en { "Disband…" } else { "Dissolver…" })
+        let said = |part: &'static str| egui_kittest::kittest::by().label_contains(part);
+        let click = |h: &mut Harness<'_, App>, part: &'static str| {
+            h.query_all(said(part))
+                .next()
+                .unwrap_or_else(|| panic!("no {part:?}"))
+                .click();
+            h.run_steps(4);
         };
-        let name = format!("150-disband-table-{tag}");
-        shot(&mut h, &name);
-        keep(&name);
-        h.query_all(ask()).next().expect("a disband button").click();
-        h.run_steps(4);
+        let (land, air, ask) = if en {
+            ("Land, in the metropole:", "Air force:", "Disband 1 type")
+        } else {
+            ("Terra, na metrópole:", "Aviação:", "Dissolver 1 tipo")
+        };
+        let (infantry, fighters) = if en {
+            ("Infantry, ", "Fighters, ")
+        } else {
+            ("Infantaria, ", "Caças, ")
+        };
         let yes = || {
             egui_kittest::kittest::by()
                 .role(egui::accesskit::Role::Button)
                 .label(if en { "Disband" } else { "Dissolver" })
         };
+        click(&mut h, land);
+        click(&mut h, infantry);
+        let name = format!("150-disband-table-{tag}");
+        shot(&mut h, &name);
+        keep(&name);
+        click(&mut h, ask);
         h.query_all(yes())
             .next()
             .expect("the confirming button")
@@ -3054,13 +3070,11 @@ fn disband_forces() {
         let name = format!("151-disband-land-{tag}");
         shot(&mut h, &name);
         keep(&name);
-        h.query_all(ask())
-            .last()
-            .expect("a disband button")
-            .scroll_to_me();
-        h.run_steps(4);
-        h.query_all(ask()).last().unwrap().click();
-        h.run_steps(4);
+        // The marks are dropped with the step, and the aircraft marked instead.
+        click(&mut h, if en { "Keep" } else { "Manter" });
+        click(&mut h, air);
+        click(&mut h, fighters);
+        click(&mut h, ask);
         h.query_all(yes())
             .next()
             .expect("the confirming button")
@@ -3097,8 +3111,6 @@ fn disband_forces() {
             "one element less: {before:?} → {:?}",
             after.stock
         );
-        h.query_all(ask()).last().unwrap().scroll_to_me();
-        h.run_steps(4);
         let name = format!("153-disband-done-{tag}");
         shot(&mut h, &name);
         keep(&name);

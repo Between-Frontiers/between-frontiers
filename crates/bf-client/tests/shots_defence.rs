@@ -10,6 +10,7 @@ mod shots;
 mod war_rules;
 
 use bf_client::screens::forces::{self, Page};
+use egui_kittest::kittest::{NodeT, Queryable};
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -46,6 +47,45 @@ fn the_defence_folder() {
                 h.key_press(key);
                 settle(&mut h);
             }
+            // The table open on an origin with a type marked, one domain, and the steps.
+            let click = |h: &mut egui_kittest::Harness<'_, bf_client::App>, part: &str| {
+                let found = h
+                    .query_all(egui_kittest::kittest::by().label_contains(part))
+                    .find(|n| n.accesskit_node().role() != egui::accesskit::Role::Label)
+                    .unwrap_or_else(|| panic!("no {part:?}"));
+                found.click();
+                h.run_steps(4);
+                h.event(egui::Event::PointerGone);
+                settle(h);
+            };
+            let [home, marked, sea, all, ask] = if lang == "en" {
+                [
+                    "Land, in the metropole:",
+                    "Armour, ",
+                    "Sea",
+                    "All",
+                    "Disband 1 type",
+                ]
+            } else {
+                [
+                    "Terra, na metrópole:",
+                    "Blindados, ",
+                    "Mar",
+                    "Todos",
+                    "Dissolver 1 tipo",
+                ]
+            };
+            click(&mut h, home);
+            click(&mut h, marked);
+            shot(&mut h, THEME, &format!("605-peace-open-{lang}-{tag}"));
+            click(&mut h, sea);
+            shot(&mut h, THEME, &format!("606-peace-sea-{lang}-{tag}"));
+            click(&mut h, all);
+            click(&mut h, ask);
+            shot(&mut h, THEME, &format!("607-peace-disband-{lang}-{tag}"));
+            forces::open_orders(&h.ctx);
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("608-peace-orders-{lang}-{tag}"));
             for (i, page) in Page::ALL.into_iter().enumerate() {
                 forces::open_page(&h.ctx, page);
                 settle(&mut h);

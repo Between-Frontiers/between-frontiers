@@ -91,7 +91,7 @@ fn defence_folder_and_offer() {
         h.key_press(Key::T);
         settle(&mut h);
         shot(&mut h, THEME, &format!("491-forces-{tag}"));
-        forces::open_page(&h.ctx, forces::Page::Strength);
+        forces::open_orders(&h.ctx);
         settle(&mut h);
         reach(&mut h, orders);
         shot(&mut h, THEME, &format!("492-orders-{tag}"));

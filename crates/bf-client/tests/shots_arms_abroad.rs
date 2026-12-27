@@ -71,6 +71,8 @@ fn arms_abroad() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         let mut found = false;
         for _ in 0..16 {
             let b = h
@@ -182,6 +184,8 @@ fn commission_blind() {
         h.key_press(egui::Key::G);
         h.run_steps(4);
         h.key_press(egui::Key::T);
+        h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         let mut found = false;
         for _ in 0..16 {

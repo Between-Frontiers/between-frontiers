@@ -10,13 +10,13 @@ use bf_ui_kit::{figure, ink};
 use egui::{Pos2, Rect, Sense, Ui, Vec2};
 
 use super::budget::{WEEKS, of_gdp, pct};
-use super::forces::Page;
+use super::forces::{Page, Step};
 use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView};
 use crate::text::{money_short, pct_read};
 
 /// Equipment and training under this share of what is due raise the alarm.
-const SHORT: f64 = 0.8;
+pub(super) const SHORT: f64 = 0.8;
 /// From this share up a type reads 100 %.
 const FULL: f64 = 0.995;
 /// Weeks of combat in the depot under which the ammunition does.
@@ -32,6 +32,7 @@ const LEAST: f32 = 116.0;
 pub enum Spot {
     #[default]
     Units,
+    Orders,
     Reserve,
     Kit,
     Ammunition,
@@ -43,7 +44,7 @@ pub enum Spot {
 impl Spot {
     fn page(self) -> Page {
         match self {
-            Spot::Units => Page::Strength,
+            Spot::Units | Spot::Orders => Page::Strength,
             Spot::Reserve | Spot::Levels => Page::People,
             Spot::Kit | Spot::Ammunition | Spot::Goods | Spot::Depot => Page::Supplies,
         }
@@ -92,14 +93,14 @@ fn count(n: f64) -> Arg<'static> {
 
 /// What `of` gives, weighted by the men of each row; a surplus of one type does not make up for
 /// what another lacks. `None` without men.
-fn average(rows: &[ForceRow], of: impl Fn(&ForceRow) -> f64) -> Option<f64> {
+pub(super) fn average(rows: &[ForceRow], of: impl Fn(&ForceRow) -> f64) -> Option<f64> {
     let men: f64 = rows.iter().map(|r| r.men as f64).sum();
     let sum: f64 = rows.iter().map(|r| r.men as f64 * of(r).min(1.0)).sum();
     (men > 0.0).then(|| sum / men)
 }
 
 /// The row furthest below what is due, by `of`.
-fn worst(rows: &[ForceRow], of: impl Fn(&ForceRow) -> f64) -> Option<(&ForceRow, f64)> {
+pub(super) fn worst(rows: &[ForceRow], of: impl Fn(&ForceRow) -> f64) -> Option<(&ForceRow, f64)> {
     rows.iter()
         .filter(|r| r.men > 0)
         .map(|r| (r, of(r)))
@@ -108,7 +109,7 @@ fn worst(rows: &[ForceRow], of: impl Fn(&ForceRow) -> f64) -> Option<(&ForceRow,
 
 /// The equipment held over what the type makes good: in a country held to the standard of 1925,
 /// having that share is having all.
-fn equipped(r: &ForceRow) -> f64 {
+pub(super) fn equipped(r: &ForceRow) -> f64 {
     r.equipment / r.standard.filter(|s| *s > 0.0).unwrap_or(1.0)
 }
 
@@ -162,10 +163,13 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
         value_short: false,
         to: To::Spot(spot),
     };
-    let forming = if f.forming > 0 {
-        i18n.tr_args("defence-gauge-forming", &[("men", arg(int(f.forming)))])
+    // With men in formation, the gauge leads to the orders they come from.
+    let coming = f.forming_men(None);
+    let (forming, men_to) = if coming > 0 {
+        let text = i18n.tr_args("defence-gauge-forming", &[("men", arg(int(coming)))]);
+        (text, Spot::Orders)
     } else {
-        String::new()
+        (String::new(), Spot::Units)
     };
     let weeks = f64::from(f.report_weeks);
     let reserve = if f.reserve > 0 {
@@ -174,7 +178,7 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
         String::new()
     };
     let mut out = vec![
-        calm("defence-gauge-men", int(f.men), forming, Spot::Units),
+        calm("defence-gauge-men", int(f.men), forming, men_to),
         calm(
             "defence-gauge-reserve",
             int(f.reserve),
@@ -337,6 +341,10 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 To::War => *cx.open_war = true,
                 To::Spot(spot) => {
                     cx.orders.page = spot.page();
+                    cx.orders.step = match spot {
+                        Spot::Orders => Step::Orders,
+                        _ => Step::Table,
+                    };
                     ui.data_mut(|d| d.insert_temp(spot_id(), spot));
                 }
             }
@@ -429,6 +437,7 @@ mod tests {
             training: 1.0,
             called_up: false,
             standard,
+            origin: crate::forces_view::MenOf::Home,
         }
     }
 

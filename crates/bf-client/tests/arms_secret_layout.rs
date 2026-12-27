@@ -141,6 +141,8 @@ fn secret_rearmament_reads_on_both_sides() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         if !reach(&mut h, fighters, state) {
             failures.push(format!("{locale}: no secret's reading on the order"));
         }

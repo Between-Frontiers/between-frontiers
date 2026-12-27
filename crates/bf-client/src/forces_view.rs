@@ -31,6 +31,8 @@ pub struct ForceRow {
     /// IA10 (`forces_1925_standard`): the share of the full equipment the type makes good while
     /// it keeps the 1925 standard, below 1; `None` when it makes the whole good.
     pub standard: Option<f64>,
+    /// Where its men come from: a row never mixes two origins.
+    pub origin: MenOf,
 }
 
 /// The standard of 1925 (IA10, switch `forces_1925_standard`): the army makes good only the
@@ -76,6 +78,15 @@ impl MenOf {
         }
     }
 
+    pub fn domain(self) -> Domain {
+        match self {
+            Self::Home | Self::Raised | Self::Colonial | Self::CalledUp => Domain::Land,
+            Self::Sea => Domain::Sea,
+            Self::Air => Domain::Air,
+            Self::Strategic => Domain::Strategic,
+        }
+    }
+
     pub fn key(self) -> &'static str {
         match self {
             Self::Home => "forces-men-home",
@@ -110,8 +121,8 @@ pub struct ForcesView {
     pub reserve: i64,
     /// Weeks a mobilization takes to bring the whole reserve in (`reserve.call_up_weeks`).
     pub report_weeks: u32,
-    /// Men of the orders still to be delivered; they are not in [`Self::men`].
-    pub forming: i64,
+    /// Men of the orders still to be delivered, by domain; they are not in [`Self::men`].
+    pub forming: Vec<(Domain, i64)>,
     /// Reservists who have reported.
     pub called_up: i64,
     pub mobilized: bool,
@@ -978,6 +989,7 @@ pub struct Disband {
     /// `(formation, elements)` to send as `DisbandForces`, the highest index first, so a
     /// formation left empty and taken off the list does not move the ones still to come.
     pub commands: Vec<(u32, u32)>,
+    /// Of all of them; `None` when they are of several.
     pub domain: Option<Domain>,
     /// Elements that leave.
     pub elements: f64,
@@ -1002,6 +1014,49 @@ impl ForcesView {
             .map(|f| f.elements.max(Fixed::ZERO))
             .sum();
         total.to_f64_lossy().ceil() as u32
+    }
+
+    /// Men in one element of the row's formations.
+    pub fn men_each(&self, row: usize) -> u32 {
+        let mut of = self.formations.iter().filter(|x| x.row == row);
+        of.next().map_or(0, |x| x.men_each)
+    }
+
+    /// The men still to come of the orders, in one domain or in all.
+    pub fn forming_men(&self, domain: Option<Domain>) -> i64 {
+        let of = |d: &Domain| domain.is_none_or(|x| x == *d);
+        let men = self.forming.iter().filter(|(d, _)| of(d));
+        men.map(|(_, men)| men).sum()
+    }
+
+    /// [`Self::disband`] of several rows in one go, as `(row, count)`.
+    pub fn disband_all(&self, rows: &[(usize, u32)]) -> Option<Disband> {
+        let mut all: Option<Disband> = None;
+        for d in rows.iter().filter_map(|(row, n)| self.disband(*row, *n)) {
+            let Some(a) = &mut all else {
+                all = Some(d);
+                continue;
+            };
+            a.commands.extend(d.commands);
+            a.commands.sort_by_key(|(i, _)| std::cmp::Reverse(*i));
+            a.domain = a.domain.filter(|x| d.domain == Some(*x));
+            a.elements += d.elements;
+            a.value += d.value;
+            a.to_reserve += d.to_reserve;
+            a.home += d.home;
+            for (g, q, value) in d.goods {
+                match a.goods.iter_mut().find(|x| x.0 == g) {
+                    Some(x) => {
+                        x.1 += q;
+                        x.2 += value;
+                    }
+                    None => a.goods.push((g, q, value)),
+                }
+            }
+            a.goods
+                .sort_by(|a, b| b.2.total_cmp(&a.2).then(a.0.cmp(&b.0)));
+        }
+        all
     }
 
     /// Disbanding `count` elements of row `row`: raised formations first (their men keep their
@@ -1098,8 +1153,9 @@ pub fn read(
         let need_value = f(military.value_lots(&need));
         let held_value = f(military.value_lots(&form.equipment));
         let n = men(military, form);
+        let origin = MenOf::of(military, form);
         let row = rows.iter_mut().find(|r| {
-            r.unit == ty.key && r.called_up == form.called_up && r.generation == form.generation + 1
+            r.unit == ty.key && r.origin == origin && r.generation == form.generation + 1
         });
         let equipment = if need_value > 0.0 {
             held_value / need_value
@@ -1129,27 +1185,20 @@ pub fn read(
                     .filter(|_| ty.domain == Domain::Land)
                     .map(|st| f(st.of(world, ci, form.unit, form.generation)))
                     .filter(|x| *x < 1.0),
+                origin,
             }),
         }
     }
-    rows.sort_by(|a, b| {
-        (a.domain, a.called_up, &a.unit, a.generation).cmp(&(
-            b.domain,
-            b.called_up,
-            &b.unit,
-            b.generation,
-        ))
-    });
+    rows.sort_by(|a, b| (a.origin, &a.unit, a.generation).cmp(&(b.origin, &b.unit, b.generation)));
     let formations = c
         .formations
         .iter()
         .enumerate()
         .filter_map(|(i, form)| {
             let ty = &military.types[form.unit as usize];
+            let origin = MenOf::of(military, form);
             let row = rows.iter().position(|r| {
-                r.unit == ty.key
-                    && r.called_up == form.called_up
-                    && r.generation == form.generation + 1
+                r.unit == ty.key && r.origin == origin && r.generation == form.generation + 1
             })?;
             Some(FormationRef {
                 index: i as u32,
@@ -1311,14 +1360,18 @@ pub fn read(
 
 /// The men the orders of `queue` have still to bring: what is ordered and not delivered, at the men
 /// of the generation laid down, or of the first one before the first payment.
-fn forming(military: &Military, queue: &[bf_sim::war::ForceOrder]) -> i64 {
-    let men = |o: &bf_sim::war::ForceOrder| {
-        let ty = military.unit(&o.unit)?;
+fn forming(military: &Military, queue: &[bf_sim::war::ForceOrder]) -> Vec<(Domain, i64)> {
+    let mut by = std::collections::BTreeMap::new();
+    for o in queue {
+        let Some(ty) = military.unit(&o.unit) else {
+            continue;
+        };
         let left = (o.ordered - o.delivered).max(Fixed::ZERO);
         let spec = military.spec(ty, usize::from(o.generation.unwrap_or(0)));
-        Some((left * i64::from(spec.men)).to_int_round())
-    };
-    queue.iter().filter_map(men).sum()
+        let domain = military.types[usize::from(ty)].domain;
+        *by.entry(domain).or_insert(0) += (left * i64::from(spec.men)).to_int_round();
+    }
+    by.into_iter().filter(|(_, men)| *men > 0).collect()
 }
 
 /// The length of service and the reserve by cohort (`war::reserve`, switch `reserve_cohorts`):
@@ -1863,12 +1916,13 @@ mod tests {
                 training: 1.0,
                 called_up: false,
                 standard: None,
+                origin: MenOf::Home,
             }],
             men_by: Vec::new(),
             men: 0,
             reserve: 0,
             report_weeks: 0,
-            forming: 0,
+            forming: Vec::new(),
             called_up: 0,
             mobilized: false,
             at_war: false,
@@ -1997,6 +2051,31 @@ mod tests {
         assert!((d.goods[0].1 - 90.0).abs() < 1e-6, "{:?}", d.goods);
         assert!((d.value - 180.0).abs() < 1e-6);
         assert!(v.disband(0, 0).is_none());
+    }
+
+    #[test]
+    fn several_types_leave_together_with_the_highest_index_first() {
+        // Two rows: formations 0 and 2 of the first, 1 of the second.
+        let mut v = view(vec![
+            formation(10, false, 100),
+            formation(5, false, 50),
+            formation(6, true, 30),
+        ]);
+        v.formations[1].row = 1;
+        let (a, b) = (v.disband(0, 8).unwrap(), v.disband(1, 5).unwrap());
+        let d = v.disband_all(&[(0, 8), (1, 5)]).unwrap();
+        // The commands name formations by index: the highest leaves first.
+        assert_eq!(d.commands, vec![(2, 6), (1, 5), (0, 2)]);
+        assert_eq!(d.elements, a.elements + b.elements);
+        assert_eq!(d.to_reserve, a.to_reserve + b.to_reserve);
+        assert_eq!(d.home, a.home + b.home);
+        // One line of steel: 30 + 2/10 of 100, and the 50 of the other row.
+        assert_eq!(d.goods.len(), 1);
+        assert!((d.goods[0].1 - 100.0).abs() < 1e-6, "{:?}", d.goods);
+        assert!((d.value - a.value - b.value).abs() < 1e-6);
+        // Nothing asked, nothing done.
+        assert!(v.disband_all(&[(0, 0)]).is_none());
+        assert!(v.disband_all(&[]).is_none());
     }
 
     #[test]

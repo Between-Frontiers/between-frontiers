@@ -189,6 +189,8 @@ fn arms_abroad_reads_and_moves() {
         h.run_steps(4);
         h.key_press(egui::Key::T);
         h.run_steps(4);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         if !reach(&mut h, fighters, home) {
             failures.push(format!("{locale}: no choice of the place"));
         }
@@ -328,6 +330,8 @@ fn the_commission_does_not_see_abroad() {
             h.key_press(egui::Key::G);
             h.run_steps(4);
             h.key_press(egui::Key::T);
+            h.run_steps(4);
+            bf_client::screens::forces::open_orders(&h.ctx);
             h.run_steps(4);
             if !reach(&mut h, fighters, want) {
                 failures.push(format!("{locale} blind {blind}: no \"{want}\""));

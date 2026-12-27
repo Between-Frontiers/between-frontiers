@@ -75,15 +75,15 @@ fn top(h: &mut H) {
     }
 }
 
-/// Brings up the tab where the lever of `at` is: the orders of January are on the strength tab,
+/// Brings up the tab where the lever of `at` is: the orders of January are a step of the
+/// strength tab,
 /// the military share and the months of service on the supplies one.
 fn page_of(h: &mut H, at: usize) {
-    let page = if at == 1 {
-        Page::Strength
+    if at == 1 {
+        forces::open_orders(&h.ctx);
     } else {
-        Page::Supplies
-    };
-    forces::open_page(&h.ctx, page);
+        forces::open_page(&h.ctx, Page::Supplies);
+    }
     h.run_steps(4);
     settle(h);
 }
