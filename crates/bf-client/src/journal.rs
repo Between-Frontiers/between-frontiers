@@ -26,6 +26,9 @@ use std::sync::Arc;
 
 use crate::forces_view::LevelsView;
 
+mod slump;
+pub use slump::Answer;
+
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;
 /// Weeks the estimate looks ahead; beyond it a work shows as "more than" this.
@@ -201,6 +204,10 @@ pub enum Kind {
     /// The gold standard: the country's cover below the legal one, or changes of regime in the
     /// world in the last twelve months.
     Gold,
+    /// The economic crisis open in the country (`bf_sim::slump`), and the day it opened.
+    Slump {
+        since: Date,
+    },
     /// FN4: the ships and aircraft that retire next January (from October).
     Aging,
 }
@@ -242,6 +249,7 @@ impl Kind {
             Kind::CivilWar(tag) => format!("civil-war-{tag}"),
             Kind::NuclearProgramme { .. } => "nuclear-programme".into(),
             Kind::Gold => "gold".into(),
+            Kind::Slump { .. } => "slump".into(),
             Kind::Aging => "aging".into(),
         }
     }
@@ -276,6 +284,8 @@ pub enum Screen {
     Laws,
     Research,
     Forces,
+    Works,
+    Trade,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -300,6 +310,8 @@ pub struct Entry {
     /// The forces' entry: the length of service, for the decision to lengthen or shorten it
     /// (switch `reserve_cohorts`).
     pub service: Option<crate::forces_view::ServiceView>,
+    /// The economic crisis' entry: what the government may do about it, each in its own folder.
+    pub answers: Vec<Answer>,
 }
 
 /// Works of one building, public or private, for the side panel: one line however many
@@ -430,6 +442,7 @@ pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -
     let research = research(world, c, rules.tree);
     research_entry(&research, rules.tree, &mut entries);
     fiscal_entries(m, WorksBudget::read(m, rules.catalogue), date, &mut entries);
+    slump::entry(world, c, &rules, &works, &mut entries);
     if let Some(g) = rules.gold {
         gold_entry(world, c, g, date, &mut entries);
     }
@@ -874,6 +887,7 @@ fn entry(kind: Kind, tone: Tone, title: Label, cause: Label, screen: Screen) -> 
         completes: None,
         screen,
         service: None,
+        answers: Vec::new(),
     }
 }
 

@@ -383,6 +383,10 @@ pub struct GameWorld {
     /// Written with the politics (`POLITY`).
     #[serde(default)]
     pub governing: crate::governing::GoverningState,
+    /// The economic crisis of each country (`crate::slump`, switch `economic_crisis`); empty while
+    /// it is off. Written with the economy (`ECON`).
+    #[serde(default)]
+    pub slump: crate::slump::SlumpState,
 }
 
 impl HashState for GameWorld {
@@ -681,6 +685,11 @@ impl HashState for GameWorld {
             h.section("governing");
             self.governing.hash_state(h);
         }
+        // Worlds that read no economic crisis keep their hash.
+        if !self.slump.is_empty() {
+            h.section("slump");
+            self.slump.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -835,6 +844,7 @@ impl GameWorld {
             contingents: Default::default(),
             power_lines: Default::default(),
             governing: Default::default(),
+            slump: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
