@@ -792,6 +792,21 @@ impl ReservesFile {
 #[serde(deny_unknown_fields)]
 struct ProfileFile {
     switches: Vec<String>,
+    /// The switches left off on purpose, each with its reason, for a profile that must say so of
+    /// every switch (`play`).
+    #[serde(default)]
+    left_out: BTreeMap<String, String>,
+}
+
+/// The profile in use when `BF_PROFILE` is not set ([`GameData::open_with_profile`]).
+static OPENS_WITH: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+
+/// The profile in use: what `BF_PROFILE` says, set and empty being none, else `default`.
+fn profile_in_use(env: Option<String>, default: Option<&str>) -> Option<String> {
+    match env {
+        Some(name) => Some(name.trim().to_owned()).filter(|n| !n.is_empty()),
+        None => default.map(str::to_owned),
+    }
 }
 
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
@@ -861,9 +876,10 @@ impl GameData {
         data: &Path,
         historical: Option<bool>,
     ) -> Result<crate::game::Switches, String> {
-        let profile = match std::env::var("BF_PROFILE") {
-            Ok(name) if !name.trim().is_empty() => Self::profile(data, name.trim())?,
-            _ => String::new(),
+        let in_use = profile_in_use(std::env::var("BF_PROFILE").ok(), OPENS_WITH.get().copied());
+        let profile = match in_use {
+            Some(name) => Self::profile(data, &name)?,
+            None => String::new(),
         };
         let named = |names: String| {
             if historical != Some(false) {
@@ -891,11 +907,26 @@ impl GameData {
     /// `BF_RULES` takes them: a step's switches on together over `data/rules.ron`, which keeps
     /// its own (docs/rules-together.pt-BR.md).
     pub fn profile(data: &Path, name: &str) -> Result<String, String> {
+        Ok(Self::profile_file(data, name)?.switches.join(","))
+    }
+
+    /// The switches the profile `name` leaves off on purpose, with the reason of each.
+    pub fn profile_left_out(data: &Path, name: &str) -> Result<BTreeMap<String, String>, String> {
+        Ok(Self::profile_file(data, name)?.left_out)
+    }
+
+    /// The profile this program opens with when `BF_PROFILE` is not set: the player's binary says
+    /// `play`. `BF_PROFILE=` (set, empty) is `data/rules.ron` alone. The tests and `bf-bench` never
+    /// call it. The first call holds.
+    pub fn open_with_profile(name: &'static str) {
+        let _ = OPENS_WITH.set(name);
+    }
+
+    fn profile_file(data: &Path, name: &str) -> Result<ProfileFile, String> {
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
             return Err(format!("profile {name:?}: not a profile name"));
         }
-        let file: ProfileFile = read(&data.join("profiles").join(format!("{name}.ron")))?;
-        Ok(file.switches.join(","))
+        read(&data.join("profiles").join(format!("{name}.ron")))
     }
 
     /// `root` holds `assets/` and `data/`.
@@ -3309,5 +3340,19 @@ impl GameData {
             world.agenda_tension = crate::agenda_tension::start(&setup, &world);
         }
         world
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::profile_in_use;
+
+    #[test]
+    fn bf_profile_goes_before_the_programs_own() {
+        let env = |s: &str| Some(s.to_owned());
+        assert_eq!(profile_in_use(None, None), None);
+        assert_eq!(profile_in_use(None, Some("play")), env("play"));
+        assert_eq!(profile_in_use(env(" rd1 "), Some("play")), env("rd1"));
+        assert_eq!(profile_in_use(env(""), Some("play")), None);
     }
 }

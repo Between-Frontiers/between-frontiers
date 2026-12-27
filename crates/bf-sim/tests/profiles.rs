@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
-use bf_sim::game::Switches;
+use bf_sim::game::{Session, Switches};
+use laplace_schelling::Date;
 
 fn data() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data")
@@ -102,4 +103,64 @@ fn a_name_that_is_not_a_profile_is_refused() {
     assert!(GameData::profile(&data(), "../rules").is_err());
     assert!(GameData::profile(&data(), "").is_err());
     assert!(GameData::profile(&data(), "no_such_profile").is_err());
+}
+
+/// The player's profile says of every switch whether it is on or why it is not: a new switch has to
+/// be classified in data/profiles/play.ron.
+#[test]
+fn play_classifies_every_switch() {
+    let names = GameData::profile(&data(), "play").expect("play");
+    let left = GameData::profile_left_out(&data(), "play").expect("play");
+    let rules = std::fs::read_to_string(data().join("rules.ron")).expect("rules.ron");
+    let shipped: Switches = ron::from_str(&rules).expect("rules.ron");
+    let on = shipped.with(&names).unwrap().bundled().names_on();
+    for (name, reason) in &left {
+        assert!(Switches::NAMES.contains(&name.as_str()), "{name}: unknown");
+        assert!(!reason.trim().is_empty(), "{name}: left out with no reason");
+        assert!(!on.contains(&name.as_str()), "{name}: on and left out");
+    }
+    let missing: Vec<&str> = (Switches::NAMES.iter().copied())
+        .filter(|n| !on.contains(n) && !left.contains_key(*n))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "in neither list of data/profiles/play.ron: {missing:?}"
+    );
+    // The choice of the new campaign turns H2 to H7 off together: none is named on its own.
+    for h in Switches::HISTORICAL_PRESSURE {
+        assert!(!names.split(',').any(|n| n == *h), "{h}");
+    }
+}
+
+/// A campaign saved with the rules of data/rules.ron alone goes on under `play`: the save keeps no
+/// switch, so the campaign follows the profile of the day.
+#[test]
+fn a_campaign_of_before_goes_on_under_play() {
+    let root = data().join("..");
+    let names = GameData::profile(&data(), "play").expect("play");
+    let before = GameData::load(&root).expect("game data");
+    let start = Date::new(1925, 1, 1);
+    let mut s = Session::new(before.new_world(), 1925, start, 2, Some(before.rules()));
+    s.sim.run_until(Date::new(1925, 2, 10));
+    let bytes = s.save("test", "before").expect("a save");
+    let held = s.world().politics.movements.clone();
+    assert!(held.iter().flatten().any(|m| m.support > 0));
+    let now = GameData::load_with(&root, &names).expect("game data");
+    let mut s = Session::load(&bytes, 2, Some(now.rules())).expect("the save opens under play");
+    // The movement against the war comes in the middle: the others stay with their own support.
+    let kinds = |d: &GameData| {
+        let p = d.rules().politics.expect("politics");
+        let movements = p.movements.iter().map(|m| m.key.clone());
+        movements.collect::<Vec<_>>()
+    };
+    let (then, today) = (kinds(&before), kinds(&now));
+    assert!(then.len() < today.len());
+    for (c, row) in s.world().politics.movements.iter().enumerate() {
+        let of = |k: &String| then.iter().position(|t| t == k);
+        for (k, m) in today.iter().zip(row) {
+            let had = of(k).map_or(0, |i| held[c][i].support);
+            assert_eq!(m.support, had, "country {c}, {k}");
+        }
+    }
+    s.sim.run_until(Date::new(1926, 1, 20));
 }
