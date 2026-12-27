@@ -289,6 +289,30 @@ pub fn add_lost_living(facts: &mut [[Facts; 2]], world: &crate::game::GameWorld)
     }
 }
 
+/// Who has no job in each market's metropole, per mille of its workforce (raw), by the count of
+/// `Switches::own_plot_is_work` whatever that switch says: a peasant on a plot of its own has work,
+/// a labourer who lives off the street has not.
+pub fn jobless(cat: &Catalogue, world: &crate::game::GameWorld) -> Vec<Fixed> {
+    let markets = &world.econ.markets;
+    let mut out = vec![Facts::default(); markets.len()];
+    for r in world.econ.regions.iter().filter(|r| !r.colony) {
+        let mi = usize::from(r.market);
+        let (Some(f), Some(m)) = (out.get_mut(mi), markets.get(mi)) else {
+            continue;
+        };
+        for (p, pop) in r.pops.iter().enumerate() {
+            f.size[p] += pop.size;
+            f.employed[p] += pop.employed;
+        }
+        f.tillers += tillers(cat, r, m);
+        f.street += street_workers(cat, r);
+    }
+    out.iter()
+        .map(|f| f.indicator(UNEMPLOYMENT, &[1000; P]).unwrap_or(0))
+        .map(|v| Fixed::from_raw(i64::from(v)))
+        .collect()
+}
+
 /// Facts of every country, `[metropole, colonies]`, in market order. `own_plot`
 /// (`Switches::own_plot_is_work`) counts the [`tillers`], whom `unemployment` then leaves out,
 /// and the [`street_workers`], whom it then takes in.

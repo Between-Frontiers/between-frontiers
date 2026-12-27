@@ -383,6 +383,7 @@ laws-history = Changes in the campaign
 laws-history-line = { $date }: { $from } → { $to } ({ $by })
 laws-by-command = by the government
 laws-by-groups = by the interest groups
+laws-by-programme = by the programme of the government
 laws-by-movement = by the { $movement } movement
 laws-by-led = by the { $movement } movement, led by { $name }
 laws-balance-none = No group with clout backs this change. Even so, a proposal is enacted on the next day.

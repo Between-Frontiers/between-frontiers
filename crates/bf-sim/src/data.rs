@@ -137,6 +137,9 @@ pub struct GameData {
     /// The strikes in peace (`data/politics/strikes.ron`); read only with
     /// `Switches::peace_strikes`.
     pub strikes: Option<crate::strikes::StrikeRules>,
+    /// The governments' programmes (`data/politics/programmes.ron`), resolved with the
+    /// characters at [`GameData::rules`]; read only with `Switches::government_programmes`.
+    pub programmes: Option<crate::programmes::ProgrammesFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1037,6 +1040,7 @@ impl GameData {
             _ => None,
         };
         let strikes = optional::<crate::strikes::StrikeRules>(&data.join("politics/strikes.ron"))?;
+        let programmes = optional(&data.join("politics/programmes.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1223,6 +1227,7 @@ impl GameData {
             history_pressure_interwar,
             monuments,
             strikes,
+            programmes,
             preference,
             history_pressure,
             agendas,
@@ -2306,6 +2311,7 @@ impl GameData {
             history_entries: self.entries_on(&switches),
             monuments: self.monuments_setup(&switches),
             strikes: self.strikes_setup(&switches),
+            programmes: self.programmes_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2401,6 +2407,22 @@ impl GameData {
             Arc::clone(&self.catalogue),
             switches.wage_by_scarcity,
         );
+        Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
+    }
+
+    /// The governments' programmes (`Switches::government_programmes`). A name the data lacks is an
+    /// error of the file, which `tests/government_programmes.rs` loads.
+    fn programmes_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::programmes::ProgrammesSetup>> {
+        if !switches.government_programmes {
+            return None;
+        }
+        let characters = self.characters.clone().filter(|_| switches.characters);
+        let start = laplace_schelling::Date::new(1925, 1, 1);
+        let setup =
+            (self.programmes.as_ref()?).resolve(self.politics.as_deref()?, characters, start);
         Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
     }
 
