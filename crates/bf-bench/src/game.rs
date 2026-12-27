@@ -602,6 +602,7 @@ struct Run {
     session: Session,
     borders: crate::borders::Log,
     yearly: Vec<StateHash>,
+    sales: crate::sales::Log,
     decades: Vec<Decade>,
     total_ms: f64,
     slowest_ms: f64,
@@ -1640,6 +1641,7 @@ fn run(
     let mut monuments = MonumentLog::new(data);
     let mut strikes_seen = Vec::new();
     let mut seed_dumped = false;
+    let mut sales = crate::sales::Log::default();
     while session.clock().date < until {
         if crate::borders::on() {
             crate::borders::submit(data, &mut session, &mut borders);
@@ -1658,6 +1660,9 @@ fn run(
             e.tick(&session);
         }
         let d = session.clock().date;
+        if report {
+            sales.day(session.world(), d);
+        }
         if report && d.day == 2 && !session.world().confidence.is_empty() {
             confidence_changes(session.world(), d, &mut fear);
         }
@@ -1911,6 +1916,7 @@ fn run(
         session,
         borders,
         yearly,
+        sales,
         decades,
         total_ms: total,
         slowest_ms: slowest,
@@ -1951,6 +1957,7 @@ pub fn main(
     history_out: Option<&str>,
     confidence_out: Option<&str>,
     events_out: Option<&str>,
+    sales_out: Option<&str>,
     save_at: &[Date],
 ) -> Result<(), String> {
     // The switches read at load (`radium`) go in with the data.
@@ -2014,6 +2021,9 @@ pub fn main(
     );
     if let (Some(h), Some(path)) = (history, history_out) {
         crate::history::write(h, path)?;
+    }
+    if let Some(path) = sales_out {
+        main.sales.write(main.session.world(), path)?;
     }
     if let Some(path) = confidence_out {
         // The confidence series (C1) with the tags their market indices stand for.

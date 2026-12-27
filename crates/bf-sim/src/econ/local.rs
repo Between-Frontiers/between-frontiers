@@ -180,25 +180,29 @@ pub struct Cleared {
     /// What is left after the neighbours, offered to the country-wide buyers.
     pub leftover: Vec<Vec<Fixed>>,
     /// What each region sold to its own people and its neighbours, and the money they paid, each
-    /// at the price of its state (`econ::sales`).
+    /// at the price of its state (`econ::sales`). Empty unless asked for.
     pub near: Vec<Vec<(Fixed, Fixed)>>,
 }
 
 /// Clears the local goods state by state. `demand` and `supply` are each region's, from its
-/// plants and people; `national` from [`national`].
+/// plants and people; `national` from [`national`]. `with_near` fills [`Cleared::near`].
 pub fn clear(
     cat: &Catalogue,
     econ: &Economy,
     demand: &[&[Fixed]],
     supply: &[&[Fixed]],
     national: &[Vec<bool>],
+    with_near: bool,
 ) -> Cleared {
     let nr = econ.regions.len();
     let nl = cat.local.len();
     let mut regions = vec![vec![LocalGood::default(); nl]; nr];
     let mut sold_here = vec![vec![Fixed::ZERO; nl]; nr];
     let mut leftover = vec![vec![Fixed::ZERO; nl]; nr];
-    let mut near = vec![vec![(Fixed::ZERO, Fixed::ZERO); nl]; nr];
+    let mut near = match with_near {
+        true => vec![vec![(Fixed::ZERO, Fixed::ZERO); nl]; nr],
+        false => Vec::new(),
+    };
     for (li, &g) in cat.local.iter().enumerate() {
         let g = g as usize;
         let base = cat.goods[g].base_price;
@@ -277,7 +281,7 @@ pub fn clear(
                 demand: d,
             };
         }
-        for ri in 0..nr {
+        for ri in 0..near.len() {
             if skip(ri) {
                 continue;
             }
@@ -422,7 +426,7 @@ mod tests {
         let s: Vec<Vec<Fixed>> = s.iter().map(|v| vec![Fixed::from_int(*v)]).collect();
         let dr: Vec<&[Fixed]> = d.iter().map(|v| &v[..]).collect();
         let sr: Vec<&[Fixed]> = s.iter().map(|v| &v[..]).collect();
-        clear(&cat(), &econ, &dr, &sr, &[vec![false]])
+        clear(&cat(), &econ, &dr, &sr, &[vec![false]], true)
     }
 
     #[test]
