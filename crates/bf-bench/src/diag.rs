@@ -139,6 +139,7 @@ pub fn main() -> Result<(), String> {
             recorded_agendas: None,
             characters: None,
             programmes: None,
+            governing: None,
         }),
     );
     let world_supply = |e: &bf_sim::econ::Economy| -> Vec<f64> {

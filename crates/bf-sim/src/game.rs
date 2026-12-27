@@ -379,6 +379,10 @@ pub struct GameWorld {
     /// off. Written with the economy (`ECON`).
     #[serde(default)]
     pub power_lines: crate::econ::power_lines::PowerLinesState,
+    /// Who governs each country (`crate::governing`, switch `who_governs`); empty while it is off.
+    /// Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub governing: crate::governing::GoverningState,
 }
 
 impl HashState for GameWorld {
@@ -672,6 +676,11 @@ impl HashState for GameWorld {
             h.section("power_lines");
             self.power_lines.hash_state(h);
         }
+        // Worlds where the governments have no groups keep their hash.
+        if !self.governing.is_empty() {
+            h.section("governing");
+            self.governing.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -825,6 +834,7 @@ impl GameWorld {
             sales: Default::default(),
             contingents: Default::default(),
             power_lines: Default::default(),
+            governing: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -2544,6 +2554,8 @@ pub struct Rules {
     pub strikes: Option<Arc<crate::strikes::StrikeSetup>>,
     /// The governments' programmes (`Switches::government_programmes`).
     pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
+    /// Who governs (`Switches::who_governs`).
+    pub governing: Option<Arc<crate::governing::GoverningSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3572,6 +3584,12 @@ pub struct Switches {
     /// government. Off: laws change only by the movements, the interest groups, war and the
     /// military service.
     pub government_programmes: bool,
+    /// Who governs (`crate::governing`, `data/politics/governing.ron`, docs/politics.pt-BR.md, "Quem
+    /// governa"): each country keeps the interest groups its government rests on, which change only
+    /// with the form of government, a new country or a cabinet fallen in a war; in the laws a
+    /// country without a player chooses, the others and the discontented weigh less. Off: every
+    /// group weighs its clout.
+    pub who_governs: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4041,6 +4059,7 @@ impl Switches {
         "peace_dividend",
         "peace_strikes",
         "government_programmes",
+        "who_governs",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4305,6 +4324,7 @@ impl Switches {
             "peace_dividend" => self.peace_dividend = true,
             "peace_strikes" => self.peace_strikes = true,
             "government_programmes" => self.government_programmes = true,
+            "who_governs" => self.who_governs = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4485,6 +4505,7 @@ pub fn schedule_with_diag(
         monuments,
         strikes,
         programmes,
+        governing,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4593,7 +4614,8 @@ pub fn schedule_with_diag(
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
-                    .with_programmes(programmes),
+                    .with_programmes(programmes)
+                    .with_governing(governing),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());
