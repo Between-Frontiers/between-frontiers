@@ -39,7 +39,7 @@ menu-continue-empty = Nenhuma campanha salva
 menu-play = Iniciar jogo
 menu-settings = Configurações
 menu-quit = Sair
-menu-back = Voltar
+menu-home = Menu inicial
 
 ## Configurações
 
@@ -135,7 +135,7 @@ liberate-choose-hint = Um país do catálogo cujo território é seu, ou um esta
 liberate-option-detail = { $states ->
         [1] 1 estado
        *[other] { $states } estados
-    } · { $people } pessoas
+    } · pessoas: { $people }
 liberate-how = Como
 liberate-independent = Independente
 liberate-subject = Súdito seu
@@ -408,6 +408,7 @@ pick-find-count = { $n ->
 ## Escolher um país pelo nome (teclado)
 find-country = Escolher país pelo nome…
 find-country-cancel = Cancelar
+find-country-change = trocar
 find-country-count = { $n ->
     [1] 1 país
    *[other] { $n } países

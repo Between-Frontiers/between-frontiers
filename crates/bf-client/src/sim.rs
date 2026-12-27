@@ -534,6 +534,7 @@ fn history_of(
         _ => crate::history_view::read(
             session.world(),
             rules.as_ref().and_then(|r| r.politics.as_deref()),
+            rules.as_ref().and_then(|r| r.history_entries.as_deref()),
             // H5: the popular pressure only where the AI weighs it.
             rules.as_ref().and_then(|r| {
                 r.ai_crisis
@@ -1297,6 +1298,22 @@ fn table_catalogue(rules: &Rules) -> Option<&bf_sim::treaty::ClauseCatalogue> {
     r.treaties.as_ref()?.clauses.as_deref()
 }
 
+/// The rules of the war that weigh in the answer to a peace, as the simulation's week has them.
+fn peace_rules(rules: &Rules) -> crate::treaty_view::Peace {
+    let Some(r) = rules.as_ref() else {
+        return Default::default();
+    };
+    crate::treaty_view::Peace {
+        // FN9: the war's end in the account, zero with `coalition_peace` off.
+        end_years: r
+            .fight
+            .as_ref()
+            .and_then(|f| f.conduct.as_ref())
+            .map_or(0, |c| c.rules.support.end_years),
+        own_victory: r.switches.ai_peace,
+    }
+}
+
 /// The player's negotiation table, read again when it changed or a week went by.
 fn treaty_table_of(
     session: &Session,
@@ -1313,12 +1330,7 @@ fn treaty_table_of(
             Some(Arc::clone(v))
         }
         _ => {
-            // FN9: the war's end in the account, zero with `coalition_peace` off.
-            let end_years = rules
-                .as_ref()
-                .and_then(|r| r.fight.as_ref())
-                .and_then(|f| f.conduct.as_ref())
-                .map_or(0, |c| c.rules.support.end_years);
+            let end_years = peace_rules(rules).end_years;
             crate::treaty_view::read(session.world(), session.player()?, cat, date, end_years)
                 .map(Arc::new)
         }
@@ -1350,6 +1362,7 @@ fn treaty_draft_of(
         other,
         proposal,
         true,
+        peace_rules(rules),
     )))
 }
 

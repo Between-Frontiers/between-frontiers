@@ -350,6 +350,8 @@ struct Uniforms {
     /// 1 when the rivers are drawn.
     rivers: u32,
     tilt: f32,
+    selected_state: u32,
+    _pad: u32,
 }
 
 /// The geometry on the GPU. Cheap to clone; it outlives a change of owners.
@@ -678,6 +680,8 @@ impl VectorGpu {
             size: [size[0] as f32, size[1] as f32],
             rivers: u32::from(map.ground > 0.0),
             tilt: map.tilt,
+            selected_state: map.selected_state,
+            _pad: 0,
         };
         let Some(t) = &self.targets else { return };
         if self.drawn == Some(u) {
@@ -686,7 +690,7 @@ impl VectorGpu {
         self.drawn = Some(u);
         queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&u));
         // The widest line reaches a few pixels past its border, the farms by a river further.
-        let reach = 4.0 / u.zoom + super::banks::WIDEST + 0.5;
+        let reach = 7.5 / u.zoom + super::banks::WIDEST + 0.5;
         let (from, to): ([f32; 2], [f32; 2]) = (sight.min.into(), sight.max.into());
         let seen =
             |c: &&Chunk| (0..2).all(|k| c.max[k] + reach >= from[k] && c.min[k] - reach <= to[k]);

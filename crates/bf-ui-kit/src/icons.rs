@@ -45,6 +45,7 @@ pub enum Icon {
     Ship,
     Scales,
     Helmet,
+    Swap,
 }
 
 impl Icon {
@@ -89,6 +90,7 @@ impl Icon {
             Icon::Ship => include_image!("../../../assets/icons/ship.svg"),
             Icon::Scales => include_image!("../../../assets/icons/scales.svg"),
             Icon::Helmet => include_image!("../../../assets/icons/helmet.svg"),
+            Icon::Swap => include_image!("../../../assets/icons/swap.svg"),
         }
     }
 }

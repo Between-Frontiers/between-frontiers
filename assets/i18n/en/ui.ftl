@@ -30,7 +30,7 @@ menu-continue-empty = No saved campaign
 menu-play = Play
 menu-settings = Settings
 menu-quit = Quit
-menu-back = Back
+menu-home = Main menu
 
 ## Settings
 
@@ -399,6 +399,7 @@ pick-find-count = { $n ->
 ## Choosing a country by name (keyboard)
 find-country = Choose a country by name…
 find-country-cancel = Cancel
+find-country-change = change
 find-country-count = { $n ->
     [one] 1 country
    *[other] { $n } countries

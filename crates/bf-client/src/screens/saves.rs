@@ -7,7 +7,7 @@
 use bf_i18n::Arg;
 use bf_ui_kit::theme;
 use bf_ui_kit::tokens::{color, control, radius, size, space};
-use bf_ui_kit::{Button, ButtonSize, ListRow};
+use bf_ui_kit::{Button, ButtonSize, ListRow, TitlePath};
 use egui::{Rect, RichText, Ui};
 
 use super::{backdrop_map, region};
@@ -289,17 +289,21 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = space::XS;
-                bf_ui_kit::title(ui, &shared.tr("saves-title"));
+                let menu = shared.tr("menu-home");
+                ui.horizontal(|ui| {
+                    let path = TitlePath {
+                        up: &[&menu],
+                        here: &shared.tr("saves-title"),
+                        tip: &keys::tip(ui.ctx(), &menu, keys::id::BACK),
+                    }
+                    .show(ui, left_w);
+                    if path.pressed.is_some() {
+                        out = Some(Transition::Menu);
+                    }
+                });
                 bf_ui_kit::muted(ui, &shared.tr("saves-subtitle"));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                if Button::secondary(&format!("←  {}", shared.tr("menu-back")))
-                    .size(ButtonSize::Medium)
-                    .show(ui)
-                    .clicked()
-                {
-                    out = Some(Transition::Menu);
-                }
                 let new = Button::primary(&shared.tr("saves-new-title"))
                     .size(ButtonSize::Medium)
                     .show(ui);

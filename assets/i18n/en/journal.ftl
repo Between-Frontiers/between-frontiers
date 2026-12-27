@@ -2,6 +2,7 @@
 
 bar-journal = Agendas
 journal-title = Agendas
+journal-up = Back to the agendas
 journal-not-ready = The agendas fill in once the campaign has run its first day.
 journal-empty = Nothing under way: no queue, research, fiscal alert or movement to follow.
 journal-pin = Pin to the panel

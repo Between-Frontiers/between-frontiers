@@ -26,6 +26,7 @@ use crate::econ::{Catalogue, Economy, Region, milli, prof, workers};
 use crate::game::GameWorld;
 use crate::politics::{Politics, Scope};
 use crate::polity::{POLITY, effects_in_force};
+use crate::records::{PYRAMID_YEARS, Pyramid, Vitals};
 use crate::remainders::VitalRest;
 use crate::research_system::RESEARCH;
 
@@ -1894,6 +1895,12 @@ impl System<GameWorld> for Demography {
         state.diaspora = std::mem::take(&mut changes.plan.diaspora);
         state.waves = std::mem::take(&mut changes.plan.waves);
         state.waves_ended.append(&mut changes.plan.ended);
+        // Kept only to be shown: the month by territory, and in some Januaries the pyramids.
+        let territories = TerritoryId::count(world.econ.markets.len());
+        let mut month = vec![Vitals::default(); territories];
+        let mut fertility = vec![(0i128, 0i128); territories];
+        let mut pyramids = (ctx.date.month == 1 && ctx.date.year % PYRAMID_YEARS == 0)
+            .then(|| vec![[0i64; AGE_GROUPS]; territories]);
         for (ri, (r, m)) in world
             .econ
             .regions
@@ -1952,6 +1959,29 @@ impl System<GameWorld> for Demography {
                 tfr_by_class: m.tfr_by_class,
                 diffusion: m.diffusion,
             };
+            let t = TerritoryId::of(r).index();
+            month[t].births += m.births;
+            month[t].deaths += m.deaths;
+            month[t].moved += moved;
+            fertility[t].0 += i128::from(m.tfr.raw()) * i128::from(m.people);
+            fertility[t].1 += i128::from(m.people);
+            if let Some(p) = &mut pyramids {
+                for (sum, n) in p[t].iter_mut().zip(&state.ages[ri]) {
+                    *sum += n;
+                }
+            }
+        }
+        for (v, (sum, people)) in month.iter_mut().zip(fertility) {
+            if people > 0 {
+                v.tfr = Fixed::from_raw((sum / people) as i64);
+            }
+        }
+        world.records.vital_month(ctx.date.year, month);
+        if let Some(by_territory) = pyramids {
+            world.records.pyramids.push(Pyramid {
+                year: ctx.date.year,
+                by_territory,
+            });
         }
         // The rows meet the pops (deaths, emigrants, rounding), and in January people
         // assimilate; each region on its own, in parallel.

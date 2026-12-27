@@ -175,7 +175,7 @@ impl Inputs {
         }
         if let Some(steps) = &cat.debt_flow {
             for d in &mut i.debts {
-                d.line.steps = steps_ahead(steps, &d.treaty, d.annuity, world.econ.ledger.year);
+                d.line.steps = steps_ahead(steps, d, world.econ.ledger.year);
             }
             let purses = i.debts.iter().filter_map(|d| {
                 let at = world
@@ -191,17 +191,17 @@ impl Inputs {
     }
 }
 
-/// The payments `treaty` still has ahead for a line that pays `annuity` in `year`: (years from
-/// now, payment). A step counts from the first whole year after its day.
+/// The payments the treaty of `line` still has ahead in `year`: (years from now, payment).
+/// A step counts from the first whole year after its day.
 fn steps_ahead(
     steps: &[crate::treaty::AnnuityStep],
-    treaty: &str,
-    annuity: Fixed,
+    line: &crate::treaty::DebtView,
     year: i32,
 ) -> Vec<(u16, Fixed)> {
-    let mut now = annuity;
+    let mut now = line.annuity;
     let mut out = Vec::new();
-    for s in steps.iter().filter(|s| s.treaty == treaty) {
+    let ours = |s: &&crate::treaty::AnnuityStep| s.line == line.id && s.treaty == line.treaty;
+    for s in steps.iter().filter(ours) {
         let from = s.from.get(..4).and_then(|y| y.parse::<i32>().ok());
         let (Some(from), true) = (from, s.before.contains(&now)) else {
             continue;
@@ -921,6 +921,35 @@ fn members_refuse(
     None
 }
 
+/// How the AI that governs `p.to` answers `p` on Monday, with the switches of [`week_full`]. The
+/// table's screen foretells the answer to a draft with it.
+pub fn ai_answer(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Pending,
+    own_victory_accepted: bool,
+    end_years: u32,
+) -> (ProposalAnswer, Option<ValueTerm>) {
+    let (answer, why) = if own_victory_accepted && own_victory(world, p) {
+        (ProposalAnswer::Accept, None)
+    } else {
+        let bonus = war_end(world, &p.proposal, &p.to, end_years);
+        respond_with(world, cat, &p.proposal, &p.to, p.round < MAX_ROUNDS, bonus)
+    };
+    // RV3d: between two AIs, the full price is not enough to sell land.
+    let (answer, why) = if answer != ProposalAnswer::Refuse
+        && !is_player(world, &p.from)
+        && crate::land_offers::sellers(world, cat, &p.proposal)
+            .into_iter()
+            .any(|s| !crate::land_offers::ai_sells_to_ai(world, s))
+    {
+        (ProposalAnswer::Refuse, Some(ValueTerm::Territory))
+    } else {
+        (answer, why)
+    };
+    coalition_answer(world, cat, p, answer, why, end_years)
+}
+
 /// [`week`]; with `own_victory_accepted` (IA14, `Switches::ai_peace`), the AI accepts the peace
 /// that gives it its war's demand, or part of it, whatever the clause's account.
 pub fn week_with(
@@ -972,24 +1001,7 @@ pub fn week_full(
                 date,
             );
         } else if !is_player(world, &p.to) {
-            let (answer, why) = if own_victory_accepted && own_victory(world, &p) {
-                (ProposalAnswer::Accept, None)
-            } else {
-                let bonus = war_end(world, &p.proposal, &p.to, end_years);
-                respond_with(world, cat, &p.proposal, &p.to, p.round < MAX_ROUNDS, bonus)
-            };
-            // RV3d: between two AIs, the full price is not enough to sell land.
-            let (answer, why) = if answer != ProposalAnswer::Refuse
-                && !is_player(world, &p.from)
-                && crate::land_offers::sellers(world, cat, &p.proposal)
-                    .into_iter()
-                    .any(|s| !crate::land_offers::ai_sells_to_ai(world, s))
-            {
-                (ProposalAnswer::Refuse, Some(ValueTerm::Territory))
-            } else {
-                (answer, why)
-            };
-            let (answer, why) = coalition_answer(world, cat, &p, answer, why, end_years);
+            let (answer, why) = ai_answer(world, cat, &p, own_victory_accepted, end_years);
             settle_answer(world, cat, p, answer, why, date);
         } else if date >= p.deadline {
             close(world, &p, Outcome::Lapsed, date);
@@ -1135,7 +1147,20 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
             .iter_mut()
             .find(|a| a.id == agreement)
         {
-            a.term_years = Some(a.term_years.map_or(end, |t| t.min(end)));
+            let end = a.term_years.map_or(end, |t| t.min(end));
+            a.term_years = Some(end);
+            let notices = &mut world.records.notices;
+            if !notices
+                .iter()
+                .any(|n| n.agreement == agreement && n.by == tag)
+            {
+                notices.push(crate::records::Notice {
+                    agreement,
+                    by: tag.to_owned(),
+                    date,
+                    ends: signed + i32::from(end),
+                });
+            }
         }
         return;
     }

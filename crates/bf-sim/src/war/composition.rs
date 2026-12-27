@@ -251,8 +251,8 @@ pub fn class_unit(
 /// the rule's otherwise (the target of the newest generation `newest` gives for the infantry).
 /// At most `per_year` of the land men a year, never more than the infantry at home, and only
 /// into the types the country can equip. What a treaty's cap leaves no room for (`caps`,
-/// `Switches::caps_bind_conversions`) is not converted, nor moved to the other bucket: the men
-/// stay infantry.
+/// `Switches::caps_bind_conversions`) gives its share of the year to the other bucket, as far as
+/// that one is short of its target; the rest of the men stay infantry.
 #[allow(clippy::too_many_arguments)]
 pub fn compose(
     mil: &Military,
@@ -295,6 +295,12 @@ pub fn compose(
     } else {
         Fixed::ZERO
     };
+    // A cap that leaves no room for one bucket gives its share of the year to the other.
+    for (pick, n) in [(wheel, &mut gw), (track, &mut gt)] {
+        if let Some((ty, generation)) = pick {
+            *n = caps.fits(super::ai_orders::category_at(mil, ty, Some(generation)), *n);
+        }
+    }
     let infantry: Fixed = c
         .formations
         .iter()

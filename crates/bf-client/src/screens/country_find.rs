@@ -8,9 +8,14 @@ use bf_ui_kit::tokens::space;
 use bf_ui_kit::{Button, ButtonSize};
 use egui::Ui;
 
+use super::map_pick;
+use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, folded};
 use crate::world::{Country, World};
+
+/// Height of the flag of the country chosen.
+const FLAG_H: f32 = 18.0;
 
 /// The picker's state.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,9 +32,66 @@ pub fn listed<'a>(world: &'a World, except: &'a str) -> impl Iterator<Item = &'a
     })
 }
 
+/// What [`row`] was asked.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Asked {
+    /// The country found by name.
+    pub tag: Option<String>,
+    /// To choose on the map.
+    pub on_map: bool,
+}
+
+/// The two ways to choose a country, side by side: by name (key `open_key`), and on the map, whose
+/// button is the `n`th of its family (`map_key`). `except` is left out of both (the player's).
+#[allow(clippy::too_many_arguments)]
+pub fn row(
+    ui: &mut Ui,
+    i18n: &I18n,
+    world: &World,
+    except: &str,
+    st: &mut FindUi,
+    id: &str,
+    open_key: char,
+    (map_key, n): (&str, &str),
+) -> Asked {
+    let (tag, on_map) = bf_ui_kit::row2(
+        ui,
+        |ui| find(ui, i18n, world, except, st, id, open_key),
+        |ui| map_pick::button_across(ui, i18n, map_key, n),
+    );
+    Asked { tag, on_map }
+}
+
+/// The country already chosen, in one line; with `change`, a link opens the choice again (key
+/// `open_key`, the same as the search's).
+pub fn chosen(
+    ui: &mut Ui,
+    i18n: &I18n,
+    flag: Option<(&Flags, &World)>,
+    tag: &str,
+    change: Option<(&mut FindUi, &str, char)>,
+) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = space::SM;
+        if let Some((flags, world)) = flag
+            && let Some(c) = world.countries.iter().find(|c| c.tag() == tag)
+        {
+            crate::flags::flag(ui, flags, c, FLAG_H);
+        }
+        bf_ui_kit::heading(ui, &country_name(i18n, tag));
+        if let Some((st, id, open_key)) = change {
+            let b = bf_ui_kit::link(ui, &i18n.tr("find-country-change"));
+            if b.clicked() || keys::single(ui, &format!("{id}.find"), open_key, b.rect) {
+                st.open = true;
+                st.query.clear();
+            }
+        }
+    });
+}
+
 /// A button that opens the search ("Choose a country…", key `open_key`), and the search while
-/// open. Returns the tag picked, and closes. `except` is left out of the list (the player's).
-pub fn show(
+/// open. Returns the tag picked, and closes.
+fn find(
     ui: &mut Ui,
     i18n: &I18n,
     world: &World,
@@ -39,8 +101,9 @@ pub fn show(
     open_key: char,
 ) -> Option<String> {
     if !st.open {
-        let b = Button::ghost(&i18n.tr("find-country"))
+        let b = Button::secondary(&i18n.tr("find-country"))
             .size(ButtonSize::Small)
+            .width(ui.available_width())
             .show(ui);
         if b.clicked() || keys::single(ui, &format!("{id}.find"), open_key, b.rect) {
             st.open = true;

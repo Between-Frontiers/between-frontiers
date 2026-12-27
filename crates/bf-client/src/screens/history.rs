@@ -18,6 +18,7 @@ use crate::history_view::{
 };
 use crate::keys;
 use crate::text::{country_name, date_short, pct_text};
+use bf_sim::history_entries::Condition;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -338,6 +339,7 @@ fn condition(ui: &mut Ui, i18n: &I18n, c: &ConditionLine) {
             "history-condition-dependence",
             &[("good", arg(i18n.tr(&format!("good-{g}"))))],
         ),
+        AgendaCondition::World(c) => world_condition(i18n, c),
     };
     let value = match (c.limit(), c.reading.now) {
         (Some((at, most)), Some(now)) => i18n.tr_args(
@@ -359,6 +361,36 @@ fn condition(ui: &mut Ui, i18n: &I18n, c: &ConditionLine) {
         }),
     };
     bf_ui_kit::stat_row(ui, &label, &value);
+}
+
+/// What an entry reads of the world outside the politics, by its name.
+fn world_condition(i18n: &I18n, c: &Condition) -> String {
+    match c {
+        Condition::AgreementEnded(k) => i18n.tr_args(
+            "history-condition-agreement-ended",
+            &[("treaty", arg(i18n.tr(&format!("treaty-{k}"))))],
+        ),
+        Condition::AgreementWith(clause, t) => i18n.tr_args(
+            "history-condition-agreement-with",
+            &[
+                ("clause", arg(i18n.tr(&format!("clause-{clause}")))),
+                ("country", arg(country_name(i18n, t))),
+            ],
+        ),
+        Condition::Holds(s) => i18n.tr_args(
+            "history-condition-holds",
+            &[("state", arg(i18n.tr(&format!("state-{s}"))))],
+        ),
+        Condition::OnGold => i18n.tr("history-condition-on-gold"),
+        Condition::OffGold => i18n.tr("history-condition-off-gold"),
+        Condition::AtWarWith(t) => i18n.tr_args(
+            "history-condition-at-war",
+            &[("country", arg(country_name(i18n, t)))],
+        ),
+        Condition::Sovereign => i18n.tr("history-condition-sovereign"),
+        // The politics' own conditions have their `AgendaCondition`.
+        _ => String::new(),
+    }
 }
 
 /// Decimal year of a date.

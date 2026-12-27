@@ -47,6 +47,11 @@ fn names(i18n: &I18n, r: &Resettle) -> [(&'static str, Arg<'static>); 2] {
     ]
 }
 
+/// The title of the window while the decision shows.
+pub fn title(i18n: &I18n, r: &Resettle) -> String {
+    i18n.tr_args("resettle-title", &names(i18n, r))
+}
+
 /// The button's label in the Agendas.
 pub fn open_label(i18n: &I18n, r: &Resettle) -> String {
     let [a, b] = names(i18n, r);
@@ -87,7 +92,6 @@ pub fn show(
     ui.spacing_mut().item_spacing.y = space::SM;
     let pct = |per_mille: f64| super::budget::pct(i18n, per_mille / 10.0, 1);
     let state = |s: u16| super::war::state_name(i18n, world, s);
-    bf_ui_kit::title(ui, &i18n.tr_args("resettle-title", &names(i18n, r)));
     bf_ui_kit::small(ui, &i18n.tr("resettle-basis"));
     bf_ui_kit::small(
         ui,

@@ -125,6 +125,10 @@ pub struct GameData {
     /// The historical entries (`data/history/entries.ron`), resolved at load; read only with
     /// `Switches::history_entries`.
     pub history_entries: Option<Arc<crate::history_entries::EntriesSetup>>,
+    /// The same entries followed by those of `data/history/entries_interwar.ron`, and the
+    /// historical pressure over them; read only with `Switches::history_entries_interwar`.
+    pub history_entries_interwar: Option<Arc<crate::history_entries::EntriesSetup>>,
+    pub history_pressure_interwar: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// The monuments to build (`data/history/monuments.ron`), resolved at load; read only with
     /// `Switches::monuments`.
     pub monuments: Option<Arc<Vec<crate::monuments::Monument>>>,
@@ -1071,6 +1075,46 @@ impl GameData {
         border_rules.recognition = clauses.as_ref().map(|c| c.policy.recognition_default);
         let border_rules = Arc::new(border_rules);
         let mut diplomacy: Option<DiplomacyFile> = optional(&scenario.join("diplomacy.ron"))?;
+        // The entries of the interwar years, after the others: they also name states, treaties and
+        // the bonds of the start.
+        let interwar = optional::<crate::history_entries::EntriesFile>(
+            &data.join("history/entries_interwar.ron"),
+        )?;
+        let history_entries_interwar = match (entries_file, interwar, politics.as_deref()) {
+            (Some(mut all), Some(more), Some(p)) => {
+                all.entries.extend(more.entries);
+                let treaties: Vec<&str> = (diplomacy.iter())
+                    .flat_map(|d| d.treaties.iter().map(|t| t.key.as_str()))
+                    .collect();
+                let subjects: Vec<bool> = (countries.countries.iter())
+                    .map(|c| matches!(c.status, crate::scenario::Status::Subject { .. }))
+                    .collect();
+                Some(Arc::new(all.resolve_with(
+                    &crate::history_entries::Names {
+                        politics: p,
+                        tags: &tags,
+                        state: &|k| map.states.iter().find(|s| s.key == k).map(|s| s.id),
+                        treaties: &treaties,
+                        subjects: &subjects,
+                    },
+                )?))
+            }
+            _ => None,
+        };
+        let history_pressure_interwar = match (
+            history_pressure.as_deref(),
+            &history_entries_interwar,
+            politics.as_deref(),
+        ) {
+            (Some(base), Some(entries), Some(p)) => {
+                Some(Arc::new(crate::history_pressure::PressureSetup::new(
+                    base.rule.clone(),
+                    Arc::clone(entries),
+                    p,
+                )))
+            }
+            _ => None,
+        };
         // The caps by type (`Switches::arms_by_type`): off, the treaties cap as before.
         if !switches.arms_by_type
             && let Some(d) = diplomacy.as_mut()
@@ -1156,6 +1200,8 @@ impl GameData {
             shares,
             mood,
             history_entries,
+            history_entries_interwar,
+            history_pressure_interwar,
             monuments,
             history_pressure,
             agendas,
@@ -1967,6 +2013,11 @@ impl GameData {
                         // The clauses that need the war count with it (`ClauseCatalogue::war_live`).
                         clauses: self.clauses.clone().map(|mut c| {
                             c.war_live = switches.war;
+                            c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
+                            c.caps_live = switches.arms_by_type;
+                            c.cooperation_live = switches.arms_by_type
+                                && switches.arms_secret
+                                && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
@@ -2224,15 +2275,9 @@ impl GameData {
             } else {
                 None
             },
-            history_entries: self
-                .history_entries
-                .clone()
-                .filter(|_| switches.history_entries),
+            history_entries: self.entries_on(&switches),
             monuments: self.monuments_setup(&switches),
-            history_pressure: self
-                .history_pressure
-                .clone()
-                .filter(|_| switches.history_pressure),
+            history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
             casus_belli: if switches.casus_belli {
                 self.relations_setup().and_then(|rel| {
@@ -2240,10 +2285,7 @@ impl GameData {
                         rules: rel.rules.casus_belli.clone()?,
                         claims: rel.claims,
                         claim_land: rel.claim_land,
-                        entries: self
-                            .history_entries
-                            .clone()
-                            .filter(|_| switches.history_entries),
+                        entries: self.entries_on(&switches),
                     }))
                 })
             } else {
@@ -2265,6 +2307,7 @@ impl GameData {
             agenda_tension: self.agenda_tension_setup(&switches).map(Arc::new),
             // GF1: the rivalry of the great powers, read by the relations' measures.
             rivalry: self.rivalry_setup(&switches).map(Arc::new),
+            recorded_agendas: self.agendas_on(&switches),
             characters: (self.characters.as_ref())
                 .filter(|_| switches.characters)
                 .map(|c| Arc::new(c.with_historical_lives(switches.historical_lives))),
@@ -2445,12 +2488,35 @@ impl GameData {
         &self,
         switches: &crate::game::Switches,
     ) -> Option<Arc<crate::history_pressure::PressureSetup>> {
-        (switches.history_war_push
-            && switches.casus_belli
-            && switches.history_entries
-            && switches.history_pressure)
-            .then(|| self.history_pressure.clone())
+        (switches.history_war_push && switches.casus_belli && switches.history_entries)
+            .then(|| self.pressure_on(switches))
             .flatten()
+    }
+
+    /// The historical entries `switches` follow, with or without those of the interwar years.
+    fn entries_on(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::history_entries::EntriesSetup>> {
+        let entries = if switches.history_entries_interwar {
+            &self.history_entries_interwar
+        } else {
+            &self.history_entries
+        };
+        entries.clone().filter(|_| switches.history_entries)
+    }
+
+    /// The historical pressure over the entries of [`GameData::entries_on`].
+    fn pressure_on(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::history_pressure::PressureSetup>> {
+        let pressure = if switches.history_entries_interwar {
+            &self.history_pressure_interwar
+        } else {
+            &self.history_pressure
+        };
+        pressure.clone().filter(|_| switches.history_pressure)
     }
 
     /// The shadow's setup; `cause`: FN10 (`Switches::ai_cause`), else no reparation motive;

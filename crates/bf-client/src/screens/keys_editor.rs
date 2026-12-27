@@ -5,7 +5,7 @@
 
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold};
 use bf_ui_kit::tokens::{color, radius, size, space};
-use bf_ui_kit::{Button, ButtonSize};
+use bf_ui_kit::{Button, ButtonSize, TitlePath};
 use egui::text::LayoutJob;
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
@@ -218,7 +218,14 @@ fn header(shared: &mut Shared, ui: &mut Ui, st: &mut State) -> bool {
     let mut close = false;
     // Wraps on a narrow screen rather than leaving the window.
     ui.horizontal_wrapped(|ui| {
-        bf_ui_kit::title(ui, &shared.tr("keys-title"));
+        let settings = shared.tr("settings-title");
+        let path = TitlePath {
+            up: &[&settings],
+            here: &shared.tr("keys-title"),
+            tip: &crate::keys::tip(ui.ctx(), &settings, id::BACK),
+        }
+        .show(ui, ui.available_width());
+        close |= path.pressed.is_some();
         ui.add_space(space::LG);
         let mut profile = shared.keys.config().profile.clone();
         let options: Vec<(String, String)> = PROFILES

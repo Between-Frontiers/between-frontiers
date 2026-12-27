@@ -61,7 +61,8 @@ fn the_players_entries_read_with_their_state() {
 
 #[test]
 fn every_entry_and_milestone_has_a_name() {
-    let f = file();
+    let f = EntriesFile::read(&root().join("data/history")).expect("both files");
+    assert!(f.entries.len() > file().entries.len());
     for locale in ["pt-BR", "en"] {
         let dir = root().join("assets/i18n").join(locale);
         let text = std::fs::read_to_string(dir.join("history-entries.ftl")).expect("ftl");
@@ -72,6 +73,60 @@ fn every_entry_and_milestone_has_a_name() {
                 let key = format!("history-milestone-{} =", m.key);
                 assert!(text.contains(&key), "{locale}: {key}");
             }
+        }
+    }
+}
+
+/// The entries that read the world outside the politics (`history_entries_interwar`): with the
+/// rules' setup each condition is shown with its state, and it has a name in both locales.
+#[test]
+fn the_interwar_conditions_are_measured_and_named() {
+    let data =
+        bf_sim::data::GameData::load_with(&root(), "history_entries,history_entries_interwar")
+            .expect("game data");
+    let f = EntriesFile::read(&root().join("data/history")).expect("both files");
+    let setup = data.rules().history_entries.clone().expect("the setup");
+    let mut world = data.new_world();
+    let date = Date::new(1931, 1, 8);
+    world.history_entries = bf_sim::history_entries::month(&setup, &world, date);
+    let read = |tag: &str| {
+        bf_client::history_view::read_measured(
+            &f,
+            &world,
+            data.politics.as_deref(),
+            Some(&setup),
+            None,
+            None,
+            tag,
+            date,
+        )
+        .expect("view")
+    };
+    let v = read("JAP");
+    let manchukuo = (v.entries.iter())
+        .find(|e| e.key == "manchukuo")
+        .expect("Japan's entry");
+    assert_eq!(manchukuo.milestones[0].when.len(), 3);
+    assert!(
+        (manchukuo.milestones[0].when.iter()).all(|c| !c.reading.holds && c.reading.now.is_none())
+    );
+    assert!(!read("CAN").entries[0].milestones[0].when[0].reading.holds);
+    for locale in ["pt-BR", "en"] {
+        let dir = root().join("assets/i18n").join(locale);
+        let text = std::fs::read_to_string(dir.join("history-entries.ftl")).expect("ftl");
+        for k in [
+            "agreement-ended",
+            "agreement-with",
+            "holds",
+            "on-gold",
+            "off-gold",
+            "at-war",
+            "sovereign",
+        ] {
+            assert!(
+                text.contains(&format!("history-condition-{k} =")),
+                "{locale}: {k}"
+            );
         }
     }
 }

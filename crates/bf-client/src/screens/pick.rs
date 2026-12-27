@@ -109,6 +109,7 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
     };
 
     view.selected_owner = state.selected;
+    view.selected_state = None;
     let names = |c: usize| country_name(i18n, world.countries[c].tag());
     let response = view.show(ui, rect, map, world, &names, MapMode::Interactive);
     if let Some(id) = response.clicked_province {

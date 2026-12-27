@@ -2,6 +2,7 @@
 //! country labels painted by egui on top.
 
 pub mod banks;
+pub mod canals;
 pub mod cities;
 pub mod city;
 pub mod forest;
@@ -9,6 +10,7 @@ pub mod gpu;
 pub mod ground;
 pub mod landmark;
 pub mod lens;
+pub mod rails;
 pub mod sea;
 pub mod ship;
 pub mod table;
@@ -826,6 +828,10 @@ pub struct MapView {
     pub camera: Option<Camera>,
     pub hovered_owner: Option<usize>,
     pub selected_owner: Option<usize>,
+    /// Id of the state whose border is lit.
+    pub selected_state: Option<u16>,
+    /// The box around the last state lit, in texels.
+    lit: Option<(u16, [f32; 4])>,
     pub show_labels: bool,
     /// 0 turns the terrain shading off, 1 is full.
     pub relief_strength: f32,
@@ -837,6 +843,8 @@ pub struct MapView {
     pub cities: cities::Cities,
     /// The trade zones, seen with the ground.
     pub zones: zones::Zones,
+    /// The railways between the cities, seen with them.
+    pub rails: rails::Rails,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -860,6 +868,8 @@ impl MapView {
             camera: None,
             hovered_owner: None,
             selected_owner: None,
+            selected_state: None,
+            lit: None,
             show_labels: true,
             relief_strength: 1.0,
             vector: true,
@@ -870,6 +880,7 @@ impl MapView {
             stop: Stop::default(),
             cities: cities::Cities::default(),
             zones: zones::Zones::default(),
+            rails: rails::Rails::default(),
             english: false,
             lens: lens::Lens::Political,
             palette: Arc::new(map.palette.clone()),
@@ -880,6 +891,23 @@ impl MapView {
     pub fn set_palette(&mut self, palette: Vec<[u8; 4]>) {
         self.palette = Arc::new(palette);
         self.palette_version += 1;
+    }
+
+    /// The box around the selected state; found once, it reads the whole map.
+    fn lit_box(&mut self, map: &MapData) -> [f32; 4] {
+        let Some(state) = self.selected_state else {
+            return [0.0; 4];
+        };
+        if let Some((s, found)) = self.lit
+            && s == state
+        {
+            return found;
+        }
+        let found = map.states_bounds(&[state].into()).map_or([0.0; 4], |r| {
+            [r.min.x, r.min.y, r.max.x + 2.0, r.max.y + 2.0]
+        });
+        self.lit = Some((state, found));
+        found
     }
 
     /// How much of the ground shows, 0 to 1. The other lenses speak through their colours, so
@@ -1148,7 +1176,9 @@ impl MapView {
             } else {
                 0.0
             },
-            _pad: [0.0; 2],
+            selected_state: self.selected_state.map_or(0, u32::from),
+            _pad: 0,
+            lit_box: self.lit_box(map),
         };
         let shown = if uniforms.vector == 1 && uniforms.ground > 0.0 {
             cities::Cities::shown(1.0 / texel_per_px)
@@ -1191,6 +1221,14 @@ impl MapView {
             (world, &self.cities),
             &mut self.zones,
             uniforms.ground,
+        );
+        rails::paint(
+            &ui.painter().with_clip_rect(rect),
+            rect,
+            &camera,
+            (world, &self.cities, map),
+            &mut self.rails,
+            shown,
         );
         if self.show_labels {
             self.paint_labels(ui, rect, &camera, map, names, mode);

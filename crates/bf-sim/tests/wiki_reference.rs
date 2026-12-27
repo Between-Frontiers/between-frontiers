@@ -517,6 +517,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "As entradas históricas da onda 1 abrem na janela quando a condição vale e anotam o mês de cada marco; só medem, para o placar.",
     ),
     (
+        "history_entries_interwar",
+        "As entradas históricas de 1925 a 1933 se somam às da onda 1: dez de lei, com dezesseis marcos, que empurram o movimento que pede a lei, e nove do mundo, com marcos de acordo, padrão-ouro, posse da Manchúria e soberania, que só anotam. Precisa de `history_entries`.",
+    ),
+    (
         "history_pressure",
         "Uma entrada histórica aberta multiplica a margem dos movimentos que empurra, até o dobro, conforme o mundo está perto das condições dela e dentro da janela; margem zero continua zero. Precisa das entradas históricas.",
     ),

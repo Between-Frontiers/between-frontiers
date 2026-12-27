@@ -37,7 +37,7 @@ legend-bloc-leaderless = { $name } · sem líder · { $count ->
    *[other] { $members } membros
 }
 legend-influence-scope = Medidos hoje: crédito entre governos e boa vontade; o resto está desligado.
-legend-influence-scope-tip = Medidos hoje: crédito entre governos e boa vontade. Comércio e investimento estão desligados nas regras do jogo. Proteção chega com a guerra (fase 5). Um súdito aparece com zero, e a janela de influência diz por quê.
+legend-influence-scope-tip = Medidos hoje: crédito entre governos e boa vontade. Comércio e investimento estão desligados nas regras do jogo. A proteção ainda não é medida. Um súdito aparece com zero, e a janela de influência diz por quê.
 legend-influence-unmeasured = Sem canal medido
 tip-influence-unmeasured = Laço sem canal medido: a janela de influência diz o que falta
 lens-ties-war = Guerras: quem ocupa o quê
