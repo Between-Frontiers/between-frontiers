@@ -145,23 +145,12 @@ fn swatch(ui: &mut Ui, c: palette::Rgb) {
     ui.painter().rect_filled(r, radius::XS, palette::fill(c));
 }
 
-fn danger(ui: &mut Ui, text: &str) {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .font(bf_ui_kit::theme::sans(size::SMALL))
-                .color(color::DANGER),
-        )
-        .wrap(),
-    );
-}
-
 /// The second step of an act that leaves line uncovered, where it was asked.
 fn confirm_here(ui: &mut Ui, i18n: &I18n, state: &mut FrontsUi, at: At, out: &mut Out) {
     let Some(c) = state.confirm.clone().filter(|c| c.at == at) else {
         return;
     };
-    danger(
+    bf_ui_kit::warn(
         ui,
         &i18n.tr_args(c.what, &[("km", arg(i18n.int(c.km.round() as i64)))]),
     );
@@ -278,7 +267,7 @@ pub fn show(
         ),
     );
     if v.uncovered_km() > 0 {
-        danger(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "fronts-uncovered",

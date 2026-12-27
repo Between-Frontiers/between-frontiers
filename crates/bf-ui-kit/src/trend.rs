@@ -1,8 +1,8 @@
-//! The chart of a figure year by year, as the tips draw it: a line over a faint band, with a few
-//! round values at its left and the years under it.
+//! [`Trend`], the chart of a figure year by year: a line over a faint band, with a few round values
+//! at its left and the years under it. With fewer than two years there is no chart.
 
-use bf_ui_kit::theme::sans;
-use bf_ui_kit::tokens::{color, radius, size, space};
+use crate::theme::sans;
+use crate::tokens::{color, radius, size, space};
 use egui::{Pos2, Rect, Stroke, Ui, pos2, vec2};
 
 const PLOT_H: f32 = 82.0;
@@ -11,7 +11,7 @@ const AXIS_H: f32 = 16.0;
 const INNER: f32 = 6.0;
 
 /// A figure year by year, and the lines under its chart, written.
-pub struct Series {
+pub struct Trend {
     /// Year and value, the years rising.
     pub points: Vec<(i32, f64)>,
     pub lines: Vec<String>,
@@ -19,11 +19,13 @@ pub struct Series {
     pub floor: f64,
     /// The round values of the scale, written.
     pub marks: Vec<(f64, String)>,
+    /// Each point written, for the pointer.
+    pub texts: Vec<String>,
     /// A level the figure goes to, dashed across the chart and always inside it.
     pub goal: Option<f64>,
 }
 
-impl Series {
+impl Trend {
     /// `write` writes a value of the scale, shorter than in the lines where it can.
     pub fn new(
         points: Vec<(i32, f64)>,
@@ -62,11 +64,13 @@ impl Series {
                 }
             }
         }
+        let texts = points.iter().map(|q| write(q.1)).collect();
         Self {
             points,
             lines,
             floor,
             marks,
+            texts,
             goal,
         }
     }
@@ -86,7 +90,7 @@ impl Series {
     }
 
     fn plot(&self, ui: &mut Ui, lo: f64, hi: f64) {
-        let (rect, _) = ui.allocate_exact_size(
+        let (rect, response) = ui.allocate_exact_size(
             vec2(ui.available_width(), PLOT_H + AXIS_H),
             egui::Sense::hover(),
         );
@@ -134,6 +138,18 @@ impl Series {
         p.add(egui::Shape::line(line, Stroke::new(1.5, color::ACCENT)));
         if let Some(end) = end {
             p.circle_filled(end, 2.5, color::ACCENT);
+        }
+        if let Some(at) = response.hover_pos().filter(|at| plot.contains(*at)) {
+            let near = |q: &(i32, f64)| (x(q.0) - at.x).abs();
+            let nearest = (0..self.points.len())
+                .min_by(|&a, &b| near(&self.points[a]).total_cmp(&near(&self.points[b])));
+            if let Some(k) = nearest {
+                let (year, v) = self.points[k];
+                p.vline(x(year), plot.y_range(), Stroke::new(1.0, color::TEXT_MUTED));
+                p.circle_filled(pos2(x(year), y(v)), 4.0, color::ACCENT);
+                let text = format!("{year} · {}", self.texts[k]);
+                response.on_hover_text_at_pointer(crate::tooltip_text(&text));
+            }
         }
     }
 }
@@ -246,14 +262,14 @@ mod tests {
     #[test]
     fn the_axes_keep_their_numbers_apart() {
         let ctx = egui::Context::default();
-        bf_ui_kit::theme::install(&ctx);
+        crate::theme::install(&ctx);
         for years in [2, 3, 7, 26, 101] {
             for (from, by) in [(0.43, 0.0), (0.43, 0.003), (7.4e6, 9e4), (-9e8, 3.1e7)] {
                 for width in [200.0, 340.0, 420.0] {
                     let points = (0..years)
                         .map(|k| (1925 + k, from + by * f64::from(k)))
                         .collect();
-                    let s = Series::new(points, Vec::new(), f64::abs(from) * 0.1, |v| {
+                    let s = Trend::new(points, Vec::new(), f64::abs(from) * 0.1, |v| {
                         format!("{v:.2}")
                     });
                     let mut area = Rect::NOTHING;

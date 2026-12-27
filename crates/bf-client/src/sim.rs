@@ -1845,6 +1845,11 @@ impl SimHandle {
             .clone()
     }
 
+    /// Reads the last snapshot where it is, without a copy.
+    pub fn peek<T>(&self, read: impl FnOnce(&Snapshot) -> T) -> T {
+        read(&self.snapshot.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
     pub fn send(&self, command: Command) {
         self.sent.fetch_add(1, Ordering::Relaxed);
         let _ = self.commands.send(command);

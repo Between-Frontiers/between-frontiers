@@ -237,6 +237,7 @@ pub enum Transition {
 pub struct App {
     pub shared: Shared,
     pub screen: Screen,
+    pub sound: crate::sound::Mixer,
 }
 
 impl App {
@@ -312,9 +313,11 @@ impl App {
                 shared.load_error = Some(e);
             }
         }
+        let sound = crate::sound::Mixer::new(crate::sound::output(&shared.paths.assets));
         Self {
             shared,
             screen: Screen::Menu,
+            sound,
         }
     }
 
@@ -382,6 +385,19 @@ impl App {
                 return;
             }
         };
+    }
+
+    /// What the frame asked to be heard, or changed on the desk. Nothing in the background.
+    fn play_sounds(&mut self, ctx: &egui::Context) {
+        let mut asked = bf_ui_kit::sound::take(ctx);
+        if let Screen::Game(state) = &mut self.screen {
+            asked.extend(state.sounds());
+        }
+        let (now, focused) = ctx.input(|i| (i.time, i.focused));
+        if focused {
+            let amplitude = crate::sound::effects_amplitude(&self.shared.settings);
+            self.sound.frame(&asked, now, amplitude);
+        }
     }
 
     fn paint_toast(&mut self, ui: &Ui, screen: Rect) {
@@ -592,6 +608,7 @@ impl eframe::App for App {
             self.apply(t, &ctx);
             ctx.request_repaint();
         }
+        self.play_sounds(ui.ctx());
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

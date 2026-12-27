@@ -47,17 +47,6 @@ pub fn name(i18n: &I18n, a: &AgreementLine) -> String {
     }
 }
 
-fn warn(ui: &mut Ui, text: &str) -> egui::Response {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .font(sans(size::SMALL))
-                .color(color::DANGER),
-        )
-        .wrap(),
-    )
-}
-
 pub fn show(
     ui: &mut Ui,
     i18n: &I18n,
@@ -69,7 +58,7 @@ pub fn show(
     bf_ui_kit::small(ui, &i18n.tr("agreements-basis"));
     // AL9: secret rearmament suspected, either way.
     if !view.suspects.is_empty() {
-        warn(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "agreements-suspects",
@@ -78,7 +67,7 @@ pub fn show(
         );
     }
     if !view.suspected_by.is_empty() {
-        warn(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "agreements-suspected-by",
@@ -304,7 +293,7 @@ fn left(ui: &mut Ui, i18n: &I18n, x: &crate::agreements_view::ExitLine) {
         .iter()
         .map(|c| i18n.tr(&format!("clause-{c}")))
         .collect();
-    warn(ui, &line).on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(
+    bf_ui_kit::warn(ui, &line).on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(
         "agreements-left-clauses",
         &[("clauses", arg(clauses.join(", ")))],
     )));
@@ -503,7 +492,7 @@ fn denounce_arms(
         }
         return;
     }
-    warn(
+    bf_ui_kit::warn(
         ui,
         &i18n.tr_args(
             "agreements-arms-explain",
@@ -588,7 +577,7 @@ fn denounce(
             ),
         );
     } else if !last {
-        warn(
+        bf_ui_kit::warn(
             ui,
             &i18n.tr_args(
                 "agreements-denounce-breach",
@@ -603,7 +592,7 @@ fn denounce(
             ),
         );
     } else {
-        warn(ui, &i18n.tr("agreements-denounce-breach-last"));
+        bf_ui_kit::warn(ui, &i18n.tr("agreements-denounce-breach-last"));
     }
     ui.horizontal(|ui| {
         let (label, final_step) = if a.notice_years > 0 {

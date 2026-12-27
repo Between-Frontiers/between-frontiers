@@ -254,7 +254,7 @@ pub fn show(
             if !options.iter().any(|(t, _)| *t == window.tab) {
                 window.tab = Tab::War;
             }
-            keys::segmented(ui, &mut window.tab, &options, &tips);
+            keys::page_tabs(ui, &mut window.tab, &options, &tips);
             if let (Tab::Fleet, Some(f)) = (window.tab, fleet) {
                 egui::ScrollArea::vertical()
                     .id_salt("war-fleet")
@@ -450,14 +450,7 @@ fn war(
     if let Some(a) = v.ammunition.as_ref().filter(|a| a.rationed) {
         let share = crate::text::pct_text(i18n, i18n.decimal((a.share * 100.0).min(99.0), 0));
         let text = i18n.tr_args("war-ammo-rationed", &[("share", arg(share))]);
-        ui.add(
-            egui::Label::new(
-                RichText::new(text)
-                    .font(sans(size::SMALL))
-                    .color(bf_ui_kit::surface::ink(ui).danger),
-            )
-            .wrap(),
-        );
+        bf_ui_kit::warn(ui, &text);
         // Where to act, with the key that leads there.
         let place = match keys::shortcut(ui.ctx(), id::TAB_FORCES) {
             Some(tab) => i18n.tr_args("war-ammo-place-keys", &[("tab", arg(tab))]),

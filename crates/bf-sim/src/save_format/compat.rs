@@ -11514,9 +11514,9 @@ pub fn v112_to_v113(w: V112) -> GameWorld {
     }
 }
 
-/// Version 113: before the player's contingents (`GameWorld::contingents`).
+/// Versions 113 and 114: before the power lines between states (`GameWorld::power_lines`).
 #[derive(Deserialize)]
-pub struct V113 {
+pub struct V114 {
     scenario: String,
     player: Option<Id<Country>>,
     countries: Table<Country, CountryState>,
@@ -11593,8 +11593,8 @@ pub struct V113 {
     contingents: crate::war::contingents::ContingentsState,
 }
 
-/// 113 → 114: before the power lines between states (`GameWorld::power_lines`).
-pub fn v113_to_v114(w: V113) -> GameWorld {
+/// 114 → 115: before the power lines between states (`GameWorld::power_lines`).
+pub fn v114_to_v115(w: V114) -> GameWorld {
     GameWorld {
         scenario: w.scenario,
         player: w.player,

@@ -6,13 +6,13 @@ use bf_i18n::{Arg, I18n};
 use bf_ui_kit::icons::{Icon, paint_icon};
 use bf_ui_kit::theme::{sans, typed_bold};
 use bf_ui_kit::tokens::{radius, size, space};
-use bf_ui_kit::{figure, ink};
+use bf_ui_kit::{figure, ink, troops};
 use egui::{Pos2, Rect, Sense, Ui, Vec2};
 
 use super::budget::{WEEKS, of_gdp, pct};
 use super::forces::{Page, Step, good_name};
 use super::government::TabContext;
-use crate::forces_view::{ForceRow, ForcesView};
+use crate::forces_view::{AmmunitionLine, ForceRow, ForcesView};
 use crate::text::{money_short, pct_read};
 
 /// Equipment and training under this share of what is due raise the alarm.
@@ -26,9 +26,9 @@ const BARE: f64 = 0.01;
 /// Share of the men in service from which the types that are short turn the gauge red: a handful
 /// of old aircraft is still named, in plain ink.
 const MINOR: f64 = 0.01;
-/// Side of the icon beside a gauge's name, and the height of the bar at its foot.
+/// Side of the icon beside a gauge's name, and the bar at the right of its number.
 const ICON: f32 = 16.0;
-const BAR_H: f32 = 6.0;
+const BAR: Vec2 = Vec2::new(120.0, 6.0);
 /// Room at the left and at the right of what a cell writes.
 const PAD: f32 = space::SM + space::XS;
 /// Width of the drawer of the reserve.
@@ -52,6 +52,22 @@ impl Gauge {
     /// The detail is written in the cell, and not only on hover.
     fn speaks(&self) -> bool {
         !self.detail.is_empty() && (!self.quiet || self.alarm.is_some())
+    }
+
+    /// The detail is what is red.
+    fn warns(&self) -> bool {
+        self.short && self.alarm.is_some()
+    }
+
+    /// The room of the mark or the type before the detail.
+    fn lead(&self) -> f32 {
+        if self.warns() {
+            size::BODY + space::XS
+        } else if self.unit.is_some() {
+            ICON + space::XS
+        } else {
+            0.0
+        }
     }
 }
 
@@ -95,7 +111,7 @@ struct Gauge {
     icon: Icon,
     /// What the name says where it is not the key's own text.
     name: Option<String>,
-    /// How full the bar at the foot is; `None`, no bar.
+    /// How full the bar beside the number is; `None`, no bar.
     bar: Option<f64>,
     value: String,
     /// The line under the number, the longest wording first; the cell has room for the last one.
@@ -103,8 +119,10 @@ struct Gauge {
     detail: Vec<String>,
     /// The detail speaks only on hover: at war the strip keeps the lines that ask for something.
     quiet: bool,
-    /// The detail names what is short, alarm or not: the mark goes before it.
-    marked: bool,
+    /// The detail says what is short: with the alarm, it is red and has the mark before it.
+    short: bool,
+    /// The type the detail is about, drawn before it where it is not red.
+    unit: Option<String>,
     /// Why it is red; `None`, it is not.
     alarm: Option<String>,
     /// The number itself is short, and not only the type the detail names.
@@ -211,7 +229,8 @@ fn quality(
         value: pct(i18n, all * 100.0, 0),
         detail,
         quiet: false,
-        marked: types > 0,
+        short: types > 0,
+        unit: Some(row.unit.clone()),
         alarm: many.then(|| i18n.tr_args("defence-alarm-share", &[limit()])),
         value_short: average(rows, due).is_some_and(|x| x < SHORT),
         // To the worst type, or to the table where every one is at its full.
@@ -221,6 +240,58 @@ fn quality(
             To::Spot(Spot::Units)
         },
     })
+}
+
+/// The weeks the depot lasts are few enough for the alarm.
+pub(super) fn few_weeks(a: &AmmunitionLine) -> bool {
+    a.weeks_left.unwrap_or(a.weeks_alone) < FEW_WEEKS
+}
+
+/// The weeks the depot lasts, and the share of the front's demand it and the market cover.
+pub(super) fn ammunition_said(i18n: &I18n, a: &AmmunitionLine) -> [String; 2] {
+    let left = a.weeks_left.unwrap_or(a.weeks_alone);
+    let weeks = arg(i18n.decimal(left, 1));
+    let share = arg(pct(i18n, a.share * 100.0, 0));
+    [
+        i18n.tr_args("defence-gauge-weeks", &[("weeks", weeks)]),
+        i18n.tr_args("defence-gauge-front", &[("share", share)]),
+    ]
+}
+
+/// How much of the reserve the depot cannot arm, the longest wording first with the good that
+/// sets the pace, and whether it is enough for the alarm; `None` when it arms them all.
+fn without_arms(cx: &TabContext<'_>, f: &ForcesView) -> Option<(Vec<String>, bool)> {
+    let i18n = cx.i18n;
+    let (Some(equipped), reserve) = f.kit? else {
+        return None;
+    };
+    let bare = reserve.saturating_sub(equipped);
+    if bare == 0 {
+        return None;
+    }
+    let int = |n: i64| ("men", arg(i18n.int(n)));
+    let said = if bare == reserve {
+        i18n.tr("defence-gauge-kit-all")
+    } else {
+        let men = i64::try_from(bare).unwrap_or(i64::MAX);
+        i18n.tr_args("defence-gauge-kit-some", &[int(men)])
+    };
+    // The good furthest short sets the pace.
+    let pace = f.kit_short.first().map(|k| {
+        if k.week > 0 && !f.at_war {
+            return i18n.tr_args("defence-gauge-kit-pace", &[int(k.week)]);
+        }
+        let good = good_name(i18n, cx.catalogue, k.good).to_lowercase();
+        let key = if k.week < 0 {
+            "defence-gauge-kit-falls"
+        } else {
+            "defence-gauge-kit-good"
+        };
+        i18n.tr_args(key, &[("good", arg(good)), int(k.week.abs())])
+    });
+    let whole = pace.map(|p| format!("{said} · {p}"));
+    let texts = whole.into_iter().chain([said]).collect();
+    Some((texts, bare as f64 > reserve as f64 * BARE))
 }
 
 fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
@@ -234,7 +305,8 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
         value,
         detail: Some(detail).filter(|d| !d.is_empty()).into_iter().collect(),
         quiet: f.at_war,
-        marked: false,
+        short: false,
+        unit: None,
         alarm: None,
         value_short: false,
         to: To::Spot(spot),
@@ -257,6 +329,9 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
     if cx.orders.page == Page::Strength && cx.orders.table.filter.is_some() {
         men.name = Some(i18n.tr("defence-gauge-men-country"));
     }
+    let kit = without_arms(cx, f);
+    let bare = kit.as_ref().is_some_and(|(_, short)| *short);
+    let classes = f.service.as_ref().map_or(0, |s| s.cohorts.len());
     let mut out = vec![
         men,
         Gauge {
@@ -265,14 +340,25 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
             name: None,
             bar: None,
             value: int(f.reserve),
-            // None left, no classes to open.
-            detail: (f.reserve > 0)
-                .then(|| i18n.tr("defence-reserve-classes"))
-                .into_iter()
-                .collect(),
-            quiet: f.at_war,
-            marked: false,
-            alarm: None,
+            // What it lacks to be called; armed, how many classes open here.
+            quiet: f.at_war && kit.is_none(),
+            detail: kit.map_or_else(
+                || {
+                    let n = [("n", count(classes as f64))];
+                    let text = i18n.tr_args("defence-reserve-classes", &n);
+                    (f.reserve > 0 && classes > 0)
+                        .then_some(text)
+                        .into_iter()
+                        .collect()
+                },
+                |(text, _)| text,
+            ),
+            short: bare,
+            unit: None,
+            alarm: bare.then(|| {
+                let limit = arg(pct(i18n, BARE * 100.0, 0));
+                i18n.tr_args("defence-alarm-kit", &[("limit", limit)])
+            }),
             value_short: false,
             to: To::Reserve,
         },
@@ -297,19 +383,18 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
     }
     // In peace no front asks for ammunition; at war without a reading there is nothing to say.
     if let Some(a) = &f.ammunition {
-        let left = a.weeks_left.unwrap_or(a.weeks_alone);
-        let few = left < FEW_WEEKS;
-        let weeks = arg(i18n.decimal(left, 1));
-        let share = arg(pct(i18n, a.share * 100.0, 0));
+        let few = few_weeks(a);
+        let [value, front] = ammunition_said(i18n, a);
         out.push(Gauge {
             key: "defence-gauge-ammunition",
             icon: Icon::Hourglass,
             name: None,
             bar: None,
-            value: i18n.tr_args("defence-gauge-weeks", &[("weeks", weeks)]),
-            detail: vec![i18n.tr_args("defence-gauge-front", &[("share", share)])],
+            value,
+            detail: vec![front],
             quiet: false,
-            marked: false,
+            short: false,
+            unit: None,
             alarm: few.then(|| i18n.tr_args("defence-alarm-weeks", &[("weeks", count(FEW_WEEKS))])),
             value_short: few,
             to: To::Spot(Spot::Ammunition),
@@ -321,43 +406,6 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
             i18n.tr("defence-gauge-war-only"),
             Spot::Goods,
         ));
-    }
-    if let Some((Some(equipped), reserve)) = f.kit {
-        let bare = reserve.saturating_sub(equipped);
-        let short = bare as f64 > reserve as f64 * BARE;
-        // The good furthest short sets the pace.
-        let detail = f.kit_short.first().map(|k| {
-            let men = |n: i64| ("men", arg(int(n)));
-            if k.week > 0 && !f.at_war {
-                return i18n.tr_args("defence-gauge-kit-pace", &[men(k.week)]);
-            }
-            let good = good_name(i18n, cx.catalogue, k.good).to_lowercase();
-            let sign = if k.week < 0 { "−" } else { "" };
-            let week = format!("{sign}{}", int(k.week.abs()));
-            let args = [("good", arg(good)), ("men", arg(week))];
-            i18n.tr_args("defence-gauge-kit-good", &args)
-        });
-        let value = if bare > 0 && bare == reserve {
-            i18n.tr("defence-gauge-kit-all")
-        } else {
-            int(i64::try_from(bare).unwrap_or(i64::MAX))
-        };
-        out.push(Gauge {
-            key: "defence-gauge-kit",
-            icon: Icon::Letter,
-            name: None,
-            bar: None,
-            value,
-            detail: detail.filter(|_| bare > 0).into_iter().collect(),
-            quiet: false,
-            marked: false,
-            alarm: short.then(|| {
-                let limit = arg(pct(i18n, BARE * 100.0, 0));
-                i18n.tr_args("defence-alarm-kit", &[("limit", limit)])
-            }),
-            value_short: short,
-            to: To::Spot(Spot::Kit),
-        });
     }
     let gdp = cx.view.map_or(0.0, |v| v.gdp_last_year);
     out.push(calm(
@@ -420,7 +468,8 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
             value: pct(i18n, f64::from(s.value) / 10.0, 0),
             quiet: s.countdown.is_none(),
             detail: Some(detail).filter(|d| !d.is_empty()).into_iter().collect(),
-            marked: false,
+            short: false,
+            unit: None,
             alarm: low.map(|(_, collapse)| {
                 i18n.tr_args("defence-alarm-support", &[("limit", per_mille(collapse))])
             }),
@@ -433,10 +482,9 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
 
 /// Where the gauges go: each row as places in the list, and the width of each column, the same in
 /// every row. As few rows as show every name and number whole; the room left goes first to the
-/// longer details, from the left, then to all. `kit`: the place of the reserve without arms, which stands by the
-/// reserve in one row and under it in several. `needs`: the least a gauge asks and what it would
+/// longer details, from the left, then to all. `needs`: the least a gauge asks and what it would
 /// use.
-fn arrange(needs: &[[f32; 2]], kit: Option<usize>, width: f32) -> (Vec<Vec<usize>>, Vec<f32>) {
+fn arrange(needs: &[[f32; 2]], width: f32) -> (Vec<Vec<usize>>, Vec<f32>) {
     let n = needs.len();
     let mut last = (Vec::new(), Vec::new());
     for rows in 1..=n {
@@ -448,14 +496,7 @@ fn arrange(needs: &[[f32; 2]], kit: Option<usize>, width: f32) -> (Vec<Vec<usize
         {
             continue;
         }
-        let mut order: Vec<usize> = (0..n).collect();
-        if let Some(k) = kit {
-            let to = if rows == 1 { 2 } else { per_row + 1 };
-            if to < n {
-                order.remove(k);
-                order.insert(to, k);
-            }
-        }
+        let order: Vec<usize> = (0..n).collect();
         let lines: Vec<Vec<usize>> = order.chunks(per_row).map(<[usize]>::to_vec).collect();
         let most = |c: usize, at: usize| {
             let column = lines.iter().filter_map(|l| l.get(c));
@@ -500,10 +541,11 @@ fn needs(ui: &Ui, i18n: &I18n, g: &Gauge) -> [f32; 2] {
     };
     let mark = |on: bool| if on { size::BODY + space::XS } else { 0.0 };
     let name = ICON + space::XS + across(&name_of(i18n, g), &small);
-    let value = mark(g.value_short) + across(&g.value, &big) + space::MD;
+    let bar = g.bar.map_or(0.0, |_| space::SM + BAR.x);
+    let value = mark(g.value_short) + across(&g.value, &big) + bar + space::MD;
     let detail = |text: Option<&String>| {
         let text = text.filter(|_| g.speaks());
-        text.map_or(0.0, |t| mark(g.marked) + across(t, &small) + space::XS)
+        text.map_or(0.0, |t| g.lead() + across(t, &small) + space::XS)
     };
     [g.detail.last(), g.detail.first()].map(|d| name.max(value).max(detail(d)).ceil() + PAD + 1.0)
 }
@@ -513,23 +555,17 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     let list = gauges(cx, f);
     let width = ui.available_width();
     let asked: Vec<[f32; 2]> = list.iter().map(|g| needs(ui, cx.i18n, g)).collect();
-    let kit = list.iter().position(|g| g.key == "defence-gauge-kit");
-    let (rows, wide) = arrange(&asked, kit, width);
+    let (rows, wide) = arrange(&asked, width);
     let line = |ui: &Ui, font: egui::FontId| ui.fonts_mut(|f| f.row_height(&font));
     let small = line(ui, sans(size::SMALL));
     let big = line(ui, typed_bold(size::BODY_LG));
-    // A row where no gauge has a detail or a bar does not keep their room.
+    // A row where no gauge has a detail does not keep its room.
     let high: Vec<f32> = rows
         .iter()
         .map(|row| {
-            let any = |of: fn(&Gauge) -> bool| row.iter().any(|i| of(&list[*i]));
-            let detail = if any(Gauge::speaks) { small } else { 0.0 };
-            let bar = if any(|g| g.bar.is_some()) {
-                BAR_H + space::XXS
-            } else {
-                0.0
-            };
-            small + big + detail + bar + space::XS * 2.0
+            let speaks = row.iter().any(|i| list[*i].speaks());
+            let detail = if speaks { small } else { 0.0 };
+            small + big + detail + space::XS * 2.0
         })
         .collect();
     let (area, _) = ui.allocate_exact_size(
@@ -589,7 +625,7 @@ fn go(ui: &Ui, cx: &mut TabContext<'_>, spot: Spot) {
 
 /// The reservists a mobilization can call now: the reserve, up to the ceiling of the men in
 /// uniform.
-fn callable(f: &ForcesView) -> i64 {
+pub(super) fn callable(f: &ForcesView) -> i64 {
     let left = f.room.map(|r| i64::try_from(r.left()).unwrap_or(i64::MAX));
     f.reserve.min(left.unwrap_or(i64::MAX))
 }
@@ -640,7 +676,14 @@ fn reserve(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         } else {
             i18n.int(men)
         };
-        bf_ui_kit::stat_row(ui, &i18n.tr("defence-reserve-kit"), &value);
+        bf_ui_kit::stat_row_label(ui, &i18n.tr("defence-reserve-kit"), &value)
+            .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("defence-gauge-kit-tip")));
+        if !f.kit_short.is_empty()
+            && bf_ui_kit::link(ui, &i18n.tr("defence-reserve-lacks")).clicked()
+        {
+            go(ui, cx, Spot::Kit);
+            ui.close();
+        }
     }
     let weeks = [("weeks", count(f64::from(f.report_weeks)))];
     let weeks = i18n.tr_args("defence-reserve-weeks", &weeks);
@@ -683,6 +726,14 @@ fn reserve(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     });
 }
 
+/// What stands before a line of a gauge.
+#[derive(Clone, Copy)]
+enum Lead<'a> {
+    Mark(Icon, egui::Color32),
+    /// A type of the forces.
+    Type(&'a str, egui::Color32),
+}
+
 fn name_of(i18n: &I18n, g: &Gauge) -> String {
     g.name.clone().unwrap_or_else(|| i18n.tr(g.key))
 }
@@ -716,28 +767,32 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
     let mut y = cell.top() + space::XS;
     let small = sans(size::SMALL);
     let mut write =
-        |ui: &Ui, text: &str, font: egui::FontId, tint, mark: Option<(Icon, _)>, room: f32| {
+        |ui: &Ui, text: &str, font: egui::FontId, tint, mark: Option<Lead<'_>>, room: f32| {
             let row = ui.fonts_mut(|f| f.row_height(&font));
             let mut x = left;
-            if let Some((icon, tint)) = mark {
-                let side = if icon == Icon::Alert {
-                    row.min(size::BODY)
-                } else {
-                    ICON
+            if let Some(mark) = mark {
+                let side = match mark {
+                    Lead::Mark(Icon::Alert, _) => row.min(size::BODY),
+                    _ => ICON,
                 };
                 let at = Rect::from_center_size(
                     Pos2::new(x + side / 2.0, y + row / 2.0),
                     Vec2::splat(side),
                 );
-                paint_icon(ui, icon, at, tint);
+                match mark {
+                    Lead::Mark(icon, tint) => paint_icon(ui, icon, at, tint),
+                    Lead::Type(unit, tint) => troops::paint(ui, unit, at, tint),
+                }
                 x += side + space::XS;
             }
             let (galley, _) =
                 super::journal::one_line(ui.painter(), text, font, tint, room - (x - left));
+            let end = x + galley.size().x;
             ui.painter().galley(Pos2::new(x, y), galley, tint);
             y += row;
+            end
         };
-    let icon = Some((g.icon, inks.text_muted));
+    let icon = Some(Lead::Mark(g.icon, inks.text_muted));
     write(ui, &name, small.clone(), inks.text_muted, icon, room);
     let value = if g.value_short {
         inks.danger
@@ -747,29 +802,30 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
     let big = figure(ui, typed_bold(size::BODY_LG));
     let [name_h, value_h] = [&small, &big].map(|font| ui.fonts_mut(|f| f.row_height(font)));
     let y_value = cell.top() + space::XS + name_h + value_h / 2.0;
-    write(
+    let end = write(
         ui,
         &g.value,
         big,
         value,
-        g.value_short.then_some((Icon::Alert, inks.danger)),
+        g.value_short
+            .then_some(Lead::Mark(Icon::Alert, inks.danger)),
         room - space::MD,
     );
     if g.speaks() {
         let left = room - space::XS;
-        let red = g.alarm.is_some() && g.marked;
-        let tint = match (red, g.marked) {
-            (true, _) => inks.danger,
-            (false, true) => inks.text,
-            (false, false) => inks.text_muted,
+        let tint = if g.warns() {
+            inks.danger
+        } else if g.unit.is_some() {
+            inks.text
+        } else {
+            inks.text_muted
         };
-        let mark = g.marked.then_some((Icon::Alert, tint));
-        let free = left
-            - if g.marked {
-                size::BODY + space::XS
-            } else {
-                0.0
-            };
+        let mark = if g.warns() {
+            Some(Lead::Mark(Icon::Alert, tint))
+        } else {
+            g.unit.as_deref().map(|u| Lead::Type(u, tint))
+        };
+        let free = left - g.lead();
         let fits = |text: &&String| {
             let whole = text.to_string();
             ui.fonts_mut(|f| f.layout_no_wrap(whole, small.clone(), tint).size().x) <= free
@@ -786,9 +842,12 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
         super::defence_table::arrow(ui, at, g.to == To::Reserve);
     }
     if let Some(share) = g.bar {
-        let track = Rect::from_min_max(
-            Pos2::new(left, cell.bottom() - BAR_H - 1.0),
-            Pos2::new(cell.right() - space::SM, cell.bottom() - 1.0),
+        let from = end + space::SM;
+        // Short of its place it is drawn as far as the arrow.
+        let wide = BAR.x.min(at.x - space::SM - from).max(0.0);
+        let track = Rect::from_min_size(
+            Pos2::new(from, y_value - BAR.y / 2.0),
+            Vec2::new(wide, BAR.y),
         );
         let mut fill = track;
         fill.set_width(track.width() * share.clamp(0.0, 1.0) as f32);
@@ -872,17 +931,17 @@ mod tests {
     #[test]
     fn the_gauges_take_the_rows_they_need() {
         let even = |n: usize| vec![[100.0, 120.0]; n];
-        let (rows, wide) = arrange(&even(8), Some(4), 1000.0);
-        assert_eq!(rows, [[0, 1, 4, 2, 3, 5, 6, 7]], "the kit by the reserve");
+        let (rows, wide) = arrange(&even(8), 1000.0);
+        assert_eq!(rows, [[0, 1, 2, 3, 4, 5, 6, 7]]);
         assert!(wide.iter().all(|w| (w - 125.0).abs() < 0.01), "{wide:?}");
-        let (rows, wide) = arrange(&even(9), Some(5), 700.0);
-        let two: [&[usize]; 2] = [&[0, 1, 2, 3, 4], &[6, 5, 7, 8]];
-        assert_eq!(rows, two, "the kit under the reserve");
+        let (rows, wide) = arrange(&even(9), 700.0);
+        let two: [&[usize]; 2] = [&[0, 1, 2, 3, 4], &[5, 6, 7, 8]];
+        assert_eq!(rows, two);
         assert!((wide.iter().sum::<f32>() - 700.0).abs() < 0.01);
         // Room for one of the two longer details: the first has it whole.
-        let (_, wide) = arrange(&[[100.0, 160.0], [100.0, 160.0]], None, 280.0);
+        let (_, wide) = arrange(&[[100.0, 160.0], [100.0, 160.0]], 280.0);
         assert_eq!(wide, [170.0, 110.0]);
-        assert_eq!(arrange(&even(3), None, 50.0).0.len(), 3);
-        assert!(arrange(&[], None, 500.0).0.is_empty());
+        assert_eq!(arrange(&even(3), 50.0).0.len(), 3);
+        assert!(arrange(&[], 500.0).0.is_empty());
     }
 }

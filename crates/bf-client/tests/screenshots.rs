@@ -4520,8 +4520,8 @@ fn crisis_screens() {
         wait(&mut h);
         shot(&mut h, &format!("173-crisis-demand-draft-{tag}"));
         // Italy, refused: war or backing down.
-        // The back button of the decision, not the overview's link to the Agendas.
-        button(&mut h, "←");
+        // Escape goes back to the Agendas.
+        h.key_press(egui::Key::Escape);
         wait(&mut h);
         if button(&mut h, if en { "Italy demands" } else { "Itália exige" }) {
             wait(&mut h);

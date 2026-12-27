@@ -163,9 +163,9 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// A save of version 113 has every field but the last.
+/// Saves of versions 113 and 114 have every field but the last.
 #[test]
-fn a_save_of_113_opens() {
+fn saves_of_113_and_114_open() {
     let w = off().new_world();
     let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
@@ -173,6 +173,8 @@ fn a_save_of_113_opens() {
     for _ in 0..3 {
         assert_eq!(b.pop(), Some(0));
     }
-    b[at..at + 4].copy_from_slice(&113u32.to_le_bytes());
-    assert_eq!(decode_world(&b).unwrap(), w);
+    for old in [114u32, 113] {
+        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
+        assert_eq!(decode_world(&b).unwrap(), w);
+    }
 }

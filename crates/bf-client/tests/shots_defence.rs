@@ -12,10 +12,70 @@ mod war_rules;
 use bf_client::screens::forces::{self, Page};
 use bf_sim::game::GameCommand;
 use egui_kittest::kittest::{NodeT, Queryable};
+use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 use shots::*;
 
 const THEME: &str = "defence";
+
+/// The campaign opened on the defence folder.
+fn folder(
+    home: std::path::PathBuf,
+    s: &bf_sim::game::Session,
+    player: &str,
+    locale: &str,
+    size: egui::Vec2,
+) -> egui_kittest::Harness<'static, bf_client::App> {
+    let save = write_campaign(&home, s, "Defesa", player);
+    let mut h = harness(home, locale, size);
+    open(&mut h, save);
+    settle(&mut h);
+    for key in [egui::Key::G, egui::Key::T] {
+        h.key_press(key);
+        settle(&mut h);
+    }
+    h
+}
+
+fn country(s: &bf_sim::game::Session, tag: &str) -> usize {
+    let mut all = s.world().countries.iter();
+    all.position(|(_, c)| c.tag == tag).expect("the country")
+}
+
+/// Puts purchases for the depot in until each good the reserve lacks arms more men a week, and
+/// types trained apart. For the screen, not a result of the game.
+fn arming(s: &mut bf_sim::game::Session, rules: &str) {
+    let data = bf_sim::data::GameData::load_with(&root(), rules).expect("game data");
+    let war = data.war.as_ref().expect("war data");
+    let mut peace = war.peace.clone().expect("the rules of peace");
+    peace.call_up_by_kit = true;
+    let me = country(s, war_rules::TAG);
+    for f in &mut s.sim.world_mut().war.countries[me].formations {
+        f.training = Fixed::from_ratio(55 + 9 * i64::from(f.unit % 6), 100);
+    }
+    let mut more = Fixed::from_int(1);
+    loop {
+        let short = bf_sim::war::system::kit_short(s.world(), &war.military, &peace, me);
+        assert!(!short.is_empty(), "the reserve lacks arms");
+        let behind: Vec<u16> = short
+            .iter()
+            .filter(|k| k.week <= 0)
+            .map(|k| k.good)
+            .collect();
+        if behind.is_empty() {
+            break;
+        }
+        more *= Fixed::from_int(2);
+        let w = s.sim.world_mut();
+        for g in behind {
+            let c = &mut w.war.countries[me];
+            c.upgrade.retain(|(x, _)| *x != g);
+            c.upgrade.push((g, more));
+            c.upgrade.sort_by_key(|e| e.0);
+            w.econ.markets[me].buy_ratio[usize::from(g)] = Fixed::ONE;
+        }
+    }
+}
 
 fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
     for _ in 0..40 {
@@ -39,6 +99,9 @@ struct Texts {
     ships: &'static str,
     aviation: &'static str,
     planes: &'static str,
+    /// The button that disbands every unit of a type.
+    whole: &'static str,
+    forming: &'static str,
 }
 const PT: Texts = Texts {
     reserve: "Reserva treinada: ",
@@ -55,6 +118,8 @@ const PT: Texts = Texts {
     ships: "Contratorpedeiros",
     aviation: "Aviação:",
     planes: "Caças",
+    whole: "Todas as ",
+    forming: "Em formação",
 };
 const EN: Texts = Texts {
     reserve: "Trained reserve: ",
@@ -71,6 +136,8 @@ const EN: Texts = Texts {
     ships: "Destroyers",
     aviation: "Air force:",
     planes: "Fighters",
+    whole: "All ",
+    forming: "In formation",
 };
 
 /// Every size in both languages.
@@ -172,6 +239,12 @@ fn the_defence_folder() {
                 THEME,
                 &format!("649-peace-disband-many-{lang}-{tag}"),
             );
+            click(&mut h, t.whole);
+            shot(
+                &mut h,
+                THEME,
+                &format!("667-peace-disband-all-{lang}-{tag}"),
+            );
             forces::open_orders(&h.ctx);
             settle(&mut h);
             shot(&mut h, THEME, &format!("650-peace-orders-{lang}-{tag}"));
@@ -220,6 +293,36 @@ fn the_defence_folder() {
         settle(&mut h);
         shot(&mut h, THEME, &format!("657-ordered-orders-{lang}-{tag}"));
     }
+    // A long queue, one type found from the table, and the military share fixed.
+    for (unit, elements) in [
+        ("submarine", 8),
+        ("cruiser", 3),
+        ("battleship", 1),
+        ("artillery", 10),
+        ("patrol", 24),
+    ] {
+        ordered.submit(GameCommand::OrderForces {
+            tag: "GBR".into(),
+            unit: unit.into(),
+            elements,
+            colonial: false,
+        });
+    }
+    ordered.submit(GameCommand::SetStatePurchases {
+        tag: "GBR".into(),
+        goods: None,
+        military: Some(300),
+    });
+    ordered.sim.run_until(Date::new(1925, 10, 2));
+    for (locale, lang, (size, tag)) in both(sizes) {
+        let home = user.join(format!("queue-{lang}-{tag}"));
+        let mut h = folder(home, &ordered, "GBR", locale, size);
+        shot(&mut h, THEME, &format!("665-fixed-share-{lang}-{tag}"));
+        let t = if lang == "en" { &EN } else { &PT };
+        click(&mut h, t.air);
+        click(&mut h, t.forming);
+        shot(&mut h, THEME, &format!("666-long-queue-{lang}-{tag}"));
+    }
     // At war with the ten gauges of the strip.
     let rules = format!("{},call_up_by_kit,mobilization_levels", war_rules::ON);
     env.set(&rules);
@@ -245,6 +348,25 @@ fn the_defence_folder() {
         // The drawer where the men at work and the depot keep part of the reserve at home.
         click(&mut h, if lang == "en" { EN.reserve } else { PT.reserve });
         shot(&mut h, THEME, &format!("661-war-reserve-{lang}-{tag}"));
+    }
+    // The depot gaining on the reserve, and types trained apart.
+    arming(&mut war, &rules);
+    for (locale, lang, (size, tag)) in both(sizes) {
+        let home = user.join(format!("arming-{lang}-{tag}"));
+        let mut h = folder(home, &war, war_rules::TAG, locale, size);
+        click(&mut h, if lang == "en" { EN.home } else { PT.home });
+        shot(&mut h, THEME, &format!("663-war-training-{lang}-{tag}"));
+        forces::open_page(&h.ctx, Page::Supplies);
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("662-war-arming-{lang}-{tag}"));
+    }
+    // No one left to call.
+    let me = country(&war, war_rules::TAG);
+    war.sim.world_mut().war.countries[me].reserve = 0;
+    for (locale, lang, (size, tag)) in both(sizes) {
+        let home = user.join(format!("called-{lang}-{tag}"));
+        let mut h = folder(home, &war, war_rules::TAG, locale, size);
+        shot(&mut h, THEME, &format!("664-war-all-called-{lang}-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

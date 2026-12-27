@@ -13,6 +13,17 @@ use egui::{Color32, Rect, Shape};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
+/// The icons of the rack, and the folder each opens; the budget is last, open at the start.
+const FOLDERS: [(&str, Tab); 7] = [
+    ("Works", Tab::Works),
+    ("Money and debt", Tab::Money),
+    ("Debts between governments", Tab::Ledger),
+    ("Trade", Tab::Trade),
+    ("Laws", Tab::Laws),
+    ("Defence", Tab::Forces),
+    ("Budget", Tab::Budget),
+];
+
 fn opened(name: &str) -> (Harness<'static, App>, std::path::PathBuf) {
     opened_at(name, egui::vec2(1280.0, 720.0))
 }
@@ -76,15 +87,7 @@ fn light(c: Color32) -> bool {
 #[test]
 fn each_icon_opens_its_folder_written_in_ink() {
     let (mut h, user) = opened("tabs");
-    for (label, tab) in [
-        ("Works", Tab::Works),
-        ("Money and debt", Tab::Money),
-        ("Debts between governments", Tab::Ledger),
-        ("Trade", Tab::Trade),
-        ("Laws", Tab::Laws),
-        ("Defence", Tab::Forces),
-        ("Budget", Tab::Budget),
-    ] {
+    for (label, tab) in FOLDERS {
         // The rack comes before the folder, whose name repeats the icon's.
         h.get_all_by_label(label).next().expect(label).click();
         steps(&mut h);
@@ -174,25 +177,34 @@ fn fades_at_the_foot(h: &Harness<'_, App>, window: Rect) -> bool {
         .any(|r| window.contains_rect(*r) && window.bottom() - r.bottom() < 40.0)
 }
 
-/// The folder grows down to hold a long page, as far as the screen goes; where the page still goes
-/// on, it fades into the paper.
+/// Every folder opens at the same place and size, whatever its page holds, so the tabs stay under
+/// the pointer (rule J13); where the page goes on, it fades into the paper.
 #[test]
-fn the_folder_grows_to_its_page() {
-    let (mut h, user) = opened_at("grows", egui::vec2(1280.0, 720.0));
-    let small = frame(&h, "government");
-    assert!(small.bottom() <= 720.0, "{small:?}");
-    assert!(fades_at_the_foot(&h, small), "a page cut without a sign");
-    h.set_size(egui::vec2(1920.0, 1080.0));
-    steps(&mut h);
-    let tall = frame(&h, "government");
-    assert!(tall.height() > 700.0, "the budget does not fit in {tall:?}");
-    assert!(tall.bottom() <= 1080.0, "{tall:?}");
-    // Room enough for the whole budget: nothing hidden.
-    h.set_size(egui::vec2(1920.0, 2400.0));
-    steps(&mut h);
-    let whole = frame(&h, "government");
-    assert!(whole.bottom() < 2300.0, "{whole:?}");
-    assert!(!fades_at_the_foot(&h, whole), "a sign with nothing hidden");
+fn every_folder_has_the_same_size() {
+    let (mut h, user) = opened_at("size", egui::vec2(1280.0, 720.0));
+    assert!(
+        fades_at_the_foot(&h, frame(&h, "government")),
+        "a page cut without a sign"
+    );
+    for screen in [
+        egui::vec2(1280.0, 720.0),
+        egui::vec2(1600.0, 900.0),
+        egui::vec2(1920.0, 1080.0),
+        egui::vec2(1920.0, 2400.0),
+    ] {
+        h.set_size(screen);
+        steps(&mut h);
+        let first = frame(&h, "government");
+        assert!(
+            first.bottom() <= screen.y && first.height() <= 940.0,
+            "{first:?}"
+        );
+        for label in FOLDERS.map(|f| f.0) {
+            h.get_all_by_label(label).next().expect(label).click();
+            steps(&mut h);
+            assert_eq!(frame(&h, "government"), first, "{label} at {screen:?}");
+        }
+    }
     let _ = std::fs::remove_dir_all(&user);
 }
 

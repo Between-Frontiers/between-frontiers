@@ -60,10 +60,12 @@ fn the_war_rules_in_the_forces_tab() {
         settle(&mut h);
         shot(&mut h, "forces", &format!("267-war-rules-{name}"));
         let link = if locale == "en" {
-            "See the fronts"
+            "See the fronts ›"
         } else {
-            "Ver as frentes"
+            "Ver as frentes ›"
         };
+        forces::open_page(&h.ctx, forces::Page::Supplies);
+        settle(&mut h);
         h.get_by_label(link).scroll_to_me();
         settle(&mut h);
         shot(&mut h, "forces", &format!("268-ammo-link-{name}"));

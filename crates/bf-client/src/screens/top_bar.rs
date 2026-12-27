@@ -11,7 +11,6 @@ use bf_ui_kit::tokens::{color, dossier as d, radius, shadow, size, space};
 use bf_ui_kit::{Icon, dossier, paint_icon, tool_button};
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
-use super::year_chart::Series;
 use crate::flags::{Flags, paint_flag};
 use crate::keys::{self, id};
 use crate::sim::Snapshot;
@@ -20,6 +19,7 @@ use crate::text::{
     social_source, status_line,
 };
 use crate::world::{Source, World};
+use bf_ui_kit::Trend;
 
 const MARGIN: f32 = 12.0;
 const BANNER: Vec2 = Vec2::new(84.0, 60.0);
@@ -147,7 +147,7 @@ struct Tip {
     breakdown: Vec<(String, String)>,
     footer: Vec<String>,
     /// The figure's closed years, for a chart under the summary.
-    series: Option<Series>,
+    series: Option<Trend>,
 }
 
 #[derive(Clone, Copy)]
@@ -1412,7 +1412,7 @@ fn figure_series(
     table: &crate::world::FigureTable,
     p: usize,
     which: Figure,
-) -> Option<Series> {
+) -> Option<Trend> {
     if !matches!(table.source, Source::Live { .. }) {
         return None;
     }
@@ -1563,7 +1563,7 @@ fn figure_series(
         SeriesKind::Years => i18n.decimal(v, 0),
         _ => write(v),
     };
-    Some(Series::new(points, lines, floor, mark))
+    Some(Trend::new(points, lines, floor, mark))
 }
 
 /// The chart of a figure, as the HUD's tips draw it, for another panel's hover (the country

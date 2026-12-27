@@ -1,0 +1,238 @@
+//! Government programmes (switch `government_programmes`, docs/politics.pt-BR.md, "Programa de
+//! governo") on the real scenario of 1925: Italy, the Soviet Union and China follow their lists, one
+//! law at a time, and a country with a player does not.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use bf_sim::data::GameData;
+use bf_sim::game::{GameCommand, GameWorld, Session};
+use bf_sim::polity::{Enactor, LawChangeRecord};
+use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use laplace_schelling::Date;
+
+fn data() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        GameData::load_with(
+            &root,
+            "history_entries,characters,historical_lives,government_programmes",
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+    })
+}
+
+fn index(w: &GameWorld, tag: &str) -> usize {
+    w.countries.iter().position(|(_, c)| c.tag == tag).unwrap()
+}
+
+/// The world of 10 January 1925, with the heads of government of the start in office.
+fn seated() -> &'static GameWorld {
+    static WORLD: OnceLock<GameWorld> = OnceLock::new();
+    WORLD.get_or_init(|| {
+        let d = data();
+        let start = Date::new(1925, 1, 1);
+        let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
+        s.sim.run_until(Date::new(1925, 1, 10));
+        s.world().clone()
+    })
+}
+
+/// `w` through the first of January of `year`, with nobody mobilized (full legitimacy but for the
+/// seated head) unless `angry` names a country, and played by `player`.
+fn january(w: &GameWorld, year: i32, angry: Option<usize>, player: Option<&str>) -> GameWorld {
+    let mut w = w.clone();
+    for (c, ms) in w.politics.movements.iter_mut().enumerate() {
+        for m in ms {
+            m.support = if angry == Some(c) { 1000 } else { 0 };
+        }
+    }
+    let mut s = Session::new(
+        w,
+        1925,
+        Date::new(year - 1, 12, 31),
+        2,
+        Some(data().rules()),
+    );
+    if let Some(tag) = player {
+        s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
+    }
+    s.sim.run_until(Date::new(year, 1, 2));
+    s.world().clone()
+}
+
+/// The laws a programme enacted in `tag`, in order, with their years.
+fn enacted(w: &GameWorld, tag: &str) -> Vec<(i32, String)> {
+    let c = index(w, tag);
+    let p = data().politics.as_ref().unwrap();
+    (w.politics.changes.iter())
+        .filter(|r| usize::from(r.country) == c && matches!(r.by, Enactor::Programme(_)))
+        .map(|r| (r.date.year, p.laws[usize::from(r.to)].key.clone()))
+        .collect()
+}
+
+fn years(list: &[(i32, String)]) -> Vec<(i32, &str)> {
+    list.iter().map(|(y, l)| (*y, l.as_str())).collect()
+}
+
+#[test]
+fn off_no_government_has_a_programme() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = GameData::load_with(&root, "").unwrap();
+    assert!(!d.switches.government_programmes && d.rules().programmes.is_none());
+}
+
+/// On the first day nobody is in office and no job is filled: not a state of any country.
+#[test]
+fn the_first_day_brings_no_programme() {
+    let by_programme = |r: &&LawChangeRecord| matches!(r.by, Enactor::Programme(_));
+    assert_eq!(
+        (seated().politics.changes.iter())
+            .filter(by_programme)
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn italy_enacts_its_list_one_law_a_year() {
+    let mut w = seated().clone();
+    for year in 1926..=1930 {
+        w = january(&w, year, None, None);
+    }
+    assert_eq!(
+        years(&enacted(&w, "ITA")),
+        [
+            (1926, "state_unions"),
+            (1927, "prior_censorship"),
+            (1928, "political_police"),
+            (1929, "no_free_elections"),
+        ]
+    );
+}
+
+/// Peasants on their own land are not jobless: an elected government at full employment has no
+/// programme, and one whose townspeople lost their jobs has.
+#[test]
+fn the_crisis_programme_waits_for_real_unemployment() {
+    let w = january(seated(), 1926, None, None);
+    for tag in ["USA", "GBR", "GER", "FRA"] {
+        assert!(enacted(&w, tag).is_empty(), "{tag}");
+    }
+    let mut slump = seated().clone();
+    let usa = index(&slump, "USA");
+    for r in &mut slump.econ.regions {
+        if usize::from(r.market) == usa {
+            for p in &mut r.pops {
+                p.employed = 0;
+            }
+        }
+    }
+    let slump = january(&slump, 1926, None, None);
+    assert_eq!(years(&enacted(&slump, "USA")), [(1926, "regulated_market")]);
+}
+
+#[test]
+fn a_country_with_a_player_keeps_its_laws() {
+    let w = january(seated(), 1926, None, Some("ITA"));
+    assert!(enacted(&w, "ITA").is_empty());
+}
+
+#[test]
+fn the_plan_waits_for_the_years_in_office_and_the_legitimacy() {
+    // Stalin took office on 3 April 1922: four full years in January 1927, five in 1928.
+    let w = january(seated(), 1927, None, None);
+    assert!(enacted(&w, "SOV").is_empty());
+    let sov = index(&w, "SOV");
+    // Every movement at its height leaves no legitimacy, and the laws after the plan wait too.
+    let unrest = january(&w, 1928, Some(sov), None);
+    assert!(enacted(&unrest, "SOV").is_empty());
+    let mut w = january(&w, 1928, None, None);
+    assert_eq!(years(&enacted(&w, "SOV")), [(1928, "planned_economy")]);
+    for year in 1929..=1934 {
+        w = january(&w, year, None, None);
+    }
+    assert_eq!(
+        years(&enacted(&w, "SOV")),
+        [
+            (1928, "planned_economy"),
+            (1930, "collective_farming"),
+            (1932, "internal_passports"),
+            (1934, "police_state"),
+        ]
+    );
+}
+
+/// Mongolia is a single-party state whose economy is not the state's, and its regime is not new.
+#[test]
+fn a_single_party_without_a_state_economy_has_no_programme() {
+    let w = january(seated(), 1930, None, None);
+    assert!(enacted(&w, "MGL").is_empty());
+}
+
+#[test]
+fn a_new_regime_brings_a_programme_for_a_few_years() {
+    let mut w = seated().clone();
+    let (mgl, p) = (index(&w, "MGL"), data().politics.as_ref().unwrap());
+    let law = |k: &str| p.law(k).unwrap() as u16;
+    let g = usize::from(p.laws[p.law("military_dictatorship").unwrap()].group);
+    w.politics.laws[mgl][g] = Some(law("military_dictatorship"));
+    w.politics.changes.push(LawChangeRecord {
+        date: Date::new(1928, 6, 1),
+        country: mgl as u16,
+        from: law("one_party_state"),
+        to: law("military_dictatorship"),
+        by: Enactor::Movement(0),
+    });
+    // Its press and its police already go further than the list: they are passed over.
+    let near = january(&w, 1929, None, None);
+    let far = january(&w, 1935, None, None);
+    for (_, l) in enacted(&near, "MGL") {
+        assert!(!["prior_censorship", "political_police"].contains(&l.as_str()));
+    }
+    assert!(enacted(&far, "MGL").is_empty());
+}
+
+/// Nobody enacts two laws of a programme in a year, and every one replaces a law of its `from`.
+#[test]
+fn one_law_a_year_and_never_a_step_back() {
+    let mut w = seated().clone();
+    for year in 1926..=1927 {
+        w = january(&w, year, None, None);
+    }
+    let (p, file) = (
+        data().politics.as_ref().unwrap(),
+        data().programmes.as_ref().unwrap(),
+    );
+    let mut seen = std::collections::BTreeSet::new();
+    let mut any = 0;
+    for r in &w.politics.changes {
+        let Enactor::Programme(i) = r.by else {
+            continue;
+        };
+        any += 1;
+        assert!(seen.insert((r.country, r.date.year)));
+        let key = |l: u16| &p.laws[usize::from(l)].key;
+        let step = (file.programmes[usize::from(i)].laws.iter())
+            .find(|s| &s.law == key(r.to))
+            .expect("a law of the programme");
+        assert!(step.from.contains(key(r.from)));
+    }
+    assert!(any > 0);
+}
+
+/// A save of version 113 has the same layout: the programme is a new variant at the end.
+#[test]
+fn a_save_of_113_opens_and_a_programme_law_is_kept() {
+    let w = january(seated(), 1926, None, None);
+    let back = decode_world(&encode_world(&w, None).unwrap()).unwrap();
+    assert_eq!(back.politics.changes, w.politics.changes);
+    assert_eq!(years(&enacted(&back, "ITA")), [(1926, "state_unions")]);
+    let old = seated();
+    let mut b = encode_world(old, None).unwrap();
+    let at = WORLD_MAGIC.len();
+    assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
+    b[at..at + 4].copy_from_slice(&113u32.to_le_bytes());
+    assert_eq!(decode_world(&b).unwrap().politics, old.politics);
+}

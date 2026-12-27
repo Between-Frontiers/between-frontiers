@@ -5,17 +5,22 @@
 
 pub mod components;
 pub mod dossier;
+pub mod figures;
 pub mod icons;
 pub mod palette;
+pub mod sound;
 pub mod surface;
 pub mod texture;
 pub mod theme;
 pub mod tokens;
+pub mod trend;
 pub mod troops;
 pub mod window;
 
 pub use components::*;
+pub use figures::{Fold, Stat, collapse, seal};
 pub use icons::{Icon, close_button, icon, icon_button, paint_icon, tool_button};
 pub use surface::{figure, ink, on_paper};
 pub use theme::install;
+pub use trend::Trend;
 pub use window::{TitlePath, WindowSize, row2};

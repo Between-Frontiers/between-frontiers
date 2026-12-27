@@ -153,11 +153,12 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 /// 111. the tension and the strikes in peace (`GameWorld::strikes`).
 /// 112. what the sellers of the goods that clear apart got (`GameWorld::sales`).
 /// 113. the player's contingents (`GameWorld::contingents`).
-/// 114. the power lines between states (`GameWorld::power_lines`).
+/// 114. `Enactor::Programme`, a variant at the end: a version 113 world reads as a 114.
+/// 115. the power lines between states (`GameWorld::power_lines`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-pub const WORLD_VERSION: u32 = 114;
+pub const WORLD_VERSION: u32 = 115;
 
 /// Why a snapshot does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -394,7 +395,8 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         110 => return Ok(v110_to_v111(decode_snapshot(body)?)),
         111 => return Ok(v111_to_v112(decode_snapshot(body)?)),
         112 => return Ok(v112_to_v113(decode_snapshot(body)?)),
-        113 => return Ok(v113_to_v114(decode_snapshot(body)?)),
+        // 113 → 114 only added `Enactor::Programme`: a version 113 body reads as a 114.
+        113 | 114 => return Ok(v114_to_v115(decode_snapshot(body)?)),
         WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };

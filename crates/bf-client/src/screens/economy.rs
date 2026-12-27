@@ -236,7 +236,7 @@ pub fn show(
                 Tip::Item('Z', "economy.tab.states".into(), "3"),
                 Tip::Item('Z', "economy.tab.goods".into(), "4"),
             ];
-            keys::segmented(ui, &mut window.tab, &options, &tips);
+            keys::page_tabs(ui, &mut window.tab, &options, &tips);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, id::BACK);

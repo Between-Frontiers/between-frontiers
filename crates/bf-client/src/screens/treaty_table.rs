@@ -779,7 +779,7 @@ pub(super) fn named_states(i18n: &I18n, world: Option<&World>, keys: &[String]) 
 /// A clause that changes nothing says so; one the account does not price, when it is `open`.
 pub(super) fn standing(ui: &mut Ui, i18n: &I18n, n: &ClauseNote, open: bool) {
     if let Some(why) = n.idle {
-        warn(ui, &i18n.tr(&format!("idle-{why}")));
+        bf_ui_kit::warn(ui, &i18n.tr(&format!("idle-{why}")));
     } else if let Some(front) = n.dormant.filter(|_| open) {
         bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
     }
@@ -986,17 +986,6 @@ fn coalition(ui: &mut Ui, i18n: &I18n, w: &Weighed) {
     }
 }
 
-pub(super) fn warn(ui: &mut Ui, text: &str) -> egui::Response {
-    ui.add(
-        egui::Label::new(
-            RichText::new(text)
-                .font(sans(size::SMALL))
-                .color(color::DANGER),
-        )
-        .wrap(),
-    )
-}
-
 /// PG1: how far a payer can pay at sight, and where it comes from.
 pub(super) fn at_sight_tip(i18n: &I18n, a: &AtSightNote) -> String {
     let up_to = i18n.tr_args(
@@ -1026,7 +1015,7 @@ fn at_sight(ui: &mut Ui, i18n: &I18n, n: &ClauseNote) {
                 ("limit", arg(money(i18n, a.cash + a.credit))),
             ],
         );
-        warn(ui, &text).on_hover_text(bf_ui_kit::tooltip_text(&at_sight_tip(i18n, a)));
+        bf_ui_kit::warn(ui, &text).on_hover_text(bf_ui_kit::tooltip_text(&at_sight_tip(i18n, a)));
     }
 }
 
