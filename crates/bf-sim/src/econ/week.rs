@@ -223,6 +223,8 @@ pub struct Week {
     /// The years a raise conceded to strikers takes to wear off (`crate::strikes`); 0 with
     /// `game::Switches::peace_strikes` off.
     pub raise_years: u16,
+    /// `game::Switches::seller_gets_what_was_paid` (`econ::sales`).
+    pub paid_is_got: bool,
 }
 
 /// What a pop wants to buy this week.
@@ -277,6 +279,9 @@ pub struct RegionSettlement {
     /// The foreign owners' part of the profit, by owner market: what leaves for their funds,
     /// and what they keep here to invest (already in `pool`).
     pub remit: Vec<(u16, Fixed, Fixed)>,
+    /// By good, what the state's plants and people paid and what its sellers got
+    /// (`econ::sales`); empty with the switch off.
+    pub sales: Vec<super::sales::Sale>,
 }
 
 pub struct WeekChanges {
@@ -303,6 +308,10 @@ pub struct WeekChanges {
     stocks: Option<Vec<Vec<(u16, Fixed)>>>,
     /// What each treasury pays for the transport the army got (FN1b); empty off.
     army_cost: Vec<Fixed>,
+    /// What each region's sellers get for the goods that clear apart (`econ::sales`); `None` off.
+    received: Option<Vec<Vec<Fixed>>>,
+    /// What the stocks got for what they sold, by market and good; empty off.
+    stock_sales: Vec<Vec<(usize, Fixed)>>,
 }
 
 /// Cost-weighted choice among the goods that meet a need: shares fall with the square of the
@@ -1119,6 +1128,11 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     let mut state_firm_profit = Fixed::ZERO;
     let mut gdp = Fixed::ZERO;
     let mut remit: Vec<(u16, Fixed, Fixed)> = Vec::new();
+    // The book of the week's sales, only where the sellers get what was paid (`econ::sales`).
+    let mut sales = match v.got.is_empty() {
+        true => Vec::new(),
+        false => vec![super::sales::Sale::default(); cat.goods.len()],
+    };
     let mut plants = Vec::with_capacity(r.plants.len());
     for (i, p) in r.plants.iter().enumerate() {
         // The scale the orders took (the same plant, region and productivity), else its own.
@@ -1148,6 +1162,9 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
             if !idle {
                 let bought = *q * scale * v.buy[*gi as usize];
                 cost += bought * v.price[*gi as usize];
+                if let Some(s) = sales.get_mut(*gi as usize) {
+                    s.paid += bought * v.price[*gi as usize];
+                }
                 cost_base += bought * base;
             }
             if output_value > Fixed::ZERO {
@@ -1165,7 +1182,10 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
             // The family's own plate counts in GDP at the base price, as a smallholder's does.
             gdp += home * cat.goods[*gi as usize].base_price;
             let sold = (made - home) * v.sell[*gi as usize];
-            revenue += sold * v.price[*gi as usize];
+            revenue += sold * v.got(*gi as usize);
+            if let Some(s) = sales.get_mut(*gi as usize) {
+                s.got += sold * v.got(*gi as usize);
+            }
             revenue_base += sold * cat.goods[*gi as usize].base_price;
         }
         gdp += revenue_base - cost_base;
@@ -1303,7 +1323,10 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     let staple = subsistence_food(cat, r, m);
     if let Some(grain) = cat.grain {
         let surplus = peasant_surplus(m, staple);
-        let sold = surplus * v.sell[grain as usize] * v.price[grain as usize];
+        let sold = surplus * v.sell[grain as usize] * v.got(grain as usize);
+        if let Some(s) = sales.get_mut(grain as usize) {
+            s.got += sold;
+        }
         wages[prof::PEASANT] += sold;
         gdp += sold;
     }
@@ -1347,6 +1370,9 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
                     let money = *q * v.price[*gi as usize];
                     wanted += money;
                     spent += money * v.buy[*gi as usize];
+                    if let Some(s) = sales.get_mut(*gi as usize) {
+                        s.paid += money * v.buy[*gi as usize];
+                    }
                 }
                 // What was bought is what was fulfilled.
                 let ratio = fill(spent, wanted);
@@ -1427,6 +1453,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
         pool,
         gdp,
         remit,
+        sales,
     }
 }
 
@@ -2279,6 +2306,11 @@ impl System<GameWorld> for Week {
                 &national,
             );
         }
+        // What the sellers get for the goods that clear apart (`econ::sales`).
+        let received = self.paid_is_got.then(|| {
+            super::sales::received(cat, econ, &markets, &cleared, split.as_ref(), &national)
+        });
+        let got_of = |ri: usize| received.as_ref().map_or(&[][..], |x| x[ri].as_slice());
         let split = split.map(|sc| sc.regions);
         let no_split: &[super::state::LocalGood] = &[];
         let split_of = |ri: usize| {
@@ -2288,6 +2320,11 @@ impl System<GameWorld> for Week {
                 .map_or(no_split, Vec::as_slice)
         };
         // What the stocks sold goes to the pools, what is left is kept (`econ::stock`).
+        let stock_sales = if self.stock && self.paid_is_got {
+            super::stock::sales(cat, &world.stocks, &markets)
+        } else {
+            Vec::new()
+        };
         let stocks = made.map(|made| {
             markets
                 .iter_mut()
@@ -2332,7 +2369,9 @@ impl System<GameWorld> for Week {
                             e.2 *= Fixed::ONE - PAYOUT;
                         }
                     }
-                    let v = View::new(cat, m, l, &[]).with_split(cat, split_of(ri));
+                    let v = View::new(cat, m, l, &[])
+                        .with_split(cat, split_of(ri))
+                        .with_received(cat, got_of(ri));
                     settle_region::<true, true>(
                         cat,
                         m,
@@ -2364,7 +2403,9 @@ impl System<GameWorld> for Week {
                 .map(|(((ri, r), o), l)| {
                     let mi = r.market as usize;
                     let m = &markets[mi];
-                    let v = View::new(cat, m, l, &[]).with_split(cat, split_of(ri));
+                    let v = View::new(cat, m, l, &[])
+                        .with_split(cat, split_of(ri))
+                        .with_received(cat, got_of(ri));
                     settle_region::<true, false>(
                         cat,
                         m,
@@ -2419,6 +2460,8 @@ impl System<GameWorld> for Week {
             duties,
             stocks,
             army_cost,
+            received,
+            stock_sales,
         }
     }
 
@@ -2477,6 +2520,16 @@ impl System<GameWorld> for Week {
             world.stocks.markets = stocks;
         }
         let mut markets = changes.markets;
+        // The book of the week's sales (`econ::sales`): the money before them, with what the
+        // settlement of the week before moves.
+        let mut book = changes.received.is_some().then(|| {
+            let mut had = super::sales::balances(&econ.regions, &econ.markets);
+            for (h, p) in had.iter_mut().zip(settled.iter().flatten()) {
+                *h += *p;
+            }
+            let sales = vec![vec![super::sales::Sale::default(); cat.goods.len()]; markets.len()];
+            (had, sales)
+        });
         if let Some(pools) = settled {
             for (m, p) in markets.iter_mut().zip(pools) {
                 m.pool += p;
@@ -2517,6 +2570,17 @@ impl System<GameWorld> for Week {
             for (m, r) in markets.iter().zip(world.dividend.iter_mut()) {
                 public::follow_military(m, cat, r);
             }
+        }
+        if let Some((_, sales)) = &mut book {
+            super::sales::country_wide(
+                cat,
+                &markets,
+                &changes.state_orders,
+                &changes.army_cost,
+                &changes.upkeep,
+                &changes.stock_sales,
+                sales,
+            );
         }
         for (mi, m) in markets.iter_mut().enumerate() {
             m.pool += transfers[mi];
@@ -2571,6 +2635,9 @@ impl System<GameWorld> for Week {
                         slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
                     },
                 );
+                if let Some((_, sales)) = &mut book {
+                    sales[mi][cg].paid += d.private_cost + d.public_cost;
+                }
                 m.pool -= d.private_cost;
                 m.treasury -= d.public_cost;
                 m.budget.works = d.public_cost;
@@ -2585,6 +2652,9 @@ impl System<GameWorld> for Week {
                         d[gi] = (bought / left).min(Fixed::ONE);
                     }
                     m.pool -= bought * m.price[gi];
+                    if let Some((_, sales)) = &mut book {
+                        sales[mi][gi].paid += bought * m.price[gi];
+                    }
                 }
             }
             for &(gi, q) in &changes.upkeep[mi] {
@@ -2626,6 +2696,13 @@ impl System<GameWorld> for Week {
             }
             m.pool += s.pool;
             m.gdp_running += s.gdp;
+            if let Some((had, sales)) = &mut book {
+                for (all, here) in sales[r.market as usize].iter_mut().zip(&s.sales) {
+                    all.paid += here.paid;
+                    all.got += here.got;
+                }
+                had[r.market as usize] -= s.remit.iter().map(|e| e.1).sum::<Fixed>();
+            }
             if self.foreign_flow {
                 remitted.extend(
                     s.remit
@@ -2650,6 +2727,10 @@ impl System<GameWorld> for Week {
                     0
                 };
             }
+        }
+        // What is left between what was paid and what was got goes to the treasury.
+        if let (Some(received), Some((had, sales))) = (changes.received, book) {
+            world.sales = super::sales::close(&econ.regions, &mut markets, received, had, sales);
         }
         if self.remit_cap {
             // Diagnostic `cap`: each host lets out at most its ceiling of the week; the owners'

@@ -922,7 +922,8 @@ fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
                 }
                 states += 1;
                 let view = bf_sim::econ::local::View::last_week(cat, m, r, &national[mi])
-                    .with_split(cat, bf_sim::econ::split::of(&w.split_goods, ri));
+                    .with_split(cat, bf_sim::econ::split::of(&w.split_goods, ri))
+                    .with_received(cat, w.sales.of(ri));
                 let idle_of = |pi: usize| (workers(r.pops[pi].size) - r.pops[pi].employed).max(0);
                 let informal: i64 = cat.informal.map_or(0, |k| {
                     r.plants
@@ -938,7 +939,7 @@ fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
                     kind,
                     &unlocks,
                     mi,
-                    &view.price,
+                    &view.plan_price(b),
                     &view.buy,
                     tfp,
                     w.farm_pay.wage_for(b, mi, wage),

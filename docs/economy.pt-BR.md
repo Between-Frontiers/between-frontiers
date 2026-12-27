@@ -938,6 +938,35 @@ situação de cada número: `data/economy/SOURCES.md`.
 **O que se espera, sem medida ainda.** O retorno anda ao contrário do custo: o da loja sobe 4 vezes,
 o da ferrovia cai a um quinto. O risco é o fundo parar de erguer moradia, ferrovia e usina.
 
+## O vendedor recebe o que se pagou (`seller_gets_what_was_paid`, desligada)
+
+Alguns bens têm mais de um preço no mesmo país: o transporte se acerta por estado (`econ::local`), e a
+obra, os serviços e outros se acertam separados na metrópole e nas colônias (`econ::split`). Sem a
+chave, quem vende recebe o preço do próprio estado, mesmo quando o comprador pagou outro. A diferença
+some do dinheiro do país ou aparece nele. Em 1925 ela destrói de 1 a 2 % do dinheiro dos Estados
+Unidos, da França e do Reino Unido.
+
+Com a chave (`econ::sales`):
+
+- **Quem vende recebe a média do que os compradores dele pagaram:** o preço do estado de quem comprou
+  perto, e o do país no que foi para a obra, a manutenção e o governo.
+- **Ninguém paga outro preço na mesma semana.** Só a receita de quem vende muda.
+- **Quem planeja fábrica ou troca de método** usa o preço pago nos insumos e o recebido no produto.
+- **O arredondamento** das frações compradas e vendidas, que guardam três casas, vai ao Tesouro numa
+  linha própria (`SalesState::rounding`), para mais ou para menos.
+
+O teste `seller_gets_paid` confere toda semana, em todos os países, que o dinheiro sem linha (lendo os
+saldos, não as vendas) não passa da última casa decimal de cada grupo e fábrica pagos, e que o
+arredondamento não passa de 0,25 % do que se pagou nos bens que se acertam à parte. Os dois restos
+vão ao Tesouro, e a semana não cria nem destrói dinheiro.
+
+Nos bens comuns o arredondamento passa de 0,25 % quando pouco da procura é atendido: com 8,6 % do
+pedido de ferramentas atendido, meia casa da fração já vale 0,58 %. A diferença existe também com a
+chave desligada, sem linha que a mostre.
+
+**O que ela custa:** na obra, o preço separado de metrópole e colônia deixa de chegar ao construtor.
+Quem compra obra não está em estado nenhum e paga o preço do país.
+
 ## Aberto
 
 - **PIB mundial do meio do século acima do real (fila de equilíbrio).** 17,1 trilhões em 1955 contra

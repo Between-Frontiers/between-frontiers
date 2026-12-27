@@ -365,6 +365,11 @@ pub struct GameWorld {
     /// `peace_strikes`); empty while it is off. Written with the economy (`ECON`).
     #[serde(default)]
     pub strikes: crate::strikes::StrikeState,
+    /// What the sellers of the goods that clear apart got last week, and what the treasury took
+    /// for the sales to close (`econ::sales`, switch `seller_gets_what_was_paid`); empty while it
+    /// is off.
+    #[serde(default)]
+    pub sales: crate::econ::sales::SalesState,
     /// The player's land army in contingents, by theatre (`crate::war::contingents`, switch
     /// `contingents`); empty while it is off, and without a player. Written with the forces
     /// (`WAR`).
@@ -648,6 +653,11 @@ impl HashState for GameWorld {
             h.section("strikes");
             self.strikes.hash_state(h);
         }
+        // Worlds where the seller gets its own state's price keep their hash.
+        if !self.sales.is_empty() {
+            h.section("sales");
+            self.sales.hash_state(h);
+        }
         // Worlds without contingents keep their hash.
         if !self.contingents.is_empty() {
             h.section("contingents");
@@ -803,6 +813,7 @@ impl GameWorld {
             mobilization: Default::default(),
             records: Default::default(),
             strikes: Default::default(),
+            sales: Default::default(),
             contingents: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
@@ -3542,6 +3553,12 @@ pub struct Switches {
     /// tension by country; past a mark the sectors whose wage fell stop, and the government
     /// concedes, waits or represses. Off: nobody strikes but against a war.
     pub peace_strikes: bool,
+    /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
+    /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
+    /// state's sellers get the average of the prices of who bought from them, and what the
+    /// roundings leave goes to the treasury. Off: they get the price of their own state, and the
+    /// difference leaves or enters the country's money.
+    pub seller_gets_what_was_paid: bool,
     /// Tariff preference inside a bond (`crate::preference`, `data/diplomacy/preference.ron`,
     /// docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem vínculo"; the owner's OT1 to
     /// OT5): the table's account prices the clauses that cut a tariff, and each January a subject
@@ -4025,6 +4042,7 @@ impl Switches {
         "small_market_wage_floor",
         "split_nontradeables",
         "split_state_buyers",
+        "seller_gets_what_was_paid",
         "staple_farms_switch_if_sold",
         "state_industry",
         "supply_path",
@@ -4281,6 +4299,7 @@ impl Switches {
             "small_market_wage_floor" => self.small_market_wage_floor = true,
             "split_nontradeables" => self.split_nontradeables = true,
             "split_state_buyers" => self.split_state_buyers = true,
+            "seller_gets_what_was_paid" => self.seller_gets_what_was_paid = true,
             "state_industry" => self.state_industry = true,
             "supply_path" => self.supply_path = true,
             "taxes_climb_back" => self.taxes_climb_back = true,
@@ -4661,6 +4680,7 @@ pub fn schedule_with_diag(
             conscripts,
             monuments: monuments.clone(),
             raise_years: strikes.as_ref().map_or(0, |s| s.rules.answers.raise_years),
+            paid_is_got: switches.seller_gets_what_was_paid,
         });
         // The war economy (EG1): civilian plants convert to the military goods and back.
         if let Some(rules) = &war_economy {
