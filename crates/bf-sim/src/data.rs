@@ -147,6 +147,9 @@ pub struct GameData {
         crate::governing::GoverningFile,
         crate::governing::SeatedFile,
     )>,
+    /// How long a law takes (`data/politics/bills.ron`); read only with
+    /// `Switches::law_takes_time`.
+    pub bills: Option<crate::bills::BillsFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1145,6 +1148,7 @@ impl GameData {
         let programmes = optional(&data.join("politics/programmes.ron"))?;
         let governing = optional(&data.join("politics/governing.ron"))?
             .zip(optional(&scenario.join("governing.ron"))?);
+        let bills = optional(&data.join("politics/bills.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1333,6 +1337,7 @@ impl GameData {
             strikes,
             programmes,
             governing,
+            bills,
             preference,
             history_pressure,
             agendas,
@@ -2457,6 +2462,7 @@ impl GameData {
             strikes: self.strikes_setup(&switches),
             programmes: self.programmes_setup(&switches),
             governing: self.governing_setup(&switches),
+            bills: self.bills_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2585,6 +2591,19 @@ impl GameData {
         Some(Arc::new(
             setup.unwrap_or_else(|e| panic!("governing.ron: {e}")),
         ))
+    }
+
+    /// The laws that take time (`Switches::law_takes_time`); none without who governs. An error of
+    /// the file is caught by `tests/law_takes_time.rs`.
+    fn bills_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::bills::BillsSetup>> {
+        if !switches.law_takes_time || !switches.who_governs {
+            return None;
+        }
+        let setup = self.bills.as_ref()?.resolve(self.politics.as_deref()?);
+        Some(Arc::new(setup.unwrap_or_else(|e| panic!("bills.ron: {e}"))))
     }
 
     /// What prices a tariff clause (`Switches::tariff_offers`); none where the tariffs of the

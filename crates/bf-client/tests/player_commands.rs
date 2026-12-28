@@ -79,6 +79,11 @@ const PLAYER: &[Surface] = &[
         files: &["laws_view.rs", "screens/laws.rs"],
     },
     Surface {
+        variant: "WithdrawBill",
+        command: id::TAB_LAWS,
+        files: &["screens/laws.rs"],
+    },
+    Surface {
         variant: "SwitchCountry",
         command: id::CAMPAIGN_MENU,
         files: &["screens/game.rs", "screens/saves.rs"],

@@ -1,0 +1,38 @@
+// Between Frontiers: how long a law takes and what hurries it. Contract:
+// crates/bf-sim/src/bills.rs (BillsFile). Read only with the switch `law_takes_time`
+// (docs/politics.pt-BR.md, "Prazo e votação das leis").
+//
+// Every number here is a DESIGN VALUE. The base terms were set against the time that bills of a
+// government take in parliaments after the war (5 to 9 months); that an autocracy is faster is the
+// owner's choice, not a measure.
+(
+    // Months with everything even, by form of government; each form has a row.
+    base: [
+        (laws: ["parliamentary_monarchy", "parliamentary_republic", "presidential_republic", "free_city"],
+            months: 9),
+        (laws: ["constitutional_monarchy"], months: 8),
+        (laws: ["absolute_monarchy", "theocracy", "colonial_administration",
+            "military_dictatorship", "one_party_state"], months: 4),
+    ],
+    // Factors, per mille. Legitimacy: at none and at full.
+    legitimacy: (1250, 800),
+    // With a vote, the division inside the government: none and split in half.
+    division: (500, 2000),
+    // Without a vote, those who govern: all for it, even, all against it.
+    alignment: (125, 1000, 6000),
+    // What these laws add to the delay, per mille of what the division or the alignment add.
+    heavy: (laws: ["planned_economy", "collective_farming", "closed_capital", "autarky"], factor: 1500),
+    // How grave each emergency is, per mille, and the law groups it hurries. No group: every one.
+    emergencies: (
+        war: (weight: 1000, groups: ["conscription", "policing", "press", "ownership", "trade"]),
+        bank_run: (weight: 1000, groups: ["banking", "taxation", "ownership", "social_insurance"]),
+        slump: (weight: 500, groups: ["banking", "taxation"]),
+        new_regime: (weight: 500, groups: []),
+    ),
+    // The whole emergency divides the term by this.
+    hurry: 30,
+    // A bill whose support stays under this for as many months falls before the vote.
+    hopeless: (support: -300, months: 3),
+    // Years the subject of a bill that fell rests.
+    rest_years: 2,
+)

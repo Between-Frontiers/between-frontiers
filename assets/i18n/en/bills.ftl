@@ -1,0 +1,53 @@
+# How long a law takes, and its vote (switch law_takes_time)
+bill-title = Time and vote
+bill-title-tip = A proposed law moves on the 1st of each month and is voted at the end. The time is worked out again every month from the state of the country.
+bill-done = Progress
+bill-done-tip = Proposed on { $date }.
+bill-vote = Vote expected
+bill-vote-tip = As things stand today. It moves with the legitimacy, the government or an emergency.
+bill-majority = If voted today
+bill-passes = would pass ({ $value })
+bill-falls = would fail ({ $value })
+bill-majority-tip = Support, from −100 to +100: at zero or more the law passes. Interest groups: { $groups }; those outside the government count for half. Protesters who ask for the law: { $street }.
+bill-majority-rulers-tip = Support, from −100 to +100: at zero or more the law passes. With no elections only the groups that govern count: { $groups }. Protesters who ask for the law: { $street }.
+bill-base = Starting time
+bill-base-tip = Set by the form of government: longer where there is a parliament, shorter where one decides.
+bill-legitimacy = Legitimacy of { $value }
+bill-legitimacy-tip = The more legitimate the government, the less a law takes.
+bill-union-whole = United government
+bill-union-split = Divided government
+bill-union-tip = Weighs, among the groups that govern, those who gain with the law against those who lose. A planned economy, collective farming, closed capital and autarky take longer still in a divided government.
+bill-rulers-for = Those who govern want the law
+bill-rulers-even = Those who govern do not care
+bill-rulers-against = Those who govern resist the law
+bill-rulers-tip = With no elections, the time depends only on whether the groups that govern want the law.
+bill-war = War
+bill-bank-run = Bank run
+bill-slump = Economic crisis
+bill-new-regime = New regime
+bill-emergency-tip = An emergency hurries the laws tied to it, as long as they have support.
+bill-term = Total time
+bill-term-tip = The starting time multiplied by the factors above.
+bill-times = ×{ $value }
+bill-divided = ÷{ $value }
+bill-months = { $n ->
+    [one] { $months } month
+   *[other] { $months } months
+}
+bill-propose = Propose law · vote in { $date }
+bill-proposed = Proposed · vote in { $date }
+bill-withdraw = Withdraw the bill
+bill-withdraw-tip = Its progress is lost. It can be proposed again at any time.
+bill-busy = Under way: { $law } →
+bill-busy-tip = Only one bill moves at a time. Wait for its vote or withdraw it.
+bill-resting = A bill on this subject failed. It may return in { $date }.
+bill-sides-tip = Share of the country's political strength in the groups that prefer the law in force, the indifferent, and those that prefer the proposed one. In the vote, what counts is the support under "Time and vote".
+bill-journal-title = Bill: { $law }
+bill-journal-cause = The law is on its way to a vote. The Laws folder shows the expected date and what delays it.
+bill-journal-enter = Proposed
+bill-journal-exit = Voted
+bill-journal-progress = Progress: { $share }
+bill-fell-title = Bill defeated: { $law }
+bill-fell-cause = The law had no support and failed. Another law on the same subject can be proposed only after two years.
+bill-fell-enter = Defeated
+bill-fell-exit = The subject may return

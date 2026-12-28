@@ -465,6 +465,43 @@ apoia, o dia da posse e as leis em vigor naquele dia (`GameWorld::governing`).
 - **Valores de desenho:** a tabela inteira, o peso de metade e o limite de -300.
 - **Limites.** Não há eleição nem golpe: uma ditadura estável não muda de base.
 
+### Prazo e votação das leis (chave `law_takes_time`, desligada)
+
+Regra em `crates/bf-sim/src/bills.rs`, valores em `data/politics/bills.ron`. Precisa de `who_governs`. A
+lei que o jogador pede (`SetLaw`) vira uma proposta, uma por país (`GameWorld::bills`), e só entra em
+vigor depois de votada.
+
+- **Fica de fora, imediato como antes:** a forma de governo, o país sem governo registrado e tudo o que
+  os países sem jogador decidem (movimentos, grupos, programa, mobilização). A IA não muda.
+- **Andamento.** No dia 1 de cada mês a proposta avança 1 ÷ prazo, com o prazo refeito naquele dia:
+  prazo de partida × legitimidade × divisão do governo ÷ emergência.
+
+| Fator | Valor |
+|---|---|
+| Prazo de partida | 9 meses em parlamento, presidência e cidade livre; 8 na monarquia constitucional; 4 nas demais formas |
+| Legitimidade | de ×1,25 em zero a ×0,8 na máxima |
+| Divisão, onde há voto | de ×0,5 com o governo inteiro de um lado a ×2 com ele partido ao meio |
+| Vontade de quem governa, onde não há voto | ×0,125 toda a favor, ×1 indiferente, ×6 toda contra |
+| Emergência ligada ao assunto | divide por até 30: guerra e corrida aos bancos inteiras; crise econômica e regime novo (menos de um ano) pela metade |
+
+- **Leis pesadas.** Em economia planificada, coletivização, capital fechado e autarquia, o que passa de
+  ×1 na divisão ou na vontade de quem governa cresce em metade.
+- **Emergência só apressa lei com apoio.** A guerra liga ao serviço militar, à polícia, à imprensa, à
+  propriedade e ao comércio; a corrida, a bancos, impostos, propriedade e seguro social; a crise, a
+  bancos e impostos; o regime novo, a tudo.
+- **Votação.** Apoio = posição dos grupos pesada pela força, com quem está fora do governo na metade
+  (onde não há voto, só quem governa conta), mais 4 vezes as pessoas na rua pela lei, por mil. Com zero ou mais a lei
+  entra. Com menos ela cai, e o assunto descansa dois anos. Três meses seguidos abaixo de -300 derrubam
+  a proposta antes da votação.
+- **Retirar** (`WithdrawBill`) perde o andamento e não deixa descanso.
+- **Tela:** a pasta de Leis mostra a votação prevista, o resultado se fosse hoje, cada fator e o
+  andamento. As Agendas mostram a proposta em curso e, por três meses, a que caiu.
+- **Valores de desenho:** todos os números. O prazo de partida mira os 5 a 9 meses que um projeto do
+  governo leva em parlamentos do pós-guerra; que a autocracia seja mais rápida é escolha do dono, não
+  medida.
+- **Limites.** O decreto ainda não existe. O jogador pode pular degraus do grupo, como antes.
+- **Save 122.** Os anteriores abrem sem proposta nenhuma.
+
 ### Lei presa a pesquisa (chave `law_needs_tech`, desligada)
 
 Uma lei pode pedir uma técnica num estágio (`requires` em `data/politics/laws.ron`). Vale a pesquisa do

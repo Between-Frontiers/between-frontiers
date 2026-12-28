@@ -26,6 +26,7 @@ use std::sync::Arc;
 
 use crate::forces_view::LevelsView;
 
+mod bills;
 mod slump;
 pub use slump::{Answer, SlumpView, State, months_between};
 
@@ -463,7 +464,7 @@ pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -
         gold_entry(world, c, g, date, &mut entries);
     }
     if let Some(p) = rules.politics {
-        politics_entries(world, c, p, &mut entries);
+        politics_entries(world, c, date, p, &mut entries);
     }
     if let Some(mil) = rules.military {
         let levels = rules.peace.is_some_and(|p| p.mobilization.is_some());
@@ -1941,7 +1942,7 @@ pub(crate) fn measure_key(m: Measure) -> String {
     }
 }
 
-fn politics_entries(world: &GameWorld, c: usize, p: &Politics, out: &mut Vec<Entry>) {
+fn politics_entries(world: &GameWorld, c: usize, date: Date, p: &Politics, out: &mut Vec<Entry>) {
     let s = &world.politics;
     if c >= s.laws.len() {
         return;
@@ -2053,6 +2054,8 @@ fn politics_entries(world: &GameWorld, c: usize, p: &Politics, out: &mut Vec<Ent
         e.completes = Some(goal);
         out.push(e);
     }
+
+    bills::entries(world, c, date, &law_key, out);
 
     // Laws asked for and not yet enacted.
     for law in s.pending_laws(c) {
