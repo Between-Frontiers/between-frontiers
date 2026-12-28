@@ -196,10 +196,77 @@ pub struct Orders {
     pub hold_taxes: bool,
 }
 
+/// Why the works ordered did not all begin on the last 8th, the day of the investment.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Held {
+    /// Not asked yet: the works begin on the 8th.
+    #[default]
+    Waiting,
+    /// The lenders bring nothing: too much debt, or too dear.
+    Lenders,
+    /// The next work costs more than what is put by for it.
+    Saving,
+    /// More than a year of the order's own works in the queue.
+    Queue,
+    /// Nothing to build in the subjects the government gives weight to.
+    Nothing,
+}
+
+/// A work the order began, while it is in the country's queue.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrderedWork {
+    pub region: u32,
+    pub kind: u16,
+    pub method: u8,
+    pub points: Fixed,
+    /// Points missing on the last 8th.
+    pub left: Fixed,
+}
+
+/// Months of works paid that an account keeps, and of the order it may put by.
+pub const ACCOUNT_MONTHS: usize = 12;
+
+/// The works ordered, month by month. The room is a leave to begin works, never money: the
+/// treasury pays each work as it advances, as any other.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorksAccount {
+    /// Leave not used yet; up to [`ACCOUNT_MONTHS`] of what the lenders bring in a month now.
+    pub room: Fixed,
+    /// Begun since the order was given, by category of public works.
+    pub begun: [Fixed; crate::econ::state::PUBLIC_CATEGORIES],
+    pub works: Vec<OrderedWork>,
+    /// Paid for these works in each of the last [`ACCOUNT_MONTHS`] months, the oldest first.
+    pub paid: Vec<Fixed>,
+    pub held: Held,
+}
+
+impl WorksAccount {
+    /// The order ended: no leave is kept for another. The works begun go on.
+    fn close(&mut self) {
+        self.room = Fixed::ZERO;
+        self.begun = Default::default();
+        self.held = Held::Waiting;
+    }
+
+    fn pay(&mut self, paid: Fixed) {
+        if self.paid.len() >= ACCOUNT_MONTHS {
+            self.paid.remove(0);
+        }
+        self.paid.push(paid);
+    }
+}
+
+/// What a country ordered, and the account of its works.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Response {
+    pub orders: Orders,
+    pub account: WorksAccount,
+}
+
 /// `GameWorld::crisis_orders`: by country; empty with nothing ordered.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrdersState {
-    pub countries: Vec<Orders>,
+    pub countries: Vec<Response>,
 }
 
 impl OrdersState {
@@ -208,7 +275,11 @@ impl OrdersState {
     }
 
     pub fn of(&self, country: usize) -> Orders {
-        self.countries.get(country).copied().unwrap_or_default()
+        (self.countries.get(country)).map_or_else(Orders::default, |r| r.orders)
+    }
+
+    pub fn account(&self, country: usize) -> Option<&WorksAccount> {
+        self.countries.get(country).map(|r| &r.account)
     }
 
     pub fn set(&mut self, country: usize, orders: Orders) {
@@ -216,17 +287,47 @@ impl OrdersState {
             return;
         }
         if self.countries.len() <= country {
-            self.countries.resize(country + 1, Orders::default());
+            self.countries.resize_with(country + 1, Response::default);
         }
-        self.countries[country] = orders;
+        let r = &mut self.countries[country];
+        r.orders = orders;
+        if orders.works == 0 {
+            r.account.close();
+        }
+        self.trim();
+    }
+
+    /// `country` begins again under another owner.
+    pub fn forget(&mut self, country: usize) {
+        if let Some(r) = self.countries.get_mut(country) {
+            *r = Response::default();
+            self.trim();
+        }
+    }
+
+    /// The month's step of the works ordered (`econ::public::public_works`): what they paid since
+    /// the last, those still in the queue and those begun now.
+    pub fn month(&mut self, country: usize, account: WorksAccount, paid: Fixed) {
+        let Some(r) = self.countries.get_mut(country) else {
+            return;
+        };
+        r.account = account;
+        r.account.pay(paid);
+        if r.orders.works == 0 {
+            r.account.close();
+            if r.account.works.is_empty() && r.account.paid.iter().all(|p| *p <= Fixed::ZERO) {
+                r.account = WorksAccount::default();
+            }
+        }
         self.trim();
     }
 
     /// The orders of a country whose crisis closed end.
     fn end(&mut self, slump: &SlumpState) {
-        for (i, o) in self.countries.iter_mut().enumerate() {
+        for (i, r) in self.countries.iter_mut().enumerate() {
             if !slump.open(i) {
-                *o = Orders::default();
+                r.orders = Orders::default();
+                r.account.close();
             }
         }
         self.trim();
@@ -234,7 +335,7 @@ impl OrdersState {
 
     /// One way to write the same orders, for the hash.
     fn trim(&mut self) {
-        while self.countries.last() == Some(&Orders::default()) {
+        while self.countries.last() == Some(&Response::default()) {
             self.countries.pop();
         }
     }
@@ -243,9 +344,27 @@ impl OrdersState {
 impl HashState for OrdersState {
     fn hash_state(&self, h: &mut StateHasher) {
         h.write_len(self.countries.len());
-        for o in &self.countries {
-            h.write_u16(o.works);
-            h.write_u8(u8::from(o.hold_taxes));
+        for r in &self.countries {
+            h.write_u16(r.orders.works);
+            h.write_u8(u8::from(r.orders.hold_taxes));
+            let a = &r.account;
+            h.write_i64(a.room.raw());
+            for b in &a.begun {
+                h.write_i64(b.raw());
+            }
+            h.write_len(a.works.len());
+            for w in &a.works {
+                h.write_u32(w.region);
+                h.write_u16(w.kind);
+                h.write_u8(w.method);
+                h.write_i64(w.points.raw());
+                h.write_i64(w.left.raw());
+            }
+            h.write_len(a.paid.len());
+            for p in &a.paid {
+                h.write_i64(p.raw());
+            }
+            h.write_u8(a.held as u8);
         }
     }
 }

@@ -62,23 +62,27 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &OrdersView, state: &mut OrdersUi, out:
     if works > 0 {
         // The lenders' brakes cut what was asked for.
         let asked = v.gdp * f64::from(works) / 1000.0;
-        let id = if room <= 0.0 {
-            "slump-orders-refused"
-        } else {
-            "slump-orders-room"
-        };
-        let args = [
-            ("room", arg(money(i18n, room))),
-            ("asked", arg(money(i18n, asked))),
-        ];
-        let line = i18n.tr_args(id, &args);
         if room <= 0.0 {
-            bf_ui_kit::warn(ui, &line);
+            bf_ui_kit::warn(ui, &i18n.tr("slump-orders-refused"));
         } else {
-            bf_ui_kit::small(ui, &line);
+            let args = [
+                ("room", arg(money(i18n, room))),
+                ("asked", arg(money(i18n, asked))),
+            ];
+            bf_ui_kit::small(ui, &i18n.tr_args("slump-orders-room", &args));
         }
     }
-    bf_ui_kit::stat_row(ui, &i18n.tr("slump-orders-paid"), &money(i18n, v.paid));
+    if v.works > 0 || v.paid > 0.0 || v.owed > 0.0 {
+        bf_ui_kit::noted(ui, &i18n.tr("slump-orders-paid-tip"), |ui| {
+            let paid = money(i18n, v.paid);
+            bf_ui_kit::stat_row_label(ui, &i18n.tr("slump-orders-paid"), &paid)
+        });
+        bf_ui_kit::stat_row(ui, &i18n.tr("slump-orders-owed"), &money(i18n, v.owed));
+    }
+    // What the lenders refuse is said above.
+    if let Some(why) = v.held.as_ref().filter(|_| room > 0.0 && works == v.works) {
+        bf_ui_kit::small(ui, &super::journal::text(i18n, None, why));
+    }
     bf_ui_kit::stat_row(
         ui,
         &i18n.tr("slump-orders-debt"),

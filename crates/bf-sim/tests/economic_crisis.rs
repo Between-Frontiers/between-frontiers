@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Rules, Session};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
-use bf_sim::slump::{OpenSlump, WORKS_MILLE};
+use bf_sim::slump::{Held, OpenSlump, WORKS_MILLE};
 use laplace_schelling::{Date, Fixed};
 
 fn at(switches: &str, to: Date) -> Session {
@@ -146,6 +146,95 @@ fn the_works_ordered_start_on_the_debt_and_stay_under_the_ceiling() {
     );
 }
 
+/// Leave to build is no money: put by and unused, it moves nothing in the treasury, the debt, the
+/// money or the queue. No subject has weight, so that nothing begins.
+#[test]
+fn the_leave_put_by_is_no_money() {
+    let (from, to) = (Date::new(1925, 3, 5), Date::new(1925, 9, 5));
+    let (mut w, usa, rules) = in_crisis(RULES, from, 0);
+    w.econ.markets[usa].budget.priority.fill(0);
+    let without = ordered(&w, &rules, from, to, (0, false));
+    let with = ordered(&w, &rules, from, to, (WORKS_MILLE, false));
+    let a = with.crisis_orders.account(usa).unwrap();
+    assert!(a.room > Fixed::ZERO && a.works.is_empty());
+    assert_eq!(a.held, Held::Nothing);
+    assert!(without.econ == with.econ);
+}
+
+/// Taken back and given again, the order begins from nothing: no leave is won by the trick.
+#[test]
+fn an_order_given_again_begins_from_nothing() {
+    let (from, to) = (Date::new(1925, 3, 5), Date::new(1925, 7, 5));
+    let (mut w, usa, rules) = in_crisis(RULES, from, 0);
+    w.econ.markets[usa].budget.priority.fill(0);
+    let room = |w: &GameWorld| w.crisis_orders.account(usa).map_or(Fixed::ZERO, |a| a.room);
+    let held = ordered(&w, &rules, from, to, (WORKS_MILLE, false));
+    let put_by = room(&held);
+    let day = Date::new(1925, 7, 6);
+    let mut off = Session::new(held, 1925, to, 2, Some(rules.clone()));
+    let order = |works| GameCommand::SetCrisisResponse {
+        tag: "USA".into(),
+        works,
+        hold_taxes: false,
+    };
+    off.submit(order(0));
+    off.sim.run_until(day);
+    assert_eq!(room(off.world()), Fixed::ZERO);
+    off.submit(order(WORKS_MILLE));
+    off.sim.run_until(Date::new(1925, 7, 8));
+    assert_eq!(off.world().crisis_orders.of(usa).works, WORKS_MILLE);
+    assert_eq!(room(off.world()), Fixed::ZERO);
+    off.sim.run_until(Date::new(1925, 8, 3));
+    let again = room(off.world());
+    assert!(
+        again > Fixed::ZERO && again < put_by,
+        "{again:?} {put_by:?}"
+    );
+}
+
+/// With the lenders shut, what was put by begins nothing and is gone.
+#[test]
+fn what_was_put_by_begins_nothing_once_the_lenders_shut() {
+    let (from, to) = (Date::new(1925, 3, 5), Date::new(1925, 7, 8));
+    let (mut w, usa, rules) = in_crisis(RULES, from, 0);
+    let weights = w.econ.markets[usa].budget.priority;
+    w.econ.markets[usa].budget.priority.fill(0);
+    let mut w = ordered(&w, &rules, from, to, (WORKS_MILLE, false));
+    assert!(w.crisis_orders.account(usa).unwrap().room > Fixed::ZERO);
+    w.econ.markets[usa].budget.priority = weights;
+    let begin = |w: &GameWorld| {
+        let next = ordered(w, &rules, to, Date::new(1925, 7, 9), (0, false));
+        next.crisis_orders.account(usa).unwrap().clone()
+    };
+    assert!(!begin(&w).works.is_empty());
+    let m = &mut w.econ.markets[usa];
+    // Twice the GDP: beyond the debt anybody lends on. On the day of the works, for a week of its
+    // interest makes the state write part of it off, and the lenders come back.
+    m.money.debt_home = m.gdp_last_year * 2;
+    let a = begin(&w);
+    assert_eq!((a.room, a.held), (Fixed::ZERO, Held::Lenders));
+    assert!(a.works.is_empty());
+}
+
+/// The works begun are the account's: not one in a subject without weight, and each paid as it goes.
+#[test]
+fn the_works_of_the_order_follow_the_weights_and_are_counted_as_paid() {
+    let (from, to) = (Date::new(1925, 3, 5), Date::new(1925, 9, 5));
+    let (mut w, usa, rules) = in_crisis(RULES, from, 0);
+    w.econ.markets[usa].budget.priority = [1, 0, 1, 0, 0];
+    let with = ordered(&w, &rules, from, to, (WORKS_MILLE, false));
+    let a = with.crisis_orders.account(usa).unwrap();
+    assert!(!a.works.is_empty());
+    assert!([1, 3, 4].iter().all(|&c| a.begun[c] == Fixed::ZERO));
+    // March to September: six months counted.
+    assert_eq!(a.paid.len(), 6);
+    let paid: Fixed = a.paid.iter().sum();
+    let begun: Fixed = a.begun.iter().sum();
+    assert!(paid > Fixed::ZERO && paid <= begun, "{paid:?} {begun:?}");
+    let back = decode_world(&encode_world(&with, None).unwrap()).unwrap();
+    assert_eq!(back.crisis_orders, with.crisis_orders);
+}
+
 #[test]
 fn the_taxes_held_do_not_rise_in_january() {
     let (from, to) = (Date::new(1925, 12, 5), Date::new(1926, 1, 3));
@@ -175,7 +264,10 @@ fn the_orders_end_with_the_crisis_and_need_one() {
     let back = decode_world(&encode_world(&kept, None).unwrap()).unwrap();
     assert_eq!(back.crisis_orders, kept.crisis_orders);
     let ended = ordered(&w, &rules, from, to, (20, true));
-    assert!(!ended.slump.open(usa) && ended.crisis_orders.is_empty());
+    assert!(!ended.slump.open(usa));
+    assert_eq!(ended.crisis_orders.of(usa), Default::default());
+    let kept = ended.crisis_orders.account(usa);
+    assert!(kept.is_none_or(|a| a.room == Fixed::ZERO));
     // With no crisis open the order is not taken.
     let mut calm = w.clone();
     calm.slump.countries[usa].open = None;

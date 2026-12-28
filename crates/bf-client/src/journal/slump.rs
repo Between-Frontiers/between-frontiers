@@ -5,7 +5,7 @@
 use super::*;
 use bf_sim::delegation::{Lever, taken};
 use bf_sim::econ::gold::Regime;
-use bf_sim::slump::CALM_MONTHS;
+use bf_sim::slump::{CALM_MONTHS, Held, WorksAccount};
 
 /// How an answer stands today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,8 +85,11 @@ pub struct OrdersView {
     pub gdp: f64,
     /// What the lenders would let through of each of [`WORKS_STEPS`].
     pub room: [f64; 4],
-    /// What the works cost now, by week.
+    /// Paid for the works ordered in the last twelve months, and what is left to pay of them.
     pub paid: f64,
+    pub owed: f64,
+    /// Why no more of the order becomes works now; `None` with nothing ordered.
+    pub held: Option<Label>,
     /// Share of the year's output.
     pub debt: f64,
     /// Percent a year, of the bonds.
@@ -105,12 +108,17 @@ fn orders(world: &GameWorld, c: usize, m: &Market, rules: &Rules<'_>) -> OrdersV
         });
     let o = world.crisis_orders.of(c);
     let gdp = f(m.gdp_last_year);
+    let account = world.crisis_orders.account(c);
+    let trade = rules.catalogue.construction.map(usize::from);
+    let price = trade.map_or(0.0, |g| f(m.price[g]));
     OrdersView {
         works: o.works,
         hold_taxes: o.hold_taxes,
         gdp,
         room: WORKS_STEPS.map(|n| f(bf_sim::econ::money::crisis_room(m, n)) * 12.0),
-        paid: f(m.budget.works),
+        paid: account.map_or(0.0, |a| f(a.paid.iter().sum())),
+        owed: account.map_or(0.0, |a| f(a.works.iter().map(|w| w.left).sum()) * price),
+        held: (o.works > 0).then(|| held(world, c, m, rules, account)),
         debt: if gdp > 0.0 {
             f(m.money.total_debt()) / gdp
         } else {
@@ -119,6 +127,33 @@ fn orders(world: &GameWorld, c: usize, m: &Market, rules: &Rules<'_>) -> OrdersV
         rate: f(m.money.bond_rate),
         cover,
     }
+}
+
+/// The first thing that holds the works ordered back: the lenders, the building trade, then what
+/// the month's account says.
+fn held(
+    world: &GameWorld,
+    c: usize,
+    m: &Market,
+    rules: &Rules<'_>,
+    account: Option<&WorksAccount>,
+) -> Label {
+    if bf_sim::econ::money::crisis_room(m, world.crisis_orders.of(c).works) <= Fixed::ZERO {
+        return label("slump-orders-refused");
+    }
+    let met = (rules.catalogue.construction)
+        .and_then(|g| good_state(m, rules.catalogue, usize::from(g)))
+        .map_or(1.0, |(met, _)| met);
+    let at_work = account.is_some_and(|a| !a.works.is_empty());
+    if at_work && met < 1.0 - LEAST_GAP {
+        return label("slump-orders-builders").value("met", Value::Share(met));
+    }
+    label(match account.map_or(Held::Waiting, |a| a.held) {
+        Held::Waiting | Held::Lenders => "slump-orders-waiting",
+        Held::Saving => "slump-orders-saving",
+        Held::Queue => "slump-orders-queue",
+        Held::Nothing => "slump-orders-nothing",
+    })
 }
 
 /// Months from the one `a` is in to the one `b` is in.

@@ -951,6 +951,8 @@ pub struct InvestmentChanges {
     /// Plants that close levels for their losses: state, kind, method.
     closes: Vec<(usize, u16, u8)>,
     public: Vec<super::state::Project>,
+    /// The works ordered against a crisis (`econ::public::AccountStep`).
+    accounts: Vec<super::public::AccountStep>,
     /// Productive works the government ordered this month (`econ::industry`): (region, kind).
     ordered: Vec<(u32, u16)>,
     /// The occupier's works on the land it holds (OC1): (occupier, work).
@@ -2032,7 +2034,7 @@ impl System<GameWorld> for Investment {
                     .map(|ri| crate::demography::education::places_needed(world, ri))
                     .collect()
             });
-        let mut public = super::public::public_works(
+        let (mut public, accounts) = super::public::public_works(
             cat,
             econ,
             &unlocks,
@@ -2081,6 +2083,7 @@ impl System<GameWorld> for Investment {
             leftover,
             closes,
             public,
+            accounts,
             ordered,
             abroad,
             mended,
@@ -2210,6 +2213,9 @@ impl System<GameWorld> for Investment {
         for p in changes.public {
             let market = econ.regions[p.region as usize].market as usize;
             econ.markets[market].queue.push(p);
+        }
+        for (market, account, paid) in changes.accounts {
+            world.crisis_orders.month(market, account, paid);
         }
         for (market, p) in changes.abroad {
             econ.markets[usize::from(market)].queue.push(p);

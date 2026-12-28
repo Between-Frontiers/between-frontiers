@@ -54,7 +54,8 @@ fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: bool) ->
     let unlocks = Unlocks::by_year(cat, 1925);
     let new = public_works(
         cat, &w.econ, &unlocks, None, false, None, false, None, on_account, None,
-    );
+    )
+    .0;
     let new: Vec<_> = new
         .into_iter()
         .filter(|p| {
@@ -137,6 +138,7 @@ fn houses(data: &GameData, going_up: usize, on_account: bool) -> usize {
     public_works(
         cat, &w.econ, &unlocks, None, false, None, false, None, on_account, None,
     )
+    .0
     .iter()
     .filter(|p| {
         Some(p.kind as usize) == kinds.housing

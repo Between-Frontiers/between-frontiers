@@ -1942,10 +1942,19 @@ Na crise a obra pública some: a verba do mês é o caixa acima da reserva, meno
 tomar emprestado para obras (`econ::public::market_works`). Com o caixa abaixo da reserva a conta fica negativa e nada
 começa. Com a chave, enquanto a crise está aberta o jogador pode dar duas ordens (`SetCrisisResponse`):
 
-- **Obras além da regra**, até 2 % do PIB por ano (**valor de desenho**). A cada mês um duodécimo começa obras, mesmo com a
-  verba da regra em zero. Valem os freios do déficit: a verba cai com a dívida, até 150 % do PIB, e com o juro, até 15 %.
-  Com mais de um ano de obra na fila o mês não acrescenta, porque a obra nova só esperaria. O Tesouro paga conforme a obra
-  anda e vende títulos para repor o caixa: é assim que ela vira dívida.
+- **Obras além da regra**, até 2 % do PIB por ano (**valor de desenho**). A cada mês um duodécimo vira licença para começar
+  obras, mesmo com a verba da regra em zero (`slump::WorksAccount`, `econ::public::OrderMonth`):
+  - **Licença não é dinheiro.** Juntar licença não mexe em caixa, dívida nem moeda. O Tesouro paga conforme a obra anda e
+    vende títulos para repor o caixa: é assim que ela vira dívida.
+  - **A sobra fica para o mês seguinte**, até doze meses do que os credores financiam hoje. Num país pequeno um nível de
+    escola ou ferrovia custa mais que a verba do mês; sem juntar, nada começava (medido no Chile).
+  - **Os freios dos credores** valem no mês e no que foi juntado: a licença cai com a dívida, até 150 % do PIB, e com o
+    juro, até 15 %. Com o crédito fechado, nada começa e a licença junta some.
+  - **Quem recebe:** a área mais atrasada em relação ao peso que o governo lhe deu, entre as que têm o que construir. Área
+    com peso zero não recebe. Escola e hospital nas colônias continuam na verba colonial.
+  - **Fora da verba de sempre:** a obra da ordem não conta no que a regra já prometeu, senão a ordem encolheria a verba
+    normal. O caixa que ela gasta conta.
+  - Com mais de um ano de obra da ordem na fila, a verba espera. Tirar a ordem apaga a licença.
 - **Segurar o imposto:** em janeiro nenhuma alíquota sobe; o que a regra baixar continua valendo.
 
 As duas acabam no dia em que a crise fecha, e a obra começada termina. O país sem jogador ainda não as usa. A obra ocupa a

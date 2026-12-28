@@ -5,7 +5,8 @@
 // A new switch goes in one of the two lists (crates/bf-sim/tests/profiles.rs checks it), in
 // `switches` unless one of three reasons holds: it is an alternative of another that is on; it
 // breaks the world (a run that does not end, a panic, a save that does not reload the same); it
-// needs data the repository does not have. "Not calibrated" is not a reason.
+// needs data the repository does not have. "Not calibrated" is not a reason. A switch the owner
+// asked to decide on before it opens waits in `left_out` too.
 //
 // The six switches of H2 to H7 come with `historical_pressure`, so that the choice of the new
 // campaign still turns them off together.
@@ -70,9 +71,11 @@
         "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
-        "economic_crisis", "crisis_works",
+        "economic_crisis",
     ],
     left_out: {
+        "crisis_works":
+            "waits for the owner: measured, the works ordered can bring a country to lose the gold standard, as the United Kingdom did in 1927",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
