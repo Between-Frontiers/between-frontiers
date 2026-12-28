@@ -417,7 +417,7 @@ fn a_journey_by_sea_takes_the_weeks_told() {
     let to = Destination::Theatre(far);
 
     let rules = d.rules();
-    let fight = rules.forces.as_ref().and_then(|f| f.fight.clone()).unwrap();
+    let fight = rules.fight.clone().unwrap();
     let setup = fight.moves.clone().unwrap();
     let capital = fight.capitals.get("FRA").copied();
     let net = |s: &Session| {
