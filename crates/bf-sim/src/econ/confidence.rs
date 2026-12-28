@@ -19,7 +19,8 @@
 //! - **contagion**: a creditor's panic pulls its debtors (the debts between states and the
 //!   private claims), a debtor's its creditors at half the weight, and the world's mean pulls
 //!   everyone a little (the narrative), all from last month's values. Each month the contagion
-//!   adds the others' level; with `Switches::contagion_pull` it pulls a market toward the lower
+//!   adds the others' level; with `Switches::contagion_by_loans` a debtor weighs by its part of
+//!   the creditor's loans; with `Switches::contagion_pull` it pulls a market toward the lower
 //!   level instead, so a world all in panic recovers in the calm and −1000 is no longer a trap
 //!   (`docs/confidence.pt-BR.md`, "O contágio que prende em −1000").
 //! - **dead band**: with `Switches::confidence_deadband`, a month's loss up to `deadband` is the
@@ -235,10 +236,36 @@ pub struct Inputs {
     pub shares: super::shares::Losses,
 }
 
-/// Debt links: `debtors[c]` are `(b, share)`, the share of b's debts owed to c, per mille.
+/// Debt links between the markets.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Links {
+    /// For each debtor b, `(c, share)`: the share of b's debts owed to c, per mille.
     pub creditors_of: Vec<Vec<(usize, i64)>>,
+    /// `Switches::contagion_by_loans`: for each creditor c, `(b, share)`, the share of c's loans
+    /// that b owes, per mille, so what comes from the debtors adds up to one whole at most.
+    /// `None` with the switch off: a debtor weighs on its creditor by the share of its own debts,
+    /// and a creditor of many countries is pulled by more than one whole.
+    pub debtors_of: Option<Vec<Vec<(usize, i64)>>>,
+}
+
+impl Links {
+    /// The debtors of each of `n` markets, with the weight of each one's panic on it.
+    fn debtors(&self, n: usize) -> Vec<Vec<(usize, i64)>> {
+        if let Some(by_loans) = &self.debtors_of {
+            let mut out = by_loans.clone();
+            out.resize(n, Vec::new());
+            return out;
+        }
+        let mut out = vec![Vec::new(); n];
+        for (b, cs) in self.creditors_of.iter().enumerate() {
+            for &(c, share) in cs {
+                if c < n {
+                    out[c].push((b, share));
+                }
+            }
+        }
+        out
+    }
 }
 
 /// The loss of a month against a trend, per mille of the trend (a gain negative).
@@ -375,14 +402,7 @@ pub fn step_with(
     } else {
         0
     };
-    let mut debtors_of: Vec<Vec<(usize, i64)>> = vec![Vec::new(); n];
-    for (b, cs) in links.creditors_of.iter().enumerate() {
-        for &(c, share) in cs {
-            if c < n {
-                debtors_of[c].push((b, share));
-            }
-        }
-    }
+    let debtors_of = links.debtors(n);
     (0..n)
         .map(|i| {
             let mut c = prev.get(i).cloned().unwrap_or_else(|| fresh.clone());
@@ -540,7 +560,10 @@ pub fn inputs(world: &GameWorld) -> Vec<Inputs> {
 
 /// The debt links: the debts between states (`treaty::Ledger`) and the private claims
 /// (`econ::capital`), each borrower's debts shared among its creditors.
-pub fn links(econ: &Economy, capital: &super::capital::CapitalState) -> Links {
+///
+/// `by_loans` (`Switches::contagion_by_loans`) also weighs each debtor by its part of the
+/// creditor's loans.
+pub fn links(econ: &Economy, capital: &super::capital::CapitalState, by_loans: bool) -> Links {
     let n = econ.markets.len();
     let mut owed: Vec<Vec<(usize, i128)>> = vec![Vec::new(); n];
     let mut add = |b: usize, c: usize, v: Fixed| {
@@ -563,17 +586,29 @@ pub fn links(econ: &Economy, capital: &super::capital::CapitalState) -> Links {
             add(borrower, lender, v);
         }
     }
-    Links {
-        creditors_of: owed
-            .into_iter()
-            .map(|mut cs| {
-                cs.sort_by_key(|&(c, _)| c);
-                let total: i128 = cs.iter().map(|&(_, v)| v).sum();
-                cs.into_iter()
-                    .map(|(c, v)| (c, (v * 1000 / total.max(1)) as i64))
+    let shares = |of: Vec<Vec<(usize, i128)>>| {
+        of.into_iter()
+            .map(|mut xs| {
+                xs.sort_by_key(|&(k, _)| k);
+                let total: i128 = xs.iter().map(|&(_, v)| v).sum();
+                xs.into_iter()
+                    .map(|(k, v)| (k, (v * 1000 / total.max(1)) as i64))
                     .collect()
             })
-            .collect(),
+            .collect()
+    };
+    let debtors_of = by_loans.then(|| {
+        let mut lent: Vec<Vec<(usize, i128)>> = vec![Vec::new(); n];
+        for (b, cs) in owed.iter().enumerate() {
+            for &(c, v) in cs {
+                lent[c].push((b, v));
+            }
+        }
+        shares(lent)
+    });
+    Links {
+        creditors_of: shares(owed),
+        debtors_of,
     }
 }
 
@@ -620,11 +655,8 @@ pub fn contagion_from(
         let taken = share * gap(level(k)) * rule.contagion_debt / 1000;
         (ContagionSource::Creditor(k), taken)
     });
-    let debtors = (0..links.creditors_of.len()).flat_map(|b| {
-        let ours = owed(b).iter().filter(|&&(c, _)| c == i);
-        ours.map(move |&(_, share)| (b, share))
-    });
-    let debtors = debtors.map(|(b, share)| {
+    let debtors = links.debtors(markets.len()).into_iter().nth(i);
+    let debtors = debtors.into_iter().flatten().map(|(b, share)| {
         let taken = share * gap(level(b)) * rule.contagion_debt / 2000;
         (ContagionSource::Debtor(b), taken)
     });
@@ -644,6 +676,8 @@ pub struct ConfidenceMonth {
     pub insurance: Option<Arc<crate::politics::Politics>>,
     /// The rule switches (`contagion_pull`, `confidence_deadband`; [`Options`]).
     pub opts: Options,
+    /// `Switches::contagion_by_loans` ([`links`]).
+    pub by_loans: bool,
     /// The share market (`Switches::share_market`); `None`: off.
     pub shares: Option<Arc<super::shares::ShareRule>>,
     /// The mood of the share market (`Switches::market_mood`), read only with `shares`; `None`:
@@ -781,7 +815,7 @@ impl System<GameWorld> for ConfidenceMonth {
         let (shares, moods) = self.shares.as_ref().map_or_else(Default::default, |rule| {
             self.shares(rule, world, prev, &mut inputs, year)
         });
-        let links = links(&world.econ, &world.capital);
+        let links = links(&world.econ, &world.capital, self.by_loans);
         let markets = step_with(&self.rule, prev, &inputs, &links, year, self.opts);
         // Who the month's contagion came from, for the records.
         let gdp: Vec<Fixed> = inputs.iter().map(|x| x.gdp).collect();
@@ -850,6 +884,7 @@ mod tests {
                 vec![(0, 1000)],
                 Vec::new(),
             ],
+            debtors_of: None,
         };
         let inputs = gdp.map(|gdp| Inputs {
             gdp,
