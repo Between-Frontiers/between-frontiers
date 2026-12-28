@@ -229,9 +229,9 @@ impl PoliticsState {
     /// Fits a loaded state to the catalogue of `p`, which a switch may have given law groups
     /// after the save was made: they are the last ones, so what the save holds keeps its place.
     /// Each country takes the first law of a new group, but for unemployment (PV1), where it
-    /// takes the law its social insurance gave; the movements for the new laws start with no
-    /// support. False when the catalogue differs in any other way: laws and movements are held
-    /// by position, and would be read as others.
+    /// takes the law its social insurance gave; the movements for the new laws and the one against
+    /// the war start with no support. False when the catalogue differs in any other way: laws and
+    /// movements are held by position, and would be read as others.
     #[must_use]
     pub fn fit(&mut self, p: &Politics) -> bool {
         let Some(had) = self.laws.first().map(Vec::len) else {
@@ -251,24 +251,21 @@ impl PoliticsState {
         if had > groups || !self.laws.iter().all(in_place) {
             return false;
         }
-        if had == groups {
-            return self.movements.iter().all(|m| m.len() == p.movements.len());
-        }
-        let new_movements = p
-            .movements
-            .iter()
-            .filter(|m| {
-                matches!(m.goal, GoalRef::Law(l)
-                    if usize::from(p.laws[usize::from(l)].group) >= had)
-            })
-            .count();
-        if self
-            .movements
-            .iter()
-            .any(|m| m.len() + new_movements != p.movements.len())
-        {
+        // The movements the save may lack: those for the laws of the new groups and the one against
+        // the war (`Switches::anti_war`), which is not at the end.
+        let group_of = |law: u16| usize::from(p.laws[usize::from(law)].group);
+        let of_new_law = |g: GoalRef| matches!(g, GoalRef::Law(l) if group_of(l) >= had);
+        let new = |peace: bool| -> Vec<bool> {
+            let new = |g| of_new_law(g) || (peace && g == GoalRef::Peace);
+            p.movements.iter().map(|m| new(m.goal)).collect()
+        };
+        let fits = |new: &Vec<bool>| {
+            let kept = new.iter().filter(|n| !**n).count();
+            self.movements.iter().all(|m| m.len() == kept)
+        };
+        let Some(new) = [new(false), new(true)].into_iter().find(fits) else {
             return false;
-        }
+        };
         for laws in &mut self.laws {
             for group in &p.groups[had..] {
                 let law = if group.key == UNEMPLOYMENT_GROUP {
@@ -280,7 +277,9 @@ impl PoliticsState {
             }
         }
         for m in &mut self.movements {
-            m.resize(p.movements.len(), MovementState::default());
+            let mut held = std::mem::take(m).into_iter();
+            let next = |n: &bool| (!n).then(|| held.next()).flatten().unwrap_or_default();
+            *m = new.iter().map(next).collect();
         }
         true
     }
