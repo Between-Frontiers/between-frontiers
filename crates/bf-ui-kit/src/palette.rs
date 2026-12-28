@@ -73,11 +73,11 @@ pub mod map {
         [165, 158, 229], // lavender
         [157, 78, 88],   // wine
     ];
-    /// A state of the player's that no line joins to another.
-    pub const HOME_ALONE: Rgb = [150, 140, 120];
-    /// The systems of the other countries, all alike, and their states without a line.
-    pub const FOREIGN_SYSTEM: Rgb = [206, 198, 180];
-    pub const FOREIGN_ALONE: Rgb = [232, 223, 200];
+    /// A state of the player's that no line joins to another: the lightest of the lens, apart from
+    /// the systems and from the other countries by its lightness alone.
+    pub const HOME_ALONE: Rgb = [251, 247, 236];
+    /// The other countries, one tone for all: the outline tells their systems.
+    pub const FOREIGN: Rgb = [206, 198, 180];
 
     /// The mark of a power shortage.
     pub const fn power_short() -> Color32 {

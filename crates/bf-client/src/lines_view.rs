@@ -3,8 +3,8 @@
 //! (`bf_sim::econ::line_works::prospects`).
 
 use bf_sim::econ::catalogue::Catalogue;
-use bf_sim::econ::line_works::{Offer, prospects};
-use bf_sim::econ::power_lines::{PowerLinesRules, hands};
+use bf_sim::econ::line_works::{Offer, Short, order, prospects};
+use bf_sim::econ::power_lines::{LineWork, PowerLinesRules, hands};
 use bf_sim::game::GameWorld;
 use bf_sim::research::TechTree;
 
@@ -13,7 +13,7 @@ use crate::works_view::weeks_at;
 /// The two ends of a line, by region, the lower index first: the name of its border.
 pub type Border = (u32, u32);
 
-/// A line going up.
+/// A line going up, or asked for today, which begins the next day.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LineRow {
     pub border: Border,
@@ -23,11 +23,18 @@ pub struct LineRow {
     /// Key of its class (`kv110`), and its circuits.
     pub class: String,
     pub circuits: u16,
+    pub km: i64,
+    /// What it will bring, MWh a week.
+    pub brings: f64,
+    /// Asked for today: nothing of it is up.
+    pub asked: bool,
     /// The government pays it, and the player may give it up; else the investment fund.
     pub public: bool,
     pub progress: f64,
     pub weeks: i64,
+    /// What is still to pay and what giving it up throws away, at today's price of construction.
     pub cost_left: f64,
+    pub paid: f64,
     /// It waits: its two ends are in different hands.
     pub stopped: bool,
 }
@@ -43,24 +50,29 @@ pub struct LineOffer {
     pub key: String,
     pub circuits: u16,
     pub km: i64,
-    /// What it brings a week, and what the state lacks, MWh.
+    /// What it brings a week, net of what is lost on the way, MWh.
     pub brings: f64,
-    pub lack: f64,
+    /// What the state lacks a week, MWh: the demand unmet, and what waits for power to change
+    /// method, which is no demand yet.
+    pub unmet: f64,
+    pub waiting: f64,
     /// Share of the power lost on the way.
     pub lost: f64,
     pub cost: f64,
+    /// What it returns in a year over its cost.
+    pub pays: f64,
+    /// Weeks to string it, from the day it begins.
+    pub weeks: i64,
     /// What power plants that make as much there cost.
     pub plant: Option<f64>,
     /// It adds circuits to a line that is up, or takes its place.
     pub reinforces: bool,
 }
 
-/// A line asked for, which begins the next day.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Asked {
-    pub border: Border,
-    /// Its two states.
-    pub states: [u16; 2],
+impl LineOffer {
+    pub fn lack(&self) -> f64 {
+        self.unmet + self.waiting
+    }
 }
 
 /// Why no line is offered.
@@ -76,8 +88,8 @@ pub enum Nothing {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinesView {
+    /// Those asked for today first.
     pub going_up: Vec<LineRow>,
-    pub asked: Vec<Asked>,
     /// For each state that lacks power, the line that pays best; the best paid first.
     pub offers: Vec<LineOffer>,
     /// The best line of every border that has one, for the choice on the map.
@@ -118,40 +130,46 @@ pub fn read(
         .get(usize::from(cat.construction?))?
         .to_f64_lossy();
     let state = |region: u32| world.econ.regions[region as usize].state;
-    let key = |class: u8| rules.classes[usize::from(class)].key.clone();
-    let works = &world.power_lines.works;
-    let going_up = (works.iter().zip(hands(world, works)))
-        .filter(|(w, _)| usize::from(world.econ.regions[w.a as usize].market) == ci)
-        .map(|(w, hand)| {
-            let (points, left) = (w.points.to_f64_lossy(), w.left.to_f64_lossy());
-            LineRow {
-                border: (w.a, w.b),
-                from: state(if w.to == w.a { w.b } else { w.a }),
-                to: state(w.to),
-                class: key(w.class),
-                circuits: w.circuits,
-                public: w.public,
-                progress: if points > 0.0 {
-                    1.0 - left / points
-                } else {
-                    1.0
-                },
-                weeks: weeks_at(w.points, w.left, pace),
-                cost_left: left * price,
-                stopped: hand.is_none(),
-            }
-        })
-        .collect();
-    let asked: Vec<Border> = (world.power_lines.requests.iter())
-        .filter(|q| usize::from(q.market) == ci)
-        .map(|q| (q.a, q.b))
-        .collect();
-    let lack = |region: usize| {
-        (found.short.iter())
-            .find(|s| s.0 == region)
-            .map_or(0.0, |s| s.1.to_f64_lossy())
+    let row = |w: &LineWork, asked: bool, stopped: bool| {
+        let (points, left) = (w.points.to_f64_lossy(), w.left.to_f64_lossy());
+        let (from, to) = (state(if w.to == w.a { w.b } else { w.a }), state(w.to));
+        LineRow {
+            border: (w.a, w.b),
+            from,
+            to,
+            class: rules.classes[usize::from(w.class)].key.clone(),
+            circuits: w.circuits,
+            km: rules.km(from, to).unwrap_or(0),
+            brings: w.load.to_f64_lossy(),
+            asked,
+            public: w.public,
+            progress: if points > 0.0 {
+                1.0 - left / points
+            } else {
+                1.0
+            },
+            weeks: weeks_at(w.points, w.left, pace),
+            cost_left: left * price,
+            paid: (points - left) * price,
+            stopped,
+        }
     };
-    let written = |o: &Offer| offer(world, rules, o, price, lack(o.work.to as usize));
+    let requests = || (world.power_lines.requests.iter()).filter(|q| usize::from(q.market) == ci);
+    let works = &world.power_lines.works;
+    let going_up = (requests().filter_map(|q| order(cat, tree, world, q)))
+        .map(|w| row(&w, true, false))
+        .chain(
+            (works.iter().zip(hands(world, works)))
+                .filter(|(w, _)| usize::from(world.econ.regions[w.a as usize].market) == ci)
+                .map(|(w, hand)| row(w, false, hand.is_none())),
+        )
+        .collect();
+    let asked: Vec<Border> = requests().map(|q| (q.a, q.b)).collect();
+    let written = |o: &Offer| {
+        let to = o.work.to as usize;
+        let short = found.short.iter().find(|s| s.region == to);
+        offer(world, rules, o, (price, pace), short)
+    };
     let offers: Vec<LineOffer> = (best_by_state(&found.offers, &asked).into_iter())
         .map(written)
         .collect();
@@ -169,15 +187,9 @@ pub fn read(
     };
     Some(LinesView {
         going_up,
-        asked: (asked.iter())
-            .map(|&border| Asked {
-                border,
-                states: [state(border.0), state(border.1)],
-            })
-            .collect(),
         offers,
         all,
-        short: found.short.iter().map(|s| state(s.0 as u32)).collect(),
+        short: found.short.iter().map(|s| state(s.region as u32)).collect(),
         nothing,
         tech: rules
             .classes
@@ -211,8 +223,8 @@ fn offer(
     world: &GameWorld,
     rules: &PowerLinesRules,
     o: &Offer,
-    price: f64,
-    lack: f64,
+    (price, pace): (f64, f64),
+    short: Option<&Short>,
 ) -> LineOffer {
     let state = |region: usize| world.econ.regions[region].state;
     let (from, to) = (state(o.from), state(o.work.to as usize));
@@ -227,9 +239,12 @@ fn offer(
         circuits: o.work.circuits,
         km,
         brings: o.brings.to_f64_lossy(),
-        lack,
+        unmet: short.map_or(0.0, |s| s.unmet.to_f64_lossy()),
+        waiting: short.map_or(0.0, |s| s.waiting.to_f64_lossy()),
         lost: 1.0 - rules.kept(o.work.class, km).to_f64_lossy(),
         cost: o.cost.to_f64_lossy(),
+        pays: o.pays.to_f64_lossy(),
+        weeks: weeks_at(o.work.points, o.work.points, pace),
         plant: o.plant.map(|p| p.to_f64_lossy() * price),
         reinforces: (world.power_lines.lines.iter()).any(|l| (l.a, l.b) == border),
     }

@@ -624,6 +624,11 @@ rolagem fica onde estava.
 - **A curva da linha sugere um traçado que não existe.** Ela vem do desenho das ferrovias e só serve para a
   linha não cair sobre o trilho da mesma divisa; um traço reto com deslocamento diria melhor que é um
   esquema.
+- **A ferrovia some entre centros distantes.** `map/rails.rs` só liga centros a até 1.000 texels
+  (`ACROSS`). As linhas de energia usam 3.000. Falta ver se algum trilho real passa do limite.
+- **A comparação entre linha e usina não usa a mesma folga.** A linha leva 60 % do que pode na semana
+  (`load_factor`), e a usina do outro lado da conta trabalha a 100 %. Isso favorece a usina. A dose não
+  muda aqui: vai à fila de calibração. A lista de Obras diz em quantas propostas a usina custa menos.
 
 ## Candidatos a simplificação
 

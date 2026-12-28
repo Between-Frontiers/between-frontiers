@@ -6,7 +6,7 @@
 #[path = "common/shots.rs"]
 mod shots;
 
-use bf_sim::econ::line_works::prospects;
+use bf_sim::econ::line_works::{Offer, prospects};
 use bf_sim::game::GameCommand;
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
@@ -37,6 +37,94 @@ fn last(h: &mut Game<'_>, part: &str, click: bool) {
     }
 }
 
+/// The lines each country could string.
+fn offered(data: &bf_sim::data::GameData, world: &bf_sim::game::GameWorld) -> Vec<Found> {
+    let rules = data.rules();
+    (0..world.econ.markets.len())
+        .filter_map(|ci| {
+            let p = prospects(&data.catalogue, rules.tree.as_deref(), world, ci)?;
+            let tag = world.countries.iter().nth(ci)?.1.tag.clone();
+            Some((p.offers.len(), p.short.len(), p.knows, tag, p.offers))
+        })
+        .collect()
+}
+
+type Found = (usize, usize, bool, String, Vec<Offer>);
+
+/// Each line offered against the plants that would make as much there, and the smallest plant
+/// that can be built.
+fn weigh(data: &bf_sim::data::GameData, world: &bf_sim::game::GameWorld, found: &[Found]) {
+    let cat = &data.catalogue;
+    let rules = cat.power_lines.as_deref().expect("the lines are on");
+    let kind = cat.building("power_plant").expect("the plant");
+    let makes: Vec<f64> = (cat.buildings[kind].methods.iter())
+        .map(|m| m.outputs[0].1.to_f64_lossy())
+        .collect();
+    println!("the plant's methods make a week, MWh: {makes:?}");
+    // By country: the offers, those that cost less than the plants, and by class how many of how
+    // many and the longest that does.
+    let mut table = String::from(
+        "| country | offers | beat the plant | by class (kV: beat/offers, km of those that do, km of those that do not) |\n|---|---|---|---|\n",
+    );
+    for (.., tag, offers) in found {
+        let mut by: std::collections::BTreeMap<u8, [Vec<i64>; 2]> = Default::default();
+        for o in offers {
+            let w = &o.work;
+            let state = |r: usize| world.econ.regions[r].state;
+            let (from, to) = (state(o.from), state(w.to as usize));
+            let km = rules.km(from, to).unwrap_or(0);
+            let room =
+                rules.classes[usize::from(w.class)].capacity.to_f64_lossy() * f64::from(w.circuits);
+            let points = w.points.to_f64_lossy();
+            let plant = o.plant.map_or(0.0, |p| p.to_f64_lossy());
+            by.entry(w.class).or_default()[usize::from(points >= plant)].push(km);
+            println!(
+                "OFFER {tag} {from}->{to} class {} x{} {km} km: brings {:.0} takes {:.0} of {room:.0} MWh, \
+                 line {points:.1} points, plants {plant:.1} points, {:.1} times, pays {:.4}, cost {:.1}",
+                w.class,
+                w.circuits,
+                o.brings.to_f64_lossy(),
+                o.takes.to_f64_lossy(),
+                points / plant,
+                o.pays.to_f64_lossy(),
+                o.cost.to_f64_lossy() / 1e6,
+            );
+        }
+        if offers.is_empty() {
+            continue;
+        }
+        let span = |km: &[i64]| match (km.iter().min(), km.iter().max()) {
+            (Some(a), Some(b)) => format!("{a}-{b}"),
+            _ => "none".into(),
+        };
+        let classes: Vec<String> = (by.iter())
+            .map(|(c, [beat, lose])| {
+                let key = &rules.classes[usize::from(*c)].key;
+                let all = beat.len() + lose.len();
+                format!(
+                    "{key}: {}/{all}, {} | {}",
+                    beat.len(),
+                    span(beat),
+                    span(lose)
+                )
+            })
+            .collect();
+        let beat: usize = by.values().map(|v| v[0].len()).sum();
+        let line = classes.join("; ");
+        table += &format!("| {tag} | {} | {beat} | {line} |\n", offers.len());
+    }
+    println!("{table}");
+}
+
+#[test]
+#[ignore = "needs the generated map and BF_PROFILE=play; run with --ignored"]
+fn the_lines_are_weighed_against_the_plants() {
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    assert!(data.switches.power_lines, "run with BF_PROFILE=play");
+    let s = session("GER", Date::new(YEAR, 1, 2), data.switches);
+    weigh(&data, s.world(), &offered(&data, s.world()));
+}
+
 #[test]
 #[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
 fn a_line_is_asked_for_and_goes_up() {
@@ -45,15 +133,8 @@ fn a_line_is_asked_for_and_goes_up() {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     assert!(data.switches.power_lines, "run with BF_PROFILE=play");
     let mut s = session("GER", Date::new(YEAR, 1, 2), data.switches);
-    let rules = data.rules();
     // The country with the most lines worth stringing.
-    let found: Vec<_> = (0..s.world().econ.markets.len())
-        .filter_map(|ci| {
-            let p = prospects(&data.catalogue, rules.tree.as_deref(), s.world(), ci)?;
-            let tag = s.world().countries.iter().nth(ci)?.1.tag.clone();
-            Some((p.offers.len(), p.short.len(), p.knows, tag, p.offers))
-        })
-        .collect();
+    let found = offered(&data, s.world());
     for (offers, short, knows, tag, _) in &found {
         if *short > 0 {
             println!("{tag}: {offers} offers, {short} states short, knows a line: {knows}");
@@ -83,9 +164,9 @@ fn a_line_is_asked_for_and_goes_up() {
     ] {
         let pt = locale == "pt-BR";
         let (title, build, asked) = if pt {
-            ("Linhas de energia", "Construir a linha", "Pedida: linha")
+            ("Linhas de energia", "Construir a linha", "pedida hoje")
         } else {
-            ("Power lines", "Build the line", "Asked for: line")
+            ("Power lines", "Build the line", "asked for today")
         };
         let name = |what: &str| format!("{what}-{locale}-{}", size.x);
         let home = user.join(name("home"));
@@ -106,11 +187,9 @@ fn a_line_is_asked_for_and_goes_up() {
         last(&mut h, asked, false);
         shot(&mut h, THEME, &name("asked"));
         // The same line on the map.
-        last(
-            &mut h,
-            if pt { "Ver no mapa" } else { "See on the map" },
-            true,
-        );
+        let see = if pt { "Ver no mapa" } else { "See on the map" };
+        let link = h.query_all_by_label_contains(see).next();
+        link.expect("a way to the map").click();
         settle(&mut h);
         shot(&mut h, THEME, &name("map"));
     }
