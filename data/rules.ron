@@ -933,6 +933,11 @@
     // (`docs/treaties.pt-BR.md`, "O alívio com perda pequena"; numbers in
     // data/diplomacy/clauses.ron, `relief`). Needs `debt_worth_by_flow`. Off: any loss is refused.
     relief_small_loss: false,
+    // AD1: a debtor without a player asks its creditors for relief: a year without payments in a
+    // panic, a lower payment for longer when the service is high (January)
+    // (`docs/treaties.pt-BR.md`, "A IA que pede alívio"). Needs `negotiation` and
+    // `relief_small_loss`. Off: only a player asks.
+    debtor_asks_relief: false,
     // NU1, the umbrella by the war's direction (`docs/war.pt-BR.md`, "O guarda-chuva e a direção
     // da guerra"): in the war a country declares, the bomb of an ally that only defends it does
     // not count in the balance. Off: each side counts its protectors.
