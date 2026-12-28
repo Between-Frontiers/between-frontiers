@@ -1701,8 +1701,10 @@ impl Command<GameWorld> for GameCommand {
                 }
             }
             GameCommand::DisbandContingents { tag, contingents } => {
-                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag)
-                    && let Some(cc) = world.contingents.of_mut(ci as u16)
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                if let Some(cc) = world.contingents.of_mut(ci as u16)
                     && let Some(cw) = world.war.countries.get_mut(ci)
                 {
                     let home = crate::war::contingents::disband(cw, cc, contingents);
