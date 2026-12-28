@@ -198,6 +198,24 @@ impl PartTime {
     }
 }
 
+/// Men of a formation raised by order that a command disbanded, until the week that takes them
+/// into the reserve (`Switches::disbanded_to_cohorts`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Discharged {
+    pub country: u16,
+    pub men: u64,
+    /// The formation's, 0 to 1.
+    pub training: Fixed,
+}
+
+impl HashState for Discharged {
+    fn hash_state(&self, h: &mut StateHasher) {
+        h.write_u16(self.country);
+        h.write_u64(self.men);
+        self.training.hash_state(h);
+    }
+}
+
 /// The part-time forces, by country; empty with the switch `volunteer_reserve` off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartTimeState {

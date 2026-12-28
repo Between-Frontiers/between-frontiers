@@ -391,6 +391,10 @@ pub struct GameWorld {
     /// it is off. Written by `slump::SLUMP`.
     #[serde(default)]
     pub slump: crate::slump::SlumpState,
+    /// Men the player disbanded since the last week of the forces, which empties it
+    /// (`crate::war::reserve`, switch `disbanded_to_cohorts`). Written with the forces (`WAR`).
+    #[serde(default)]
+    pub discharged: Vec<crate::war::reserve::Discharged>,
 }
 
 impl HashState for GameWorld {
@@ -698,6 +702,10 @@ impl HashState for GameWorld {
             h.section("slump");
             self.slump.hash_state(h);
         }
+        if !self.discharged.is_empty() {
+            h.section("discharged");
+            self.discharged.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -765,6 +773,20 @@ impl HashState for GameWorld {
 }
 
 impl GameWorld {
+    /// `men` with a training, just disbanded by country `ci`, wait for the week's reserve.
+    fn discharge(&mut self, ci: usize, men: impl IntoIterator<Item = (u64, Fixed)>) {
+        let country = ci as u16;
+        self.discharged
+            .extend(
+                men.into_iter()
+                    .map(|(men, training)| crate::war::reserve::Discharged {
+                        country,
+                        men,
+                        training,
+                    }),
+            );
+    }
+
     /// The contingents of country `tag`, if it has them.
     fn contingents_of(
         &mut self,
@@ -854,6 +876,7 @@ impl GameWorld {
             governing: Default::default(),
             part_time: Default::default(),
             slump: Default::default(),
+            discharged: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1688,11 +1711,14 @@ impl Command<GameWorld> for GameCommand {
                 }
             }
             GameCommand::DisbandContingents { tag, contingents } => {
-                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag)
-                    && let Some(cc) = world.contingents.of_mut(ci as u16)
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                if let Some(cc) = world.contingents.of_mut(ci as u16)
                     && let Some(cw) = world.war.countries.get_mut(ci)
                 {
-                    crate::war::contingents::disband(cw, cc, contingents);
+                    let home = crate::war::contingents::disband(cw, cc, contingents);
+                    world.discharge(ci, home);
                 }
             }
             GameCommand::NameContingent {
@@ -2046,7 +2072,8 @@ impl Command<GameWorld> for GameCommand {
                     return;
                 };
                 if let Some(c) = world.war.countries.get_mut(ci) {
-                    crate::war::disband(c, *formation as usize, *elements);
+                    let home = crate::war::disband(c, *formation as usize, *elements);
+                    world.discharge(ci, home);
                 }
             }
             GameCommand::Demand {
@@ -3312,6 +3339,10 @@ pub struct Switches {
     /// segment with under one man in 2,000 of the army has no fire, and losses that small never
     /// leave the formations.
     pub exact_front_fire: bool,
+    /// The share of the army on each front in one rounding (`war::fronts::forces`), with
+    /// `fronts`. Off: each division's share is rounded to a thousandth first, so the fronts do
+    /// not add up to the army and a force under half a thousandth of it is no men at all.
+    pub exact_front_share: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -3767,6 +3798,10 @@ pub struct Switches {
     /// volunteers leaves reservists too, for the years its contract sets, and the part-time
     /// force keeps its size. Needs `reserve_cohorts`. Off: the reserve of 1925 fades.
     pub volunteer_reserve: bool,
+    /// The men of the formations the player raised and disbands join the reserve by cohort, with
+    /// their training, by the rule of those who come back from a war (`war::reserve::back_all`).
+    /// Needs `reserve_cohorts`. Off, with it: they are in no cohort and are lost the week after.
+    pub disbanded_to_cohorts: bool,
     /// GC7, the resettlement of a colonial war (`war::resettle`, docs/war.pt-BR.md): the player
     /// moves the rural people of a state of the unit into guarded villages; the movement
     /// recruits less from them, at a cost in money, lives and the new country's support. Read
@@ -4053,6 +4088,7 @@ impl Switches {
         "equip_abroad",
         "essential_men",
         "exact_front_fire",
+        "exact_front_share",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4171,6 +4207,7 @@ impl Switches {
         "reputation",
         "reserve_cohorts",
         "volunteer_reserve",
+        "disbanded_to_cohorts",
         "resettlement",
         "revisionist_drive",
         "rival_aid",
@@ -4433,6 +4470,7 @@ impl Switches {
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
+            "exact_front_share" => self.exact_front_share = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,
@@ -4444,6 +4482,7 @@ impl Switches {
             "reputation" => self.reputation = true,
             "reserve_cohorts" => self.reserve_cohorts = true,
             "volunteer_reserve" => self.volunteer_reserve = true,
+            "disbanded_to_cohorts" => self.disbanded_to_cohorts = true,
             "resettlement" => self.resettlement = true,
             "revisionist_drive" => self.revisionist_drive = true,
             "rival_aid" => self.rival_aid = true,

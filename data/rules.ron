@@ -779,6 +779,10 @@
     // defect's fix. Off: the share of the army is rounded to a thousandth first, so a segment with
     // under one man in 2,000 of the army has no fire, and losses that small are never taken.
     exact_front_fire: false,
+    // The men and the fire each front has of the army, in one rounding. Needs `fronts`. A defect's
+    // fix; the contingents already count so. Off: each division's share is rounded to a thousandth
+    // first, so the fronts do not add up to the army and a force under half a thousandth is none.
+    exact_front_share: false,
     // 3b, the refill by the class (`data/military/peace.ron`, by_class): with
     // peace_army_by_class, the men a January brings in are at most the share of the class the
     // law takes, the class that leaves first. Off: 1a's step bounds the net change only.
@@ -821,6 +825,10 @@
     // contract of its regulars, and its part-time force keeps its size in peace. Needs
     // `reserve_cohorts`. Off: the reserve of 1925 of these countries fades in 15 years.
     volunteer_reserve: false,
+    // The men of the formations the player raised and disbands join the reserve by cohort, with
+    // their training. A defect's fix: only the player disbands. Needs `reserve_cohorts`. Off,
+    // with it: they join no cohort and are lost the week after.
+    disbanded_to_cohorts: false,
     // GC7: the player resettles the rural people of a state of a colonial war's unit into
     // guarded villages (`war::resettle`). Needs `war`. Off: the order does nothing.
     resettlement: false,

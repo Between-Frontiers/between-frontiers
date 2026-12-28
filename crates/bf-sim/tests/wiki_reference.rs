@@ -385,6 +385,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O fogo de cada trecho da frente e as baixas da semana são contados pelos homens exatos. Desligada, a parte do exército em cada trecho é arredondada ao milésimo: num exército de três milhões, um trecho com menos de mil e quinhentos homens fica sem fogo, e baixas pequenas não saem das unidades.",
     ),
     (
+        "exact_front_share",
+        "Os homens e o fogo que cada frente do jogador tem do exército são contados exatos, e a soma das frentes fecha com o exército. Desligada, a parte de cada divisão é arredondada ao milésimo e o erro se soma: com três milhões e meio de homens de um tipo, uma divisão de 15 mil conta como 14 mil, e uma força menor que meio milésimo não conta.",
+    ),
+    (
         "family_hours_unpaid",
         "Ao pesar a troca por máquina, a fazenda só conta como economia a mão de obra que ela paga: a família camponesa come trabalhando ou não. Desligada, cada pessoa que a máquina substitui conta como um salário poupado.",
     ),
@@ -850,6 +854,10 @@ const SWITCHES: &[(&str, &str)] = &[
          contrato fica nela pelos anos que deve, e a força de meio período mantém o tamanho em \
          paz. Precisa de `reserve_cohorts`. Desligada, a reserva de 1925 desses países some em \
          15 anos.",
+    ),
+    (
+        "disbanded_to_cohorts",
+        "Os homens das unidades que o jogador formou e dissolve entram na reserva, na turma mais nova e com o treino que tinham; onde há força de meio período, ela completa primeiro. Desligada, com a reserva por turmas ligada, eles somem na semana seguinte.",
     ),
     (
         "scorched_earth",

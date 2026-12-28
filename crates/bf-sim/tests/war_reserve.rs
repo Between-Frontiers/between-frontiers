@@ -8,8 +8,10 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, Session};
+use bf_sim::war::Formation;
 use bf_sim::war::catalogue::Domain;
-use laplace_schelling::Date;
+use bf_sim::war::contingents::{Contingent, CountryContingents, Stand, Stock};
+use laplace_schelling::{Date, Fixed};
 
 fn load() -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -262,4 +264,98 @@ fn the_volunteers_renew_their_reserve() {
     let bytes = bf_sim::save_format::encode_world(s.world(), None).unwrap();
     let back = bf_sim::save_format::decode_world(&bytes).unwrap();
     assert_eq!(back.part_time, s.world().part_time);
+}
+
+/// `disbanded_to_cohorts`: men of an ordered formation, disbanded by the player. On, the reserve
+/// grows by them the week after, at the training they had, in the youngest class; a formation of
+/// 1925 leaves it as it was. Off, they are in no cohort and the week after they are gone.
+#[test]
+fn the_men_disbanded_reach_the_reserve() {
+    const MEN: u64 = 20_000;
+    // The reserve of `tag` before and the week after `elements` of a formation are disbanded.
+    let run = |on: bool, volunteers: bool, tag: &str, raised: bool, contingent: bool| {
+        let mut d = load();
+        d.switches.disbanded_to_cohorts = on;
+        d.switches.volunteer_reserve = volunteers;
+        let mil = d.war.as_ref().unwrap().military.clone();
+        let mut w = session(&d);
+        w.sim.run_until(Date::new(1925, 3, 9));
+        let mut world = w.world().clone();
+        let ci = (world.countries.iter())
+            .position(|(_, c)| c.tag == tag)
+            .unwrap();
+        // Half trained, on an unarmed kit: the test is of the men.
+        world.war.countries[ci].formations.push(Formation {
+            unit: mil.unit("infantry").unwrap(),
+            generation: 0,
+            elements: Fixed::from_int(20),
+            colonial: false,
+            called_up: false,
+            equipment: Vec::new(),
+            training: Fixed::from_ratio(1, 2),
+            raised,
+        });
+        let formation = world.war.countries[ci].formations.len() as u16 - 1;
+        if contingent {
+            let stock = Stock::of(world.war.countries[ci].formations.last().unwrap());
+            let mut cc = CountryContingents::new(ci as u16);
+            cc.list.push(Contingent {
+                id: 900,
+                name: None,
+                parts: vec![(stock, Fixed::from_int(20))],
+                full: Fixed::from_int(20),
+                theatre: 0,
+                stand: Stand::Idle,
+                transit: 0,
+                from: None,
+                cohesion: Fixed::ONE,
+            });
+            world.contingents.countries = vec![cc];
+        }
+        let start = world.war.reserve.of(ci as u16).unwrap().clone();
+        let part = world.part_time.of(ci as u16).copied();
+        let mut s = Session::new(world, 1925, Date::new(1925, 3, 9), 2, Some(d.rules()));
+        s.submit(if contingent {
+            GameCommand::DisbandContingents {
+                tag: tag.into(),
+                contingents: vec![900],
+            }
+        } else {
+            GameCommand::DisbandForces {
+                tag: tag.into(),
+                formation: formation.into(),
+                elements: 20,
+            }
+        });
+        s.sim.run_until(Date::new(1925, 3, 24));
+        let w = s.world();
+        assert!(w.discharged.is_empty(), "the week takes them");
+        let end = w.war.reserve.of(ci as u16).unwrap().clone();
+        let after = w.part_time.of(ci as u16).copied();
+        let sum = end.men() + after.map_or(0, |p| p.men);
+        assert_eq!(w.war.countries[ci].reserve, sum);
+        ((start, part), (end, after))
+    };
+    let ((a, _), (b, _)) = run(true, false, "GBR", true, false);
+    assert_eq!(b.men(), a.men() + MEN);
+    assert_eq!(b.cohorts[0].men, a.cohorts[0].men + MEN);
+    let (was, joined) = (a.cohorts[0].men as i64, MEN as i64);
+    let mean = (a.cohorts[0].training * was + Fixed::from_ratio(1, 2) * joined)
+        / Fixed::from_int(was + joined);
+    assert_eq!(b.cohorts[0].training, mean);
+    assert_eq!(b.cohorts[1..], a.cohorts[1..]);
+    let by_formation = b;
+    let (_, (b, _)) = run(true, false, "GBR", true, true);
+    assert_eq!(b, by_formation, "by contingent, the same");
+    let ((a, _), (b, _)) = run(false, false, "GBR", true, false);
+    assert_eq!(b, a, "off, they are lost");
+    let ((a, _), (b, _)) = run(true, false, "GBR", false, false);
+    assert_eq!(b, a, "an army of 1925 leaves no reservist");
+    // The volunteers: the National Guard is whole, and no regular of the United States owes a
+    // reserve; the British join the regulars.
+    let ((a, p), (b, q)) = run(true, true, "USA", true, false);
+    assert_eq!((b, q), (a, p));
+    let ((a, p), (b, q)) = run(true, true, "GBR", true, false);
+    assert_eq!(q, p);
+    assert_eq!(b.men(), a.men() + MEN);
 }
