@@ -67,6 +67,7 @@
         "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve",
+        "economic_crisis",
     ],
     left_out: {
         "last_plant_upkeep":
