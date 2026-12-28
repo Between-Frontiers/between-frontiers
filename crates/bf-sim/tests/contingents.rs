@@ -515,6 +515,12 @@ fn a_theatre_reaches_its_goal_and_keeps_it() {
         at.map(|c| c.elements()).sum()
     };
     let before = men(mine(s.world(), "FRA"), far);
+    let home_sizes: Vec<Fixed> = {
+        let at = |c: &&Contingent| c.theatre == home;
+        let l = mine(s.world(), "FRA").list.iter().filter(at);
+        l.map(|c| c.elements()).collect()
+    };
+    eprintln!("{before} there; at home {home_sizes:?}");
     // 40 thousand more, which is no whole number of contingents of 15.
     let goal = before.to_int_floor() as u32 * 1000 + 40_000;
     let pinned = {

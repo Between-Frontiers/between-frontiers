@@ -136,21 +136,29 @@ pub fn serve(net: &Net, cc: &mut CountryContingents, home: u8) {
             let Some((&from, _)) = next else { break };
             let take = need.min(spare[&from]);
             // The largest that fits; to close the last difference, one cut from the smallest
-            // that leaves a contingent behind.
+            // that leaves a contingent behind. With none so large, the largest gives what it can.
             let whole = cc
                 .free(from)
                 .filter(|x| x.0 <= take)
                 .max_by_key(|x| (x.0, Reverse(x.1.id)))
                 .map(|x| (x.1.id, x.0));
             let cut = || {
-                cc.free(from)
+                let enough = cc
+                    .free(from)
                     .filter(|x| take == need && x.0 >= take + least)
                     .min_by_key(|x| (x.0, x.1.id))
-                    .map(|x| x.1.id)
+                    .map(|x| (x.1.id, take));
+                let part = || {
+                    cc.free(from)
+                        .filter(|x| take >= least && x.0 >= least * 2)
+                        .max_by_key(|x| (x.0, Reverse(x.1.id)))
+                        .map(|x| (x.1.id, (x.0 - least).min(take)))
+                };
+                enough.or_else(part)
             };
             let sent = match (whole, whole.is_none().then(cut).flatten()) {
                 (Some(x), _) => Some(x),
-                (None, Some(id)) => cc.detach(id, take).map(|id| (id, take)),
+                (None, Some((id, n))) => cc.detach(id, n).map(|id| (id, n)),
                 (None, None) => None,
             };
             let Some((id, n)) = sent else {

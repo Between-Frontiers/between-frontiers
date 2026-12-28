@@ -5731,7 +5731,8 @@ Regra em `crates/bf-sim/src/war/goals.rs`. Precisa de `contingent_moves`. Só do
 - **De onde saem.** Do teatro com maior sobra; entre iguais, do mais perto. O teatro da capital, sem
   meta, dá todos os que pode; os outros sem meta não perdem ninguém. Teatro sem caminho aberto não dá.
 - **Quem vai.** O maior contingente que cabe na diferença. Para fechar a última, corta um, e nenhuma
-  das partes fica com menos de 5 mil homens.
+  das partes fica com menos de 5 mil homens. Se nenhum tem gente bastante para isso, o maior dá tudo
+  menos 5 mil.
 - **O que sobra** da meta volta ao teatro da capital, quando ele não tem meta, só em contingentes
   inteiros. Os recrutados nas colônias ficam onde estão.
 - **Metas acima do exército** são atendidas na mesma proporção; `CountryContingents::goals` diz o
