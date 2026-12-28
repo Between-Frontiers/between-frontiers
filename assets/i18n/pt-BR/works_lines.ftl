@@ -5,14 +5,14 @@ lines-note = Uma linha leva a sobra de um estado ao vizinho onde falta energia.
 lines-way = { $from } → { $to }
 lines-stopped = parada: pontas separadas
 lines-tip-public = Obra do governo: { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km. Vai levar { $brings } GWh por semana. { $weeks ->
-    [one] Falta 1 semana
+    [1] Falta 1 semana
    *[other] Faltam { $weeks } semanas
 } no ritmo atual{ $due ->
     [no] , e já está paga.
    *[yes] {" "}e { $cost } a pagar.
 }
 lines-tip-fund = Obra do fundo de investimento, que o governo não cancela: { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km. Vai levar { $brings } GWh por semana. { $weeks ->
-    [one] Falta 1 semana
+    [1] Falta 1 semana
    *[other] Faltam { $weeks } semanas
 } no ritmo atual{ $due ->
     [no] , e já está paga.
