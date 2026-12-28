@@ -1058,8 +1058,26 @@ passem não confirma a regra. O saldo final de Lausanne (perda de 90 %) não pas
   assinado, que dura cinco anos quando só trata disso. Qualquer revisão da mesma dívida conta, também
   a que o credor aceitou sem perder. O save não muda.
 
-O que fica de fora: a IA ainda não pede alívio, só responde; e o credor não pesa o que perderia se o
-devedor quebrasse (AD4 = C, para depois).
+O que fica de fora: o credor não pesa o que perderia se o devedor quebrasse (AD4 = C, para depois).
+
+### A IA que pede alívio
+
+Decisão do dono de 2026-12-26 (AD1 = B: também pede quem paga em dia, com serviço alto). Atrás de
+`debtor_asks_relief` (desligada); precisa de `negotiation` e `relief_small_loss`. Módulo
+`relief_ask`, passo mensal, antes das respostas da semana. O devedor sem jogador pede a cada credor:
+
+- **em pânico, em qualquer mês:** um ano sem pagar, com o resto da dívida igual;
+- **com serviço alto, em janeiro:** anuidade menor, pelo prazo que paga o principal (até 99 anos). O
+  corte é o menor que traz o serviço de volta a 10 % da receita; se for demais para o credor, o maior
+  que ele aceitaria.
+
+Só vai à mesa o que a conta do próprio credor aceitaria. Isso vale também quando o credor é o jogador:
+ele recebe o pedido e pode recusar. Não há pedido novo para uma dívida já suspensa, com outro pedido na
+mesa ou recusado há menos de seis meses, nem entre países em guerra.
+
+- **Atraso sozinho não é motivo:** o credor só aceita perder com quem tem serviço alto ou está em pânico.
+- **A pausa acaba com o ano civil**, porque é assim que o livro suspende a linha, mas o credor a pesa
+  como um ano inteiro. Quem segue em pânico pede de novo em janeiro.
 
 ### A fazer: a paz entre coalizões na mesa
 
