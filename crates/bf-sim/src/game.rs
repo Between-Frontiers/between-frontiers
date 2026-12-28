@@ -399,6 +399,10 @@ pub struct GameWorld {
     /// `law_takes_time`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub bills: crate::bills::BillsState,
+    /// The men in basic instruction (`crate::war::instruction`, switch `basic_training`); empty
+    /// while it is off. Written with the forces (`WAR`).
+    #[serde(default)]
+    pub instruction: crate::war::instruction::InstructionState,
 }
 
 impl HashState for GameWorld {
@@ -714,6 +718,11 @@ impl HashState for GameWorld {
             h.section("bills");
             self.bills.hash_state(h);
         }
+        // Worlds where nobody is in instruction keep their hash.
+        if !self.instruction.is_empty() {
+            h.section("instruction");
+            self.instruction.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -886,6 +895,7 @@ impl GameWorld {
             slump: Default::default(),
             discharged: Default::default(),
             bills: Default::default(),
+            instruction: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3667,6 +3677,12 @@ pub struct Switches {
     /// colony's theatre, and the expedition's order sends contingents there. Needs
     /// `theatre_goals`. Off: the landed are a number apart, and stand on the fronts too.
     pub expedition_by_contingent: bool,
+    /// The recruits learn before they stand in the line (`war::instruction`, `peace.ron`
+    /// `instruction`, docs/war.pt-BR.md, "Os recrutas em instrução"): in every country, those of
+    /// the class, of January's growth and of an order are out of the fronts and garrisons for the
+    /// weeks of their type. Needs `forces`. Off: they fight from the first day, those of the
+    /// growth and of the orders with no training.
+    pub basic_training: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -4179,6 +4195,7 @@ impl Switches {
         "contingent_moves",
         "theatre_goals",
         "expedition_by_contingent",
+        "basic_training",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4492,6 +4509,7 @@ impl Switches {
             "contingent_moves" => self.contingent_moves = true,
             "theatre_goals" => self.theatre_goals = true,
             "expedition_by_contingent" => self.expedition_by_contingent = true,
+            "basic_training" => self.basic_training = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,

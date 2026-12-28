@@ -368,7 +368,7 @@ pub fn would_honour(
     own: Fixed,
     enemy: Fixed,
 ) -> bool {
-    let power = super::crisis::combat_power(mil, &world.war, usize::from(party));
+    let power = super::crisis::combat_power(mil, world, usize::from(party));
     let full = full_power(mil, world, usize::from(party));
     let readiness = if full.is_positive() {
         (power / full).min(Fixed::ONE)
@@ -394,7 +394,7 @@ pub fn honour_account(
     world: &GameWorld,
     call: &Call,
 ) -> Honour {
-    let power = |m: u16| super::crisis::combat_power(mil, &world.war, usize::from(m));
+    let power = |m: u16| super::crisis::combat_power(mil, world, usize::from(m));
     let (mut enemy, mut own) = (Fixed::ZERO, power(call.party));
     if let Some(w) = world.war.conflicts.wars.iter().find(|w| w.id == call.war) {
         let (mine, theirs) = match call.side {

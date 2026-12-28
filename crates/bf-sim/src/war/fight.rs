@@ -755,6 +755,7 @@ pub fn fight_week(
         let held = setup.conduct.as_ref().map(|k| {
             super::occupation::garrisons(&k.rules.occupation, world, &out.fighting, |c| {
                 world.war.countries.get(c as usize).map_or((0, 0), |cw| {
+                    let cw = &*super::instruction::line(mil, world, c as usize, cw);
                     let (posts, _) = posts(mil, cw, garrison_unit(mil, &k.rules.occupation));
                     (posts, strength(mil, cw).men.saturating_sub(posts))
                 })
@@ -798,6 +799,7 @@ pub fn fight_week(
     let held = setup.conduct.as_ref().map(|k| {
         super::occupation::garrisons(&k.rules.occupation, world, &out.fighting, |c| {
             world.war.countries.get(c as usize).map_or((0, 0), |cw| {
+                let cw = &*super::instruction::line(mil, world, c as usize, cw);
                 let (posts, _) = posts(mil, cw, garrison_unit(mil, &k.rules.occupation));
                 (posts, strength(mil, cw).men.saturating_sub(posts))
             })
@@ -807,6 +809,7 @@ pub fn fight_week(
         .iter()
         .filter_map(|&c| {
             world.war.countries.get(c as usize).map(|cw| {
+                let cw = &*super::instruction::line(mil, world, c as usize, cw);
                 let mut s = strength(mil, cw);
                 if let Some((_, g)) = held.as_ref().and_then(|h| h.get(&c))
                     && s.men > 0
@@ -1711,11 +1714,9 @@ fn conduct_week(
     // FN7: the resistance in the occupied regions, after the week's occupation.
     if let Some(m) = k.rules.occupation.movement.as_ref() {
         let rw = super::resistance::week(&k.rules.occupation, m, mil, world, &out.fighting, |c| {
-            world
-                .war
-                .countries
-                .get(c as usize)
-                .map_or(0, |cw| strength(mil, cw).men)
+            world.war.countries.get(c as usize).map_or(0, |cw| {
+                strength(mil, &super::instruction::line(mil, world, c as usize, cw)).men
+            })
         });
         for &(c, men, _) in &rw.ambushed {
             match out.fighting.losses.binary_search_by_key(&c, |(x, _)| *x) {

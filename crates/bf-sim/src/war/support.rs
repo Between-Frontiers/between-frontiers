@@ -836,7 +836,7 @@ pub fn support_week(
                 side.iter()
                     .map(|&x| {
                         i128::from(
-                            super::crisis::combat_power(mil, &world.war, usize::from(x))
+                            super::crisis::combat_power(mil, world, usize::from(x))
                                 .raw()
                                 .max(0),
                         )

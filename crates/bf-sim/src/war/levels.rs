@@ -188,7 +188,9 @@ pub fn power_at(s: &LevelSetup, world: &GameWorld, ci: usize, level: u8) -> Fixe
         s.mil.types[f.unit as usize].domain == Domain::Land && f.elements.is_positive()
     };
     let (mut fire, mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO, Fixed::ZERO);
-    for f in c.formations.iter().filter(land) {
+    // The recruits are out of the line at any level.
+    let line = super::instruction::line(s.mil, world, ci, c);
+    for f in line.formations.iter().filter(land) {
         // A lower level sends the called-up men home with their share of everything.
         let keep = if f.called_up && target < called {
             Fixed::from_ratio(target as i64, called.max(1) as i64)
@@ -260,7 +262,7 @@ fn by_ratio(
     let sum = |side: &[u16]| -> i128 {
         side.iter()
             .filter(|&&c| usize::from(c) != ci)
-            .map(|&c| i128::from(combat_power(s.mil, &world.war, usize::from(c)).raw().max(0)))
+            .map(|&c| i128::from(combat_power(s.mil, world, usize::from(c)).raw().max(0)))
             .sum()
     };
     let (beside, against) = (sum(allies), sum(foes));

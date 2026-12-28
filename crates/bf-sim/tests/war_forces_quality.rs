@@ -36,7 +36,7 @@ fn index(w: &GameWorld, tag: &str) -> usize {
 }
 
 fn power(d: &GameData, w: &GameWorld, tag: &str) -> Fixed {
-    bf_sim::war::crisis::combat_power(&d.war.as_ref().unwrap().military, &w.war, index(w, tag))
+    bf_sim::war::crisis::combat_power(&d.war.as_ref().unwrap().military, w, index(w, tag))
 }
 
 fn training(d: &GameData, w: &GameWorld, tag: &str) -> Fixed {
@@ -127,8 +127,7 @@ fn the_order_of_the_land_powers() {
             .iter()
             .enumerate()
             .map(|(i, (_, c))| {
-                let p =
-                    bf_sim::war::crisis::combat_power(&d.war.as_ref().unwrap().military, &w.war, i);
+                let p = bf_sim::war::crisis::combat_power(&d.war.as_ref().unwrap().military, &w, i);
                 (c.tag.clone(), p.to_f64_lossy())
             })
             .collect();

@@ -252,10 +252,11 @@ pub fn money_asked(demand: &Proposal, years: i64) -> Fixed {
 /// A country's land combat power, as the front reads it: the fire of the equipment its land
 /// formations hold (men, equipment and its generation) times their mean training. Men alone made
 /// a large, ill-armed army force the yield of a smaller modern one (China against Japan).
-pub fn combat_power(mil: &Military, war: &WarState, country: usize) -> Fixed {
-    let Some(c) = war.countries.get(country) else {
+pub fn combat_power(mil: &Military, world: &GameWorld, country: usize) -> Fixed {
+    let Some(c) = world.war.countries.get(country) else {
         return Fixed::ZERO;
     };
+    let c = &*super::instruction::line(mil, world, country, c);
     let land: Vec<_> = c
         .formations
         .iter()
@@ -318,7 +319,7 @@ pub fn force_ratio(
     target: u16,
 ) -> i64 {
     let (b, t) = (usize::from(by), usize::from(target));
-    let mut mine = combat_power(mil, &world.war, b);
+    let mut mine = combat_power(mil, world, b);
     if !land_border(setup, world, by, target) {
         let (sb, st) = (
             sea_tonnage(mil, &world.war, b),
@@ -331,7 +332,7 @@ pub fn force_ratio(
         };
         mine = mine.mul_ratio(share, 1000);
     }
-    let theirs = combat_power(mil, &world.war, t);
+    let theirs = combat_power(mil, world, t);
     if theirs.is_positive() {
         (mine.mul_ratio(1000, 1) / theirs)
             .to_int_floor()

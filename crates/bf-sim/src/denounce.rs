@@ -95,7 +95,7 @@ pub fn exits(
             .unwrap_or_default()
     };
     let mil = &setup.shadow.military;
-    let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
+    let power = |i: u16| crate::war::crisis::combat_power(mil, world, usize::from(i));
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     for a in world

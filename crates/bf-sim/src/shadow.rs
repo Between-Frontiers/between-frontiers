@@ -477,7 +477,7 @@ fn month(
             let power = |list: &[String], first: u16| -> i128 {
                 let one = |c: usize| {
                     i128::from(
-                        crate::war::crisis::combat_power(&s.military, &world.war, c)
+                        crate::war::crisis::combat_power(&s.military, world, c)
                             .raw()
                             .max(0),
                     )
@@ -740,7 +740,7 @@ pub fn reachable_ratio(s: &ShadowSetup, rel: &Relations, world: &GameWorld, a: u
             .chain(others.iter().copied())
             .map(|c| {
                 i128::from(
-                    crate::war::crisis::combat_power(&s.military, &world.war, c)
+                    crate::war::crisis::combat_power(&s.military, world, c)
                         .raw()
                         .max(0),
                 )
