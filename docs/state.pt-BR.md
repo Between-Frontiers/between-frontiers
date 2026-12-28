@@ -1011,7 +1011,21 @@ no fim de 1927 e saíram 8,1 % só de capital curto. Com ela:
   estrangeira, flutuação sem ela.
 
 Renda de capital, comércio e juros não mudam, e quem flutua ou está sob controle segue como antes. Não há
-número novo nem estado novo no save. O efeito no jogo ainda não foi medido.
+número novo nem estado novo no save.
+
+**Medida (2026-12-28), sobre o perfil `rd1` de 112 chaves, nove anos com dois empurrões.** O critério, escrito antes das
+rodadas, **reprovou por causa da Alemanha**.
+
+| | `rd1` | `rd1` + a chave |
+|---|---|---|
+| Reino Unido, meses de 1925 a 1933 com o fundo em até 1 % do PIB | 4 e 3 | 0 e 0 |
+| Alemanha, idem | 7 e 7 | 4 e 4 |
+| PIB do Reino Unido em 1929 | −28,0 % e −29,9 % | −2,8 % e −4,2 % |
+| PIB da Alemanha em 1926 | −23,6 % e −23,8 % | −20,7 % e −20,9 % |
+
+A Alemanha sai do ouro em junho de 1925, e o grosso da fuga vem depois, com o marco já flutuando, onde a regra não vale: o
+país paga como se tivesse reserva. Falta o mesmo limite para quem flutua. A estagnação de longo prazo não vem daqui (PIB mundial
+de 2022: 12,53 trilhões sem a chave, 14,65 com ela). Fica desligada no `rd1`.
 
 **Controle de capital (PO5).** Bandeira por país, `SetCapitalControls { tag, on }` (só a
 simulação; a tela é a fatia 5; está na lista de exceções de `player_commands.rs`). Sem escolha do
