@@ -128,7 +128,7 @@ slump-answer-tariff-costs = Cost: imported goods get dearer, and partners may an
 
 slump-orders-title = Works and taxes in the crisis
 slump-orders-end = Both orders change whenever you like and end the day the crisis closes.
-slump-orders-works = Works beyond the usual money, a year
+slump-orders-works = Works beyond the usual money, share of GDP a year
 slump-orders-works-tip = Share of last year's GDP. New works start every month, even with the cash under the reserve. The Treasury sells bonds to pay for them, which adds to the debt. Works begun are finished.
 slump-orders-none = None
 slump-orders-room = Lenders finance today { $room } of the { $asked } a year.

@@ -131,7 +131,7 @@ slump-answer-tariff-costs = Custo: o produto importado encarece, e os parceiros 
 
 slump-orders-title = Obras e imposto na crise
 slump-orders-end = As duas ordens mudam quando você quiser e acabam no dia em que a crise fecha.
-slump-orders-works = Obras além da verba de sempre, por ano
+slump-orders-works = Obras além da verba de sempre, em parte do PIB por ano
 slump-orders-works-tip = Parte do PIB do ano passado. A cada mês começam obras novas, mesmo com o caixa abaixo da reserva. O Tesouro vende títulos para pagá-las, e isso aumenta a dívida. Obra começada termina.
 slump-orders-none = Nenhuma
 slump-orders-room = Os credores financiam hoje { $room } dos { $asked } por ano.
