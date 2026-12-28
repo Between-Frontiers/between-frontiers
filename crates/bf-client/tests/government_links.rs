@@ -3,13 +3,15 @@
 //! The three tabs fit from 960 × 540 to 4K in both languages.
 
 mod common;
+#[path = "common/locked_law_case.rs"]
+mod locked_law_case;
 use common::layout::*;
 
 use bf_client::app::Transition;
 use bf_client::saves;
 use bf_sim::game::GameCommand;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use laplace_schelling::calendar::Date;
 
 const TAG: &str = "FRA";
@@ -143,4 +145,67 @@ fn the_budget_leads_to_the_works_weights_and_the_migration_law() {
         let _ = std::fs::remove_dir_all(&user);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A law that waits for a technology says so in its row and at the foot, both lead to the research,
+/// and it cannot be proposed.
+#[test]
+fn a_law_that_waits_for_a_technology_leads_to_the_research() {
+    use locked_law_case::{Locked, press};
+    for (locale, code, group, law, needs, act) in [
+        (
+            bf_i18n::Locale::PtBr,
+            "pt-BR",
+            "Educação: ",
+            "Secundário universal",
+            "Falta pesquisar: Escola pública obrigatória →",
+            "Propor lei",
+        ),
+        (
+            bf_i18n::Locale::En,
+            "en",
+            "Education: ",
+            "Universal secondary schooling",
+            "Needs research: Compulsory public schooling →",
+            "Propose law",
+        ),
+    ] {
+        let user = std::env::temp_dir().join(format!("bf-gov-lock-{code}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let campaign = open_budget(code, &user);
+        let case = |locale| Locked::new(campaign.state(), &root(), TAG, locale);
+        let button = egui::accesskit::Role::Button;
+        // From the row, before the law is picked.
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 720.0))
+            .build_ui_state(|ui, s: &mut Locked| s.draw(ui), case(locale));
+        h.run_steps(6);
+        press(&mut h, group);
+        assert!(!h.state().open_research);
+        h.get_by_role_and_label(egui::accesskit::Role::Link, needs)
+            .click();
+        h.run_steps(4);
+        assert!(h.state().open_research, "{code}: the row leads nowhere");
+        // And from the foot.
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(1280.0, 720.0))
+            .build_ui_state(|ui, s: &mut Locked| s.draw(ui), case(locale));
+        h.run_steps(6);
+        press(&mut h, group);
+        press(&mut h, law);
+        let shut = h.get_by_role_and_label(button, act);
+        assert!(
+            shut.accesskit_node().is_disabled(),
+            "{code}: {act} is still open"
+        );
+        shut.click();
+        h.run_steps(4);
+        assert_eq!(h.state().commands, 0, "{code}: the law was proposed");
+        assert!(!h.state().open_research);
+        h.get_by_role_and_label(button, needs).click();
+        h.run_steps(4);
+        assert!(h.state().open_research, "{code}: the foot leads nowhere");
+        drop(h);
+        let _ = std::fs::remove_dir_all(&user);
+    }
 }

@@ -7,8 +7,8 @@
 mod shots;
 
 use bf_ui_kit::figures::{
-    Band, Bands, Bar, Cell, CompareRow, Group, NONE, Part, RankedBars, Stat, Threshold, compare,
-    meter, seal, share_bar, summary,
+    Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
+    Threshold, compare, meter, seal, share_bar, sides, summary,
 };
 use bf_ui_kit::tokens::{dossier, space};
 use bf_ui_kit::{
@@ -103,15 +103,34 @@ fn lists(ui: &mut Ui) {
             .rest(3, &rest)
             .show(ui);
     });
-    block(ui, "A5 Zero comum, dois lados", |ui| {
-        let bars = [
-            bar("Sindicatos", "+12", Some(12.0)),
-            bar("Intelectuais", "+5", Some(5.0)),
-            bar("Industriais", "−4", Some(-4.0)),
-            bar("Proprietários de terra", "−9", Some(-9.0)),
-        ];
-        RankedBars::new("gallery.signed", &bars).show(ui);
-    });
+    block(
+        ui,
+        "A5c Comprimento é a força, lado é a posição",
+        |ui| {
+            let bars = [
+                bar("Proprietários de terra", "−9", Some(-31.0)),
+                bar("Industriais", "−4", Some(-24.0)),
+                bar("Sindicatos", "+12", Some(18.0)),
+                bar("Intelectuais", "+5", Some(6.0)),
+            ];
+            let clout = ["31 %", "24 %", "18 %", "6 %"];
+            let bars: Vec<Bar<'_>> = bars
+                .into_iter()
+                .zip(clout)
+                .map(|(b, aside)| Bar { aside, ..b })
+                .collect();
+            let heads = Sides {
+                title: "Grupos de interesse",
+                tip: "A barra mede a força do grupo.",
+                less: "Preferem a vigente",
+                more: "Preferem a proposta",
+                aside: "força",
+            };
+            RankedBars::new("gallery.sides", &bars)
+                .sides(31.0, heads)
+                .show(ui);
+        },
+    );
     block(ui, "A5 Com teto próprio, pelo que falta", |ui| {
         let bars = [
             ("Rádio", "10 de 150", 10.0, 150.0),
@@ -152,6 +171,22 @@ fn charts(ui: &mut Ui) {
             tip: "",
         });
         share_bar(ui, &parts);
+    });
+    block(ui, "A3 Régua que toma lado", |ui| {
+        let part = |label, value, amount| Part {
+            label,
+            value,
+            amount,
+            tip: "",
+        };
+        sides(
+            ui,
+            &[
+                part("perdem", "55 %", 55.0),
+                part("indiferentes", "21 %", 21.0),
+                part("ganham", "24 %", 24.0),
+            ],
+        );
     });
     block(ui, "A6 Faixas em ordem", |ui| {
         let people = [
@@ -199,19 +234,30 @@ fn charts(ui: &mut Ui) {
         let now = [cell("× 1,0", None), cell("0", None)];
         let next = [cell("× 0,6", Some(false)), cell("+12", Some(true))];
         let none = [cell("", None), cell("−3", Some(false))];
-        let row = |label, cells, seal| CompareRow {
+        let row = |label, cells, seal, needs| CompareRow {
             label,
             cells,
             seal,
+            asked: None,
+            needs,
             picked: false,
             tip: "",
         };
         let rows = [
-            row("Voto censitário", &now, Some("Em vigor")),
-            row("Sufrágio universal", &next, Some("Proposta")),
-            row("Sem voto", &none, None),
+            row("Voto censitário", &now, Some("Em vigor"), None),
+            row("Sufrágio universal", &next, Some("Proposta"), None),
+            CompareRow {
+                asked: Some("pedida por movimento · 9 %"),
+                ..row("Sem voto", &none, None, None)
+            },
+            row("Opção presa", &none, None, Some("Falta pesquisar: Rádio →")),
         ];
-        compare(ui, &["Arrecadação", "Apoio"], &rows, true);
+        let heads = ["Arrecadação", "Apoio"].map(|text| Head {
+            over: "Efeito",
+            text,
+            tip: "",
+        });
+        compare(ui, &heads, &rows, true);
     });
 }
 

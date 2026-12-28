@@ -2,11 +2,11 @@
 
 use egui::{
     Color32, CornerRadius, FontId, Frame, Margin, Rect, Response, RichText, Sense, Stroke,
-    StrokeKind, TextFormat, Ui, Vec2, WidgetText, text::LayoutJob,
+    StrokeKind, TextFormat, Ui, Vec2, WidgetText, pos2, text::LayoutJob,
 };
 
 use crate::icons::Icon;
-use crate::surface::{figure, ink, on_paper};
+use crate::surface::{figure, ink, on_paper, sized};
 use crate::texture::{Grain, grain_shape, paint_grain};
 use crate::theme::{sans, sans_medium, sans_semibold, serif, serif_medium, stamp};
 use crate::tokens::{color, control, dossier, motion, radius, shadow, size, space};
@@ -82,11 +82,30 @@ pub fn small(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(
             RichText::new(text)
-                .font(sans(size::SMALL))
+                .font(sans(sized(ui, size::SMALL)))
                 .color(ink(ui).text_muted),
         )
         .wrap(),
     )
+}
+
+/// [`small`] in at most `rows` lines; what does not fit is whole in the tip.
+pub fn small_in(ui: &mut Ui, text: &str, rows: usize) -> Response {
+    let font = sans(sized(ui, size::SMALL));
+    let color = ink(ui).text_muted;
+    let width = ui.available_width();
+    let mut job = LayoutJob::simple(text.to_owned(), font, color, width);
+    job.wrap.max_rows = rows;
+    let galley = ui.painter().layout_job(job);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    let cut = galley.elided;
+    ui.painter().galley(rect.min, galley, color);
+    if cut {
+        response.on_hover_text(tooltip_text(text))
+    } else {
+        response
+    }
 }
 
 /// A short warning: the mark and the words, in the ink kept for what goes wrong. Never the colour
@@ -120,7 +139,15 @@ pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
 /// accent alone is also the colour of headings and notes. A screen reader hears a button, as it opens
 /// no page of its own. What acts where it stands is a [`Button`].
 pub fn link(ui: &mut Ui, text: &str) -> Response {
-    let color = ink(ui).accent;
+    link_in(ui, text, ink(ui).accent)
+}
+
+/// [`link`] in the common ink, where the accent beside it says how something stands.
+pub fn link_plain(ui: &mut Ui, text: &str) -> Response {
+    link_in(ui, text, ink(ui).text)
+}
+
+fn link_in(ui: &mut Ui, text: &str, color: Color32) -> Response {
     let galley = ui
         .painter()
         .layout_no_wrap(text.to_owned(), sans_medium(size::SMALL), color);
@@ -159,16 +186,24 @@ pub fn error_text(ui: &mut Ui, text: &str) -> Response {
 
 /// Upper-case, letter-spaced label above a group or a field.
 pub fn caption(ui: &mut Ui, text: &str) -> Response {
-    ui.label(caption_job(text, ink(ui).text_faint))
+    ui.label(caption_at(
+        text,
+        ink(ui).text_faint,
+        sized(ui, size::CAPTION),
+    ))
 }
 
 pub fn caption_job(text: &str, color: Color32) -> LayoutJob {
+    caption_at(text, color, size::CAPTION)
+}
+
+fn caption_at(text: &str, color: Color32, size: f32) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.append(
         &text.to_uppercase(),
         0.0,
         TextFormat {
-            font_id: sans_semibold(size::CAPTION),
+            font_id: sans_semibold(size),
             color,
             extra_letter_spacing: 1.2,
             ..Default::default()
@@ -250,6 +285,15 @@ pub fn swatch(ui: &mut Ui, fill: Color32, side: f32) -> Response {
 
 /// Small label, e.g. a country status: stamped on paper, a filled chip elsewhere.
 pub fn badge(ui: &mut Ui, text: &str, tone: Tone) -> Response {
+    badge_at(ui, text, tone, size::SMALL)
+}
+
+/// [`badge`] where it is what the place says, one step larger.
+pub fn badge_large(ui: &mut Ui, text: &str, tone: Tone) -> Response {
+    badge_at(ui, text, tone, size::LABEL)
+}
+
+fn badge_at(ui: &mut Ui, text: &str, tone: Tone, size: f32) -> Response {
     let (fg, bg) = match tone {
         Tone::Neutral => (ink(ui).text_muted, ink(ui).hover),
         Tone::Accent => (ink(ui).accent, ink(ui).accent_soft),
@@ -257,11 +301,12 @@ pub fn badge(ui: &mut Ui, text: &str, tone: Tone) -> Response {
     };
     let stamped = on_paper(ui);
     let font = if stamped {
-        stamp(size::SMALL)
+        stamp(size)
     } else {
-        sans_medium(size::SMALL)
+        sans_medium(size)
     };
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, fg);
+    let room = ui.available_width() - space::SM * 2.0;
+    let galley = ui.painter().layout(text.to_owned(), font, fg, room);
     let size = galley.size() + Vec2::new(space::SM * 2.0, space::XS * 2.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     if stamped {
@@ -313,7 +358,7 @@ pub struct Button<'a> {
     width: Option<f32>,
     align_left: bool,
     icon: Option<Icon>,
-    menu: bool,
+    menu: Option<bool>,
 }
 
 impl<'a> Button<'a> {
@@ -327,7 +372,7 @@ impl<'a> Button<'a> {
             width: None,
             align_left: false,
             icon: None,
-            menu: false,
+            menu: None,
         }
     }
 
@@ -381,8 +426,13 @@ impl<'a> Button<'a> {
     }
 
     /// The mark of a button that opens a list, after the label.
-    pub fn menu(mut self) -> Self {
-        self.menu = true;
+    pub fn menu(self) -> Self {
+        self.opens(false)
+    }
+
+    /// [`Self::menu`] of what it opens, which may be `open` now: the triangle points up then.
+    pub fn opens(mut self, open: bool) -> Self {
+        self.menu = Some(open);
         self
     }
 
@@ -406,7 +456,11 @@ impl<'a> Button<'a> {
         const ICON: f32 = 16.0;
         const MENU: f32 = 8.0;
         let before = self.icon.map_or(0.0, |_| ICON + space::SM);
-        let after = if self.menu { MENU + space::SM } else { 0.0 };
+        let after = if self.menu.is_some() {
+            MENU + space::SM
+        } else {
+            0.0
+        };
         let mut label =
             ui.painter()
                 .layout_no_wrap(self.label.to_owned(), font.clone(), Color32::PLACEHOLDER);
@@ -494,12 +548,14 @@ impl<'a> Button<'a> {
                 _ => ink(ui).sunken,
             };
         }
-        let (mut text, mut sub) = (text, sub);
+        let (mut text, mut sub, mut stroke) = (text, sub, stroke);
         if !self.enabled {
+            // Flat and without an outline: a raised sheet with one is a button that works.
             fill = match self.variant {
                 Variant::Ghost => Color32::TRANSPARENT,
-                _ => ink(ui).raised.gamma_multiply(0.6),
+                _ => lerp_color(ink(ui).raised, ink(ui).border, 0.45),
             };
+            stroke = Color32::TRANSPARENT;
             text = ink(ui).text_faint;
             sub = ink(ui).text_faint;
         }
@@ -533,12 +589,13 @@ impl<'a> Button<'a> {
                 text,
             );
         }
-        if self.menu {
-            let (x, y) = (left + before + label_w + space::SM, middle - MENU / 4.0);
+        if let Some(open) = self.menu {
+            let x = left + before + label_w + space::SM;
+            let (base, tip) = if open { (0.3, -0.3) } else { (-0.3, 0.3) };
             let points = vec![
-                egui::pos2(x, y),
-                egui::pos2(x + MENU, y),
-                egui::pos2(x + MENU / 2.0, y + MENU * 0.6),
+                egui::pos2(x, middle + MENU * base),
+                egui::pos2(x + MENU, middle + MENU * base),
+                egui::pos2(x + MENU / 2.0, middle + MENU * tip),
             ];
             ui.painter()
                 .add(egui::Shape::convex_polygon(points, text, Stroke::NONE));
@@ -776,7 +833,7 @@ pub fn stat_row(ui: &mut Ui, label: &str, value: &str) {
 
 /// [`stat_row`], for [`noted`]: gives back the label.
 pub fn stat_row_label(ui: &mut Ui, label: &str, value: &str) -> Response {
-    let plain = sans_medium(size::BODY);
+    let plain = sans_medium(sized(ui, size::BODY));
     let typed = figure(ui, plain.clone());
     let width = |text: &str, font: &FontId| {
         let galley = ui
@@ -784,12 +841,12 @@ pub fn stat_row_label(ui: &mut Ui, label: &str, value: &str) -> Response {
             .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE);
         galley.size().x
     };
-    let room = ui.available_width() - width(label, &sans(size::BODY)) - space::MD;
+    let room = ui.available_width() - width(label, &sans(sized(ui, size::BODY))) - space::MD;
     let beside = [&typed, &plain]
         .into_iter()
         .find(|f| width(value, f) <= room);
     let name = RichText::new(label)
-        .font(sans(size::BODY))
+        .font(sans(sized(ui, size::BODY)))
         .color(ink(ui).text_muted);
     let text = |font: &FontId| RichText::new(value).font(font.clone()).color(ink(ui).text);
     if let Some(font) = beside {
@@ -830,6 +887,36 @@ fn stat_size(ui: &Ui, value: &str, width: f32) -> f32 {
         size -= 1.0;
     }
     size.max(size::BODY)
+}
+
+/// A line of a list of small facts: "Name ........ value", the name wrapping and
+/// the value pinned right.
+pub fn stat_line(ui: &mut Ui, left: &str, right: &str, tip: &str) {
+    let width = ui.available_width();
+    let i = ink(ui);
+    // Only the numbers are typed: a value in words would take the name's room.
+    let font = sans_medium(sized(ui, size::SMALL));
+    let font = if right.chars().any(|c| c.is_ascii_digit()) {
+        figure(ui, font)
+    } else {
+        font
+    };
+    let right_g = ui.painter().layout_no_wrap(right.to_owned(), font, i.text);
+    let left_w = (width - right_g.size().x - space::MD).max(60.0);
+    let font = sans(sized(ui, size::SMALL));
+    let left_g = ui
+        .painter()
+        .layout(left.to_owned(), font, i.text_muted, left_w);
+    let h = left_g.size().y.max(right_g.size().y);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, h), Sense::hover());
+    let label = format!("{left}: {right}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+    ui.painter().galley(rect.min, left_g, i.text_muted);
+    let at = pos2(rect.right() - right_g.size().x, rect.top());
+    ui.painter().galley(at, right_g, i.text);
+    if !tip.is_empty() {
+        response.on_hover_text(tooltip_text(tip));
+    }
 }
 
 /// A headline number: caption, value, detail.
