@@ -3350,6 +3350,13 @@ pub struct Switches {
     /// by the same weights. Needs `confidence`. Off: the contagion adds their level every month,
     /// and a world all at −1000 stays there.
     pub contagion_pull: bool,
+    /// The debtors' panic weighs by the creditor's loans (`econ::confidence::links`,
+    /// `docs/confidence.pt-BR.md`, "O contágio pelo tamanho do empréstimo"): each debtor pulls its
+    /// creditor by its part of what the creditor lent, so all of them together pull as one whole
+    /// at most, and with `contagion_pull` no month takes a country below the most frightened of
+    /// those it is linked to. Needs `confidence`. Off: each debtor weighs by the part of its own
+    /// debts, and the creditor of many countries falls below all of them.
+    pub contagion_by_loans: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
@@ -4006,6 +4013,7 @@ impl Switches {
         "confidence",
         "confidence_deadband",
         "construction_loop_fix",
+        "contagion_by_loans",
         "contagion_pull",
         "conversion_keeps_men",
         "crisis",
@@ -4268,6 +4276,7 @@ impl Switches {
             "share_market" => self.share_market = true,
             "market_mood" => self.market_mood = true,
             "construction_loop_fix" => self.construction_loop_fix = true,
+            "contagion_by_loans" => self.contagion_by_loans = true,
             "contagion_pull" => self.contagion_pull = true,
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
@@ -4914,6 +4923,7 @@ pub fn schedule_with_diag(
                     pull: switches.contagion_pull,
                     deadband: switches.confidence_deadband,
                 },
+                by_loans: switches.contagion_by_loans,
                 shares,
                 mood,
             });

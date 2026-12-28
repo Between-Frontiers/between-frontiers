@@ -1114,6 +1114,34 @@ A chave conserta a armadilha, mas deixa à mostra o amplificador sem zona morta.
 (zona morta, peso da perda, `run_at`) é número para a calibração, não para esta chave. Ligar a
 `contagion_pull` no perfil cheio antes disso derruba os EUA.
 
+### O contágio pelo tamanho do empréstimo (chave `contagion_by_loans`, 2026-12-27, desligada)
+
+O pânico de um devedor puxa o credor com metade do peso. Até aqui, o tamanho do puxão era a parte do credor nas dívidas
+do devedor. Essas partes somam um inteiro para cada devedor, mas não para cada credor: quem empresta a muitos países
+soma vários inteiros. Com `capital_follows_rate`, que cria créditos entre quase todos os países, o peso mensal dos
+Estados Unidos chegou a 2,9, e o país caía abaixo de todos os que o puxavam, sem perda própria.
+
+Com a chave, o devedor pesa pela parte dele no que o credor emprestou. Os devedores somam no máximo um inteiro, e o
+puxão de um mês inteiro (credores 0,3, devedores 0,15 e média do mundo 0,05) fica em no máximo metade da distância. Junto com a
+`contagion_pull`, o contágio de um mês nunca leva um país abaixo do mais assustado a que ele está ligado
+(teste `the_debtors_together_never_pull_below_the_most_frightened`). Os pesos de `confidence.ron` não mudam, e
+desligada a regra antiga segue.
+
+**Medida (2026-12-27), sobre o perfil `rd1` de 112 chaves.** O critério, escrito antes das rodadas, pedia que nos Estados
+Unidos, Reino Unido, França, Itália, Japão e União Soviética nenhum mês de 1925 a 1933 tivesse o investidor abaixo de −500
+antes da primeira perda própria acima de 50. **Reprovou**: nos quatro que não são Itália nem Reino Unido o medo ainda chega
+primeiro, três a seis meses mais tarde do que sem a chave. Por isso ela não é o conserto do medo sem causa própria.
+
+| 101 anos, uma rodada por mundo | 102 chaves (antes da crise de 1929) | `rd1` | `rd1` + a chave |
+|---|---|---|---|
+| PIB mundial em 1950, trilhões | 13,28 | 6,76 | 11,31 |
+| em 1984 | 41,60 | 11,30 | 31,11 |
+| em 2022 | 93,50 | 12,53 | 58,58 |
+
+O contágio sem teto é, portanto, a causa principal da estagnação de longo prazo do `rd1`. O custo aparece até 1933: o PIB dos
+Estados Unidos chega a 121 e 122 nos dois empurrões (1925 = 100; sem a chave, 104), quando na história caiu, e seis dos oito
+grandes países ficam mais longe da série de Maddison. Fica desligada no `rd1`.
+
 ## A faixa morta (chave `confidence_deadband`, 2026-12-04)
 
 Pedido do orquestrador: a fragilidade dos EUA contamina toda medida. O estudo 3 e a RD1

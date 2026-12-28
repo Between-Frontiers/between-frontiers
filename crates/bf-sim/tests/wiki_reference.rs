@@ -301,6 +301,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Quando falta um bem de construção, o dinheiro já prometido às obras é contado a preço-base, e a fábrica que faz o bem em falta pode ser ampliada mesmo assim: a falta de um bem não para mais todas as obras novas.",
     ),
     (
+        "contagion_by_loans",
+        "O medo dos devedores pesa sobre o credor conforme a parte de cada um no que o credor emprestou. Desligada, cada devedor pesa conforme a parte das próprias dívidas, sem teto na soma, e quem emprestou a muitos países cai abaixo de todos eles.",
+    ),
+    (
         "contagion_pull",
         "O pânico dos outros países puxa a confiança dos investidores para o nível deles, em vez de somar o nível deles todo mês: um mundo inteiro em pânico volta na calmaria, em vez de ficar preso no fundo.",
     ),
