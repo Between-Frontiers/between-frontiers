@@ -304,10 +304,11 @@ pub fn show(
     camera: &mut TreeCamera,
 ) -> ResearchResponse {
     let mut out = ResearchResponse::default();
-    let layout = camera
-        .layout
-        .take()
-        .unwrap_or_else(|| TreeLayout::new(tree));
+    let layout = camera.layout.take().unwrap_or_else(|| {
+        // Opened for the first time: on the technology the player set, unless another was asked.
+        camera.center = camera.center.or(view.focus.map(usize::from));
+        TreeLayout::new(tree)
+    });
     ui.painter().rect_filled(screen, 0, color::SCRIM_WINDOW);
     let panel = panel(screen);
     keys::cover(ui, panel);

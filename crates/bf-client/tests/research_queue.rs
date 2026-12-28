@@ -104,6 +104,14 @@ fn a_far_technology_becomes_the_goal_with_its_queue() {
                 "{locale}: the strip does not say goal and programme"
             ));
         }
+        // The tree opens on the goal, whatever its era.
+        let middle = egui::Rect::from_min_max(egui::pos2(200.0, 300.0), egui::pos2(1400.0, 880.0));
+        if !h
+            .query_all(egui_kittest::kittest::by().label(name.as_str()))
+            .any(|n| middle.contains(n.rect().center()))
+        {
+            failures.push(format!("{locale}: the goal's card is not in view"));
+        }
         fits(&mut h, &format!("{locale} goal"), &mut failures);
         // Found by the search, the goal's card: a click lets it go, another sets it again.
         h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::TextInput))

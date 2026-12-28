@@ -111,7 +111,7 @@ fn research_goal() {
     let rules = data.rules();
     let tree = rules.tree.as_ref().expect("the tree");
     let mut s = session("GBR", Date::new(1926, 2, 1), data.switches);
-    for (n, goal) in [(578, "radar"), (580, "production_reactor")] {
+    for (n, goal) in [(578, "guided_missile"), (580, "production_reactor")] {
         s.submit(bf_sim::game::GameCommand::SetResearch {
             tag: "GBR".into(),
             tech: Some(tree.tech(goal).expect(goal) as u16),
