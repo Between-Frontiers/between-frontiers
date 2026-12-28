@@ -432,6 +432,7 @@ bar-economy = Economia: prédios e obras
 gov-tab-budget = Orçamento
 gov-tab-money = Moeda e dívida
 gov-tab-laws = Leis
+gov-tab-governing = Governo
 
 # Dica de cada pasta: o que há nela.
 gov-folder-budget = Impostos, gastos e saldo.
@@ -440,9 +441,82 @@ gov-folder-money = Juros, inflação, câmbio e títulos.
 gov-folder-ledger = Quem deve a quem, e renegociar.
 gov-folder-trade = Tarifas por bem e por parceiro.
 gov-folder-laws = Leis em vigor e propostas.
+gov-folder-governing = Legitimidade, grupos de interesse e movimentos.
 gov-folder-forces = Tropas, encomendas e serviço militar.
 gov-close = Fechar
 gov-coming = Ainda não feito.
+
+## Governo (aba do governo)
+# Pasta Governo: quem governa, a legitimidade, os grupos de interesse e os movimentos.
+governing-form-tip = Forma de governo, em Leis
+governing-in-office = No cargo desde { $date }
+governing-vote = Direito a voto
+governing-vote-of = dos adultos
+governing-vote-tip = Abre a lei do voto. Quanto mais gente vota, mais o número de pessoas pesa na força de um grupo; o resto vem da renda.
+governing-points = { $value } p.p.
+governing-legitimacy-tip = Consentimento às leis em vigor, medido em { $date } e uma vez por ano.
+governing-civil-war = até { $value }, risco de guerra civil
+governing-civil-war-now = Risco de guerra civil.
+governing-parts = De 100 %, em { $date }:
+governing-parts-tip = As parcelas somam a partir de 100 %, com teto de 100 %. O que mudou depois da medida conta na próxima.
+governing-part-movements = Movimentos sem resposta
+governing-part-movements-tip = Cada 1 % da população mobilizada tira 3 p.p.
+governing-part-head-tip = Um chefe de governo conhecido, no cargo no dia da medida, soma 5 p.p.
+governing-part-no-head-tip = Sem chefe de governo conhecido no dia da medida.
+governing-part-monuments-tip = Um monumento concluído soma e se apaga com os anos. Abre as Agendas.
+governing-part-strike = Resposta à última greve
+governing-part-strike-tip = Ceder a uma greve ou reprimi-la custa legitimidade, que volta com as semanas.
+governing-unmeasured = Medidos a partir de 1º de janeiro.
+governing-force = Força política
+governing-force-tip = Parcela da força política do país: vem de quanta gente o grupo representa e da renda dela, mais do número de pessoas onde mais gente vota.
+governing-inside = No governo
+governing-outside = Fora do governo
+governing-since = Desde { $date }
+governing-since-short = desde { $date }
+governing-scale = Barras: 0 a { $full }
+governing-scale-balance = Barras: 0 a { $full } · ± saldo das leis
+governing-balance-tip = O sinal diz se as leis mudadas desde a posse agradaram ao grupo, de −100 a +100 pontos.
+governing-no-group = Nenhum grupo.
+governing-others = outros { $n } · { $value }
+governing-movements = Movimentos
+governing-mobilized = Mobilizam, da população
+governing-mobilized-tip = Parcela da população que o movimento leva à rua: o apoio entre quem pode aderir vezes o tamanho desse público. Nos movimentos das colônias, da população das colônias.
+governing-of-colonies = { $value } das colônias
+governing-no-movement = Nenhum movimento com apoio.
+governing-nobody-mobilized = Nenhum movimento leva gente à rua.
+governing-quiet = { $n ->
+    [one] outro, sem gente na rua
+   *[other] outros { $n }, sem gente na rua
+}
+governing-cost = custa { $value } p.p.
+governing-cost-january = custa { $value } p.p. em 1º jan.
+governing-wants-independence = Um Estado próprio
+governing-wants-revision = As terras perdidas de volta
+governing-wants-peace = O fim da guerra
+governing-back = Voltar
+governing-file-group = Grupo
+governing-file-movement = Movimento
+governing-since-label = No cargo desde
+governing-adds-from = Soma a partir de { $date }.
+governing-leader = Líder
+governing-of-people = Da população, representa
+governing-of-income = Da renda, representa
+governing-wants-most = Leis que mais quer
+governing-rejects-most = Leis que mais rejeita
+governing-wants-tip = Posição do grupo na troca da lei em vigor por esta, em pontos: a mesma da pasta Leis.
+governing-asks = Pede
+governing-support = Apoio de quem pode aderir
+governing-support-tip = Parcela das pessoas que poderiam entrar no movimento e o apoiam.
+governing-mobilizes = Leva à rua, da população
+governing-mobilizes-colonies = Leva à rua, das colônias
+governing-takes = Da legitimidade, tira
+governing-takes-january = Da legitimidade, tira em 1º jan.
+governing-costs-nothing = Não custa legitimidade agora.
+governing-proposed = { $more ->
+    [0] Lei proposta: { $law } · entra em vigor em { $date }
+   *[other] Leis propostas: { $law } e mais { $more } · entram em vigor em { $date }
+}
+governing-open-laws = Abrir em Leis
 
 ## Leis (aba do governo)
 laws-missing = Os dados de leis não foram encontrados.

@@ -177,8 +177,8 @@ pub struct Extra<'a> {
     pub tiles: &'a [&'static str],
 }
 
-/// What adds to the legitimacy beside the consent to the laws: the seated head of government and
-/// the monuments.
+/// The parts of the legitimacy: what the movements and the last strike took from it, and what the
+/// head of government and the monuments added.
 fn legitimacy_parts(i18n: &I18n, l: &crate::laws_view::Live) -> Vec<(String, String)> {
     let plus = |v: i32| format!("+{}", crate::text::pct_read(i18n, f64::from(v) / 10.0));
     let head = l.head.as_ref().map(|name| {
@@ -190,7 +190,14 @@ fn legitimacy_parts(i18n: &I18n, l: &crate::laws_view::Live) -> Vec<(String, Str
     });
     let monuments =
         (l.monuments > 0).then(|| (i18n.tr("tile-legitimacy-monuments"), plus(l.monuments)));
-    head.into_iter().chain(monuments).collect()
+    let less = |key: &str, v: i32| {
+        let value = crate::text::pct_read(i18n, f64::from(v) / 10.0);
+        (v > 0).then(|| (i18n.tr(key), format!("−{value}")))
+    };
+    let board = l.board.as_ref();
+    let moved = board.and_then(|b| less("governing-part-movements", b.movements));
+    let strike = board.and_then(|b| less("governing-part-strike", b.strike.unwrap_or(0)));
+    (moved.into_iter().chain(head).chain(monuments).chain(strike)).collect()
 }
 
 /// Blocks that read the treasury, the debt, politics, works and research.
@@ -344,7 +351,9 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
     if let Some(l) = laws {
         legitimacy.1.tip.breakdown = legitimacy_parts(i18n, l);
         if !legitimacy.1.tip.breakdown.is_empty() {
-            let note = i18n.tr("tile-legitimacy-parts");
+            let first = laplace_schelling::calendar::Date::new(x.snap.date.year, 1, 1);
+            let date = bf_i18n::Arg::String(crate::text::date_short(i18n, first));
+            let note = i18n.tr_args("tile-legitimacy-parts", &[("date", date)]);
             legitimacy.1.tip.summary.push(note);
         }
     }

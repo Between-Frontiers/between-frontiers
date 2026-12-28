@@ -10,6 +10,7 @@ use bf_ui_kit::figures::{
     Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
     Threshold, compare, meter, seal, share_bar, sides, summary,
 };
+use bf_ui_kit::polity::{Asking, Person, Standing, part_row};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
     Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
@@ -78,6 +79,55 @@ fn numbers(ui: &mut Ui) {
         });
         seal(ui, "Dados iniciais", "Herdado de 1925");
         link(ui, "Agendas →");
+    });
+}
+
+/// The rows in two lines and the drawings of the Government folder.
+fn polity(ui: &mut Ui) {
+    block(ui, "Pessoa num cargo", |ui| {
+        let _ = Person {
+            office: "Chefe de governo",
+            name: "Stanley Baldwin",
+            detail: "No cargo desde 4 nov. 1924",
+            picked: false,
+            tip: "",
+        }
+        .show(ui);
+    });
+    block(ui, "Força por lado, em duas linhas", |ui| {
+        columns(ui, 2, |cols| {
+            let rows = [
+                ("Profissionais liberais", "+13,5", 25.7, 0),
+                ("Trabalhadores", "−9", 33.4, 1),
+            ];
+            for (ui, (name, aside, amount, side)) in cols.iter_mut().zip(rows) {
+                let _ = Standing {
+                    name,
+                    aside,
+                    value: &format!("{amount} %").replace('.', ","),
+                    amount,
+                    full: 40.0,
+                    side,
+                    picked: side == 1,
+                    tip: "",
+                }
+                .show(ui);
+            }
+        });
+    });
+    block(ui, "Pedido, em duas linhas", |ui| {
+        let _ = Asking {
+            name: "Fim do trabalho forçado colonial",
+            value: "8,5 %",
+            under: "Proibição do trabalho forçado",
+            cost: "custa 25,5 p.p.",
+            ..Default::default()
+        }
+        .show(ui);
+    });
+    block(ui, "Parcela de uma soma", |ui| {
+        part_row(ui, "Movimentos sem resposta", "−2,4 p.p.", true, "");
+        part_row(ui, "Resposta à última greve", "0 p.p.", false, "");
     });
 }
 
@@ -315,8 +365,9 @@ fn the_gallery_of_the_kit() {
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
                         ui.spacing_mut().item_spacing.x = space::XXL;
-                        columns(ui, 3, |cols| {
-                            for (c, add) in cols.iter_mut().zip([numbers, lists, charts]) {
+                        columns(ui, 4, |cols| {
+                            let parts = [numbers, lists, charts, polity];
+                            for (c, add) in cols.iter_mut().zip(parts) {
                                 c.spacing_mut().item_spacing.x = space::SM;
                                 add(c);
                             }

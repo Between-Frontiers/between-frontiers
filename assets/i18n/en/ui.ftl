@@ -423,6 +423,7 @@ bar-economy = Economy: buildings and works
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
+gov-tab-governing = Government
 
 # Each folder's tip: what is in it.
 gov-folder-budget = Taxes, spending and balance.
@@ -431,9 +432,82 @@ gov-folder-money = Interest, inflation, exchange and bonds.
 gov-folder-ledger = Who owes whom, and renegotiating.
 gov-folder-trade = Tariffs by good and by partner.
 gov-folder-laws = Laws in force and proposals.
+gov-folder-governing = Legitimacy, interest groups and movements.
 gov-folder-forces = Troops, orders and military service.
 gov-close = Close
 gov-coming = Not built yet.
+
+## Government (government tab)
+# Government folder: who governs, the legitimacy, the interest groups and the movements.
+governing-form-tip = Form of government, in Laws
+governing-in-office = In office since { $date }
+governing-vote = Right to vote
+governing-vote-of = of adults
+governing-vote-tip = Opens the law of the vote. The more people vote, the more a group's numbers count for its clout; the rest comes from income.
+governing-points = { $value } pp
+governing-legitimacy-tip = Consent to the laws in force, measured on { $date } and once a year.
+governing-civil-war = up to { $value }, risk of civil war
+governing-civil-war-now = Risk of civil war.
+governing-parts = From 100%, on { $date }:
+governing-parts-tip = The parts add to 100% and never pass it. What changed after the measure counts in the next.
+governing-part-movements = Unanswered movements
+governing-part-movements-tip = Each 1% of the people mobilized takes 3 pp.
+governing-part-head-tip = A known head of government, in office on the day of the measure, adds 5 pp.
+governing-part-no-head-tip = No known head of government on the day of the measure.
+governing-part-monuments-tip = A finished monument adds, and fades over the years. Opens the Agendas.
+governing-part-strike = Answer to the last strike
+governing-part-strike-tip = Giving in to a strike or repressing it costs legitimacy, which comes back over the weeks.
+governing-unmeasured = Measured from 1 January on.
+governing-force = Political clout
+governing-force-tip = Share of the country's political clout: it comes from how many people the group speaks for and from their income, more from the numbers where more people vote.
+governing-inside = In government
+governing-outside = Out of government
+governing-since = Since { $date }
+governing-since-short = since { $date }
+governing-scale = Bars: 0 to { $full }
+governing-scale-balance = Bars: 0 to { $full } · ± balance of the laws
+governing-balance-tip = The sign says whether the laws changed since the government took office pleased the group, from −100 to +100 points.
+governing-no-group = No group.
+governing-others = { $n } others · { $value }
+governing-movements = Movements
+governing-mobilized = Mobilize, of the people
+governing-mobilized-tip = Share of the people the movement brings to the street: its support among those who could join times how many they are. For the movements of the colonies, of the people of the colonies.
+governing-of-colonies = { $value } of the colonies
+governing-no-movement = No movement with support.
+governing-nobody-mobilized = No movement brings people to the street.
+governing-quiet = { $n ->
+    [one] another, nobody in the street
+   *[other] { $n } others, nobody in the street
+}
+governing-cost = costs { $value } pp
+governing-cost-january = costs { $value } pp on 1 Jan.
+governing-wants-independence = A state of their own
+governing-wants-revision = The lost lands back
+governing-wants-peace = The end of the war
+governing-back = Back
+governing-file-group = Group
+governing-file-movement = Movement
+governing-since-label = In office since
+governing-adds-from = Adds from { $date }.
+governing-leader = Leader
+governing-of-people = Of the people, speaks for
+governing-of-income = Of the income, speaks for
+governing-wants-most = Laws it wants most
+governing-rejects-most = Laws it rejects most
+governing-wants-tip = The group's stance on this law in place of the one in force, in points: the same as in the Laws folder.
+governing-asks = Asks for
+governing-support = Support of those who could join
+governing-support-tip = Share of the people who could join the movement and back it.
+governing-mobilizes = Brings to the street, of the people
+governing-mobilizes-colonies = Brings to the street, of the colonies
+governing-takes = Takes from legitimacy
+governing-takes-january = Takes from legitimacy on 1 Jan.
+governing-costs-nothing = Costs no legitimacy now.
+governing-proposed = { $more ->
+    [0] Law proposed: { $law } · takes effect on { $date }
+   *[other] Laws proposed: { $law } and { $more } more · take effect on { $date }
+}
+governing-open-laws = Open in Laws
 
 ## Laws (government tab)
 laws-missing = The law data was not found.

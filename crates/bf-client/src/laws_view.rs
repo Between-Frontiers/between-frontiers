@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use bf_sim::game::{GameCommand, GameWorld};
+use bf_sim::game::{GameCommand, GameWorld, Rules};
 use bf_sim::politics::{
     Bound, CATEGORIES, Combine, EFFECTS, GoalRef, InterestGroupsFile, LawsFile, LawsInForce,
     Measure, MovementsFile, Politics, ScenarioLawsFile, Scope,
@@ -19,6 +19,8 @@ use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsStat
 use bf_sim::research::{Stage, TechTree};
 use bf_sim::scenario::CountriesFile;
 use laplace_schelling::calendar::Date;
+
+use crate::governing_view::{self, Board};
 
 /// The player's politics, copied out of the world for the interface.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,6 +48,8 @@ pub struct Live {
     /// The tax the budget asks for and each class's income: a ceiling above what is asked for
     /// moves nobody. `None` before the simulation measured them.
     pub taxes: Option<TaxContext>,
+    /// What the Government folder shows ([`Live::board`]).
+    pub board: Option<Board>,
 }
 
 impl Live {
@@ -69,6 +73,7 @@ impl Live {
             changes: p.law_changes(c).cloned().collect(),
             locked: Vec::new(),
             taxes: p.taxes.get(c).copied(),
+            board: None,
         })
     }
 
@@ -87,18 +92,23 @@ impl Live {
         self
     }
 
-    /// The same politics with what adds to the legitimacy on `date`. The month's reading is of
-    /// the 1st and the characters come on the 8th: a head who came this month adds from the next.
-    /// The monuments' part fades month by month.
+    /// The same politics with what added to the legitimacy when it was measured, on 1 January of
+    /// the year of `date`: a head who came since, or a monument finished since, adds from the next.
     #[must_use]
     pub fn on(mut self, world: &GameWorld, date: Date) -> Self {
         let c = world.countries.iter().position(|(_, c)| c.tag == self.tag);
-        self.head = c.and_then(|c| world.characters.head(c)).and_then(|i| {
-            let (year, month, _) = world.characters.characters.get(i)?.appeared?;
-            ((year, month) != (date.year, date.month))
-                .then(|| crate::characters_view::name_of(i as u32))?
+        self.head = governing_view::january_head(world, &self.tag, date.year)
+            .and_then(|i| crate::characters_view::name_of(i as u32));
+        self.monuments = c.map_or(0, |c| {
+            governing_view::january_monuments(world, c, date.year)
         });
-        self.monuments = c.map_or(0, |c| bf_sim::monuments::legitimacy(world, c, date));
+        self
+    }
+
+    /// The same politics with the government behind them ([`Board`]).
+    #[must_use]
+    pub fn board(mut self, world: &GameWorld, rules: &Rules, date: Date) -> Self {
+        self.board = Board::read(world, rules, &self.tag, date);
         self
     }
 }
@@ -574,6 +584,29 @@ impl LawsView {
         out
     }
 
+    /// The laws an interest group would gain the most from and lose the most to, in place of those
+    /// in force: up to `n` of each, one by law group, with its stance.
+    pub fn wants(&self, group: usize, n: usize) -> [Vec<(usize, i64)>; 2] {
+        let state = self.state();
+        let mut best: Vec<(usize, i64)> = Vec::new();
+        let mut worst: Vec<(usize, i64)> = Vec::new();
+        for g in (0..self.group_count()).filter(|&g| self.in_force(g).is_some()) {
+            let stands = (self.laws_of(g).into_iter())
+                .filter(|&l| self.in_force(g) != Some(l) && !self.is_targeted(l))
+                .map(|l| (l, polity::stance(&self.politics, &state, 0, group, l).total));
+            let stands: Vec<(usize, i64)> = stands.collect();
+            best.extend(stands.iter().max_by_key(|s| (s.1, std::cmp::Reverse(s.0))));
+            worst.extend(stands.iter().min_by_key(|s| *s));
+        }
+        best.retain(|s| s.1 > 0);
+        worst.retain(|s| s.1 < 0);
+        best.sort_by_key(|&(l, v)| (std::cmp::Reverse(v), l));
+        worst.sort_by_key(|&(l, v)| (v, l));
+        best.truncate(n);
+        worst.truncate(n);
+        [best, worst]
+    }
+
     /// Political weight of an interest group, per mille; `None` before it was measured.
     pub fn clout(&self, group: usize) -> Option<u16> {
         let live = self.live.as_ref()?;
@@ -772,6 +805,7 @@ mod tests {
             changes: Vec::new(),
             locked: Vec::new(),
             taxes: None,
+            board: None,
         };
         // Every class is asked for less than both laws allow.
         live.taxes = Some(TaxContext {
@@ -806,6 +840,7 @@ mod tests {
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             taxes: None,
+            board: None,
         });
         let waits = Blocked::NeedsTech("radio", Stage::Prototype);
         assert_eq!(view.propose(other).err(), Some(waits));
@@ -864,6 +899,7 @@ mod tests {
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             taxes: None,
+            board: None,
         };
         let view = cat.country("BRA", Some(&live)).unwrap();
         assert_eq!(view.in_force(taxation), Some(other));

@@ -101,6 +101,14 @@ pub fn name_of(i: u32) -> Option<String> {
     shared()?.characters.get(i as usize).map(|c| c.name.clone())
 }
 
+/// The characters (indices into the file) who may head the government of `tag`.
+pub fn heads_of(tag: &str) -> impl Iterator<Item = usize> {
+    let all = shared().map_or(&[][..], |f| &f.characters);
+    (all.iter().enumerate())
+        .filter(move |(_, c)| c.country == tag && matches!(c.role, Role::HeadOfGovernment))
+        .map(|(i, _)| i)
+}
+
 /// The characters of the game's `data/` folder, read on first use; `None` when the file is
 /// missing or does not parse.
 fn shared() -> Option<&'static CharactersFile> {

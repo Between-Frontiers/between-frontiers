@@ -9,6 +9,7 @@ pub mod dossier;
 pub mod figures;
 pub mod icons;
 pub mod palette;
+pub mod polity;
 pub mod sound;
 pub mod surface;
 pub mod texture;

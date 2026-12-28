@@ -76,8 +76,7 @@ fn check_open(h: &Harness<'_, App>, open: Open) -> Result<(), String> {
         Open::Budget => tab(Tab::Budget),
         Open::Works => tab(Tab::Works),
         Open::Money => tab(Tab::Money),
-        Open::Laws => tab(Tab::Laws),
-        Open::Journal => s.journal_window().map(|_| ()).ok_or("no journal".into()),
+        Open::Governing => tab(Tab::Governing),
         Open::Research => nodes(h)
             .iter()
             .any(|n| n.label == "research-panel")

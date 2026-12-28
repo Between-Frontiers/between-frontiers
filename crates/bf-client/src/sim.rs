@@ -1804,6 +1804,10 @@ fn snapshot_of(
                     None => l,
                 }
             })
+            .map(|l| match rules.as_ref() {
+                Some(r) => l.board(session.world(), r, session.clock().date),
+                None => l,
+            })
             .map(Arc::new),
     }
 }

@@ -26,6 +26,8 @@ pub enum Tab {
     Budget,
     Money,
     Laws,
+    /// Who governs, and what the consent to it is made of.
+    Governing,
     /// Debts between governments.
     Ledger,
     Forces,
@@ -36,13 +38,14 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 7] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Budget,
         Tab::Works,
         Tab::Money,
         Tab::Ledger,
         Tab::Trade,
         Tab::Laws,
+        Tab::Governing,
         Tab::Forces,
     ];
 
@@ -52,6 +55,7 @@ impl Tab {
             Tab::Budget => id::TAB_BUDGET,
             Tab::Money => id::TAB_MONEY,
             Tab::Laws => id::TAB_LAWS,
+            Tab::Governing => id::TAB_GOVERNING,
             Tab::Ledger => id::TAB_LEDGER,
             Tab::Forces => id::TAB_FORCES,
             Tab::Works => id::TAB_WORKS,
@@ -65,6 +69,7 @@ impl Tab {
             Tab::Budget => "gov-tab-budget",
             Tab::Money => "gov-tab-money",
             Tab::Laws => "gov-tab-laws",
+            Tab::Governing => "gov-tab-governing",
             Tab::Ledger => "gov-tab-ledger",
             Tab::Forces => "gov-tab-forces",
             Tab::Works => "gov-tab-works",
@@ -78,6 +83,7 @@ impl Tab {
             Tab::Budget => "gov-folder-budget",
             Tab::Money => "gov-folder-money",
             Tab::Laws => "gov-folder-laws",
+            Tab::Governing => "gov-folder-governing",
             Tab::Ledger => "gov-folder-ledger",
             Tab::Forces => "gov-folder-forces",
             Tab::Works => "gov-folder-works",
@@ -90,6 +96,7 @@ impl Tab {
             Tab::Budget => Icon::Budget,
             Tab::Money => Icon::Coin,
             Tab::Laws => Icon::Scales,
+            Tab::Governing => Icon::Government,
             Tab::Ledger => Icon::Bond,
             Tab::Forces => Icon::Helmet,
             Tab::Works => Icon::Works,
@@ -103,6 +110,7 @@ impl Tab {
             Tab::Budget => "government-budget",
             Tab::Money => "government-money",
             Tab::Laws => "government-laws",
+            Tab::Governing => "government-governing",
             Tab::Ledger => "government-ledger",
             Tab::Forces => "government-forces",
             Tab::Works => "government-works",
@@ -226,6 +234,8 @@ pub struct TabContext<'a> {
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
     pub open_forces_entry: &'a mut bool,
+    /// The link to the monuments, in the Agendas, was pressed.
+    pub open_monuments: &'a mut bool,
 }
 
 #[derive(Default)]
@@ -247,6 +257,8 @@ pub struct GovernmentResponse {
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
     /// window.
     pub open_forces_entry: bool,
+    /// Open the Agendas on the monuments, in place of this window.
+    pub open_monuments: bool,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -256,8 +268,7 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// pointer.
 const WINDOW: Vec2 = Vec2::new(1040.0, 900.0);
 
-/// The laws alone are wider, over the same middle: a table of alternatives stands between the list
-/// and the groups.
+/// The laws and who governs are wider, over the same middle: they stand in three columns and more.
 const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
 
 /// The smallest the player may make the window.
@@ -298,7 +309,7 @@ pub fn show(
         .filter(|r| r.center().x < screen.center().x)
         .map_or(screen.left(), |r| r.right())
         + space::LG;
-    let size = if window.tab == Tab::Laws {
+    let size = if matches!(window.tab, Tab::Laws | Tab::Governing) {
         WIDE_WINDOW
     } else {
         WINDOW
@@ -386,6 +397,7 @@ pub fn show(
             open_routes: &mut out.open_routes,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
+            open_monuments: &mut out.open_monuments,
         };
         // What stays while the tab scrolls.
         match *tab {
@@ -425,6 +437,7 @@ pub fn show(
                 Tab::Budget => super::budget::show(ui, &mut cx),
                 Tab::Money => super::money::show(ui, &mut cx),
                 Tab::Laws => super::laws::show(ui, &mut cx),
+                Tab::Governing => super::governing::show(ui, &mut cx),
                 Tab::Ledger => {}
                 Tab::Forces => super::forces::show(ui, &mut cx),
                 Tab::Works => super::works::show(ui, &mut cx),
