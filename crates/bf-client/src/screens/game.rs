@@ -73,6 +73,10 @@ pub struct State {
         Option<std::sync::Arc<crate::influence_view::InfluenceView>>,
         Option<std::sync::Arc<crate::blocs_view::BlocsView>>,
     ),
+    /// The cancellation of a power line waiting for its second click on the map.
+    line_cancel: Option<crate::lines_view::Border>,
+    /// The power lines the map was last coloured with.
+    power_seen: Option<std::sync::Arc<crate::power_view::PowerView>>,
     /// The control of the wars the map was last coloured with.
     control_seen: Option<std::sync::Arc<crate::war_view::ControlView>>,
     /// What is being chosen on the map for a window, which waits for it (`map_pick`), and the
@@ -204,6 +208,8 @@ impl State {
             live_month: None,
             live_figures: None,
             lens_seen: (None, None),
+            line_cancel: None,
+            power_seen: None,
             control_seen: None,
             pick: None,
             place_menu: None,
@@ -765,10 +771,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let live = match view.lens {
                 // Read once a month, as the local goods: the regimes change at most once a week,
                 // the states' figures are the month's.
-                Lens::Local(_) | Lens::Systems | Lens::Gold | Lens::State(_) => {
-                    state.live_month != Some(month)
-                }
+                Lens::Local(_) | Lens::Gold | Lens::State(_) => state.live_month != Some(month),
                 Lens::Influence { .. } | Lens::Blocs(_) | Lens::War => lens_data_new,
+                Lens::Systems => !same(&snap.power, &state.power_seen),
                 Lens::Fronts => fronts_new,
                 Lens::Pick => pick_new,
                 _ => false,
@@ -789,6 +794,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
         state.lens_seen = (snap.lens_influence.clone(), snap.blocs.clone());
         state.control_seen = snap.control.clone();
+        state.power_seen = snap.power.clone();
         state.fronts_seen = (snap.fronts.clone(), world.live_front_draft.clone());
         state.live_month = Some(month);
     }
@@ -929,6 +935,19 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
             view.theatre_names = t.list.iter().map(name).collect();
         }
+        let on_systems = view.lens == crate::map::lens::Lens::Systems;
+        if on_systems
+            && view
+                .wires
+                .names
+                .as_ref()
+                .is_none_or(|n| n.0 != view.english)
+        {
+            let name = |s: &crate::world::State| crate::text::state_name(i18n, &s.def);
+            view.wires.names = Some((view.english, world.states.iter().map(name).collect()));
+        } else if !on_systems {
+            view.wires.choose_nothing();
+        }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
         if picking {
             // Choosing on the map: a click puts a lit place in or takes it out, and with one
@@ -997,6 +1016,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             // On the theatres' lens the first click chooses the theatre; the next, inside it, goes
             // on to the country or the state.
             view.selected_theatre = Some(t);
+        } else if let (Some(target), Some(power)) = (response.clicked_power, &world.live_power)
+            && super::lines_map::click(target, power, &mut view.wires)
+        {
+            // A node or a line of the power systems: the card at the foot goes on from there.
+            state.line_cancel = None;
         } else if let Some(id) = response.clicked_province {
             // A click picks the state, and its panel leads up to the country; from afar, the
             // country itself.
@@ -1073,6 +1097,28 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.sea.clear();
             }
         }
+        if on_systems && !picking && !state.map_covered() && !state.research_open {
+            let mut taken = taken.clone();
+            taken.extend(pen_active.then(|| super::pen::bar_place(rect, &taken)));
+            let src = super::lines_map::Sources {
+                i18n,
+                world,
+                lines: snap.works.as_deref().and_then(|w| w.lines.as_ref()),
+                tag: state.save.meta.player.as_deref(),
+            };
+            let waiting = &mut state.line_cancel;
+            let res = super::lines_map::panel(ui, rect, &taken, &src, &mut view.wires, waiting);
+            if let Some(c) = res.command {
+                state.sim.send(Command::Issue(c));
+            }
+            if let Some(border) = res.open_works {
+                open_folder(state, Tab::Works);
+                if let Some(w) = &mut state.government {
+                    w.works.lines.open_at(border);
+                }
+            }
+            state.research_open |= res.open_research;
+        }
         // A still right click opens the menu of the place, over the map alone.
         if can_draw
             && !state.lens_open
@@ -1085,6 +1131,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if on_theatres {
                 view.selected_theatre = None;
             }
+            view.wires.choose_nothing();
             state.selected = None;
             state.selected_state = None;
         }
@@ -1094,6 +1141,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
             let (name, done) = super::lens_panel::landmark_tip(i18n, m);
             paint_tip(ui, pos, &name, &done, None);
+        } else if tips
+            && let Some(crate::map::power_lines::Target::Line(states)) = response.hovered_power
+            && let Some(line) = world.live_power.as_ref().and_then(|v| v.line(states))
+            && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+        {
+            let words = super::lines_map::words(i18n, world, line);
+            paint_tip(ui, pos, &words.ends, &words.what, Some(&words.stands));
         } else if tips
             && let (Some(id), Some(pos)) = (
                 response.hovered_province,
@@ -1120,15 +1174,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // The government and journal windows cover the map; the mode picker would show
         // through.
         if let Some(r) = place(PanelId::MapModes) {
+            let folded = !shared.hud.layout.map_modes_open;
+            let (strip, r) = match folded {
+                true => super::lens_panel::split_strip(r, view.lens, folded_picker()),
+                false => (None, r),
+            };
+            let mut power = strip.and_then(|r| super::lens_panel::strip(ui, r, i18n, world));
             let (r, pen_button) = split_pen_button(r);
             if super::pen::button(ui, pen_button, i18n, state.pen.on) && !state.edit.on {
                 toggle_pen(state);
             }
             if shared.hud.layout.map_modes_open {
                 // Kept open: the panel as it always was, with a link to fold it.
-                fold_lens |=
-                    super::lens_panel::show(ui, r, i18n, world, view, snap.date.year, Some(true))
-                        .toggle_pin;
+                let year = snap.date.year;
+                let res = super::lens_panel::show(ui, r, i18n, world, view, year, Some(true));
+                fold_lens |= res.toggle_pin;
+                power = res.power;
             } else {
                 // Folded into a button; open, it shows the panel over the rest of the HUD,
                 // further down.
@@ -1137,6 +1198,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 {
                     toggle_lens_picker(state);
                 }
+            }
+            if let Some(link) = power.filter(|_| !state.edit.on) {
+                follow_power(state, link);
             }
         }
     }
@@ -1407,6 +1471,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         && let Some(r) = place(PanelId::MapModes)
         && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
     {
+        let r = super::lens_panel::split_strip(r, view.lens, folded_picker()).1;
         let r = split_pen_button(r).0;
         let catcher = ui.interact(rect, ui.make_persistent_id("lens-outside"), Sense::click());
         let ctx = ui.ctx().clone();
@@ -1432,8 +1497,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             snap.date.year,
             Some(false),
         );
-        if res.chosen || catcher.clicked() {
+        if res.chosen || res.power.is_some() || catcher.clicked() {
             state.lens_open = false;
+        }
+        if let Some(link) = res.power.clone() {
+            follow_power(state, link);
         }
         if res.toggle_pin {
             state.lens_open = false;
@@ -1615,6 +1683,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.sim.send(Command::Issue(c));
         }
         if res.close {
+            state.government = None;
+        }
+        // A power line of the works, seen on the map: its lens, with the line chosen.
+        if let Some(states) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
+            && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
+        {
+            let lens = crate::map::lens::Lens::Systems;
+            super::lens_panel::choose(view, world, lens, snap.date.year);
+            view.wires.from = None;
+            view.wires.picked = Some(states.map(|id| usize::from(id).saturating_sub(1)));
+            state.frame_states = Some(states.to_vec());
             state.government = None;
         }
     }
@@ -2560,16 +2639,16 @@ fn hud_sizes(
     {
         out.insert(
             PanelId::MapModes,
-            with_pen_button(if shared.hud.layout.map_modes_open {
+            if shared.hud.layout.map_modes_open {
                 // Kept open, it may take most of the screen's height; the list scrolls past it.
-                super::lens_panel::size(
+                with_pen_button(super::lens_panel::size(
                     ctx,
                     view.lens,
                     screen.height() - top_bar::LEFT_BOTTOM - crate::hud::GAP * 2.0,
-                )
+                ))
             } else {
-                super::lens_panel::BUTTON
-            }),
+                super::lens_panel::folded_size(view.lens, folded_picker())
+            },
         );
     }
     if editing || !(window || state.research_open) {
@@ -2695,6 +2774,19 @@ fn with_pen_button(picker: egui::Vec2) -> egui::Vec2 {
         picker.x + space::SM + super::pen::BUTTON,
         picker.y.max(super::pen::BUTTON),
     )
+}
+
+/// The folded picker and the drawing button, side by side.
+fn folded_picker() -> egui::Vec2 {
+    with_pen_button(super::lens_panel::BUTTON)
+}
+
+/// Goes where a figure of the power systems leads.
+fn follow_power(state: &mut State, link: super::lens_panel::PowerLink) {
+    match link {
+        super::lens_panel::PowerLink::Frame(states) => state.frame_states = Some(states),
+        super::lens_panel::PowerLink::Works => open_folder(state, Tab::Works),
+    }
 }
 
 /// The picker's own rectangle and the drawing button's, at its foot.

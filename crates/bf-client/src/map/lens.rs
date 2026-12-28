@@ -196,10 +196,7 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     out
 }
 
-/// A state that no line joins to another.
-pub const ALONE: [u8; 4] = opaque(colors::ALONE);
-
-/// The systems of power lines, each in its colour.
+/// The power systems of the player's country, each in its colour; those of the others in one tone.
 fn systems_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     let view = world.live_power.as_deref();
     let near = |s: usize| world.states.get(s).map_or(&[][..], |s| &s.def.neighbours);
@@ -207,9 +204,12 @@ fn systems_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     for p in &world.provinces {
         let system = view.zip(p.state).and_then(|(v, s)| *v.of.get(s)?);
         out[p.def.id as usize] = match system {
-            Some(i) => opaque(colors::SYSTEMS[hues[i]]),
-            None if p.state.is_some() && view.is_some() => ALONE,
-            None => opaque(colors::EMPTY),
+            Some(i) => opaque(hues[i].map_or(colors::FOREIGN_SYSTEM, |c| colors::SYSTEMS[c])),
+            None => match view.zip(p.state) {
+                Some((v, s)) if v.is_mine(s) => opaque(colors::HOME_ALONE),
+                Some(_) => opaque(colors::FOREIGN_ALONE),
+                None => opaque(colors::EMPTY),
+            },
         };
     }
     out

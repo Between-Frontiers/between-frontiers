@@ -10,8 +10,18 @@ use egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor};
 
 use super::gpu::MapGpu;
 
-/// A point of a line, in texels, and the theatres on its sides plus one, 8 bits each; 0 where no
-/// stretch begins.
+/// How heavy a line is: the numbers are those of `theatres.wgsl`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Weight {
+    Theatre = 0,
+    /// Round a power system.
+    System = 1,
+    /// Between two countries, in the lens of the systems.
+    Country = 2,
+}
+
+/// A point of a line, in texels, and its mark: the theatres on its sides plus one, 8 bits each,
+/// and the weight over them; 0 where no stretch begins.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct Point {
@@ -25,11 +35,12 @@ pub struct Point {
 pub struct Lines(pub Vec<Point>);
 
 impl Lines {
-    pub fn add(&mut self, points: &[egui::Pos2], sides: [u8; 2]) {
+    pub fn add(&mut self, points: &[egui::Pos2], sides: [u8; 2], weight: Weight) {
         let (Some(first), Some(last)) = (points.first(), points.last()) else {
             return;
         };
-        let mark = (u32::from(sides[0]) + 1) | (u32::from(sides[1]) + 1) << 8;
+        let mark =
+            (u32::from(sides[0]) + 1) | (u32::from(sides[1]) + 1) << 8 | (weight as u32) << 16;
         let point = |p: &egui::Pos2, mark| Point {
             at: [p.x, p.y],
             mark,
@@ -52,6 +63,36 @@ pub struct Uniforms {
     pub tilt: f32,
     pub ppp: f32,
     pub lit: u32,
+    /// How much of its width every line has.
+    pub thin: f32,
+    pub _pad: [f32; 3],
+}
+
+impl Uniforms {
+    /// `inks` are the ink and the paper under it.
+    pub fn new(
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        camera: &super::Camera,
+        inks: [egui::Color32; 2],
+        thin: f32,
+    ) -> Self {
+        let colour = |c: egui::Color32| c.to_array().map(|v| f32::from(v) / 255.0);
+        let ppp = painter.ctx().pixels_per_point();
+        let origin = camera.center - rect.size() / 2.0 / camera.zoom;
+        Self {
+            ink: colour(inks[0]),
+            paper: colour(inks[1]),
+            origin: origin.into(),
+            size: (rect.size() * ppp).into(),
+            zoom: camera.zoom * ppp,
+            tilt: camera.tilt,
+            ppp,
+            lit: 0,
+            thin,
+            _pad: [0.0; 3],
+        }
+    }
 }
 
 struct InkGpu {
@@ -243,7 +284,11 @@ mod tests {
     #[test]
     fn a_line_has_its_ends_twice_and_begins_no_stretch_at_the_last() {
         let mut lines = Lines::default();
-        lines.add(&[1.0, 2.0, 3.0].map(|x| egui::pos2(x, 0.0)), [0, 4]);
+        lines.add(
+            &[1.0, 2.0, 3.0].map(|x| egui::pos2(x, 0.0)),
+            [0, 4],
+            Weight::Theatre,
+        );
         let got: Vec<(f32, u32)> = lines.0.iter().map(|p| (p.at[0], p.mark)).collect();
         let mark = 1 | 5 << 8;
         assert_eq!(
@@ -252,7 +297,7 @@ mod tests {
         );
         // A stretch at instance `i` begins at the point `i + 1`: those before the last three.
         assert!(lines.0[lines.0.len() - 2..].iter().all(|p| p.mark == 0));
-        lines.add(&[], [0, 1]);
+        lines.add(&[], [0, 1], Weight::Theatre);
         assert_eq!(lines.0.len(), 5);
     }
 }

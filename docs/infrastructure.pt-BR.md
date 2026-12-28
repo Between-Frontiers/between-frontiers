@@ -123,7 +123,9 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
   desiste dela e perde o que já foi pago. O jogo só confere se o país pode erguer a linha; se
   compensa é com o jogador. Como nas outras obras que o jogador pede (`AddWork`), nem o caixa nem a
   prioridade da infraestrutura limitam o pedido: o Tesouro paga o que a semana entrega, mesmo no
-  vermelho. As telas vêm em outra entrega.
+  vermelho. A lista fica em Governo → Obras → "Linhas de energia": as linhas em obra e, para cada
+  estado com falta de energia, a que mais rende pela conta do fundo, ao lado do custo de uma usina no
+  lugar.
 - **Obra:** consome pontos de construção como as outras e na mesma proporção em que elas recebem.
   Leva no mínimo o mesmo número de semanas. Nada passa antes do fim. Se a frente ou uma fronteira
   separa as pontas, a obra para.
@@ -157,8 +159,8 @@ por linhas, e dois sistemas que se tocam têm cores diferentes; os que não se t
 cor. Fica cinza o estado sem linha para outro. As linhas aparecem só nesta lente, de centro a centro
 de estado: em serviço, cheia (leva 98 % ou mais do que pode), parada (uma frente ou uma fronteira
 a corta) e em obra. O tooltip diz quantos estados tem o sistema, quanto usa por semana e a parcela
-atendida. O traçado não é o histórico. A leitura também é mensal: obra pedida hoje aparece na virada
-do mês. Com a chave `power_lines` desligada, a lente diz isso e não desenha linha.
+atendida. O traçado não é o histórico. A leitura é mensal, e
+também no dia em que uma linha começa, termina ou é cancelada. Com a chave `power_lines` desligada, a lente diz isso e não desenha linha.
 
 ## Calibração
 

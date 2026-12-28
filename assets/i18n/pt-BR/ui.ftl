@@ -299,20 +299,45 @@ legend-unmet = Falta
 legend-met = Atendida
 tip-local = { $good }: { $share } da demanda atendida
 lens-systems = Sistemas elétricos
-legend-systems = Vizinhos da mesma cor estão ligados por linhas de energia
+legend-systems = Cor: sistema
+legend-systems-tip = Cada cor é um sistema do seu país: os estados que linhas em serviço ligam entre si. Os sistemas dos outros países têm um tom só, separados pelo contorno.
 legend-systems-count = { $systems ->
     [0] Nenhum sistema ainda
     [one] { $systems } sistema no mundo
    *[other] { $systems } sistemas no mundo
 }
-legend-systems-alone = Sem linha para outro estado
+legend-systems-home = { $systems ->
+    [0] Nenhum sistema
+    [one] { $systems } sistema
+   *[other] { $systems } sistemas
+}
+legend-systems-linked = { $linked } de { $states } estados ligados
+legend-systems-full = { $lines ->
+    [0] Nenhuma linha no limite
+    [one] { $lines } linha no limite
+   *[other] { $lines } linhas no limite
+}
+legend-systems-works = { $lines } em obra
+legend-systems-alone = Estado seu, sem linha
+legend-systems-foreign = Sistema de outro país
+legend-systems-foreign-alone = Outro país, sem linha
+legend-systems-short = Falta energia
+legend-systems-short-tip = O sistema, ou o estado sem linha, teve menos de { $share } da demanda atendida na semana passada.
 legend-systems-off = As linhas de energia entre estados estão desligadas nesta partida.
-legend-line-working = Linha em serviço
-legend-line-full = Cheia: leva tudo o que pode
-legend-line-stopped = Parada por uma frente ou fronteira
+legend-node-joined = Estado ligado
+legend-node-alone = Estado sem linha
+legend-line-working = Em serviço
+legend-line-working-tip = Leva energia de um estado ao outro, com folga.
+legend-line-full = No limite
+legend-line-full-tip = Levou { $share } ou mais do que pode na semana passada.
+legend-line-cut = Cortada
+legend-line-cut-tip = Uma frente de guerra ou uma fronteira separa as pontas: não passa energia.
 legend-line-going-up = Em obra
-tip-systems = Sistema elétrico de { $states } estados · usa { $demand } GWh por semana · { $met } atendidos
-tip-systems-alone = Sem linha de energia para outro estado
+legend-line-going-up-tip = Pedida ou em construção: ainda não leva energia.
+tip-systems = Sistema de { $name }: { $states } estados · usa { $demand } GWh por semana · { $met } atendidos
+tip-systems-short = Falta energia no sistema todo: menos de { $share } da demanda atendida.
+tip-systems-alone = Sem linha para outro estado · usa { $demand } GWh por semana · { $met } atendidos
+tip-systems-alone-short = Falta energia: menos de { $share } da demanda atendida.
 legend-trade-zone = Zona comercial, no mapa de perto: quanto mais forte o brilho, mais ela compra e vende.
 tip-trade-zone = Zona comercial: { $city } · { $share } do comércio do mundo · { $states ->
     [one] { $states } estado

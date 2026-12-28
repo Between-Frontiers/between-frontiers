@@ -14,6 +14,7 @@ pub mod power_lines;
 pub mod rails;
 pub mod sea;
 pub mod ship;
+pub mod state_borders;
 pub mod table;
 pub mod theatre_ink;
 pub mod theatres;
@@ -78,6 +79,8 @@ pub struct MapData {
     pub vector: Option<vector::VectorMap>,
     /// The borders and the names of the theatres; `None` without `data/map/theatres.ron`.
     pub theatres: Option<theatres::Layer>,
+    /// The borders of the states, for the lens of the power systems; none without `vector`.
+    pub borders: Option<state_borders::StateBorders>,
 }
 
 pub struct Relief {
@@ -194,6 +197,7 @@ impl MapData {
             forest: None,
             vector: None,
             theatres: None,
+            borders: None,
         }
     }
 
@@ -787,6 +791,10 @@ pub struct MapResponse {
     pub hovered_at: Option<Pos2>,
     /// Where the click fell, in texels, on land or at sea.
     pub clicked_at: Option<Pos2>,
+    /// The node or the line under the pointer, and the one clicked, in the lens of the power
+    /// systems.
+    pub hovered_power: Option<power_lines::Target>,
+    pub clicked_power: Option<power_lines::Target>,
     /// The secondary button pressed and released on the spot; a drag with it moves the map.
     pub still_click: Option<StillClick>,
     /// The pointer over the map while it is drawn on ([`MapMode::Annotate`]).
@@ -852,6 +860,7 @@ pub struct MapView {
     /// The railways between the cities, seen with them.
     pub rails: rails::Rails,
     pub wires: power_lines::Wires,
+    systems: state_borders::SystemsInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -895,6 +904,7 @@ impl MapView {
             zones: zones::Zones::default(),
             rails: rails::Rails::default(),
             wires: power_lines::Wires::default(),
+            systems: Default::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -1188,7 +1198,12 @@ impl MapView {
             hovered: self.hovered_owner.map_or(0, |o| o as u32 + 1),
             selected: self.selected_owner.map_or(0, |o| o as u32 + 1),
             dim: if mode == MapMode::Backdrop { 0.35 } else { 0.0 },
-            relief: self.relief_strength,
+            // On the lens of the systems the slopes would weigh more than the borders.
+            relief: if self.lens == lens::Lens::Systems {
+                self.relief_strength * 0.5
+            } else {
+                self.relief_strength
+            },
             // Map modes carry meaning in their colours; soften only the political map.
             pastel: if self.lens == lens::Lens::Political {
                 0.34
@@ -1206,7 +1221,7 @@ impl MapView {
                 0.0
             },
             selected_state: self.selected_state.map_or(0, u32::from),
-            _pad: 0,
+            plain: u32::from(self.lens == lens::Lens::Systems),
             lit_box: self.lit_box(map),
         };
         let shown = if uniforms.vector == 1 && uniforms.ground > 0.0 {
@@ -1259,6 +1274,10 @@ impl MapView {
             &mut self.rails,
             shown,
         );
+        let on_systems = self.lens == lens::Lens::Systems;
+        if on_systems {
+            self.paint_systems(ui, rect, &camera, map, world, &mut out);
+        }
         power_lines::paint(
             &ui.painter().with_clip_rect(rect),
             rect,
@@ -1284,7 +1303,41 @@ impl MapView {
                 self.paint_cities(ui, rect, &camera, sight, shown);
             }
         }
+        if on_systems {
+            power_lines::paint_marks(ui, rect, &camera, (world, &self.cities), &self.wires);
+        }
         out
+    }
+
+    /// The lens of the power systems under its lines: the ink round the systems and the countries,
+    /// and the outline of what the pointer is on, which goes to `out`.
+    fn paint_systems(
+        &mut self,
+        ui: &Ui,
+        rect: Rect,
+        camera: &Camera,
+        map: &MapData,
+        world: &World,
+        out: &mut MapResponse,
+    ) {
+        let on = |texel: Option<Pos2>| {
+            let pos = camera.to_screen(rect, texel?);
+            self.wires.at(&self.cities, rect, camera, pos)
+        };
+        (out.hovered_power, out.clicked_power) = (on(out.hovered_at), on(out.clicked_at));
+        self.wires.under = out.hovered_power;
+        let (Some(borders), false) = (&map.borders, self.wires.hidden) else {
+            return;
+        };
+        let painter = ui.painter().with_clip_rect(rect);
+        (self.systems).paint(&painter, rect, camera, world, borders);
+        if let Some(view) = world.live_power.as_deref() {
+            let state = |id: u16| world.provinces[usize::from(id) - 1].state;
+            let lit = self.wires.lit(view, out.hovered_province.and_then(state));
+            if !lit.is_empty() {
+                borders.outline(&painter, rect, camera, &lit);
+            }
+        }
     }
 
     /// What lies on the table, over the edge of the map.
@@ -1416,6 +1469,7 @@ mod tests {
             forest: None,
             vector: None,
             theatres: None,
+            borders: None,
         }
     }
 
