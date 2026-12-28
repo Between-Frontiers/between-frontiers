@@ -10,10 +10,10 @@ use bf_ui_kit::figures::{
     Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
     Threshold, compare, meter, seal, share_bar, sides, summary,
 };
-use bf_ui_kit::tokens::{dossier, space};
+use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
     Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
-    warn,
+    tree, warn, warn_link,
 };
 use egui::Ui;
 use egui_kittest::Harness;
@@ -155,6 +155,40 @@ fn lists(ui: &mut Ui) {
     block(ui, "C3 a C5 Recolhido", |ui| {
         collapse(ui, "gallery.fold", "8 grupos indiferentes");
     });
+    block(ui, "Aviso que é link", |ui| {
+        warn_link(ui, "Falta programa nuclear");
+    });
+    block(ui, "Marcas de um grafo: passo, caminho, meta", graph);
+}
+
+/// The marks of a graph of cards (`bf_ui_kit::tree`): two cards and the way between them.
+fn graph(ui: &mut Ui) {
+    let size = egui::vec2(ui.available_width(), 96.0);
+    let (area, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let card = |x: f32| {
+        let at = area.min + egui::vec2(x, 20.0);
+        egui::Rect::from_min_size(at, egui::vec2(90.0, 40.0))
+    };
+    let (step, goal) = (card(14.0), card(150.0));
+    let line = [step.right_center(), goal.left_center()];
+    for r in [step, goal] {
+        let stroke = egui::Stroke::new(1.4, color::BORDER_STRONG);
+        ui.painter()
+            .rect_stroke(r, 4.0, stroke, egui::StrokeKind::Inside);
+    }
+    tree::way(ui, area, &line, 1.0, 2.0, 0.0);
+    tree::number(ui, area, step, 1.0, 1, false);
+    tree::number(ui, area, goal, 1.0, 2, true);
+    tree::stop(ui, area, goal);
+    tree::goal(ui, area, goal, 1.0);
+    let at = goal.min + egui::vec2(6.0, 14.0);
+    let id = ui.scope_id().with("programme");
+    let _ = tree::warn_link(ui, area, at, 1.0, id, "Falta programa");
+    let names = [
+        (goal, "Meta: Radar", false),
+        (goal, "Falta programa nuclear", true),
+    ];
+    tree::names(ui, area, &names, &[step]);
 }
 
 fn charts(ui: &mut Ui) {

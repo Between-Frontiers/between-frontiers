@@ -8,7 +8,7 @@ use bf_client::App;
 use bf_client::app::Transition;
 use bf_client::saves;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -100,8 +100,9 @@ fn research_unlocks() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// The goal: Britain in February 1926 with a technology far ahead chosen, the strip with the
-/// queue, the way lit on the tree close and from afar.
+/// The goal: Britain in February 1926 with four and ten technologies to go and with one that only a
+/// nuclear programme opens in the middle of the way; the line, the way lit close and from afar, the
+/// whole queue open, a step in the middle, the goal under the pointer and the way back.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn research_goal() {
@@ -110,33 +111,204 @@ fn research_goal() {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let rules = data.rules();
     let tree = rules.tree.as_ref().expect("the tree");
-    let mut s = session("GBR", Date::new(1926, 2, 1), data.switches);
-    for (n, goal) in [(578, "guided_missile"), (580, "production_reactor")] {
+    // With the war on, for the nuclear programme the warning leads to.
+    const RULES: &str = "forces,war";
+    // SAFETY: the client takes its switches from `BF_RULES`; one thread.
+    unsafe { std::env::set_var("BF_RULES", RULES) };
+    let switches = data.switches.with(RULES).expect("switches");
+    let mut s = session("GBR", Date::new(1926, 2, 1), switches);
+    let c = s
+        .world()
+        .countries
+        .iter()
+        .position(|(_, c)| c.tag == "GBR")
+        .expect("GBR");
+    let stages = s.world().research.stage[c].clone();
+    let way = |t: usize| tree.way_to(&stages, t);
+    let long = |n: usize| {
+        (0..tree.techs.len())
+            .find(|&t| {
+                let way = way(t);
+                way.len() == n && way.iter().all(|&t| !tree.techs[t].programme_only)
+            })
+            .unwrap_or_else(|| panic!("no goal {n} steps away"))
+    };
+    let blocked = tree.tech("thermonuclear_weapon").expect("the weapon");
+    let (small, hd) = (egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0));
+    let least = egui::vec2(960.0, 540.0);
+    for (goal, shots) in [
+        (
+            long(4),
+            [
+                (680, "pt-BR", small),
+                (681, "pt-BR", hd),
+                (682, "en", small),
+            ],
+        ),
+        (
+            long(10),
+            [
+                (683, "pt-BR", small),
+                (684, "pt-BR", hd),
+                (685, "en", small),
+            ],
+        ),
+        (
+            blocked,
+            [
+                (686, "pt-BR", small),
+                (687, "pt-BR", hd),
+                (688, "pt-BR", least),
+            ],
+        ),
+        (
+            blocked,
+            [(689, "en", small), (690, "en", hd), (691, "en", least)],
+        ),
+    ] {
+        let key = &tree.techs[goal].key;
+        println!("goal {key}: {} on the way", way(goal).len());
         s.submit(bf_sim::game::GameCommand::SetResearch {
             tag: "GBR".into(),
-            tech: Some(tree.tech(goal).expect(goal) as u16),
+            tech: Some(goal as u16),
         });
-        let save = write_campaign(&user.join(goal), &s, "Pesquisa", "GBR");
-        for (k, (tag, size)) in [
-            ("1280", egui::vec2(1280.0, 720.0)),
-            ("1920", egui::vec2(1920.0, 1080.0)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let mut h = harness(user.join(goal).join(tag), "pt-BR", size);
-            let ctx = h.ctx.clone();
-            h.state_mut().apply(Transition::Game(save.clone()), &ctx);
+        for (n, locale, size) in shots {
+            let home = user.join(n.to_string());
+            let save = write_campaign(&home, &s, "Pesquisa", "GBR");
+            let mut h = harness(home, locale, size);
+            let tag = format!("{n}-goal-{key}-{locale}-{}", size.x);
+            let i18n = bf_i18n::I18n::load(
+                &root().join("assets/i18n"),
+                if locale == "en" {
+                    bf_i18n::Locale::En
+                } else {
+                    bf_i18n::Locale::PtBr
+                },
+            )
+            .expect("texts");
+            let name = |t: usize| i18n.tr(&format!("tech-{}", tree.techs[t].key));
+            open(&mut h, save);
             settle(&mut h);
             h.key_press(egui::Key::R);
             settle(&mut h);
-            save_shot(&mut h, &format!("{}-goal-{goal}-{tag}", n + k));
-            if h.query_by_label("Ajustar").is_some() {
-                h.get_by_label("Ajustar").click();
+            save_shot(&mut h, &tag);
+            // The sum behind the time, under the pointer.
+            let line = i18n.tr_args(
+                "research-queue-goal",
+                &[("goal", bf_i18n::Arg::String(name(goal)))],
+            );
+            let at = h
+                .query_all(egui_kittest::kittest::by().label_contains(&line))
+                .next()
+                .expect("the line of the goal")
+                .rect()
+                .center();
+            h.hover_at(at);
+            settle(&mut h);
+            save_shot(&mut h, &format!("{tag}-sum"));
+            h.remove_cursor();
+            settle(&mut h);
+            // The whole queue, and from it the step in the middle, with its tip.
+            let step = way(goal)[way(goal).len() / 2];
+            let more = h
+                .query_all(egui_kittest::kittest::by().label_contains("+"))
+                .find(|n| {
+                    let label = n.accesskit_node().label().unwrap_or_default();
+                    let rest = label.strip_prefix('+');
+                    rest.is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
+                })
+                .map(|n| n.click());
+            if more.is_some() {
                 settle(&mut h);
-                save_shot(&mut h, &format!("{}-goal-{goal}-afar-{tag}", n + k));
+                save_shot(&mut h, &format!("{tag}-queue"));
+                let label = format!(" · {}", name(step));
+                let row = h
+                    .query_all(egui_kittest::kittest::by().label_contains(&label))
+                    .next_back()
+                    .expect("the step's row");
+                row.click();
+                settle(&mut h);
+                let at = card_at(&h, &name(step));
+                h.hover_at(at);
+                settle(&mut h);
+                save_shot(&mut h, &format!("{tag}-step"));
+            }
+            search_for(&mut h, &name(goal));
+            save_shot(&mut h, &format!("{tag}-hover"));
+            let press = |h: &mut Harness<'_, App>, at: egui::Pos2| {
+                h.drag_at(at);
+                h.drop_at(at);
+                settle(h);
+            };
+            // Another goal: what it put aside stands on the line.
+            if n == 680 {
+                let other = name(tree.tech("guided_missile").expect("the missile"));
+                let at = search_for(&mut h, &other);
+                press(&mut h, at);
+                save_shot(&mut h, &format!("{tag}-changed"));
+            }
+            if n == 686 || n == 689 {
+                // Another one the programme closes: before the click, and after it.
+                let other = name(tree.tech("production_reactor").expect("the reactor"));
+                let at = search_for(&mut h, &other);
+                save_shot(&mut h, &format!("{tag}-swap"));
+                press(&mut h, at);
+                save_shot(&mut h, &format!("{tag}-swapped"));
+                // Let go: the way back is on the line.
+                h.get_by_label(&i18n.tr("research-unset-goal")).click();
+                h.remove_cursor();
+                settle(&mut h);
+                save_shot(&mut h, &format!("{tag}-let-go"));
+                h.get_by_label(&i18n.tr("research-undo")).click();
+                settle(&mut h);
+            }
+            h.remove_cursor();
+            h.get_by_label(&i18n.tr("research-fit")).click();
+            settle(&mut h);
+            save_shot(&mut h, &format!("{tag}-afar"));
+            // Where the warning leads.
+            if goal == blocked {
+                let programme = i18n.tr("research-needs-programme");
+                let short = i18n.tr("research-needs-programme-short");
+                h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Button))
+                    .find(|n| {
+                        let label = n.accesskit_node().label().unwrap_or_default();
+                        label == programme || label == short
+                    })
+                    .expect("the way to the programme")
+                    .click();
+                settle(&mut h);
+                save_shot(&mut h, &format!("{tag}-programme"));
             }
         }
     }
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("BF_RULES") };
     let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A point on the name of a card: on its middle a closed one has the link to the programme.
+fn card_at(h: &Harness<'_, App>, name: &str) -> egui::Pos2 {
+    let card = h
+        .query_all(egui_kittest::kittest::by().label(name))
+        .next()
+        .expect("the card")
+        .rect();
+    card.left_top() + card.size() * egui::vec2(0.4, 0.2)
+}
+
+/// Types `name` in the search and leaves the pointer on its card.
+fn search_for(h: &mut Harness<'_, App>, name: &str) -> egui::Pos2 {
+    h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::TextInput))
+        .next()
+        .expect("the search field")
+        .click();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.event(egui::Event::Text(name.into()));
+    settle(h);
+    let at = card_at(h, name);
+    h.hover_at(at);
+    settle(h);
+    at
 }

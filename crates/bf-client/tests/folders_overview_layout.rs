@@ -101,7 +101,7 @@ fn the_budget_lists_the_folders_and_opens_each_page() {
                 "Pasta das Obras",
                 "Pasta da Pesquisa",
             ],
-            "Assumir: Foco da pesquisa",
+            "Assumir: Meta da pesquisa",
         ),
         (
             "en",
@@ -117,7 +117,7 @@ fn the_budget_lists_the_folders_and_opens_each_page() {
                 "Works folder",
                 "Research folder",
             ],
-            "Take over: Research focus",
+            "Take over: Research goal",
         ),
     ] {
         let dir = user(locale);

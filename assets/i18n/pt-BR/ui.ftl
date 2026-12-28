@@ -358,38 +358,73 @@ tip-landmark-bc = Obra concluída por volta de { $year } a.C.
 bar-research = Pesquisa
 research-title = Pesquisa
 research-close = Fechar
-research-summary = { $points } pontos de pesquisa por mês · foco: { $focus }
-research-focus-auto = escolha automática
-research-focus-clear = Deixar o país escolher
-research-set-focus = Pesquisar
-research-points = { $points } pontos de pesquisa por mês
+research-points = { $points } pontos por mês
 research-goal = Meta
-research-set-goal = Marcar como meta
-research-unset-goal = Desfazer a meta
-research-queued = { $n }ª na fila
-research-queue = Meta: { $goal } · { $n ->
-    [0] nada a pesquisar antes
-    [one] falta 1, ≈ { $cost } pontos
-   *[other] faltam { $n }, ≈ { $cost } pontos
+research-set-goal = Marcar meta
+research-swap-goal = Trocar meta
+research-unset-goal = Tirar meta
+research-queued = Na fila
+research-now = Agora
+research-no-goal = Sem meta: a pesquisa segue para a ciência aberta mais barata hoje. Clique numa tecnologia para marcá-la.
+research-goal-reached = Meta alcançada: { $goal }. A pesquisa segue para a ciência aberta mais barata hoje.
+research-queue-goal = Meta: { $goal }
+research-queue-stopped = parada
+research-queue-count = { $n ->
+    [1] 1 pesquisa
+   *[other] { $n } pesquisas
 }
-research-queue-more = mais { $n }
-research-queue-blocked = Fora da fila, só com programa nuclear (Governo → Forças): { $list }
-research-focused = Em foco
+research-queue-until = { $span } até o bloqueio
+research-queue-all = Ver a fila inteira
+research-span-months = ≈ { $m ->
+    [1] 1 mês
+   *[other] { $m } meses
+}
+research-span-years = ≈ { $y ->
+    [1] 1 ano
+   *[other] { $y } anos
+}
+research-span = ≈ { $y ->
+    [1] 1 ano
+   *[other] { $y } anos
+} e { $m ->
+    [1] 1 mês
+   *[other] { $m } meses
+}
+research-span-century = mais de 100 anos
+research-queue-rule = A pesquisa segue a ordem dos números. O que se copia de fora pode encurtar o prazo.
+research-queue-rule-stopped = No bloqueio, ela segue para a ciência aberta mais barata.
+research-queue-step = { $n } · { $name } · { $points } pontos · { $span }
+research-queue-sum = Soma: { $points } pontos · { $span }
+research-queue-pace = { $science } de { $points } pontos por mês vão para ciência nova.
+research-queue-early = Pesquisar antes da época custa mais: { $list }.
+research-queue-early-one = { $name } antes de { $year }
+research-queue-by = até ≈ { $year }
+research-queue-year = ≈ { $year }
+research-points-to-science = { $points } pontos até a ciência
+research-points-until-block = { $points } pontos até o bloqueio
+research-before = antes: { $goal }
+research-undo = desfazer
+research-needs-programme = Falta programa nuclear
+research-needs-programme-short = Falta programa
+research-queue-blocked = Só um programa nuclear abre: { $list }. O clique leva a ele, em Governo → Defesa.
 research-locked = Requer outras tecnologias
 research-locked-short = Bloqueada
 research-requires = Requer: { $list }
 research-unlocks = Libera: { $list }
-research-history = Na história: protótipo em { $demonstrated }, indústria em { $industrialized }
+research-history = Na história: protótipo em { $demonstrated } (o ano do cartão), indústria em { $industrialized }
 research-first-industrial = Feita em escala pela primeira vez neste jogo em { $year }
 research-state-buyer = O Estado pode ser o primeiro comprador
-research-level = Nível { $n } · ≈ { $cost } pontos
+research-level = Nível { $n } · base ≈ { $cost } pontos
 research-level-short = Nível { $n }
-research-cost = Nível { $n } · custo de { $cost } pontos até a ciência
+research-cost = Nível { $n } · custo-base de { $cost } pontos até a ciência
+research-cost-today = Nível { $n } · hoje custa { $cost } pontos até a ciência
+research-cost-early = Antes de { $year } custa mais; sem o acréscimo, { $cost } pontos
 research-zoom-in = Aproximar
 research-zoom-out = Afastar
 research-fit = Ajustar
 research-fit-hint = Mostrar a árvore inteira
 research-all-fields = Todas as áreas
+research-fields-tip = Acender uma área na árvore
 
 ## Janela do governo
 bar-government = Governo

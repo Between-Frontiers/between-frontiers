@@ -158,13 +158,13 @@ folder-weights-yours = os seus
 folder-weights-why = A pasta divide o dinheiro pelos mesmos pesos dos outros países. Mudar um peso assume todos.
 folder-weights-means = A pasta segue os seus pesos ao propor obra nova. Devolvidos, eles voltam aos da pasta.
 
-folder-focus = Foco da pesquisa
+folder-focus = Meta da pesquisa
 folder-focus-why = Em janeiro, a pasta escolhe uma técnica militar se o esforço militar do país pedir. Sem isso, a pesquisa segue para a ciência mais barata.
-folder-focus-still = Sem foco, a pesquisa segue para a ciência mais barata. Escolher uma técnica assume o foco.
-folder-focus-moved = A pasta mudou o foco em { $when }. { $why }
-folder-focus-means = A pasta não muda mais o foco.
-folder-focus-done = Foco concluído: até janeiro, a pesquisa segue para a ciência mais barata.
-folder-focus-done-yours = Foco concluído: a pesquisa segue para a ciência mais barata. Escolha outra técnica ou devolva o foco à pasta.
+folder-focus-still = Marcar uma meta tira a escolha da pasta.
+folder-focus-moved = A pasta mudou a meta em { $when }. { $why }
+folder-focus-means = A pasta não muda mais a meta.
+folder-focus-done = Em janeiro, a pasta pode marcar outra.
+folder-focus-done-yours = Marque outra meta ou devolva a escolha à pasta.
 
 folder-overview = Pastas do governo
 folder-overview-here = Aqui

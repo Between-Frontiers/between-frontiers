@@ -386,14 +386,19 @@ A árvore é um grafo, como nos editores de nós (xyflow): colunas são os níve
 custo típico no cabeçalho; curvas ligam cada tecnologia aos requisitos. Não há faixas por área:
 cada cartão fica perto dos cartões a que se liga, venham de que área vierem (desenho em camadas
 pelo baricentro), e só de leve perto das outras da sua área. A área é o ponto colorido no cartão,
-e o filtro por área acende as dela sem esconder o resto.
+e o filtro por área, uma lista ao lado das eras, acende as dela sem esconder o resto.
 Arrastar move, a roda do mouse aproxima, o minimapa no canto mostra onde se está e leva a
 qualquer ponto, e "Ajustar" mostra a árvore inteira. Passar o mouse por uma tecnologia acende o
-que ela pede e o que ela libera; o caminho até a tecnologia em foco fica animado. As abas de era
+que ela pede e o que ela libera; o caminho até a meta fica animado. As abas de era
 levam à primeira coluna da era. Com o zoom afastado, o cartão vira só a faixa do estágio, e das
-curvas ficam só as da tecnologia inspecionada ou do caminho até a meta.
+curvas ficam só as da tecnologia inspecionada ou do caminho até a meta, que leva o nome escrito ao lado.
 
-Clicar numa tecnologia desconhecida a marca como meta; clicar de novo desfaz. A faixa acima da árvore
-mostra a meta, quantas faltam, a soma dos pontos e a fila numerada, com a parte já feita da primeira;
-clicar num passo leva a árvore até ele. O cartão de cada passo traz o lugar dele na fila. Clicar numa
-tecnologia já conhecida mantém acesas as ligações dela até outro clique.
+Clicar numa tecnologia desconhecida a marca como meta; clicar de novo a tira, e clicar noutra troca,
+com "antes: X · desfazer" na faixa até o mês virar. A faixa, de uma linha só e sempre no lugar, diz a
+meta, quantas pesquisas faltam e o tempo no ritmo de hoje (`research_pace`; a conta está na dica), o
+passo de agora com a parte já feita e os seguintes; o que não cabe fica em "+N", que abre a fila
+inteira. Clicar num passo leva a árvore até ele, e o cartão de cada passo traz o número dele. Todo mês
+a pesquisa vai para o primeiro requisito aberto da fila. Onde só um programa nuclear abre o caminho, a
+meta aparece como parada, o tempo vai só até ali e "Falta programa nuclear" leva ao programa, em
+Governo → Defesa. A tela abre no caminho do passo de agora até a meta. Clicar numa tecnologia já
+conhecida mantém acesas as ligações dela até outro clique.

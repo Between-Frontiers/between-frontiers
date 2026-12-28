@@ -1614,6 +1614,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if res.close {
             state.research_open = false;
         }
+        if res.programme {
+            state.research_open = false;
+            super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
+            open_forces(state);
+        }
         if let (true, Some(tag)) = (res.take, &state.save.meta.player) {
             state.sim.send(Command::Issue(GameCommand::TakeLever {
                 tag: tag.clone(),

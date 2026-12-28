@@ -245,15 +245,15 @@ fn the_focus_is_taken_and_handed_back_and_says_when_it_is_found_out() {
     for (locale, take, back, done) in [
         (
             "pt-BR",
-            "Assumir: Foco da pesquisa",
-            "Devolver à pasta: Foco da pesquisa",
-            "Foco concluído",
+            "Assumir: Meta da pesquisa",
+            "Devolver à pasta: Meta da pesquisa",
+            "Meta alcançada",
         ),
         (
             "en",
-            "Take over: Research focus",
-            "Hand back: Research focus",
-            "Focus completed",
+            "Take over: Research goal",
+            "Hand back: Research goal",
+            "Goal reached",
         ),
     ] {
         let dir = user(&format!("focus-{locale}"));
