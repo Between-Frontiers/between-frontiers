@@ -11,6 +11,10 @@ use crate::journal::{OrdersView, Screen, WORKS_STEPS};
 use crate::keys::{self, Tip};
 use crate::text::{money, pct_read};
 
+/// The cover this close above the one lenders leave at is a warning. The largest order took about
+/// a twentieth of Great Britain's cover in a year and a half.
+const NEAR: f64 = 1.1;
+
 /// The orders given in this window that the reading does not tell yet, with the reading they were
 /// given over.
 #[derive(Clone, Copy, Debug, Default)]
@@ -81,6 +85,18 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &OrdersView, state: &mut OrdersUi, out:
         &pct_read(i18n, (v.debt * 100.0).round()),
     );
     bf_ui_kit::stat_row(ui, &i18n.tr("slump-orders-rate"), &pct_read(i18n, v.rate));
+    if let Some((cover, leaves)) = v.cover {
+        let share = |x: f64| pct_read(i18n, (x * 1000.0).round() / 10.0);
+        bf_ui_kit::noted(ui, &i18n.tr("slump-orders-cover-tip"), |ui| {
+            bf_ui_kit::stat_row_label(ui, &i18n.tr("slump-orders-cover"), &share(cover))
+        });
+        let line = i18n.tr_args("slump-orders-leaves", &[("leaves", arg(share(leaves)))]);
+        if cover <= leaves * NEAR {
+            bf_ui_kit::warn(ui, &line);
+        } else {
+            bf_ui_kit::small(ui, &line);
+        }
+    }
     let to_works = bf_ui_kit::link(ui, &i18n.tr("journal-open-works"));
     if to_works.clicked() || keys::single(ui, "journal.slump.open-works", 'W', to_works.rect) {
         out.open = Some(Screen::Works);

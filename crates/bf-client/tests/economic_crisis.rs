@@ -21,6 +21,7 @@ fn read(world: &bf_sim::game::GameWorld, r: &bf_sim::game::Rules) -> Option<Entr
         conduct: None,
         slow: None,
         crisis_works: r.switches.crisis_works,
+        risk_band: None,
     };
     let day = Date::new(1931, 6, 1);
     let j = bf_client::journal::read(world, Some("USA"), day, rules).expect("journal");
@@ -132,6 +133,7 @@ fn the_entry_reads_the_crisis_and_what_can_be_done() {
     assert_eq!((o.works, o.hold_taxes), (10, false));
     assert!(o.room[0] == 0.0 && o.room[1] < o.room[3], "{:?}", o.room);
     assert!(o.room[3] <= o.gdp * 0.0201);
+    assert_eq!(o.cover, None, "no gold rule, no cover");
     let works = answer(&with, "works");
     assert_eq!(works.folder, None);
     assert_eq!(works.state, State::Fixed { folder: false });

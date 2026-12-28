@@ -15,16 +15,18 @@ struct Arm {
     jobless: Vec<Fixed>,
     debt: Vec<Fixed>,
     works: Vec<Fixed>,
+    /// What else may explain it, on the 1st of each month.
+    trace: Vec<String>,
     /// Months the crisis stayed open.
     open: usize,
 }
 
-fn arm(w: &GameWorld, rules: &Rules, from: Date, ci: usize, tag: &str, order: bool) -> Arm {
+fn arm(w: &GameWorld, rules: &Rules, from: Date, ci: usize, tag: &str, order: u16) -> Arm {
     let mut s = Session::new(w.clone(), 1925, from, 2, Some(rules.clone()));
-    if order {
+    if order > 0 {
         s.submit(GameCommand::SetCrisisResponse {
             tag: tag.into(),
-            works: 20,
+            works: order,
             hold_taxes: false,
         });
     }
@@ -32,6 +34,7 @@ fn arm(w: &GameWorld, rules: &Rules, from: Date, ci: usize, tag: &str, order: bo
         jobless: Vec::new(),
         debt: Vec::new(),
         works: Vec::new(),
+        trace: Vec::new(),
         open: 0,
     };
     let (mut month, start) = (from.month, from.to_days());
@@ -44,6 +47,26 @@ fn arm(w: &GameWorld, rules: &Rules, from: Date, ci: usize, tag: &str, order: bo
             month = day.month;
             a.jobless.push(w.slump.countries[ci].jobless);
             a.debt.push(w.econ.markets[ci].money.total_debt());
+            let (m, g) = (&w.econ.markets[ci], &w.gold.countries[ci]);
+            let c = &w.confidence.markets[ci];
+            a.trace.push(format!(
+                "{}-{:02};{};{};{};{:?};{};{};{};{};{};{};{};{};{}",
+                day.year,
+                day.month,
+                w.slump.countries[ci].jobless,
+                m.money.policy_rate,
+                m.money.bond_rate,
+                g.regime,
+                g.cover,
+                g.weeks_short,
+                c.run,
+                c.investor,
+                c.bank,
+                c.household,
+                m.money.price_level,
+                m.budget.works,
+                w.slump.open(ci),
+            ));
             a.open += usize::from(w.slump.open(ci));
         }
     }
@@ -75,8 +98,8 @@ fn two_years_with_the_order_and_without_it() {
                 return true;
             }
             let gdp = w.econ.markets[ci].gdp_last_year;
-            let with = arm(w, &rules, day, ci, tag, true);
-            let without = arm(w, &rules, day, ci, tag, false);
+            let with = arm(w, &rules, day, ci, tag, 20);
+            let without = arm(w, &rules, day, ci, tag, 0);
             let worst = |a: &Arm| a.jobless.iter().copied().max().unwrap_or_default();
             let owed = |a: &Arm| a.debt.last().copied().unwrap_or_default() / gdp;
             let year = |a: &Arm| a.works[..52].iter().copied().sum::<Fixed>();
@@ -92,6 +115,15 @@ fn two_years_with_the_order_and_without_it() {
             );
             println!("  {tag} desemprego com {:?}", with.jobless);
             println!("  {tag} desemprego sem {:?}", without.jobless);
+            // Smaller orders: an effect grows with the order, an accident does not.
+            println!(
+                "{tag} doses;ordem, por mil;mês;desemprego;juro;juro do título;regime;cobertura;semanas curtas;corrida;investidor;banco;família;preços;obra na semana;aberta"
+            );
+            for order in [0, 1, 5, 10, 20] {
+                for t in arm(w, &rules, day, ci, tag, order).trace {
+                    println!("{tag} doses;{order};{t}");
+                }
+            }
             false
         });
     }

@@ -432,6 +432,9 @@ pub struct Rules<'a> {
     pub slow: Slow<'a>,
     /// The switch `crisis_works`: what may be ordered against an economic crisis.
     pub crisis_works: bool,
+    /// How far above the gold floor lenders start to leave, as a share of it
+    /// (`CapitalRules::risk_band`), with the switch `capital_follows_rate`.
+    pub risk_band: Option<Fixed>,
 }
 
 fn f(x: Fixed) -> f64 {

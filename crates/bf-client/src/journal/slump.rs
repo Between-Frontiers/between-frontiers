@@ -91,9 +91,18 @@ pub struct OrdersView {
     pub debt: f64,
     /// Percent a year, of the bonds.
     pub rate: f64,
+    /// On gold: the reserves over the money, and the cover from which lenders start to leave.
+    pub cover: Option<(f64, f64)>,
 }
 
-fn orders(world: &GameWorld, c: usize, m: &Market) -> OrdersView {
+fn orders(world: &GameWorld, c: usize, m: &Market, rules: &Rules<'_>) -> OrdersView {
+    let cover = (rules.gold.zip(world.gold.countries.get(c)))
+        .filter(|(_, g)| g.regime == Regime::Gold)
+        .and_then(|(r, g)| {
+            let floor = *r.legal_cover.get(c)? * r.floor;
+            let leaves = floor + floor * rules.risk_band.unwrap_or_default();
+            Some((f(g.cover), f(leaves)))
+        });
     let o = world.crisis_orders.of(c);
     let gdp = f(m.gdp_last_year);
     OrdersView {
@@ -108,6 +117,7 @@ fn orders(world: &GameWorld, c: usize, m: &Market) -> OrdersView {
             0.0
         },
         rate: f(m.money.bond_rate),
+        cover,
     }
 }
 
@@ -171,7 +181,7 @@ pub(super) fn entry(
         tax: f(adjust - Fixed::ONE),
         bought: f(austerity(m) - Fixed::ONE),
         answers: answers(world, c, m, date, rules, works),
-        orders: rules.crisis_works.then(|| orders(world, c, m)),
+        orders: rules.crisis_works.then(|| orders(world, c, m, rules)),
     });
     out.push(e);
 }
