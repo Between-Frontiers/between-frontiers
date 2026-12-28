@@ -14,16 +14,17 @@ Where the table names no module, the component is at the root of the kit; those 
 |---|---|---|---|
 | A1 | a number that sums up the country, the state or the window | short label, number, unit; no bar | `Stat` |
 | A2 | a share with a known ceiling (0 to 100 %) | one bar with its ceiling; never for years, dollars or counts | `figures::meter` |
-| A3 | part of a whole, up to 5 parts | a 100 % strip with the parts, the total of each written once, in the key | `figures::share_bar` |
+| A3 | part of a whole, up to 5 parts | a 100 % strip with the parts, the total of each written once, in the key. Where the parts take sides (who loses, who stays the same, who gains), each name is under its end of the strip | `figures::share_bar`, `figures::sides` |
 | A4 | part of a whole, more than 5 parts | bars from the largest to the smallest, the rest together in "others", which opens | `figures::RankedBars` with `rest` |
 | A5 | items of one kind to compare | ordered bars, one zero, one scale for the whole list; values on both sides start at the same zero | `figures::RankedBars` |
 | A5b | items on one scale, each with its own ceiling (the parts of readiness) | the track of each ends at its ceiling; ordered by what is lacking | `figures::RankedBars` with `room` |
+| A5c | for and against, with a weight beside it (groups before a law) | length = weight, side = sign of the stance, its strength only in the number; the zero in the middle, one scale and one order in the whole folder; the weight in its own column, never in brackets in the name; the ends say what each side is, and the stance is in the tip of the bar | `figures::RankedBars` with `sides` |
 | A6 | a distribution over bands with an order of their own (age, income) | bars in that order, not by size; bands of one meaning painted alike, their total written once | `figures::Bands` |
 | A6b | the same distribution at another date or place | a thin outline over the bars, in the same unit | `figures::Bands` with `outline` |
 | A7 | change over time | a line; only with two stored years or more; one measure per axis, never two axes | `Trend` |
 | A8 | the same value in every item | a single line ("All classes · 6.50"); never N equal bars | `figures::RankedBars` with `all` |
 | A9 | progress towards a threshold | a bar with the threshold marked and "N to go" | `figures::Threshold` |
-| A10 | before against after, or alternatives against the one in force (law, treaty, method) | aligned columns; what is in force and what is proposed have their own mark; the difference with its sign | `figures::compare` |
+| A10 | before against after, or alternatives against the one in force (law, treaty, method) | aligned columns; what is in force and what is proposed have their own mark; the difference with its sign. Columns of one family share a head (`Head::over`), the base of a percentage is in the tip of the head, and the columns that do not fit go on in another table below: none is left out. An option that waits for something has a padlock in place of the ring, and under its name what it waits for, as a link (`CompareRow::needs`). The head stays at the top while the rows scroll | `figures::compare` |
 | A11 | data that does not exist | a dash (`figures::NONE`) and no bar; zero is zero and has its place on the scale | all |
 | A12 | a series with no stored years | the chart goes away; no line of zeros is drawn | `Trend` |
 
@@ -84,6 +85,7 @@ C7 is for charts with many marks.
 | F2b | The ring of the red pen is only for the open page (`page_tabs`). A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`), or the sign of the number. |
 | F3 | Our own engraved icons first. Photographs only from the public domain or CC0, with a file of sources. |
 | F4 | Another game's mechanics may inspire; its drawing is not copied. |
+| F5 | A group of laws has an emblem (`areas::paint`): one solid figure in one ink, read at 24 px, in its row of the list and nowhere else. It copies no emblem that exists and is no political symbol. What is chosen on the left is not named again in the middle. No empty frame waits for a photograph. |
 
 The five colours of `SERIES` were checked on the sheet, in that order: each stands apart from its neighbour
 for a reader who cannot tell red from green too, and all have a contrast of 3:1 with the paper.
@@ -150,7 +152,7 @@ These hold over A to I where they disagree.
 | J10 | I9 | the reason why something is off is the same text at every resolution |
 | J11 | I11 | the prints include the worst case combined: full, with an error and with a line open at once |
 | J12 | C3 | what "see numbers" opens does not repeat what is already in sight |
-| J13 | new | changing tab or folder, or opening a detail, does not change the size or the place of the window, nor the height of the fixed area: the control stays under the pointer. What expands in the fixed area opens over it. Every Government folder opens 1040 wide, centred, as tall as the screen leaves, up to 900 |
+| J13 | new | changing tab or folder, or opening a detail, does not change the size or the place of the window, nor the height of the fixed area: the control stays under the pointer. What expands in the fixed area opens over it. Every Government folder opens 1040 wide, centred, as tall as the screen leaves, up to 900; the laws alone are up to 1440 wide, over the same middle. On a large sheet the letters and the rows grow (`surface::roomy`) instead of leaving bare paper |
 | J14 | new | a selection and a scale of outcomes do not share a colour: a choice is in the common ink (F2b) |
 | J15 | new | text of at least 13 px at 1280 × 720. **Pending**: no test measures it |
 | J16 | new | the main button loses its emphasis when a refusal is expected |

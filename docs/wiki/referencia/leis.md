@@ -99,10 +99,10 @@ Por categoria e grupo, na ordem do catálogo. Cada efeito em milésimos: os que 
 
 | Lei | Efeitos |
 |---|---|
-| Ensino tradicional (`traditional_schooling`) | Meta de matrícula escolar 50, Meta de matrícula no ensino médio 20, Meta de matrícula no ensino superior 5, Privilégio da Igreja 300 |
-| Ensino privado (`private_schooling`) | Parcela do Estado no ensino 200, Meta de matrícula escolar 250, Meta de matrícula no ensino médio 100, Meta de matrícula no ensino superior 20, Privilégio da Igreja 150 |
-| Primário obrigatório (`compulsory_primary`) | Parcela do Estado no ensino 700, Meta de matrícula escolar 800, Meta de matrícula no ensino médio 250, Meta de matrícula no ensino superior 50 |
-| Secundário universal (`universal_secondary`) | Parcela do Estado no ensino 900, Meta de matrícula escolar 1000, Meta de matrícula no ensino médio 900, Meta de matrícula no ensino superior 300 |
+| Ensino tradicional (`traditional_schooling`) | Meta de matrícula no ensino primário 50, Meta de matrícula no ensino médio 20, Meta de matrícula no ensino superior 5, Privilégio da Igreja 300 |
+| Ensino privado (`private_schooling`) | Parcela do Estado no ensino 200, Meta de matrícula no ensino primário 250, Meta de matrícula no ensino médio 100, Meta de matrícula no ensino superior 20, Privilégio da Igreja 150 |
+| Primário obrigatório (`compulsory_primary`) | Parcela do Estado no ensino 700, Meta de matrícula no ensino primário 800, Meta de matrícula no ensino médio 250, Meta de matrícula no ensino superior 50 |
+| Secundário universal (`universal_secondary`) | Parcela do Estado no ensino 900, Meta de matrícula no ensino primário 1000, Meta de matrícula no ensino médio 900, Meta de matrícula no ensino superior 300 |
 
 
 ## Direitos

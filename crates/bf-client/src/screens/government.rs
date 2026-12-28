@@ -252,6 +252,10 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// pointer.
 const WINDOW: Vec2 = Vec2::new(1040.0, 900.0);
 
+/// The laws alone are wider, over the same middle: a table of alternatives stands between the list
+/// and the groups.
+const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
+
 /// The smallest the player may make the window.
 const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
 
@@ -290,7 +294,12 @@ pub fn show(
         .filter(|r| r.center().x < screen.center().x)
         .map_or(screen.left(), |r| r.right())
         + space::LG;
-    let size = WINDOW.min(Vec2::new(
+    let size = if window.tab == Tab::Laws {
+        WIDE_WINDOW
+    } else {
+        WINDOW
+    }
+    .min(Vec2::new(
         screen.right() - space::LG - left,
         screen.bottom() - top - space::LG,
     ));
@@ -331,6 +340,11 @@ pub fn show(
                 None => shown.label_key(),
             };
             bf_ui_kit::title(ui, &i18n.tr(title));
+            if let Some(tag) =
+                tag.filter(|_| shown == Tab::Laws && super::laws::narrow(page.width()))
+            {
+                super::laws::title_button(ui, i18n, snap, tag);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("gov-close");
                 let tip = keys::tip(ui.ctx(), &label, id::BACK);
