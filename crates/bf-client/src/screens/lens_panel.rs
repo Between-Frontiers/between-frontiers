@@ -10,6 +10,7 @@ use egui::{Align2, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use crate::keys::{self, Tip, id};
 use crate::map::MapView;
 use crate::map::lens::{self, Lens};
+use crate::power_view::Standing;
 use crate::world::World;
 
 // Wide enough for the seven families in English and Portuguese, as the kit draws them
@@ -95,7 +96,7 @@ fn family(lens: Lens) -> Family {
         Lens::Resource(_) => Family::Resources,
         Lens::Climate => Family::Climate,
         Lens::Farm(_) => Family::Farms,
-        Lens::Local(_) => Family::Infrastructure,
+        Lens::Local(_) | Lens::Systems => Family::Infrastructure,
         Lens::Sea => Family::Sea,
         Lens::Influence { .. }
         | Lens::Blocs(_)
@@ -107,11 +108,21 @@ fn family(lens: Lens) -> Family {
     }
 }
 
+/// The goods of [`lens::LOCAL_GOODS`], then the systems of power lines.
+const INFRA_ITEMS: [&str; 3] = [lens::LOCAL_GOODS[0], lens::LOCAL_GOODS[1], "systems"];
+
+fn infra_lens(i: usize) -> Lens {
+    match i {
+        i if i < lens::LOCAL_GOODS.len() => Lens::Local(i),
+        _ => Lens::Systems,
+    }
+}
+
 fn items(fam: Family) -> &'static [&'static str] {
     match fam {
         Family::Resources => RESOURCES,
         Family::Farms => FARMS,
-        Family::Infrastructure => &lens::LOCAL_GOODS,
+        Family::Infrastructure => &INFRA_ITEMS,
         Family::Ties => &TIES_ITEMS,
         Family::States => &crate::state_metric::METRICS,
         _ => &[],
@@ -263,7 +274,7 @@ pub fn all_lenses() -> Vec<Lens> {
     let mut out = vec![Lens::Political, Lens::Climate];
     out.extend((0..RESOURCES.len()).map(Lens::Resource));
     out.extend((0..FARMS.len()).map(Lens::Farm));
-    out.extend((0..lens::LOCAL_GOODS.len()).map(Lens::Local));
+    out.extend((0..INFRA_ITEMS.len()).map(infra_lens));
     out.push(Lens::Sea);
     out.extend((0..TIES_ITEMS.len()).map(ties_lens));
     out.extend((0..crate::state_metric::METRICS.len()).map(Lens::State));
@@ -274,6 +285,7 @@ pub fn all_lenses() -> Vec<Lens> {
 fn item_label(i18n: &I18n, fam: Family, key: &str) -> String {
     match fam {
         Family::Resources => i18n.tr(&format!("resource-{key}")),
+        Family::Infrastructure if key == "systems" => i18n.tr("lens-systems"),
         Family::Infrastructure => i18n.tr(&format!("good-{key}")),
         Family::Ties => i18n.tr(&format!("lens-ties-{key}")),
         Family::States => i18n.tr(&format!("lens-state-{key}")),
@@ -300,6 +312,7 @@ pub fn name(i18n: &I18n, lens: Lens) -> String {
         Lens::Local(i) => lens::LOCAL_GOODS
             .get(i)
             .map(|k| i18n.tr(&format!("good-{k}"))),
+        Lens::Systems => Some(i18n.tr("lens-systems")),
         Lens::Influence { .. } | Lens::Blocs(_) => ties_index(lens)
             .and_then(|i| TIES_ITEMS.get(i))
             .map(|k| item_label(i18n, Family::Ties, k)),
@@ -512,6 +525,7 @@ pub fn show(
     if let Some(area) = lay.list {
         let selected = match current {
             Lens::Resource(i) | Lens::Farm(i) | Lens::Local(i) | Lens::State(i) => i,
+            Lens::Systems => INFRA_ITEMS.len() - 1,
             Lens::Influence { .. } | Lens::Blocs(_) | Lens::War | Lens::Fronts | Lens::Gold => {
                 ties_index(current).unwrap_or(usize::MAX)
             }
@@ -576,7 +590,7 @@ pub fn show(
                         chosen = true;
                         next = match fam {
                             Family::Resources => Lens::Resource(i),
-                            Family::Infrastructure => Lens::Local(i),
+                            Family::Infrastructure => infra_lens(i),
                             Family::Ties => ties_lens(i),
                             Family::States => Lens::State(i),
                             _ => Lens::Farm(i),
@@ -689,6 +703,10 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
         gold_legend(ui, i18n, world);
         return;
     }
+    if current == Lens::Systems {
+        systems_legend(ui, i18n, world);
+        return;
+    }
     if current == Lens::Theatres {
         let Some(t) = world.theatres.as_deref() else {
             bf_ui_kit::small(ui, &i18n.tr("lens-no-data"));
@@ -752,6 +770,7 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
         Lens::Political
         | Lens::Pick
         | Lens::Local(_)
+        | Lens::Systems
         | Lens::Sea
         | Lens::Influence { .. }
         | Lens::Blocs(_)
@@ -761,6 +780,51 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
         | Lens::Theatres
         | Lens::State(_) => {}
     }
+}
+
+/// The systems of power lines: what the colours say, how many there are, and how a line stands.
+fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) {
+    let Some(view) = world.live_power.as_deref() else {
+        bf_ui_kit::small(ui, &i18n.tr("legend-systems-off"));
+        return;
+    };
+    bf_ui_kit::caption(ui, &i18n.tr("legend-systems"));
+    let count = Arg::Num(view.systems.len() as f64);
+    bf_ui_kit::small(
+        ui,
+        &i18n.tr_args("legend-systems-count", &[("systems", count)]),
+    );
+    swatch(ui, lens::ALONE, false, &i18n.tr("legend-systems-alone"));
+    for (standing, key) in [
+        (Standing::Working, "legend-line-working"),
+        (Standing::Full, "legend-line-full"),
+        (Standing::Stopped, "legend-line-stopped"),
+        (Standing::GoingUp, "legend-line-going-up"),
+    ] {
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(Vec2::new(52.0, 14.0), Sense::hover());
+            crate::map::power_lines::sample(ui, r, standing);
+            bf_ui_kit::small(ui, &i18n.tr(key));
+        });
+    }
+}
+
+fn systems_tip(i18n: &I18n, world: &World, state: usize) -> Option<String> {
+    let view = world.live_power.as_deref()?;
+    let Some(system) = view.of.get(state)?.and_then(|i| view.systems.get(i)) else {
+        return Some(i18n.tr("tip-systems-alone"));
+    };
+    let gwh = system.demand / 1000.0;
+    let figure = i18n.decimal(gwh, if gwh < 10.0 { 1 } else { 0 });
+    let met = crate::text::pct_text(i18n, i18n.decimal(system.met * 100.0, 0));
+    Some(i18n.tr_args(
+        "tip-systems",
+        &[
+            ("states", Arg::Num(system.states.len() as f64)),
+            ("demand", Arg::String(figure)),
+            ("met", Arg::String(met)),
+        ],
+    ))
 }
 
 /// A legend of many colours, each with its name, in two columns.
@@ -923,6 +987,7 @@ pub fn tooltip_line(
             let name = Arg::String(theatre_name(i18n, &of.list[usize::from(t)].0));
             Some(i18n.tr_args("tip-theatre", &[("theatre", name)]))
         }
+        Lens::Systems => systems_tip(i18n, world, state),
         Lens::State(m) => state_tip(i18n, world, state, m),
         Lens::Local(i) => {
             let v = world.live_local.get(state)?.get(i).copied()?;

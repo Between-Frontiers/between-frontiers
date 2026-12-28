@@ -10,6 +10,7 @@ pub mod gpu;
 pub mod ground;
 pub mod landmark;
 pub mod lens;
+pub mod power_lines;
 pub mod rails;
 pub mod sea;
 pub mod ship;
@@ -850,6 +851,7 @@ pub struct MapView {
     pub zones: zones::Zones,
     /// The railways between the cities, seen with them.
     pub rails: rails::Rails,
+    pub wires: power_lines::Wires,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -892,6 +894,7 @@ impl MapView {
             cities: cities::Cities::default(),
             zones: zones::Zones::default(),
             rails: rails::Rails::default(),
+            wires: power_lines::Wires::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -1255,6 +1258,14 @@ impl MapView {
             (world, &self.cities, map),
             &mut self.rails,
             shown,
+        );
+        power_lines::paint(
+            &ui.painter().with_clip_rect(rect),
+            rect,
+            &camera,
+            (world, &self.cities),
+            &mut self.wires,
+            (self.lens, shown),
         );
         let theatres = map.theatres.as_ref().filter(|_| on_theatres);
         if let Some(t) = theatres {
