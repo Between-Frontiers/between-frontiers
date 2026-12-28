@@ -1885,7 +1885,7 @@ depois, uma queda que coube entre dois dezembros some do gráfico, e a queda seg
 
 O jogador não tinha como saber que o país entrou em crise, nem o que podia fazer a respeito. Com a chave,
 `bf_sim::slump` lê cada país no dia 1 do mês e abre uma crise pelo que a simulação mede, nunca por data. Nesta
-fase ela só avisa e mostra as respostas. Desligada, nada é medido.
+fase ela só avisa e mostra as respostas. Desligada, nada é medido. O perfil do jogo (`play`) a liga; o medido (`rd1`), não.
 
 ### O sinal
 
