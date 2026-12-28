@@ -417,6 +417,36 @@ impl TechTree {
         self.techs.iter().position(|t| t.key == key)
     }
 
+    /// The way to `goal`: every requirement of it, direct or not, still below the science stage,
+    /// from the first to the last (by level), then the goal itself. Each one comes after what it
+    /// requires. Empty once the goal is understood.
+    pub fn way_to(&self, stages: &[Stage], goal: usize) -> Vec<usize> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut stack = vec![goal];
+        while let Some(t) = stack.pop() {
+            if stages.get(t).is_none_or(|s| *s >= Stage::Science) || !seen.insert(t) {
+                continue;
+            }
+            stack.extend(self.techs[t].requires.iter().map(|&r| usize::from(r)));
+        }
+        let mut out: Vec<usize> = seen.into_iter().collect();
+        out.sort_by_key(|&t| (self.techs[t].level, t));
+        out
+    }
+
+    /// What a country with the goal `goal` researches this month: the first technology on the
+    /// way whose requirements are met, the goal itself once nothing is missing. `None` once the
+    /// goal is understood, or while only what a nuclear programme opens is left.
+    pub fn next_toward(&self, stages: &[Stage], goal: usize, programme: bool) -> Option<usize> {
+        self.way_to(stages, goal).into_iter().find(|&t| {
+            (programme || !self.techs[t].programme_only)
+                && self.techs[t]
+                    .requires
+                    .iter()
+                    .all(|&r| stages[usize::from(r)] >= Stage::Science)
+        })
+    }
+
     /// Stage of `tech` on 1 January 1925 in the country `tag`.
     pub fn start_stage(&self, tech: usize, tag: &str) -> Stage {
         self.techs[tech].start.as_ref().map_or(Stage::Unknown, |s| {
@@ -435,7 +465,9 @@ pub struct ResearchState {
     pub stage: Vec<Vec<Stage>>,
     /// Progress toward the next stage, 0–1 of its requirement.
     pub progress: Vec<Vec<Fixed>>,
-    /// Technology the country chose to research; `None` lets the country pick by itself.
+    /// Technology the country chose to research, open or not: while something it requires is
+    /// missing, that comes first ([`TechTree::next_toward`]). `None` lets the country pick by
+    /// itself.
     pub focus: Vec<Option<u16>>,
     /// Research effort produced last month, by country.
     pub points: Vec<Fixed>,

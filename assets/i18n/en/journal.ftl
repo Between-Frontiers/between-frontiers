@@ -54,6 +54,7 @@ journal-large-completes = The { $building } opens and the state pays no more for
 journal-research-title-focus = Researching { $tech }
 journal-research-title-auto = On its way: { $tech }
 journal-research-cause-focus = The technology the government chose to research.
+journal-research-cause-goal = On the way to { $tech }, the goal you chose.
 journal-research-cause-auto = No focus chosen: the country spreads its research by itself. These are the prototypes closest to industry.
 journal-research-enter-focus = A focus is chosen
 journal-research-enter-auto = No focus chosen

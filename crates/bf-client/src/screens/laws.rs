@@ -108,7 +108,8 @@ pub fn title_button(ui: &mut Ui, i18n: &I18n, snap: &crate::sim::Snapshot, tag: 
 /// Where a press on the page leads.
 #[derive(Default)]
 struct Leads {
-    research: bool,
+    /// To the technology a law waits for, by its key.
+    research: Option<String>,
     budget: bool,
 }
 
@@ -231,7 +232,9 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         cx.commands.push(command);
         picked.sent = Some((law, cx.snap.tick));
     }
-    *cx.open_research |= leads.research;
+    if leads.research.is_some() {
+        *cx.open_technology = leads.research;
+    }
     if leads.budget {
         *cx.goto = Some(Tab::Budget);
     }
@@ -508,7 +511,11 @@ fn laws(
             picked.law = Some(laws[k]);
         }
     }
-    leads.research |= table.link.is_some();
+    if let Some(k) = table.link
+        && let Some((tech, _)) = view.lock(laws[k])
+    {
+        leads.research = Some(tech.to_owned());
+    }
     if view.group_key(group) == "taxation" {
         let link = bf_ui_kit::link(ui, &i18n.tr("laws-tax-rates"));
         leads.budget |= link.clicked() || keys::single(ui, "laws.budget", 'O', link.rect);
@@ -939,8 +946,9 @@ impl Chosen<'_> {
                 ui.spacing_mut().item_spacing.y = space::XS;
                 let [text, tip] = needs_text(i18n, (tech, stage));
                 let link = bf_ui_kit::link_plain(ui, &text);
-                leads.research |=
-                    link.clicked() || keys::single(ui, "laws.research", 'E', link.rect);
+                if link.clicked() || keys::single(ui, "laws.research", 'E', link.rect) {
+                    leads.research = Some(tech.to_owned());
+                }
                 link.on_hover_text(bf_ui_kit::tooltip_text(&tip));
                 Button::secondary(&i18n.tr("laws-propose-shut"))
                     .width(f32::INFINITY)
