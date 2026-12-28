@@ -330,6 +330,7 @@ fn on_front(id: u32, front: u32, stock: Stock, n: Fixed) -> Contingent {
         from: None,
         cohesion: Fixed::ONE,
         march: None,
+        pinned: false,
     }
 }
 
@@ -497,4 +498,90 @@ fn the_journeys_at_war() {
         cc.get(asia[0]).map(|c| (c.transit, c.march)),
         Some((0, None))
     );
+}
+
+/// A goal in Indochina: the men come from the capital's theatre and nobody leaves again for a
+/// year; one pinned stays, and with the goal taken down to nothing those from Europe come back.
+#[test]
+fn a_theatre_reaches_its_goal_and_keeps_it() {
+    let mut d = data(true);
+    d.switches.contingent_moves = true;
+    d.switches.theatre_goals = true;
+    let mut s = start(&d, Some("FRA"));
+    s.sim.run_until(Date::new(1925, 2, 3));
+    let (home, far) = (theatre(&d, "FRA-"), theatre(&d, "VNM-"));
+    let men = |c: &CountryContingents, t: u8| -> Fixed {
+        let at = c.list.iter().filter(|c| c.theatre == t);
+        at.map(|c| c.elements()).sum()
+    };
+    let before = men(mine(s.world(), "FRA"), far);
+    // 40 thousand more, which is no whole number of contingents of 15.
+    let goal = before.to_int_floor() as u32 * 1000 + 40_000;
+    let pinned = {
+        let at = |c: &&Contingent| c.theatre == home && !c.colonial();
+        mine(s.world(), "FRA").list.iter().find(at).unwrap().id
+    };
+    s.submit(GameCommand::PinContingents {
+        tag: "FRA".into(),
+        contingents: vec![pinned],
+        on: true,
+    });
+    s.submit(GameCommand::SetTheatreGoal {
+        tag: "FRA".into(),
+        theatre: far,
+        men: Some(goal),
+    });
+    let mut weeks = 0;
+    loop {
+        week_on(&mut s);
+        weeks += 1;
+        let g = mine(s.world(), "FRA").goals()[0];
+        if g.there >= g.want - Fixed::ONE {
+            break;
+        }
+        assert!(weeks < 40, "{g:?}");
+    }
+    whole(&d, s.world(), "FRA");
+    let there: Vec<u32> = {
+        let at = |c: &&Contingent| c.theatre == far && !c.colonial();
+        let l = mine(s.world(), "FRA").list.iter().filter(at);
+        l.map(|c| c.id).collect()
+    };
+    assert!(!there.is_empty());
+    for week in 0..52 {
+        week_on(&mut s);
+        let cc = mine(s.world(), "FRA");
+        let away = |c: &&Contingent| c.theatre == far && c.march.is_some();
+        assert_eq!(cc.list.iter().filter(away).count(), 0, "week {week}");
+        let g = cc.goals()[0];
+        let short = g.want - g.there - g.coming;
+        assert!(short < Fixed::from_int(16), "week {week}: {g:?}");
+        assert!(short > Fixed::from_int(-16), "week {week}: {g:?}");
+    }
+    let cc = mine(s.world(), "FRA");
+    assert!(cc.get(pinned).is_some_and(|c| c.theatre == home));
+    let bytes = encode_world(s.world(), None).unwrap();
+    assert_eq!(
+        decode_world(&bytes).unwrap().contingents,
+        s.world().contingents
+    );
+    s.submit(GameCommand::SetTheatreGoal {
+        tag: "FRA".into(),
+        theatre: far,
+        men: Some(0),
+    });
+    for _ in 0..40 {
+        week_on(&mut s);
+    }
+    let cc = mine(s.world(), "FRA");
+    let left = |c: &&Contingent| c.theatre == far && !c.colonial();
+    assert_eq!(cc.list.iter().filter(left).count(), 0);
+    assert!(men(cc, far).is_positive(), "the colonial troops stay");
+    whole(&d, s.world(), "FRA");
+}
+
+fn week_on(s: &mut Session) {
+    for _ in 0..7 {
+        s.sim.step();
+    }
 }
