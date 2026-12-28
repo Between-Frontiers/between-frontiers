@@ -36,6 +36,7 @@
         "basics_by_own_goods", "state_firm_profit_once", "households_spend_spare",
         "cost_by_building", "upkeep_replaces_wear", "mechanized_works_by_technology",
         "fear_keeps_money", "fertility_before_fall", "fertility_custom", "fertility_start_1925",
+        "flight_ends_with_reserves",
         "fixed_methods", "fleet_fuel", "fleet_missions", "folder_delegation", "force_aging",
         "forces", "forces_1925_minor", "forces_1925_quality", "training_by_class",
         "forces_1925_standard", "forces_orders_trade", "foreign_contract", "foreign_flow",
@@ -69,6 +70,7 @@
         "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve",
+        "economic_crisis",
     ],
     left_out: {
         "last_plant_upkeep":

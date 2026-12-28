@@ -794,7 +794,7 @@ fn probe(w: &bf_sim::game::GameWorld, d: Date) {
             "probe {}-{:02} {}: profit {:.4e} trend {:.4e} idle {:.4} trend {:.4} loss {:?} \
              conf {inv}/{bank}/{hh} frag {frag} contagion {cont} run {run} \
              debt {:.4e} debt/gdp {:.4} pool {:.4e} prices {:.2} infl {:.2} policy {:.2} \
-             bond {:.2} util {:.3} gdp {:.4e} gdp_last_year {:.4e} savings {:.4e} \
+             bond {:.2} util {:.3} gdp {:.4e} gdp_last_year {:.4e} made {:.6e} savings {:.4e} \
              idle_savings {:.4e} weekly_income {:.4e} service {:?}",
             d.year,
             d.month,
@@ -814,6 +814,7 @@ fn probe(w: &bf_sim::game::GameWorld, d: Date) {
             util,
             f(x.gdp),
             f(gdp_y),
+            f(m.gdp_running),
             savings,
             idle_savings,
             income,

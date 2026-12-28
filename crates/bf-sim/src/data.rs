@@ -208,6 +208,7 @@ impl CapitalFile {
             devaluation: milli(self.devaluation),
             risk_band: milli(self.risk_band),
             control_premium: milli(self.control_premium),
+            ends_with_reserves: false,
         })
     }
 }
@@ -341,6 +342,7 @@ impl GoldFile {
                     weeks,
                 }),
             base_1925: Vec::new(),
+            ends_with_reserves: false,
         })
     }
 }
@@ -2216,11 +2218,27 @@ impl GameData {
                         r.ai = None;
                         std::sync::Arc::new(r)
                     }
+                })
+                .map(|g| {
+                    if !switches.flight_ends_with_reserves || !switches.capital_follows_rate {
+                        return g;
+                    }
+                    let mut r = (*g).clone();
+                    r.ends_with_reserves = true;
+                    std::sync::Arc::new(r)
                 }),
             capital: self
                 .capital
                 .clone()
-                .filter(|_| switches.capital_follows_rate && switches.payments_settle),
+                .filter(|_| switches.capital_follows_rate && switches.payments_settle)
+                .map(|c| {
+                    if !switches.flight_ends_with_reserves || !switches.gold_standard {
+                        return c;
+                    }
+                    let mut r = (*c).clone();
+                    r.ends_with_reserves = true;
+                    std::sync::Arc::new(r)
+                }),
             biomass: self.biomass.clone().filter(|_| switches.household_biomass),
             admin: self
                 .admin

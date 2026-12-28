@@ -387,6 +387,10 @@ pub struct GameWorld {
     /// `volunteer_reserve`); empty while it is off. Written with the forces (`WAR`).
     #[serde(default)]
     pub part_time: crate::war::reserve::PartTimeState,
+    /// The economic crisis of each country (`crate::slump`, switch `economic_crisis`); empty while
+    /// it is off. Written by `slump::SLUMP`.
+    #[serde(default)]
+    pub slump: crate::slump::SlumpState,
 }
 
 impl HashState for GameWorld {
@@ -689,6 +693,11 @@ impl HashState for GameWorld {
             h.section("part_time");
             self.part_time.hash_state(h);
         }
+        // Worlds that read no economic crisis keep their hash.
+        if !self.slump.is_empty() {
+            h.section("slump");
+            self.slump.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -844,6 +853,7 @@ impl GameWorld {
             power_lines: Default::default(),
             governing: Default::default(),
             part_time: Default::default(),
+            slump: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3486,6 +3496,12 @@ pub struct Switches {
     /// frota pelo jogador"): the whole navy holds a zone, blockades an enemy or stays in port.
     /// Read with the rules. Off: every navy follows the natural rule.
     pub fleet_missions: bool,
+    /// Capital flight ends with the reserves (`econ::capital`, `econ::gold`,
+    /// docs/state.pt-BR.md, "A fuga acaba com a reserva"): on gold, the private capital that
+    /// leaves a country in a week is at most its reserves, the rest stays a claim, and a country
+    /// with none left leaves gold that week. Needs `gold_standard` and `capital_follows_rate`;
+    /// off, what the reserves do not cover is paid in the country's own currency.
+    pub flight_ends_with_reserves: bool,
     /// FN4, the forces age (`war::aging`, docs/war.pt-BR.md, "As forças envelhecem (FN4)"):
     /// ships serve 20 years and aircraft 8, then retire; they no longer move to a newer
     /// generation in place, and the AI replaces what retired in the newest it can equip. Off:
@@ -3659,6 +3675,10 @@ pub struct Switches {
     /// country without a player chooses, the others and the discontented weigh less. Off: every
     /// group weighs its clout.
     pub who_governs: bool,
+    /// The economic crisis (`crate::slump`, docs/confidence.pt-BR.md, "Crise econômica"): on the 1st
+    /// of each month each country compares its output with the year before, and the player's journal
+    /// opens an entry with what can be done about a slump. Off: nothing is read.
+    pub economic_crisis: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4051,6 +4071,7 @@ impl Switches {
         "fixed_methods",
         "fleet_fuel",
         "fleet_missions",
+        "flight_ends_with_reserves",
         "folder_delegation",
         "force_aging",
         "forces",
@@ -4135,6 +4156,7 @@ impl Switches {
         "peace_strikes",
         "government_programmes",
         "who_governs",
+        "economic_crisis",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4324,6 +4346,7 @@ impl Switches {
             "fixed_methods" => self.fixed_methods = true,
             "fleet_fuel" => self.fleet_fuel = true,
             "fleet_missions" => self.fleet_missions = true,
+            "flight_ends_with_reserves" => self.flight_ends_with_reserves = true,
             "folder_delegation" => self.folder_delegation = true,
             "force_aging" => self.force_aging = true,
             "forces" => self.forces = true,
@@ -4402,6 +4425,7 @@ impl Switches {
             "peace_strikes" => self.peace_strikes = true,
             "government_programmes" => self.government_programmes = true,
             "who_governs" => self.who_governs = true,
+            "economic_crisis" => self.economic_crisis = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4919,6 +4943,11 @@ pub fn schedule_with_diag(
                 by_loans: switches.contagion_by_loans,
                 shares,
                 mood,
+            });
+        }
+        if switches.economic_crisis {
+            s.add(crate::slump::SlumpMonth {
+                cat: Arc::clone(&cat),
             });
         }
         if let Some(tree) = &tree {

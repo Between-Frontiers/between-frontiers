@@ -310,11 +310,17 @@ fn a_save_keeps_who_governs_and_one_of_115_opens() {
     // before who governs; one of 116 ends before the part-time forces, another empty list.
     let mut old = w.clone();
     old.governing = Default::default();
-    let mut bytes = encode_world(&old, None).unwrap();
+    // Every version up to 118 ends before the economic crisis, one empty list.
+    let of_118 = |w: &GameWorld| {
+        let mut bytes = encode_world(w, None).unwrap();
+        assert_eq!(bytes.pop(), Some(0));
+        bytes
+    };
+    let mut bytes = of_118(&old);
     let at = WORLD_MAGIC.len();
     assert_eq!(bytes[at..at + 4], WORLD_VERSION.to_le_bytes());
     let end = bytes.len() - 2;
-    let mut of_117 = encode_world(w, None).unwrap();
+    let mut of_117 = of_118(w);
     assert_eq!(of_117.drain(end - 4..end).collect::<Vec<u8>>(), [0; 4]);
     of_117[at..at + 4].copy_from_slice(&117u32.to_le_bytes());
     assert_eq!(decode_world(&of_117).unwrap(), *w);
