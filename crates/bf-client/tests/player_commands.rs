@@ -164,6 +164,16 @@ const PLAYER: &[Surface] = &[
         files: &["screens/works.rs"],
     },
     Surface {
+        variant: "BuildLine",
+        command: id::TAB_WORKS,
+        files: &["screens/works_lines.rs"],
+    },
+    Surface {
+        variant: "CancelLine",
+        command: id::TAB_WORKS,
+        files: &["screens/works_lines.rs"],
+    },
+    Surface {
         variant: "DrawFront",
         command: id::WAR,
         files: &["screens/fronts.rs"],
@@ -400,14 +410,6 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     (
         "SetContingentSize",
         "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "BuildLine",
-        "the rule `power_lines` is off and its screen, with the map of the systems, comes in a PR of its own",
-    ),
-    (
-        "CancelLine",
-        "the rule `power_lines` is off and its screen, with the map of the systems, comes in a PR of its own",
     ),
     (
         "AnswerStrike",

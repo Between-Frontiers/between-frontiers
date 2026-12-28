@@ -778,11 +778,17 @@ fn power_of(
     last: &Option<Arc<crate::power_view::PowerView>>,
 ) -> Option<Arc<crate::power_view::PowerView>> {
     let date = session.clock().date;
+    let w = session.world();
+    let player =
+        (session.player()).and_then(|tag| w.countries.iter().position(|(_, c)| c.tag == tag));
     match last {
-        Some(v) if v.month == (date.year, date.month) => Some(Arc::clone(v)),
-        _ => {
-            crate::power_view::read(session.world(), &rules.as_ref()?.catalogue, date).map(Arc::new)
+        Some(v)
+            if v.month == (date.year, date.month)
+                && v.seen == crate::power_view::signature(w, player) =>
+        {
+            Some(Arc::clone(v))
         }
+        _ => crate::power_view::read(w, &rules.as_ref()?.catalogue, date, player).map(Arc::new),
     }
 }
 

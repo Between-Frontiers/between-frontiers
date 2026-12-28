@@ -1,6 +1,6 @@
 //! The power lines for the map (`bf_sim::econ::power_lines`, `docs/infrastructure.pt-BR.md`,
 //! "Linhas de energia"): which states share a system, and the line of each border. Read once a
-//! month; nothing with the switch off.
+//! month and when a line begins, ends or is given up; nothing with the switch off.
 
 use bf_sim::econ::Catalogue;
 use bf_sim::econ::power_lines::live;
@@ -8,7 +8,10 @@ use bf_sim::game::GameWorld;
 use laplace_schelling::calendar::Date;
 
 /// A line that took this share of what it can carry last week is drawn full.
-const FULL: f64 = 0.98;
+pub const FULL: f64 = 0.98;
+/// Below this share of its demand met, a system or a state on its own is marked short: a tenth of
+/// the lights out is a thing to see from afar, and less is the wear of any network.
+pub const SHORT: f64 = 0.9;
 
 /// How a line stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,9 +19,11 @@ pub enum Standing {
     Working,
     /// It carried all it can last week.
     Full,
-    /// The war or a border parts its ends.
-    Stopped,
-    /// The first line of its border, not up yet.
+    /// A front of the war parts its ends.
+    Fought,
+    /// A border between countries parts its ends.
+    Parted,
+    /// The first line of its border, not up yet, or only asked for.
     GoingUp,
 }
 
@@ -26,9 +31,51 @@ pub enum Standing {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MapLine {
     pub states: [usize; 2],
-    /// Index in `PowerLinesRules::classes`, the weakest first.
+    /// The two regions, the lower first: the name of the border for the commands.
+    pub border: (u32, u32),
+    /// Index in `PowerLinesRules::classes`, the weakest first, and its kV.
     pub class: u8,
+    pub kv: u16,
+    pub circuits: u16,
     pub standing: Standing,
+    /// What it carried last week and what it can carry, MWh.
+    pub flow: f64,
+    pub capacity: f64,
+    /// An end is the player's.
+    pub mine: bool,
+    /// The work on this border, the first line or a stronger one.
+    pub work: Option<Work>,
+}
+
+/// A line going up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Work {
+    /// Share done; zero for one that begins the next day.
+    pub done: f64,
+    /// Asked for today.
+    pub asked: bool,
+    /// The government pays it, and may give it up.
+    pub public: bool,
+}
+
+/// What a state or a system asked for last week, MWh, and the share of it met.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Use {
+    pub demand: f64,
+    pub met: f64,
+}
+
+impl Use {
+    fn of(demand: f64, got: f64) -> Self {
+        Self {
+            demand,
+            met: if demand > 0.0 { got / demand } else { 1.0 },
+        }
+    }
+
+    pub fn short(&self) -> bool {
+        self.demand > 0.0 && self.met < SHORT
+    }
 }
 
 /// The states that working lines join.
@@ -36,106 +83,243 @@ pub struct MapLine {
 pub struct System {
     /// In order, two or more.
     pub states: Vec<usize>,
-    /// What they asked for last week, MWh, and the share of it met.
-    pub demand: f64,
-    pub met: f64,
+    /// The one with the most people, whose name the system takes.
+    pub head: usize,
+    pub used: Use,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PowerView {
     /// Month read in.
     pub month: (i32, u8),
+    /// What it was read from (`signature`).
+    pub seen: Signature,
     /// By their first state.
     pub systems: Vec<System>,
     /// The system of each state; `None` for one on its own.
     pub of: Vec<Option<usize>>,
+    /// What each state used.
+    pub used: Vec<Use>,
+    /// The states of the player's country.
+    pub mine: Vec<bool>,
     pub lines: Vec<MapLine>,
 }
 
+/// The player's country in the figures of the legend.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Home {
+    pub systems: usize,
+    pub states: usize,
+    /// States in a system.
+    pub linked: usize,
+    pub full: usize,
+    pub going_up: usize,
+}
+
 impl PowerView {
-    /// A colour of `n` for each system, no two that touch alike where `n` allows it. It starts
-    /// from the first state of the system, so that it seldom changes with the months.
-    pub fn colours<'a>(&self, n: usize, neighbours: impl Fn(usize) -> &'a [u16]) -> Vec<usize> {
+    pub fn is_mine(&self, state: usize) -> bool {
+        self.mine.get(state).copied().unwrap_or(false)
+    }
+
+    pub fn system_of(&self, state: usize) -> Option<&System> {
+        self.systems.get((*self.of.get(state)?)?)
+    }
+
+    /// The line or the work between two states, in either order.
+    pub fn line(&self, states: [usize; 2]) -> Option<&MapLine> {
+        let [a, b] = states;
+        (self.lines.iter()).find(|l| l.states == [a, b] || l.states == [b, a])
+    }
+
+    /// The figures of the player's country; `None` for who only watches.
+    pub fn home(&self) -> Option<Home> {
+        let states = self.mine.iter().filter(|m| **m).count();
+        let lines = || self.lines.iter().filter(|l| l.mine);
+        let ours = |s: &&System| s.states.iter().any(|&s| self.is_mine(s));
+        (states > 0).then(|| Home {
+            systems: self.systems.iter().filter(ours).count(),
+            states,
+            linked: (0..self.of.len())
+                .filter(|&s| self.is_mine(s) && self.of[s].is_some())
+                .count(),
+            full: lines().filter(|l| l.standing == Standing::Full).count(),
+            going_up: lines().filter(|l| l.work.is_some()).count(),
+        })
+    }
+
+    /// A colour of `n` for each system of the player's country, `None` for the others. No two
+    /// alike while there are colours left; past that, no two that touch. It starts from the first
+    /// state of the system, so that it seldom changes with the months.
+    pub fn colours<'a>(
+        &self,
+        n: usize,
+        neighbours: impl Fn(usize) -> &'a [u16],
+    ) -> Vec<Option<usize>> {
         let mut out: Vec<Option<usize>> = vec![None; self.systems.len()];
+        let mut used = vec![false; n];
         for (i, s) in self.systems.iter().enumerate() {
-            let mut taken = vec![false; n];
+            if !s.states.iter().any(|&s| self.is_mine(s)) {
+                continue;
+            }
+            let mut near = vec![false; n];
             let around = s.states.iter().flat_map(|&s| neighbours(s));
             for &id in around {
                 let there = self.of.get(usize::from(id).wrapping_sub(1));
                 if let Some(c) = there.copied().flatten().and_then(|j| out[j]) {
-                    taken[c] = true;
+                    near[c] = true;
                 }
             }
             let first = s.states[0] % n;
-            let free = (0..n).map(|k| (first + k) % n).find(|&c| !taken[c]);
-            out[i] = Some(free.unwrap_or(first));
+            let turn = || (0..n).map(|k| (first + k) % n);
+            let c = (turn().find(|&c| !used[c]))
+                .or_else(|| turn().find(|&c| !near[c]))
+                .unwrap_or(first);
+            used[c] = true;
+            out[i] = Some(c);
         }
-        out.into_iter().flatten().collect()
+        out
     }
 }
 
-pub fn read(world: &GameWorld, cat: &Catalogue, date: Date) -> Option<PowerView> {
+/// The works, the lines and the requests there are, and the player's country.
+pub type Signature = (usize, usize, usize, Option<usize>);
+
+/// A change of it reads the view again within the month.
+pub fn signature(world: &GameWorld, player: Option<usize>) -> Signature {
+    let power = &world.power_lines;
+    (
+        power.works.len(),
+        power.lines.len(),
+        power.requests.len(),
+        player,
+    )
+}
+
+pub fn read(
+    world: &GameWorld,
+    cat: &Catalogue,
+    date: Date,
+    player: Option<usize>,
+) -> Option<PowerView> {
     let rules = cat.power_lines.as_deref()?;
     let regions = &world.econ.regions;
     let state = |region: u32| usize::from(regions[region as usize].state).checked_sub(1);
+    let market = |region: u32| usize::from(regions[region as usize].market);
+    let kv = |class: u8| -> u16 {
+        let key = &rules.classes[usize::from(class)].key;
+        key.trim_start_matches("kv").parse().unwrap_or(0)
+    };
     let n = (regions.iter().map(|r| usize::from(r.state)).max()).unwrap_or(0);
     let power = &world.power_lines;
-    let working = live(world, &power.lines);
+    let mut works: Vec<((u32, u32), u8, u16, Work)> = (power.works.iter())
+        .map(|w| {
+            let (points, left) = (w.points.to_f64_lossy(), w.left.to_f64_lossy());
+            let done = if points > 0.0 {
+                1.0 - left / points
+            } else {
+                1.0
+            };
+            let work = Work {
+                done,
+                asked: false,
+                public: w.public,
+            };
+            ((w.a, w.b), w.class, w.circuits, work)
+        })
+        .collect();
+    works.extend(power.requests.iter().map(|q| {
+        let work = Work {
+            done: 0.0,
+            asked: true,
+            public: true,
+        };
+        ((q.a, q.b), q.class, q.circuits, work)
+    }));
+    let on = |border: (u32, u32)| works.iter().find(|w| w.0 == border).map(|w| w.3);
+    let mine = |(a, b): (u32, u32)| player.is_some_and(|p| market(a) == p || market(b) == p);
     let mut lines = Vec::new();
     let mut joined = Vec::new();
-    for (l, works) in power.lines.iter().zip(working) {
+    for (l, works) in power.lines.iter().zip(live(world, &power.lines)) {
         let (Some(a), Some(b)) = (state(l.a), state(l.b)) else {
             continue;
         };
-        let most = rules.capacity(l).to_f64_lossy() * FULL;
+        let (flow, capacity) = (l.flow.to_f64_lossy(), rules.capacity(l).to_f64_lossy());
         lines.push(MapLine {
             states: [a, b],
+            border: (l.a, l.b),
             class: l.class,
+            kv: kv(l.class),
+            circuits: l.circuits,
             standing: match works {
-                false => Standing::Stopped,
-                true if l.flow.to_f64_lossy() >= most => Standing::Full,
+                false if market(l.a) != market(l.b) => Standing::Parted,
+                false => Standing::Fought,
+                true if flow >= capacity * FULL => Standing::Full,
                 true => Standing::Working,
             },
+            flow: if works { flow } else { 0.0 },
+            capacity,
+            mine: mine((l.a, l.b)),
+            work: on((l.a, l.b)),
         });
         if works {
             joined.push((a, b));
         }
     }
-    for w in &power.works {
-        let there = (power.lines.iter()).any(|l| (l.a, l.b) == (w.a, w.b));
-        if let (false, Some(a), Some(b)) = (there, state(w.a), state(w.b)) {
+    for &(border, class, circuits, work) in &works {
+        if lines.iter().any(|l| l.border == border) {
+            continue;
+        }
+        if let (Some(a), Some(b)) = (state(border.0), state(border.1)) {
             lines.push(MapLine {
                 states: [a, b],
-                class: w.class,
+                border,
+                class,
+                kv: kv(class),
+                circuits,
                 standing: Standing::GoingUp,
+                flow: 0.0,
+                capacity: 0.0,
+                mine: mine(border),
+                work: Some(work),
             });
         }
     }
     let li = rules.local_index();
     let mut use_of = vec![(0.0, 0.0); n];
+    let mut people = vec![0; n];
+    let mut own = vec![false; n];
     for r in regions {
-        if let (Some(s), Some(l)) = (usize::from(r.state).checked_sub(1), r.local.get(li)) {
+        let Some(s) = usize::from(r.state).checked_sub(1) else {
+            continue;
+        };
+        people[s] += r.population();
+        own[s] |= Some(usize::from(r.market)) == player;
+        if let Some(l) = r.local.get(li) {
             let asked = l.demand.to_f64_lossy();
             use_of[s].0 += asked;
             use_of[s].1 += asked * l.buy.to_f64_lossy();
         }
     }
-    let (systems, of) = systems(n, &joined, &use_of);
+    let (systems, of) = systems(&joined, &use_of, &people);
     Some(PowerView {
         month: (date.year, date.month),
+        seen: signature(world, player),
         systems,
         of,
+        used: use_of.iter().map(|&(d, got)| Use::of(d, got)).collect(),
+        mine: own,
         lines,
     })
 }
 
-/// The groups of the `n` states that the pairs join, and the group of each state. `use_of` is what
-/// each asked for and got.
+/// The groups of states that the pairs join, and the group of each state. `use_of` is what each
+/// asked for and got.
 fn systems(
-    n: usize,
     joined: &[(usize, usize)],
     use_of: &[(f64, f64)],
+    people: &[i64],
 ) -> (Vec<System>, Vec<Option<usize>>) {
+    let n = use_of.len();
     // Each state points to a lower one of its group, down to the first.
     let mut to: Vec<usize> = (0..n).collect();
     fn first(to: &mut [usize], mut s: usize) -> usize {
@@ -160,11 +344,11 @@ fn systems(
             of[s] = Some(out.len());
         }
         let sum = |f: fn(&(f64, f64)) -> f64| states.iter().map(|&s| f(&use_of[s])).sum::<f64>();
-        let (demand, got) = (sum(|u| u.0), sum(|u| u.1));
+        let head = states.iter().copied().max_by_key(|&s| (people[s], n - s));
         out.push(System {
+            head: head.unwrap_or(states[0]),
+            used: Use::of(sum(|u| u.0), sum(|u| u.1)),
             states,
-            demand,
-            met: if demand > 0.0 { got / demand } else { 1.0 },
         });
     }
     (out, of)
@@ -183,23 +367,32 @@ mod tests {
             (0.0, 0.0),
             (0.0, 0.0),
         ];
-        let (systems, of) = systems(5, &[(4, 3), (1, 0), (3, 1)], &use_of);
+        let people = [5, 9, 50, 9, 1];
+        let (systems, of) = systems(&[(4, 3), (1, 0), (3, 1)], &use_of, &people);
         assert_eq!(of, [Some(0), Some(0), None, Some(0), Some(0)]);
         assert_eq!(systems[0].states, [0, 1, 3, 4]);
-        assert_eq!((systems[0].demand, systems[0].met), (40.0, 0.5));
+        assert_eq!(systems[0].used, Use::of(40.0, 20.0));
+        assert!(systems[0].used.short());
+        // Of two as large, the first.
+        assert_eq!(systems[0].head, 1);
+        assert!(!Use::of(0.0, 0.0).short());
+    }
+
+    fn three(mine: [bool; 11]) -> PowerView {
+        // Two states each: 0-1, 2-3 and 9-10.
+        let (systems, of) = systems(&[(0, 1), (2, 3), (9, 10)], &[(0.0, 0.0); 11], &[1; 11]);
+        PowerView {
+            systems,
+            of,
+            mine: mine.to_vec(),
+            ..Default::default()
+        }
     }
 
     #[test]
-    fn systems_that_touch_have_their_own_colours() {
-        // Two states each: 0-1, 2-3 and 9-10. The first and the last would start alike among nine,
-        // and touch.
-        let (systems, of) = systems(11, &[(0, 1), (2, 3), (9, 10)], &[(0.0, 0.0); 11]);
-        let view = PowerView {
-            systems,
-            of,
-            ..Default::default()
-        };
-        // Neighbours by state id, from 1.
+    fn colours_do_not_repeat_in_the_country_of_the_player() {
+        let view = three([true; 11]);
+        // Neighbours by state id, from 1: the first system touches the last.
         let near = |s: usize| -> &'static [u16] {
             match s {
                 1 => &[10],
@@ -207,6 +400,28 @@ mod tests {
                 _ => &[],
             }
         };
-        assert_eq!(view.colours(9, near), [0, 2, 1]);
+        // The first and the last would start alike among nine, and with three colours no two are.
+        assert_eq!(view.colours(9, near), [Some(0), Some(2), Some(1)]);
+        let mut three_of = view.colours(3, near);
+        three_of.sort();
+        assert_eq!(three_of, [Some(0), Some(1), Some(2)]);
+        // With two, those that touch still differ.
+        let two = view.colours(2, near);
+        assert_ne!(two[0], two[2]);
+    }
+
+    #[test]
+    fn only_the_systems_of_the_player_have_a_colour() {
+        let mut mine = [false; 11];
+        mine[3] = true;
+        mine[5] = true;
+        let view = three(mine);
+        let coloured: Vec<bool> = (view.colours(5, |_| &[]).iter())
+            .map(Option::is_some)
+            .collect();
+        assert_eq!(coloured, [false, true, false]);
+        let home = view.home().expect("a country");
+        assert_eq!((home.systems, home.states, home.linked), (1, 2, 1));
+        assert_eq!(three([false; 11]).home(), None);
     }
 }

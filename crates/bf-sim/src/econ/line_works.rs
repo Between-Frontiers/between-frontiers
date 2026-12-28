@@ -160,32 +160,163 @@ pub fn open_classes(
 }
 
 /// A line worth stringing.
-struct Offer {
+#[derive(Clone, Debug)]
+pub struct Offer {
     /// What it returns in a year over its cost.
-    pays: Fixed,
-    cost: Fixed,
+    pub pays: Fixed,
+    pub cost: Fixed,
     /// What it brings, and what it takes at the other end, a week.
-    brings: Fixed,
-    takes: Fixed,
-    from: usize,
-    /// Its cost over what it brings, against the same of a power plant.
-    cheaper_than_plant: bool,
-    work: LineWork,
+    pub brings: Fixed,
+    pub takes: Fixed,
+    pub from: usize,
+    /// The points of the power plants that would make at the end it reaches what it brings.
+    pub plant: Option<Fixed>,
+    /// The line, as the fund would string it.
+    pub work: LineWork,
 }
 
-impl LineWorks {
+/// What each region has to spare, or lacks, once the lines going up are finished.
+struct Needs {
+    asked: Vec<Asked>,
+    spare: Vec<Fixed>,
+    /// The demand left unmet last week.
+    unmet: Vec<Fixed>,
+    made: Vec<Fixed>,
+    block: Fixed,
+}
+
+impl Needs {
+    fn read(cat: &Catalogue, rules: &PowerLinesRules, world: &GameWorld) -> Option<Self> {
+        let Unserved {
+            asked,
+            mut spare,
+            made,
+            block,
+            ..
+        } = unserved(cat, world)?;
+        let li = rules.local_index();
+        let mut unmet: Vec<Fixed> = (0..world.econ.regions.len())
+            .map(|i| unmet(world, li, i))
+            .collect();
+        for w in &world.power_lines.works {
+            let to = w.to as usize;
+            let from = (if w.to == w.a { w.b } else { w.a }) as usize;
+            spare[from] = (spare[from] - w.load).max(Fixed::ZERO);
+            unmet[to] = (unmet[to] - w.load).max(Fixed::ZERO);
+        }
+        Some(Self {
+            asked,
+            spare,
+            unmet,
+            made,
+            block,
+        })
+    }
+
+    fn of(&self, region: usize) -> Fixed {
+        self.asked[region].lack + self.unmet[region]
+    }
+
+    /// The regions of each market, in its own hands, that lack power.
+    fn short(&self, world: &GameWorld) -> Vec<Vec<usize>> {
+        let mut by_market: Vec<Vec<usize>> = vec![Vec::new(); world.econ.markets.len()];
+        for (i, r) in world.econ.regions.iter().enumerate() {
+            if hand(world, i) == r.market && self.of(i).is_positive() {
+                by_market[usize::from(r.market)].push(i);
+            }
+        }
+        by_market
+    }
+}
+
+/// Who holds region `i`.
+fn hand(world: &GameWorld, i: usize) -> u16 {
+    let market = world.econ.regions[i].market;
+    world.war.fighting.controller(i as u32, market)
+}
+
+/// What country `mi` could string now, as its own rule sees it.
+pub struct Prospects {
+    /// The best paid first.
+    pub offers: Vec<Offer>,
+    /// It knows how to string some line.
+    pub knows: bool,
+    /// What its regions lack, a week, once the lines going up are finished.
+    pub short: Vec<(usize, Fixed)>,
+}
+
+/// The lines country `mi` could string this month; `None` without the lines.
+pub fn prospects(
+    cat: &Catalogue,
+    tree: Option<&TechTree>,
+    world: &GameWorld,
+    mi: usize,
+) -> Option<Prospects> {
+    let rules = cat.power_lines.as_deref()?;
+    let price = world.econ.markets.get(mi)?.price[usize::from(cat.construction?)];
+    if !world.power_lines.opened {
+        return None;
+    }
+    let needs = Needs::read(cat, rules, world)?;
+    let short = needs.short(world).swap_remove(mi);
+    let classes = open_classes(rules, tree, world, mi);
+    let survey = Survey { cat, rules, world };
+    Some(Prospects {
+        offers: survey.offers(&classes, &short, &needs, price),
+        knows: classes.contains(&true),
+        short: short.into_iter().map(|i| (i, needs.of(i))).collect(),
+    })
+}
+
+/// Looks for the lines a country could string.
+struct Survey<'a> {
+    cat: &'a Catalogue,
+    rules: &'a PowerLinesRules,
+    world: &'a GameWorld,
+}
+
+impl Survey<'_> {
+    /// The lines into the regions of `short`, all of one country, the best paid first; ties by the
+    /// border, so nothing depends on the threads.
+    fn offers(&self, classes: &[bool], short: &[usize], needs: &Needs, price: Fixed) -> Vec<Offer> {
+        let econ = &self.world.econ;
+        let mut offers: Vec<Offer> = Vec::new();
+        for &to in short {
+            for &from in &econ.regions[to].neighbours {
+                let from = from as usize;
+                if econ.regions[from].market != econ.regions[to].market
+                    || hand(self.world, from) != hand(self.world, to)
+                    || !needs.spare[from].is_positive()
+                {
+                    continue;
+                }
+                offers.extend(self.offer(
+                    classes,
+                    (from, to),
+                    needs.spare[from],
+                    (needs.asked[to], needs.unmet[to]),
+                    price,
+                ));
+            }
+        }
+        offers.sort_by(|x, y| {
+            y.pays
+                .cmp(&x.pays)
+                .then((x.work.a, x.work.b).cmp(&(y.work.a, y.work.b)))
+        });
+        offers
+    }
+
     /// The best line from `from` into `to`, one country's neighbours.
-    #[allow(clippy::too_many_arguments)]
     fn offer(
         &self,
-        rules: &PowerLinesRules,
-        world: &GameWorld,
         classes: &[bool],
         (from, to): (usize, usize),
         spare: Fixed,
         (asked, unmet): (Asked, Fixed),
         price: Fixed,
     ) -> Option<Offer> {
+        let Self { rules, world, .. } = *self;
         let econ = &world.econ;
         let (a, b) = (from.min(to) as u32, from.max(to) as u32);
         let state = &world.power_lines;
@@ -240,7 +371,7 @@ impl LineWorks {
                 let mut worth =
                     (served * here.price - served / kept * far.price).max(Fixed::ZERO) * 52;
                 worth += asked.worth_of(switched);
-                let points = line_points(&self.cat, rules, class, circuits, km)?;
+                let points = line_points(self.cat, rules, class, circuits, km)?;
                 let cost = points * price;
                 if !cost.is_positive() {
                     continue;
@@ -255,7 +386,7 @@ impl LineWorks {
                     brings,
                     takes,
                     from,
-                    cheaper_than_plant: self.plant_points(brings).is_some_and(|p| points <= p),
+                    plant: self.plant_points(brings),
                     work: LineWork {
                         a,
                         b,
@@ -275,13 +406,15 @@ impl LineWorks {
 
     /// The points of the plants that would make `power` a week.
     fn plant_points(&self, power: Fixed) -> Option<Fixed> {
-        let cat = &*self.cat;
+        let cat = self.cat;
         let kind = cat.building(PLANT)?;
         let level = super::public::level_points(cat, kind, cat.construction?, Fixed::ONE);
         let makes = cat.buildings[kind].methods[0].outputs.first()?.1;
         Some(level * power / makes)
     }
+}
 
+impl LineWorks {
     /// What the government may still promise in infrastructure this month.
     fn public_money(&self, world: &GameWorld, mi: usize, m: &Market, price: Fixed) -> Fixed {
         let promised: Fixed = (m.queue.iter())
@@ -326,35 +459,11 @@ impl System<GameWorld> for LineWorks {
         if !state.opened {
             return Default::default();
         }
-        let li = rules.local_index();
-        let n = econ.regions.len();
-        // What each region has to spare, or lacks, once the lines going up are finished.
-        let Some(Unserved {
-            mut asked,
-            mut spare,
-            made,
-            block,
-            ..
-        }) = unserved(cat, world)
-        else {
+        let Some(mut needs) = Needs::read(cat, rules, world) else {
             return Default::default();
         };
-        let mut unmet: Vec<Fixed> = (0..n).map(|i| unmet(world, li, i)).collect();
-        for w in &state.works {
-            let to = w.to as usize;
-            let from = (if w.to == w.a { w.b } else { w.a }) as usize;
-            spare[from] = (spare[from] - w.load).max(Fixed::ZERO);
-            unmet[to] = (unmet[to] - w.load).max(Fixed::ZERO);
-        }
-        let fighting = &world.war.fighting;
-        let hand = |i: usize| fighting.controller(i as u32, econ.regions[i].market);
-        let mut by_market: Vec<Vec<usize>> = vec![Vec::new(); econ.markets.len()];
-        for (i, r) in econ.regions.iter().enumerate() {
-            let mi = usize::from(r.market);
-            if hand(i) == r.market && (asked[i].lack + unmet[i]).is_positive() {
-                by_market[mi].push(i);
-            }
-        }
+        let survey = Survey { cat, rules, world };
+        let by_market = needs.short(world);
         let mut out = Vec::new();
         for (mi, short) in by_market.iter().enumerate().filter(|(_, s)| !s.is_empty()) {
             let classes = open_classes(rules, self.tree.as_deref(), world, mi);
@@ -363,36 +472,10 @@ impl System<GameWorld> for LineWorks {
             }
             let m = &econ.markets[mi];
             let price = m.price[usize::from(cg)];
-            let mut offers: Vec<Offer> = Vec::new();
-            for &to in short {
-                for &from in &econ.regions[to].neighbours {
-                    let from = from as usize;
-                    if econ.regions[from].market != econ.regions[to].market
-                        || hand(from) != hand(to)
-                        || !spare[from].is_positive()
-                    {
-                        continue;
-                    }
-                    offers.extend(self.offer(
-                        rules,
-                        world,
-                        &classes,
-                        (from, to),
-                        spare[from],
-                        (asked[to], unmet[to]),
-                        price,
-                    ));
-                }
-            }
+            let offers = survey.offers(&classes, short, &needs, price);
             if offers.is_empty() {
                 continue;
             }
-            // The best paid first; ties by the border, so nothing depends on the threads.
-            offers.sort_by(|x, y| {
-                y.pays
-                    .cmp(&x.pays)
-                    .then((x.work.a, x.work.b).cmp(&(y.work.a, y.work.b)))
-            });
             let free = m.pool
                 - super::monthly::committed(cat, m, self.loop_fix)
                 - state.owed(cat, econ, mi);
@@ -408,15 +491,16 @@ impl System<GameWorld> for LineWorks {
                 let to = o.work.to as usize;
                 // An earlier line of the month took this power or served this need: the next
                 // month weighs it again.
-                if spare[o.from] < o.takes || asked[to].lack + unmet[to] < o.brings {
+                if needs.spare[o.from] < o.takes || needs.of(to) < o.brings {
                     continue;
                 }
                 // The country strings lines and builds plants for those that wait at one pace.
-                if due < o.brings.min(block) {
+                if due < o.brings.min(needs.block) {
                     continue;
                 }
                 let by_fund = o.pays >= least && o.cost <= fund;
-                let by_state = o.pays >= PUBLIC_RETURN && o.cheaper_than_plant && o.cost <= public;
+                let cheaper = o.plant.is_some_and(|p| o.work.points <= p);
+                let by_state = o.pays >= PUBLIC_RETURN && cheaper && o.cost <= public;
                 if by_fund {
                     fund -= o.cost;
                 } else if by_state {
@@ -425,15 +509,15 @@ impl System<GameWorld> for LineWorks {
                     continue;
                 }
                 due -= o.brings;
-                spare[o.from] -= o.takes;
-                serve(&mut asked[to], &mut unmet[to], o.brings);
+                needs.spare[o.from] -= o.takes;
+                serve(&mut needs.asked[to], &mut needs.unmet[to], o.brings);
                 out.push(LineWork {
                     public: !by_fund,
                     ..o.work
                 });
             }
         }
-        (out, made)
+        (out, needs.made)
     }
     fn apply(&self, _ctx: &TickCtx, (works, made): Self::Changes, world: &mut GameWorld) {
         for w in &works {

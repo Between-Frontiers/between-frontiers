@@ -8,6 +8,7 @@ use crate::map::canals::Canal;
 use crate::map::cities::{Cities, CityDef, Rivers};
 use crate::map::ground::Ground;
 use crate::map::landmark::{Models, MonumentsFile};
+use crate::map::state_borders::StateBorders;
 use crate::map::theatres::Layer;
 use crate::map::vector::{self, Buffers, Mesh};
 use crate::map::{MapData, MapView, gpu::MapGpu, read_ids};
@@ -511,6 +512,7 @@ fn load_world(paths: &Paths) -> Result<Loaded, String> {
         Ok((v, mut mesh, arcs)) => {
             map.vector = Some(v);
             map.theatres = Layer::new(&world, &map, Some(&arcs));
+            map.borders = Some(StateBorders::new(&map.state_of, &arcs));
             let canals: Vec<Canal> =
                 read_optional(&paths.data.join("map/canals.ron")).unwrap_or_default();
             let file = map_dir.join("rivers.arcs");
