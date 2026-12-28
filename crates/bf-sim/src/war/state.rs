@@ -115,6 +115,10 @@ pub struct PeaceRules {
     /// men there are (`Switches::call_up_from_all`); set by the switch.
     #[serde(skip)]
     pub call_up_from_all: bool,
+    /// The men the player disbands join the reserve by cohort (`Switches::disbanded_to_cohorts`);
+    /// set by the switch.
+    #[serde(skip)]
+    pub disbanded_to_cohorts: bool,
     /// CV1 (`Switches::essential_men`, with `call_up_from_all`): the call-up leaves
     /// `Rules::reserved_share` of the men of service age at work; set by the switch.
     #[serde(skip)]
@@ -1522,13 +1526,21 @@ pub fn disband_preview(c: &CountryWar, index: usize, elements: u32) -> Vec<(u16,
 /// Disbands `elements` whole elements of formation `index` of `c` (fewer if it holds fewer):
 /// their share of its equipment goes to the depot, and the men of a raised (ordered) land
 /// formation join the reserve. A formation left empty leaves the list. Called-up reservists are
-/// left to `Mobilize`. Returns the elements disbanded.
-pub fn disband(c: &mut CountryWar, index: usize, elements: u32) -> Fixed {
-    disband_elements(c, index, Fixed::from_int(i64::from(elements)))
+/// left to `Mobilize`. Returns the men who joined the reserve and their training.
+pub fn disband(c: &mut CountryWar, index: usize, elements: u32) -> Option<(u64, Fixed)> {
+    let mut men = Vec::new();
+    disband_elements(c, index, Fixed::from_int(i64::from(elements)), &mut men);
+    men.pop()
 }
 
-/// [`disband`], of any part of the formation.
-pub(crate) fn disband_elements(c: &mut CountryWar, index: usize, elements: Fixed) -> Fixed {
+/// [`disband`], of any part of the formation. The men who joined the reserve, with their
+/// training, go to `home`. Returns the elements disbanded.
+pub(crate) fn disband_elements(
+    c: &mut CountryWar,
+    index: usize,
+    elements: Fixed,
+    home: &mut Vec<(u64, Fixed)>,
+) -> Fixed {
     let Some((n, freed)) = disbanded(c, index, elements) else {
         return Fixed::ZERO;
     };
@@ -1538,7 +1550,11 @@ pub(crate) fn disband_elements(c: &mut CountryWar, index: usize, elements: Fixed
     }
     f.elements -= n;
     if f.raised {
-        c.reserve += (n * LAND_MEN_PER_ELEMENT as i64).to_int_floor().max(0) as u64;
+        let men = (n * LAND_MEN_PER_ELEMENT as i64).to_int_floor().max(0) as u64;
+        c.reserve += men;
+        if men > 0 {
+            home.push((men, f.training));
+        }
     }
     for (g, q) in freed {
         if q.is_positive() {
