@@ -194,12 +194,16 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
         keep_marks(cx.orders, f);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if f.orders.is_some() {
-                let b = Button::secondary(&i18n.tr("defence-order"))
+                let b = Button::primary(&i18n.tr("defence-order"))
                     .size(ButtonSize::Small)
                     .show(ui);
                 if b.clicked() || keys::single(ui, "forces.order", 'O', b.rect) {
                     cx.orders.step = Step::Orders;
+                    cx.orders.queue_open = false;
                 }
+            }
+            if let Some(orders) = &f.orders {
+                super::orders::queue_link(ui, i18n, cx.orders, orders);
             }
             disband_marked(ui, cx.i18n, cx.orders, f);
         });
@@ -263,6 +267,10 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
         .find(|(b, l)| wide(&labels[*b]) + link(*l) <= room)
         .unwrap_or((1, 1));
     let label = &labels[b_at];
+    // Off, it gives its place to the queue and to the new forces.
+    if n == 0 && wide(label) > room {
+        return;
+    }
     let on = n > 0 && !sent;
     // With nothing marked it has no border: it reads as off.
     let b = if n > 0 {
@@ -818,6 +826,9 @@ fn type_row(
     if r.domain != Domain::Land {
         tip = format!("{tip}\n{}", amount(i18n, r.domain, r.elements, 0));
     }
+    if let Some(m) = r.modernizing {
+        tip = format!("{tip}\n{}", super::orders::modernizing(i18n, r, m));
+    }
     // IA10: held to the 1925 share of the full equipment.
     if let Some(share) = line.equipment.as_ref().filter(|s| s.standard.is_some()) {
         let held = share.said(i18n);
@@ -946,6 +957,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 _ => None,
             };
             cx.orders.step = Step::Orders;
+            cx.orders.queue_open = true;
         }
     }
     ui.spacing_mut().item_spacing.y = spacing;

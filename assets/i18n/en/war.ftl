@@ -82,7 +82,7 @@ defence-alarm-kit = In red: equipment is short for over { $limit } of the reserv
 defence-alarm-support = In red: under { $limit }, the government may fall.
 forces-none = No armed forces loaded.
 defence-filter-all = All
-defence-order = Order units…
+defence-order = + New forces
 defence-generation = Gen. { $n }
 defence-col-units = Units
 defence-worst = worst { $share }
@@ -102,7 +102,7 @@ defence-disband-marked = { $n ->
    *[other] Disband… · { $n } types marked
 }
 defence-disband-all = All { $most }
-defence-to-orders = Order units ›
+defence-to-orders = New forces ›
 defence-goods-total = Total
 defence-goods-week = Purchases per year
 defence-goods-met = { $share } met
@@ -350,57 +350,78 @@ unit-nuclear_warhead = Nuclear warheads
 unit-satellite = Satellites
 unit-missile_defense = Missile defence
 
-# Orders of forces, in the forces tab.
-orders-title = Orders
-orders-all-types = Only { $domain } · see all ›
-orders-queue = In the queue
+# New forces, in the Defence folder: the catalogue, the sheet of a type and the queue.
+orders-new = New forces
+orders-queue = Under way
+orders-queue-open = See the whole queue ›
+orders-queue-close = Close the queue
+orders-count-stalled = { $n } stalled
+orders-count-no-maker = { $n ->
+    [one] 1 waits for a maker
+   *[other] { $n } wait for a maker
+}
+orders-col-type = Type
+orders-col-order = Order
+orders-col-progress = Progress
+orders-col-expected = Delivery expected
+orders-ordinal = { $n ->
+    [1] 1st
+    [2] 2nd
+    [3] 3rd
+   *[other] { $n }th
+}
+orders-unit-land = a thousand men
+orders-unit-sea = one ship
+orders-unit-air = one aircraft
+orders-to-research = { $n ->
+    [one] 1 type to research
+   *[other] { $n } types to research
+}
+orders-research = Research ›
+orders-lacks = Missing: { $techs }
+orders-unknown = No country makes this equipment yet.
 orders-room-tip = What the week’s military budget leaves once the standing forces are supplied.
 orders-rule = Orders are paid in queue order, after keeping the existing forces supplied; when the military budget is not enough, they wait.
-orders-room = Available this week
+orders-room = Left of this week’s budget
+orders-no-room = This week’s military budget goes all to keeping the existing forces. The order joins the queue and starts when there is room left.
 orders-threat = Automatic purchases
 orders-threat-on = on
 orders-threat-off = off
+orders-threat-suspended = suspended by the mobilization
 orders-threat-detail-on = In January the government orders ships and aircraft with { $share } of the year's room, as the AI does. The room over the needs is { $room } of GDP a year; over the peace ceiling of { $cap } of GDP, it gives a threat ratio of { $ratio }. At a full ratio the order is { $full } of the room.
 orders-threat-detail-off = Ships and aircraft only by your own orders. On, in January the government would order { $share } of the year's room: the room over the needs is { $room } of GDP a year, a threat ratio of { $ratio } over the peace ceiling of { $cap }; at a full ratio, { $full }.
 orders-threat-mobilized = Mobilized, the government does not order by the threat.
 orders-threat-start = Turn on the automatic purchases by the threat
 orders-threat-stop = Turn off the automatic purchases by the threat
-orders-none = No orders.
-orders-generation = { $unit }, generation { $generation }
-orders-colonial-unit = { $unit } (colonial)
-orders-delivered = { $done } of { $ordered }
-orders-raising = { $share } of the men have reported; their training comes after.
-orders-building = { $share } built
-orders-building-by = { $n ->
-    [one] { $share } built · it joins in { $month }
-   *[other] { $share } built · the { $left } join together in { $month }
+orders-none = No order under way.
+orders-delivered = { $done } of { $ordered } delivered · { $share } of the rest built
+orders-reported = { $done } of { $ordered } reported
+orders-raising = Their training comes after they report.
+orders-waits-maker = Waits for a maker
+orders-waiting = { $n ->
+    [one] Stalled for 1 week for want of budget
+   *[other] Stalled for { $n } weeks for want of budget
 }
-orders-waiting = { $count ->
-    [one] Stalled for { $weeks } week
-   *[other] Stalled for { $weeks } weeks
-}: the military ceiling goes all to keeping and supplying the forces. It moves when there is room left, or if the ceiling rises in the state's purchases.
-orders-waiting-war = { $count ->
-    [one] Stalled for { $weeks } week
-   *[other] Stalled for { $weeks } weeks
-}: the military ceiling goes all to keeping and supplying the forces (at war, the ammunition of combat). It moves when there is room left, or if the ceiling rises in the state's purchases.
-orders-no-forecast = No forecast while the military ceiling has no room left.
+orders-waiting-why = The military ceiling goes all to keeping and supplying the forces. The order moves when there is room left, or if the ceiling rises in the state's purchases.
+orders-waiting-war = The military ceiling goes all to keeping and supplying the forces (at war, the ammunition of combat). The order moves when there is room left, or if the ceiling rises in the state's purchases.
 orders-no-forecast-short = no forecast
-orders-no-maker-short = No maker:
-orders-abroad = bought abroad: { $makers }{ $more ->
+orders-no-maker-short = No maker
+orders-abroad = Bought abroad: { $makers }{ $more ->
     [0] {""}
     [one] {" "}and one more country
    *[other] {" "}and { $more } more countries
 }
+orders-bought = bought abroad
+orders-colonial = colonial
 orders-no-maker = No maker: the country does not make this equipment, and no one it trades with sells it (an embargo, a war, or a technology no one makes).
 orders-cancel = Cancel
-orders-cancel-explain = What was built goes to the depot; the men already called up stay.
+orders-cancel-explain = What was delivered stays. What was built and not delivered goes to the depot; the men already called up stay.
 orders-cancel-yes = Cancel the order
 orders-keep = Keep it
-orders-new = New order
 orders-nothing = Nothing to order yet.
-orders-pick = Pick a type to see what it costs.
 orders-count = Elements
 orders-count-tip = Elements: 1,000 men on land, one ship, one aircraft, one weapon
+orders-asked = { $n } asked for
 orders-amount-men = { $men } men
 orders-amount-ships = { $count ->
     [one] { $n } ship
@@ -414,19 +435,31 @@ orders-amount-weapons = { $count ->
     [one] { $n } weapon
    *[other] { $n } weapons
 }
-orders-colonial = Raised in the colonies
-orders-cost-build = To build, at this week's prices
-orders-cost-yearly = Every year once it serves
-orders-cost-yearly-share = { $money } ({ $share } of the military budget)
-orders-lead = Time to service
-orders-lead-land = { N($weeks, "week", "weeks") } for the men to report, then { $training } of training
-orders-lead-build = { N($weeks, "week", "weeks") } on the slipway or the line
-orders-confirm = A large order: { $unit }, { $amount }. It costs { $build } to build and { $yearly } every year after.
-orders-confirm-yes = Place the order
-orders-confirm-no = Back
-orders-place = Order
-
+orders-home = Home country
+orders-colonies = Colonies
+orders-cost-build = Initial cost · { $amount }
+orders-cost-yearly = Every year
+orders-cost-yearly-share = Every year · { $share } of the military budget
 orders-yearly-parts = A year: { $pay } of pay and { $upkeep } of upkeep and wear; it stays as long as the force does.
+orders-lead = Time to service
+orders-lead-land = { $weeks } wk + { $training } of training
+orders-lead-build = { N($weeks, "week", "weeks") }
+orders-do-raise = Recruit { $amount }
+orders-do-build = Build { $amount }
+orders-do-make = Make { $amount }
+orders-do-buy = Buy { $amount }
+orders-confirm = A large order: { $unit }, { $amount }. It costs { $build } to start and { $yearly } every year after. Time to service: { $lead }.
+orders-confirm-yes = Confirm the order
+orders-confirm-no = Back
+orders-comes-in = the order comes in this one
+orders-generation = { $unit }, generation { $generation }
+orders-serving = { $amount } in service
+orders-from-seller = Comes when the seller makes it.
+orders-rung-build = Cost per element
+orders-rung-yearly = Every year
+orders-rung-training = Training
+orders-weeks = { $weeks } wk
+orders-modernizing = Of the { $from } generation, up to { $most } a year pass to the { $to } by themselves while there is budget left.
 
 ## The war on land (slice C): the war window
 cmd-window-war = War

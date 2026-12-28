@@ -103,7 +103,7 @@ fn the_forces_tab_is_unchanged_with_the_rules_off() {
                 }
             }
         }
-        forces::open_orders(&h.ctx);
+        forces::open_queue(&h.ctx);
         h.run_steps(4);
         for t in texts {
             if has(&h, t) {

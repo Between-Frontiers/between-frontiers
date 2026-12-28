@@ -620,6 +620,8 @@ fn go(ui: &Ui, cx: &mut TabContext<'_>, spot: Spot) {
         Spot::Orders => Step::Orders,
         _ => Step::Table,
     };
+    // Where a gauge leads by the orders is what is under way.
+    cx.orders.queue_open = spot == Spot::Orders;
     ui.data_mut(|d| d.insert_temp(spot_id(), spot));
 }
 
@@ -888,6 +890,7 @@ mod tests {
             standard,
             origin: crate::forces_view::MenOf::Home,
             lack: None,
+            modernizing: None,
         }
     }
 

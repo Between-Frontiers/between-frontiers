@@ -99,7 +99,7 @@ const PT: Texts = Texts {
     leave: [" homem sai", " homens saem"],
     depot: "Volta ao depósito",
     forming: "Em formação",
-    queue: "Encomendas",
+    queue: "Em preparo",
     back: "‹ Efetivo",
 };
 const EN: Texts = Texts {
@@ -125,7 +125,7 @@ const EN: Texts = Texts {
     leave: [" man leaves", " men leave"],
     depot: "Back to the depot",
     forming: "In formation",
-    queue: "Orders",
+    queue: "Under way",
     back: "‹ Strength",
 };
 

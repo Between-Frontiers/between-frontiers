@@ -1455,7 +1455,7 @@ impl Laid {
 }
 
 /// A closed padlock around `c`, 15 px tall.
-fn padlock(ui: &Ui, c: Pos2, color: Color32) {
+pub(crate) fn padlock(ui: &Ui, c: Pos2, color: Color32) {
     let body = Rect::from_center_size(c + vec2(0.0, 3.25), vec2(12.0, 8.5));
     ui.painter().rect_filled(body, 1.0, color);
     let shackle = [

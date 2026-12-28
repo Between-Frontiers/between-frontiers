@@ -73,7 +73,7 @@ pub enum Step {
     #[default]
     Table,
     Disband,
-    /// The queue of orders and the order to make.
+    /// The new forces: what can be ordered and the queue ([`super::orders`]).
     Orders,
 }
 
@@ -86,20 +86,28 @@ fn open_page_id() -> egui::Id {
 
 /// The next time the folder shows, it opens on `page`: where a link of another window leads.
 pub fn open_page(ctx: &egui::Context, page: Page) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (page, Step::Table)));
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), (page, Step::Table, false)));
 }
 
 /// [`open_page`] on the orders of forces.
 pub fn open_orders(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders)));
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, false)));
+}
+
+/// [`open_orders`] with the whole queue open over the catalogue.
+pub fn open_queue(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, true)));
 }
 
 /// What stays while a page scrolls: when the forces were read and the tabs.
 pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    if let Some((page, step)) = ui.data_mut(|d| d.remove_temp::<(Page, Step)>(open_page_id())) {
+    if let Some((page, step, queue)) =
+        ui.data_mut(|d| d.remove_temp::<(Page, Step, bool)>(open_page_id()))
+    {
         cx.orders.page = page;
         cx.orders.step = step;
+        cx.orders.queue_open = queue;
     }
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
@@ -234,11 +242,13 @@ fn strength_head(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     if cx.orders.page != Page::Strength {
         return;
     }
-    if cx.orders.step == Step::Table {
-        defence_table::filter(ui, cx);
-        defence_table::heads(ui, cx, f);
-    } else {
-        defence_table::back(ui, cx);
+    match cx.orders.step {
+        Step::Table => {
+            defence_table::filter(ui, cx);
+            defence_table::heads(ui, cx, f);
+        }
+        Step::Disband => defence_table::back(ui, cx),
+        Step::Orders => super::orders::head(ui, cx, f),
     }
 }
 
@@ -249,7 +259,7 @@ pub fn foot_height(cx: &TabContext<'_>) -> f32 {
         Some(f) if st.page == Page::Strength && !st.strip_scrolls => match st.step {
             Step::Table => defence_table::foot_height(f, st),
             Step::Disband => defence_table::confirm_height(cx, f),
-            Step::Orders => 0.0,
+            Step::Orders => super::orders::foot_height(f),
         },
         _ => 0.0,
     }
@@ -268,7 +278,12 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
             ui.add_space(space::SM);
             defence_table::confirm(ui, cx, f);
         }
-        _ => defence_table::foot(ui, cx, f),
+        Step::Orders => {
+            if let Some(view) = &f.orders {
+                super::orders::foot(ui, cx, view);
+            }
+        }
+        Step::Table => defence_table::foot(ui, cx, f),
     }
 }
 
@@ -306,7 +321,7 @@ fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         Step::Disband => defence_table::disband(ui, cx, f),
         Step::Orders => {
             defence_strip::land(ui, Spot::Orders);
-            orders(ui, cx);
+            super::orders::show(ui, cx, f);
         }
     }
 }
@@ -461,6 +476,7 @@ fn goods(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 if bf_ui_kit::link(ui, &i18n.tr("defence-to-orders")).clicked() {
                     cx.orders.page = Page::Strength;
                     cx.orders.step = Step::Orders;
+                    cx.orders.queue_open = false;
                 }
                 if let Some(o) = &f.orders {
                     let room = money_short(i18n, o.spare_week.max(0.0));
@@ -651,6 +667,7 @@ fn doctrine(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         if army_terms(ui, i18n, a, f.orders.is_some()) {
             cx.orders.page = Page::Strength;
             cx.orders.step = Step::Orders;
+            cx.orders.queue_open = false;
         }
         if let Some(s) = &a.school {
             school(ui, i18n, s, cx.tag, cx.orders, cx.commands);
@@ -1098,7 +1115,13 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
 
 /// The second step of a rare decision: what changes, in red, then the confirming button (Y)
 /// and the way back (N) side by side. `Some(true)` confirmed, `Some(false)` kept.
-fn confirm_step(ui: &mut Ui, i18n: &I18n, explain: &str, sure: &str, id: &str) -> Option<bool> {
+pub(super) fn confirm_step(
+    ui: &mut Ui,
+    i18n: &I18n,
+    explain: &str,
+    sure: &str,
+    id: &str,
+) -> Option<bool> {
     bf_ui_kit::warn(ui, &i18n.tr(explain));
     ui.horizontal(|ui| {
         let yes = Button::danger(&i18n.tr(sure))
@@ -2077,6 +2100,8 @@ pub struct OrdersUi {
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,
+    /// The queue is open over the catalogue or the sheet.
+    pub queue_open: bool,
     /// The line of the government's own purchases is open.
     pub threat_open: bool,
     /// The trades the men left are open, where most of the men have none on record.
@@ -2105,105 +2130,6 @@ pub(super) fn good_name(i18n: &I18n, cat: &bf_sim::econ::Catalogue, g: u16) -> S
     cat.goods
         .get(g as usize)
         .map_or_else(String::new, |x| i18n.tr(&format!("good-{}", x.key)))
-}
-
-/// Most elements one order takes.
-const MAX_COUNT: u32 = 200;
-
-/// The queue of orders and the order to make, below the table.
-pub fn orders(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    let i18n = cx.i18n;
-    let Some(f) = cx.snap.forces.as_deref() else {
-        return;
-    };
-    let Some(view) = &f.orders else {
-        return;
-    };
-    bf_ui_kit::heading(ui, &i18n.tr("orders-title"))
-        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-rule")));
-    let room = money_short(i18n, view.spare_week.max(0.0));
-    bf_ui_kit::stat_row_label(ui, &i18n.tr("orders-room"), &room)
-        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-room-tip")));
-    bf_ui_kit::gap(ui, space::SM);
-    // With orders under way, the queue and its Cancel come before the catalogue.
-    let models = |r: &crate::orders_view::OrderRow| {
-        let other = |unit: &str, g: Option<u8>| unit == r.unit && g.is_some() && g != r.generation;
-        r.generation.is_some_and(|g| g > 1)
-            || view.rows.iter().any(|x| other(&x.unit, x.generation))
-            || f.rows.iter().any(|x| other(&x.unit, Some(x.generation)))
-    };
-    let several: Vec<bool> = view.rows.iter().map(models).collect();
-    let queued = !view.rows.is_empty();
-    for part in [queued, !queued] {
-        if part {
-            bf_ui_kit::heading(ui, &i18n.tr("orders-queue"));
-            queue(ui, i18n, view, &several, cx.orders, cx.tag, cx.commands);
-        } else {
-            new_order(ui, i18n, view, cx.orders, cx.tag, cx.commands);
-        }
-        bf_ui_kit::gap(ui, space::MD);
-    }
-    if !super::defence_folder::orders(ui, cx, view.threat.as_ref())
-        && let Some(t) = &view.threat
-    {
-        let open = &mut cx.orders.threat_open;
-        threat(ui, i18n, t, open, cx.tag, cx.commands);
-    }
-}
-
-/// IU2: the orders by the threat, a lever of the government (off at first): what it orders this
-/// January at the threat ratio, under a line that opens, and the switch on the line itself.
-fn threat(
-    ui: &mut Ui,
-    i18n: &I18n,
-    t: &crate::orders_view::ThreatOrders,
-    open: &mut bool,
-    tag: &str,
-    commands: &mut Vec<GameCommand>,
-) {
-    let state = i18n.tr(if t.on {
-        "orders-threat-on"
-    } else {
-        "orders-threat-off"
-    });
-    let line = format!("{} · {state}", i18n.tr("orders-threat"));
-    let b = ui
-        .horizontal(|ui| {
-            let size = egui::Vec2::splat(space::MD);
-            let (at, turn) = ui.allocate_exact_size(size, egui::Sense::click());
-            defence_table::arrow(ui, at.center(), *open);
-            if bf_ui_kit::link(ui, &line).clicked() || turn.clicked() {
-                *open = !*open;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut on = t.on;
-                let b = bf_ui_kit::toggle(ui, &mut on);
-                let said = i18n.tr(if t.on {
-                    "orders-threat-stop"
-                } else {
-                    "orders-threat-start"
-                });
-                b.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, t.on, &said)
-                });
-                b.on_hover_text(bf_ui_kit::tooltip_text(&said))
-            })
-            .inner
-        })
-        .inner;
-    if *open {
-        bf_ui_kit::small(ui, &threat_detail(i18n, t, t.on));
-    }
-    if t.mobilized {
-        bf_ui_kit::small(ui, &i18n.tr("orders-threat-mobilized"));
-    }
-    if b.clicked() || keys::single(ui, "orders.threat", 'H', b.rect) {
-        commands.push(GameCommand::SetThreatOrders {
-            tag: tag.to_owned(),
-            on: !t.on,
-        });
-    }
-    bf_ui_kit::gap(ui, space::SM);
 }
 
 /// What is ordered in January at the threat ratio, or (`on` false) would be.
@@ -2249,425 +2175,6 @@ pub(super) fn amount(i18n: &I18n, domain: Domain, elements: f64, men_each: u32) 
             "orders-amount-weapons",
             &[("n", arg(n(elements))), ("count", Arg::Num(elements))],
         ),
-    }
-}
-
-fn queue(
-    ui: &mut Ui,
-    i18n: &I18n,
-    view: &crate::orders_view::OrdersView,
-    // By row: the type has more than one model, and the generation tells which.
-    several: &[bool],
-    st: &mut OrdersUi,
-    tag: &str,
-    commands: &mut Vec<GameCommand>,
-) {
-    if view.rows.is_empty() {
-        bf_ui_kit::muted(ui, &i18n.tr("orders-none"));
-        return;
-    }
-    for (r, several) in view.rows.iter().zip(several) {
-        order_row(ui, i18n, view, r, *several, st);
-        if r.no_maker {
-            bf_ui_kit::warn(ui, &i18n.tr("orders-no-maker"));
-        }
-        if r.waiting_weeks > 0 {
-            bf_ui_kit::warn(
-                ui,
-                &i18n.tr_args(
-                    if view.at_war {
-                        "orders-waiting-war"
-                    } else {
-                        "orders-waiting"
-                    },
-                    &[
-                        ("weeks", arg(r.waiting_weeks.to_string())),
-                        ("count", Arg::Num(f64::from(r.waiting_weeks))),
-                    ],
-                ),
-            );
-        }
-        if st.cancel != Some(r.index) {
-            continue;
-        }
-        ui.horizontal(|ui| {
-            bf_ui_kit::small(ui, &i18n.tr("orders-cancel-explain"));
-            let yes = Button::danger(&i18n.tr("orders-cancel-yes"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if yes.clicked() || keys::single(ui, "orders.cancel.yes", 'Y', yes.rect) {
-                commands.push(GameCommand::CancelOrder {
-                    tag: tag.to_owned(),
-                    index: r.index,
-                });
-                st.cancel = None;
-            }
-            let no = Button::ghost(&i18n.tr("orders-keep"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if no.clicked() || keys::single(ui, "orders.cancel.no", 'N', no.rect) {
-                st.cancel = None;
-            }
-        });
-        bf_ui_kit::gap(ui, space::XS);
-    }
-}
-
-/// The cancel at the end of an order's line.
-const CANCEL_W: f32 = 92.0;
-/// Columns of [`order_row`] after the name: what was delivered, the bar, its share and the month.
-const ORDER_COLUMNS: [f32; 4] = [96.0, 120.0, 52.0, 110.0];
-
-/// An order in one line: how many are in, how far the rest is, the month it ends and its cancel.
-/// How it is delivered and where it is bought are in the tip.
-fn order_row(
-    ui: &mut Ui,
-    i18n: &I18n,
-    view: &crate::orders_view::OrdersView,
-    r: &crate::orders_view::OrderRow,
-    several: bool,
-    st: &mut OrdersUi,
-) {
-    use crate::orders_view::Progress;
-    use bf_ui_kit::theme::{sans, sans_semibold};
-    use bf_ui_kit::tokens::{control, radius, size};
-    let mut name = unit_name(i18n, &r.unit);
-    if let Some(g) = r.generation.filter(|_| several) {
-        name = i18n.tr_args(
-            "orders-generation",
-            &[("unit", arg(name)), ("generation", arg(g.to_string()))],
-        );
-    }
-    if r.colonial {
-        name = i18n.tr_args("orders-colonial-unit", &[("unit", arg(name))]);
-    }
-    let whole = |x: f64| arg(i18n.decimal(x, 0));
-    let delivered = [("done", whole(r.delivered)), ("ordered", whole(r.ordered))];
-    let delivered = i18n.tr_args("orders-delivered", &delivered);
-    let share = match r.progress {
-        Progress::Raising { reported } => reported,
-        Progress::Building { built } => built,
-    };
-    let said_share = pct(i18n, share * 100.0, 0);
-    let by = r.weeks.and(r.expected).map(|m| month_year(i18n, m));
-    // No room in the ceiling: no date can be promised.
-    let stuck = by.is_none() && r.weeks.is_some() && view.spare_week <= 0.0 && !r.no_maker;
-    let month = match &by {
-        Some(month) => month.clone(),
-        None if stuck => i18n.tr("orders-no-forecast-short"),
-        None => "—".into(),
-    };
-    let left = r.ordered - r.delivered;
-    let args = |key: &str| {
-        let month = by.clone().unwrap_or_default();
-        let args = [
-            ("share", arg(said_share.clone())),
-            ("n", Arg::Num(left)),
-            ("left", whole(left)),
-            ("month", arg(month)),
-        ];
-        i18n.tr_args(key, &args)
-    };
-    let mut tip = vec![match (&r.progress, &by) {
-        (Progress::Raising { .. }, _) => args("orders-raising"),
-        (Progress::Building { .. }, Some(_)) => args("orders-building-by"),
-        (Progress::Building { .. }, None) => args("orders-building"),
-    }];
-    if stuck {
-        tip.push(i18n.tr("orders-no-forecast"));
-    }
-    if !r.abroad.is_empty() {
-        // Where the equipment comes from, when the country does not make it.
-        let names = r.abroad.iter().take(3);
-        let names: Vec<String> = names.map(|t| country_name(i18n, t)).collect();
-        let more = r.abroad.len().saturating_sub(3);
-        tip.push(i18n.tr_args(
-            "orders-abroad",
-            &[
-                ("makers", arg(names.join(", "))),
-                ("more", Arg::Num(more as f64)),
-            ],
-        ));
-    }
-    ui.horizontal(|ui| {
-        let cancel = i18n.tr("orders-cancel");
-        // The button is drawn after the line, at its end.
-        let room = ui.available_width() - CANCEL_W - space::MD;
-        let (rect, response) =
-            ui.allocate_exact_size(egui::vec2(room, control::HEIGHT_SM), egui::Sense::hover());
-        let said = format!("{name}: {delivered}, {said_share}, {month}");
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
-        let inks = ink(ui);
-        if let Some((_, scroll)) = st.sought.as_mut().filter(|(i, _)| *i == r.index) {
-            if std::mem::take(scroll) {
-                ui.scroll_to_rect(rect, Some(egui::Align::Center));
-            }
-            ui.painter()
-                .rect_filled(rect, radius::HAIR, inks.accent_soft);
-        }
-        let y = rect.center().y;
-        let put = |text: &str, font: egui::FontId, tint, x: f32, room: f32| {
-            let at = egui::pos2(x, y);
-            super::journal::put_line(ui, text, (font, tint), at, egui::Align::Min, room);
-        };
-        let small = sans(size::BODY);
-        let typed = bf_ui_kit::figure(ui, sans_semibold(size::BODY));
-        let mut x = rect.right() - ORDER_COLUMNS.iter().sum::<f32>();
-        let start = rect.left() + space::XS;
-        let strong = sans_semibold(size::BODY);
-        put(&name, strong, inks.text, start, x - start - space::MD);
-        put(
-            &delivered,
-            small.clone(),
-            inks.text_muted,
-            x,
-            ORDER_COLUMNS[0],
-        );
-        x += ORDER_COLUMNS[0];
-        let bar = egui::Rect::from_min_size(
-            egui::pos2(x, y - 3.0),
-            egui::vec2(ORDER_COLUMNS[1] - space::MD, 6.0),
-        );
-        super::gov_ui::share_bar(ui, bar, share as f32, inks.accent, true);
-        x += ORDER_COLUMNS[1];
-        put(&said_share, typed, inks.text, x, ORDER_COLUMNS[2]);
-        x += ORDER_COLUMNS[2];
-        put(&month, small, inks.text_muted, x, ORDER_COLUMNS[3]);
-        response.on_hover_text(bf_ui_kit::tooltip_text(&tip.join("\n")));
-        let id = format!("orders.cancel.{}", r.index);
-        let b = Button::secondary(&cancel)
-            .size(ButtonSize::Small)
-            .width(CANCEL_W)
-            .enabled(st.cancel != Some(r.index))
-            .show(ui);
-        if b.clicked() || keys::item(ui, 'C', id, &(r.index + 1).to_string(), b.rect) {
-            st.cancel = Some(r.index);
-        }
-    });
-}
-
-fn new_order(
-    ui: &mut Ui,
-    i18n: &I18n,
-    view: &crate::orders_view::OrdersView,
-    st: &mut OrdersUi,
-    tag: &str,
-    commands: &mut Vec<GameCommand>,
-) {
-    let filter = st.table.filter;
-    ui.horizontal(|ui| {
-        bf_ui_kit::heading(ui, &i18n.tr("orders-new"));
-        let Some(d) = filter else {
-            return;
-        };
-        // The filter came from the table, which this step hides: the way out of it is here.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let domain = [("domain", arg(i18n.tr(domain_key(d))))];
-            if bf_ui_kit::link(ui, &i18n.tr_args("orders-all-types", &domain)).clicked() {
-                st.table.filter = None;
-            }
-        });
-    });
-    // A type nobody in the world makes yet is not an order anyone can place.
-    let shown =
-        |o: &&crate::orders_view::Orderable| !o.unknown && filter.is_none_or(|d| d == o.domain);
-    if view.orderable.iter().filter(shown).count() == 0 {
-        bf_ui_kit::muted(ui, &i18n.tr("orders-nothing"));
-        return;
-    }
-    // The type, grouped by domain.
-    let mut k = 0usize;
-    for domain in [Domain::Land, Domain::Sea, Domain::Air, Domain::Strategic] {
-        let of: Vec<&crate::orders_view::Orderable> = view
-            .orderable
-            .iter()
-            .filter(shown)
-            .filter(|o| o.domain == domain)
-            .collect();
-        if of.is_empty() {
-            continue;
-        }
-        bf_ui_kit::caption(ui, &i18n.tr(domain_key(domain)));
-        // Each type keeps the number of its shortcut; those nobody sells come last, together.
-        let first = k + 1;
-        k += of.len();
-        let (none, made): (Vec<_>, Vec<_>) = (first..).zip(of).partition(|(_, o)| o.no_maker);
-        for (list, unmade) in [(made, false), (none, true)] {
-            if list.is_empty() {
-                continue;
-            }
-            ui.horizontal_wrapped(|ui| {
-                if unmade {
-                    bf_ui_kit::small(ui, &i18n.tr("orders-no-maker-short"));
-                }
-                for (k, o) in list {
-                    let label = unit_name(i18n, &o.unit);
-                    let b = if st.unit.as_deref() == Some(o.unit.as_str()) {
-                        Button::primary(&label)
-                    } else if unmade {
-                        Button::ghost(&label)
-                    } else {
-                        Button::secondary(&label)
-                    }
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                    let id = format!("orders.unit.{}", o.unit);
-                    if b.clicked() || keys::item(ui, 'U', id, &k.to_string(), b.rect) {
-                        st.unit = Some(o.unit.clone());
-                        st.confirming = false;
-                    }
-                }
-            });
-        }
-    }
-    let Some(o) = st
-        .unit
-        .as_deref()
-        .and_then(|u| view.orderable.iter().filter(shown).find(|o| o.unit == u))
-    else {
-        bf_ui_kit::small(ui, &i18n.tr("orders-pick"));
-        return;
-    };
-    if o.no_maker {
-        // Said before the click, not after: the order would be refused.
-        bf_ui_kit::warn(ui, &i18n.tr("orders-no-maker"));
-        return;
-    }
-    let count = st.count.max(1);
-    bf_ui_kit::gap(ui, space::SM);
-    ui.horizontal(|ui| {
-        ui.label(i18n.tr("orders-count"));
-        let d = super::gov_ui::stepper_typed(
-            ui,
-            &count.to_string(),
-            super::gov_ui::STEP_VALUE_W,
-            &i18n.tr("orders-count-tip"),
-            count > 1,
-            count < MAX_COUNT,
-            super::gov_ui::StepTips {
-                family: 'Q',
-                id: "orders.count",
-                row: 0,
-            },
-            super::gov_ui::typed_int(i18n, count.into(), 1, MAX_COUNT.into()),
-        );
-        if let Some(to) = super::gov_ui::step_to(d, count as i32, 1, 1.0, 1, MAX_COUNT as i32) {
-            st.count = to as u32;
-            st.confirming = false;
-        }
-        ui.label(amount(i18n, o.domain, f64::from(count), o.men));
-    });
-    if view.colonies {
-        ui.horizontal(|ui| {
-            if bf_ui_kit::toggle(ui, &mut st.colonial).changed() {
-                st.confirming = false;
-            }
-            ui.label(i18n.tr("orders-colonial"));
-        });
-    }
-    // What it costs: to build, and every year after.
-    let build = o.build_cost * f64::from(count);
-    let yearly = o.yearly_cost() * f64::from(count);
-    bf_ui_kit::stat_row(ui, &i18n.tr("orders-cost-build"), &money_short(i18n, build));
-    let share = if view.military_year > 0.0 {
-        i18n.tr_args(
-            "orders-cost-yearly-share",
-            &[
-                ("money", arg(money_short(i18n, yearly))),
-                (
-                    "share",
-                    arg(crate::text::pct_read(
-                        i18n,
-                        yearly / view.military_year * 100.0,
-                    )),
-                ),
-            ],
-        )
-    } else {
-        money_short(i18n, yearly)
-    };
-    bf_ui_kit::stat_row(ui, &i18n.tr("orders-cost-yearly"), &share);
-    let lead = match o.training_weeks {
-        Some(t) => i18n.tr_args(
-            "orders-lead-land",
-            &[
-                ("weeks", arg(o.weeks.to_string())),
-                ("training", arg(t.to_string())),
-            ],
-        ),
-        None => i18n.tr_args("orders-lead-build", &[("weeks", arg(o.weeks.to_string()))]),
-    };
-    bf_ui_kit::stat_row(ui, &i18n.tr("orders-lead"), &lead);
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "orders-yearly-parts",
-            &[
-                ("pay", arg(money_short(i18n, o.pay_year * f64::from(count)))),
-                (
-                    "upkeep",
-                    arg(money_short(i18n, o.upkeep_year * f64::from(count))),
-                ),
-            ],
-        ),
-    );
-    // AL1–AL3: a treaty cap by type on it.
-    if let Some(cap) = o.cap {
-        arms_cap(ui, i18n, &cap, count, st, tag, commands);
-        // AL10: where the secret breach is made.
-        if let (true, Some(s), Some(a)) = (cap.allowed, cap.secret, view.abroad.as_ref()) {
-            where_lines(ui, i18n, &s, a, st, tag, commands);
-        }
-    }
-    let large = crate::orders_view::is_large(o, count, view.military_year);
-    let order = GameCommand::OrderForces {
-        tag: tag.to_owned(),
-        unit: o.unit.clone(),
-        elements: count,
-        colonial: view.colonies && st.colonial,
-    };
-    if st.confirming && large {
-        bf_ui_kit::warn(
-            ui,
-            &i18n.tr_args(
-                "orders-confirm",
-                &[
-                    (
-                        "amount",
-                        arg(amount(i18n, o.domain, f64::from(count), o.men)),
-                    ),
-                    ("unit", arg(unit_name(i18n, &o.unit))),
-                    ("build", arg(money_short(i18n, build))),
-                    ("yearly", arg(share.clone())),
-                ],
-            ),
-        );
-        ui.horizontal(|ui| {
-            let yes = Button::primary(&i18n.tr("orders-confirm-yes"))
-                .size(ButtonSize::Medium)
-                .show(ui);
-            if yes.clicked() || keys::single(ui, "orders.yes", 'Y', yes.rect) {
-                commands.push(order.clone());
-                st.confirming = false;
-            }
-            let no = Button::ghost(&i18n.tr("orders-confirm-no"))
-                .size(ButtonSize::Medium)
-                .show(ui);
-            if no.clicked() || keys::single(ui, "orders.no", 'N', no.rect) {
-                st.confirming = false;
-            }
-        });
-        return;
-    }
-    let b = Button::primary(&i18n.tr("orders-place"))
-        .size(ButtonSize::Medium)
-        .show(ui);
-    if b.clicked() || keys::single(ui, "orders.place", 'O', b.rect) {
-        if large {
-            st.confirming = true;
-        } else {
-            commands.push(order);
-        }
     }
 }
 
@@ -2903,114 +2410,9 @@ fn arms_key(cat: bf_sim::treaty::ArmsCategory) -> &'static str {
     }
 }
 
-/// A treaty cap by type on the type being ordered (AL1–AL3): the cap and what the country has,
-/// in the treaty's unit; an order past it is cut to it, unless the player confirms, in two
-/// steps, that the country goes past it (`AllowArmsBreach`, a restore point first).
-fn arms_cap(
-    ui: &mut Ui,
-    i18n: &I18n,
-    cap: &crate::orders_view::ArmsCap,
-    count: u32,
-    st: &mut OrdersUi,
-    tag: &str,
-    commands: &mut Vec<GameCommand>,
-) {
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "orders-arms-cap",
-            &[
-                ("cap", arg(arms_units(i18n, cap.category, cap.cap))),
-                (
-                    "held",
-                    arg(arms_units(i18n, cap.category, cap.held + cap.ordered)),
-                ),
-            ],
-        ),
-    );
-    if cap.allowed {
-        match &cap.secret {
-            Some(s) => secret_lines(ui, i18n, s),
-            None => {
-                bf_ui_kit::small(ui, &i18n.tr("orders-arms-allowed"));
-            }
-        }
-        return;
-    }
-    let kept = cap.kept(count);
-    if kept >= count {
-        return;
-    }
-    bf_ui_kit::warn(
-        ui,
-        &i18n.tr_args(
-            "orders-arms-cut",
-            &[
-                ("kept", arg(kept.to_string())),
-                ("count", Arg::Num(f64::from(kept))),
-            ],
-        ),
-    );
-    if st.breach_confirm {
-        match confirm_step(
-            ui,
-            i18n,
-            "orders-arms-breach-explain",
-            "orders-arms-breach-yes",
-            "orders.arms.breach",
-        ) {
-            Some(true) => {
-                commands.push(GameCommand::AllowArmsBreach {
-                    tag: tag.to_owned(),
-                    category: cap.category,
-                });
-                st.breach_confirm = false;
-            }
-            Some(false) => st.breach_confirm = false,
-            None => {}
-        }
-    } else if st.secret_confirm {
-        // AL5: in secret, no public breach until the evidence is found.
-        match confirm_step(
-            ui,
-            i18n,
-            "orders-arms-secret-explain",
-            "orders-arms-secret-yes",
-            "orders.arms.secret",
-        ) {
-            Some(true) => {
-                commands.push(GameCommand::ConcealArmsBreach {
-                    tag: tag.to_owned(),
-                    category: cap.category,
-                });
-                st.secret_confirm = false;
-            }
-            Some(false) => st.secret_confirm = false,
-            None => {}
-        }
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            let b = Button::ghost(&i18n.tr("orders-arms-breach"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if b.clicked() || keys::single(ui, "orders.arms.breach", 'P', b.rect) {
-                st.breach_confirm = true;
-            }
-            if cap.secret_offered {
-                let s = Button::ghost(&i18n.tr("orders-arms-secret"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if s.clicked() || keys::single(ui, "orders.arms.secret", 'S', s.rect) {
-                    st.secret_confirm = true;
-                }
-            }
-        });
-    }
-}
-
 /// A cap passed in secret (AL5, AL8, AL9): the evidence, the months hidden, the chance of being
 /// found this month (higher while a control commission works), and whether the others suspect.
-fn secret_lines(ui: &mut Ui, i18n: &I18n, s: &crate::orders_view::Secret) {
+pub(super) fn secret_lines(ui: &mut Ui, i18n: &I18n, s: &crate::orders_view::Secret) {
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(
@@ -3049,7 +2451,7 @@ fn secret_lines(ui: &mut Ui, i18n: &I18n, s: &crate::orders_view::Secret) {
 /// AL10: where the secret breaches are made, at home or on the territory of a partner that gives
 /// the country a military cooperation clause in force, with the evidence a month in each place;
 /// `GameCommand::ArmsAbroad`. The choice is the country's, for all its secret breaches.
-fn where_lines(
+pub(super) fn where_lines(
     ui: &mut Ui,
     i18n: &I18n,
     s: &crate::orders_view::Secret,

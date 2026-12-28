@@ -24,10 +24,10 @@ arms-units-capital_ships = { $n } tons of capital ships
 arms-units-carriers = { $n } tons of carriers
 orders-arms-cap = Treaty cap: { $cap }. The country has and has on order: { $held }.
 orders-arms-allowed = The country already chose to pass this cap: every month above it breaks the agreement.
-orders-arms-cut = The order will be cut to the cap: { $count ->
-    [0] no element goes in.
-    [one] { $kept } element goes in.
-   *[other] { $kept } elements go in.
+orders-arms-cut = { $kept ->
+    [0] None of this order fits under the treaty’s cap.
+    [one] 1 of { $asked } fits under the treaty’s cap.
+   *[other] { $kept } of { $asked } fit under the treaty’s cap.
 }
 orders-arms-breach = Pass the cap…
 orders-arms-breach-explain = The country goes past the treaty's cap in this category until the end of the game. Every month above it breaks the agreement: both reputations fall, and the other signatories gain a cause and may suspend what they gave in return.

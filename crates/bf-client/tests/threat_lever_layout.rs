@@ -43,7 +43,7 @@ fn open(s: &bf_sim::game::Session, locale: &str, name: &str) -> (H, std::path::P
     h.run_steps(4);
     h.key_press(egui::Key::T);
     h.run_steps(4);
-    bf_client::screens::forces::open_orders(&h.ctx);
+    bf_client::screens::forces::open_queue(&h.ctx);
     h.run_steps(4);
     (h, user)
 }
@@ -165,7 +165,7 @@ fn without_the_switch_there_is_no_lever() {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let s = threat_lever_case::ordering(&data, true);
     let (mut h, user) = open(&s, "pt-BR", "none");
-    assert!(reach(&mut h, "Encomendas"), "the orders show");
+    assert!(reach(&mut h, "Em preparo"), "the queue shows");
     for _ in 0..20 {
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
         h.run_steps(2);
