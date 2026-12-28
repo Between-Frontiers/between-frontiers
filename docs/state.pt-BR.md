@@ -997,6 +997,22 @@ credores de cada país guardam títulos privados nos outros, num estoque longo e
 - **Pela liquidação**: as linhas entram na conta financeira e na renda, e a liquidação da fatia 2
   move a reserva por elas: entrada sobe a reserva de quem recebe, saída baixa a de quem manda.
 
+**A fuga acaba com a reserva (chave `flight_ends_with_reserves`, 2026-12-27, desligada).** Sem ela, um
+país no ouro cuja reserva acabou continua pagando a fuga: o que falta sai na moeda dele, que os bancos
+centrais de fora guardam (`payments::Settled::unpaid`), e o mesmo valor sai do fundo que paga as obras.
+No perfil `rd1`, a rodada sem empurrão mede isso no Reino Unido em 1928: a reserva era de 2,1 % do PIB
+no fim de 1927 e saíram 8,1 % só de capital curto. Com ela:
+- numa semana, o capital privado que sai de um país **no ouro** (o que os estrangeiros retiram mais o
+  que os residentes aplicam fora) vai até a reserva dele no começo da semana. Se pedirem mais, todos
+  recebem na mesma proporção; o que não saiu continua sendo título e tenta de novo na semana seguinte
+  (`capital::Outlook::reach`);
+- quem está no ouro com reserva zero sai do ouro nessa semana, sem esperar as 13 semanas no piso, qualquer
+  que seja a postura escolhida. A saída é a de sempre: controle cambial com muita dívida em moeda
+  estrangeira, flutuação sem ela.
+
+Renda de capital, comércio e juros não mudam, e quem flutua ou está sob controle segue como antes. Não há
+número novo nem estado novo no save. O efeito no jogo ainda não foi medido.
+
 **Controle de capital (PO5).** Bandeira por país, `SetCapitalControls { tag, on }` (só a
 simulação; a tela é a fatia 5; está na lista de exceções de `player_commands.rs`). Sem escolha do
 jogador, a regra liga o controle em quem segura a paridade por controle cambial (o regime

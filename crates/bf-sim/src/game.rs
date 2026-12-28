@@ -3472,6 +3472,12 @@ pub struct Switches {
     /// frota pelo jogador"): the whole navy holds a zone, blockades an enemy or stays in port.
     /// Read with the rules. Off: every navy follows the natural rule.
     pub fleet_missions: bool,
+    /// Capital flight ends with the reserves (`econ::capital`, `econ::gold`,
+    /// docs/state.pt-BR.md, "A fuga acaba com a reserva"): on gold, the private capital that
+    /// leaves a country in a week is at most its reserves, the rest stays a claim, and a country
+    /// with none left leaves gold that week. Needs `gold_standard` and `capital_follows_rate`;
+    /// off, what the reserves do not cover is paid in the country's own currency.
+    pub flight_ends_with_reserves: bool,
     /// FN4, the forces age (`war::aging`, docs/war.pt-BR.md, "As forças envelhecem (FN4)"):
     /// ships serve 20 years and aircraft 8, then retire; they no longer move to a newer
     /// generation in place, and the AI replaces what retired in the newest it can equip. Off:
@@ -4035,6 +4041,7 @@ impl Switches {
         "fixed_methods",
         "fleet_fuel",
         "fleet_missions",
+        "flight_ends_with_reserves",
         "folder_delegation",
         "force_aging",
         "forces",
@@ -4307,6 +4314,7 @@ impl Switches {
             "fixed_methods" => self.fixed_methods = true,
             "fleet_fuel" => self.fleet_fuel = true,
             "fleet_missions" => self.fleet_missions = true,
+            "flight_ends_with_reserves" => self.flight_ends_with_reserves = true,
             "folder_delegation" => self.folder_delegation = true,
             "force_aging" => self.force_aging = true,
             "forces" => self.forces = true,

@@ -66,6 +66,9 @@ pub struct CapitalRules {
     pub risk_band: Fixed,
     /// Points of premium capital controls add.
     pub control_premium: Fixed,
+    /// `Switches::flight_ends_with_reserves`: a country on gold pays out no more than its
+    /// reserves (`Outlook::reach`).
+    pub ends_with_reserves: bool,
 }
 
 /// `GameWorld::capital`: the private claims across borders, by lender and borrower (state, in
@@ -170,6 +173,9 @@ pub struct Outlook {
     pub pool: Fixed,
     /// Shut out of foreign lending (a default): takes no new capital.
     pub excluded: bool,
+    /// What its central bank can pay abroad this week: its reserves, on gold and with
+    /// `Switches::flight_ends_with_reserves`; `None` sets no limit.
+    pub reach: Option<Fixed>,
 }
 
 /// One market's lines of the week (`payments::Lines`).
@@ -385,6 +391,19 @@ pub fn step(
     let withdraw_scale: Vec<Fixed> = (0..n)
         .map(|j| super::fill(outlook[j].pool.max(Fixed::ZERO), withdrawn[j]))
         .collect();
+    // On gold, what leaves a country is paid in gold and foreign exchange: its savers' new
+    // placements and the withdrawals from it share what its reserves reach, and what is not
+    // paid stays a claim.
+    let reach: Vec<Option<(Fixed, Fixed)>> = outlook
+        .iter()
+        .enumerate()
+        .map(|(k, o)| {
+            let out = placed[k] * place_scale[k] + withdrawn[k] * withdraw_scale[k];
+            let reach = o.reach?.max(Fixed::ZERO);
+            (out > reach).then_some((reach, out))
+        })
+        .collect();
+    let paid = |k: usize, v: Fixed| reach[k].map_or(v, |(reach, out)| v.mul_div(reach, out));
     for (kind, f) in flow.iter().enumerate() {
         for i in 0..n {
             for j in 0..n {
@@ -398,13 +417,13 @@ pub fn step(
                     &mut st.short[at(i, j)]
                 };
                 let (from, to, amount) = if v > Fixed::ZERO {
-                    let a = v * place_scale[i];
+                    let a = paid(i, v * place_scale[i]);
                     moved.pool[i] -= a;
                     moved.pool[j] += a;
                     *held += a;
                     (i, j, a)
                 } else {
-                    let a = (-v * withdraw_scale[j]).min(*held);
+                    let a = paid(j, -v * withdraw_scale[j]).min(*held);
                     moved.pool[j] -= a;
                     moved.pool[i] += a;
                     *held -= a;
@@ -443,6 +462,7 @@ pub(crate) mod tests {
             devaluation: Fixed::from_int(10),
             risk_band: Fixed::from_ratio(1, 4),
             control_premium: Fixed::ONE,
+            ends_with_reserves: false,
         }
     }
 
@@ -550,6 +570,35 @@ pub(crate) mod tests {
         let hot = (l.hot_out - l.hot_in) / short;
         let slow = (l.capital_out - l.capital_in) / long;
         assert!(hot > slow * 5, "hot {hot}, long {slow}");
+    }
+
+    #[test]
+    fn what_leaves_a_country_on_gold_stops_at_its_reserves() {
+        let free = alike();
+        let st = seeded(&free);
+        let risk = [Fixed::ONE, Fixed::ZERO, Fixed::ZERO];
+        let run = |reach: Option<Fixed>| {
+            let (mut o, mut st) = (free.clone(), st.clone());
+            o[0].reach = reach;
+            let m = step(&rules(), &mut st, &o, &risk, false);
+            conserved(&m);
+            (m.lines[0].capital_out + m.lines[0].hot_out, st)
+        };
+        let (wanted, left) = run(None);
+        assert!(wanted > Fixed::from_int(100));
+        // Half of it in reserves: at most that leaves, and nearly all of it.
+        let half = wanted / 2;
+        let (paid, kept) = run(Some(half));
+        assert!(
+            paid <= half + Fixed::ONE && paid > half * Fixed::from_ratio(9, 10),
+            "{paid} of {half}"
+        );
+        // What was not paid is still owed.
+        let owed = |s: &CapitalState| s.position(0).1.0 + s.position(0).1.1;
+        assert!(owed(&kept) > owed(&left));
+        // No reserves, nothing leaves; more than enough, as without the limit.
+        assert_eq!(run(Some(Fixed::ZERO)).0, Fixed::ZERO);
+        assert_eq!(run(Some(wanted * 2)), (wanted, left));
     }
 
     #[test]
