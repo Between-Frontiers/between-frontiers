@@ -1887,6 +1887,72 @@ pub fn place_soldiers(
     out
 }
 
+/// The land army of a country with contingents in the regions of the theatre each one stands in,
+/// spread by population (`Switches::contingent_moves`); one on its way still counts where it left
+/// from. The men of a theatre where the country has no region, and those of the air and the
+/// navy, go by the rule of [`place_soldiers`], whose numbers in `out` this replaces.
+fn place_by_theatre(
+    mil: &Military,
+    countries: &[CountryWar],
+    cc: &super::contingents::CountryContingents,
+    theatres: &super::theatres::Theatres,
+    econ: &crate::econ::Economy,
+    out: &mut [i64],
+) {
+    use super::contingents::Stock;
+    let Some(cw) = countries.get(usize::from(cc.country)) else {
+        return;
+    };
+    let mine: Vec<usize> = (0..econ.regions.len())
+        .filter(|&i| econ.regions[i].market == cc.country)
+        .collect();
+    let mut here: BTreeMap<u8, Vec<usize>> = BTreeMap::new();
+    for &i in &mine {
+        if let Some(t) = theatres.of(econ.regions[i].state) {
+            here.entry(t).or_default().push(i);
+        }
+    }
+    // Elements of each stock by theatre.
+    let mut held: BTreeMap<Stock, BTreeMap<u8, Fixed>> = BTreeMap::new();
+    for c in cc.list.iter().filter(|c| here.contains_key(&c.theatre)) {
+        for (s, n) in &c.parts {
+            *held.entry(*s).or_default().entry(c.theatre).or_default() += *n;
+        }
+    }
+    let mut placed: BTreeMap<u8, i64> = BTreeMap::new();
+    let mut rest = cw.clone();
+    rest.formations.retain(|f| {
+        let by = held
+            .get(&Stock::of(f))
+            .filter(|_| mil.types[f.unit as usize].domain == super::catalogue::Domain::Land);
+        let Some(by) = by else { return true };
+        let weights: Vec<Fixed> = by.values().copied().collect();
+        for (t, n) in by
+            .keys()
+            .zip(apportion(men(mil, f).max(0) as u64, &weights))
+        {
+            *placed.entry(*t).or_default() += n as i64;
+        }
+        false
+    });
+    let mut alone: Vec<CountryWar> = vec![CountryWar::default(); usize::from(cc.country)];
+    alone.push(rest);
+    let others = place_soldiers(mil, &alone, econ);
+    for &i in &mine {
+        out[i] = others[i];
+    }
+    for (t, n) in placed {
+        let place = &here[&t];
+        let weights: Vec<Fixed> = place
+            .iter()
+            .map(|&i| Fixed::from_int(econ.regions[i].population()))
+            .collect();
+        for (&i, n) in place.iter().zip(apportion(n.max(0) as u64, &weights)) {
+            out[i] += n as i64;
+        }
+    }
+}
+
 /// Puts the soldiers of the forces in the pops on the start date: each region's soldier pop
 /// becomes the one whose workers are the region's soldiers, the difference taken from or given
 /// to its peasants (labourers when the peasants run out). People are conserved.
@@ -2057,7 +2123,24 @@ impl System<GameWorld> for Forces {
         let month_start = ctx.date.day <= 7
             || world.war.soldiers.is_empty()
             || (self.peace.demob.is_some() && (called(&world.war.countries) || called(&countries)));
-        let soldiers = month_start.then(|| place_soldiers(&self.military, &countries, &world.econ));
+        let soldiers = month_start.then(|| {
+            let mut out = place_soldiers(&self.military, &countries, &world.econ);
+            if let Some(f) = self.fight.as_ref().filter(|f| f.moves.is_some())
+                && let Some(theatres) = &f.theatres
+            {
+                for cc in &world.contingents.countries {
+                    place_by_theatre(
+                        &self.military,
+                        &countries,
+                        cc,
+                        theatres,
+                        &world.econ,
+                        &mut out,
+                    );
+                }
+            }
+            out
+        });
         // Crises run only when there are any: a world in peace pays nothing for them.
         let crises = self
             .crisis
@@ -2514,8 +2597,10 @@ impl System<GameWorld> for Forces {
                 rules,
                 centre_km: &f.centre_km,
                 capital: player.and_then(|p| p.1),
+                moves: f.moves.as_deref(),
             };
-            super::contingents::tend(&self.military, &ground, world, player.map(|p| p.0));
+            let date = ctx.date.to_string();
+            super::contingents::tend(&self.military, &ground, world, player.map(|p| p.0), &date);
         } else if !world.contingents.is_empty() {
             world.contingents = Default::default();
         }

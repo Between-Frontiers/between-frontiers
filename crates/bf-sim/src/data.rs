@@ -1506,6 +1506,25 @@ impl GameData {
             .collect()
     }
 
+    /// The neighbours by land of every map state, with the great-circle km between the centres:
+    /// for the journeys of the contingents (`war::moves`).
+    fn neighbours_km(&self) -> BTreeMap<u16, Vec<(u16, u32)>> {
+        let at = centres_degrees(&self.map);
+        let km = |a: u16, b: u16| -> Option<u32> {
+            let (a, b) = (at.get(&a)?, at.get(&b)?);
+            let (la1, la2) = (a.1.to_radians(), b.1.to_radians());
+            let h = ((la2 - la1) / 2.0).sin().powi(2)
+                + la1.cos() * la2.cos() * ((b.0 - a.0).to_radians() / 2.0).sin().powi(2);
+            Some((2.0 * 6371.0 * h.sqrt().asin()).round() as u32)
+        };
+        (self.border_rules.neighbours.iter())
+            .map(|(a, near)| {
+                let near = near.iter().filter_map(|b| Some((*b, km(*a, *b)?)));
+                (*a, near.collect())
+            })
+            .collect()
+    }
+
     /// The state of each country's capital on the start date: of its metropolitan states, the
     /// one whose centre lies nearest the capital (`capital_lon_lat`).
     fn capital_states(&self) -> BTreeMap<String, u16> {
@@ -1825,6 +1844,23 @@ impl GameData {
                     .theatres
                     .clone()
                     .filter(|_| switches.contingents && switches.fronts),
+                moves: self
+                    .war
+                    .as_ref()
+                    .and_then(|w| w.conduct.as_ref())
+                    .and_then(|c| c.moves.zip(c.fronts.as_ref()))
+                    .filter(|_| {
+                        switches.contingent_moves && switches.contingents && switches.fronts
+                    })
+                    .map(|(rules, fronts)| {
+                        Arc::new(crate::war::moves::MoveSetup {
+                            rules,
+                            rail_km_per_week: fronts.rail_km_per_week,
+                            near: self.neighbours_km(),
+                            seas: self.seas.clone().map(Arc::new),
+                            state_ids: self.border_rules.state_ids.clone(),
+                        })
+                    }),
                 centre_km: if switches.fronts || switches.supply_path {
                     self.state_centres_km()
                 } else {

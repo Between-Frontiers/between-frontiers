@@ -381,6 +381,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O fogo de cada trecho da frente e as baixas da semana são contados pelos homens exatos. Desligada, a parte do exército em cada trecho é arredondada ao milésimo: num exército de três milhões, um trecho com menos de mil e quinhentos homens fica sem fogo, e baixas pequenas não saem das unidades.",
     ),
     (
+        "contingent_moves",
+        "O contingente viaja de um teatro a outro por trem ou por mar. Cada porto deixa passar mil homens por semana, a rota passa só pela terra do país, do aliado de guerra ou de quem deu passagem ou base, e zona de mar dominada por inimigo não se cruza. A ordem mostra quantas semanas leva. Precisa de `contingents`. Desligada, só se manda tropa a uma frente ou à reserva, pela distância em linha reta.",
+    ),
+    (
         "family_hours_unpaid",
         "Ao pesar a troca por máquina, a fazenda só conta como economia a mão de obra que ela paga: a família camponesa come trabalhando ou não. Desligada, cada pessoa que a máquina substitui conta como um salário poupado.",
     ),

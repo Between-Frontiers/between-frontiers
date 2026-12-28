@@ -5658,11 +5658,45 @@ regra de antes, e um mundo sem jogador fica idêntico com a chave ligada ou desl
 - **Na guerra.** A frente aberta recebe os contingentes do teatro dela e a reserva que está lá. Os
   outros ficam onde estão até o jogador mandar. Cada frente luta com o treino dos homens dela, e não
   com a média do exército. No fim da guerra, cada um volta a ser do teatro em que está.
-- **Limite desta fatia.** O envio a uma frente ainda usa a conta das divisões, distância em linha
-  reta por trem, também por cima do mar. Porto, rota e meta por teatro vêm depois. `soldiers`, que
-  alimenta guarnição e consumo, ainda não lê o teatro.
+- **Sem a chave `contingent_moves`.** O envio a uma frente usa a conta das divisões, distância em
+  linha reta por trem, também por cima do mar, e `soldiers`, que alimenta guarnição e consumo, não
+  lê o teatro. A meta por teatro vem depois.
 - **Instrução.** `in_instruction` calcula, para a tela, quantos conscritos ainda aprendem o ofício.
   Nenhuma regra lê esse número.
+
+### A viagem dos contingentes (chave `contingent_moves`, desligada)
+
+Regra em `crates/bf-sim/src/war/moves.rs`, valores em `data/military/war.ron`, `moves`. Precisa de
+`contingents`. Decisões DF5 a DF8 do dono, de 2026-12-27.
+
+- **Por onde passa.** Pela terra que o país controla, pela do aliado que luta do mesmo lado de uma
+  guerra e pela de quem lhe deu passagem ou base em tratado em vigor. A de quem está em guerra com
+  ele, nunca.
+- **Por terra.** O caminho mais curto de estado a estado vizinho, em quilômetros entre os centros, a
+  1.000 km por semana (o passo das frentes), e uma semana no mínimo. Só a distância limita.
+- **Por mar.** Trem até o porto, fila de embarque, travessia a 3.600 km por semana e trem até o
+  destino. Cada estado costeiro deixa passar 1.000 homens por semana, contados os do mesmo teatro
+  ligados por terra ao ponto de embarque ou de chegada; a ponta com menos portos dá o ritmo. As
+  ordens são atendidas pela idade: duas ao mesmo tempo dividem a vazão, não a dobram. Navio não
+  limita.
+- **Qual dos dois.** O que entrega os últimos homens antes; no empate, por terra.
+- **Rota cortada.** Zona de mar dominada por inimigo não se cruza, e o caminho dá a volta. Sem volta,
+  ninguém embarca até abrir, e quem já embarcou chega.
+- **A data.** A previsão roda a própria viagem até o fim, e a semana de verdade é a primeira dessa
+  conta. A data prometida só muda se o mapa, a rota ou o número de homens mudar. `Net::plan` a dá
+  antes da ordem, com o que mais segura a viagem: distância, portos de embarque ou de chegada, ou a
+  zona cortada e quem a domina.
+- **Ordens.** `MoveContingents` manda a um teatro, ou para se juntar a um contingente que está lá;
+  `SendDivisions` segue valendo para frente e reserva. Enquanto ninguém partiu nem embarcou, a ordem
+  pode ser trocada ou desfeita; depois, é recusada até a chegada. Sem caminho, o contingente fica
+  onde está. Se o país perde toda a terra do teatro, os que estão lá voltam para o da capital.
+- **Quem viaja não luta** e conta no teatro de onde saiu até chegar.
+- **`soldiers`.** O exército de terra do jogador passa a contar nas regiões do teatro em que está,
+  por população. A IA, a força aérea e a marinha seguem a regra de antes.
+- **Valores sem fonte.** A vazão do porto e a velocidade do transporte são **valores de desenho**.
+  Todo estado costeiro vale um porto igual, do maior ao menor.
+- **Limites.** Tropa nova e reposição ainda aparecem no destino sem viajar. O estreito que o inimigo
+  fecharia não corta a rota, só a zona de mar. O trem não tem vazão.
 
 ### As frentes da IA (FN13, chave `ai_fronts`, desligada)
 

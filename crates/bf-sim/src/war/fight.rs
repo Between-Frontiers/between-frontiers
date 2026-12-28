@@ -53,6 +53,8 @@ pub struct FightSetup {
     /// The theatres of the player's contingents (switch `contingents`, which needs `fronts`);
     /// none with it off.
     pub theatres: Option<Arc<super::theatres::Theatres>>,
+    /// The journeys between them (`Switches::contingent_moves`); `None` off.
+    pub moves: Option<Arc<super::moves::MoveSetup>>,
     /// The centre of each map state, km east and north, for the weeks in transit.
     pub centre_km: BTreeMap<u16, (i64, i64)>,
     /// War support and occupation (G3, G4), when `data/military/war.ron` exists.
@@ -889,6 +891,7 @@ pub fn fight_week(
                 rules: r,
                 centre_km: &setup.centre_km,
                 capital,
+                moves: setup.moves.as_deref(),
             };
             let bases = ground.bases(world, p);
             super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost);

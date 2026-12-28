@@ -39,7 +39,7 @@
         "fixed_methods", "fleet_fuel", "fleet_missions", "folder_delegation", "force_aging",
         "forces", "forces_1925_minor", "forces_1925_quality", "training_by_class",
         "forces_1925_standard", "forces_orders_trade", "foreign_contract", "foreign_flow",
-        "foreign_technique", "fronts", "contingents", "gold_standard", "gradual_switches",
+        "foreign_technique", "fronts", "contingents", "contingent_moves", "gold_standard", "gradual_switches",
         "guerrilla_garrison", "colony_fights_on", "colonial_war_any_day", "colony_port_held",
         "loyal_local_forces", "helicopter", "historical_lives", "historical_pressure",
         "history_entries_interwar", "hospital_needs_school", "host_share_risk", "household_biomass",
