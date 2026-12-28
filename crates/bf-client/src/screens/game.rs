@@ -96,6 +96,8 @@ pub struct State {
     line_seen: (Option<usize>, Option<[usize; 2]>, u32),
     /// The two states of a power line to frame on the map at the next frame.
     frame_line: Option<[usize; 2]>,
+    /// The open legend of the power systems moved the map off its nodes already.
+    lens_clear: bool,
     /// States to frame on the map at the next frame (a front from the war window).
     frame_states: Option<Vec<u16>>,
     /// The monument whose place the map is to show.
@@ -226,6 +228,7 @@ impl State {
             line_left: None,
             line_seen: (None, None, 0),
             frame_line: None,
+            lens_clear: false,
             frame_states: None,
             goto_monument: None,
             fronts_seen: (None, None),
@@ -892,7 +895,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if view.lens == crate::map::lens::Lens::Systems {
                 // Clear of the panels: what the figure counts is there to be read.
                 let clear = above_card(clear_of(map_rect, &taken), map_rect);
-                frame_in(cam, map, map_rect, clear, bounds, SMALL_ROUND);
+                frame_in(cam, map, map_rect, clear, bounds, LINE_ROUND);
             } else {
                 cam.frame(map, map_rect.size(), bounds);
             }
@@ -985,6 +988,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let lines = snap.works.as_deref().and_then(|w| w.lines.as_ref());
             view.wires.valid = (view.wires.from)
                 .map_or_else(Vec::new, |from| super::lines_map::valid(lines, from));
+            view.wires.toward = (view.wires.picked).and_then(|states| {
+                super::lines_map::toward(world.live_power.as_deref()?, lines, states)
+            });
             view.wires.unfit = (view.wires.picked)
                 .is_some_and(|[a, b]| !super::lines_map::valid(lines, a).contains(&b));
         } else {
@@ -1139,6 +1145,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.sea.clear();
             }
         }
+        let mut line_card = None;
         if on_systems && !picking && !state.map_covered() && !state.research_open {
             let mut taken = taken.clone();
             taken.extend(pen_active.then(|| super::pen::bar_place(rect, &taken)));
@@ -1163,21 +1170,31 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 }
             }
             state.research_open |= res.open_research;
-            // The ends of the choice come out from under the card and the panels, once for each
-            // choice and height of the card; then the map is the player's again.
+            line_card = res.card;
+            // The two ends come out from under the card and the panels, once for each choice and
+            // height of the card; then the map is the player's again. One end alone moves nothing:
+            // the second click must find the map where the first left it.
             let height = res.card.map_or(0.0, |r| r.height());
             let now = (view.wires.from, view.wires.picked, height as u32);
             if state.line_seen != now {
                 state.line_seen = now;
                 taken.extend(res.card);
-                if let (Some(cam), Some(_)) = (view.camera.as_mut(), res.card) {
-                    let ends: Vec<egui::Pos2> = (view.wires.picked.into_iter().flatten())
-                        .chain(view.wires.from)
-                        .chain(view.wires.valid.iter().copied())
-                        .filter_map(|s| view.wires.place(s))
-                        .collect();
-                    uncover(cam, map, map_rect, &taken, &ends);
+                if let (Some(cam), Some(_), Some(ends)) =
+                    (view.camera.as_mut(), res.card, view.wires.picked)
+                {
+                    let ends = ends.into_iter().filter_map(|s| view.wires.place(s));
+                    uncover(cam, map, map_rect, &taken, &ends.collect::<Vec<_>>());
                 }
+            } else if let (Some(ends), Some(cam), None) =
+                (view.wires.picked, &view.camera, &state.frame_line)
+                && let [Some(a), Some(b)] = ends.map(|s| view.wires.place(s))
+                && ![a, b]
+                    .iter()
+                    .any(|p| map_rect.contains(cam.to_screen(map_rect, *p)))
+            {
+                // The player went elsewhere on the map: the card has nothing to speak of.
+                view.wires.choose_nothing();
+                state.line_cancel = None;
             }
         }
         // A still right click opens the menu of the place, over the map alone.
@@ -1198,6 +1215,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
         // Nothing of the map shows through the research screen, and the menu of a place names it.
         let tips = !state.research_open && state.place_menu.is_none();
+        // The card and the ends of the line stay clear of the tips.
+        let clear: Vec<Rect> = (view.wires.picked.into_iter().flatten())
+            .chain(view.wires.from)
+            .filter(|_| on_systems)
+            .filter_map(|s| Some(view.camera?.to_screen(map_rect, view.wires.place(s)?)))
+            .map(|p| Rect::from_center_size(p, egui::Vec2::splat(28.0)))
+            .chain(line_card)
+            .collect();
+        let step = if on_systems && super::large(ui.ctx()) {
+            2.0
+        } else {
+            0.0
+        };
+        let paint_tip = |ui: &Ui, pos, title: &str, detail: &str, extra: Option<&str>| {
+            super::pick::paint_tip_clear(ui, pos, [title, detail], extra, &clear, step);
+        };
         let landmark = response.hovered_landmark.as_ref().filter(|_| !picking);
         if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
             let (name, done) = super::lens_panel::landmark_tip(i18n, m);
@@ -1225,7 +1258,12 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             // On a node, what the click does.
             let does = match (response.hovered_power, view.wires.from) {
                 (Some(crate::map::power_lines::Target::Node(s)), Some(from)) if from != s => {
-                    view.wires.valid.contains(&s).then_some("tip-node-end")
+                    let there = world.live_power.as_ref().and_then(|v| v.line([from, s]));
+                    if there.is_some() {
+                        Some("tip-node-line")
+                    } else {
+                        view.wires.valid.contains(&s).then_some("tip-node-end")
+                    }
                 }
                 (Some(crate::map::power_lines::Target::Node(s)), None) => (world.live_power)
                     .as_ref()
@@ -1548,6 +1586,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         super::pen::bar(ui, bar, &shared.i18n, &mut state.pen);
     }
 
+    state.lens_clear &= state.lens_open;
     // The open map mode picker, over every panel of the HUD: a click anywhere else folds it.
     if state.lens_open
         && !shared.hud.layout.map_modes_open
@@ -1580,6 +1619,19 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             snap.date.year,
             Some(false),
         );
+        // Once, on opening: the nodes in sight come out from under the legend.
+        if !std::mem::replace(&mut state.lens_clear, true)
+            && lens == crate::map::lens::Lens::Systems
+            && let (Some(map), Some(cam)) = (&shared.map, view.camera.as_mut())
+        {
+            let seen = |p: &egui::Pos2| map_rect.contains(cam.to_screen(map_rect, *p));
+            let nodes: Vec<egui::Pos2> = view.wires.nodes_at_home().filter(seen).collect();
+            let under = |p: &egui::Pos2| popup.contains(cam.to_screen(map_rect, *p));
+            if cam.zoom >= crate::map::power_lines::LINES_FROM && nodes.iter().any(under) {
+                uncover(cam, map, map_rect, &[popup], &nodes);
+                ui.ctx().request_repaint();
+            }
+        }
         if res.chosen || res.power.is_some() || catcher.clicked() {
             state.lens_open = false;
         }
@@ -2749,7 +2801,13 @@ fn hud_sizes(
             } else {
                 super::lens_panel::folded_size(
                     strip_lens(view, screen),
-                    view.camera.as_ref().map_or(1.0, |c| c.zoom),
+                    (
+                        (shared.world.as_ref()).is_some_and(|w| {
+                            let zoom = view.camera.as_ref().map_or(1.0, |c| c.zoom);
+                            super::lens_panel::strip_strokes(w, zoom)
+                        }),
+                        super::large(ctx),
+                    ),
                     folded_picker(),
                 )
             },
@@ -2894,10 +2952,9 @@ fn strip_lens(view: &crate::map::MapView, screen: Rect) -> crate::map::lens::Len
     view.lens
 }
 
-/// Room left round the ends of a power line seen from the works, in points.
+/// Room left round the ends of a power line, and round the states a figure of the power systems
+/// leads to, in points.
 const LINE_ROUND: f32 = 80.0;
-/// Room left round the states a figure of the power systems leads to.
-const SMALL_ROUND: f32 = 24.0;
 /// Room at the foot of the map for the card of the line.
 const LINE_CARD: f32 = 220.0;
 
@@ -2930,9 +2987,6 @@ fn clear_of(map: Rect, panels: &[Rect]) -> Rect {
     left
 }
 
-/// Points about the nodes that come out from under a panel: their names fit.
-const NODE_ROUND: f32 = 48.0;
-
 /// Frames `bounds`, in texels, in the part `clear` of the map, with `round` points about it.
 fn frame_in(
     cam: &mut crate::map::Camera,
@@ -2961,16 +3015,18 @@ fn uncover(
     panels: &[Rect],
     ends: &[egui::Pos2],
 ) {
+    let clear = clear_of(view, panels);
+    // A small screen has not that room to give, and the ends must stay apart.
+    let round = LINE_ROUND.min(clear.height() / 4.0);
     let hidden = |p: &egui::Pos2| {
         let at = cam.to_screen(view, *p);
-        !view.contains(at) || panels.iter().any(|r| r.expand(SMALL_ROUND).contains(at))
+        !view.shrink(round).contains(at) || panels.iter().any(|r| r.expand(round).contains(at))
     };
     if !ends.iter().any(hidden) {
         return;
     }
-    let clear = clear_of(view, panels);
     let bounds = Rect::from_points(ends);
-    let room = (clear.size() - egui::Vec2::splat(2.0 * NODE_ROUND)).max(egui::Vec2::splat(40.0));
+    let room = (clear.size() - egui::Vec2::splat(2.0 * round)).max(egui::Vec2::splat(40.0));
     let fits = (room.x / bounds.width().max(1.0)).min(room.y / bounds.height().max(1.0));
     let zoom = cam.zoom.min(fits).max(crate::map::power_lines::LINES_FROM);
     let off = (clear.center() - view.center()) / zoom;
@@ -3008,11 +3064,29 @@ fn map_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate
                     "met",
                     bf_i18n::Arg::String(crate::text::share_text(i18n, used.met, 0)),
                 ),
+                (
+                    "lack",
+                    bf_i18n::Arg::String(super::works_lines::gwh(
+                        i18n,
+                        used.demand * (1.0 - used.met),
+                    )),
+                ),
             ];
             (s, i18n.tr_args(key, &args))
         })
         .collect();
+    let ours = |v: &crate::power_view::PowerView, s: &crate::power_view::System| {
+        s.states.iter().any(|&s| v.is_mine(s))
+    };
+    let systems = (world.live_power.iter())
+        .flat_map(|v| v.systems.iter().filter(|s| ours(v, s)))
+        .map(|s| {
+            let name = [("name", bf_i18n::Arg::String(names[s.head].clone()))];
+            (s.head, i18n.tr_args("map-system", &name))
+        })
+        .collect();
     *words = crate::map::power_lines::Words {
+        systems,
         english: view.english,
         names,
         preview: i18n.tr("map-line-preview"),
