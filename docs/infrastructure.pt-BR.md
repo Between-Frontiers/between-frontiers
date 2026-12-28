@@ -105,6 +105,8 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
 
 - **O que se pede:** cada estado pede a energia que faltou na semana e a que as trocas de método em
   espera gastariam. Só conta a troca que ainda pagaria as máquinas.
+  O que uma linha em obra vai trazer sai desse pedido uma vez só: primeiro da energia que faltou,
+  depois da espera das trocas.
 - **De onde vem:** de um estado vizinho do mesmo país com sobra. A linha pode ser nova, ganhar
   circuitos ou dar lugar a uma de classe maior.
 - **Fundo de investimento:** todo mês, no dia 7, um dia antes das outras obras, ergue primeiro as

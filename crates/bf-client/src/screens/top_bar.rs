@@ -254,19 +254,28 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
             }),
         ],
     ));
+    // What a week's accounts give shows once one has closed.
+    let closed = g.filter(|g| g.settled);
+    let of_week = |tip: &str| {
+        let mut tips = vec![i18n.tr(tip)];
+        if g.is_some() && closed.is_none() {
+            tips.push(i18n.tr("tile-first-week"));
+        }
+        tips
+    };
     out.push(simple(
         "balance",
-        g.map_or(unknown.clone(), |g| signed_money(i18n, g.balance() * WEEKS)),
+        closed.map_or(unknown.clone(), |g| signed_money(i18n, g.balance() * WEEKS)),
         None,
-        vec![i18n.tr("tile-balance-tip")],
+        of_week("tile-balance-tip"),
     ));
     out.push(simple(
         "taxes",
-        g.map_or(unknown.clone(), |g| {
+        closed.map_or(unknown.clone(), |g| {
             share_of_gdp(fx(g.budget.revenue) * WEEKS)
         }),
         None,
-        vec![i18n.tr("tile-taxes-tip")],
+        of_week("tile-taxes-tip"),
     ));
     // The public debt in dollars, as the owner asked to see it; the share of GDP, who holds it
     // and the interest of a year on hover.
@@ -308,7 +317,9 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
         .map(|(k, v)| (i18n.tr(k), money_short(i18n, v)))
         .chain(std::iter::once((
             i18n.tr("tile-debt-interest"),
-            money_short(i18n, g.debt_interest() * WEEKS),
+            closed.map_or(unknown.clone(), |g| {
+                money_short(i18n, g.debt_interest() * WEEKS)
+            }),
         )))
         // Reparations and war debts: owed, and not in the figure above.
         .chain((g.owed_governments > 0.0).then(|| {

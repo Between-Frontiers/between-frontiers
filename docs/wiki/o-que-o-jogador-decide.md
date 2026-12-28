@@ -105,6 +105,8 @@ Exceções:
   desligada). A tela, na pasta de Defesa, vem em PR próprio.
 - `MoveContingents` manda contingentes a outro teatro, ou para se juntar a um que está lá (regra
   `contingent_moves`, desligada). A tela vem com a de cima.
+- `SetTheatreGoal` diz quantos homens o jogador quer num teatro, e `PinContingents` deixa
+  contingentes fora dessa conta (regra `theatre_goals`, desligada). A tela vem com a de cima.
 - `QueueMonument` é a forma que a sessão dá ao `BuildMonument` no clique: confere as condições e põe
   a obra na fila. As telas emitem `BuildMonument`.
 - `OpenFolders` é da sessão: com a delegação por pastas ligada (`folder_delegation`), vai antes da

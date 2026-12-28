@@ -37,6 +37,17 @@ fn shot(harness: &mut Harness<'_, App>, name: &str) {
     println!("screenshot: {}", path.display());
 }
 
+/// Frames until the campaign chosen on a screen is open: it loads behind the loading screen.
+fn wait_loaded(h: &mut Harness<'_, App>) {
+    h.run_steps(3);
+    let since = std::time::Instant::now();
+    while matches!(h.state().screen, Screen::Loading(_)) && since.elapsed().as_secs() < 120 {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+}
+
 fn harness(user: PathBuf, locale: &str) -> Harness<'static, App> {
     let size = egui::vec2(1600.0, 900.0);
     std::fs::create_dir_all(&user).unwrap();
@@ -113,7 +124,7 @@ fn walk_through_the_screens() {
 
     // 6. Start the campaign.
     h.get_by_label("Começar campanha").click();
-    h.run_steps(3);
+    wait_loaded(&mut h);
     assert!(matches!(h.state().screen, Screen::Game(_)));
     shot(&mut h, "06-campanha");
 
@@ -182,7 +193,7 @@ fn walk_through_the_screens() {
     h.state_mut().apply(Transition::Menu, &ctx);
     h.run_steps(2);
     h.get_by_label("Continuar").click();
-    h.run_steps(3);
+    wait_loaded(&mut h);
     let after = game_snapshot(&h);
     assert_eq!(
         (after.date, after.tick, after.hash.clone()),

@@ -21,7 +21,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "ChoosePlayer",
         command: id::PICK_FIND,
-        files: &["screens/game.rs"],
+        files: &["screens/loading.rs"],
     },
     Surface {
         variant: "AnswerDemand",
@@ -81,7 +81,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "SwitchCountry",
         command: id::CAMPAIGN_MENU,
-        files: &["screens/game.rs", "screens/saves.rs"],
+        files: &["screens/loading.rs"],
     },
     Surface {
         variant: "Liberate",
@@ -410,6 +410,14 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     (
         "MoveContingents",
         "the rule `contingent_moves` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "SetTheatreGoal",
+        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "PinContingents",
+        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
     ),
     (
         "SetContingentSize",
