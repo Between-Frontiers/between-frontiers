@@ -797,6 +797,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Quem governa: cada país guarda os grupos de interesse em que o governo se apoia. Em vinte países a lista de 1925 vem de uma fonte; nos outros, de uma tabela aproximada pela forma de governo e pelo voto. Ela só muda quando muda a forma de governo, quando um país nasce ou quando o gabinete cai numa guerra. Na escolha das leis do país sem jogador, quem está fora do governo, ou quem está dentro e perdeu com as leis desde a posse, pesa metade. Desligada, cada grupo pesa a sua força.",
     ),
     (
+        "economic_crisis",
+        "Crise econômica: no dia 1 de cada mês, cada país compara a produção real de três meses com a dos mesmos meses do ano anterior. Uma queda de 5 % ou mais abre a crise, e uma corrida aos bancos junto de lucro muito baixo também. Para quem joga, abre uma entrada nas Agendas com as respostas possíveis. Ela fecha depois de 12 meses sem nenhum sinal. Desligada, nada é medido.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),

@@ -753,6 +753,10 @@
     // data/scenario/1925/governing.ron; docs/politics.pt-BR.md, "Quem governa"). Off: in the laws a
     // country without a player chooses, every group weighs its clout.
     who_governs: false,
+    // The economic crisis (docs/confidence.pt-BR.md, "Crise econômica"): on the 1st of each month each
+    // country compares its output with the year before, and the player's journal opens an entry with
+    // what can be done about a slump. Off: nothing is read.
+    economic_crisis: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.
