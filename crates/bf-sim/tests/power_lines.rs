@@ -237,10 +237,28 @@ fn the_player_strings_and_gives_up_a_line() {
     assert!(s.world().power_lines.requests.is_empty());
     assert!(s.world().power_lines.works.iter().all(|w| !w.public));
 
+    // Asked for and given up on the same day: no work begins, and another's word changes nothing.
+    let cancel = |tag: &str, l: &bf_sim::econ::power_lines::Line| GameCommand::CancelLine {
+        tag: tag.to_owned(),
+        a: l.a,
+        b: l.b,
+    };
+    s.submit(build("USA", &first, 0, 1));
+    s.submit(cancel("USA", &first));
+    s.submit(build("USA", &second, 0, 1));
+    s.submit(cancel("FRA", &second));
+    s.sim.run_until(Date::new(1925, 1, 10));
+    let public: Vec<_> = (s.world().power_lines.works.iter())
+        .filter(|w| w.public)
+        .map(|w| (w.a, w.b))
+        .collect();
+    assert_eq!(public, [(second.a, second.b)]);
+    s.submit(cancel("USA", &second));
+
     s.submit(build("USA", &first, 0, 2));
     s.submit(build("USA", &first, 0, 3));
     s.submit(build("USA", &second, 0, 1));
-    s.sim.run_until(Date::new(1925, 1, 11));
+    s.sim.run_until(Date::new(1925, 1, 12));
     let public: Vec<_> = (s.world().power_lines.works.iter())
         .filter(|w| w.public)
         .map(|w| (w.a, w.b, w.circuits))
@@ -250,11 +268,7 @@ fn the_player_strings_and_gives_up_a_line() {
         [(first.a, first.b, 2), (second.a, second.b, 1)],
         "one line by border"
     );
-    s.submit(GameCommand::CancelLine {
-        tag: "USA".to_owned(),
-        a: second.a,
-        b: second.b,
-    });
+    s.submit(cancel("USA", &second));
     s.sim.run_until(Date::new(1926, 7, 1));
     let circuits = |w: &GameWorld, l: &bf_sim::econ::power_lines::Line| {
         (w.power_lines.lines.iter())

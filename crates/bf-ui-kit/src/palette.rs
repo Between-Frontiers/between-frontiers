@@ -63,20 +63,26 @@ pub mod map {
         Color32::from_rgba_unmultiplied_const(168, 30, 26, alpha)
     }
 
-    /// The states that power lines join, a colour for each system; light, so that the wires show.
-    pub const SYSTEMS: [Rgb; 9] = [
-        [222, 172, 92],  // ochre
-        [122, 164, 196], // blue
-        [150, 184, 118], // green
-        [184, 146, 192], // mauve
-        [226, 146, 122], // coral
-        [112, 182, 174], // teal
-        [206, 196, 104], // straw
-        [214, 160, 182], // rose
-        [170, 148, 118], // umber
+    /// The power systems of the player's country, a colour for each: the hues of `SERIES` made
+    /// lighter, to stand under the lines. On flat and on sunlit ground all five stay apart to a
+    /// colour-blind reader too; in the shade of a slope the outline of the systems tells them.
+    pub const SYSTEMS: [Rgb; 5] = [
+        [54, 133, 190],  // blue
+        [228, 152, 28],  // ochre
+        [94, 192, 119],  // green
+        [165, 158, 229], // lavender
+        [157, 78, 88],   // wine
     ];
-    /// A state no line joins to another.
-    pub const ALONE: Rgb = [168, 164, 156];
+    /// A state of the player's that no line joins to another.
+    pub const HOME_ALONE: Rgb = [150, 140, 120];
+    /// The systems of the other countries, all alike, and their states without a line.
+    pub const FOREIGN_SYSTEM: Rgb = [206, 198, 180];
+    pub const FOREIGN_ALONE: Rgb = [232, 223, 200];
+
+    /// The mark of a power shortage.
+    pub const fn power_short() -> Color32 {
+        Color32::from_rgb(150, 44, 32)
+    }
 
     /// Shortage, half and plenty.
     pub const SHORT: Rgb = [190, 60, 50];

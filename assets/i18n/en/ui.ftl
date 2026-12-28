@@ -290,20 +290,45 @@ legend-unmet = Short
 legend-met = Met
 tip-local = { $good }: { $share } of demand met
 lens-systems = Power systems
-legend-systems = Neighbours of the same colour are joined by power lines
+legend-systems = Colour: system
+legend-systems-tip = Each colour is a system of your country: the states that lines in service join. The systems of other countries share one tone, parted by the outline.
 legend-systems-count = { $systems ->
     [0] No system yet
     [one] { $systems } system in the world
    *[other] { $systems } systems in the world
 }
-legend-systems-alone = No line to another state
+legend-systems-home = { $systems ->
+    [0] No system
+    [one] { $systems } system
+   *[other] { $systems } systems
+}
+legend-systems-linked = { $linked } of { $states } states joined
+legend-systems-full = { $lines ->
+    [0] No line at its limit
+    [one] { $lines } line at its limit
+   *[other] { $lines } lines at their limit
+}
+legend-systems-works = { $lines } going up
+legend-systems-alone = Your state, no line
+legend-systems-foreign = System of another country
+legend-systems-foreign-alone = Another country, no line
+legend-systems-short = Short of power
+legend-systems-short-tip = The system, or the state without a line, had less than { $share } of its demand met last week.
 legend-systems-off = Power lines between states are off in this game.
-legend-line-working = Line in service
-legend-line-full = Full: it carries all it can
-legend-line-stopped = Stopped by a front or a border
+legend-node-joined = State joined
+legend-node-alone = State without a line
+legend-line-working = In service
+legend-line-working-tip = It takes power from one state to the other, with room to spare.
+legend-line-full = At its limit
+legend-line-full-tip = It carried { $share } or more of what it can last week.
+legend-line-cut = Cut
+legend-line-cut-tip = A front of the war or a border parts its ends: no power crosses.
 legend-line-going-up = Going up
-tip-systems = Power system of { $states } states · uses { $demand } GWh a week · { $met } met
-tip-systems-alone = No power line to another state
+legend-line-going-up-tip = Asked for or being built: it carries no power yet.
+tip-systems = System of { $name }: { $states } states · uses { $demand } GWh a week · { $met } met
+tip-systems-short = The whole system is short of power: less than { $share } of the demand met.
+tip-systems-alone = No line to another state · uses { $demand } GWh a week · { $met } met
+tip-systems-alone-short = Short of power: less than { $share } of the demand met.
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
@@ -323,6 +348,18 @@ research-summary = { $points } research points a month · focus: { $focus }
 research-focus-auto = chosen automatically
 research-focus-clear = Let the country choose
 research-set-focus = Research
+research-points = { $points } research points a month
+research-goal = Goal
+research-set-goal = Set as goal
+research-unset-goal = Let the goal go
+research-queued = No. { $n } in the queue
+research-queue = Goal: { $goal } · { $n ->
+    [0] nothing to research first
+    [one] 1 to go, ≈ { $cost } points
+   *[other] { $n } to go, ≈ { $cost } points
+}
+research-queue-more = { $n } more
+research-queue-blocked = Out of the queue, only with a nuclear programme (Government → Forces): { $list }
 research-focused = In focus
 research-locked = Needs other technologies
 research-locked-short = Locked

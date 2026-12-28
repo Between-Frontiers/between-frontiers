@@ -15,6 +15,8 @@ use bf_sim::research::TechTree;
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
+use crate::lines_view::LinesView;
+
 /// One public work of the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkRow {
@@ -100,7 +102,9 @@ pub struct WorksView {
     /// The government fixed the order (D8).
     pub ordered: bool,
     /// What the view was read from: queue length and order length.
-    pub signature: (usize, usize, usize, usize),
+    pub signature: Signature,
+    /// The power lines; `None` with `power_lines` off.
+    pub lines: Option<LinesView>,
 }
 
 impl WorksView {
@@ -110,13 +114,18 @@ impl WorksView {
     }
 }
 
+/// The lengths of the queue, of the order, of the land held, of the works asked for, and those of the
+/// power lines (`lines_view::signature`).
+pub type Signature = (usize, usize, usize, usize, (usize, usize));
+
 /// The queue and order lengths: a change reads the view again within the month.
-pub fn signature(world: &GameWorld, ci: usize) -> (usize, usize, usize, usize) {
+pub fn signature(world: &GameWorld, ci: usize) -> Signature {
     (
         world.econ.markets.get(ci).map_or(0, |m| m.queue.len()),
         world.levers.order(ci).map_or(0, <[WorkKey]>::len),
         world.war.fighting.control.len(),
         world.levers.requests.len(),
+        crate::lines_view::signature(world, ci),
     )
 }
 
@@ -128,7 +137,7 @@ pub struct AskedRow {
 }
 
 /// Weeks to finish `left` of `points` at `pace` of the full weekly share.
-fn weeks_at(points: Fixed, left: Fixed, pace: f64) -> i64 {
+pub fn weeks_at(points: Fixed, left: Fixed, pace: f64) -> i64 {
     let full = points.to_f64_lossy() / MIN_WEEKS as f64;
     if full <= 0.0 {
         return 0;
@@ -327,6 +336,7 @@ pub fn read(
         new_weeks: (MIN_WEEKS as f64 / pace.max(0.01)).ceil() as i64,
         buildable,
         factories,
+        lines: crate::lines_view::read(world, ci, cat, tree, pace),
         ordered: order.is_some(),
         signature: signature(world, ci),
     })

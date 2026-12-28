@@ -12,6 +12,9 @@ struct Uniforms {
     tilt: f32,
     ppp: f32,           // pixels per point
     lit: u32,           // the chosen theatre, plus one
+    thin: f32,          // how much of its width every line has
+    _pad0: f32,
+    _pad1: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -21,11 +24,19 @@ const INK: f32 = 1.2;
 const PAPER: f32 = 2.75;
 const LIT: f32 = 0.6;
 
+// The same for each weight of line (`Weight`): a theatre, a power system, a country.
+fn widths(weight: u32) -> vec2<f32> {
+    if (weight == 1u) { return vec2<f32>(1.0, 1.8) * u.thin; }
+    if (weight == 2u) { return vec2<f32>(1.9, 2.9) * u.thin; }
+    return vec2<f32>(INK, PAPER) * u.thin;
+}
+
 struct Stretch {
     @builtin(position) pos: vec4<f32>,
     // Pixels across, from the line.
     @location(0) across: f32,
-    @location(1) @interpolate(flat) lit: f32,
+    // Half the width of the ink and of the paper, in points.
+    @location(1) @interpolate(flat) half_width: vec2<f32>,
 };
 
 fn to_px(t: vec2<f32>) -> vec2<f32> {
@@ -47,7 +58,8 @@ fn side(a: vec2<f32>, b: vec2<f32>, other: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(-d.y, d.x) / len;
 }
 
-// `mark`: the theatre on each side, plus one, in 8 bits each; 0 where no stretch begins.
+// `mark`: the theatre on each side, plus one, in 8 bits each, and the weight over them; 0 where no
+// stretch begins.
 @vertex
 fn vs_main(
     @builtin(vertex_index) i: u32,
@@ -60,8 +72,8 @@ fn vs_main(
     var out: Stretch;
     out.pos = vec4<f32>(0.0, 0.0, 2.0, 1.0);
     if (mark == 0u) { return out; }
-    let chosen = u.lit != 0u && ((mark & 0xFFu) == u.lit || (mark >> 8u) == u.lit);
-    out.lit = select(0.0, LIT, chosen);
+    let chosen = u.lit != 0u && ((mark & 0xFFu) == u.lit || ((mark >> 8u) & 0xFFu) == u.lit);
+    out.half_width = widths(mark >> 16u) + select(0.0, LIT, chosen);
     let at_next = i == 1u || i == 4u || i == 5u;
     let to_left = i == 2u || i == 3u || i == 5u;
     let own = side(head, next, vec2<f32>(0.0, 1.0));
@@ -74,21 +86,21 @@ fn vs_main(
         let middle = normalize(sum);
         corner = middle / max(dot(middle, own), 0.5);
     }
-    out.across = select(-1.0, 1.0, to_left) * ((PAPER + out.lit) * u.ppp + 1.0);
+    out.across = select(-1.0, 1.0, to_left) * (out.half_width.y * u.ppp + 1.0);
     out.pos = to_clip(to_px(select(head, next, at_next)) + corner * out.across);
     return out;
 }
 
 fn cover(in: Stretch, half_width: f32) -> f32 {
-    return clamp((half_width + in.lit) * u.ppp + 0.5 - abs(in.across), 0.0, 1.0);
+    return clamp(half_width * u.ppp + 0.5 - abs(in.across), 0.0, 1.0);
 }
 
 @fragment
 fn fs_paper(in: Stretch) -> @location(0) vec4<f32> {
-    return u.paper * cover(in, PAPER);
+    return u.paper * cover(in, in.half_width.y);
 }
 
 @fragment
 fn fs_ink(in: Stretch) -> @location(0) vec4<f32> {
-    return u.ink * cover(in, INK);
+    return u.ink * cover(in, in.half_width.x);
 }

@@ -26,6 +26,7 @@ pub mod journal;
 pub mod keys;
 pub mod laws_view;
 pub mod ledger_view;
+pub mod lines_view;
 pub mod live;
 pub mod map;
 pub mod methods_view;
