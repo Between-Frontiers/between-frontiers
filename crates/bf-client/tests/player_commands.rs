@@ -402,6 +402,14 @@ const EXCEPTIONS: &[(&str, &str)] = &[
         "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
     ),
     (
+        "BuildLine",
+        "the rule `power_lines` is off and its screen, with the map of the systems, comes in a PR of its own",
+    ),
+    (
+        "CancelLine",
+        "the rule `power_lines` is off and its screen, with the map of the systems, comes in a PR of its own",
+    ),
+    (
         "AnswerStrike",
         "the rule `peace_strikes` is off and its screen, in the Agendas, comes in a PR of its own",
     ),

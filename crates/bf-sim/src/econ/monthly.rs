@@ -934,6 +934,9 @@ pub struct Build {
     owner: Option<u16>,
     /// Paid with the earnings the owner keeps in the host, already in the host's fund.
     from_retained: bool,
+    /// What a power plant built for the switches of method that wait makes a week: it comes out of
+    /// the country's pace (`PowerLinesState::due`). `None` for every other work.
+    for_waiting: Option<Fixed>,
 }
 
 pub struct InvestmentChanges {
@@ -989,6 +992,18 @@ pub fn method_capital(cat: &Catalogue, kind: usize, method: usize, tfp: Fixed) -
         Some(share) => level_capital(cat, kind, 0, tfp) * share,
         None => level_capital(cat, kind, method, tfp),
     }
+}
+
+/// What the network of a method costs a level (`PowerLinesRules::wires`); zero with the power
+/// lines off.
+pub fn wires(cat: &Catalogue, kind: usize, method: u8, tfp: Fixed) -> Fixed {
+    (cat.power_lines.as_deref()).map_or(Fixed::ZERO, |rules| rules.wires(cat, kind, method, tfp))
+}
+
+/// Whether what a method earns over the other in a week pays its `wires` at what money costs in
+/// `m`. Without wires, always.
+pub fn pays_wires(wires: Fixed, gain: Fixed, m: &super::Market) -> bool {
+    wires <= Fixed::ZERO || gain * 52 >= wires * hurdle(m)
 }
 
 /// What the choice of method weighs: the profit of a level over the capital it ties up, where
@@ -1575,6 +1590,9 @@ impl System<GameWorld> for Investment {
                 .with_input_loss(true)
         });
 
+        // What the switches that wait for power ask of a new plant, once the lines and plants
+        // going up are counted (`econ::line_works`).
+        let power_asked = super::line_works::unserved(cat, world);
         // Candidates per market, ranked by yearly return.
         let mut by_market: Vec<Vec<(Fixed, Build)>> =
             (0..econ.markets.len()).map(|_| Vec::new()).collect();
@@ -1629,7 +1647,14 @@ impl System<GameWorld> for Investment {
                         }
                         None => busy[r.market as usize][kind],
                     };
-                    if !busy_here {
+                    // The plants there have room for all their buyers, but not for the switches of
+                    // method that wait for power.
+                    let asked = power_asked
+                        .as_ref()
+                        .filter(|p| p.kind == kind)
+                        .map(|p| p.asked[ri])
+                        .filter(|a| a.lack.is_positive());
+                    if !busy_here && asked.is_none() {
                         continue;
                     }
                     let ceiling = super::public::level_ceiling(cat, kind, r, year);
@@ -1695,6 +1720,27 @@ impl System<GameWorld> for Investment {
                     }) else {
                         continue;
                     };
+                    // A method that needs wires of its own has to earn them over the best of those
+                    // that need none.
+                    let level_wires = |me: u8| wires(cat, kind, me, plant_tfp(r, m, b));
+                    let plain = (!ordered && level_wires(method).is_positive())
+                        .then(|| {
+                            best_method_among(
+                                cat,
+                                kind,
+                                unlocks,
+                                r.market as usize,
+                                &price,
+                                &view.buy,
+                                tfp,
+                                wage,
+                                family,
+                                |me| !level_wires(me).is_positive(),
+                            )
+                        })
+                        .flatten()
+                        .filter(|p| !pays_wires(level_wires(method), profit - p.1, m));
+                    let (method, profit) = plain.unwrap_or((method, profit));
                     // TR1: with no quota left the farm goes up by hand; with some, it may still
                     // have to when its turn comes.
                     let waits = !ordered && tractors.uses(kind as u16, method);
@@ -1750,8 +1796,16 @@ impl System<GameWorld> for Investment {
                     } else {
                         Fixed::ZERO
                     };
-                    let cost = level + clearing;
-                    let ret = profit * 52 / cost;
+                    let wires = level_wires(method);
+                    let cost = level + clearing + wires;
+                    let mut ret = profit * 52 / cost;
+                    let mut for_waiting = None;
+                    if let Some(a) = asked.filter(|_| !busy_here || ret < hurdle(m)) {
+                        // The fund owns the mills too: their gain counts for the plant's.
+                        let makes = b.methods[method as usize].outputs[0].1;
+                        ret += a.worth_of(makes * tfp) / cost;
+                        for_waiting = Some(makes);
+                    }
                     if ret < hurdle(m) {
                         continue;
                     }
@@ -1764,6 +1818,18 @@ impl System<GameWorld> for Investment {
                     // The building itself becomes points at the base price of construction;
                     // without a building trade in the catalogue it is bought as goods.
                     let mut points = Fixed::ZERO;
+                    // The wires are all equipment.
+                    let equipment: i64 = (b.construction.iter())
+                        .filter(|(_, _, work)| construction.is_none() || !work)
+                        .map(|(_, share, _)| *share)
+                        .sum();
+                    let of_wires = |share: i64| {
+                        if wires.is_positive() {
+                            wires.mul_ratio(share, equipment.max(1))
+                        } else {
+                            Fixed::ZERO
+                        }
+                    };
                     let goods = b
                         .construction
                         .iter()
@@ -1775,7 +1841,8 @@ impl System<GameWorld> for Investment {
                                     / cat.goods[cg as usize].base_price;
                                 return None;
                             }
-                            Some((g, level.mul_ratio(share, 1000) / m.price[g as usize]))
+                            let money = level.mul_ratio(share, 1000) + of_wires(share);
+                            Some((g, money / m.price[g as usize]))
                         })
                         .collect();
                     if let Some(cg) = construction {
@@ -1794,6 +1861,7 @@ impl System<GameWorld> for Investment {
                             clears,
                             owner: None,
                             from_retained: false,
+                            for_waiting,
                         },
                     ));
                 }
@@ -1834,7 +1902,10 @@ impl System<GameWorld> for Investment {
             .unwrap_or_default();
         for (mi, mut list) in by_market.into_iter().enumerate() {
             let m = &econ.markets[mi];
-            let mut budget = m.pool - committed(cat, m, self.loop_fix) - mended.cost(mi);
+            let mut budget = m.pool
+                - committed(cat, m, self.loop_fix)
+                - world.power_lines.owed(cat, econ, mi)
+                - mended.cost(mi);
             if self.fear_keeps {
                 budget = super::confidence::open_to_works(m.confidence.as_ref(), budget);
             }
@@ -1847,6 +1918,7 @@ impl System<GameWorld> for Investment {
             });
             let mut started = 0;
             let mut waiting = false;
+            let mut due = world.power_lines.due_of(mi);
             let mut first = first_builder.get(mi).copied().unwrap_or(false);
             for (_, build) in list.into_iter().take(MAX_BUILDS * 4) {
                 if started >= MAX_BUILDS {
@@ -1862,6 +1934,14 @@ impl System<GameWorld> for Investment {
                     && !(self.loop_fix && build.cost <= m.pool && short_maker(cat, m, build.kind))
                 {
                     continue;
+                }
+                if let Some(makes) = build.for_waiting {
+                    // A larger plant takes some of the months ahead.
+                    let block = power_asked.as_ref().map_or(makes, |p| p.block);
+                    if due < makes.min(block) {
+                        continue;
+                    }
+                    due -= makes;
                 }
                 budget -= build.cost.min(budget.max(Fixed::ZERO));
                 if let Some(idle) = idle.get_mut(build.region) {
@@ -2073,6 +2153,9 @@ impl System<GameWorld> for Investment {
                 clear_land(&self.cat, &mut econ.regions[b.region], farm);
             }
             let market = econ.regions[b.region].market as usize;
+            if let Some(due) = world.power_lines.due.get_mut(market) {
+                *due -= b.for_waiting.unwrap_or(Fixed::ZERO);
+            }
             for (g, q) in b.goods {
                 econ.markets[market].construction[g as usize] += q;
             }
@@ -2720,6 +2803,7 @@ fn abroad(
                     clears: None,
                     owner: Some(o as u16),
                     from_retained: n < from_retained[i],
+                    for_waiting: None,
                 });
             }
         }

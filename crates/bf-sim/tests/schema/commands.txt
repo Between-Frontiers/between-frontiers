@@ -83,3 +83,5 @@
 82 DisbandContingents
 83 NameContingent
 84 SetContingentSize
+85 BuildLine
+86 CancelLine
