@@ -44,6 +44,7 @@ pub mod save_format;
 pub mod scenario;
 pub mod sea;
 pub mod shadow;
+pub mod slump;
 pub mod strikes;
 pub mod treaty;
 pub mod treaty_exec;

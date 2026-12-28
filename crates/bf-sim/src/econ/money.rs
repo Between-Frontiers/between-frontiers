@@ -693,6 +693,8 @@ pub struct CapitalWeek<'a> {
     pub state: &'a mut super::capital::CapitalState,
     /// How likely each market's devaluation is (`gold::at_risk`), 0 to 1.
     pub risk: &'a [Fixed],
+    /// What each market can pay abroad (`capital::Outlook::reach`); empty sets no limit.
+    pub reach: &'a [Option<Fixed>],
     /// The claims are empty: this week seeds them.
     pub seed: bool,
 }
@@ -905,7 +907,9 @@ pub fn week(
             .markets
             .iter()
             .zip(&plans)
-            .map(|(m, p)| super::capital::Outlook {
+            .enumerate()
+            .map(|(mi, (m, p))| super::capital::Outlook {
+                reach: c.reach.get(mi).copied().flatten(),
                 pool: m.pool,
                 excluded: m.money.excluded_until > year,
                 ..p.outlook

@@ -2923,7 +2923,15 @@ impl System<GameWorld> for Week {
                     _ => Vec::new(),
                 };
                 risk.resize(n, Fixed::ZERO);
-                (rules, risk, seed)
+                // On gold, what leaves is paid out of the reserves and ends with them.
+                let reach: Vec<Option<Fixed>> = if rules.ends_with_reserves && pegs.is_some() {
+                    (world.gold.countries.iter().zip(&world.reserves.markets))
+                        .map(|(s, r)| (s.regime == super::gold::Regime::Gold).then(|| r.total()))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                (rules, risk, reach, seed)
             });
         // Prices, central banks and bonds: the treasury's gap becomes debt.
         let abroad = super::money::week(
@@ -2933,10 +2941,11 @@ impl System<GameWorld> for Week {
             pegs.as_deref(),
             capital
                 .as_ref()
-                .map(|(rules, risk, seed)| super::money::CapitalWeek {
+                .map(|(rules, risk, reach, seed)| super::money::CapitalWeek {
                     rules,
                     state: &mut world.capital,
                     risk,
+                    reach,
                     seed: *seed,
                 }),
             self.annual_compound,

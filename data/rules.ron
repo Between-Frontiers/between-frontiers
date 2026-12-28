@@ -505,6 +505,11 @@
     // The player's fleet missions: the whole navy holds a zone, blockades an enemy or stays in
     // port. Off: every navy follows the natural rule.
     fleet_missions: false,
+    // Capital flight ends with the reserves (`docs/state.pt-BR.md`, "A fuga acaba com a reserva"):
+    // on gold, the private capital that leaves in a week is at most the reserves, the rest stays a
+    // claim, and a country with none left leaves gold that week. Needs `gold_standard` and
+    // `capital_follows_rate`. Off: what the reserves do not cover is paid in its own currency.
+    flight_ends_with_reserves: false,
     // FN4 (docs/war.pt-BR.md, "As forças envelhecem (FN4)"): ships serve 20 years and aircraft 8,
     // then retire; the AI replaces them in the newest generation it can equip (peace.ron, aging).
     // Off: the 1925 fleets and air forces never leave and modernize in place.
@@ -748,6 +753,10 @@
     // data/scenario/1925/governing.ron; docs/politics.pt-BR.md, "Quem governa"). Off: in the laws a
     // country without a player chooses, every group weighs its clout.
     who_governs: false,
+    // The economic crisis (docs/confidence.pt-BR.md, "Crise econômica"): on the 1st of each month each
+    // country compares its output with the year before, and the player's journal opens an entry with
+    // what can be done about a slump. Off: nothing is read.
+    economic_crisis: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.
