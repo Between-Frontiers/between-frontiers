@@ -426,7 +426,11 @@ fn debt(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
             ("gdp", arg(of_gdp(i18n, interest, gdp))),
         ],
     );
-    let value = money(i18n, interest);
+    let (value, tip) = if v.settled {
+        (money(i18n, interest), tip)
+    } else {
+        ("—".into(), i18n.tr("gov-first-week"))
+    };
     Account::new(&i18n.tr("gov-interest-paid"), &value, &tip).show(ui);
     let rows = [
         ("gov-bond-rate", fx(m.bond_rate), "gov-tip-bond-rate"),

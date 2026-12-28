@@ -192,6 +192,20 @@ fn graph(ui: &mut Ui) {
 }
 
 fn charts(ui: &mut Ui) {
+    block(ui, "Trabalho em curso", |ui| {
+        ui.horizontal_top(|ui| {
+            bf_ui_kit::dossier::filing(ui, egui::vec2(96.0, 96.0), 0.6);
+            ui.vertical(|ui| {
+                for (text, mark) in [
+                    ("Lendo os dados do jogo", bf_ui_kit::dossier::StepMark::Done),
+                    ("Montando o mundo", bf_ui_kit::dossier::StepMark::Now),
+                    ("Gravando a campanha", bf_ui_kit::dossier::StepMark::Next),
+                ] {
+                    bf_ui_kit::dossier::step(ui, text, mark, 0.6);
+                }
+            });
+        });
+    });
     let shares = [
         ("0 a 14", "24 %", 24.0),
         ("15 a 64", "69 %", 69.0),

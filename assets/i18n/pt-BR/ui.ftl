@@ -621,3 +621,12 @@ law-effect-base-research_priority = Quanto o Estado quer gastar com pesquisa aci
 law-effect-base-deposit_insurance = Parcela dos depósitos bancários garantidos pelo Estado.
 tip-node-line = Já há linha entre os dois. Clique: ver a linha
 map-system = Sistema de { $name }
+
+## Abrindo uma campanha
+
+loading-data = Lendo os dados do jogo
+loading-world = Montando o mundo
+loading-save = Abrindo o mundo salvo
+loading-figures = Fazendo as primeiras contas
+loading-file = Gravando a campanha
+loading-stopped = a carga parou no meio
