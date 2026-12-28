@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crate::forces_view::LevelsView;
 
 mod slump;
-pub use slump::Answer;
+pub use slump::{Answer, SlumpView, State, months_between};
 
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;
@@ -310,8 +310,8 @@ pub struct Entry {
     /// The forces' entry: the length of service, for the decision to lengthen or shorten it
     /// (switch `reserve_cohorts`).
     pub service: Option<crate::forces_view::ServiceView>,
-    /// The economic crisis' entry: what the government may do about it, each in its own folder.
-    pub answers: Vec<Answer>,
+    /// The economic crisis' entry, which has a page of its own.
+    pub slump: Option<SlumpView>,
 }
 
 /// Works of one building, public or private, for the side panel: one line however many
@@ -365,6 +365,7 @@ pub struct ResearchLine {
 pub struct Journal {
     /// Month it was read in.
     pub month: (i32, u8),
+    pub day: Date,
     pub entries: Vec<Entry>,
     pub works: Works,
     /// The focus, or the technologies closest to their next stage.
@@ -391,6 +392,19 @@ impl Journal {
 
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         self.entries.iter().find(|e| e.id == id)
+    }
+
+    /// The economic crisis open in the country, with its entry.
+    pub fn slump(&self) -> Option<(&Entry, &SlumpView)> {
+        (self.entries.iter()).find_map(|e| e.slump.as_ref().map(|s| (e, s)))
+    }
+
+    /// Whether what it says still holds on `date`: the month's reading, or the week's while an
+    /// economic crisis is open, for its page says how each answer stands.
+    pub fn holds(&self, date: Date) -> bool {
+        let week = |d: Date| d.to_days() - i64::from(d.weekday() as u8);
+        self.month == (date.year, date.month)
+            && (self.slump().is_none() || week(self.day) == week(date))
     }
 }
 
@@ -444,7 +458,7 @@ pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -
     let research = research(world, c, rules.tree);
     research_entry(&research, rules.tree, &mut entries);
     fiscal_entries(m, WorksBudget::read(m, rules.catalogue), date, &mut entries);
-    slump::entry(world, c, &rules, &works, &mut entries);
+    slump::entry(world, c, date, &rules, &works, &mut entries);
     if let Some(g) = rules.gold {
         gold_entry(world, c, g, date, &mut entries);
     }
@@ -487,6 +501,7 @@ pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -
     }
     Some(Journal {
         month: (date.year, date.month),
+        day: date,
         entries,
         works,
         research,
@@ -889,7 +904,7 @@ fn entry(kind: Kind, tone: Tone, title: Label, cause: Label, screen: Screen) -> 
         completes: None,
         screen,
         service: None,
-        answers: Vec::new(),
+        slump: None,
     }
 }
 

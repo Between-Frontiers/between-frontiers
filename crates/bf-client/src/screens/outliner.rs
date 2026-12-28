@@ -966,18 +966,32 @@ fn partner_left(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
     }
 }
 
-/// The month an economic crisis opens in the player's country: its entry says the rest.
+/// The economic crisis of the player's country while it lasts: what lit it the month it opens, how
+/// far it is from closing after that, and the month it closed.
 fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
     let Some(j) = src.snap.journal.as_deref() else {
         return;
     };
-    let new = |e: &&crate::journal::Entry| matches!(e.kind, crate::journal::Kind::Slump { since } if (since.year, since.month) == j.month);
-    let Some(e) = j.entries.iter().find(new) else {
+    let i18n = src.i18n;
+    if let Some(months) = src.snap.slump_over {
+        let months = [("n", Arg::Num(f64::from(months)))];
+        let line = i18n.tr_args("outliner-slump-over-line", &months);
+        let tint = tone_color(crate::journal::Tone::Neutral);
+        let resp = notice(ui, &i18n.tr("outliner-slump-over"), &line, tint);
+        let typed = keys::item(ui, 'Z', "outliner.slump-over".into(), "C", resp.rect);
+        if resp.clicked() || typed {
+            out.open_journal = Some(None);
+        }
+    }
+    let Some((e, v)) = j.slump() else {
         return;
     };
-    let i18n = src.i18n;
-    let line = i18n.tr("outliner-slump-line");
-    let resp = notice(ui, &i18n.tr("outliner-slump"), &line, tone_color(e.tone));
+    let line = if v.month == 1 {
+        super::economic_crisis::lit_words(i18n, v)
+    } else {
+        super::economic_crisis::pace(i18n, v)
+    };
+    let resp = bf_ui_kit::warn_row(ui, &i18n.tr("slump-title"), &line);
     let typed = keys::item(ui, 'Z', "outliner.slump".into(), "C", resp.rect);
     if resp.clicked() || typed {
         out.open_journal = Some(Some(e.id.clone()));

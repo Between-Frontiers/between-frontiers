@@ -164,6 +164,42 @@ pub fn warn_link(ui: &mut Ui, text: &str) -> Response {
     .inner
 }
 
+/// [`warn`] with what it is about under it, as a row that leads to the window that explains it: a
+/// notice of a panel. The line goes on over a second one; what does not fit is in the tip.
+pub fn warn_row(ui: &mut Ui, title: &str, line: &str) -> Response {
+    let i = ink(ui);
+    let whole = ui.available_width();
+    let mark = size::BODY + space::XS;
+    let put = |text: &str, font, color, rows| {
+        let mut job = LayoutJob::simple(text.to_owned(), font, color, (whole - mark).max(1.0));
+        job.wrap.max_rows = rows;
+        ui.painter().layout_job(job)
+    };
+    let title_g = put(title, sans_medium(size::BODY), i.danger, 1);
+    let line_g = put(line, sans(size::SMALL), i.text_muted, 2);
+    let tall = title_g.size().y + line_g.size().y + 2.0 * space::XXS;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(whole, tall), Sense::click());
+    let text = format!("{title}: {line}");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &text));
+    if response.hovered() || response.has_focus() {
+        ui.painter().rect_filled(rect, radius::ROW, i.hover);
+    }
+    let at = rect.min + egui::vec2(0.0, space::XXS);
+    let icon = egui::Rect::from_min_size(at + egui::vec2(0.0, 1.0), Vec2::splat(size::BODY));
+    crate::paint_icon(ui, crate::Icon::Alert, icon, i.danger);
+    let under = at + egui::vec2(mark, title_g.size().y);
+    let cut = title_g.elided || line_g.elided;
+    ui.painter()
+        .galley(at + egui::vec2(mark, 0.0), title_g, i.danger);
+    ui.painter().galley(under, line_g, i.text_muted);
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if cut {
+        response.on_hover_text(tooltip_text(&format!("{title}\n{line}")))
+    } else {
+        response
+    }
+}
+
 /// What `add` draws, with `tip` under the pointer: the sum, the source or the method behind it. A
 /// dotted line under the text `add` returns says there is one.
 pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {

@@ -87,6 +87,16 @@ pub fn open_group(ctx: &egui::Context, cx: &TabContext<'_>, key: &str) {
     }
 }
 
+fn asked_id() -> egui::Id {
+    egui::Id::unique("laws-tab.asked")
+}
+
+/// [`open_group`] for a window that does not have the folder's context: the group is picked when
+/// the tab shows.
+pub fn ask_group(ctx: &egui::Context, key: &'static str) {
+    ctx.data_mut(|d| d.insert_temp(asked_id(), key));
+}
+
 /// Whether a page `width` wide folds the list of groups.
 pub fn narrow(width: f32) -> bool {
     width < NARROW_W
@@ -114,6 +124,9 @@ struct Leads {
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
+    if let Some(key) = ui.data_mut(|d| d.remove_temp::<&'static str>(asked_id())) {
+        open_group(ui.ctx(), cx, key);
+    }
     let i18n = cx.i18n;
     let Some(view) = Catalogue::shared().and_then(|c| c.country(cx.tag, cx.snap.laws.as_deref()))
     else {
