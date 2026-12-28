@@ -152,6 +152,14 @@ A lente "Infra" pinta cada estado pela parcela da demanda atendida (vermelho é 
 atendida), de eletricidade ou de transporte, com o número no tooltip. Lê o estado da simulação e
 recolore uma vez por mês.
 
+"Sistemas elétricos", na mesma lente, dá uma cor a cada sistema: vizinhos da mesma cor estão ligados
+por linhas, e dois sistemas que se tocam têm cores diferentes; os que não se tocam podem repetir a
+cor. Fica cinza o estado sem linha para outro. As linhas aparecem só nesta lente, de centro a centro
+de estado: em serviço, cheia (leva 98 % ou mais do que pode), parada (uma frente ou uma fronteira
+a corta) e em obra. O tooltip diz quantos estados tem o sistema, quanto usa por semana e a parcela
+atendida. O traçado não é o histórico. A leitura também é mensal: obra pedida hoje aparece na virada
+do mês. Com a chave `power_lines` desligada, a lente diz isso e não desenha linha.
+
 ## Calibração
 
 Teste de 100 anos (`bf-bench --game --years 100 --check-determinism`). O rótulo é a foto de 1º de

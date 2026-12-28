@@ -121,3 +121,44 @@ pub(crate) fn dress(v: &mut Visuals, i: &Ink, fill: Color32, dark: bool) {
     v.text_cursor.stroke = Stroke::new(1.5, i.accent);
     v.widgets = widgets(i, fill);
 }
+
+/// Tag of a part of the screen with room to spare.
+const ROOMY: &str = "bf.roomy";
+
+/// Draws `add` with larger letters and taller rows where `on`: a sheet that grew with the screen
+/// reads from as far as the small one did, instead of leaving the paper bare.
+pub fn roomy<R>(ui: &mut egui::Ui, on: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if !on {
+        return add(ui);
+    }
+    let tag = egui::UiStackInfo::default().with_tag(ROOMY);
+    ui.scope_builder(egui::UiBuilder::new().ui_stack_info(tag), add)
+        .inner
+}
+
+pub(crate) fn is_roomy(ui: &egui::Ui) -> bool {
+    ui.stack().iter().any(|level| level.tags().contains(ROOMY))
+}
+
+/// A size of letter from the scale, as it is drawn here ([`roomy`]).
+pub fn sized(ui: &egui::Ui, size: f32) -> f32 {
+    if is_roomy(ui) { size + 2.0 } else { size }
+}
+
+/// The height of a row, as it is drawn here ([`roomy`]).
+pub fn row_height(ui: &egui::Ui, height: f32) -> f32 {
+    if is_roomy(ui) { height + 7.0 } else { height }
+}
+
+/// One line of text cut with an ellipsis at `width`.
+pub fn one_line(
+    ui: &egui::Ui,
+    text: &str,
+    font: egui::FontId,
+    color: egui::Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    ui.painter().layout_job(job)
+}

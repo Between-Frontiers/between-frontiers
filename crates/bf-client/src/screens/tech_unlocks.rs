@@ -56,16 +56,8 @@ pub fn leads_to(tree: &TechTree, t: usize) -> Vec<usize> {
 /// Every requirement, direct or not, still below the science stage: what has to be researched
 /// before `t` can be, from the first to the last (by level).
 pub fn missing(tree: &TechTree, stages: &[Stage], t: usize) -> Vec<usize> {
-    let mut seen = BTreeSet::new();
-    let mut stack: Vec<usize> = tree.techs[t].requires.iter().map(|&r| r as usize).collect();
-    while let Some(x) = stack.pop() {
-        if stages.get(x).is_some_and(|s| *s >= Stage::Science) || !seen.insert(x) {
-            continue;
-        }
-        stack.extend(tree.techs[x].requires.iter().map(|&r| r as usize));
-    }
-    let mut out: Vec<usize> = seen.into_iter().collect();
-    out.sort_by_key(|&x| (tree.techs[x].level, x));
+    let mut out = tree.way_to(stages, t);
+    out.retain(|&x| x != t);
     out
 }
 

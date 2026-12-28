@@ -26,7 +26,7 @@ const IN_VIEW: usize = 120;
 /// The widest water a line crosses, in texels: a river or a strait, not a sea.
 const WATER: f32 = 1.5;
 /// How far the course bends to a side, as a part of its length.
-const BEND: f32 = 0.07;
+pub(super) const BEND: f32 = 0.07;
 /// A tie and the gap after it, along the line, and the strip they are drawn on, across it, in points.
 /// The strip is wider than the bed: its sides are clear.
 const TILE: [f32; 2] = [11.0, 8.0];
@@ -52,27 +52,50 @@ pub struct Line {
     ends: [Pos2; 2],
 }
 
-impl Line {
+/// A slightly bent course between two cities.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Way {
+    /// From city to city, in texels.
+    pub ends: [Pos2; 2],
+    /// How far it bends, as a part of its length; the sign says to which side.
+    pub bend: f32,
+}
+
+impl Way {
     /// The point `t` of the way, 0 to 1, in texels.
-    fn at(&self, t: f32) -> Pos2 {
+    pub fn at(&self, t: f32) -> Pos2 {
         let [a, b] = self.ends;
         let way = b - a;
-        let side = if (self.states[0] + self.states[1]).is_multiple_of(2) {
-            BEND
-        } else {
-            -BEND
-        };
-        a + way * t + way.rot90() * (4.0 * t * (1.0 - t) * side)
+        a + way * t + way.rot90() * (4.0 * t * (1.0 - t) * self.bend)
+    }
+}
+
+/// The bend of the railway between two states.
+pub(super) fn bow(states: [usize; 2]) -> f32 {
+    if (states[0] + states[1]).is_multiple_of(2) {
+        BEND
+    } else {
+        -BEND
+    }
+}
+
+impl Line {
+    fn way(&self) -> Way {
+        Way {
+            ends: self.ends,
+            bend: bow(self.states),
+        }
     }
 
     /// Whether it crosses no wide water. The smooth coast is not asked: the steps of the image are
     /// near enough, and quicker.
     fn dry(&self, map: &MapData) -> bool {
         const STEP: f32 = 0.25;
+        let way = self.way();
         let steps = (self.ends[0].distance(self.ends[1]) / STEP).ceil().max(1.0);
         let mut wet = 0.0;
         (0..=steps as u32).all(|i| {
-            if map.id_drawn(self.at(i as f32 / steps), false) == 0 {
+            if map.id_drawn(way.at(i as f32 / steps), false) == 0 {
                 wet += STEP;
             } else {
                 wet = 0.0;
@@ -239,7 +262,7 @@ pub fn paint(
         sight.intersects(around.expand(bend))
     });
     for line in in_view.take(IN_VIEW) {
-        for piece in pieces(line, camera, rect, &towns) {
+        for piece in pieces(&line.way(), camera, rect, &towns) {
             strip(&mut mesh, &thinned(&piece), colour);
         }
     }
@@ -269,7 +292,7 @@ fn tile() -> ColorImage {
 
 /// The same course by fewer points: the bend is slight and the points were close,
 /// and both ends stay where they are.
-fn thinned(piece: &[Pos2]) -> Vec<Pos2> {
+pub(super) fn thinned(piece: &[Pos2]) -> Vec<Pos2> {
     let last = piece.len() - 1;
     piece
         .iter()
@@ -303,7 +326,12 @@ fn strip(mesh: &mut Mesh, course: &[Pos2], colour: Color32) {
 }
 
 /// The course on the screen, without what lies in a town or out of sight.
-fn pieces(line: &Line, camera: &Camera, rect: Rect, towns: &[(Pos2, f32)]) -> Vec<Vec<Pos2>> {
+pub(super) fn pieces(
+    line: &Way,
+    camera: &Camera,
+    rect: Rect,
+    towns: &[(Pos2, f32)],
+) -> Vec<Vec<Pos2>> {
     let length = line.ends[0].distance(line.ends[1]) * camera.zoom;
     let steps = (length / 8.0).clamp(8.0, 400.0) as u32;
     let near = rect.expand(24.0);
@@ -448,10 +476,9 @@ mod tests {
 
     #[test]
     fn the_course_goes_from_city_to_city_and_stops_at_the_houses() {
-        let line = Line {
-            states: [0, 1],
-            strength: 1,
+        let line = Way {
             ends: [Pos2::new(100.0, 100.0), Pos2::new(110.0, 100.0)],
+            bend: bow([0, 1]),
         };
         assert_eq!([line.at(0.0), line.at(1.0)], line.ends);
         assert!((line.at(0.5).y - 100.0).abs() > 0.5);

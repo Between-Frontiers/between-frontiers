@@ -88,16 +88,18 @@ pub struct PanicSource {
 }
 
 /// The sources of the contagion of country `ci` that take a tenth of a point or more, the
-/// heaviest first. Apart from [`read`] because it needs the rule switch `contagion_pull`.
+/// heaviest first. Apart from [`read`] because it needs the rule switches `contagion_pull` and
+/// `contagion_by_loans`.
 pub fn contagion_sources(
     world: &GameWorld,
     ci: usize,
     rule: &ConfidenceRule,
     pull: bool,
+    by_loans: bool,
 ) -> Vec<PanicSource> {
     use bf_sim::econ::confidence::{contagion_from, links};
     let gdp: Vec<Fixed> = world.econ.markets.iter().map(|m| m.gdp_last_year).collect();
-    let links = links(&world.econ, &world.capital);
+    let links = links(&world.econ, &world.capital, by_loans);
     let tag = |k: usize| world.countries.iter().nth(k).map(|(_, c)| c.tag.clone());
     let from = contagion_from(rule, &world.confidence.markets, &gdp, &links, ci, pull);
     let mut out: Vec<PanicSource> = from

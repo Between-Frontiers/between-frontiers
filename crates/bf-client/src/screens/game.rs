@@ -753,6 +753,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         world.live_pick = live_pick;
         world.live_gold = snap.gold_map.clone();
         world.live_states = snap.states.clone();
+        world.live_power = snap.power.clone();
         let month = (snap.date.year, snap.date.month);
         let lens_data_new = !same(&snap.lens_influence, &state.lens_seen.0)
             || !same(&snap.blocs, &state.lens_seen.1)
@@ -764,7 +765,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let live = match view.lens {
                 // Read once a month, as the local goods: the regimes change at most once a week,
                 // the states' figures are the month's.
-                Lens::Local(_) | Lens::Gold | Lens::State(_) => state.live_month != Some(month),
+                Lens::Local(_) | Lens::Systems | Lens::Gold | Lens::State(_) => {
+                    state.live_month != Some(month)
+                }
                 Lens::Influence { .. } | Lens::Blocs(_) | Lens::War => lens_data_new,
                 Lens::Fronts => fronts_new,
                 Lens::Pick => pick_new,
@@ -1538,9 +1541,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             &mut gov_place,
         );
         keep_window_place(shared, place_key, gov_place, res.place_done);
-        if res.open_research {
+        if res.open_research || res.open_technology.is_some() {
             state.government = None;
             state.research_open = true;
+        }
+        if let (Some(key), Some(tree)) = (&res.open_technology, &state.rules.tree)
+            && let Some(t) = tree.tech(key)
+        {
+            let era = super::research::current_era(snap.date.year);
+            state
+                .research_camera
+                .get_or_insert_with(|| super::research::TreeCamera::new(era))
+                .look_at(t);
         }
         if res.open_routes || res.open_war {
             state.government = None;
