@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use bf_client::app::Transition;
 use bf_client::saves::{self, Save};
 use bf_client::screens::{Screen, loading};
-use egui_kittest::kittest::Queryable;
+use egui::accesskit::Role;
+use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -63,7 +64,9 @@ fn a_campaign_opening() {
             h.run_steps(8);
             h.key_press(egui::Key::G);
             h.run_steps(6);
-            h.get_by_label(budget).click();
+            // The tab: another part of the page has the same name.
+            let tab = h.query_all(by().role(Role::Button).label(budget)).next();
+            tab.expect("the tab of the budget").click();
             h.run_steps(8);
             shot(&mut h, THEME, &format!("705-first-day-{w}-{locale}"));
             let _ = std::fs::remove_dir_all(&dir);
