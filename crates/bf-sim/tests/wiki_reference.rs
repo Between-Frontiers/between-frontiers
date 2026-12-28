@@ -46,7 +46,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "power_lines",
-        "A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. Por ora só há as linhas da abertura: ninguém ergue outra.",
+        "A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. O fundo de investimento ergue as linhas que rendem o que ele exige; o governo, as que saem mais baratas do que uma usina; o jogador pede as que quiser.",
     ),
     (
         "power_rivalry",

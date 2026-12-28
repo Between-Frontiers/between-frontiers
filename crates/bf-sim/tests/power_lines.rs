@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
 use bf_sim::econ::power_lines::live;
-use bf_sim::game::{GameWorld, Session};
+use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
@@ -113,6 +113,31 @@ fn the_threads_and_the_save_change_nothing() {
 }
 
 #[test]
+fn an_electric_railway_pays_for_its_wires() {
+    use bf_sim::econ::monthly::{level_capital, wires};
+    let cat = &on().catalogue;
+    let (rail, plant) = (
+        cat.building("railway").unwrap(),
+        cat.building("power_plant").unwrap(),
+    );
+    let method = |key: &str| {
+        let methods = &cat.buildings[rail].methods;
+        methods.iter().position(|m| m.key == key).unwrap() as u8
+    };
+    let electric = method("electric_railway");
+    // A quarter of the plant's power (30,000 of 120,000 MWh) at 670.7 / 109.5 of its cost.
+    let part = wires(cat, rail, electric, Fixed::ONE).to_f64_lossy()
+        / level_capital(cat, plant, 0, Fixed::ONE).to_f64_lossy();
+    assert!((part - 0.25 * 670.7 / 109.5).abs() < 0.01, "{part}");
+    assert_eq!(
+        wires(cat, rail, method("steam_railway"), Fixed::ONE),
+        Fixed::ZERO
+    );
+    let off = &off().catalogue;
+    assert_eq!(wires(off, rail, electric, Fixed::ONE), Fixed::ZERO);
+}
+
+#[test]
 fn a_line_between_two_hands_waits() {
     let mut s = session(on(), 2);
     s.sim.run_until(Date::new(1925, 1, 7));
@@ -163,18 +188,81 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// Saves of versions 113 and 114 have every field but the last.
+/// Saves of version 117 lack the last four lists of the power lines, those of 116 the part-time
+/// forces too, those of 115 who governs, and those of 113 and 114 the lines at all. In a new world
+/// each of these is an empty list, a zero.
 #[test]
-fn saves_of_113_and_114_open() {
+fn saves_of_113_to_117_open() {
     let w = off().new_world();
     let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
-    for _ in 0..3 {
-        assert_eq!(b.pop(), Some(0));
-    }
-    for old in [114u32, 113] {
+    for (old, zeros) in [(117u32, 4), (116, 1), (115, 1), (114, 3), (113, 0)] {
+        for _ in 0..zeros {
+            assert_eq!(b.pop(), Some(0));
+        }
         b[at..at + 4].copy_from_slice(&old.to_le_bytes());
         assert_eq!(decode_world(&b).unwrap(), w);
     }
+}
+
+/// The player's order goes up as a public work and adds its circuits; what the country may not
+/// string is dropped, and a line given up leaves the queue.
+#[test]
+fn the_player_strings_and_gives_up_a_line() {
+    let mut s = session(on(), 2);
+    s.sim.run_until(Date::new(1925, 1, 7));
+    let w = s.world();
+    let usa = (w.countries.iter())
+        .position(|(_, c)| c.tag == "USA")
+        .unwrap();
+    let mut mine = (w.power_lines.lines.iter())
+        .filter(|l| usize::from(w.econ.regions[l.a as usize].market) == usa);
+    let (first, second) = (mine.next().unwrap().clone(), mine.next().unwrap().clone());
+    let build = |tag: &str, l: &bf_sim::econ::power_lines::Line, class, circuits| {
+        GameCommand::BuildLine {
+            tag: tag.to_owned(),
+            // The ends in either order.
+            a: l.b,
+            b: l.a,
+            class,
+            circuits,
+        }
+    };
+    // Another's land, a line nobody knows how to string yet, and no circuit at all.
+    s.submit(build("FRA", &first, 0, 1));
+    s.submit(build("USA", &first, 2, 1));
+    s.submit(build("USA", &first, 0, 0));
+    s.sim.run_until(Date::new(1925, 1, 9));
+    assert!(s.world().power_lines.requests.is_empty());
+    assert!(s.world().power_lines.works.iter().all(|w| !w.public));
+
+    s.submit(build("USA", &first, 0, 2));
+    s.submit(build("USA", &first, 0, 3));
+    s.submit(build("USA", &second, 0, 1));
+    s.sim.run_until(Date::new(1925, 1, 11));
+    let public: Vec<_> = (s.world().power_lines.works.iter())
+        .filter(|w| w.public)
+        .map(|w| (w.a, w.b, w.circuits))
+        .collect();
+    assert_eq!(
+        public,
+        [(first.a, first.b, 2), (second.a, second.b, 1)],
+        "one line by border"
+    );
+    s.submit(GameCommand::CancelLine {
+        tag: "USA".to_owned(),
+        a: second.a,
+        b: second.b,
+    });
+    s.sim.run_until(Date::new(1926, 7, 1));
+    let circuits = |w: &GameWorld, l: &bf_sim::econ::power_lines::Line| {
+        (w.power_lines.lines.iter())
+            .find(|x| (x.a, x.b) == (l.a, l.b))
+            .map(|x| x.circuits)
+            .unwrap()
+    };
+    let w = s.world();
+    assert!(circuits(w, &first) >= first.circuits + 2);
+    assert!(!(w.power_lines.works.iter()).any(|x| x.public && (x.a, x.b) == (second.a, second.b)));
 }
