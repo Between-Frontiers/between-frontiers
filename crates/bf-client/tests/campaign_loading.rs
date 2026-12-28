@@ -9,7 +9,8 @@ use bf_client::app::Transition;
 use bf_client::saves::{self, Save};
 use bf_client::screens::Screen;
 use egui::Key;
-use egui_kittest::kittest::Queryable;
+use egui::accesskit::Role;
+use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::calendar::Date;
 
 type H = egui_kittest::Harness<'static, bf_client::App>;
@@ -100,6 +101,13 @@ fn a_damaged_campaign_goes_back_to_the_campaigns() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// The tab of the budget. Another part of the page has the same name.
+fn open_budget(h: &H) {
+    let name = by().role(Role::Button).label("Orçamento");
+    let tab = h.query_all(name).next();
+    tab.expect("the tab of the budget").click();
+}
+
 /// On the day a campaign opens no week was settled; after the first Monday the figures stand.
 #[test]
 fn no_figure_before_the_first_week() {
@@ -113,7 +121,7 @@ fn no_figure_before_the_first_week() {
     settle(&mut h);
     h.key_press(Key::G);
     h.run_steps(4);
-    h.get_by_label("Orçamento").click();
+    open_budget(&h);
     h.run_steps(6);
     let note = "A primeira semana ainda não fechou";
     assert!(says(&h, note), "the budget does not say why it is empty");
@@ -133,7 +141,7 @@ fn no_figure_before_the_first_week() {
     h.run_steps(4);
     h.key_press(Key::G);
     h.run_steps(4);
-    h.get_by_label("Orçamento").click();
+    open_budget(&h);
     h.run_steps(6);
     assert!(!says(&h, note), "the note stays after the week closed");
     assert!(says(&h, "Imposto de renda"));
