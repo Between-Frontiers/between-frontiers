@@ -802,6 +802,11 @@
     // calls the youngest first, and the player sets the length of service. Off: the reserve of
     // 1925. It changes the game of today (`forces` is on): on after the calibration.
     reserve_cohorts: false,
+    // RV4 (`docs/war.pt-BR.md`, "Reserva dos voluntários"; `reserve_cohorts.volunteers` in
+    // `data/military/peace.ron`): a country without conscription renews its reserve too, by the
+    // contract of its regulars, and its part-time force keeps its size in peace. Needs
+    // `reserve_cohorts`. Off: the reserve of 1925 of these countries fades in 15 years.
+    volunteer_reserve: false,
     // GC7: the player resettles the rural people of a state of a colonial war's unit into
     // guarded villages (`war::resettle`). Needs `war`. Off: the order does nothing.
     resettlement: false,
