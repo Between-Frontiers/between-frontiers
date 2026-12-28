@@ -8,7 +8,7 @@ mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
-use bf_sim::slump::{Crisis, Slump};
+use bf_sim::slump::{OpenSlump, Slump};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 use shots::*;
@@ -45,7 +45,7 @@ fn notice_and_entry() {
         weak: 4,
         jobless: Fixed::from_ratio(14, 100),
         lit: [true; 3],
-        open: Some(Crisis {
+        open: Some(OpenSlump {
             since: day,
             opened_by: [true; 3],
             jobless: Fixed::from_ratio(6, 100),

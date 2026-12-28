@@ -39,7 +39,7 @@ pub enum Sign {
 
 /// An open crisis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Crisis {
+pub struct OpenSlump {
     pub since: Date,
     /// What was lit the day it opened, by [`Sign`].
     pub opened_by: [bool; 3],
@@ -69,7 +69,7 @@ pub struct Slump {
     pub jobless: Fixed,
     /// By [`Sign`].
     pub lit: [bool; 3],
-    pub open: Option<Crisis>,
+    pub open: Option<OpenSlump>,
 }
 
 /// `now`'s fall under `before`, per mille of it; nothing to compare is no fall.
@@ -131,7 +131,7 @@ impl Slump {
         let [output, run, profit] = self.lit;
         match &mut self.open {
             None if output || (run && profit) => {
-                self.open = Some(Crisis {
+                self.open = Some(OpenSlump {
                     since: date,
                     opened_by: self.lit,
                     jobless: x.jobless,

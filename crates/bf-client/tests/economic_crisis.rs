@@ -4,7 +4,7 @@
 mod rules_env;
 
 use bf_client::journal::{Entry, Kind, Rules, Screen, Tone, Value};
-use bf_sim::slump::{CALM_MONTHS, Crisis, Slump};
+use bf_sim::slump::{CALM_MONTHS, OpenSlump, Slump};
 use laplace_schelling::{Date, Fixed};
 
 fn read(world: &bf_sim::game::GameWorld, r: &bf_sim::game::Rules) -> Option<Entry> {
@@ -60,7 +60,7 @@ fn the_entry_reads_the_crisis_and_what_can_be_done() {
         weak: 4,
         jobless: Fixed::from_ratio(15, 100),
         lit: [true, false, true],
-        open: Some(Crisis {
+        open: Some(OpenSlump {
             since,
             opened_by: [true, false, true],
             jobless: Fixed::from_ratio(8, 100),
