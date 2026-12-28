@@ -186,9 +186,9 @@ fn a_line_is_asked_for_and_goes_up() {
         shot(&mut h, THEME, &name("picked"));
         // The head of the column of plants, which has no label of its own: over the rows, whose
         // right end is that of the table.
-        let row = (h.query_all_by_label_contains(" → ").last()).map(|n| n.rect());
-        let row = row.expect("the line picked");
-        h.hover_at(egui::pos2(row.right() - 180.0, 268.0));
+        let right = (h.query_all_by_label_contains(" → ")).map(|n| n.rect().right());
+        let right = right.fold(0.0, f32::max);
+        h.hover_at(egui::pos2(right - 180.0, 268.0));
         settle(&mut h);
         shot(&mut h, THEME, &name("tip-plant"));
         h.event(egui::Event::PointerGone);
