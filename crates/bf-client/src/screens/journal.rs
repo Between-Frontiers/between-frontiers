@@ -1329,7 +1329,8 @@ pub fn show(
                         let month = journal.month;
                         super::economic_crisis::body(ui, i18n, v, month, trade, answer, &mut out);
                     });
-                window.crisis_folded = super::economic_crisis::folds(folded, page.state.offset().y);
+                window.crisis_folded =
+                    super::economic_crisis::folds(folded, page.state.clamped_offset().y);
                 if window.crisis_folded != folded {
                     ui.ctx().request_repaint();
                 }
