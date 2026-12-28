@@ -1378,6 +1378,19 @@ pub enum GameCommand {
     /// The size of the contingents made from now on, in thousands of men
     /// (`war::contingents::SIZES`).
     SetContingentSize { tag: String, size: u32 },
+    /// Asks the government to string a power line between regions `a` and `b`, neighbours of the
+    /// country, or to add circuits to the one there (`econ::line_works::order`, switch
+    /// `power_lines`). It begins the day after, or is dropped if the country may not string it.
+    BuildLine {
+        tag: String,
+        a: u32,
+        b: u32,
+        class: u8,
+        circuits: u16,
+    },
+    /// Gives up the government's line going up between `a` and `b`; the points already paid are
+    /// lost.
+    CancelLine { tag: String, a: u32, b: u32 },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1695,6 +1708,39 @@ impl Command<GameWorld> for GameCommand {
                 if let Some(cc) = world.contingents_of(tag) {
                     cc.set_size(*size);
                 }
+            }
+            GameCommand::BuildLine {
+                tag,
+                a,
+                b,
+                class,
+                circuits,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                // Without the switch nobody reads the request.
+                if world.power_lines.opened {
+                    (world.power_lines.requests).push(crate::econ::power_lines::LineRequest {
+                        market: ci as u16,
+                        a: *a.min(b),
+                        b: *a.max(b),
+                        class: *class,
+                        circuits: *circuits,
+                    });
+                }
+            }
+            GameCommand::CancelLine { tag, a, b } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let border = (*a.min(b), *a.max(b));
+                let regions = &world.econ.regions;
+                world.power_lines.works.retain(|w| {
+                    (w.a, w.b) != border
+                        || !w.public
+                        || usize::from(regions[w.a as usize].market) != ci
+                });
             }
             GameCommand::OrderForces {
                 tag,
@@ -4908,6 +4954,18 @@ pub fn schedule_with_diag(
                     tree.clone(),
                     &switches,
                 ),
+            });
+        }
+        if switches.power_lines {
+            s.add(crate::econ::line_works::LineRequests {
+                cat: Arc::clone(&cat),
+                tree: tree.clone(),
+            });
+            s.add(crate::econ::line_works::LineWorks {
+                cat: Arc::clone(&cat),
+                tree: tree.clone(),
+                loop_fix: switches.construction_loop_fix,
+                fear_keeps: switches.fear_keeps_money,
             });
         }
         s.add(crate::econ::yearly::Yearly {

@@ -11947,6 +11947,25 @@ pub fn v114_to_v115(w: V114) -> GameWorld {
     }
 }
 
+/// The power lines of versions 115 to 117: before the lines going up.
+#[derive(Deserialize)]
+pub struct PowerLinesV116 {
+    opened: bool,
+    lines: Vec<crate::econ::power_lines::Line>,
+    sent: Vec<laplace_schelling::Fixed>,
+}
+
+impl From<PowerLinesV116> for crate::econ::power_lines::PowerLinesState {
+    fn from(p: PowerLinesV116) -> Self {
+        Self {
+            opened: p.opened,
+            lines: p.lines,
+            sent: p.sent,
+            ..Self::default()
+        }
+    }
+}
+
 /// Version 115: before who governs each country (`GameWorld::governing`).
 #[derive(Deserialize)]
 pub struct V115 {
@@ -12024,7 +12043,7 @@ pub struct V115 {
     strikes: crate::strikes::StrikeState,
     sales: crate::econ::sales::SalesState,
     contingents: crate::war::contingents::ContingentsState,
-    power_lines: crate::econ::power_lines::PowerLinesState,
+    power_lines: PowerLinesV116,
 }
 
 /// 115 → 116: before who governs each country (`GameWorld::governing`).
@@ -12104,7 +12123,7 @@ pub fn v115_to_v116(w: V115) -> GameWorld {
         strikes: w.strikes,
         sales: w.sales,
         contingents: w.contingents,
-        power_lines: w.power_lines,
+        power_lines: w.power_lines.into(),
         governing: Default::default(),
         part_time: Default::default(),
         slump: Default::default(),
@@ -12188,7 +12207,7 @@ pub struct V116 {
     strikes: crate::strikes::StrikeState,
     sales: crate::econ::sales::SalesState,
     contingents: crate::war::contingents::ContingentsState,
-    power_lines: crate::econ::power_lines::PowerLinesState,
+    power_lines: PowerLinesV116,
     governing: crate::governing::GoverningState,
 }
 
@@ -12269,16 +12288,182 @@ pub fn v116_to_v117(w: V116) -> GameWorld {
         strikes: w.strikes,
         sales: w.sales,
         contingents: w.contingents,
-        power_lines: w.power_lines,
+        power_lines: w.power_lines.into(),
         governing: w.governing,
         part_time: Default::default(),
         slump: Default::default(),
     }
 }
 
-/// Version 117: before the economic crisis of each country (`GameWorld::slump`).
+/// Version 117: before the lines going up (`PowerLinesState::works` and the three lists after it).
 #[derive(Deserialize)]
 pub struct V117 {
+    scenario: String,
+    player: Option<Id<Country>>,
+    countries: Table<Country, CountryState>,
+    census: Vec<CensusRecord>,
+    econ: crate::econ::Economy,
+    research: crate::research::ResearchState,
+    politics: crate::polity::PoliticsState,
+    demography: crate::demography::DemographyState,
+    borders: crate::borders::BordersState,
+    foreign: crate::foreign_stakes::ForeignState,
+    influence: crate::influence::InfluenceState,
+    treaties: crate::treaty::TreatyState,
+    war: crate::war::WarState,
+    education: crate::demography::education::EducationState,
+    independence: crate::borders::independence::IndependenceState,
+    levers: crate::econ::levers::LeversState,
+    tariffs: crate::econ::customs::TariffState,
+    payments: crate::econ::payments::PaymentsState,
+    reserves: crate::econ::payments::ReservesState,
+    gold: crate::econ::gold::GoldState,
+    capital: crate::econ::capital::CapitalState,
+    stocks: crate::econ::stock::StockState,
+    series: crate::econ::series::SeriesState,
+    media: crate::media::MediaState,
+    industry: crate::econ::industry::IndustryState,
+    dividend: Vec<laplace_schelling::Fixed>,
+    arms: crate::war::arms::ArmsState,
+    community_support: crate::borders::independence::CommunityState,
+    war_economy: crate::war::conversion::WarEconomyState,
+    grievance: crate::war::grievance::GrievanceState,
+    arms_abroad: crate::war::arms::ArmsAbroad,
+    army_transport: crate::war::supply_path::ArmyTransport,
+    ai_currency: crate::econ::gold::AiMemory,
+    war_memory: crate::war::memory::WarMemory,
+    occupation_resistance: crate::war::resistance::ResistanceState,
+    war_levers: crate::war::levers::WarLevers,
+    force_ages: crate::war::aging::ForceAges,
+    warhead_caps: Vec<(u16, u32)>,
+    confidence_series: crate::econ::confidence_series::ConfidenceSeries,
+    private_debt: crate::econ::private_debt::PrivateDebtState,
+    confidence: crate::econ::confidence::ConfidenceState,
+    self_rule_grants: Vec<(u16, crate::scenario::SubjectKind)>,
+    history_entries: crate::history_entries::EntriesState,
+    split_goods: Vec<Vec<crate::econ::state::LocalGood>>,
+    history_pressure: crate::history_pressure::PressureState,
+    casus_belli: crate::war::casus_belli::CasusBelliState,
+    characters: crate::characters::CharactersState,
+    war_demob: crate::war::demob::DemobState,
+    called: crate::econ::called::CalledState,
+    farms: crate::econ::farms::FarmsState,
+    drive_years: crate::war::mobilise::DriveYears,
+    switching: crate::econ::switching::SwitchingState,
+    livelihood: crate::econ::livelihood::LivelihoodState,
+    shares: crate::econ::shares::SharesState,
+    mood: crate::econ::mood::MoodState,
+    remainders: crate::remainders::Remainders,
+    claim_memory: crate::claim_memory::ClaimMemory,
+    agenda_tension: crate::agenda_tension::AgendaTension,
+    rearmament: crate::war::rearm::Rearmament,
+    farm_pay: crate::econ::farm_pay::FarmPay,
+    training: crate::war::training::Standards,
+    rivalry: crate::rivalry::Rivalry,
+    family_custom: Vec<i32>,
+    farm_land: crate::econ::farm_land::FarmLand,
+    monuments: crate::monuments::MonumentsState,
+    tractors: crate::econ::tractor::Tractors,
+    delegation: crate::delegation::Delegation,
+    pub life_start: Vec<i32>,
+    sectors: crate::econ::sectors::Sectors,
+    mobilization: crate::war::levels::LevelState,
+    records: crate::records::Records,
+    strikes: crate::strikes::StrikeState,
+    sales: crate::econ::sales::SalesState,
+    contingents: crate::war::contingents::ContingentsState,
+    power_lines: PowerLinesV116,
+    governing: crate::governing::GoverningState,
+    part_time: crate::war::reserve::PartTimeState,
+}
+
+/// 117 → 118: before the lines going up (`PowerLinesState::works` and the three lists after it).
+pub fn v117_to_v118(w: V117) -> GameWorld {
+    GameWorld {
+        scenario: w.scenario,
+        player: w.player,
+        countries: w.countries,
+        census: w.census,
+        econ: w.econ,
+        research: w.research,
+        politics: w.politics,
+        demography: w.demography,
+        borders: w.borders,
+        foreign: w.foreign,
+        influence: w.influence,
+        treaties: w.treaties,
+        war: w.war,
+        education: w.education,
+        independence: w.independence,
+        levers: w.levers,
+        tariffs: w.tariffs,
+        payments: w.payments,
+        reserves: w.reserves,
+        gold: w.gold,
+        capital: w.capital,
+        stocks: w.stocks,
+        series: w.series,
+        media: w.media,
+        industry: w.industry,
+        dividend: w.dividend,
+        arms: w.arms,
+        community_support: w.community_support,
+        war_economy: w.war_economy,
+        grievance: w.grievance,
+        arms_abroad: w.arms_abroad,
+        army_transport: w.army_transport,
+        ai_currency: w.ai_currency,
+        war_memory: w.war_memory,
+        occupation_resistance: w.occupation_resistance,
+        war_levers: w.war_levers,
+        force_ages: w.force_ages,
+        warhead_caps: w.warhead_caps,
+        confidence_series: w.confidence_series,
+        private_debt: w.private_debt,
+        confidence: w.confidence,
+        self_rule_grants: w.self_rule_grants,
+        history_entries: w.history_entries,
+        split_goods: w.split_goods,
+        history_pressure: w.history_pressure,
+        casus_belli: w.casus_belli,
+        characters: w.characters,
+        war_demob: w.war_demob,
+        called: w.called,
+        farms: w.farms,
+        drive_years: w.drive_years,
+        switching: w.switching,
+        livelihood: w.livelihood,
+        shares: w.shares,
+        mood: w.mood,
+        remainders: w.remainders,
+        claim_memory: w.claim_memory,
+        agenda_tension: w.agenda_tension,
+        rearmament: w.rearmament,
+        farm_pay: w.farm_pay,
+        training: w.training,
+        rivalry: w.rivalry,
+        family_custom: w.family_custom,
+        farm_land: w.farm_land,
+        monuments: w.monuments,
+        tractors: w.tractors,
+        delegation: w.delegation,
+        life_start: w.life_start,
+        sectors: w.sectors,
+        mobilization: w.mobilization,
+        records: w.records,
+        strikes: w.strikes,
+        sales: w.sales,
+        contingents: w.contingents,
+        power_lines: w.power_lines.into(),
+        governing: w.governing,
+        part_time: w.part_time,
+        slump: Default::default(),
+    }
+}
+
+/// Version 118: before the economic crisis of each country (`GameWorld::slump`).
+#[derive(Deserialize)]
+pub struct V118 {
     scenario: String,
     player: Option<Id<Country>>,
     countries: Table<Country, CountryState>,
@@ -12358,8 +12543,8 @@ pub struct V117 {
     part_time: crate::war::reserve::PartTimeState,
 }
 
-/// 117 → 118: before the economic crisis of each country (`GameWorld::slump`).
-pub fn v117_to_v118(w: V117) -> GameWorld {
+/// 118 → 119: before the economic crisis of each country (`GameWorld::slump`).
+pub fn v118_to_v119(w: V118) -> GameWorld {
     GameWorld {
         scenario: w.scenario,
         player: w.player,

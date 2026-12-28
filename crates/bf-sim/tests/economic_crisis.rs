@@ -18,15 +18,16 @@ fn at(switches: &str, to: Date) -> Session {
 }
 
 #[test]
-fn off_nothing_is_read_and_a_save_of_117_opens() {
+fn off_nothing_is_read_and_a_save_of_118_opens() {
     let s = at("", Date::new(1925, 2, 3));
     let w = s.world();
     assert!(w.slump.is_empty());
-    // A version 117 body is this one without its last field, which is one empty list.
+    // A version 118 body is this one without its last field, which is one empty list.
     let mut bytes = encode_world(w, None).unwrap();
+    assert_eq!(bytes.pop(), Some(0));
     let v = WORLD_MAGIC.len();
     assert_eq!(bytes[v..v + 4], WORLD_VERSION.to_le_bytes());
-    bytes[v..v + 4].copy_from_slice(&117u32.to_le_bytes());
+    bytes[v..v + 4].copy_from_slice(&118u32.to_le_bytes());
     let opened = decode_world(&bytes).unwrap();
     assert_eq!((&opened.econ, &opened.part_time), (&w.econ, &w.part_time));
     assert!(opened.slump.is_empty());

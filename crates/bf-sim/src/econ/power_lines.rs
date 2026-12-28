@@ -14,6 +14,7 @@ use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::Catalogue;
+use super::line_works::Asked;
 use super::local::{Move, neighbour_moves};
 use super::milli;
 use super::state::Economy;
@@ -42,7 +43,17 @@ pub struct PowerLinesFile {
     opening_km: i64,
     load_factor: i64,
     plant_dollars_per_kw: f64,
+    plant_growth: i64,
+    wired: Vec<WiredDef>,
     classes: Vec<LineClassDef>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WiredDef {
+    building: String,
+    method: String,
+    dollars_per_kw: f64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -77,6 +88,12 @@ pub struct PowerLinesRules {
     pub grid_tech: String,
     pub opening_km: i64,
     pub plant_dollars_per_kw: Fixed,
+    /// What new lines bring and the plants for the switches of method that wait make: per mille a
+    /// year of what the country's plants make.
+    pub plant_growth: i64,
+    /// The methods that need a network of their own to use the power: (building, method, dollars of
+    /// it per kilowatt it draws).
+    wired: Vec<(usize, u8, Fixed)>,
     /// Weakest first.
     pub classes: Vec<LineClass>,
     /// Between the centres of the map states that touch by land, by (lower, higher) id.
@@ -104,10 +121,22 @@ impl PowerLinesFile {
         if !self.classes.iter().any(|c| c.tech == self.grid_tech) {
             return Err(format!("no line opens with {}", self.grid_tech));
         }
+        let wired = (self.wired.iter())
+            .map(|w| {
+                let kind = cat.building(&w.building)?;
+                let method =
+                    (cat.buildings[kind].methods.iter()).position(|m| m.key == w.method)?;
+                let dollars = Fixed::from_f64_lossy(w.dollars_per_kw);
+                Some((kind, method as u8, dollars))
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or("wired: unknown building or method")?;
         Ok(PowerLinesRules {
             grid_tech: self.grid_tech,
             opening_km: self.opening_km,
             plant_dollars_per_kw: Fixed::from_f64_lossy(self.plant_dollars_per_kw),
+            plant_growth: self.plant_growth,
+            wired,
             classes: self
                 .classes
                 .into_iter()
@@ -127,6 +156,30 @@ impl PowerLinesFile {
 }
 
 impl PowerLinesRules {
+    /// What the wires, substations and engines of `method` cost a level of `kind` at productivity
+    /// `tfp`, over the building itself: the power it draws, at what the same power of steam plant
+    /// costs times their dollars per kilowatt over the plant's. Zero for the methods not `wired`.
+    pub fn wires(&self, cat: &Catalogue, kind: usize, method: u8, tfp: Fixed) -> Fixed {
+        let Some(&(.., dollars)) = self.wired.iter().find(|w| (w.0, w.1) == (kind, method)) else {
+            return Fixed::ZERO;
+        };
+        let Some(plant) = cat.building(super::line_works::PLANT) else {
+            return Fixed::ZERO;
+        };
+        let good = cat.local[self.li];
+        let draws: Fixed = (cat.buildings[kind].methods[usize::from(method)]
+            .inputs
+            .iter())
+        .filter(|(g, _)| *g == good)
+        .map(|(_, q)| *q)
+        .sum();
+        let makes = cat.buildings[plant].methods[0].outputs[0].1;
+        super::monthly::level_capital(cat, plant, 0, Fixed::ONE)
+            .mul_ratio(draws.raw(), makes.raw())
+            .mul_ratio(dollars.raw(), self.plant_dollars_per_kw.raw())
+            * tfp
+    }
+
     /// The electricity's place among the local goods.
     pub fn local_index(&self) -> usize {
         self.li
@@ -148,7 +201,7 @@ impl PowerLinesRules {
     }
 
     /// The circuits of class `class` that carry `load` a week, at least one.
-    fn circuits(&self, class: u8, load: Fixed) -> u16 {
+    pub(super) fn circuits(&self, class: u8, load: Fixed) -> u16 {
         let one = self.classes[usize::from(class)].capacity;
         let n = (load / one).to_int_floor();
         let n = if one * n < load { n + 1 } else { n };
@@ -169,6 +222,48 @@ pub struct Line {
     pub flow: Fixed,
 }
 
+/// A line going up, or circuits added to one, or one of a stronger class in its place
+/// (`econ::line_works`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineWork {
+    /// Its two regions, the lower index first.
+    pub a: u32,
+    pub b: u32,
+    pub class: u8,
+    pub circuits: u16,
+    /// The end it is strung for, and the power it is to bring there, MWh a week.
+    pub to: u32,
+    pub load: Fixed,
+    /// Paid by the treasury (true) or by the investment fund.
+    pub public: bool,
+    /// Construction points it costs, and those still missing.
+    pub points: Fixed,
+    pub left: Fixed,
+}
+
+impl LineWork {
+    /// Points it can take this week.
+    fn want(&self) -> Fixed {
+        self.left.min(
+            self.points
+                .mul_ratio(1, super::construction::MIN_WEEKS)
+                .max(Fixed::EPSILON),
+        )
+    }
+}
+
+/// A line the player asks the government for (`GameCommand::BuildLine`), checked the day after
+/// (`econ::line_works::LineRequests`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LineRequest {
+    pub market: u16,
+    /// Its two regions, the lower index first.
+    pub a: u32,
+    pub b: u32,
+    pub class: u8,
+    pub circuits: u16,
+}
+
 /// The lines of the world; empty while the switch is off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PowerLinesState {
@@ -179,11 +274,123 @@ pub struct PowerLinesState {
     pub lines: Vec<Line>,
     /// What each region sent by line last week, MWh.
     pub sent: Vec<Fixed>,
+    /// The lines going up, in the order they began.
+    pub works: Vec<LineWork>,
+    /// By region, what its switches of method that wait for power ask, as of its plants' last
+    /// look (`yearly::MethodSwitches`); empty before the first.
+    pub asked: Vec<Asked>,
+    /// By market, the power a week of the lines and of the plants for the switches that wait it
+    /// may still start
+    /// (`PowerLinesRules::plant_growth`).
+    pub due: Vec<Fixed>,
+    /// The lines the player asked for that the day did not take yet.
+    pub requests: Vec<LineRequest>,
 }
 
 impl PowerLinesState {
     pub fn is_empty(&self) -> bool {
         !self.opened && self.lines.is_empty()
+    }
+
+    /// Points still missing from the lines the fund (or, `public`, the government) of market `mi`
+    /// strings.
+    pub fn promised(&self, econ: &Economy, mi: usize, public: bool) -> Fixed {
+        self.works
+            .iter()
+            .filter(|w| w.public == public && usize::from(econ.regions[w.a as usize].market) == mi)
+            .map(|w| w.left)
+            .sum()
+    }
+
+    pub fn due_of(&self, mi: usize) -> Fixed {
+        self.due.get(mi).copied().unwrap_or(Fixed::ZERO)
+    }
+
+    /// A month more of the pace at which each market, which makes `made` a week at full use, may
+    /// start plants for the switches that wait. No more than a year of it is kept, or one plant's
+    /// `block` where a year does not reach it.
+    pub fn accrue(&mut self, made: &[Fixed], growth: i64, block: Fixed) {
+        self.due.resize(made.len(), Fixed::ZERO);
+        for (due, made) in self.due.iter_mut().zip(made) {
+            let year = made.mul_ratio(growth, 1000);
+            *due = (*due + year / 12).min(year.max(block));
+        }
+    }
+
+    /// What the fund of market `mi` still has to pay for them.
+    pub fn owed(&self, cat: &Catalogue, econ: &Economy, mi: usize) -> Fixed {
+        cat.construction.map_or(Fixed::ZERO, |cg| {
+            self.promised(econ, mi, false) * econ.markets[mi].price[usize::from(cg)]
+        })
+    }
+
+    /// Points the works ask for this week, by market. One whose ends are in different hands
+    /// waits and asks for none.
+    pub fn wants(&self, world: &GameWorld) -> Vec<Fixed> {
+        let mut out = vec![Fixed::ZERO; world.econ.markets.len()];
+        for w in &self.works {
+            if let Some(mi) = one_hand(world, w.a, w.b) {
+                out[mi] += w.want();
+            }
+        }
+        out
+    }
+
+    /// Hands the works of market `mi` (`hands`: that of each work) their part of the points bought
+    /// this week, `share` of what each asked. The points paid by its fund and by its government.
+    pub fn deliver(&mut self, hands: &[Option<usize>], mi: usize, share: Fixed) -> (Fixed, Fixed) {
+        let mut paid = (Fixed::ZERO, Fixed::ZERO);
+        for (w, _) in (self.works.iter_mut().zip(hands)).filter(|(_, h)| **h == Some(mi)) {
+            let got = w.want() * share;
+            w.left -= got;
+            if w.public {
+                paid.1 += got;
+            } else {
+                paid.0 += got;
+            }
+        }
+        paid
+    }
+
+    /// Puts up the lines whose points are all delivered.
+    pub fn finish(&mut self) {
+        let (done, going): (Vec<LineWork>, Vec<LineWork>) = std::mem::take(&mut self.works)
+            .into_iter()
+            .partition(|w| w.left <= Fixed::ZERO);
+        self.works = going;
+        for w in done {
+            self.raise(&w);
+        }
+    }
+
+    /// Puts up the finished `w`: circuits added to a line of its class, or a line in the place of
+    /// the one there.
+    fn raise(&mut self, w: &LineWork) {
+        // What it was strung for is no longer asked of the next ones.
+        if let Some(asked) = self.asked.get_mut(w.to as usize) {
+            asked.serve(w.load);
+        }
+        match self.lines.binary_search_by_key(&(w.a, w.b), |l| (l.a, l.b)) {
+            Ok(i) => {
+                let l = &mut self.lines[i];
+                if l.class == w.class {
+                    l.circuits = l.circuits.saturating_add(w.circuits);
+                } else {
+                    l.class = w.class;
+                    l.circuits = w.circuits;
+                }
+            }
+            Err(i) => self.lines.insert(
+                i,
+                Line {
+                    a: w.a,
+                    b: w.b,
+                    class: w.class,
+                    circuits: w.circuits,
+                    flow: Fixed::ZERO,
+                },
+            ),
+        }
     }
 }
 
@@ -199,19 +406,62 @@ impl HashState for PowerLinesState {
             l.flow.hash_state(h);
         }
         self.sent.hash_state(h);
+        // A world saved before anyone put up lines (versions 113 to 117) keeps the hash it was
+        // saved with.
+        if self.works.is_empty()
+            && self.asked.is_empty()
+            && self.due.is_empty()
+            && self.requests.is_empty()
+        {
+            return;
+        }
+        h.write_len(self.works.len());
+        for w in &self.works {
+            w.a.hash_state(h);
+            w.b.hash_state(h);
+            w.class.hash_state(h);
+            w.circuits.hash_state(h);
+            w.to.hash_state(h);
+            w.load.hash_state(h);
+            w.public.hash_state(h);
+            w.points.hash_state(h);
+            w.left.hash_state(h);
+        }
+        h.write_len(self.asked.len());
+        for a in &self.asked {
+            a.lack.hash_state(h);
+            a.worth.hash_state(h);
+        }
+        self.due.hash_state(h);
+        h.write_len(self.requests.len());
+        for q in &self.requests {
+            q.market.hash_state(h);
+            q.a.hash_state(h);
+            q.b.hash_state(h);
+            q.class.hash_state(h);
+            q.circuits.hash_state(h);
+        }
     }
+}
+
+/// The market that owns both regions, when one country holds them; what is between them works.
+pub(super) fn one_hand(world: &GameWorld, a: u32, b: u32) -> Option<usize> {
+    let regions = &world.econ.regions;
+    let fighting = &world.war.fighting;
+    let (ma, mb) = (regions[a as usize].market, regions[b as usize].market);
+    (ma == mb && fighting.controller(a, ma) == fighting.controller(b, mb)).then(|| usize::from(ma))
+}
+
+/// The market of each work of `works`; `None` for one that waits.
+pub fn hands(world: &GameWorld, works: &[LineWork]) -> Vec<Option<usize>> {
+    works.iter().map(|w| one_hand(world, w.a, w.b)).collect()
 }
 
 /// Whether each line works: its two ends belong to one market and one country holds both.
 pub fn live(world: &GameWorld, lines: &[Line]) -> Vec<bool> {
-    let regions = &world.econ.regions;
-    let fighting = &world.war.fighting;
     lines
         .iter()
-        .map(|l| {
-            let (a, b) = (regions[l.a as usize].market, regions[l.b as usize].market);
-            a == b && fighting.controller(l.a, a) == fighting.controller(l.b, b)
-        })
+        .map(|l| one_hand(world, l.a, l.b).is_some())
         .collect()
 }
 
@@ -598,6 +848,45 @@ pub fn could_arrive(
 mod tests {
     use super::*;
 
+    /// A save of versions 113 to 117 with lines keeps the hash it recorded, or it would not load;
+    /// what came after counts as soon as there is any.
+    #[test]
+    fn the_hash_of_before_the_works_stands() {
+        let of = |s: &PowerLinesState| {
+            let mut h = StateHasher::new();
+            s.hash_state(&mut h);
+            h.finish()
+        };
+        let old = PowerLinesState {
+            opened: true,
+            lines: vec![Line {
+                a: 1,
+                b: 2,
+                class: 1,
+                circuits: 3,
+                flow: Fixed::from_int(5),
+            }],
+            sent: vec![Fixed::ONE, Fixed::ZERO],
+            ..Default::default()
+        };
+        // As version 117 wrote it down.
+        let mut h = StateHasher::new();
+        true.hash_state(&mut h);
+        h.write_len(1);
+        1u32.hash_state(&mut h);
+        2u32.hash_state(&mut h);
+        1u8.hash_state(&mut h);
+        3u16.hash_state(&mut h);
+        Fixed::from_int(5).hash_state(&mut h);
+        vec![Fixed::ONE, Fixed::ZERO].hash_state(&mut h);
+        assert_eq!(of(&old), h.finish());
+        let due = PowerLinesState {
+            due: vec![Fixed::ZERO],
+            ..old.clone()
+        };
+        assert_ne!(of(&due), of(&old));
+    }
+
     /// Regions in a row, 100 km apart, each with a line to the next, of these classes and
     /// circuits. A circuit of class 0 carries 100 a week, of class 1, 400.
     fn row(lines: &[(u8, u16)]) -> (PowerLinesRules, Economy, Vec<Line>) {
@@ -614,6 +903,8 @@ mod tests {
             grid_tech: String::new(),
             opening_km: 500,
             plant_dollars_per_kw: Fixed::ONE,
+            plant_growth: 100,
+            wired: Vec::new(),
             classes: vec![class(100, 100, 2), class(400, 0, 4)],
             km: (0..n as u16).map(|i| ((i, i + 1), 100)).collect(),
             li: 0,
