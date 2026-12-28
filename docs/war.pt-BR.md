@@ -3356,6 +3356,15 @@ Com conscrição (`serving_months` acima de zero) vale a regra das turmas; o mei
 parte. Os 109 mil ex-regulares que a conta dá ao Reino Unido passam dos 92 mil do anuário em 18 %:
 o realistamento e a baixa por saúde ficam fora.
 
+### Os dissolvidos (atrás de `disbanded_to_cohorts`, desligada)
+
+Só o jogador dissolve tropa. Os homens de uma formação que ele mesmo encomendou voltam à reserva; os
+do exército de 1925, não. Com `reserve_cohorts`, a reserva é a soma das turmas, refeita toda semana, e
+esses homens não estavam em turma nenhuma: sumiam na semana seguinte. Com a chave, o comando os guarda
+em `GameWorld::discharged` com o treino da formação, e a semana seguinte os põe na reserva pela regra
+de quem volta da guerra (`war::reserve::back_all`): completam o meio período, onde há, e o resto entra
+na turma mais nova, ou vai para casa de vez onde ninguém deve reserva. Save 120.
+
 ## Encomenda de forças (fatia A2)
 
 O jogador encomenda tropas, navios e aviões; o Estado paga com o teto militar, logo depois das

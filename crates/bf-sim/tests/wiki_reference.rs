@@ -856,6 +856,10 @@ const SWITCHES: &[(&str, &str)] = &[
          15 anos.",
     ),
     (
+        "disbanded_to_cohorts",
+        "Os homens das unidades que o jogador formou e dissolve entram na reserva, na turma mais nova e com o treino que tinham; onde há força de meio período, ela completa primeiro. Desligada, com a reserva por turmas ligada, eles somem na semana seguinte.",
+    ),
+    (
         "scorched_earth",
         "O jogador pode mandar queimar, ao recuar, as fábricas, as minas e a energia da terra que vai perder; quem a toma recebe terra devastada.",
     ),

@@ -825,6 +825,10 @@
     // contract of its regulars, and its part-time force keeps its size in peace. Needs
     // `reserve_cohorts`. Off: the reserve of 1925 of these countries fades in 15 years.
     volunteer_reserve: false,
+    // The men of the formations the player raised and disbands join the reserve by cohort, with
+    // their training. A defect's fix: only the player disbands. Needs `reserve_cohorts`. Off,
+    // with it: they join no cohort and are lost the week after.
+    disbanded_to_cohorts: false,
     // GC7: the player resettles the rural people of a state of a colonial war's unit into
     // guarded villages (`war::resettle`). Needs `war`. Off: the order does nothing.
     resettlement: false,
