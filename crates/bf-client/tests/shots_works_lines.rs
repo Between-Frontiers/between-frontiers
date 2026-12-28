@@ -37,6 +37,25 @@ fn last(h: &mut Game<'_>, part: &str, click: bool) {
     }
 }
 
+/// Brings to view the first element whose label has `part`.
+fn first(h: &mut Game<'_>, part: &str) {
+    let found = h.query_all_by_label_contains(part).next();
+    found
+        .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+        .scroll_to_me();
+    settle(h);
+}
+
+/// The pointer on the first element whose label has `part`, long enough for its tip.
+fn tip(h: &mut Game<'_>, part: &str) {
+    let found = h.query_all_by_label_contains(part).next();
+    let at = found
+        .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+        .rect();
+    h.hover_at(at.center());
+    settle(h);
+}
+
 /// The lines each country could string.
 fn offered(data: &bf_sim::data::GameData, world: &bf_sim::game::GameWorld) -> Vec<Found> {
     let rules = data.rules();
@@ -184,13 +203,43 @@ fn a_line_is_asked_for_and_goes_up() {
         last(&mut h, " → ", true);
         last(&mut h, build, false);
         shot(&mut h, THEME, &name("picked"));
-        // The head of the column of plants, which has no label of its own: over the rows, whose
-        // right end is that of the table.
-        let right = (h.query_all_by_label_contains(" → ")).map(|n| n.rect().right());
-        let right = right.fold(0.0, f32::max);
-        h.hover_at(egui::pos2(right - 180.0, 268.0));
+        // The heads of the columns are named by their tips.
+        let heads = if pt {
+            [
+                ("plant", "Quanto custaria, no estado"),
+                ("pays", "O que a energia entregue vale"),
+            ]
+        } else {
+            [
+                ("plant", "What the part of a steam"),
+                ("pays", "What the power delivered"),
+            ]
+        };
+        for (what, part) in heads {
+            tip(&mut h, part);
+            shot(&mut h, THEME, &name(&format!("tip-{what}")));
+        }
+        // The work going up, with money paid: the tip of its button, and the first click on it.
+        let (cancel, keep, fund) = if pt {
+            ("Cancelar a linha", "Manter", "· do fundo")
+        } else {
+            ("Cancel the line", "Keep", "· fund")
+        };
+        first(&mut h, cancel);
+        tip(&mut h, cancel);
+        shot(&mut h, THEME, &name("tip-cancel"));
+        (h.query_all_by_label_contains(cancel).next().unwrap()).click();
         settle(&mut h);
-        shot(&mut h, THEME, &name("tip-plant"));
+        shot(&mut h, THEME, &name("cancel-paid"));
+        (h.query_all_by_label_contains(keep).last().unwrap()).click();
+        settle(&mut h);
+        if (h.query_all_by_label_contains(fund).next()).is_some() {
+            first(&mut h, fund);
+            tip(&mut h, fund);
+            shot(&mut h, THEME, &name("tip-fund"));
+        } else {
+            println!("no work of the fund in {tag}");
+        }
         h.event(egui::Event::PointerGone);
         settle(&mut h);
         last(&mut h, build, true);

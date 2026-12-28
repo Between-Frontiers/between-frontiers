@@ -29,6 +29,8 @@ pub struct LinesUi {
     /// The line the map sent here, to bring into view once, and how far under the top of the view
     /// it goes; in the middle when nothing says.
     find: Option<(Border, Option<f32>)>,
+    /// Only the lines that cost less than a plant at the other end are listed.
+    cheaper: bool,
     /// The section itself is to come into view.
     pub to_section: bool,
     /// "See on the map" was pressed.
@@ -50,6 +52,24 @@ impl LinesUi {
         self.find = Some((border, at));
     }
 
+    /// [`Self::found`] for a line offered, whose row is `rect`: with what is said over the offers
+    /// and under the row, from `top` to `bottom`, or as much of it as leaves the row in sight.
+    fn found_offer(&mut self, ui: &Ui, border: Border, rect: Rect, [top, bottom]: [f32; 2]) {
+        let Some((_, at)) = self.find.filter(|f| f.0 == border) else {
+            return;
+        };
+        let room = ui.clip_rect().height();
+        // The heads of the table stay at the top and would stand over the row.
+        let above = match at {
+            Some(at) => at.max(HEADS),
+            None if bottom - top <= room => rect.top() - top,
+            None => (room - (bottom - rect.top())).max(HEADS),
+        };
+        let from = Rect::from_min_size(rect.min - vec2(0.0, above), vec2(1.0, 1.0));
+        ui.scroll_to_rect(from, Some(Align::Min));
+        self.find = None;
+    }
+
     /// Scrolls to the line the map sent here when `rect` is its.
     fn found(&mut self, ui: &Ui, border: Border, rect: Rect) {
         let Some((_, at)) = self.find.filter(|f| f.0 == border) else {
@@ -66,17 +86,11 @@ impl LinesUi {
     }
 }
 
-/// Below this the words of [`sure`] and its two buttons do not fit in one row.
-const NARROW: f32 = 560.0;
+/// Room for the heads of the table of offers, which stay in sight over its rows.
+const HEADS: f32 = 84.0;
 
 /// What giving a line up costs, and its second click; nothing until the first. True at the second.
-pub(super) fn sure(
-    ui: &mut Ui,
-    i18n: &I18n,
-    waiting: &mut Option<Border>,
-    border: Border,
-    paid: f64,
-) -> bool {
+fn sure(ui: &mut Ui, i18n: &I18n, waiting: &mut Option<Border>, border: Border, paid: f64) -> bool {
     if *waiting != Some(border) {
         return false;
     }
@@ -87,16 +101,9 @@ pub(super) fn sure(
             bf_ui_kit::small(ui, &loses(i18n, paid));
         }
     };
-    // In a card the two buttons stand together under the words, not one on each row.
-    let narrow = ui.available_width() < NARROW;
-    if narrow {
-        says(ui);
-    }
     let mut sure = false;
     ui.horizontal(|ui| {
-        if !narrow {
-            says(ui);
-        }
+        says(ui);
         // The ink of alarm is for what is lost.
         let label = i18n.tr("lines-cancel");
         let yes = match paid > 0.0 {
@@ -130,7 +137,7 @@ pub(super) fn done(i18n: &I18n, progress: f64) -> String {
 }
 
 /// What the line delivers and what is lacking before and after it, in one precision; `short` is
-/// for the small card, where the unit goes to the tip.
+/// for the small card.
 pub(super) fn delivers(i18n: &I18n, o: &LineOffer, digits: usize, short: bool) -> String {
     let [brings, lack] = [o.brings, o.lack()].map(|x| in_gwh(i18n, x, digits));
     // Of the numbers as they are read, so that the sum is right on the screen.
@@ -189,6 +196,23 @@ pub(super) fn costs(i18n: &I18n, o: &LineOffer) -> String {
     }
 }
 
+/// Which of the two is the cheaper, the line or plants for the same power, and by how much; goes
+/// right over the order. Nothing where there is no plant to tell it from.
+pub(super) fn verdict(i18n: &I18n, o: &LineOffer, state: String) -> Option<String> {
+    let over = o.over_plant().filter(|x| *x > 0.0)?;
+    let times = if over > 1.0 { over } else { 1.0 / over };
+    // As the table reads it: one digit after the comma under ten.
+    let read = i18n.decimal(times, usize::from(times < 9.95));
+    let key = if (times * 10.0).round() <= 10.0 {
+        "lines-verdict-same"
+    } else if over > 1.0 {
+        "lines-verdict-plant"
+    } else {
+        "lines-verdict-line"
+    };
+    Some(i18n.tr_args(key, &[("state", arg(state)), ("times", arg(read))]))
+}
+
 /// The order: outlined where a plant there is the cheaper way (J16).
 pub(super) fn build_button(ui: &mut Ui, i18n: &I18n, o: &LineOffer) -> Response {
     let cost = arg(millions(i18n, o.cost));
@@ -241,6 +265,12 @@ pub(super) fn gwhs<const N: usize>(i18n: &I18n, mwh: [f64; N]) -> [String; N] {
     mwh.map(|x| in_gwh(i18n, x, digits))
 }
 
+/// [`gwhs`] for a part and its whole, "0,0 of 3,0": none has the digits of the others.
+pub(super) fn part_of(i18n: &I18n, mwh: [f64; 2]) -> [String; 2] {
+    let digits = digits(&mwh);
+    mwh.map(|x| i18n.decimal(x / 1000.0, digits))
+}
+
 pub(super) fn gwh(i18n: &I18n, mwh: f64) -> String {
     let [text] = gwhs(i18n, [mwh]);
     text
@@ -272,8 +302,11 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
     if offers.is_empty() {
         return;
     }
-    if let Some(note) = against_plants(i18n, &offers) {
-        bf_ui_kit::body(ui, &note);
+    let top = ui.cursor().top();
+    against_plants(ui, cx, &offers);
+    if cx.works.lines.cheaper {
+        let kept = |o: &&LineOffer| cheaper(o) || picked == Some(o.border);
+        offers.retain(kept);
     }
     let form = Form::of(&offers);
     // The lines into the state chosen on the map come first.
@@ -291,7 +324,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
         .chain(rest.iter().copied().filter(is_picked))
         .collect();
     let rest: Vec<&LineOffer> = (rest.iter().copied()).filter(|o| !is_picked(o)).collect();
-    table(ui, cx, &first, &form);
+    table(ui, cx, &first, &form, top);
     if !rest.is_empty() {
         let n = Arg::Num(rest.len() as f64);
         let mut fold =
@@ -300,26 +333,55 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
             fold.toggle(ui.ctx());
         }
         if fold.open {
-            table(ui, cx, &rest, &form);
+            table(ui, cx, &rest, &form, top);
         }
     }
 }
 
-/// How many of the offers cost less than plants at the other end.
-fn against_plants(i18n: &I18n, offers: &[&LineOffer]) -> Option<String> {
-    let ratios = || offers.iter().filter_map(|o| o.over_plant());
-    let (of, cheaper) = (ratios().count(), ratios().filter(|x| *x < 1.0).count());
-    let args = [("n", Arg::Num(cheaper as f64)), ("of", Arg::Num(of as f64))];
-    let key = match cheaper {
-        0 => "lines-plant-none",
-        _ => "lines-plant-some",
-    };
-    (of > 0).then(|| i18n.tr_args(key, &args))
+/// The line costs less than plants at the other end.
+fn cheaper(o: &LineOffer) -> bool {
+    o.over_plant().is_some_and(|x| x < 1.0)
 }
 
-/// The digits after the comma of each column, the same in the rows shown and in those folded.
+/// How many of the offers cost less than plants at the other end, which leads to those alone, and
+/// which column tells it.
+fn against_plants(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer]) {
+    let i18n = cx.i18n;
+    let of = offers.iter().filter(|o| o.over_plant().is_some()).count();
+    let n = offers.iter().filter(|o| cheaper(o)).count();
+    let args = [("n", Arg::Num(n as f64)), ("of", Arg::Num(of as f64))];
+    // With none, or with all of them, there is nothing to pick out.
+    cx.works.lines.cheaper &= n > 0 && n < offers.len();
+    if of == 0 {
+        return;
+    }
+    if n == 0 {
+        bf_ui_kit::body(ui, &i18n.tr_args("lines-plant-none", &args));
+    } else {
+        let some = i18n.tr_args("lines-plant-some", &args);
+        let only = cx.works.lines.cheaper;
+        if only || n == offers.len() {
+            bf_ui_kit::body(ui, &format!("{some}."));
+        }
+        if n < offers.len() {
+            let all = [("of", Arg::Num(offers.len() as f64))];
+            let to = if only {
+                i18n.tr_args("lines-plant-all", &all)
+            } else {
+                some
+            };
+            let link = bf_ui_kit::link(ui, &to);
+            if link.clicked() || keys::single(ui, "works.lines.cheaper", 'P', link.rect) {
+                cx.works.lines.cheaper = !only;
+            }
+        }
+    }
+    bf_ui_kit::small(ui, &i18n.tr("lines-decides"));
+}
+
+/// The digits after the comma of each column, the same in the rows shown and in those folded. Those
+/// of the power go by the line ([`precision`]), as in its card on the map.
 struct Form {
-    power: usize,
     money: usize,
     ratio: usize,
     pays: usize,
@@ -328,10 +390,8 @@ struct Form {
 impl Form {
     fn of(offers: &[&LineOffer]) -> Self {
         let any = |f: &dyn Fn(&LineOffer) -> bool| offers.iter().any(|o| f(o));
-        let power: Vec<f64> = offers.iter().flat_map(|o| [o.brings, o.lack()]).collect();
         let small = |x: f64| x < 100e6;
         Self {
-            power: digits(&power),
             money: usize::from(any(&|o| small(o.cost) || o.plant.is_some_and(small))),
             ratio: usize::from(any(&|o| o.over_plant().is_some_and(|x| x < 10.0))),
             pays: usize::from(any(&|o| o.pays < 0.1)),
@@ -430,7 +490,11 @@ fn going_up(ui: &mut Ui, cx: &mut TabContext<'_>, rows: &[LineRow]) {
             ui.spacing_mut().item_spacing.x = space::SM;
             if row.public {
                 let label = i18n.tr("lines-cancel");
-                let tip = format!("{label}. {}", loses(i18n, row.paid));
+                // With money paid the sentence says already what the button does.
+                let tip = match row.paid > 0.0 {
+                    true => loses(i18n, row.paid),
+                    false => format!("{label}. {}", loses(i18n, row.paid)),
+                };
                 let x = bf_ui_kit::close_button(ui, &label, &tip);
                 let id = format!("works.lines.cancel.{n}");
                 if x.clicked() || keys::item(ui, 'X', id, &n, x.rect) {
@@ -493,8 +557,9 @@ fn see_on_map(
     }
 }
 
-/// The lines offered, and under them the button of the one picked.
-fn table(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer], form: &Form) {
+/// The lines offered, and under them the button of the one picked; `said` is the top of what is
+/// said over them.
+fn table(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer], form: &Form, said: f32) {
     let i18n = cx.i18n;
     // The unit is in the head, and the cells are numbers alone.
     let heads = [
@@ -503,7 +568,7 @@ fn table(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer], form: &For
         ("cost", "lines-unit-money"),
         ("plant", "lines-unit-money"),
         ("ratio", ""),
-        ("pays", "lines-unit-pays"),
+        ("pays", ""),
     ]
     .map(|(k, over)| {
         [
@@ -527,8 +592,8 @@ fn table(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer], form: &For
             let plant = o.plant.map(|p| i18n.decimal(p / 1e6, form.money));
             let ratio = o.over_plant().map(|x| i18n.decimal(x, form.ratio));
             let row = [
-                i18n.decimal(o.brings / 1e3, form.power),
-                i18n.decimal(o.lack() / 1e3, form.power),
+                i18n.decimal(o.brings / 1e3, precision(o)),
+                i18n.decimal(o.lack() / 1e3, precision(o)),
                 i18n.decimal(o.cost / 1e6, form.money),
                 or_none(plant),
                 or_none(ratio.map(|x| format!("{x}×"))),
@@ -556,17 +621,16 @@ fn table(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer], form: &For
         })
         .collect();
     let drawn = figures::compare_together(ui, &heads, &rows, true, heads.len());
-    let mut top = None;
+    let mut row = None;
     for (k, rect) in drawn.rects {
         let (a, b) = offers[k].border;
-        cx.works.lines.found(ui, (a, b), rect);
         let id = format!("works.lines.offer.{a}.{b}");
         let typed = keys::item(ui, 'E', id, &(k + 1).to_string(), rect);
         if drawn.pressed == Some(k) || typed {
             cx.works.lines.picked = Some((a, b));
         }
         if cx.works.lines.picked == Some((a, b)) {
-            top = Some(rect.top());
+            row = Some(rect);
         }
     }
     let Some(k) = (offers.iter()).position(|o| cx.works.lines.picked == Some(o.border)) else {
@@ -584,18 +648,25 @@ fn table(ui: &mut Ui, cx: &mut TabContext<'_>, offers: &[&LineOffer], form: &For
         ],
     );
     bf_ui_kit::body(ui, &detail);
-    bf_ui_kit::small(ui, &delivers(i18n, o, form.power, false));
+    bf_ui_kit::small(ui, &delivers(i18n, o, precision(o), false));
     bf_ui_kit::noted(ui, &i18n.tr("lines-lack-tip"), |ui| {
-        bf_ui_kit::small(ui, &shortages(i18n, o, form.power))
+        bf_ui_kit::small(ui, &shortages(i18n, o, precision(o)))
     });
     let to = state_name(i18n, cx.world, o.to);
-    if let Some(also) = also(i18n, o, to, cx.snap.date) {
+    if let Some(also) = also(i18n, o, to.clone(), cx.snap.date) {
         bf_ui_kit::small(ui, &also);
     }
-    if let Some(top) = top {
-        see_on_map(ui, cx, ([o.from, o.to], o.border), top, "0");
+    if let Some(row) = row {
+        see_on_map(ui, cx, ([o.from, o.to], o.border), row.top(), "0");
+    }
+    if let Some(verdict) = verdict(i18n, o, to) {
+        bf_ui_kit::body(ui, &verdict);
     }
     let build = build_button(ui, i18n, o);
+    if let Some(row) = row {
+        let ends = [said, build.rect.bottom() + space::SM];
+        cx.works.lines.found_offer(ui, o.border, row, ends);
+    }
     if build.clicked() || keys::single(ui, "works.lines.build", 'B', build.rect) {
         cx.commands.push(GameCommand::BuildLine {
             tag: cx.tag.to_owned(),

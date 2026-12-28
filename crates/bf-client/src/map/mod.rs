@@ -1320,6 +1320,24 @@ impl MapView {
         out
     }
 
+    /// The two states whose nodes share the target at a point of the map, in texels, and the camera
+    /// that a click there goes to, to part them; `None` where the click falls on one alone, or the
+    /// map comes no closer.
+    pub fn parts(
+        &self,
+        rect: Rect,
+        camera: &Camera,
+        map: &MapData,
+        at: Pos2,
+    ) -> Option<([usize; 2], Camera)> {
+        let (states, middle, zoom) =
+            (self.wires).crowded(rect, camera, camera.to_screen(rect, at))?;
+        let mut closer = *camera;
+        closer.look_at(middle, zoom);
+        closer.clamp(map, rect.size());
+        (closer.zoom > camera.zoom * 1.05).then_some((states, closer))
+    }
+
     /// The lens of the power systems under its lines: the ink round the systems and the countries,
     /// and the outline of what the pointer is on, which goes to `out`.
     fn paint_systems(
@@ -1339,19 +1357,11 @@ impl MapView {
         self.wires.under = out.hovered_power;
         // Where two nodes are one target, the click comes closer and chooses nothing yet.
         if let (Some(power_lines::Target::Node(_)), Some(at)) = (out.clicked_power, out.clicked_at)
-            && let Some((middle, zoom)) =
-                (self.wires).crowded(rect, camera, camera.to_screen(rect, at))
-            && let Some(cam) = &mut self.camera
+            && let Some((_, closer)) = self.parts(rect, camera, map, at)
         {
-            let before = cam.zoom;
-            cam.look_at(middle, zoom);
-            cam.clamp(map, rect.size());
-            if cam.zoom > before * 1.05 {
-                (out.clicked_power, out.clicked_province) = (None, None);
-                ui.ctx().request_repaint();
-            } else {
-                *cam = *camera;
-            }
+            self.camera = Some(closer);
+            (out.clicked_power, out.clicked_province) = (None, None);
+            ui.ctx().request_repaint();
         }
         let (Some(borders), false) = (&map.borders, self.wires.hidden) else {
             return;

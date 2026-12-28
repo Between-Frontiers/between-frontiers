@@ -13,8 +13,8 @@ use laplace_schelling::calendar::Date;
 
 use super::works::{ready, share};
 use super::works_lines::{
-    also, build_button, costs, delivers, done, gwh, gwhs, loses, precision, shortages, sure, volts,
-    what,
+    also, build_button, costs, delivers, done, gwh, loses, part_of, precision, shortages, verdict,
+    volts, what,
 };
 use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
@@ -27,9 +27,8 @@ const WIDTH: f32 = 460.0;
 /// keeps room beside it.
 const NARROW: f32 = 1200.0;
 const WIDTH_NARROW: f32 = 424.0;
-/// Room of the button that lets go of the choice, and of the one that gives the line up.
+/// Room of the button that lets go of the choice.
 const CLEAR: f32 = 80.0;
-const CANCEL: f32 = 130.0;
 
 pub struct Sources<'a> {
     pub i18n: &'a I18n,
@@ -38,6 +37,8 @@ pub struct Sources<'a> {
     pub lines: Option<&'a LinesView>,
     pub tag: Option<&'a str>,
     pub date: Date,
+    /// How many of the ends the line could have are out of the picture.
+    pub outside: usize,
 }
 
 #[derive(Default)]
@@ -46,6 +47,8 @@ pub struct Response {
     /// Open the works at this line.
     pub open_works: Option<Border>,
     pub open_research: bool,
+    /// Bring every end the line could have into the picture.
+    pub frame_ends: bool,
     /// Where the card lies, once its height is known.
     pub card: Option<Rect>,
 }
@@ -155,7 +158,12 @@ fn load(line: &MapLine) -> f64 {
 fn stands(i18n: &I18n, world: &World, line: &MapLine) -> String {
     match line.standing {
         Standing::Working => {
-            let used = [("share", arg(share(i18n, load(line))))];
+            let [flow, capacity] = part_of(i18n, [line.flow, line.capacity]);
+            let used = [
+                ("flow", arg(flow)),
+                ("capacity", arg(capacity)),
+                ("share", arg(share(i18n, load(line)))),
+            ];
             i18n.tr_args("line-map-working", &used)
         }
         Standing::Full => {
@@ -382,13 +390,11 @@ fn card(
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = space::XS;
     let top = ui.cursor().top();
-    let may_cancel = work.filter(|w| w.public && src.tag.is_some() && *waiting != Some(w.border));
     let mut clear = false;
     ui.horizontal_top(|ui| {
         // Two long names take a row each, beside the buttons.
         ui.vertical(|ui| {
-            let room = CLEAR + may_cancel.map_or(0.0, |_| CANCEL);
-            ui.set_max_width(ui.available_width() - room);
+            ui.set_max_width(ui.available_width() - CLEAR);
             match wires.picked {
                 Some(states) => {
                     let ([a, b], between) = ends(view, src.lines, states);
@@ -404,14 +410,6 @@ fn card(
             let label = i18n.tr("line-map-close");
             let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
             clear = b.clicked() || keys::single(ui, "line.map.clear", 'L', b.rect);
-            if let Some(w) = may_cancel {
-                let label = i18n.tr("lines-cancel");
-                let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
-                if b.clicked() || keys::single(ui, "line.map.cancel", 'X', b.rect) {
-                    *waiting = Some(w.border);
-                }
-                b.on_hover_text(bf_ui_kit::tooltip_text(&loses(i18n, w.paid)));
-            }
         });
     });
     match (wires.picked, wires.from) {
@@ -419,7 +417,7 @@ fn card(
             Some(row) => going_up(ui, src, view, (states, row), waiting, &mut out),
             None => chosen(ui, src, view, states, &mut out),
         },
-        (None, Some(from)) => pick_other(ui, src, from, wires.valid.len()),
+        (None, Some(from)) => pick_other(ui, src, from, wires.valid.len(), &mut out),
         (None, None) => {}
     }
     let used = ui.min_rect().bottom() - top + space::LG * 2.0;
@@ -433,7 +431,7 @@ fn card(
 }
 
 /// One end is chosen: which states may be the other.
-fn pick_other(ui: &mut Ui, src: &Sources<'_>, from: usize, valid: usize) {
+fn pick_other(ui: &mut Ui, src: &Sources<'_>, from: usize, valid: usize, out: &mut Response) {
     let i18n = src.i18n;
     let state = ("state", arg(name(i18n, src.world, from)));
     if valid == 0 {
@@ -443,6 +441,11 @@ fn pick_other(ui: &mut Ui, src: &Sources<'_>, from: usize, valid: usize) {
     let args = [state, ("n", Arg::Num(valid as f64))];
     bf_ui_kit::body(ui, &i18n.tr_args("line-map-pick", &args));
     bf_ui_kit::small(ui, &i18n.tr("line-map-pick-way"));
+    if src.outside > 0 {
+        let n = [("n", Arg::Num(src.outside as f64))];
+        let link = bf_ui_kit::link(ui, &i18n.tr_args("line-map-outside", &n));
+        out.frame_ends = link.clicked() || keys::single(ui, "line.map.ends", 'M', link.rect);
+    }
 }
 
 /// A line of the player's going up: when, what it will carry and to whom, what it joins and what
@@ -485,20 +488,64 @@ fn going_up(
         noted(ui, &i18n.tr("lines-fund-tip"), |ui| {
             bf_ui_kit::small(ui, &i18n.tr("line-map-fund"))
         });
-    } else if row.paid > 0.0 && *waiting != Some(row.border) {
-        // Before the first click too: the second one says it again.
-        bf_ui_kit::small(ui, &loses(i18n, row.paid));
+        works_link(ui, i18n, row.border, out);
+        return;
     }
-    if sure(ui, i18n, waiting, row.border, row.paid)
-        && let Some(tag) = src.tag
-    {
-        out.command = Some(GameCommand::CancelLine {
-            tag: tag.to_owned(),
-            a: row.border.0,
-            b: row.border.1,
-        });
+    give_up(ui, src, row, waiting, out);
+}
+
+/// The foot of the card of a work of the government's: what giving it up costs, and in one row the
+/// button for it and the way to the works. The second click falls where the first did.
+fn give_up(
+    ui: &mut Ui,
+    src: &Sources<'_>,
+    row: &LineRow,
+    waiting: &mut Option<Border>,
+    out: &mut Response,
+) {
+    let i18n = src.i18n;
+    let asked = *waiting == Some(row.border);
+    let lost = loses(i18n, row.paid);
+    // The ink of alarm waits for the first click.
+    if asked && row.paid > 0.0 {
+        bf_ui_kit::warn(ui, &lost);
+    } else {
+        bf_ui_kit::small(ui, &lost);
     }
-    works_link(ui, i18n, row.border, out);
+    ui.horizontal(|ui| {
+        if let Some(tag) = src.tag {
+            let label = i18n.tr("lines-cancel");
+            let b = if asked && row.paid > 0.0 {
+                Button::danger(&label)
+            } else {
+                Button::secondary(&label)
+            };
+            let b = b.size(ButtonSize::Small).show(ui);
+            let (id, key) = match asked {
+                true => ("line.map.cancel.yes", 'Y'),
+                false => ("line.map.cancel", 'X'),
+            };
+            let pressed = b.clicked() || keys::single(ui, id, key, b.rect);
+            if asked {
+                let no = Button::ghost(&i18n.tr("works-keep"))
+                    .size(ButtonSize::Small)
+                    .show(ui);
+                if pressed {
+                    out.command = Some(GameCommand::CancelLine {
+                        tag: tag.to_owned(),
+                        a: row.border.0,
+                        b: row.border.1,
+                    });
+                }
+                if pressed || no.clicked() || keys::single(ui, "line.map.cancel.no", 'N', no.rect) {
+                    *waiting = None;
+                }
+            } else if pressed {
+                *waiting = Some(row.border);
+            }
+        }
+        works_link(ui, i18n, row.border, out);
+    });
 }
 
 fn chosen(
@@ -512,11 +559,6 @@ fn chosen(
     let line = view.line(states);
     if let Some(line) = line {
         let how = match line.standing {
-            Standing::Working => {
-                let [flow, capacity] = gwhs(i18n, [line.flow, line.capacity]);
-                let args = [("flow", arg(flow)), ("capacity", arg(capacity))];
-                i18n.tr_args("line-map-load", &args)
-            }
             Standing::GoingUp => i18n.tr("line-map-theirs"),
             _ => stands(i18n, src.world, line),
         };
@@ -554,6 +596,7 @@ fn chosen(
             i18n.tr_args("line-map-foreign", &state)
         }
         Refused::Apart => i18n.tr("line-map-apart"),
+        Refused::Served if line.is_some() => i18n.tr("line-map-served-line"),
         Refused::Served => i18n.tr("line-map-served"),
         Refused::NoSpare if line.is_some() => i18n.tr("line-map-room"),
         Refused::NoSpare => i18n.tr("line-map-spare"),
@@ -567,7 +610,6 @@ fn chosen(
     if line.is_some() {
         bf_ui_kit::small(ui, &text);
     } else {
-        bf_ui_kit::warn(ui, &i18n.tr("line-map-cannot"));
         bf_ui_kit::body(ui, &text);
     }
 }
@@ -603,13 +645,13 @@ fn preview(
         &shortages(i18n, o, precision(o)),
     );
     let to = name(i18n, src.world, states[1]);
-    if let Some(also) = also(i18n, o, to, src.date) {
+    if let Some(also) = also(i18n, o, to.clone(), src.date) {
         bf_ui_kit::small(ui, &also);
     }
     small(ui, &i18n.tr("lines-col-plant-tip"), &costs(i18n, o));
     let when = arg(ready(i18n, src.date, o.weeks));
     bf_ui_kit::small(ui, &i18n.tr_args("line-map-when", &[("when", when)]));
-    order(ui, i18n, o, tag, out);
+    order(ui, i18n, (o, to), tag, out);
 }
 
 /// [`preview`] for the small card: what decides in one row, the rest in its tip.
@@ -630,19 +672,25 @@ fn preview_short(
         delivers(i18n, o, precision(o), false),
         shortages(i18n, o, precision(o)),
     ];
-    let tip = (tip.into_iter()).chain(also(i18n, o, to, src.date)).chain([
-        costs(i18n, o),
-        format!("{}. {}.", what(i18n, o), lost(i18n, o)),
-    ]);
+    let tip = (tip.into_iter())
+        .chain(also(i18n, o, to.clone(), src.date))
+        .chain([
+            costs(i18n, o),
+            format!("{}. {}.", what(i18n, o), lost(i18n, o)),
+        ]);
     let tip: Vec<String> = tip.collect();
     let delivers = arg(delivers(i18n, o, precision(o), true));
     let row = i18n.tr_args("line-map-short", &[("delivers", delivers), ("when", when)]);
     noted(ui, &tip.join("\n"), |ui| bf_ui_kit::body(ui, &row));
-    order(ui, i18n, o, tag, out);
+    order(ui, i18n, (o, to), tag, out);
 }
 
-/// The order, with the way to the works beside it.
-fn order(ui: &mut Ui, i18n: &I18n, o: &LineOffer, tag: &str, out: &mut Response) {
+/// Which is the cheaper, the line or a plant in the state `to`, and right under it the order, with
+/// the way to the works beside it.
+fn order(ui: &mut Ui, i18n: &I18n, (o, to): (&LineOffer, String), tag: &str, out: &mut Response) {
+    if let Some(verdict) = verdict(i18n, o, to) {
+        bf_ui_kit::body(ui, &verdict);
+    }
     ui.horizontal_wrapped(|ui| {
         let build = build_button(ui, i18n, o);
         if build.clicked() || keys::single(ui, "line.map.build", 'B', build.rect) {

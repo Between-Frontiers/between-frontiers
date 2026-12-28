@@ -63,6 +63,11 @@ fn click_at(h: &mut Game<'_>, at: egui::Pos2) {
     settle(h);
 }
 
+fn camera(h: &mut Game<'_>) -> bf_client::map::Camera {
+    let view = h.state_mut().shared.map_view.as_ref().unwrap();
+    view.camera.expect("a map on the screen")
+}
+
 fn wires<'a>(h: &'a mut Game<'_>) -> &'a mut bf_client::map::power_lines::Wires {
     &mut h.state_mut().shared.map_view.as_mut().unwrap().wires
 }
@@ -146,10 +151,15 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     settle(h);
     let view = power(h);
     let mine: Vec<usize> = (0..view.of.len()).filter(|&s| view.is_mine(s)).collect();
-    let sum = (mine.iter()).fold(egui::Vec2::ZERO, |v, &s| v + place(h, s).to_vec2());
-    look(h, (sum / mine.len() as f32).to_pos2(), 0.9);
-    settle(h);
+    // As the lens opens: on the largest system.
     shot(h, THEME, &name("systems"));
+    if view.home().is_some_and(|v| v.systems > 0) {
+        look(h, egui::pos2(4400.0, 1330.0), 0.3);
+        settle(h);
+        press(h, " sistema");
+        shot(h, THEME, &name("systems-link"));
+        wires(h).choose_nothing();
+    }
     if let Some((head, _)) = view.shortages().find(|(s, _)| view.is_mine(*s)) {
         let at = place(h, head);
         look(h, at, 4.0);
@@ -169,6 +179,23 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
         };
         point_at(h, at);
         shot(h, THEME, &name(what));
+        // From one end the other says there is a line already.
+        wires(h).choose_nothing();
+        let ends = match view.is_mine(states[0]) {
+            true => states,
+            false => [states[1], states[0]],
+        };
+        choose(h, ends[0]);
+        let other = place(h, ends[1]);
+        point_at(h, other);
+        shot(h, THEME, &name(&format!("{what}-line-there")));
+        choose(h, ends[1]);
+        shot(h, THEME, &name(&format!("{what}-card")));
+        // The ends out of the picture close it.
+        look(h, other + egui::vec2(900.0, 0.0), 4.0);
+        settle(h);
+        assert!(!wires(h).on_line(), "the card stays without its ends");
+        shot(h, THEME, &name(&format!("{what}-card-gone")));
     }
     let all = offers(h);
     let system = |s: usize| view.of[s];
@@ -183,12 +210,45 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
         choose(h, ends(o)[1]);
         shot(h, THEME, &name("joins-two"));
     }
+    // One that costs less than its share of a plant: the whole button.
+    if let Some(o) = (all.iter()).find(|o| o.over_plant().is_some_and(|x| x < 1.0)) {
+        look_at_both(h, ends(o));
+        wires(h).choose_nothing();
+        choose(h, ends(o)[0]);
+        choose(h, ends(o)[1]);
+        shot(h, THEME, &name("cheaper"));
+    }
+    if let Some(o) = all.iter().find(|o| o.also.is_some()) {
+        look_at_both(h, ends(o));
+        wires(h).choose_nothing();
+        choose(h, ends(o)[0]);
+        choose(h, ends(o)[1]);
+        shot(h, THEME, &name("also"));
+    }
     let Some(o) = all.first() else { return };
     let [from, to] = ends(o);
     look_at_both(h, [from, to]);
     wires(h).choose_nothing();
+    // The pointer on the node before the click, and the map as still after it.
+    let node = place(h, from);
+    point_at(h, node);
+    shot(h, THEME, &name("before-from"));
+    let still = camera(h);
     choose(h, from);
+    assert_eq!(camera(h), still, "the first click moves nothing");
     shot(h, THEME, &name("from"));
+    // From close by the others are out of the picture, and the card leads to them.
+    look(h, node, 9.0);
+    settle(h);
+    if h.query_all_by_label_contains("fora do quadro")
+        .next()
+        .is_some()
+    {
+        shot(h, THEME, &name("outside"));
+        press(h, "fora do quadro");
+        shot(h, THEME, &name("outside-shown"));
+    }
+    look_at_both(h, [from, to]);
     // The nearest of the country that is no end for it.
     let start = place(h, from);
     let valid = wires(h).valid.clone();
@@ -402,6 +462,16 @@ fn the_marks_and_the_choice_on_the_map() {
         // tells the most.
         let offers = offers(&h);
         println!("{} lines could be asked for", offers.len());
+        // One into the state the staged work goes to.
+        if let Some(o) = offers.iter().find(|o| o.also.is_some()) {
+            look_at_both(&mut h, ends(o));
+            wires(&mut h).choose_nothing();
+            choose(&mut h, ends(o)[0]);
+            choose(&mut h, ends(o)[1]);
+            shot(&mut h, THEME, &name("also"));
+        } else {
+            println!("no offer into a state another work goes to");
+        }
         let view = power(&mut h);
         let apart = |s: [usize; 2]| view.of[s[0]] != view.of[s[1]] || view.of[s[0]].is_none();
         if let Some(states) = (offers.iter()).max_by_key(|o| apart(ends(o))).map(ends) {
@@ -513,10 +583,11 @@ fn the_lines_and_their_systems() {
             settle(&mut h);
             shot(&mut h, THEME, &format!("{what}-{}", size.x));
         }
-        // The states without a line, outlined by the figure that counts them.
+        // The states without a line, outlined by the figure that counts them, before and after.
         open(&mut h, false);
         set(&mut h, Lens::Systems);
         settle(&mut h);
+        shot(&mut h, THEME, &format!("alone-before-{}", size.x));
         press(&mut h, " ligados");
         shot(&mut h, THEME, &format!("alone-{}", size.x));
         // A click where two nodes are one target only brings the map closer.

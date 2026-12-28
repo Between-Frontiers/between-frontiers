@@ -13,12 +13,12 @@ lines-none-tech = A primeira linha depende da tecnologia { $tech }
 lines-more = Mais { N($n, "linha", "linhas") }
 lines-col-brings = Entrega
 lines-col-brings-tip = A energia que chega por semana, já sem o que se perde no caminho.
-lines-col-lack = Falta
-lines-col-lack-tip = A demanda sem atender na semana passada, mais o que as fábricas esperam para trocar de método, descontadas as linhas em obra.
+lines-col-lack = A suprir
+lines-col-lack-tip = A falta da semana passada mais o que as fábricas esperam para trocar de método, descontadas as linhas em obra.
 lines-col-cost = Linha
 lines-col-cost-tip = O custo da linha, ao preço de hoje da construção.
-lines-col-plant = Parcela da usina, sem combustível
-lines-col-plant-tip = Quanto custaria, no próprio estado, a parte de uma usina a vapor que dá a mesma energia. O combustível não entra na conta.
+lines-col-plant = Parcela da usina, fora o combustível
+lines-col-plant-tip = Quanto custaria, no estado de destino, a parte de uma usina a vapor que dá a mesma energia, fora o combustível dela.
 lines-what = { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km
 lines-what-more = { $class }, mais { N($circuits, "circuito", "circuitos") }, { $km } km; reforça a linha que já existe
 lines-build = Construir a linha · { $cost }
@@ -30,8 +30,7 @@ line-map-pick = De { $state }, a linha pode ir a { $n ->
    *[other] { $n } estados vizinhos, acesos no mapa
 }.
 line-map-what = { $class }, { N($circuits, "circuito", "circuitos") }
-line-map-load = Levou { $flow } dos { $capacity } GWh por semana que pode levar.
-line-map-working = Em serviço, com { $share } do que pode levar.
+line-map-working = Em serviço: levou { $flow } dos { $capacity } GWh por semana que pode levar ({ $share }).
 line-map-full = No limite: levou { $flow } GWh na semana passada e não cabe mais.
 line-map-fought = Cortada: uma frente de guerra separa as pontas.
 line-map-parted = Cortada: a fronteira entre { $a } e { $b } separa as pontas.
@@ -48,22 +47,22 @@ line-map-foreign = { $state } é de outro país: uma linha só liga estados do m
 line-map-apart = Os dois estados não são vizinhos: uma linha só liga vizinhos.
 line-map-served = Não falta energia em nenhum dos dois estados.
 line-map-spare = Falta energia, mas o vizinho não tem sobra para mandar.
-line-map-room = A linha que existe dá conta do que o vizinho tem de sobra.
+line-map-room = A linha que existe dá conta do que o vizinho tem de sobra: aqui não se pede outra.
 lines-anchor = Linhas de energia: { N($offers, "proposta", "propostas") }, { $works } em obra
 lines-row-asked = { $line } · pedida hoje
 lines-row-fund = { $line } · do fundo
 lines-col-line = Linha
-lines-cancel-loses = Perde { $paid } já pagos.
+lines-cancel-loses = Cancelar perde { $paid } já pagos.
 lines-cancel-free = Nada foi pago ainda: nada se perde.
 lines-unit-power = GWh por semana
 lines-unit-money = US$ mi
-lines-col-pays = Retorno anual ↓
+lines-col-pays = Retorno anual, % do custo ↓
 lines-col-pays-tip = O que a energia entregue vale num ano, como parte do custo da linha. A lista está nesta ordem, do maior para o menor.
 lines-detail = { $what }. Perde { $lost } no caminho. Pedida hoje, fica pronta em { $when }.
 lines-lost = { $lost } se perde no caminho
-lines-lack-both = Falta hoje: { $unmet } sem atender · { $waiting } em espera das fábricas
-lines-lack-unmet = Falta hoje: { $unmet } sem atender
-lines-lack-waiting = Falta hoje: { $waiting } em espera das fábricas
+lines-lack-both = A suprir hoje: { $unmet } de falta · { $waiting } de espera das fábricas
+lines-lack-unmet = A suprir hoje: { $unmet }, tudo de falta
+lines-lack-waiting = A suprir hoje: { $waiting }, tudo de espera das fábricas
 line-map-close = Fechar
 line-map-pick-way = A energia vai de onde sobra para onde falta. Nada é pedido até você mandar construir.
 line-map-pick-none = Nenhuma linha a partir de { $state } atenderia falta de energia hoje.
@@ -74,28 +73,33 @@ line-map-starts = Pedida hoje: começa no próximo dia e fica pronta em { $when 
 line-map-ready = { $done } pronta · { $when }
 line-map-will-bring = Vai levar { $brings } GWh por semana a { $to }.
 line-map-when = Pedida hoje, fica pronta em { $when }.
-line-map-cannot = Aqui não cabe uma linha.
 lines-col-ratio = Linha ÷ usina
-lines-col-ratio-tip = Quantas parcelas de usina cabem no custo da linha. Acima de 1×, a usina no destino sai mais barata, sem contar o combustível.
-lines-unit-pays = % do custo
+lines-col-ratio-tip = Quantas parcelas de usina cabem no custo da linha, fora o combustível. Acima de 1×, a usina no destino sai mais barata.
 lines-plant-none = { $of ->
-    [one] A única proposta não sai mais barata que uma usina no destino.
-   *[other] Nenhuma das { $of } sai mais barata que uma usina no destino.
+    [one] A única proposta não sai mais barata que uma usina no destino, fora o combustível dela.
+   *[other] Nenhuma das { $of } sai mais barata que uma usina no destino, fora o combustível dela.
 }
 lines-plant-some = { $n } de { $of } { $n ->
     [one] sai mais barata
    *[other] saem mais baratas
-} que uma usina no destino, sem contar o combustível.
+} que uma usina no destino, fora o combustível dela
 lines-millions = US$ { $value } mi
-lines-costs = Linha { $line } · usina lá { $plant }, fora o combustível
+lines-costs = Linha { $line } · parcela da usina no destino { $plant }
 lines-costs-line = Linha { $line }
-lines-delivers = Entrega { $brings } GWh por semana · faltam { $lack } → { $left }
-lines-delivers-all = Entrega { $brings } GWh por semana · cobre a falta
-lines-delivers-short = Entrega { $brings } · faltam { $lack } → { $left }
-lines-delivers-all-short = Entrega { $brings } · cobre a falta
-lines-lack-tip = Em GWh por semana. Sem atender: a demanda que ficou sem energia na semana passada. Em espera: o que as fábricas vão pedir para trocar de método, quando houver energia.
-lines-also = Outra linha para { $state } em obra · { $when }, já descontada do que falta
-lines-also-asked = Outra linha para { $state } pedida hoje · { $when }, ainda não descontada do que falta
+lines-delivers = Entrega { $brings } GWh por semana · a suprir { $lack } → { $left }
+lines-delivers-all = Entrega { $brings } GWh por semana · supre tudo o que falta e espera
+lines-delivers-short = Entrega { $brings } GWh · a suprir { $lack } → { $left }
+lines-delivers-all-short = Entrega { $brings } GWh · supre tudo
+lines-lack-tip = Em GWh por semana. Falta: a demanda que ficou sem energia na semana passada. Espera: o que as fábricas vão pedir para trocar de método, quando houver energia.
+lines-also = Outra linha para { $state } em obra · { $when }, já descontada do que há a suprir
+lines-also-asked = Outra linha para { $state } pedida hoje · { $when }, ainda não descontada do que há a suprir
 lines-fund-tip = O fundo de investimento do país junta parte dos lucros e da poupança das famílias e constrói fábricas e obras privadas. O governo não paga nem cancela.
 line-map-parted-ends = Cortada: uma fronteira separa as pontas.
 line-map-short = { $delivers } · { $when }
+lines-plant-all = Mostrar todas as { $of }
+lines-decides = “Linha ÷ usina” diz qual das duas construir; “Retorno anual” só põe as linhas em ordem.
+lines-verdict-plant = Usina em { $state } sai { $times }× mais barata, fora o combustível
+lines-verdict-line = Linha sai { $times }× mais barata que a usina em { $state }, fora o combustível dela
+lines-verdict-same = Linha e usina em { $state } saem pelo mesmo preço, fora o combustível
+line-map-served-line = Não falta energia em nenhum dos dois estados: aqui não se pede outra linha.
+line-map-outside = { $n } fora do quadro · mostrar

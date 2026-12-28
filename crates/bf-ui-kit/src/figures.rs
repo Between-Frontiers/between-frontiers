@@ -1390,8 +1390,19 @@ impl Columns {
             if !heads[k].tip.is_empty() {
                 let area =
                     Rect::from_x_y_ranges(at.x - self.widths[k]..=at.x, rect.top()..=rect.bottom());
-                ui.interact(area, scope.with(k), Sense::hover())
-                    .on_hover_text(tooltip_text(heads[k].tip));
+                let head = ui.interact(area, scope.with(k), Sense::hover());
+                head.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Label, true, heads[k].tip)
+                });
+                // Over the head: under it, it would cover the figures it speaks of.
+                let mut tip = egui::Tooltip::for_enabled(&head);
+                tip.popup = (tip.popup)
+                    .align(egui::RectAlign::TOP_END)
+                    .align_alternatives(&[egui::RectAlign::TOP, egui::RectAlign::TOP_START]);
+                tip.show(|ui| {
+                    ui.set_max_width(ui.spacing().tooltip_width);
+                    ui.label(tooltip_text(heads[k].tip));
+                });
             }
         }
         ui.painter()

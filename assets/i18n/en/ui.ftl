@@ -327,17 +327,17 @@ legend-line-going-up-tip = Ordered or being built: it carries no power yet.
 tip-systems = System of { $name }, { $states } states
 tip-systems-short = Short of power: less than { $share } of the demand met
 tip-systems-alone = No line in service
-tip-systems-use = Needs { $demand } GWh a week · got { $got } ({ $met })
+tip-systems-use = The system asks for { $demand } GWh a week · it got { $got } ({ $met })
 tip-systems-waiting = Factories need another { $waiting } GWh/week to switch methods
 tip-node-start = Click: start a line here
 tip-node-end = Click: see the line's preview
 map-line-preview = Preview
 map-short-system =
-    System of { $name }
-    { $met } met, { $lack } GWh short
+    System: { $met } met
+    { $lack } GWh short
 map-short-state =
-    { $name }
-    { $met } met, { $lack } GWh short
+    { $met } met
+    { $lack } GWh short
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
@@ -611,4 +611,9 @@ law-effect-base-research_state_share = Share of the spending on research paid by
 law-effect-base-research_priority = How much the state wants to spend on research above the usual 1% of revenue. It is the size of the spending; who pays is the state share of research.
 law-effect-base-deposit_insurance = Share of bank deposits insured by the state.
 tip-node-line = There is a line between the two already. Click: see it
-map-system = System of { $name }
+legend-line-full-abroad = At its limit, abroad
+tip-node-crowded = Click: come closer to choose between { $a } and { $b }
+tip-systems-own = This state asks for { $demand } GWh a week · it got { $got } ({ $met })
+tip-systems-own-waiting = Its factories wait for { $waiting } GWh a week more
+tip-systems-use-alone = Asks for { $demand } GWh a week · it got { $got } ({ $met })
+tip-systems-waiting-all = In the system, factories wait for { $waiting } GWh a week more

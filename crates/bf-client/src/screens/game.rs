@@ -96,6 +96,11 @@ pub struct State {
     line_seen: (Option<usize>, Option<[usize; 2]>, u32),
     /// The two states of a power line to frame on the map at the next frame.
     frame_line: Option<[usize; 2]>,
+    /// The lens of the power systems was on in the last frame: on coming in, the map goes to the
+    /// player's largest system.
+    on_systems: bool,
+    /// Where the card of the line was drawn last.
+    line_card: Option<Rect>,
     /// The open legend of the power systems moved the map off its nodes already.
     lens_clear: bool,
     /// States to frame on the map at the next frame (a front from the war window).
@@ -228,6 +233,8 @@ impl State {
             line_left: None,
             line_seen: (None, None, 0),
             frame_line: None,
+            on_systems: false,
+            line_card: None,
             lens_clear: false,
             frame_states: None,
             goto_monument: None,
@@ -993,8 +1000,27 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             });
             view.wires.unfit = (view.wires.picked)
                 .is_some_and(|[a, b]| !super::lines_map::valid(lines, a).contains(&b));
+            // Once, on coming in, unless it came to show a line.
+            if !state.on_systems
+                && !picking
+                && view.wires.picked.is_none()
+                && let Some(cam) = view.camera.as_mut()
+            {
+                state.on_systems = true;
+                let largest = world.live_power.as_deref().map(|v| v.largest_at_home());
+                let nodes: Vec<egui::Pos2> = (largest.unwrap_or_default().into_iter())
+                    .filter_map(|s| crate::map::power_lines::stands(world, &view.cities, s))
+                    .collect();
+                if !nodes.is_empty() {
+                    let clear = clear_of(map_rect, &taken);
+                    let bounds = Rect::from_points(&nodes);
+                    frame_in(cam, map, map_rect, clear, bounds, LINE_ROUND);
+                }
+            }
+            state.on_systems |= view.wires.picked.is_some();
         } else {
             view.wires.choose_nothing();
+            state.on_systems &= picking;
         }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
         if picking {
@@ -1149,7 +1175,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if on_systems && !picking && !state.map_covered() && !state.research_open {
             let mut taken = taken.clone();
             taken.extend(pen_active.then(|| super::pen::bar_place(rect, &taken)));
+            // The ends the line could have that the player does not see.
+            let hidden = |s: &&usize| {
+                let at = (view.camera.as_ref()).zip(view.wires.place(**s));
+                at.is_some_and(|(cam, p)| {
+                    let at = cam.to_screen(map_rect, p);
+                    let mut over = taken.iter().chain(&state.line_card);
+                    !map_rect.contains(at) || over.any(|r| r.contains(at))
+                })
+            };
+            let outside = view.wires.valid.iter().filter(hidden).count();
             let src = super::lines_map::Sources {
+                outside,
                 i18n,
                 world,
                 lines: snap.works.as_deref().and_then(|w| w.lines.as_ref()),
@@ -1171,6 +1208,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }
             state.research_open |= res.open_research;
             line_card = res.card;
+            state.line_card = res.card;
+            if res.frame_ends
+                && let (Some(cam), Some(from)) = (view.camera.as_mut(), view.wires.from)
+            {
+                let ends =
+                    (view.wires.valid.iter().chain([&from])).filter_map(|&s| view.wires.place(s));
+                let ends: Vec<egui::Pos2> = ends.collect();
+                let panels: Vec<Rect> = taken.iter().copied().chain(res.card).collect();
+                uncover(cam, map, map_rect, &panels, &ends);
+                ui.ctx().request_repaint();
+            }
             // The two ends come out from under the card and the panels, once for each choice and
             // height of the card; then the map is the player's again. One end alone moves nothing:
             // the second click must find the map where the first left it.
@@ -1215,13 +1263,24 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
         // Nothing of the map shows through the research screen, and the menu of a place names it.
         let tips = !state.research_open && state.place_menu.is_none();
-        // The card and the ends of the line stay clear of the tips.
+        // The card, the ends of the line and its course stay clear of the tips.
+        let course = (view.wires.picked.filter(|_| on_systems))
+            .map(|ends| ends.map(|s| view.wires.place(s)))
+            .and_then(|[a, b]| Some((view.camera?, a?, b?)))
+            .into_iter()
+            .flat_map(|(cam, a, b)| {
+                (1..8u8).map(move |i| {
+                    let at = cam.to_screen(map_rect, a + (b - a) * (f32::from(i) / 8.0));
+                    Rect::from_center_size(at, egui::Vec2::splat(20.0))
+                })
+            });
         let clear: Vec<Rect> = (view.wires.picked.into_iter().flatten())
             .chain(view.wires.from)
             .filter(|_| on_systems)
             .filter_map(|s| Some(view.camera?.to_screen(map_rect, view.wires.place(s)?)))
             .map(|p| Rect::from_center_size(p, egui::Vec2::splat(28.0)))
             .chain(line_card)
+            .chain(course)
             .collect();
         let step = if on_systems && super::large(ui.ctx()) {
             2.0
@@ -1229,7 +1288,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             0.0
         };
         let paint_tip = |ui: &Ui, pos, title: &str, detail: &str, extra: Option<&str>| {
-            super::pick::paint_tip_clear(ui, pos, [title, detail], extra, &clear, step);
+            let clear = [&clear[..], &taken[..]];
+            super::pick::paint_tip_clear(ui, pos, [title, detail], extra, clear, step);
         };
         let landmark = response.hovered_landmark.as_ref().filter(|_| !picking);
         if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
@@ -1255,7 +1315,14 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 super::lens_panel::tooltip_line(i18n, world, s, view.lens, snap.date.year)
                     .or_else(|| super::lens_panel::zone_tip(i18n, world, view, s))
             });
-            // On a node, what the click does.
+            // On a node, what the click does: with two under it, it only comes closer.
+            let node = matches!(
+                response.hovered_power,
+                Some(crate::map::power_lines::Target::Node(_))
+            );
+            let parts = (view.camera.zip(response.hovered_at))
+                .filter(|_| node)
+                .and_then(|(cam, at)| view.parts(map_rect, &cam, map, at));
             let does = match (response.hovered_power, view.wires.from) {
                 (Some(crate::map::power_lines::Target::Node(s)), Some(from)) if from != s => {
                     let there = world.live_power.as_ref().and_then(|v| v.line([from, s]));
@@ -1271,8 +1338,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     .then_some("tip-node-start"),
                 _ => None,
             };
+            let does = match parts {
+                Some((states, _)) => {
+                    let [a, b] = states.map(|s| {
+                        let name = crate::text::state_name(i18n, &world.states[s].def);
+                        bf_i18n::Arg::String(name)
+                    });
+                    Some(i18n.tr_args("tip-node-crowded", &[("a", a), ("b", b)]))
+                }
+                None => does.map(|key| i18n.tr(key)),
+            };
             let extra = match (extra, does) {
-                (Some(e), Some(key)) => Some(format!("{e}\n{}", i18n.tr(key))),
+                (Some(e), Some(does)) => Some(format!("{e}\n{does}")),
                 (extra, _) => extra,
             };
             // The player knows whose their own states are.
@@ -1627,7 +1704,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let seen = |p: &egui::Pos2| map_rect.contains(cam.to_screen(map_rect, *p));
             let nodes: Vec<egui::Pos2> = view.wires.nodes_at_home().filter(seen).collect();
             let under = |p: &egui::Pos2| popup.contains(cam.to_screen(map_rect, *p));
-            if cam.zoom >= crate::map::power_lines::LINES_FROM && nodes.iter().any(under) {
+            if nodes.iter().any(under) {
                 uncover(cam, map, map_rect, &[popup], &nodes);
                 ui.ctx().request_repaint();
             }
@@ -3033,7 +3110,7 @@ fn uncover(
     let bounds = Rect::from_points(ends);
     let room = (clear.size() - egui::Vec2::splat(2.0 * round)).max(egui::Vec2::splat(40.0));
     let fits = (room.x / bounds.width().max(1.0)).min(room.y / bounds.height().max(1.0));
-    let zoom = cam.zoom.min(fits).max(crate::map::power_lines::LINES_FROM);
+    let zoom = cam.zoom.min(fits.max(crate::map::power_lines::LINES_FROM));
     let off = (clear.center() - view.center()) / zoom;
     cam.look_at(bounds.center() - off, zoom);
     cam.clamp(map, view.size());
@@ -3058,16 +3135,16 @@ fn map_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate
     let names: Vec<String> = world.states.iter().map(name).collect();
     let met = (world.live_power.iter())
         .flat_map(|v| v.shortages().map(move |(s, used)| (v, s, used)))
+        .filter(|(v, s, _)| v.home().is_none() || v.is_mine(*s))
         .map(|(v, s, used)| {
             let key = match v.of.get(s).copied().flatten() {
                 Some(_) => "map-short-system",
                 None => "map-short-state",
             };
             let args = [
-                ("name", bf_i18n::Arg::String(names[s].clone())),
                 (
                     "met",
-                    bf_i18n::Arg::String(crate::text::share_text(i18n, used.met, 0)),
+                    bf_i18n::Arg::String(super::lens_panel::met_text(i18n, used.met)),
                 ),
                 (
                     "lack",
@@ -3085,10 +3162,7 @@ fn map_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate
     };
     let systems = (world.live_power.iter())
         .flat_map(|v| v.systems.iter().filter(|s| ours(v, s)))
-        .map(|s| {
-            let name = [("name", bf_i18n::Arg::String(names[s.head].clone()))];
-            (s.head, i18n.tr_args("map-system", &name))
-        })
+        .map(|s| (s.head, names[s.head].clone()))
         .collect();
     *words = crate::map::power_lines::Words {
         systems,
