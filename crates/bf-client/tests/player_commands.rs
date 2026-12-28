@@ -412,6 +412,14 @@ const EXCEPTIONS: &[(&str, &str)] = &[
         "the rule `contingent_moves` is off and its screen, in the Defence folder, comes in a PR of its own",
     ),
     (
+        "SetTheatreGoal",
+        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "PinContingents",
+        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
         "SetContingentSize",
         "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
     ),
