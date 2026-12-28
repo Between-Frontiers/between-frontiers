@@ -1278,14 +1278,15 @@ impl MapView {
         if on_systems {
             self.paint_systems(ui, rect, &camera, map, world, &mut out);
         }
-        power_lines::paint(
-            &ui.painter().with_clip_rect(rect),
-            rect,
-            &camera,
-            (world, &self.cities),
-            &mut self.wires,
-            (self.lens, shown),
-        );
+        if on_systems {
+            power_lines::paint(
+                &ui.painter().with_clip_rect(rect),
+                rect,
+                &camera,
+                (world, &self.cities),
+                &mut self.wires,
+            );
+        }
         let theatres = map.theatres.as_ref().filter(|_| on_theatres);
         if let Some(t) = theatres {
             let painter = ui.painter().with_clip_rect(rect);
@@ -1296,7 +1297,10 @@ impl MapView {
             if let Some(t) = theatres.filter(|_| out.far) {
                 let painter = ui.painter().with_clip_rect(rect);
                 t.paint_names(&painter, rect, &camera, &self.theatre_names);
-            } else {
+            } else if !on_systems
+                || power_lines::distance(camera.zoom) < power_lines::Distance::Country
+            {
+                // Where the systems name the states, the country's name would lie over them.
                 self.paint_labels(ui, rect, &camera, map, names, mode);
             }
             if shown > 0.0 {
@@ -1304,7 +1308,7 @@ impl MapView {
             }
         }
         if on_systems {
-            power_lines::paint_marks(ui, rect, &camera, (world, &self.cities), &self.wires);
+            power_lines::paint_marks(ui, rect, &camera, world, &self.wires);
         }
         out
     }
@@ -1326,6 +1330,22 @@ impl MapView {
         };
         (out.hovered_power, out.clicked_power) = (on(out.hovered_at), on(out.clicked_at));
         self.wires.under = out.hovered_power;
+        // Where two nodes are one target, the click comes closer and chooses nothing yet.
+        if let (Some(power_lines::Target::Node(_)), Some(at)) = (out.clicked_power, out.clicked_at)
+            && let Some((middle, zoom)) =
+                (self.wires).crowded(rect, camera, camera.to_screen(rect, at))
+            && let Some(cam) = &mut self.camera
+        {
+            let before = cam.zoom;
+            cam.look_at(middle, zoom);
+            cam.clamp(map, rect.size());
+            if cam.zoom > before * 1.05 {
+                (out.clicked_power, out.clicked_province) = (None, None);
+                ui.ctx().request_repaint();
+            } else {
+                *cam = *camera;
+            }
+        }
         let (Some(borders), false) = (&map.borders, self.wires.hidden) else {
             return;
         };

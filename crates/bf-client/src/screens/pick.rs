@@ -403,14 +403,14 @@ pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra:
     );
     let d = painter.layout_no_wrap(
         detail.to_owned(),
-        bf_ui_kit::theme::sans(size::NOTE),
+        bf_ui_kit::theme::sans(size::SMALL),
         color::TEXT_MUTED,
     );
     let e = extra.map(|x| {
         painter.layout_no_wrap(
             x.to_owned(),
-            bf_ui_kit::theme::sans_medium(size::NOTE),
-            color::ACCENT,
+            bf_ui_kit::theme::sans_medium(size::SMALL),
+            color::TEXT,
         )
     });
     let e_h = e.as_ref().map_or(0.0, |g| g.size().y + 3.0);
@@ -434,7 +434,7 @@ pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra:
     painter.galley(r.min + egui::vec2(10.0, 7.0), t, color::TEXT);
     painter.galley(r.min + egui::vec2(10.0, 9.0 + th), d, color::TEXT_MUTED);
     if let Some(e) = e {
-        painter.galley(r.min + egui::vec2(10.0, 10.0 + th + d_h), e, color::ACCENT);
+        painter.galley(r.min + egui::vec2(10.0, 10.0 + th + d_h), e, color::TEXT);
     }
 }
 

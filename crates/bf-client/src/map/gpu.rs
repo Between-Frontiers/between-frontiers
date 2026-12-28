@@ -38,7 +38,7 @@ pub struct Uniforms {
     pub fold: f32,
     /// Id of the state whose border is lit, 0 for none.
     pub selected_state: u32,
-    /// 1 leaves the hatching of the colonies out.
+    /// 1 leaves out the hatching of the colonies and the borders of the provinces.
     pub plain: u32,
     /// Texels around that state: least x and y, greatest x and y.
     pub lit_box: [f32; 4],

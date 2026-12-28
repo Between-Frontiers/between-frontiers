@@ -56,6 +56,29 @@ pub fn heading(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`heading`] of two names with `between` them, a row each where one does not hold both.
+pub fn heading_ends(ui: &mut Ui, [a, b]: [&str; 2], between: &str) -> Response {
+    let font = if on_paper(ui) {
+        crate::theme::stamp(sized(ui, crate::tokens::dossier::size::SECTION))
+    } else {
+        serif_medium(size::HEADING)
+    };
+    let whole = format!("{a} {between} {b}");
+    let galley = (ui.painter()).layout_no_wrap(whole.clone(), font, ink(ui).text);
+    if galley.size().x <= ui.available_width() {
+        heading(ui, &whole)
+    } else {
+        // The sign goes with the second name: after a long first one it would take a row alone.
+        heading(ui, &format!("{a}\n{between} {b}"))
+    }
+}
+
+/// The tint of every other row of a list, under what the row says.
+pub fn band(ui: &Ui, row: egui::Rect) {
+    let tint = ink(ui).hover.gamma_multiply(0.5);
+    ui.painter().rect_filled(row, 0.0, tint);
+}
+
 pub fn body(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(
@@ -1115,7 +1138,8 @@ pub fn tooltip_text(text: &str) -> WidgetText {
 /// One entry of a legend: room for its mark, given back for the caller to draw it, and its words.
 /// Entries follow one another in a wrapped row, each kept whole.
 pub fn legend_item(ui: &mut Ui, mark: Vec2, text: &str, tip: &str) -> Rect {
-    let galley = (ui.painter()).layout_no_wrap(text.to_owned(), sans(size::CAPTION), ink(ui).text);
+    let galley =
+        (ui.painter()).layout_no_wrap(text.to_owned(), sans(sized(ui, size::SMALL)), ink(ui).text);
     let room = Vec2::new(
         mark.x + space::SM + galley.size().x + space::SM,
         mark.y.max(galley.size().y),

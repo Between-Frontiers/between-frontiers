@@ -1,13 +1,16 @@
 //! Prints of the power lines (switch `power_lines`): the lens of the systems from afar and up
-//! close, and the lines beside the railways on the political map; and what a frame of them costs.
+//! close; the choice of a line from node to node, its request and its cancelling, on the map and
+//! in the works; and what a frame of them costs.
 //! `BF_PROFILE=play cargo test -p bf-client --release --test shots_power_lines -- --ignored`;
 //! images in `target/screenshots/power-lines/`.
 
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_client::lines_view::LineOffer;
 use bf_client::map::lens::Lens;
-use bf_client::power_view::Standing;
+use bf_client::power_view::{PowerView, Standing};
+use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -60,8 +63,203 @@ fn click_at(h: &mut Game<'_>, at: egui::Pos2) {
     settle(h);
 }
 
+fn wires<'a>(h: &'a mut Game<'_>) -> &'a mut bf_client::map::power_lines::Wires {
+    &mut h.state_mut().shared.map_view.as_mut().unwrap().wires
+}
+
+fn power(h: &mut Game<'_>) -> std::sync::Arc<PowerView> {
+    let world = h.state_mut().shared.world.as_ref().unwrap();
+    world.live_power.clone().expect("the lines")
+}
+
+fn place(h: &mut Game<'_>, s: usize) -> egui::Pos2 {
+    let view = h.state_mut().shared.map_view.as_ref().unwrap();
+    view.wires.place(s).expect("a node")
+}
+
+fn offers(h: &Game<'_>) -> Vec<LineOffer> {
+    let works = snapshot(h).works.clone();
+    (works.and_then(|w| w.lines.as_ref().map(|l| l.all.clone()))).unwrap_or_default()
+}
+
+fn ends(o: &LineOffer) -> [usize; 2] {
+    [o.from, o.to].map(|s| usize::from(s) - 1)
+}
+
+/// Both ends on the screen, about 300 points apart.
+fn look_at_both(h: &mut Game<'_>, states: [usize; 2]) {
+    let [a, b] = states.map(|s| place(h, s));
+    let zoom = (300.0_f32 / a.distance(b)).clamp(2.4, 9.0);
+    look(h, a + (b - a) / 2.0, zoom);
+    settle(h);
+}
+
+/// Clicks the node of a state; where nodes crowd, the first clicks only bring the map closer.
+fn choose(h: &mut Game<'_>, state: usize) {
+    for _ in 0..4 {
+        let before = (wires(h).from, wires(h).picked);
+        let at = place(h, state);
+        click_at(h, at);
+        if (wires(h).from, wires(h).picked) != before {
+            return;
+        }
+    }
+    panic!("the node of state {state} takes no click");
+}
+
+/// Clicks the first element whose label has `part` (the line asked for today heads the list), and
+/// takes the pointer away.
+fn press(h: &mut Game<'_>, part: &str) {
+    h.query_all_by_label_contains(part)
+        .next()
+        .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+        .click();
+    settle(h);
+    h.event(egui::Event::PointerGone);
+    settle(h);
+}
+
+/// What a country has to show, as far as it has it: its systems, a shortage, a line in service
+/// and one at its limit, two systems joined, an end that cannot be, and a line asked for on the
+/// map, found again in the works, and given up there.
+fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
+    set(h, Lens::Systems);
+    settle(h);
+    let view = power(h);
+    let mine: Vec<usize> = (0..view.of.len()).filter(|&s| view.is_mine(s)).collect();
+    let sum = (mine.iter()).fold(egui::Vec2::ZERO, |v, &s| v + place(h, s).to_vec2());
+    look(h, (sum / mine.len() as f32).to_pos2(), 0.9);
+    settle(h);
+    shot(h, THEME, &name("systems"));
+    if let Some((head, _)) = view.shortages().find(|(s, _)| view.is_mine(*s)) {
+        let at = place(h, head);
+        look(h, at, 4.0);
+        settle(h);
+        point_at(h, at + egui::vec2(6.0, 6.0));
+        shot(h, THEME, &name("short"));
+    }
+    for (what, standing) in [("working", Standing::Working), ("full", Standing::Full)] {
+        let line = (view.lines.iter()).find(|l| l.mine && l.standing == standing);
+        let Some(states) = line.map(|l| l.states) else {
+            continue;
+        };
+        look_at_both(h, states);
+        let laid = wires(h).lines().iter().find(|l| l.0.states == states);
+        let Some(at) = laid.map(|l| l.1.at(0.5)) else {
+            continue;
+        };
+        point_at(h, at);
+        shot(h, THEME, &name(what));
+    }
+    let all = offers(h);
+    let system = |s: usize| view.of[s];
+    let two = |o: &&LineOffer| {
+        let [a, b] = ends(o).map(system);
+        a.is_some() && b.is_some() && a != b
+    };
+    if let Some(o) = all.iter().find(two) {
+        look_at_both(h, ends(o));
+        wires(h).choose_nothing();
+        choose(h, ends(o)[0]);
+        choose(h, ends(o)[1]);
+        shot(h, THEME, &name("joins-two"));
+    }
+    let Some(o) = all.first() else { return };
+    let [from, to] = ends(o);
+    look_at_both(h, [from, to]);
+    wires(h).choose_nothing();
+    choose(h, from);
+    shot(h, THEME, &name("from"));
+    // The nearest of the country that is no end for it.
+    let start = place(h, from);
+    let valid = wires(h).valid.clone();
+    let bad = (mine.iter().copied())
+        .filter(|s| *s != from && !valid.contains(s))
+        .min_by(|a, b| {
+            let d = |h: &mut Game<'_>, s: usize| place(h, s).distance(start);
+            d(h, *a).total_cmp(&d(h, *b))
+        });
+    if let Some(bad) = bad {
+        look_at_both(h, [from, bad]);
+        choose(h, bad);
+        shot(h, THEME, &name("cannot"));
+        wires(h).choose_nothing();
+        look_at_both(h, [from, to]);
+        choose(h, from);
+    }
+    choose(h, to);
+    shot(h, THEME, &name("preview"));
+    press(h, "Construir a linha");
+    shot(h, THEME, &name("asked-map"));
+    press(h, "Abrir em Obras");
+    assert!(
+        h.query_all_by_label_contains("pedida hoje")
+            .next()
+            .is_some()
+    );
+    shot(h, THEME, &name("asked-list"));
+    press(h, "Ver no mapa");
+    shot(h, THEME, &name("back-map"));
+    press(h, "Abrir em Obras");
+    shot(h, THEME, &name("back-list"));
+    press(h, "Cancelar a linha");
+    shot(h, THEME, &name("cancel-list"));
+    let sure = h.query_all_by_label("Cancelar a linha").last();
+    sure.expect("the second click").click();
+    settle(h);
+    assert!(
+        h.query_all_by_label_contains("pedida hoje")
+            .next()
+            .is_none()
+    );
+    shot(h, THEME, &name("cancelled-list"));
+}
+
+/// A country, its systems, its states short of power and its lines that would join two systems.
+type Shows = (String, usize, usize, usize);
+
+/// The countries to tour: the one with the most systems, one short of power at home and one whose
+/// line would join two systems.
+fn to_tour(data: &bf_sim::data::GameData, s: &bf_sim::game::Session) -> Vec<String> {
+    let (cat, world) = (&data.catalogue, s.world());
+    let rules = data.rules();
+    let found: Vec<Shows> = (world.countries.iter().enumerate())
+        .filter_map(|(ci, (_, c))| {
+            let view = bf_client::power_view::read(world, cat, s.clock().date, Some(ci))?;
+            let home = view.home()?;
+            let lines = bf_client::lines_view::read(world, ci, cat, rules.tree.as_deref(), 1.0)?;
+            let two = |o: &&LineOffer| {
+                let [a, b] = ends(o).map(|s| view.of[s]);
+                a.is_some() && b.is_some() && a != b
+            };
+            let two = lines.all.iter().filter(two).count();
+            if home.systems + home.short + two > 0 {
+                println!("{}: {home:?}, {two} offers would join two systems", c.tag);
+            }
+            Some((c.tag.clone(), home.systems, home.short, two))
+        })
+        .collect();
+    let most = |of: &dyn Fn(&Shows) -> usize| {
+        let best = found.iter().max_by_key(|f| of(f))?;
+        (of(best) > 0).then(|| best.0.clone())
+    };
+    let mut tags: Vec<String> = [
+        most(&|f| f.1),
+        most(&|f| f.2.min(5) * (f.1 + 1)),
+        most(&|f| f.3),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    // And one of the west, with small states.
+    tags.push("FRA".into());
+    tags.sort();
+    tags.dedup();
+    tags
+}
+
 /// A staged world of 1934: Germany with one line cut by the border, one going up over a state
-/// without a line, one asked for on the map; the tips; the lens with the rule off.
+/// without a line, one asked for on the map; the tips.
 #[test]
 #[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
 fn the_marks_and_the_choice_on_the_map() {
@@ -94,15 +292,15 @@ fn the_marks_and_the_choice_on_the_map() {
             .collect()
     };
     let (home, abroad) = (near(true), near(false));
-    let power = &mut w.power_lines;
+    let state = &mut w.power_lines;
     // The line over the border, and all of one state's lines gone: another goes up to it.
     let (a, b) = abroad[abroad.len() / 2];
     let cut = (a.min(b), a.max(b));
     let (from, to) = *(home.iter().find(|p| p.0 != a && p.1 != a)).expect("two states");
-    power
+    state
         .lines
         .retain(|l| ![l.a, l.b].contains(&to) && (l.a, l.b) != cut);
-    power.works.retain(|w| ![w.a, w.b].contains(&to));
+    state.works.retain(|w| ![w.a, w.b].contains(&to));
     let line = Line {
         a: cut.0,
         b: cut.1,
@@ -110,9 +308,9 @@ fn the_marks_and_the_choice_on_the_map() {
         circuits: 1,
         flow: Fixed::ZERO,
     };
-    power.lines.push(line);
-    power.lines.sort_by_key(|l| (l.a, l.b));
-    power.works.push(LineWork {
+    state.lines.push(line);
+    state.lines.sort_by_key(|l| (l.a, l.b));
+    state.works.push(LineWork {
         a: from,
         b: to,
         class: 0,
@@ -129,6 +327,8 @@ fn the_marks_and_the_choice_on_the_map() {
         ("pt-BR", egui::vec2(1280.0, 720.0)),
         ("pt-BR", egui::vec2(1920.0, 1080.0)),
         ("en", egui::vec2(1280.0, 720.0)),
+        ("en", egui::vec2(960.0, 540.0)),
+        ("pt-BR", egui::vec2(960.0, 540.0)),
     ] {
         let home = user.join(format!("{locale}-{}", size.x));
         let save = write_campaign(&home, &s, "Linhas", "GER");
@@ -138,10 +338,6 @@ fn the_marks_and_the_choice_on_the_map() {
         set(&mut h, Lens::Systems);
         settle(&mut h);
         let name = |what: &str| format!("{what}-{locale}-{}", size.x);
-        let place = |h: &mut Game<'_>, s: usize| -> egui::Pos2 {
-            let view = h.state_mut().shared.map_view.as_ref().unwrap();
-            view.cities.of_state(s).expect("a city")
-        };
         for (what, states) in [("cut", cut), ("going-up", up)] {
             let [a, b] = states.map(|s| place(&mut h, s));
             let middle = a + (b - a) / 2.0;
@@ -168,43 +364,18 @@ fn the_marks_and_the_choice_on_the_map() {
         let at = place(&mut h, up[0]);
         point_at(&mut h, at + egui::vec2(5.0, 5.0));
         shot(&mut h, THEME, &name("tip-state"));
-        // A line asked for from node to node: the first border with an offer.
-        let works = snapshot(&h).works.clone();
-        let offers = works.and_then(|w| w.lines.as_ref().map(|l| l.all.clone()));
-        let offers = offers.unwrap_or_default();
+        // A line looked at from node to node: one that joins what is apart, if there is any,
+        // tells the most.
+        let offers = offers(&h);
         println!("{} lines could be asked for", offers.len());
-        let power = h
-            .state_mut()
-            .shared
-            .world
-            .as_ref()
-            .unwrap()
-            .live_power
-            .clone();
-        let power = power.expect("the lines");
-        // One that joins what is apart, if there is any, tells the most.
-        let ends =
-            |o: &bf_client::lines_view::LineOffer| [o.from, o.to].map(|s| usize::from(s) - 1);
-        let apart = |s: [usize; 2]| power.of[s[0]] != power.of[s[1]] || power.of[s[0]].is_none();
-        let best = (offers.iter()).max_by_key(|o| apart(ends(o)));
-        if let Some(states) = best.map(ends) {
-            let [a, b] = states.map(|s| place(&mut h, s));
-            look(
-                &mut h,
-                a + (b - a) / 2.0,
-                (300.0_f32 / a.distance(b)).clamp(2.4, 9.0),
-            );
-            settle(&mut h);
-            h.state_mut()
-                .shared
-                .map_view
-                .as_mut()
-                .unwrap()
-                .wires
-                .choose_nothing();
-            click_at(&mut h, a);
+        let view = power(&mut h);
+        let apart = |s: [usize; 2]| view.of[s[0]] != view.of[s[1]] || view.of[s[0]].is_none();
+        if let Some(states) = (offers.iter()).max_by_key(|o| apart(ends(o))).map(ends) {
+            look_at_both(&mut h, states);
+            wires(&mut h).choose_nothing();
+            choose(&mut h, states[0]);
             shot(&mut h, THEME, &name("from"));
-            click_at(&mut h, b);
+            choose(&mut h, states[1]);
             shot(&mut h, THEME, &name("preview"));
         }
     }
@@ -215,7 +386,7 @@ fn regions_state(s: &bf_sim::game::Session, region: u32) -> u16 {
     s.world().econ.regions[region as usize].state
 }
 
-/// The lens says so when the rule is off.
+/// With the rule off the lens is not in the list, and a map that comes with it leaves it.
 #[test]
 #[ignore = "needs a GPU and the generated map; run with --ignored"]
 fn the_lens_with_the_rule_off() {
@@ -235,8 +406,12 @@ fn the_lens_with_the_rule_off() {
     set(&mut h, Lens::Systems);
     look(&mut h, egui::pos2(4400.0, 1330.0), 3.0);
     settle(&mut h);
-    shot(&mut h, THEME, "off-folded-1280");
+    let lens = h.state_mut().shared.map_view.as_ref().unwrap().lens;
+    assert_eq!(lens, Lens::Political);
     h.state_mut().shared.hud.layout.map_modes_open = true;
+    settle(&mut h);
+    assert!(h.query_by_label_contains("Sistemas elétricos").is_none());
+    set(&mut h, Lens::Local(0));
     settle(&mut h);
     shot(&mut h, THEME, "off-1280");
     let _ = std::fs::remove_dir_all(&user);
@@ -248,9 +423,10 @@ fn the_lens_with_the_rule_off() {
 fn the_lines_and_their_systems() {
     let user = std::env::temp_dir().join(format!("bf-shots-power-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    let switches = (bf_sim::data::GameData::load(&root()).expect("game data")).switches;
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let switches = data.switches;
     assert!(switches.power_lines, "run with BF_PROFILE=play");
-    let s = session("GER", Date::new(YEAR, 1, 2), switches);
+    let mut s = session("GER", Date::new(YEAR, 1, 2), switches);
     for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
         let save = write_campaign(&user, &s, "Linhas", "GER");
         let mut h = harness(user.clone(), "pt-BR", size);
@@ -327,6 +503,18 @@ fn the_lines_and_their_systems() {
                 size.x,
                 with - without
             );
+        }
+    }
+    for tag in to_tour(&data, &s) {
+        s.submit(bf_sim::game::GameCommand::ChoosePlayer { tag: tag.clone() });
+        s.sim.step();
+        for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+            let home = user.join(format!("{tag}-{}", size.x));
+            let save = write_campaign(&home, &s, "Linhas", &tag);
+            let mut h = harness(home, "pt-BR", size);
+            open(&mut h, save);
+            settle(&mut h);
+            tour(&mut h, &|what| format!("{tag}-{what}-{}", size.x));
         }
     }
     let _ = std::fs::remove_dir_all(&user);

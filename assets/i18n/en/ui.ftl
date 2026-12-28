@@ -290,8 +290,8 @@ legend-unmet = Short
 legend-met = Met
 tip-local = { $good }: { $share } of demand met
 lens-systems = Power systems
-legend-systems = Colour: system
-legend-systems-tip = Each colour is a system of your country: the states that lines in service join. The systems of other countries share one tone, parted by the outline.
+legend-systems = Your system
+legend-systems-tip = Each colour is a system of your country: the states that lines in service join. There are five colours; with more systems they repeat between those that do not touch, and the tip of the state gives the name.
 legend-systems-count = { $systems ->
     [0] No system yet
     [one] { $systems } system in the world
@@ -302,19 +302,18 @@ legend-systems-home = { $systems ->
     [one] { $systems } system
    *[other] { $systems } systems
 }
-legend-systems-linked = { $linked } of { $states } states joined
+legend-systems-linked = { $linked }/{ $states } joined
 legend-systems-full = { $lines ->
     [0] No line at its limit
-    [one] { $lines } line at its limit
-   *[other] { $lines } lines at their limit
+    [one] { $lines } at its limit
+   *[other] { $lines } at their limit
 }
 legend-systems-works = { $lines } going up
+legend-systems-lacking = { $states } short
 legend-systems-alone = Your state, no line
-legend-systems-foreign = System of another country
-legend-systems-foreign-alone = Another country, no line
+legend-systems-foreign = Another country
 legend-systems-short = Short of power
 legend-systems-short-tip = The system, or the state without a line, had less than { $share } of its demand met last week.
-legend-systems-off = Power lines between states are off in this game.
 legend-node-joined = State joined
 legend-node-alone = State without a line
 legend-line-working = In service
@@ -325,10 +324,16 @@ legend-line-cut = Cut
 legend-line-cut-tip = A front of the war or a border parts its ends: no power crosses.
 legend-line-going-up = Going up
 legend-line-going-up-tip = Asked for or being built: it carries no power yet.
-tip-systems = System of { $name }: { $states } states · uses { $demand } GWh a week · { $met } met
-tip-systems-short = The whole system is short of power: less than { $share } of the demand met.
-tip-systems-alone = No line to another state · uses { $demand } GWh a week · { $met } met
-tip-systems-alone-short = Short of power: less than { $share } of the demand met.
+tip-systems = System of { $name }, { $states } states
+tip-systems-short = Short of power: less than { $share } of the demand met
+tip-systems-alone = No line in service
+tip-systems-use = Uses { $demand } GWh a week, { $met } of the demand met
+tip-systems-waiting = Another { $waiting } is waited for by factories that want to change method
+tip-node-start = Click: start a line here
+tip-node-end = Click: see the line's preview
+map-line-preview = Preview
+map-short-system = System of { $name }: { $met } met
+map-short-state = { $name }: { $met } met
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
