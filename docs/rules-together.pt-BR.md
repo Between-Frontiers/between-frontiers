@@ -539,8 +539,8 @@ dinâmica mais completa. Não é um perfil calibrado: os números do mundo se ju
 - **Pressão histórica.** O arquivo não cita as seis chaves de H2 a H7, que vêm com
   `historical_pressure`: assim a escolha da nova campanha continua desligando as seis.
 
-**Medido** (`main` `c4f4971f`, 2 threads): 10 anos com rc=0, hash final `8f67e75d…`, save de
-1930-01-01 recarregado com o mesmo hash; 101 anos com rc=0, hash final `fa81098d…`, save de
+**Medido** (`main` `eacf622f`, 2 threads): 10 anos com rc=0, hash final `7f9b9270…`, save de
+1930-01-01 recarregado com o mesmo hash; 101 anos com rc=0, hash final `4becd248…`, save de
 1975-01-01 recarregado com o mesmo hash. O resultado do mundo não foi avaliado.
 
 ### Chave nova: o que fazer
