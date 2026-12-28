@@ -517,7 +517,8 @@ fn all(ui: &mut Ui) {
 #[test]
 #[ignore = "needs a GPU or a software Vulkan driver"]
 fn the_gallery_of_the_kit() {
-    let sheets: [(u32, [f32; 2], fn(&mut Ui)); 3] = [
+    type Sheet = (u32, [f32; 2], fn(&mut Ui));
+    let sheets: [Sheet; 3] = [
         (550, [1280.0, 900.0], all),
         (551, [1920.0, 1080.0], all),
         (552, [980.0, 760.0], orders),
