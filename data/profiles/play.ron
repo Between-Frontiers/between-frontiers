@@ -1,0 +1,81 @@
+// The profile the player's game opens with (`BF_PROFILE` not set, crates/bf-client/src/main.rs;
+// docs/rules-together.pt-BR.md, "O perfil do jogo"): every switch of `game::Switches::NAMES` on, but
+// those of `left_out`. It is not calibrated: the measured profile is rd1.ron.
+//
+// A new switch goes in one of the two lists (crates/bf-sim/tests/profiles.rs checks it), in
+// `switches` unless one of three reasons holds: it is an alternative of another that is on; it
+// breaks the world (a run that does not end, a panic, a save that does not reload the same); it
+// needs data the repository does not have. "Not calibrated" is not a reason.
+//
+// The six switches of H2 to H7 come with `historical_pressure`, so that the choice of the new
+// campaign still turns them off together.
+(
+    switches: [
+        "account_by_people", "account_full_value", "agenda_tension", "power_lines", "power_rivalry",
+        "rival_race", "ai_agreements", "ai_alliance", "ai_budget", "ai_cause", "ai_crisis",
+        "ai_currency", "ai_denounce", "ai_deterrence", "ai_economic_pressure", "ai_fleet",
+        "ai_fronts", "ai_honour", "ai_join_war", "ai_land_demands", "ai_mobilise", "ai_nuclear",
+        "nuclear_doubt", "nuclear_from_powers", "nuclear_from_war", "nuclear_needs_fission",
+        "nuclear_test_when_ready", "ai_peace", "annual_rate_compound", "annuity_steps", "anti_war",
+        "arms_abroad", "arms_by_type", "arms_secret", "army_transport", "bank_output_by_census",
+        "banking_law", "blockade_grievance", "builder_from_goods", "capital_brake",
+        "capital_by_gap", "capital_follows_rate", "capital_local_payout", "caps_bind_conversions",
+        "carry_vital_rest", "central_bank_by_cause", "civil_war", "claim_fades", "claim_held",
+        "claim_land", "claim_treaty", "clause_tests", "coalition_peace", "colonial_cost",
+        "colonial_value", "colony_migration_distance", "colony_one_road", "commission_territory",
+        "community_support", "computer_efficiency", "confidence", "confidence_deadband",
+        "construction_loop_fix", "contagion_pull", "conversion_keeps_men", "crisis",
+        "crisis_after_peace", "crisis_mobilise", "call_up_by_kit", "call_up_from_all",
+        "conscript_payroll", "career_cadre", "customs_duties", "debt_worth_by_flow",
+        "demand_rest_as_debt", "demob_follows_war", "depot_ammunition", "market_mood",
+        "no_army_no_orders", "peace_budget_pace", "peace_budget_gap", "founding_army", "depot_cap",
+        "equip_abroad", "essential_men", "exact_front_fire", "fiscal_capacity", "fallout_by_burst",
+        "fallout_deaths", "family_hours_unpaid", "farm_gap_closes", "farm_productivity_seed",
+        "basics_by_own_goods", "state_firm_profit_once", "households_spend_spare",
+        "cost_by_building", "upkeep_replaces_wear", "mechanized_works_by_technology",
+        "fear_keeps_money", "fertility_before_fall", "fertility_custom", "fertility_start_1925",
+        "fixed_methods", "fleet_fuel", "fleet_missions", "folder_delegation", "force_aging",
+        "forces", "forces_1925_minor", "forces_1925_quality", "training_by_class",
+        "forces_1925_standard", "forces_orders_trade", "foreign_contract", "foreign_flow",
+        "foreign_technique", "fronts", "contingents", "gold_standard", "gradual_switches",
+        "guerrilla_garrison", "colony_fights_on", "colonial_war_any_day", "colony_port_held",
+        "loyal_local_forces", "helicopter", "historical_lives", "historical_pressure",
+        "history_entries_interwar", "hospital_needs_school", "host_share_risk", "household_biomass",
+        "independence", "influence_ties", "jobs_beyond_town_room", "jobs_follow_use",
+        "laid_off_wait", "land_not_for_sale", "land_price", "launcher_range", "law_by_years",
+        "ledger_record", "life_start_1925", "lost_living", "own_food_is_income", "farm_by_land",
+        "temperate_orchards", "farm_levels_put_back", "hand_farms_last",
+        "first_levels_by_remainder", "tractor_pace_by_gain", "trades_by_census", "port_needs_coast",
+        "farm_wage_picks_method", "lost_territory", "market_orders_trade", "market_stock",
+        "military_focus_in_time", "monuments", "media", "media_effects", "merchant_grievance",
+        "method_by_input_loss", "migration_to_vacancy", "mothers_schooling_step", "negotiation",
+        "new_level_family_hours", "occupation_resistance", "occupied_works", "occupier_works",
+        "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
+        "payment_within_cash", "payments_settle", "peace_army_by_class", "peace_army_budget",
+        "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
+        "law_needs_tech", "tariff_offers", "peace_of_the_war", "mobilization_levels",
+        "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
+        "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
+        "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
+        "scorched_earth", "born_volunteers", "secession_debt", "secession_trade",
+        "seed_state_budget", "seed_state_split", "self_rule_by_bond", "self_rule_literacy",
+        "shop_staff_by_census", "signed_treaties_enter", "small_market_wage_floor",
+        "split_nontradeables", "split_state_buyers", "seller_gets_what_was_paid",
+        "staple_farms_switch_if_sold", "state_industry", "supply_path", "switch_by_level",
+        "switch_by_real_loss", "taxes_climb_back", "taxes_come_down", "threat_orders",
+        "tractor_cost_by_source", "tractor_hands_by_source", "tractor_harvest_by_source",
+        "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
+        "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
+        "war_memory", "warhead_cap", "volunteer_reserve",
+    ],
+    left_out: {
+        "last_plant_upkeep":
+            "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
+        "no_army_no_purchases":
+            "alternative of `no_army_no_orders`: with both on, that one prevails",
+        "own_plot_is_work":
+            "alternative of `lost_living`, which takes its place in what the movements read",
+        "shadow_ai":
+            "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
+    },
+)
