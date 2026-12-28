@@ -202,7 +202,14 @@ fn every_folder_has_the_same_size() {
         for label in FOLDERS.map(|f| f.0) {
             h.get_all_by_label(label).next().expect(label).click();
             steps(&mut h);
-            assert_eq!(frame(&h, "government"), first, "{label} at {screen:?}");
+            let now = frame(&h, "government");
+            if label == "Laws" {
+                // Wider, over the same middle, with the same top and foot.
+                assert_eq!(now.y_range(), first.y_range(), "{label} at {screen:?}");
+                assert!(now.width() >= first.width(), "{label} at {screen:?}");
+            } else {
+                assert_eq!(now, first, "{label} at {screen:?}");
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&user);
@@ -267,7 +274,8 @@ fn each_folder_keeps_its_own_place() {
     h.key_press(egui::Key::L);
     steps(&mut h);
     let laws = frame(&h, "government");
-    assert_eq!(laws.left(), budget.left(), "the laws did not move");
+    // Wider than the budget's, over the same middle.
+    assert_eq!(laws.center().x, budget.center().x, "the laws did not move");
     h.key_press(egui::Key::B);
     steps(&mut h);
     assert_eq!(frame(&h, "government").left(), moved.left());

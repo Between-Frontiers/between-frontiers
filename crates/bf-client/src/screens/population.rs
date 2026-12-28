@@ -425,7 +425,7 @@ fn community_section(ui: &mut Ui, i18n: &I18n, world: &World, view: &PopulationV
             color::TEXT_MUTED
         };
         let name_w = share_x - 48.0 - space::SM - rect.left();
-        let short = super::laws::one_line(ui, &name, sans(size::SMALL), ink, name_w);
+        let short = bf_ui_kit::one_line(ui, &name, sans(size::SMALL), ink, name_w);
         if short.elided {
             let at =
                 Rect::from_min_size(egui::pos2(rect.left(), y - line / 2.0), vec2(name_w, line));
