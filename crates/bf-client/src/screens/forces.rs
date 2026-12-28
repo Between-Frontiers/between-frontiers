@@ -17,7 +17,7 @@ use super::defence_table;
 use super::government::TabContext;
 use crate::forces_view::{ForcesView, GoodLine};
 use crate::keys;
-use crate::text::{country_name, money_short, month_year};
+use crate::text::{country_name, money_short};
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
