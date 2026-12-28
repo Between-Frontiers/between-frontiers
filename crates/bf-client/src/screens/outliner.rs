@@ -399,15 +399,47 @@ fn works(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response) {
         }
     }
     for b in &w.bottlenecks {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(text(i18n, src.world, b))
-                    .font(sans(size::CAPTION))
-                    .color(color::DANGER),
-            )
-            .wrap(),
-        );
+        let line = alarm(&text(i18n, src.world, b));
+        ui.add(egui::Label::new(line).wrap());
     }
+}
+
+/// The parts of `text` that are numbers, their sign of percent with them, and the ones that are not.
+fn figures(text: &str) -> Vec<(&str, bool)> {
+    let of = |c: char| c.is_ascii_digit() || matches!(c, '.' | ',' | '%' | '\u{a0}' | '\u{202f}');
+    let mut out = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let digit = |c: char| c.is_ascii_digit();
+        let number = rest.starts_with(digit);
+        let end = if number {
+            rest.find(|c| !of(c))
+        } else {
+            rest.find(digit)
+        };
+        let (part, after) = rest.split_at(end.unwrap_or(rest.len()));
+        out.push((part, number));
+        rest = after;
+    }
+    out
+}
+
+/// A line of what holds the works back: only its numbers in the ink of alarm, or all of it where
+/// there is none.
+fn alarm(text: &str) -> egui::text::LayoutJob {
+    let parts = figures(text);
+    let none = !parts.iter().any(|p| p.1);
+    let mut job = egui::text::LayoutJob::default();
+    for (part, number) in parts {
+        let tint = if number || none {
+            color::DANGER
+        } else {
+            color::TEXT_MUTED
+        };
+        let format = egui::TextFormat::simple(sans(size::CAPTION), tint);
+        job.append(part, 0.0, format);
+    }
+    job
 }
 
 fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response) {
@@ -977,7 +1009,8 @@ fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
         let months = [("n", Arg::Num(f64::from(months)))];
         let line = i18n.tr_args("outliner-slump-over-line", &months);
         let tint = tone_color(crate::journal::Tone::Neutral);
-        let resp = notice(ui, &i18n.tr("outliner-slump-over"), &line, tint);
+        let title = format!("{} →", i18n.tr("outliner-slump-over"));
+        let resp = notice(ui, &title, &line, tint);
         let typed = keys::item(ui, 'Z', "outliner.slump-over".into(), "C", resp.rect);
         if resp.clicked() || typed {
             out.open_journal = Some(None);
@@ -987,7 +1020,7 @@ fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
         return;
     };
     let line = super::economic_crisis::notice_line(i18n, v);
-    let title = i18n.tr("slump-title");
+    let title = format!("{} →", i18n.tr("slump-title"));
     // It warns while a sign is lit; a crisis on its way out is only told.
     let resp = if v.month == 1 || v.lit.contains(&true) {
         bf_ui_kit::warn_row(ui, &title, &line)

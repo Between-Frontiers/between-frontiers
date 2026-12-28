@@ -63,14 +63,19 @@ fn rate_line(i18n: &I18n, g: &GoldView, p: &Preview) -> String {
     i18n.tr_args(id, &[("now", arg(now)), ("next", arg(next))])
 }
 
+/// What a choice would give; `rate`: with its own interest rate, not the same in all of them.
 fn preview_lines(
     i18n: &I18n,
     g: &GoldView,
     c: GoldChoice,
     p: &Preview,
+    rate: bool,
 ) -> Vec<(String, egui::Color32)> {
     let pc = |x: f64| pct(i18n, x * 100.0, 0);
-    let mut out = vec![(rate_line(i18n, g, p), color::TEXT)];
+    let mut out = Vec::new();
+    if rate {
+        out.push((rate_line(i18n, g, p), color::TEXT));
+    }
     // The one of today is written once, above the choices.
     if (p.parity - g.today).abs() >= 0.05 {
         out.push((
@@ -132,6 +137,12 @@ fn preview_lines(
     out
 }
 
+fn plain(ui: &mut Ui, line: &str, tone: egui::Color32) {
+    let font = bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL);
+    let text = egui::RichText::new(line).font(font).color(tone);
+    ui.add(egui::Label::new(text).wrap());
+}
+
 /// Draws the decision; `Some(choice)` once confirmed (`Some(None)`: back to the rule).
 pub fn show(
     ui: &mut Ui,
@@ -163,11 +174,21 @@ pub fn show(
     };
     let parity = [("parity", arg(i18n.decimal(g.today, 1)))];
     bf_ui_kit::small(ui, &i18n.tr_args(today, &parity));
+    let of = |c: &GoldChoice| CHOICES.iter().position(|x| x == c).unwrap_or(0);
+    // The interest rate is written once, above the choices, where they all give the same.
+    let mut rates: Vec<String> = (offered(g.regime).iter())
+        .filter_map(|c| g.choices.get(of(c))?.as_ref().ok())
+        .map(|p| rate_line(i18n, g, p))
+        .collect();
+    rates.dedup();
+    let one = rates.len() == 1;
+    if one {
+        plain(ui, &rates[0], color::TEXT);
+    }
     bf_ui_kit::gap(ui, space::SM);
     let width = ui.available_width();
     for (k, c) in offered(g.regime).into_iter().enumerate() {
-        let ix = CHOICES.iter().position(|x| *x == c).unwrap_or(0);
-        let preview = g.choices.get(ix).copied();
+        let preview = g.choices.get(of(&c)).copied();
         ui.group(|ui| {
             ui.set_width(width - space::LG);
             let title = i18n.tr(&format!("{}-title", choice_key(c)));
@@ -185,15 +206,8 @@ pub fn show(
                     {
                         state.confirm = Some(Some(c));
                     }
-                    for (line, tone) in preview_lines(i18n, g, c, &p) {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(line)
-                                    .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                                    .color(tone),
-                            )
-                            .wrap(),
-                        );
+                    for (line, tone) in preview_lines(i18n, g, c, &p, !one) {
+                        plain(ui, &line, tone);
                     }
                 }
                 Some(Err(Refusal::NoPrewarParity)) | None => {

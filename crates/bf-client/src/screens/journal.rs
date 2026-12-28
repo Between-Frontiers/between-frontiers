@@ -60,6 +60,8 @@ pub struct Window {
     pub to_history: bool,
     /// The answer open on the page of the economic crisis.
     pub answer: Option<usize>,
+    /// That page is scrolled, and its head goes in fewer lines.
+    pub crisis_folded: bool,
     /// The entry whose link opened the decision: the way back leads to it.
     pub back: Option<String>,
     /// A decision or another inner screen shows in place of the list, as last drawn.
@@ -76,6 +78,7 @@ impl Window {
         *self = Self {
             service: self.service.take(),
             answer: self.answer,
+            crisis_folded: self.crisis_folded,
             picked: self.back.take(),
             ..Self::default()
         };
@@ -318,6 +321,7 @@ pub fn value(i18n: &I18n, v: Value) -> String {
     let out = match v {
         Value::Share(s) => pct(s * 100.0),
         Value::Percent(p) => pct(p),
+        Value::Rate(p) => super::budget::pct(i18n, p, 1),
         Value::Money(m) if m < 0.0 => format!("−{}", money(i18n, -m)),
         Value::Money(m) => money(i18n, m),
         Value::Weeks(w) => i18n.tr_args(
@@ -1306,15 +1310,17 @@ pub fn show(
         region(ui, detail, |ui| {
             if let Some(v) = &picked.slump {
                 let w = detail.width() - SCROLL_GUTTER;
+                let folded = window.crisis_folded;
                 ui.scope(|ui| {
                     ui.set_max_width(w);
-                    if super::economic_crisis::head(ui, i18n, v, pinned.contains(&picked.id)) {
+                    let pin = pinned.contains(&picked.id);
+                    if super::economic_crisis::head(ui, i18n, v, pin, folded) {
                         out.toggle_pin.push(picked.id.clone());
                     }
                 });
                 bf_ui_kit::divider(ui);
                 let (trade, answer) = (table.trade, &mut window.answer);
-                egui::ScrollArea::vertical()
+                let page = egui::ScrollArea::vertical()
                     .id_salt("journal-slump")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
@@ -1323,6 +1329,10 @@ pub fn show(
                         let month = journal.month;
                         super::economic_crisis::body(ui, i18n, v, month, trade, answer, &mut out);
                     });
+                window.crisis_folded = super::economic_crisis::folds(folded, page.state.offset.y);
+                if window.crisis_folded != folded {
+                    ui.ctx().request_repaint();
+                }
                 if let Some(id) = out.decide.take() {
                     window.back = Some(picked_id.clone());
                     window.picked = Some(id.to_owned());

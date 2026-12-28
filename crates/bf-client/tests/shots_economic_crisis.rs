@@ -43,9 +43,15 @@ struct Moment {
     /// Percent, when it opened and now.
     jobless: [i64; 2],
     calm: u8,
-    insured: bool,
+    /// The day the law that insures the deposits passed.
+    insured: Option<Date>,
+    /// Off gold; the rate and the deficit's cap fixed by the government, and the tax raised by the
+    /// budget's rule.
     floats: bool,
 }
+
+/// The day the moments are read, the reading of the month included.
+const DAY: Date = Date::new(1926, 6, 1);
 
 const FOURTH: Moment = Moment {
     name: "2-fourth-month",
@@ -63,7 +69,7 @@ const FOURTH: Moment = Moment {
     weak: 4,
     jobless: [8, 14],
     calm: 0,
-    insured: true,
+    insured: None,
     floats: false,
 };
 
@@ -79,7 +85,6 @@ fn moments() -> [Moment; 4] {
             fall: 240,
             weak: 2,
             jobless: [8, 8],
-            insured: false,
             ..FOURTH
         },
         FOURTH,
@@ -92,12 +97,13 @@ fn moments() -> [Moment; 4] {
             weak: 0,
             jobless: [9, 7],
             calm: 7,
+            // The run ended with the reading after it, and the calm began.
+            insured: Some(Date::new(1925, 11, 9)),
             ..FOURTH
         },
         Moment {
             name: "5-off-gold",
             floats: true,
-            insured: false,
             ..FOURTH
         },
     ]
@@ -109,11 +115,11 @@ fn write(s: &mut Session, m: &Moment, rules: &bf_sim::game::Rules) {
     let p = rules.politics.as_deref().expect("politics");
     let law = p.law("deposit_insurance").expect("the banking law");
     let group = usize::from(p.laws[law].group);
-    if m.insured {
+    if let Some(date) = m.insured {
         let from = w.politics.laws[usa][group].expect("a law in force");
         w.politics.laws[usa][group] = Some(law as u16);
         w.politics.changes.push(LawChangeRecord {
-            date: Date::new(1926, 5, 3),
+            date,
             country: usa as u16,
             from,
             to: law as u16,
@@ -127,6 +133,7 @@ fn write(s: &mut Session, m: &Moment, rules: &bf_sim::game::Rules) {
         let market = &mut w.econ.markets[usa];
         market.money.rate_command = Some(market.money.policy_rate);
         (market.budget.tax_auto, market.budget.adjust) = (true, Fixed::from_ratio(112, 100));
+        market.levers.deficit_cap = Some(40);
     } else if m.weak >= PROFIT_MONTHS {
         // Under the legal cover, and the rate that asks for.
         let defense = Fixed::from_ratio(3, 2);
@@ -162,6 +169,41 @@ fn write(s: &mut Session, m: &Moment, rules: &bf_sim::game::Rules) {
     };
 }
 
+/// What the rule of `bf_sim::slump` and of `bf_sim::econ::confidence` would leave on [`DAY`]: the
+/// signs, what opened it, the law in force and the dates agree.
+#[test]
+fn the_moments_are_what_the_rules_would_leave() {
+    for m in moments() {
+        let n = m.name;
+        let sum = |v: &[i64]| v.iter().sum::<i64>();
+        let (before, now) = (sum(&m.months[..3]), sum(&m.months[12..]));
+        let output = (before - now) * 1000 / before >= i64::from(OUTPUT_FALL);
+        let profit = m.weak >= PROFIT_MONTHS;
+        assert_eq!(
+            m.fall >= PROFIT_FALL,
+            m.weak > 0,
+            "{n}: the months of the fall"
+        );
+        // A law of before the reading ends the run in it.
+        assert!(!(m.run && m.insured.is_some()), "{n}: a run with the law");
+        assert_eq!(output || m.run || profit, m.calm == 0, "{n}: the calm");
+        let [by_output, by_run, by_profit] = m.opened_by;
+        assert!(by_output || (by_run && by_profit), "{n}: what opened it");
+        let months = bf_client::journal::months_between;
+        let open = months((m.since.year, m.since.month), (DAY.year, DAY.month));
+        assert!(u32::from(m.calm) <= open, "{n}: calmer than it is old");
+        if open == 0 {
+            assert_eq!(m.opened_by, [output, m.run, profit], "{n}: opened today");
+            assert_eq!(m.jobless[0], m.jobless[1], "{n}");
+        }
+        if let Some(law) = m.insured {
+            assert!(m.since < law && law < DAY, "{n}: the law's day");
+            let calm = months((law.year, law.month), (DAY.year, DAY.month));
+            assert!(u32::from(m.calm) <= calm, "{n}: calm before the law");
+        }
+    }
+}
+
 const SIZES: [(&str, [f32; 2], &str); 2] = [
     ("pt-BR", [1600.0, 900.0], "pt"),
     ("en", [1280.0, 720.0], "en-1280"),
@@ -183,7 +225,7 @@ fn the_five_moments() {
     let mut s = session("USA", eve, data.switches);
     let before = s.save("test", "eve").expect("saves");
     s.sim.step();
-    assert_eq!(s.clock().date, Date::new(1926, 6, 1));
+    assert_eq!(s.clock().date, DAY);
     let day = s.save("test", "day").expect("saves");
     let again = |bytes: &[u8]| {
         Session::load(bytes, 2, Some(data.rules())).unwrap_or_else(|_| panic!("loads"))
@@ -199,7 +241,10 @@ fn the_five_moments() {
             let mut h = harness(home, locale, size.into());
             open(&mut h, save);
             settle(&mut h);
-            shot(&mut h, THEME, &format!("{}-a-panel-{tag}", m.name));
+            // Off gold the panel says what it says in the fourth month.
+            if !m.floats {
+                shot(&mut h, THEME, &format!("{}-a-panel-{tag}", m.name));
+            }
             assert!(click_containing(&mut h, title), "the notice opens the page");
             settle(&mut h);
             shot(&mut h, THEME, &format!("{}-b-page-{tag}", m.name));
@@ -207,6 +252,11 @@ fn the_five_moments() {
                 h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
                 settle(&mut h);
                 shot(&mut h, THEME, &format!("{}-{n}-page-{tag}", m.name));
+                let of = |n| out_dir(THEME).join(format!("{}-{n}-page-{tag}.png", m.name));
+                // Already at the end of the page.
+                if n == 'd' && std::fs::read(of('c')).unwrap() == std::fs::read(of('d')).unwrap() {
+                    std::fs::remove_file(of('d')).unwrap();
+                }
             }
             if m.name != FOURTH.name {
                 continue;

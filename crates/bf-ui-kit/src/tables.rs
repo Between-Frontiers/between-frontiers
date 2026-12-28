@@ -31,8 +31,8 @@ pub struct Sign<'a> {
 
 /// What lights an alarm: the sign, where it stands and where it lights, in columns, and beside the
 /// lit ones the mark and `word`. `heads`: the names of the first three columns. The rows that join
-/// others stand back behind a brace.
-pub fn signs(ui: &mut Ui, heads: [&str; 3], word: &str, rows: &[Sign<'_>]) {
+/// others stand back behind a brace. Gives where the column of now ends, for [`beside`].
+pub fn signs(ui: &mut Ui, heads: [&str; 3], word: &str, rows: &[Sign<'_>]) -> f32 {
     let i = ink(ui);
     let small = sized(ui, size::SMALL);
     let mark = small + space::XS;
@@ -57,7 +57,7 @@ pub fn signs(ui: &mut Ui, heads: [&str; 3], word: &str, rows: &[Sign<'_>]) {
     let lit_w = wide(&put(word, i.danger)).ceil() + mark;
     let joins_w = widest(&mut joins.iter().flatten().map(|g| BRACE + wide(g) + space::XS));
     let whole = ui.available_width();
-    let gap = space::MD.min(whole / 30.0);
+    let gap = space::LG.min(whole / 30.0);
     // From the left: the name, now, where it lights, the word.
     let limit_end = whole - lit_w - gap;
     let now_end = limit_end - limit_w - gap;
@@ -92,12 +92,10 @@ pub fn signs(ui: &mut Ui, heads: [&str; 3], word: &str, rows: &[Sign<'_>]) {
             let mid = |g: &Arc<Galley>| y - g.size().y / 2.0;
             let joined = joins.is_some();
             if let Some(g) = joins {
-                let x = rect.left() + 1.0;
-                p.vline(
-                    x,
-                    rect.shrink(2.0).y_range(),
-                    Stroke::new(1.5, i.border_strong),
-                );
+                // One brace over all that count together.
+                let from = rect.top() + if r.apart { 3.0 } else { 0.0 };
+                let stroke = Stroke::new(1.5, i.border_strong);
+                p.vline(rect.left() + 1.0, from..=rect.bottom(), stroke);
                 p.galley(pos2(rect.left() + BRACE, mid(&g)), g, i.text_muted);
             }
             let joins_w = if joined { joins_w } else { 0.0 };
@@ -130,6 +128,35 @@ pub fn signs(ui: &mut Ui, heads: [&str; 3], word: &str, rows: &[Sign<'_>]) {
             told(response, false, said, &tip);
         }
     });
+    now_end
+}
+
+/// A figure that lights nothing, under [`signs`]: its number ends where their column of now does,
+/// at `end`, and `more` follows it in the common text.
+pub fn beside(ui: &mut Ui, end: f32, label: &str, now: &str, more: &str) -> Response {
+    let i = ink(ui);
+    let small = sized(ui, size::SMALL);
+    let whole = ui.available_width();
+    let now_g = (ui.painter()).layout_no_wrap(now.to_owned(), sans_medium(small), i.text);
+    let more_x = end + space::SM;
+    let more_g = line(ui, more, sans(small), i.text, whole - more_x);
+    let name = sans(sized(ui, size::BODY));
+    let label_g = line(ui, label, name, i.text, end - now_g.size().x - space::SM);
+    let cut = label_g.elided || more_g.elided;
+    let size = vec2(whole, row_height(ui, ROW_H));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let columns = [
+        (0.0, label_g),
+        (end - now_g.size().x, now_g),
+        (more_x, more_g),
+    ];
+    for (x, g) in columns {
+        let at = pos2(rect.left() + x, rect.center().y - g.size().y / 2.0);
+        ui.painter().galley(at, g, i.text);
+    }
+    let said = format!("{label}: {now}. {more}");
+    let tip = if cut { said.clone() } else { String::new() };
+    told(response, false, said, &tip)
 }
 
 /// A row of [`Choices`]. Each pair is what it says and a quieter line under it, empty for none.
@@ -366,11 +393,23 @@ mod tests {
 
     #[test]
     fn signs_fit_and_only_the_lit_say_so() {
-        let show = |ui: &mut Ui| signs(ui, ["Sinal", "Agora", "Limiar"], "aceso", &rows());
+        let show = |ui: &mut Ui| {
+            let end = signs(ui, ["Sinal", "Agora", "Limiar"], "aceso", &rows());
+            beside(ui, end, "Desemprego", "14 %", "+6 p.p. desde a abertura");
+        };
         sound("signs", show);
         let (_, texts, _) = drawn(&context(), 420.0, show);
         assert_eq!(written(&texts, "aceso"), 1);
         assert_eq!(written(&texts, NONE), 1, "a missing number is a dash");
+        let right = |text: &str| {
+            texts
+                .iter()
+                .find(|t| t.0 == text)
+                .expect("written")
+                .1
+                .right()
+        };
+        assert!((right("−10 %") - right("14 %")).abs() < 1.0, "one column");
     }
 
     fn choices(ui: &mut Ui, open: Option<usize>) -> Chosen {

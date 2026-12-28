@@ -7,7 +7,7 @@ use bf_sim::politics::BANKING_GROUP;
 use bf_sim::slump::{CALM_MONTHS, OUTPUT_FALL, PROFIT_FALL, PROFIT_MONTHS};
 use bf_ui_kit::figures::line_bar;
 use bf_ui_kit::months::Months;
-use bf_ui_kit::tables::{Choice, Choices, Sign, signs};
+use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::space;
 use egui::Ui;
 
@@ -27,6 +27,9 @@ const QUARTER: usize = 3;
 const CHART: (f64, f64) = (-0.25, 0.05);
 /// The bar of the months without a sign.
 const CALM_W: f32 = 160.0;
+const CALM_FOLDED_W: f32 = 80.0;
+/// How far the page goes before its head folds: more than the line the head gives up.
+const FOLD_AT: f32 = 32.0;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -90,8 +93,15 @@ pub fn notice_line(i18n: &I18n, v: &SlumpView) -> String {
     )
 }
 
-/// What stays while the page scrolls. True when the pin is taken off.
-pub fn head(ui: &mut Ui, i18n: &I18n, v: &SlumpView, pinned: bool) -> bool {
+/// Whether the head goes in two lines once the page under it is at `offset`: with the first line of
+/// it gone, until it is back at the top. The room it gives is less than that, so it does not swing.
+pub fn folds(folded: bool, offset: f32) -> bool {
+    offset > if folded { 0.0 } else { FOLD_AT }
+}
+
+/// What stays while the page scrolls, in three lines, or two when `folded`. True when the pin is
+/// taken off.
+pub fn head(ui: &mut Ui, i18n: &I18n, v: &SlumpView, pinned: bool, folded: bool) -> bool {
     ui.spacing_mut().item_spacing.y = space::XS;
     let milli = |x: i32| crate::text::pct_read(i18n, f64::from(x) / 10.0);
     let rule = i18n.tr_args(
@@ -109,7 +119,6 @@ pub fn head(ui: &mut Ui, i18n: &I18n, v: &SlumpView, pinned: bool) -> bool {
         &[("date", arg(since)), ("month", arg(v.month.to_string()))],
     );
     let mut free = false;
-    // Three lines at most: on a small window it holds the page's room for good.
     ui.horizontal(|ui| {
         bf_ui_kit::noted(ui, &rule, |ui| {
             bf_ui_kit::heading(ui, &i18n.tr("slump-title"))
@@ -119,23 +128,35 @@ pub fn head(ui: &mut Ui, i18n: &I18n, v: &SlumpView, pinned: bool) -> bool {
         free = pinned && bf_ui_kit::link(ui, &i18n.tr("journal-unpin")).clicked();
     });
     let lit = words(i18n, v, v.lit);
-    if lit.is_empty() {
-        bf_ui_kit::small(ui, &i18n.tr("slump-none-lit"));
-    } else {
-        bf_ui_kit::warn(ui, &lit);
-    }
-    ui.horizontal(|ui| {
-        let args = [
-            ("calm", arg(v.calm.to_string())),
-            ("all", arg(CALM_MONTHS.to_string())),
-        ];
+    let signs = |ui: &mut Ui| {
+        if lit.is_empty() {
+            bf_ui_kit::small(ui, &i18n.tr("slump-none-lit"));
+        } else {
+            bf_ui_kit::warn(ui, &lit);
+        }
+    };
+    let args = [
+        ("calm", arg(v.calm.to_string())),
+        ("all", arg(CALM_MONTHS.to_string())),
+    ];
+    let calm = |ui: &mut Ui, id: &str, bar: f32| {
         bf_ui_kit::noted(ui, &i18n.tr("slump-calm-tip"), |ui| {
-            bf_ui_kit::small(ui, &i18n.tr_args("slump-calm", &args))
+            bf_ui_kit::small(ui, &i18n.tr_args(id, &args))
         });
         if v.calm > 0 {
-            line_bar(ui, f64::from(v.calm) / f64::from(CALM_MONTHS), CALM_W);
+            line_bar(ui, f64::from(v.calm) / f64::from(CALM_MONTHS), bar);
         }
-    });
+    };
+    if folded {
+        ui.horizontal(|ui| {
+            signs(ui);
+            ui.add_space(space::SM);
+            calm(ui, "slump-calm-short", CALM_FOLDED_W);
+        });
+    } else {
+        signs(ui);
+        ui.horizontal(|ui| calm(ui, "slump-calm", CALM_W));
+    }
     free
 }
 
@@ -151,8 +172,8 @@ pub fn body(
 ) {
     ui.spacing_mut().item_spacing.y = space::XS;
     output(ui, i18n, v, month);
-    sign_table(ui, i18n, v);
-    watched(ui, i18n, v);
+    let now = sign_table(ui, i18n, v);
+    watched(ui, i18n, v, now);
     at_work(ui, i18n, v);
     answers(ui, i18n, v, tariffs, open, out);
 }
@@ -181,14 +202,22 @@ fn output(ui: &mut Ui, i18n: &I18n, v: &SlumpView, month: (i32, u8)) {
         .map(|(k, x)| format!("{}: {}", named(k), signed(i18n, *x)))
         .collect();
     let limit = -f64::from(OUTPUT_FALL) / 1000.0;
-    let limit_name = signed(i18n, limit);
-    let opened = i18n.tr("slump-chart-opened");
+    let limit_name = i18n.tr_args("slump-chart-limit", &[("fall", arg(signed(i18n, limit)))]);
+    let opened = month_year(i18n, (v.since.year, v.since.month));
+    let opened = i18n.tr_args("slump-chart-opened", &[("date", arg(opened))]);
     let since = crate::journal::months_between((v.since.year, v.since.month), month) as usize;
     let mark = (n - 1).checked_sub(since).map(|k| (k, &*opened));
+    // The month furthest past the scale says its number, for its line is cut.
+    let past = |x: f64| (CHART.0 - x).max(x - CHART.1);
+    let cut = (0..n).max_by(|a, b| past(points[*a]).total_cmp(&past(points[*b])));
+    let cut = cut.filter(|k| past(points[*k]) > 0.0);
+    let cut = cut.map(|k| (k, signed(i18n, points[k])));
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::noted(ui, &i18n.tr("slump-chart-tip"), |ui| {
         bf_ui_kit::heading(ui, &i18n.tr("slump-chart"))
     });
+    let base = [("from", arg(named(0))), ("to", arg(named(QUARTER - 1)))];
+    bf_ui_kit::small(ui, &i18n.tr_args("slump-chart-what", &base));
     Months {
         points: &points,
         texts: &texts,
@@ -201,12 +230,14 @@ fn output(ui: &mut Ui, i18n: &I18n, v: &SlumpView, month: (i32, u8)) {
         range: CHART,
         floor: &signed(i18n, CHART.0),
         mark,
+        cut: cut.as_ref().map(|(k, t)| (*k, &**t)),
     }
     .show(ui);
 }
 
-/// The three signs as the rule joins them: the output, or the run and the profit together.
-fn sign_table(ui: &mut Ui, i18n: &I18n, v: &SlumpView) {
+/// The three signs as the rule joins them: the output, or the run and the profit together. Gives
+/// where the column of now ends.
+fn sign_table(ui: &mut Ui, i18n: &I18n, v: &SlumpView) -> f32 {
     let tr = |id: &str| i18n.tr(id);
     let milli = |x: i32| signed(i18n, -f64::from(x) / 1000.0);
     let months = i64::from(PROFIT_MONTHS);
@@ -220,7 +251,7 @@ fn sign_table(ui: &mut Ui, i18n: &I18n, v: &SlumpView) {
     };
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &tr("slump-signs"));
-    signs(
+    let now = signs(
         ui,
         [
             &tr("slump-col-sign"),
@@ -263,17 +294,18 @@ fn sign_table(ui: &mut Ui, i18n: &I18n, v: &SlumpView) {
             },
         ],
     );
-    bf_ui_kit::small(ui, &tr("slump-any-resets"));
-    if v.opened_by != v.lit {
-        let names = ["slump-by-output", "slump-by-run", "slump-by-profit"];
-        let by = names.iter().zip(causes(v.opened_by)).filter(|(_, on)| *on);
-        let by = crate::text::and_list(i18n, by.map(|(id, _)| tr(id)).collect());
-        bf_ui_kit::small(ui, &i18n.tr_args("slump-opened-by", &[("signs", arg(by))]));
-    }
+    let names = ["slump-by-output", "slump-by-run", "slump-by-profit"];
+    let by = names.iter().zip(causes(v.opened_by)).filter(|(_, on)| *on);
+    let by = crate::text::and_list(i18n, by.map(|(id, _)| tr(id)).collect());
+    bf_ui_kit::small(ui, &i18n.tr_args("slump-opened-by", &[("signs", arg(by))]));
+    let all = [("all", arg(CALM_MONTHS.to_string()))];
+    bf_ui_kit::small(ui, &i18n.tr_args("slump-any-resets", &all));
+    now
 }
 
-/// What goes with a crisis and lights nothing.
-fn watched(ui: &mut Ui, i18n: &I18n, v: &SlumpView) {
+/// What goes with a crisis and lights nothing, its numbers under the column of now, which ends at
+/// `now`.
+fn watched(ui: &mut Ui, i18n: &I18n, v: &SlumpView, now: f32) {
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::noted(ui, &i18n.tr("slump-watch-tip"), |ui| {
         bf_ui_kit::heading(ui, &i18n.tr("slump-watch"))
@@ -282,15 +314,18 @@ fn watched(ui: &mut Ui, i18n: &I18n, v: &SlumpView) {
     // From the numbers as they are written, so that they add up.
     let moved = whole(v.jobless) - whole(v.jobless_then);
     let id = match moved {
-        0.0 => "slump-jobless",
+        0.0 => "slump-jobless-same",
         x if x > 0.0 => "slump-jobless-up",
         _ => "slump-jobless-down",
     };
-    let label = i18n.tr_args(id, &[("points", arg(i18n.decimal(moved.abs(), 0)))]);
-    bf_ui_kit::stat_row(ui, &label, &pct_read(i18n, whole(v.jobless)));
-    if v.gold_short > 0 {
-        let weeks = count(i18n, "slump-gold-weeks", "n", i64::from(v.gold_short));
-        bf_ui_kit::stat_row(ui, &i18n.tr("slump-gold"), &weeks);
+    let more = i18n.tr_args(id, &[("points", arg(i18n.decimal(moved.abs(), 0)))]);
+    let jobless = pct_read(i18n, whole(v.jobless));
+    beside(ui, now, &i18n.tr("slump-jobless"), &jobless, &more);
+    if let Some(g) = &v.gold_short {
+        let weeks = count(i18n, "slump-gold", "n", i64::from(g.weeks));
+        let written = |x: f64| pct_read(i18n, whole(x));
+        let legal = i18n.tr_args("slump-gold-legal", &[("legal", arg(written(g.legal)))]);
+        beside(ui, now, &weeks, &written(g.cover), &legal);
     }
 }
 
@@ -366,8 +401,8 @@ fn answers(
     out: &mut Response,
 ) {
     bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::heading(ui, &i18n.tr("slump-answers"));
-    bf_ui_kit::small(ui, &i18n.tr("slump-answers-hint"));
+    let n = v.answers.len() as i64;
+    bf_ui_kit::heading(ui, &count(i18n, "slump-answers", "n", n));
     let against = [
         "slump-against-output",
         "slump-against-run",
@@ -423,6 +458,12 @@ fn answers(
         let key = |part: &str| i18n.tr(&format!("slump-answer-{}{part}", v.answers[n].key));
         bf_ui_kit::small(ui, &key("-does"));
         bf_ui_kit::small(ui, &key("-costs"));
+        // What may go wrong with a low rate is not the same on gold and off it.
+        if v.answers[n].key == "rate" {
+            let on = |a: &Answer| a.key == "gold" && matches!(a.state, State::Open | State::Asked);
+            let gold = v.answers.iter().any(on);
+            bf_ui_kit::small(ui, &key(if gold { "-risk-gold" } else { "-risk-float" }));
+        }
     });
     let mut pressed = shown.link;
     for (n, rect) in shown.links.iter().enumerate() {
@@ -442,7 +483,14 @@ fn answers(
 
 #[cfg(test)]
 mod tests {
-    use super::causes;
+    use super::{FOLD_AT, causes, folds};
+
+    #[test]
+    fn the_head_folds_once_and_opens_only_at_the_top() {
+        assert!(!folds(false, 0.0) && !folds(false, FOLD_AT));
+        assert!(folds(false, FOLD_AT + 1.0) && folds(true, 1.0));
+        assert!(!folds(true, 0.0));
+    }
 
     #[test]
     fn a_run_opens_nothing_without_the_profit() {
