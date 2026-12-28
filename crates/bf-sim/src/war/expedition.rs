@@ -5,8 +5,12 @@
 //! Without it the men landed in the colony are a number apart: the same men stand on the player's
 //! fronts too. With it they are the men from the metropole of the contingents resting in the
 //! colony's theatre, and the expedition's order is an order to the goals of the theatres.
+//!
+//! A colony in the capital's own theatre (Korea for Japan) is left to the rule without the
+//! switch: the whole army at home rests in that theatre, and none of it crossed the sea.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use laplace_schelling::Fixed;
 
@@ -18,7 +22,40 @@ use super::state::men;
 use super::theatres::Theatres;
 use crate::game::GameWorld;
 
-/// A colonial war under way the metropole reaches only by sea.
+/// What the week of the colonial wars reads of the map to count the contingents landed.
+#[derive(Clone, Debug)]
+pub struct ExpeditionMap {
+    pub theatres: Arc<Theatres>,
+    /// The capital's state, by country tag.
+    pub capitals: BTreeMap<String, u16>,
+}
+
+impl ExpeditionMap {
+    /// [`landed`] for every country with contingents.
+    pub fn landed(&self, mil: &Military, world: &GameWorld) -> BTreeMap<u32, u64> {
+        (world.contingents.countries.iter())
+            .flat_map(|cc| {
+                let tag = world.countries.iter().nth(usize::from(cc.country));
+                let capital = tag.and_then(|(_, c)| self.capitals.get(&c.tag)).copied();
+                landed(&self.theatres, capital, mil, world, cc)
+            })
+            .collect()
+    }
+}
+
+/// The theatre of `country`'s capital, whose state is `capital`; without one, the first where it
+/// has land, as [`super::contingents::Ground`] has it.
+fn home(theatres: &Theatres, capital: Option<u16>, world: &GameWorld, country: u16) -> Option<u8> {
+    capital.and_then(|s| theatres.of(s)).or_else(|| {
+        (world.econ.regions.iter())
+            .filter(|r| r.market == country)
+            .filter_map(|r| theatres.of(r.state))
+            .min()
+    })
+}
+
+/// A colonial war under way the metropole reaches only by sea, in another theatre than its
+/// capital's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Overseas {
     pub war: u32,
@@ -29,8 +66,17 @@ pub struct Overseas {
     pub people: i64,
 }
 
-/// The colonial wars overseas of `country`.
-pub fn wars(theatres: &Theatres, world: &GameWorld, country: u16) -> Vec<Overseas> {
+/// The colonial wars overseas of `country`, whose capital is in the state `capital`.
+pub fn wars(
+    theatres: &Theatres,
+    capital: Option<u16>,
+    world: &GameWorld,
+    country: u16,
+) -> Vec<Overseas> {
+    if world.war.colonial.is_empty() {
+        return Vec::new();
+    }
+    let home = home(theatres, capital, world, country);
     let going = |id: u32| world.war.conflicts.wars.iter().any(|w| w.id == id);
     world
         .war
@@ -66,6 +112,7 @@ pub fn wars(theatres: &Theatres, world: &GameWorld, country: u16) -> Vec<Oversea
                 people,
             })
         })
+        .filter(|w| Some(w.theatre) != home)
         .collect()
 }
 
@@ -90,11 +137,12 @@ pub fn serves(c: &Contingent, cf: Option<&CountryFronts>, wars: &[Overseas]) -> 
 /// theatre share them by the people held.
 pub fn landed(
     theatres: &Theatres,
+    capital: Option<u16>,
     mil: &Military,
     world: &GameWorld,
     cc: &CountryContingents,
 ) -> BTreeMap<u32, u64> {
-    let wars = wars(theatres, world, cc.country);
+    let wars = wars(theatres, capital, world, cc.country);
     let Some(cw) = world.war.countries.get(usize::from(cc.country)) else {
         return BTreeMap::new();
     };
@@ -146,13 +194,14 @@ pub fn landed(
 /// gives way to a larger goal of the player's.
 pub fn goals(
     theatres: &Theatres,
+    capital: Option<u16>,
     mil: &Military,
     world: &GameWorld,
     cc: &CountryContingents,
 ) -> Vec<(u8, u32)> {
-    let landed = landed(theatres, mil, world, cc);
+    let landed = landed(theatres, capital, mil, world, cc);
     let mut gaps: BTreeMap<u8, (i64, bool)> = BTreeMap::new();
-    for w in wars(theatres, world, cc.country) {
+    for w in wars(theatres, capital, world, cc.country) {
         let Some(c) = world.war.colonial.iter().find(|c| c.war == w.war) else {
             continue;
         };

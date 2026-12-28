@@ -5762,6 +5762,10 @@ só na guerra colonial a que se chega por mar.
   meta que o jogador deu ao teatro.
 - **Duas guerras no mesmo teatro** dividem os homens pela população que o país ainda tem em cada uma.
 - **A frente contra a colônia** não puxa contingentes sozinha, nem recebe da reserva da guerra.
+- **Colônia no teatro da capital** (a Coreia para o Japão): fica fora, e segue a regra de antes, com o
+  número à parte que desembarca pelos portos até o teto. Todo o exército da metrópole está parado nesse
+  teatro e contaria como desembarcado sem ter atravessado o mar. Ali os mesmos homens ainda podem contar
+  duas vezes, na expedição e numa frente.
 - **Save.** Nada novo: `Colonial::landed` passa a ser a contagem da semana.
 - **Limites.** Quem está em frente ou na reserva não atende à ordem, e a expedição pode ficar abaixo
   da meta. As perdas na colônia ainda saem do exército inteiro, em proporção.

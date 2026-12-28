@@ -134,7 +134,7 @@ pub struct ColonialSetup {
     pub any_day: bool,
     /// `Switches::expedition_by_contingent`: the men the player lands are contingents
     /// ([`super::expedition`]); `None` off.
-    pub by_contingent: Option<std::sync::Arc<super::theatres::Theatres>>,
+    pub by_contingent: Option<super::expedition::ExpeditionMap>,
 }
 
 impl ColonialSetup {
@@ -724,9 +724,7 @@ pub(crate) fn expedition_wanted(r: &ColonialRules, world: &GameWorld, c: &Coloni
 pub fn week(setup: &ColonialSetup, mil: &Military, world: &mut GameWorld, date: &str) {
     let r = &setup.rules;
     let by_contingent: BTreeMap<u32, u64> = match &setup.by_contingent {
-        Some(t) => (world.contingents.countries.iter())
-            .flat_map(|cc| super::expedition::landed(t, mil, world, cc))
-            .collect(),
+        Some(map) => map.landed(mil, world),
         None => BTreeMap::new(),
     };
     let wars = std::mem::take(&mut world.war.colonial);

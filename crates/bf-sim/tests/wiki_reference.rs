@@ -398,7 +398,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "expedition_by_contingent",
-        "Os homens que o jogador desembarca numa colônia em revolta são contingentes de verdade: contam os que vieram da metrópole e estão parados no teatro da colônia, e a ordem da expedição manda contingentes para lá. Quem luta na colônia não luta ao mesmo tempo numa frente. Precisa de `theatre_goals`. Desligada, a expedição é um número à parte, e os mesmos homens contam também nas frentes.",
+        "Os homens que o jogador desembarca numa colônia em revolta são contingentes de verdade: contam os que vieram da metrópole e estão parados no teatro da colônia, e a ordem da expedição manda contingentes para lá. Quem luta na colônia não luta ao mesmo tempo numa frente. Uma colônia no mesmo teatro da capital, como a Coreia para o Japão, segue a regra de antes. Precisa de `theatre_goals`. Desligada, a expedição é um número à parte, e os mesmos homens contam também nas frentes.",
     ),
     (
         "family_hours_unpaid",

@@ -2156,7 +2156,9 @@ impl System<GameWorld> for Forces {
                 let expedition = f.moves.as_ref().is_some_and(|m| m.expedition);
                 for cc in &world.contingents.countries {
                     let wars = if expedition {
-                        super::expedition::wars(theatres, world, cc.country)
+                        let c = world.countries.iter().nth(usize::from(cc.country));
+                        let capital = c.and_then(|(_, c)| f.capitals.get(&c.tag)).copied();
+                        super::expedition::wars(theatres, capital, world, cc.country)
                     } else {
                         Vec::new()
                     };
