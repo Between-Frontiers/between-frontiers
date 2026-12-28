@@ -1075,17 +1075,19 @@ impl<'a> From<&'a str> for Head<'a> {
 /// to make. The heads stay at the top while the rows go under them. The rows answer to their name,
 /// and their numbers are their value to a screen reader.
 pub fn compare(ui: &mut Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>], clicks: bool) -> Rows {
-    compare_together(ui, heads, rows, clicks, TOGETHER)
+    compare_together(ui, heads, rows, clicks, TOGETHER, "")
 }
 
 /// [`compare`] with up to `together` columns side by side where they fit: for narrow figures that
-/// are read against one another.
+/// are read against one another. How to read them, `note`, stands over the heads and stays with
+/// them.
 pub fn compare_together(
     ui: &mut Ui,
     heads: &[Head<'_>],
     rows: &[CompareRow<'_>],
     clicks: bool,
     together: usize,
+    note: &str,
 ) -> Rows {
     debug_assert!(rows.iter().all(|r| r.cells.len() == heads.len()));
     let columns = Columns::of(ui, heads, rows, together);
@@ -1094,7 +1096,8 @@ pub fn compare_together(
         if n > 0 {
             ui.add_space(space::MD);
         }
-        columns.band(ui, heads, rows, band, clicks, &mut out);
+        let note = if n == 0 { note } else { "" };
+        columns.band(ui, (heads, note), rows, band, clicks, &mut out);
     }
     out
 }
@@ -1211,7 +1214,7 @@ impl Columns {
     fn band(
         &self,
         ui: &mut Ui,
-        heads: &[Head<'_>],
+        (heads, note): (&[Head<'_>], &str),
         rows: &[CompareRow<'_>],
         band: std::ops::Range<usize>,
         clicks: bool,
@@ -1242,7 +1245,12 @@ impl Columns {
                 .clone()
                 .map(|k| self.heads[k].size().y)
                 .fold(0.0, f32::max);
-            let head_h = if shared { line_h } else { 0.0 } + text_h + space::XS;
+            let note = (!note.is_empty()).then(|| {
+                let font = sans(sized(ui, size::SMALL));
+                (ui.painter()).layout(note.to_owned(), font, i.text_muted, whole)
+            });
+            let note_h = note.as_ref().map_or(0.0, |g| g.size().y + space::XS);
+            let head_h = note_h + if shared { line_h } else { 0.0 } + text_h + space::XS;
             let (head, _) = ui.allocate_exact_size(vec2(whole, head_h), Sense::hover());
             let scope = ui.scope_id().with(("compare", band.start));
             // The heads stay in view until the last row has gone under them.
@@ -1354,6 +1362,14 @@ impl Columns {
                 }
             }
             ui.set_clip_rect(clip);
+            if let Some(note) = note {
+                let said = Rect::from_min_size(head.min, note.size());
+                let words = note.text().to_owned();
+                (ui.interact(said, scope.with("note"), Sense::hover()))
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+                ui.painter().galley(head.min, note, i.text_muted);
+            }
+            let head = head.with_min_y(head.top() + note_h);
             self.head(ui, heads, band.clone(), head, line_h, &place, scope);
         });
     }
@@ -1388,6 +1404,7 @@ impl Columns {
                 Stroke::new(1.0, i.border),
             );
         }
+        let last = band.end - 1;
         for k in band {
             let h = &self.heads[k];
             // Right-aligned text hangs from its right end; the heads stand on the line.
@@ -1401,8 +1418,11 @@ impl Columns {
                     egui::WidgetInfo::labeled(egui::Role::Label, true, heads[k].tip)
                 });
                 // Over the head: under it, it would cover the figures it speaks of.
+                // That of the last column keeps off the corner of the window, where its ✕ is.
+                let by = area.translate(vec2(if k == last { -CORNER } else { 0.0 }, 0.0));
                 let mut tip = egui::Tooltip::for_enabled(&head);
                 tip.popup = (tip.popup)
+                    .anchor(by)
                     .align(egui::RectAlign::TOP_END)
                     .align_alternatives(&[egui::RectAlign::TOP, egui::RectAlign::TOP_START]);
                 tip.show(|ui| {
@@ -1416,6 +1436,8 @@ impl Columns {
     }
 }
 
+/// How far from the end of a table the tip of its last head ends.
+const CORNER: f32 = 28.0;
 /// The width of the pennant before who asks for a row.
 const PENNANT: f32 = 8.0;
 

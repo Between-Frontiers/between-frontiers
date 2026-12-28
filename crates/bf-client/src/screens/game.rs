@@ -902,7 +902,14 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if view.lens == crate::map::lens::Lens::Systems {
                 // Clear of the panels: what the figure counts is there to be read.
                 let clear = above_card(clear_of(map_rect, &taken), map_rect);
-                frame_in(cam, map, map_rect, clear, bounds, LINE_ROUND);
+                frame_in(
+                    cam,
+                    map,
+                    map_rect,
+                    clear,
+                    (bounds, LINE_CLOSEST),
+                    LINE_ROUND,
+                );
             } else {
                 cam.frame(map, map_rect.size(), bounds);
             }
@@ -1008,13 +1015,21 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             {
                 state.on_systems = true;
                 let largest = world.live_power.as_deref().map(|v| v.largest_at_home());
-                let nodes: Vec<egui::Pos2> = (largest.unwrap_or_default().into_iter())
-                    .filter_map(|s| crate::map::power_lines::stands(world, &view.cities, s))
+                let largest = largest.unwrap_or_default();
+                let nodes: Vec<egui::Pos2> = (largest.iter())
+                    .filter_map(|&s| crate::map::power_lines::stands(world, &view.cities, s))
                     .collect();
                 if !nodes.is_empty() {
                     let clear = clear_of(map_rect, &taken);
                     let bounds = Rect::from_points(&nodes);
-                    frame_in(cam, map, map_rect, clear, bounds, LINE_ROUND);
+                    // The ground of its states is whole in the picture too.
+                    let ids = largest
+                        .iter()
+                        .filter_map(|&s| Some(world.states.get(s)?.def.id));
+                    let ground = map.states_bounds(&ids.collect()).unwrap_or(bounds);
+                    let ground = ground.union(bounds);
+                    let closest = zoom_in(clear, bounds, LINE_ROUND);
+                    frame_in(cam, map, map_rect, clear, (ground, closest), GROUND_ROUND);
                 }
             }
             state.on_systems |= view.wires.picked.is_some();
@@ -1175,18 +1190,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if on_systems && !picking && !state.map_covered() && !state.research_open {
             let mut taken = taken.clone();
             taken.extend(pen_active.then(|| super::pen::bar_place(rect, &taken)));
-            // The ends the line could have that the player does not see.
-            let hidden = |s: &&usize| {
-                let at = (view.camera.as_ref()).zip(view.wires.place(**s));
-                at.is_some_and(|(cam, p)| {
-                    let at = cam.to_screen(map_rect, p);
-                    let mut over = taken.iter().chain(&state.line_card);
-                    !map_rect.contains(at) || over.any(|r| r.contains(at))
-                })
-            };
-            let outside = view.wires.valid.iter().filter(hidden).count();
+            // The ends the line could have, those the player does not see apart; the card adds
+            // those under it.
+            let ends = (view.camera.as_ref()).map_or_else(Vec::new, |cam| {
+                (view.wires.valid.iter())
+                    .filter_map(|&s| view.wires.place(s))
+                    .map(|p| cam.to_screen(map_rect, p))
+                    .collect()
+            });
+            let round = super::lines_map::NODE;
+            let (seen, hidden): (Vec<_>, Vec<_>) = ends.into_iter().partition(|at| {
+                map_rect.contains(*at) && !taken.iter().any(|r| r.expand(round).contains(*at))
+            });
             let src = super::lines_map::Sources {
-                outside,
+                works: snap.works.as_deref(),
+                outside: hidden.len(),
+                seen,
                 i18n,
                 world,
                 lines: snap.works.as_deref().and_then(|w| w.lines.as_ref()),
@@ -1204,6 +1223,12 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     // The row goes back to the height it was left at.
                     let left = state.line_left.filter(|l| l.0 == border);
                     w.works.lines.open_at(border, left.map(|l| l.1));
+                }
+            }
+            if let Some(at) = res.order_plant {
+                open_folder(state, Tab::Works);
+                if let Some(w) = &mut state.government {
+                    w.works.order_plant(snap.works.as_deref(), at);
                 }
             }
             state.research_open |= res.open_research;
@@ -3037,6 +3062,8 @@ fn strip_lens(view: &crate::map::MapView, screen: Rect) -> crate::map::lens::Len
 /// Room left round the ends of a power line, and round the states a figure of the power systems
 /// leads to, in points.
 const LINE_ROUND: f32 = 80.0;
+/// Room left round the ground of the largest system when the lens opens.
+const GROUND_ROUND: f32 = 24.0;
 /// Room at the foot of the map for the card of the line.
 const LINE_CARD: f32 = 220.0;
 
@@ -3069,18 +3096,24 @@ fn clear_of(map: Rect, panels: &[Rect]) -> Rect {
     left
 }
 
-/// Frames `bounds`, in texels, in the part `clear` of the map, with `round` points about it.
+/// The zoom that shows `bounds`, in texels, in `clear` with `round` points about it.
+fn zoom_in(clear: Rect, bounds: Rect, round: f32) -> f32 {
+    let room = (clear.size() - egui::Vec2::splat(2.0 * round)).max(egui::Vec2::splat(80.0));
+    let size = bounds.size().max(egui::Vec2::splat(1.0));
+    (room.x / size.x).min(room.y / size.y).min(LINE_CLOSEST)
+}
+
+/// Frames `bounds`, in texels, in the part `clear` of the map, with `round` points about it, no
+/// closer than `closest`.
 fn frame_in(
     cam: &mut crate::map::Camera,
     map: &crate::map::MapData,
     view: Rect,
     clear: Rect,
-    bounds: Rect,
+    (bounds, closest): (Rect, f32),
     round: f32,
 ) {
-    let room = (clear.size() - egui::Vec2::splat(2.0 * round)).max(egui::Vec2::splat(80.0));
-    let size = bounds.size().max(egui::Vec2::splat(1.0));
-    let zoom = (room.x / size.x).min(room.y / size.y).min(LINE_CLOSEST);
+    let zoom = zoom_in(clear, bounds, round).min(closest);
     cam.look_at(bounds.center(), zoom);
     cam.clamp(map, view.size());
     let off = (clear.center() - view.center()) / cam.zoom;
@@ -3164,7 +3197,13 @@ fn map_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate
         .flat_map(|v| v.systems.iter().filter(|s| ours(v, s)))
         .map(|s| (s.head, names[s.head].clone()))
         .collect();
+    let systems: std::collections::HashMap<usize, String> = systems;
+    let title = |(head, name): (&usize, &String)| {
+        let name = [("name", bf_i18n::Arg::String(name.clone()))];
+        (*head, i18n.tr_args("map-system-name", &name))
+    };
     *words = crate::map::power_lines::Words {
+        titles: systems.iter().map(title).collect(),
         systems,
         english: view.english,
         names,

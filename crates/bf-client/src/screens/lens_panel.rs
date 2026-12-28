@@ -984,15 +984,26 @@ fn systems_legend(
 ) -> Option<PowerLink> {
     let view = world.live_power.as_deref()?;
     let out = (ui.horizontal_wrapped(|ui| power_figures(ui, i18n, world, view))).inner;
-    if !sight.standing.is_empty() || sight.full_abroad {
+    // Those not plainly in service are told for the whole country, as its figures over them.
+    let shown = |s: Standing| match view.home() {
+        Some(_) if s != Standing::Working => sight.drawn && unlike(view, s),
+        _ => {
+            sight.standing.contains(&s)
+                || s == Standing::Parted && sight.standing.contains(&Standing::Fought)
+        }
+    };
+    let ways = [
+        Standing::Working,
+        Standing::Full,
+        Standing::Parted,
+        Standing::GoingUp,
+    ];
+    if sight.full_abroad || ways.into_iter().any(shown) {
         ui.horizontal_wrapped(|ui| {
-            strokes(ui, i18n, 40.0, |s| {
-                sight.standing.contains(&s)
-                    || s == Standing::Parted && sight.standing.contains(&Standing::Fought)
-            });
+            strokes(ui, i18n, 40.0, shown);
             if sight.full_abroad {
                 let full = [("share", Arg::String(share(i18n, FULL)))];
-                let tip = i18n.tr_args("legend-line-full-tip", &full);
+                let tip = i18n.tr_args("legend-line-full-abroad-tip", &full);
                 let name = i18n.tr("legend-line-full-abroad");
                 let r = bf_ui_kit::legend_item(ui, Vec2::new(40.0, 14.0), &name, &tip);
                 power_lines::sample(ui, r, Standing::Full, false);
@@ -1116,7 +1127,8 @@ fn systems_tip(i18n: &I18n, world: &World, state: usize) -> Option<String> {
     let system = view.system_of(state);
     let own = *view.used.get(state)?;
     let asks = |key: &str, used: Use| {
-        let [demand, got] = super::works_lines::gwhs(i18n, [used.demand, used.demand * used.met]);
+        let [demand, got] =
+            [used.demand, used.demand * used.met].map(|mwh| super::works_lines::gwh(i18n, mwh));
         let args = [
             ("demand", Arg::String(demand)),
             ("got", Arg::String(got)),

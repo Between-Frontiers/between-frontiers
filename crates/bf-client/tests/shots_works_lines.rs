@@ -176,6 +176,8 @@ fn a_line_is_asked_for_and_goes_up() {
         (s.world().power_lines.works.iter()).any(|w| (w.a, w.b) == (work.a, work.b) && w.public),
         "the line asked for goes up"
     );
+    let up = &s.world().power_lines.lines;
+    let more = usize::from(up.iter().any(|l| (l.a, l.b) == (work.a, work.b)));
     for (locale, size) in [
         ("pt-BR", egui::vec2(1280.0, 720.0)),
         ("pt-BR", egui::vec2(1920.0, 1080.0)),
@@ -183,9 +185,9 @@ fn a_line_is_asked_for_and_goes_up() {
     ] {
         let pt = locale == "pt-BR";
         let (title, build, asked) = if pt {
-            ("Linhas de energia", "Construir a linha", "pedida hoje")
+            ("Linhas de energia", "Construir", "pedida hoje")
         } else {
-            ("Power lines", "Build the line", "ordered today")
+            ("Power lines", "Build the", "ordered today")
         };
         let name = |what: &str| format!("{what}-{locale}-{}", size.x);
         let home = user.join(name("home"));
@@ -219,11 +221,27 @@ fn a_line_is_asked_for_and_goes_up() {
             tip(&mut h, part);
             shot(&mut h, THEME, &name(&format!("tip-{what}")));
         }
+        // The tip of the button and the head stay as they are; the verdict leads to the plant.
+        let verdict = if pt {
+            "Para a mesma entrega"
+        } else {
+            "For the same power"
+        };
+        last(&mut h, verdict, true);
+        shot(&mut h, THEME, &name("plant-order"));
         // The work going up, with money paid: the tip of its button, and the first click on it.
         let (cancel, keep, fund) = if pt {
-            ("Cancelar a linha", "Manter", "· do fundo")
+            (
+                ["Cancelar a linha", "Cancelar reforço"][more],
+                "Manter",
+                "· do fundo",
+            )
         } else {
-            ("Cancel the line", "Keep", "· fund")
+            (
+                ["Cancel the line", "Cancel the reinforcement"][more],
+                "Keep",
+                "· fund",
+            )
         };
         first(&mut h, cancel);
         tip(&mut h, cancel);
@@ -251,6 +269,28 @@ fn a_line_is_asked_for_and_goes_up() {
         link.expect("a way to the map").click();
         settle(&mut h);
         shot(&mut h, THEME, &name("map"));
+    }
+    // France, where some lines cost less than a plant: the sentence over the table leads to them.
+    s.submit(GameCommand::ChoosePlayer { tag: "FRA".into() });
+    s.sim.step();
+    for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+        let home = user.join(format!("FRA-{}", size.x));
+        let save = write_campaign(&home, &s, "Linhas", "FRA");
+        let mut h = harness(home, "pt-BR", size);
+        open(&mut h, save);
+        settle(&mut h);
+        h.key_press(egui::Key::G);
+        settle(&mut h);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
+        settle(&mut h);
+        last(&mut h, "Linhas de energia", false);
+        let name = |what: &str| format!("FRA-{what}-{}", size.x);
+        last(&mut h, " que uma usina no destino", false);
+        shot(&mut h, THEME, &name("some-cheaper"));
+        if (h.query_all_by_label_contains("Mostrar todas").next()).is_none() {
+            last(&mut h, " que uma usina no destino", true);
+            shot(&mut h, THEME, &name("only-cheaper"));
+        }
     }
     let _ = std::fs::remove_dir_all(&user);
 }

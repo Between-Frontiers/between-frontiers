@@ -97,6 +97,8 @@ pub struct Words {
     pub preview: String,
     /// The name of each system of the player's, by its head.
     pub systems: HashMap<usize, String>,
+    /// "System of Moscow", by the same: from close by, where the names are of states.
+    pub titles: HashMap<usize, String>,
     /// What each shortage says, by the state it goes by (`PowerView::shortages`).
     /// Those of the player's country alone: another's has its sign, and the tip its words.
     pub met: HashMap<usize, String>,
@@ -107,6 +109,8 @@ pub struct Words {
 /// What of the lens is in view ([`Wires::in_sight`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InSight {
+    /// The map is close enough for the lines to be drawn.
+    pub drawn: bool,
     /// The ways the lines stand, but for those of other countries at their limit.
     pub standing: Vec<Standing>,
     /// A line of another country at its limit.
@@ -313,7 +317,8 @@ impl Wires {
         let sight = camera.sight(rect);
         let watched = view.home().is_none();
         let seen = |s: usize, sight: &Rect| self.place(s).is_some_and(|p| sight.contains(p));
-        if far > Distance::World {
+        out.drawn = far > Distance::World;
+        if out.drawn {
             for (line, way) in &self.lines {
                 let ours = line.mine || watched;
                 if !sight.intersects(Rect::from_two_pos(way.ends[0], way.ends[1])) {
@@ -569,47 +574,44 @@ pub fn paint_marks(
             };
             let galley = lettering(painter, name, (true, 1.0));
             let by = cities(view, system, |s| wires.place(s));
-            let on = |p: Pos2| theirs(system.head, p);
-            // Where it covers the least of the others' ground, then by the city nearest to the
-            // middle; with no room left, over the nodes, never over another name or a panel.
+            // The sea beside it is no ground of its.
+            let on = |p: Pos2| state_at(p).is_some() && theirs(system.head, p);
+            // On its own ground alone, by the city nearest to the middle; with no room left, over
+            // the nodes, never over another name or a panel. One wider than its system waits for
+            // the map to come closer.
             let find = |taken: &dyn Fn(&Rect) -> bool| {
-                let free = (by.iter().take(CITIES))
+                (by.iter().take(CITIES))
                     .flat_map(|at| sides(camera.to_screen(rect, *at)))
                     .map(|(at, align)| (align.anchor_size(at, galley.size()), (at, align)))
-                    .filter(|(r, _)| whole(painter, *r) && !taken(r));
-                let mut best = None;
-                for (r, side) in free {
-                    let off = strays(&r, on);
-                    if best.is_none_or(|(least, _)| off < least) {
-                        best = Some((off, side));
-                    }
-                    // Nothing stands better than on its own ground.
-                    if off == 0 {
-                        break;
-                    }
-                }
-                best
+                    .filter(|(r, _)| whole(painter, *r) && !taken(r))
+                    .find(|(r, _)| strays(r, on) == 0)
+                    .map(|(_, side)| side)
             };
             let hits = |all: &[Rect], r: &Rect| all.iter().any(|t| t.intersects(*r));
             let found = find(&|r| hits(&taken, r) || hits(&names, r))
                 .or_else(|| find(&|r| hits(&wires.covered, r) || hits(&names, r)));
-            if let Some((_, (at, align))) = found {
+            if let Some((at, align)) = found {
                 names.extend(written(painter, at, align, name, (true, 1.0), &[]));
             }
         }
     }
     if far == Distance::Country || wires.on_line() {
-        // The ends of the line, the player's states, and the greater before the lesser.
+        // The state a system goes by has the name of the system, but while a line is chosen.
+        let title = |s: usize| (wires.words.titles.get(&s)).filter(|_| !wires.on_line());
+        // The ends of the line, the systems, the player's states, and the greater before the
+        // lesser.
         let named =
             |s: &usize| place(*s).is_some() && (far == Distance::Country || wires.called(*s));
         let mut order: Vec<usize> = (0..view.of.len()).filter(named).collect();
         order.sort_by(|&a, &b| {
             (wires.called(b).cmp(&wires.called(a)))
+                .then(title(b).is_some().cmp(&title(a).is_some()))
                 .then(view.is_mine(b).cmp(&view.is_mine(a)))
                 .then(view.used[b].demand.total_cmp(&view.used[a].demand))
         });
         for s in order {
-            let (Some(at), Some(name)) = (place(s), wires.words.names.get(s)) else {
+            let name = title(s).or_else(|| wires.words.names.get(s));
+            let (Some(at), Some(name)) = (place(s), name) else {
                 continue;
             };
             let at = camera.to_screen(rect, at);

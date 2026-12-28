@@ -19,8 +19,8 @@ lines-tip-fund = Obra do fundo de investimento, que o governo não cancela: { $c
    *[yes] {" "}e { $cost } a pagar.
 }
 lines-cancel = Cancelar a linha
-lines-none-served = Nenhum estado está com falta de energia que uma linha resolva.
-lines-none-spare = Falta energia, mas nenhum vizinho tem sobra que caiba numa linha. A saída é uma usina no próprio estado.
+lines-none-served = Nenhum estado tem energia a suprir por uma linha.
+lines-none-spare = Há energia a suprir, mas nenhum vizinho tem sobra que caiba numa linha. A saída é uma usina no próprio estado.
 lines-none-tech = A primeira linha depende da tecnologia { $tech }
 lines-more = Mais { N($n, "linha", "linhas") }
 lines-col-brings = Entrega
@@ -49,17 +49,16 @@ line-map-parted = Cortada: a fronteira entre { $a } e { $b } separa as pontas.
 line-map-asked = Em obra: pedida hoje, começa no próximo dia.
 line-map-going-up = Em obra: { $done } pronta.
 line-map-stronger = Reforço em obra: { $done } pronto.
-line-map-second = Linha de reforço:
 line-map-fund = Obra do fundo de investimento
 line-map-works = Abrir em Obras
 line-map-joins-two = Ao concluir, os sistemas de { $a } e de { $b } viram um só, de { $states } estados.
 line-map-joins-in = Ao concluir, { $state } entra no sistema de { $system }, que passa a { $states } estados.
 line-map-joins-new = Ao concluir, os dois estados formam um sistema.
-line-map-joins-within = Ao concluir, reforça o sistema de { $system }. Não junta outro.
+line-map-joins-within = Ao concluir, reforça o sistema de { $system }.
 line-map-foreign = { $state } é de outro país: uma linha só liga estados do mesmo país.
 line-map-apart = Os dois estados não são vizinhos: uma linha só liga vizinhos.
-line-map-served = Não falta energia em nenhum dos dois estados.
-line-map-spare = Falta energia, mas o vizinho não tem sobra para mandar.
+line-map-served = Nenhum dos dois estados tem energia a suprir.
+line-map-spare = Há energia a suprir, mas o vizinho não tem sobra para mandar.
 line-map-room = A linha que existe dá conta do que o vizinho tem de sobra: aqui não se pede outra.
 lines-anchor = Linhas de energia: { N($offers, "proposta", "propostas") }, { $works } em obra
 lines-row-asked = { $line } · pedida hoje
@@ -73,12 +72,21 @@ lines-col-pays = Retorno anual, % do custo ↓
 lines-col-pays-tip = O que a energia entregue vale num ano, como parte do custo da linha. A lista está nesta ordem, do maior para o menor.
 lines-detail = { $what }. Perde { $lost } no caminho. Pedida hoje, fica pronta em { $when }.
 lines-lost = { $lost } se perde no caminho
-lines-lack-both = A suprir hoje: { $unmet } de falta · { $waiting } de espera das fábricas
-lines-lack-unmet = A suprir hoje: { $unmet }, tudo de falta
-lines-lack-waiting = A suprir hoje: { $waiting }, tudo de espera das fábricas
+lines-lack-both = { $after ->
+    [yes] A suprir após as obras já pedidas
+   *[no] A suprir hoje
+}: { $unmet } de falta · { $waiting } que as fábricas esperam para trocar de método
+lines-lack-unmet = { $after ->
+    [yes] A suprir após as obras já pedidas
+   *[no] A suprir hoje
+}: { $unmet }, tudo de falta
+lines-lack-waiting = { $after ->
+    [yes] A suprir após as obras já pedidas
+   *[no] A suprir hoje
+}: { $waiting }, que as fábricas esperam para trocar de método
 line-map-close = Fechar
 line-map-pick-way = A energia vai de onde sobra para onde falta. Nada é pedido até você mandar construir.
-line-map-pick-none = Nenhuma linha a partir de { $state } atenderia falta de energia hoje.
+line-map-pick-none = Nenhuma linha a partir de { $state } teria o que suprir hoje.
 line-map-system = No sistema de { $system }, de { $states } estados, com { $met } da demanda atendida.
 line-map-theirs = Em obra, por outro país.
 line-map-stopped = Obra parada: uma frente ou uma fronteira separa as pontas.
@@ -110,9 +118,19 @@ lines-fund-tip = O fundo de investimento do país junta parte dos lucros e da po
 line-map-parted-ends = Cortada: uma fronteira separa as pontas.
 line-map-short = { $delivers } · { $when }
 lines-plant-all = Mostrar todas as { $of }
-lines-decides = “Linha ÷ usina” diz qual das duas construir; “Retorno anual” só põe as linhas em ordem.
-lines-verdict-plant = Usina em { $state } sai { $times }× mais barata, fora o combustível.
-lines-verdict-line = Linha sai { $times }× mais barata que a usina em { $state }, fora o combustível dela.
-lines-verdict-same = Linha e usina em { $state } saem pelo mesmo preço, fora o combustível.
-line-map-served-line = Não falta energia em nenhum dos dois estados: aqui não se pede outra linha.
+lines-decides = Abaixo de 1×, a linha custa menos. “Retorno anual” ordena a lista.
+lines-verdict-plant = Para a mesma entrega, a parcela da usina em { $state } sai { $times }× mais barata, fora o combustível.
+lines-verdict-line = Para a mesma entrega, a linha sai { $times }× mais barata que a parcela da usina em { $state }, fora o combustível dela.
+lines-verdict-same = Para a mesma entrega, a linha e a parcela da usina em { $state } saem pelo mesmo preço, fora o combustível dela.
+line-map-served-line = Nenhum dos dois estados tem energia a suprir: aqui não se pede outra linha.
 line-map-outside = { $n } fora do quadro · mostrar
+lines-verdict-plant-near = Para a mesma entrega, a parcela da usina em { $state } sai { $times }× mais barata na obra; o combustível pode inverter o resultado.
+lines-build-more = Construir reforço · { $cost }
+lines-cancel-more = Cancelar reforço
+lines-cancel-sure = Confirmar o cancelamento
+lines-least = menos de { $least }
+line-map-reinforcement = Reforço de { $from }
+line-map-starts-more = Reforço pedido hoje: começa no próximo dia e fica pronto em { $when }.
+line-map-ready-more = Reforço { $done } pronto · { $when }
+line-map-will-bring-more = O reforço levará { $brings } GWh por semana.
+line-map-when-more = Pedido hoje, o reforço fica pronto em { $when }.

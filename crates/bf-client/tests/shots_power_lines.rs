@@ -197,36 +197,55 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
         assert!(!wires(h).on_line(), "the card stays without its ends");
         shot(h, THEME, &name(&format!("{what}-card-gone")));
     }
+    if let Some((head, _)) = view.shortages().find(|(s, _)| view.is_mine(*s)) {
+        // Too near the right edge for its words: they go to the left.
+        let (at, half) = (place(h, head), h.ctx.content_rect().width() / 2.0);
+        look(h, at - egui::vec2((half - 40.0) / 4.0, 0.0), 4.0);
+        settle(h);
+        shot(h, THEME, &name("edge"));
+    }
     let all = offers(h);
     let system = |s: usize| view.of[s];
     let two = |o: &&LineOffer| {
         let [a, b] = ends(o).map(system);
         a.is_some() && b.is_some() && a != b
     };
-    if let Some(o) = all.iter().find(two) {
+    // Each scene of another line, as far as there are lines for that.
+    let mut told = Vec::new();
+    let cheaper = |o: &&LineOffer| o.over_plant().is_some_and(|x| x < 1.0);
+    let also = |o: &&LineOffer| o.also.is_some();
+    let more = |o: &&LineOffer| o.reinforces;
+    let scenes: [(&str, &dyn Fn(&&LineOffer) -> bool); 4] = [
+        // One that costs less than its share of a plant: the whole button.
+        ("cheaper", &cheaper),
+        ("also", &also),
+        ("reinforcement", &more),
+        ("joins-two", &two),
+    ];
+    for (what, is) in scenes {
+        let new = |o: &&LineOffer| is(o) && !told.contains(&o.border);
+        let Some(o) = all.iter().find(new).or_else(|| all.iter().find(is)) else {
+            println!("no line for {what}");
+            continue;
+        };
+        told.push(o.border);
         look_at_both(h, ends(o));
         wires(h).choose_nothing();
         choose(h, ends(o)[0]);
         choose(h, ends(o)[1]);
-        shot(h, THEME, &name("joins-two"));
+        shot(h, THEME, &name(what));
     }
-    // One that costs less than its share of a plant: the whole button.
-    if let Some(o) = (all.iter()).find(|o| o.over_plant().is_some_and(|x| x < 1.0)) {
-        look_at_both(h, ends(o));
-        wires(h).choose_nothing();
-        choose(h, ends(o)[0]);
-        choose(h, ends(o)[1]);
-        shot(h, THEME, &name("cheaper"));
-    }
-    if let Some(o) = all.iter().find(|o| o.also.is_some()) {
-        look_at_both(h, ends(o));
-        wires(h).choose_nothing();
-        choose(h, ends(o)[0]);
-        choose(h, ends(o)[1]);
-        shot(h, THEME, &name("also"));
-    }
-    let Some(o) = all.first() else { return };
+    // A new line, for its own words, and none of those above.
+    let plain = |o: &&LineOffer| !o.reinforces && !told.contains(&o.border);
+    let new = all.iter().find(plain);
+    let new = new.or_else(|| all.iter().find(|o| !o.reinforces));
+    let Some(o) = new.or(all.first()) else { return };
     let [from, to] = ends(o);
+    let (build, cancel) = if o.reinforces {
+        ("Construir reforço", "Cancelar reforço")
+    } else {
+        ("Construir a linha", "Cancelar a linha")
+    };
     look_at_both(h, [from, to]);
     wires(h).choose_nothing();
     // The pointer on the node before the click, and the map as still after it.
@@ -268,9 +287,15 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     }
     choose(h, to);
     shot(h, THEME, &name("preview"));
-    press(h, "Construir a linha");
+    hover(h, build);
+    shot(h, THEME, &name("preview-build-tip"));
+    // The same line in the works, on the same day: the same figures.
+    press(h, "Abrir em Obras");
+    shot(h, THEME, &name("same-list"));
+    press(h, "Ver no mapa");
+    press(h, build);
     shot(h, THEME, &name("asked-map"));
-    press(h, "Cancelar a linha");
+    press(h, cancel);
     shot(h, THEME, &name("cancel-map"));
     press(h, "Manter");
     press(h, "Abrir em Obras");
@@ -284,17 +309,27 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     shot(h, THEME, &name("back-map"));
     press(h, "Abrir em Obras");
     shot(h, THEME, &name("back-list"));
-    press(h, "Cancelar a linha");
+    press(h, cancel);
     shot(h, THEME, &name("cancel-list"));
-    let sure = h.query_all_by_label("Cancelar a linha").last();
-    sure.expect("the second click").click();
-    settle(h);
+    press(h, "Confirmar o cancelamento");
     assert!(
         h.query_all_by_label_contains("pedida hoje")
             .next()
             .is_none()
     );
     shot(h, THEME, &name("cancelled-list"));
+    // From the verdict against a line to the order of the plant.
+    let plant = |o: &&LineOffer| o.over_plant().is_some_and(|x| x > 1.05);
+    if let Some(o) = all.iter().find(plant) {
+        h.key_press(egui::Key::Escape);
+        settle(h);
+        look_at_both(h, ends(o));
+        wires(h).choose_nothing();
+        choose(h, ends(o)[0]);
+        choose(h, ends(o)[1]);
+        press(h, "Para a mesma entrega");
+        shot(h, THEME, &name("plant-order"));
+    }
 }
 
 /// A country, its systems, its states short of power and its lines that would join two systems.
@@ -597,6 +632,25 @@ fn the_lines_and_their_systems() {
         shot(&mut h, THEME, &format!("alone-before-{}", size.x));
         press(&mut h, " ligados");
         shot(&mut h, THEME, &format!("alone-{}", size.x));
+        // The same picture without the outlines.
+        wires(&mut h).choose_nothing();
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("alone-same-view-{}", size.x));
+        // A shortage right under the limit has a decimal, and never reads as the limit.
+        let staged = h.state_mut().shared.world.as_mut().unwrap();
+        let mut power = PowerView::clone(staged.live_power.as_ref().unwrap());
+        let alone = (0..power.of.len()).find(|&s| power.is_mine(s) && power.of[s].is_none());
+        if let Some(s) = alone {
+            power.used[s].met = 0.8975;
+            staged.live_power = Some(std::sync::Arc::new(power));
+            let at = place(&mut h, s);
+            look(&mut h, at, 4.0);
+            settle(&mut h);
+            point_at(&mut h, at + egui::vec2(5.0, 5.0));
+            shot(&mut h, THEME, &format!("threshold-{}", size.x));
+            h.state_mut().shared.world.as_mut().unwrap().live_power = Some(view.clone());
+            settle(&mut h);
+        }
         // A click where two nodes are one target only brings the map closer.
         wires(&mut h).choose_nothing();
         let mine: Vec<egui::Pos2> = (0..view.of.len())
