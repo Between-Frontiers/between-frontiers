@@ -37,6 +37,10 @@ pub struct ConductFile {
     /// FN13, the AI's fronts (`Switches::ai_fronts`): `None` in the data without it.
     #[serde(default)]
     pub ai_fronts: Option<super::fronts::AiFrontRules>,
+    /// The journeys of the contingents (`Switches::contingent_moves`); `None` in the data
+    /// without them.
+    #[serde(default)]
+    pub moves: Option<super::moves::MoveRules>,
 }
 
 /// The rules of war support. Per mille unless named otherwise.

@@ -11,6 +11,7 @@ use bf_sim::war::contingents::{
     Contingent, CountryContingents, Stand, Stock, disband, forces, stocks,
 };
 use bf_sim::war::fronts::Place;
+use bf_sim::war::moves::{Destination, Net};
 use bf_sim::war::state::CountryWar;
 use laplace_schelling::{Date, Fixed};
 
@@ -328,6 +329,7 @@ fn on_front(id: u32, front: u32, stock: Stock, n: Fixed) -> Contingent {
         transit: 0,
         from: None,
         cohesion: Fixed::ONE,
+        march: None,
     }
 }
 
@@ -396,4 +398,103 @@ fn disbanding_goes_past_an_empty_formation() {
     disband(&mut cw, &mut cc, &[0]);
     assert!(cc.list.is_empty());
     assert_eq!(cw.formations[1].elements, Fixed::from_int(25));
+}
+
+/// France sends two contingents from Europe to Southeast Asia: they go by sea, the weeks told
+/// before the order are the weeks it takes, and the soldiers count there once they arrive.
+#[test]
+fn a_journey_by_sea_takes_the_weeks_told() {
+    let mut d = data(true);
+    d.switches.contingent_moves = true;
+    let mut s = start(&d, Some("FRA"));
+    s.sim.run_until(Date::new(1925, 2, 3));
+    let me = index(s.world(), "FRA");
+    let theatres = d.theatres.clone().unwrap();
+    let (home, far) = (theatre(&d, "FRA-"), theatre(&d, "VNM-"));
+    let cc = mine(s.world(), "FRA");
+    let here = |c: &&Contingent| c.theatre == home && !c.colonial();
+    let ids: Vec<u32> = cc.list.iter().filter(here).map(|c| c.id).take(2).collect();
+    let to = Destination::Theatre(far);
+
+    let rules = d.rules();
+    let fight = rules.fight.clone().unwrap();
+    let setup = fight.moves.clone().unwrap();
+    let capital = fight.capitals.get("FRA").copied();
+    let net = |s: &Session| {
+        let date = s.sim.clock().date.to_string();
+        Net::of(&setup, &theatres, s.world(), me, capital, &date)
+    };
+    let told = net(&s).plan(None, cc, &ids, to).unwrap();
+    assert_eq!(told.len(), 2);
+    assert!(told.iter().all(|f| f.by_sea), "{told:?}");
+    assert!(told[0].weeks >= 4 && told[1].weeks < 30, "{told:?}");
+    s.submit(GameCommand::MoveContingents {
+        tag: "FRA".into(),
+        contingents: ids.clone(),
+        to,
+    });
+    for week in 0..told[1].weeks {
+        // The forces' week is Monday's: from Tuesday the 3rd, the next is within seven days.
+        for _ in 0..7 {
+            s.sim.step();
+        }
+        whole(&d, s.world(), "FRA");
+        for f in &told {
+            let c = mine(s.world(), "FRA").get(f.id).unwrap();
+            let there = week + 1 >= f.weeks;
+            assert_eq!(c.theatre == far, there, "week {week} of {f:?}: {c:?}");
+            assert_eq!(c.transit, f.weeks.saturating_sub(week + 1));
+        }
+    }
+    let bytes = encode_world(s.world(), None).unwrap();
+    let back = decode_world(&bytes).unwrap();
+    assert_eq!(back.contingents, s.world().contingents);
+}
+
+/// The theatre of the first state whose key starts with `prefix`.
+fn theatre(d: &GameData, prefix: &str) -> u8 {
+    let s = d.map.states.iter().find(|s| s.key.starts_with(prefix));
+    let t = d.theatres.as_ref().unwrap();
+    t.of(s.unwrap_or_else(|| panic!("{prefix}")).id).unwrap()
+}
+
+/// The war against Poland with the journeys: the front fills, who is sent there arrives, and an
+/// order nobody could carry out leaves everyone where they are.
+#[test]
+fn the_journeys_at_war() {
+    let mut d = data(true);
+    d.switches.contingent_moves = true;
+    let mut s = start(&d, Some("SOV"));
+    attack_poland(&mut s);
+    let me = index(s.world(), "SOV");
+    let front = s.world().war.fronts.of(me).unwrap().fronts[0].id;
+    let asia = mine(s.world(), "SOV").list.iter();
+    let asia = asia.filter(|c| c.stand == Stand::Theatre).map(|c| c.id);
+    let asia: Vec<u32> = asia.collect();
+    s.submit(GameCommand::SendDivisions {
+        tag: "SOV".into(),
+        divisions: vec![asia[0]],
+        to: Place::Front(front),
+    });
+    // No Soviet land there, nor a friend's.
+    s.submit(GameCommand::MoveContingents {
+        tag: "SOV".into(),
+        contingents: vec![asia[1]],
+        to: Destination::Theatre(theatre(&d, "BRA-")),
+    });
+    s.sim.run_until(Date::new(1925, 4, 8));
+    let cc = mine(s.world(), "SOV");
+    let sent = cc.get(asia[0]).unwrap();
+    assert_eq!(sent.stand, Stand::Front(front));
+    assert!(sent.march.is_some_and(|m| !m.by_sea && m.under_way));
+    assert!((1..20).contains(&sent.transit), "{}", sent.transit);
+    let stays = cc.get(asia[1]).unwrap();
+    assert_eq!((stays.stand, stays.transit), (Stand::Theatre, 0));
+    s.sim.run_until(Date::new(1925, 7, 1));
+    whole(&d, s.world(), "SOV");
+    let cc = mine(s.world(), "SOV");
+    assert_eq!(
+        cc.get(asia[0]).map(|c| (c.transit, c.march)),
+        Some((0, None))
+    );
 }
