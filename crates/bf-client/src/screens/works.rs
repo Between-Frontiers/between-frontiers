@@ -60,20 +60,22 @@ pub struct WorksUi {
     pub saved_priority: Option<[u8; PUBLIC_CATEGORIES]>,
     /// The private works' list is open.
     pub private_open: bool,
+    /// The power lines.
+    pub lines: super::works_lines::LinesUi,
 }
 
-fn state_name(i18n: &I18n, world: Option<&crate::world::World>, state: u16) -> String {
+pub(super) fn state_name(i18n: &I18n, world: Option<&crate::world::World>, state: u16) -> String {
     world
         .and_then(|w| w.states.get(usize::from(state).saturating_sub(1)))
         .map_or_else(|| "—".into(), |s| crate::text::state_name(i18n, &s.def))
 }
 
-fn share(i18n: &I18n, x: f64) -> String {
+pub(super) fn share(i18n: &I18n, x: f64) -> String {
     crate::text::share_text(i18n, x, 0)
 }
 
 /// "March 1926": the month a work `weeks` from `today` is ready.
-fn ready(i18n: &I18n, today: Date, weeks: i64) -> String {
+pub(super) fn ready(i18n: &I18n, today: Date, weeks: i64) -> String {
     let d = Date::from_days(today.to_days() + weeks.max(0) * 7);
     i18n.tr_args(
         "works-ready-month",
@@ -605,7 +607,12 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
     }
 
-    // 4. Ordering a work: the building, then the state.
+    // 4. The power lines.
+    if let Some(lines) = &view.lines {
+        super::works_lines::show(ui, cx, lines);
+    }
+
+    // 5. Ordering a work: the building, then the state.
     bf_ui_kit::gap(ui, space::MD);
     bf_ui_kit::divider(ui);
     bf_ui_kit::heading(ui, &i18n.tr("works-new"));

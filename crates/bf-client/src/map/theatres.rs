@@ -7,14 +7,14 @@ use egui::{Align2, Color32, Pos2, Rect, Vec2};
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::theatre_ink::{InkCallback, Lines, Uniforms};
+use super::theatre_ink::{InkCallback, Lines, Uniforms, Weight};
 use super::{Camera, Label, MapData};
 use crate::world::World;
 use bf_ui_kit::palette::{Rgb, map as colors, opaque};
 
 /// The least step of a line, in texels, from the finest: from afar most points would fall on the
 /// same pixel, and a line that turns within its own width frays.
-const STEPS: [f32; 5] = [0.12, 0.5, 2.0, 6.0, 12.0];
+pub(super) const STEPS: [f32; 5] = [0.12, 0.5, 2.0, 6.0, 12.0];
 /// The longest step that still looks smooth, in points.
 const SMOOTH: f32 = 2.0;
 /// Letters of a name, in points.
@@ -39,7 +39,7 @@ fn by_province(world: &World, theatres: &Theatres) -> Vec<u16> {
 }
 
 /// The points at least `step` apart, with both ends.
-fn thinned(points: &[Pos2], step: f32) -> Vec<Pos2> {
+pub(super) fn thinned(points: &[Pos2], step: f32) -> Vec<Pos2> {
     let mut out: Vec<Pos2> = Vec::new();
     for (i, p) in points.iter().enumerate() {
         let last = i + 1 == points.len();
@@ -51,7 +51,7 @@ fn thinned(points: &[Pos2], step: f32) -> Vec<Pos2> {
 }
 
 /// The coarsest of [`STEPS`] that looks smooth at this zoom.
-fn level(zoom: f32) -> usize {
+pub(super) fn level(zoom: f32) -> usize {
     STEPS.iter().rposition(|s| s * zoom <= SMOOTH).unwrap_or(0)
 }
 
@@ -83,7 +83,7 @@ impl Layer {
         let levels = STEPS.map(|step| {
             let from = lines.0.len() as u32;
             for (sides, points) in &borders {
-                lines.add(&thinned(points, step), *sides);
+                lines.add(&thinned(points, step), *sides, Weight::Theatre);
             }
             from..lines.0.len() as u32
         });
@@ -104,18 +104,10 @@ impl Layer {
         if range.is_empty() {
             return;
         }
-        let colour = |c: Color32| c.to_array().map(|v| f32::from(v) / 255.0);
-        let ppp = painter.ctx().pixels_per_point();
-        let origin = camera.center - rect.size() / 2.0 / camera.zoom;
+        let inks = [colors::label_ink(225), colors::label_paper(110)];
         let uniforms = Uniforms {
-            ink: colour(colors::label_ink(225)),
-            paper: colour(colors::label_paper(110)),
-            origin: origin.into(),
-            size: (rect.size() * ppp).into(),
-            zoom: camera.zoom * ppp,
-            tilt: camera.tilt,
-            ppp,
             lit: lit.map_or(0, |t| u32::from(t) + 1),
+            ..Uniforms::new(painter, rect, camera, inks, 1.0)
         };
         painter.add(egui_wgpu::Callback::new_paint_callback(
             rect,

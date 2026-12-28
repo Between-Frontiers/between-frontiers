@@ -218,6 +218,8 @@ pub struct TabContext<'a> {
     pub goto: &'a mut Option<Tab>,
     /// The link to the technology tree was pressed.
     pub open_research: &'a mut bool,
+    /// The same, with the technology of this key in the middle.
+    pub open_technology: &'a mut Option<String>,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
@@ -236,6 +238,8 @@ pub struct GovernmentResponse {
     pub renegotiate: Option<(String, bf_sim::treaty::Proposal)>,
     /// Open the technology tree in place of this window.
     pub open_research: bool,
+    /// The same, at the technology of this key.
+    pub open_technology: Option<String>,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
     /// Open the war window at the top, on the support.
@@ -378,6 +382,7 @@ pub fn show(
             renegotiate: &mut out.renegotiate,
             goto: &mut goto,
             open_research: &mut out.open_research,
+            open_technology: &mut out.open_technology,
             open_routes: &mut out.open_routes,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,

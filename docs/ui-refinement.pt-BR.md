@@ -616,6 +616,15 @@ rolagem fica onde estava.
     lista da SV1); hoje ela guarda a semana, o ano corrente e o ano fechado, que está nas contas
     externas de Moeda e dívida.
 
+### Lente dos sistemas elétricos
+
+- **A sombra do relevo pesa mais que as divisas.** Nesta lente o relevo entra com metade da força, e na
+  encosta escura duas cores da paleta ainda se aproximam; o contorno dos sistemas é que as separa. Falta
+  decidir se as lentes de cor têm todas o relevo mais fraco.
+- **A curva da linha sugere um traçado que não existe.** Ela vem do desenho das ferrovias e só serve para a
+  linha não cair sobre o trilho da mesma divisa; um traço reto com deslocamento diria melhor que é um
+  esquema.
+
 ## Candidatos a simplificação
 
 Pedido do dono de 2026-12-03 para a rodada de decisões de diversão: onde o realismo pesa contra o
@@ -837,5 +846,4 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   catálogo de encomendas pode trazer o custo por unidade na etiqueta do tipo; Pessoal em guerra ainda tem texto cinza
   demais.
 - **Pasta das Leis, depois do desenho novo.** A 1280, ao comparar, os nomes dos lados não cabem sobre as barras dos
-  grupos, e só a régua do pé os diz; o link da pesquisa que falta abre a Pesquisa sem ir à tecnologia; as forças dos
-  grupos podem somar 99,3 %, porque a simulação corta as casas de cada uma.
+  grupos, e só a régua do pé os diz; as forças dos grupos podem somar 99,3 %, porque a simulação corta as casas de cada uma.

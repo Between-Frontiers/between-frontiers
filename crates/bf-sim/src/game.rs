@@ -1401,8 +1401,8 @@ pub enum GameCommand {
         class: u8,
         circuits: u16,
     },
-    /// Gives up the government's line going up between `a` and `b`; the points already paid are
-    /// lost.
+    /// Gives up the government's line going up between `a` and `b`, or only asked for; the points
+    /// already paid are lost.
     CancelLine { tag: String, a: u32, b: u32 },
 }
 
@@ -1751,6 +1751,9 @@ impl Command<GameWorld> for GameCommand {
                     return;
                 };
                 let border = (*a.min(b), *a.max(b));
+                // One asked for today has no work yet: the request itself goes.
+                (world.power_lines.requests)
+                    .retain(|q| (q.a, q.b) != border || usize::from(q.market) != ci);
                 let regions = &world.econ.regions;
                 world.power_lines.works.retain(|w| {
                     (w.a, w.b) != border
