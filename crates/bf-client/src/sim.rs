@@ -86,6 +86,8 @@ pub struct Snapshot {
     pub goods: Option<Arc<crate::goods_view::GoodsView>>,
     /// Every state's figures, read once a month (the state panel).
     pub states: Option<Arc<crate::state_view::StatesView>>,
+    /// The power lines and the systems they make, read once a month; `None` with them off.
+    pub power: Option<Arc<crate::power_view::PowerView>>,
     /// The monuments of the player's states; `None` with `monuments` off.
     pub monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
     /// The production methods of the player's buildings, read once a month (the economy
@@ -640,6 +642,7 @@ struct Monthly {
     buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
     goods: Option<Arc<crate::goods_view::GoodsView>>,
     states: Option<Arc<crate::state_view::StatesView>>,
+    power: Option<Arc<crate::power_view::PowerView>>,
     monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
     methods: Option<Arc<crate::methods_view::MethodsView>>,
     agreements: Option<Arc<crate::agreements_view::AgreementsView>>,
@@ -764,6 +767,21 @@ fn states_of(
         _ => {
             let r = rules.as_ref()?;
             crate::state_view::read(session.world(), &r.catalogue, date, &r.switches).map(Arc::new)
+        }
+    }
+}
+
+/// The power lines of the world, read again on a new month.
+fn power_of(
+    session: &Session,
+    rules: &Rules,
+    last: &Option<Arc<crate::power_view::PowerView>>,
+) -> Option<Arc<crate::power_view::PowerView>> {
+    let date = session.clock().date;
+    match last {
+        Some(v) if v.month == (date.year, date.month) => Some(Arc::clone(v)),
+        _ => {
+            crate::power_view::read(session.world(), &rules.as_ref()?.catalogue, date).map(Arc::new)
         }
     }
 }
@@ -1548,6 +1566,7 @@ impl Monthly {
             buildings: buildings_of(session, rules, &last.buildings),
             goods: goods_of(session, rules, &last.goods),
             states: states_of(session, rules, &last.states),
+            power: power_of(session, rules, &last.power),
             monuments: monuments_of(session, rules, &last.monuments),
             methods: methods_of(session, rules, &last.methods),
             agreements: agreements_of(session, rules, &last.agreements),
@@ -1610,6 +1629,7 @@ fn snapshot_of(
         buildings: monthly.buildings,
         goods: monthly.goods,
         states: monthly.states,
+        power: monthly.power,
         monuments: monthly.monuments,
         methods: monthly.methods,
         agreements: monthly.agreements,

@@ -289,6 +289,21 @@ legend-local = Demand met in the state
 legend-unmet = Short
 legend-met = Met
 tip-local = { $good }: { $share } of demand met
+lens-systems = Power systems
+legend-systems = Neighbours of the same colour are joined by power lines
+legend-systems-count = { $systems ->
+    [0] No system yet
+    [one] { $systems } system in the world
+   *[other] { $systems } systems in the world
+}
+legend-systems-alone = No line to another state
+legend-systems-off = Power lines between states are off in this game.
+legend-line-working = Line in service
+legend-line-full = Full: it carries all it can
+legend-line-stopped = Stopped by a front or a border
+legend-line-going-up = Going up
+tip-systems = Power system of { $states } states · uses { $demand } GWh a week · { $met } met
+tip-systems-alone = No power line to another state
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
