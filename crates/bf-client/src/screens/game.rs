@@ -753,6 +753,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         world.live_pick = live_pick;
         world.live_gold = snap.gold_map.clone();
         world.live_states = snap.states.clone();
+        world.live_power = snap.power.clone();
         let month = (snap.date.year, snap.date.month);
         let lens_data_new = !same(&snap.lens_influence, &state.lens_seen.0)
             || !same(&snap.blocs, &state.lens_seen.1)
@@ -764,7 +765,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let live = match view.lens {
                 // Read once a month, as the local goods: the regimes change at most once a week,
                 // the states' figures are the month's.
-                Lens::Local(_) | Lens::Gold | Lens::State(_) => state.live_month != Some(month),
+                Lens::Local(_) | Lens::Systems | Lens::Gold | Lens::State(_) => {
+                    state.live_month != Some(month)
+                }
                 Lens::Influence { .. } | Lens::Blocs(_) | Lens::War => lens_data_new,
                 Lens::Fronts => fronts_new,
                 Lens::Pick => pick_new,

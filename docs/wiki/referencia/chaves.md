@@ -2,7 +2,7 @@
 
 # Chaves de regra
 
-Cada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`.
+Cada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`, que os testes e o `bf-bench` leem; o jogo abre com `data/profiles/play.ron`, que liga todas menos as que ele justifica.
 
 | Chave | Estado | O que faz |
 |---|---|---|

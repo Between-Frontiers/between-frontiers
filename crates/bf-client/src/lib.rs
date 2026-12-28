@@ -37,6 +37,7 @@ pub mod paths;
 pub mod pen;
 pub mod points;
 pub mod population;
+pub mod power_view;
 pub mod private_debt_view;
 pub mod propaganda_view;
 pub mod saves;
