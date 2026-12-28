@@ -776,6 +776,11 @@
     // month and voted at the end. The form of government and the countries without a player stay as
     // they are. Needs `who_governs`. Off: a law is in force the next day.
     law_takes_time: false,
+    // Ruling by decree (docs/politics.pt-BR.md, "Decreto"; data/politics/decrees.ron): in an emergency
+    // about the subject, or under the law of emergency powers, the player puts a law in force at once.
+    // It costs legitimacy, is confirmed two months later where there are elections and voted after a
+    // year. Needs `law_takes_time`. Off: the command does nothing.
+    rule_by_decree: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

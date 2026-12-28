@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use bf_sim::bills::{Bill, BillsSetup, Reading as TermReading, Rest};
+use bf_sim::decrees::{Decree, DecreesSetup, Shut, Terms as DecreeTerms};
 use bf_sim::game::{GameCommand, GameWorld};
 use bf_sim::governing::GoverningSetup;
 use bf_sim::politics::{
@@ -47,6 +48,8 @@ pub struct Live {
     pub locked: Vec<(u16, String, Stage)>,
     /// The laws that take time (`law_takes_time`, [`Live::terms`]); `None` with the switch off.
     pub bills: Option<Bills>,
+    /// Ruling by decree (`rule_by_decree`, [`Live::by_decree`]); `None` with the switch off.
+    pub decrees: Option<Decrees>,
     /// The tax the budget asks for and each class's income: a ceiling above what is asked for
     /// moves nobody. `None` before the simulation measured them.
     pub taxes: Option<TaxContext>,
@@ -60,6 +63,24 @@ pub struct Bills {
     pub open: Option<Bill>,
     /// The laws that fell and keep their subject at rest.
     pub rests: Vec<Rest>,
+}
+
+/// The country's decree and what each law would meet if it were decreed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Decrees {
+    pub terms: Vec<(u16, Result<DecreeTerms, Shut>)>,
+    pub standing: Option<StandingDecree>,
+    /// Months to the confirmation and to the end.
+    pub months: (u8, u8),
+}
+
+/// A law in force by decree and its next vote.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StandingDecree {
+    pub decree: Decree,
+    pub due: Date,
+    /// Whether it would survive that vote if it were today.
+    pub stays: bool,
 }
 
 impl Live {
@@ -83,6 +104,7 @@ impl Live {
             changes: p.law_changes(c).cloned().collect(),
             locked: Vec::new(),
             bills: None,
+            decrees: None,
             taxes: p.taxes.get(c).copied(),
         })
     }
@@ -125,6 +147,39 @@ impl Live {
             terms: (0..politics.laws.len()).filter_map(of).collect(),
             open: world.bills.of(c).cloned(),
             rests: world.bills.rests.iter().filter(resting).cloned().collect(),
+        });
+        self
+    }
+
+    /// The same politics with what a decree of each law would meet (`rule_by_decree`).
+    #[must_use]
+    pub fn by_decree(
+        mut self,
+        world: &GameWorld,
+        politics: &Politics,
+        (decrees, bills, governing): (&DecreesSetup, &BillsSetup, &GoverningSetup),
+        date: Date,
+    ) -> Self {
+        let Some(c) = world.countries.iter().position(|(_, c)| c.tag == self.tag) else {
+            return self;
+        };
+        let of = |l: usize| {
+            let r = decrees.read(bills, governing, politics, world, c, l, date)?;
+            Some((l as u16, r))
+        };
+        let standing = world.decrees.of(c).map(|d| StandingDecree {
+            due: decrees.due(d),
+            stays: if d.confirmed {
+                decrees.stays(bills, governing, politics, world, d, date)
+            } else {
+                (decrees.confirmation(politics, world, d)).is_none_or(|x| x.stands())
+            },
+            decree: d.clone(),
+        });
+        self.decrees = Some(Decrees {
+            terms: (0..politics.laws.len()).filter_map(of).collect(),
+            standing,
+            months: (decrees.file.confirm, decrees.file.ends),
         });
         self
     }
@@ -680,6 +735,31 @@ impl LawsView {
         Some((date.year + (at / 12) as i32, (at % 12) as u8 + 1))
     }
 
+    pub fn decrees(&self) -> Option<&Decrees> {
+        self.live.as_ref()?.decrees.as_ref()
+    }
+
+    /// What decreeing `law` meets; `None` where no decree can put it in force.
+    pub fn decree_terms(&self, law: usize) -> Option<&Result<DecreeTerms, Shut>> {
+        let mut all = self.decrees()?.terms.iter();
+        all.find(|(l, _)| usize::from(*l) == law).map(|(_, r)| r)
+    }
+
+    /// The decree that keeps `law` in force.
+    pub fn decreed(&self, law: usize) -> Option<&StandingDecree> {
+        let standing = self.decrees()?.standing.as_ref();
+        standing.filter(|s| usize::from(s.decree.law) == law)
+    }
+
+    /// The command that decrees `law`, where it can be decreed now.
+    pub fn decree(&self, law: usize) -> Option<GameCommand> {
+        let open = matches!(self.decree_terms(law), Some(Ok(_))) && !self.sent.contains(&law);
+        open.then(|| GameCommand::DecreeLaw {
+            tag: self.tag.clone(),
+            law: law as u16,
+        })
+    }
+
     /// The command that asks for `law`, or why it cannot be asked for now.
     pub fn propose(&self, law: usize) -> Result<GameCommand, Blocked<'_>> {
         match self.in_force(self.law_group(law)) {
@@ -703,6 +783,9 @@ impl LawsView {
     /// The bill in the way of `law`, one open or one that fell. A law with no term waits for none.
     fn waits(&self, law: usize) -> Option<Blocked<'_>> {
         self.term(law)?;
+        if let Some(Err(Shut::Resting(until))) = self.decree_terms(law) {
+            return Some(Blocked::Resting(*until));
+        }
         let bills = self.bills()?;
         if let Some(b) = &bills.open {
             return Some(Blocked::Busy(b.law.into()));
@@ -866,6 +949,7 @@ mod tests {
             changes: Vec::new(),
             locked: Vec::new(),
             bills: None,
+            decrees: None,
             taxes: None,
         };
         // Every class is asked for less than both laws allow.
@@ -901,6 +985,7 @@ mod tests {
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             bills: None,
+            decrees: None,
             taxes: None,
         });
         let waits = Blocked::NeedsTech("radio", Stage::Prototype);
@@ -1019,6 +1104,7 @@ mod tests {
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             bills: None,
+            decrees: None,
             taxes: None,
         };
         let view = cat.country("BRA", Some(&live)).unwrap();

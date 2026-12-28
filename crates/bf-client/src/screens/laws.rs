@@ -247,7 +247,10 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     });
     if let Some(command) = command {
         // A bill taken back asks for nothing.
-        let asks = matches!(command, GameCommand::SetLaw { .. });
+        let asks = matches!(
+            command,
+            GameCommand::SetLaw { .. } | GameCommand::DecreeLaw { .. }
+        );
         picked.sent = asks.then_some((law, cx.snap.tick));
         cx.commands.push(command);
     }
@@ -553,7 +556,7 @@ fn laws(
         bf_ui_kit::caption(ui, &i18n.tr("laws-history"));
         for (date, from, to, by) in changes {
             // The day the clock shows it in force, as the button said.
-            let date = if by == Enactor::Command {
+            let date = if matches!(by, Enactor::Command | Enactor::Overturned) {
                 date.next_day()
             } else {
                 date
@@ -562,6 +565,7 @@ fn laws(
                 Enactor::Command => i18n.tr("laws-by-command"),
                 Enactor::Groups => i18n.tr("laws-by-groups"),
                 Enactor::Programme(_) => i18n.tr("laws-by-programme"),
+                Enactor::Overturned => i18n.tr("laws-by-overturned"),
                 // H7b: a law the movement won led by a character names it.
                 Enactor::Led(m, ch) if crate::characters_view::name_of(ch).is_some() => i18n
                     .tr_args(
@@ -793,6 +797,10 @@ impl Chosen<'_> {
             Err(Blocked::NeedsTech(..) | Blocked::Busy(_)) => ACT_H + NEEDS_H,
             _ => ACT_H,
         };
+        let act = match self.view.decree(self.law) {
+            Some(_) => act + space::XS + ACT_H,
+            None => act,
+        };
         match (self.held(), narrow) {
             (true, true) => SIDES_H.max(act),
             (true, false) => SIDES_H + space::SM + act,
@@ -813,6 +821,7 @@ impl Chosen<'_> {
     fn show(&self, ui: &mut Ui) {
         let (i18n, view, law) = (self.i18n, self.view, self.law);
         super::law_term::show(ui, i18n, view, law, self.date);
+        super::law_decree::show(ui, i18n, view, law, self.date);
         // What the law in force does is in the table.
         let current = view.in_force(view.law_group(law));
         if let Some(current) = current.filter(|&c| c != law) {
@@ -955,6 +964,15 @@ impl Chosen<'_> {
     }
 
     fn act(&self, ui: &mut Ui, leads: &mut Leads) -> Option<GameCommand> {
+        let asked = self.ask(ui, leads);
+        let decree = self.view.decree(self.law).filter(|_| {
+            bf_ui_kit::gap(ui, space::XS);
+            super::law_decree::button(ui, self.i18n, self.view, self.law)
+        });
+        decree.or(asked)
+    }
+
+    fn ask(&self, ui: &mut Ui, leads: &mut Leads) -> Option<GameCommand> {
         let i18n = self.i18n;
         // A law that takes time says when it is voted, the others when they are in force.
         let vote = self.view.vote(self.law, self.date);

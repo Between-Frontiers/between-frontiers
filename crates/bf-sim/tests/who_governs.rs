@@ -311,11 +311,11 @@ fn a_save_keeps_who_governs_and_one_of_115_opens() {
     // of 116 ends before the part-time forces, another empty list.
     let mut old = w.clone();
     old.governing = Default::default();
-    // Every version up to 118 ends before the economic crisis, the men disbanded and the
-    // laws on their way (three lists): five empty lists.
+    // Every version up to 118 ends before the economic crisis, the men disbanded, the laws on
+    // their way (three lists) and the decrees (four): nine empty lists.
     let of_118 = |w: &GameWorld| {
         let mut bytes = encode_world(w, None).unwrap();
-        assert_eq!(bytes.split_off(bytes.len() - 5), [0; 5]);
+        assert_eq!(bytes.split_off(bytes.len() - 9), [0; 9]);
         bytes
     };
     let mut bytes = of_118(&old);

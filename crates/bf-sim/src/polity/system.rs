@@ -134,6 +134,8 @@ pub struct PoliticsSystem {
     governing: Option<Arc<crate::governing::GoverningSetup>>,
     /// The laws that take time (`Switches::law_takes_time`); `None` off.
     bills: Option<Arc<crate::bills::BillsSetup>>,
+    /// Ruling by decree (`Switches::rule_by_decree`); `None` off.
+    decrees: Option<Arc<crate::decrees::DecreesSetup>>,
 }
 
 impl PoliticsSystem {
@@ -190,6 +192,7 @@ impl PoliticsSystem {
             programmes: None,
             governing: None,
             bills: None,
+            decrees: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -253,6 +256,12 @@ impl PoliticsSystem {
     /// The same system with the laws that take time (`Switches::law_takes_time`).
     pub fn with_bills(mut self, bills: Option<Arc<crate::bills::BillsSetup>>) -> Self {
         self.bills = bills;
+        self
+    }
+
+    /// The same system with ruling by decree (`Switches::rule_by_decree`).
+    pub fn with_decrees(mut self, decrees: Option<Arc<crate::decrees::DecreesSetup>>) -> Self {
+        self.decrees = decrees;
         self
     }
 
@@ -456,6 +465,10 @@ impl PoliticsSystem {
             let mut support = i32::from(st.support);
             if pressure > 0 {
                 let mut growth = i32::from(kind.growth);
+                if let (Some(d), GoalRef::Law(l)) = (self.decrees.as_deref(), kind.goal) {
+                    let state = out.decrees.as_ref().unwrap_or(&world.decrees);
+                    growth = growth * d.growth(p, state, c, l) / 1000;
+                }
                 if let Some((faster, damp)) = media {
                     let held = growth * damp / 1000;
                     if Some(k) != self.regime_change {
@@ -498,8 +511,12 @@ impl PoliticsSystem {
             .strikes
             .as_ref()
             .map_or(0, |s| world.strikes.dent(c, &s.rules.answers));
+        let decrees = (self.decrees.as_deref()).map_or(0, |d| {
+            d.dent(out.decrees.as_ref().unwrap_or(&world.decrees), c)
+        });
         let legitimacy =
-            (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments - strike).clamp(0, 1000);
+            (1000 - mobilized_total * LEGITIMACY_LOSS + head + monuments - strike - decrees)
+                .clamp(0, 1000);
         out.movements.push((c, movements, legitimacy as u16));
         if !decide {
             return;
@@ -626,6 +643,76 @@ impl PoliticsSystem {
             .sum()
     }
 
+    /// The decrees of the day: what was due is voted, and the player's new one enters in force.
+    fn decrees(
+        &self,
+        date: Date,
+        world: &GameWorld,
+        (d, b, g): (
+            &crate::decrees::DecreesSetup,
+            &crate::bills::BillsSetup,
+            &crate::governing::GoverningSetup,
+        ),
+        player: Option<usize>,
+        out: &mut Changes,
+    ) {
+        let p = &*self.politics;
+        let mut state = world.decrees.clone();
+        let mut touched: Vec<usize> = (state.standing.iter().map(|x| x.country))
+            .chain(state.scars.iter().map(|x| x.country))
+            .map(usize::from)
+            .collect();
+        for (c, l) in d.day(b, g, p, world, date, &mut state) {
+            out.enact.push((c, l, Enactor::Overturned));
+        }
+        for (c, l) in std::mem::take(&mut state.asked) {
+            let (c, law) = (usize::from(c), usize::from(l));
+            if player != Some(c) || law >= p.laws.len() {
+                continue;
+            }
+            // The vote of the day on the same subject comes first.
+            let subject = p.laws[law].group;
+            let voted = |e: &(u16, u16, Enactor)| {
+                usize::from(e.0) == c && p.laws[usize::from(e.1)].group == subject
+            };
+            if out.enact.iter().any(voted) {
+                continue;
+            }
+            let Some(Ok(terms)) = d.read(b, g, p, world, c, law, date) else {
+                continue;
+            };
+            let group = usize::from(p.laws[law].group);
+            let Some(before) = world.politics.law_in_force(c, group) else {
+                continue;
+            };
+            out.enact.push((c as u16, l, Enactor::Command));
+            state.standing.push(crate::decrees::Decree {
+                country: c as u16,
+                law: l,
+                before,
+                since: date,
+                confirmed: terms.confirmation.is_none(),
+                price: terms.price,
+            });
+            // The bill on the same subject has nothing left to change.
+            let bills = out.bills.as_ref().unwrap_or(&world.bills);
+            if (bills.of(c)).is_some_and(|x| usize::from(p.laws[usize::from(x.law)].group) == group)
+            {
+                let mut bills = bills.clone();
+                bills.withdraw(c);
+                out.bills = Some(bills);
+            }
+            touched.push(c);
+        }
+        touched.sort_unstable();
+        touched.dedup();
+        out.dents = (touched.into_iter())
+            .map(|c| (c, d.dent(&state, c) - d.dent(&world.decrees, c)))
+            .filter(|x| x.1 != 0)
+            .collect();
+        out.decrees = Some(state);
+    }
+
     /// Who is in the street for each law one step from those of `c`, per mille of the people: the
     /// strongest movement for it, as the government of a country without a player counts it.
     fn street(&self, world: &GameWorld, c: usize, facts: &[Facts; 2]) -> Vec<(u16, u16, u16)> {
@@ -726,6 +813,10 @@ pub struct Changes {
     governing: Option<crate::governing::GoverningState>,
     /// The bills, on the days they move or one is asked for.
     bills: Option<crate::bills::BillsState>,
+    /// The decrees, on the days there is one, and the legitimacy (country, per mille) they take or
+    /// give back that day.
+    decrees: Option<crate::decrees::DecreesState>,
+    dents: Vec<(usize, i32)>,
 }
 
 impl System<GameWorld> for PoliticsSystem {
@@ -782,6 +873,14 @@ impl System<GameWorld> for PoliticsSystem {
             }
             out.bills = Some(state);
         }
+        if let (Some(d), Some(b), Some(g)) = (
+            self.decrees.as_deref(),
+            self.bills.as_deref(),
+            self.governing.as_deref(),
+        ) && !world.decrees.is_empty()
+        {
+            self.decrees(ctx.date, world, (d, b, g), player, &mut out);
+        }
         // Laws asked for by command, the newest request of each group.
         let group = |l: u16| p.laws.get(usize::from(l)).map(|law| usize::from(law.group));
         for (i, &(c, l)) in s.pending.iter().enumerate() {
@@ -799,6 +898,12 @@ impl System<GameWorld> for PoliticsSystem {
                 // Only the player's laws take time: the others in the list are the AI's.
                 let who = out.governing.as_ref().unwrap_or(&world.governing);
                 match self.bills.as_deref() {
+                    // A decree overturned closes its subject to the bills too.
+                    Some(_)
+                        if player == Some(usize::from(c))
+                            && (out.decrees.as_ref().unwrap_or(&world.decrees))
+                                .resting(p, c.into(), g, ctx.date)
+                                .is_some() => {}
                     Some(b)
                         if player == Some(usize::from(c))
                             && b.takes_time(p, s, who, usize::from(c), usize::from(l)) =>
@@ -919,6 +1024,11 @@ impl System<GameWorld> for PoliticsSystem {
         if let Some(b) = changes.bills {
             world.bills = b;
         }
+        if let Some(d) = changes.decrees {
+            world.decrees = d;
+        }
+        // Asked for with the switch off, it is dropped.
+        world.decrees.asked.clear();
         let s = &mut world.politics;
         let mut changed = Vec::new();
         for (c, l, by) in changes.enact {
@@ -946,6 +1056,12 @@ impl System<GameWorld> for PoliticsSystem {
         }
         if let Some(taxes) = changes.taxes {
             s.taxes = taxes;
+        }
+        // In January the reading below already counts them.
+        for (c, dent) in changes.dents {
+            if let Some(v) = s.legitimacy.get_mut(c) {
+                *v = (i32::from(*v) - dent).clamp(0, 1000) as u16;
+            }
         }
         for (c, movements, legitimacy) in changes.movements {
             s.movements[c] = movements;

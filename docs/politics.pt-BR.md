@@ -465,6 +465,29 @@ apoia, o dia da posse e as leis em vigor naquele dia (`GameWorld::governing`).
 - **Valores de desenho:** a tabela inteira, o peso de metade e o limite de -300.
 - **Limites.** Não há eleição nem golpe: uma ditadura estável não muda de base.
 
+### Decreto (chave `rule_by_decree`, desligada)
+
+Regra em `crates/bf-sim/src/decrees.rs`, valores em `data/politics/decrees.ron`. Precisa de
+`law_takes_time`. O jogador põe uma lei em vigor no dia seguinte, sem votação (`DecreeLaw`), um decreto
+por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
+
+- **Quando abre:** com uma emergência de peso 500 ou mais ligada ao assunto (a tabela é a do prazo das
+  leis; a crise econômica abre só bancos e impostos), mesmo sem maioria; ou com a lei `emergency_powers`
+  em vigor, para qualquer assunto. Nunca para a forma de governo nem para lei sem a tecnologia.
+- **Preço em legitimidade:** força dos grupos fora do governo e contrários à lei × 0,3, vezes 1 com a
+  legitimidade cheia a 2 com ela em zero. Onde não há voto, pagam os contrários que governam. A perda
+  dura enquanto o decreto dura.
+- **Movimentos** por outra lei do mesmo assunto crescem 50 % mais rápido enquanto isso.
+- **Confirmação, só onde há voto:** no segundo dia 1 depois do decreto, ele cai se a força de fora e
+  contrária passa da força do governo que não é contrária. Fora do governo e indiferente, abstém-se.
+- **Fim, aos 12 meses:** a votação do prazo das leis. O decreto vira lei comum, sem mais custo, se voltar
+  à lei anterior não teria maioria.
+- **Derrubado:** volta a lei anterior, o assunto descansa dois anos (para decreto e para proposta), e o
+  preço é cobrado de novo; os dois se apagam em 12 meses.
+- **Lei trocada por outro caminho** encerra o decreto sem cobrança.
+- **Fora desta versão:** o efeito nas greves.
+- **Valores de desenho:** todos os números.
+
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
 Regra em `crates/bf-sim/src/bills.rs`, valores em `data/politics/bills.ron`. Precisa de `who_governs`. A
