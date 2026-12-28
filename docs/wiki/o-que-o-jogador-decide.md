@@ -97,6 +97,8 @@ Exceções:
   fila e abre a encomenda, para que o nível seja do Estado quando ficar pronto.
 - `SendDivisionsTimed` é a forma que a sessão dá ao `SendDivisions` no clique: grava as semanas
   de trânsito de cada divisão na hora. As telas emitem `SendDivisions`.
+- `BuildLine` e `CancelLine` pedem ao governo uma linha de energia entre dois estados vizinhos, ou
+  desistem dela (regra `power_lines`, desligada); a tela vem num PR próprio.
 - `AnswerStrike` responde a uma greve em paz (ceder, esperar ou reprimir; regra `peace_strikes`,
   desligada). A tela, nas Agendas, vem em PR próprio; até lá, quatro semanas sem resposta valem por esperar.
 - `MergeContingents`, `SplitContingents`, `RegroupContingents`, `DisbandContingents`,

@@ -31,6 +31,17 @@
     load_factor: 600,
     // Dollars of 1919 per kilowatt of steam plant, to weigh a line against a plant.
     plant_dollars_per_kw: 109.5,
+    // What new lines bring and the plants built for the switches of method that wait for power
+    // make: per mille a year of what the country's plants make. British generation grew 10.4 % a year from 1925 to 1933
+    // (data/history/production.csv: 6.99 to 15.46 TWh).
+    plant_growth: 100,
+    // The methods that need a network of their own to use the power, in dollars of 1919 per kilowatt
+    // they draw. Railways: US$ 570,085,000 of contact line, substations and engines, less the
+    // engines let go, for 19,127 miles of track that draw 850,000 kW and 4,400 GWh a year (the 1921
+    // report, tables 36 and 42 and p. 76).
+    wired: [
+        (building: "railway", method: "electric_railway", dollars_per_kw: 670.7),
+    ],
     // `reach`: how many lines of the class in a row power crosses in a week. A path of mixed
     // classes adds up the shares of the reach it uses. `loss`: per mille each 100 km.
     classes: [

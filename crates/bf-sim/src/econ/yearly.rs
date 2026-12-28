@@ -7,6 +7,7 @@ use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
 use rayon::prelude::*;
 
 use super::catalogue::Catalogue;
+use super::line_works::Asked;
 use super::monthly::best_method_with_family;
 use super::state::YearRecord;
 use super::switching::{Switching, SwitchingState};
@@ -577,6 +578,9 @@ struct Switched {
     /// take up the tractor out of each market's quota (`econ::tractor`).
     moved: Vec<Moved>,
     crossed: Vec<i64>,
+    /// By region that looked at its methods, what the switches that wait for power ask of the
+    /// lines (`econ::line_works`); empty without `power_lines`.
+    asked: Vec<(usize, Asked)>,
 }
 
 /// Whether a method that scores `new` (`monthly::method_score`) beats the one in use, `current`,
@@ -630,6 +634,8 @@ struct Wishes {
     gains: Vec<Fixed>,
     /// Levels whose switch waits, by the local good the state lacks (`Catalogue::local` order).
     held: Vec<i64>,
+    /// What those that wait for power ask of the lines (`Switches::power_lines`).
+    asked: Asked,
 }
 
 /// By region, the levels whose next method waits for each local good (`Catalogue::local` order):
@@ -742,6 +748,11 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                                     super::monthly::method_score(&b.methods[mi as usize], profit),
                                     super::monthly::method_score(now, current),
                                     rule.real_loss,
+                                )
+                                && super::monthly::pays_wires(
+                                    super::monthly::wires(cat, p.kind as usize, mi, tfp),
+                                    profit - current,
+                                    &econ.markets[r.market as usize],
                                 ) =>
                         {
                             Some((mi, profit - current))
@@ -798,11 +809,24 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                 (*li, arrives[ri], sent.unwrap_or(Fixed::ZERO))
             });
             let national = &national[r.market as usize];
-            let (methods, held) = power_at_hand(cat, r, m, national, by_line, candidates);
+            let wanted: Vec<Option<(u8, Fixed)>> = if by_line.is_some() {
+                candidates.clone()
+            } else {
+                Vec::new()
+            };
+            let (methods, held, left) = power_at_hand(cat, r, m, national, by_line, candidates);
+            let asked = by_line.map_or_else(Asked::default, |(li, arrives, _)| {
+                let mut asked = waiting_for_power(cat, r, m, li, &wanted, &methods);
+                // What the lines would still bring is there for them, but not enough.
+                let rest = arrives.min(left[li]).max(Fixed::ZERO);
+                asked.serve(rest);
+                asked
+            });
             Wishes {
                 methods,
                 gains,
                 held,
+                asked,
             }
         })
         .collect()
@@ -819,9 +843,18 @@ fn method_switches(
 ) -> Switched {
     let cat = &*rule.cat;
     let econ = &world.econ;
+    let mut asked = Vec::new();
     let methods = wishes(rule, world, year, cohort)
         .into_iter()
-        .map(|w| (w.methods, w.gains))
+        .enumerate()
+        .map(|(ri, w)| {
+            if cat.power_lines.is_some()
+                && cohort.is_none_or(|c| usize::from(switch_month(ri)) - 1 == c)
+            {
+                asked.push((ri, w.asked));
+            }
+            (w.methods, w.gains)
+        })
         .collect();
     let waiting = rule.by_level.then_some(&world.switching);
     let tractor = rule.tractor.then(|| {
@@ -830,15 +863,20 @@ fn method_switches(
             world.tractors.open(econ.markets.len()),
         )
     });
-    paid_switches(
+    let owed: Vec<Fixed> = (0..econ.markets.len())
+        .map(|mi| world.power_lines.owed(cat, econ, mi))
+        .collect();
+    let paid = paid_switches(
         cat,
         econ,
+        &owed,
         methods,
         rule.loop_fix,
         rule.fear_keeps,
         waiting,
         tractor,
-    )
+    );
+    Switched { asked, ..paid }
 }
 
 /// `Switches::gradual_switches`: the month (1 to 12) on whose first day region `ri` looks at its
@@ -888,6 +926,13 @@ impl System<GameWorld> for MethodSwitches {
         };
         world.switching.orders.extend(changes.started);
         world.tractors.spend(&changes.crossed);
+        if !changes.asked.is_empty() {
+            let asked = &mut world.power_lines.asked;
+            asked.resize(world.econ.regions.len(), Asked::default());
+            for (ri, a) in changes.asked {
+                asked[ri] = a;
+            }
+        }
         let econ = &mut world.econ;
         for (r, methods) in econ.regions.iter_mut().zip(changes.methods) {
             for (p, m) in r.plants.iter_mut().zip(methods) {
@@ -908,9 +953,12 @@ impl System<GameWorld> for MethodSwitches {
 /// profitable for the money first, as far as the pool goes. A switch costs the equipment part
 /// (what is not building work) of the construction basket of a level of the new method; it
 /// joins the market's construction orders like the machines of a new level.
+#[allow(clippy::too_many_arguments)]
 fn paid_switches(
     cat: &Catalogue,
     econ: &super::Economy,
+    // What each fund still owes the power lines going up.
+    owed: &[Fixed],
     wanted: Vec<(Vec<u8>, Vec<Fixed>)>,
     loop_fix: bool,
     fear_keeps: bool,
@@ -930,8 +978,9 @@ fn paid_switches(
     let mut budget: Vec<Fixed> = econ
         .markets
         .iter()
-        .map(|m| {
-            let free = m.pool - super::monthly::committed(cat, m, loop_fix);
+        .zip(owed)
+        .map(|(m, lines)| {
+            let free = m.pool - super::monthly::committed(cat, m, loop_fix) - *lines;
             if fear_keeps {
                 super::confidence::open_to_works(m.confidence.as_ref(), free)
             } else {
@@ -1053,9 +1102,7 @@ fn paid_switches(
             for &(g, share, work) in &bd.construction {
                 if !work {
                     let money =
-                        (super::monthly::method_capital(cat, p.kind as usize, new as usize, tfp)
-                            * n)
-                            .mul_ratio(share, 1000);
+                        (switch_capital(cat, p.kind as usize, new, tfp) * n).mul_ratio(share, 1000);
                     orders[mi].push((g, money / m.price[g as usize]));
                 }
             }
@@ -1067,19 +1114,64 @@ fn paid_switches(
         started,
         moved,
         crossed,
+        asked: Vec::new(),
     }
+}
+
+/// What the switches of `r` that wait for power (`wanted`, against the `methods` it runs next)
+/// ask of the lines and plants, whatever the state has to spare. One waiting for transport too, or
+/// that would not pay its machines, asks nothing. `li`: the electricity's place among the local
+/// goods.
+fn waiting_for_power(
+    cat: &Catalogue,
+    r: &super::Region,
+    m: &super::Market,
+    li: usize,
+    wanted: &[Option<(u8, Fixed)>],
+    methods: &[u8],
+) -> Asked {
+    let mut out = Asked::default();
+    for ((p, want), now) in r.plants.iter().zip(wanted).zip(methods) {
+        let Some((mi, gain)) = want.filter(|w| w.0 != *now && w.1 != MANDATED) else {
+            continue;
+        };
+        let extra = more_use(cat, r, m, p, mi, cat.local[li]);
+        let tfp = plant_tfp(r, m, &cat.buildings[p.kind as usize]);
+        let machines = switch_cost(cat, p.kind as usize, mi, tfp);
+        let net = (gain * 52 - machines * super::monthly::hurdle(m)) * p.levels;
+        if extra.is_positive() && net.is_positive() {
+            out.lack += extra;
+            out.worth += net;
+        }
+    }
+    out
 }
 
 /// What switching a level to `method` costs: the equipment share of its capital
 /// (`monthly::level_capital`).
 fn switch_cost(cat: &Catalogue, kind: usize, method: u8, tfp: Fixed) -> Fixed {
-    let equipment: i64 = cat.buildings[kind]
+    switch_capital(cat, kind, method, tfp).mul_ratio(equipment_share(cat, kind), 1000)
+}
+
+/// The part of a level's construction basket that is not building work, per mille.
+fn equipment_share(cat: &Catalogue, kind: usize) -> i64 {
+    cat.buildings[kind]
         .construction
         .iter()
         .filter(|(_, _, work)| !work)
         .map(|(_, share, _)| *share)
-        .sum();
-    super::monthly::method_capital(cat, kind, method as usize, tfp).mul_ratio(equipment, 1000)
+        .sum()
+}
+
+/// The capital whose equipment share a switch to `method` buys: a level's, and the wires the
+/// method needs (`monthly::wires`), all of them equipment.
+fn switch_capital(cat: &Catalogue, kind: usize, method: u8, tfp: Fixed) -> Fixed {
+    let level = super::monthly::method_capital(cat, kind, method as usize, tfp);
+    let wires = super::monthly::wires(cat, kind, method, tfp);
+    if wires <= Fixed::ZERO {
+        return level;
+    }
+    level + wires.mul_ratio(1000, equipment_share(cat, kind).max(1))
 }
 
 /// What plant `p` would use of good `g` with `method` on top of what it uses now.
@@ -1105,7 +1197,7 @@ fn more_use(
 }
 
 /// What the state makes of local good `li` at full use, less what it used last week.
-fn own_spare(cat: &Catalogue, r: &super::Region, m: &super::Market, li: usize) -> Fixed {
+pub(super) fn own_spare(cat: &Catalogue, r: &super::Region, m: &super::Market, li: usize) -> Fixed {
     let g = cat.local[li];
     let made: Fixed = r
         .plants
@@ -1117,6 +1209,9 @@ fn own_spare(cat: &Catalogue, r: &super::Region, m: &super::Market, li: usize) -
                 .filter(|(gi, _)| *gi == g)
                 .map(|(_, q)| *q)
                 .sum();
+            if q == Fixed::ZERO {
+                return q;
+            }
             q * super::week::plant_capacity(cat, r, m, p)
         })
         .sum();
@@ -1127,7 +1222,8 @@ fn own_spare(cat: &Catalogue, r: &super::Region, m: &super::Market, li: usize) -
 /// The methods the plants of `r` run next year, from the switches they want (`candidates`, new
 /// method and gain). A switch that needs more of the state's own transport or power than the
 /// state has to spare waits, the most profitable first: a mill is electrified when there is a
-/// line to plug it into. Also the levels that wait, by the local good that falls short. `by_line`
+/// line to plug it into. Also the levels that wait, by the local good that falls short, and what
+/// is left to spare of each. `by_line`
 /// (`econ::power_lines`): the electricity's place among the local goods, what the lines could
 /// bring and what they took last week.
 fn power_at_hand(
@@ -1137,7 +1233,7 @@ fn power_at_hand(
     national: &[bool],
     by_line: Option<(usize, Fixed, Fixed)>,
     candidates: Vec<Option<(u8, Fixed)>>,
-) -> (Vec<u8>, Vec<i64>) {
+) -> (Vec<u8>, Vec<i64>, Vec<Fixed>) {
     let mut methods: Vec<u8> = r.plants.iter().map(|p| p.method).collect();
     let nl = cat.local.len();
     let mut held = vec![0; nl];
@@ -1180,7 +1276,7 @@ fn power_at_hand(
             }
         }
     }
-    (methods, held)
+    (methods, held, spare)
 }
 
 #[cfg(test)]
@@ -1303,14 +1399,16 @@ mod tests {
             Some((1, Fixed::from_int(5))),
             Some((1, Fixed::from_int(9))),
         ];
-        let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants.clone());
-        assert_eq!(got, (vec![0, 0, 1], vec![1]));
+        let (methods, held, _) =
+            power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants.clone());
+        assert_eq!((methods, held), (vec![0, 0, 1], vec![1]));
         // With the grid across the country, the state's own plants do not limit anyone.
-        let got = power_at_hand(&cat, &r, &Market::empty(3), &[true], None, wants.clone());
-        assert_eq!(got, (vec![0, 1, 1], vec![0]));
+        let (methods, held, _) =
+            power_at_hand(&cat, &r, &Market::empty(3), &[true], None, wants.clone());
+        assert_eq!((methods, held), (vec![0, 1, 1], vec![0]));
         // Nothing to spare: both wait.
         let (cat, r) = world(100);
-        let got = power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants);
-        assert_eq!(got, (vec![0, 0, 0], vec![2]));
+        let (methods, held, _) = power_at_hand(&cat, &r, &Market::empty(3), &[false], None, wants);
+        assert_eq!((methods, held), (vec![0, 0, 0], vec![2]));
     }
 }
