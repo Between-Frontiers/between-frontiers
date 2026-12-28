@@ -28,6 +28,10 @@ pub struct GovernmentView {
     /// Date the view was read on.
     pub date: Date,
     pub budget: Budget,
+    /// Whether [`Self::budget`] holds a week's accounts. A campaign opens on a Thursday and its
+    /// first week closes the Monday after: until then, unless the scenario filled them, the
+    /// revenue and most of the spending hold no figure, which is not a zero.
+    pub settled: bool,
     /// The budget levers (D1, D2, D4, D5): what the rule gives, what is fixed, the limits.
     pub levers: Option<bf_sim::econ::levers::LeversView>,
     /// The state's purchases and their military share (D3); filled where the catalogue is known.
@@ -241,6 +245,14 @@ impl GovernmentView {
     }
 }
 
+/// Whether the week's accounts were filled, by a week that closed or by the scenario. The payroll
+/// and the public services do not tell: every scenario opens with them.
+fn has_accounts(b: &Budget) -> bool {
+    [b.revenue, b.goods, b.works, b.interest, b.issued]
+        .iter()
+        .any(|x| *x != Fixed::ZERO)
+}
+
 /// Reads the player's country; `None` without a player or an economy.
 pub fn read(
     world: &GameWorld,
@@ -284,6 +296,7 @@ pub fn read(
     Some(GovernmentView {
         date,
         budget: m.budget.clone(),
+        settled: has_accounts(&m.budget) || m.demand.iter().any(|d| *d > Fixed::ZERO),
         money: m.money.clone(),
         folders: false,
         folder: None,
@@ -359,6 +372,7 @@ mod tests {
         GovernmentView {
             date: Date::new(1940, 1, 1),
             budget,
+            settled: true,
             money: Money::default(),
             folders: false,
             folder: None,
@@ -457,5 +471,19 @@ mod tests {
         let s = v.revenue_sources();
         assert_eq!(s, [70.0, 15.0, 5.0, 10.0]);
         assert!((s.iter().sum::<f64>() - 100.0).abs() < 1e-9);
+    }
+
+    /// The opening payroll alone is no week's account; a revenue the scenario fills is.
+    #[test]
+    fn accounts_are_empty_until_filled() {
+        let mut b = Budget {
+            payroll: Fixed::from_int(30),
+            services: Fixed::from_int(6),
+            revenue_avg: Fixed::from_int(40),
+            ..Budget::default()
+        };
+        assert!(!has_accounts(&b));
+        b.revenue = Fixed::from_int(40);
+        assert!(has_accounts(&b));
     }
 }

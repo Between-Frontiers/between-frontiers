@@ -612,3 +612,12 @@ law-effect-base-research_priority = How much the state wants to spend on researc
 law-effect-base-deposit_insurance = Share of bank deposits insured by the state.
 tip-node-line = There is a line between the two already. Click: see it
 map-system = System of { $name }
+
+## Opening a campaign
+
+loading-data = Reading the game's data
+loading-world = Building the world
+loading-save = Opening the saved world
+loading-figures = Working out the first figures
+loading-file = Saving the campaign
+loading-stopped = the loading stopped halfway
