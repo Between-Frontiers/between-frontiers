@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
-use bf_sim::econ::power_lines::live;
+use bf_sim::econ::line_works::{order, prospects};
+use bf_sim::econ::power_lines::{LineRequest, live};
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
@@ -279,4 +280,33 @@ fn the_player_strings_and_gives_up_a_line() {
     let w = s.world();
     assert!(circuits(w, &first) >= first.circuits + 2);
     assert!(!(w.power_lines.works.iter()).any(|x| x.public && (x.a, x.b) == (second.a, second.b)));
+}
+
+/// A line asked for as it was offered carries, once it goes up, what the offer said it would bring,
+/// to the same end.
+#[test]
+fn an_order_brings_what_the_offer_said() {
+    let d = on();
+    let mut seen = 0;
+    let mut s = session(d, 2);
+    s.sim.run_until(Date::new(1925, 9, 1));
+    let (w, tree) = (s.world(), d.tree.as_deref());
+    for mi in 0..w.econ.markets.len() {
+        let Some(found) = prospects(&d.catalogue, tree, w, mi) else {
+            continue;
+        };
+        for o in &found.offers {
+            let request = LineRequest {
+                market: mi as u16,
+                a: o.work.a,
+                b: o.work.b,
+                class: o.work.class,
+                circuits: o.work.circuits,
+            };
+            let work = order(&d.catalogue, tree, w, &request).expect("an offer may be ordered");
+            assert_eq!((work.to, work.load), (o.work.to, o.brings), "{request:?}");
+            seen += 1;
+        }
+    }
+    assert!(seen > 10, "{seen} offers");
 }

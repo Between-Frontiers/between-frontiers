@@ -202,15 +202,14 @@ fn systems_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     let near = |s: usize| world.states.get(s).map_or(&[][..], |s| &s.def.neighbours);
     let hues = view.map_or_else(Vec::new, |v| v.colours(colors::SYSTEMS.len(), near));
     for p in &world.provinces {
-        let system = view.zip(p.state).and_then(|(v, s)| *v.of.get(s)?);
-        out[p.def.id as usize] = match system {
-            Some(i) => opaque(hues[i].map_or(colors::FOREIGN_SYSTEM, |c| colors::SYSTEMS[c])),
-            None => match view.zip(p.state) {
-                Some((v, s)) if v.is_mine(s) => opaque(colors::HOME_ALONE),
-                Some(_) => opaque(colors::FOREIGN_ALONE),
-                None => opaque(colors::EMPTY),
+        out[p.def.id as usize] = opaque(match view.zip(p.state) {
+            Some((v, s)) => match v.of.get(s).copied().flatten() {
+                Some(i) => hues[i].map_or(colors::FOREIGN, |c| colors::SYSTEMS[c]),
+                None if v.is_mine(s) => colors::HOME_ALONE,
+                None => colors::FOREIGN,
             },
-        };
+            None => colors::EMPTY,
+        });
     }
     out
 }

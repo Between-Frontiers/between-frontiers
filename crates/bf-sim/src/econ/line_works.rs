@@ -241,8 +241,24 @@ pub struct Prospects {
     pub offers: Vec<Offer>,
     /// It knows how to string some line.
     pub knows: bool,
-    /// What its regions lack, a week, once the lines going up are finished.
-    pub short: Vec<(usize, Fixed)>,
+    /// The regions that lack power, once the lines going up are finished.
+    pub short: Vec<Short>,
+}
+
+/// What a region lacks a week.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Short {
+    pub region: usize,
+    /// The demand left unmet last week.
+    pub unmet: Fixed,
+    /// What the switches of method wait for: no demand yet.
+    pub waiting: Fixed,
+}
+
+impl Short {
+    pub fn lack(&self) -> Fixed {
+        self.unmet + self.waiting
+    }
 }
 
 /// The lines country `mi` could string this month; `None` without the lines.
@@ -261,10 +277,20 @@ pub fn prospects(
     let short = needs.short(world).swap_remove(mi);
     let classes = open_classes(rules, tree, world, mi);
     let survey = Survey { cat, rules, world };
+    // Where each end could serve the other, the one that pays more: a border has one line.
+    let mut offers = survey.offers(&classes, &short, &needs, price);
+    let mut seen = std::collections::BTreeSet::new();
+    offers.retain(|o| seen.insert((o.work.a, o.work.b)));
     Some(Prospects {
-        offers: survey.offers(&classes, &short, &needs, price),
+        offers,
         knows: classes.contains(&true),
-        short: short.into_iter().map(|i| (i, needs.of(i))).collect(),
+        short: (short.into_iter())
+            .map(|region| Short {
+                region,
+                unmet: needs.unmet[region],
+                waiting: needs.asked[region].lack,
+            })
+            .collect(),
     })
 }
 
@@ -540,6 +566,51 @@ fn unmet(world: &GameWorld, li: usize, ri: usize) -> Fixed {
     (world.econ.regions[ri].local.get(li)).map_or(Fixed::ZERO, |l| l.demand * (Fixed::ONE - l.buy))
 }
 
+/// The end of its border that the line `q` asks for would serve: the one of the offer that pays
+/// more, as in the list; with no offer there, the one it would bring more power to.
+pub fn serves(cat: &Catalogue, world: &GameWorld, q: &LineRequest) -> Option<u32> {
+    end_served(
+        cat,
+        world,
+        &Needs::read(cat, cat.power_lines.as_deref()?, world)?,
+        q,
+    )
+}
+
+fn end_served(cat: &Catalogue, world: &GameWorld, needs: &Needs, q: &LineRequest) -> Option<u32> {
+    let rules = cat.power_lines.as_deref()?;
+    if q.a.max(q.b) as usize >= needs.asked.len() {
+        return None;
+    }
+    let market = world.econ.markets.get(usize::from(q.market))?;
+    let price = market.price[usize::from(cat.construction?)];
+    let mut only = vec![false; rules.classes.len()];
+    *only.get_mut(usize::from(q.class))? = true;
+    let survey = Survey { cat, rules, world };
+    let rank = |to: u32, from: u32| {
+        let (t, f) = (to as usize, from as usize);
+        let offer = survey.offer(
+            &only,
+            (f, t),
+            needs.spare[f],
+            (needs.asked[t], needs.unmet[t]),
+            price,
+        );
+        let need = needs.of(t);
+        // Two offers that pay the same keep the order of the list, the lower end first.
+        let brings = match offer {
+            Some(_) => Default::default(),
+            None => (need.min(needs.spare[f]), need),
+        };
+        (offer.map(|o| o.pays), brings)
+    };
+    Some(if rank(q.b, q.a) > rank(q.a, q.b) {
+        q.b
+    } else {
+        q.a
+    })
+}
+
 /// The work `q` asks for, if the country may string it now: its two regions touch and are in its
 /// hands, it knows the class, no other line goes up there and none of a stronger class stands.
 /// Whether it pays is the player's to judge.
@@ -567,16 +638,19 @@ pub fn order(
     {
         return None;
     }
-    let li = rules.local_index();
-    let asked = unserved(cat, world)?.asked;
-    let need = |ri: u32| asked[ri as usize].lack + unmet(world, li, ri as usize);
-    let (need_a, need_b) = (need(q.a), need(q.b));
-    let (to, need) = if need_b >= need_a {
-        (q.b, need_b)
-    } else {
-        (q.a, need_a)
+    let needs = Needs::read(cat, rules, world)?;
+    let to = end_served(cat, world, &needs, q)?;
+    let from = if to == q.a { q.b } else { q.a };
+    // No more than the other end has to spare, as in the offers.
+    let strung = rules.classes[class].capacity * i64::from(q.circuits);
+    let space = match state.lines.iter().find(|l| (l.a, l.b) == border) {
+        Some(l) if l.class == q.class => strung + rules.capacity(l) - l.flow,
+        // Another class takes the place of the line there, and its power with it.
+        Some(l) => (strung - l.flow).max(Fixed::ZERO),
+        None => strung,
     };
-    let carries = rules.classes[class].capacity * i64::from(q.circuits) * rules.kept(q.class, km);
+    let sent = space.min(needs.spare[from as usize]);
+    let load = (sent * rules.kept(q.class, km)).min(needs.of(to as usize));
     let points = line_points(cat, rules, class, i64::from(q.circuits), km)?;
     Some(LineWork {
         a: q.a,
@@ -584,7 +658,7 @@ pub fn order(
         class: q.class,
         circuits: q.circuits,
         to,
-        load: carries.min(need),
+        load,
         public: true,
         points,
         left: points,

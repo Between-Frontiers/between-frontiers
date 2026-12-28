@@ -3,6 +3,7 @@
 //! month and when a line begins, ends or is given up; nothing with the switch off.
 
 use bf_sim::econ::Catalogue;
+use bf_sim::econ::line_works::{serves, unserved};
 use bf_sim::econ::power_lines::live;
 use bf_sim::game::GameWorld;
 use laplace_schelling::calendar::Date;
@@ -25,6 +26,13 @@ pub enum Standing {
     Parted,
     /// The first line of its border, not up yet, or only asked for.
     GoingUp,
+}
+
+impl Standing {
+    /// Power goes through it.
+    pub fn serves(self) -> bool {
+        matches!(self, Self::Working | Self::Full)
+    }
 }
 
 /// The line between two neighbouring states, by index in `World::states`.
@@ -56,6 +64,8 @@ pub struct Work {
     pub asked: bool,
     /// The government pays it, and may give it up.
     pub public: bool,
+    /// The state it is to serve, by index in `World::states`.
+    pub to: usize,
 }
 
 /// What a state or a system asked for last week, MWh, and the share of it met.
@@ -100,6 +110,8 @@ pub struct PowerView {
     pub of: Vec<Option<usize>>,
     /// What each state used.
     pub used: Vec<Use>,
+    /// What waits for power in each state to change method, MWh a week: no demand yet.
+    pub waiting: Vec<f64>,
     /// The states of the player's country.
     pub mine: Vec<bool>,
     pub lines: Vec<MapLine>,
@@ -114,6 +126,8 @@ pub struct Home {
     pub linked: usize,
     pub full: usize,
     pub going_up: usize,
+    /// States where the lights go out (`Use::short`), in a system or not.
+    pub short: usize,
 }
 
 impl PowerView {
@@ -144,7 +158,33 @@ impl PowerView {
                 .count(),
             full: lines().filter(|l| l.standing == Standing::Full).count(),
             going_up: lines().filter(|l| l.work.is_some()).count(),
+            short: self.short_at_home().count(),
         })
+    }
+
+    /// The systems and the states on their own that lack power, by the head of the system or the
+    /// state, and what they use.
+    pub fn shortages(&self) -> impl Iterator<Item = (usize, Use)> {
+        let alone = (0..self.of.len())
+            .filter(|&s| self.of[s].is_none())
+            .map(|s| (s, self.used[s]));
+        (alone.chain(self.systems.iter().map(|s| (s.head, s.used)))).filter(|(_, u)| u.short())
+    }
+
+    /// The player's states that lack power, on their own or with their system.
+    pub fn short_at_home(&self) -> impl Iterator<Item = usize> {
+        (0..self.of.len()).filter(|&s| self.is_mine(s) && self.short(s))
+    }
+
+    /// A state lacks power, on its own or with its system.
+    pub fn short(&self, state: usize) -> bool {
+        let system = self.system_of(state).map(|s| s.used);
+        (system.or_else(|| self.used.get(state).copied())).is_some_and(|u| u.short())
+    }
+
+    /// The player's states that no working line reaches.
+    pub fn alone_at_home(&self) -> impl Iterator<Item = usize> {
+        (0..self.of.len()).filter(|&s| self.is_mine(s) && self.of[s].is_none())
     }
 
     /// A colour of `n` for each system of the player's country, `None` for the others. No two
@@ -223,6 +263,7 @@ pub fn read(
                 done,
                 asked: false,
                 public: w.public,
+                to: state(w.to).unwrap_or(0),
             };
             ((w.a, w.b), w.class, w.circuits, work)
         })
@@ -232,6 +273,7 @@ pub fn read(
             done: 0.0,
             asked: true,
             public: true,
+            to: serves(cat, world, q).and_then(state).unwrap_or(0),
         };
         ((q.a, q.b), q.class, q.circuits, work)
     }));
@@ -288,12 +330,15 @@ pub fn read(
     let mut use_of = vec![(0.0, 0.0); n];
     let mut people = vec![0; n];
     let mut own = vec![false; n];
-    for r in regions {
+    let mut waiting = vec![0.0; n];
+    let asked = unserved(cat, world).map_or_else(Vec::new, |u| u.asked);
+    for (i, r) in regions.iter().enumerate() {
         let Some(s) = usize::from(r.state).checked_sub(1) else {
             continue;
         };
         people[s] += r.population();
         own[s] |= Some(usize::from(r.market)) == player;
+        waiting[s] += asked.get(i).map_or(0.0, |a| a.lack.to_f64_lossy());
         if let Some(l) = r.local.get(li) {
             let asked = l.demand.to_f64_lossy();
             use_of[s].0 += asked;
@@ -307,6 +352,7 @@ pub fn read(
         systems,
         of,
         used: use_of.iter().map(|&(d, got)| Use::of(d, got)).collect(),
+        waiting,
         mine: own,
         lines,
     })

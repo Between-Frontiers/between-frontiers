@@ -26,7 +26,7 @@ struct Uniforms {
     table: f32,   // 1: the table lies around the map
     fold: f32,    // how much the folds of the sheet show
     selected_state: u32,  // id of the state whose border is lit, 0 for none
-    plain: u32,             // 1 leaves the hatching of the colonies out
+    plain: u32,             // 1 leaves out the hatching of the colonies and the provinces
     lit_box: vec4<f32>,  // texels around that state: least x and y, greatest x and y
 };
 
@@ -492,7 +492,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // State borders: a hint at world scale; from mid zoom on, darker and twice as wide as
     // province borders, so the two read apart. Province borders fade in as the camera zooms in.
     let state_k = 1.0 - smoothstep(1.5, 6.0, texel_per_px);
-    let province_k = 1.0 - smoothstep(0.6, 2.2, texel_per_px);
+    // Not in the lens of the power systems, where a piece of a state would pass for one.
+    let province_k = select(1.0 - smoothstep(0.6, 2.2, texel_per_px), 0.0, u.plain == 1u);
     if (u.vector == 1u) {
         if (id != 0u && u.ground > 0.0) {
             // Under the borders: many of them run along a river.

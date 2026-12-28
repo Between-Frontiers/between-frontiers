@@ -154,25 +154,36 @@ A lente "Infra" pinta cada estado pela parcela da demanda atendida (vermelho é 
 atendida), de eletricidade ou de transporte, com o número no tooltip. Lê o estado da simulação e
 recolore uma vez por mês.
 
-"Sistemas elétricos", na mesma lente, dá uma cor a cada sistema do país do jogador, sem repetir enquanto
-há cor (são cinco). Os sistemas dos outros países têm um tom só; o estado sem linha tem outro, mais
-claro fora do país. Um contorno escuro separa os sistemas, e o das fronteiras entre países é mais forte.
-O nome de um sistema é o do seu estado mais populoso.
+"Sistemas elétricos", na mesma lente, dá uma cor a cada sistema do país do jogador. São cinco cores; o
+sexto sistema em diante repete a cor de um que ele não toca, e a dica do estado diz o nome. O estado do
+jogador sem linha tem um tom claro próprio, e os outros países, um tom só. Um contorno escuro separa os
+sistemas, e o das fronteiras entre países é mais forte. O nome de um sistema é o do seu estado mais
+populoso. Com a chave `power_lines` desligada, o modo não aparece na lista.
 
-- **Traços:** em serviço, no limite (levou 98 % ou mais do que pode), cortada (por uma frente ou uma
-  fronteira) e em obra. A pedida hoje já aparece em obra. O traçado não é o histórico.
+- **Traços:** em serviço, contínuo e sem marca. As marcas são para as exceções: no limite (levou 98 % ou
+  mais do que pode), cortada (por uma frente ou uma fronteira) e em obra (pontilhada). A pedida hoje já
+  aparece em obra. A prévia de uma linha ainda não pedida tem traços longos e o carimbo "Prévia". O
+  traçado não é o histórico. As linhas só aparecem nesta lente.
 - **Falta de energia:** o sistema, ou o estado sem linha, com menos de 90 % da demanda da semana atendida
-  ganha um aviso no meio dele. Os 90 % são valor de desenho. O aviso é do sistema inteiro, nunca de um
-  estado dele.
-- **Distância:** com o mundo à vista, só as áreas e os avisos; na distância de um continente, as linhas e
-  os nós do país do jogador; de perto, as torres, todos os nós, o nome dos estados e a parcela atendida.
-- **Pedir e cancelar:** o nó de um estado do jogador é a origem e o do vizinho é o destino. O cartão no pé
-  da tela diz o que muda ("2 sistemas viram 1"), o que a linha traz e quanto custa; se ela não pode sair,
-  diz por quê. Clicar numa linha mostra a carga e, se a obra é do governo, "Cancelar a linha". O cartão
-  abre a linha em Obras, e a lista de Obras a mostra no mapa.
+  ganha um aviso no meio dele, com o nome e a parcela atendida. Os 90 % são valor de desenho. O aviso é do
+  sistema inteiro, nunca de um estado dele. O dos outros países é neutro e só aparece mais de perto.
+- **Distância:** com o mundo à vista, só as áreas e os avisos do país do jogador; na distância de um
+  continente, as linhas e os nós dele; de perto, todos os nós e o nome dos estados.
+- **Faixa do modo recolhido:** quantos sistemas, quantos estados ligados, linhas em obra, no limite e
+  estados com falta. Cada número leva ao lugar no mapa ou à lista de Obras.
+- **Pedir e cancelar:** o clique no nó de um estado do jogador escolhe a origem; os vizinhos possíveis
+  acendem e o resto apaga. O clique num deles só fixa a prévia, que diz o que muda, o que a linha entrega
+  já sem a perda, o que ainda falta, quando fica pronta e quanto custaria uma usina no lugar. Só
+  "Construir a linha" pede. Se a linha não pode sair, o cartão diz por quê. Onde os nós se sobrepõem, o
+  primeiro clique aproxima o mapa. Clicar numa linha mostra a carga e, se a obra é do governo, "Cancelar",
+  com o que se perde e um segundo clique. O cartão abre a linha em Obras, e a lista de Obras a mostra no
+  mapa e volta à mesma linha.
 
-A leitura é mensal, e também no dia em que uma linha é pedida, começa, termina ou é cancelada. Com a chave
-`power_lines` desligada, a lente diz isso e não desenha linha.
+**Duas medidas de falta.** A dica do estado conta a demanda da semana passada. A lista de Obras e a prévia
+somam a ela a energia que as fábricas esperam para trocar de método, que ainda não é demanda. Por isso um
+estado 100 % atendido pode ter uma proposta de linha, e a tela dá nome às duas partes.
+
+A leitura é mensal, e também no dia em que uma linha é pedida, começa, termina ou é cancelada.
 
 ## Calibração
 

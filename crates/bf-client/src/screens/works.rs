@@ -33,9 +33,9 @@ fn arg(s: String) -> Arg<'static> {
 }
 
 /// Height of a line of the lists.
-const ROW: f32 = 34.0;
+pub(super) const ROW: f32 = 34.0;
 /// Width of the progress bar.
-const BAR: f32 = 90.0;
+pub(super) const BAR: f32 = 90.0;
 
 /// What the works tab keeps between frames.
 #[derive(Clone, Debug, Default)]
@@ -147,7 +147,15 @@ fn cell_font(ui: &Ui, text: &str, w: f32) -> egui::FontId {
 }
 
 /// A text cell of a line, its left edge at `x` and `w` wide; never shortened.
-fn cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32, right: bool) {
+pub(super) fn cell(
+    ui: &mut Ui,
+    top: f32,
+    x: f32,
+    w: f32,
+    text: &str,
+    tint: egui::Color32,
+    right: bool,
+) {
     let r = Rect::from_min_size(egui::pos2(x, top), vec2(w, ROW));
     let layout = if right {
         Layout::right_to_left(Align::Center)
@@ -164,7 +172,7 @@ fn cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32, 
 }
 
 /// A name cell: shortened with an ellipsis when too long, whole on hover.
-fn name_cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32) {
+pub(super) fn name_cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32) {
     let r = Rect::from_min_size(egui::pos2(x, top), vec2(w, ROW));
     ui.scope_builder(
         egui::UiBuilder::new()
@@ -182,6 +190,20 @@ fn name_cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Colo
             );
         },
     );
+}
+
+/// How far a work is, as a bar.
+pub(super) fn progress_bar(ui: &mut Ui, bar: Rect, progress: f64) {
+    if bf_ui_kit::on_paper(ui) {
+        super::gov_ui::share_bar(ui, bar, progress as f32, ink(ui).accent, true);
+    } else {
+        ui.painter().rect_filled(bar, radius::SM, ink(ui).hover);
+        ui.painter().rect_filled(
+            Rect::from_min_size(bar.min, vec2(BAR * progress.clamp(0.0, 1.0) as f32, 6.0)),
+            radius::SM,
+            ink(ui).accent,
+        );
+    }
 }
 
 /// Column widths of the public works' list: number, building, state, progress, ready, buttons.
@@ -259,6 +281,18 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
         None => {
             bf_ui_kit::small(ui, &i18n.tr("works-held-none"));
+        }
+    }
+    // The lines come after the whole queue: a way down to them.
+    if let Some(lines) = &view.lines {
+        let n = |n: usize| Arg::Num(n as f64);
+        let args = [
+            ("offers", n(lines.offers.len())),
+            ("works", n(lines.going_up.len())),
+        ];
+        let link = bf_ui_kit::link(ui, &i18n.tr_args("lines-anchor", &args));
+        if link.clicked() || keys::single(ui, "works.lines.go", 'L', link.rect) {
+            cx.works.lines.to_section = true;
         }
     }
     bf_ui_kit::gap(ui, space::SM);
@@ -377,8 +411,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     for (i, r) in rows.iter().enumerate() {
         let (line, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
         if i % 2 == 0 {
-            ui.painter()
-                .rect_filled(line, 0.0, ink(ui).hover.gamma_multiply(0.5));
+            bf_ui_kit::band(ui, line);
         }
         let top = line.top();
         let mut x = line.left();
@@ -410,16 +443,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         x += cols.state;
         // Progress: a bar and the share done.
         let bar = Rect::from_min_size(egui::pos2(x, line.center().y - 3.0), vec2(BAR, 6.0));
-        if bf_ui_kit::on_paper(ui) {
-            super::gov_ui::share_bar(ui, bar, r.progress as f32, ink(ui).accent, true);
-        } else {
-            ui.painter().rect_filled(bar, radius::SM, ink(ui).hover);
-            ui.painter().rect_filled(
-                Rect::from_min_size(bar.min, vec2(BAR * r.progress.clamp(0.0, 1.0) as f32, 6.0)),
-                radius::SM,
-                ink(ui).accent,
-            );
-        }
+        progress_bar(ui, bar, r.progress);
         cell(
             ui,
             top,
@@ -750,8 +774,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     for (k, o) in first.into_iter().chain(rest).enumerate() {
         let (line, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
         if k % 2 == 0 {
-            ui.painter()
-                .rect_filled(line, 0.0, ink(ui).hover.gamma_multiply(0.5));
+            bf_ui_kit::band(ui, line);
         }
         if Some(o.state) == here {
             ui.painter()

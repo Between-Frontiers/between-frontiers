@@ -89,6 +89,13 @@ pub struct State {
     zone_light: super::map_pick::ZoneLight,
     /// The menu of a right click on the map, while it is open.
     place_menu: Option<super::map_menu::Menu>,
+    /// The line of the works last seen on the map, and how far down the window its row was.
+    line_left: Option<(crate::lines_view::Border, f32)>,
+    /// The end and the line chosen on the map, and the height of their card, when the map last
+    /// made room for them.
+    line_seen: (Option<usize>, Option<[usize; 2]>, u32),
+    /// The two states of a power line to frame on the map at the next frame.
+    frame_line: Option<[usize; 2]>,
     /// States to frame on the map at the next frame (a front from the war window).
     frame_states: Option<Vec<u16>>,
     /// The monument whose place the map is to show.
@@ -216,6 +223,9 @@ impl State {
             lens_before_pick: None,
             camera_before_pick: None,
             zone_light: Default::default(),
+            line_left: None,
+            line_seen: (None, None, 0),
+            frame_line: None,
             frame_states: None,
             goto_monument: None,
             fronts_seen: (None, None),
@@ -778,7 +788,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 Lens::Pick => pick_new,
                 _ => false,
             };
-            if live {
+            // A game without the lines has no lens of them (it may come from another game).
+            if view.lens == Lens::Systems && snap.power.is_none() {
+                super::lens_panel::choose(view, world, Lens::Political, snap.date.year);
+            } else if live {
                 view.set_palette(crate::map::lens::palette(world, view.lens, snap.date.year));
             }
             // The influence lens looks at the selected country, or the player's.
@@ -876,8 +889,38 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     {
         let set: std::collections::BTreeSet<u16> = states.into_iter().collect();
         if let (Some(bounds), Some(cam)) = (map.states_bounds(&set), view.camera.as_mut()) {
-            cam.frame(map, map_rect.size(), bounds);
+            if view.lens == crate::map::lens::Lens::Systems {
+                // Clear of the panels: what the figure counts is there to be read.
+                let clear = above_card(clear_of(map_rect, &taken), map_rect);
+                frame_in(cam, map, map_rect, clear, bounds, SMALL_ROUND);
+            } else {
+                cam.frame(map, map_rect.size(), bounds);
+            }
         }
+    }
+    // Its two ends, not the whole states: some lie on both edges of the map.
+    if let (Some(ends), Some(map), Some(view), Some(world)) = (
+        state.frame_line.take(),
+        &shared.map,
+        &mut shared.map_view,
+        &shared.world,
+    )
+        // The lens may not have been drawn yet, and with it the nodes laid.
+        && let [Some(a), Some(b)] =
+            ends.map(|s| crate::map::power_lines::stands(world, &view.cities, s))
+        && let Some(cam) = view.camera.as_mut()
+    {
+        let clear = above_card(clear_of(map_rect, &taken), map_rect);
+        frame_in(
+            cam,
+            map,
+            map_rect,
+            clear,
+            Rect::from_two_pos(a, b),
+            LINE_ROUND,
+        );
+        // Never so far that the line itself is left out.
+        cam.zoom = cam.zoom.max(crate::map::power_lines::LINES_FROM);
     }
     if let (Some(key), Some(view), Some(world)) = (
         state.goto_monument.take(),
@@ -936,16 +979,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             view.theatre_names = t.list.iter().map(name).collect();
         }
         let on_systems = view.lens == crate::map::lens::Lens::Systems;
-        if on_systems
-            && view
-                .wires
-                .names
-                .as_ref()
-                .is_none_or(|n| n.0 != view.english)
-        {
-            let name = |s: &crate::world::State| crate::text::state_name(i18n, &s.def);
-            view.wires.names = Some((view.english, world.states.iter().map(name).collect()));
-        } else if !on_systems {
+        if on_systems {
+            map_words(i18n, world, view);
+            view.wires.covered.clone_from(&taken);
+            let lines = snap.works.as_deref().and_then(|w| w.lines.as_ref());
+            view.wires.valid = (view.wires.from)
+                .map_or_else(Vec::new, |from| super::lines_map::valid(lines, from));
+            view.wires.unfit = (view.wires.picked)
+                .is_some_and(|[a, b]| !super::lines_map::valid(lines, a).contains(&b));
+        } else {
             view.wires.choose_nothing();
         }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
@@ -1105,6 +1147,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 world,
                 lines: snap.works.as_deref().and_then(|w| w.lines.as_ref()),
                 tag: state.save.meta.player.as_deref(),
+                date: snap.date,
             };
             let waiting = &mut state.line_cancel;
             let res = super::lines_map::panel(ui, rect, &taken, &src, &mut view.wires, waiting);
@@ -1114,10 +1157,28 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if let Some(border) = res.open_works {
                 open_folder(state, Tab::Works);
                 if let Some(w) = &mut state.government {
-                    w.works.lines.open_at(border);
+                    // The row goes back to the height it was left at.
+                    let left = state.line_left.filter(|l| l.0 == border);
+                    w.works.lines.open_at(border, left.map(|l| l.1));
                 }
             }
             state.research_open |= res.open_research;
+            // The ends of the choice come out from under the card and the panels, once for each
+            // choice and height of the card; then the map is the player's again.
+            let height = res.card.map_or(0.0, |r| r.height());
+            let now = (view.wires.from, view.wires.picked, height as u32);
+            if state.line_seen != now {
+                state.line_seen = now;
+                taken.extend(res.card);
+                if let (Some(cam), Some(_)) = (view.camera.as_mut(), res.card) {
+                    let ends: Vec<egui::Pos2> = (view.wires.picked.into_iter().flatten())
+                        .chain(view.wires.from)
+                        .chain(view.wires.valid.iter().copied())
+                        .filter_map(|s| view.wires.place(s))
+                        .collect();
+                    uncover(cam, map, map_rect, &taken, &ends);
+                }
+            }
         }
         // A still right click opens the menu of the place, over the map alone.
         if can_draw
@@ -1143,10 +1204,12 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             paint_tip(ui, pos, &name, &done, None);
         } else if tips
             && let Some(crate::map::power_lines::Target::Line(states)) = response.hovered_power
-            && let Some(line) = world.live_power.as_ref().and_then(|v| v.line(states))
+            && let Some(power) = &world.live_power
+            && let Some(line) = power.line(states)
             && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
         {
-            let words = super::lines_map::words(i18n, world, line);
+            let lines = snap.works.as_deref().and_then(|w| w.lines.as_ref());
+            let words = super::lines_map::words(i18n, world, power, lines, line);
             paint_tip(ui, pos, &words.ends, &words.what, Some(&words.stands));
         } else if tips
             && let (Some(id), Some(pos)) = (
@@ -1159,6 +1222,23 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 super::lens_panel::tooltip_line(i18n, world, s, view.lens, snap.date.year)
                     .or_else(|| super::lens_panel::zone_tip(i18n, world, view, s))
             });
+            // On a node, what the click does.
+            let does = match (response.hovered_power, view.wires.from) {
+                (Some(crate::map::power_lines::Target::Node(s)), Some(from)) if from != s => {
+                    view.wires.valid.contains(&s).then_some("tip-node-end")
+                }
+                (Some(crate::map::power_lines::Target::Node(s)), None) => (world.live_power)
+                    .as_ref()
+                    .is_some_and(|v| v.is_mine(s))
+                    .then_some("tip-node-start"),
+                _ => None,
+            };
+            let extra = match (extra, does) {
+                (Some(e), Some(key)) => Some(format!("{e}\n{}", i18n.tr(key))),
+                (extra, _) => extra,
+            };
+            // The player knows whose their own states are.
+            let own = on_systems && player.is_some() && owner == player;
             match owner.map(names) {
                 // From afar the country; the state only with what the lens says of it.
                 Some(country) if response.far => {
@@ -1166,7 +1246,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     paint_tip(ui, pos, &country, of, extra.as_deref());
                 }
                 owner => {
-                    let owner = owner.unwrap_or_else(|| i18n.tr("map-unowned"));
+                    let owner = match own {
+                        true => String::new(),
+                        false => owner.unwrap_or_else(|| i18n.tr("map-unowned")),
+                    };
                     paint_tip(ui, pos, &state_name, &owner, extra.as_deref());
                 }
             }
@@ -1176,7 +1259,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if let Some(r) = place(PanelId::MapModes) {
             let folded = !shared.hud.layout.map_modes_open;
             let (strip, r) = match folded {
-                true => super::lens_panel::split_strip(r, view.lens, folded_picker()),
+                true => super::lens_panel::split_strip(r, strip_lens(view, rect), folded_picker()),
                 false => (None, r),
             };
             let mut power = strip.and_then(|r| super::lens_panel::strip(ui, r, i18n, world));
@@ -1200,7 +1283,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 }
             }
             if let Some(link) = power.filter(|_| !state.edit.on) {
-                follow_power(state, link);
+                follow_power(state, &mut view.wires, link);
             }
         }
     }
@@ -1471,7 +1554,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         && let Some(r) = place(PanelId::MapModes)
         && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
     {
-        let r = super::lens_panel::split_strip(r, view.lens, folded_picker()).1;
+        let r = super::lens_panel::split_strip(r, strip_lens(view, rect), folded_picker()).1;
         let r = split_pen_button(r).0;
         let catcher = ui.interact(rect, ui.make_persistent_id("lens-outside"), Sense::click());
         let ctx = ui.ctx().clone();
@@ -1501,7 +1584,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.lens_open = false;
         }
         if let Some(link) = res.power.clone() {
-            follow_power(state, link);
+            follow_power(state, &mut view.wires, link);
         }
         if res.toggle_pin {
             state.lens_open = false;
@@ -1695,25 +1778,16 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.government = None;
         }
         // A power line of the works, seen on the map: its lens, with the line chosen.
-        if let Some(states) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
+        if let Some(shown) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
         {
             let lens = crate::map::lens::Lens::Systems;
             super::lens_panel::choose(view, world, lens, snap.date.year);
-            view.wires.from = None;
-            let ends = states.map(|id| usize::from(id).saturating_sub(1));
+            view.wires.choose_nothing();
+            let ends = shown.states.map(|id| usize::from(id).saturating_sub(1));
             view.wires.picked = Some(ends);
-            // Its two ends, not the whole states: some lie on both edges of the map.
-            if let (Some(map), Some(cam), [Some(a), Some(b)]) = (
-                &shared.map,
-                &mut view.camera,
-                ends.map(|s| view.cities.of_state(s)),
-            ) {
-                let round = (a.distance(b) * 0.75).max(30.0);
-                cam.frame(map, map_rect.size(), Rect::from_two_pos(a, b).expand(round));
-                // Never so far that the line itself is left out.
-                cam.zoom = cam.zoom.max(crate::map::power_lines::LINES_FROM);
-            }
+            state.line_left = Some((shown.border, shown.at));
+            state.frame_line = Some(ends);
             state.government = None;
         }
     }
@@ -2303,6 +2377,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.war = None;
             } else if state.war.is_some() {
                 state.war = None;
+            } else if let Some(view) = (shared.map_view.as_mut()).filter(|v| v.wires.chosen()) {
+                // The choice of a power line, before what was selected under it.
+                view.wires.choose_nothing();
+                state.line_cancel = None;
             } else if state.selected_state.is_some() {
                 // Up from the state to its country.
                 state.selected_state = None;
@@ -2667,7 +2745,11 @@ fn hud_sizes(
                     screen.height() - top_bar::LEFT_BOTTOM - crate::hud::GAP * 2.0,
                 ))
             } else {
-                super::lens_panel::folded_size(view.lens, folded_picker())
+                super::lens_panel::folded_size(
+                    strip_lens(view, screen),
+                    view.camera.as_ref().map_or(1.0, |c| c.zoom),
+                    folded_picker(),
+                )
             },
         );
     }
@@ -2801,10 +2883,154 @@ fn folded_picker() -> egui::Vec2 {
     with_pen_button(super::lens_panel::BUTTON)
 }
 
+/// The lens whose strip stands over the folded picker. On a small screen the one of the systems
+/// makes way for the card of the line being chosen.
+fn strip_lens(view: &crate::map::MapView, screen: Rect) -> crate::map::lens::Lens {
+    if view.wires.on_line() && super::lines_map::narrow(screen) {
+        return crate::map::lens::Lens::Political;
+    }
+    view.lens
+}
+
+/// Room left round the ends of a power line seen from the works, in points.
+const LINE_ROUND: f32 = 80.0;
+/// Room left round the states a figure of the power systems leads to.
+const SMALL_ROUND: f32 = 24.0;
+/// Room at the foot of the map for the card of the line.
+const LINE_CARD: f32 = 220.0;
+
+/// `clear` without the room of the card at the foot of the map.
+fn above_card(mut clear: Rect, map: Rect) -> Rect {
+    let top = map.bottom() - LINE_CARD.min(map.height() * 0.4);
+    clear.max.y = clear.max.y.min(top.max(clear.min.y));
+    clear
+}
+
+/// The part of the map no panel covers: each panel takes the side that costs the least.
+fn clear_of(map: Rect, panels: &[Rect]) -> Rect {
+    let mut left = map;
+    for p in panels {
+        let p = p.expand(crate::hud::GAP);
+        if !left.intersects(p) {
+            continue;
+        }
+        let cuts = [
+            Rect::from_min_max(egui::pos2(p.right(), left.top()), left.max),
+            Rect::from_min_max(left.min, egui::pos2(p.left(), left.bottom())),
+            Rect::from_min_max(egui::pos2(left.left(), p.bottom()), left.max),
+            Rect::from_min_max(left.min, egui::pos2(left.right(), p.top())),
+        ];
+        let area = |r: &Rect| r.width().max(0.0) * r.height().max(0.0);
+        if let Some(best) = (cuts.into_iter()).max_by(|a, b| area(a).total_cmp(&area(b))) {
+            left = best;
+        }
+    }
+    left
+}
+
+/// Points about the nodes that come out from under a panel: their names fit.
+const NODE_ROUND: f32 = 48.0;
+
+/// Frames `bounds`, in texels, in the part `clear` of the map, with `round` points about it.
+fn frame_in(
+    cam: &mut crate::map::Camera,
+    map: &crate::map::MapData,
+    view: Rect,
+    clear: Rect,
+    bounds: Rect,
+    round: f32,
+) {
+    let room = (clear.size() - egui::Vec2::splat(2.0 * round)).max(egui::Vec2::splat(80.0));
+    let size = bounds.size().max(egui::Vec2::splat(1.0));
+    let zoom = (room.x / size.x).min(room.y / size.y).min(LINE_CLOSEST);
+    cam.look_at(bounds.center(), zoom);
+    cam.clamp(map, view.size());
+    let off = (clear.center() - view.center()) / cam.zoom;
+    cam.look_at(bounds.center() - off, cam.zoom);
+    cam.clamp(map, view.size());
+}
+
+/// Moves the map as little as it takes for `ends`, in texels, to stand clear of `panels`, and away
+/// from them when they do not fit; nothing where they already are.
+fn uncover(
+    cam: &mut crate::map::Camera,
+    map: &crate::map::MapData,
+    view: Rect,
+    panels: &[Rect],
+    ends: &[egui::Pos2],
+) {
+    let hidden = |p: &egui::Pos2| {
+        let at = cam.to_screen(view, *p);
+        !view.contains(at) || panels.iter().any(|r| r.expand(SMALL_ROUND).contains(at))
+    };
+    if !ends.iter().any(hidden) {
+        return;
+    }
+    let clear = clear_of(view, panels);
+    let bounds = Rect::from_points(ends);
+    let room = (clear.size() - egui::Vec2::splat(2.0 * NODE_ROUND)).max(egui::Vec2::splat(40.0));
+    let fits = (room.x / bounds.width().max(1.0)).min(room.y / bounds.height().max(1.0));
+    let zoom = cam.zoom.min(fits).max(crate::map::power_lines::LINES_FROM);
+    let off = (clear.center() - view.center()) / zoom;
+    cam.look_at(bounds.center() - off, zoom);
+    cam.clamp(map, view.size());
+}
+
+/// How near the map comes to show one line.
+const LINE_CLOSEST: f32 = 4.0;
+
+/// What the marks of the power systems say, written again when the month's figures or the language
+/// change.
+fn map_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate::map::MapView) {
+    let words = &mut view.wires.words;
+    let same = match (&words.of, &world.live_power) {
+        (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    };
+    if same && words.english == view.english && !words.names.is_empty() {
+        return;
+    }
+    let name = |s: &crate::world::State| crate::text::state_name(i18n, &s.def);
+    let names: Vec<String> = world.states.iter().map(name).collect();
+    let met = (world.live_power.iter())
+        .flat_map(|v| v.shortages().map(move |(s, used)| (v, s, used)))
+        .map(|(v, s, used)| {
+            let key = match v.of.get(s).copied().flatten() {
+                Some(_) => "map-short-system",
+                None => "map-short-state",
+            };
+            let args = [
+                ("name", bf_i18n::Arg::String(names[s].clone())),
+                (
+                    "met",
+                    bf_i18n::Arg::String(crate::text::share_text(i18n, used.met, 0)),
+                ),
+            ];
+            (s, i18n.tr_args(key, &args))
+        })
+        .collect();
+    *words = crate::map::power_lines::Words {
+        english: view.english,
+        names,
+        preview: i18n.tr("map-line-preview"),
+        met,
+        of: world.live_power.clone(),
+    };
+}
+
 /// Goes where a figure of the power systems leads.
-fn follow_power(state: &mut State, link: super::lens_panel::PowerLink) {
+fn follow_power(
+    state: &mut State,
+    wires: &mut crate::map::power_lines::Wires,
+    link: super::lens_panel::PowerLink,
+) {
     match link {
-        super::lens_panel::PowerLink::Frame(states) => state.frame_states = Some(states),
+        super::lens_panel::PowerLink::Frame { states, marked } => {
+            state.frame_states = Some(states);
+            wires.choose_nothing();
+            wires.marked = marked;
+        }
         super::lens_panel::PowerLink::Works => open_folder(state, Tab::Works),
     }
 }
