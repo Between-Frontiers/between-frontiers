@@ -352,13 +352,22 @@ impl PowerLinesState {
         paid
     }
 
-    /// Puts up the lines whose points are all delivered.
-    pub fn finish(&mut self) {
+    /// Puts up the lines whose points are all delivered. `unmet`: the demand for power a region
+    /// left unmet this week.
+    pub fn finish(&mut self, unmet: impl Fn(usize) -> Fixed) {
         let (done, going): (Vec<LineWork>, Vec<LineWork>) = std::mem::take(&mut self.works)
             .into_iter()
             .partition(|w| w.left <= Fixed::ZERO);
         self.works = going;
+        let mut left = BTreeMap::new();
         for w in done {
+            // What it was strung for is no longer asked of the next ones: the demand unmet comes
+            // first, as when it was offered, and the switches lose only the rest.
+            let to = w.to as usize;
+            if let Some(asked) = self.asked.get_mut(to) {
+                let unmet = left.entry(to).or_insert_with(|| unmet(to));
+                super::line_works::serve(asked, unmet, w.load);
+            }
             self.raise(&w);
         }
     }
@@ -366,10 +375,6 @@ impl PowerLinesState {
     /// Puts up the finished `w`: circuits added to a line of its class, or a line in the place of
     /// the one there.
     fn raise(&mut self, w: &LineWork) {
-        // What it was strung for is no longer asked of the next ones.
-        if let Some(asked) = self.asked.get_mut(w.to as usize) {
-            asked.serve(w.load);
-        }
         match self.lines.binary_search_by_key(&(w.a, w.b), |l| (l.a, l.b)) {
             Ok(i) => {
                 let l = &mut self.lines[i];
@@ -1037,5 +1042,36 @@ mod tests {
         );
         other.reverse();
         assert_eq!(one, other);
+    }
+
+    #[test]
+    fn a_finished_line_serves_the_demand_unmet_first() {
+        let int = Fixed::from_int;
+        let work = |a: u32, load: i64| LineWork {
+            a,
+            b: 2,
+            class: 0,
+            circuits: 1,
+            to: 2,
+            load: int(load),
+            public: false,
+            points: Fixed::ONE,
+            left: Fixed::ZERO,
+        };
+        let asked = Asked {
+            lack: int(100),
+            worth: int(1000),
+        };
+        let mut state = PowerLinesState {
+            asked: vec![Asked::default(), Asked::default(), asked],
+            works: vec![work(0, 20), work(1, 50)],
+            ..Default::default()
+        };
+        // 30 unmet: the first line takes 20 of them; the second the other 10, and 40 of the 100
+        // the switches ask.
+        state.finish(|region| if region == 2 { int(30) } else { Fixed::ZERO });
+        assert!(state.works.is_empty() && state.lines.len() == 2);
+        assert_eq!(state.asked[2].lack, int(60));
+        assert_eq!(state.asked[2].worth, int(600));
     }
 }

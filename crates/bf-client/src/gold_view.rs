@@ -61,6 +61,8 @@ pub struct GoldView {
     pub devaluation: f64,
     /// Points of GDP a year the bank withdraws once short of the legal cover long enough.
     pub withdraw: f64,
+    /// The policy rate this week, percent a year.
+    pub rate: f64,
     /// The government fixed the policy rate: the cover's points do not apply.
     pub rate_fixed: bool,
     /// `folder_delegation` is on: what the government does not choose is its folder's.
@@ -164,11 +166,24 @@ pub fn read(
         owed: f(world.reserves.owed(ci)),
         devaluation: f(rules.devaluation),
         withdraw: f(rules.withdraw),
+        rate: f(m.money.policy_rate),
         rate_fixed: m.money.rate_command.is_some(),
         folders: false,
         choices,
         capital,
     })
+}
+
+impl GoldView {
+    /// The policy rate a choice would leave this week: today's, with the points the cover asks for
+    /// under it in place of today's.
+    pub fn rate_with(&self, p: &Preview) -> f64 {
+        if self.rate_fixed {
+            self.rate
+        } else {
+            (self.rate - self.defense + p.defense).max(0.0)
+        }
+    }
 }
 
 /// One country on the gold standard's map lens.

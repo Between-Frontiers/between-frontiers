@@ -10,10 +10,12 @@ use bf_ui_kit::figures::{
     Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
     Threshold, compare, meter, seal, share_bar, sides, summary,
 };
+use bf_ui_kit::months::Months;
+use bf_ui_kit::tables::{Choice, Choices, Sign, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
     Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
-    tree, warn, warn_link,
+    tree, warn, warn_link, warn_row,
 };
 use egui::Ui;
 use egui_kittest::Harness;
@@ -32,6 +34,7 @@ fn numbers(ui: &mut Ui) {
         page_tabs(ui, &mut 0, &names(["Efetivo", "Pessoal", "Suprimentos"]));
         segmented(ui, &mut 1, &names(["Todos", "Terra", "Mar"]));
         warn(ui, "Faltam 2 mil fuzis: a munição dura 0,9 semana.");
+        warn_row(ui, "Crise econômica", "4º mês · 0 de 12 sem sinal");
     });
     block(ui, "C1 · A1 Resumo", |ui| {
         let stats = [
@@ -151,6 +154,54 @@ fn lists(ui: &mut Ui) {
         RankedBars::new("gallery.same", &bars)
             .all("Todas as classes")
             .show(ui);
+    });
+    block(ui, "A9b Sinais de um alarme", |ui| {
+        let sign = |joins, label, now, limit, lit| Sign {
+            joins,
+            label,
+            now,
+            limit,
+            lit,
+            ..Sign::default()
+        };
+        let rows = [
+            sign("", "Produção", "−10 %", "−5 %", Some("aceso")),
+            Sign {
+                apart: true,
+                ..sign("ou", "Corrida aos bancos", "não", "sim", None)
+            },
+            sign("e", "Lucro", "−31 %", "−20 % por 3 meses", Some("aceso")),
+        ];
+        signs(ui, ["Sinal", "Agora", "Acende em"], &rows);
+    });
+    block(ui, "A10b Respostas", |ui| {
+        let rows = [
+            Choice {
+                state: ["em vigor", "desde mai. 1926"],
+                made: true,
+                label: ["Garantir os depósitos", "contra: corrida aos bancos"],
+                today: ["com garantia", ""],
+                pace: ["até 1 mês", ""],
+                link: "Abrir as leis",
+            },
+            Choice {
+                state: ["disponível", ""],
+                label: ["Baixar os juros", "contra: queda do lucro"],
+                today: ["4 % ao ano", ""],
+                pace: ["1 semana", ""],
+                link: "Abrir a moeda",
+                ..Choice::default()
+            },
+        ];
+        let _ = Choices {
+            path: "gallery",
+            heads: ["Estado", "Resposta", "Hoje", "Vale em"],
+            rows: &rows,
+            open: Some(1),
+        }
+        .show(ui, |ui, _| {
+            small(ui, "Crédito mais barato para as empresas.");
+        });
     });
     block(ui, "C3 a C5 Recolhido", |ui| {
         collapse(ui, "gallery.fold", "8 grupos indiferentes");
@@ -275,6 +326,22 @@ fn charts(ui: &mut Ui) {
         Trend::new(points, Vec::new(), 1.0, |v| {
             format!("{v:.1}").replace('.', ",")
         })
+        .show(ui);
+    });
+    block(ui, "A7b Mês a mês", |ui| {
+        let points = [
+            0.0, 0.01, 0.0, 0.01, 0.0, 0.0, -0.01, 0.0, -0.01, -0.04, -0.05, -0.07, -0.09, -0.1,
+            -0.1,
+        ];
+        Months {
+            points: &points,
+            texts: &[],
+            part: 3,
+            ends: ["mar. 1925", "mai. 1926"],
+            limit: (-0.05, "−5 %"),
+            zero: "igual",
+            mark: Some((11, "abertura")),
+        }
         .show(ui);
     });
     block(ui, "A10 Antes e depois", |ui| {
