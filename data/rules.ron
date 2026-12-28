@@ -758,6 +758,10 @@
     // data/scenario/1925/governing.ron; docs/politics.pt-BR.md, "Quem governa"). Off: in the laws a
     // country without a player chooses, every group weighs its clout.
     who_governs: false,
+    // The economic crisis (docs/confidence.pt-BR.md, "Crise econômica"): on the 1st of each month each
+    // country compares its output with the year before, and the player's journal opens an entry with
+    // what can be done about a slump. Off: nothing is read.
+    economic_crisis: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.
@@ -780,6 +784,10 @@
     // defect's fix. Off: the share of the army is rounded to a thousandth first, so a segment with
     // under one man in 2,000 of the army has no fire, and losses that small are never taken.
     exact_front_fire: false,
+    // The men and the fire each front has of the army, in one rounding. Needs `fronts`. A defect's
+    // fix; the contingents already count so. Off: each division's share is rounded to a thousandth
+    // first, so the fronts do not add up to the army and a force under half a thousandth is none.
+    exact_front_share: false,
     // 3b, the refill by the class (`data/military/peace.ron`, by_class): with
     // peace_army_by_class, the men a January brings in are at most the share of the class the
     // law takes, the class that leaves first. Off: 1a's step bounds the net change only.
@@ -822,6 +830,10 @@
     // contract of its regulars, and its part-time force keeps its size in peace. Needs
     // `reserve_cohorts`. Off: the reserve of 1925 of these countries fades in 15 years.
     volunteer_reserve: false,
+    // The men of the formations the player raised and disbands join the reserve by cohort, with
+    // their training. A defect's fix: only the player disbands. Needs `reserve_cohorts`. Off,
+    // with it: they join no cohort and are lost the week after.
+    disbanded_to_cohorts: false,
     // GC7: the player resettles the rural people of a state of a colonial war's unit into
     // guarded villages (`war::resettle`). Needs `war`. Off: the order does nothing.
     resettlement: false,
@@ -943,6 +955,11 @@
     // (`docs/treaties.pt-BR.md`, "O alívio com perda pequena"; numbers in
     // data/diplomacy/clauses.ron, `relief`). Needs `debt_worth_by_flow`. Off: any loss is refused.
     relief_small_loss: false,
+    // AD1: a debtor without a player asks its creditors for relief: a year without payments in a
+    // panic, a lower payment for longer when the service is high (January)
+    // (`docs/treaties.pt-BR.md`, "A IA que pede alívio"). Needs `negotiation` and
+    // `relief_small_loss`. Off: only a player asks.
+    debtor_asks_relief: false,
     // NU1, the umbrella by the war's direction (`docs/war.pt-BR.md`, "O guarda-chuva e a direção
     // da guerra"): in the war a country declares, the bomb of an ally that only defends it does
     // not count in the balance. Off: each side counts its protectors.

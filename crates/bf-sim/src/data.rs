@@ -1982,6 +1982,7 @@ impl GameData {
                     }),
                 peace_of_the_war: switches.peace_of_the_war,
                 exact_front_fire: switches.exact_front_fire,
+                exact_front_share: switches.exact_front_share,
                 // FN13: the AI's fronts, with the claimed states by country.
                 ai_fronts: self
                     .war
@@ -2902,6 +2903,7 @@ impl GameData {
             }
             peace.call_up_by_kit = self.switches.call_up_by_kit;
             peace.call_up_from_all = self.switches.call_up_from_all;
+            peace.disbanded_to_cohorts = self.switches.disbanded_to_cohorts;
             // CV1: part of the men of service age stays at work; off, all of them can be called.
             peace.essential_men = self.switches.essential_men && self.switches.call_up_from_all;
             // D2: the depot stops at the standing formations' equipment; off, it fills on.

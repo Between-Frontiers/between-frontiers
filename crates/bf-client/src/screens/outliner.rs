@@ -144,6 +144,7 @@ pub fn show(ui: &mut Ui, rect: Rect, src: Sources<'_>, fold: &mut Fold) -> Respo
             ui.set_max_width(inner.width() - 10.0);
             let content_top = ui.min_rect().top();
             crises(ui, &src, &mut out);
+            economic_crisis(ui, &src, &mut out);
             rationed(ui, &src, &mut out);
             rival_mobilized(ui, &src, &mut out);
             against_us(ui, &src, &mut out);
@@ -962,6 +963,24 @@ fn partner_left(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
         if resp.clicked() || typed {
             out.open_journal = Some(Some(super::journal::AGREEMENTS.to_owned()));
         }
+    }
+}
+
+/// The month an economic crisis opens in the player's country: its entry says the rest.
+fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
+    let Some(j) = src.snap.journal.as_deref() else {
+        return;
+    };
+    let new = |e: &&crate::journal::Entry| matches!(e.kind, crate::journal::Kind::Slump { since } if (since.year, since.month) == j.month);
+    let Some(e) = j.entries.iter().find(new) else {
+        return;
+    };
+    let i18n = src.i18n;
+    let line = i18n.tr("outliner-slump-line");
+    let resp = notice(ui, &i18n.tr("outliner-slump"), &line, tone_color(e.tone));
+    let typed = keys::item(ui, 'Z', "outliner.slump".into(), "C", resp.rect);
+    if resp.clicked() || typed {
+        out.open_journal = Some(Some(e.id.clone()));
     }
 }
 

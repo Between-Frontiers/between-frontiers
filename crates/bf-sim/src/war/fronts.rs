@@ -726,8 +726,16 @@ pub struct FrontForce {
     pub training: Option<Fixed>,
 }
 
-/// The force of each front, its divisions' share of their formations' men and fire.
-pub fn forces(mil: &Military, cw: &CountryWar, cf: &CountryFronts) -> BTreeMap<u32, FrontForce> {
+/// The force of each front, its divisions' share of their formations' men and fire. `exact`
+/// (`Switches::exact_front_share`): one rounding for all the divisions of a kind on the front.
+/// Off, each division's share is rounded to a thousandth first, and the error of one is the error
+/// of all: with 3,500 elements of a kind, divisions of 15 count for 14.
+pub fn forces(
+    mil: &Military,
+    cw: &CountryWar,
+    cf: &CountryFronts,
+    exact: bool,
+) -> BTreeMap<u32, FrontForce> {
     // Fire, men and elements of each kind.
     let mut kind: BTreeMap<Kind, (Fixed, i64, Fixed)> = BTreeMap::new();
     for f in &cw.formations {
@@ -742,7 +750,14 @@ pub fn forces(mil: &Military, cw: &CountryWar, cf: &CountryFronts) -> BTreeMap<u
         e.2 += f.elements;
     }
     let mut out = BTreeMap::new();
-    for (front, ds) in cf.on_line() {
+    for (front, mut ds) in cf.on_line() {
+        if exact {
+            let mut sum: BTreeMap<Kind, Fixed> = BTreeMap::new();
+            for (k, el) in ds {
+                *sum.entry(k).or_default() += el;
+            }
+            ds = sum.into_iter().collect();
+        }
         let (mut men, mut fire) = (0i64, Fixed::ZERO);
         let mut by_class: BTreeMap<Mobility, i64> = BTreeMap::new();
         for (k, el) in ds {
@@ -752,10 +767,16 @@ pub fn forces(mil: &Military, cw: &CountryWar, cf: &CountryFronts) -> BTreeMap<u
             if !ke.is_positive() {
                 continue;
             }
-            let part = (el / ke).min(Fixed::ONE);
-            let m = (Fixed::from_int(km) * part).to_int_round();
+            let (m, f) = if exact {
+                let (el, ke) = (el.min(ke).raw(), ke.raw());
+                (Fixed::from_int(km).mul_ratio(el, ke), kf.mul_ratio(el, ke))
+            } else {
+                let part = (el / ke).min(Fixed::ONE);
+                (Fixed::from_int(km) * part, kf * part)
+            };
+            let m = m.to_int_round();
             men += m;
-            fire += kf * part;
+            fire += f;
             *by_class
                 .entry(mil.spec(k.unit, k.generation as usize).mobility)
                 .or_default() += m;

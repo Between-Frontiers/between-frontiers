@@ -1137,6 +1137,17 @@ impl Forces {
             }
             x
         });
+        // The men the player disbanded since last week. The first week they are already in the
+        // reserve the cohorts were made from.
+        if let Some(r) = res
+            .as_mut()
+            .filter(|_| self.peace.disbanded_to_cohorts && !fresh)
+        {
+            for d in world.discharged.iter().filter(|d| d.country == ci as u16) {
+                let part = part.as_mut().zip(volunteers);
+                super::reserve::back_all(r, part, d.men, ctx.date.year, d.training);
+            }
+        }
         if let Some(r) = &res {
             c.reserve = r.men() + part.as_ref().map_or(0, |p| p.men);
         }
@@ -2219,6 +2230,7 @@ impl System<GameWorld> for Forces {
             return;
         }
         world.war.countries = changes.countries;
+        world.discharged.clear();
         if let Some((ci, o)) = changes.folder {
             let why = crate::delegation::Motive::Spare(o.share);
             crate::delegation::arms_ordered(world, ci, &o.units, why, ctx.date);

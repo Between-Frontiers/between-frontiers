@@ -3356,6 +3356,15 @@ Com conscrição (`serving_months` acima de zero) vale a regra das turmas; o mei
 parte. Os 109 mil ex-regulares que a conta dá ao Reino Unido passam dos 92 mil do anuário em 18 %:
 o realistamento e a baixa por saúde ficam fora.
 
+### Os dissolvidos (atrás de `disbanded_to_cohorts`, desligada)
+
+Só o jogador dissolve tropa. Os homens de uma formação que ele mesmo encomendou voltam à reserva; os
+do exército de 1925, não. Com `reserve_cohorts`, a reserva é a soma das turmas, refeita toda semana, e
+esses homens não estavam em turma nenhuma: sumiam na semana seguinte. Com a chave, o comando os guarda
+em `GameWorld::discharged` com o treino da formação, e a semana seguinte os põe na reserva pela regra
+de quem volta da guerra (`war::reserve::back_all`): completam o meio período, onde há, e o resto entra
+na turma mais nova, ou vai para casa de vez onde ninguém deve reserva. Save 120.
+
 ## Encomenda de forças (fatia A2)
 
 O jogador encomenda tropas, navios e aviões; o Estado paga com o teto militar, logo depois das
@@ -4207,6 +4216,15 @@ que sobra do arredondamento de uma passa para a seguinte. Vale também para as f
 para as emboscadas da resistência e da colônia. A baixa sai do exército de terra inteiro, com a
 guarnição; antes, a parte era medida sem ela e aplicada a todos, o que tirava homens a mais de quem
 ocupa. Código em `war::fight::fire_part` e `take_men`.
+
+**A parte exata da frente (atrás de `exact_front_share`, desligada).** Só vale para as
+frentes do jogador; a IA não tem divisões. Os homens e o fogo de uma frente são a parte que as
+divisões dela têm do exército, tipo por tipo. A parte de cada divisão era
+arredondada ao milésimo antes da conta, e o erro se somava com o mesmo sinal em todas as divisões
+iguais: com 3.500 elementos de um tipo, uma divisão de 15 vale 4 milésimos, 14 mil homens em vez de
+15 mil, e a soma das frentes não fecha com o exército. Com a chave, os elementos do tipo na frente se
+somam primeiro e a conta tem um só arredondamento. Os contingentes já contam assim. Código em
+`war::fronts::forces`.
 
 **Reassentamento (GC7, atrás de `resettlement`, desligada).** É decisão rara do jogador, com os
 custos humanos à vista. Código em `war::resettle`; dado em `data/military/war.ron`,
@@ -5695,6 +5713,8 @@ Regra em `crates/bf-sim/src/war/moves.rs`, valores em `data/military/war.ron`, `
   por população. A IA, a força aérea e a marinha seguem a regra de antes.
 - **Valores sem fonte.** A vazão do porto e a velocidade do transporte são **valores de desenho**.
   Todo estado costeiro vale um porto igual, do maior ao menor.
+- **Save.** O 121 guarda a viagem em cada contingente (`Contingent::march`). Um save anterior abre com
+  todos parados; com a chave desligada o campo fica sempre vazio.
 - **Limites.** Tropa nova e reposição ainda aparecem no destino sem viajar. O estreito que o inimigo
   fecharia não corta a rota, só a zona de mar. O trem não tem vazão.
 

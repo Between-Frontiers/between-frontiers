@@ -349,6 +349,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Na mesa, o credor aceita perder até um décimo do que a dívida vale para aliviar um devedor com serviço acima de um décimo da receita ou em pânico, uma vez a cada cinco anos; no pânico, o prazo não conta (valores de desenho). Precisa de debt_worth_by_flow. Desligada, qualquer perda é recusada.",
     ),
     (
+        "debtor_asks_relief",
+        "O país sem jogador pede alívio a quem deve: em pânico, um ano sem pagar; em janeiro, com serviço acima de um décimo da receita, anuidade menor por prazo mais longo. Só pede o que o credor aceitaria. Precisa de negotiation e relief_small_loss. Desligada, só o jogador pede.",
+    ),
+    (
         "demand_rest_as_debt",
         "O dinheiro exigido numa crise e aceito sai à vista até o caixa mais um ano do déficit que a regra do orçamento admite; o que falta vira dívida com quem exigiu, em 20 anos, parcela igual, a 5 % ao ano. Desligada, o valor inteiro sai do Tesouro de uma vez, com ou sem caixa.",
     ),
@@ -379,6 +383,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "exact_front_fire",
         "O fogo de cada trecho da frente e as baixas da semana são contados pelos homens exatos. Desligada, a parte do exército em cada trecho é arredondada ao milésimo: num exército de três milhões, um trecho com menos de mil e quinhentos homens fica sem fogo, e baixas pequenas não saem das unidades.",
+    ),
+    (
+        "exact_front_share",
+        "Os homens e o fogo que cada frente do jogador tem do exército são contados exatos, e a soma das frentes fecha com o exército. Desligada, a parte de cada divisão é arredondada ao milésimo e o erro se soma: com três milhões e meio de homens de um tipo, uma divisão de 15 mil conta como 14 mil, e uma força menor que meio milésimo não conta.",
     ),
     (
         "contingent_moves",
@@ -801,6 +809,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Quem governa: cada país guarda os grupos de interesse em que o governo se apoia. Em vinte países a lista de 1925 vem de uma fonte; nos outros, de uma tabela aproximada pela forma de governo e pelo voto. Ela só muda quando muda a forma de governo, quando um país nasce ou quando o gabinete cai numa guerra. Na escolha das leis do país sem jogador, quem está fora do governo, ou quem está dentro e perdeu com as leis desde a posse, pesa metade. Desligada, cada grupo pesa a sua força.",
     ),
     (
+        "economic_crisis",
+        "Crise econômica: no dia 1 de cada mês, cada país compara a produção real de três meses com a dos mesmos meses do ano anterior. Uma queda de 5 % ou mais abre a crise, e uma corrida aos bancos junto de lucro muito baixo também. Para quem joga, abre uma entrada nas Agendas com as respostas possíveis. Ela fecha depois de 12 meses sem nenhum sinal. Desligada, nada é medido.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
@@ -846,6 +858,10 @@ const SWITCHES: &[(&str, &str)] = &[
          contrato fica nela pelos anos que deve, e a força de meio período mantém o tamanho em \
          paz. Precisa de `reserve_cohorts`. Desligada, a reserva de 1925 desses países some em \
          15 anos.",
+    ),
+    (
+        "disbanded_to_cohorts",
+        "Os homens das unidades que o jogador formou e dissolve entram na reserva, na turma mais nova e com o treino que tinham; onde há força de meio período, ela completa primeiro. Desligada, com a reserva por turmas ligada, eles somem na semana seguinte.",
     ),
     (
         "scorched_earth",

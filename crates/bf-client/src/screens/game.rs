@@ -2107,6 +2107,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 crate::journal::Screen::Money => Some(Tab::Money),
                 crate::journal::Screen::Laws => Some(Tab::Laws),
                 crate::journal::Screen::Forces => Some(Tab::Forces),
+                crate::journal::Screen::Works => Some(Tab::Works),
+                crate::journal::Screen::Trade => Some(Tab::Trade),
                 crate::journal::Screen::Research => None,
             };
             match tab {

@@ -1122,7 +1122,10 @@ pub fn take_losses(
 /// Disbands contingents, wherever they stand: the equipment goes to the depot and the men of the
 /// orders to the reserve, as [`super::state::disband`]. Reservists called up stay, sent home by
 /// `Mobilize` alone. The peace army comes back to its size the next January.
-pub fn disband(cw: &mut CountryWar, cc: &mut CountryContingents, ids: &[u32]) {
+///
+/// Returns the men who joined the reserve, with their training.
+pub fn disband(cw: &mut CountryWar, cc: &mut CountryContingents, ids: &[u32]) -> Vec<(u64, Fixed)> {
+    let mut home = Vec::new();
     for c in cc.list.iter_mut().filter(|c| ids.contains(&c.id)) {
         for (s, n) in &mut c.parts {
             while n.is_positive()
@@ -1131,7 +1134,7 @@ pub fn disband(cw: &mut CountryWar, cc: &mut CountryContingents, ids: &[u32]) {
                     .iter()
                     .position(|f| Stock::of(f) == *s && f.elements.is_positive())
             {
-                let gone = super::state::disband_elements(cw, i, *n);
+                let gone = super::state::disband_elements(cw, i, *n, &mut home);
                 if !gone.is_positive() {
                     break;
                 }
@@ -1141,6 +1144,7 @@ pub fn disband(cw: &mut CountryWar, cc: &mut CountryContingents, ids: &[u32]) {
         c.parts.retain(|p| p.1.is_positive());
     }
     cc.list.retain(|c| !c.parts.is_empty());
+    home
 }
 
 /// Of `conscripts` who serve `months`, those still learning a type that takes `weeks` to train,

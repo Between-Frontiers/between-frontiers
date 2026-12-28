@@ -387,6 +387,14 @@ pub struct GameWorld {
     /// `volunteer_reserve`); empty while it is off. Written with the forces (`WAR`).
     #[serde(default)]
     pub part_time: crate::war::reserve::PartTimeState,
+    /// The economic crisis of each country (`crate::slump`, switch `economic_crisis`); empty while
+    /// it is off. Written by `slump::SLUMP`.
+    #[serde(default)]
+    pub slump: crate::slump::SlumpState,
+    /// Men the player disbanded since the last week of the forces, which empties it
+    /// (`crate::war::reserve`, switch `disbanded_to_cohorts`). Written with the forces (`WAR`).
+    #[serde(default)]
+    pub discharged: Vec<crate::war::reserve::Discharged>,
 }
 
 impl HashState for GameWorld {
@@ -689,6 +697,15 @@ impl HashState for GameWorld {
             h.section("part_time");
             self.part_time.hash_state(h);
         }
+        // Worlds that read no economic crisis keep their hash.
+        if !self.slump.is_empty() {
+            h.section("slump");
+            self.slump.hash_state(h);
+        }
+        if !self.discharged.is_empty() {
+            h.section("discharged");
+            self.discharged.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -756,6 +773,20 @@ impl HashState for GameWorld {
 }
 
 impl GameWorld {
+    /// `men` with a training, just disbanded by country `ci`, wait for the week's reserve.
+    fn discharge(&mut self, ci: usize, men: impl IntoIterator<Item = (u64, Fixed)>) {
+        let country = ci as u16;
+        self.discharged
+            .extend(
+                men.into_iter()
+                    .map(|(men, training)| crate::war::reserve::Discharged {
+                        country,
+                        men,
+                        training,
+                    }),
+            );
+    }
+
     /// The contingents of country `tag`, if it has them.
     fn contingents_of(
         &mut self,
@@ -844,6 +875,8 @@ impl GameWorld {
             power_lines: Default::default(),
             governing: Default::default(),
             part_time: Default::default(),
+            slump: Default::default(),
+            discharged: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1687,11 +1720,14 @@ impl Command<GameWorld> for GameCommand {
                 }
             }
             GameCommand::DisbandContingents { tag, contingents } => {
-                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag)
-                    && let Some(cc) = world.contingents.of_mut(ci as u16)
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                if let Some(cc) = world.contingents.of_mut(ci as u16)
                     && let Some(cw) = world.war.countries.get_mut(ci)
                 {
-                    crate::war::contingents::disband(cw, cc, contingents);
+                    let home = crate::war::contingents::disband(cw, cc, contingents);
+                    world.discharge(ci, home);
                 }
             }
             GameCommand::MoveContingents {
@@ -2054,7 +2090,8 @@ impl Command<GameWorld> for GameCommand {
                     return;
                 };
                 if let Some(c) = world.war.countries.get_mut(ci) {
-                    crate::war::disband(c, *formation as usize, *elements);
+                    let home = crate::war::disband(c, *formation as usize, *elements);
+                    world.discharge(ci, home);
                 }
             }
             GameCommand::Demand {
@@ -3320,6 +3357,10 @@ pub struct Switches {
     /// segment with under one man in 2,000 of the army has no fire, and losses that small never
     /// leave the formations.
     pub exact_front_fire: bool,
+    /// The share of the army on each front in one rounding (`war::fronts::forces`), with
+    /// `fronts`. Off: each division's share is rounded to a thousandth first, so the fronts do
+    /// not add up to the army and a force under half a thousandth of it is no men at all.
+    pub exact_front_share: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -3685,6 +3726,10 @@ pub struct Switches {
     /// country without a player chooses, the others and the discontented weigh less. Off: every
     /// group weighs its clout.
     pub who_governs: bool,
+    /// The economic crisis (`crate::slump`, docs/confidence.pt-BR.md, "Crise econômica"): on the 1st
+    /// of each month each country compares its output with the year before, and the player's journal
+    /// opens an entry with what can be done about a slump. Off: nothing is read.
+    pub economic_crisis: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -3777,6 +3822,10 @@ pub struct Switches {
     /// volunteers leaves reservists too, for the years its contract sets, and the part-time
     /// force keeps its size. Needs `reserve_cohorts`. Off: the reserve of 1925 fades.
     pub volunteer_reserve: bool,
+    /// The men of the formations the player raised and disbands join the reserve by cohort, with
+    /// their training, by the rule of those who come back from a war (`war::reserve::back_all`).
+    /// Needs `reserve_cohorts`. Off, with it: they are in no cohort and are lost the week after.
+    pub disbanded_to_cohorts: bool,
     /// GC7, the resettlement of a colonial war (`war::resettle`, docs/war.pt-BR.md): the player
     /// moves the rural people of a state of the unit into guarded villages; the movement
     /// recruits less from them, at a cost in money, lives and the new country's support. Read
@@ -3901,6 +3950,11 @@ pub struct Switches {
     /// high or who is in panic, once every five years but for a panic. Needs
     /// `debt_worth_by_flow`. Off: any loss is refused.
     pub relief_small_loss: bool,
+    /// AD1, the AI asks for relief (`relief_ask`, docs/treaties.pt-BR.md, "A IA que pede
+    /// alívio"): a year without payments in a panic, in any month, and a lower payment for longer
+    /// in January when the service is high, up to what the creditor would accept. Needs
+    /// `negotiation` and `relief_small_loss`. Off: only a player asks.
+    pub debtor_asks_relief: bool,
     /// NU1, the umbrella by the war's direction (`war::balance`, docs/war.pt-BR.md, "O
     /// guarda-chuva e a direção da guerra"): in the war a country declares, or the crisis where
     /// it demands, the bomb of an ally that only defends it does not count in the balance; only
@@ -4044,6 +4098,7 @@ impl Switches {
         "career_cadre",
         "customs_duties",
         "debt_worth_by_flow",
+        "debtor_asks_relief",
         "demand_rest_as_debt",
         "demob_follows_war",
         "depot_ammunition",
@@ -4057,6 +4112,7 @@ impl Switches {
         "equip_abroad",
         "essential_men",
         "exact_front_fire",
+        "exact_front_share",
         "contingent_moves",
         "fiscal_capacity",
         "fallout_by_burst",
@@ -4162,6 +4218,7 @@ impl Switches {
         "peace_strikes",
         "government_programmes",
         "who_governs",
+        "economic_crisis",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4175,6 +4232,7 @@ impl Switches {
         "reputation",
         "reserve_cohorts",
         "volunteer_reserve",
+        "disbanded_to_cohorts",
         "resettlement",
         "revisionist_drive",
         "rival_aid",
@@ -4276,6 +4334,7 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
+            "debtor_asks_relief" => self.debtor_asks_relief = true,
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
             "land_price" => self.land_price = true,
             "agenda_tension" => self.agenda_tension = true,
@@ -4431,11 +4490,13 @@ impl Switches {
             "peace_strikes" => self.peace_strikes = true,
             "government_programmes" => self.government_programmes = true,
             "who_governs" => self.who_governs = true,
+            "economic_crisis" => self.economic_crisis = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
+            "exact_front_share" => self.exact_front_share = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,
@@ -4447,6 +4508,7 @@ impl Switches {
             "reputation" => self.reputation = true,
             "reserve_cohorts" => self.reserve_cohorts = true,
             "volunteer_reserve" => self.volunteer_reserve = true,
+            "disbanded_to_cohorts" => self.disbanded_to_cohorts = true,
             "resettlement" => self.resettlement = true,
             "revisionist_drive" => self.revisionist_drive = true,
             "rival_aid" => self.rival_aid = true,
@@ -4949,6 +5011,11 @@ pub fn schedule_with_diag(
                 mood,
             });
         }
+        if switches.economic_crisis {
+            s.add(crate::slump::SlumpMonth {
+                cat: Arc::clone(&cat),
+            });
+        }
         if let Some(tree) = &tree {
             s.add(crate::research_system::Research {
                 cat: Arc::clone(&cat),
@@ -5026,6 +5093,12 @@ pub fn schedule_with_diag(
                 // RV3c: the AI proposes to buy and sell land (`Switches::land_price`).
                 if switches.land_price && switches.land_not_for_sale {
                     s.add(crate::land_offers::LandOffers {
+                        clauses: Arc::clone(&cat),
+                    });
+                }
+                // AD1: the AI asks its creditors for relief (`Switches::debtor_asks_relief`).
+                if switches.debtor_asks_relief && switches.relief_small_loss {
+                    s.add(crate::relief_ask::ReliefAsks {
                         clauses: Arc::clone(&cat),
                     });
                 }
