@@ -32,7 +32,7 @@ pub fn here(ui: &Ui, spot: Spot) {
     };
     let late = ui.input(|i| i.time) - at > WAIT;
     if late || asked == spot {
-        ui.data_mut(|d| d.remove_temp::<(Spot, f64)>(id()));
+        ui.data_mut(|d| d.remove::<(Spot, f64)>(id()));
     }
     if asked == spot && !late {
         ui.scroll_to_cursor(Some(egui::Align::TOP));

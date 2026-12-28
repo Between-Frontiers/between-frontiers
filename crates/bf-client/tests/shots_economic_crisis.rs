@@ -120,8 +120,15 @@ fn write(s: &mut Session, m: &Moment, rules: &bf_sim::game::Rules) {
             by: Enactor::Command,
         });
     }
+    let gold = &mut w.gold.countries[usa];
     if m.floats {
-        w.gold.countries[usa].regime = Regime::Float;
+        gold.regime = Regime::Float;
+    } else if m.weak >= PROFIT_MONTHS {
+        // Under the legal cover, and the rate that asks for.
+        let defense = Fixed::from_ratio(3, 2);
+        (gold.cover, gold.weeks_short) = (Fixed::from_ratio(34, 100), 6);
+        gold.defense = defense;
+        w.econ.markets[usa].money.policy_rate += defense;
     }
     w.confidence.markets[usa].run = m.run;
     let old = &w.slump.countries[usa];
@@ -204,8 +211,7 @@ fn the_five_moments() {
             assert!(click_containing(&mut h, rate), "the row opens");
             settle(&mut h);
             shot(&mut h, THEME, &format!("{}-e-answer-{tag}", m.name));
-            let gold = ["Decidir sobre o padrão-ouro", "Decide on the gold standard"]
-                [usize::from(tag != "pt")];
+            let gold = ["Decidir: ", "Decide: "][usize::from(tag != "pt")];
             assert!(click_containing(&mut h, gold), "the decision");
             settle(&mut h);
             shot(&mut h, THEME, &format!("{}-f-gold-{tag}", m.name));

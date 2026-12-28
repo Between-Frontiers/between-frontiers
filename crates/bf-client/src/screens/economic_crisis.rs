@@ -11,7 +11,6 @@ use bf_ui_kit::tables::{Choice, Choices, Sign, signs};
 use bf_ui_kit::tokens::space;
 use egui::Ui;
 
-use super::history::signed;
 use super::journal::{GOLD, Response, open_key, text};
 use super::seek::{self, Spot};
 use crate::journal::{Answer, Screen, SlumpView, State};
@@ -27,6 +26,19 @@ const QUARTER: usize = 3;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
+}
+
+/// A change as a whole percentage with its sign; no change has none.
+fn signed(i18n: &I18n, x: f64) -> String {
+    let whole = (x * 100.0).round();
+    let sign = if whole < 0.0 {
+        "−"
+    } else if whole > 0.0 {
+        "+"
+    } else {
+        ""
+    };
+    format!("{sign}{}", pct_read(i18n, whole.abs()))
 }
 
 fn count(i18n: &I18n, id: &str, name: &str, n: i64) -> String {
@@ -343,10 +355,15 @@ fn answers(
                 today[0] = pct_read(i18n, (mean * 100.0).round());
                 today[1] = i18n.tr("slump-today-tariff");
             }
+            // What already counts, or cannot be given, waits for nothing.
+            let pace = match a.state {
+                State::InForce(_) | State::BankDecides | State::OffGold => String::new(),
+                _ => key("-pace"),
+            };
             let (state, made) = state(i18n, a.state);
-            let link = i18n.tr(a.folder.map_or("slump-open-gold", open_key));
+            let link = i18n.tr(a.folder.map_or("slump-answer-gold-link", open_key));
             let label = [key(""), i18n.tr(against[a.against])];
-            (state, made, label, today, key("-pace"), link)
+            (state, made, label, today, pace, link)
         })
         .collect();
     let rows: Vec<Choice<'_>> = (written.iter())

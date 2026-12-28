@@ -149,7 +149,7 @@ pub struct Choices<'a> {
 }
 
 /// The columns' shares of the room: how it stands, the name, today, how soon, the link.
-const SHARES: [f32; 5] = [0.19, 0.27, 0.25, 0.13, 0.16];
+const SHARES: [f32; 5] = [0.18, 0.29, 0.26, 0.13, 0.14];
 const ARROW: f32 = 14.0;
 
 impl Choices<'_> {
