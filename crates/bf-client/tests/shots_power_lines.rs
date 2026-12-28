@@ -19,6 +19,9 @@ const YEAR: i32 = 1934;
 
 type Game<'a> = egui_kittest::Harness<'a, bf_client::App>;
 
+/// Which lines a scene is for.
+type Is<'a> = &'a dyn Fn(&&LineOffer) -> bool;
+
 fn settle(h: &mut Game<'_>) {
     for _ in 0..40 {
         std::thread::sleep(std::time::Duration::from_millis(25));
@@ -216,7 +219,7 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     let also = |o: &&LineOffer| o.also.is_some();
     let more = |o: &&LineOffer| o.reinforces;
     let plant = |o: &&LineOffer| o.reinforces && o.over_plant().is_some_and(|x| x > 1.0);
-    let scenes: [(&str, &dyn Fn(&&LineOffer) -> bool); 5] = [
+    let scenes: [(&str, Is<'_>); 5] = [
         // One that costs less than its share of a plant: the whole button.
         ("cheaper", &cheaper),
         // More circuits that cost more than their share of a plant: the plain button, the link.
