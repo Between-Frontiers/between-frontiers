@@ -357,6 +357,18 @@ research-summary = { $points } pontos de pesquisa por mês · foco: { $focus }
 research-focus-auto = escolha automática
 research-focus-clear = Deixar o país escolher
 research-set-focus = Pesquisar
+research-points = { $points } pontos de pesquisa por mês
+research-goal = Meta
+research-set-goal = Marcar como meta
+research-unset-goal = Desfazer a meta
+research-queued = { $n }ª na fila
+research-queue = Meta: { $goal } · { $n ->
+    [0] nada a pesquisar antes
+    [one] falta 1, ≈ { $cost } pontos
+   *[other] faltam { $n }, ≈ { $cost } pontos
+}
+research-queue-more = mais { $n }
+research-queue-blocked = Fora da fila, só com programa nuclear (Governo → Forças): { $list }
 research-focused = Em foco
 research-locked = Requer outras tecnologias
 research-locked-short = Bloqueada

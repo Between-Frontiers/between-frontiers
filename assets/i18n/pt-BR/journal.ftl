@@ -54,6 +54,7 @@ journal-large-completes = A obra ({ $building }) abre e o Estado deixa de pagar 
 journal-research-title-focus = Pesquisando { $tech }
 journal-research-title-auto = A caminho: { $tech }
 journal-research-cause-focus = A tecnologia que o governo escolheu pesquisar.
+journal-research-cause-goal = No caminho para { $tech }, a meta escolhida.
 journal-research-cause-auto = Sem foco escolhido: o país distribui a pesquisa sozinho. Estes são os protótipos mais perto da indústria.
 journal-research-enter-focus = Foco escolhido
 journal-research-enter-auto = Sem foco escolhido

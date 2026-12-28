@@ -348,6 +348,18 @@ research-summary = { $points } research points a month · focus: { $focus }
 research-focus-auto = chosen automatically
 research-focus-clear = Let the country choose
 research-set-focus = Research
+research-points = { $points } research points a month
+research-goal = Goal
+research-set-goal = Set as goal
+research-unset-goal = Let the goal go
+research-queued = No. { $n } in the queue
+research-queue = Goal: { $goal } · { $n ->
+    [0] nothing to research first
+    [one] 1 to go, ≈ { $cost } points
+   *[other] { $n } to go, ≈ { $cost } points
+}
+research-queue-more = { $n } more
+research-queue-blocked = Out of the queue, only with a nuclear programme (Government → Forces): { $list }
 research-focused = In focus
 research-locked = Needs other technologies
 research-locked-short = Locked

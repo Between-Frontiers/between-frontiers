@@ -19,7 +19,7 @@ Toda decisão sobre um lugar também começa no mapa: o botão direito, parado, 
 |---|---|---|---|---|
 | Escolher o país da campanha | `ChoosePlayer` | Tela de escolha de país: clique no mapa, ou "Procurar país" (lista com busca pelo nome ou pela sigla), e "Começar" | Ctrl+F abre a lista; Enter escolhe o primeiro; S começa | no jogo (#8; teclado #137) |
 | Jogar com outro país | `SwitchCountry` | Campanhas → "…" da campanha → "Jogar com outro país". A troca passa o controle: o país novo responde às crises, à mesa, às chamadas e à postura das frentes; o deixado volta às regras da IA na semana seguinte (as posturas e a ordem de expedição dele caem) | Shift+F10 abre o "…"; J escolhe | no jogo (#96, #108) |
-| Pesquisa: foco | `SetResearch` | Pesquisa: clique numa tecnologia; "Limpar foco" | R abre; Delete limpa o foco | no jogo |
+| Pesquisa: foco | `SetResearch` | Pesquisa: clique numa tecnologia, aberta ou não (a que tem requisito faltando vira meta, com fila); clique de novo desfaz | R abre; Delete limpa o foco | no jogo |
 | Impostos por classe, ou regra automática | `SetTaxRates` | Governo → Orçamento | G abre; B a aba | no jogo |
 | Prioridades das obras públicas | `SetPublicPriority` | Governo → Obras → "O que a regra constrói"; o Orçamento tem o atalho | G, Shift+B | no jogo |
 | Mudança de moradia dentro do país | `SetMigrationLaw` | Governo → Leis → "Circulação interna", abaixo das leis do grupo; o Orçamento tem o atalho | G, L | no jogo |
