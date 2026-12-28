@@ -223,7 +223,7 @@ fn the_army_at_war() {
     let cc = mine(s.world(), "SOV");
     let sent = cc.get(asia[0]).unwrap();
     assert_eq!(sent.stand, Stand::Front(front));
-    assert!(sent.transit > 1 && sent.transit < 20, "{}", sent.transit);
+    assert!((1..20).contains(&sent.transit), "{}", sent.transit);
     assert!(!cc.estimated && cc.get(fighting[1]).is_some());
 
     s.sim.run_until(Date::new(1925, 7, 1));
@@ -410,7 +410,7 @@ fn a_journey_by_sea_takes_the_weeks_told() {
     s.sim.run_until(Date::new(1925, 2, 3));
     let me = index(s.world(), "FRA");
     let theatres = d.theatres.clone().unwrap();
-    let (home, far) = (theatre(&d, "FRA-"), theatre(&d, "FIC-"));
+    let (home, far) = (theatre(&d, "FRA-"), theatre(&d, "VNM-"));
     let cc = mine(s.world(), "FRA");
     let here = |c: &&Contingent| c.theatre == home && !c.colonial();
     let ids: Vec<u32> = cc.list.iter().filter(here).map(|c| c.id).take(2).collect();
@@ -487,7 +487,7 @@ fn the_journeys_at_war() {
     let sent = cc.get(asia[0]).unwrap();
     assert_eq!(sent.stand, Stand::Front(front));
     assert!(sent.march.is_some_and(|m| !m.by_sea && m.under_way));
-    assert!(sent.transit > 1 && sent.transit < 20, "{}", sent.transit);
+    assert!((1..20).contains(&sent.transit), "{}", sent.transit);
     let stays = cc.get(asia[1]).unwrap();
     assert_eq!((stays.stand, stays.transit), (Stand::Theatre, 0));
     s.sim.run_until(Date::new(1925, 7, 1));
