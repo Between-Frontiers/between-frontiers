@@ -1936,6 +1936,21 @@ Um aviso no mês em que a crise abre e a entrada "Crise econômica" nas Agendas:
 regras de sempre já fazem, o que o governo pode fazer (garantir depósitos, sair do ouro, baixar juros, obras, déficit,
 tarifas) com efeito, custo e prazo, e o que falta para fechar. Cada resposta leva à pasta que tem o comando.
 
+### Obra contra o desemprego (chave `crisis_works`, 2026-12-28)
+
+Na crise a obra pública some: a verba do mês é o caixa acima da reserva, menos o já prometido, mais o que o Tesouro pode
+tomar emprestado para obras (`econ::public::market_works`). Com o caixa abaixo da reserva a conta fica negativa e nada
+começa. Com a chave, enquanto a crise está aberta o jogador pode dar duas ordens (`SetCrisisResponse`):
+
+- **Obras além da regra**, até 2 % do PIB por ano (**valor de desenho**). A cada mês um duodécimo começa obras, mesmo com a
+  verba da regra em zero. Valem os freios do déficit: a verba cai com a dívida, até 150 % do PIB, e com o juro, até 15 %.
+  Com mais de um ano de obra na fila o mês não acrescenta, porque a obra nova só esperaria. O Tesouro paga conforme a obra
+  anda e vende títulos para repor o caixa: é assim que ela vira dívida.
+- **Segurar o imposto:** em janeiro nenhuma alíquota sobe; o que a regra baixar continua valendo.
+
+As duas acabam no dia em que a crise fecha, e a obra começada termina. O país sem jogador ainda não as usa. A obra ocupa a
+construção civil: se ela já estiver no limite, a verba sobe o preço da construção em vez de dar emprego.
+
 ### Por que não o primeiro sinal
 
 A primeira regra abria com a corrida sozinha, ou com dois entre lucro, desemprego e ouro, e só fechava de volta ao nível de

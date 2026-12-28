@@ -53,7 +53,7 @@ fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: bool) ->
     m.treasury = promised + cost / months;
     let unlocks = Unlocks::by_year(cat, 1925);
     let new = public_works(
-        cat, &w.econ, &unlocks, None, false, None, false, None, on_account,
+        cat, &w.econ, &unlocks, None, false, None, false, None, on_account, None,
     );
     let new: Vec<_> = new
         .into_iter()
@@ -135,7 +135,7 @@ fn houses(data: &GameData, going_up: usize, on_account: bool) -> usize {
     }
     let unlocks = Unlocks::by_year(cat, 1925);
     public_works(
-        cat, &w.econ, &unlocks, None, false, None, false, None, on_account,
+        cat, &w.econ, &unlocks, None, false, None, false, None, on_account, None,
     )
     .iter()
     .filter(|p| {

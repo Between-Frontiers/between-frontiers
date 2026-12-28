@@ -45,6 +45,7 @@ fn yearly(d: &GameData, farm_gap: bool) -> Yearly {
         farm_gap,
         taxes_climb_back: false,
         taxes_come_down: false,
+        crisis_works: false,
         hand_farms: false,
     }
 }

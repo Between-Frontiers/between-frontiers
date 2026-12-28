@@ -11,7 +11,7 @@ use bf_ui_kit::tables::{Choice, Choices, Sign, signs};
 use bf_ui_kit::tokens::space;
 use egui::Ui;
 
-use super::journal::{GOLD, Response, open_key, text};
+use super::journal::{GOLD, ORDERS, Response, open_key, text};
 use super::seek::{self, Spot};
 use crate::journal::{Answer, Screen, SlumpView, State};
 use crate::keys;
@@ -316,7 +316,8 @@ fn state(i18n: &I18n, s: State) -> ([String; 2], bool) {
 /// Where the control of an answer is: the folder opens at it.
 fn lead(ui: &Ui, a: &Answer, out: &mut Response) {
     match a.folder {
-        None => out.decide = Some(GOLD),
+        None if a.key == "gold" => out.decide = Some(GOLD),
+        None => out.decide = Some(ORDERS),
         Some(screen) => {
             match screen {
                 Screen::Laws => super::laws::ask_group(ui.ctx(), BANKING_GROUP),

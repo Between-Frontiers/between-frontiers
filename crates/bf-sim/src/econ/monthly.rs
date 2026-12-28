@@ -782,6 +782,8 @@ pub struct Investment {
     pub dividend: Option<Arc<super::public::DividendRule>>,
     /// `Switches::schools_on_account`: a school starts on the next months' education shares.
     pub schools_on_account: bool,
+    /// `Switches::crisis_works`: the works the player ordered against a crisis.
+    pub crisis_works: bool,
     /// `Switches::own_input_fix`: a plant short of its own output as input can still be built.
     pub own_input: bool,
     /// `Switches::method_by_input_loss` (CG1 b).
@@ -2042,6 +2044,7 @@ impl System<GameWorld> for Investment {
                 .as_deref()
                 .map(|rule| (rule, world.dividend.as_slice())),
             self.schools_on_account,
+            (self.crisis_works && !world.crisis_orders.is_empty()).then_some(&world.crisis_orders),
         );
         // Works the governments asked for (D8) that the daily `WorkRequests` did not take yet;
         // the state's own factories among them (`econ::industry`) will be its levels.

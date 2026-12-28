@@ -2109,6 +2109,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .sim
                 .send(Command::Issue(GameCommand::SetGoldStandard { tag, choice }));
         }
+        // The orders against the crisis are taken back at will: no point to go back to.
+        if let (Some((works, hold_taxes)), Some(tag)) = (res.crisis_orders, snap.player.clone()) {
+            let c = GameCommand::SetCrisisResponse {
+                tag,
+                works,
+                hold_taxes,
+            };
+            state.sim.send(Command::Issue(c));
+        }
         // A nuclear programme signed: a point to go back to first.
         if let (Some(share), Some(tag)) = (res.programme, snap.player.clone()) {
             state.restore_point_before(shared, Reason::Programme);

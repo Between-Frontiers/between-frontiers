@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crate::forces_view::LevelsView;
 
 mod slump;
-pub use slump::{Answer, SlumpView, State, months_between};
+pub use slump::{Answer, OrdersView, SlumpView, State, WORKS_STEPS, months_between};
 
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;
@@ -430,6 +430,8 @@ pub struct Rules<'a> {
     pub conduct: Option<&'a bf_sim::war::support::Conduct>,
     /// The weeks of the monuments in works.
     pub slow: Slow<'a>,
+    /// The switch `crisis_works`: what may be ordered against an economic crisis.
+    pub crisis_works: bool,
 }
 
 fn f(x: Fixed) -> f64 {

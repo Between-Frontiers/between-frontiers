@@ -183,9 +183,83 @@ fn incomes(econ: &Economy) -> Vec<Fixed> {
     out
 }
 
+/// DESIGN VALUE: most works against a crisis, per mille of GDP a year.
+pub const WORKS_MILLE: u16 = 20;
+
+/// What a government does about the crisis open in its country (switch `crisis_works`). It ends with
+/// the crisis; the works begun are finished.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Orders {
+    /// Public works beyond the rule, per mille of last year's GDP a year, on the debt.
+    pub works: u16,
+    /// January raises no tax.
+    pub hold_taxes: bool,
+}
+
+/// `GameWorld::crisis_orders`: by country; empty with nothing ordered.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OrdersState {
+    pub countries: Vec<Orders>,
+}
+
+impl OrdersState {
+    pub fn is_empty(&self) -> bool {
+        self.countries.is_empty()
+    }
+
+    pub fn of(&self, country: usize) -> Orders {
+        self.countries.get(country).copied().unwrap_or_default()
+    }
+
+    pub fn set(&mut self, country: usize, orders: Orders) {
+        if self.of(country) == orders {
+            return;
+        }
+        if self.countries.len() <= country {
+            self.countries.resize(country + 1, Orders::default());
+        }
+        self.countries[country] = orders;
+        self.trim();
+    }
+
+    /// The orders of a country whose crisis closed end.
+    fn end(&mut self, slump: &SlumpState) {
+        for (i, o) in self.countries.iter_mut().enumerate() {
+            if !slump.open(i) {
+                *o = Orders::default();
+            }
+        }
+        self.trim();
+    }
+
+    /// One way to write the same orders, for the hash.
+    fn trim(&mut self) {
+        while self.countries.last() == Some(&Orders::default()) {
+            self.countries.pop();
+        }
+    }
+}
+
+impl HashState for OrdersState {
+    fn hash_state(&self, h: &mut StateHasher) {
+        h.write_len(self.countries.len());
+        for o in &self.countries {
+            h.write_u16(o.works);
+            h.write_u8(u8::from(o.hold_taxes));
+        }
+    }
+}
+
 impl SlumpState {
     pub fn is_empty(&self) -> bool {
         self.countries.is_empty()
+    }
+
+    /// Whether `country` has a crisis open.
+    pub fn open(&self, country: usize) -> bool {
+        self.countries
+            .get(country)
+            .is_some_and(|s| s.open.is_some())
     }
 
     /// `country` begins again under another owner: what was read of it is gone.
@@ -289,6 +363,7 @@ impl System<GameWorld> for SlumpMonth {
 
     fn apply(&self, _ctx: &TickCtx, changes: Self::Changes, world: &mut GameWorld) {
         world.slump.countries = changes;
+        world.crisis_orders.end(&world.slump);
     }
 }
 

@@ -509,6 +509,7 @@ pub fn public_works(
     loop_fix: bool,
     dividend: Option<(&DividendRule, &[Fixed])>,
     on_account: bool,
+    orders: Option<&crate::slump::OrdersState>,
 ) -> Vec<Project> {
     let kinds = PublicKinds::new(cat);
     let Some(cg) = kinds.construction else {
@@ -542,6 +543,7 @@ pub fn public_works(
                 loop_fix,
                 dividend.map(|(rule, refs)| (rule, refs.get(mi).copied().unwrap_or(Fixed::ZERO))),
                 on_account,
+                orders.map_or(0, |o| o.of(mi).works),
             )
         })
         .collect();
@@ -566,6 +568,7 @@ fn market_works(
     loop_fix: bool,
     dividend: Option<(&DividendRule, Fixed)>,
     on_account: bool,
+    against_crisis: u16,
 ) -> Vec<Project> {
     let price = m.price[cg as usize];
     // The public works already promised; at the construction's base price with the loop's fix
@@ -601,6 +604,15 @@ fn market_works(
             let colony = econ.regions[p.region as usize].colony;
             held[usize::from(colony)] = p.left * committed_price;
             budget += held[usize::from(colony)];
+        }
+    }
+    // Works against a crisis start even where the rule has no money for any: the treasury pays them
+    // as they advance, and sells the bonds that bring its cash back to the reserve.
+    if against_crisis > 0 {
+        let extra = super::money::crisis_room(m, against_crisis);
+        // With more than a year of work in the queue at this pace, more would only wait.
+        if committed <= m.budget.works * 52 + extra * 12 {
+            budget = budget.max(Fixed::ZERO) + extra;
         }
     }
     if budget <= Fixed::ZERO || regions.is_empty() {
@@ -1148,6 +1160,34 @@ pub fn yearly_taxes(m: &mut Market, year: i32, climb_back: bool, come_down: bool
         }
     }
     cap_taxes(m);
+}
+
+/// The taxes before the year's rule, for the order that holds them during a crisis
+/// (`slump::Orders::hold_taxes`).
+pub struct TaxesHeld {
+    adjust: Fixed,
+    rates: [Fixed; TAX_CLASSES],
+    indirect: Fixed,
+}
+
+impl TaxesHeld {
+    pub fn of(m: &Market) -> Self {
+        Self {
+            adjust: m.budget.adjust,
+            rates: m.budget.tax_rates,
+            indirect: m.budget.indirect_rate,
+        }
+    }
+
+    /// Takes back what the rule raised; what it cut stays cut.
+    pub fn hold(&self, m: &mut Market) {
+        let b = &mut m.budget;
+        b.adjust = b.adjust.min(self.adjust);
+        for (r, before) in b.tax_rates.iter_mut().zip(self.rates) {
+            *r = (*r).min(before);
+        }
+        b.indirect_rate = b.indirect_rate.min(self.indirect);
+    }
 }
 
 /// Holds the class rates under the ceilings the taxation law sets.

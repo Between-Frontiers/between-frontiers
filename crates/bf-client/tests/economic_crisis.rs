@@ -20,6 +20,7 @@ fn read(world: &bf_sim::game::GameWorld, r: &bf_sim::game::Rules) -> Option<Entr
         civil: None,
         conduct: None,
         slow: None,
+        crisis_works: r.switches.crisis_works,
     };
     let day = Date::new(1931, 6, 1);
     let j = bf_client::journal::read(world, Some("USA"), day, rules).expect("journal");
@@ -115,6 +116,26 @@ fn the_entry_reads_the_crisis_and_what_can_be_done() {
         assert_eq!(a.state, State::Open, "{k}");
         assert!(a.today.is_some(), "{k} says today's number");
     }
+
+    // The orders against it are a decision of the journal's own window, and say how they stand.
+    assert!(v.orders.is_none(), "the switch is off");
+    let mut on = r.clone();
+    on.switches.crisis_works = true;
+    let mut ordered = w.clone();
+    let hold = bf_sim::slump::Orders {
+        works: 10,
+        hold_taxes: false,
+    };
+    ordered.crisis_orders.set(usa, hold);
+    let with = read(&ordered, &on).expect("the entry");
+    let o = with.slump.as_ref().unwrap().orders.clone().expect("orders");
+    assert_eq!((o.works, o.hold_taxes), (10, false));
+    assert!(o.room[0] == 0.0 && o.room[1] < o.room[3], "{:?}", o.room);
+    assert!(o.room[3] <= o.gdp * 0.0201);
+    let works = answer(&with, "works");
+    assert_eq!(works.folder, None);
+    assert_eq!(works.state, State::Fixed { folder: false });
+    assert_eq!(answer(&with, "tax").state, State::Open);
 
     // Nothing lit warns less; the answers given say so; the quiet months are counted.
     let p = r.politics.as_deref().unwrap();

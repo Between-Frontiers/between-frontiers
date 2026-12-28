@@ -18,7 +18,8 @@ use laplace_schelling::calendar::Date;
 use shots::*;
 
 const THEME: &str = "economic-crisis";
-const RULES: &str = "payments_settle,gold_standard,confidence,banking_law,economic_crisis";
+const RULES: &str =
+    "payments_settle,gold_standard,confidence,banking_law,economic_crisis,crisis_works";
 
 type Shown = egui_kittest::Harness<'static, bf_client::App>;
 
@@ -211,10 +212,21 @@ fn the_five_moments() {
             assert!(click_containing(&mut h, rate), "the row opens");
             settle(&mut h);
             shot(&mut h, THEME, &format!("{}-e-answer-{tag}", m.name));
-            let gold = ["Decidir: ", "Decide: "][usize::from(tag != "pt")];
+            let gold = ["Decidir: Sair", "Decide: Leave"][usize::from(tag != "pt")];
             assert!(click_containing(&mut h, gold), "the decision");
             settle(&mut h);
             shot(&mut h, THEME, &format!("{}-f-gold-{tag}", m.name));
+            // Back to the page, and the orders against it, with works asked for.
+            h.key_press(egui::Key::Escape);
+            settle(&mut h);
+            let works = ["Decidir: Fazer", "Decide: Build"][usize::from(tag != "pt")];
+            assert!(click_containing(&mut h, works), "the orders");
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("{}-g-orders-{tag}", m.name));
+            let half = ["0,5", "0.5"][usize::from(tag != "pt")];
+            assert!(click_containing(&mut h, half), "half a percent of GDP");
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("{}-h-ordered-{tag}", m.name));
         }
     }
 

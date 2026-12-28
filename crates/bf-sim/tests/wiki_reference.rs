@@ -813,6 +813,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Crise econômica: no dia 1 de cada mês, cada país compara a produção real de três meses com a dos mesmos meses do ano anterior. Uma queda de 5 % ou mais abre a crise, e uma corrida aos bancos junto de lucro muito baixo também. Para quem joga, abre uma entrada nas Agendas com as respostas possíveis. Ela fecha depois de 12 meses sem nenhum sinal. Desligada, nada é medido.",
     ),
     (
+        "crisis_works",
+        "Obra contra o desemprego: com a crise econômica aberta, quem joga pode mandar fazer obras públicas além da verba de sempre, até 2 % do PIB por ano, pagas com dívida, e segurar o aumento de imposto de janeiro. As duas ordens acabam quando a crise fecha, e a obra começada termina. Precisa da crise econômica. Desligada, as ordens não fazem nada.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
