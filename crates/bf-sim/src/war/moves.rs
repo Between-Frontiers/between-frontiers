@@ -109,7 +109,7 @@ impl March {
 impl HashState for March {
     fn hash_state(&self, h: &mut StateHasher) {
         h.write_u8(self.to);
-        h.write_u32(self.join.map_or(u32::MAX, |j| j));
+        h.write_u32(self.join.unwrap_or(u32::MAX));
         h.write_u32(self.order);
         self.asked.hash_state(h);
         self.by_sea.hash_state(h);
