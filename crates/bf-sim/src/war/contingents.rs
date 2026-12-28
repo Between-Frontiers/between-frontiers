@@ -107,6 +107,8 @@ pub struct Contingent {
     pub cohesion: Fixed,
     /// Its journey (`Switches::contingent_moves`); `None` at rest, and always with it off.
     pub march: Option<March>,
+    /// Held out of the goals of the theatres (`Switches::theatre_goals`).
+    pub pinned: bool,
 }
 
 impl Contingent {
@@ -190,6 +192,8 @@ pub struct CountryContingents {
     pub list: Vec<Contingent>,
     /// Where the men stand is still the estimate by population: the player sent none of them.
     pub estimated: bool,
+    /// Men wanted in a theatre, by theatre (`Switches::theatre_goals`; [`super::goals`]).
+    pub goals: Vec<(u8, u32)>,
 }
 
 /// Every country's contingents (only the player's); empty with the switch off.
@@ -221,6 +225,7 @@ impl CountryContingents {
             next_id: 0,
             list: Vec::new(),
             estimated: true,
+            goals: Vec::new(),
         }
     }
 
@@ -228,7 +233,7 @@ impl CountryContingents {
         self.list.iter().find(|c| c.id == id)
     }
 
-    fn size(&self) -> Fixed {
+    pub(super) fn size(&self) -> Fixed {
         Fixed::from_int(i64::from(self.size.max(1)))
     }
 
@@ -256,6 +261,7 @@ impl CountryContingents {
             from: None,
             cohesion: Fixed::ONE,
             march: None,
+            pinned: false,
         });
         self.list.last_mut().expect("just pushed")
     }
@@ -490,17 +496,37 @@ impl CountryContingents {
             let full = self.list[i].full / i64::from(parts);
             self.list[i].full = full;
             for _ in 1..parts {
-                let (theatre, stand, cohesion) = {
+                let (theatre, stand, cohesion, pinned) = {
                     let c = &self.list[i];
-                    (c.theatre, c.stand, c.cohesion)
+                    (c.theatre, c.stand, c.cohesion, c.pinned)
                 };
                 let taken = self.list[i].take(Fixed::from_raw(all / i64::from(parts)));
                 let new = self.raise(full, theatre, stand);
                 new.parts = taken;
                 new.cohesion = cohesion;
+                new.pinned = pinned;
             }
         }
         Ok(())
+    }
+
+    /// Cuts `n` elements off contingent `id` into a new one beside it, of the same mix and
+    /// cohesion; its number. `None` with too many contingents, or too few men.
+    pub(super) fn detach(&mut self, id: u32, n: Fixed) -> Option<u32> {
+        let i = self.list.iter().position(|c| c.id == id)?;
+        let all = self.list[i].elements();
+        if self.list.len() >= MOST || !n.is_positive() || n >= all {
+            return None;
+        }
+        let full = self.list[i].full.mul_div(n, all);
+        self.list[i].full -= full;
+        let parts = self.list[i].take(n);
+        let c = &self.list[i];
+        let (theatre, stand, cohesion) = (c.theatre, c.stand, c.cohesion);
+        let new = self.raise(full, theatre, stand);
+        new.parts = parts;
+        new.cohesion = cohesion;
+        Some(new.id)
     }
 
     /// Whether `ids` may be put together and cut again into `parts`; the cohesion of each part.
@@ -532,6 +558,7 @@ impl CountryContingents {
         let full: Fixed = at.iter().map(|&i| self.list[i].full).sum();
         let (theatre, stand) = (self.list[at[0]].theatre, self.list[at[0]].stand);
         let chosen: BTreeSet<u32> = at.iter().map(|&i| self.list[i].id).collect();
+        let pinned = at.iter().all(|&i| self.list[i].pinned);
         let (mut sources, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.list)
             .into_iter()
             .partition(|c| chosen.contains(&c.id));
@@ -574,6 +601,7 @@ impl CountryContingents {
                 c.add(s, n);
             }
             c.cohesion = cohesion;
+            c.pinned = pinned;
             if let Some(id) = keeps {
                 c.id = id;
                 c.name = sources
@@ -684,6 +712,13 @@ impl HashState for ContingentsState {
             h.write_u32(c.size);
             h.write_u32(c.next_id);
             c.estimated.hash_state(h);
+            if !c.goals.is_empty() {
+                h.write_len(c.goals.len());
+                for (t, men) in &c.goals {
+                    h.write_u8(*t);
+                    h.write_u32(*men);
+                }
+            }
             h.write_len(c.list.len());
             for x in &c.list {
                 h.write_u32(x.id);
@@ -708,6 +743,9 @@ impl HashState for ContingentsState {
                 x.cohesion.hash_state(h);
                 if let Some(m) = &x.march {
                     m.hash_state(h);
+                }
+                if x.pinned {
+                    h.write_u8(1);
                 }
             }
         }
@@ -821,6 +859,9 @@ pub fn tend(mil: &Military, g: &Ground, world: &mut GameWorld, player: Option<u1
         if let Some(moves) = g.moves {
             let net = Net::of(moves, g.theatres, world, p, g.capital, date);
             net.week(world.war.fronts.of(p), &mut cc, home);
+            if moves.goals {
+                super::goals::serve(&net, &mut cc, home);
+            }
         } else {
             // The switch went off in a campaign: the journeys under way end where they were
             // going, and an order nobody will carry out is taken back.

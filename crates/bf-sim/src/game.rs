@@ -1423,6 +1423,21 @@ pub enum GameCommand {
         contingents: Vec<u32>,
         to: crate::war::moves::Destination,
     },
+    /// The men wanted in a theatre (`crate::war::goals`, switch `theatre_goals`; dropped without
+    /// it): the weekly step sends contingents there, or back to the capital's theatre. `None`
+    /// takes the goal off, zero empties the theatre.
+    SetTheatreGoal {
+        tag: String,
+        theatre: u8,
+        men: Option<u32>,
+    },
+    /// Keeps contingents out of the goals' orders, or lets them in again (switch
+    /// `theatre_goals`; dropped without it).
+    PinContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        on: bool,
+    },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1737,6 +1752,20 @@ impl Command<GameWorld> for GameCommand {
             } => {
                 if let Some(cc) = world.contingents_of(tag) {
                     let _ = cc.send(contingents, *to);
+                }
+            }
+            GameCommand::SetTheatreGoal { tag, theatre, men } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.set_goal(*theatre, *men);
+                }
+            }
+            GameCommand::PinContingents {
+                tag,
+                contingents,
+                on,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.pin(contingents, *on);
                 }
             }
             GameCommand::NameContingent {
@@ -3610,6 +3639,10 @@ pub struct Switches {
     /// in the regions of the theatre they stand in. Needs `contingents`. Off: the weeks of the
     /// divisions, by the straight distance, and no order between theatres.
     pub contingent_moves: bool,
+    /// The men the player wants in each theatre (`war::goals`, docs/war.pt-BR.md, "A meta de
+    /// homens por teatro"): contingents go where a goal is short, from where there are most to
+    /// spare, and those pinned stay. Needs `contingent_moves`. Off: each is sent by hand.
+    pub theatre_goals: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -4114,6 +4147,7 @@ impl Switches {
         "exact_front_fire",
         "exact_front_share",
         "contingent_moves",
+        "theatre_goals",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4424,6 +4458,7 @@ impl Switches {
             "fronts" => self.fronts = true,
             "contingents" => self.contingents = true,
             "contingent_moves" => self.contingent_moves = true,
+            "theatre_goals" => self.theatre_goals = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,
@@ -5502,6 +5537,15 @@ impl Session {
         // Without the journeys nobody would carry it out.
         if matches!(command, GameCommand::MoveContingents { .. })
             && self.fronts.as_ref().is_none_or(|f| f.fight.moves.is_none())
+        {
+            return;
+        }
+        if matches!(
+            command,
+            GameCommand::SetTheatreGoal { .. } | GameCommand::PinContingents { .. }
+        ) && (self.fronts.as_ref())
+            .and_then(|f| f.fight.moves.as_ref())
+            .is_none_or(|m| !m.goals)
         {
             return;
         }
