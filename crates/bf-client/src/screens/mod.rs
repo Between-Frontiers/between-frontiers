@@ -35,6 +35,7 @@ pub mod ledger;
 pub mod lens_panel;
 pub mod levers;
 pub mod liberate;
+pub mod lines_map;
 pub mod map_menu;
 pub mod map_pick;
 pub mod menu;
@@ -77,6 +78,7 @@ pub mod war;
 pub mod war_economy;
 pub mod works;
 pub mod works_folder;
+pub mod works_lines;
 pub mod works_weights;
 
 use egui::{Rect, Ui, UiBuilder};

@@ -1076,6 +1076,25 @@ pub fn tooltip_text(text: &str) -> WidgetText {
         .into()
 }
 
+/// One entry of a legend: room for its mark, given back for the caller to draw it, and its words.
+/// Entries follow one another in a wrapped row, each kept whole.
+pub fn legend_item(ui: &mut Ui, mark: Vec2, text: &str, tip: &str) -> Rect {
+    let galley = (ui.painter()).layout_no_wrap(text.to_owned(), sans(size::CAPTION), ink(ui).text);
+    let room = Vec2::new(
+        mark.x + space::SM + galley.size().x + space::SM,
+        mark.y.max(galley.size().y),
+    );
+    let (rect, response) = ui.allocate_exact_size(room, Sense::hover());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    let left = rect.left_center();
+    let at = pos2(left.x + mark.x + space::SM, left.y - galley.size().y / 2.0);
+    ui.painter().galley(at, galley, ink(ui).text);
+    if !tip.is_empty() {
+        response.on_hover_text(tooltip_text(tip));
+    }
+    Rect::from_min_size(pos2(left.x, left.y - mark.y / 2.0), mark)
+}
+
 /// Vertical gap from the spacing scale.
 pub fn gap(ui: &mut Ui, size: f32) {
     ui.add_space(size);

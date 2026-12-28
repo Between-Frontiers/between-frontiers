@@ -10,7 +10,8 @@ use egui::{Align2, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use crate::keys::{self, Tip, id};
 use crate::map::MapView;
 use crate::map::lens::{self, Lens};
-use crate::power_view::Standing;
+use crate::map::power_lines;
+use crate::power_view::{FULL, MapLine, PowerView, SHORT, Standing};
 use crate::world::World;
 
 // Wide enough for the seven families in English and Portuguese, as the kit draws them
@@ -328,18 +329,24 @@ pub fn name(i18n: &I18n, lens: Lens) -> String {
 }
 
 /// What the player did in the panel.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct LensResponse {
     /// Clicked the link that keeps the panel open or folds it.
     pub toggle_pin: bool,
     /// Finished a choice: an item of a list, or a family without one. Picking a family with a
     /// list leaves the list to choose from.
     pub chosen: bool,
+    /// Clicked a figure of the power systems.
+    pub power: Option<PowerLink>,
 }
 
 /// The collapsed picker: a magnifier and the lens in use. True when clicked.
 pub fn button(ui: &mut Ui, rect: Rect, i18n: &I18n, lens: Lens, open: bool) -> bool {
-    let label = name(i18n, lens);
+    // The systems have their own name, long enough without the family's.
+    let label = match lens {
+        Lens::Systems => i18n.tr("lens-systems"),
+        _ => name(i18n, lens),
+    };
     let resp = ui.interact(rect, ui.make_persistent_id("lens-button"), Sense::click());
     let a11y = format!("{}: {label}", i18n.tr("lens-title"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, a11y.clone()));
@@ -427,6 +434,7 @@ pub fn show(
 ) -> LensResponse {
     let mut toggle_pin = false;
     let mut chosen = false;
+    let mut power = None;
     let current = view.lens;
     let fam = family(current);
     let list = items(fam);
@@ -618,7 +626,7 @@ pub fn show(
         let zones = view.ground && !world.live_traded.is_empty();
         let bare = current == Lens::Pick || (current == Lens::Political && !zones);
         if !bare {
-            legend(&mut ui, i18n, current, world);
+            power = legend(&mut ui, i18n, current, world);
         }
         let used = if bare {
             0.0
@@ -632,7 +640,11 @@ pub fn show(
     if next != current {
         choose(view, world, next, year);
     }
-    LensResponse { toggle_pin, chosen }
+    LensResponse {
+        toggle_pin,
+        chosen,
+        power,
+    }
 }
 
 fn ramp(ui: &mut Ui, from: [u8; 4], to: [u8; 4], low: &str, high: &str) {
@@ -671,60 +683,59 @@ fn ramp(ui: &mut Ui, from: [u8; 4], to: [u8; 4], low: &str, high: &str) {
     );
 }
 
-fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
+fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) -> Option<PowerLink> {
     if current == Lens::Political {
         // The one mark of the political map that no name on it explains.
         let glow = bf_ui_kit::palette::map::trade_glow(255).to_array();
         swatch(ui, glow, false, &i18n.tr("legend-trade-zone"));
-        return;
+        return None;
     }
     if current == Lens::Sea {
         sea_legend(ui, i18n);
-        return;
+        return None;
     }
     if let Lens::Influence { issue, on } = current {
         let _ = issue;
         influence_legend(ui, i18n, world, on);
-        return;
+        return None;
     }
     if let Lens::Blocs(kind) = current {
         blocs_legend(ui, i18n, world, kind);
-        return;
+        return None;
     }
     if current == Lens::War {
         war_legend(ui, i18n, world);
-        return;
+        return None;
     }
     if current == Lens::Fronts {
         fronts_legend(ui, i18n, world);
-        return;
+        return None;
     }
     if current == Lens::Gold {
         gold_legend(ui, i18n, world);
-        return;
+        return None;
     }
     if current == Lens::Systems {
-        systems_legend(ui, i18n, world);
-        return;
+        return systems_legend(ui, i18n, world);
     }
     if current == Lens::Theatres {
         let Some(t) = world.theatres.as_deref() else {
             bf_ui_kit::small(ui, &i18n.tr("lens-no-data"));
-            return;
+            return None;
         };
         let names = t.list.iter().map(|(key, _)| theatre_name(i18n, key));
         let hue = |i: usize| crate::map::theatres::hue(i as u8);
         two_columns(ui, names.enumerate().map(|(i, name)| (hue(i), name)));
-        return;
+        return None;
     }
     if let Lens::State(m) = current {
         state_legend(ui, i18n, world, m);
-        return;
+        return None;
     }
     if let Lens::Local(_) = current {
         if world.live_local.is_empty() {
             bf_ui_kit::small(ui, &i18n.tr("lens-no-data"));
-            return;
+            return None;
         }
         bf_ui_kit::caption(ui, &i18n.tr("legend-local"));
         ramp(
@@ -734,11 +745,11 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
             &i18n.tr("legend-unmet"),
             &i18n.tr("legend-met"),
         );
-        return;
+        return None;
     }
     if !world.has_resources() {
         bf_ui_kit::small(ui, &i18n.tr("lens-no-data"));
-        return;
+        return None;
     }
     match current {
         Lens::Resource(i) => {
@@ -780,51 +791,229 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) {
         | Lens::Theatres
         | Lens::State(_) => {}
     }
+    None
 }
 
-/// The systems of power lines: what the colours say, how many there are, and how a line stands.
-fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) {
-    let Some(view) = world.live_power.as_deref() else {
-        bf_ui_kit::small(ui, &i18n.tr("legend-systems-off"));
-        return;
-    };
-    bf_ui_kit::caption(ui, &i18n.tr("legend-systems"));
-    let count = Arg::Num(view.systems.len() as f64);
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args("legend-systems-count", &[("systems", count)]),
-    );
-    swatch(ui, lens::ALONE, false, &i18n.tr("legend-systems-alone"));
+/// What a figure of the power systems leads to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PowerLink {
+    /// The map goes to these states, by id.
+    Frame(Vec<u16>),
+    /// The power lines of the works.
+    Works,
+}
+
+/// The four ways a line stands, as the legend names them, each with its tip.
+fn strokes(ui: &mut Ui, i18n: &I18n, width: f32) {
+    let full = share(i18n, FULL);
     for (standing, key) in [
         (Standing::Working, "legend-line-working"),
         (Standing::Full, "legend-line-full"),
-        (Standing::Stopped, "legend-line-stopped"),
+        (Standing::Parted, "legend-line-cut"),
         (Standing::GoingUp, "legend-line-going-up"),
     ] {
-        ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(Vec2::new(52.0, 14.0), Sense::hover());
-            crate::map::power_lines::sample(ui, r, standing);
-            bf_ui_kit::small(ui, &i18n.tr(key));
-        });
+        let tip = match standing {
+            Standing::Full => i18n.tr_args(
+                "legend-line-full-tip",
+                &[("share", Arg::String(full.clone()))],
+            ),
+            Standing::Parted => i18n.tr("legend-line-cut-tip"),
+            Standing::GoingUp => i18n.tr("legend-line-going-up-tip"),
+            _ => i18n.tr("legend-line-working-tip"),
+        };
+        let r = bf_ui_kit::legend_item(ui, Vec2::new(width, 14.0), &i18n.tr(key), &tip);
+        power_lines::sample(ui, r, standing);
     }
 }
 
+fn share(i18n: &I18n, x: f64) -> String {
+    crate::text::pct_text(i18n, i18n.decimal(x * 100.0, 0))
+}
+
+/// The figures of the player's country, each a link to what it counts; `short` keeps the first.
+fn power_figures(
+    ui: &mut Ui,
+    i18n: &I18n,
+    world: &World,
+    view: &PowerView,
+    short: bool,
+) -> Option<PowerLink> {
+    let home = view.home()?;
+    let ids = |states: &mut dyn Iterator<Item = usize>| -> Vec<u16> {
+        states
+            .filter_map(|s| Some(world.states.get(s)?.def.id))
+            .collect()
+    };
+    let linked = || (0..view.of.len()).filter(|&s| view.is_mine(s) && view.of[s].is_some());
+    let full = || {
+        let full = |l: &&MapLine| l.mine && l.standing == Standing::Full;
+        view.lines.iter().filter(full).flat_map(|l| l.states)
+    };
+    let n = |n: usize| Arg::Num(n as f64);
+    let figures = [
+        (
+            home.systems,
+            i18n.tr_args("legend-systems-home", &[("systems", n(home.systems))]),
+            PowerLink::Frame(ids(&mut linked())),
+        ),
+        (
+            home.linked,
+            i18n.tr_args(
+                "legend-systems-linked",
+                &[("linked", n(home.linked)), ("states", n(home.states))],
+            ),
+            PowerLink::Frame(ids(&mut linked())),
+        ),
+        (
+            home.full,
+            i18n.tr_args("legend-systems-full", &[("lines", n(home.full))]),
+            PowerLink::Frame(ids(&mut full())),
+        ),
+        (
+            home.going_up,
+            i18n.tr_args("legend-systems-works", &[("lines", n(home.going_up))]),
+            PowerLink::Works,
+        ),
+    ];
+    let mut out = None;
+    for (i, (count, text, to)) in figures.into_iter().enumerate() {
+        if short && i > 0 {
+            break;
+        }
+        if count == 0 {
+            bf_ui_kit::small(ui, &text);
+            continue;
+        }
+        let link = bf_ui_kit::link(ui, &text);
+        let id = format!("lens.power.{}", i + 1);
+        if link.clicked() || keys::item(ui, 'P', id, &(i + 1).to_string(), link.rect) {
+            out = Some(to);
+        }
+    }
+    out
+}
+
+/// The systems of power lines: how the player's country stands, and what the strokes, the nodes
+/// and the tones say.
+fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> {
+    let Some(view) = world.live_power.as_deref() else {
+        bf_ui_kit::small(ui, &i18n.tr("legend-systems-off"));
+        return None;
+    };
+    bf_ui_kit::caption(ui, &i18n.tr("legend-systems"))
+        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("legend-systems-tip")));
+    let mut out = None;
+    ui.horizontal_wrapped(|ui| {
+        if view.home().is_none() {
+            let count = Arg::Num(view.systems.len() as f64);
+            let args = [("systems", count)];
+            bf_ui_kit::small(ui, &i18n.tr_args("legend-systems-count", &args));
+        } else {
+            let mine = view.mine.iter().position(|m| *m);
+            let owner = mine.and_then(|s| world.states.get(s)?.owner);
+            if let Some(c) = owner.and_then(|c| world.countries.get(c)) {
+                bf_ui_kit::body(ui, &crate::text::country_name(i18n, &c.def.tag));
+            }
+            out = power_figures(ui, i18n, world, view, false);
+        }
+    });
+    ui.horizontal_wrapped(|ui| strokes(ui, i18n, 52.0));
+    ui.horizontal_wrapped(|ui| {
+        let mark = Vec2::splat(14.0);
+        for (joined, key) in [(true, "legend-node-joined"), (false, "legend-node-alone")] {
+            let r = bf_ui_kit::legend_item(ui, mark, &i18n.tr(key), "");
+            power_lines::sample_node(ui, r.center(), joined);
+        }
+        let below = [("share", Arg::String(share(i18n, SHORT)))];
+        let tip = i18n.tr_args("legend-systems-short-tip", &below);
+        let r = bf_ui_kit::legend_item(ui, mark, &i18n.tr("legend-systems-short"), &tip);
+        power_lines::sample_short(ui, r.center());
+        for (tone, key) in [
+            (map_colors::HOME_ALONE, "legend-systems-alone"),
+            (map_colors::FOREIGN_SYSTEM, "legend-systems-foreign"),
+            (map_colors::FOREIGN_ALONE, "legend-systems-foreign-alone"),
+        ] {
+            let r = bf_ui_kit::legend_item(ui, Vec2::new(16.0, 12.0), &i18n.tr(key), "");
+            power_lines::sample_tone(ui, r, tone);
+        }
+    });
+    out
+}
+
+/// Room of the strip that says what the lines are while the panel is folded.
+const STRIP: Vec2 = Vec2::new(480.0, 28.0);
+
+/// The folded picker's size, `least` with the buttons alone: the lens of the systems has a strip
+/// over them.
+pub fn folded_size(lens: Lens, least: Vec2) -> Vec2 {
+    match lens {
+        Lens::Systems => Vec2::new(least.x.max(STRIP.x), least.y + space::XS + STRIP.y),
+        _ => least,
+    }
+}
+
+/// The strip and the buttons in the folded picker's place.
+pub fn split_strip(r: Rect, lens: Lens, least: Vec2) -> (Option<Rect>, Rect) {
+    if lens != Lens::Systems {
+        return (None, r);
+    }
+    let foot = Pos2::new(r.left(), r.bottom() - least.y);
+    let strip = Rect::from_min_size(r.min, Vec2::new(r.width(), STRIP.y));
+    (Some(strip), Rect::from_min_size(foot, least))
+}
+
+/// The strokes and how many systems the player's country has, in one line over the folded picker.
+pub fn strip(ui: &mut Ui, rect: Rect, i18n: &I18n, world: &World) -> Option<PowerLink> {
+    let view = world.live_power.as_deref()?;
+    bf_ui_kit::paint_overlay(ui, rect);
+    ui.interact(
+        rect,
+        ui.make_persistent_id("lens-strip"),
+        Sense::click_and_drag(),
+    );
+    let inner = rect.shrink2(Vec2::new(space::SM, 0.0));
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(layout));
+    child.set_clip_rect(rect.intersect(ui.clip_rect()));
+    child.spacing_mut().item_spacing.x = space::XS;
+    strokes(&mut child, i18n, 26.0);
+    power_figures(&mut child, i18n, world, view, true)
+}
+
+/// Its system as a whole, or the state itself when it has no line.
 fn systems_tip(i18n: &I18n, world: &World, state: usize) -> Option<String> {
     let view = world.live_power.as_deref()?;
-    let Some(system) = view.of.get(state)?.and_then(|i| view.systems.get(i)) else {
-        return Some(i18n.tr("tip-systems-alone"));
+    let system = view.system_of(state);
+    let used = system.map_or(*view.used.get(state)?, |s| s.used);
+    let gwh = used.demand / 1000.0;
+    let mut args = vec![
+        (
+            "demand",
+            Arg::String(i18n.decimal(gwh, if gwh < 10.0 { 1 } else { 0 })),
+        ),
+        ("met", Arg::String(share(i18n, used.met))),
+    ];
+    let mut tip = match system {
+        Some(s) => {
+            args.push(("states", Arg::Num(s.states.len() as f64)));
+            let head = world.states.get(s.head)?;
+            args.push((
+                "name",
+                Arg::String(crate::text::state_name(i18n, &head.def)),
+            ));
+            i18n.tr_args("tip-systems", &args)
+        }
+        None => i18n.tr_args("tip-systems-alone", &args),
     };
-    let gwh = system.demand / 1000.0;
-    let figure = i18n.decimal(gwh, if gwh < 10.0 { 1 } else { 0 });
-    let met = crate::text::pct_text(i18n, i18n.decimal(system.met * 100.0, 0));
-    Some(i18n.tr_args(
-        "tip-systems",
-        &[
-            ("states", Arg::Num(system.states.len() as f64)),
-            ("demand", Arg::String(figure)),
-            ("met", Arg::String(met)),
-        ],
-    ))
+    if used.short() {
+        let key = match system {
+            Some(_) => "tip-systems-short",
+            None => "tip-systems-alone-short",
+        };
+        tip.push('\n');
+        tip += &i18n.tr_args(key, &[("share", Arg::String(share(i18n, SHORT)))]);
+    }
+    Some(tip)
 }
 
 /// A legend of many colours, each with its name, in two columns.

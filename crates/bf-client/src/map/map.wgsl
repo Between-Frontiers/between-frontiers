@@ -26,7 +26,7 @@ struct Uniforms {
     table: f32,   // 1: the table lies around the map
     fold: f32,    // how much the folds of the sheet show
     selected_state: u32,  // id of the state whose border is lit, 0 for none
-    _pad: u32,
+    plain: u32,             // 1 leaves the hatching of the colonies out
     lit_box: vec4<f32>,  // texels around that state: least x and y, greatest x and y
 };
 
@@ -471,7 +471,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let ink = smoothstep(0.30, 0.38, stripe) * (1.0 - smoothstep(0.62, 0.70, stripe));
             col = mix(col, col * 0.62, ink * 0.85);
         }
-        if (is_colony(id)) {
+        if (u.plain == 0u && is_colony(id)) {
             // Colonies: same colour as the owner, with diagonal hatching in screen space.
             let stripe = fract((in.pos.x + in.pos.y) / 9.0);
             let ink = smoothstep(0.30, 0.38, stripe) * (1.0 - smoothstep(0.62, 0.70, stripe));
