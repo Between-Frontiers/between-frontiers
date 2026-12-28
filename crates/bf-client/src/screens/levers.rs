@@ -482,6 +482,7 @@ pub fn show(
 
     // D5, the deficit cap.
     bf_ui_kit::gap(ui, space::SM);
+    super::seek::here(ui, super::seek::Spot::Deficit);
     let lever = Lever::DeficitCap;
     let (own, told) = of(cx, &l, lever, l.deficit_cap.is_some());
     let names = ("lever-deficit", "gov.lever.deficit");
