@@ -319,52 +319,6 @@ law-effect-frontier_access = Access of settlers to the frontier
 law-effect-research_state_share = State share of research
 law-effect-research_priority = State priority for research
 
-## What each effect measures
-
-law-effect-base-migration_within_state = Share of the moves there would be without restrictions.
-law-effect-base-migration_between_states = Share of the moves there would be without restrictions.
-law-effect-base-tax_cap_lower = Largest share of the lower class's income that taxes may take.
-law-effect-base-tax_cap_middle = Largest share of the middle class's income that taxes may take.
-law-effect-base-tax_cap_upper = Largest share of the upper class's income that taxes may take.
-law-effect-base-tax_collection = Share of the tax assessed that reaches the treasury.
-law-effect-base-health_state_share = Share of the cost of hospital care paid by the treasury.
-law-effect-base-education_state_share = Share of the cost of schooling paid by the treasury.
-law-effect-base-school_enrolment_target = Share of the children of primary school age.
-law-effect-base-secondary_enrolment_target = Share of those aged 15 to 19.
-law-effect-base-tertiary_enrolment_target = Share of those aged 20 to 24.
-law-effect-base-landowner_rent = Landowners' part of farm income; 1 is that of the free tenancy of 1925.
-law-effect-base-medicine_subsidy = Share of the price of medicines paid by the state. For now it only counts for the groups' stances and the movements.
-law-effect-base-pension = Share of the average wage. For now it only counts for the groups' stances and the movements.
-law-effect-base-unemployment_benefit = Share of the average wage. For now it only counts for the groups' stances and the movements.
-law-effect-base-wage_floor = Share of the average wage. For now it only counts for the groups' stances and the movements.
-law-effect-base-union_bargaining = Weight of the unions in setting wages. For now it only counts for the groups' stances and the movements.
-law-effect-base-working_hours = Hours worked; 1 is the average of 1925. For now it only counts for the groups' stances and the movements.
-law-effect-base-child_labour = Share of the children aged 10 to 14 at work. For now it only counts for the groups' stances and the movements.
-law-effect-base-unfree_labour = Share of the labour that is not free: serfdom, slavery and corvée. For now it only counts for the groups' stances and the movements.
-law-effect-base-state_ownership = Share of the existing industry owned by the state.
-law-effect-base-state_investment_share = Share of new investment made by the state. For now it only counts for the groups' stances and the movements.
-law-effect-base-state_profit_to_treasury = Share of the profit of state firms that goes to the treasury.
-law-effect-base-tariff = Share of the value of imports.
-law-effect-base-foreign_investment = Pull of foreign capital; 1 is without restrictions.
-law-effect-base-immigration = Share of those who want to enter; 1 is without restrictions.
-law-effect-base-emigration = Share of those who want to leave; 1 is without restrictions.
-law-effect-base-discrimination = In the colonies, share of the revenue spent on the colonizers instead of the natives. In the metropole, cut in the wages of the targeted communities, which for now only counts for the stances of the groups and the movements.
-law-effect-base-segregation = Share of the jobs closed to the communities the law targets. For now it only counts for the groups' stances and the movements.
-law-effect-base-assimilation = Speed of assimilation; 1 is the pace without the law.
-law-effect-base-franchise = Share of the adults whose vote can change the government.
-law-effect-base-repression = How hard the state puts down movements and strikes, from 0 to 100%.
-law-effect-base-church_privilege = Legal privilege and public money of the established religion, from −100% to 100%; negative is restriction. In the colonies it keeps the religious schools.
-law-effect-base-corruption = Share of the budget lost to graft. For now it only counts for the groups' stances and the movements.
-law-effect-base-censorship = Share of what is printed and broadcast that the state vets. It slows the movements and the change of support for a war.
-law-effect-base-state_media = Share of the media owned by the state.
-law-effect-base-conscription = Share of the class that comes of service age each year. Up to 2%, volunteers only.
-law-effect-base-colonial_tribute = Share of colonial revenue sent to the metropole.
-law-effect-base-colonial_self_rule = Share of the colonial offices held by the colonized.
-law-effect-base-frontier_access = Share of the land pioneers clear that they may keep; 1 is public land open to settlement.
-law-effect-base-research_state_share = Share of the spending on research paid by the treasury. It is who pays; how much the state wants to spend is the research priority.
-law-effect-base-research_priority = How much the state wants to spend on research above the usual 1% of revenue. It is the size of the spending; who pays is the state share of research.
-law-effect-base-deposit_insurance = Share of bank deposits insured by the state.
-
 ## Indicators
 
 indicator-literacy = Literacy
