@@ -223,7 +223,7 @@ fn the_army_at_war() {
     let cc = mine(s.world(), "SOV");
     let sent = cc.get(asia[0]).unwrap();
     assert_eq!(sent.stand, Stand::Front(front));
-    assert!((1..20).contains(&sent.transit), "{}", sent.transit);
+    assert!(sent.transit > 1 && sent.transit < 20, "{}", sent.transit);
     assert!(!cc.estimated && cc.get(fighting[1]).is_some());
 
     s.sim.run_until(Date::new(1925, 7, 1));
