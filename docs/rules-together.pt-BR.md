@@ -523,6 +523,37 @@ O piso é o fator por pessoas com um mínimo (por mil). Com piso 1000 a chave é
 e 500 são pontos da curva, sem valor histórico medido. O reinício em 0 só alonga o ciclo (19 a 29
 anos) e deixa mais colônias. A decisão AB1 do dono (2026-12-05) deixou a chave fora.
 
+## O perfil do jogo (`play`, 2026-12-27)
+
+O jogador abre o jogo com `data/profiles/play.ron`: todas as chaves de `Switches::NAMES` ligadas,
+menos as da lista `left_out` do arquivo, cada uma com o seu motivo. O autor pediu para testar com a
+dinâmica mais completa. Não é um perfil calibrado: os números do mundo se julgam no `rd1`.
+
+- **Onde vale.** Só o binário do jogo (`crates/bf-client/src/main.rs`,
+  `GameData::open_with_profile`). Os testes e o `bf-bench` seguem em `data/rules.ron`.
+- **`BF_PROFILE`.** Com um nome, abre com esse perfil. Vazia (`BF_PROFILE=`), abre só com o
+  `rules.ron`. `BF_RULES` liga mais chaves por cima.
+- **Campanha salva.** O save não guarda as chaves, só a escolha da pressão histórica
+  (`SaveMeta::historical_pressure`). A campanha de antes passa a seguir o `play` quando é aberta. O contrário não vale: a
+  campanha que tem os grupos de lei de `banking_law` e `unemployment_law_apart` não abre sem eles.
+- **Pressão histórica.** O arquivo não cita as seis chaves de H2 a H7, que vêm com
+  `historical_pressure`: assim a escolha da nova campanha continua desligando as seis.
+
+**Medido** (`main` `eacf622f`, 2 threads): 10 anos com rc=0, hash final `7f9b9270…`, save de
+1930-01-01 recarregado com o mesmo hash; 101 anos com rc=0, hash final `4becd248…`, save de
+1975-01-01 recarregado com o mesmo hash. O resultado do mundo não foi avaliado.
+
+### Chave nova: o que fazer
+
+1. O campo em `game::Switches`, o nome em `Switches::NAMES` e o caso em `switch_on`.
+2. A chave em `data/rules.ron`, desligada, com o comentário do que faz.
+3. A linha em `crates/bf-sim/tests/wiki_reference.rs`, e a página `chaves.md` regerada.
+4. **A chave em `data/profiles/play.ron`**, em `switches`. Vai para `left_out` só por um de três
+   motivos: é alternativa de outra ligada; quebra o mundo (rodada que não termina, pânico, save que
+   não recarrega igual), com o que se mediu; ou precisa de dado que o repositório não tem. "Não está
+   calibrada" não é motivo. O teste `play_classifies_every_switch` falha enquanto ela não estiver em
+   uma das listas.
+
 ## Para a calibração
 
 - **O `walk` sem zona morta decide os EUA dos anos 1960.** É o primeiro item: sem ele, nenhuma

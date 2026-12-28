@@ -1362,7 +1362,7 @@ fn pct(per_mille: u16) -> String {
 
 fn switches_page(root: &Path) -> String {
     let mut s = String::from(HEADER);
-    s.push_str("# Chaves de regra\n\nCada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`.\n\n");
+    s.push_str("# Chaves de regra\n\nCada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`, que os testes e o `bf-bench` leem; o jogo abre com `data/profiles/play.ron`, que liga todas menos as que ele justifica.\n\n");
     s.push_str("| Chave | Estado | O que faz |\n|---|---|---|\n");
     let text = std::fs::read_to_string(root.join("data/rules.ron")).unwrap();
     for name in Switches::NAMES {

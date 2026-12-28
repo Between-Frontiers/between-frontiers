@@ -17,6 +17,8 @@ pub enum Lens {
     Farm(usize),
     /// Goods made and used in the state, live from the simulation: index into [`LOCAL_GOODS`].
     Local(usize),
+    /// The states that power lines join (`power_view`), a colour for each system.
+    Systems,
     /// Sea zones, straits, ice and routes over a quieted political map (`map::sea`).
     Sea,
     /// Influence of the country in focus over each other one (`on`: of each over it), as a
@@ -96,6 +98,7 @@ pub fn ramp_color(key: &str, size: u8) -> [u8; 4] {
 pub fn state_color(world: &World, state: usize, lens: Lens, year: i32) -> Option<[u8; 4]> {
     match lens {
         Lens::Political
+        | Lens::Systems
         | Lens::Sea
         | Lens::Influence { .. }
         | Lens::Blocs(_)
@@ -167,6 +170,9 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     if lens == Lens::Pick {
         return pick_palette(world, out);
     }
+    if lens == Lens::Systems {
+        return systems_palette(world, out);
+    }
     if lens == Lens::Gold {
         return gold_palette(world, out);
     }
@@ -186,6 +192,25 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
             .and_then(|s| by_state[s])
             .unwrap_or(opaque(colors::EMPTY));
         out[p.def.id as usize] = color;
+    }
+    out
+}
+
+/// A state that no line joins to another.
+pub const ALONE: [u8; 4] = opaque(colors::ALONE);
+
+/// The systems of power lines, each in its colour.
+fn systems_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
+    let view = world.live_power.as_deref();
+    let near = |s: usize| world.states.get(s).map_or(&[][..], |s| &s.def.neighbours);
+    let hues = view.map_or_else(Vec::new, |v| v.colours(colors::SYSTEMS.len(), near));
+    for p in &world.provinces {
+        let system = view.zip(p.state).and_then(|(v, s)| *v.of.get(s)?);
+        out[p.def.id as usize] = match system {
+            Some(i) => opaque(colors::SYSTEMS[hues[i]]),
+            None if p.state.is_some() && view.is_some() => ALONE,
+            None => opaque(colors::EMPTY),
+        };
     }
     out
 }
