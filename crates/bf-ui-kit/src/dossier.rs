@@ -137,8 +137,18 @@ pub fn rack_folder(ui: &mut Ui, rect: Rect, icon: Icon, name: &str, open: bool) 
 const FADE_H: f32 = 36.0;
 const FADE_BARE: f32 = 10.0;
 
+/// What the heads of a table that stay in view tell the page they are on: where they end.
+fn held() -> egui::Id {
+    egui::Id::unique("bf.held-heads")
+}
+
+/// The page under way in [`scroll`] fades under `bottom` at its top: heads stay in view over it.
+pub(crate) fn hold(ui: &Ui, bottom: f32) {
+    ui.data_mut(|d| d.insert_temp(held(), bottom));
+}
+
 /// What scrolls on a sheet, in all the height left: a thin bar whenever something is hidden, and
-/// the page fading into the paper on the side where it goes on.
+/// the page fading into the paper on the side where it goes on, so that no line shows cut in half.
 pub fn scroll(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl FnOnce(&mut Ui)) {
     // The pages of the folder leave the bar its room themselves.
     let room = std::mem::take(&mut ui.spacing_mut().scroll.floating_allocated_width);
@@ -159,12 +169,13 @@ pub fn scroll(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl
         view.height(),
     );
     let x = egui::Rangef::new(view.left() - 4.0, view.right() - bar);
-    for (edge, inward, hidden) in [(view.top(), 1.0, above), (view.bottom(), -1.0, below)] {
-        if hidden > 0.5 {
-            let strength = (hidden / FADE_BARE).min(1.0);
-            fade(ui, x, edge, inward, strength);
-            goes_on(ui, pos2(x.center(), edge), inward, strength);
-        }
+    let top = ui.data_mut(|d| d.remove_temp::<f32>(held()));
+    // Rows go under the heads by themselves.
+    if above > 0.5 && top.is_none() {
+        fade(ui, x, view.top(), 1.0, (above / FADE_BARE).min(1.0));
+    }
+    if below > 0.5 {
+        fade(ui, x, view.bottom(), -1.0, (below / FADE_BARE).min(1.0));
     }
 }
 
@@ -192,16 +203,6 @@ fn fade(ui: &Ui, x: egui::Rangef, edge: f32, inward: f32, strength: f32) {
     ui.painter().add(Shape::mesh(mesh));
 }
 
-/// The mark that the page goes on past `edge`: a small arrowhead in ink on the bare paper there.
-fn goes_on(ui: &Ui, edge: Pos2, inward: f32, strength: f32) {
-    let tip = edge + vec2(0.0, inward * 2.0);
-    let back = inward * (FADE_BARE - 4.0);
-    ui.painter().line(
-        vec![tip + vec2(-8.0, back), tip, tip + vec2(8.0, back)],
-        Stroke::new(1.6, d::INK_MUTED.gamma_multiply(strength)),
-    );
-}
-
 /// The folder's title, stamped.
 pub fn stamped_title(ui: &mut Ui, text: &str) -> Response {
     ui.label(
@@ -215,7 +216,7 @@ pub fn stamped_title(ui: &mut Ui, text: &str) -> Response {
 pub fn section(ui: &mut Ui, text: &str) -> Response {
     ui.label(
         RichText::new(text)
-            .font(stamp(d::size::SECTION))
+            .font(stamp(crate::surface::sized(ui, d::size::SECTION)))
             .color(d::INK_HEADING),
     )
 }
