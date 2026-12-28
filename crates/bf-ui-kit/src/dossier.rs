@@ -179,6 +179,14 @@ pub fn scroll(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl
     }
 }
 
+/// The line between two columns of a page.
+pub fn divider_v(ui: &Ui, x: f32, down: std::ops::RangeInclusive<f32>) {
+    ui.painter().vline(x, down, Stroke::new(1.0, SHEET.border));
+}
+
+/// The room under a line for it to show whole over the fade of a page that goes on.
+pub const CLEAR: f32 = FADE_H;
+
 /// How much of a page of height `content` lies above and below a view of height `view`.
 fn hidden(offset: f32, content: f32, view: f32) -> (f32, f32) {
     (offset.max(0.0), (content - view - offset).max(0.0))
@@ -380,6 +388,19 @@ pub fn hatched_bar(ui: &Ui, rect: Rect, fill: Color32) {
         lerp_color(fill, d::PAPER, 0.4)
     };
     ui.painter().add(Shape::mesh(hatch(rect, fill, light)));
+}
+
+/// The other half of a pair told apart without its colour: the strokes alone on a pale ground,
+/// beside a bar filled whole with `ink`.
+pub(crate) fn pale_bar(ui: &Ui, rect: Rect, ink: Color32) {
+    if rect.width() < 0.5 || !ui.is_rect_visible(rect) {
+        return;
+    }
+    let ground = lerp_color(ink, crate::surface::ink(ui).raised, 0.85);
+    ui.painter().add(Shape::mesh(hatch(rect, ground, ink)));
+    let line = Stroke::new(1.0, ink);
+    ui.painter()
+        .rect_stroke(rect, 0, line, egui::StrokeKind::Inside);
 }
 
 fn hatch(rect: Rect, fill: Color32, light: Color32) -> Mesh {

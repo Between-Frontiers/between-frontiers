@@ -3,14 +3,15 @@
 //! from, who heads the government and which groups it rests on.
 //!
 //! The simulation measures the movements and the legitimacy once a year, on 1 January
-//! (`bf_sim::polity`). The parts of the sum are read as they stood that day: what came later adds
-//! from the next January, and is said so.
+//! (`bf_sim::polity`). The parts of the sum are read as they stood that day where the game keeps
+//! them. The movements are counted with today's people and laws: what that changed since the measure
+//! is a part of its own, so that the rows, their total and the legitimacy always close.
 
 use bf_sim::characters::HEAD_LEGITIMACY;
 use bf_sim::econ::prof::P;
 use bf_sim::game::{GameWorld, Rules};
 use bf_sim::monuments;
-use bf_sim::politics::{Among, GoalRef, Politics, Scope, effect_index};
+use bf_sim::politics::{Among, Bound, GoalRef, INDICATORS, Measure, Politics, Scope, effect_index};
 use laplace_schelling::calendar::Date;
 
 type Day = (i32, u8, u8);
@@ -39,6 +40,8 @@ pub struct Mobilized {
 pub struct Head {
     pub name: String,
     pub since: Option<Day>,
+    /// The day the office began in history.
+    pub history: Option<Date>,
     /// The year from whose January the office adds to the legitimacy, when it does not yet.
     pub adds_from: Option<i32>,
 }
@@ -59,19 +62,52 @@ pub struct Weight {
     pub income: i32,
 }
 
+/// The rule of the civil war (`war::civil`) in a country with rebels to rise.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Civil {
+    /// At or under this legitimacy, per mille, it may start.
+    pub at: i32,
+    /// The support it asks of its movement, per mille.
+    pub mark: i32,
+    pub movement: usize,
+    /// The form of government the rebels want: a country that has it does not fight for it.
+    pub regime: u16,
+    /// The support of the movement now, per mille.
+    pub support: i32,
+}
+
+impl Civil {
+    /// Whether the movement has the support the war asks for.
+    pub fn backed(&self) -> bool {
+        self.support >= self.mark
+    }
+}
+
+/// What a low legitimacy feeds in every country: the movement for another form of government grows
+/// while the legitimacy is at most `legitimacy` and the unemployment at least `unemployment`, per
+/// mille, as its cause in the catalogue says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unrest {
+    pub legitimacy: i32,
+    pub unemployment: i32,
+}
+
 /// The government of the player's country. A part is `None` where its rule is off.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Board {
     /// The year whose 1 January the legitimacy is of.
     pub year: i32,
+    pub legitimacy: i32,
     pub head_adds: Option<i32>,
     pub monuments: Option<i32>,
     /// Lost to the answer to the last strike.
     pub strike: Option<i32>,
-    /// Lost to the movements without an answer.
+    /// Taken by the movements without an answer: the sum of their rows.
     pub movements: i32,
-    /// At or under this legitimacy a country with rebels to rise may fall into a civil war.
-    pub civil_war_at: Option<i32>,
+    pub civil: Option<Civil>,
+    pub unrest: Option<Unrest>,
+    /// Whether the game has heads of government: a country may still have none it knows.
+    pub heads: bool,
     pub mobilized: Vec<Mobilized>,
     pub head: Option<Head>,
     pub cabinet: Option<Cabinet>,
@@ -102,28 +138,27 @@ impl Board {
         let built = (rules.monuments.is_some()).then(|| january_monuments(world, c, year));
         let strike =
             (rules.strikes.as_deref()).map(|r| january_strike(world, c, date, &r.rules.answers));
-        let beside = head_adds.unwrap_or(0) + built.unwrap_or(0) - strike.unwrap_or(0);
-        let legitimacy = i32::from(s.legitimacy(c));
-        // The people changed since January: the sum closes on the figure of that day, except
-        // where the ceiling or the floor hides it.
-        let movements = if (1..WHOLE).contains(&legitimacy) {
-            (WHOLE + beside - legitimacy).max(0)
-        } else {
-            let yearly = mobilized.iter().filter(|m| !m.weekly);
-            yearly.map(|m| m.cost).sum()
-        };
+        let yearly = mobilized.iter().filter(|m| !m.weekly);
+        let movements = yearly.map(|m| m.cost).sum();
         let civil = (rules.fight.as_deref())
             .and_then(|f| f.colonial.as_deref())
             .and_then(|c| c.civil.as_deref());
         Some(Self {
             year,
+            legitimacy: i32::from(s.legitimacy(c)),
             head_adds,
             monuments: built,
             strike,
             movements,
-            civil_war_at: civil
-                .filter(|s| s.rebels_of(tag).is_some())
-                .map(|s| i32::from(s.rules.legitimacy_max)),
+            civil: civil.filter(|s| s.rebels_of(tag).is_some()).map(|s| Civil {
+                at: i32::from(s.rules.legitimacy_max),
+                mark: i32::from(s.rules.mark),
+                movement: s.movement,
+                regime: s.regime,
+                support: i32::from(bf_sim::war::civil::support(s, world, c as u16)),
+            }),
+            unrest: unrest(p),
+            heads: rules.characters.is_some(),
             mobilized,
             head: head(world, rules, c, year),
             cabinet: cabinet(world, p, c),
@@ -147,6 +182,46 @@ impl Board {
     pub fn governs(&self, group: usize) -> bool {
         (self.cabinet.as_ref()).is_some_and(|c| c.groups.iter().any(|&g| usize::from(g) == group))
     }
+}
+
+impl Board {
+    /// What the parts of the legitimacy come to before its ceiling and its floor.
+    pub fn sum(&self) -> i32 {
+        WHOLE + self.head_adds.unwrap_or(0) + self.monuments.unwrap_or(0)
+            - self.strike.unwrap_or(0)
+            - self.movements
+    }
+
+    /// What people and laws changed since the measure: the legitimacy less what the parts come to
+    /// within its ceiling and its floor.
+    pub fn since(&self) -> i32 {
+        self.legitimacy - self.sum().clamp(0, WHOLE)
+    }
+
+    /// What the head of government is worth once the ceiling has cut the sum.
+    pub fn head_worth(&self) -> i32 {
+        let within = |v: i32| v.clamp(0, WHOLE);
+        within(self.sum()) - within(self.sum() - self.head_adds.unwrap_or(0))
+    }
+}
+
+/// `shares` as parts of a whole that add up to 1000. The simulation cuts each to the per mille, so
+/// they come a few short of it; what is missing goes to those that lost the most. Nothing else is
+/// missing: every profession is shared out whole among the groups (`interest_groups.ron`).
+pub fn whole(shares: &[u16]) -> Vec<u16> {
+    let sum: u32 = shares.iter().map(|&v| u32::from(v)).sum();
+    if sum == 0 {
+        return shares.to_vec();
+    }
+    let parts = shares.iter().map(|&v| u32::from(v) * WHOLE as u32);
+    let mut out: Vec<u16> = parts.clone().map(|v| (v / sum) as u16).collect();
+    let given: u32 = out.iter().map(|&v| u32::from(v)).sum();
+    let mut lost: Vec<(u32, usize)> = parts.map(|v| v % sum).zip(0..).collect();
+    lost.sort_by_key(|&(v, k)| (std::cmp::Reverse(v), k));
+    for &(_, k) in lost.iter().take(WHOLE as usize - given as usize) {
+        out[k] += 1;
+    }
+    out
 }
 
 /// The character who headed the government when the legitimacy of `year` was measured.
@@ -196,6 +271,31 @@ fn january_strike(
         return 0;
     }
     (i64::from(lost) * then / whole) as i32
+}
+
+/// The movement whose cause is a low legitimacy with unemployment, as the catalogue has it.
+fn unrest(p: &Politics) -> Option<Unrest> {
+    let bound = |cause: &[(Measure, Bound)], of: &str| {
+        let mut all = cause.iter();
+        let found = all.find(
+            |(m, _)| matches!(m, Measure::Indicator(i) if INDICATORS[usize::from(*i)].key == of),
+        );
+        found.map(|(_, b)| *b)
+    };
+    p.movements.iter().find_map(|m| {
+        match (
+            bound(&m.cause, "legitimacy")?,
+            bound(&m.cause, "unemployment")?,
+        ) {
+            (Bound::AtMost(legitimacy), Bound::AtLeast(unemployment)) if m.cause.len() == 2 => {
+                Some(Unrest {
+                    legitimacy,
+                    unemployment,
+                })
+            }
+            _ => None,
+        }
+    })
 }
 
 fn mobilized(world: &GameWorld, p: &Politics, c: usize) -> Vec<Mobilized> {
@@ -278,6 +378,7 @@ fn head(world: &GameWorld, rules: &Rules, c: usize, year: i32) -> Option<Head> {
     Some(Head {
         name: crate::characters_view::name_of(i as u32)?,
         since: setup.in_office_since(world, i),
+        history: crate::characters_view::office_of(i),
         adds_from: appeared.filter(|d| *d >= (year, 1, 1)).map(|_| year + 1),
     })
 }
@@ -326,6 +427,17 @@ fn weights(world: &GameWorld, p: &Politics, c: usize) -> Vec<Weight> {
 mod tests {
     use super::*;
     use bf_sim::game::{GameCommand, Session};
+
+    #[test]
+    fn the_shares_of_the_groups_add_up() {
+        assert_eq!(whole(&[0, 0]), [0, 0]);
+        assert_eq!(whole(&[1000]), [1000]);
+        for of in [&[333, 333, 333][..], &[504, 489, 0], &[7, 11, 13, 900, 60]] {
+            let out = whole(of);
+            assert_eq!(out.iter().sum::<u16>(), 1000, "{of:?} gives {out:?}");
+            assert!((of.iter().zip(&out)).all(|(a, b)| b.abs_diff(*a) <= 9));
+        }
+    }
 
     fn root() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -382,11 +494,12 @@ mod tests {
                 let sum = |all: &[&Mobilized]| all.iter().map(|m| m.cost).sum::<i32>();
                 let (least, room) = (sum(&others), sum(&regime));
                 let slack = 3 * b.mobilized.len().max(1) as i32;
+                // What the simulation took that day, against the rows of the folder.
+                let lost = b.movements - b.since();
                 assert!(
-                    (least - slack..=least + room + slack).contains(&b.movements),
-                    "{}: {} lost, {least} by movement and {room} for a change of regime",
-                    country.tag,
-                    b.movements
+                    (least - slack..=least + room + slack).contains(&lost),
+                    "{}: {lost} lost, {least} by movement and {room} for a change of regime",
+                    country.tag
                 );
             }
             let cabinet = b.cabinet.expect("a government");
@@ -397,12 +510,12 @@ mod tests {
         let world = s.world();
         for (c, (_, country)) in world.countries.iter().enumerate() {
             let legitimacy = i32::from(world.politics.legitimacy(c));
-            if let Some(b) = Board::read(world, &rules, &country.tag, s.clock().date)
-                && (1..1000).contains(&legitimacy)
-            {
-                let beside =
-                    b.head_adds.unwrap_or(0) + b.monuments.unwrap_or(0) - b.strike.unwrap_or(0);
-                assert_eq!(1000 + beside - b.movements, legitimacy, "{}", country.tag);
+            if let Some(b) = Board::read(world, &rules, &country.tag, s.clock().date) {
+                // The total is the sum of its rows, and the parts close on the legitimacy.
+                let rows = b.mobilized.iter().filter(|m| !m.weekly);
+                assert_eq!(rows.map(|m| m.cost).sum::<i32>(), b.movements);
+                let closed = b.sum().clamp(0, 1000) + b.since();
+                assert_eq!(closed, legitimacy, "{}", country.tag);
             }
         }
     }

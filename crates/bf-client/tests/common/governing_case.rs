@@ -8,6 +8,36 @@ use egui_kittest::kittest::{NodeT, Queryable, by};
 /// The rules that make the whole folder: without them it goes on with fewer parts.
 pub const RULES: &str = "who_governs,characters";
 
+/// The same with a war to come: a country with rebels to rise has its limit on the legitimacy.
+pub const WAR: &str = "who_governs,characters,forces,crisis,war,civil_war";
+
+/// Leaves `tag` close to a civil war: more and more people back another form of government until the
+/// movements take 46 % of the legitimacy, which is then what its parts add up to, as on the day of a
+/// measure.
+pub fn unsettle(s: &mut bf_sim::game::Session, tag: &str) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data = bf_sim::data::GameData::load(&root).expect("game data");
+    let p = data.politics.as_ref().expect("politics");
+    let regime = (p.movements.iter())
+        .position(|m| m.key == "regime_change")
+        .expect("the movement");
+    let rules = data.rules();
+    let date = s.clock().date;
+    let world = s.sim.world_mut();
+    let c = (world.countries.iter())
+        .position(|(_, c)| c.tag == tag)
+        .expect("the country");
+    let sum = |world: &bf_sim::game::GameWorld| {
+        bf_client::governing_view::Board::read(world, &rules, tag, date)
+            .expect("the government")
+            .sum()
+    };
+    while sum(world) > 540 && world.politics.movements[c][regime].support < 1000 {
+        world.politics.movements[c][regime].support += 1;
+    }
+    world.politics.legitimacy[c] = u16::try_from(sum(world)).expect("a legitimacy");
+}
+
 /// Presses the button whose name starts with `part`, which ends in ": ", or is `part`: the last
 /// one, as the rail of folders comes first.
 pub fn press(h: &mut Harness<'_, App>, part: &str) {
@@ -15,11 +45,13 @@ pub fn press(h: &mut Harness<'_, App>, part: &str) {
         let button = by()
             .role(egui::accesskit::Role::Button)
             .label_contains(part);
-        let found = h.query_all(button).filter(|n| {
+        let mut found = h.query_all(button).filter(|n| {
             let label = n.accesskit_node().label();
             label.is_some_and(|l| l == part || part.ends_with(": ") && l.starts_with(part))
         });
-        act(&found.last().unwrap_or_else(|| panic!("no button {part:?}")));
+        act(&found
+            .next_back()
+            .unwrap_or_else(|| panic!("no button {part:?}")));
     };
     // Where it is once the list stopped scrolling.
     find(h, |n| n.scroll_to_me());

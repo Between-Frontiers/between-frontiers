@@ -1,6 +1,7 @@
 //! The Government folder on every logical screen in both languages, with who governs and the
 //! characters on and off: no text runs into another or leaves the page, with a file open and
-//! without; the files open and lead back, and the links reach the Laws and the Agendas.
+//! without; the files open under their rows and close there, and the links reach the Laws and the
+//! Agendas.
 
 mod common;
 use common::layout::*;
@@ -15,7 +16,7 @@ use bf_client::screens::Screen;
 use bf_client::screens::government::Tab;
 use bf_sim::characters::{CharactersFile, Role};
 use bf_sim::game::{GameCommand, Session};
-use governing_case::{RULES, open_folder, press};
+use governing_case::{RULES, WAR, open_folder, press, unsettle};
 use laplace_schelling::calendar::Date;
 
 type H = egui_kittest::Harness<'static, bf_client::App>;
@@ -112,41 +113,55 @@ fn every_size(h: &mut H, case: &str, failures: &mut Vec<String>) {
     h.run_steps(4);
 }
 
-/// The words of the folder in a language: the clout's caption, the group and the movement pressed,
-/// the way back, the head's office, the law of the vote, the monuments, and the two sides.
-const WORDS: [(&str, [&str; 6]); 2] = [
+/// The words of the folder in a language: the group pressed, a word of its file, the head's office,
+/// the law of the vote, the monuments, the side out of government and the word for a movement's
+/// share of the street.
+const WORDS: [(&str, [&str; 7]); 2] = [
     (
         "pt-BR",
         [
             "Trabalhadores: ",
-            "Movimentos",
+            "Da renda, representa",
             "Chefe de governo: ",
-            "Direito a voto: ",
-            "Monumentos concluídos: ",
+            "Direito de voto: ",
+            "Monumentos: ",
             "Fora do governo",
+            "Na rua, da população",
         ],
     ),
     (
         "en",
         [
             "Workers: ",
-            "Movements",
+            "Share of income it speaks for",
             "Head of government: ",
-            "Right to vote: ",
-            "Finished monuments: ",
+            "Voting rights: ",
+            "Monuments: ",
             "Out of government",
+            "In the street, of the people",
         ],
     ),
 ];
+
+/// The part the movements take, in the sum of the legitimacy.
+fn movements(locale: &str) -> &'static str {
+    if locale == "en" {
+        "Movements: "
+    } else {
+        "Movimentos: "
+    }
+}
 
 #[test]
 fn the_folder_reads_on_every_screen_with_its_rules_on_and_off() {
     let env = rules_env::rules_env();
     let mut failures = Vec::new();
-    // With a head of government; without one in the data; and with the rules off.
+    // With a head of government; without one in the data; close to a civil war; and with the rules
+    // off.
     for (case, tag, rules) in [
         ("head", "USA", RULES),
         ("on", "GBR", RULES),
+        ("near", "ESP", WAR),
         ("off", "GBR", ""),
     ] {
         env.set(rules);
@@ -155,23 +170,49 @@ fn the_folder_reads_on_every_screen_with_its_rules_on_and_off() {
         if seated {
             seat(&mut s, tag);
         }
-        for (locale, [group, movements, head, vote, monuments, outside]) in WORDS {
+        if case == "near" {
+            unsettle(&mut s, tag);
+        }
+        for (locale, [group, income, head, vote, monuments, outside, street]) in WORDS {
             let name = format!("{locale} {case}");
             let (mut h, user) = open(&s, tag, locale, case);
             every_size(&mut h, &name, &mut failures);
             // What a rule that is off would say is not there, nor an empty place for it.
-            for (part, wanted) in [(head, seated), (outside, on)] {
+            // A country whose head has no name in the data still has the line.
+            for (part, wanted) in [(head, on), (outside, on), (income, false)] {
                 if has(&h, part) != wanted {
                     failures.push(format!("{name}: {part:?}, wanted {wanted}"));
                 }
             }
             press(&mut h, group);
             every_size(&mut h, &format!("{name} group"), &mut failures);
-            press(&mut h, movements);
+            if !has(&h, income) {
+                failures.push(format!("{name}: the group did not open its file"));
+            }
+            // The same row closes it.
+            press(&mut h, group);
+            if has(&h, income) {
+                failures.push(format!("{name}: the group did not close its file"));
+            }
             if seated {
                 press(&mut h, head);
                 every_size(&mut h, &format!("{name} head"), &mut failures);
-                press(&mut h, movements);
+                press(&mut h, head);
+            }
+            // The part of the legitimacy opens the list at the strongest movement, where one has
+            // people in the street.
+            let leads = nodes(&h).iter().any(|n| {
+                n.role == egui::accesskit::Role::Button && n.label.starts_with(movements(locale))
+            });
+            if case == "near" && !leads {
+                failures.push(format!("{name}: the movements' part leads nowhere"));
+            }
+            if leads {
+                press(&mut h, movements(locale));
+                if !has(&h, street) {
+                    failures.push(format!("{name}: no movement opened from the sum"));
+                }
+                every_size(&mut h, &format!("{name} movement"), &mut failures);
             }
             press(&mut h, vote);
             if game(&h).government_tab() != Some(Tab::Laws) {

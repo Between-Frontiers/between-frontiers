@@ -10,7 +10,7 @@ use bf_ui_kit::figures::{
     Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
     Threshold, compare, meter, seal, share_bar, sides, summary,
 };
-use bf_ui_kit::polity::{Asking, Person, Standing, part_row};
+use bf_ui_kit::polity::{Asking, Level, Person, Standing, block_head, opened, part_row, two_sides};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
     Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
@@ -84,50 +84,70 @@ fn numbers(ui: &mut Ui) {
 
 /// The rows in two lines and the drawings of the Government folder.
 fn polity(ui: &mut Ui) {
-    block(ui, "Pessoa num cargo", |ui| {
-        let _ = Person {
-            office: "Chefe de governo",
-            name: "Stanley Baldwin",
-            detail: "No cargo desde 4 nov. 1924",
-            picked: false,
+    block(ui, "Nível com data e limite", |ui| {
+        let _ = Level {
+            label: "Legitimidade",
+            value: "61,2 %",
+            seal: "medida em 1 jan. 1931",
+            now: 0.612,
+            mark: Some((
+                0.5,
+                "Guerra civil · legitimidade ≤ 50,0 %\n11,2 p.p. acima do limite",
+            )),
+            warns: true,
             tip: "",
         }
         .show(ui);
+        part_row(ui, "Movimentos", "−38,8 p.p.", true, "");
+        part_row(ui, "Resposta à última greve", "0,0 p.p.", false, "");
     });
-    block(ui, "Força por lado, em duas linhas", |ui| {
-        columns(ui, 2, |cols| {
-            let rows = [
-                ("Profissionais liberais", "+13,5", 25.7, 0),
-                ("Trabalhadores", "−9", 33.4, 1),
-            ];
-            for (ui, (name, aside, amount, side)) in cols.iter_mut().zip(rows) {
-                let _ = Standing {
-                    name,
-                    aside,
-                    value: &format!("{amount} %").replace('.', ","),
-                    amount,
-                    full: 40.0,
-                    side,
-                    picked: side == 1,
-                    tip: "",
-                }
-                .show(ui);
-            }
+    block(ui, "Pessoa num cargo, com a ficha", |ui| {
+        let _ = Person {
+            office: "Chefe de governo",
+            name: "Stanley Baldwin",
+            seal: "histórico",
+            picked: true,
+            tip: "",
+        }
+        .show(ui);
+        opened(ui, |ui| {
+            part_row(ui, "No cargo desde", "4 nov. 1924", false, "");
         });
+    });
+    block(ui, "Força por lado", |ui| {
+        two_sides(ui, ["No governo", "Fora do governo"], [59.1, 40.9], "");
+        let rows = [
+            ("Profissionais liberais", 25.7, true),
+            ("Trabalhadores", 33.4, false),
+        ];
+        for (name, amount, within) in rows {
+            let side = if within {
+                "No governo"
+            } else {
+                "Fora do governo"
+            };
+            block_head(ui, side, &format!("{amount} %").replace('.', ","), "");
+            let _ = Standing {
+                name,
+                value: &format!("{amount} %").replace('.', ","),
+                amount,
+                full: 50.0,
+                within: Some(within),
+                picked: !within,
+                tip: "",
+            }
+            .show(ui);
+        }
     });
     block(ui, "Pedido, em duas linhas", |ui| {
         let _ = Asking {
             name: "Fim do trabalho forçado colonial",
-            value: "8,5 %",
-            under: "Proibição do trabalho forçado",
-            cost: "custa 25,5 p.p.",
+            value: "−25,5 p.p.",
+            wants: "Leis › Proibição do trabalho forçado",
+            leads: true,
             ..Default::default()
         }
         .show(ui);
-    });
-    block(ui, "Parcela de uma soma", |ui| {
-        part_row(ui, "Movimentos sem resposta", "−2,4 p.p.", true, "");
-        part_row(ui, "Resposta à última greve", "0 p.p.", false, "");
     });
 }
 

@@ -1,5 +1,5 @@
 //! Prints of the Government folder: the page, a group, a movement and the head of government,
-//! with its rules on and off, at three sizes.
+//! with its rules on and off, at three sizes, and a legitimacy close to a civil war.
 //! `cargo test -p bf-client --release --test shots_governing -- --ignored`; images in
 //! `target/screenshots/governing/`.
 
@@ -10,7 +10,8 @@ mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
-use governing_case::{RULES, open_folder, press};
+use egui_kittest::kittest::{NodeT, Queryable, by};
+use governing_case::{RULES, WAR, open_folder, press, unsettle};
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -25,42 +26,88 @@ fn settle(h: &mut H) {
     }
 }
 
+/// Rests the pointer on the last text that starts with `part`, once it is in view.
+fn rest_on(h: &mut H, part: &str) {
+    let last = |h: &H, scroll: bool| {
+        let node = (h.query_all(by().label_contains(part)))
+            .rfind(|n| {
+                // A text tells itself as its value, a control as its label.
+                let node = n.accesskit_node();
+                let told = node.label().or_else(|| node.value());
+                told.is_some_and(|l| l.starts_with(part))
+            })
+            .unwrap_or_else(|| panic!("no text {part:?}"));
+        if scroll {
+            node.scroll_to_me();
+        }
+        node.rect().center()
+    };
+    last(h, true);
+    h.run_steps(20);
+    let at = last(h, false);
+    h.hover_at(at);
+}
+
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn the_folder_of_who_governs() {
     let env = rules_env::rules_env();
     let user = std::env::temp_dir().join(format!("bf-shots-governing-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
+    // A step that starts with "?" rests the pointer on the text instead of pressing it.
     let pt = [
         ("", "672-page"),
+        ("?Legitimidade: ", "672-legitimacy-tip"),
+        ("?Chefe de governo: ", "672-no-head-tip"),
         ("Trabalhadores: ", "673-group"),
-        ("Movimentos", ""),
+        ("?Não entra na legitimidade.", "673-points-tip"),
+        ("Trabalhadores: ", ""),
         ("Fim do trabalho forçado colonial: ", "674-movement"),
     ];
-    let wide = pt.map(|(b, n)| (if b == "Movimentos" { "" } else { b }, n));
-    let narrow = pt.map(|(b, n)| (if b == "Movimentos" { "Governo" } else { b }, n));
     let head = [("", "672-page"), ("Chefe de governo: ", "675-head")];
     let en = [("", "676-page"), ("Workers: ", "677-group")];
     let off = [("", "678-off"), ("Trabalhadores: ", "679-off-group")];
+    // A legitimacy a little over the point where a civil war is possible.
+    let near = [
+        ("", "555-near"),
+        ("?Legitimidade: ", "555-near-tip"),
+        ("Troca de regime: ", "559-near-movement"),
+    ];
+    let wide = (1920.0, 1080.0);
+    let usual = (1280.0, 720.0);
+    let slim = (960.0, 540.0);
     for (rules, runs) in [
         (
             RULES,
             &[
-                ("GBR", "pt-BR", 1280.0, 720.0, &pt[..]),
-                ("GBR", "pt-BR", 1920.0, 1080.0, &wide[..]),
-                ("GBR", "pt-BR", 960.0, 540.0, &narrow[..]),
-                ("GBR", "en", 1280.0, 720.0, &en[..]),
-                ("ITA", "pt-BR", 1280.0, 720.0, &head[..]),
-                ("ITA", "pt-BR", 1920.0, 1080.0, &head[..]),
-                ("BRA", "pt-BR", 1280.0, 720.0, &pt[..1]),
+                ("GBR", "pt-BR", usual, &pt[..]),
+                ("GBR", "pt-BR", wide, &pt[..]),
+                ("GBR", "pt-BR", slim, &pt[..]),
+                ("GBR", "en", usual, &en[..]),
+                ("GBR", "en", wide, &en[..]),
+                ("GBR", "en", slim, &en[..]),
+                ("ITA", "pt-BR", usual, &head[..]),
+                ("ITA", "pt-BR", wide, &head[..]),
+                ("ITA", "pt-BR", slim, &head[..]),
+                ("BRA", "pt-BR", usual, &pt[..1]),
+                ("BRA", "pt-BR", wide, &pt[..1]),
+                ("BRA", "pt-BR", slim, &pt[..1]),
+            ][..],
+        ),
+        (
+            WAR,
+            &[
+                ("ESP", "pt-BR", usual, &near[..]),
+                ("ESP", "pt-BR", wide, &near[..]),
+                ("ESP", "pt-BR", slim, &near[..]),
             ][..],
         ),
         (
             "",
             &[
-                ("GBR", "pt-BR", 1280.0, 720.0, &off[..]),
-                ("GBR", "pt-BR", 1920.0, 1080.0, &off[..1]),
-                ("GBR", "pt-BR", 960.0, 540.0, &off[..1]),
+                ("GBR", "pt-BR", usual, &off[..]),
+                ("GBR", "pt-BR", wide, &off[..]),
+                ("GBR", "pt-BR", slim, &off[..]),
             ][..],
         ),
     ] {
@@ -69,9 +116,13 @@ fn the_folder_of_who_governs() {
             .expect("game data")
             .switches;
         let mut last: Option<(&str, bf_sim::game::Session)> = None;
-        for (tag, locale, w, hh, steps) in runs {
+        for (tag, locale, (w, hh), steps) in runs {
             if last.as_ref().is_none_or(|l| l.0 != *tag) {
-                last = Some((tag, session(tag, Date::new(1926, 2, 1), switches)));
+                let mut s = session(tag, Date::new(1926, 2, 1), switches);
+                if *tag == "ESP" {
+                    unsettle(&mut s, tag);
+                }
+                last = Some((tag, s));
             }
             let s = &last.as_ref().expect("the campaign").1;
             let home = user.join(format!("{tag}-{locale}-{w}-{}", rules.len()));
@@ -82,7 +133,11 @@ fn the_folder_of_who_governs() {
             open_folder(&mut h);
             settle(&mut h);
             for (button, name) in *steps {
-                if !button.is_empty() {
+                h.remove_cursor();
+                if let Some(text) = button.strip_prefix('?') {
+                    rest_on(&mut h, text);
+                    settle(&mut h);
+                } else if !button.is_empty() {
                     press(&mut h, button);
                     settle(&mut h);
                 }

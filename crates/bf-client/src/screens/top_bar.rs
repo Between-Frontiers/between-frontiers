@@ -195,7 +195,7 @@ fn legitimacy_parts(i18n: &I18n, l: &crate::laws_view::Live) -> Vec<(String, Str
         (v > 0).then(|| (i18n.tr(key), format!("−{value}")))
     };
     let board = l.board.as_ref();
-    let moved = board.and_then(|b| less("governing-part-movements", b.movements));
+    let moved = board.and_then(|b| less("governing-movements", b.movements));
     let strike = board.and_then(|b| less("governing-part-strike", b.strike.unwrap_or(0)));
     (moved.into_iter().chain(head).chain(monuments).chain(strike)).collect()
 }

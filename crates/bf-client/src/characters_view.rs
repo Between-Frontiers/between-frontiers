@@ -101,6 +101,12 @@ pub fn name_of(i: u32) -> Option<String> {
     shared()?.characters.get(i as usize).map(|c| c.name.clone())
 }
 
+/// The day the office of character `i` began in history.
+pub fn office_of(i: usize) -> Option<Date> {
+    let office = shared()?.characters.get(i)?.office.as_ref()?;
+    parse_date(&office.start)
+}
+
 /// The characters (indices into the file) who may head the government of `tag`.
 pub fn heads_of(tag: &str) -> impl Iterator<Item = usize> {
     let all = shared().map_or(&[][..], |f| &f.characters);

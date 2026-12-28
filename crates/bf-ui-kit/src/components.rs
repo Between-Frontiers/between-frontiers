@@ -183,9 +183,9 @@ pub fn link_plain(ui: &mut Ui, text: &str) -> Response {
 }
 
 fn link_in(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), sans_medium(size::SMALL), color);
+    let galley =
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), sans_medium(sized(ui, size::SMALL)), color);
     let pad = Vec2::new(0.0, space::XS);
     let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));

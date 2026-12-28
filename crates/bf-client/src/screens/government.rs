@@ -268,11 +268,47 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// pointer.
 const WINDOW: Vec2 = Vec2::new(1040.0, 900.0);
 
-/// The laws and who governs are wider, over the same middle: they stand in three columns and more.
+/// The laws alone are wider, over the same middle: a table of alternatives stands between the list
+/// and the groups.
 const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
 
 /// The smallest the player may make the window.
 const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
+
+/// The height a folder takes to show all it holds, on a screen with room to spare: the paper does
+/// not go on empty under it. It grows down with what is opened and does not shrink back while the
+/// folder is open, so that what is under the pointer stays there (J13).
+#[derive(Clone, Copy, Debug)]
+struct Fit {
+    height: f32,
+    /// The pass it was last drawn in: a folder opened again starts over.
+    pass: u64,
+}
+
+impl Fit {
+    fn id() -> egui::Id {
+        egui::Id::unique("government-fit")
+    }
+
+    fn last(ctx: &egui::Context) -> Option<Self> {
+        let fit: Option<Self> = ctx.data(|d| d.get_temp(Self::id()));
+        fit.filter(|f| ctx.cumulative_pass_nr() <= f.pass + 2)
+    }
+
+    fn height(ctx: &egui::Context) -> Option<f32> {
+        Self::last(ctx).map(|f| f.height)
+    }
+
+    fn keep(ctx: &egui::Context, wants: f32) {
+        let before = Self::height(ctx);
+        let height = before.map_or(wants, |b| b.max(wants));
+        let pass = ctx.cumulative_pass_nr();
+        ctx.data_mut(|d| d.insert_temp(Self::id(), Self { height, pass }));
+        if before != Some(height) {
+            ctx.request_discard("the folder follows its content");
+        }
+    }
+}
 
 /// What the window reads from the campaign.
 pub struct Sources<'a> {
@@ -309,7 +345,7 @@ pub fn show(
         .filter(|r| r.center().x < screen.center().x)
         .map_or(screen.left(), |r| r.right())
         + space::LG;
-    let size = if matches!(window.tab, Tab::Laws | Tab::Governing) {
+    let size = if window.tab == Tab::Laws {
         WIDE_WINDOW
     } else {
         WINDOW
@@ -318,6 +354,11 @@ pub fn show(
         screen.right() - space::LG - left,
         screen.bottom() - top - space::LG,
     ));
+    let mut size = size;
+    if window.tab == Tab::Governing && super::governing::fits_content(ui.ctx()) {
+        let fit = Fit::height(ui.ctx()).unwrap_or(size.y);
+        size.y = size.y.min(fit.max(MIN_WINDOW.y));
+    }
     let x = (screen.center().x - size.x / 2.0).max(left);
     let default = Rect::from_min_size(egui::pos2(x, top), size);
     let (rect, folder, moved) =
@@ -344,6 +385,7 @@ pub fn show(
     let page = folder.page();
     let mut goto = None;
     let mut foot = 0.0;
+    let mut chrome = 0.0;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
             let forces = snap.forces.as_deref().filter(|_| shown == Tab::Forces);
@@ -402,6 +444,7 @@ pub fn show(
         // What stays while the tab scrolls.
         match *tab {
             Tab::Budget => super::budget::head(ui, &mut cx),
+            Tab::Governing => super::governing::head(ui, &mut cx),
             Tab::Forces => super::forces::head(ui, &mut cx),
             Tab::Ledger => {
                 super::ledger::show(ui, &mut cx);
@@ -421,12 +464,15 @@ pub fn show(
         // What stays at the bottom: the total of the forces' table.
         foot = match *tab {
             Tab::Forces => super::forces::foot_height(&cx),
+            Tab::Governing => super::governing::foot_height(ui, &cx),
             _ => 0.0,
         };
         let mut under = ui.available_rect_before_wrap();
         let mut body = under;
         body.max.y -= foot;
         under.min.y = body.max.y;
+        // All of the window but what scrolls.
+        chrome = rect.height() - body.height();
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(body));
         dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), |ui| {
             // Room on the right for the scroll bar.
@@ -446,9 +492,17 @@ pub fn show(
         });
         if foot > 0.0 {
             under.max.x -= SCROLL_GUTTER;
-            region(ui, under, |ui| super::forces::foot(ui, &mut cx));
+            region(ui, under, |ui| match shown {
+                Tab::Governing => super::governing::foot(ui, &mut cx),
+                _ => super::forces::foot(ui, &mut cx),
+            });
         }
     });
+    if shown == Tab::Governing
+        && let Some(content) = super::governing::content_height(ui.ctx())
+    {
+        Fit::keep(ui.ctx(), chrome + content + space::SM);
+    }
     if let Some(to) = goto {
         *tab = to;
     }

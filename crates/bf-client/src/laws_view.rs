@@ -64,7 +64,7 @@ impl Live {
         Some(Self {
             tag: tag.to_owned(),
             laws: p.laws_in_force(c).to_vec(),
-            clout: p.clout(c).to_vec(),
+            clout: governing_view::whole(p.clout(c)),
             legitimacy: p.legitimacy(c),
             head: None,
             monuments: 0,

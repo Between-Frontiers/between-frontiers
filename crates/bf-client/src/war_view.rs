@@ -737,13 +737,14 @@ fn support_line(
     let speed = rules.map_or(0, |r| bf_sim::war::support::speed(r, franchise, censorship));
     let t = &s.terms;
     let clout = world.politics.clout.get(usize::from(country));
+    let clout = clout.map(|c| crate::governing_view::whole(c));
     let mut groups: Vec<(String, i32, u16)> = s
         .groups
         .iter()
         .enumerate()
         .filter_map(|(g, v)| {
             let key = politics?.interest_groups.get(g)?.key.clone();
-            let c = clout.and_then(|c| c.get(g)).copied().unwrap_or(0);
+            let c = clout.as_ref().and_then(|c| c.get(g)).copied().unwrap_or(0);
             Some((key, *v, c))
         })
         .collect();
