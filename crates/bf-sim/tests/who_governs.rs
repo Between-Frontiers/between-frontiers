@@ -306,15 +306,20 @@ fn a_save_keeps_who_governs_and_one_of_115_opens() {
     let w = seated();
     let back = decode_world(&encode_world(w, None).unwrap()).unwrap();
     assert_eq!(back.governing, w.governing);
-    // A version 117 body lacks the last four lists of the power lines, empty here, which come just
-    // before who governs; one of 116 ends before the part-time forces, another empty list.
+    // A version 118 body ends before the men disbanded, an empty list here. One of 117 also lacks
+    // the last four lists of the power lines, empty here, which come just before who governs; one
+    // of 116 ends before the part-time forces, another empty list.
     let mut old = w.clone();
     old.governing = Default::default();
     let mut bytes = encode_world(&old, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(bytes[at..at + 4], WORLD_VERSION.to_le_bytes());
-    let end = bytes.len() - 2;
-    let mut of_117 = encode_world(w, None).unwrap();
+    let end = bytes.len() - 3;
+    let mut of_118 = encode_world(w, None).unwrap();
+    assert_eq!(of_118.pop(), Some(0));
+    of_118[at..at + 4].copy_from_slice(&118u32.to_le_bytes());
+    assert_eq!(decode_world(&of_118).unwrap(), *w);
+    let mut of_117 = of_118;
     assert_eq!(of_117.drain(end - 4..end).collect::<Vec<u8>>(), [0; 4]);
     of_117[at..at + 4].copy_from_slice(&117u32.to_le_bytes());
     assert_eq!(decode_world(&of_117).unwrap(), *w);
