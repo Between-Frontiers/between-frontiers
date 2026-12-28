@@ -319,6 +319,8 @@ pub struct World {
     pub live_gold: Option<std::sync::Arc<Vec<crate::gold_view::MapCountry>>>,
     /// Every state's figures of the month (the states' lenses and table).
     pub live_states: Option<std::sync::Arc<crate::state_view::StatesView>>,
+    /// Live: the power lines and the systems they make; `None` with the switch off.
+    pub live_power: Option<std::sync::Arc<crate::power_view::PowerView>>,
     /// The monuments of the map, those of 1925 and those to be built; empty without the file.
     pub monuments: Vec<crate::map::landmark::MonumentDef>,
     /// Live: what each state bought and sold, by good (`map::zones::traded`); empty outside a game.
@@ -483,6 +485,7 @@ impl World {
             live_pick: None,
             live_gold: None,
             live_states: None,
+            live_power: None,
             monuments: Vec::new(),
             live_traded: std::sync::Arc::default(),
             owners_seen: 0,
@@ -704,6 +707,7 @@ impl World {
         self.live_pick = None;
         self.live_gold = None;
         self.live_states = None;
+        self.live_power = None;
         self.live_traded = std::sync::Arc::default();
     }
 

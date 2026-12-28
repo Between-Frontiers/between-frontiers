@@ -647,7 +647,7 @@ Conta corrente real: Jones e Obstfeld (NBER, *Saving, Investment, and Gold*, 199
 
 ### Fatia 2: liquidação em dinheiro e reserva (PO1, PO7, PO8), desligada
 
-Chave `payments_settle` (`data/rules.ron`, desligada; `econ::payments::settle`). Save 36 (34 e 35
+Chave `payments_settle` (desligada em `data/rules.ron`, ligada no perfil `rd1` desde 2026-12-27; `econ::payments::settle`). Save 36 (34 e 35
 ficam para os PRs da guerra): `GameWorld::reserves`, no hash quando a liquidação já correu, junto
 com as linhas da semana do balanço que a liquidação seguinte lê.
 
@@ -763,7 +763,7 @@ supondo cerca de 550 milhões de coroas), e os 35 % dados a quem não está na l
 Fetters* (Eichengreen), o *Memorandum on Currency and Central Banks* da Liga e Moggridge (1972) não
 foram lidos.
 
-Chave `gold_standard` (`data/rules.ron`, desligada; só corre com `payments_settle`;
+Chave `gold_standard` (desligada em `data/rules.ron`, ligada no perfil `rd1` desde 2026-12-27; só corre com `payments_settle`;
 `econ::gold`). Save 37: `GameWorld::gold`, a situação de cada país (no hash quando a regra já
 correu) e o registro das mudanças de regime (fora do hash). A 36 fica congelada em
 `save_format::compat::V36`.
@@ -962,7 +962,7 @@ de 10 anos é o do main.
 mundial em 1930 e 18 % em 1914, Obstfeld e Taylor, *Global Capital Markets*, 2004, tabela 2.1) é
 lembrada, não lida; *Golden Fetters* (Eichengreen, 1992) e Moggridge (1972) não foram lidos.
 
-Chave `capital_follows_rate` (`data/rules.ron`, desligada; só corre com `payments_settle`;
+Chave `capital_follows_rate` (desligada em `data/rules.ron`, ligada no perfil `rd1` desde 2026-12-27; só corre com `payments_settle`;
 `econ::capital`). Save 41 (sobre a 40 da fatia 3): `GameWorld::capital` (no hash quando a regra já correu) e seis
 linhas novas no balanço (`capital_in`, `capital_out`, `hot_in`, `hot_out`,
 `capital_income_received`, `capital_income_paid`). A 40 fica congelada em

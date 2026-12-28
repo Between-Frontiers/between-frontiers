@@ -39,7 +39,7 @@ law-group-government = Forma de governo
 ## Economia
 
 law-indirect_taxation = Tributação indireta
-law-indirect_taxation-desc = Alfândega, impostos de consumo e imposto sobre a terra; nenhum imposto sobre a renda. O Estado arrecada pouco, e o pobre paga tanto quanto o rico.
+law-indirect_taxation-desc = Só alfândega, consumo e terra. O Estado arrecada pouco, e o pobre paga tanto quanto o rico.
 law-proportional_income_tax = Imposto de renda proporcional
 law-proportional_income_tax-desc = Toda renda paga a mesma alíquota.
 law-progressive_income_tax = Imposto de renda progressivo
@@ -51,7 +51,7 @@ law-laissez_faire-desc = O Estado não é dono de indústria nem a constrói.
 law-regulated_market = Mercado regulado
 law-regulated_market-desc = Ferrovias, correios e alguns serviços públicos são do Estado; o resto é privado.
 law-mixed_economy = Economia mista
-law-mixed_economy-desc = O Estado é dono de indústrias-chave e investe ao lado do capital privado; parte do lucro vai para o tesouro.
+law-mixed_economy-desc = O Estado é dono de indústrias-chave e investe ao lado do capital privado; parte do lucro vai ao tesouro.
 law-state_capitalism = Capitalismo de Estado
 law-state_capitalism-desc = O Estado controla os setores estratégicos e lidera o investimento; o mercado cuida do resto.
 law-planned_economy = Economia planificada
@@ -257,15 +257,15 @@ law-one_party_state-desc = Um só partido ocupa todos os cargos e é dono da imp
 ## Império
 
 law-company_rule = Governo de companhia
-law-company_rule-desc = Companhias majestáticas governam e tributam a colônia.
+law-company_rule-desc = Companhias privadas, com carta do Estado, governam e tributam a colônia.
 law-direct_rule = Governo direto
 law-direct_rule-desc = Governadores e funcionários da metrópole, com um código à parte para os nativos.
 law-indirect_rule = Governo indireto
-law-indirect_rule-desc = Governantes nativos governam sob residentes coloniais.
+law-indirect_rule-desc = Governantes nativos governam, sob os olhos de residentes: funcionários que a metrópole mantém junto deles.
 law-settler_rule = Governo dos colonos
 law-settler_rule-desc = Uma minoria de colonos governa a colônia.
 law-trusteeship = Tutela
-law-trusteeship-desc = Conselhos eleitos e um caminho declarado para o autogoverno.
+law-trusteeship-desc = A metrópole administra em nome dos colonizados, com conselhos eleitos e um caminho declarado para o autogoverno.
 law-forced_labour = Trabalho forçado
 law-forced_labour-desc = Corveia, cultivo obrigatório e trabalho devido em lugar de imposto.
 law-labour_taxation = Imposto que obriga ao trabalho
@@ -283,7 +283,7 @@ law-effect-tax_cap_upper = Teto do imposto, classe alta
 law-effect-tax_collection = Arrecadação
 law-effect-health_state_share = Parcela do Estado no atendimento hospitalar
 law-effect-education_state_share = Parcela do Estado no ensino
-law-effect-school_enrolment_target = Meta de matrícula escolar
+law-effect-school_enrolment_target = Meta de matrícula no ensino primário
 law-effect-secondary_enrolment_target = Meta de matrícula no ensino médio
 law-effect-tertiary_enrolment_target = Meta de matrícula no ensino superior
 law-effect-landowner_rent = Renda dos proprietários de terra

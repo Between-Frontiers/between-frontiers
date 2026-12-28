@@ -67,8 +67,8 @@ com que as fábricas começam.
 
 ## Linhas de energia
 
-Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.rs`, números em
-`data/economy/power_lines.ron`. Nesta versão ninguém ergue linha nova: existem só as da abertura.
+Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.rs` (o que passa) e
+`line_works.rs` (quem constrói), números em `data/economy/power_lines.ron`.
 
 - **A energia passa só por linha.** Acaba a oferta de graça de metade da sobra às vizinhas, e a
   tecnologia da rede nacional deixa de ligar o país inteiro. Sem linha, nada passa. O transporte
@@ -84,8 +84,8 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
 | 400 kV | `ehv_transmission` | 520 MW | 1,0 % | 8 | 3 % |
 
 - **Custo:** o de 220 e 110 kV e o da usina são do relatório do USGS de 1921. O de 400 kV é conta
-  nossa entre os preços de 345 e 500 kV da FPC de 1964. A última coluna é conta nossa. A
-  simulação ainda não usa o custo.
+  nossa entre os preços de 345 e 500 kV da FPC de 1964. A última coluna é conta nossa. No
+  jogo, a linha custa em pontos de construção o que custaria o mesmo dinheiro em usina a carvão.
 - **Como a sobra corre:** primeiro aos estados em falta a uma linha de distância, depois a duas,
   até o alcance. A sobra se divide na proporção da falta. Linha cheia corta igual todos os que
   passam por ela, e o que ela cortou é pedido de novo aos outros caminhos, em até três voltas. Cada
@@ -101,11 +101,64 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
 - **Troca de método:** a fábrica conta a sobra do estado mais o que as linhas ainda podem trazer.
   A espera por energia continua a valer depois da rede nacional.
 
+### Quem ergue as linhas
+
+- **O que se pede:** cada estado pede a energia que faltou na semana e a que as trocas de método em
+  espera gastariam. Só conta a troca que ainda pagaria as máquinas.
+- **De onde vem:** de um estado vizinho do mesmo país com sobra. A linha pode ser nova, ganhar
+  circuitos ou dar lugar a uma de classe maior.
+- **Fundo de investimento:** todo mês, no dia 7, um dia antes das outras obras, ergue primeiro as
+  linhas de maior retorno, enquanto o retorno chega ao mínimo que ele exige de qualquer obra e há
+  dinheiro livre. O que ele prometeu às linhas sai do que tem para as outras obras e as trocas.
+- **Usina para quem espera:** onde nem a sobra nem as linhas em obra bastam às trocas em espera, o
+  fundo pode erguer uma usina mesmo com as de lá folgadas. O ganho das fábricas conta no retorno
+  dela.
+- **Ritmo:** a energia que as linhas novas do fundo e do governo trazem e a das usinas para quem
+  espera somam, por ano, no máximo 10 % do que as usinas do país produzem. A geração britânica
+  cresceu 10,4 % ao ano de 1925 a 1933 (`data/history/production.csv`); usar esse número para todos
+  os países é valor de desenho.
+- **Governo:** ergue a que o fundo deixou, se ela rende ao menos 5 % ao ano (valor de desenho), custa
+  menos do que uma usina para a mesma energia e cabe na parte da infraestrutura do Tesouro.
+- **Jogador:** `BuildLine` pede uma linha pública entre dois estados vizinhos do país, e `CancelLine`
+  desiste dela e perde o que já foi pago. O jogo só confere se o país pode erguer a linha; se
+  compensa é com o jogador. Como nas outras obras que o jogador pede (`AddWork`), nem o caixa nem a
+  prioridade da infraestrutura limitam o pedido: o Tesouro paga o que a semana entrega, mesmo no
+  vermelho. As telas vêm em outra entrega.
+- **Obra:** consome pontos de construção como as outras e na mesma proporção em que elas recebem.
+  Leva no mínimo o mesmo número de semanas. Nada passa antes do fim. Se a frente ou uma fronteira
+  separa as pontas, a obra para.
+
+### A ferrovia elétrica paga a rede dela
+
+Com a chave, passar uma ferrovia para tração elétrica custa também a linha de contato, as subestações
+e as locomotivas: US$ 670,70 por quilowatt que ela consome, 6,1 vezes o que custa o quilowatt da usina.
+A obra só sai se o que a tração elétrica rende a mais paga esse custo ao mínimo que o fundo exige. Vale
+para a troca de método e para a ferrovia nova; a troca que o governo manda fazer paga e não confere o
+retorno. O número é do relatório do USGS de 1921: US$ 570.085.000, já descontadas as locomotivas a
+vapor liberadas, para 19.127 milhas de via que pedem 850.000 kW e 4.400 GWh por ano. O próprio relatório
+diz que a densidade do tráfego decide: só 19 mil das 36 mil milhas da região pagavam a obra.
+
+Sem essa conta, no `rd1` as ferrovias tomavam quase toda a energia nova: 1.602 TWh no mundo em 1933,
+contra 456 TWh com a chave desligada.
+
+**O que fica simplificado:** só a sobra do vizinho direto conta para decidir uma linha, embora a
+energia depois atravesse várias. A tração elétrica tem um custo médio, sem ver a densidade do tráfego
+de cada estado, e a ferrovia que o Estado ergue já no método elétrico não paga a rede. A espera das trocas só é medida com a chave
+`gradual_switches`; sem ela, contam só as faltas da semana.
+
 ## Mapa
 
 A lente "Infra" pinta cada estado pela parcela da demanda atendida (vermelho é falta, verde é
 atendida), de eletricidade ou de transporte, com o número no tooltip. Lê o estado da simulação e
 recolore uma vez por mês.
+
+"Sistemas elétricos", na mesma lente, dá uma cor a cada sistema: vizinhos da mesma cor estão ligados
+por linhas, e dois sistemas que se tocam têm cores diferentes; os que não se tocam podem repetir a
+cor. Fica cinza o estado sem linha para outro. As linhas aparecem só nesta lente, de centro a centro
+de estado: em serviço, cheia (leva 98 % ou mais do que pode), parada (uma frente ou uma fronteira
+a corta) e em obra. O tooltip diz quantos estados tem o sistema, quanto usa por semana e a parcela
+atendida. O traçado não é o histórico. A leitura também é mensal: obra pedida hoje aparece na virada
+do mês. Com a chave `power_lines` desligada, a lente diz isso e não desenha linha.
 
 ## Calibração
 

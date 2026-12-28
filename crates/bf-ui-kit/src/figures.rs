@@ -6,12 +6,12 @@
 
 use std::sync::Arc;
 
-use egui::{Color32, Galley, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Color32, Galley, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::components::{columns, noted, stat_block_label, stat_row, tooltip_text};
 use crate::dossier::hatched_bar;
 use crate::palette::SERIES;
-use crate::surface::{figure, ink, on_paper};
+use crate::surface::{figure, ink, on_paper, row_height, sized};
 use crate::theme::{sans, sans_medium, sans_semibold};
 use crate::tokens::{radius, size, space};
 
@@ -48,9 +48,16 @@ fn line(ui: &Ui, text: &str, font: egui::FontId, color: Color32, width: f32) -> 
 }
 
 fn number(ui: &Ui, text: &str) -> Arc<Galley> {
-    let font = figure(ui, sans_medium(size::SMALL));
+    let font = figure(ui, sans_medium(sized(ui, size::SMALL)));
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, ink(ui).text)
+}
+
+/// A number beside the one the bar draws, in the quieter ink.
+fn aside(ui: &Ui, text: &str) -> Arc<Galley> {
+    let font = figure(ui, sans(sized(ui, size::SMALL)));
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
 }
 
 /// Says to a screen reader what a drawn row shows, and gives it its tip.
@@ -359,6 +366,78 @@ pub fn share_bar(ui: &mut Ui, parts: &[Part<'_>]) {
     });
 }
 
+/// What a change does to a whole that takes sides (A3): who is against, who does not care and who is
+/// for, from the left to the right as the bars over it go ([`RankedBars::sides`]). The two ends are
+/// named over the strip, and the shares are under it.
+pub fn sides(ui: &mut Ui, parts: &[Part<'_>; 3]) {
+    let i = ink(ui);
+    let fills = [i.danger, i.border_strong, i.positive];
+    let whole: f64 = parts.iter().map(|p| p.amount.max(0.0)).sum();
+    let width = ui.available_width();
+    let label = |p: &Part<'_>, room: f32| {
+        let font = sans(sized(ui, size::SMALL));
+        line(ui, p.label, font, i.text_muted, room)
+    };
+    let [less, even, more] = parts;
+    let values = parts.map(|p| number(ui, p.value));
+    let half = (width - space::SM) / 2.0;
+    let ends = [label(less, half), label(more, half)];
+    let middle = width - values[0].size().x - values[2].size().x - 2.0 * space::SM;
+    let even_g = label(even, middle - values[1].size().x - space::XS);
+    let text_h = ends[0].size().y.max(values[0].size().y);
+    let strip_h = BAR_H + 6.0;
+    let size = vec2(width, 2.0 * (text_h + space::XXS) + strip_h);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let strip = Rect::from_min_size(
+        rect.min + vec2(0.0, text_h + space::XXS),
+        vec2(width, strip_h),
+    );
+    let mut x = rect.left();
+    for (p, fill) in parts.iter().zip(fills) {
+        let w = if whole > 0.0 {
+            rect.width() * (p.amount.max(0.0) / whole) as f32
+        } else {
+            0.0
+        };
+        let mut bar = Rect::from_min_size(pos2(x, strip.top()), vec2(w, strip_h));
+        x += w;
+        // The sheet shows between two parts.
+        if x < rect.right() - 0.5 && w > 3.0 {
+            bar.max.x -= BAND_GAP;
+        }
+        if w > 0.0 {
+            fill_bar(ui, bar, fill);
+        }
+    }
+    let [first, second] = ends;
+    let to_right = rect.right() - second.size().x;
+    ui.painter().galley(rect.min, first, i.text_muted);
+    ui.painter()
+        .galley(pos2(to_right, rect.top()), second, i.text_muted);
+    let y = strip.bottom() + space::XXS;
+    let wide = even_g.size().x + space::XS + values[1].size().x;
+    let from = rect.left() + values[0].size().x + space::SM;
+    let at = from + ((middle - wide) / 2.0).max(0.0);
+    let after = at + even_g.size().x + space::XS;
+    ui.painter().galley(pos2(at, y), even_g, i.text_muted);
+    let last = rect.right() - values[2].size().x;
+    for (x, value) in [rect.left(), after, last].into_iter().zip(values) {
+        ui.painter().galley(pos2(x, y), value, i.text);
+    }
+    let scope = ui.scope_id().with("sides");
+    let mut left = rect.left();
+    for (k, (p, right)) in parts
+        .iter()
+        .zip([at - space::XS, last - space::XS, rect.right()])
+        .enumerate()
+    {
+        let area = Rect::from_x_y_ranges(left..=right, rect.y_range());
+        left = right;
+        let response = ui.interact(area, scope.with(k), Sense::hover());
+        told(response, false, format!("{}: {}", p.label, p.value), p.tip);
+    }
+}
+
 /// The entry of a key: a sample, a name and a number, in one piece.
 fn key(ui: &mut Ui, fill: Color32, label: &str, value: &str, tip: &str) {
     const SIDE: f32 = 10.0;
@@ -394,6 +473,8 @@ pub struct Bar<'a> {
     /// Its own ceiling, on the scale of the others: the track ends there. The rows then go by what
     /// each still lacks.
     pub room: Option<f64>,
+    /// A second number, in a column of its own between the name and the bar.
+    pub aside: &'a str,
     pub tip: &'a str,
     pub picked: bool,
 }
@@ -403,6 +484,8 @@ pub struct Bar<'a> {
 pub struct Rows {
     /// The row pressed, by its place in what was given.
     pub pressed: Option<usize>,
+    /// The row of which what it waits for was pressed.
+    pub link: Option<usize>,
     pub rects: Vec<(usize, Rect)>,
     /// The line that opens the rest.
     pub rest: Option<Fold>,
@@ -420,7 +503,21 @@ pub struct RankedBars<'a> {
     keep: usize,
     rest: Option<Gather<'a>>,
     all: Option<&'a str>,
+    sides: Option<(f64, Sides<'a>)>,
     clicks: bool,
+}
+
+/// The heads over [`RankedBars::sides`].
+#[derive(Clone, Copy)]
+pub struct Sides<'a> {
+    /// What the rows are, over their names, and what explains it.
+    pub title: &'a str,
+    pub tip: &'a str,
+    /// Over the bars at the left of the zero, and at the right.
+    pub less: &'a str,
+    pub more: &'a str,
+    /// Over the column of the second numbers.
+    pub aside: &'a str,
 }
 
 impl<'a> RankedBars<'a> {
@@ -432,6 +529,7 @@ impl<'a> RankedBars<'a> {
             keep: usize::MAX,
             rest: None,
             all: None,
+            sides: None,
             clicks: false,
         }
     }
@@ -451,6 +549,15 @@ impl<'a> RankedBars<'a> {
         self
     }
 
+    /// The two sides of the zero are against and for, each with its colour (A5c). The length is the
+    /// second number of the row; its value, with its sign, is told with the tip and has no column. The zero is in the middle, `limit` at both ends and the rows as given: the same
+    /// list seen again for another question keeps every row and every length in its place, and
+    /// only the sides change.
+    pub fn sides(mut self, limit: f64, heads: Sides<'a>) -> Self {
+        self.sides = Some((limit, heads));
+        self
+    }
+
     /// A row pressed opens its detail (C2).
     pub fn clicks(mut self) -> Self {
         self.clicks = true;
@@ -466,22 +573,33 @@ impl<'a> RankedBars<'a> {
             stat_row(ui, name, first.value);
             return out;
         }
-        let order = ranked(self.bars);
+        let order = match self.sides {
+            Some(_) => (0..self.bars.len()).collect(),
+            None => ranked(self.bars),
+        };
         // One more row says more than a line that hides one.
         let cut = if order.len() > self.keep.saturating_add(1) && self.rest.is_some() {
             self.keep
         } else {
             order.len()
         };
-        let scale = Scale::of(ui, self.bars);
+        let scale = Scale::of(ui, self.bars, self.sides);
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            if let Some((_, heads)) = &self.sides {
+                scale.heads(ui, heads);
+            }
             for &k in &order[..cut] {
                 self.row(ui, k, &scale, &mut out);
             }
             if let Some(write) = self.rest.filter(|_| cut < order.len()) {
                 let (name, value) = write(&order[cut..]);
-                let fold = collapse(ui, self.path, &format!("{name} · {value}"));
+                let title = if value.is_empty() {
+                    name
+                } else {
+                    format!("{name} · {value}")
+                };
+                let fold = collapse(ui, self.path, &title);
                 if fold.open {
                     for &k in &order[cut..] {
                         self.row(ui, k, &scale, &mut out);
@@ -495,25 +613,46 @@ impl<'a> RankedBars<'a> {
 
     fn row(&self, ui: &mut Ui, k: usize, scale: &Scale, out: &mut Rows) {
         let b = &self.bars[k];
+        /// A row that takes sides: the whole list is to be seen at once.
+        const SIDE_ROW_H: f32 = 20.0;
+        let sided = self.sides.is_some();
+        let h = row_height(ui, if sided { SIDE_ROW_H } else { ROW_H });
         let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), sense(self.clicks));
+            ui.allocate_exact_size(vec2(ui.available_width(), h), sense(self.clicks));
         let i = ink(ui);
         if b.picked || (self.clicks && (response.hovered() || response.has_focus())) {
             let fill = if b.picked { i.accent_soft } else { i.hover };
             ui.painter().rect_filled(rect, radius::ROW, fill);
         }
         let y = rect.center().y;
-        let name = line(ui, b.label, sans(size::SMALL), i.text, scale.name);
+        let name = line(
+            ui,
+            b.label,
+            sans(sized(ui, size::SMALL)),
+            i.text,
+            scale.name,
+        );
         let cut = name.elided;
         let at = pos2(rect.left(), y - name.size().y / 2.0);
         ui.painter().galley(at, name, i.text);
-        let value = number(ui, b.value);
-        let at = pos2(rect.right() - value.size().x, y - value.size().y / 2.0);
-        ui.painter().galley(at, value, i.text);
+        if !sided {
+            let value = number(ui, b.value);
+            let at = pos2(rect.right() - value.size().x, y - value.size().y / 2.0);
+            ui.painter().galley(at, value, i.text);
+        }
+        let mut from = rect.left() + scale.name + space::SM;
+        if scale.aside > 0.0 {
+            let aside = aside(ui, b.aside);
+            from += scale.aside;
+            let at = pos2(from - aside.size().x, y - aside.size().y / 2.0);
+            ui.painter().galley(at, aside, i.text_muted);
+            from += space::SM;
+        }
         let plot = Rect::from_x_y_ranges(
-            rect.left() + scale.name + space::SM..=rect.right() - scale.value - space::SM,
+            from..=scale.plot(rect).max,
             y - BAR_H / 2.0..=y + BAR_H / 2.0,
         );
+        debug_assert!((from - scale.plot(rect).min).abs() < 0.5);
         let span = (scale.hi - scale.lo).max(f64::MIN_POSITIVE);
         let x = |v: f64| plot.left() + plot.width() * ((v - scale.lo) / span) as f32;
         let zero = x(0.0);
@@ -525,15 +664,28 @@ impl<'a> RankedBars<'a> {
             );
         }
         if let Some(v) = b.amount {
-            let end = x(v);
+            let mut end = x(v);
+            // What is there shows, however small beside the others.
+            if sided && v != 0.0 && (end - zero).abs() < 2.0 {
+                end = zero + if v < 0.0 { -2.0 } else { 2.0 };
+            }
             let bar = Rect::from_x_y_ranges(zero.min(end)..=zero.max(end), plot.y_range());
-            fill_bar(ui, bar, i.accent);
+            let fill = match sided {
+                true if v < 0.0 => i.danger,
+                true => i.positive,
+                false => i.accent,
+            };
+            fill_bar(ui, bar, fill);
         }
         if scale.lo < 0.0 {
             let line = Stroke::new(1.0, i.border_strong);
             ui.painter().vline(zero, rect.y_range(), line);
         }
-        let text = format!("{}: {}", b.label, b.value);
+        let text = if b.aside.is_empty() {
+            format!("{}: {}", b.label, b.value)
+        } else {
+            format!("{} ({}): {}", b.label, b.aside, b.value)
+        };
         // A name that did not fit is whole in the tip.
         let tip = match (cut, b.tip.is_empty()) {
             (true, true) => text.clone(),
@@ -563,37 +715,139 @@ fn ranked(bars: &[Bar<'_>]) -> Vec<usize> {
 /// The columns and the ends of the scale that the rows of a list share.
 struct Scale {
     name: f32,
+    /// Nothing where no row has a second number.
+    aside: f32,
+    /// With the gap before it; nothing where the values are only told.
     value: f32,
     lo: f64,
     hi: f64,
 }
 
 impl Scale {
-    fn of(ui: &Ui, bars: &[Bar<'_>]) -> Self {
+    fn of(ui: &Ui, bars: &[Bar<'_>], sides: Option<(f64, Sides<'_>)>) -> Self {
         let widest = |f: &dyn Fn(&Bar<'_>) -> f32| bars.iter().map(f).fold(0.0, f32::max);
-        let value = widest(&|b| number(ui, b.value).size().x).ceil();
+        let head = |t: &str| head_text(ui, t).size().x;
+        let value = match sides {
+            Some(_) => 0.0,
+            None => widest(&|b| number(ui, b.value).size().x).ceil() + space::SM,
+        };
+        let second = if bars.iter().any(|b| !b.aside.is_empty()) {
+            let least = sides.map_or(0.0, |(_, h)| head(h.aside));
+            widest(&|b| aside(ui, b.aside).size().x).max(least).ceil()
+        } else {
+            0.0
+        };
+        let taken = if second > 0.0 {
+            second + space::SM
+        } else {
+            0.0
+        };
         let name = widest(&|b| {
             line(
                 ui,
                 b.label,
-                sans(size::SMALL),
+                sans(sized(ui, size::SMALL)),
                 Color32::WHITE,
                 f32::INFINITY,
             )
             .size()
             .x
         });
-        let room = ui.available_width() - value - 2.0 * space::SM;
-        // Names give way to the bars past half of the room.
-        let name = name.ceil().min(room / 2.0).min(room - BAR_MIN).max(0.0);
+        let room = ui.available_width() - value - taken - space::SM;
+        // Names give way to the bars past half of the room; a little more of it where the bars tell
+        // the sides first and their lengths only among themselves.
+        let part = if sides.is_some() { 0.56 } else { 0.5 };
+        let name = name.ceil().min(room * part).min(room - BAR_MIN).max(0.0);
         let ends = || bars.iter().flat_map(|b| [b.amount, b.room]).flatten();
+        let (lo, hi) = match sides {
+            Some((limit, _)) => (-limit, limit),
+            None => (ends().fold(0.0, f64::min), ends().fold(0.0, f64::max)),
+        };
         Self {
             name,
+            aside: second,
             value,
-            lo: ends().fold(0.0, f64::min),
-            hi: ends().fold(0.0, f64::max),
+            lo,
+            hi,
         }
     }
+
+    /// Where the bars go in a row.
+    fn plot(&self, row: Rect) -> egui::Rangef {
+        let second = if self.aside > 0.0 {
+            self.aside + space::SM
+        } else {
+            0.0
+        };
+        egui::Rangef::new(
+            row.left() + self.name + space::SM + second,
+            row.right() - self.value,
+        )
+    }
+
+    fn heads(&self, ui: &mut Ui, heads: &Sides<'_>) {
+        let line_h = head_text(ui, "A").size().y;
+        let width = ui.available_width();
+        let row = Rect::from_min_size(ui.cursor().min, vec2(width, line_h));
+        let plot = self.plot(row);
+        let names = egui::Rangef::new(row.left(), plot.min - space::SM);
+        let area = Rect::from_x_y_ranges(names, row.y_range());
+        let mut over = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        noted(&mut over, heads.tip, |ui| {
+            crate::components::caption(ui, heads.title)
+        });
+        let color = ink(ui).text_muted;
+        let half = plot.span() / 2.0 - space::XS;
+        let two = [heads.less, heads.more].map(|t| two_lines(ui, t, half));
+        let aside = head_text(ui, heads.aside);
+        // All in one line where nothing takes two and the title leaves the number its room.
+        let two_named = two.iter().all(Option::is_some);
+        let tall = two_named && two.iter().flatten().any(|g| g.rows.len() > 1);
+        let meets =
+            self.aside > 0.0 && over.min_rect().right() + space::XS > names.max - aside.size().x;
+        let lines = if tall || meets { 2.0 } else { 1.0 };
+        let size = vec2(width, lines * line_h + space::XS);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let bottom = rect.bottom() - space::XS;
+        // Where the two do not fit, the colour tells the sides.
+        if let [Some(less), Some(more)] = two {
+            let at = pos2(plot.center() - space::XS, bottom - less.size().y);
+            ui.painter().galley(at, less, color);
+            let right = plot.center() + space::XS + more.size().x;
+            let at = pos2(right, bottom - more.size().y);
+            ui.painter().galley(at, more, color);
+        }
+        if self.aside > 0.0 {
+            let at = pos2(names.max - aside.size().x, bottom - aside.size().y);
+            ui.painter().galley(at, aside, color);
+        }
+    }
+}
+
+/// `text` in at most two lines, hanging from its right end, or `None` where `width` is short of it.
+fn two_lines(ui: &Ui, text: &str, width: f32) -> Option<Arc<Galley>> {
+    let widest = |t: &str| head_text(ui, t).size().x;
+    if text.split(' ').any(|w| widest(w) > width) {
+        return None;
+    }
+    let g = head_in(ui, text, width);
+    (g.rows.len() <= 2).then_some(g)
+}
+
+/// The head of a column in lines of at most `width`, hanging from its right end.
+fn head_in(ui: &Ui, text: &str, width: f32) -> Arc<Galley> {
+    let font = sans(sized(ui, size::SMALL));
+    let color = ink(ui).text_muted;
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width);
+    job.halign = egui::Align::RIGHT;
+    ui.painter().layout_job(job)
+}
+
+/// The head of a column.
+fn head_text(ui: &Ui, text: &str) -> Arc<Galley> {
+    let font = sans(sized(ui, size::SMALL));
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
 }
 
 /// One bar of [`Bands`].
@@ -778,117 +1032,437 @@ impl<'a> From<&'a str> for Cell<'a> {
 pub struct CompareRow<'a> {
     pub label: &'a str,
     pub cells: &'a [Cell<'a>],
-    /// "In force", "Proposed".
+    /// "In force", "Proposed". Every row keeps the line of it: a seal that comes moves nothing.
     pub seal: Option<&'a str>,
+    /// Who asks for the row, after the pennant that says so in [`crate::areas::Entry`].
+    pub asked: Option<&'a str>,
+    /// What the row waits for, in words that lead there: a padlock takes the place of the ring, and
+    /// the press on the words comes back in [`Rows::link`].
+    pub needs: Option<&'a str>,
     pub picked: bool,
     pub tip: &'a str,
 }
 
+/// The head of a column of [`compare`].
+#[derive(Clone, Copy, Default)]
+pub struct Head<'a> {
+    /// What the columns beside each other with the same words here have in common, written once over
+    /// them.
+    pub over: &'a str,
+    pub text: &'a str,
+    /// What the number is a share of (I7).
+    pub tip: &'a str,
+}
+
+impl<'a> From<&'a str> for Head<'a> {
+    fn from(text: &'a str) -> Self {
+        Self {
+            text,
+            ..Default::default()
+        }
+    }
+}
+
 /// Before against after, or what could be against what is in force (A10): the numbers in columns,
-/// the difference with its sign. Returns the row pressed.
-pub fn compare(
-    ui: &mut Ui,
-    heads: &[&str],
-    rows: &[CompareRow<'_>],
-    clicks: bool,
-) -> Option<usize> {
+/// the difference with its sign. A long head goes on over a second line. Up to five columns stand
+/// together; more go on in another table under the first, without the rings, for there is one choice
+/// to make. The heads stay at the top while the rows go under them. The rows answer to their name,
+/// and their numbers are their value to a screen reader.
+pub fn compare(ui: &mut Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>], clicks: bool) -> Rows {
     debug_assert!(rows.iter().all(|r| r.cells.len() == heads.len()));
-    let i = ink(ui);
-    let small = |ui: &Ui, t: &str| {
-        ui.painter()
-            .layout_no_wrap(t.to_owned(), sans(size::CAPTION), i.text_muted)
-    };
-    let heads: Vec<_> = heads.iter().map(|h| small(ui, h)).collect();
-    let cells: Vec<Vec<_>> = rows
-        .iter()
-        .map(|r| {
-            let of = |c: &Cell<'_>| {
-                let color = match c.good {
-                    Some(true) => i.positive,
-                    Some(false) => i.danger,
-                    None => i.text,
+    let columns = Columns::of(ui, heads, rows);
+    let mut out = Rows::default();
+    for (n, band) in columns.bands(ui, heads).into_iter().enumerate() {
+        if n > 0 {
+            ui.add_space(space::MD);
+        }
+        columns.band(ui, heads, rows, band, clicks, &mut out);
+    }
+    out
+}
+
+/// The columns of [`compare`], laid out.
+struct Columns {
+    heads: Vec<Arc<Galley>>,
+    cells: Vec<Vec<(Arc<Galley>, Color32)>>,
+    widths: Vec<f32>,
+    /// Between two columns.
+    gap: f32,
+}
+
+/// The least room of the names in [`compare`].
+const NAME_MIN: f32 = 148.0;
+/// The columns that stand in one table, and the most in each of two.
+const TOGETHER: usize = 5;
+const APART: usize = 4;
+
+impl Columns {
+    fn of(ui: &Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>]) -> Self {
+        let i = ink(ui);
+        // The narrowest that holds every word and takes two lines.
+        let head = |h: &Head<'_>| {
+            let words = h.text.split([' ', '-']);
+            let words = words.map(|w| head_text(ui, w).size().x + 1.0);
+            let mut width = words.fold(0.0, f32::max).ceil();
+            let whole = head_text(ui, h.text).size().x + 1.0;
+            loop {
+                let g = head_in(ui, h.text, width);
+                if g.rows.len() <= 2 || width >= whole {
+                    return g;
+                }
+                width += 6.0;
+            }
+        };
+        let heads: Vec<_> = heads.iter().map(head).collect();
+        let cells: Vec<Vec<_>> = rows
+            .iter()
+            .map(|r| {
+                let of = |c: &Cell<'_>| {
+                    let color = match c.good {
+                        Some(true) => i.positive,
+                        Some(false) => i.danger,
+                        None => i.text,
+                    };
+                    let text = if c.text.is_empty() { NONE } else { c.text };
+                    let font = figure(ui, sans_medium(sized(ui, size::SMALL)));
+                    (
+                        ui.painter().layout_no_wrap(text.to_owned(), font, color),
+                        color,
+                    )
                 };
-                let text = if c.text.is_empty() { NONE } else { c.text };
-                let font = figure(ui, sans_medium(size::SMALL));
-                (
-                    ui.painter().layout_no_wrap(text.to_owned(), font, color),
-                    color,
-                )
-            };
-            r.cells.iter().map(of).collect()
-        })
-        .collect();
-    let widths: Vec<f32> = (0..heads.len())
-        .map(|k| {
-            cells
-                .iter()
-                .map(|r: &Vec<(Arc<Galley>, Color32)>| r[k].0.size().x)
-                .fold(heads[k].size().x, f32::max)
-                .ceil()
-        })
-        .collect();
-    let numbers: f32 = widths.iter().map(|w| w + space::MD).sum();
-    let whole = ui.available_width();
-    let label_w = (whole - numbers - space::XS).max(whole * 0.25);
-    let place = |rect: Rect, k: usize| {
-        let after: f32 = widths[k + 1..].iter().map(|w| w + space::MD).sum();
-        rect.right() - space::XS - after
-    };
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let head_h = heads.iter().map(|h| h.size().y).fold(0.0, f32::max) + space::XS;
-        let (rect, _) = ui.allocate_exact_size(vec2(whole, head_h), Sense::hover());
-        for (k, h) in heads.iter().enumerate() {
-            let at = pos2(place(rect, k) - h.size().x, rect.top());
+                r.cells.iter().map(of).collect()
+            })
+            .collect();
+        let widths: Vec<f32> = (0..heads.len())
+            .map(|k| {
+                cells
+                    .iter()
+                    .map(|r: &Vec<(Arc<Galley>, Color32)>| r[k].0.size().x)
+                    .fold(heads[k].size().x, f32::max)
+                    .ceil()
+            })
+            .collect();
+        // Closer together where that keeps them in one table.
+        let room = ui.available_width() - sized(ui, NAME_MIN) - space::XS;
+        let taken = |gap: f32| widths.iter().map(|w| w + gap).sum::<f32>();
+        let close = widths.len() <= TOGETHER && taken(space::MD) > room;
+        Self {
+            heads,
+            cells,
+            widths,
+            gap: if close { space::SM } else { space::MD },
+        }
+    }
+
+    /// Which columns stand together: as many as leave the names their room, and those under one head
+    /// not apart unless they do not fit by themselves.
+    fn bands(&self, ui: &Ui, heads: &[Head<'_>]) -> Vec<std::ops::Range<usize>> {
+        let whole = ui.available_width();
+        let room = whole - sized(ui, NAME_MIN).max(whole * 0.25) - space::XS;
+        let most = if heads.len() > TOGETHER {
+            APART
+        } else {
+            TOGETHER
+        };
+        let full = |r: std::ops::Range<usize>| {
+            r.len() > most || self.widths[r].iter().map(|w| w + self.gap).sum::<f32>() > room
+        };
+        let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+        let mut from = 0;
+        for run in runs(heads, 0..heads.len()) {
+            if run.start > from && full(from..run.end) {
+                out.push(from..run.start);
+                from = run.start;
+            }
+            for k in run.clone() {
+                if k > from && full(from..k + 1) {
+                    out.push(from..k);
+                    from = k;
+                }
+            }
+        }
+        if from < heads.len() || out.is_empty() {
+            out.push(from..heads.len());
+        }
+        out
+    }
+
+    fn band(
+        &self,
+        ui: &mut Ui,
+        heads: &[Head<'_>],
+        rows: &[CompareRow<'_>],
+        band: std::ops::Range<usize>,
+        clicks: bool,
+        out: &mut Rows,
+    ) {
+        /// The ring that says a row is one of a choice.
+        const RING: f32 = 5.0;
+        let i = ink(ui);
+        let whole = ui.available_width();
+        let marked = clicks || rows.iter().any(|r| r.needs.is_some());
+        let mark_w = if marked { 2.0 * RING + space::SM } else { 0.0 };
+        let taken = |r: std::ops::Range<usize>| -> f32 {
+            self.widths[r].iter().map(|w| w + self.gap).sum()
+        };
+        let label_w = (whole - taken(band.clone()) - space::XS).max(whole * 0.25) - mark_w;
+        let place = |rect: Rect, k: usize| rect.right() - space::XS - taken(k + 1..band.end);
+        // Who asks for the row and what it waits for are said once, and the choice is made there.
+        let first = band.start == 0;
+        let laid: Vec<Laid> = rows
+            .iter()
+            .map(|r| Laid::of(ui, r, first, label_w - space::XS))
+            .collect();
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let shared = band.clone().any(|k| !heads[k].over.is_empty());
+            let line_h = head_text(ui, "A").size().y + space::XS;
+            let text_h = band
+                .clone()
+                .map(|k| self.heads[k].size().y)
+                .fold(0.0, f32::max);
+            let head_h = if shared { line_h } else { 0.0 } + text_h + space::XS;
+            let (head, _) = ui.allocate_exact_size(vec2(whole, head_h), Sense::hover());
+            let scope = ui.scope_id().with(("compare", band.start));
+            // The heads stay in view until the last row has gone under them.
+            let clip = ui.clip_rect();
+            let bottom = head.bottom() + laid.iter().map(|l| l.h).sum::<f32>();
+            let top = clip.top();
+            let held = top > 0.0 && head.top() < top && bottom > top;
+            let down = top.min(bottom - head_h) - head.top();
+            let head = head.translate(vec2(0.0, if held { down.max(0.0) } else { 0.0 }));
+            if held {
+                ui.set_clip_rect(clip.with_min_y(top.max(head.bottom())));
+                crate::dossier::hold(ui, head.bottom());
+            }
+            for (n, ((r, cells), row)) in rows.iter().zip(&self.cells).zip(laid).enumerate() {
+                let (rect, response) = ui.allocate_exact_size(vec2(whole, row.h), sense(clicks));
+                if r.picked || (clicks && (response.hovered() || response.has_focus())) {
+                    let fill = if r.picked { i.accent_soft } else { i.hover };
+                    ui.painter().rect_filled(rect, radius::ROW, fill);
+                }
+                let c = pos2(rect.left() + space::XS + RING, rect.center().y);
+                if first && r.needs.is_some() {
+                    padlock(ui, c + vec2(1.0, 0.0), i.text_muted);
+                } else if first && clicks {
+                    ui.painter()
+                        .circle_stroke(c, RING, Stroke::new(1.2, i.text_muted));
+                    if r.picked {
+                        ui.painter().circle_filled(c, RING - 2.5, i.text);
+                    }
+                }
+                let x = rect.left() + space::XS + mark_w;
+                let mut y = rect.center().y - row.text_h() / 2.0;
+                let mut under = |g: &Arc<Galley>| {
+                    let at = pos2(x, y);
+                    y += g.size().y;
+                    at
+                };
+                let at = under(&row.label);
+                ui.painter().galley(at, row.label, i.text);
+                if let Some(seal) = row.seal {
+                    let at = under(&seal);
+                    ui.painter().galley(at, seal, i.accent);
+                }
+                if let Some(asked) = row.asked {
+                    let at = under(&asked);
+                    let c = at + vec2(PENNANT / 2.0, asked.size().y / 2.0);
+                    crate::areas::pennant(ui, c, i.accent);
+                    let at = at + vec2(PENNANT + space::XS, 0.0);
+                    ui.painter().galley(at, asked, i.accent);
+                }
+                let link = row.link.map(|g| (under(&g), g));
+                for k in band.clone() {
+                    let (g, color) = &cells[k];
+                    let at = pos2(
+                        place(rect, k) - g.size().x,
+                        rect.center().y - g.size().y / 2.0,
+                    );
+                    ui.painter().galley(at, g.clone(), *color);
+                }
+                let said: Vec<&str> = [r.seal]
+                    .into_iter()
+                    .chain([r.asked, r.needs].map(|t| t.filter(|_| first)))
+                    .flatten()
+                    .chain(band.clone().map(|k| cells[k].0.text()))
+                    .collect();
+                let said = said.join(", ");
+                let role = if clicks {
+                    egui::Role::Button
+                } else {
+                    egui::Role::Label
+                };
+                // The row goes on under the first table: its name comes with what is new.
+                let name = if first {
+                    r.label.to_owned()
+                } else {
+                    format!("{}: {said}", r.label)
+                };
+                response.widget_info(|| {
+                    let mut info = egui::WidgetInfo::selected(role, true, r.picked, &name);
+                    info.current_text_value = Some(said.clone());
+                    info
+                });
+                let mut response = response;
+                if clicks {
+                    response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                }
+                if !r.tip.is_empty() {
+                    response = response.on_hover_text(tooltip_text(r.tip));
+                }
+                if response.clicked() {
+                    out.pressed = Some(n);
+                }
+                if let (Some((at, g)), Some(words)) = (link, r.needs) {
+                    let area = Rect::from_min_size(at, g.size());
+                    // After the row, so the press on the words is theirs.
+                    let link = ui
+                        .interact(area, scope.with(("needs", n)), Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, words));
+                    ui.painter().galley(area.min, g, i.text);
+                    let lit = link.hovered() || link.has_focus();
+                    let line = Stroke::new(if lit { 2.0 } else { 1.0 }, i.text);
+                    ui.painter().hline(area.x_range(), area.bottom(), line);
+                    if link.clicked() {
+                        out.link = Some(n);
+                    }
+                }
+                if first {
+                    out.rects.push((n, rect));
+                }
+            }
+            ui.set_clip_rect(clip);
+            self.head(ui, heads, band.clone(), head, line_h, &place, scope);
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn head(
+        &self,
+        ui: &Ui,
+        heads: &[Head<'_>],
+        band: std::ops::Range<usize>,
+        rect: Rect,
+        line_h: f32,
+        place: &dyn Fn(Rect, usize) -> f32,
+        scope: egui::Id,
+    ) {
+        let i = ink(ui);
+        for run in runs(heads, band.clone()) {
+            let over = heads[run.start].over;
+            if over.is_empty() {
+                continue;
+            }
+            let left = place(rect, run.start) - self.widths[run.start];
+            let right = place(rect, run.end - 1);
+            let g = head_text(ui, over);
+            // Over the middle of its columns, or from their end where it is the wider.
+            let slack = (right - left - g.size().x).max(0.0);
+            let x = right - g.size().x - slack / 2.0;
+            ui.painter().galley(pos2(x, rect.top()), g, i.text_muted);
+            ui.painter().hline(
+                left..=right,
+                rect.top() + line_h - space::XXS,
+                Stroke::new(1.0, i.border),
+            );
+        }
+        for k in band {
+            let h = &self.heads[k];
+            // Right-aligned text hangs from its right end; the heads stand on the line.
+            let at = pos2(place(rect, k), rect.bottom() - space::XS - h.size().y);
             ui.painter().galley(at, h.clone(), i.text_muted);
+            if !heads[k].tip.is_empty() {
+                let area =
+                    Rect::from_x_y_ranges(at.x - self.widths[k]..=at.x, rect.top()..=rect.bottom());
+                ui.interact(area, scope.with(k), Sense::hover())
+                    .on_hover_text(tooltip_text(heads[k].tip));
+            }
         }
         ui.painter()
             .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, i.border));
-        let mut pressed = None;
-        for (n, (r, cells)) in rows.iter().zip(&cells).enumerate() {
-            let label = ui.painter().layout(
-                r.label.to_owned(),
-                sans(size::BODY),
-                i.text,
-                label_w - space::XS,
-            );
-            let mark = r.seal.map(|s| small(ui, s));
-            let mark_h = mark.as_ref().map_or(0.0, |m| m.size().y);
-            let h = (label.size().y + mark_h).max(ROW_H - space::XS) + space::XS;
-            let (rect, response) = ui.allocate_exact_size(vec2(whole, h), sense(clicks));
-            if r.picked || (clicks && (response.hovered() || response.has_focus())) {
-                let fill = if r.picked { i.accent_soft } else { i.hover };
-                ui.painter().rect_filled(rect, radius::ROW, fill);
-            }
-            let at = pos2(
-                rect.left() + space::XS,
-                rect.center().y - (label.size().y + mark_h) / 2.0,
-            );
-            let below = pos2(at.x, at.y + label.size().y);
-            ui.painter().galley(at, label, i.text);
-            if let Some(mark) = mark {
-                ui.painter().galley(below, mark, i.text_muted);
-            }
-            for (k, (g, color)) in cells.iter().enumerate() {
-                let at = pos2(
-                    place(rect, k) - g.size().x,
-                    rect.center().y - g.size().y / 2.0,
-                );
-                ui.painter().galley(at, g.clone(), *color);
-            }
-            let said: Vec<&str> = r
+    }
+}
+
+/// The width of the pennant before who asks for a row.
+const PENNANT: f32 = 8.0;
+
+/// The words of a row of [`compare`], laid out under each other.
+struct Laid {
+    label: Arc<Galley>,
+    seal: Option<Arc<Galley>>,
+    asked: Option<Arc<Galley>>,
+    link: Option<Arc<Galley>>,
+    h: f32,
+}
+
+impl Laid {
+    fn of(ui: &Ui, r: &CompareRow<'_>, first: bool, width: f32) -> Self {
+        let i = ink(ui);
+        let put = |text: &str, font, color, width| {
+            ui.painter().layout(text.to_owned(), font, color, width)
+        };
+        let small = sized(ui, size::SMALL);
+        let mut out = Self {
+            label: put(r.label, sans(sized(ui, size::BODY)), i.text, width),
+            seal: r
                 .seal
-                .into_iter()
-                .chain(cells.iter().map(|c| c.0.text()))
-                .collect();
-            let text = format!("{}: {}", r.label, said.join(", "));
-            if told(response, clicks, text, r.tip).clicked() {
-                pressed = Some(n);
+                .map(|s| put(s, sans_semibold(small), i.accent, width)),
+            asked: r.asked.filter(|_| first).map(|s| {
+                let room = width - PENNANT - space::XS;
+                put(s, sans_medium(small), i.accent, room)
+            }),
+            link: r
+                .needs
+                .filter(|_| first)
+                .map(|s| put(s, sans_medium(small), i.text, width)),
+            h: 0.0,
+        };
+        let line = head_text(ui, "A").size().y;
+        // The line of the seal is kept where there is none.
+        let kept = if out.seal.is_none() { line } else { 0.0 };
+        let least = row_height(ui, ROW_H) - space::XS;
+        out.h = (out.text_h() + kept).max(least) + space::XS;
+        out
+    }
+
+    fn text_h(&self) -> f32 {
+        let under = [&self.seal, &self.asked, &self.link];
+        let under = under.into_iter().flatten().map(|g| g.size().y);
+        self.label.size().y + under.sum::<f32>()
+    }
+}
+
+/// A closed padlock around `c`, 15 px tall.
+fn padlock(ui: &Ui, c: Pos2, color: Color32) {
+    let body = Rect::from_center_size(c + vec2(0.0, 3.25), vec2(12.0, 8.5));
+    ui.painter().rect_filled(body, 1.0, color);
+    let shackle = [
+        vec2(-3.6, -1.0),
+        vec2(-3.6, -4.0),
+        vec2(-2.2, -6.1),
+        vec2(0.0, -6.8),
+        vec2(2.2, -6.1),
+        vec2(3.6, -4.0),
+        vec2(3.6, -1.0),
+    ];
+    let shackle = shackle.map(|d| c + d).to_vec();
+    ui.painter()
+        .add(egui::Shape::line(shackle, Stroke::new(1.6, color)));
+}
+
+/// The columns of `within` side by side under the same head, or each by itself.
+fn runs(heads: &[Head<'_>], within: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
+    let mut out: Vec<std::ops::Range<usize>> = Vec::new();
+    for k in within {
+        match out.last_mut() {
+            Some(r) if !heads[k].over.is_empty() && heads[r.start].over == heads[k].over => {
+                r.end = k + 1;
             }
+            _ => out.push(k..k + 1),
         }
-        pressed
-    })
-    .inner
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -937,7 +1511,7 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
                 .add(
                     egui::Label::new(
                         RichText::new(title)
-                            .font(sans_semibold(size::SMALL))
+                            .font(sans_semibold(sized(ui, size::SMALL)))
                             .color(tint),
                     )
                     .sense(Sense::click())
@@ -960,7 +1534,7 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Pos2, RawInput, Shape};
+    use egui::{RawInput, Shape};
 
     fn context() -> egui::Context {
         let ctx = egui::Context::default();
@@ -994,7 +1568,8 @@ mod tests {
             .filter_map(|c| match &c.shape {
                 Shape::Text(t) => Some((
                     t.galley.text().to_owned(),
-                    Rect::from_min_size(t.pos, t.galley.size()),
+                    // Right-aligned text hangs to the left of its place.
+                    t.galley.rect.translate(t.pos.to_vec2()),
                 )),
                 _ => None,
             })
@@ -1202,7 +1777,7 @@ mod tests {
         b[0].amount = Some(-3.0);
         let ctx = context();
         drawn(&ctx, 420.0, |ui| {
-            let s = Scale::of(ui, &b);
+            let s = Scale::of(ui, &b, None);
             assert_eq!((s.lo, s.hi), (-3.0, 9.4));
         });
         sound("diverging", |ui| {
@@ -1259,6 +1834,8 @@ mod tests {
             label,
             cells,
             seal,
+            asked: None,
+            needs: None,
             picked: false,
             tip: "",
         };
@@ -1291,14 +1868,126 @@ mod tests {
             rows(THEN, "Sufrágio universal", None),
         ];
         sound("compare", |ui| {
-            compare(ui, &["Natalidade", "Apoio"], &table, true);
+            compare(ui, &["Natalidade".into(), "Apoio".into()], &table, true);
         });
         let (_, texts, _) = drawn(&context(), 420.0, |ui| {
-            compare(ui, &["Natalidade", "Apoio"], &table, true);
+            compare(ui, &["Natalidade".into(), "Apoio".into()], &table, true);
         });
         let right = |t: &str| texts.iter().find(|x| x.0 == t).expect(t).1.right();
         assert!((right("× 0,6") - right("Sem modificador")).abs() < 0.5);
         assert!((right(NONE) - right("+12")).abs() < 0.5);
+    }
+
+    #[test]
+    fn a_row_that_waits_for_something_says_what_and_leads_there() {
+        const WAITS: &str = "Pede a pesquisa X";
+        fn rows_of(ui: &mut Ui, waits: &str) -> Rows {
+            let row = |label, needs| CompareRow {
+                label,
+                cells: &[],
+                seal: None,
+                asked: None,
+                needs,
+                picked: false,
+                tip: "",
+            };
+            compare(
+                ui,
+                &[],
+                &[row("Aberta", None), row("Presa", Some(waits))],
+                true,
+            )
+        }
+        let mut last = Rows::default();
+        let mut table = |ui: &mut Ui| last = rows_of(ui, WAITS);
+        sound("waits", &mut table);
+        let ctx = context();
+        let (_, texts, _) = drawn(&ctx, 320.0, &mut table);
+        assert_eq!(written(&texts, WAITS), 1);
+        let at = |t: &str| texts.iter().find(|x| x.0 == t).expect("written").1;
+        assert!(at(WAITS).top() >= at("Presa").bottom() - 0.5);
+        assert!((at(WAITS).left() - at("Aberta").left()).abs() < 0.5);
+        assert_eq!((last.pressed, last.link), (None, None));
+
+        // A press on the words is theirs; one on the name is the row's.
+        for (words, pressed, link) in [(WAITS, None, Some(1)), ("Presa", Some(1), None)] {
+            let pos = at(words).center();
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let mut done = Rows::default();
+            for event in [egui::Event::PointerMoved(pos), button(true), button(false)] {
+                let input = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 900.0))),
+                    events: vec![event],
+                    ..Default::default()
+                };
+                let _ = ctx.run_ui(input, |ui| {
+                    ui.set_max_width(320.0);
+                    done = ui.scope(|ui| rows_of(ui, WAITS)).inner;
+                });
+            }
+            assert_eq!((done.pressed, done.link), (pressed, link), "{words}");
+        }
+    }
+
+    #[test]
+    fn columns_that_do_not_fit_go_on_below() {
+        const HEADS: [&str; 6] = ["Um", "Dois", "Três", "Quatro", "Cinco", "Seis"];
+        let table = |ui: &mut Ui| {
+            let heads = HEADS.map(|text| Head {
+                over: if text == "Um" { "" } else { "Família" },
+                text,
+                tip: "",
+            });
+            let cells = ["1 %", "2 %", "3 %", "4 %", "5 %", "6 %"].map(Cell::from);
+            let rows = ["Mercado regulado", "Economia mista"].map(|label| CompareRow {
+                label,
+                cells: &cells,
+                seal: None,
+                asked: None,
+                needs: None,
+                picked: false,
+                tip: "",
+            });
+            compare(ui, &heads, &rows, true);
+        };
+        sound("wide table", table);
+        let ctx = context();
+        for width in [260.0, 420.0, 900.0] {
+            let (_, texts, _) = drawn(&ctx, width, table);
+            for head in HEADS {
+                assert_eq!(written(&texts, head), 1, "{head} in {width}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_sides_name_every_part_at_its_end() {
+        let ctx = context();
+        for amounts in [[60.0, 0.0, 40.0], [0.0, 0.0, 100.0]] {
+            let (_, texts, _) = drawn(&ctx, 320.0, |ui| {
+                let part = |label, amount| Part {
+                    label,
+                    value: "9 %",
+                    amount,
+                    tip: "",
+                };
+                sides(
+                    ui,
+                    &[
+                        part("perdem", amounts[0]),
+                        part("indiferentes", amounts[1]),
+                        part("ganham", amounts[2]),
+                    ],
+                );
+            });
+            let x = |name: &str| texts.iter().find(|t| t.0 == name).expect("named").1.left();
+            assert!(x("perdem") < x("indiferentes") && x("indiferentes") < x("ganham"));
+        }
     }
 
     #[test]

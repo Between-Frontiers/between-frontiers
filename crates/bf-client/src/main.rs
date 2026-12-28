@@ -2,6 +2,8 @@
 
 fn main() -> eframe::Result {
     let paths = bf_client::paths::Paths::discover();
+    // The player's game opens with every rule on (data/profiles/play.ron); `BF_PROFILE` overrides.
+    bf_sim::data::GameData::open_with_profile("play");
     // The window as the player left it: full screen, borderless or a size; the app applies it
     // again at the first frame (a size that no longer fits the monitor is the system's to cut).
     let display = bf_client::settings::Settings::load(&paths.settings_file()).display;

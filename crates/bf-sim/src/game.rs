@@ -383,6 +383,10 @@ pub struct GameWorld {
     /// Written with the politics (`POLITY`).
     #[serde(default)]
     pub governing: crate::governing::GoverningState,
+    /// RV4: the part-time forces of the countries of volunteers (`crate::war::reserve`, switch
+    /// `volunteer_reserve`); empty while it is off. Written with the forces (`WAR`).
+    #[serde(default)]
+    pub part_time: crate::war::reserve::PartTimeState,
 }
 
 impl HashState for GameWorld {
@@ -681,6 +685,10 @@ impl HashState for GameWorld {
             h.section("governing");
             self.governing.hash_state(h);
         }
+        if !self.part_time.is_empty() {
+            h.section("part_time");
+            self.part_time.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -835,6 +843,7 @@ impl GameWorld {
             contingents: Default::default(),
             power_lines: Default::default(),
             governing: Default::default(),
+            part_time: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1359,6 +1368,19 @@ pub enum GameCommand {
     /// The size of the contingents made from now on, in thousands of men
     /// (`war::contingents::SIZES`).
     SetContingentSize { tag: String, size: u32 },
+    /// Asks the government to string a power line between regions `a` and `b`, neighbours of the
+    /// country, or to add circuits to the one there (`econ::line_works::order`, switch
+    /// `power_lines`). It begins the day after, or is dropped if the country may not string it.
+    BuildLine {
+        tag: String,
+        a: u32,
+        b: u32,
+        class: u8,
+        circuits: u16,
+    },
+    /// Gives up the government's line going up between `a` and `b`; the points already paid are
+    /// lost.
+    CancelLine { tag: String, a: u32, b: u32 },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1676,6 +1698,39 @@ impl Command<GameWorld> for GameCommand {
                 if let Some(cc) = world.contingents_of(tag) {
                     cc.set_size(*size);
                 }
+            }
+            GameCommand::BuildLine {
+                tag,
+                a,
+                b,
+                class,
+                circuits,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                // Without the switch nobody reads the request.
+                if world.power_lines.opened {
+                    (world.power_lines.requests).push(crate::econ::power_lines::LineRequest {
+                        market: ci as u16,
+                        a: *a.min(b),
+                        b: *a.max(b),
+                        class: *class,
+                        circuits: *circuits,
+                    });
+                }
+            }
+            GameCommand::CancelLine { tag, a, b } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let border = (*a.min(b), *a.max(b));
+                let regions = &world.econ.regions;
+                world.power_lines.works.retain(|w| {
+                    (w.a, w.b) != border
+                        || !w.public
+                        || usize::from(regions[w.a as usize].market) != ci
+                });
             }
             GameCommand::OrderForces {
                 tag,
@@ -3685,6 +3740,10 @@ pub struct Switches {
     /// (`SetServiceMonths`). Read at load (`GameData::war_rules`). Off: the reserve of 1925, as
     /// before.
     pub reserve_cohorts: bool,
+    /// RV4 (`ReserveRule::volunteers`, docs/war.pt-BR.md, "Reserva dos voluntários"): an army of
+    /// volunteers leaves reservists too, for the years its contract sets, and the part-time
+    /// force keeps its size. Needs `reserve_cohorts`. Off: the reserve of 1925 fades.
+    pub volunteer_reserve: bool,
     /// GC7, the resettlement of a colonial war (`war::resettle`, docs/war.pt-BR.md): the player
     /// moves the rural people of a state of the unit into guarded villages; the movement
     /// recruits less from them, at a cost in money, lives and the new country's support. Read
@@ -4080,6 +4139,7 @@ impl Switches {
         "relief_small_loss",
         "reputation",
         "reserve_cohorts",
+        "volunteer_reserve",
         "resettlement",
         "revisionist_drive",
         "rival_aid",
@@ -4349,6 +4409,7 @@ impl Switches {
             "relations" => self.relations = true,
             "reputation" => self.reputation = true,
             "reserve_cohorts" => self.reserve_cohorts = true,
+            "volunteer_reserve" => self.volunteer_reserve = true,
             "resettlement" => self.resettlement = true,
             "revisionist_drive" => self.revisionist_drive = true,
             "rival_aid" => self.rival_aid = true,
@@ -4882,6 +4943,18 @@ pub fn schedule_with_diag(
                     tree.clone(),
                     &switches,
                 ),
+            });
+        }
+        if switches.power_lines {
+            s.add(crate::econ::line_works::LineRequests {
+                cat: Arc::clone(&cat),
+                tree: tree.clone(),
+            });
+            s.add(crate::econ::line_works::LineWorks {
+                cat: Arc::clone(&cat),
+                tree: tree.clone(),
+                loop_fix: switches.construction_loop_fix,
+                fear_keeps: switches.fear_keeps_money,
             });
         }
         s.add(crate::econ::yearly::Yearly {

@@ -46,7 +46,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "power_lines",
-        "A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. Por ora só há as linhas da abertura: ninguém ergue outra.",
+        "A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. O fundo de investimento ergue as linhas que rendem o que ele exige; o governo, as que saem mais baratas do que uma usina; o jogador pede as que quiser.",
     ),
     (
         "power_rivalry",
@@ -833,6 +833,13 @@ const SWITCHES: &[(&str, &str)] = &[
         "A reserva militar por turma: quem termina o serviço entra na reserva, perde treino com o tempo e a mobilização chama os mais novos primeiro.",
     ),
     (
+        "volunteer_reserve",
+        "Os países sem serviço obrigatório também renovam a reserva. O soldado que cumpre o \
+         contrato fica nela pelos anos que deve, e a força de meio período mantém o tamanho em \
+         paz. Precisa de `reserve_cohorts`. Desligada, a reserva de 1925 desses países some em \
+         15 anos.",
+    ),
+    (
         "scorched_earth",
         "O jogador pode mandar queimar, ao recuar, as fábricas, as minas e a energia da terra que vai perder; quem a toma recebe terra devastada.",
     ),
@@ -1355,7 +1362,7 @@ fn pct(per_mille: u16) -> String {
 
 fn switches_page(root: &Path) -> String {
     let mut s = String::from(HEADER);
-    s.push_str("# Chaves de regra\n\nCada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`.\n\n");
+    s.push_str("# Chaves de regra\n\nCada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`, que os testes e o `bf-bench` leem; o jogo abre com `data/profiles/play.ron`, que liga todas menos as que ele justifica.\n\n");
     s.push_str("| Chave | Estado | O que faz |\n|---|---|---|\n");
     let text = std::fs::read_to_string(root.join("data/rules.ron")).unwrap();
     for name in Switches::NAMES {

@@ -566,7 +566,10 @@ fn laws_screen() {
     shot(&mut h, "10b-leis-brasil-comparacao");
 
     // Propose it; the simulation enacts it within a day.
-    h.get_by_label("Propor lei").click();
+    h.get_all(egui_kittest::kittest::by().label_contains("Propor lei"))
+        .next()
+        .expect("the button that proposes")
+        .click();
     h.run_steps(3);
     shot(&mut h, "10c-leis-brasil-proposta");
     let enacted = |s: &bf_client::sim::Snapshot| {

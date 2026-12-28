@@ -42,7 +42,7 @@ Não achei taxa de desemprego utilizável para nenhum dos dois. O choque aparece
 
 **Rodadas** (rd1 de 90 chaves, main `a08d7961`, 13 anos, uma por caso, com sonda mensal):
 
-- `base` e `use` (`jobs_follow_use`: a fábrica demite 15 % do excesso por mês; desligada no rd1);
+- `base` e `use` (`jobs_follow_use`: a fábrica demite 15 % do excesso por mês; desligada no rd1 daquela medida, ligada desde 2026-12-27);
 - `shock` e `shockuse`: as mesmas com um choque artificial, só do estudo. De outubro de 1929 a março de
   1933 as famílias do mundo todo gastam 15 % menos do orçamento e as obras compram 60 % menos. São
   valores escolhidos para testar o caminho, não uma calibração.
@@ -119,7 +119,7 @@ como sinal de crise.
 2. a fábrica que demite (`jobs_follow_use`, que muda muitos países e ainda pede estudo próprio);
 3. o preço agrícola que cai, e a saída dos camponeses das fazendas num ritmo plausível.
 
-## 5. A regra (DEP1, chave `lost_living`, desligada)
+## 5. A regra (DEP1, chave `lost_living`, ligada no rd1)
 
 O dono escolheu a D em 2026-12-22. Código: `econ/livelihood.rs`; quem lê é `polity/measure.rs`.
 
@@ -161,7 +161,7 @@ renda do campo em %, em 1º de janeiro):
 **O que a tela pode mostrar:** por estado, os demitidos ainda sem vaga e quanto a renda do campo está abaixo do
 costume (`GameWorld::livelihood`).
 
-## 6. O demitido espera (chave `laid_off_wait`, desligada)
+## 6. O demitido espera (chave `laid_off_wait`, ligada no rd1)
 
 É o primeiro elo da crise: emprego e renda. Precisa de `jobs_follow_use`; sem ela, não faz nada. Código:
 `econ/monthly.rs` (`labour_region`), com o estoque da seção 5.

@@ -3,7 +3,7 @@
 // so the default hash does not move). `BF_PROFILE=rd1` when the data load, `bf-bench --profile
 // rd1` for a run; `BF_RULES` and `--rule` go on top.
 //
-// Measured: 10 years a0f9683d, 101 years 14847746 (docs/rules-together.pt-BR.md, "O perfil da
+// Measured: 10 years b0eaba7f, 101 years ad26ba8b (docs/rules-together.pt-BR.md, "O perfil da
 // RD1"). `account_by_people` is out by the owner's decision AB1, the capital switches of CP1 by
 // CP2, and `wage_by_scarcity` by EW2 until CG1 is measured.
 // `shadow_ai` is out because it only records what the AI would do: the same hash without it, for
@@ -73,5 +73,20 @@
         // Households spend all they do not save (QD1, docs/economy.pt-BR.md, "A manutenção como
         // reposição"); the general upkeep stays, so `upkeep_replaces_wear` is out.
         "households_spend_spare",
+        // The chain of the crisis stays on and is calibrated while on (owner's decisions of
+        // 2026-12-27). The known defects, in the order they are to be fixed, are in
+        // docs/rules-together.pt-BR.md, "A crise ligada".
+        // The share market with loans against shares, the investors' mood, and fear that keeps
+        // money at home (docs/confidence.pt-BR.md).
+        "share_market", "market_mood", "fear_keeps_money",
+        // The plant that sells less lays off, the laid off wait for a job, and the movements feel
+        // the lost living (docs/depression.pt-BR.md).
+        "jobs_follow_use", "laid_off_wait", "lost_living",
+        // Settlement in money and reserves, the gold standard and capital that follows interest
+        // (docs/state.pt-BR.md, "Padrão-ouro, reservas e balanço de pagamentos"). This is not CP1:
+        // its switches of the capital by method stay out.
+        "payments_settle", "gold_standard", "capital_follows_rate",
+        // Customs duties (docs/trade.pt-BR.md, section 13).
+        "customs_duties",
     ],
 )

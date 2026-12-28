@@ -1224,7 +1224,7 @@ Com λ = 2,25 e sem faixa, cada mês tira de 45 a 70 pontos.
 **2. O contágio que soma o nível.** É o ponto fixo de "O contágio que prende em −1000". Os únicos
 laços de dívida do `rd1` são as dívidas de guerra de 1925 (`data/scenario/1925/war_debts.ron`): a
 Alemanha deve à França, ao Reino Unido, à Itália e à Bélgica (plano Dawes), e o Reino Unido deve
-aos EUA. O `capital_follows_rate` está fora do perfil.
+aos EUA. O `capital_follows_rate` estava fora do perfil nesta medida.
 - A partir de outubro de 1925 o contágio cresce todo mês e passa a recuperação da calma (+16,7 por
   mês). No fim de 1928 ele tira 380 por mês do Reino Unido, 344 da Alemanha e 195 dos EUA.
 - O piso chega em setembro de 1926 na Alemanha, em novembro de 1926 no Reino Unido e em fevereiro
@@ -1346,7 +1346,8 @@ Protótipo de estudo, com o mesmo pânico imposto nos três:
 
 ### Medido: a chave `fear_keeps_money`
 
-Os dois elos da etapa 1, numa chave só, desligada. A poupança de precaução fica com a família em vez de ir
+Os dois elos da etapa 1, numa chave só, desligada em `data/rules.ron` e ligada no perfil `rd1` desde 2026-12-27
+(`rules-together.pt-BR.md`, "A crise ligada"); a medida abaixo é de antes. A poupança de precaução fica com a família em vez de ir
 para o fundo de investimento, e o fundo só abre para obra privada a parte que a confiança do investidor
 deixa (confiança de −1000 fecha tudo; de zero para cima, nada muda). Perfil `rd1` com `call_up_from_all` e
 `essential_men`; uma rodada por caso. O pânico é imposto: as três confianças a −1000 em outubro de 1929,
@@ -1435,7 +1436,7 @@ pelo medo: `Effects::fund_open`, de 0 a 1.
 | Banco e crédito | existe, mudo | há pouca poupança ociosa para emprestar; a guarda aumenta essa base |
 | Dívida e deflação | existe, mudo | a dívida privada só é paga (EUA: 0,43 do PIB em 1929, 0,30 em 1932); nenhum calote, porque nada fecha |
 | Comércio | existe, mudo | a queda de um país some na fila dos outros |
-| Emprego | existe, desligado | `jobs_follow_use`, depois da contração |
+| Emprego | existe, ligado no `rd1` | `jobs_follow_use` |
 | **Bolsa** | **não existe** | preço da propriedade, que sobe com a euforia e pode cair |
 | **Crédito ao consumo e dívida da família** | **não existe** | compra a prazo, que some na crise |
 | Salário que não cede | não existe | o salário é parte do valor produzido, então cede antes da vaga |
@@ -1460,7 +1461,7 @@ data.
 **Recomendação: C, uma etapa por vez, cada uma com chave própria e desligada.**
 
 1. **Os dois elos.** Teste: pânico imposto derruba a venda; confiança neutra não muda nada.
-   Feito, desligado: `fear_keeps_money`.
+   Feito: `fear_keeps_money`, ligada no `rd1` desde 2026-12-27.
 2. **A bolsa.** Um índice por país, puxado pelo lucro e pela confiança do investidor. A queda dá perda ao
    investidor, à família que tem ações e ao banco. Teste sem data: quantos países entram em crise entre
    1928 e 1931 e com que condições.
@@ -1542,9 +1543,9 @@ não cobre mais; na família, por quem tem ação (BL2).
 | Elo | Situação |
 |---|---|
 | preço cai → confiança cai | **a fazer** (esta etapa) |
-| confiança cai → a família guarda, o fundo não abre obra → a venda cai | pronto e medido, desligado (`fear_keeps_money`) |
-| a venda cai → a fábrica demite | pronto, desligado (`jobs_follow_use`) |
-| o demitido fica contado e os movimentos sentem | pronto, desligado (`lost_living`, DEP1) |
+| confiança cai → a família guarda, o fundo não abre obra → a venda cai | pronto, medido e ligado no `rd1` desde 2026-12-27 (`fear_keeps_money`) |
+| a venda cai → a fábrica demite | pronto, ligado no `rd1` (`jobs_follow_use`) |
+| o demitido fica contado e os movimentos sentem | pronto, ligado no `rd1` (`lost_living`, DEP1) |
 | um país assusta o outro | existe pela dívida e pela média do mundo; pela mercadoria, quase nada |
 
 **Medido: com pânico imposto e as três chaves, a demissão aparece, mas dura menos de um ano.** Perfil `rd1`, as três
@@ -1779,7 +1780,7 @@ que condições, quantos entre 1928 e 1931, e se há queda de bolsa sem Depress�
 
 ### A bolsa no jogo: a chave `share_market` (2026-12-23)
 
-Desligada e neutra; precisa de `confidence`. Save 88. Regra em `crates/bf-sim/src/econ/shares.rs`, números em
+Desligada e neutra em `data/rules.ron`; ligada no perfil `rd1` desde 2026-12-27. Precisa de `confidence`. Save 88. Regra em `crates/bf-sim/src/econ/shares.rs`, números em
 `data/economy/shares.ron`. São os passos 1 a 6 acima, sem o humor, que terá chave própria.
 
 **Como a perda chega à economia.** O investidor perde a queda da ação além da queda do lucro, que a confiança já
@@ -1847,7 +1848,7 @@ Exemplo: "Ações 20 % acima do que o lucro justifica; 60 % compradas a crédito
 
 ### O humor no jogo: a chave `market_mood` (2026-12-23)
 
-Desligada e neutra; precisa de `share_market`. Save 89. Regra em `crates/bf-sim/src/econ/mood.rs`, números em
+Desligada e neutra em `data/rules.ron`; ligada no perfil `rd1` desde 2026-12-27. Precisa de `share_market`. Save 89. Regra em `crates/bf-sim/src/econ/mood.rs`, números em
 `data/economy/mood.ron`. É a regra de "O humor: medo que gera medo", com a imitação que varia: 0,63 em tempo calmo,
 a medida de Lux, até 1,5 depois de um susto, valor nosso. O susto some 4 % por mês.
 
@@ -1911,3 +1912,8 @@ Decididas em 2026-12-22, como recomendado: DM1 = C, a contração da demanda; BL
 na parte que tem ação. No mesmo dia o dono pediu o humor e o gráfico dele (seção "A bolsa"). HM1 = B, pelo pedido
 do dono de 2026-12-22: o humor soma-se à esperança e pesa mais na crise. BL1a = A, decorre da BL1: país sem fonte
 começa em zero.
+
+Decidida em 2026-12-27: as chaves da cadeia da crise ficam ligadas no perfil `rd1` e se calibram ligadas. São a bolsa,
+o humor, o medo que guarda dinheiro, `jobs_follow_use`, `laid_off_wait`, `lost_living`, `payments_settle`,
+`gold_standard`, `capital_follows_rate` e `customs_duties`. O dono: sem essas dinâmicas a crise nunca chegaria, porque
+algumas delas são a causa. Os defeitos conhecidos estão em `rules-together.pt-BR.md`, "A crise ligada".

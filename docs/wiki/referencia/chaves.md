@@ -2,14 +2,14 @@
 
 # Chaves de regra
 
-Cada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`.
+Cada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra decisão, medida contra a faixa (`docs/wiki/principios.md`). O estado é o de `data/rules.ron`, que os testes e o `bf-bench` leem; o jogo abre com `data/profiles/play.ron`, que liga todas menos as que ele justifica.
 
 | Chave | Estado | O que faz |
 |---|---|---|
 | `account_by_people` | desligada | Independência: o custo internacional de manter uma colônia cresce com a parte dela na população colonial do mundo; uma ilha pequena deixa de custar à metrópole o mesmo que uma colônia grande. |
 | `account_full_value` | desligada | Independência: com o valor colonial e a guerra ligados, a metrópole pesa contra o custo o valor completo da colônia (tributo, mercado cativo, capital e colonos), e não só o tributo. |
 | `agenda_tension` | desligada | Com as agendas históricas ligadas, a agenda de quem se rearma contra um país aumenta a hostilidade entre os dois: a tensão sobe em cerca de 4 anos enquanto a condição da agenda vale e cai pela metade a cada 2 anos depois. Desligada, a agenda pesa só nas escolhas da própria IA. |
-| `power_lines` | desligada | A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. Por ora só há as linhas da abertura: ninguém ergue outra. |
+| `power_lines` | desligada | A energia só passa de um estado a outro por uma linha, que leva até certo tanto por semana e perde uma parte no caminho. A rede nacional deixa de ligar o país inteiro de graça e passa a permitir uma linha melhor. Uma linha cortada pela frente ou por uma fronteira nova para, e volta quando os dois lados estão na mesma mão. O fundo de investimento ergue as linhas que rendem o que ele exige; o governo, as que saem mais baratas do que uma usina; o jogador pede as que quiser. |
 | `power_rivalry` | desligada | Duas grandes potências de regimes opostos e tamanho próximo viram rivais ao longo de 10 anos depois que acaba uma guerra entre grandes potências ou que uma delas cai, e a hostilidade entre as duas sobe. A rivalidade se desfaz no mesmo ritmo quando um dos lados muda de regime, fica para trás ou assina um acordo com o outro. |
 | `rival_race` | desligada | Com o orçamento militar da IA ligado, em paz ela também se arma pelo tamanho do maior rival hostil, e não só pela ameaça somada. Só faz efeito com o passo do orçamento de paz ligado. |
 | `ai_agreements` | desligada | Com as alianças da IA ligadas, o mais forte garante as fronteiras do mais fraco quando só ele honraria uma defesa mútua, dois países hostis com o inimigo principal em outro lugar assinam não agressão, e a IA propõe esses acordos ao jogador pela mesa. |
@@ -211,6 +211,7 @@ Cada regra nova entra desligada, com o jogo igual ao de antes; ligar é outra de
 | `relief_small_loss` | desligada | Na mesa, o credor aceita perder até um décimo do que a dívida vale para aliviar um devedor com serviço acima de um décimo da receita ou em pânico, uma vez a cada cinco anos; no pânico, o prazo não conta (valores de desenho). Precisa de debt_worth_by_flow. Desligada, qualquer perda é recusada. |
 | `reputation` | desligada | Cada país guarda a reputação dos acordos que quebrou, que pesa na mesa de negociação. |
 | `reserve_cohorts` | desligada | A reserva militar por turma: quem termina o serviço entra na reserva, perde treino com o tempo e a mobilização chama os mais novos primeiro. |
+| `volunteer_reserve` | desligada | Os países sem serviço obrigatório também renovam a reserva. O soldado que cumpre o contrato fica nela pelos anos que deve, e a força de meio período mantém o tamanho em paz. Precisa de `reserve_cohorts`. Desligada, a reserva de 1925 desses países some em 15 anos. |
 | `resettlement` | desligada | Na guerra colonial, o jogador pode mudar o povo do campo de um estado para aldeias guardadas: a guerrilha recruta menos ali, mas custa dinheiro, mata gente nos campos e faz o país novo ganhar apoio. |
 | `revisionist_drive` | desligada | O apoio ao movimento revisionista empurra a IA a se armar: soma-se ao impulso que sobe a lei de conscrição, o serviço e a pesquisa militar. |
 | `rival_aid` | desligada | Na guerra colonial, o país sem jogador mais hostil à metrópole manda armas do próprio estoque aos irregulares do país novo e pressiona a metrópole, cujo apoio à guerra cai; ele nunca entra na guerra. |

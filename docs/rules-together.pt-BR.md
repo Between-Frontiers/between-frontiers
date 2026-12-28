@@ -157,7 +157,8 @@ dono): 94 chaves, 10 anos `4fb6152e…`, 101 anos `02bc5091…`. Em 2026-12-23 e
 entrou `forces_1925_minor` (decisão FM1a): 99 chaves, 10 anos `84c748c8…`, 101 anos `3beab868…`. No mesmo dia entrou `law_by_years`
 (decisão MB2): 100 chaves, 10 anos `51b5ecac…`, 101 anos `2b9ac647…`. Em 2026-12-24 entrou `basics_by_own_goods`
 (decisão FO1): 101 chaves, 10 anos `dd5aff25…`, 101 anos `732bb55f…`. Em 2026-12-26 entrou `households_spend_spare`
-(decisão QD1): 102 chaves, 10 anos `a0f9683d…`, 101 anos `14847746…`. A `last_plant_upkeep` fica fora. O
+(decisão QD1): 102 chaves, 10 anos `a0f9683d…`, 101 anos `14847746…`. Em 2026-12-27 entraram as dez chaves da cadeia da
+crise ("A crise ligada", abaixo): 112 chaves, 10 anos `b0eaba7f…`, 101 anos `ad26ba8b…`. A `last_plant_upkeep` fica fora. O
 `wage_by_scarcity` segue fora: medido na CG1 e à espera do dono (`capital-goods.pt-BR.md`).
 
 Medido com 2 threads, Nice 19, uma trajetória por versão, sem banda de amostras:
@@ -298,6 +299,97 @@ O dono ligou `basics_by_own_goods`: a falta de banco ou de serviço deixa de con
 - **PIB mundial de 2025 na conferência:** +0,4 % a +1,6 % (mediana +0,9 %). População por país: soma +14,5 milhões, mediana
   +0,002 milhão; a Alemanha é quem mais pesa (+7,8 milhões).
 
+### A crise ligada (2026-12-27)
+
+O dono ligou de uma vez as dez chaves da cadeia da crise de 1929, para ajustá-las ligadas: `share_market`, `market_mood`,
+`fear_keeps_money`, `lost_living`, `jobs_follow_use`, `laid_off_wait`, `payments_settle`, `gold_standard`,
+`capital_follows_rate` e `customs_duties`. Entraram com defeitos conhecidos e por decisão, sem critério de aprovação. O que
+está errado é a fila de ajustes, no fim desta seção.
+
+Uma rodada de 101 anos por versão, sem banda de amostras; o PIB real é o de Maddison.
+
+| PIB mundial, trilhões | Real | 102 chaves | 112 chaves |
+|---|---:|---:|---:|
+| Hash de 10 anos | | `a0f9683d…` | `b0eaba7f…` |
+| Hash de 101 anos | | `14847746…` | `ad26ba8b…` |
+| 1929 | 6,25 | 5,84 | 5,21 |
+| 1933 | 5,62 | 6,80 | 5,63 |
+| 1950 | 8,49 | 13,28 | 6,76 |
+| 1984 | 35,86 | 41,60 | 11,30 |
+| 2000 | 60,52 | 63,62 | 11,46 |
+| 2022 | 133,38 | 93,50 | 12,53 |
+
+**Depois de 1933 o mundo quase para de crescer.** Em 2022 o PIB mundial é 9 % do real (70 % com 102 chaves), o dos Estados Unidos
+fica abaixo do de 1925 e a população é de 7,06 bilhões (8,56 com 102). A confiança do investidor está perto de −1000
+em todos os anos lidos, de 1929 a 2022, nos Estados Unidos, no Reino Unido, na Alemanha e no Japão, enquanto bancos e
+famílias se recuperam entre as crises. A hipótese é o contágio sem teto (item 2 da fila), que prende a confiança no fundo e
+encarece o investimento. Falta medir. O período posterior a 1933 não era critério para ligar as chaves.
+
+De 1925 a 1933 (dois pares de rodadas, 4 e −4), PIB da metrópole com 1925 = 100. Cada célula traz os dois pares:
+
+| | Real em 1929 | 102 | 112 | Real em 1933 | 102 | 112 | Distância média de 1926–33, 102 | 112 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Estados Unidos | 112,7 | 102,3 e 102,3 | 98,6 e 98,7 | 78,3 | 116,8 e 117,5 | 104,5 e 104,5 | 15,0 e 15,4 | 11,6 e 11,5 |
+| Reino Unido | 108,4 | 110,4 e 111,1 | 69,7 e 67,4 | 105,9 | 127,5 e 128,5 | 91,3 e 92,1 | 9,0 e 9,4 | 18,4 e 18,8 |
+| França | 114,8 | 113,0 e 113,6 | 101,4 e 101,3 | 105,0 | 132,0 e 132,2 | 108,0 e 107,9 | 11,0 e 11,0 | 6,0 e 6,1 |
+| Alemanha | 117,5 | 114,8 e 115,0 | 107,7 e 107,8 | 105,2 | 135,6 e 137,1 | 115,6 e 116,0 | 11,9 e 12,4 | 15,5 e 15,7 |
+| Itália | 110,3 | 116,2 e 116,7 | 103,8 e 104,2 | 105,1 | 136,1 e 137,1 | 109,7 e 109,3 | 14,9 e 15,2 | 2,5 e 2,5 |
+| Japão | 114,1 | 116,5 e 116,7 | 106,4 e 106,4 | 125,2 | 134,3 e 135,7 | 116,6 e 116,6 | 9,5 e 9,9 | 3,7 e 3,8 |
+| União Soviética | 134,6 | 115,9 e 115,7 | 116,7 e 116,5 | 149,5 | 134,8 e 134,2 | 135,3 e 135,1 | 16,4 e 16,5 | 15,9 e 16,0 |
+| Brasil | 122,4 | 116,4 e 116,5 | 107,0 e 107,2 | 125,7 | 141,3 e 142,6 | 117,0 e 118,7 | 9,7 e 10,3 | 7,9 e 7,6 |
+
+A distância média até o PIB real cai em seis dos oito países e sobe no Reino Unido e na Alemanha, os dois em que o fundo
+de investimento chega a zero.
+
+- **A crise vem na hora e pelo motivo errados.** O Reino Unido cai 28 % e 30 % em 1929 e a Alemanha 24 % em 1926, logo depois
+  de o fundo de investimento chegar a zero. Nos Estados Unidos o PIB fica quase parado de 1929 a 1931.
+- **1926 vira ano de recessão** em muitos países: Suíça −38 %, Áustria e Hungria −24 %, Dinamarca −15 %, Reino Unido −8 %.
+- **O PIB mundial de 1933 chega perto do real (5,64 e 5,65 trilhões, contra 5,62) pela razão errada:** o mundo cresce menos antes, em vez
+  de cair na crise.
+- **Bolsa dos Estados Unidos** (valor das ações, fevereiro de 1925 = 100): topo de 117 em 1927, 87 em outubro de 1929 e 23 em
+  dezembro de 1932. Quase não há alta antes, e a queda é lenta, sem quebra.
+- **Bancos:** corrida no Reino Unido (1929), na Alemanha (dezembro de 1925) e no Brasil (1927). Nenhuma nos Estados Unidos.
+- **O juro sai de zero** nos Estados Unidos e na Alemanha a partir de 1928, e o crescimento falso de 1930 a 1933 diminui em sete dos
+  oito grandes (não na União Soviética).
+
+Preços e moeda ampla (1925 = 100) e juro do banco central (%), média de fevereiro a dezembro, par 4. Cada célula traz 1929 e 1933:
+
+| | Preços, 102 | 112 | Moeda, 102 | 112 | Juro, 102 | 112 |
+|---|---:|---:|---:|---:|---:|---:|
+| Estados Unidos | 100,0 e 100,9 | 100,4 e 108,6 | 181,6 e 235,7 | 205,5 e 267,9 | 0,0 e 0,6 | 3,1 e 4,6 |
+| Reino Unido | 100,8 e 99,5 | 91,0 e 88,0 | 165,6 e 224,6 | 81,5 e 127,4 | 0,0 e 0,0 | 0,2 e 4,3 |
+| França | 101,7 e 101,3 | 98,4 e 100,6 | 182,9 e 253,1 | 141,5 e 172,0 | 0,0 e 0,8 | 0,7 e 1,3 |
+| Alemanha | 100,9 e 97,0 | 93,8 e 104,1 | 159,5 e 231,9 | 178,4 e 214,6 | 0,0 e 0,0 | 5,6 e 4,7 |
+| Itália | 103,2 e 100,8 | 98,3 e 100,7 | 172,4 e 259,9 | 121,2 e 150,6 | 0,0 e 0,0 | 0,7 e 2,3 |
+| Japão | 102,9 e 100,1 | 98,9 e 100,4 | 173,5 e 262,7 | 127,3 e 186,8 | 0,0 e 0,0 | 0,1 e 1,2 |
+| União Soviética | 101,1 e 99,8 | 103,7 e 109,9 | 194,0 e 272,5 | 250,9 e 376,7 | 0,0 e 1,3 | 3,1 e 3,7 |
+| Brasil | 101,4 e 101,7 | 100,5 e 105,4 | 177,0 e 241,0 | 173,8 e 244,0 | 0,0 e 1,4 | 0,7 e 2,6 |
+
+**Fila de ajustes,** na ordem proposta:
+
+1. O fundo de investimento que chega a zero em semanas (Reino Unido, Alemanha, Holanda). Causa em estudo.
+2. O contágio da confiança puxa mais do que a distância entre os países: a soma dos puxões dos devedores não tem teto, e um
+   credor de muitos países cai abaixo de quem o puxou. A confiança do investidor passa de −500 em 14 de 14 países lidos entre
+   setembro de 1925 e fevereiro de 1926 e quase não volta até 1933.
+3. A abertura de 1925: o cofre do fundo e a obra que desaba em 1926.
+4. A alta da bolsa antes da queda. O valor das ações conta o lucro de todas as fábricas e fica muito acima do real; por isso o
+   empréstimo sobre ações, que é uma parte desse valor, chega a 185 % do PIB dos Estados Unidos em 1927 (conta sobre a rodada do
+   perfil, não leitura direta), também muito acima do real.
+5. O lucro das fábricas quase não cai na crise, porque o salário é parte fixa do valor produzido.
+6. O padrão-ouro (rodada sem empurrão): a Alemanha abre com 12 % de cobertura, contra 40 % exigidos, e sai já em agosto de 1925; Suíça
+   e Áustria saem em 1926, o Reino Unido em janeiro de 1929 e a Holanda em novembro de 1930. França e Itália não
+   voltam ao ouro até 1933 (na vida real, junho de 1928 e dezembro de 1927), nem o Japão. As reservas dos Estados
+   Unidos crescem de 5,7 % para 21,5 % do PIB.
+7. A moeda cresce em todos os anos de 1929 a 1933 nos Estados Unidos, quando na vida real encolheu.
+8. `customs_duties`: a população e o PIB do fim do século caem, e a importação dos Estados Unidos fica abaixo da real
+   (medido em perfil anterior; `trade.pt-BR.md`).
+
+**Sem fonte.** Todos os números de `data/economy/capital.ron` são valores de desenho, a calibrar: parte do capital que mora fora
+(`long_share`, `short_share`), resposta ao juro (`long_beta`, `short_beta`), prazos (`long_weeks`, `short_weeks`) e riscos
+(`risk_aversion`, `float_risk`, `devaluation`, `risk_band`, `control_premium`).
+
+O jogo aberto sem `BF_PROFILE` segue `data/rules.ron`, onde as dez continuam desligadas; elas valem com `BF_PROFILE=rd1`.
+
 ### A família gasta tudo o que não poupa (QD1, 2026-12-26)
 
 O dono ligou `households_spend_spare` (`economy.pt-BR.md`, "A manutenção como reposição"): o que passa do teto de consumo
@@ -430,6 +522,37 @@ Duas variantes, medidas sobre o c1 em ramo descartável:
 O piso é o fator por pessoas com um mínimo (por mil). Com piso 1000 a chave é igual a desligada; 250
 e 500 são pontos da curva, sem valor histórico medido. O reinício em 0 só alonga o ciclo (19 a 29
 anos) e deixa mais colônias. A decisão AB1 do dono (2026-12-05) deixou a chave fora.
+
+## O perfil do jogo (`play`, 2026-12-27)
+
+O jogador abre o jogo com `data/profiles/play.ron`: todas as chaves de `Switches::NAMES` ligadas,
+menos as da lista `left_out` do arquivo, cada uma com o seu motivo. O autor pediu para testar com a
+dinâmica mais completa. Não é um perfil calibrado: os números do mundo se julgam no `rd1`.
+
+- **Onde vale.** Só o binário do jogo (`crates/bf-client/src/main.rs`,
+  `GameData::open_with_profile`). Os testes e o `bf-bench` seguem em `data/rules.ron`.
+- **`BF_PROFILE`.** Com um nome, abre com esse perfil. Vazia (`BF_PROFILE=`), abre só com o
+  `rules.ron`. `BF_RULES` liga mais chaves por cima.
+- **Campanha salva.** O save não guarda as chaves, só a escolha da pressão histórica
+  (`SaveMeta::historical_pressure`). A campanha de antes passa a seguir o `play` quando é aberta. O contrário não vale: a
+  campanha que tem os grupos de lei de `banking_law` e `unemployment_law_apart` não abre sem eles.
+- **Pressão histórica.** O arquivo não cita as seis chaves de H2 a H7, que vêm com
+  `historical_pressure`: assim a escolha da nova campanha continua desligando as seis.
+
+**Medido** (`main` `eacf622f`, 2 threads): 10 anos com rc=0, hash final `7f9b9270…`, save de
+1930-01-01 recarregado com o mesmo hash; 101 anos com rc=0, hash final `4becd248…`, save de
+1975-01-01 recarregado com o mesmo hash. O resultado do mundo não foi avaliado.
+
+### Chave nova: o que fazer
+
+1. O campo em `game::Switches`, o nome em `Switches::NAMES` e o caso em `switch_on`.
+2. A chave em `data/rules.ron`, desligada, com o comentário do que faz.
+3. A linha em `crates/bf-sim/tests/wiki_reference.rs`, e a página `chaves.md` regerada.
+4. **A chave em `data/profiles/play.ron`**, em `switches`. Vai para `left_out` só por um de três
+   motivos: é alternativa de outra ligada; quebra o mundo (rodada que não termina, pânico, save que
+   não recarrega igual), com o que se mediu; ou precisa de dado que o repositório não tem. "Não está
+   calibrada" não é motivo. O teste `play_classifies_every_switch` falha enquanto ela não estiver em
+   uma das listas.
 
 ## Para a calibração
 
