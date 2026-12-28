@@ -1414,6 +1414,15 @@ pub enum GameCommand {
     /// Gives up the government's line going up between `a` and `b`, or only asked for; the points
     /// already paid are lost.
     CancelLine { tag: String, a: u32, b: u32 },
+    /// Sends contingents to another theatre, or to join one there (`crate::war::moves`, switch
+    /// `contingent_moves`; dropped without it). The weekly step finds the way, by land or sea, and
+    /// the weeks. One that already left refuses; one that has not is sent anew, or stays if sent
+    /// to where it stands.
+    MoveContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        to: crate::war::moves::Destination,
+    },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1719,6 +1728,15 @@ impl Command<GameWorld> for GameCommand {
                 {
                     let home = crate::war::contingents::disband(cw, cc, contingents);
                     world.discharge(ci, home);
+                }
+            }
+            GameCommand::MoveContingents {
+                tag,
+                contingents,
+                to,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    let _ = cc.send(contingents, *to);
                 }
             }
             GameCommand::NameContingent {
@@ -3586,6 +3604,12 @@ pub struct Switches {
     /// in a theatre, joined, split, regrouped, named and disbanded by order. Needs `war` and
     /// `fronts`. Off: the divisions of `fronts`, in war only.
     pub contingents: bool,
+    /// The journeys of the contingents between theatres (`war::moves`, `war.ron` `moves`,
+    /// docs/war.pt-BR.md, "A viagem dos contingentes"): by rail, or by sea through ports that let
+    /// so many men through a week, and only where the country may cross; the soldiers are counted
+    /// in the regions of the theatre they stand in. Needs `contingents`. Off: the weeks of the
+    /// divisions, by the straight distance, and no order between theatres.
+    pub contingent_moves: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -4089,6 +4113,7 @@ impl Switches {
         "essential_men",
         "exact_front_fire",
         "exact_front_share",
+        "contingent_moves",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4398,6 +4423,7 @@ impl Switches {
             "foreign_technique" => self.foreign_technique = true,
             "fronts" => self.fronts = true,
             "contingents" => self.contingents = true,
+            "contingent_moves" => self.contingent_moves = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,
@@ -5171,6 +5197,11 @@ impl FrontsTransit {
         {
             return None;
         }
+        // The weekly step finds the way of a contingent's journey; `war::moves::Net::forecast`
+        // tells its weeks before that.
+        if self.fight.moves.is_some() && world.contingents.of(me as u16).is_some() {
+            return None;
+        }
         let capital = self.fight.capitals.get(tag).copied();
         if let (Some(cc), Some(theatres)) = (
             world.contingents.of(me as u16),
@@ -5181,6 +5212,7 @@ impl FrontsTransit {
                 rules: &self.rules,
                 centre_km: &self.fight.centre_km,
                 capital,
+                moves: None,
             };
             let bases = ground.bases(world, me as u16);
             let stand = to.into();
@@ -5467,6 +5499,12 @@ impl Session {
             }
             _ => command,
         };
+        // Without the journeys nobody would carry it out.
+        if matches!(command, GameCommand::MoveContingents { .. })
+            && self.fronts.as_ref().is_none_or(|f| f.fight.moves.is_none())
+        {
+            return;
+        }
         // A division sent gets its weeks of transit now, so the screens read them at the click.
         let command = match (&command, &self.fronts) {
             (GameCommand::SendDivisions { tag, divisions, to }, Some(f)) => f

@@ -318,4 +318,11 @@
         objective_weight: 2000,
         reserve_share: 200,
     )),
+    // The journeys of the contingents (`war::moves`; switch `contingent_moves`, off; the owner's
+    // DF5 to DF8, 2026-12-27). DESIGN VALUES, without a source yet: a coastal state lets 1,000
+    // men through in a week, and a transport sails 3,600 km in one. By rail, the fronts' pace.
+    moves: Some((
+        men_per_port_week: 1000,
+        sea_km_per_week: 3600,
+    )),
 )
