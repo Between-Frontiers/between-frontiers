@@ -213,6 +213,8 @@ pub struct Response {
     /// Entry ids whose pin was toggled.
     pub toggle_pin: Vec<String>,
     pub open: Option<crate::journal::Screen>,
+    /// A decision of this window an entry leads to (its id in `Window::picked`).
+    pub decide: Option<&'static str>,
     /// The player confirmed freeing land: (states, the catalogue's tag, as a subject).
     pub liberate: Option<(Vec<String>, Option<String>, bool)>,
     /// The player confirmed mobilizing (`true`) or sending the reserve home (`false`).
@@ -363,7 +365,7 @@ fn group_key(kind: &Kind) -> &'static str {
     match kind {
         Kind::Works | Kind::LargeWork => "journal-group-works",
         Kind::Research => "journal-group-research",
-        Kind::Fiscal(_) | Kind::Gold => "journal-group-fiscal",
+        Kind::Fiscal(_) | Kind::Gold | Kind::Slump { .. } => "journal-group-fiscal",
         Kind::Movement(_) | Kind::PendingLaw(_) | Kind::LawChanges => "journal-group-politics",
         Kind::Forces { .. }
         | Kind::Revolt(_)
@@ -1287,6 +1289,9 @@ pub fn show(
                     ui.set_max_width(detail.width() - SCROLL_GUTTER);
                     super::scroll_keys(ui);
                     entry_detail(ui, i18n, world, picked, pinned, &mut out);
+                    if let Some(id) = out.decide.take() {
+                        window.picked = Some(id.to_owned());
+                    }
                     decision(ui, i18n, picked, &mut window.confirm, &mut out);
                     if let Some(s) = &picked.service {
                         service(
@@ -1442,7 +1447,8 @@ fn condition_line(ui: &mut Ui, i18n: &I18n, world: Option<&World>, c: &Condition
             ));
         }
     }
-    if c.holds.is_none() {
+    // A value with no limit only informs: there is nothing left untold.
+    if c.holds.is_none() && (c.measured.is_none() || c.limit.is_some()) {
         parts.push(i18n.tr("journal-unknown"));
     }
     mark_line(ui, glyph, tint, parts.join(" · "), None);
@@ -1727,6 +1733,68 @@ fn service(
     });
 }
 
+/// The button that opens a folder from an entry.
+fn open_key(screen: crate::journal::Screen) -> &'static str {
+    use crate::journal::Screen;
+    match screen {
+        Screen::Budget => "journal-open-budget",
+        Screen::Money => "journal-open-money",
+        Screen::Laws => "journal-open-laws",
+        Screen::Research => "journal-open-research",
+        Screen::Forces => "journal-open-forces",
+        Screen::Works => "journal-open-works",
+        Screen::Trade => "journal-open-trade",
+    }
+}
+
+/// What the government may do about an economic crisis: for each answer, what it does, what it
+/// costs, how long it takes, who backs and who opposes it, and the folder where it is given. The
+/// control itself stays in that folder.
+fn answers(
+    ui: &mut Ui,
+    i18n: &I18n,
+    world: Option<&World>,
+    list: &[crate::journal::Answer],
+    out: &mut Response,
+) {
+    if list.is_empty() {
+        return;
+    }
+    section(ui, i18n, "slump-answers");
+    for a in list {
+        bf_ui_kit::gap(ui, space::XS);
+        let (glyph, tint) = if a.taken {
+            (Mark::Reached, color::POSITIVE)
+        } else {
+            (Mark::Ahead, color::TEXT_MUTED)
+        };
+        let key = |part: &str| i18n.tr(&format!("slump-answer-{}{part}", a.key));
+        mark_line(ui, glyph, tint, key(""), Some(key("-pace")));
+        if let Some(l) = &a.stands {
+            bf_ui_kit::small(ui, &text(i18n, world, l));
+        }
+        bf_ui_kit::small(ui, &key("-does"));
+        bf_ui_kit::small(ui, &key("-costs"));
+        for (id, groups) in [("slump-backs", &a.backs), ("slump-opposes", &a.opposes)] {
+            if !groups.is_empty() {
+                let names: Vec<_> = groups.iter().map(|g| i18n.tr(&format!("ig-{g}"))).collect();
+                let names = I18nArg::String(names.join(", "));
+                bf_ui_kit::small(ui, &i18n.tr_args(id, &[("groups", names)]));
+            }
+        }
+        // Several answers open the same folder: the link's id is the answer's.
+        ui.push_id(a.key, |ui| {
+            let key = a.folder.map_or("slump-open-gold", open_key);
+            if bf_ui_kit::link(ui, &i18n.tr(key)).clicked() {
+                match a.folder {
+                    Some(screen) => out.open = Some(screen),
+                    None => out.decide = Some(GOLD),
+                }
+            }
+        });
+    }
+}
+
 fn entry_detail(
     ui: &mut Ui,
     i18n: &I18n,
@@ -1753,13 +1821,7 @@ fn entry_detail(
         if keys::pressed(ui, id::JOURNAL_PIN, &pin) || keys::fired(ui.ctx(), id::JOURNAL_PIN) {
             out.toggle_pin.push(e.id.clone());
         }
-        let go = match e.screen {
-            crate::journal::Screen::Budget => "journal-open-budget",
-            crate::journal::Screen::Money => "journal-open-money",
-            crate::journal::Screen::Laws => "journal-open-laws",
-            crate::journal::Screen::Research => "journal-open-research",
-            crate::journal::Screen::Forces => "journal-open-forces",
-        };
+        let go = open_key(e.screen);
         let open = bf_ui_kit::link(ui, &i18n.tr(go));
         let open = open.on_hover_text(keys::tip(ui.ctx(), &i18n.tr(go), id::JOURNAL_GO));
         if keys::pressed(ui, id::JOURNAL_GO, &open) || keys::fired(ui.ctx(), id::JOURNAL_GO) {
@@ -1829,6 +1891,7 @@ fn entry_detail(
             shown.on_hover_text(bf_ui_kit::tooltip_text(&tip));
         }
     }
+    answers(ui, i18n, world, &e.answers, out);
     if !e.exit.is_empty() {
         section(ui, i18n, "journal-exit");
         for c in &e.exit {

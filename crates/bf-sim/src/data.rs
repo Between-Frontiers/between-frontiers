@@ -208,6 +208,7 @@ impl CapitalFile {
             devaluation: milli(self.devaluation),
             risk_band: milli(self.risk_band),
             control_premium: milli(self.control_premium),
+            ends_with_reserves: false,
         })
     }
 }
@@ -341,6 +342,7 @@ impl GoldFile {
                     weeks,
                 }),
             base_1925: Vec::new(),
+            ends_with_reserves: false,
         })
     }
 }
@@ -1944,6 +1946,7 @@ impl GameData {
                     }),
                 peace_of_the_war: switches.peace_of_the_war,
                 exact_front_fire: switches.exact_front_fire,
+                exact_front_share: switches.exact_front_share,
                 // FN13: the AI's fronts, with the claimed states by country.
                 ai_fronts: self
                     .war
@@ -2215,11 +2218,27 @@ impl GameData {
                         r.ai = None;
                         std::sync::Arc::new(r)
                     }
+                })
+                .map(|g| {
+                    if !switches.flight_ends_with_reserves || !switches.capital_follows_rate {
+                        return g;
+                    }
+                    let mut r = (*g).clone();
+                    r.ends_with_reserves = true;
+                    std::sync::Arc::new(r)
                 }),
             capital: self
                 .capital
                 .clone()
-                .filter(|_| switches.capital_follows_rate && switches.payments_settle),
+                .filter(|_| switches.capital_follows_rate && switches.payments_settle)
+                .map(|c| {
+                    if !switches.flight_ends_with_reserves || !switches.gold_standard {
+                        return c;
+                    }
+                    let mut r = (*c).clone();
+                    r.ends_with_reserves = true;
+                    std::sync::Arc::new(r)
+                }),
             biomass: self.biomass.clone().filter(|_| switches.household_biomass),
             admin: self
                 .admin
@@ -2848,6 +2867,7 @@ impl GameData {
             }
             peace.call_up_by_kit = self.switches.call_up_by_kit;
             peace.call_up_from_all = self.switches.call_up_from_all;
+            peace.disbanded_to_cohorts = self.switches.disbanded_to_cohorts;
             // CV1: part of the men of service age stays at work; off, all of them can be called.
             peace.essential_men = self.switches.essential_men && self.switches.call_up_from_all;
             // D2: the depot stops at the standing formations' equipment; off, it fills on.

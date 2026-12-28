@@ -365,6 +365,9 @@ pub struct GoldRules {
     /// bank's sight liabilities), reference units; zero where the data has none
     /// (`data/economy/reserves.ron`).
     pub base_1925: Vec<Fixed>,
+    /// `Switches::flight_ends_with_reserves`: a country on gold whose reserves are gone leaves that
+    /// week, whatever its posture, without waiting for `exit_weeks`.
+    pub ends_with_reserves: bool,
 }
 
 /// Each market's unemployment (FN19): the idle over the workforce of all its pops (the
@@ -772,7 +775,8 @@ pub fn step(
                         false
                     }
                 };
-                if out {
+                // Nothing left to pay gold with: the parity cannot be held.
+                if out || (rules.ends_with_reserves && gross <= Fixed::ZERO) {
                     leave(rules, s, m, Change::Leave, date, mi, events);
                     left.push(mi);
                 }
@@ -1052,6 +1056,7 @@ pub(crate) mod tests {
             return_cover: Fixed::ONE,
             devaluation: Fixed::from_ratio(1, 10),
             ai: None,
+            ends_with_reserves: false,
         }
     }
 
@@ -1195,6 +1200,25 @@ pub(crate) mod tests {
             None,
         );
         assert_eq!(st.countries[0].regime, Regime::Float);
+    }
+
+    /// `flight_ends_with_reserves`: the week the reserves are gone, out; with any left, by the
+    /// rule's weeks.
+    #[test]
+    fn a_country_without_reserves_leaves_that_week() {
+        let day = laplace_schelling::Date::new(1926, 1, 4);
+        let markets = vec![market(100)];
+        for (on, gold, regime) in [
+            (true, 0, Regime::Float),
+            (true, 1, Regime::Gold),
+            (false, 0, Regime::Gold),
+        ] {
+            let mut r = rules(1);
+            r.ends_with_reserves = on;
+            let mut st = GoldState::default();
+            step(&r, &mut st, &reserves(&[gold]), &markets, day, None);
+            assert_eq!(st.countries[0].regime, regime, "on {on}, gold {gold}");
+        }
     }
 
     /// FN19a: a country the AI governs, short of cover for the rule's weeks, devalues once

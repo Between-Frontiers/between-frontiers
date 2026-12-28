@@ -5,13 +5,15 @@ use std::path::PathBuf;
 
 use bf_sim::data::GameData;
 use bf_sim::econ::confidence::MarketConfidence;
-use bf_sim::game::GameWorld;
+use bf_sim::game::{GameWorld, Session};
+use bf_sim::relief_ask::requests;
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, DebtTerms, Proposal, Side};
 use bf_sim::treaty_exec::{queue, settle};
-use bf_sim::treaty_table::{ProposalAnswer, respond};
-use laplace_schelling::Fixed;
+use bf_sim::treaty_table::{ProposalAnswer, respond, week_with};
+use laplace_schelling::{Date, Fixed};
 
 const ON: &str = "negotiation,debt_worth_by_flow,relief_small_loss";
+const ASKS: &str = "negotiation,debt_worth_by_flow,relief_small_loss,debtor_asks_relief";
 
 fn at(w: &GameWorld, tag: &str) -> usize {
     w.countries.iter().position(|(_, c)| c.tag == tag).unwrap()
@@ -19,8 +21,15 @@ fn at(w: &GameWorld, tag: &str) -> usize {
 
 /// 1925, with a German debt service of `percent` of the revenue.
 fn start(rules: &str, percent: i64) -> (GameWorld, ClauseCatalogue) {
+    start_of(&load(rules), percent)
+}
+
+fn load(rules: &str) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
+    GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn start_of(d: &GameData, percent: i64) -> (GameWorld, ClauseCatalogue) {
     let mut w = d.new_world();
     w.econ.ledger.year = 1925;
     let ger = at(&w, "GER");
@@ -129,9 +138,124 @@ fn once_every_five_years_but_for_a_panic() {
     queue(&mut w, &s, 1925).unwrap();
     w.econ.ledger.year = 1926;
     assert!(!accepts(&w, &cat, 1));
+    panic_in_germany(&mut w);
+    assert!(accepts(&w, &cat, 1));
+}
+
+fn panic_in_germany(w: &mut GameWorld) {
     let n = w.econ.markets.len();
     w.confidence.markets = vec![MarketConfidence::default(); n];
-    let ger = at(&w, "GER");
+    let ger = at(w, "GER");
     w.confidence.markets[ger].bank = -700;
-    assert!(accepts(&w, &cat, 1));
+}
+
+/// What Germany asks on `date`: each creditor and the terms.
+fn german(w: &GameWorld, cat: &ClauseCatalogue, date: Date) -> Vec<(String, DebtTerms)> {
+    requests(w, cat, date)
+        .into_iter()
+        .filter(|(from, _, _)| from == "GER")
+        .map(|(_, to, p)| match &p.clauses[0].kind {
+            ClauseKind::ReviseDebt { terms, .. } => (to, terms.clone()),
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+const JANUARY: Date = Date::new(1925, 1, 7);
+const JUNE: Date = Date::new(1925, 6, 7);
+
+/// The game's own steps: in a panic Germany asks, its creditors sign, and nothing is due for the
+/// rest of the year. With the switch off nobody asks.
+#[test]
+fn a_debtor_in_panic_asks_and_is_eased() {
+    for (rules, eased) in [(ASKS, true), (ON, false)] {
+        let d = load(rules);
+        let (mut w, _) = start_of(&d, 5);
+        panic_in_germany(&mut w);
+        let mut s = Session::new(w, 1925, Date::new(1925, 6, 1), 2, Some(d.rules()));
+        s.sim.run_until(Date::new(1925, 7, 14));
+        let w = s.world();
+        let ger = at(w, "GER") as u16;
+        let owed: Vec<_> = (w.econ.ledger.debts.iter())
+            .filter(|d| d.debtor == ger && d.treaty == "dawes_plan")
+            .collect();
+        assert!(!owed.is_empty());
+        for d in &owed {
+            assert_eq!(d.suspended_until == 1925, eased, "{rules} {}", d.creditor);
+        }
+        // Once: the debt already suspended is not asked for again in July.
+        let signed = (w.treaties.agreements.iter())
+            .filter(|a| a.key.starts_with("agreement-") && a.side_a == ["GER"])
+            .count();
+        assert_eq!(signed, if eased { owed.len() } else { 0 });
+    }
+}
+
+/// A service a little over the limit comes back to it, with the same principal over more years;
+/// a very high one falls as far as the creditors take. Only in January, and not with ease.
+#[test]
+fn a_high_service_asks_for_a_lower_payment_for_longer() {
+    for percent in [11, 15] {
+        let (mut w, cat) = start(ASKS, percent);
+        let ger = at(&w, "GER") as u16;
+        let before = w.econ.ledger.yearly_service(ger, 1925);
+        assert!(german(&w, &cat, JUNE).is_empty());
+        let asked = german(&w, &cat, JANUARY);
+        assert!(!asked.is_empty());
+        for (to, t) in &asked {
+            let c = at(&w, to) as u16;
+            let d = (w.econ.ledger.debts.iter())
+                .find(|d| d.debtor == ger && d.creditor == c && d.annuity > t.annuity)
+                .unwrap();
+            assert_eq!((t.principal, t.grace_years), (d.principal, 0), "{to}");
+            assert!(t.years >= d.years_left, "{to}");
+        }
+        for (from, to, p) in requests(&w, &cat, JANUARY) {
+            w.treaties.table.propose(&from, &to, p, JANUARY);
+        }
+        week_with(&mut w, &cat, Date::new(1925, 1, 12), false);
+        let after = w.econ.ledger.yearly_service(ger, 1925);
+        let limit = before.mul_ratio(10, percent);
+        println!("{percent}: {before} -> {after}, limit {limit}");
+        assert!(after < before);
+        // The revenue of the test is rounded: a thousandth.
+        assert_eq!(after <= limit.mul_ratio(1001, 1000), percent == 11);
+        // The next year the same debts wait for the five years.
+        w.econ.ledger.year = 1926;
+        assert!(german(&w, &cat, Date::new(1926, 1, 7)).is_empty());
+    }
+    let (w, cat) = start(ASKS, 5);
+    assert!(german(&w, &cat, JANUARY).is_empty());
+}
+
+/// A player that owes is not asked for by the rule; a player that is owed answers by itself, and
+/// a refusal is not followed by another request while the table remembers it.
+#[test]
+fn the_player_answers_and_asks_by_itself() {
+    let (mut w, cat) = start(ASKS, 5);
+    panic_in_germany(&mut w);
+    let id = |w: &GameWorld, tag: &str| w.countries.iter().nth(at(w, tag)).map(|(id, _)| id);
+    w.player = id(&w, "GER");
+    assert!(german(&w, &cat, JUNE).is_empty());
+    w.player = id(&w, "FRA");
+    let all = german(&w, &cat, JUNE);
+    assert!(all.iter().any(|(to, _)| to == "FRA"));
+    for (from, to, p) in requests(&w, &cat, JUNE) {
+        w.treaties.table.propose(&from, &to, p, JUNE);
+    }
+    week_with(&mut w, &cat, Date::new(1925, 6, 8), false);
+    let open = &w.treaties.table.open;
+    assert_eq!(open.iter().filter(|p| p.to == "FRA").count(), 1);
+    let ask = open.iter().find(|p| p.to == "FRA").unwrap().id;
+    // On the table: not asked twice.
+    assert!(german(&w, &cat, Date::new(1925, 7, 7)).is_empty());
+    let answer = (ask, "FRA".into(), ProposalAnswer::Refuse);
+    w.treaties.table.answers.push(answer);
+    week_with(&mut w, &cat, Date::new(1925, 6, 15), false);
+    assert!(german(&w, &cat, Date::new(1925, 7, 7)).is_empty());
+    // Six months later the table has forgotten it, and Germany is still in panic.
+    week_with(&mut w, &cat, Date::new(1925, 12, 28), false);
+    let again = german(&w, &cat, Date::new(1925, 12, 29));
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].0, "FRA");
 }
