@@ -86,20 +86,28 @@ fn open_page_id() -> egui::Id {
 
 /// The next time the folder shows, it opens on `page`: where a link of another window leads.
 pub fn open_page(ctx: &egui::Context, page: Page) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (page, Step::Table)));
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), (page, Step::Table, false)));
+}
+
+/// [`open_page`] on the nuclear programme from the technology tree, with the way back to it.
+pub fn open_programme_from_research(ctx: &egui::Context) {
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Nuclear, Step::Table, true)));
 }
 
 /// [`open_page`] on the orders of forces.
 pub fn open_orders(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders)));
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, false)));
 }
 
 /// What stays while a page scrolls: when the forces were read and the tabs.
 pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    if let Some((page, step)) = ui.data_mut(|d| d.remove_temp::<(Page, Step)>(open_page_id())) {
+    if let Some((page, step, back)) =
+        ui.data_mut(|d| d.remove_temp::<(Page, Step, bool)>(open_page_id()))
+    {
         cx.orders.page = page;
         cx.orders.step = step;
+        cx.orders.from_research = back;
     }
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
@@ -123,6 +131,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let numbers = ["1", "2", "3", "4", "5"];
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
     keys::page_tabs(ui, &mut cx.orders.page, &options, &tips);
+    cx.orders.from_research &= cx.orders.page == Page::Nuclear;
     bf_ui_kit::gap(ui, space::XS);
     // The gauges stay in sight where the lines under them still have room.
     cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
@@ -807,6 +816,12 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let Some(p) = cx.snap.forces.as_deref().and_then(|f| f.programme.as_ref()) else {
         return;
     };
+    if cx.orders.from_research {
+        let back = bf_ui_kit::link(ui, &format!("‹ {}", i18n.tr("research-title")));
+        if back.clicked() || keys::single(ui, "forces.to-research", 'B', back.rect) {
+            *cx.open_research = true;
+        }
+    }
     bf_ui_kit::heading(ui, &i18n.tr("programme-title"))
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("programme-basis")));
     // Outside a ceiling only where one is fixed.
@@ -1289,7 +1304,7 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
         None => i18n.tr_args(
             "forces-reading-month",
             &[
-                ("month", arg(i18n.tr(&format!("month-{}", f.month.1)))),
+                ("month", arg(i18n.tr(&format!("month-short-{}", f.month.1)))),
                 ("year", arg(f.month.0.to_string())),
             ],
         ),
@@ -2061,6 +2076,8 @@ fn number(ui: &mut Ui, text: String) {
 pub struct OrdersUi {
     /// The page of the folder on show.
     pub page: Page,
+    /// The technology tree led here: the programme has the way back.
+    pub from_research: bool,
     /// The gauges scroll with the page: the window is too low to keep them in sight.
     pub strip_scrolls: bool,
     /// Unit key picked.

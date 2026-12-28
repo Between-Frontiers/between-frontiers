@@ -208,7 +208,13 @@ fn research_goal() {
             save_shot(&mut h, &format!("{tag}-sum"));
             h.remove_cursor();
             settle(&mut h);
-            // The whole queue, and from it the step in the middle, with its tip.
+            // All the way from afar.
+            h.get_by_label(&i18n.tr("research-fit")).click();
+            h.remove_cursor();
+            settle(&mut h);
+            save_shot(&mut h, &format!("{tag}-afar"));
+            // The whole queue, and from it the step in the middle: the card told from the others,
+            // and its tip once the pointer moves.
             let step = way(goal)[way(goal).len() / 2];
             let more = h
                 .query_all(egui_kittest::kittest::by().label_contains("+"))
@@ -221,13 +227,16 @@ fn research_goal() {
             if more.is_some() {
                 settle(&mut h);
                 save_shot(&mut h, &format!("{tag}-queue"));
-                let label = format!(" · {}", name(step));
-                let row = h
-                    .query_all(egui_kittest::kittest::by().label_contains(&label))
-                    .next_back()
-                    .expect("the step's row");
-                row.click();
+            }
+            let label = format!(" · {}", name(step));
+            let row = h
+                .query_all(egui_kittest::kittest::by().label_contains(&label))
+                .next_back()
+                .map(|n| n.click());
+            // On a line that names every step, the step itself.
+            if row.is_some() {
                 settle(&mut h);
+                save_shot(&mut h, &format!("{tag}-brought"));
                 let at = card_at(&h, &name(step));
                 h.hover_at(at);
                 settle(&mut h);
@@ -262,10 +271,6 @@ fn research_goal() {
                 h.get_by_label(&i18n.tr("research-undo")).click();
                 settle(&mut h);
             }
-            h.remove_cursor();
-            h.get_by_label(&i18n.tr("research-fit")).click();
-            settle(&mut h);
-            save_shot(&mut h, &format!("{tag}-afar"));
             // Where the warning leads.
             if goal == blocked {
                 let programme = i18n.tr("research-needs-programme");
@@ -280,6 +285,65 @@ fn research_goal() {
                 settle(&mut h);
                 save_shot(&mut h, &format!("{tag}-programme"));
             }
+        }
+    }
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("BF_RULES") };
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// What stops the queue at once and what has no programme at all, and a goal with a long name:
+/// Britain in February 1926, with the requirements of the reactor known, on its way to the rocket,
+/// and in a campaign without wars.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn research_stopped() {
+    let user = std::env::temp_dir().join(format!("bf-shots-stopped-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let sizes = [
+        egui::vec2(960.0, 540.0),
+        egui::vec2(1280.0, 720.0),
+        egui::vec2(1920.0, 1080.0),
+    ];
+    for (n, rules, goal) in [
+        (692, "forces,war", "production_reactor"),
+        (693, "forces,war", "liquid_fuel_rocket"),
+        (694, "", "thermonuclear_weapon"),
+    ] {
+        // SAFETY: the client takes its switches from `BF_RULES`; one thread.
+        unsafe { std::env::set_var("BF_RULES", rules) };
+        let switches = data.switches.with(rules).expect("switches");
+        let mut s = session("GBR", Date::new(1926, 2, 1), switches);
+        let tree = data.rules().tree.expect("the tree");
+        let t = tree.tech(goal).expect("the goal");
+        if n == 692 {
+            let world = s.sim.world_mut();
+            let c = world
+                .countries
+                .iter()
+                .position(|(_, c)| c.tag == "GBR")
+                .expect("GBR");
+            for step in tree.way_to(&world.research.stage[c], t) {
+                if step != t {
+                    world.research.stage[c][step] = bf_sim::research::Stage::Science;
+                }
+            }
+        }
+        s.submit(bf_sim::game::GameCommand::SetResearch {
+            tag: "GBR".into(),
+            tech: Some(t as u16),
+        });
+        for size in sizes {
+            let tag = format!("{n}-{goal}-{}", size.x);
+            let home = user.join(&tag);
+            let save = write_campaign(&home, &s, "Pesquisa", "GBR");
+            let mut h = harness(home, "pt-BR", size);
+            open(&mut h, save);
+            settle(&mut h);
+            h.key_press(egui::Key::R);
+            settle(&mut h);
+            save_shot(&mut h, &tag);
         }
     }
     // SAFETY: as above.
