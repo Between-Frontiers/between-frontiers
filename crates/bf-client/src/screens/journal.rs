@@ -1447,7 +1447,8 @@ fn condition_line(ui: &mut Ui, i18n: &I18n, world: Option<&World>, c: &Condition
             ));
         }
     }
-    if c.holds.is_none() {
+    // A value with no limit only informs: there is nothing left untold.
+    if c.holds.is_none() && (c.measured.is_none() || c.limit.is_some()) {
         parts.push(i18n.tr("journal-unknown"));
     }
     mark_line(ui, glyph, tint, parts.join(" · "), None);
