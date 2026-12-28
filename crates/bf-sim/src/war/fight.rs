@@ -896,6 +896,16 @@ pub fn fight_week(
                 moves: setup.moves.as_deref(),
             };
             let bases = ground.bases(world, p);
+            // The front of a colony overseas takes nobody by itself: its men are the expedition's.
+            let (mut before, mut lost) = (before, lost);
+            if setup.moves.as_ref().is_some_and(|m| m.expedition) {
+                let wars = super::expedition::wars(theatres, world, p);
+                let colony = |e: u16| wars.iter().any(|w| w.colony == e);
+                for f in cf.fronts.iter().filter(|f| colony(f.enemy)) {
+                    before.insert(f.id);
+                    lost.remove(&f.id);
+                }
+            }
             super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost);
             return Some((r.clone(), p, cf));
         }

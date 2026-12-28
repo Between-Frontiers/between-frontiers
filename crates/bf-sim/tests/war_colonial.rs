@@ -11,7 +11,7 @@ use bf_sim::borders::independence::{How, Record};
 use bf_sim::borders::{Operation, Terms};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
-use bf_sim::war::colonial;
+use bf_sim::war::{colonial, expedition};
 use laplace_schelling::{Date, Fixed};
 
 fn load(tweak: impl FnOnce(&mut GameData)) -> GameData {
@@ -978,6 +978,84 @@ fn the_player_orders_the_expedition() {
         .unwrap();
     assert_eq!(k.wanted, None);
     assert!(k.goal > 20_000, "the rule again: {}", k.goal);
+}
+
+/// `Switches::expedition_by_contingent`: the men France lands in Algeria are its contingents
+/// there, they take weeks to come, no more than one contingent short or over the order, and with
+/// the order at nothing they go home.
+#[test]
+fn the_expedition_is_made_of_contingents() {
+    let d = load(|d| {
+        let s = &mut d.switches;
+        s.fronts = true;
+        s.contingents = true;
+        s.contingent_moves = true;
+        s.theatre_goals = true;
+        s.expedition_by_contingent = true;
+    });
+    let theatres = d.theatres.clone().unwrap();
+    let mil = &d.war.as_ref().unwrap().military;
+    let (mut s, _, _) = revolt(&d);
+    s.submit(GameCommand::ChoosePlayer { tag: "FRA".into() });
+    for _ in 0..2 {
+        week(&mut s);
+    }
+    let me = index(s.world(), "FRA");
+    let id = s.world().war.colonial[0].war;
+    let order = |s: &mut Session, men| {
+        s.submit(GameCommand::SetExpedition {
+            tag: "FRA".into(),
+            war: id,
+            men: Some(men),
+        });
+    };
+    let there = |s: &Session| {
+        let w = s.world();
+        let cc = w.contingents.of(me).expect("the player's layer");
+        let k = w.war.colonial.iter().find(|k| k.war == id).unwrap();
+        // The number of the war is the men who stand there, counted before the week's journeys.
+        let now = expedition::landed(&theatres, mil, w, cc)[&id];
+        (k.landed, now, k.goal)
+    };
+    let before = there(&s).1;
+    let goal = before + 40_000;
+    order(&mut s, goal);
+    let mut weeks = 0;
+    loop {
+        let last = there(&s).1;
+        week(&mut s);
+        weeks += 1;
+        let (counted, now, asked) = there(&s);
+        assert_eq!(asked, goal);
+        // Losses and recruits of the week apart, the war counts who was there.
+        assert!(counted.abs_diff(last) < 2_000, "{counted} of {last}");
+        if now + 15_000 > goal {
+            break;
+        }
+        assert!(weeks < 40, "{now} of {goal}");
+    }
+    assert!(weeks >= 3, "nobody lands the week of the order: {weeks}");
+    for _ in 0..12 {
+        week(&mut s);
+        let now = there(&s).1;
+        assert!(now.abs_diff(goal) < 20_000, "{now} of {goal}");
+    }
+    // The garrison and the men landed are no more than the army.
+    let w = s.world();
+    let army: i64 = w.war.countries[usize::from(me)]
+        .formations
+        .iter()
+        .filter(|f| mil.types[f.unit as usize].domain == bf_sim::war::Domain::Land)
+        .map(|f| bf_sim::war::state::men(mil, f))
+        .sum();
+    let k = w.war.colonial.iter().find(|k| k.war == id).unwrap();
+    assert!(colonial::theatre_men(w, k).unwrap() <= army as u64);
+    order(&mut s, 0);
+    for _ in 0..40 {
+        week(&mut s);
+    }
+    let left = there(&s).1;
+    assert!(left < 5_000, "{left} stayed");
 }
 
 /// G9: Algeria to the end with the people under the enemy counted all at once, the rule before

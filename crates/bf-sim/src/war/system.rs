@@ -1901,12 +1901,14 @@ pub fn place_soldiers(
 /// The land army of a country with contingents in the regions of the theatre each one stands in,
 /// spread by population (`Switches::contingent_moves`); one on its way still counts where it left
 /// from. The men of a theatre where the country has no region, and those of the air and the
-/// navy, go by the rule of [`place_soldiers`], whose numbers in `out` this replaces.
+/// navy, go by the rule of [`place_soldiers`], whose numbers in `out` this replaces. So do those
+/// `landed` names, the men of an expedition: `Colonial::landed` counts them in the colony.
 fn place_by_theatre(
     mil: &Military,
     countries: &[CountryWar],
     cc: &super::contingents::CountryContingents,
     theatres: &super::theatres::Theatres,
+    landed: &dyn Fn(&super::contingents::Contingent) -> bool,
     econ: &crate::econ::Economy,
     out: &mut [i64],
 ) {
@@ -1926,9 +1928,10 @@ fn place_by_theatre(
     // Elements of each stock by theatre, and those where the country has no region.
     let mut held: BTreeMap<Stock, (BTreeMap<u8, Fixed>, Fixed)> = BTreeMap::new();
     for c in &cc.list {
+        let landed = landed(c);
         for (s, n) in &c.parts {
             let (by, away) = held.entry(*s).or_default();
-            if here.contains_key(&c.theatre) {
+            if here.contains_key(&c.theatre) && (s.colonial || !landed) {
                 *by.entry(c.theatre).or_default() += *n;
             } else {
                 *away += *n;
@@ -2150,12 +2153,20 @@ impl System<GameWorld> for Forces {
             if let Some(f) = self.fight.as_ref().filter(|f| f.moves.is_some())
                 && let Some(theatres) = &f.theatres
             {
+                let expedition = f.moves.as_ref().is_some_and(|m| m.expedition);
                 for cc in &world.contingents.countries {
+                    let wars = if expedition {
+                        super::expedition::wars(theatres, world, cc.country)
+                    } else {
+                        Vec::new()
+                    };
+                    let cf = world.war.fronts.of(cc.country);
                     place_by_theatre(
                         &self.military,
                         &countries,
                         cc,
                         theatres,
+                        &|c| super::expedition::serves(c, cf, &wars),
                         &world.econ,
                         &mut out,
                     );
@@ -4149,7 +4160,7 @@ mod theatre_tests {
         cc.list = vec![part(0, asia.unwrap()), part(1, nowhere)];
 
         let mut out = place_soldiers(mil, &whole, &w.econ);
-        place_by_theatre(mil, &whole, &cc, theatres, &w.econ, &mut out);
+        place_by_theatre(mil, &whole, &cc, theatres, &|_| false, &w.econ, &mut out);
         let common = place_soldiers(mil, &half, &w.econ);
         let sum = |v: &[i64]| mine.iter().map(|&i| v[i]).sum::<i64>();
         let force = men(mil, &half[me].formations[0]);
