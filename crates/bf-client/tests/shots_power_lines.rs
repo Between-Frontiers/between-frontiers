@@ -215,9 +215,12 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     let cheaper = |o: &&LineOffer| o.over_plant().is_some_and(|x| x < 1.0);
     let also = |o: &&LineOffer| o.also.is_some();
     let more = |o: &&LineOffer| o.reinforces;
-    let scenes: [(&str, &dyn Fn(&&LineOffer) -> bool); 4] = [
+    let plant = |o: &&LineOffer| o.reinforces && o.over_plant().is_some_and(|x| x > 1.0);
+    let scenes: [(&str, &dyn Fn(&&LineOffer) -> bool); 5] = [
         // One that costs less than its share of a plant: the whole button.
         ("cheaper", &cheaper),
+        // More circuits that cost more than their share of a plant: the plain button, the link.
+        ("plant-wins", &plant),
         ("also", &also),
         ("reinforcement", &more),
         ("joins-two", &two),
