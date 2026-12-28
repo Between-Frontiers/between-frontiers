@@ -14,7 +14,7 @@ use super::gov_ui::{Account, Drawing, StepTips, control_row};
 use super::government::TabContext;
 use crate::confidence_view::{ConfidenceView, ReadingView};
 use crate::foreign_capital_view::ForeignCapitalView;
-use crate::government::GovernmentView;
+use crate::government::{Accounts, GovernmentView};
 use crate::keys::{self, Tip};
 use crate::private_debt_view::PrivateDebtView;
 use crate::text::money;
@@ -427,10 +427,10 @@ fn debt(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
             ("gdp", arg(of_gdp(i18n, interest, gdp))),
         ],
     );
-    let (value, tip) = if v.settled {
-        (money(i18n, interest), tip)
-    } else {
-        ("—".into(), i18n.tr("gov-first-week"))
+    let (value, tip) = match v.accounts {
+        Accounts::Settled => (money(i18n, interest), tip),
+        Accounts::Expected => (money(i18n, interest), i18n.tr("gov-expected-tip")),
+        Accounts::Empty => ("—".into(), i18n.tr("gov-first-week")),
     };
     Account::new(&i18n.tr("gov-interest-paid"), &value, &tip).show(ui);
     let rows = [

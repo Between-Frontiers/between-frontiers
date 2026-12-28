@@ -7,6 +7,9 @@ gov-no-economy = Este país não tem economia simulada.
 gov-pending = Pausado · mudanças valem ao retomar.
 gov-budget-basis = Estimativa anual em US$ a preços-base de 1925.
 gov-first-week = A primeira semana ainda não fechou: as contas aparecem na segunda-feira.
+gov-expected-basis = Previsão para a primeira semana, em US$ por ano a preços-base de 1925.
+gov-expected-tip = Conta prevista para a primeira semana, que fecha na segunda-feira.
+gov-expected-sources = Receita prevista para a primeira semana. A divisão por imposto aparece quando ela fechar, na segunda-feira.
 gov-gdp-with-colonies = O PIB das porcentagens é o do ano passado, com as colônias: { $gdp }.
 gov-money-basis = Taxas e inflação em % ao ano · índices de 1925 = 100
 
