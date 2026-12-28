@@ -38,7 +38,7 @@ const NEAR: f32 = 60.0;
 /// The lines drawn in one view.
 const IN_VIEW: usize = 400;
 /// Farther than this, in texels, two neighbours are on the two edges of the sheet.
-const ACROSS: f32 = 1000.0;
+const ACROSS: f32 = 3000.0;
 /// The marks of shortage in one view, the greatest first.
 const SHORTAGES: usize = 40;
 /// Half the target of a node and of a line for the pointer, in points.
@@ -56,9 +56,12 @@ pub enum Distance {
     Country,
 }
 
+/// From this zoom on the lines are drawn.
+pub const LINES_FROM: f32 = 0.5;
+
 pub fn distance(zoom: f32) -> Distance {
     match zoom {
-        z if z < 0.5 => Distance::World,
+        z if z < LINES_FROM => Distance::World,
         z if z < 2.2 => Distance::Continent,
         _ => Distance::Country,
     }

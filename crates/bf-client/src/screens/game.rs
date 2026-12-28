@@ -1701,8 +1701,19 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let lens = crate::map::lens::Lens::Systems;
             super::lens_panel::choose(view, world, lens, snap.date.year);
             view.wires.from = None;
-            view.wires.picked = Some(states.map(|id| usize::from(id).saturating_sub(1)));
-            state.frame_states = Some(states.to_vec());
+            let ends = states.map(|id| usize::from(id).saturating_sub(1));
+            view.wires.picked = Some(ends);
+            // Its two ends, not the whole states: some lie on both edges of the map.
+            if let (Some(map), Some(cam), [Some(a), Some(b)]) = (
+                &shared.map,
+                &mut view.camera,
+                ends.map(|s| view.cities.of_state(s)),
+            ) {
+                let round = (a.distance(b) * 0.75).max(30.0);
+                cam.frame(map, map_rect.size(), Rect::from_two_pos(a, b).expand(round));
+                // Never so far that the line itself is left out.
+                cam.zoom = cam.zoom.max(crate::map::power_lines::LINES_FROM);
+            }
             state.government = None;
         }
     }
