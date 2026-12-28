@@ -248,9 +248,9 @@ fn charts(ui: &mut Ui) {
             bf_ui_kit::dossier::filing(ui, egui::vec2(96.0, 96.0), 0.6);
             ui.vertical(|ui| {
                 for (text, mark) in [
-                    ("Lendo os dados do jogo", bf_ui_kit::dossier::StepMark::Done),
+                    ("Dados lidos", bf_ui_kit::dossier::StepMark::Done),
                     ("Montando o mundo", bf_ui_kit::dossier::StepMark::Now),
-                    ("Gravando a campanha", bf_ui_kit::dossier::StepMark::Next),
+                    ("Gravar a campanha", bf_ui_kit::dossier::StepMark::Next),
                 ] {
                     bf_ui_kit::dossier::step(ui, text, mark, 0.6);
                 }

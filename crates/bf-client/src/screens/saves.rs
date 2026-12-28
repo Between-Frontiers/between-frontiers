@@ -995,7 +995,8 @@ fn campaign_menu(state: &mut State, shared: &mut Shared, ui: &mut Ui, screen: Re
     }
 }
 
-fn kind_label(shared: &Shared, p: &Point) -> String {
+/// What a point without a name goes by.
+pub(super) fn kind_label(shared: &Shared, p: &Point) -> String {
     match p.kind {
         Kind::Auto => shared.tr("points-kind-auto"),
         Kind::Before(r) => shared.tr(r.key()),
@@ -1186,7 +1187,9 @@ fn points_panel(
 /// Makes the selected point the campaign's state and opens it.
 fn go_back(state: &mut State, shared: &mut Shared, save: &mut saves::Save) -> Option<Transition> {
     let p = state.point.and_then(|k| state.points.get(k))?;
+    let name = p.name.clone().unwrap_or_else(|| kind_label(shared, p));
     match points::restore(save, &p.id) {
+        Ok(()) if save.meta.player.is_some() => Some(Transition::Point(save.clone(), name)),
         Ok(()) => Some(open(save.clone())),
         Err(e) => {
             state.error = Some(io_error(shared, e));

@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
+use bf_i18n::Arg;
 use bf_sim::game::{GameCommand, Session};
 use bf_ui_kit::dossier::{self, Folder, StepMark};
-use bf_ui_kit::icons::Icon;
 use bf_ui_kit::tokens::space;
 use egui::{Rect, Ui, vec2};
 
@@ -37,6 +37,7 @@ impl Stage {
     const NEW: &'static [Self] = &[Self::Data, Self::World, Self::Figures, Self::File];
     const SAVED: &'static [Self] = &[Self::Data, Self::Save, Self::Figures];
 
+    /// Its text; done and still to come have their own, `-done` and `-next` after it.
     fn key(self) -> &'static str {
         match self {
             Self::Data => "loading-data",
@@ -155,8 +156,20 @@ enum News {
     Done(Result<Box<Ready>, String>),
 }
 
+/// What the player asked for.
+enum Asked {
+    New,
+    Continue,
+    /// Back to a point, by its name.
+    Back(String),
+}
+
 pub struct State {
     save: Save,
+    asked: Asked,
+    since: Instant,
+    /// For the tests and the prints: the screen stays, at this stage and after this time.
+    pub held: Option<(usize, Duration)>,
     stages: &'static [Stage],
     now: usize,
     news: Receiver<News>,
@@ -170,6 +183,7 @@ impl State {
     pub fn start(
         shared: &Shared,
         save: Save,
+        point: Option<String>,
         drawings: Option<Drawings>,
         ctx: &egui::Context,
     ) -> Self {
@@ -188,8 +202,16 @@ impl State {
             .name("loading".into())
             .stack_size(STACK)
             .spawn(work);
+        let stages = Stage::of(&save);
         Self {
-            stages: Stage::of(&save),
+            asked: match point {
+                Some(name) => Asked::Back(name),
+                None if stages == Stage::NEW => Asked::New,
+                None => Asked::Continue,
+            },
+            since: Instant::now(),
+            held: None,
+            stages,
             save,
             now: 0,
             news,
@@ -199,6 +221,10 @@ impl State {
 
     /// The end of the work, once there.
     fn hear(&mut self, stopped: impl Fn() -> String) -> Option<Transition> {
+        if let Some((stage, _)) = self.held {
+            self.now = stage;
+            return None;
+        }
         loop {
             match self.news.try_recv() {
                 Ok(News::At(stage)) => {
@@ -223,18 +249,55 @@ impl State {
 }
 
 const FOLDER_W: f32 = 600.0;
-const FOLDER_H: f32 = 336.0;
+/// As tall as the drawing and the stages ask for.
+const FOLDER_H: f32 = 272.0;
 const FLAG_H: f32 = 40.0;
 /// The drawing of the sheets going into the folder.
-const FILING: egui::Vec2 = vec2(168.0, 168.0);
+const FILING: egui::Vec2 = vec2(136.0, 136.0);
+/// A short opening shows no sheet that would only flash: it comes after this time, in this long.
+const SHOWN_AFTER: Duration = Duration::from_millis(500);
+const SHOWN_IN: Duration = Duration::from_millis(200);
+/// From here on, how long it has taken.
+const TIMED_AFTER: Duration = Duration::from_secs(3);
+
+/// The line under the country: what was asked for, and the date the campaign stands at.
+fn asked(i18n: &bf_i18n::I18n, state: &State) -> String {
+    let (key, name) = match &state.asked {
+        Asked::New => ("loading-new", &state.save.meta.name),
+        Asked::Continue => ("loading-continue", &state.save.meta.name),
+        Asked::Back(point) => ("loading-back", point),
+    };
+    let line = i18n.tr_args(key, &[("name", Arg::String(name.clone()))]);
+    let date = crate::text::date_long(i18n, state.save.meta.date);
+    // The name a point is offered already ends with its date.
+    if name.contains(&date) {
+        line
+    } else {
+        format!("{line} · {date}")
+    }
+}
 
 pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
     let out = state.hear(|| shared.tr("loading-stopped"));
     super::backdrop_map(shared, ui, rect, 0.2);
+    ui.ctx().request_repaint();
+    let taken = state.held.map_or_else(|| state.since.elapsed(), |h| h.1);
+    let Some(shown) = taken.checked_sub(SHOWN_AFTER) else {
+        return out;
+    };
+    let shown = shown.div_duration_f32(SHOWN_IN).min(1.0);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        ui.multiply_opacity(shown);
+        sheet(state, shared, ui, rect, taken);
+    });
+    out
+}
+
+fn sheet(state: &State, shared: &Shared, ui: &mut Ui, rect: Rect, taken: Duration) {
     let folder = Folder::of(super::centered(rect, vec2(FOLDER_W, FOLDER_H)));
     folder.paint(ui);
     super::mark_frame(ui, folder.card, "loading");
-    dossier::icon_tab(ui, folder.tabs, Icon::Globe);
+    dossier::blank_tab(ui, folder.tabs);
     let i18n = &shared.i18n;
     super::region(ui, folder.page(), |ui| {
         ui.spacing_mut().item_spacing.y = space::XXS;
@@ -253,13 +316,7 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
                     |c| crate::text::country_name(i18n, c.tag()),
                 );
                 dossier::stamped_title(ui, &title);
-                let date = crate::text::date_long(i18n, state.save.meta.date);
-                let line = if country.is_some() {
-                    format!("{} · {date}", state.save.meta.name)
-                } else {
-                    date
-                };
-                bf_ui_kit::small(ui, &line);
+                bf_ui_kit::small(ui, &asked(i18n, state));
             });
         });
         bf_ui_kit::divider(ui);
@@ -272,16 +329,19 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
                 ui.spacing_mut().item_spacing.y = space::SM;
                 bf_ui_kit::gap(ui, space::SM);
                 for (k, stage) in state.stages.iter().enumerate() {
-                    let mark = match k.cmp(&state.now) {
-                        std::cmp::Ordering::Less => StepMark::Done,
-                        std::cmp::Ordering::Equal => StepMark::Now,
-                        std::cmp::Ordering::Greater => StepMark::Next,
+                    let (mark, form) = match k.cmp(&state.now) {
+                        std::cmp::Ordering::Less => (StepMark::Done, "-done"),
+                        std::cmp::Ordering::Equal => (StepMark::Now, ""),
+                        std::cmp::Ordering::Greater => (StepMark::Next, "-next"),
                     };
-                    dossier::step(ui, &i18n.tr(stage.key()), mark, time);
+                    let text = i18n.tr(&format!("{}{form}", stage.key()));
+                    dossier::step(ui, &text, mark, time);
+                }
+                if taken >= TIMED_AFTER {
+                    let seconds = Arg::Num(taken.as_secs() as f64);
+                    bf_ui_kit::small(ui, &i18n.tr_args("loading-time", &[("seconds", seconds)]));
                 }
             });
         });
     });
-    ui.ctx().request_repaint();
-    out
 }

@@ -233,6 +233,8 @@ pub enum Transition {
     SwitchCountry(Save),
     /// Open a campaign.
     Game(Save),
+    /// Open a campaign on one of its points, by the name the player knows it by.
+    Point(Save, String),
     /// The campaign being loaded is ready, or could not be opened.
     Opened(Result<Box<screens::game::State>, String>),
     Quit,
@@ -351,15 +353,15 @@ impl App {
     }
 
     /// Opens a campaign behind the loading screen: the work goes to a thread of its own and the
-    /// frame goes on being drawn.
-    pub fn load(&mut self, save: crate::saves::Save, ctx: &egui::Context) {
+    /// frame goes on being drawn. `point` is the name of the point it goes back to, if it does.
+    pub fn load(&mut self, save: Save, point: Option<String>, ctx: &egui::Context) {
         self.clear_desk(ctx);
         // The campaign being left goes first: two worlds need not fit in memory.
         let drawings = match std::mem::replace(&mut self.screen, Screen::Menu) {
             Screen::Game(mut old) => Some(old.take_drawings()),
             _ => None,
         };
-        let state = screens::loading::State::start(&self.shared, save, drawings, ctx);
+        let state = screens::loading::State::start(&self.shared, save, point, drawings, ctx);
         self.screen = Screen::Loading(Box::new(state));
     }
 
@@ -386,7 +388,7 @@ impl App {
                 shared.rebuild_map(ctx);
                 Screen::Pick(state)
             }
-            Transition::Game(save) => {
+            Transition::Game(save) | Transition::Point(save, _) => {
                 let opened = screens::game::State::new(shared, save, ctx).map(|mut state| {
                     // Another point of the same campaign: the drawings on the map stay.
                     if let Screen::Game(old) = &mut self.screen {
@@ -644,7 +646,8 @@ impl eframe::App for App {
         if let Some(t) = transition {
             let ctx = ui.ctx().clone();
             match t {
-                Transition::Game(save) => self.load(save, &ctx),
+                Transition::Game(save) => self.load(save, None, &ctx),
+                Transition::Point(save, name) => self.load(save, Some(name), &ctx),
                 t => self.apply(t, &ctx),
             }
             ctx.request_repaint();
