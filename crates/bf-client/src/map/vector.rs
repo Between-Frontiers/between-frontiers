@@ -681,7 +681,7 @@ impl VectorGpu {
             rivers: u32::from(map.ground > 0.0),
             tilt: map.tilt,
             selected_state: map.selected_state,
-            plain: 0,
+            _pad: 0,
         };
         let Some(t) = &self.targets else { return };
         if self.drawn == Some(u) {

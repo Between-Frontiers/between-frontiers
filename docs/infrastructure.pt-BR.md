@@ -120,7 +120,7 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
 - **Governo:** ergue a que o fundo deixou, se ela rende ao menos 5 % ao ano (valor de desenho), custa
   menos do que uma usina para a mesma energia e cabe na parte da infraestrutura do Tesouro.
 - **Jogador:** `BuildLine` pede uma linha pública entre dois estados vizinhos do país, e `CancelLine`
-  desiste dela e perde o que já foi pago. O jogo só confere se o país pode erguer a linha; se
+  desiste dela, em obra ou só pedida, e perde o que já foi pago. O jogo só confere se o país pode erguer a linha; se
   compensa é com o jogador. Como nas outras obras que o jogador pede (`AddWork`), nem o caixa nem a
   prioridade da infraestrutura limitam o pedido: o Tesouro paga o que a semana entrega, mesmo no
   vermelho. A lista fica em Governo → Obras → "Linhas de energia": as linhas em obra e, para cada
@@ -154,13 +154,25 @@ A lente "Infra" pinta cada estado pela parcela da demanda atendida (vermelho é 
 atendida), de eletricidade ou de transporte, com o número no tooltip. Lê o estado da simulação e
 recolore uma vez por mês.
 
-"Sistemas elétricos", na mesma lente, dá uma cor a cada sistema: vizinhos da mesma cor estão ligados
-por linhas, e dois sistemas que se tocam têm cores diferentes; os que não se tocam podem repetir a
-cor. Fica cinza o estado sem linha para outro. As linhas aparecem só nesta lente, de centro a centro
-de estado: em serviço, cheia (leva 98 % ou mais do que pode), parada (uma frente ou uma fronteira
-a corta) e em obra. O tooltip diz quantos estados tem o sistema, quanto usa por semana e a parcela
-atendida. O traçado não é o histórico. A leitura é mensal, e
-também no dia em que uma linha começa, termina ou é cancelada. Com a chave `power_lines` desligada, a lente diz isso e não desenha linha.
+"Sistemas elétricos", na mesma lente, dá uma cor a cada sistema do país do jogador, sem repetir enquanto
+há cor (são cinco). Os sistemas dos outros países têm um tom só; o estado sem linha tem outro, mais
+claro fora do país. Um contorno escuro separa os sistemas, e o das fronteiras entre países é mais forte.
+O nome de um sistema é o do seu estado mais populoso.
+
+- **Traços:** em serviço, no limite (levou 98 % ou mais do que pode), cortada (por uma frente ou uma
+  fronteira) e em obra. A pedida hoje já aparece em obra. O traçado não é o histórico.
+- **Falta de energia:** o sistema, ou o estado sem linha, com menos de 90 % da demanda da semana atendida
+  ganha um aviso no meio dele. Os 90 % são valor de desenho. O aviso é do sistema inteiro, nunca de um
+  estado dele.
+- **Distância:** com o mundo à vista, só as áreas e os avisos; na distância de um continente, as linhas e
+  os nós do país do jogador; de perto, as torres, todos os nós, o nome dos estados e a parcela atendida.
+- **Pedir e cancelar:** o nó de um estado do jogador é a origem e o do vizinho é o destino. O cartão no pé
+  da tela diz o que muda ("2 sistemas viram 1"), o que a linha traz e quanto custa; se ela não pode sair,
+  diz por quê. Clicar numa linha mostra a carga e, se a obra é do governo, "Cancelar a linha". O cartão
+  abre a linha em Obras, e a lista de Obras a mostra no mapa.
+
+A leitura é mensal, e também no dia em que uma linha é pedida, começa, termina ou é cancelada. Com a chave
+`power_lines` desligada, a lente diz isso e não desenha linha.
 
 ## Calibração
 

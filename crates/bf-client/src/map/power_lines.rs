@@ -271,7 +271,7 @@ pub fn paint(
 /// Over the lines in the lens of the systems: the line chosen, the marks of what fails, the nodes
 /// and the names of the states.
 pub fn paint_marks(
-    ui: &egui::Ui,
+    ui: &mut egui::Ui,
     rect: Rect,
     camera: &Camera,
     (world, cities): (&World, &Cities),
