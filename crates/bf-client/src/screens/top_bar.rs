@@ -320,7 +320,7 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
         .map(|(k, v)| (i18n.tr(k), money_short(i18n, v)))
         .chain(std::iter::once((
             i18n.tr("tile-debt-interest"),
-            closed.map_or(unknown.clone(), |g| {
+            known.map_or(unknown.clone(), |g| {
                 money_short(i18n, g.debt_interest() * WEEKS)
             }),
         )))
