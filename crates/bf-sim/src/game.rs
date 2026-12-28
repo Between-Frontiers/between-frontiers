@@ -3891,6 +3891,11 @@ pub struct Switches {
     /// high or who is in panic, once every five years but for a panic. Needs
     /// `debt_worth_by_flow`. Off: any loss is refused.
     pub relief_small_loss: bool,
+    /// AD1, the AI asks for relief (`relief_ask`, docs/treaties.pt-BR.md, "A IA que pede
+    /// alívio"): a year without payments in a panic, in any month, and a lower payment for longer
+    /// in January when the service is high, up to what the creditor would accept. Needs
+    /// `negotiation` and `relief_small_loss`. Off: only a player asks.
+    pub debtor_asks_relief: bool,
     /// NU1, the umbrella by the war's direction (`war::balance`, docs/war.pt-BR.md, "O
     /// guarda-chuva e a direção da guerra"): in the war a country declares, or the crisis where
     /// it demands, the bomb of an ally that only defends it does not count in the balance; only
@@ -4034,6 +4039,7 @@ impl Switches {
         "career_cadre",
         "customs_duties",
         "debt_worth_by_flow",
+        "debtor_asks_relief",
         "demand_rest_as_debt",
         "demob_follows_war",
         "depot_ammunition",
@@ -4266,6 +4272,7 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
+            "debtor_asks_relief" => self.debtor_asks_relief = true,
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
             "land_price" => self.land_price = true,
             "agenda_tension" => self.agenda_tension = true,
@@ -5021,6 +5028,12 @@ pub fn schedule_with_diag(
                 // RV3c: the AI proposes to buy and sell land (`Switches::land_price`).
                 if switches.land_price && switches.land_not_for_sale {
                     s.add(crate::land_offers::LandOffers {
+                        clauses: Arc::clone(&cat),
+                    });
+                }
+                // AD1: the AI asks its creditors for relief (`Switches::debtor_asks_relief`).
+                if switches.debtor_asks_relief && switches.relief_small_loss {
+                    s.add(crate::relief_ask::ReliefAsks {
                         clauses: Arc::clone(&cat),
                     });
                 }
