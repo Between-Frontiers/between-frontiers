@@ -357,6 +357,8 @@ pub struct ResearchLine {
     pub progress: f32,
     /// Chosen by the player; `false` for one the country is closest to on its own.
     pub chosen: bool,
+    /// The goal the player set, while this one is only on the way to it.
+    pub goal: Option<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1362,12 +1364,19 @@ fn research(world: &GameWorld, c: usize, tree: Option<&TechTree>) -> Vec<Researc
             toward: next_stage(*stages.get(t)?)?,
             progress: progress.get(t).map_or(0.0, |p| f(*p) as f32),
             chosen,
+            goal: None,
         })
     };
-    if let Some(t) = r.focus.get(c).copied().flatten()
-        && let Some(l) = line(usize::from(t), true)
-    {
-        return vec![l];
+    if let Some(t) = r.focus.get(c).copied().flatten() {
+        let programme = world.war.nuclear.of(c as u16).is_some();
+        let step = tree
+            .and_then(|tree| tree.next_toward(stages, usize::from(t), programme))
+            .filter(|&s| s != usize::from(t))
+            .and_then(|s| line(s, true))
+            .map(|l| ResearchLine { goal: Some(t), ..l });
+        if let Some(l) = step.or_else(|| line(usize::from(t), true)) {
+            return vec![l];
+        }
     }
     // Without a focus the country picks by itself: name the prototypes closest to industry.
     let n = tree.map_or(stages.len(), |t| t.techs.len().min(stages.len()));
@@ -1401,11 +1410,11 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
             "journal-research-title-auto"
         })
         .arg("tech", Arg::Key(tech(first.tech))),
-        label(if first.chosen {
-            "journal-research-cause-focus"
-        } else {
-            "journal-research-cause-auto"
-        }),
+        match first.goal {
+            Some(goal) => label("journal-research-cause-goal").arg("tech", Arg::Key(tech(goal))),
+            None if first.chosen => label("journal-research-cause-focus"),
+            None => label("journal-research-cause-auto"),
+        },
         Screen::Research,
     );
     e.enter.push(

@@ -1541,9 +1541,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             &mut gov_place,
         );
         keep_window_place(shared, place_key, gov_place, res.place_done);
-        if res.open_research {
+        if res.open_research || res.open_technology.is_some() {
             state.government = None;
             state.research_open = true;
+        }
+        if let (Some(key), Some(tree)) = (&res.open_technology, &state.rules.tree)
+            && let Some(t) = tree.tech(key)
+        {
+            let era = super::research::current_era(snap.date.year);
+            state
+                .research_camera
+                .get_or_insert_with(|| super::research::TreeCamera::new(era))
+                .look_at(t);
         }
         if res.open_routes || res.open_war {
             state.government = None;
