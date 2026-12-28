@@ -933,7 +933,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             map,
             map_rect,
             clear,
-            Rect::from_two_pos(a, b),
+            (Rect::from_two_pos(a, b), LINE_CLOSEST),
             LINE_ROUND,
         );
         // Never so far that the line itself is left out.
