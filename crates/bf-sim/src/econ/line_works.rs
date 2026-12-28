@@ -74,14 +74,20 @@ fn smallest(cat: &Catalogue, kind: usize) -> Fixed {
 }
 
 /// What the switches ask beyond what each region has to spare, the lines going up and the plants in
-/// the queue; `None` without the lines.
+/// the queue; `None` without the lines. A line counts here with all it brings, also where part of
+/// it goes to the demand unmet.
 pub fn unserved(cat: &Catalogue, world: &GameWorld) -> Option<Unserved> {
+    unserved_after(cat, world, &world.power_lines.works)
+}
+
+/// What the switches ask beyond the spare, the plants in the queue and the lines of `works`.
+fn unserved_after(cat: &Catalogue, world: &GameWorld, works: &[LineWork]) -> Option<Unserved> {
     let rules = cat.power_lines.as_deref()?;
     let (econ, state) = (&world.econ, &world.power_lines);
     let kind = cat.building(PLANT)?;
     let li = rules.local_index();
     let mut coming = vec![Fixed::ZERO; econ.regions.len()];
-    for w in &state.works {
+    for w in works {
         coming[w.to as usize] += w.load;
     }
     for p in econ.markets.iter().flat_map(|m| &m.queue) {
@@ -187,22 +193,21 @@ struct Needs {
 
 impl Needs {
     fn read(cat: &Catalogue, rules: &PowerLinesRules, world: &GameWorld) -> Option<Self> {
+        // The lines going up are served below, once: the demand unmet first, then the switches.
         let Unserved {
-            asked,
+            mut asked,
             mut spare,
             made,
             block,
             ..
-        } = unserved(cat, world)?;
+        } = unserved_after(cat, world, &[])?;
         let li = rules.local_index();
-        let mut unmet: Vec<Fixed> = (0..world.econ.regions.len())
-            .map(|i| unmet(world, li, i))
-            .collect();
+        let mut unmet: Vec<Fixed> = (world.econ.regions.iter()).map(|r| unmet(r, li)).collect();
         for w in &world.power_lines.works {
             let to = w.to as usize;
             let from = (if w.to == w.a { w.b } else { w.a }) as usize;
             spare[from] = (spare[from] - w.load).max(Fixed::ZERO);
-            unmet[to] = (unmet[to] - w.load).max(Fixed::ZERO);
+            serve(&mut asked[to], &mut unmet[to], w.load);
         }
         Some(Self {
             asked,
@@ -561,9 +566,9 @@ impl System<GameWorld> for LineWorks {
     }
 }
 
-/// The demand for power region `ri` left unmet last week.
-fn unmet(world: &GameWorld, li: usize, ri: usize) -> Fixed {
-    (world.econ.regions[ri].local.get(li)).map_or(Fixed::ZERO, |l| l.demand * (Fixed::ONE - l.buy))
+/// The demand for power region `r` left unmet last week.
+pub(super) fn unmet(r: &super::Region, li: usize) -> Fixed {
+    (r.local.get(li)).map_or(Fixed::ZERO, |l| l.demand * (Fixed::ONE - l.buy))
 }
 
 /// The end of its border that the line `q` asks for would serve: the one of the offer that pays

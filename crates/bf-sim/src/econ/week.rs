@@ -2722,7 +2722,10 @@ impl System<GameWorld> for Week {
             world.split_goods = split;
         }
         if let Some(mut lines) = changes.power_lines {
-            lines.finish();
+            if let Some(rules) = cat.power_lines.as_deref() {
+                let li = rules.local_index();
+                lines.finish(|i| super::line_works::unmet(&econ.regions[i], li));
+            }
             world.power_lines = lines;
         }
         let mut remitted: Vec<(u16, u16, Fixed, Fixed)> = Vec::new();

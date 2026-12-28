@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
-use bf_sim::econ::line_works::{order, prospects};
-use bf_sim::econ::power_lines::{LineRequest, live};
+use bf_sim::econ::line_works::{Asked, Short, order, prospects, unserved};
+use bf_sim::econ::power_lines::{LineRequest, LineWork, live};
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
@@ -317,4 +317,89 @@ fn an_order_brings_what_the_offer_said() {
         }
     }
     assert!(seen > 10, "{seen} offers");
+}
+
+/// What each region of every country lacks, once the lines going up are finished.
+fn short(w: &GameWorld) -> Vec<Short> {
+    let d = on();
+    (0..w.econ.markets.len())
+        .filter_map(|mi| prospects(&d.catalogue, d.tree.as_deref(), w, mi))
+        .flat_map(|p| p.short)
+        .collect()
+}
+
+/// A line going up into `to`, that is to bring `load` there.
+fn going_up(w: &GameWorld, to: usize, load: Fixed) -> LineWork {
+    let r = &w.econ.regions[to];
+    let from = (r.neighbours.iter().copied())
+        .find(|&n| w.econ.regions[n as usize].market == r.market)
+        .expect("a neighbour of the same country");
+    LineWork {
+        a: from.min(to as u32),
+        b: from.max(to as u32),
+        class: 0,
+        circuits: 1,
+        to: to as u32,
+        load,
+        public: false,
+        points: Fixed::ONE,
+        left: Fixed::ONE,
+    }
+}
+
+#[test]
+fn a_line_going_up_is_counted_once() {
+    let d = on();
+    let mut s = session(d, 2);
+    s.sim.run_until(Date::new(1926, 3, 1));
+    let mut w = s.world().clone();
+    w.power_lines.works.clear();
+    let least = Fixed::ONE;
+    // Five states that use power and touch another of their country: half of their demand goes
+    // unmet, and their factories wait for more than they have to spare.
+    let g = d.catalogue.good("electricity").unwrap();
+    let li = bf_sim::econ::local::local_index(&d.catalogue, g).unwrap();
+    let regions = &w.econ.regions;
+    let staged: Vec<usize> = (0..regions.len())
+        .filter(|&i| {
+            let r = &regions[i];
+            (r.local.get(li)).is_some_and(|l| l.demand > least)
+                && (r.neighbours.iter()).any(|&n| regions[n as usize].market == r.market)
+        })
+        .take(5)
+        .collect();
+    let ask = Asked {
+        lack: Fixed::from_int(1_000_000),
+        worth: Fixed::from_int(1_000_000),
+    };
+    w.power_lines.asked = vec![Asked::default(); w.econ.regions.len()];
+    for &i in &staged {
+        w.econ.regions[i].local[li].buy = Fixed::ONE / 2;
+        w.power_lines.asked[i] = ask;
+    }
+    let of = |w: &GameWorld, region: usize| short(w).into_iter().find(|x| x.region == region);
+    let both: Vec<Short> = (short(&w).into_iter())
+        .filter(|x| staged.contains(&x.region))
+        .collect();
+    assert_eq!(both.len(), 5);
+    assert!(
+        both.iter()
+            .all(|x| x.unmet.is_positive() && x.waiting > least)
+    );
+    for was in &both {
+        let asked = |w: &GameWorld| unserved(&d.catalogue, w).unwrap().asked[was.region].lack;
+        let whole = asked(&w);
+        // Less than either; then all of the demand unmet and half of what the switches ask.
+        for load in [was.unmet.min(was.waiting) / 2, was.unmet + was.waiting / 2] {
+            w.power_lines.works = vec![going_up(&w, was.region, load)];
+            let is = of(&w, was.region).expect("it still lacks power");
+            let to_unmet = load.min(was.unmet);
+            assert_eq!(is.lack(), was.lack() - load, "{was:?}, {load:?} going up");
+            assert_eq!(is.unmet, was.unmet - to_unmet);
+            assert_eq!(is.waiting, was.waiting - (load - to_unmet));
+            // The plants see all of the line served to the switches, as before.
+            assert_eq!(asked(&w), whole - load.min(whole));
+        }
+        w.power_lines.works.clear();
+    }
 }
