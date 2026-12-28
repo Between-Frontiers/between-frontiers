@@ -12,19 +12,21 @@ use egui::{Rect, Sense, Ui, Vec2};
 use laplace_schelling::calendar::Date;
 
 use super::works::{ready, share};
-use super::works_lines::{done, gwh, lacks, sure, volts, what};
+use super::works_lines::{
+    also, build_button, costs, delivers, done, gwh, gwhs, loses, precision, shortages, sure, volts,
+    what,
+};
 use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
 use crate::map::power_lines::{Target, Wires};
 use crate::power_view::{MapLine, PowerView, Standing};
-use crate::text::money;
 use crate::world::World;
 
 const WIDTH: f32 = 460.0;
 /// On a small screen it is narrower and takes the place of the strip of the lens, so that the map
 /// keeps room beside it.
 const NARROW: f32 = 1200.0;
-const WIDTH_NARROW: f32 = 340.0;
+const WIDTH_NARROW: f32 = 424.0;
 /// Room of the button that lets go of the choice, and of the one that gives the line up.
 const CLEAR: f32 = 80.0;
 const CANCEL: f32 = 130.0;
@@ -74,6 +76,12 @@ pub fn click(target: Target, view: &PowerView, wires: &mut Wires) -> bool {
     true
 }
 
+/// The end that power is to reach between the two chosen, for a line that is not up yet.
+pub fn toward(view: &PowerView, lines: Option<&LinesView>, states: [usize; 2]) -> Option<usize> {
+    let ([_, to], between) = ends(view, lines, states);
+    (between == "→").then_some(to)
+}
+
 /// The other ends of the lines the player could string from a state, or into it.
 pub fn valid(lines: Option<&LinesView>, from: usize) -> Vec<usize> {
     let ends = |o: &LineOffer| [o.from, o.to].map(|s| usize::from(s).saturating_sub(1));
@@ -111,16 +119,16 @@ fn offered(lines: Option<&LinesView>, states: [usize; 2]) -> Option<&LineOffer> 
 }
 
 /// The two ends in the order they are named everywhere, and what stands between them: an arrow
-/// where power is to go one way, a dash on a line that is up.
+/// where power is to go one way, a dash on a line that is up, also when a stronger one is offered.
 fn ends(
     view: &PowerView,
     lines: Option<&LinesView>,
     states: [usize; 2],
 ) -> ([usize; 2], &'static str) {
     let line = view.line(states);
-    let to = (line.and_then(|l| l.work).map(|w| w.to))
-        .or_else(|| offered(lines, states).map(|o| usize::from(o.to).saturating_sub(1)));
-    match (to, line) {
+    let work = line.and_then(|l| l.work).map(|w| w.to);
+    let offer = || offered(lines, states).map(|o| usize::from(o.to).saturating_sub(1));
+    match (work.or_else(|| line.is_none().then(offer).flatten()), line) {
         (Some(to), _) if to == states[0] => ([states[1], to], "→"),
         (Some(_), _) | (None, None) => (states, "→"),
         (None, Some(l)) => (l.states, "–"),
@@ -144,15 +152,29 @@ fn load(line: &MapLine) -> f64 {
 }
 
 /// How the line there stands; empty for one that is not up.
-fn stands(i18n: &I18n, line: &MapLine) -> String {
+fn stands(i18n: &I18n, world: &World, line: &MapLine) -> String {
     match line.standing {
         Standing::Working => {
             let used = [("share", arg(share(i18n, load(line))))];
             i18n.tr_args("line-map-working", &used)
         }
-        Standing::Full => i18n.tr("line-map-full"),
+        Standing::Full => {
+            let carried = [("flow", arg(gwh(i18n, line.flow)))];
+            i18n.tr_args("line-map-full", &carried)
+        }
         Standing::Fought => i18n.tr("line-map-fought"),
-        Standing::Parted => i18n.tr("line-map-parted"),
+        Standing::Parted => {
+            let owner = |s: usize| {
+                let c = world.countries.get(world.states.get(s)?.owner?)?;
+                Some(crate::text::country_name(i18n, c.tag()))
+            };
+            match line.states.map(owner) {
+                [Some(a), Some(b)] if a != b => {
+                    i18n.tr_args("line-map-parted", &[("a", arg(a)), ("b", arg(b))])
+                }
+                _ => i18n.tr("line-map-parted-ends"),
+            }
+        }
         Standing::GoingUp => String::new(),
     }
 }
@@ -164,7 +186,7 @@ pub fn words(
     lines: Option<&LinesView>,
     line: &MapLine,
 ) -> Words {
-    let stands = stands(i18n, line);
+    let stands = stands(i18n, world, line);
     let work = line.work.map(|w| {
         let first = line.standing == Standing::GoingUp;
         let key = match (w.asked, first) {
@@ -295,6 +317,18 @@ pub fn panel(
     wires: &mut Wires,
     waiting: &mut Option<Border>,
 ) -> Response {
+    let on = super::large(ui.ctx());
+    bf_ui_kit::larger(ui, on, |ui| card(ui, screen, panels, src, wires, waiting))
+}
+
+fn card(
+    ui: &mut Ui,
+    screen: Rect,
+    panels: &[Rect],
+    src: &Sources<'_>,
+    wires: &mut Wires,
+    waiting: &mut Option<Border>,
+) -> Response {
     let mut out = Response::default();
     let i18n = src.i18n;
     let Some(view) = src.world.live_power.as_deref() else {
@@ -315,9 +349,18 @@ pub fn panel(
         (id, ui.ctx().data(|d| d.get_temp::<f32>(id)))
     };
     let place = |width: f32, height: Option<f32>| {
-        crate::hud::at_foot(screen, Vec2::new(width, height.unwrap_or(150.0)), panels)
+        let size = Vec2::new(width, height.unwrap_or(150.0));
+        if narrow(screen) {
+            crate::hud::at_foot_left(screen, size, panels)
+        } else {
+            crate::hud::at_foot(screen, size, panels)
+        }
     };
-    let mut width = WIDTH;
+    let mut width = if super::large(ui.ctx()) {
+        WIDTH * 1.17
+    } else {
+        WIDTH
+    };
     // The two buttons of a work need the whole width, and so does what does not fit beside the
     // panels.
     if narrow(screen) && work.is_none() {
@@ -358,11 +401,7 @@ pub fn panel(
             }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            let label = i18n.tr(if wires.from.is_some() {
-                "line-map-leave"
-            } else {
-                "line-map-close"
-            });
+            let label = i18n.tr("line-map-close");
             let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
             clear = b.clicked() || keys::single(ui, "line.map.clear", 'L', b.rect);
             if let Some(w) = may_cancel {
@@ -371,6 +410,7 @@ pub fn panel(
                 if b.clicked() || keys::single(ui, "line.map.cancel", 'X', b.rect) {
                     *waiting = Some(w.border);
                 }
+                b.on_hover_text(bf_ui_kit::tooltip_text(&loses(i18n, w.paid)));
             }
         });
     });
@@ -439,10 +479,15 @@ fn going_up(
             ("km", arg(i18n.int(row.km))),
         ],
     );
-    bf_ui_kit::noted(ui, &tip, |ui| bf_ui_kit::small(ui, &brings));
+    noted(ui, &tip, |ui| bf_ui_kit::small(ui, &brings));
     bf_ui_kit::small(ui, &changes(i18n, src.world, view, states));
     if !row.public {
-        bf_ui_kit::small(ui, &i18n.tr("line-map-fund"));
+        noted(ui, &i18n.tr("lines-fund-tip"), |ui| {
+            bf_ui_kit::small(ui, &i18n.tr("line-map-fund"))
+        });
+    } else if row.paid > 0.0 && *waiting != Some(row.border) {
+        // Before the first click too: the second one says it again.
+        bf_ui_kit::small(ui, &loses(i18n, row.paid));
     }
     if sure(ui, i18n, waiting, row.border, row.paid)
         && let Some(tag) = src.tag
@@ -467,17 +512,15 @@ fn chosen(
     let line = view.line(states);
     if let Some(line) = line {
         let how = match line.standing {
-            Standing::Working | Standing::Full => i18n.tr_args(
-                "line-map-load",
-                &[
-                    ("flow", arg(gwh(i18n, line.flow))),
-                    ("capacity", arg(gwh(i18n, line.capacity))),
-                ],
-            ),
+            Standing::Working => {
+                let [flow, capacity] = gwhs(i18n, [line.flow, line.capacity]);
+                let args = [("flow", arg(flow)), ("capacity", arg(capacity))];
+                i18n.tr_args("line-map-load", &args)
+            }
             Standing::GoingUp => i18n.tr("line-map-theirs"),
-            _ => stands(i18n, line),
+            _ => stands(i18n, src.world, line),
         };
-        bf_ui_kit::noted(ui, &build(i18n, line), |ui| bf_ui_kit::body(ui, &how));
+        noted(ui, &build(i18n, line), |ui| bf_ui_kit::body(ui, &how));
         if let Some(s) = view.system_of(states[0]).filter(|_| line.standing.serves()) {
             let args = [
                 ("system", arg(name(i18n, src.world, s.head))),
@@ -494,7 +537,12 @@ fn chosen(
         if line.is_some() {
             bf_ui_kit::gap(ui, space::XS);
         }
-        preview(ui, src, view, offer, tag, out);
+        // The small card has room for what decides, and the rest goes to a tip.
+        if narrow(ui.ctx().content_rect()) {
+            preview_short(ui, src, view, offer, tag, out);
+        } else {
+            preview(ui, src, view, offer, tag, out);
+        }
         return;
     }
     // A line that needs nothing more says how it stands, and only that.
@@ -531,8 +579,8 @@ fn works_link(ui: &mut Ui, i18n: &I18n, border: Border, out: &mut Response) {
     }
 }
 
-/// What changes when the line is up, what it delivers and what still lacks there, when, what a
-/// plant there would cost instead, and the order.
+/// What changes when the line is up, what it delivers and what still lacks there, what is lacking
+/// today, another line on its way, what it costs beside a plant, when, and the order.
 fn preview(
     ui: &mut Ui,
     src: &Sources<'_>,
@@ -543,27 +591,60 @@ fn preview(
 ) {
     let i18n = src.i18n;
     let states = [o.from, o.to].map(|s| usize::from(s).saturating_sub(1));
-    let to = name(i18n, src.world, states[1]);
+    let small = |ui: &mut Ui, tip: &str, text: &str| {
+        noted(ui, tip, |ui| bf_ui_kit::small(ui, text));
+    };
     bf_ui_kit::body(ui, &changes(i18n, src.world, view, states));
-    let brings = i18n.tr_args(
-        "line-map-brings",
-        &[("to", arg(to)), ("brings", arg(gwh(i18n, o.brings)))],
+    let tip = format!("{}. {}.", what(i18n, o), lost(i18n, o));
+    small(ui, &tip, &delivers(i18n, o, precision(o), false));
+    small(
+        ui,
+        &i18n.tr("lines-lack-tip"),
+        &shortages(i18n, o, precision(o)),
     );
-    let tip = format!("{} · {}", what(i18n, o), lost(i18n, o));
-    bf_ui_kit::noted(ui, &tip, |ui| bf_ui_kit::small(ui, &brings));
-    bf_ui_kit::small(ui, &lacks(i18n, o));
-    let when = arg(ready(i18n, src.date, o.weeks));
-    let mut then = i18n.tr_args("line-map-when", &[("when", when)]);
-    if let Some(plant) = o.plant {
-        then.push(' ');
-        let cost = [("cost", arg(money(i18n, plant)))];
-        then += &i18n.tr_args("line-map-plant", &cost);
+    let to = name(i18n, src.world, states[1]);
+    if let Some(also) = also(i18n, o, to, src.date) {
+        bf_ui_kit::small(ui, &also);
     }
-    bf_ui_kit::small(ui, &then);
-    let room = ui.available_width();
+    small(ui, &i18n.tr("lines-col-plant-tip"), &costs(i18n, o));
+    let when = arg(ready(i18n, src.date, o.weeks));
+    bf_ui_kit::small(ui, &i18n.tr_args("line-map-when", &[("when", when)]));
+    order(ui, i18n, o, tag, out);
+}
+
+/// [`preview`] for the small card: what decides in one row, the rest in its tip.
+fn preview_short(
+    ui: &mut Ui,
+    src: &Sources<'_>,
+    view: &PowerView,
+    o: &LineOffer,
+    tag: &str,
+    out: &mut Response,
+) {
+    let i18n = src.i18n;
+    let states = [o.from, o.to].map(|s| usize::from(s).saturating_sub(1));
+    let when = arg(ready(i18n, src.date, o.weeks));
+    let to = name(i18n, src.world, states[1]);
+    let tip = [
+        changes(i18n, src.world, view, states),
+        delivers(i18n, o, precision(o), false),
+        shortages(i18n, o, precision(o)),
+    ];
+    let tip = (tip.into_iter()).chain(also(i18n, o, to, src.date)).chain([
+        costs(i18n, o),
+        format!("{}. {}.", what(i18n, o), lost(i18n, o)),
+    ]);
+    let tip: Vec<String> = tip.collect();
+    let delivers = arg(delivers(i18n, o, precision(o), true));
+    let row = i18n.tr_args("line-map-short", &[("delivers", delivers), ("when", when)]);
+    noted(ui, &tip.join("\n"), |ui| bf_ui_kit::body(ui, &row));
+    order(ui, i18n, o, tag, out);
+}
+
+/// The order, with the way to the works beside it.
+fn order(ui: &mut Ui, i18n: &I18n, o: &LineOffer, tag: &str, out: &mut Response) {
     ui.horizontal_wrapped(|ui| {
-        let cost = arg(money(i18n, o.cost));
-        let build = Button::primary(&i18n.tr_args("lines-build", &[("cost", cost)])).show(ui);
+        let build = build_button(ui, i18n, o);
         if build.clicked() || keys::single(ui, "line.map.build", 'B', build.rect) {
             out.command = Some(GameCommand::BuildLine {
                 tag: tag.to_owned(),
@@ -573,11 +654,14 @@ fn preview(
                 circuits: o.circuits,
             });
         }
-        // The narrow card has no room beside the button; the folder of the works is at hand.
-        if room > WIDTH_NARROW {
-            works_link(ui, i18n, o.border, out);
-        }
+        works_link(ui, i18n, o.border, out);
     });
+}
+
+/// A row of the card with more in its tip, which stands over the card.
+fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> egui::Response) {
+    let card = ui.max_rect().expand(space::LG);
+    bf_ui_kit::noted_over(ui, card, tip, add);
 }
 
 /// "5 % is lost on the way".

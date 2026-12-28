@@ -85,3 +85,4 @@
 84 SetContingentSize
 85 BuildLine
 86 CancelLine
+87 MoveContingents

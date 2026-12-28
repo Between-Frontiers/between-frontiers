@@ -46,6 +46,7 @@ pub mod levels;
 pub mod levers;
 pub mod memory;
 pub mod mobilise;
+pub mod moves;
 pub mod nuclear;
 pub mod nuclear_ai;
 pub mod nuclear_use;

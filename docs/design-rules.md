@@ -36,7 +36,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | B2 | a block needs help | one short line per block at most | `small` |
 | B3 | the text explains a sum, a source, a method or a definition | it goes to the tip of the label, which gets a dotted line | `noted`, or the component's `tip` |
 | B4 | the value is estimated, inherited from 1925 or out of date | a short seal beside the value, with the reason in the tip; the warning never goes away | `seal` |
-| B5 | the text says where to do something | it becomes a link or a button, never a sentence | `link`, `Button` |
+| B5 | the text says where to do something | it becomes a link or a button, never a sentence | `link`, `warn_link`, `Button` |
 | B6 | the text only repeats the label | it goes away | |
 | B7 | any text | exists in both languages with the same meaning | |
 

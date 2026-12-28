@@ -291,7 +291,7 @@ legend-met = Met
 tip-local = { $good }: { $share } of demand met
 lens-systems = Power systems
 legend-systems = Your system
-legend-systems-tip = Each colour is a system of your country: the states that lines in service join. There are five colours; with more systems they repeat between those that do not touch, and the tip of the state gives the name.
+legend-systems-tip = Each colour is a system of your country: the states that lines in service join. There are five colours; with more systems they repeat between those farthest apart.
 legend-systems-count = { $systems ->
     [0] No system yet
     [one] { $systems } system in the world
@@ -308,7 +308,7 @@ legend-systems-full = { $lines ->
     [one] { $lines } at its limit
    *[other] { $lines } at their limit
 }
-legend-systems-works = { $lines } going up
+legend-systems-works = { $lines } under construction
 legend-systems-lacking = { $states } short
 legend-systems-alone = Your state, no line
 legend-systems-foreign = Another country
@@ -322,18 +322,22 @@ legend-line-full = At its limit
 legend-line-full-tip = It carried { $share } or more of what it can last week.
 legend-line-cut = Cut
 legend-line-cut-tip = A front of the war or a border parts its ends: no power crosses.
-legend-line-going-up = Going up
-legend-line-going-up-tip = Asked for or being built: it carries no power yet.
+legend-line-going-up = Under construction
+legend-line-going-up-tip = Ordered or being built: it carries no power yet.
 tip-systems = System of { $name }, { $states } states
 tip-systems-short = Short of power: less than { $share } of the demand met
 tip-systems-alone = No line in service
-tip-systems-use = Uses { $demand } GWh a week, { $met } of the demand met
-tip-systems-waiting = Another { $waiting } is waited for by factories that want to change method
+tip-systems-use = Needs { $demand } GWh a week · got { $got } ({ $met })
+tip-systems-waiting = Factories need another { $waiting } GWh/week to switch methods
 tip-node-start = Click: start a line here
 tip-node-end = Click: see the line's preview
 map-line-preview = Preview
-map-short-system = System of { $name }: { $met } met
-map-short-state = { $name }: { $met } met
+map-short-system =
+    System of { $name }
+    { $met } met, { $lack } GWh short
+map-short-state =
+    { $name }
+    { $met } met, { $lack } GWh short
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
@@ -349,38 +353,73 @@ tip-landmark-bc = Completed around { $year } BC
 bar-research = Research
 research-title = Research
 research-close = Close
-research-summary = { $points } research points a month · focus: { $focus }
-research-focus-auto = chosen automatically
-research-focus-clear = Let the country choose
-research-set-focus = Research
-research-points = { $points } research points a month
+research-points = { $points } points a month
 research-goal = Goal
-research-set-goal = Set as goal
-research-unset-goal = Let the goal go
-research-queued = No. { $n } in the queue
-research-queue = Goal: { $goal } · { $n ->
-    [0] nothing to research first
-    [one] 1 to go, ≈ { $cost } points
-   *[other] { $n } to go, ≈ { $cost } points
+research-set-goal = Set goal
+research-swap-goal = Change goal
+research-unset-goal = Clear goal
+research-queued = Queued
+research-now = Now
+research-no-goal = No goal: research goes to the cheapest open science today. Click a technology to set it.
+research-goal-reached = Goal reached: { $goal }. Research goes to the cheapest open science today.
+research-queue-goal = Goal: { $goal }
+research-queue-stopped = stopped
+research-queue-count = { $n ->
+    [one] 1 technology
+   *[other] { $n } technologies
 }
-research-queue-more = { $n } more
-research-queue-blocked = Out of the queue, only with a nuclear programme (Government → Forces): { $list }
-research-focused = In focus
+research-queue-until = { $span } to the block
+research-queue-all = See the whole queue
+research-span-months = ≈ { $m ->
+    [one] 1 month
+   *[other] { $m } months
+}
+research-span-years = ≈ { $y ->
+    [one] 1 year
+   *[other] { $y } years
+}
+research-span = ≈ { $y ->
+    [one] 1 year
+   *[other] { $y } years
+} and { $m ->
+    [one] 1 month
+   *[other] { $m } months
+}
+research-span-century = over 100 years
+research-queue-rule = Research follows the order of the numbers. What is copied from abroad can shorten the time.
+research-queue-rule-stopped = At the block it goes to the cheapest open science.
+research-queue-step = { $n } · { $name } · { $points } points · { $span }
+research-queue-sum = Total: { $points } points · { $span }
+research-queue-pace = { $science } of { $points } points a month go to new science.
+research-queue-early = Research ahead of its time costs more: { $list }.
+research-queue-early-one = { $name } before { $year }
+research-queue-by = by ≈ { $year }
+research-queue-year = ≈ { $year }
+research-points-to-science = { $points } points to reach science
+research-points-until-block = { $points } points to the block
+research-before = before: { $goal }
+research-undo = undo
+research-needs-programme = Needs nuclear programme
+research-needs-programme-short = Needs programme
+research-queue-blocked = Only a nuclear programme opens: { $list }. The click leads to it, in Government → Defence.
 research-locked = Needs other technologies
 research-locked-short = Locked
 research-requires = Requires: { $list }
 research-unlocks = Unlocks: { $list }
-research-history = In history: prototype in { $demonstrated }, industry in { $industrialized }
+research-history = In history: prototype in { $demonstrated } (the year on the card), industry in { $industrialized }
 research-first-industrial = First made at scale in this game in { $year }
 research-state-buyer = The state can be the first buyer
-research-level = Level { $n } · ≈ { $cost } points
+research-level = Level { $n } · base ≈ { $cost } points
 research-level-short = Level { $n }
-research-cost = Level { $n } · { $cost } points to reach science
+research-cost = Level { $n } · base cost of { $cost } points to reach science
+research-cost-today = Level { $n } · costs { $cost } points today to reach science
+research-cost-early = Costs more before { $year }; without that, { $cost } points
 research-zoom-in = Zoom in
 research-zoom-out = Zoom out
 research-fit = Fit
 research-fit-hint = Show the whole tree
 research-all-fields = All fields
+research-fields-tip = Light one field on the tree
 
 ## Government window
 bar-government = Government
@@ -571,3 +610,5 @@ law-effect-base-frontier_access = Share of the land pioneers clear that they may
 law-effect-base-research_state_share = Share of the spending on research paid by the treasury. It is who pays; how much the state wants to spend is the research priority.
 law-effect-base-research_priority = How much the state wants to spend on research above the usual 1% of revenue. It is the size of the spending; who pays is the state share of research.
 law-effect-base-deposit_insurance = Share of bank deposits insured by the state.
+tip-node-line = There is a line between the two already. Click: see it
+map-system = System of { $name }

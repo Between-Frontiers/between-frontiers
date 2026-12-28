@@ -155,9 +155,13 @@ fn walk_through_the_screens() {
     h.get_by_label("Ajustar").click();
     h.run_steps(2);
     shot(&mut h, "06t-pesquisa-inteira");
+    h.get_by_label("Todas as áreas").click();
+    h.run_steps(2);
     h.get_by_label("● Militar").click();
     h.run_steps(2);
     shot(&mut h, "06u-pesquisa-militar");
+    h.get_by_label("Militar").click();
+    h.run_steps(2);
     h.get_by_label("Todas as áreas").click();
     h.run_steps(2);
     h.key_press(egui::Key::Escape);
