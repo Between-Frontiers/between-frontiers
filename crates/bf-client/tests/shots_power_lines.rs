@@ -583,6 +583,13 @@ fn the_lines_and_their_systems() {
             settle(&mut h);
             shot(&mut h, THEME, &format!("{what}-{}", size.x));
         }
+        // The lens as it is chosen, with its panel open: what it frames is clear of the panel.
+        open(&mut h, true);
+        set(&mut h, Lens::Political);
+        settle(&mut h);
+        set(&mut h, Lens::Systems);
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("chosen-{}", size.x));
         // The states without a line, outlined by the figure that counts them, before and after.
         open(&mut h, false);
         set(&mut h, Lens::Systems);
@@ -607,14 +614,53 @@ fn the_lines_and_their_systems() {
         click_at(&mut h, a);
         assert!(!wires(&mut h).on_line(), "the first click chooses nothing");
         shot(&mut h, THEME, &format!("crowded-closer-{}", size.x));
-        // The cost, with and without the lines in turns, the camera moving.
+    }
+    for tag in to_tour(&data, &s) {
+        s.submit(bf_sim::game::GameCommand::ChoosePlayer { tag: tag.clone() });
+        s.sim.step();
+        for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+            let home = user.join(format!("{tag}-{}", size.x));
+            let save = write_campaign(&home, &s, "Linhas", &tag);
+            let mut h = harness(home, "pt-BR", size);
+            open(&mut h, save);
+            settle(&mut h);
+            tour(&mut h, &|what| format!("{tag}-{what}-{}", size.x));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// What the lens costs a frame, with and without the lines in turns, the camera moving. The
+/// campaign is kept in `BF_COST_HOME`, so that two builds can draw the same one.
+#[test]
+#[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
+fn the_cost_of_the_lens() {
+    let Some(user) = std::env::var_os("BF_COST_HOME").map(std::path::PathBuf::from) else {
+        println!("run with BF_COST_HOME, the folder of the campaign");
+        return;
+    };
+    let kept = || {
+        bf_client::saves::list(&user.join("saves"))
+            .into_iter()
+            .next()
+    };
+    if kept().is_none() {
+        let data = bf_sim::data::GameData::load(&root()).expect("game data");
+        assert!(data.switches.power_lines, "run with BF_PROFILE=play");
+        let s = session("GER", Date::new(YEAR, 1, 2), data.switches);
+        write_campaign(&user, &s, "Linhas", "GER");
+    }
+    for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+        let mut h = harness(user.clone(), "pt-BR", size);
+        open(&mut h, kept().expect("the campaign"));
+        settle(&mut h);
+        h.state_mut().shared.hud.layout.map_modes_open = false;
         for (what, lens, zoom) in [
             ("systems", Lens::Systems, 0.17),
             ("systems", Lens::Systems, 0.9),
             ("systems", Lens::Systems, 6.0),
             ("political", Lens::Political, 6.0),
         ] {
-            open(&mut h, false);
             set(&mut h, lens);
             let mut times = [Vec::new(), Vec::new()];
             for round in 0..12 {
@@ -643,17 +689,4 @@ fn the_lines_and_their_systems() {
             );
         }
     }
-    for tag in to_tour(&data, &s) {
-        s.submit(bf_sim::game::GameCommand::ChoosePlayer { tag: tag.clone() });
-        s.sim.step();
-        for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
-            let home = user.join(format!("{tag}-{}", size.x));
-            let save = write_campaign(&home, &s, "Linhas", &tag);
-            let mut h = harness(home, "pt-BR", size);
-            open(&mut h, save);
-            settle(&mut h);
-            tour(&mut h, &|what| format!("{tag}-{what}-{}", size.x));
-        }
-    }
-    let _ = std::fs::remove_dir_all(&user);
 }

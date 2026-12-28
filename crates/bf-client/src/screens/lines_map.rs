@@ -468,7 +468,18 @@ fn going_up(
         let done = arg(done(i18n, row.progress));
         i18n.tr_args("line-map-ready", &[("done", done), ("when", when)])
     };
-    bf_ui_kit::body(ui, &how);
+    // A work on a line in service: first how the line there stands.
+    if let Some(line) = view
+        .line(states)
+        .filter(|l| l.standing != Standing::GoingUp)
+    {
+        let stands = stands(i18n, src.world, line);
+        noted(ui, &build(i18n, line), |ui| bf_ui_kit::body(ui, &stands));
+        let stronger = i18n.tr("line-map-second");
+        bf_ui_kit::body(ui, &format!("{stronger} {how}"));
+    } else {
+        bf_ui_kit::body(ui, &how);
+    }
     let to = name(i18n, src.world, usize::from(row.to).saturating_sub(1));
     let brings = i18n.tr_args(
         "line-map-will-bring",
@@ -706,8 +717,13 @@ fn order(ui: &mut Ui, i18n: &I18n, (o, to): (&LineOffer, String), tag: &str, out
     });
 }
 
-/// A row of the card with more in its tip, which stands over the card.
+/// A row of the card with more in its tip, which stands over the card; on a small screen, where
+/// that would hide the line, under the row.
 fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> egui::Response) {
+    if narrow(ui.ctx().content_rect()) {
+        bf_ui_kit::noted_under(ui, tip, add);
+        return;
+    }
     let card = ui.max_rect().expand(space::LG);
     bf_ui_kit::noted_over(ui, card, tip, add);
 }

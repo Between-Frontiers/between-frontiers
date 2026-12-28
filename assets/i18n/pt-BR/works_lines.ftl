@@ -4,8 +4,20 @@ lines-title = Linhas de energia
 lines-note = Uma linha leva a sobra de um estado ao vizinho onde falta energia.
 lines-way = { $from } → { $to }
 lines-stopped = parada: pontas separadas
-lines-tip-public = Obra do governo: { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km. Vai levar { $brings } GWh por semana. Faltam { N($weeks, "semana", "semanas") } no ritmo atual e { $cost } a pagar.
-lines-tip-fund = Obra do fundo de investimento, que o governo não cancela: { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km. Vai levar { $brings } GWh por semana. Faltam { N($weeks, "semana", "semanas") } no ritmo atual e { $cost } a pagar.
+lines-tip-public = Obra do governo: { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km. Vai levar { $brings } GWh por semana. { $weeks ->
+    [one] Falta 1 semana
+   *[other] Faltam { $weeks } semanas
+} no ritmo atual{ $due ->
+    [no] , e já está paga.
+   *[yes] {" "}e { $cost } a pagar.
+}
+lines-tip-fund = Obra do fundo de investimento, que o governo não cancela: { $class }, { N($circuits, "circuito", "circuitos") }, { $km } km. Vai levar { $brings } GWh por semana. { $weeks ->
+    [one] Falta 1 semana
+   *[other] Faltam { $weeks } semanas
+} no ritmo atual{ $due ->
+    [no] , e já está paga.
+   *[yes] {" "}e { $cost } a pagar.
+}
 lines-cancel = Cancelar a linha
 lines-none-served = Nenhum estado está com falta de energia que uma linha resolva.
 lines-none-spare = Falta energia, mas nenhum vizinho tem sobra que caiba numa linha. A saída é uma usina no próprio estado.
@@ -37,6 +49,7 @@ line-map-parted = Cortada: a fronteira entre { $a } e { $b } separa as pontas.
 line-map-asked = Em obra: pedida hoje, começa no próximo dia.
 line-map-going-up = Em obra: { $done } pronta.
 line-map-stronger = Reforço em obra: { $done } pronto.
+line-map-second = Linha de reforço:
 line-map-fund = Obra do fundo de investimento
 line-map-works = Abrir em Obras
 line-map-joins-two = Ao concluir, os sistemas de { $a } e de { $b } viram um só, de { $states } estados.
@@ -98,8 +111,8 @@ line-map-parted-ends = Cortada: uma fronteira separa as pontas.
 line-map-short = { $delivers } · { $when }
 lines-plant-all = Mostrar todas as { $of }
 lines-decides = “Linha ÷ usina” diz qual das duas construir; “Retorno anual” só põe as linhas em ordem.
-lines-verdict-plant = Usina em { $state } sai { $times }× mais barata, fora o combustível
-lines-verdict-line = Linha sai { $times }× mais barata que a usina em { $state }, fora o combustível dela
-lines-verdict-same = Linha e usina em { $state } saem pelo mesmo preço, fora o combustível
+lines-verdict-plant = Usina em { $state } sai { $times }× mais barata, fora o combustível.
+lines-verdict-line = Linha sai { $times }× mais barata que a usina em { $state }, fora o combustível dela.
+lines-verdict-same = Linha e usina em { $state } saem pelo mesmo preço, fora o combustível.
 line-map-served-line = Não falta energia em nenhum dos dois estados: aqui não se pede outra linha.
 line-map-outside = { $n } fora do quadro · mostrar

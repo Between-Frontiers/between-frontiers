@@ -537,6 +537,11 @@ fn row_tip(i18n: &I18n, row: &LineRow) -> String {
             ("km", arg(i18n.int(row.km))),
             ("brings", arg(gwh(i18n, row.brings))),
             ("weeks", Arg::Num(row.weeks as f64)),
+            // Nothing that would be written "0.0" is said to be due.
+            (
+                "due",
+                arg(if row.cost_left < 5e4 { "no" } else { "yes" }.into()),
+            ),
             ("cost", arg(millions(i18n, row.cost_left))),
         ],
     )

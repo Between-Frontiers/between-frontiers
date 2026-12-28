@@ -573,12 +573,22 @@ pub fn paint_marks(
             // Where it covers the least of the others' ground, then by the city nearest to the
             // middle; with no room left, over the nodes, never over another name or a panel.
             let find = |taken: &dyn Fn(&Rect) -> bool| {
-                (by.iter().take(CITIES))
+                let free = (by.iter().take(CITIES))
                     .flat_map(|at| sides(camera.to_screen(rect, *at)))
                     .map(|(at, align)| (align.anchor_size(at, galley.size()), (at, align)))
-                    .filter(|(r, _)| whole(painter, *r) && !taken(r))
-                    .map(|(r, side)| (strays(&r, &on), side))
-                    .min_by_key(|s| s.0)
+                    .filter(|(r, _)| whole(painter, *r) && !taken(r));
+                let mut best = None;
+                for (r, side) in free {
+                    let off = strays(&r, on);
+                    if best.is_none_or(|(least, _)| off < least) {
+                        best = Some((off, side));
+                    }
+                    // Nothing stands better than on its own ground.
+                    if off == 0 {
+                        break;
+                    }
+                }
+                best
             };
             let hits = |all: &[Rect], r: &Rect| all.iter().any(|t| t.intersects(*r));
             let found = find(&|r| hits(&taken, r) || hits(&names, r))

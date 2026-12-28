@@ -4,8 +4,14 @@ lines-title = Power lines
 lines-note = A line takes what a state has to spare to a neighbour that lacks power.
 lines-way = { $from } → { $to }
 lines-stopped = stopped: ends parted
-lines-tip-public = Government work: { $class }, { N($circuits, "circuit", "circuits") }, { $km } km. It will bring { $brings } GWh a week. { N($weeks, "week", "weeks") } to go at today's pace, and { $cost } to pay.
-lines-tip-fund = Work of the investment fund, which the government cannot cancel: { $class }, { N($circuits, "circuit", "circuits") }, { $km } km. It will bring { $brings } GWh a week. { N($weeks, "week", "weeks") } to go at today's pace, and { $cost } to pay.
+lines-tip-public = Government work: { $class }, { N($circuits, "circuit", "circuits") }, { $km } km. It will bring { $brings } GWh a week. { N($weeks, "week", "weeks") } to go at today's pace, { $due ->
+    [no] all of it paid.
+   *[yes] and { $cost } to pay.
+}
+lines-tip-fund = Work of the investment fund, which the government cannot cancel: { $class }, { N($circuits, "circuit", "circuits") }, { $km } km. It will bring { $brings } GWh a week. { N($weeks, "week", "weeks") } to go at today's pace, { $due ->
+    [no] all of it paid.
+   *[yes] and { $cost } to pay.
+}
 lines-cancel = Cancel the line
 lines-none-served = No state lacks power that a line would bring.
 lines-none-spare = Power is lacking, but no neighbour has enough to spare for a line. The way out is a power plant in the state itself.
@@ -37,6 +43,7 @@ line-map-parted = Cut: the border between { $a } and { $b } parts its ends.
 line-map-asked = Under construction: ordered today, it begins the next day.
 line-map-going-up = Under construction: { $done } done.
 line-map-stronger = A stronger line is under construction: { $done } done.
+line-map-second = Reinforcing line:
 line-map-fund = A project of the investment fund
 line-map-works = Open in Works
 line-map-joins-two = Once built, the systems of { $a } and { $b } become one, of { $states } states.
@@ -98,8 +105,8 @@ line-map-parted-ends = Cut: a border parts its ends.
 line-map-short = { $delivers } · { $when }
 lines-plant-all = Show all { $of }
 lines-decides = “Line ÷ plant” tells which of the two to build; “Yearly return” only puts the lines in order.
-lines-verdict-plant = A plant in { $state } is { $times }× cheaper, fuel not counted
-lines-verdict-line = The line is { $times }× cheaper than a plant in { $state }, its fuel not counted
-lines-verdict-same = The line and a plant in { $state } cost the same, fuel not counted
+lines-verdict-plant = A plant in { $state } is { $times }× cheaper, fuel not counted.
+lines-verdict-line = The line is { $times }× cheaper than a plant in { $state }, its fuel not counted.
+lines-verdict-same = The line and a plant in { $state } cost the same, fuel not counted.
 line-map-served-line = Neither state lacks power: no other line can be ordered here.
 line-map-outside = { $n } out of view · show

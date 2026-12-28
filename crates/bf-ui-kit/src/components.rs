@@ -210,9 +210,19 @@ pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
 /// with its buttons round the text.
 pub fn noted_over(ui: &mut Ui, card: egui::Rect, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
     let drawn = dotted(ui, add);
-    let mut over = egui::Tooltip::for_enabled(&drawn);
-    over.popup = (over.popup.anchor(card)).align(egui::RectAlign::TOP_START);
-    over.show(|ui| ui.label(tooltip_text(tip)));
+    tip_by(&drawn, card, egui::RectAlign::TOP_START, tip);
+}
+
+/// [`noted`] whose tip stands under the text: for a card with what must stay in sight over it.
+pub fn noted_under(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
+    let drawn = dotted(ui, add);
+    tip_by(&drawn, drawn.rect, egui::RectAlign::BOTTOM_START, tip);
+}
+
+fn tip_by(drawn: &Response, by: egui::Rect, align: egui::RectAlign, tip: &str) {
+    let mut shown = egui::Tooltip::for_enabled(drawn);
+    shown.popup = shown.popup.anchor(by).align(align);
+    shown.show(|ui| ui.label(tooltip_text(tip)));
 }
 
 /// What `add` draws, with the dots of a text that has a tip.

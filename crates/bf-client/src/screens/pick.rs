@@ -390,8 +390,9 @@ fn tip_rect(screen: Rect, pointer: egui::Pos2, size: egui::Vec2) -> Rect {
 }
 
 /// [`tip_rect`], or the first other side of the pointer where the tip covers none of `clear`; it
-/// slides along the screen before it covers anything, and where no side is free it goes to the one
-/// that covers least. It covers one of `rather` only to save one of `clear`.
+/// slides along the screen before it covers anything, then goes to the nearest place against the
+/// edge of one of them, and where none is free to the one that covers least. It covers one of
+/// `rather` only to save one of `clear`, and never the place pointed at.
 fn tip_clear(
     screen: Rect,
     pointer: egui::Pos2,
@@ -417,11 +418,36 @@ fn tip_clear(
             .map(|c| c.intersect(*r).area())
             .sum()
     };
-    (std::iter::once(usual).chain(sides))
+    let first = std::iter::once(usual).chain(sides);
+    let cost = |r: &Rect| (over(clear, r), over(rather, r));
+    let free = |r: &Rect| screen.contains_rect(*r) && cost(r) == (0.0, 0.0);
+    if let Some(r) = first.clone().find(free) {
+        return r;
+    }
+    let edges = || clear.iter().chain(rather);
+    let xs = (edges().flat_map(|c| [c.right() + 4.0, c.left() - 4.0 - size.x])).chain([
+        right,
+        left,
+        slid(pointer.x - size.x / 2.0),
+    ]);
+    let ys: Vec<f32> = (edges().flat_map(|c| [c.bottom() + 4.0, c.top() - 4.0 - size.y]))
+        .chain([above, below])
+        .collect();
+    let mut against: Vec<Rect> = xs
+        .flat_map(|x| ys.iter().map(move |&y| egui::pos2(x, y)))
+        .map(|at| Rect::from_min_size(at, size))
+        .filter(|r| !r.expand(8.0).contains(pointer))
+        .collect();
+    let away = |r: &Rect| r.distance_sq_to_pos(pointer);
+    against.sort_by(|a, b| away(a).total_cmp(&away(b)));
+    if let Some(r) = against.iter().copied().find(free) {
+        return r;
+    }
+    (first.chain(against))
         .filter(|r| screen.contains_rect(*r))
         .min_by(|a, b| {
-            (over(clear, a).total_cmp(&over(clear, b)))
-                .then(over(rather, a).total_cmp(&over(rather, b)))
+            let (a, b) = (cost(a), cost(b));
+            a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
         })
         .unwrap_or(usual)
 }
@@ -565,6 +591,15 @@ mod tests {
         assert!(!r.intersects(clock), "{r:?}");
         let kept = tip_clear(screen, egui::pos2(645.0, 293.0), size, [&clear, &[screen]]);
         assert!(!clear.iter().any(|c| c.intersects(kept)), "{kept:?}");
+        // Between the clock above and the card below there is room beside the pointer.
+        let clear = [node(446.0, 285.0), node(513.0, 254.0), card];
+        let clock = Rect::from_min_size(egui::pos2(500.0, 143.0), egui::vec2(450.0, 55.0));
+        let size = egui::vec2(272.0, 113.0);
+        let r = tip_clear(screen, egui::pos2(491.0, 330.0), size, [&clear, &[clock]]);
+        assert!(
+            !clear.iter().chain([&clock]).any(|c| c.intersects(r)),
+            "{r:?}"
+        );
     }
 
     #[test]
