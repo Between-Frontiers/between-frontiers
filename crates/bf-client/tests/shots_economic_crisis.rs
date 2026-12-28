@@ -123,6 +123,10 @@ fn write(s: &mut Session, m: &Moment, rules: &bf_sim::game::Rules) {
     let gold = &mut w.gold.countries[usa];
     if m.floats {
         gold.regime = Regime::Float;
+        // The rate fixed by the government, and the tax the budget's rule raised on its own.
+        let market = &mut w.econ.markets[usa];
+        market.money.rate_command = Some(market.money.policy_rate);
+        (market.budget.tax_auto, market.budget.adjust) = (true, Fixed::from_ratio(112, 100));
     } else if m.weak >= PROFIT_MONTHS {
         // Under the legal cover, and the rate that asks for.
         let defense = Fixed::from_ratio(3, 2);
@@ -257,6 +261,12 @@ fn the_five_moments() {
         settle(&mut h);
         shot(&mut h, THEME, &format!("4-closing-b-over-{tag}"));
         assert!(found, "the crisis closes on the 1st");
+        assert!(
+            click_containing(&mut h, over),
+            "the notice opens the journal"
+        );
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("4-closing-c-journal-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

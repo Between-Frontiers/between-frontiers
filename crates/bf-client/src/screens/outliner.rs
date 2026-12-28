@@ -986,12 +986,14 @@ fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
     let Some((e, v)) = j.slump() else {
         return;
     };
-    let line = if v.month == 1 {
-        super::economic_crisis::lit_words(i18n, v)
+    let line = super::economic_crisis::notice_line(i18n, v);
+    let title = i18n.tr("slump-title");
+    // It warns while a sign is lit; a crisis on its way out is only told.
+    let resp = if v.month == 1 || v.lit.contains(&true) {
+        bf_ui_kit::warn_row(ui, &title, &line)
     } else {
-        super::economic_crisis::pace(i18n, v)
+        notice(ui, &title, &line, tone_color(crate::journal::Tone::Neutral))
     };
-    let resp = bf_ui_kit::warn_row(ui, &i18n.tr("slump-title"), &line);
     let typed = keys::item(ui, 'Z', "outliner.slump".into(), "C", resp.rect);
     if resp.clicked() || typed {
         out.open_journal = Some(Some(e.id.clone()));

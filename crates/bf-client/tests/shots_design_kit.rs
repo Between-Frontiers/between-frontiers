@@ -165,14 +165,14 @@ fn lists(ui: &mut Ui) {
             ..Sign::default()
         };
         let rows = [
-            sign("", "Produção", "−10 %", "−5 %", Some("aceso")),
+            sign("", "Produção", "−10 %", "−5 %", true),
             Sign {
                 apart: true,
-                ..sign("ou", "Corrida aos bancos", "não", "sim", None)
+                ..sign("ou", "Corrida aos bancos", "não", "se houver", false)
             },
-            sign("e", "Lucro", "−31 %", "−20 % por 3 meses", Some("aceso")),
+            sign("e", "Lucro", "−31 %", "−20 % por 3 meses", true),
         ];
-        signs(ui, ["Sinal", "Agora", "Acende em"], &rows);
+        signs(ui, ["Sinal", "Agora", "Limiar"], "aceso", &rows);
     });
     block(ui, "A10b Respostas", |ui| {
         let rows = [
@@ -182,14 +182,21 @@ fn lists(ui: &mut Ui) {
                 label: ["Garantir os depósitos", "contra: corrida aos bancos"],
                 today: ["com garantia", ""],
                 pace: ["até 1 mês", ""],
-                link: "Abrir as leis",
+                link: "Leis",
+                ..Choice::default()
             },
             Choice {
                 state: ["disponível", ""],
                 label: ["Baixar os juros", "contra: queda do lucro"],
                 today: ["4 % ao ano", ""],
                 pace: ["1 semana", ""],
-                link: "Abrir a moeda",
+                link: "Moeda",
+                ..Choice::default()
+            },
+            Choice {
+                state: ["não se aplica", "já fora do ouro"],
+                label: ["Sair do padrão-ouro", "contra: lucro das empresas"],
+                off: true,
                 ..Choice::default()
             },
         ];
@@ -325,7 +332,11 @@ fn charts(ui: &mut Ui) {
             part: 3,
             ends: ["mar. 1925", "mai. 1926"],
             limit: (-0.05, "−5 %"),
-            zero: "igual",
+            zero: "0 %",
+            parts: ["base", "medidos"],
+            now: "−10 %",
+            range: (-0.25, 0.05),
+            floor: "−25 %",
             mark: Some((11, "abertura")),
         }
         .show(ui);

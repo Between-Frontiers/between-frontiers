@@ -5,8 +5,9 @@ use egui::{Pos2, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::components::tooltip_text;
 use crate::figures::head_text;
-use crate::surface::ink;
-use crate::tokens::{radius, space};
+use crate::surface::{ink, sized};
+use crate::theme::sans_medium;
+use crate::tokens::{radius, size, space};
 
 const PLOT_H: f32 = 84.0;
 const INNER: f32 = 6.0;
@@ -21,9 +22,17 @@ pub struct Months<'a> {
     pub texts: &'a [String],
     /// How many months at each end are compared.
     pub part: usize,
+    /// What the first `part` months and the last ones are, written over their shade.
+    pub parts: [&'a str; 2],
+    /// The mean of the last `part` months, written beside them.
+    pub now: &'a str,
+    /// The ends of the scale, always the same so that two charts compare; what passes them is cut.
+    pub range: (f64, f64),
+    /// The name of the lower end.
+    pub floor: &'a str,
     /// The first and the last month, under the chart.
     pub ends: [&'a str; 2],
-    /// A level that counts, dashed, and its name on the scale.
+    /// The level the last months are read against, dashed over them alone, and its name.
     pub limit: (f64, &'a str),
     /// The name of no change on the scale.
     pub zero: &'a str,
@@ -38,9 +47,7 @@ impl Months<'_> {
             return;
         }
         let i = ink(ui);
-        let values = || self.points.iter().copied().chain([0.0, self.limit.0]);
-        let lo = values().fold(f64::INFINITY, f64::min);
-        let hi = values().fold(f64::NEG_INFINITY, f64::max);
+        let (lo, hi) = self.range;
         let span = (hi - lo).max(1e-9);
         let row = head_text(ui, "A").size().y + space::XXS;
         let above = if self.mark.is_some() { row } else { 0.0 };
@@ -48,28 +55,50 @@ impl Months<'_> {
             vec2(ui.available_width(), above + PLOT_H + row),
             Sense::hover(),
         );
-        let names = [(0.0, self.zero), self.limit].map(|(v, t)| (v, head_text(ui, t)));
+        let names =
+            [(0.0, self.zero), self.limit, (lo, self.floor)].map(|(v, t)| (v, head_text(ui, t)));
         let scale = names.iter().map(|n| n.1.size().x).fold(0.0, f32::max) + space::XS;
-        let plot = Rect::from_min_max(rect.min + vec2(scale, above), rect.max - vec2(0.0, row));
+        let strong = sans_medium(sized(ui, size::SMALL));
+        let now = (ui.painter()).layout_no_wrap(self.now.to_owned(), strong, i.text);
+        let beside = now.size().x + space::XS;
+        let plot = Rect::from_min_max(rect.min + vec2(scale, above), rect.max - vec2(beside, row));
         let p = ui.painter();
         p.rect_filled(plot, radius::SM, i.sunken);
         let inner = plot.shrink(INNER);
         let last = self.points.len() - 1;
         let step = inner.width() / last as f32;
         let x = |k: f32| inner.left() + step * k;
-        let y = |v: f64| inner.bottom() - inner.height() * ((v - lo) / span) as f32;
+        let y = |v: f64| inner.bottom() - inner.height() * ((v - lo) / span).clamp(0.0, 1.0) as f32;
         // The months compared.
         let wide = (self.part - 1) as f32;
-        for from in [0.0, last as f32 - wide] {
-            let band = Rect::from_x_y_ranges(x(from) - 4.0..=x(from + wide) + 4.0, plot.y_range());
+        let band =
+            |from: f32| Rect::from_x_y_ranges(x(from) - 4.0..=x(from + wide) + 4.0, plot.y_range());
+        let bands = [band(0.0), band(last as f32 - wide)];
+        let mean = self.points[self.points.len() - self.part..]
+            .iter()
+            .sum::<f64>();
+        let mean = y(mean / self.part as f64);
+        for (k, (band, text)) in bands.into_iter().zip(self.parts).enumerate() {
             p.rect_filled(band, 0.0, i.accent_soft);
+            let g = head_text(ui, text);
+            let left = (band.center().x - g.size().x / 2.0)
+                .clamp(plot.left(), (plot.right() - g.size().x).max(plot.left()));
+            // Away from the line: it starts at no change, near the top, and may end anywhere.
+            let top = if k == 1 && mean > plot.center().y {
+                plot.top()
+            } else {
+                plot.bottom() - g.size().y
+            };
+            p.galley(pos2(left, top), g, i.text_muted);
         }
-        let [zero, limit] = names;
+        let [zero, limit, floor] = names;
         p.hline(plot.x_range(), y(0.0), Stroke::new(1.0, i.border_strong));
         let ends = [
-            pos2(plot.left(), y(limit.0)),
+            pos2(bands[1].left(), y(limit.0)),
             pos2(plot.right(), y(limit.0)),
         ];
+        let faint = Stroke::new(1.0, i.border);
+        p.hline(plot.left()..=bands[1].left(), y(limit.0), faint);
         let dashes = Stroke::new(1.2, i.danger);
         p.extend(egui::Shape::dashed_line(&ends, dashes, 5.0, 3.0));
         let put = |v: f64, g: std::sync::Arc<egui::Galley>| {
@@ -84,6 +113,9 @@ impl Months<'_> {
             put(zero.0, zero.1);
         }
         put(limit.0, limit.1);
+        put(floor.0, floor.1);
+        let at = (mean - now.size().y / 2.0).clamp(plot.top(), plot.bottom() - now.size().y);
+        p.galley(pos2(plot.right() + space::XS, at), now, i.text);
         let shown: Vec<Pos2> = (self.points.iter().enumerate())
             .map(|(k, v)| pos2(x(k as f32), y(*v)))
             .collect();
@@ -126,7 +158,11 @@ mod tests {
             part: 3,
             ends: ["mar. 1925", "mai. 1926"],
             limit: (-0.05, "−5 %"),
-            zero: "igual",
+            zero: "0 %",
+            parts: ["base", "medidos"],
+            now: "−13 %",
+            range: (-0.25, 0.05),
+            floor: "−25 %",
             mark: Some((points.len().saturating_sub(4), "abertura")),
         }
         .show(ui);
@@ -138,7 +174,17 @@ mod tests {
         for width in [260.0, 420.0, 900.0] {
             let (area, texts, _) = drawn(&context(), width, |ui| chart(ui, &falls));
             assert!(area.width() <= width + 0.5, "{width}: {area:?}");
-            for text in ["mar. 1925", "mai. 1926", "−5 %", "igual", "abertura"] {
+            for text in [
+                "mar. 1925",
+                "mai. 1926",
+                "−5 %",
+                "−25 %",
+                "0 %",
+                "base",
+                "medidos",
+                "−13 %",
+                "abertura",
+            ] {
                 assert_eq!(written(&texts, text), 1, "{text} in {width}");
             }
         }

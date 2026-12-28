@@ -177,11 +177,7 @@ fn answers(
     let b = &m.budget;
     out.push(Answer {
         today: Some(label("slump-today-works").value("money", Value::Money(f(b.works)))),
-        under: Some(
-            label("slump-today-works-queue")
-                .value("n", Value::Count(works.public as i64))
-                .value("cash", Value::Money(f(m.treasury))),
-        ),
+        under: Some(label("slump-today-works-queue").value("n", Value::Count(works.public as i64))),
         ..new("works", OUTPUT, Some(Screen::Works))
     });
     let paid = b.payroll + b.goods + b.services + b.works + b.interest;
