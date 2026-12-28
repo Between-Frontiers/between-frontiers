@@ -80,6 +80,8 @@ pub struct FightSetup {
     /// `Switches::exact_front_fire`: the fire of a segment and the week's losses in one rounding
     /// ([`fire_part`], [`take_men`]).
     pub exact_front_fire: bool,
+    /// `Switches::exact_front_share`: the share of the army on a front in one rounding.
+    pub exact_front_share: bool,
 }
 
 /// The war on land, saved and hashed only when not empty.
@@ -918,7 +920,7 @@ pub fn fight_week(
             let kept = strengths.get(p).map_or(0, |s| s.men);
             match &contingents {
                 Some(cc) => super::contingents::forces(mil, cw, cc),
-                None => super::fronts::forces(mil, cw, cf),
+                None => super::fronts::forces(mil, cw, cf, setup.exact_front_share),
             }
             .into_iter()
             .map(|(k, mut f)| {

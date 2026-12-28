@@ -3312,6 +3312,10 @@ pub struct Switches {
     /// segment with under one man in 2,000 of the army has no fire, and losses that small never
     /// leave the formations.
     pub exact_front_fire: bool,
+    /// The share of the army on each front in one rounding (`war::fronts::forces`), with
+    /// `fronts`. Off: each division's share is rounded to a thousandth first, so the fronts do
+    /// not add up to the army and a force under half a thousandth of it is no men at all.
+    pub exact_front_share: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -4053,6 +4057,7 @@ impl Switches {
         "equip_abroad",
         "essential_men",
         "exact_front_fire",
+        "exact_front_share",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4433,6 +4438,7 @@ impl Switches {
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
+            "exact_front_share" => self.exact_front_share = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,
