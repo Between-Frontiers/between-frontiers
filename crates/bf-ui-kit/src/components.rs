@@ -144,6 +144,18 @@ pub fn warn(ui: &mut Ui, text: &str) -> Response {
     .inner
 }
 
+/// [`warn`] that opens where what is wrong is solved: the mark and a link in the same ink.
+pub fn warn_link(ui: &mut Ui, text: &str) -> Response {
+    let tint = ink(ui).danger;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XS;
+        let (at, _) = ui.allocate_exact_size(Vec2::splat(size::BODY), Sense::hover());
+        crate::paint_icon(ui, crate::Icon::Alert, at, tint);
+        link_in(ui, text, tint)
+    })
+    .inner
+}
+
 /// What `add` draws, with `tip` under the pointer: the sum, the source or the method behind it. A
 /// dotted line under the text `add` returns says there is one.
 pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
@@ -382,6 +394,7 @@ pub struct Button<'a> {
     align_left: bool,
     icon: Option<Icon>,
     menu: Option<bool>,
+    end: Option<&'a str>,
 }
 
 impl<'a> Button<'a> {
@@ -396,6 +409,7 @@ impl<'a> Button<'a> {
             align_left: false,
             icon: None,
             menu: None,
+            end: None,
         }
     }
 
@@ -459,6 +473,12 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// A short value at the right edge, quieter than the label: the year of a row in a list.
+    pub fn end(mut self, end: Option<&'a str>) -> Self {
+        self.end = end;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let (height, font) = match self.size {
             ButtonSize::Large => (control::HEIGHT_LG, sans_semibold(size::BODY_LG)),
@@ -479,10 +499,14 @@ impl<'a> Button<'a> {
         const ICON: f32 = 16.0;
         const MENU: f32 = 8.0;
         let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        let end = self.end.map(|e| {
+            ui.painter()
+                .layout_no_wrap(e.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
+        });
         let after = if self.menu.is_some() {
             MENU + space::SM
         } else {
-            0.0
+            end.as_ref().map_or(0.0, |e| e.size().x + space::XL)
         };
         let mut label =
             ui.painter()
@@ -625,6 +649,10 @@ impl<'a> Button<'a> {
         }
         ui.painter()
             .galley(egui::pos2(left + before, top), label, text);
+        if let Some(e) = end {
+            let at = rect.right_center() - Vec2::new(pad + e.size().x, e.size().y / 2.0);
+            ui.painter().galley(at, e, sub);
+        }
         if let Some(d) = detail {
             let w = d.size().x;
             ui.painter()

@@ -852,3 +852,5 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   demais.
 - **Pasta das Leis, depois do desenho novo.** A 1280, ao comparar, os nomes dos lados não cabem sobre as barras dos
   grupos, e só a régua do pé os diz; as forças dos grupos podem somar 99,3 %, porque a simulação corta as casas de cada uma.
+- **Pesquisa, depois dos ajustes da meta.** "Bloqueada" e "Desconhecida" não se explicam à vista, só na dica; os rótulos
+  do cartão da árvore têm 10 px.

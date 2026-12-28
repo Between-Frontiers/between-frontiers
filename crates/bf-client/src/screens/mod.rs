@@ -55,6 +55,7 @@ pub mod relations;
 pub mod research;
 pub mod research_folder;
 pub mod research_queue;
+mod research_way;
 pub mod resettle;
 pub mod saves;
 pub mod scorch;

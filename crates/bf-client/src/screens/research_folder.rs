@@ -1,5 +1,5 @@
 //! The research folder on the technology tree (`folder_delegation`, docs/delegation.pt-BR.md): a
-//! row under the title with who holds the focus, why it stands where it does, and the button that
+//! part of the head, beside the title, with who holds the focus, why it stands where it does, and the button that
 //! takes it or hands it back. Nothing with the folders off.
 
 use bf_i18n::{Arg, I18n};
@@ -20,6 +20,7 @@ fn why(i18n: &I18n, view: &ResearchView, f: &FocusFolder) -> String {
         .and_then(|t| view.stages.get(usize::from(t)))
         .is_some_and(|s| *s != Stage::Unknown);
     if done {
+        // The line of the goal says it was reached; here, what comes of it.
         return i18n.tr(if f.taken {
             "folder-focus-done-yours"
         } else {
@@ -45,15 +46,19 @@ fn why(i18n: &I18n, view: &ResearchView, f: &FocusFolder) -> String {
     }
 }
 
+/// The least width at which part of the reason still reads.
+const WHY: f32 = 120.0;
+
 pub fn show(ui: &mut Ui, i18n: &I18n, view: &ResearchView, out: &mut ResearchResponse) {
     let Some(f) = &view.folder else { return };
-    ui.horizontal(|ui| {
+    let why = why(i18n, view, f);
+    {
         let (seal, tone) = if f.taken {
             ("folder-seal-yours", Tone::Accent)
         } else {
             ("folder-research", Tone::Neutral)
         };
-        bf_ui_kit::badge(ui, &i18n.tr(seal), tone);
+        bf_ui_kit::badge(ui, &i18n.tr(seal), tone).on_hover_text(bf_ui_kit::tooltip_text(&why));
         let label = i18n.tr(if f.taken {
             "folder-give-back"
         } else {
@@ -76,6 +81,9 @@ pub fn show(ui: &mut Ui, i18n: &I18n, view: &ResearchView, out: &mut ResearchRes
         } else if asked {
             out.take = true;
         }
-        bf_ui_kit::small(ui, &why(i18n, view, f));
-    });
+        // As much of the reason as fits; whole in the tip.
+        if ui.available_width() > WHY {
+            bf_ui_kit::small_in(ui, &why, 1);
+        }
+    }
 }

@@ -177,6 +177,10 @@ pub struct ResearchView {
     pub firsts: Vec<[i32; 5]>,
     /// The country runs a nuclear programme: the programme-only technologies are open to it.
     pub programme: bool,
+    /// Points each unknown technology asks for, less what the world already knows of it
+    /// (`research_pace::costs`).
+    pub costs: Vec<f64>,
+    pub date: Date,
     /// Who holds the focus; `None` with the folders off.
     pub folder: Option<crate::folder_view::FocusFolder>,
 }
@@ -198,6 +202,12 @@ fn research_view(session: &Session, rules: &Rules) -> Option<ResearchView> {
         points: r.points.get(c).map_or(0.0, |p| p.to_f64_lossy() as f32),
         firsts: r.firsts.clone(),
         programme: w.war.nuclear.of(c as u16).is_some(),
+        costs: rules
+            .as_ref()
+            .and_then(|r| r.tree.as_ref())
+            .map(|tree| crate::research_pace::costs(w, tree, c))
+            .unwrap_or_default(),
+        date: session.clock().date,
         folder: rules
             .as_ref()
             .filter(|r| r.switches.folder_delegation)

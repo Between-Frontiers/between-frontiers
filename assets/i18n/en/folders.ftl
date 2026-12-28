@@ -158,13 +158,13 @@ folder-weights-yours = yours
 folder-weights-why = The folder splits the money by the same weights as other countries. Changing one weight takes them all.
 folder-weights-means = The folder follows your weights when it proposes new works. Handed back, they return to the folder's.
 
-folder-focus = Research focus
+folder-focus = Research goal
 folder-focus-why = Each January the folder picks a military technology if the country's military effort calls for it. Otherwise research goes to the cheapest science.
-folder-focus-still = Without a focus, research goes to the cheapest science. Choosing a technology takes the focus.
-folder-focus-moved = The folder changed the focus in { $when }. { $why }
-folder-focus-means = The folder no longer changes the focus.
-folder-focus-done = Focus completed: until January, research goes to the cheapest science.
-folder-focus-done-yours = Focus completed: research goes to the cheapest science. Choose another technology or hand the focus back to the folder.
+folder-focus-still = Setting a goal takes the choice from the folder.
+folder-focus-moved = The folder changed the goal in { $when }. { $why }
+folder-focus-means = The folder no longer changes the goal.
+folder-focus-done = In January the folder may set another.
+folder-focus-done-yours = Set another goal or hand the choice back to the folder.
 
 folder-overview = Government folders
 folder-overview-here = Here
