@@ -6,7 +6,7 @@ use egui::{
 };
 
 use crate::icons::Icon;
-use crate::surface::{figure, ink, on_paper, sized};
+use crate::surface::{figure, ink, lettered, on_paper, sized};
 use crate::texture::{Grain, grain_shape, paint_grain};
 use crate::theme::{sans, sans_medium, sans_semibold, serif, serif_medium, stamp};
 use crate::tokens::{color, control, dossier, motion, radius, shadow, size, space};
@@ -51,7 +51,7 @@ pub fn heading(ui: &mut Ui, text: &str) -> Response {
     }
     ui.label(
         RichText::new(text)
-            .font(serif_medium(size::HEADING))
+            .font(serif_medium(lettered(ui, size::HEADING)))
             .color(ink(ui).text),
     )
 }
@@ -61,7 +61,7 @@ pub fn heading_ends(ui: &mut Ui, [a, b]: [&str; 2], between: &str) -> Response {
     let font = if on_paper(ui) {
         crate::theme::stamp(sized(ui, crate::tokens::dossier::size::SECTION))
     } else {
-        serif_medium(size::HEADING)
+        serif_medium(lettered(ui, size::HEADING))
     };
     let whole = format!("{a} {between} {b}");
     let galley = (ui.painter()).layout_no_wrap(whole.clone(), font, ink(ui).text);
@@ -79,11 +79,18 @@ pub fn band(ui: &Ui, row: egui::Rect) {
     ui.painter().rect_filled(row, 0.0, tint);
 }
 
+/// The mark of the row chosen in a list, under what the row says: its tint and a bar at its left.
+pub fn picked_row(ui: &Ui, row: egui::Rect) {
+    ui.painter().rect_filled(row, 0.0, ink(ui).accent_soft);
+    let bar = egui::Rect::from_min_size(row.min, Vec2::new(3.0, row.height()));
+    ui.painter().rect_filled(bar, 0.0, ink(ui).accent);
+}
+
 pub fn body(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(
             RichText::new(text)
-                .font(sans(size::BODY))
+                .font(sans(lettered(ui, size::BODY)))
                 .color(ink(ui).text),
         )
         .wrap(),
@@ -94,7 +101,7 @@ pub fn muted(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(
             RichText::new(text)
-                .font(sans(size::BODY))
+                .font(sans(lettered(ui, size::BODY)))
                 .color(ink(ui).text_muted),
         )
         .wrap(),
@@ -139,7 +146,20 @@ pub fn warn(ui: &mut Ui, text: &str) -> Response {
         ui.spacing_mut().item_spacing.x = space::XS;
         let (at, _) = ui.allocate_exact_size(Vec2::splat(size::BODY), Sense::hover());
         crate::paint_icon(ui, crate::Icon::Alert, at, tint);
-        ui.add(egui::Label::new(RichText::new(text).font(sans(size::SMALL)).color(tint)).wrap())
+        let font = sans(lettered(ui, size::SMALL));
+        ui.add(egui::Label::new(RichText::new(text).font(font).color(tint)).wrap())
+    })
+    .inner
+}
+
+/// [`warn`] that opens where what is wrong is solved: the mark and a link in the same ink.
+pub fn warn_link(ui: &mut Ui, text: &str) -> Response {
+    let tint = ink(ui).danger;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XS;
+        let (at, _) = ui.allocate_exact_size(Vec2::splat(size::BODY), Sense::hover());
+        crate::paint_icon(ui, crate::Icon::Alert, at, tint);
+        link_in(ui, text, tint)
     })
     .inner
 }
@@ -183,6 +203,20 @@ pub fn warn_row(ui: &mut Ui, title: &str, line: &str) -> Response {
 /// What `add` draws, with `tip` under the pointer: the sum, the source or the method behind it. A
 /// dotted line under the text `add` returns says there is one.
 pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
+    dotted(ui, add).on_hover_text(tooltip_text(tip));
+}
+
+/// [`noted`] whose tip stands over `card`, or beside it, and covers nothing of it: for a small card
+/// with its buttons round the text.
+pub fn noted_over(ui: &mut Ui, card: egui::Rect, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
+    let drawn = dotted(ui, add);
+    let mut over = egui::Tooltip::for_enabled(&drawn);
+    over.popup = (over.popup.anchor(card)).align(egui::RectAlign::TOP_START);
+    over.show(|ui| ui.label(tooltip_text(tip)));
+}
+
+/// What `add` draws, with the dots of a text that has a tip.
+fn dotted(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> Response) -> Response {
     let drawn = ui.scope(add);
     let text = drawn.inner.rect;
     ui.painter().extend(egui::Shape::dotted_line(
@@ -191,7 +225,7 @@ pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
         3.0,
         0.6,
     ));
-    drawn.response.on_hover_text(tooltip_text(tip));
+    drawn.response
 }
 
 /// A text that leads to another screen, tab or place on the map: accent and underlined, for the
@@ -207,9 +241,11 @@ pub fn link_plain(ui: &mut Ui, text: &str) -> Response {
 }
 
 fn link_in(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), sans_medium(size::SMALL), color);
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        sans_medium(lettered(ui, size::SMALL)),
+        color,
+    );
     let pad = Vec2::new(0.0, space::XS);
     let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
@@ -418,6 +454,7 @@ pub struct Button<'a> {
     align_left: bool,
     icon: Option<Icon>,
     menu: Option<bool>,
+    end: Option<&'a str>,
 }
 
 impl<'a> Button<'a> {
@@ -432,6 +469,7 @@ impl<'a> Button<'a> {
             align_left: false,
             icon: None,
             menu: None,
+            end: None,
         }
     }
 
@@ -495,11 +533,20 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// A short value at the right edge, quieter than the label: the year of a row in a list.
+    pub fn end(mut self, end: Option<&'a str>) -> Self {
+        self.end = end;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let (height, font) = match self.size {
-            ButtonSize::Large => (control::HEIGHT_LG, sans_semibold(size::BODY_LG)),
-            ButtonSize::Medium => (control::HEIGHT_MD, sans_medium(size::BODY)),
-            ButtonSize::Small => (control::HEIGHT_SM, sans_medium(size::SMALL)),
+            ButtonSize::Large => (
+                control::HEIGHT_LG,
+                sans_semibold(lettered(ui, size::BODY_LG)),
+            ),
+            ButtonSize::Medium => (control::HEIGHT_MD, sans_medium(lettered(ui, size::BODY))),
+            ButtonSize::Small => (control::HEIGHT_SM, sans_medium(lettered(ui, size::SMALL))),
         };
         let height = if self.detail.is_some() {
             height + 16.0
@@ -515,10 +562,14 @@ impl<'a> Button<'a> {
         const ICON: f32 = 16.0;
         const MENU: f32 = 8.0;
         let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        let end = self.end.map(|e| {
+            ui.painter()
+                .layout_no_wrap(e.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
+        });
         let after = if self.menu.is_some() {
             MENU + space::SM
         } else {
-            0.0
+            end.as_ref().map_or(0.0, |e| e.size().x + space::XL)
         };
         let mut label =
             ui.painter()
@@ -661,6 +712,10 @@ impl<'a> Button<'a> {
         }
         ui.painter()
             .galley(egui::pos2(left + before, top), label, text);
+        if let Some(e) = end {
+            let at = rect.right_center() - Vec2::new(pad + e.size().x, e.size().y / 2.0);
+            ui.painter().galley(at, e, sub);
+        }
         if let Some(d) = detail {
             let w = d.size().x;
             ui.painter()

@@ -56,6 +56,7 @@ pub mod relations;
 pub mod research;
 pub mod research_folder;
 pub mod research_queue;
+mod research_way;
 pub mod resettle;
 pub mod saves;
 pub mod scorch;
@@ -304,6 +305,14 @@ pub fn window_grip_in(
 pub fn frame(ui: &mut Ui, rect: Rect, name: &str) {
     bf_ui_kit::paint_overlay(ui, rect);
     mark_frame(ui, rect, name);
+}
+
+/// From this width on, in points, what is read from afar goes a step up the scale of letters.
+const LARGE: f32 = 1600.0;
+
+/// The screen is large ([`bf_ui_kit::larger`]).
+pub fn large(ctx: &egui::Context) -> bool {
+    ctx.content_rect().width() >= LARGE
 }
 
 /// [`frame`] of a window: a sheet on its card.

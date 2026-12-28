@@ -1,6 +1,7 @@
 //! The goal of the research on the technology tree: a click on a technology out of reach makes it
-//! the goal, the strip lists what comes first and what only a nuclear programme opens, a second
-//! click lets it go; all fits from 960 × 540 to 4K in both languages.
+//! the goal, the line lists what comes first and stops at what only a nuclear programme opens, with
+//! the way to the programme, a second click lets it go and another goal can be undone; all fits from
+//! 960 × 540 to 4K in both languages.
 
 mod common;
 use common::layout::*;
@@ -57,15 +58,15 @@ fn a_far_technology_becomes_the_goal_with_its_queue() {
         (
             "pt-BR",
             "Meta: ",
-            "Só com programa nuclear",
-            "foco: escolha automática",
+            "Falta programa nuclear",
+            "Sem meta: ",
             "tech-production_reactor",
         ),
         (
             "en",
             "Goal: ",
-            "Nuclear programme only",
-            "focus: chosen automatically",
+            "Needs nuclear programme",
+            "No goal: ",
             "tech-production_reactor",
         ),
     ] {
@@ -123,16 +124,64 @@ fn a_far_technology_becomes_the_goal_with_its_queue() {
         h.run_steps(4);
         settle(&mut h);
         for gone in [true, false] {
-            h.query_all(egui_kittest::kittest::by().label(name.as_str()))
+            // On its name: the middle of the card is the link to the programme.
+            let card = h
+                .query_all(egui_kittest::kittest::by().label(name.as_str()))
                 .next()
                 .expect("the goal's card")
-                .click();
+                .rect();
+            let at = card.left_top() + card.size() * egui::vec2(0.4, 0.25);
+            h.hover_at(at);
+            h.run_steps(2);
+            h.drag_at(at);
+            h.drop_at(at);
             h.run_steps(4);
             if !until(&mut h, |h| says(h, strip) != gone && says(h, auto) == gone) {
                 failures.push(format!(
                     "{locale}: goal let go {gone}: the strip did not follow"
                 ));
             }
+        }
+        // Another technology takes its place, and the way back stands on the line for the month.
+        let other = i18n.tr("tech-guided_missile");
+        h.query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::TextInput))
+            .next()
+            .expect("the search field")
+            .click();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, Key::A);
+        h.event(egui::Event::Text(other.clone()));
+        h.run_steps(4);
+        settle(&mut h);
+        h.query_all(egui_kittest::kittest::by().label(other.as_str()))
+            .next()
+            .expect("the other card")
+            .click();
+        h.run_steps(4);
+        let (theirs, ours) = (format!("{strip}{other}"), format!("{strip}{name}"));
+        if !until(&mut h, |h| says(h, &theirs)) {
+            failures.push(format!("{locale}: the goal did not change"));
+        }
+        fits(&mut h, &format!("{locale} changed"), &mut failures);
+        let undo = i18n.tr("research-undo");
+        h.query_all(egui_kittest::kittest::by().label(undo.as_str()))
+            .next()
+            .expect("the way back")
+            .click();
+        h.run_steps(4);
+        if !until(&mut h, |h| says(h, &ours) && !says(h, &undo)) {
+            failures.push(format!("{locale}: the goal did not come back"));
+        }
+        // What stops the way opens the nuclear programme, in the defence folder.
+        h.query_all(egui_kittest::kittest::by().label(programme))
+            .next()
+            .expect("the way to the programme")
+            .click();
+        h.run_steps(4);
+        settle(&mut h);
+        let page = i18n.tr("programme-title");
+        if says(&h, &ours) || !says(&h, &page) {
+            failures.push(format!("{locale}: the programme did not open"));
         }
         drop(h);
         let _ = std::fs::remove_dir_all(&user);

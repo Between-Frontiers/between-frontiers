@@ -39,7 +39,7 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | B2 | um bloco precisa de ajuda | no máximo uma linha curta por bloco | `small` |
 | B3 | o texto explica conta, fonte, método ou definição | vai para a dica do rótulo, que ganha uma linha pontilhada | `noted`, ou o `tip` do componente |
 | B4 | o valor é estimado, herdado de 1925 ou defasado | selo curto junto do valor, com a explicação na dica; o aviso nunca some | `seal` |
-| B5 | o texto diz onde fazer uma ação | vira link ou botão, nunca frase | `link`, `Button` |
+| B5 | o texto diz onde fazer uma ação | vira link ou botão, nunca frase | `link`, `warn_link`, `Button` |
 | B6 | o texto só repete o rótulo | sai | |
 | B7 | qualquer texto | existe nas duas línguas com o mesmo sentido | |
 

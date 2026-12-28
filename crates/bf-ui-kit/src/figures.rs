@@ -1075,8 +1075,20 @@ impl<'a> From<&'a str> for Head<'a> {
 /// to make. The heads stay at the top while the rows go under them. The rows answer to their name,
 /// and their numbers are their value to a screen reader.
 pub fn compare(ui: &mut Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>], clicks: bool) -> Rows {
+    compare_together(ui, heads, rows, clicks, TOGETHER)
+}
+
+/// [`compare`] with up to `together` columns side by side where they fit: for narrow figures that
+/// are read against one another.
+pub fn compare_together(
+    ui: &mut Ui,
+    heads: &[Head<'_>],
+    rows: &[CompareRow<'_>],
+    clicks: bool,
+    together: usize,
+) -> Rows {
     debug_assert!(rows.iter().all(|r| r.cells.len() == heads.len()));
-    let columns = Columns::of(ui, heads, rows);
+    let columns = Columns::of(ui, heads, rows, together);
     let mut out = Rows::default();
     for (n, band) in columns.bands(ui, heads).into_iter().enumerate() {
         if n > 0 {
@@ -1094,6 +1106,8 @@ struct Columns {
     widths: Vec<f32>,
     /// Between two columns.
     gap: f32,
+    /// The most that stand in one table.
+    together: usize,
 }
 
 /// The least room of the names in [`compare`].
@@ -1103,7 +1117,7 @@ const TOGETHER: usize = 5;
 const APART: usize = 4;
 
 impl Columns {
-    fn of(ui: &Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>]) -> Self {
+    fn of(ui: &Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>], together: usize) -> Self {
         let i = ink(ui);
         // The narrowest that holds every word and takes two lines.
         let head = |h: &Head<'_>| {
@@ -1151,12 +1165,13 @@ impl Columns {
         // Closer together where that keeps them in one table.
         let room = ui.available_width() - sized(ui, NAME_MIN) - space::XS;
         let taken = |gap: f32| widths.iter().map(|w| w + gap).sum::<f32>();
-        let close = widths.len() <= TOGETHER && taken(space::MD) > room;
+        let close = widths.len() <= together && taken(space::MD) > room;
         Self {
             heads,
             cells,
             widths,
             gap: if close { space::SM } else { space::MD },
+            together,
         }
     }
 
@@ -1165,10 +1180,10 @@ impl Columns {
     fn bands(&self, ui: &Ui, heads: &[Head<'_>]) -> Vec<std::ops::Range<usize>> {
         let whole = ui.available_width();
         let room = whole - sized(ui, NAME_MIN).max(whole * 0.25) - space::XS;
-        let most = if heads.len() > TOGETHER {
+        let most = if heads.len() > self.together {
             APART
         } else {
-            TOGETHER
+            self.together
         };
         let full = |r: std::ops::Range<usize>| {
             r.len() > most || self.widths[r].iter().map(|w| w + self.gap).sum::<f32>() > room

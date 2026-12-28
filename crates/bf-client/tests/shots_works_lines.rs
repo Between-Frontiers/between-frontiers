@@ -166,7 +166,7 @@ fn a_line_is_asked_for_and_goes_up() {
         let (title, build, asked) = if pt {
             ("Linhas de energia", "Construir a linha", "pedida hoje")
         } else {
-            ("Power lines", "Build the line", "asked for today")
+            ("Power lines", "Build the line", "ordered today")
         };
         let name = |what: &str| format!("{what}-{locale}-{}", size.x);
         let home = user.join(name("home"));
@@ -178,11 +178,21 @@ fn a_line_is_asked_for_and_goes_up() {
         settle(&mut h);
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
         settle(&mut h);
+        shot(&mut h, THEME, &name("top"));
         last(&mut h, title, false);
         shot(&mut h, THEME, &name("list"));
         last(&mut h, " → ", true);
         last(&mut h, build, false);
         shot(&mut h, THEME, &name("picked"));
+        // The head of the column of plants, which has no label of its own: over the rows, whose
+        // right end is that of the table.
+        let right = (h.query_all_by_label_contains(" → ")).map(|n| n.rect().right());
+        let right = right.fold(0.0, f32::max);
+        h.hover_at(egui::pos2(right - 180.0, 268.0));
+        settle(&mut h);
+        shot(&mut h, THEME, &name("tip-plant"));
+        h.event(egui::Event::PointerGone);
+        settle(&mut h);
         last(&mut h, build, true);
         last(&mut h, asked, false);
         shot(&mut h, THEME, &name("asked"));
