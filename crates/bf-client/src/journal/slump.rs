@@ -189,7 +189,7 @@ fn answers(
     }
     let b = &m.budget;
     out.push(Answer {
-        today: Some(label("slump-today-works").value("money", Value::Money(f(b.works)))),
+        today: Some(label("slump-today-works").value("money", Value::MoneyShort(f(b.works)))),
         under: Some(label("slump-today-works-queue").value("n", Value::Count(works.public as i64))),
         ..new("works", OUTPUT, Some(Screen::Works))
     });
@@ -207,7 +207,7 @@ fn answers(
             } else {
                 "slump-today-surplus"
             })
-            .value("money", Value::Money(balance.abs())),
+            .value("money", Value::MoneyShort(balance.abs())),
         ),
         under: (gdp > 0.0)
             .then(|| label("slump-today-of-gdp").value("share", Value::Share(balance.abs() / gdp))),

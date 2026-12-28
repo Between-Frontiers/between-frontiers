@@ -9,6 +9,7 @@ mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
+use bf_sim::delegation::Lever;
 use bf_sim::econ::gold::Regime;
 use bf_sim::game::Session;
 use bf_sim::polity::{Enactor, LawChangeRecord};
@@ -133,7 +134,11 @@ fn write(s: &mut Session, m: &Moment, rules: &bf_sim::game::Rules) {
         let market = &mut w.econ.markets[usa];
         market.money.rate_command = Some(market.money.policy_rate);
         (market.budget.tax_auto, market.budget.adjust) = (true, Fixed::from_ratio(112, 100));
-        market.levers.deficit_cap = Some(40);
+        // The levers' own store is what the save keeps, with the hand that set them.
+        w.levers
+            .set(&mut w.econ.markets, usa, |l| l.deficit_cap = Some(40));
+        w.delegation.country = Some(usa as u16);
+        w.delegation.taken.push(Lever::DeficitCap);
     } else if m.weak >= PROFIT_MONTHS {
         // Under the legal cover, and the rate that asks for.
         let defense = Fixed::from_ratio(3, 2);

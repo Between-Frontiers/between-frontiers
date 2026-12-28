@@ -324,6 +324,7 @@ pub fn value(i18n: &I18n, v: Value) -> String {
         Value::Rate(p) => super::budget::pct(i18n, p, 1),
         Value::Money(m) if m < 0.0 => format!("−{}", money(i18n, -m)),
         Value::Money(m) => money(i18n, m),
+        Value::MoneyShort(m) => crate::text::money_short(i18n, m),
         Value::Weeks(w) => i18n.tr_args(
             "journal-weeks",
             &[("weeks", I18nArg::String(i18n.int(w.round() as i64)))],

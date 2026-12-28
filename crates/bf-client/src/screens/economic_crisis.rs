@@ -148,11 +148,17 @@ pub fn head(ui: &mut Ui, i18n: &I18n, v: &SlumpView, pinned: bool, folded: bool)
         }
     };
     if folded {
-        ui.horizontal(|ui| {
+        let row = |ui: &mut Ui| {
             signs(ui);
             ui.add_space(space::SM);
             calm(ui, "slump-calm-short", CALM_FOLDED_W);
-        });
+        };
+        // The line of the signs lit stands at the top of its row, and what follows it goes level.
+        if lit.is_empty() {
+            ui.horizontal(row);
+        } else {
+            ui.horizontal_top(row);
+        }
     } else {
         signs(ui);
         ui.horizontal(|ui| calm(ui, "slump-calm", CALM_W));

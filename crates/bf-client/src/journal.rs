@@ -51,6 +51,8 @@ pub enum Value {
     Rate(f64),
     /// Real dollars at 1925 base prices.
     Money(f64),
+    /// [`Value::Money`] for a narrow column, "US$ 59 bi".
+    MoneyShort(f64),
     Weeks(f64),
     Count(i64),
     Year(i32),
