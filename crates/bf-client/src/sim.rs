@@ -46,6 +46,8 @@ pub struct Snapshot {
     pub government: Option<Arc<crate::government::GovernmentView>>,
     /// The player's laws, interest groups and movements; `None` without the politics data.
     pub laws: Option<Arc<crate::laws_view::Live>>,
+    /// The economic crisis that closed this month, and how many months it lasted.
+    pub slump_over: Option<u32>,
     /// The player's journal, read on the first snapshot and then once a month; `None` without
     /// a player, an economy or the rules.
     pub journal: Option<Arc<crate::journal::Journal>>,
@@ -273,7 +275,7 @@ fn monuments_pace(session: &Session, r: &bf_sim::game::Rules) -> Option<(u16, Ve
     Some((setup.kind, setup.pace(&session.world().monuments)))
 }
 
-/// The month's journal, read again only when the month changed since `last`.
+/// The journal, read again only when what `last` says holds no more ([`Journal::holds`]).
 fn journal_of(
     session: &Session,
     rules: &Rules,
@@ -281,7 +283,7 @@ fn journal_of(
 ) -> Option<Arc<Journal>> {
     let date = session.clock().date;
     match last {
-        Some(j) if j.month == (date.year, date.month) => Some(Arc::clone(j)),
+        Some(j) if j.holds(date) => Some(Arc::clone(j)),
         _ => {
             let r = rules.as_ref()?;
             let pace = monuments_pace(session, r);
@@ -656,6 +658,40 @@ struct Monthly {
     control: Option<Arc<crate::war_view::ControlView>>,
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
+    slump: SlumpTrack,
+}
+
+/// The economic crisis of the player's country as this session saw it. The simulation forgets a
+/// crisis that closed: only who watched it close knows, and a save opened later does not.
+#[derive(Clone, Default)]
+struct SlumpTrack {
+    player: Option<String>,
+    /// The month the open one began.
+    open: Option<(i32, u8)>,
+    /// The month the last one closed, and how many it lasted.
+    over: Option<((i32, u8), u32)>,
+}
+
+impl SlumpTrack {
+    fn read(session: &Session, journal: Option<&Journal>, last: &Self) -> Self {
+        let player = session.player().map(str::to_owned);
+        let Some(j) = journal else {
+            return Self::default();
+        };
+        let open = (j.slump()).map(|(_, s)| (s.since.year, s.since.month));
+        if player != last.player {
+            return Self {
+                player,
+                open,
+                over: None,
+            };
+        }
+        let over = match last.open.filter(|_| open.is_none()) {
+            Some(began) => Some((j.month, crate::journal::months_between(began, j.month))),
+            None => last.over.filter(|(month, _)| *month == j.month),
+        };
+        Self { player, open, over }
+    }
 }
 
 /// The player's works, read again on a new month or when the queue or its order changed.
@@ -1556,6 +1592,7 @@ impl Monthly {
         let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
         let journal = journal_of(session, rules, &last.journal).map(|j| j.with_levels(levels));
         Self {
+            slump: SlumpTrack::read(session, journal.as_deref(), &last.slump),
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
             lens_influence: lens_influence_of(
@@ -1618,6 +1655,7 @@ fn snapshot_of(
         local: Arc::new(local_view(session)),
         figures: monthly.figures,
         journal: monthly.journal,
+        slump_over: monthly.slump.over.map(|(_, months)| months),
         population: monthly.population,
         demands: monthly.demands,
         history: monthly.history,
@@ -2090,7 +2128,11 @@ fn run(
                 hash_tick = tick;
             }
             if reread {
-                monthly = Monthly::default();
+                // What was watched is not read again.
+                monthly = Monthly {
+                    slump: monthly.slump,
+                    ..Monthly::default()
+                };
             }
             extras.focus.clone_from(&ctl.focus);
             extras.draft.clone_from(&ctl.draft);

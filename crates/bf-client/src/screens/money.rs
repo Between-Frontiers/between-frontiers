@@ -247,6 +247,7 @@ fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     if v.folders {
         return;
     }
+    super::seek::here(ui, super::seek::Spot::Rate);
     bf_ui_kit::heading(ui, &i18n.tr("gov-bank-controls"));
     // "By cause" takes the place of the historical rule: the same button, with its own name.
     let by_cause = matches!(m.bank, CentralBank::ByCause(_));

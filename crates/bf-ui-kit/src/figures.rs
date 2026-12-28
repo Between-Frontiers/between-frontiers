@@ -41,7 +41,13 @@ fn track(ui: &Ui, rect: Rect) {
 }
 
 /// `text` on one line, cut with an ellipsis where it passes `width`.
-fn line(ui: &Ui, text: &str, font: egui::FontId, color: Color32, width: f32) -> Arc<Galley> {
+pub(crate) fn line(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> Arc<Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
     ui.painter().layout_job(job)
@@ -61,7 +67,7 @@ fn aside(ui: &Ui, text: &str) -> Arc<Galley> {
 }
 
 /// Says to a screen reader what a drawn row shows, and gives it its tip.
-fn told(response: Response, clicks: bool, text: String, tip: &str) -> Response {
+pub(crate) fn told(response: Response, clicks: bool, text: String, tip: &str) -> Response {
     let role = if clicks {
         egui::Role::Button
     } else {
@@ -844,7 +850,7 @@ fn head_in(ui: &Ui, text: &str, width: f32) -> Arc<Galley> {
 }
 
 /// The head of a column.
-fn head_text(ui: &Ui, text: &str) -> Arc<Galley> {
+pub(crate) fn head_text(ui: &Ui, text: &str) -> Arc<Galley> {
     let font = sans(sized(ui, size::SMALL));
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
@@ -1532,18 +1538,18 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use egui::{RawInput, Shape};
 
-    fn context() -> egui::Context {
+    pub(crate) fn context() -> egui::Context {
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
         ctx
     }
 
     /// What `add` draws in `width`: its area, and each text with its place.
-    fn drawn(
+    pub(crate) fn drawn(
         ctx: &egui::Context,
         width: f32,
         mut add: impl FnMut(&mut Ui),
@@ -1578,7 +1584,7 @@ mod tests {
     }
 
     /// Every text within `width` and clear of the others, narrow and wide.
-    fn sound(case: &str, mut add: impl FnMut(&mut Ui)) {
+    pub(crate) fn sound(case: &str, mut add: impl FnMut(&mut Ui)) {
         let ctx = context();
         for width in [260.0, 420.0, 900.0] {
             let (area, texts, _) = drawn(&ctx, width, &mut add);
@@ -1599,7 +1605,7 @@ mod tests {
         }
     }
 
-    fn written(texts: &[(String, Rect)], text: &str) -> usize {
+    pub(crate) fn written(texts: &[(String, Rect)], text: &str) -> usize {
         texts.iter().filter(|t| t.0 == text).count()
     }
 
