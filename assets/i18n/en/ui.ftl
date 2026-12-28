@@ -291,7 +291,7 @@ legend-met = Met
 tip-local = { $good }: { $share } of demand met
 lens-systems = Power systems
 legend-systems = Your system
-legend-systems-tip = Each colour is a system of your country: the states that lines in service join. There are five colours; with more systems they repeat between those that do not touch, and the tip of the state gives the name.
+legend-systems-tip = Each colour is a system of your country: the states that lines in service join. There are five colours; with more systems they repeat between those farthest apart.
 legend-systems-count = { $systems ->
     [0] No system yet
     [one] { $systems } system in the world
@@ -308,7 +308,7 @@ legend-systems-full = { $lines ->
     [one] { $lines } at its limit
    *[other] { $lines } at their limit
 }
-legend-systems-works = { $lines } going up
+legend-systems-works = { $lines } under construction
 legend-systems-lacking = { $states } short
 legend-systems-alone = Your state, no line
 legend-systems-foreign = Another country
@@ -322,18 +322,22 @@ legend-line-full = At its limit
 legend-line-full-tip = It carried { $share } or more of what it can last week.
 legend-line-cut = Cut
 legend-line-cut-tip = A front of the war or a border parts its ends: no power crosses.
-legend-line-going-up = Going up
-legend-line-going-up-tip = Asked for or being built: it carries no power yet.
+legend-line-going-up = Under construction
+legend-line-going-up-tip = Ordered or being built: it carries no power yet.
 tip-systems = System of { $name }, { $states } states
 tip-systems-short = Short of power: less than { $share } of the demand met
 tip-systems-alone = No line in service
-tip-systems-use = Uses { $demand } GWh a week, { $met } of the demand met
-tip-systems-waiting = Another { $waiting } is waited for by factories that want to change method
+tip-systems-use = Needs { $demand } GWh a week · got { $got } ({ $met })
+tip-systems-waiting = Factories need another { $waiting } GWh/week to switch methods
 tip-node-start = Click: start a line here
 tip-node-end = Click: see the line's preview
 map-line-preview = Preview
-map-short-system = System of { $name }: { $met } met
-map-short-state = { $name }: { $met } met
+map-short-system =
+    System of { $name }
+    { $met } met, { $lack } GWh short
+map-short-state =
+    { $name }
+    { $met } met, { $lack } GWh short
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
@@ -606,3 +610,5 @@ law-effect-base-frontier_access = Share of the land pioneers clear that they may
 law-effect-base-research_state_share = Share of the spending on research paid by the treasury. It is who pays; how much the state wants to spend is the research priority.
 law-effect-base-research_priority = How much the state wants to spend on research above the usual 1% of revenue. It is the size of the spending; who pays is the state share of research.
 law-effect-base-deposit_insurance = Share of bank deposits insured by the state.
+tip-node-line = There is a line between the two already. Click: see it
+map-system = System of { $name }

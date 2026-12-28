@@ -22,7 +22,7 @@ pub mod window;
 pub use components::*;
 pub use figures::{Fold, Stat, collapse, seal};
 pub use icons::{Icon, close_button, icon, icon_button, paint_icon, tool_button};
-pub use surface::{figure, ink, on_paper, one_line, roomy, row_height, sized};
+pub use surface::{figure, ink, larger, lettered, on_paper, one_line, roomy, row_height, sized};
 pub use theme::install;
 pub use trend::Trend;
 pub use window::{TitlePath, WindowSize, row2};

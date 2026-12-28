@@ -389,27 +389,69 @@ fn tip_rect(screen: Rect, pointer: egui::Pos2, size: egui::Vec2) -> Rect {
     Rect::from_min_size(egui::pos2(x, y), size)
 }
 
+/// [`tip_rect`], or the first other side of the pointer where the tip covers none of `clear`; it
+/// slides along the screen before it covers anything, and where no side is free it goes to the one
+/// that covers least.
+fn tip_clear(screen: Rect, pointer: egui::Pos2, size: egui::Vec2, clear: &[Rect]) -> Rect {
+    let usual = tip_rect(screen, pointer, size);
+    let (left, right) = (pointer.x - 18.0 - size.x, pointer.x + 18.0);
+    let (above, below) = (pointer.y - 20.0 - size.y, pointer.y + 20.0);
+    let slid = |x: f32| x.min(screen.right() - size.x).max(screen.left());
+    let top = (clear.iter().filter(|c| c.top() <= pointer.y + 20.0))
+        .fold(above, |y, c| y.min(c.top() - 4.0 - size.y));
+    let sides = [
+        (right, above),
+        (left, below),
+        (left, above),
+        (slid(right), above),
+        (slid(right), top),
+    ]
+    .map(|(x, y)| Rect::from_min_size(egui::pos2(x, y), size));
+    let covers = |r: &Rect| -> f32 {
+        (clear.iter().filter(|c| c.intersects(*r)))
+            .map(|c| c.intersect(*r).area())
+            .sum()
+    };
+    (std::iter::once(usual).chain(sides))
+        .filter(|r| screen.contains_rect(*r))
+        .min_by(|a, b| covers(a).total_cmp(&covers(b)))
+        .unwrap_or(usual)
+}
+
 /// Small tooltip next to the pointer: the state in bold, its country below, and a line from
 /// the current map mode when there is one. An empty `detail` leaves no line.
 pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra: Option<&str>) {
+    paint_tip_clear(ui, pointer, [title, detail], extra, &[], 0.0);
+}
+
+/// [`paint_tip`] on the side of the pointer where it covers none of `clear`, with the letters
+/// `step` points larger.
+pub fn paint_tip_clear(
+    ui: &Ui,
+    pointer: egui::Pos2,
+    [title, detail]: [&str; 2],
+    extra: Option<&str>,
+    clear: &[Rect],
+    step: f32,
+) {
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
         egui::Id::unique("map-tip"),
     ));
     let t = painter.layout_no_wrap(
         title.to_owned(),
-        bf_ui_kit::theme::sans_semibold(size::LABEL),
+        bf_ui_kit::theme::sans_semibold(size::LABEL + step),
         color::TEXT,
     );
     let d = painter.layout_no_wrap(
         detail.to_owned(),
-        bf_ui_kit::theme::sans(size::SMALL),
+        bf_ui_kit::theme::sans(size::SMALL + step),
         color::TEXT_MUTED,
     );
     let e = extra.map(|x| {
         painter.layout_no_wrap(
             x.to_owned(),
-            bf_ui_kit::theme::sans_medium(size::SMALL),
+            bf_ui_kit::theme::sans_medium(size::SMALL + step),
             color::TEXT,
         )
     });
@@ -422,7 +464,7 @@ pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra:
     let e_w = e.as_ref().map_or(0.0, |g| g.size().x);
     let size = egui::vec2(t.size().x.max(d.size().x).max(e_w), t.size().y + d_h + e_h)
         + egui::vec2(20.0, 14.0);
-    let r = tip_rect(ui.ctx().content_rect(), pointer, size);
+    let r = tip_clear(ui.ctx().content_rect(), pointer, size, clear);
     painter.rect(
         r,
         bf_ui_kit::tokens::radius::MD,
@@ -486,6 +528,19 @@ fn owners_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tip_leaves_the_card_and_the_ends_in_sight() {
+        let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(960.0, 540.0));
+        let node =
+            |x: f32, y: f32| Rect::from_center_size(egui::pos2(x, y), egui::Vec2::splat(28.0));
+        let card = Rect::from_min_size(egui::pos2(386.0, 348.0), egui::vec2(460.0, 180.0));
+        let clear = [node(640.0, 288.0), node(705.0, 257.0), card];
+        let size = egui::vec2(375.0, 84.0);
+        let r = tip_clear(screen, egui::pos2(645.0, 293.0), size, &clear);
+        assert!(screen.contains_rect(r), "{r:?}");
+        assert!(!clear.iter().any(|c| c.intersects(r)), "{r:?}");
+    }
 
     #[test]
     fn the_banner_stays_clear_of_the_buttons_and_the_sidebar() {

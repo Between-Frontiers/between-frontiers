@@ -132,7 +132,7 @@ fn rows_in_order<'a>(view: &'a WorksView, draft: Option<&[WorkKey]>) -> Vec<&'a 
 /// The font of a cell `w` wide: a number ("45 %", "US$ 3,2 mi") is typed on paper where it fits;
 /// words and dates are not.
 fn cell_font(ui: &Ui, text: &str, w: f32) -> egui::FontId {
-    let sans = bf_ui_kit::theme::sans(size::SMALL);
+    let sans = bf_ui_kit::theme::sans(bf_ui_kit::lettered(ui, size::SMALL));
     let number = text
         .trim_start_matches("US")
         .starts_with(|c: char| c.is_ascii_digit() || matches!(c, '$' | '−'));
@@ -174,19 +174,16 @@ pub(super) fn cell(
 /// A name cell: shortened with an ellipsis when too long, whole on hover.
 pub(super) fn name_cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32) {
     let r = Rect::from_min_size(egui::pos2(x, top), vec2(w, ROW));
+    let font = bf_ui_kit::theme::sans(bf_ui_kit::lettered(ui, size::SMALL));
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(r)
             .layout(Layout::left_to_right(Align::Center)),
         |ui| {
             ui.add(
-                egui::Label::new(
-                    RichText::new(text)
-                        .font(bf_ui_kit::theme::sans(size::SMALL))
-                        .color(tint),
-                )
-                .selectable(false)
-                .truncate(),
+                egui::Label::new(RichText::new(text).font(font).color(tint))
+                    .selectable(false)
+                    .truncate(),
             );
         },
     );
@@ -207,18 +204,23 @@ pub(super) fn progress_bar(ui: &mut Ui, bar: Rect, progress: f64) {
 }
 
 /// Column widths of the public works' list: number, building, state, progress, ready, buttons.
-struct Columns {
-    num: f32,
+pub(super) struct Columns {
+    pub num: f32,
     building: f32,
     state: f32,
-    progress: f32,
-    ready: f32,
+    pub progress: f32,
+    pub ready: f32,
 }
 
 impl Columns {
-    const BUTTONS: f32 = 120.0;
+    pub(super) const BUTTONS: f32 = 120.0;
 
-    fn new(width: f32) -> Self {
+    /// The room of the names: the building and the state.
+    pub(super) fn names(&self) -> f32 {
+        self.building + self.state
+    }
+
+    pub(super) fn new(width: f32) -> Self {
         let num = 34.0;
         let progress = BAR + 56.0;
         let ready = 150.0;
@@ -234,6 +236,11 @@ impl Columns {
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
+    let on = super::large(ui.ctx());
+    bf_ui_kit::larger(ui, on, |ui| tab(ui, cx));
+}
+
+fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
     let Some(view) = cx.snap.works.clone() else {
         bf_ui_kit::muted(ui, &i18n.tr(super::government::waiting_key(cx.snap)));

@@ -592,6 +592,19 @@ pub fn at_foot(screen: Rect, size: Vec2, panels: &[Rect]) -> Rect {
     place(middle, area.bottom())
 }
 
+/// [`at_foot`], moved as far to the left as the panels beside it let it: the middle of a small map
+/// stays in sight.
+pub fn at_foot_left(screen: Rect, size: Vec2, panels: &[Rect]) -> Rect {
+    let r = at_foot(screen, size, panels);
+    let beside = |p: &&Rect| {
+        let near = GAP - 0.5;
+        p.center().x < r.center().x && p.bottom() + near > r.top() && p.top() - near < r.bottom()
+    };
+    let left =
+        (panels.iter().filter(beside)).fold(screen.left() + GAP, |x, p| x.max(p.right() + GAP));
+    r.translate(vec2(left.min(r.left()) - r.left(), 0.0))
+}
+
 /// Ways out of the blocks for `r`: beside each block (left, right, above, below), and for a
 /// panel that may shrink, its bottom raised above a block or its top lowered under one.
 fn candidates(r: Rect, blocks: &[Rect], min_height: Option<f32>) -> Vec<Rect> {
