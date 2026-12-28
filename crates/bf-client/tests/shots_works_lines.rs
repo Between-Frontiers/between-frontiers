@@ -1,13 +1,11 @@
 //! Prints of the power lines in Government → Works (switch `power_lines`): one going up, those
 //! offered, one picked and asked for; and the line going up on the map.
-//! `BF_RULES=power_lines cargo test -p bf-client --release --test shots_works_lines -- --ignored`;
+//! `BF_PROFILE=play cargo test -p bf-client --release --test shots_works_lines -- --ignored`;
 //! images in `target/screenshots/works-lines/`.
 
 #[path = "common/shots.rs"]
 mod shots;
 
-use bf_client::map::lens::Lens;
-use bf_client::power_view::Standing;
 use bf_sim::econ::line_works::prospects;
 use bf_sim::game::GameCommand;
 use egui_kittest::kittest::Queryable;
@@ -40,12 +38,12 @@ fn last(h: &mut Game<'_>, part: &str, click: bool) {
 }
 
 #[test]
-#[ignore = "needs a GPU, the generated map and BF_RULES=power_lines; run with --ignored"]
+#[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
 fn a_line_is_asked_for_and_goes_up() {
     let user = std::env::temp_dir().join(format!("bf-shots-works-lines-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
-    assert!(data.switches.power_lines, "run with BF_RULES=power_lines");
+    assert!(data.switches.power_lines, "run with BF_PROFILE=play");
     let mut s = session("GER", Date::new(YEAR, 1, 2), data.switches);
     let rules = data.rules();
     // The country with the most lines worth stringing.
@@ -108,18 +106,11 @@ fn a_line_is_asked_for_and_goes_up() {
         last(&mut h, asked, false);
         shot(&mut h, THEME, &name("asked"));
         // The same line on the map.
-        h.key_press(egui::Key::Escape);
-        settle(&mut h);
-        let shared = &mut h.state_mut().shared;
-        let world = shared.world.as_ref().unwrap();
-        let up = |l: &&bf_client::power_view::MapLine| l.standing == Standing::GoingUp;
-        let power = world.live_power.clone().expect("the lines");
-        println!(
-            "{} going up on the map",
-            power.lines.iter().filter(up).count()
+        last(
+            &mut h,
+            if pt { "Ver no mapa" } else { "See on the map" },
+            true,
         );
-        let view = shared.map_view.as_mut().unwrap();
-        bf_client::screens::lens_panel::choose(view, world, Lens::Systems, YEAR);
         settle(&mut h);
         shot(&mut h, THEME, &name("map"));
     }

@@ -1,6 +1,6 @@
 //! Prints of the power lines (switch `power_lines`): the lens of the systems from afar and up
 //! close, and the lines beside the railways on the political map; and what a frame of them costs.
-//! `BF_RULES=power_lines cargo test -p bf-client --release --test shots_power_lines -- --ignored`;
+//! `BF_PROFILE=play cargo test -p bf-client --release --test shots_power_lines -- --ignored`;
 //! images in `target/screenshots/power-lines/`.
 
 #[path = "common/shots.rs"]
@@ -47,7 +47,7 @@ fn point_at(h: &mut Game<'_>, at: egui::Pos2) -> egui::Pos2 {
 
 fn snapshot(h: &Game<'_>) -> bf_client::sim::Snapshot {
     match &h.state().screen {
-        bf_client::app::Screen::Game(g) => g.snapshot(),
+        bf_client::screens::Screen::Game(g) => g.snapshot(),
         _ => panic!("no game on the screen"),
     }
 }
@@ -63,25 +63,33 @@ fn click_at(h: &mut Game<'_>, at: egui::Pos2) {
 /// A staged world of 1934: Germany with one line cut by the border, one going up over a state
 /// without a line, one asked for on the map; the tips; the lens with the rule off.
 #[test]
-#[ignore = "needs a GPU, the generated map and BF_RULES=power_lines; run with --ignored"]
+#[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
 fn the_marks_and_the_choice_on_the_map() {
     use bf_sim::econ::power_lines::{Line, LineWork};
     use laplace_schelling::Fixed;
     let user = std::env::temp_dir().join(format!("bf-shots-power-stage-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
-    assert!(data.switches.power_lines, "run with BF_RULES=power_lines");
-    let mut s = session("GER", Date::new(YEAR, 1, 2), data.switches.clone());
+    assert!(data.switches.power_lines, "run with BF_PROFILE=play");
+    let mut s = session("GER", Date::new(YEAR, 1, 2), data.switches);
     let w = s.sim.world_mut();
     let ger = (w.countries.iter())
         .position(|(_, c)| c.tag == "GER")
         .unwrap() as u16;
     let regions = &w.econ.regions;
+    let of_state: std::collections::BTreeMap<u16, u32> = (regions.iter().enumerate())
+        .map(|(i, r)| (r.state, i as u32))
+        .collect();
     let near = |home: bool| -> Vec<(u32, u32)> {
         (regions.iter().enumerate())
             .filter(|(_, r)| r.market == ger)
-            .flat_map(|(i, r)| r.neighbours.iter().map(move |&n| (i as u32, n)))
-            .filter(|&(i, n)| (regions[n as usize].market == ger) == home)
+            .flat_map(|(i, r)| {
+                let beside = data.border_rules.neighbours.get(&r.state);
+                (beside.into_iter().flatten())
+                    .filter_map(|n| of_state.get(n))
+                    .map(move |&n| (i as u32, n))
+            })
+            .filter(|&(_, n)| (regions[n as usize].market == ger) == home)
             .filter(|&(i, n)| !home || i < n)
             .collect()
     };
@@ -215,7 +223,7 @@ fn the_lens_with_the_rule_off() {
     let _ = std::fs::remove_dir_all(&user);
     let mut switches = (bf_sim::data::GameData::load(&root()).expect("game data")).switches;
     if switches.power_lines {
-        println!("run without BF_RULES for this print");
+        println!("run without BF_PROFILE for this print");
         return;
     }
     switches.power_lines = false;
@@ -236,12 +244,12 @@ fn the_lens_with_the_rule_off() {
 
 /// Germany in January 1934, by when many countries have lines.
 #[test]
-#[ignore = "needs a GPU, the generated map and BF_RULES=power_lines; run with --ignored"]
+#[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
 fn the_lines_and_their_systems() {
     let user = std::env::temp_dir().join(format!("bf-shots-power-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let switches = (bf_sim::data::GameData::load(&root()).expect("game data")).switches;
-    assert!(switches.power_lines, "run with BF_RULES=power_lines");
+    assert!(switches.power_lines, "run with BF_PROFILE=play");
     let s = session("GER", Date::new(YEAR, 1, 2), switches);
     for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
         let save = write_campaign(&user, &s, "Linhas", "GER");
@@ -269,7 +277,7 @@ fn the_lines_and_their_systems() {
             ("world", Lens::Systems, true, (4550.0, 1900.0), 0.17),
             ("europe", Lens::Systems, true, (4400.0, 1330.0), 0.9),
             ("germany", Lens::Systems, false, (4400.0, 1330.0), 3.0),
-            ("close", Lens::Systems, false, (4400.0, 1330.0), 9.0),
+            ("close", Lens::Systems, false, (4379.0, 1320.0), 9.0),
             (
                 "close-political",
                 Lens::Political,

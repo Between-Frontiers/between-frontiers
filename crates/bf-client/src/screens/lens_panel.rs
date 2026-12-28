@@ -909,6 +909,11 @@ fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> 
             let args = [("systems", count)];
             bf_ui_kit::small(ui, &i18n.tr_args("legend-systems-count", &args));
         } else {
+            let mine = view.mine.iter().position(|m| *m);
+            let owner = mine.and_then(|s| world.states.get(s)?.owner);
+            if let Some(c) = owner.and_then(|c| world.countries.get(c)) {
+                bf_ui_kit::body(ui, &crate::text::country_name(i18n, &c.def.tag));
+            }
             out = power_figures(ui, i18n, world, view, false);
         }
     });

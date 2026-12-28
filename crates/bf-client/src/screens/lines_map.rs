@@ -19,6 +19,8 @@ use crate::text::money;
 use crate::world::World;
 
 const WIDTH: f32 = 460.0;
+/// Room of the button that lets go of the choice.
+const CLEAR: f32 = 80.0;
 
 pub struct Sources<'a> {
     pub i18n: &'a I18n,
@@ -60,7 +62,7 @@ pub fn click(target: Target, view: &PowerView, wires: &mut Wires) -> bool {
 
 /// A line in words, for the tip and the card.
 pub struct Words {
-    /// "Saxony ↔ Brandenburg".
+    /// "Saxony – Brandenburg".
     pub ends: String,
     /// "110 kV, 2 circuits".
     pub what: String,
@@ -77,7 +79,7 @@ fn name(i18n: &I18n, world: &World, s: usize) -> String {
 }
 
 fn ends(i18n: &I18n, world: &World, [a, b]: [usize; 2]) -> String {
-    format!("{} ↔ {}", name(i18n, world, a), name(i18n, world, b))
+    format!("{} – {}", name(i18n, world, a), name(i18n, world, b))
 }
 
 pub fn words(i18n: &I18n, world: &World, line: &MapLine) -> Words {
@@ -220,9 +222,13 @@ pub fn panel(
         None => i18n.tr("line-map-title"),
     };
     let mut clear = false;
-    ui.horizontal(|ui| {
-        bf_ui_kit::heading(ui, &title);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    ui.horizontal_top(|ui| {
+        // Two long names go on to a second row, beside the button.
+        ui.vertical(|ui| {
+            ui.set_max_width(ui.available_width() - CLEAR);
+            bf_ui_kit::heading(ui, &title);
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
             let b = Button::ghost(&i18n.tr("line-map-clear"))
                 .size(ButtonSize::Small)
                 .show(ui);

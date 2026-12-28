@@ -93,6 +93,8 @@ pub struct Wires {
     pub under: Option<Target>,
     seen: Option<Arc<PowerView>>,
     lines: Vec<(MapLine, Way)>,
+    /// Where the node of each state stands, in texels.
+    places: Vec<Option<Pos2>>,
     tile: Option<TextureHandle>,
 }
 
@@ -121,6 +123,7 @@ impl Wires {
         let Some(view) = &world.live_power else {
             self.seen = None;
             self.lines.clear();
+            self.places.clear();
             return;
         };
         if self.seen.as_ref().is_some_and(|s| Arc::ptr_eq(s, view)) {
@@ -129,17 +132,22 @@ impl Wires {
         self.seen = Some(Arc::clone(view));
         let laid = |l: &MapLine| Some((*l, lay(cities, l.states)?));
         self.lines = view.lines.iter().filter_map(laid).collect();
+        self.places = (0..view.of.len()).map(|s| cities.of_state(s)).collect();
+    }
+
+    fn place(&self, s: usize) -> Option<Pos2> {
+        *self.places.get(s)?
     }
 
     /// The node or the line at a point of the screen; a node comes first, where lines meet.
-    pub fn at(&self, cities: &Cities, rect: Rect, camera: &Camera, pos: Pos2) -> Option<Target> {
+    pub fn at(&self, rect: Rect, camera: &Camera, pos: Pos2) -> Option<Target> {
         let view = self.seen.as_deref()?;
         let far = distance(camera.zoom);
         if far == Distance::World {
             return None;
         }
         let near = |s: usize| {
-            let at = camera.to_screen(rect, cities.of_state(s)?);
+            let at = camera.to_screen(rect, self.place(s)?);
             let d = at.distance(pos);
             (d <= NODE_REACH).then_some((d, Target::Node(s)))
         };
@@ -239,6 +247,13 @@ pub fn paint(
         let around = Rect::from_two_pos(w.ends[0], w.ends[1]);
         sight.intersects(around.expand(around.size().length() * BEND))
     });
+    // The halo of the line chosen goes under its stroke.
+    let picked = |(l, _): &&(MapLine, Way)| {
+        (wires.picked).is_some_and(|[a, b]| l.states == [a, b] || l.states == [b, a])
+    };
+    if let Some((_, way)) = wires.lines.iter().find(picked).filter(|_| on) {
+        chosen(painter, rect, camera, way, true);
+    }
     let home = world
         .live_power
         .as_ref()
@@ -288,12 +303,12 @@ pub fn paint_marks(
     let painter = ui.painter();
     let far = distance(camera.zoom);
     let sight = camera.sight(rect).expand(12.0 / camera.zoom);
-    let place = |s: usize| cities.of_state(s).filter(|p| sight.contains(*p));
+    let place = |s: usize| wires.place(s).filter(|p| sight.contains(*p));
     let mut taken: Vec<Rect> = Vec::new();
     if far > Distance::World {
-        if let Some(way) = wires.picked.and_then(|states| lay(cities, states)) {
-            let there = view.line(wires.picked.unwrap_or_default()).is_some();
-            chosen(painter, rect, camera, &way, there);
+        let missing = wires.picked.filter(|states| view.line(*states).is_none());
+        if let Some(way) = missing.and_then(|states| lay(cities, states)) {
+            chosen(painter, rect, camera, &way, false);
         }
         for (line, way) in &wires.lines {
             let middle = way.at(0.5);
@@ -314,7 +329,7 @@ pub fn paint_marks(
         }
     }
     let raise = if far == Distance::World { 0.0 } else { 18.0 };
-    for (at, used) in shortages(view, |s| cities.of_state(s)) {
+    for (at, used) in shortages(view, |s| wires.place(s)) {
         let at = camera.to_screen(rect, at) - vec2(0.0, raise);
         let r = Rect::from_center_size(at, Vec2::splat(20.0));
         if !rect.intersects(r) || taken.iter().any(|t| t.intersects(r)) {
@@ -473,7 +488,7 @@ fn chosen(painter: &egui::Painter, rect: Rect, camera: &Camera, way: &Way, there
     let course: Vec<Pos2> = (0..=24u8)
         .map(|i| camera.to_screen(rect, way.at(f32::from(i) / 24.0)))
         .collect();
-    let halo = label_paper(if there { 130 } else { 210 });
+    let halo = label_paper(210);
     painter.add(Shape::line(course.clone(), Stroke::new(12.0, halo)));
     if !there {
         painter.extend(Shape::dotted_line(&course, label_ink(255), 7.0, 2.0));

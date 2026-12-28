@@ -1322,7 +1322,7 @@ impl MapView {
     ) {
         let on = |texel: Option<Pos2>| {
             let pos = camera.to_screen(rect, texel?);
-            self.wires.at(&self.cities, rect, camera, pos)
+            self.wires.at(rect, camera, pos)
         };
         (out.hovered_power, out.clicked_power) = (on(out.hovered_at), on(out.clicked_at));
         self.wires.under = out.hovered_power;
