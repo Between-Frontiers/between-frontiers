@@ -41,6 +41,14 @@ pub struct Answer {
     pub under: Option<Label>,
 }
 
+/// Gold under the legal cover: for how many weeks in a row, the cover and the legal one, shares.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GoldShort {
+    pub weeks: u16,
+    pub cover: f64,
+    pub legal: f64,
+}
+
 /// The open crisis of the player's country, as its page shows it. Shares are of 1.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlumpView {
@@ -60,8 +68,8 @@ pub struct SlumpView {
     pub weak: u8,
     pub jobless: f64,
     pub jobless_then: f64,
-    /// Weeks in a row under the legal cover, on the gold standard.
-    pub gold_short: u16,
+    /// The gold standard's cover, while it is under the legal one.
+    pub gold_short: Option<GoldShort>,
     /// The output per week of each month kept, the oldest first; the last is the month before
     /// this one.
     pub months: Vec<f64>,
@@ -126,8 +134,13 @@ pub(super) fn entry(
         jobless: f(s.jobless),
         jobless_then: f(open.jobless),
         gold_short: gold
-            .filter(|g| g.regime == Regime::Gold)
-            .map_or(0, |g| g.weeks_short),
+            .filter(|g| g.regime == Regime::Gold && g.weeks_short > 0)
+            .zip(rules.gold.and_then(|r| r.legal_cover.get(c)))
+            .map(|(g, legal)| GoldShort {
+                weeks: g.weeks_short,
+                cover: f(g.cover),
+                legal: f(*legal),
+            }),
         months: s.output.iter().map(|v| f(*v)).collect(),
         tax: f(adjust - Fixed::ONE),
         bought: f(austerity(m) - Fixed::ONE),
@@ -176,12 +189,8 @@ fn answers(
     }
     let b = &m.budget;
     out.push(Answer {
-        today: Some(label("slump-today-works").value("money", Value::Money(f(b.works)))),
-        under: Some(
-            label("slump-today-works-queue")
-                .value("n", Value::Count(works.public as i64))
-                .value("cash", Value::Money(f(m.treasury))),
-        ),
+        today: Some(label("slump-today-works").value("money", Value::MoneyShort(f(b.works)))),
+        under: Some(label("slump-today-works-queue").value("n", Value::Count(works.public as i64))),
         ..new("works", OUTPUT, Some(Screen::Works))
     });
     let paid = b.payroll + b.goods + b.services + b.works + b.interest;
@@ -198,7 +207,7 @@ fn answers(
             } else {
                 "slump-today-surplus"
             })
-            .value("money", Value::Money(balance.abs())),
+            .value("money", Value::MoneyShort(balance.abs())),
         ),
         under: (gdp > 0.0)
             .then(|| label("slump-today-of-gdp").value("share", Value::Share(balance.abs() / gdp))),
@@ -212,9 +221,7 @@ fn answers(
         } else {
             State::Open
         },
-        today: Some(
-            label("slump-today-rate").value("rate", Value::Percent(f(m.money.policy_rate))),
-        ),
+        today: Some(label("slump-today-rate").value("rate", Value::Rate(f(m.money.policy_rate)))),
         ..new("rate", PROFIT, Some(Screen::Money))
     });
     if let Some(g) = rules.gold.and(world.gold.countries.get(c)) {

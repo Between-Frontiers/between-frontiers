@@ -265,6 +265,15 @@ pub fn meter(ui: &mut Ui, label: &str, value: &str, share: Option<f64>, tip: &st
     told(drawn.response, false, format!("{label}: {value}"), tip)
 }
 
+/// A bar of a line of text, `width` wide: for a count the text beside it already writes.
+pub fn line_bar(ui: &mut Ui, share: f64, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, BAR_H), Sense::hover());
+    track(ui, rect);
+    let mut done = rect;
+    done.set_width(rect.width() * share.clamp(0.0, 1.0) as f32);
+    fill_bar(ui, done, ink(ui).accent);
+}
+
 /// How far a figure is from a threshold (A9): the bar, a mark where the threshold is, and what is
 /// missing, said.
 #[must_use]

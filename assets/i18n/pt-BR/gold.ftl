@@ -96,17 +96,17 @@ gold-reserves-net-tip = Reservas menos a nossa moeda nas reservas de fora: o que
 gold-decision-open-join = Aderir ao padrão-ouro…
 gold-decision-open-leave = Sair do padrão-ouro…
 gold-decision-title = Padrão-ouro
-gold-decision-now = Hoje: { $regime }, { $by }. Cada escolha mostra o que daria nesta semana; vale na semana seguinte, com um ponto de restauração antes.
+gold-decision-now = Hoje: { $regime }, { $by }. A escolha vale na semana seguinte.
 gold-decision-parity = Paridade { $parity } (1925 = 100), em vez da de hoje: a moeda fica { $gap } acima do valor de mercado
 gold-decision-cover = Cobertura que teria { $cover } · legal { $legal } · piso { $floor } · { $margin }
 gold-margin-over = folga de { $value }
 gold-margin-short = faltam { $value } para a legal
 gold-decision-defense = Abaixo da legal: { $points } a mais nos juros desde a primeira semana.
-gold-decision-parity-today = Paridade de hoje: { $parity } (1925 = 100). As opções partem dela, salvo onde dizem outra.
-gold-decision-float-today = Câmbio de hoje: { $parity } (1925 = 100), sem paridade. As opções partem dele, salvo onde dizem outro valor.
-gold-decision-rate = Juros: hoje { $now } → passam a ≈ { $next }
-gold-decision-rate-same = Juros: { $now }, sem mudança
-gold-decision-rate-fixed = Juros: { $now }, fixados pelo governo
+gold-decision-parity-today = Paridade de hoje: { $parity } (1925 = 100)
+gold-decision-float-today = Câmbio de hoje: { $parity } (1925 = 100), sem paridade
+gold-decision-rate = Juros ao ano: hoje { $now } → passam a ≈ { $next }
+gold-decision-rate-same = Juros ao ano: { $now }, sem mudança
+gold-decision-rate-fixed = Juros ao ano: { $now }, fixados pelo governo
 gold-decision-no-prewar = Sem paridade de antes da guerra nos dados deste país: só dá para aderir no câmbio do dia.
 gold-decision-confirm = Confirmar
 gold-choice-prewar-title = Aderir na paridade de antes da guerra
@@ -116,7 +116,7 @@ gold-choice-control-title = Segurar a paridade sob controle cambial
 gold-choice-rule-title = Devolver o câmbio ao banco central
 gold-choice-prewar-means = A moeda volta ao valor de antes da guerra: prestígio e crédito, mas a paridade fica acima do mercado e as exportações perdem preço.
 gold-choice-market-means = O câmbio fica onde está: sem perda de competitividade, e a cobertura é a de hoje.
-gold-choice-float-means = O câmbio anda até a paridade do poder de compra, e os juros voltam a seguir a inflação e o emprego; quem tem a nossa moeda perde se ela cair, e o prêmio de risco sobe por alguns anos.
+gold-choice-float-means = O câmbio passa a seguir a diferença entre os preços daqui e os de fora, e os juros voltam a seguir a inflação e o emprego; quem tem a nossa moeda perde se ela cair, e o prêmio de risco sobe por alguns anos.
 gold-choice-control-means = A paridade fica atrás do controle cambial: sem a regra da cobertura, e o que o país não consegue pagar fica bloqueado lá fora.
 gold-choice-rule-means = O banco central volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.
 gold-choice-prewar-confirm = Aderir na paridade de antes da guerra vale na semana que vem. Se a cobertura ficar abaixo da legal, os juros sobem e o banco para de criar moeda. Um ponto de restauração é gravado antes.

@@ -615,9 +615,23 @@ map-system = System of { $name }
 
 ## Opening a campaign
 
-loading-data = Reading the game's data
+loading-data = Reading the data
+loading-data-done = Data read
+loading-data-next = Read the data
 loading-world = Building the world
+loading-world-done = World built
+loading-world-next = Build the world
 loading-save = Opening the saved world
+loading-save-done = Saved world opened
+loading-save-next = Open the saved world
 loading-figures = Working out the first figures
+loading-figures-done = First figures done
+loading-figures-next = Work out the first figures
 loading-file = Saving the campaign
+loading-file-done = Campaign saved
+loading-file-next = Save the campaign
 loading-stopped = the loading stopped halfway
+loading-new = New campaign: { $name }
+loading-continue = Continuing { $name }
+loading-back = Going back to the point: { $name }
+loading-time = Loading for { $seconds } s
