@@ -3519,7 +3519,7 @@ pub struct Switches {
     /// more levels of a kind of heavy, light or military factory a state has at work, the more each
     /// makes, up to 13 % at twenty levels, over years. The start keeps each country's output, and a
     /// campaign that begins to count later moves no factory that day. Saves the levels that count
-    /// (version 125). Off: the tenth steel mill of a state makes what the first does.
+    /// (version 129). Off: the tenth steel mill of a state makes what the first does.
     pub plant_scale: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the

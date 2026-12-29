@@ -14078,8 +14078,8 @@ pub struct V124 {
     crisis_orders: crate::slump::OrdersState,
 }
 
-/// 124 → 125: before the factories that count in each state (`GameWorld::plant_scale`).
-pub fn v124_to_v125(w: V124) -> GameWorld {
+/// 124 → 129: before the factories that count in each state (`GameWorld::plant_scale`).
+pub fn v124_to_v129(w: V124) -> GameWorld {
     GameWorld {
         scenario: w.scenario,
         player: w.player,

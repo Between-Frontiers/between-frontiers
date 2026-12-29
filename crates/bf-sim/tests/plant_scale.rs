@@ -7,7 +7,7 @@ use bf_sim::data::GameData;
 use bf_sim::econ::plant_scale::{FULL, PlantScale, covers};
 use bf_sim::econ::{level_tfp, plant_tfp};
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
 use laplace_schelling::Date;
 use laplace_schelling::Fixed;
 use laplace_schelling::hash::hash_of;
@@ -16,6 +16,9 @@ fn data(rules: &str) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"))
 }
+
+/// The version of the saves without the factories that count.
+const BEFORE: u32 = 124;
 
 fn factors(w: &GameWorld) -> Vec<Vec<Fixed>> {
     (w.econ.regions.iter())
@@ -59,19 +62,28 @@ fn the_start_keeps_each_countrys_output() {
     assert!(least < 0.97 && most > 1.02, "{least} {most}");
 }
 
-/// A campaign that did not count it moves no factory on the day it begins to; from there a state
-/// that grows gains, and one that empties loses.
+/// A save of before the rule moves no factory on the day it opens with it, nor when the count
+/// begins; from there a state that grows gains, and one that empties loses.
 #[test]
 fn a_campaign_under_way_starts_level() {
     let d = data("plant_scale");
     let start = Date::new(1925, 1, 1);
-    let mut s = Session::new(data("").new_world(), 1925, start, 2, Some(d.rules()));
-    s.sim.run_until(Date::new(1925, 2, 2));
+    let mut old = Session::new(data("").new_world(), 1925, start, 2, Some(data("").rules()));
+    old.sim.run_until(Date::new(1925, 2, 10));
+    // The version before lacks the three lists, empty here: a zero each.
+    let mut bytes = encode_world(old.world(), None).unwrap();
+    assert_eq!(bytes.split_off(bytes.len() - 3), [0; 3]);
+    let at = WORLD_MAGIC.len();
+    bytes[at..at + 4].copy_from_slice(&BEFORE.to_le_bytes());
+    let level = |w: &GameWorld| factors(w).iter().flatten().all(|f| *f == Fixed::ONE);
+    let opened = decode_world(&bytes).unwrap();
+    assert_eq!(&opened, old.world());
+    let mut s = Session::new(opened, 1925, Date::new(1925, 2, 10), 2, Some(d.rules()));
+    s.sim.run_until(Date::new(1925, 2, 11));
+    assert!(level(s.world()));
+    s.sim.run_until(Date::new(1925, 3, 2));
     let w = s.world();
-    assert!(!w.plant_scale.is_empty());
-    for f in factors(w).iter().flatten() {
-        assert_eq!(*f, Fixed::ONE);
-    }
+    assert!(!w.plant_scale.is_empty() && level(w));
     let kind = d.catalogue.building("steel_mill").unwrap() as u16;
     let at = |w: &GameWorld, n: std::ops::Range<i64>| {
         (w.econ.regions.iter())
@@ -90,13 +102,13 @@ fn a_campaign_under_way_starts_level() {
             .unwrap()
     };
     let (grown, emptied) = (read(small), read(big));
-    assert!((grown.settled - 0.127).abs() < 0.001 && grown.now < 0.03);
+    assert!(grown.factor == 1.0 && emptied.factor == 1.0);
+    assert!(grown.coming > 0.09 && grown.coming < 0.128, "{grown:?}");
     assert_eq!(
-        grown.with_more, grown.settled,
+        grown.with_more, grown.coming,
         "past {FULL} levels one more adds nothing"
     );
-    assert!(emptied.settled == 0.0 && emptied.now > 0.03);
-    assert!((emptied.with_more - 0.066).abs() < 0.001);
+    assert!(emptied.coming < -0.03 && emptied.with_more > emptied.coming);
     let farm = d.catalogue.buildings.iter().position(|b| b.farm.is_some());
     let farm = farm.unwrap() as u16;
     assert!((w.plant_scale.reading(&d.catalogue, &econ, small, farm, 1)).is_none());

@@ -95,22 +95,23 @@ pub struct PlantScale {
     pub base: Vec<Vec<(u16, i64)>>,
 }
 
-/// What the screen says of one kind of factory in a state ([`PlantScale::reading`]). The gains are
-/// over a factory alone in its state.
+/// What the screen says of one kind of factory in a state ([`PlantScale::reading`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
     /// Levels at work today.
     pub at_work: f64,
-    /// Gain today: 0.066 is 6.6 % more.
-    pub now: f64,
-    /// Gain in the years ahead with today's levels.
-    pub settled: f64,
-    /// Gain in the years ahead with the levels asked about at work too.
-    pub with_more: f64,
     /// What a level makes today over what it would without the rule, which counts from the start of
     /// the campaign: 1.02 is 2 % more.
     pub factor: f64,
+    /// How much more each level will make than today if the state keeps today's levels: 0.03 is 3 %
+    /// more, a negative one a loss.
+    pub coming: f64,
+    /// The same with the levels asked about at work too.
+    pub with_more: f64,
 }
+
+/// Years in which nine tenths of a [`Reading`]'s change have come (0.8 of it is left each year).
+pub const YEARS: i64 = 10;
 
 impl PlantScale {
     pub fn is_empty(&self) -> bool {
@@ -201,7 +202,7 @@ impl PlantScale {
         }
     }
 
-    /// The gain of the factories of `kind` in a state, today and with `more` levels at work;
+    /// What the factories of `kind` in a state gain, today and with `more` levels at work;
     /// `None` with the switch off and for what the rule does not cover.
     pub fn reading(
         &self,
@@ -215,15 +216,13 @@ impl PlantScale {
         if !cat.buildings.get(usize::from(kind)).is_some_and(covers) {
             return None;
         }
-        let parts = |x: i64| x as f64 / ONE as f64;
-        let over = |n: i64| parts(gain(n)) - 1.0;
-        let (work, now) = (at_work(r, kind), find(levels, kind));
+        let (work, now) = (at_work(r, kind), gain(find(levels, kind)));
+        let over = |to: i64, from: i64| to as f64 / from.max(1) as f64;
         Some(Reading {
-            at_work: parts(work),
-            now: over(now),
-            settled: over(work),
-            with_more: over(work.saturating_add(more.saturating_mul(ONE))),
-            factor: parts(gain(now)) / parts(self.base_of(region, kind).max(1)),
+            at_work: over(work, ONE),
+            factor: over(now, self.base_of(region, kind)),
+            coming: over(gain(work), now) - 1.0,
+            with_more: over(gain(work.saturating_add(more.saturating_mul(ONE))), now) - 1.0,
         })
     }
 }

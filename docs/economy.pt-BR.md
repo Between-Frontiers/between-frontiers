@@ -968,8 +968,9 @@ tecnologia) nos Estados Unidos de 1972 a 1992 (Henderson, 2001), e a densidade, 
 primeiros anos e 12 % depois (Greenstone, Hornbeck e Moretti, 2010). O 0,04 e o teto são escolha de
 desenho: tudo isso foi medido depois de 1970.
 
-**Para a tela:** `PlantScale::reading` dá o ganho de hoje, o que virá com os níveis de hoje e o que
-virá com mais K níveis.
+**Para a tela:** `PlantScale::reading` dá quanto cada nível vai produzir a mais que hoje, com os
+níveis de hoje e com mais K; nove décimos disso chegam em dez anos (`plant_scale::YEARS`). O ganho
+bruto da tabela não vai para a tela: na campanha já começada, o polo de 10 níveis não recebe os 9,6 %.
 
 ## O vendedor recebe o que se pagou (`seller_gets_what_was_paid`, desligada)
 
