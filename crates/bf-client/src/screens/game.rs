@@ -843,7 +843,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // Border changes: owners, new countries, the map's colours and borders, the flags.
     if let (Some(owners), Some(world)) = (&snap.owners, &mut shared.world)
-        && world.apply_owners(owners)
+        && world.apply_borders(owners, &snap.newborn)
     {
         world.live = state
             .live_figures
@@ -2194,6 +2194,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         && state.journal.is_none()
     {
         let mut place = shared.hud.layout.window("war");
+        if let Some(w) = &mut state.war {
+            let table = snap.treaty_table.as_deref();
+            let offers = table.iter().flat_map(|t| {
+                (t.incoming.iter()).filter_map(|l| Some((l.from.clone(), l.peace(&t.me)?)))
+            });
+            w.offers = offers.collect();
+        }
         let res = super::war::show(
             ui,
             rect,
@@ -2236,11 +2243,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // Peace goes through the negotiation table, in the Agendas, with the enemy fixed.
         if let (Some(enemy), Some(me)) = (res.peace, snap.player.clone()) {
             state.war = None;
-            state.journal = Some(super::journal::Window {
-                picked: Some(super::journal::TABLE.to_owned()),
-                table: super::treaty_table::TableUi::peace(&me, &enemy),
-                ..Default::default()
-            });
+            let table = snap.treaty_table.as_deref();
+            state.journal = Some(super::journal::Window::peace(table, &me, &enemy));
         } else if res.close {
             state.war = None;
         }

@@ -10,6 +10,7 @@
 //! proposal received.
 
 use bf_i18n::{Arg, I18n};
+use bf_sim::borders::Why;
 use bf_sim::treaty::{
     Clause, ClauseCatalogue, ClauseKind, Currency, DebtTerms, LimitUnit, Proposal, Side,
 };
@@ -28,7 +29,7 @@ use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money};
 use crate::treaty_view::{
-    Account, AtSightNote, ClauseNote, LandSold, Likely, OpenLine, TableView, Weighed,
+    Account, AtSightNote, ClauseNote, EnemyOffer, LandSold, Likely, OpenLine, TableView, Weighed,
 };
 use crate::world::World;
 
@@ -186,6 +187,20 @@ pub struct TableUi {
     pub preview: Option<Proposal>,
 }
 
+/// How long the promise the peace opens with lasts, in years.
+const PEACE_YEARS: u16 = 5;
+
+/// A clause every party gives to every other.
+fn for_both(kind: ClauseKind) -> Clause {
+    Clause {
+        kind,
+        giver: Side::All,
+        receiver: Side::All,
+        until: None,
+        note: None,
+    }
+}
+
 impl TableUi {
     /// A new draft with `other`, fixed against the country selected on the map.
     pub fn with(me: &str, other: &str) -> Self {
@@ -196,10 +211,16 @@ impl TableUi {
         }
     }
 
-    /// A new draft of the peace with `enemy`, the leader of the other side.
+    /// A new draft of the peace with `enemy`, the leader of the other side. It opens ready to be
+    /// sent, with the promise not to attack each other again: an empty table cannot be sent, and
+    /// any agreement between the two leaders ends the war.
     pub fn peace(me: &str, enemy: &str) -> Self {
+        let mut peace = empty(me, enemy);
+        peace.term_years = Some(PEACE_YEARS);
+        peace.clauses.push(for_both(ClauseKind::NonAggression));
         Self {
             title: Some("table-peace-title"),
+            draft: Some((enemy.to_owned(), peace)),
             ..Self::with(me, enemy)
         }
     }
@@ -434,13 +455,13 @@ pub fn title(i18n: &I18n, st: &TableUi) -> String {
 
 /// The title of the window while a proposal received shows.
 pub fn received_title(i18n: &I18n, world: Option<&World>, line: &OpenLine) -> String {
-    match &line.land {
-        Some(l) => land_title(i18n, world, &line.from, l),
-        None => i18n.tr_args(
-            "table-received-title",
-            &[("country", arg(country_name(i18n, &line.from)))],
-        ),
-    }
+    let key = match (&line.land, line.peace(&line.to)) {
+        (Some(l), _) => return land_title(i18n, world, &line.from, l),
+        (None, Some(EnemyOffer::Annexed)) => "table-surrender-title",
+        (None, Some(_)) => "table-peace-received-title",
+        (None, None) => "table-received-title",
+    };
+    i18n.tr_args(key, &[("country", arg(country_name(i18n, &line.from)))])
 }
 
 /// Whether the other party of `st` can still be changed from the table.
@@ -626,6 +647,48 @@ pub(super) struct Edit {
     pub(super) border: Option<(usize, bool)>,
     /// PG1: what the clause asks beyond what its giver can pay at sight goes to a debt.
     pub(super) to_debt: Option<(usize, Fixed)>,
+    /// The clause gives way to the two recognising each other.
+    pub(super) recognise: Option<usize>,
+    /// The player pays this much more at sight, real dollars.
+    pub(super) offer: Option<f64>,
+}
+
+/// The payment of the player's on the table, and its amount.
+fn own_payment(p: &Proposal) -> Option<(usize, f64)> {
+    p.clauses
+        .iter()
+        .enumerate()
+        .find_map(|(ci, c)| match &c.kind {
+            ClauseKind::Payment { amount } if c.giver == Side::Senior => Some((ci, f(*amount))),
+            _ => None,
+        })
+}
+
+/// What a payment of the player's may add to `p` inside the catalogue's limit.
+pub(super) fn room_to_pay(p: &Proposal, cat: &ClauseCatalogue, my_gdp: f64) -> f64 {
+    let limit = cat
+        .get("payment")
+        .and_then(|d| d.limits.iter().find(|l| l.param == "amount"))
+        .map_or(f64::INFINITY, |l| f(l.max) * my_gdp);
+    (limit - own_payment(p).map_or(0.0, |(_, paid)| paid)).max(0.0)
+}
+
+/// Adds `more` to what the player pays at sight, in the payment already there or in a new one.
+fn pay_more(p: &mut Proposal, more: f64) {
+    if let Some((ci, paid)) = own_payment(p) {
+        let amount = Fixed::from_f64_lossy(paid + more);
+        set_param(&mut p.clauses[ci].kind, "amount", amount);
+        return;
+    }
+    p.clauses.push(Clause {
+        kind: ClauseKind::Payment {
+            amount: Fixed::from_f64_lossy(more),
+        },
+        giver: Side::Senior,
+        receiver: Side::Junior,
+        until: None,
+        note: None,
+    });
 }
 
 /// PG1, "the rest as a debt": payment `ci` loses `over`, and a debt of `over` with the editor's
@@ -741,6 +804,12 @@ impl Edit {
         }
         if let Some((ci, over)) = self.to_debt {
             rest_as_debt(p, cat, ci, over);
+        }
+        if let Some(c) = self.recognise.and_then(|ci| p.clauses.get_mut(ci)) {
+            *c = for_both(ClauseKind::Recognition { border: false });
+        }
+        if let Some(more) = self.offer {
+            pay_more(p, more);
         }
         if let Some(c) = self.swap.and_then(|ci| p.clauses.get_mut(ci)) {
             swap_side(c, cat, my_gdp, other_gdp);
@@ -959,19 +1028,14 @@ fn coalition(ui: &mut Ui, i18n: &I18n, w: &Weighed) {
                         &[("country", arg(country_name(i18n, &m.tag)))],
                     )
                 } else {
-                    i18n.tr_args(
-                        "table-coalition-refuses",
-                        &[
-                            ("country", arg(country_name(i18n, &m.tag))),
-                            (
-                                "term",
-                                arg(why.map_or_else(
-                                    || i18n.tr("table-term-unknown"),
-                                    |t| i18n.tr(&format!("term-{}", t.key())),
-                                )),
-                            ),
-                        ],
-                    )
+                    let country = ("country", arg(country_name(i18n, &m.tag)));
+                    match why {
+                        Some(t) => {
+                            let term = arg(i18n.tr(&format!("term-{}", t.key())));
+                            i18n.tr_args("table-coalition-refuses", &[country, ("term", term)])
+                        }
+                        None => i18n.tr_args("table-coalition-refuses-even", &[country]),
+                    }
                 };
                 ui.add(
                     egui::Label::new(RichText::new(text).font(sans(size::SMALL)).color(if *yes {
@@ -1035,6 +1099,31 @@ pub fn show_received(
     if let Some(l) = &line.land {
         land_card(ui, i18n, world, other, l, out);
     }
+    let peace = line.peace(me);
+    if let Some(offer) = peace {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender-what",
+            EnemyOffer::Yields => "table-yields-what",
+            EnemyOffer::Peace => "table-peace-what",
+        };
+        let country = [("country", arg(country_name(i18n, other)))];
+        bf_ui_kit::body(ui, &i18n.tr_args(key, &country));
+    }
+    // What refusing the enemy's peace costs, told before the click and again at the confirmation.
+    let refusing = peace.map(|offer| {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender-refuse",
+            _ => "table-peace-refuse",
+        };
+        let months = bf_sim::treaty_table::COOLDOWN_MONTHS;
+        i18n.tr_args(
+            key,
+            &[
+                ("country", arg(country_name(i18n, other))),
+                ("months", Arg::Num(f64::from(months))),
+            ],
+        )
+    });
     if line.round > 1 {
         bf_ui_kit::small(
             ui,
@@ -1099,6 +1188,12 @@ pub fn show_received(
     let scale = treaty_meter::largest(&w.me, 0.0);
     account(ui, i18n, me, &w.me, 0.0, scale, true, w.me.terms.len() > 1);
     coalition(ui, i18n, w);
+    for gone in &w.gone {
+        bf_ui_kit::warn(ui, &takes_whole(i18n, gone));
+    }
+    if let Some(why) = &w.cannot {
+        bf_ui_kit::warn(ui, &failed_why(i18n, world, why));
+    }
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(
@@ -1108,18 +1203,17 @@ pub fn show_received(
     );
     // PG1: the cash went since it was sent; it cannot be signed as it is.
     let unpaid = w.unpaid();
+    let barred = unpaid || w.cannot.is_some();
     if let Some((id, accept)) = st
         .confirm
-        .filter(|(id, accept)| *id == line.id && !(*accept && unpaid))
+        .filter(|(id, accept)| *id == line.id && !(*accept && barred))
     {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr(if accept {
-                "table-accept-confirm"
-            } else {
-                "table-refuse-confirm"
-            }),
-        );
+        let text = match refusing {
+            _ if accept => i18n.tr("table-accept-confirm"),
+            Some(cost) => cost,
+            None => i18n.tr("table-refuse-confirm"),
+        };
+        bf_ui_kit::body(ui, &text);
         ui.horizontal(|ui| {
             let yes_label = i18n.tr(if accept {
                 "table-accept-yes"
@@ -1156,9 +1250,9 @@ pub fn show_received(
     ui.horizontal(|ui| {
         let accept = Button::primary(&i18n.tr("table-accept"))
             .size(ButtonSize::Medium)
-            .enabled(!unpaid)
+            .enabled(!barred)
             .show(ui);
-        if !unpaid
+        if !barred
             && (accept.clicked() || keys::single(ui, "treaty.answer.accept", 'A', accept.rect))
         {
             st.confirm = Some((line.id, true));
@@ -1195,6 +1289,9 @@ pub fn show_received(
             );
         }
     });
+    if let Some(cost) = &refusing {
+        bf_ui_kit::small(ui, cost);
+    }
     if line.round >= bf_sim::treaty_table::MAX_ROUNDS {
         bf_ui_kit::small(ui, &i18n.tr("table-last-round"));
     }
@@ -1355,8 +1452,65 @@ fn read_only(
     });
 }
 
+/// Why a treaty was not carried out, with the names of the screen. A reason the player cannot mend
+/// says only that a clause cannot be carried out.
+pub fn failed_why(i18n: &I18n, world: Option<&World>, why: &Why) -> String {
+    let of = |key: &str, tag: &str| {
+        let country = arg(country_name(i18n, tag));
+        i18n.tr_args(key, &[("country", country)])
+    };
+    match why {
+        Why::CannotPay { country } => of("table-why-cash", country),
+        Why::NotHeld { state, country } => i18n.tr_args(
+            "table-why-not-held",
+            &[
+                ("country", arg(country_name(i18n, country))),
+                ("state", arg(treaty_meter::state(i18n, world, state))),
+            ],
+        ),
+        Why::Unknown { country } | Why::Gone { country } => of("table-why-gone", country),
+        Why::Exists { country } => of("table-why-exists", country),
+        Why::CedesAll { country } | Why::FreesAll { country } => of("table-why-whole", country),
+        Why::NoState => i18n.tr("table-why-no-state"),
+        Why::OutsideLimits { .. } => i18n.tr("table-why-limits"),
+        Why::StateTwice { .. }
+        | Why::UnknownState { .. }
+        | Why::HeirsMiss { .. }
+        | Why::Other(_) => i18n.tr("table-why-other"),
+    }
+}
+
+/// "It takes the whole country: Uruguay ceases to exist and becomes part of Brazil".
+pub(super) fn takes_whole(i18n: &I18n, (gone, into): &(String, String)) -> String {
+    let name = |t: &str| arg(country_name(i18n, t));
+    i18n.tr_args(
+        "table-takes-whole",
+        &[("country", name(gone)), ("into", name(into))],
+    )
+}
+
 /// The line of a proposal of the player's in the journal's list: who, and where it stands.
-pub fn closed_label(i18n: &I18n, me: &str, c: &crate::treaty_view::ClosedLine) -> String {
+pub fn closed_label(
+    i18n: &I18n,
+    world: Option<&World>,
+    me: &str,
+    c: &crate::treaty_view::ClosedLine,
+) -> String {
+    let said = closed_said(i18n, world, me, c);
+    let Some(back) = c.back(me) else {
+        return said;
+    };
+    let back = [("back", arg(date_long(i18n, back)))];
+    format!("{said} {}", i18n.tr_args("table-closed-again", &back))
+}
+
+/// How a proposal ended, without when it may come back.
+pub(super) fn closed_said(
+    i18n: &I18n,
+    world: Option<&World>,
+    me: &str,
+    c: &crate::treaty_view::ClosedLine,
+) -> String {
     let other = if c.from == me { &c.to } else { &c.from };
     let country = arg(country_name(i18n, other));
     let date = arg(date_long(i18n, c.date));
@@ -1366,25 +1520,20 @@ pub fn closed_label(i18n: &I18n, me: &str, c: &crate::treaty_view::ClosedLine) -
             &[("country", country), ("date", date)],
         ),
         Outcome::Refused(term) => {
-            let who = if c.from == me {
-                "table-closed-refused-them"
-            } else {
-                "table-closed-refused-me"
-            };
-            i18n.tr_args(
-                who,
-                &[
-                    ("country", country),
-                    ("date", date),
-                    (
-                        "term",
-                        arg(term.map_or_else(
-                            || i18n.tr("table-term-unknown"),
-                            |t| i18n.tr(&format!("term-{}", t.key())),
-                        )),
-                    ),
-                ],
-            )
+            let args = [("country", country), ("date", date)];
+            match term {
+                _ if c.from != me => i18n.tr_args("table-closed-refused-me", &args),
+                Some(t) => {
+                    let term = arg(i18n.tr(&format!("term-{}", t.key())));
+                    let [country, date] = args;
+                    i18n.tr_args(
+                        "table-closed-refused-them",
+                        &[country, date, ("term", term)],
+                    )
+                }
+                // No term against it: it gained nothing.
+                None => i18n.tr_args("table-closed-refused-nothing", &args),
+            }
         }
         Outcome::Countered(_) => i18n.tr_args(
             "table-closed-countered",
@@ -1394,9 +1543,13 @@ pub fn closed_label(i18n: &I18n, me: &str, c: &crate::treaty_view::ClosedLine) -
             "table-closed-lapsed",
             &[("country", country), ("date", date)],
         ),
-        Outcome::Failed(_) => i18n.tr_args(
+        Outcome::Failed(why) => i18n.tr_args(
             "table-closed-failed",
-            &[("country", country), ("date", date)],
+            &[
+                ("country", country),
+                ("date", date),
+                ("why", arg(failed_why(i18n, world, why))),
+            ],
         ),
     }
 }
@@ -1418,6 +1571,16 @@ pub fn received_label(
     l: &OpenLine,
     today: laplace_schelling::calendar::Date,
 ) -> String {
+    if let Some(offer) = l.peace(&l.to) {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender",
+            EnemyOffer::Yields => "table-yields",
+            EnemyOffer::Peace => "table-peace-received",
+        };
+        let country = arg(country_name(i18n, &l.from));
+        let date = arg(date_long(i18n, l.deadline));
+        return i18n.tr_args(key, &[("country", country), ("date", date)]);
+    }
     let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
     i18n.tr_args(
         match &l.land {
@@ -1443,6 +1606,41 @@ mod tests {
             .expect("game data")
             .clauses
             .expect("the clause catalogue")
+    }
+
+    /// Every reason has its sentence, with the names of the screen and not the keys of the file.
+    #[test]
+    fn a_failure_is_said_in_the_language_of_the_screen() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
+        for (locale, name) in [
+            (bf_i18n::Locale::PtBr, "Uruguai"),
+            (bf_i18n::Locale::En, "Uruguay"),
+        ] {
+            let i18n = I18n::load(&root, locale).expect("the texts");
+            let other = i18n.tr("table-why-other");
+            let mut named = 0;
+            for why in Why::examples("BA", "URY") {
+                let said = failed_why(&i18n, None, &why);
+                assert!(
+                    !said.contains("URY") && !said.contains("table-why"),
+                    "{said}"
+                );
+                assert!(!said.contains(&why.to_string()), "{said}");
+                named += usize::from(said.contains(name));
+                let general = matches!(
+                    why,
+                    Why::StateTwice { .. } | Why::UnknownState { .. } | Why::HeirsMiss { .. }
+                );
+                assert_eq!(said == other, general, "{why}: {said}");
+            }
+            assert!(named >= 5, "{named}");
+            assert_eq!(
+                failed_why(&i18n, None, &Why::Other("bad tag 1".into())),
+                other
+            );
+            let whole = takes_whole(&i18n, &("URY".into(), "BRA".into()));
+            assert!(whole.contains(name), "{whole}");
+        }
     }
 
     #[test]

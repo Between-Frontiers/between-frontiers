@@ -218,7 +218,7 @@ fn a_revision_touches_only_its_debtors_and_has_a_price() {
     );
     assert_eq!(creditor + debtor, Fixed::ZERO);
     let s = bf_sim::treaty_exec::settle(cat(), &p, "revision").unwrap();
-    bf_sim::treaty_exec::queue(&mut w, &s, 1930);
+    bf_sim::treaty_exec::queue(&mut w, cat(), &s, 1930).unwrap();
     let line = |d: u16| {
         w.econ
             .ledger

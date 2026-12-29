@@ -311,7 +311,12 @@ fn the_rack_covers_nothing() {
     h.key_press(egui::Key::G);
     steps(&mut h);
     let home = h.state().shared.hud.layout.place(PanelId::Folders);
-    for place in [home, Placement::at(Anchor::TopRight, -40.0, 200.0)] {
+    let moved = Placement {
+        anchor: Anchor::TopRight,
+        offset: [-40.0, 200.0],
+        visible: true,
+    };
+    for place in [home, moved] {
         h.state_mut()
             .shared
             .hud

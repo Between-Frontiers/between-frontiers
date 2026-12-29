@@ -59,14 +59,17 @@ fn levels(w: &GameWorld, fixed: &[usize], kind: u16) -> (i64, i64) {
         })
 }
 
-/// The universities and the laboratories start on the method with computers, which 1925 cannot
+/// With the rules the player's game has on (the state opens universities only with `schooling`):
+/// the universities and the laboratories start on the method with computers, which 1925 cannot
 /// supply; the governments fix the older one, and by the second January the plants run it.
 #[test]
 fn the_university_and_the_laboratory_follow_the_fixed_method() {
-    let data = GameData::load_with(&root(), "fixed_methods,computer_efficiency").expect("data");
+    let names = GameData::profile(&root().join("data"), "play").expect("play");
+    let data = GameData::load_with(&root(), &names).expect("data");
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
-    s.sim.step();
+    // Two months: the works the states ordered in January have begun to open.
+    s.sim.run_until(Date::new(1925, 3, 2));
     let kinds = ["university", "laboratory"].map(|key| {
         let at = (data.catalogue.buildings.iter()).position(|b| b.key == key);
         at.expect("in the catalogue") as u16

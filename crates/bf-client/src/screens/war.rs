@@ -65,6 +65,9 @@ pub struct Window {
     pub requisition: Option<Option<u16>>,
     /// The nuclear use being drafted (step 4).
     pub strike: StrikeDraft,
+    /// The peace the player's table holds from each enemy (`TableView::peace_from`), set before
+    /// the window shows.
+    pub offers: Vec<(String, crate::treaty_view::EnemyOffer)>,
     /// The "Navy" tab: the task force being set.
     pub fleet: super::fleet::FleetUi,
 }
@@ -446,6 +449,27 @@ fn war(
     if !stake.is_empty() {
         pair(ui, &i18n.tr("war-at-stake"), &stake);
     }
+    // The enemy waits for an answer to its peace: before everything else of the war.
+    let offered = w.theirs.first().and_then(|enemy| {
+        let (_, offer) = window.offers.iter().find(|(from, _)| from == enemy)?;
+        Some((enemy, *offer))
+    });
+    if let Some((enemy, offer)) = offered {
+        use crate::treaty_view::EnemyOffer;
+        let (says, see) = match offer {
+            EnemyOffer::Annexed => ("table-surrender-what", "war-see-surrender"),
+            EnemyOffer::Yields => ("table-yields-what", "war-see-peace"),
+            EnemyOffer::Peace => ("table-peace-what", "war-see-peace"),
+        };
+        let country = [("country", arg(country_name(i18n, enemy)))];
+        bf_ui_kit::body(ui, &i18n.tr_args(says, &country));
+        let b = Button::primary(&i18n.tr(see))
+            .size(ButtonSize::Medium)
+            .show(ui);
+        if b.clicked() || keys::single(ui, "war.peace", 'Q', b.rect) {
+            out.peace = Some(enemy.clone());
+        }
+    }
     // MU1: the front fights short of ammunition; the depot is in the forces tab.
     if let Some(a) = v.ammunition.as_ref().filter(|a| a.rationed) {
         let share = crate::text::pct_text(i18n, i18n.decimal((a.share * 100.0).min(99.0), 0));
@@ -726,7 +750,16 @@ fn war(
     pair(ui, &i18n.tr("war-our-losses"), &i18n.int(v.losses as i64));
     // Peace, at the negotiation table, with the other side's leader.
     bf_ui_kit::gap(ui, space::SM);
-    if let Some(leader) = w.theirs.first() {
+    let ours = w.ours.first().filter(|ours| **ours != v.me);
+    if let (Some(ours), Some(theirs)) = (ours, w.theirs.first()) {
+        let leaders = [
+            ("leader", arg(country_name(i18n, ours))),
+            ("enemy", arg(country_name(i18n, theirs))),
+        ];
+        bf_ui_kit::small(ui, &i18n.tr_args("war-peace-led", &leaders));
+    } else if offered.is_some() {
+        bf_ui_kit::small(ui, &i18n.tr("war-peace-offered"));
+    } else if let Some(leader) = w.theirs.first() {
         let b = Button::secondary(&i18n.tr_args(
             "war-peace",
             &[

@@ -16,6 +16,7 @@ map-menu-fleet = Mandar força-tarefa para cá…
 
 # Por que a linha não vale aqui
 map-menu-no-rule = Esta ação não está disponível nesta campanha.
+map-menu-peace-led = Só o líder do nosso lado encerra esta guerra, e não somos nós.
 map-menu-nothing-to-build = Nenhuma obra cabe neste estado agora.
 map-menu-occupied-build = Em terra ocupada só se constroem ferrovias e estradas, e nenhuma está disponível aqui.
 map-menu-cannot-free = Este estado não pode ser libertado agora.

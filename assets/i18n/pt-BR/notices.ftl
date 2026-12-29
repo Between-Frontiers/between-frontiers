@@ -22,6 +22,18 @@ notices-and-more = { $n ->
 
 ## Para onde o aviso leva
 notices-go-entry = Ver nas Agendas
+notices-go-proposal = Ver a proposta
+notices-surrender = { ART($country, caps: 1) } se { V($country, "rende", "rendem") }
+notices-surrender-line = { V($country, "Aceita", "Aceitam") } a anexação ao seu país. Se você aceitar, a guerra acaba.
+notices-yields = { ART($country, caps: 1) } { V($country, "pede", "pedem") } a paz
+notices-yields-line = { V($country, "Cede", "Cedem") } o que está no acordo e nada { V($country, "pede", "pedem") } em troca. Se você aceitar, a guerra acaba.
+notices-peace = { ART($country, caps: 1) } { V($country, "propõe", "propõem") } a paz
+notices-peace-line = Se você aceitar, a guerra acaba.
+notices-answer-by = { $days ->
+    [0] Responder até { $date } (hoje).
+    [1] Responder até { $date } (1 dia).
+   *[other] Responder até { $date } ({ $days } dias).
+}
 notices-go-war = Abrir a Guerra
 notices-go-supplies = Ver os suprimentos
 notices-go-mobilize = Ver a mobilização
@@ -37,6 +49,7 @@ notices-many-agenda-against = { $n } agendas contra nós
 notices-many-push-against = { $n } povos cobram guerra contra nós
 notices-many-border-refused = { $n } mudanças de fronteira não aconteceram
 notices-many-partner-left = { $n } pactos rompidos
+notices-many-table-answer = { $n } respostas às nossas propostas
 notices-many-law = { $n } leis novas
 notices-many-character = { $n } notícias de personagens
 notices-many-technology = { $n } tecnologias prontas para a indústria
@@ -58,6 +71,10 @@ notices-mobilized-line = Nós não.
 notices-agenda-line = { $name }, { $weight }.
 notices-crowd-cause = { $country }: as ações caíram { $fall } ou mais desde o pico.
 notices-partner-left-line = { ART($country, caps: 1) } { V($country, "saiu", "saíram") } do acordo.
+notices-table-signed = { ART($country, caps: 1) } { V($country, "assinou", "assinaram") }
+notices-table-refused = { ART($country, caps: 1) } { V($country, "recusou", "recusaram") } a nossa proposta
+notices-table-lapsed = { ART($country, caps: 1) } não { V($country, "respondeu", "responderam") }
+notices-table-failed = Acordo com { ART($country) } não cumprido
 notices-tech = Tecnologia nova
 notices-tech-line = Pronta para uso na indústria.
 notices-work-line = Grande obra pública concluída.

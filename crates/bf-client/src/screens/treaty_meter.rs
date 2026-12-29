@@ -11,7 +11,7 @@ use egui::{Align2, Color32, Rect, RichText, Sense, Shape, Stroke, Ui, pos2, vec2
 
 use crate::keys;
 use crate::text::{country_name, money, money_short};
-use crate::treaty_view::{Account, Bar, Weighed};
+use crate::treaty_view::{Account, Bar, Likely, Weighed};
 use crate::world::World;
 
 fn arg(s: String) -> Arg<'static> {
@@ -76,12 +76,16 @@ pub fn read(w: &Weighed, half: f64) -> Reading {
             };
             return says(None, words, 0.0, false);
         }
+        Some(Bar::Country) => return says(None, "out-fights-on", 0.0, false),
         Some(Bar::Cash) => return says(None, "table-meter-cash", 0.0, false),
         Some(Bar::Member) => return says(None, "table-meter-member", 0.0, false),
         None => {}
     }
     let at = Some((total / half) as f32);
-    if w.other_account.terms.is_empty() && w.war_end == 0.0 {
+    // `Switches::even_peace`: the end of a war at no cost.
+    if total == 0.0 && w.likely == Some(Likely::Accept) {
+        says(Some(0.0), "table-meter-even-accepts", 0.0, true)
+    } else if w.other_account.terms.is_empty() && w.war_end == 0.0 {
         says(None, "table-meter-unpriced", 0.0, false)
     } else if total > 0.0 {
         says(at, "table-meter-accepts", total, true)
@@ -145,7 +149,7 @@ pub fn show(
     review
 }
 
-fn state(i18n: &I18n, world: Option<&World>, key: &str) -> String {
+pub(super) fn state(i18n: &I18n, world: Option<&World>, key: &str) -> String {
     world
         .and_then(|w| w.states.iter().find(|s| s.def.key == key))
         .map_or_else(|| key.to_owned(), |s| crate::text::state_name(i18n, &s.def))
@@ -310,9 +314,13 @@ mod tests {
             bar,
             veto: None,
             likely: None,
+            gone: Vec::new(),
+            cannot: None,
             blocked: None,
             notes: Vec::new(),
             members: Vec::new(),
+            war: None,
+            standing: None,
         }
     }
 
@@ -320,6 +328,15 @@ mod tests {
     /// whatever else is on the table, and the sentence says how much is missing or to spare.
     #[test]
     fn the_scale_turns_at_the_line_the_answer_turns() {
+        let mut even = weighed(&[], 0.0, None);
+        assert!(!read(&even, 100.0).signs);
+        even.likely = Some(Likely::Accept);
+        let even = read(&even, 100.0);
+        assert_eq!(
+            (even.at, even.words),
+            (Some(0.0), "table-meter-even-accepts")
+        );
+        assert!(even.signs);
         let short = [(ValueTerm::Money, 30.0), (ValueTerm::Territory, -90.0)];
         let short = read(&weighed(&short, 0.0, None), 100.0);
         assert_eq!((short.words, short.amount), ("table-meter-short", 60.0));
@@ -345,7 +362,7 @@ mod tests {
         let peace = read(&weighed(&loses, 90.0, None), 100.0);
         assert_eq!((peace.words, peace.amount), ("table-meter-accepts", 60.0));
         let gains = [(ValueTerm::Money, 90.0)];
-        for bar in [Bar::Land, Bar::Cash, Bar::Member] {
+        for bar in [Bar::Land, Bar::Country, Bar::Cash, Bar::Member] {
             let r = read(&weighed(&gains, 0.0, Some(bar)), 100.0);
             assert!(r.at.is_none() && !r.signs, "{bar:?}");
         }

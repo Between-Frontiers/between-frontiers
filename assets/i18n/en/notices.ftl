@@ -22,6 +22,18 @@ notices-and-more = { $n ->
 
 ## Where the notice leads
 notices-go-entry = See in the Agendas
+notices-go-proposal = See the proposal
+notices-surrender = { ART($country, caps: 1) } { V($country, "surrenders", "surrender") }
+notices-surrender-line = { V($country, "It accepts", "They accept") } being annexed by your country. If you accept, the war ends.
+notices-yields = { ART($country, caps: 1) } { V($country, "asks", "ask") } for peace
+notices-yields-line = { V($country, "It yields", "They yield") } what is in the agreement and { V($country, "asks", "ask") } nothing in return. If you accept, the war ends.
+notices-peace = { ART($country, caps: 1) } { V($country, "proposes", "propose") } peace
+notices-peace-line = If you accept, the war ends.
+notices-answer-by = { $days ->
+    [0] Answer by { $date } (today).
+    [1] Answer by { $date } (1 day).
+   *[other] Answer by { $date } ({ $days } days).
+}
 notices-go-war = Open the War window
 notices-go-supplies = See the supplies
 notices-go-mobilize = See the mobilization
@@ -37,6 +49,7 @@ notices-many-agenda-against = { $n } agendas against us
 notices-many-push-against = { $n } peoples press for war against us
 notices-many-border-refused = { $n } border changes did not happen
 notices-many-partner-left = { $n } pacts broken
+notices-many-table-answer = { $n } answers to our proposals
 notices-many-law = { $n } new laws
 notices-many-character = News of { $n } characters
 notices-many-technology = { $n } technologies ready for industry
@@ -58,6 +71,10 @@ notices-mobilized-line = We have not.
 notices-agenda-line = { $name }, { $weight }.
 notices-crowd-cause = { $country }: shares fell { $fall } or more from their peak.
 notices-partner-left-line = { ART($country, caps: 1) } left the agreement.
+notices-table-signed = { ART($country, caps: 1) } signed
+notices-table-refused = { ART($country, caps: 1) } refused our proposal
+notices-table-lapsed = { ART($country, caps: 1) } did not answer
+notices-table-failed = Agreement with { ART($country) } not carried out
 notices-tech = New technology
 notices-tech-line = Ready for use in industry.
 notices-work-line = Large public work completed.

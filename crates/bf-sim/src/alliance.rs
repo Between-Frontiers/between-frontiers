@@ -525,7 +525,9 @@ impl System<GameWorld> for AiAlliance {
                 } else {
                     (ta.clone(), tb.clone())
                 };
-            if let Some(id) = world.treaties.table.propose(&from, &to, p, ctx.date)
+            let by_date = self.setup.clauses.even_peace;
+            let table = &mut world.treaties.table;
+            if let Some(id) = table.propose_by(&from, &to, p, ctx.date, by_date)
                 && !to_player
             {
                 crate::treaty_table::sign_now(world, &self.setup.clauses, id, ctx.date);

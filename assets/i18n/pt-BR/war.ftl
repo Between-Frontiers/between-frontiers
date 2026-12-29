@@ -651,7 +651,11 @@ war-segment-dug = Parado há { $weeks ->
    *[other] { $weeks } semanas
 }; cheio em { N($full, "semana", "semanas") }, quando o terreno do defensor conta em dobro.
 war-peace = Propor paz { A($country) }…
+war-see-surrender = Ver a rendição
+war-see-peace = Ver a proposta de paz
+war-peace-offered = O inimigo já propôs a paz: responda no alto desta página.
 war-peace-note = A paz é um acordo na mesa de negociação, nas Agendas; assinado entre os líderes, a guerra acaba e a ocupação entre eles termina.
+war-peace-led = Quem encerra esta guerra do nosso lado é { ART($leader) }, que a { V($leader, "lidera", "lideram") }. Um acordo nosso com { ART($enemy) } não para a guerra.
 war-support-thresholds = Na barra, o traço claro é a paz e o vermelho, o colapso. Um governo da IA abaixo de { $peace } pede a paz; abaixo de { $collapse }, entra em contagem para cair.
 war-support-you = { $country } (você)
 war-support-tends-down = Tende a cair para { $target }

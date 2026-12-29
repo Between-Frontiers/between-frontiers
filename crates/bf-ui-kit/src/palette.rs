@@ -29,6 +29,19 @@ pub mod map {
     pub const UNOWNED: (u8, u8, u8) = (120, 112, 98);
     /// A country born in the game that history did not make.
     pub const NEW_COUNTRY: (u8, u8, u8) = (150, 150, 140);
+    /// The colours such a country takes, by the state that names it.
+    pub const NEWBORN: [(u8, u8, u8); 10] = [
+        (176, 92, 74),
+        (86, 124, 148),
+        (192, 152, 72),
+        (116, 92, 134),
+        (92, 138, 112),
+        (170, 112, 134),
+        (128, 134, 70),
+        (72, 92, 130),
+        (196, 128, 92),
+        (110, 78, 66),
+    ];
     /// A country with nothing special, as a legend's sample.
     pub const ANY_COUNTRY: (u8, u8, u8) = (150, 150, 150);
 
@@ -247,8 +260,18 @@ pub mod sea {
 }
 
 pub mod flag {
-    use super::Color32;
+    use super::{Color32, Rgb};
 
+    /// The outer bands and the middle one of the flag of a country born in the game.
+    pub const DARK: [Rgb; 6] = [
+        [156, 38, 42],
+        [30, 62, 112],
+        [28, 94, 62],
+        [42, 40, 44],
+        [122, 40, 72],
+        [40, 104, 128],
+    ];
+    pub const LIGHT: [Rgb; 3] = [[238, 232, 216], [222, 178, 66], [196, 212, 222]];
     /// The country's code where it has no image.
     pub const CODE: Color32 = Color32::from_rgba_unmultiplied_const(255, 248, 230, 210);
     /// Light at the top and shade at the bottom, so flat flags read as cloth.

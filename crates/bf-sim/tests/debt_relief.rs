@@ -114,7 +114,7 @@ fn the_memory_of_a_relief_does_not_hold_an_agreement() {
         note: None,
     });
     let s = settle(&cat, &p, "agreement-0").unwrap();
-    queue(&mut w, &s, 1925).unwrap();
+    queue(&mut w, &cat, &s, 1925).unwrap();
     let a = w.treaties.agreements.last().unwrap();
     let (id, kept) = (a.id, a.kept.len());
     assert_eq!(kept, 2);
@@ -126,7 +126,7 @@ fn the_memory_of_a_relief_does_not_hold_an_agreement() {
 fn once_every_five_years_but_for_a_panic() {
     let (mut w, cat) = start(ON, 15);
     let s = settle(&cat, &pause(&w, 1), "agreement-0").unwrap();
-    queue(&mut w, &s, 1925).unwrap();
+    queue(&mut w, &cat, &s, 1925).unwrap();
     assert_eq!(w.treaties.agreements.last().unwrap().term_years, Some(5));
     w.econ.ledger.year = 1929;
     assert!(!accepts(&w, &cat, 1));
@@ -135,7 +135,7 @@ fn once_every_five_years_but_for_a_panic() {
     assert!(accepts(&w, &cat, 1));
     // A panic does not wait, and needs no high service.
     let (mut w, cat) = start(ON, 5);
-    queue(&mut w, &s, 1925).unwrap();
+    queue(&mut w, &cat, &s, 1925).unwrap();
     w.econ.ledger.year = 1926;
     assert!(!accepts(&w, &cat, 1));
     panic_in_germany(&mut w);

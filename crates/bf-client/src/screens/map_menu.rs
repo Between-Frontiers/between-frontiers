@@ -245,7 +245,16 @@ pub fn rows(place: Place, snap: &Snapshot, world: &World) -> Vec<Row> {
                     None
                 },
             ),
-            Row::new(Line::Peace, snap.treaty_table.is_none().then_some(NO_RULE)),
+            Row::new(
+                Line::Peace,
+                if snap.treaty_table.is_none() {
+                    Some(NO_RULE)
+                } else if our_leader(snap, me, tag).is_some_and(|l| l != me) {
+                    Some("map-menu-peace-led")
+                } else {
+                    None
+                },
+            ),
             Row::free(Line::Country),
         ];
         let held = snap.control.as_deref().and_then(|c| c.occupier(id));
@@ -361,6 +370,30 @@ fn front_aiming(snap: &Snapshot, id: u16) -> Option<u32> {
         .filter(|f| f.targets.contains(&id))
         .min_by_key(|f| f.others.iter().any(|(s, _)| *s == id))
         .map(|f| f.id)
+}
+
+/// The leader of the player's side in the war against `tag`; `None` at peace with it.
+fn our_leader<'a>(snap: &'a Snapshot, me: &str, tag: &str) -> Option<&'a str> {
+    let has = |side: &[String], t: &str| side.iter().any(|x| x == t);
+    let war = snap
+        .war
+        .iter()
+        .flat_map(|v| &v.wars)
+        .find(|w| has(&w.theirs, tag))
+        .and_then(|w| w.ours.first());
+    war.or_else(|| {
+        let wars = snap.crises.iter().flat_map(|v| &v.wars);
+        wars.into_iter().find_map(|w| {
+            if has(&w.side_a, me) && has(&w.side_b, tag) {
+                w.side_a.first()
+            } else if has(&w.side_b, me) && has(&w.side_a, tag) {
+                w.side_b.first()
+            } else {
+                None
+            }
+        })
+    })
+    .map(String::as_str)
 }
 
 /// The leader of the side `tag` fights the player on; `None` at peace with it.
@@ -608,9 +641,8 @@ pub fn open(line: Line, place: Place, snap: &Snapshot, world: &World) -> Option<
         Line::Peace => {
             let me = me?;
             let leader = enemy_leader(snap, &me, &tag)?;
-            let mut w = agendas(journal::TABLE.to_owned());
-            w.table = treaty_table::TableUi::peace(&me, leader);
-            Opened::Journal(w)
+            let table = snap.treaty_table.as_deref();
+            Opened::Journal(journal::Window::peace(table, &me, leader))
         }
         Line::Tariff => {
             let mut w = government::Window {

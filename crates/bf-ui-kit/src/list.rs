@@ -240,7 +240,13 @@ fn menu(
                 }
             }
         });
-    Some(shown.response.rect)
+    let rect = shown.response.rect;
+    // The box tells a reader its value alone: the name says what it chooses.
+    let (on, name) = (ui.is_enabled(), text);
+    shown
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, on, &name));
+    Some(rect)
 }
 
 #[cfg(test)]

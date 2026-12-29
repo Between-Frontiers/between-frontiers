@@ -33,6 +33,7 @@ impl Played {
         s.sim.run_until(Date::new(1925, 3, 2));
         let mut all = s.world().countries.iter();
         let ci = all.position(|(_, c)| c.tag == TAG).unwrap();
+        drop(all);
         let (tree, year) = (data.tree.as_deref(), s.clock().date.year);
         let offers = state_buildable(&data.catalogue, s.world(), tree, year, ci);
         let mut p = Self {
@@ -142,7 +143,7 @@ fn undo_gives_back_the_queue_and_its_order_lot_by_lot() {
 #[test]
 fn what_was_paid_stays() {
     let mut p = Played::new();
-    p.build(p.one, 10, true);
+    p.build(p.one, 5, true);
     let place = p.one;
     let mine = |q: &[Project], paid: bool| {
         q.iter()
@@ -158,6 +159,8 @@ fn what_was_paid_stays() {
         to = Date::from_days(to.to_days() + 7);
         p.s.sim.run_until(to);
     }
+    // The first ones may be paid whole by now: the ones without points come after them.
+    p.build(place, 5, false);
     let (paid, unpaid) = (mine(&p.queue(), true), mine(&p.queue(), false));
     println!("paid {paid}, unpaid {unpaid}");
     assert!(paid > 0 && unpaid > 1, "nothing to tell apart");

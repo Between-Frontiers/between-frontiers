@@ -139,6 +139,7 @@ impl From<i64> for Arg<'_> {
 pub struct I18n {
     locale: Locale,
     bundle: FluentBundle<FluentResource>,
+    articles: grammar::Shared,
 }
 
 impl I18n {
@@ -195,17 +196,46 @@ impl I18n {
                 LoadError::Duplicate(name.clone(), errors.iter().map(|e| e.to_string()).collect())
             })?;
         }
-        let mut out = Self { locale, bundle };
+        let mut out = Self {
+            locale,
+            bundle,
+            articles: grammar::Shared::default(),
+        };
         let articles: HashMap<_, _> = named
             .iter()
             .map(|id| (out.tr(id), out.attr(id, "article").unwrap_or_default()))
             .collect();
+        out.articles = std::sync::Arc::new(std::sync::RwLock::new(articles));
         match locale {
-            Locale::PtBr => grammar::add_portuguese(&mut out.bundle, articles),
-            Locale::En => grammar::add_english(&mut out.bundle, articles),
+            Locale::PtBr => grammar::add_portuguese(&mut out.bundle, &out.articles),
+            Locale::En => grammar::add_english(&mut out.bundle, &out.articles),
         }
         grammar::add_count(&mut out.bundle);
         Ok(out)
+    }
+
+    /// Names a country no file knows, born in a campaign: `country-<tag>`, its article and its
+    /// capital, over what an earlier call gave the same tag.
+    pub fn name_country(&mut self, tag: &str, name: &str, article: &str, capital: &str) {
+        // A quoted literal: a name may hold any sign.
+        let quoted = |s: &str| {
+            let s = s.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("{{ \"{s}\" }}")
+        };
+        let text = format!(
+            "country-{tag} = {}\n    .article = {}\ncountry-{tag}-capital = {}\n",
+            quoted(name),
+            quoted(article),
+            quoted(capital)
+        );
+        let Ok(resource) = FluentResource::try_new(text) else {
+            return;
+        };
+        self.bundle.add_resource_overriding(resource);
+        self.articles
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(name.to_owned(), article.to_owned());
     }
 
     pub fn locale(&self) -> Locale {

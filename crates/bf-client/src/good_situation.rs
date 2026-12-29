@@ -375,7 +375,7 @@ mod tests {
             net_import: col(|r| r.2),
             buy_ratio: rows.iter().map(|r| fill(r.0.min(r.1), r.1)).collect(),
             sell_ratio: rows.iter().map(|r| fill(r.0.min(r.1), r.0)).collect(),
-            ..Default::default()
+            ..Market::empty(rows.len())
         }
     }
 
@@ -389,9 +389,26 @@ mod tests {
 
     fn state(plants: Vec<Plant>) -> Region {
         Region {
+            market: 0,
+            colony: false,
+            pops: bf_sim::econ::state::empty_pops(),
             plants,
+            literacy: Fixed::ZERO,
+            deposits: Vec::new(),
+            land: Vec::new(),
+            frontier: Vec::new(),
+            wild_km2: [0; 2],
+            cleared_km2: [0; 2],
+            pioneer_km2: Fixed::ZERO,
+            subsistence: Fixed::ZERO,
             tfp: Fixed::ONE,
-            ..Default::default()
+            tfp_start: Fixed::ONE,
+            farm_tfp: Fixed::ZERO,
+            farm_land: Fixed::ZERO,
+            trade_tfp: [Fixed::ZERO; 2],
+            state: 1,
+            neighbours: Vec::new(),
+            local: Vec::new(),
         }
     }
 

@@ -80,7 +80,7 @@ fn sign(w: &mut GameWorld, p: &Proposal, key: &str) -> Settlement {
     let before = Totals::of(w);
     let money: Fixed = w.econ.markets.iter().map(|m| m.treasury).sum();
     let signed = w.treaties.agreements.len();
-    let id = treaty_exec::queue(w, &s, 1925).unwrap();
+    let id = treaty_exec::queue(w, cat, &s, 1925).unwrap().unwrap();
     // The agreement is recorded with its parties and what holds while in force.
     assert_eq!(w.treaties.agreements.len(), signed + 1);
     let a = w.treaties.agreements.last().unwrap();

@@ -149,6 +149,11 @@ liberate-independent = Independente
 liberate-subject = Súdito seu
 liberate-review = Revisar a decisão
 liberate-pick-first = Escolha à esquerda o que libertar para ver o que sai do seu país.
+# Um país que a história não fez, com o nome do seu estado mais populoso.
+liberate-born = País que nasce
+newborn-republic = República { DE($name) }
+newborn-republic-article = a
+newborn-unnamed = País novo
 liberate-leaves = O que sai do seu país
 liberate-people = Pessoas
 liberate-plants = Níveis de fábricas e fazendas
