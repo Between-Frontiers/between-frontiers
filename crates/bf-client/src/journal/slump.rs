@@ -5,7 +5,7 @@
 use super::*;
 use bf_sim::delegation::{Lever, taken};
 use bf_sim::econ::gold::Regime;
-use bf_sim::slump::CALM_MONTHS;
+use bf_sim::slump::{CALM_MONTHS, Held, WorksAccount};
 
 /// How an answer stands today.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,8 +31,8 @@ pub struct Answer {
     pub key: &'static str,
     /// The sign it works against, in the order of `Slump::lit`.
     pub against: usize,
-    /// The folder that owns the control; `None` for the gold standard, a decision of the journal's
-    /// own window.
+    /// The folder that owns the control; `None` for a decision of the journal's own window: the gold
+    /// standard, or the orders against the crisis.
     pub folder: Option<Screen>,
     pub state: State,
     /// Today's number and what goes with it; `None` where it is read elsewhere (the tariffs) or
@@ -78,6 +78,107 @@ pub struct SlumpView {
     pub bought: f64,
     /// In the order of the signs they work against.
     pub answers: Vec<Answer>,
+    /// What may be ordered against it; `None` with `crisis_works` off.
+    pub orders: Option<OrdersView>,
+}
+
+/// The works the government may order, per mille of GDP a year.
+pub const WORKS_STEPS: [u16; 4] = [0, 5, 10, bf_sim::slump::WORKS_MILLE];
+
+/// The orders against the crisis (`bf_sim::slump::Orders`), with what they weigh on. Money by year.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OrdersView {
+    pub works: u16,
+    pub hold_taxes: bool,
+    pub gdp: f64,
+    /// What the lenders would let through of each of [`WORKS_STEPS`].
+    pub room: [f64; 4],
+    /// Paid for the works ordered in the last twelve months, and what is left to pay of them.
+    pub paid: f64,
+    pub owed: f64,
+    /// Why no more of the order becomes works now; `None` with nothing ordered.
+    pub held: Option<Label>,
+    /// Share of the year's output.
+    pub debt: f64,
+    /// Percent a year, of the bonds.
+    pub rate: f64,
+    pub cover: Option<Cover>,
+}
+
+/// Of a country on gold: the reserves over the money.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    pub now: f64,
+    /// What the law asks for.
+    pub legal: f64,
+    /// Lenders start to leave from here.
+    pub leaves: f64,
+    /// Under the legal one by the week's reading: the order begins nothing.
+    pub short: bool,
+}
+
+fn orders(world: &GameWorld, c: usize, m: &Market, rules: &Rules<'_>) -> OrdersView {
+    let cover = (rules.gold.zip(world.gold.countries.get(c)))
+        .filter(|(_, g)| g.regime == Regime::Gold)
+        .and_then(|(r, g)| {
+            let legal = *r.legal_cover.get(c)?;
+            let floor = legal * r.floor;
+            let leaves = floor + floor * rules.risk_band.unwrap_or_default();
+            Some(Cover {
+                now: f(g.cover),
+                legal: f(legal),
+                leaves: f(leaves),
+                short: world.gold.short(c),
+            })
+        });
+    let o = world.crisis_orders.of(c);
+    let gdp = f(m.gdp_last_year);
+    let account = world.crisis_orders.account(c);
+    let trade = rules.catalogue.construction.map(usize::from);
+    let price = trade.map_or(0.0, |g| f(m.price[g]));
+    OrdersView {
+        works: o.works,
+        hold_taxes: o.hold_taxes,
+        gdp,
+        room: WORKS_STEPS.map(|n| f(bf_sim::econ::money::crisis_room(m, n)) * 12.0),
+        paid: account.map_or(0.0, |a| f(a.paid.iter().sum())),
+        owed: account.map_or(0.0, |a| f(a.works.iter().map(|w| w.left).sum()) * price),
+        held: (o.works > 0).then(|| held(world, c, m, rules, account)),
+        debt: if gdp > 0.0 {
+            f(m.money.total_debt()) / gdp
+        } else {
+            0.0
+        },
+        rate: f(m.money.bond_rate),
+        cover,
+    }
+}
+
+/// The first thing that holds the works ordered back: the lenders, the building trade, then what
+/// the month's account says. The gold ([`Cover::short`]) is told apart, before any order is given.
+fn held(
+    world: &GameWorld,
+    c: usize,
+    m: &Market,
+    rules: &Rules<'_>,
+    account: Option<&WorksAccount>,
+) -> Label {
+    if bf_sim::econ::money::crisis_room(m, world.crisis_orders.of(c).works) <= Fixed::ZERO {
+        return label("slump-orders-refused");
+    }
+    let met = (rules.catalogue.construction)
+        .and_then(|g| good_state(m, rules.catalogue, usize::from(g)))
+        .map_or(1.0, |(met, _)| met);
+    let at_work = account.is_some_and(|a| !a.works.is_empty());
+    if at_work && met < 1.0 - LEAST_GAP {
+        return label("slump-orders-builders").value("met", Value::Share(met));
+    }
+    label(match account.map_or(Held::Waiting, |a| a.held) {
+        Held::Waiting | Held::Lenders | Held::Gold => "slump-orders-waiting",
+        Held::Saving => "slump-orders-saving",
+        Held::Queue => "slump-orders-queue",
+        Held::Nothing => "slump-orders-nothing",
+    })
 }
 
 /// Months from the one `a` is in to the one `b` is in.
@@ -145,6 +246,7 @@ pub(super) fn entry(
         tax: f(adjust - Fixed::ONE),
         bought: f(austerity(m) - Fixed::ONE),
         answers: answers(world, c, m, date, rules, works),
+        orders: rules.crisis_works.then(|| orders(world, c, m, rules)),
     });
     out.push(e);
 }
@@ -188,11 +290,36 @@ fn answers(
         });
     }
     let b = &m.budget;
+    let ordered = rules.crisis_works.then(|| world.crisis_orders.of(c));
+    let given = |on: bool| match on {
+        true => State::Fixed { folder: false },
+        false => State::Open,
+    };
     out.push(Answer {
+        state: given(ordered.is_some_and(|o| o.works > 0)),
         today: Some(label("slump-today-works").value("money", Value::MoneyShort(f(b.works)))),
         under: Some(label("slump-today-works-queue").value("n", Value::Count(works.public as i64))),
-        ..new("works", OUTPUT, Some(Screen::Works))
+        ..new("works", OUTPUT, ordered.is_none().then_some(Screen::Works))
     });
+    // The rule raises only the taxes it decides.
+    if let Some(o) = ordered.filter(|_| b.tax_auto) {
+        let over = f(b.adjust - Fixed::ONE);
+        out.push(Answer {
+            state: given(o.hold_taxes),
+            today: Some(if over == 0.0 {
+                label("slump-today-tax-same")
+            } else {
+                label(if over > 0.0 {
+                    "slump-today-tax-over"
+                } else {
+                    "slump-today-tax-under"
+                })
+                .value("share", Value::Share(over.abs()))
+            }),
+            under: Some(label("slump-today-tax-rule")),
+            ..new("tax", OUTPUT, None)
+        });
+    }
     let paid = b.payroll + b.goods + b.services + b.works + b.interest;
     let balance = f(b.revenue - paid) * WEEKS;
     let gdp = f(m.gdp_last_year);

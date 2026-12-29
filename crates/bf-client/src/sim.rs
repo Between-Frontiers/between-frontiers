@@ -312,6 +312,8 @@ fn journal_of(
                     .and_then(|f| f.colonial.as_deref())
                     .and_then(|c| c.civil.as_deref()),
                 conduct: r.fight.as_ref().and_then(|f| f.conduct.as_deref()),
+                crisis_works: r.switches.crisis_works,
+                risk_band: r.capital.as_deref().map(|c| c.risk_band),
                 slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
             };
             crate::journal::read(session.world(), session.player(), date, rules).map(Arc::new)

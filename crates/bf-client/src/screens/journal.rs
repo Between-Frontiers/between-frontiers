@@ -48,6 +48,8 @@ pub struct Window {
     pub monuments: super::monuments::MonumentsUi,
     /// The gold standard decision: the choice waiting for its confirmation.
     pub gold: super::gold_decision::GoldUi,
+    /// The orders against the economic crisis given and not read yet.
+    pub orders: super::works_order::OrdersUi,
     /// Scorched earth: the confirmation waiting.
     pub scorch: super::scorch::ScorchUi,
     /// Resettlement: the state whose order waits for its confirmation.
@@ -110,6 +112,7 @@ fn inside(
     i18n: &I18n,
     world: Option<&World>,
     demands: Option<&crate::demands_view::DemandsView>,
+    orders: Option<&crate::journal::OrdersView>,
     crises: CrisisInput<'_>,
     table: &TableInput<'_>,
     window: &Window,
@@ -128,6 +131,9 @@ fn inside(
     }
     if picked == Some(GOLD) && table.gold.is_some() {
         return Some(i18n.tr("gold-decision-title"));
+    }
+    if picked == Some(ORDERS) && orders.is_some() {
+        return Some(i18n.tr("slump-orders-title"));
     }
     if let Some(o) = of(OFFER).and_then(|id| table.folder?.offers.iter().find(|o| o.id() == id)) {
         return Some(super::folder_offer::title(i18n, o));
@@ -186,6 +192,8 @@ pub const OPEN_WAR: &str = "open:war";
 pub const AGREEMENTS: &str = "decision:agreements";
 /// The id the gold standard decision takes in `Window::picked`.
 pub const GOLD: &str = "decision:gold";
+/// The id the orders against the economic crisis take in `Window::picked`.
+pub const ORDERS: &str = "decision:crisis-orders";
 /// The prefix of the scorched earth decision in `Window::picked`, before the enemy's tag.
 pub const SCORCH: &str = "decision:scorch:";
 /// The prefix of the resettlement decision in `Window::picked`, before the colonial war's id.
@@ -264,6 +272,8 @@ pub struct Response {
     pub goto_monument: Option<String>,
     /// The player confirmed a choice of exchange regime (`None` inside: back to the rule).
     pub gold: Option<Option<bf_sim::econ::gold::GoldChoice>>,
+    /// The player ordered against the crisis: works, per mille of GDP a year, and the taxes held.
+    pub crisis_orders: Option<(u16, bool)>,
     /// The player signed the nuclear programme its defence folder proposed, at this share of GDP a
     /// year, per mille.
     pub programme: Option<u16>,
@@ -598,6 +608,7 @@ pub fn show(
         window.picked = None;
         out.open_war = true;
     }
+    let orders = journal.and_then(|j| j.slump()?.1.orders.as_ref());
     let mut up = false;
     // The table has the whole window for its sheets.
     let drafting = window.drafting() && table.view.is_some();
@@ -609,7 +620,7 @@ pub fn show(
     region(ui, rect.shrink2(margin), |ui| {
         ui.horizontal(|ui| {
             let agendas = i18n.tr("journal-title");
-            let inside = inside(i18n, world, demands, crises, &table, window);
+            let inside = inside(i18n, world, demands, orders, crises, &table, window);
             window.inside = inside.is_some();
             let above = [agendas.as_str()];
             let path = TitlePath {
@@ -703,6 +714,23 @@ pub fn show(
                     super::scroll_keys(ui);
                     out.gold = super::gold_decision::show(ui, i18n, g, &mut window.gold);
                 });
+            return;
+        }
+        // The orders against the economic crisis take the whole window too.
+        if let Some(v) = orders.filter(|_| window.picked.as_deref() == Some(ORDERS)) {
+            egui::ScrollArea::vertical()
+                .id_salt("crisis-orders")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() - space::LG);
+                    super::scroll_keys(ui);
+                    super::works_order::show(ui, i18n, v, &mut window.orders, &mut out);
+                });
+            // The way back stays the crisis the orders were opened from.
+            if let Some(id) = out.decide.take() {
+                window.gold = Default::default();
+                window.picked = Some(id.to_owned());
+            }
             return;
         }
         // An act a folder proposes takes the whole window too.

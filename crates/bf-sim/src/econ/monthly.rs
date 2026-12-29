@@ -782,6 +782,8 @@ pub struct Investment {
     pub dividend: Option<Arc<super::public::DividendRule>>,
     /// `Switches::schools_on_account`: a school starts on the next months' education shares.
     pub schools_on_account: bool,
+    /// `Switches::crisis_works`: the works the player ordered against a crisis.
+    pub crisis_works: bool,
     /// `Switches::own_input_fix`: a plant short of its own output as input can still be built.
     pub own_input: bool,
     /// `Switches::method_by_input_loss` (CG1 b).
@@ -949,6 +951,8 @@ pub struct InvestmentChanges {
     /// Plants that close levels for their losses: state, kind, method.
     closes: Vec<(usize, u16, u8)>,
     public: Vec<super::state::Project>,
+    /// The works ordered against a crisis (`econ::public::AccountStep`).
+    accounts: Vec<super::public::AccountStep>,
     /// Productive works the government ordered this month (`econ::industry`): (region, kind).
     ordered: Vec<(u32, u16)>,
     /// The occupier's works on the land it holds (OC1): (occupier, work).
@@ -2030,7 +2034,7 @@ impl System<GameWorld> for Investment {
                     .map(|ri| crate::demography::education::places_needed(world, ri))
                     .collect()
             });
-        let mut public = super::public::public_works(
+        let (mut public, accounts) = super::public::public_works(
             cat,
             econ,
             &unlocks,
@@ -2042,6 +2046,8 @@ impl System<GameWorld> for Investment {
                 .as_deref()
                 .map(|rule| (rule, world.dividend.as_slice())),
             self.schools_on_account,
+            (self.crisis_works && !world.crisis_orders.is_empty())
+                .then_some((&world.crisis_orders, &world.gold)),
         );
         // Works the governments asked for (D8) that the daily `WorkRequests` did not take yet;
         // the state's own factories among them (`econ::industry`) will be its levels.
@@ -2078,6 +2084,7 @@ impl System<GameWorld> for Investment {
             leftover,
             closes,
             public,
+            accounts,
             ordered,
             abroad,
             mended,
@@ -2207,6 +2214,9 @@ impl System<GameWorld> for Investment {
         for p in changes.public {
             let market = econ.regions[p.region as usize].market as usize;
             econ.markets[market].queue.push(p);
+        }
+        for (market, account, paid) in changes.accounts {
+            world.crisis_orders.month(market, account, paid);
         }
         for (market, p) in changes.abroad {
             econ.markets[usize::from(market)].queue.push(p);
