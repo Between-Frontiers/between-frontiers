@@ -83,13 +83,7 @@ fn factors(i18n: &I18n, view: &LawsView, r: &Reading) -> Vec<[String; 3]> {
         "value",
         Arg::String(crate::text::pct_text(i18n, legitimacy)),
     )];
-    let union = match (r.votes, r.union) {
-        (true, ..=600) => "bill-union-whole",
-        (true, _) => "bill-union-split",
-        (false, ..=999) => "bill-rulers-for",
-        (false, 1000) => "bill-rulers-even",
-        (false, _) => "bill-rulers-against",
-    };
+    let union = union_key(r.votes, r.union);
     let union_tip = if r.votes {
         "bill-union-tip"
     } else {
@@ -130,6 +124,19 @@ fn factors(i18n: &I18n, view: &LawsView, r: &Reading) -> Vec<[String; 3]> {
     out
 }
 
+/// What the factor of those who govern is called: the name goes the way the factor does, faster
+/// under 1000 and slower from there.
+fn union_key(votes: bool, factor: i64) -> &'static str {
+    match (votes, factor) {
+        (true, ..=600) => "bill-union-whole",
+        (true, ..=999) => "bill-union-mostly",
+        (true, _) => "bill-union-split",
+        (false, ..=999) => "bill-rulers-for",
+        (false, 1000) => "bill-rulers-even",
+        (false, _) => "bill-rulers-against",
+    }
+}
+
 /// Per mille as signed points of a hundred.
 fn points(i18n: &I18n, per_mille: i32) -> String {
     let n = i18n.decimal(f64::from(per_mille.abs()) / 10.0, 0);
@@ -137,5 +144,21 @@ fn points(i18n: &I18n, per_mille: i32) -> String {
         1 => format!("+{n}"),
         -1 => format!("−{n}"),
         _ => n,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::union_key;
+
+    /// A factor that hurries the law is not told as a divided government.
+    #[test]
+    fn the_name_goes_the_way_the_factor_does() {
+        assert_eq!(union_key(true, 500), "bill-union-whole");
+        assert_eq!(union_key(true, 610), "bill-union-mostly");
+        assert_eq!(union_key(true, 999), "bill-union-mostly");
+        assert_eq!(union_key(true, 1500), "bill-union-split");
+        assert_eq!(union_key(false, 999), "bill-rulers-for");
+        assert_eq!(union_key(false, 1001), "bill-rulers-against");
     }
 }

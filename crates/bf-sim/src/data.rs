@@ -150,6 +150,9 @@ pub struct GameData {
     /// How long a law takes (`data/politics/bills.ron`); read only with
     /// `Switches::law_takes_time`.
     pub bills: Option<crate::bills::BillsFile>,
+    /// What a decree costs and when it is voted (`data/politics/decrees.ron`); read only with
+    /// `Switches::rule_by_decree`.
+    pub decrees: Option<crate::decrees::DecreesFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1149,6 +1152,7 @@ impl GameData {
         let governing = optional(&data.join("politics/governing.ron"))?
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
+        let decrees = optional(&data.join("politics/decrees.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1341,6 +1345,7 @@ impl GameData {
             programmes,
             governing,
             bills,
+            decrees,
             preference,
             history_pressure,
             agendas,
@@ -2483,6 +2488,7 @@ impl GameData {
             programmes: self.programmes_setup(&switches),
             governing: self.governing_setup(&switches),
             bills: self.bills_setup(&switches),
+            decrees: self.decrees_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2624,6 +2630,22 @@ impl GameData {
         }
         let setup = self.bills.as_ref()?.resolve(self.politics.as_deref()?);
         Some(Arc::new(setup.unwrap_or_else(|e| panic!("bills.ron: {e}"))))
+    }
+
+    /// Ruling by decree (`Switches::rule_by_decree`); none without the laws that take time. An error
+    /// of the file is caught by `tests/rule_by_decree.rs`.
+    fn decrees_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::decrees::DecreesSetup>> {
+        if !switches.rule_by_decree {
+            return None;
+        }
+        self.bills_setup(switches)?;
+        let setup = self.decrees.as_ref()?.resolve(self.politics.as_deref()?);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("decrees.ron: {e}")),
+        ))
     }
 
     /// What prices a tariff clause (`Switches::tariff_offers`); none where the tariffs of the

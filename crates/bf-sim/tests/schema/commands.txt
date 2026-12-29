@@ -90,3 +90,4 @@
 89 PinContingents
 90 WithdrawBill
 91 SetCrisisResponse
+92 DecreeLaw
