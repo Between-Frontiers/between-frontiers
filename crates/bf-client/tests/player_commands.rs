@@ -447,6 +447,11 @@ const EXCEPTIONS: &[(&str, &str)] = &[
         "issued by treaties, peace, tests and tools; the player frees its land with Liberate",
     ),
     (
+        "FixMethod",
+        "its choice of state and the public buildings, in Economia → Métodos, come in the PR of the \
+         methods' screen; until then the screen issues SetMethod",
+    ),
+    (
         "QueueWork",
         "the session's form of AddWork, checked at the click; the screens issue AddWork",
     ),

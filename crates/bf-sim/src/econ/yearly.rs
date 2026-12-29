@@ -721,7 +721,7 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                         rule.fixed_methods,
                         p.kind as usize,
                         &unlocks,
-                        r.market as usize,
+                        ri,
                         &price,
                         &view.buy,
                         tfp,

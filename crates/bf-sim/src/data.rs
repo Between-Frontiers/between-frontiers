@@ -153,6 +153,9 @@ pub struct GameData {
     /// What a decree costs and when it is voted (`data/politics/decrees.ron`); read only with
     /// `Switches::rule_by_decree`.
     pub decrees: Option<crate::decrees::DecreesFile>,
+    /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
+    /// with `Switches::laws_take_hold`.
+    pub rollout: Option<crate::rollout::RolloutFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1169,6 +1172,7 @@ impl GameData {
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
+        let rollout = optional(&data.join("politics/rollout.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1359,6 +1363,7 @@ impl GameData {
             governing,
             bills,
             decrees,
+            rollout,
             preference,
             history_pressure,
             agendas,
@@ -2500,6 +2505,7 @@ impl GameData {
             governing: self.governing_setup(&switches),
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
+            rollout: self.rollout_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2656,6 +2662,21 @@ impl GameData {
         let setup = self.decrees.as_ref()?.resolve(self.politics.as_deref()?);
         Some(Arc::new(
             setup.unwrap_or_else(|e| panic!("decrees.ron: {e}")),
+        ))
+    }
+
+    /// The laws that take hold little by little (`Switches::laws_take_hold`). An error of the file
+    /// is caught by `tests/laws_take_hold.rs`.
+    fn rollout_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::rollout::RolloutSetup>> {
+        if !switches.laws_take_hold {
+            return None;
+        }
+        let setup = self.rollout.as_ref()?.resolve(self.politics.as_deref()?);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("rollout.ron: {e}")),
         ))
     }
 
