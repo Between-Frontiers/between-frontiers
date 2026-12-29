@@ -6,7 +6,7 @@
 #[path = "common/shots.rs"]
 mod shots;
 
-use egui_kittest::kittest::{NodeT, Queryable, by};
+use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::calendar::Date;
 use shots::*;
 

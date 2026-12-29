@@ -237,7 +237,7 @@ fn square(x: f32, top: f32, scale: f32) -> Rect {
 }
 
 fn disc_id(key: &str) -> Id {
-    Id::new("bf-notice-stack").with(key)
+    Id::unique("bf-notice-stack").with(key)
 }
 
 /// Gives the keyboard to the first disc: its sheet opens and the arrows walk from it.

@@ -918,7 +918,7 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
     }
     // How the player's own ended; a counterproposal comes as a proposal received.
     use bf_sim::treaty_table::Outcome;
-    for t in table {
+    for t in table.iter() {
         for l in t.closed.iter().filter(|l| l.from == t.me) {
             let nature = match &l.outcome {
                 Outcome::Countered(_) => continue,
