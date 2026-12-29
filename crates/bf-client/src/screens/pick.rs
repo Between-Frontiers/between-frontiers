@@ -390,9 +390,15 @@ fn tip_rect(screen: Rect, pointer: egui::Pos2, size: egui::Vec2) -> Rect {
 }
 
 /// [`tip_rect`], or the first other side of the pointer where the tip covers none of `clear`; it
-/// slides along the screen before it covers anything, and where no side is free it goes to the one
-/// that covers least.
-fn tip_clear(screen: Rect, pointer: egui::Pos2, size: egui::Vec2, clear: &[Rect]) -> Rect {
+/// slides along the screen before it covers anything, then goes to the nearest place against the
+/// edge of one of them, and where none is free to the one that covers least. It covers one of
+/// `rather` only to save one of `clear`, and never the place pointed at.
+fn tip_clear(
+    screen: Rect,
+    pointer: egui::Pos2,
+    size: egui::Vec2,
+    [clear, rather]: [&[Rect]; 2],
+) -> Rect {
     let usual = tip_rect(screen, pointer, size);
     let (left, right) = (pointer.x - 18.0 - size.x, pointer.x + 18.0);
     let (above, below) = (pointer.y - 20.0 - size.y, pointer.y + 20.0);
@@ -407,52 +413,90 @@ fn tip_clear(screen: Rect, pointer: egui::Pos2, size: egui::Vec2, clear: &[Rect]
         (slid(right), top),
     ]
     .map(|(x, y)| Rect::from_min_size(egui::pos2(x, y), size));
-    let covers = |r: &Rect| -> f32 {
-        (clear.iter().filter(|c| c.intersects(*r)))
+    let over = |all: &[Rect], r: &Rect| -> f32 {
+        (all.iter().filter(|c| c.intersects(*r)))
             .map(|c| c.intersect(*r).area())
             .sum()
     };
-    (std::iter::once(usual).chain(sides))
+    let first = std::iter::once(usual).chain(sides);
+    let cost = |r: &Rect| (over(clear, r), over(rather, r));
+    let free = |r: &Rect| screen.contains_rect(*r) && cost(r) == (0.0, 0.0);
+    if let Some(r) = first.clone().find(free) {
+        return r;
+    }
+    let edges = || clear.iter().chain(rather);
+    let xs = (edges().flat_map(|c| [c.right() + 4.0, c.left() - 4.0 - size.x])).chain([
+        right,
+        left,
+        slid(pointer.x - size.x / 2.0),
+    ]);
+    let ys: Vec<f32> = (edges().flat_map(|c| [c.bottom() + 4.0, c.top() - 4.0 - size.y]))
+        .chain([above, below])
+        .collect();
+    let mut against: Vec<Rect> = xs
+        .flat_map(|x| ys.iter().map(move |&y| egui::pos2(x, y)))
+        .map(|at| Rect::from_min_size(at, size))
+        .filter(|r| !r.expand(8.0).contains(pointer))
+        .collect();
+    let away = |r: &Rect| r.distance_sq_to_pos(pointer);
+    against.sort_by(|a, b| away(a).total_cmp(&away(b)));
+    if let Some(r) = against.iter().copied().find(free) {
+        return r;
+    }
+    (first.chain(against))
         .filter(|r| screen.contains_rect(*r))
-        .min_by(|a, b| covers(a).total_cmp(&covers(b)))
+        .min_by(|a, b| {
+            let (a, b) = (cost(a), cost(b));
+            a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1))
+        })
         .unwrap_or(usual)
 }
 
 /// Small tooltip next to the pointer: the state in bold, its country below, and a line from
 /// the current map mode when there is one. An empty `detail` leaves no line.
 pub fn paint_tip(ui: &Ui, pointer: egui::Pos2, title: &str, detail: &str, extra: Option<&str>) {
-    paint_tip_clear(ui, pointer, [title, detail], extra, &[], 0.0);
+    paint_tip_clear(ui, pointer, [title, detail], extra, [&[], &[]], 0.0);
 }
 
-/// [`paint_tip`] on the side of the pointer where it covers none of `clear`, with the letters
-/// `step` points larger.
+/// The widest a tip of the map gets on a small screen, where it wraps.
+const TIP_NARROW: f32 = 320.0;
+
+/// [`paint_tip`] on the side of the pointer where it covers none of `clear` and, that kept, as
+/// little as it can of `rather`; with the letters `step` points larger.
 pub fn paint_tip_clear(
     ui: &Ui,
     pointer: egui::Pos2,
     [title, detail]: [&str; 2],
     extra: Option<&str>,
-    clear: &[Rect],
+    clear: [&[Rect]; 2],
     step: f32,
 ) {
+    let wide = match super::lines_map::narrow(ui.ctx().content_rect()) {
+        true => TIP_NARROW - 20.0,
+        false => f32::INFINITY,
+    };
     let painter = ui.ctx().layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
         egui::Id::unique("map-tip"),
     ));
-    let t = painter.layout_no_wrap(
+    let t = painter.layout(
         title.to_owned(),
         bf_ui_kit::theme::sans_semibold(size::LABEL + step),
         color::TEXT,
+        wide,
     );
-    let d = painter.layout_no_wrap(
+    let d = painter.layout(
         detail.to_owned(),
         bf_ui_kit::theme::sans(size::SMALL + step),
         color::TEXT_MUTED,
+        wide,
     );
     let e = extra.map(|x| {
-        painter.layout_no_wrap(
+        painter.layout(
             x.to_owned(),
             bf_ui_kit::theme::sans_medium(size::SMALL + step),
             color::TEXT,
+            wide,
         )
     });
     let e_h = e.as_ref().map_or(0.0, |g| g.size().y + 3.0);
@@ -537,9 +581,25 @@ mod tests {
         let card = Rect::from_min_size(egui::pos2(386.0, 348.0), egui::vec2(460.0, 180.0));
         let clear = [node(640.0, 288.0), node(705.0, 257.0), card];
         let size = egui::vec2(375.0, 84.0);
-        let r = tip_clear(screen, egui::pos2(645.0, 293.0), size, &clear);
+        let r = tip_clear(screen, egui::pos2(645.0, 293.0), size, [&clear, &[]]);
         assert!(screen.contains_rect(r), "{r:?}");
         assert!(!clear.iter().any(|c| c.intersects(r)), "{r:?}");
+        // A panel of the HUD gives way to them, and is left alone where another side will do.
+        let clock = Rect::from_min_size(egui::pos2(700.0, 0.0), egui::vec2(260.0, 60.0));
+        let size = egui::vec2(300.0, 100.0);
+        let r = tip_clear(screen, egui::pos2(720.0, 30.0), size, [&[], &[clock]]);
+        assert!(!r.intersects(clock), "{r:?}");
+        let kept = tip_clear(screen, egui::pos2(645.0, 293.0), size, [&clear, &[screen]]);
+        assert!(!clear.iter().any(|c| c.intersects(kept)), "{kept:?}");
+        // Between the clock above and the card below there is room beside the pointer.
+        let clear = [node(446.0, 285.0), node(513.0, 254.0), card];
+        let clock = Rect::from_min_size(egui::pos2(500.0, 143.0), egui::vec2(450.0, 55.0));
+        let size = egui::vec2(272.0, 113.0);
+        let r = tip_clear(screen, egui::pos2(491.0, 330.0), size, [&clear, &[clock]]);
+        assert!(
+            !clear.iter().chain([&clock]).any(|c| c.intersects(r)),
+            "{r:?}"
+        );
     }
 
     #[test]
