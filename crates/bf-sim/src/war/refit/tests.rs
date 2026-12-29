@@ -142,7 +142,7 @@ impl Case {
                 ..CountryWar::default()
             },
             ty,
-            peace: war.peace.clone(),
+            peace: war.peace.clone().unwrap(),
             depot: false,
             money: Fixed::from_int(RICH),
             composition: None,
@@ -426,7 +426,15 @@ fn the_preview_costs_what_the_order_says() {
     let (d, world, ci) = data();
     let war = d.war.as_ref().unwrap();
     let prices = &world.econ.markets[*ci].price;
-    let v = orders_view(world, &d.catalogue, &war.military, &war.peace, *ci, false).unwrap();
+    let v = orders_view(
+        world,
+        &d.catalogue,
+        &war.military,
+        war.peace.as_ref().unwrap(),
+        *ci,
+        false,
+    )
+    .unwrap();
     for o in &v.offers {
         let g = o.generation.unwrap();
         assert_eq!(
