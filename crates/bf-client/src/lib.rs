@@ -18,6 +18,7 @@ pub mod foreign_capital_view;
 pub mod fronts_view;
 pub mod gold_view;
 pub mod goods_view;
+pub mod governing_view;
 pub mod government;
 pub mod history_view;
 pub mod hud;

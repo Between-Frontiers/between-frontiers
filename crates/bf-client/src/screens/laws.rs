@@ -32,7 +32,7 @@ const STANCES_W: f32 = 332.0;
 const ROOMY_GROUPS_W: f32 = 284.0;
 const ROOMY_STANCES_W: f32 = 428.0;
 /// The page from which there is room to spare, and the width under which the list folds.
-const ROOMY: Vec2 = Vec2::new(1200.0, 640.0);
+pub(super) const ROOMY: Vec2 = Vec2::new(1200.0, 640.0);
 const NARROW_W: f32 = 980.0;
 /// The foot of the chosen law: the sides of the change, and the act.
 const SIDES_H: f32 = 56.0;
@@ -86,6 +86,22 @@ pub fn open_group(ctx: &egui::Context, cx: &TabContext<'_>, key: &str) {
             picked.listing = false;
         });
     }
+}
+
+/// Picks `law`, of the law group `group`, for the next time the tab shows `tag`.
+pub fn open_law(ctx: &egui::Context, tag: &str, group: usize, law: usize) {
+    ctx.data_mut(|d| {
+        let picked = d.get_temp_mut_or_default::<Picked>(picked_id(tag));
+        picked.group = group;
+        picked.law = Some(law);
+        picked.listing = false;
+    });
+}
+
+/// The law the player asked for on `tick`, which the snapshot does not show yet.
+pub fn sent(ctx: &egui::Context, tag: &str, tick: u64) -> Option<usize> {
+    let picked = ctx.data(|d| d.get_temp::<Picked>(picked_id(tag)))?;
+    picked.sent.filter(|s| s.1 == tick).map(|s| s.0)
 }
 
 fn asked_id() -> egui::Id {
@@ -264,7 +280,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.data_mut(|d| d.insert_temp(id, picked));
 }
 
-fn column(ui: &mut Ui, id: &str, width: f32, height: f32, add: impl FnOnce(&mut Ui)) {
+pub(super) fn column(ui: &mut Ui, id: &str, width: f32, height: f32, add: impl FnOnce(&mut Ui)) {
     let layout = egui::Layout::top_down(egui::Align::Min);
     ui.allocate_ui_with_layout(Vec2::new(width, height), layout, |ui| {
         ui.set_width(width);
@@ -277,7 +293,7 @@ fn column(ui: &mut Ui, id: &str, width: f32, height: f32, add: impl FnOnce(&mut 
     });
 }
 
-fn divider_v(ui: &mut Ui, height: f32) {
+pub(super) fn divider_v(ui: &mut Ui, height: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(1.0, height), Sense::hover());
     ui.painter().rect_filled(rect, 0, ink(ui).border);
 }
@@ -362,7 +378,7 @@ fn listing(ui: &mut Ui, i18n: &I18n, view: &LawsView, picked: &mut Picked) {
     });
 }
 
-fn movement_name(i18n: &I18n, view: &LawsView, kind: usize) -> String {
+pub(super) fn movement_name(i18n: &I18n, view: &LawsView, kind: usize) -> String {
     i18n.tr(&format!("movement-{}", view.movement_key(kind)))
 }
 
@@ -1200,14 +1216,14 @@ fn change_text(i18n: &I18n, c: &EffectChange) -> String {
 }
 
 /// Per mille as a percentage, with a decimal only when it has one.
-fn percent(i18n: &I18n, per_mille: i32) -> String {
+pub(super) fn percent(i18n: &I18n, per_mille: i32) -> String {
     let digits = usize::from(per_mille % 10 != 0);
     let s = i18n.decimal(f64::from(per_mille.abs()) / 10.0, digits);
     if per_mille < 0 { format!("−{s}") } else { s }
 }
 
 /// A stance or a term in points: weight × percentage points, signed.
-fn points(i18n: &I18n, per_mille: i64) -> String {
+pub(super) fn points(i18n: &I18n, per_mille: i64) -> String {
     let digits = usize::from(per_mille % 10 != 0);
     let s = i18n.decimal(per_mille.unsigned_abs() as f64 / 10.0, digits);
     match per_mille.signum() {

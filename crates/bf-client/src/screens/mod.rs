@@ -23,6 +23,7 @@ pub mod gold;
 pub mod gold_decision;
 pub mod goods_table;
 pub mod gov_ui;
+pub mod governing;
 pub mod government;
 pub mod history;
 pub mod hud_edit;

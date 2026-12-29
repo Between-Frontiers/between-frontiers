@@ -317,6 +317,7 @@ pub mod id {
     pub const TAB_BUDGET: &str = "gov.tab_budget";
     pub const TAB_MONEY: &str = "gov.tab_money";
     pub const TAB_LAWS: &str = "gov.tab_laws";
+    pub const TAB_GOVERNING: &str = "gov.tab_governing";
     pub const TAB_LEDGER: &str = "gov.tab_ledger";
     pub const TAB_FORCES: &str = "gov.tab_forces";
     pub const TAB_WORKS: &str = "gov.tab_works";
@@ -468,6 +469,9 @@ fn builtin() -> Vec<CommandDef> {
         CommandDef::new(TAB_LAWS, Government)
             .keys([k(KeyL)])
             .hint('L'),
+        CommandDef::new(TAB_GOVERNING, Government)
+            .keys([k(KeyL).shift()])
+            .hint('G'),
         CommandDef::new(TAB_LEDGER, Government)
             .keys([k(KeyM).shift()])
             .hint('D'),

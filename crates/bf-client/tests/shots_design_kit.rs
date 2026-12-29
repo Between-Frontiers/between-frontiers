@@ -15,6 +15,7 @@ use bf_ui_kit::months::Months;
 use bf_ui_kit::orders::{
     Entry, Far, Lock, Queued, Rung, catalogue_head, ladder, notice, queued_heads,
 };
+use bf_ui_kit::polity::{Asking, Level, Person, Standing, block_head, opened, part_row, two_sides};
 use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
@@ -86,6 +87,76 @@ fn numbers(ui: &mut Ui) {
         });
         seal(ui, "Dados iniciais", "Herdado de 1925");
         link(ui, "Agendas →");
+    });
+}
+
+/// The rows in two lines and the drawings of the Government folder.
+fn polity(ui: &mut Ui) {
+    block(ui, "Nível com data e limite", |ui| {
+        let _ = Level {
+            label: "Legitimidade",
+            value: "61,2 %",
+            seal: "medida em 1 jan. 1931",
+            now: 0.612,
+            mark: Some((
+                0.5,
+                "Guerra civil · legitimidade ≤ 50,0 % · 11,2 p.p. acima\n\
+                 e apoio à troca de regime ≥ 40,0 % · hoje 40,6 %",
+            )),
+            warns: true,
+            tip: "",
+        }
+        .show(ui);
+        part_row(ui, "Movimentos", "−38,8 p.p.", true, "");
+        part_row(ui, "Resposta à última greve", "0,0 p.p.", false, "");
+    });
+    block(ui, "Pessoa num cargo, com a ficha", |ui| {
+        let _ = Person {
+            office: "Chefe de governo",
+            name: "Stanley Baldwin",
+            seal: "histórico",
+            picked: true,
+            tip: "",
+        }
+        .show(ui);
+        opened(ui, |ui| {
+            part_row(ui, "No cargo desde", "4 nov. 1924", false, "");
+        });
+    });
+    block(ui, "Força por lado", |ui| {
+        two_sides(ui, ["No governo", "Fora do governo"], [59.1, 40.9], "");
+        let rows = [
+            ("Profissionais liberais", 25.7, true),
+            ("Trabalhadores", 33.4, false),
+        ];
+        for (name, amount, within) in rows {
+            let side = if within {
+                "No governo"
+            } else {
+                "Fora do governo"
+            };
+            block_head(ui, side, &format!("{amount} %").replace('.', ","), "");
+            let _ = Standing {
+                name,
+                value: &format!("{amount} %").replace('.', ","),
+                amount,
+                full: 50.0,
+                within: Some(within),
+                picked: !within,
+                tip: "",
+            }
+            .show(ui);
+        }
+    });
+    block(ui, "Pedido, em duas linhas", |ui| {
+        let _ = Asking {
+            name: "Fim do trabalho forçado colonial",
+            value: "−25,5 p.p.",
+            wants: "Leis › Proibição do trabalho forçado",
+            leads: true,
+            ..Default::default()
+        }
+        .show(ui);
     });
 }
 
@@ -556,10 +627,11 @@ fn all(ui: &mut Ui) {
 #[ignore = "needs a GPU or a software Vulkan driver"]
 fn the_gallery_of_the_kit() {
     type Sheet = (u32, [f32; 2], fn(&mut Ui));
-    let sheets: [Sheet; 3] = [
+    let sheets: [Sheet; 4] = [
         (550, [1280.0, 900.0], all),
         (551, [1920.0, 1080.0], all),
         (552, [980.0, 760.0], orders),
+        (553, [460.0, 760.0], polity),
     ];
     for (n, size, add) in sheets {
         let mut dressed = false;

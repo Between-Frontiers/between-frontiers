@@ -11,6 +11,7 @@ pub mod icons;
 pub mod months;
 pub mod orders;
 pub mod palette;
+pub mod polity;
 pub mod sound;
 pub mod surface;
 pub mod tables;
