@@ -29,7 +29,7 @@ gov-tip-state-firms =
     Last week: { $week }.
 gov-customs = Customs revenue
 gov-tip-customs =
-    The tariff on every good bought abroad, partner by partner: each good's rate (the historical rule or the one the government fixed, plus the partner's points, under the agreements in force) times what was imported, at base prices, summed.
+    The tariff on every good bought abroad, partner by partner: each good's rate (the one in the trade law or the one the government fixed, plus the partner's points, under the agreements in force) times what was imported, at base prices, summed.
     Last week: { $week } × 52 = { $year } ({ $gdp } of GDP).
 gov-revenue-total = Total revenue
 gov-class-0 = Lower class

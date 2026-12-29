@@ -81,6 +81,7 @@ pub mod state_panel;
 pub mod states_table;
 pub mod status;
 pub mod tariffs;
+pub mod tax_folder;
 pub mod tech_unlocks;
 pub mod tiles;
 pub mod top_bar;

@@ -524,11 +524,12 @@ fn between_governments(
 }
 
 /// Thousandths a rate shows as (the command's unit).
-fn milli(x: laplace_schelling::Fixed) -> u16 {
+pub(super) fn milli(x: laplace_schelling::Fixed) -> u16 {
     (x.to_f64_lossy() * 1000.0).round().clamp(0.0, 1000.0) as u16
 }
 
-fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+/// The income tax with the folders off: the year's rule or rates of the government's.
+fn taxes(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     let i18n = cx.i18n;
     let b = &v.budget;
     let year = v.date.year;
@@ -536,9 +537,6 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         .iter()
         .map(|r| (fx(*r) * fx(b.adjust)).min(fx(MAX_TAX)))
         .collect();
-
-    super::treasury_folder::show(ui, cx);
-    // Taxes.
     bf_ui_kit::heading(ui, &i18n.tr("gov-taxes"));
     let (auto, rates): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax {
         Some(Some(r)) => (false, r),
@@ -567,9 +565,9 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         cx.drafts.tax = Some(rates);
     }
     let adjust = fx(b.adjust);
-    for c in 0..TAX_CLASSES {
+    tax_steps(ui, cx, rates, |c| {
         let base = fx(historical_rates(year)[c]) * 100.0;
-        let tip = i18n.tr_args(
+        i18n.tr_args(
             "gov-tip-tax-rule",
             &[
                 ("year", arg(year.to_string())),
@@ -578,7 +576,27 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
                 ("rule", arg(pct(i18n, rule[c] * 100.0, 1))),
                 ("max", arg(pct(i18n, fx(MAX_TAX) * 100.0, 0))),
             ],
-        );
+        )
+    });
+    let line = i18n.tr_args(
+        "gov-tax-adjust",
+        &[("adjust", arg(i18n.decimal(adjust, 2)))],
+    );
+    bf_ui_kit::noted(ui, &i18n.tr("gov-tax-adjust-tip"), |ui| {
+        bf_ui_kit::small(ui, &line)
+    });
+}
+
+/// The rates of the classes, each with its steps: a step makes them all the player's.
+pub(super) fn tax_steps(
+    ui: &mut Ui,
+    cx: &mut TabContext<'_>,
+    rates: [u16; TAX_CLASSES],
+    tip: impl Fn(usize) -> String,
+) {
+    let i18n = cx.i18n;
+    for c in 0..TAX_CLASSES {
+        let tip = tip(c);
         let now = rates[c];
         let max = milli(MAX_TAX);
         let step = control_row(ui, &i18n.tr(&format!("gov-class-{c}")), |ui| {
@@ -608,13 +626,16 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             cx.drafts.tax = Some(Some(new));
         }
     }
-    let line = i18n.tr_args(
-        "gov-tax-adjust",
-        &[("adjust", arg(i18n.decimal(adjust, 2)))],
-    );
-    bf_ui_kit::noted(ui, &i18n.tr("gov-tax-adjust-tip"), |ui| {
-        bf_ui_kit::small(ui, &line)
-    });
+}
+
+fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+    let i18n = cx.i18n;
+    super::treasury_folder::show(ui, cx);
+    if v.folders {
+        super::tax_folder::show(ui, cx, v);
+    } else {
+        taxes(ui, cx, v);
+    }
     pending_note(ui, cx);
     bf_ui_kit::gap(ui, space::MD);
 

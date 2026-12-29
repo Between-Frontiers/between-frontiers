@@ -1929,6 +1929,25 @@ fn snapshot_of(
                     crate::gold_view::read(w, ci, r.gold.as_deref(), r.capital.as_deref())
                 });
             g.folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
+            g.tax = session
+                .player()
+                .filter(|_| g.folders)
+                .and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t))
+                .and_then(|ci| {
+                    let on = &rules.as_ref()?.switches;
+                    let held = on.crisis_works && w.crisis_orders.of(ci).hold_taxes;
+                    let rule = crate::tax_view::Switches {
+                        climb_back: on.taxes_climb_back,
+                        come_down: on.taxes_come_down,
+                    };
+                    let year = session.clock().date.year + 1;
+                    Some(crate::tax_view::outlook(
+                        w.econ.markets.get(ci)?,
+                        year,
+                        rule,
+                        held,
+                    ))
+                });
             g.folder = session
                 .player()
                 .filter(|_| g.folders)

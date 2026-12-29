@@ -1,5 +1,5 @@
 //! The war economy (EG1, `docs/war.pt-BR.md`, "Economia de guerra"), a line of the Budget below
-//! the propaganda: the historical rule (at war, the state turns civilian plants into military
+//! the propaganda: the defence folder, or the rule with the folders off (at war, the state turns civilian plants into military
 //! ones when a military good is short, and they come back at peace) or a share of the civilian
 //! sources' levels fixed by the government, at war or not. Below, by pair of buildings, the
 //! levels at the source, those in conversion each way with the months left, and those converted
@@ -15,6 +15,7 @@ use egui::{RichText, Ui};
 
 use super::gov_ui::{StepTips, control_row, step_to, stepper_typed, typed_pct};
 use super::government::TabContext;
+use super::money_folder::{self, Act};
 use crate::keys;
 use crate::war_economy_view::{PairRow, WarEconomyView};
 
@@ -48,11 +49,39 @@ fn months(i18n: &I18n, m: Option<(u16, u16)>) -> String {
     }
 }
 
-pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &WarEconomyView) {
-    let i18n = cx.i18n;
-    bf_ui_kit::gap(ui, space::SM);
-    // What the player set this tick wins over the view until the tick applies it.
-    let now = cx.drafts.war_economy.unwrap_or(v.fixed);
+/// What the conversion does while the government fixes nothing.
+fn account(i18n: &I18n, v: &WarEconomyView) -> String {
+    i18n.tr_args(
+        "war-economy-rule",
+        &[
+            ("short", arg(pct(i18n, v.short))),
+            ("pace", arg(pct(i18n, v.per_month))),
+            ("ceiling", arg(pct(i18n, v.ceiling))),
+            ("months", Arg::Num(f64::from(v.months))),
+            ("calm", Arg::Num(f64::from(v.calm_months))),
+        ],
+    )
+}
+
+/// Whose the lever is, with the folders on; what it was changed to. Taken, it starts from the
+/// share converted today, so that nothing moves the day it is taken.
+fn hands(ui: &mut Ui, i18n: &I18n, v: &WarEconomyView, now: Option<u16>) -> Option<Option<u16>> {
+    let value = pct(i18n, f64::from(now.unwrap_or_else(|| v.share())) / 1000.0);
+    let why = match now {
+        Some(_) => i18n.tr("war-economy-note"),
+        None => account(i18n, v),
+    };
+    let (name, tip) = (i18n.tr("war-economy"), i18n.tr("folder-war-economy-tip"));
+    let texts = (&*name, &*value, &*tip);
+    let who = money_folder::by_value(now.is_some());
+    match money_folder::head_of(ui, i18n, money_folder::WAR_ECONOMY, texts, who, &why)? {
+        Act::Take => Some(Some(v.share())),
+        Act::GiveBack => Some(None),
+    }
+}
+
+/// The choice between the rule and a fixed value, with the folders off; what it was changed to.
+fn choice(ui: &mut Ui, i18n: &I18n, v: &WarEconomyView, now: Option<u16>) -> Option<Option<u16>> {
     let mut fixed = now.is_some();
     let (changed, rects) = bf_ui_kit::lever_header(
         ui,
@@ -68,27 +97,26 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &WarEconomyView) {
             typed = true;
         }
     }
-    let mut set: Option<Option<u16>> = None;
-    if changed || typed {
+    let note = now.map(|_| i18n.tr("war-economy-note"));
+    bf_ui_kit::lever_rule_line(ui, &account(i18n, v), note.as_deref());
+    (changed || typed).then(|| {
         let start = v
             .fixed
             .unwrap_or(((v.ceiling * 1000.0).round() as u16).clamp(1, 1000));
-        set = Some(fixed.then_some(if v.ceiling > 0.0 { start } else { START }));
-    }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &i18n.tr_args(
-            "war-economy-rule",
-            &[
-                ("short", arg(pct(i18n, v.short))),
-                ("pace", arg(pct(i18n, v.per_month))),
-                ("ceiling", arg(pct(i18n, v.ceiling))),
-                ("months", Arg::Num(f64::from(v.months))),
-                ("calm", Arg::Num(f64::from(v.calm_months))),
-            ],
-        ),
-        now.map(|_| i18n.tr("war-economy-note")).as_deref(),
-    );
+        fixed.then_some(if v.ceiling > 0.0 { start } else { START })
+    })
+}
+
+pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &WarEconomyView) {
+    let i18n = cx.i18n;
+    bf_ui_kit::gap(ui, space::SM);
+    // What the player set this tick wins over the view until the tick applies it.
+    let now = cx.drafts.war_economy.unwrap_or(v.fixed);
+    let mut set = if cx.view.is_some_and(|g| g.folders) {
+        hands(ui, i18n, v, now)
+    } else {
+        choice(ui, i18n, v, now)
+    };
     if let Some(n) = set.unwrap_or(now) {
         let tip = i18n.tr("war-economy-limits");
         let out = control_row(ui, &i18n.tr("war-economy-fixed"), |ui| {

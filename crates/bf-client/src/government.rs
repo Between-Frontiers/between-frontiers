@@ -56,6 +56,9 @@ pub struct GovernmentView {
     /// What the folders propose and did; filled with the rules, `None` with the switch off.
     pub folder: Option<crate::folder_view::FolderView>,
     pub laws: Laws,
+    /// Next January's fiscal correction with today's accounts; filled with the rules, `None` with
+    /// the folders off.
+    pub tax: Option<crate::tax_view::TaxOutlook>,
     /// Cash in the treasury (negative: bills nobody would lend for).
     pub treasury: f64,
     /// GDP of the last full year, real dollars.
@@ -354,6 +357,7 @@ pub fn read(
         folders: false,
         folder: None,
         laws: m.laws.clone(),
+        tax: None,
         treasury: f(m.treasury),
         gdp_last_year: f(m.gdp_last_year),
         gov_workers: m.gov_workers,
@@ -423,6 +427,7 @@ mod tests {
             folders: false,
             folder: None,
             laws: Laws::default(),
+            tax: None,
             treasury: 0.0,
             gdp_last_year: 0.0,
             gov_workers: 0,

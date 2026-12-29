@@ -16,6 +16,7 @@ use super::contingents;
 use super::defence_strip::{self, Spot};
 use super::defence_table;
 use super::government::TabContext;
+use super::money_folder::{self, Act};
 use crate::forces_view::{ForcesView, GoodLine};
 use crate::keys;
 use crate::text::{country_name, money_short};
@@ -758,7 +759,8 @@ fn doctrine(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             super::orders::enter(cx.orders);
         }
         if let Some(s) = &a.school {
-            school(ui, i18n, s, cx.tag, cx.orders, cx.commands);
+            let folders = cx.view.is_some_and(|v| v.folders);
+            school(ui, i18n, s, folders, cx.tag, cx.orders, cx.commands);
         }
         bf_ui_kit::gap(ui, space::MD);
     }
@@ -1265,8 +1267,9 @@ pub(super) fn confirm_text(
 const COMPOSITION_STEP: i32 = 10;
 
 /// The composition of the forces, as the budget's levers: today's shares, the target by the
-/// historical rule or fixed by the government (two steppers, wheels and tracks, each sent as it
-/// changes), and the conversions under way with what holds a stalled one, in words.
+/// folder (the rule, with the folders off) or fixed by the government (two steppers, wheels and
+/// tracks, each sent as it changes), and the conversions under way with what holds a stalled one,
+/// in words.
 fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
     use crate::forces_view::Stall;
     let i18n = cx.i18n;
@@ -1296,33 +1299,53 @@ fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let shown = st.composition.or(cv.fixed);
     let mut fixed = shown.is_some();
     bf_ui_kit::gap(ui, space::SM);
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("composition-target"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'K', format!("forces.composition.{key}"), key, r) && fixed != on {
-            fixed = on;
-            typed = true;
-        }
-    }
     let tag = cx.tag.to_owned();
     let mut send: Option<Option<[u16; 2]>> = None;
-    if changed || typed {
-        send = Some(fixed.then_some([rule_w as u16, rule_t as u16]));
+    let rule = [rule_w as u16, rule_t as u16];
+    if cx.view.is_some_and(|v| v.folders) {
+        let [w, t] = shown.unwrap_or(rule).map(|x| arg(pm(u32::from(x))));
+        let value = i18n.tr_args("folder-composition-value", &[("wheels", w), ("tracks", t)]);
+        let why = i18n.tr(if fixed {
+            "composition-fixed-note"
+        } else {
+            "folder-composition-why"
+        });
+        let (name, tip) = (i18n.tr("composition-target"), i18n.tr("composition-basis"));
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        match money_folder::head_of(ui, i18n, money_folder::COMPOSITION, texts, who, &why) {
+            Some(Act::Take) => send = Some(Some(rule)),
+            Some(Act::GiveBack) => send = Some(None),
+            None => {}
+        }
+        fixed = send.map_or(fixed, |s| s.is_some());
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("composition-target"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'K', format!("forces.composition.{key}"), key, r) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        if changed || typed {
+            send = Some(fixed.then_some(rule));
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            &i18n.tr_args(
+                "composition-rule-line",
+                &[("wheels", arg(pm(rule_w))), ("tracks", arg(pm(rule_t)))],
+            ),
+            fixed.then(|| i18n.tr("composition-fixed-note")).as_deref(),
+        );
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &i18n.tr_args(
-            "composition-rule-line",
-            &[("wheels", arg(pm(rule_w))), ("tracks", arg(pm(rule_t)))],
-        ),
-        fixed.then(|| i18n.tr("composition-fixed-note")).as_deref(),
-    );
     if fixed && let Some([w, t]) = send.flatten().or(shown) {
         let mut now = [w, t];
         for (k, key) in ["composition-wheels", "composition-tracks"]
@@ -2442,13 +2465,14 @@ fn army_terms(ui: &mut Ui, i18n: &I18n, a: &crate::army_view::ArmyView, orders: 
 /// FN6: a step of the school's share, per mille.
 const SCHOOL_STEP: u16 = 10;
 
-/// FN6: the staff school as a line of the military budget: the rule (a class of a career's
+/// FN6: the staff school as a line of the military budget: the folder's, or the rule's (a class of a career's
 /// share of the corps a year, at no cost) or the government's share, in steps of 1 %, with
 /// what it costs a week and how fast the class comes out.
 fn school(
     ui: &mut Ui,
     i18n: &I18n,
     s: &crate::army_view::SchoolView,
+    folders: bool,
     tag: &str,
     st: &mut OrdersUi,
     commands: &mut Vec<GameCommand>,
@@ -2462,21 +2486,52 @@ fn school(
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &i18n.tr("school-title"));
     let mut fixed = wanted.is_some();
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("school-lever"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'O', format!("forces.school.{key}"), key, rect) && fixed != on {
-            fixed = on;
-            typed = true;
+    let years = [("years", arg(s.career_years.to_string()))];
+    let changed = if folders {
+        let value = match wanted {
+            Some(x) => pc(x),
+            None => i18n.tr("folder-school-value"),
+        };
+        let why = if fixed {
+            i18n.tr("school-fixed-note")
+        } else {
+            // The folder's class is free: whoever takes the school pays for it.
+            let cost = s.room_week * f64::from(s.reference) / 1000.0;
+            let [years] = years;
+            let cost = ("cost", arg(money_short(i18n, cost)));
+            i18n.tr_args("folder-school-why", &[years, cost])
+        };
+        let (name, tip) = (i18n.tr("school-lever"), i18n.tr("school-note"));
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        let asked = money_folder::head_of(ui, i18n, money_folder::SCHOOL, texts, who, &why);
+        if let Some(a) = asked {
+            fixed = a == Act::Take;
         }
-    }
-    if changed || typed {
+        asked.is_some()
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("school-lever"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'O', format!("forces.school.{key}"), key, rect) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            &i18n.tr_args("school-rule-line", &years),
+            fixed.then(|| i18n.tr("school-fixed-note")).as_deref(),
+        );
+        changed || typed
+    };
+    if changed {
         let share = fixed.then_some(wanted.unwrap_or(s.reference));
         st.school = Some(share);
         commands.push(GameCommand::SetOfficerSchool {
@@ -2484,14 +2539,6 @@ fn school(
             share,
         });
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &i18n.tr_args(
-            "school-rule-line",
-            &[("years", arg(s.career_years.to_string()))],
-        ),
-        fixed.then(|| i18n.tr("school-fixed-note")).as_deref(),
-    );
     if fixed {
         let now = wanted.unwrap_or(s.reference);
         let d = super::gov_ui::control_row(ui, &i18n.tr("school-share"), |ui| {

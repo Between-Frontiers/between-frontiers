@@ -29,7 +29,7 @@ gov-tip-state-firms =
     Última semana: { $week }.
 gov-customs = Receita aduaneira
 gov-tip-customs =
-    A tarifa sobre cada bem comprado de fora, parceiro a parceiro: a tarifa do bem (a regra histórica ou a fixada pelo governo, mais os pontos do parceiro, dentro dos acordos em vigor) vezes o que se importou, a preços de base, somada.
+    A tarifa sobre cada bem comprado de fora, parceiro a parceiro: a tarifa do bem (a da lei de comércio ou a fixada pelo governo, mais os pontos do parceiro, dentro dos acordos em vigor) vezes o que se importou, a preços de base, somada.
     Última semana: { $week } × 52 = { $year } ({ $gdp } do PIB).
 gov-revenue-total = Receita total
 gov-class-0 = Classe baixa

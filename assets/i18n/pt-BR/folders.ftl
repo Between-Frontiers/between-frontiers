@@ -102,6 +102,15 @@ folder-offer-refuse = Recusar
 outliner-folder-offer = Uma pasta do governo pede a sua assinatura. Clique para ver.
 
 folder-defence = Pasta da Defesa
+folder-defence-apart = Composição, escola, frete, expedição e economia de guerra também são da pasta. Você assume cada uma no lugar em que ela aparece, e elas não entram na conta.
+folder-composition-value = { $wheels } sobre rodas · { $tracks } em lagarta
+folder-composition-why = A pasta segue o que o país já sabe fazer: o alvo sobe com o equipamento que as fábricas dominam.
+folder-school-value = Turma normal, de graça
+folder-school-why = A cada ano sai das escolas uma turma de 1/{ $years } do corpo de oficiais, sem custo. Se você assumir, o mesmo ritmo passa a custar { $cost } por semana do orçamento militar.
+folder-requisition-why = O exército toma até esta parte do frete de cada estado por onde passam as rotas.
+folder-expedition-value = { $men } homens
+folder-expedition-why = A pasta manda homens para cobrir 20 por mil da população que você segura na unidade (população hostil à ocupação). Na barra, o traço é a meta.
+folder-war-economy-tip = Parte dos níveis das fábricas civis de origem convertida, ou em conversão, para a indústria militar.
 folder-military-tip = Quanto do orçamento de bens do Estado compra bens militares. O resto compra bens civis. O teto militar paga a manutenção das forças, as encomendas e o depósito.
 folder-military-room = Teto militar nesta semana: { $room }.
 folder-military-why = A cada trimestre, a pasta dá um passo na direção do que a ameaça dos países hostis pede. Em guerra, dá um passo por mês, conforme o apoio à guerra.
@@ -174,9 +183,30 @@ folder-overview-some = { $n } de { $total } alavancas com você
 folder-overview-open = Abrir
 
 folder-treasury = Pasta da Fazenda
-folder-treasury-tax = O imposto de renda não entra na conta: sem alíquotas suas, ele ainda segue o calendário.
-folder-treasury-war-economy = A economia de guerra também não entra na conta.
+folder-treasury-back = Imposto de renda. { $tax }
+folder-treasury-war-economy = A economia de guerra, mais abaixo, é da Pasta da Defesa e não entra nesta conta.
 folder-treasury-basis = O decreto vale no mês seguinte e o efeito anda no ritmo real: contratar e demitir leva meses.
+
+folder-tax-tip = Quanto da renda de cada classe vai ao Tesouro: classe baixa, média e alta.
+folder-tax-class = { $base } × { $adjust } = { $now }
+folder-tax-class-cut = { $base } × { $adjust } → { $now }
+folder-tax-class-tip =
+    Conta da pasta: base de { $year }, { $base }, × correção { $adjust } = { $rule }. Em vigor: { $now }.
+    No máximo { $max } por classe.
+folder-tax-base = A alíquota base cresce um pouco por ano até 1975, igual em todos os países.
+folder-tax-why = Em janeiro, a pasta multiplica a alíquota base por uma correção, que depende do caixa, dos juros e da dívida.
+folder-tax-empty = Com as contas de hoje, a correção sobe de { $from } para { $to } em janeiro: o caixa do Tesouro está negativo.
+folder-tax-dear = Com as contas de hoje, a correção sobe de { $from } para { $to } em janeiro: os juros levam { $interest } da receita.
+folder-tax-climb = Com as contas de hoje, a correção sobe de { $from } para { $to } em janeiro: ela está abaixo de 1, e o caixa não passa da reserva.
+folder-tax-surplus = Com as contas de hoje, a correção desce de { $from } para { $to } em janeiro: sobra caixa, e os juros e a dívida são leves.
+folder-tax-down = Com as contas de hoje, a correção desce de { $from } para { $to } em janeiro: ela está acima de 1, a reserva está cheia, e os juros e a dívida são leves.
+folder-tax-held = Com as contas de hoje, a correção subiria em janeiro, mas a ordem contra a crise a segura em { $to }.
+folder-tax-still = Com as contas de hoje, a correção continua em { $to } em janeiro.
+folder-tax-back = Devolver muda as alíquotas na hora: de { $from } para { $to }.
+folder-tax-back-same = Devolver não muda as alíquotas de hoje. Em janeiro, a pasta volta a revê-las.
+folder-tax-below = Alguma alíquota em vigor ficou abaixo da conta: em janeiro, a queda do gasto militar ou a ordem contra a crise a segurou.
+folder-tax-ceiling = A lei de impostos limita as alíquotas ({ $caps }). O que o teto corta vira imposto sobre consumo, hoje de { $rate }.
+folder-tax-ceiling-own = Com alíquotas suas, esse imposto sobre consumo acaba em janeiro ou quando você mudar uma delas para dentro do teto.
 
 folder-payroll-tip = Servidores e clero pagos pelo Tesouro, por mil habitantes.
 folder-payroll-why = Servidores: { $servants }. Clero: { $clergy }. A cada mês a pasta contrata um décimo do que falta, e não demite.

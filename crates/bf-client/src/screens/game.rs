@@ -2214,6 +2214,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 (t.incoming.iter()).filter_map(|l| Some((l.from.clone(), l.peace(&t.me)?)))
             });
             w.offers = offers.collect();
+            w.folders = snap.government.as_deref().is_some_and(|g| g.folders);
         }
         let res = super::war::show(
             ui,
