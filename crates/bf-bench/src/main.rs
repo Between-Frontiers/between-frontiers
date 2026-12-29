@@ -13,6 +13,7 @@ mod diag1925;
 mod events;
 mod game;
 mod history;
+mod levels;
 mod sales;
 mod wars;
 mod world;
@@ -48,6 +49,8 @@ Usage: bf-bench [options]
                         country and year, the largest money of a week no line explains (in
                         last digits), the groups and plants paid, and what the treasury took
                         for the sales to close (signed)
+  --levels-out PATH     with --game: write to PATH (CSV) the levels of heavy, light and military
+                        industry by state and type on each 1 January, and those running
   --save-at DATES       with --game: save, reload and finish from each YYYY-MM-DD in this
                         comma-separated list (default: 1 January of the middle year)
   --rule NAME           with --game: switch on a rule of data/rules.ron that is off
@@ -84,6 +87,7 @@ struct Options {
     confidence_out: Option<String>,
     events_out: Option<String>,
     sales_out: Option<String>,
+    levels_out: Option<String>,
 }
 
 /// `YYYY-MM-DD`.
@@ -118,6 +122,7 @@ fn parse_args() -> Result<Options, String> {
         confidence_out: None,
         events_out: None,
         sales_out: None,
+        levels_out: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -180,6 +185,7 @@ fn parse_args() -> Result<Options, String> {
             "--history-out" => options.history_out = Some(value("--history-out")?),
             "--confidence-out" => options.confidence_out = Some(value("--confidence-out")?),
             "--events-out" => options.events_out = Some(value("--events-out")?),
+            "--levels-out" => options.levels_out = Some(value("--levels-out")?),
             "--sales-out" => options.sales_out = Some(value("--sales-out")?),
             "--save-at" => {
                 options.save_at = value("--save-at")?
@@ -496,6 +502,7 @@ fn main() -> ExitCode {
             options.confidence_out.as_deref(),
             options.events_out.as_deref(),
             options.sales_out.as_deref(),
+            options.levels_out.as_deref(),
             &options.save_at,
         ) {
             Ok(()) => ExitCode::SUCCESS,

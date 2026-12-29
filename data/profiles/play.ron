@@ -80,6 +80,8 @@
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "plant_scale":
+            "held back while its effect by country is measured in paired runs; if it holds, it goes to `switches` in a change of its own",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
     },

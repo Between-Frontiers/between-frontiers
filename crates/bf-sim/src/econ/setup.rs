@@ -805,6 +805,7 @@ pub fn build(cat: &Catalogue, inp: &Inputs) -> Economy {
             farm_tfp: Fixed::ZERO,
             farm_land: Fixed::ZERO,
             trade_tfp: [Fixed::ZERO; 2],
+            plant_scale: Vec::new(),
             state: s.id,
             neighbours: Vec::new(),
             local: Vec::new(),

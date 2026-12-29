@@ -31,6 +31,7 @@ pub mod mood;
 pub mod occupier;
 pub mod opening;
 pub mod payments;
+pub mod plant_scale;
 pub mod power_lines;
 pub mod private_debt;
 pub mod public;
@@ -250,8 +251,19 @@ impl<'a> Unlocks<'a> {
     }
 }
 
-/// Productivity of a plant of building `b` in region `r` of market `m`.
+/// Productivity of a plant of building `b` in region `r` of market `m`, with what the factories of
+/// its kind around it add ([`plant_scale`]).
 pub fn plant_tfp(r: &Region, m: &Market, b: &Building) -> Fixed {
+    let tfp = level_tfp(r, m, b);
+    match r.plant_scale.get(usize::from(b.ix)) {
+        Some(scale) => tfp * *scale,
+        None => tfp,
+    }
+}
+
+/// The productivity that sets what a level of building `b` costs ([`monthly::level_capital`]):
+/// [`plant_tfp`] without the gain of the factories side by side, which costs nothing to build.
+pub fn level_tfp(r: &Region, m: &Market, b: &Building) -> Fixed {
     r.tfp_for(b)
         * m.tech_tfp
             .get(usize::from(b.group_ix))

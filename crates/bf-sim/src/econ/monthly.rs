@@ -10,7 +10,7 @@ use super::catalogue::Catalogue;
 use super::prof::{self, P};
 use super::state::Region;
 use super::week::ECON;
-use super::{Unlocks, WORKER_SHARE, fill, livelihood, milli, plant_tfp, workers};
+use super::{Unlocks, WORKER_SHARE, fill, level_tfp, livelihood, milli, plant_tfp, workers};
 use crate::game::GameWorld;
 use crate::records::{HostRoom, Outflow};
 
@@ -1726,7 +1726,7 @@ impl System<GameWorld> for Investment {
                     };
                     // A method that needs wires of its own has to earn them over the best of those
                     // that need none.
-                    let level_wires = |me: u8| wires(cat, kind, me, plant_tfp(r, m, b));
+                    let level_wires = |me: u8| wires(cat, kind, me, level_tfp(r, m, b));
                     let plain = (!ordered && level_wires(method).is_positive())
                         .then(|| {
                             best_method_among(
@@ -1787,8 +1787,8 @@ impl System<GameWorld> for Investment {
                     // A new level is built in the building's first method's terms, at the
                     // capital of the method it will run.
                     let level = match b.methods[method as usize].capital {
-                        Some(share) => level_capital(cat, kind, 0, plant_tfp(r, m, b)) * share,
-                        None => level_capital(cat, kind, 0, plant_tfp(r, m, b)),
+                        Some(share) => level_capital(cat, kind, 0, level_tfp(r, m, b)) * share,
+                        None => level_capital(cat, kind, 0, level_tfp(r, m, b)),
                     };
                     if level <= Fixed::ZERO {
                         continue;
@@ -2507,7 +2507,7 @@ fn abroad(
                         }
                     }
                     let tfp = plant_tfp(r, m, b);
-                    let level = capital_of(cat, kind, base0_of[kind] * tfp);
+                    let level = capital_of(cat, kind, base0_of[kind] * level_tfp(r, m, b));
                     let by_room = m.gdp_last_year * max_inflow / 12;
                     // With the brake, a host whose room of the month does not take one level of
                     // the kind is no destination for it this month: no fund weighs it.
@@ -2579,7 +2579,14 @@ fn abroad(
                 let site = Site {
                     dest: d as u16,
                     value_added,
-                    capital_years: b.capital_years,
+                    // What the factories side by side add costs nothing to build: the level pays
+                    // itself in fewer years.
+                    capital_years: match econ.regions[p.ri].plant_scale.get(kind) {
+                        Some(scale) if *scale != Fixed::ONE => {
+                            Some(b.capital_years.unwrap_or(Fixed::from_int(CAPITAL_YEARS)) / *scale)
+                        }
+                        _ => b.capital_years,
+                    },
                     workers: def.workers,
                     wage: wages[d],
                     reach: p.tfp,

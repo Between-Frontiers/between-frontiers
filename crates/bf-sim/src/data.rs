@@ -3422,6 +3422,12 @@ impl GameData {
         world.farms.read(&world.econ.regions);
         world.farm_land.read(&world.econ.regions);
         world.sectors.read(&world.econ.regions);
+        if self.switches.plant_scale {
+            let econ = &mut world.econ;
+            world.plant_scale =
+                crate::econ::plant_scale::PlantScale::at_start(&self.catalogue, econ);
+            world.plant_scale.sync(&mut econ.regions);
+        }
         world.demography = crate::demography::DemographyState {
             territories: crate::demography::territories(
                 &world.econ,

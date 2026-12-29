@@ -457,6 +457,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O país que perdeu o último estado não assusta mais ninguém, e a confiança dele fica no neutro; se voltar a ter estado, recomeça daí. Desligada, o mercado vazio segue em pânico para sempre e puxa para baixo quem lhe emprestou ou lhe deve.",
     ),
     (
+        "plant_scale",
+        "Fábrica perto de fábrica do mesmo tipo produz mais: quanto mais níveis dela com gente e em uso no estado, mais cada um rende, até 13 % com vinte níveis. O ganho leva anos para chegar e para sumir. No começo a indústria de cada país produz o mesmo, e a campanha já começada conta só o que mudar dali em diante. Desligada, a décima siderúrgica de um estado rende o mesmo que a primeira.",
+    ),
+    (
         "fixed_methods",
         "O governo fixa o método de produção de um tipo de prédio no país, fora do laissez-faire.",
     ),

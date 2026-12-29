@@ -415,7 +415,7 @@ pub fn buildable_in(
         if level_output(cat, r, kind, method) <= Fixed::ZERO {
             continue;
         }
-        let points = level_points(cat, kind, cg, super::plant_tfp(r, m, b));
+        let points = level_points(cat, kind, cg, super::level_tfp(r, m, b));
         if points > Fixed::ZERO {
             out.push((kind, method as u8, points));
         }
@@ -467,7 +467,7 @@ pub fn state_plant_in(
     let method = (0..b.methods.len())
         .rev()
         .find(|&me| unlocks.method(cat, mi, kind, me))?;
-    let points = level_points(cat, kind, cg, super::plant_tfp(r, &econ.markets[mi], b));
+    let points = level_points(cat, kind, cg, super::level_tfp(r, &econ.markets[mi], b));
     (points > Fixed::ZERO).then_some((kind, method as u8, points))
 }
 
@@ -868,7 +868,7 @@ fn market_works(
                 break;
             }
             let r = &econ.regions[ri];
-            let tfp = super::plant_tfp(r, &econ.markets[r.market as usize], &cat.buildings[kind]);
+            let tfp = super::level_tfp(r, &econ.markets[r.market as usize], &cat.buildings[kind]);
             let points = level_points(cat, kind, cg, tfp);
             let cost = points * price;
             let purse = if services && r.colony {
@@ -1049,7 +1049,7 @@ impl OrderMonth<'_> {
     fn points(&self, &(_, ri, kind, ..): &Candidate) -> Fixed {
         let r = &self.econ.regions[ri];
         let market = &self.econ.markets[r.market as usize];
-        let tfp = super::plant_tfp(r, market, &self.cat.buildings[kind]);
+        let tfp = super::level_tfp(r, market, &self.cat.buildings[kind]);
         level_points(self.cat, kind, self.cg, tfp)
     }
 }
@@ -1593,6 +1593,7 @@ mod tests {
             farm_tfp: Fixed::ZERO,
             farm_land: Fixed::ZERO,
             trade_tfp: [Fixed::ZERO; 2],
+            plant_scale: Vec::new(),
             state: 0,
             neighbours: Vec::new(),
             local: Vec::new(),

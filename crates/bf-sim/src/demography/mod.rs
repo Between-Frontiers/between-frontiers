@@ -2240,6 +2240,7 @@ mod tests {
             farm_tfp: Fixed::ZERO,
             farm_land: Fixed::ZERO,
             trade_tfp: [Fixed::ZERO; 2],
+            plant_scale: Vec::new(),
             state: 0,
             neighbours: Vec::new(),
             local: Vec::new(),

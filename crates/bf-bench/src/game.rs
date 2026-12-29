@@ -830,7 +830,7 @@ fn probe(w: &bf_sim::game::GameWorld, d: Date) {
 /// yearly return against the hurdle, and the fund's pool against what it promised. A replica
 /// for the study: the methods by calendar (no tech tree), the wage as the market's average pay.
 fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
-    use bf_sim::econ::{Unlocks, monthly, plant_tfp, prof, workers};
+    use bf_sim::econ::{Unlocks, level_tfp, monthly, plant_tfp, prof, workers};
     use laplace_schelling::Fixed;
     let Ok(guard) = PROBE.lock() else { return };
     let Some((tags, from, to)) = guard.as_ref() else {
@@ -954,7 +954,7 @@ fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
                 if b.methods[method as usize].workers <= idle {
                     with_hands += 1;
                 }
-                let level = monthly::level_capital(cat, kind, 0, tfp)
+                let level = monthly::level_capital(cat, kind, 0, level_tfp(r, m, b))
                     * b.methods[method as usize].capital.unwrap_or(Fixed::ONE);
                 if level > Fixed::ZERO {
                     let ret = profit * 52 / level;
@@ -1620,6 +1620,7 @@ fn confidence_changes(w: &bf_sim::game::GameWorld, d: Date, seen: &mut Vec<(bool
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
     data: &GameData,
     mut session: Session,
@@ -1627,6 +1628,7 @@ fn run(
     report: bool,
     mut history: Option<&mut crate::history::History>,
     mut events: Option<&mut crate::events::Events>,
+    mut levels: Option<&mut crate::levels::Log>,
     saves: &mut [(Date, Option<Vec<u8>>)],
 ) -> Run {
     let (mut yearly, mut decades) = (Vec::new(), Vec::new());
@@ -1636,6 +1638,9 @@ fn run(
     log.year(session.world());
     if report {
         decades.push(snapshot(data, &session, 0.0, &mut log));
+    }
+    if let Some(l) = levels.as_deref_mut() {
+        l.year(data, session.world(), session.clock().date.year);
     }
     let mut borders = crate::borders::Log::default();
     // C3 (`confidence`): each market's panic and run as they start and end.
@@ -1697,6 +1702,9 @@ fn run(
         }
         if d.month == 1 && d.day == 1 {
             yearly.push(session.state_hash());
+            if let Some(l) = levels.as_deref_mut() {
+                l.year(data, session.world(), d.year);
+            }
             if report {
                 log.year(session.world());
             }
@@ -1961,6 +1969,7 @@ pub fn main(
     confidence_out: Option<&str>,
     events_out: Option<&str>,
     sales_out: Option<&str>,
+    levels_out: Option<&str>,
     save_at: &[Date],
 ) -> Result<(), String> {
     // The switches read at load (`radium`) go in with the data.
@@ -2012,6 +2021,7 @@ pub fn main(
     let mut history = history_out.map(|_| crate::history::History::new(&data, &session));
     let mut saves: Vec<(Date, Option<Vec<u8>>)> =
         save_points.iter().map(|&at| (at, None)).collect();
+    let mut levels = levels_out.map(|_| crate::levels::Log::default());
     let mut events = events_out.map(|_| crate::events::Events::new(&data, &session));
     let main = run(
         &data,
@@ -2020,10 +2030,14 @@ pub fn main(
         true,
         history.as_mut(),
         events.as_mut(),
+        levels.as_mut(),
         &mut saves,
     );
     if let (Some(h), Some(path)) = (history, history_out) {
         crate::history::write(h, path)?;
+    }
+    if let (Some(l), Some(path)) = (levels, levels_out) {
+        l.write(path)?;
     }
     if let Some(path) = sales_out {
         main.sales.write(main.session.world(), path)?;
@@ -2073,6 +2087,7 @@ pub fn main(
                 false,
                 None,
                 None,
+                None,
                 &mut [],
             )
             .session
@@ -2086,7 +2101,7 @@ pub fn main(
             capital_diag(),
         )
         .map_err(|e| e.to_string())?;
-        let resumed = run(&data, reloaded, end, false, None, None, &mut []);
+        let resumed = run(&data, reloaded, end, false, None, None, None, &mut []);
         let ok = resumed.session.state_hash() == main.session.state_hash();
         reloads.push((at, bytes.len(), ok));
     }
@@ -2100,6 +2115,7 @@ pub fn main(
             new_session(&data, seed, other),
             end,
             false,
+            None,
             None,
             None,
             &mut [],

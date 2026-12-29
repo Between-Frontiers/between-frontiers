@@ -938,6 +938,40 @@ situação de cada número: `data/economy/SOURCES.md`.
 **O que se espera, sem medida ainda.** O retorno anda ao contrário do custo: o da loja sobe 4 vezes,
 o da ferrovia cai a um quinto. O risco é o fundo parar de erguer moradia, ferrovia e usina.
 
+## O polo industrial (`plant_scale`, desligada)
+
+Sem a chave, a décima siderúrgica de um estado rende o mesmo que a primeira. Com ela, o nível de uma
+fábrica produz **N^0,04** do que produziria sozinho, com teto em 20 níveis (`econ::plant_scale`):
+
+| Níveis em uso no estado | 1 | 2 | 5 | 10 | 20 ou mais |
+|---|---|---|---|---|---|
+| Ganho de cada um | 0 | 2,8 % | 6,6 % | 9,6 % | 12,7 % |
+
+- **O que conta.** Os níveis do mesmo tipo no estado, em qualquer método, com gente e em uso
+  (`levels × staffing × utilization`). Vale na indústria pesada, leve e militar. Fazenda e mina têm
+  a terra e a jazida, e serviço segue a freguesia.
+- **O ganho demora.** O número que vale anda um quinto da diferença por ano, para cima e para baixo:
+  metade em três anos, dois terços em cinco. Ele para em 20, então um estado com 200 níveis que cai
+  para 10 começa a perder logo.
+- **1925 não muda.** O ganho de cada estado é dividido pela média do país em 1925, com a metrópole e
+  as colônias à parte. A indústria de cada país produz o mesmo; só a divisão entre os estados muda.
+- **Campanha já começada.** No primeiro mês com a chave, cada estado é dividido pelo próprio ganho.
+  Nada salta nesse dia, e daí em diante conta o que crescer ou encolher.
+- **A obra não encarece.** O custo de um nível segue o que ele produz. Se seguisse também o ganho do
+  polo, metade do motivo para construir ali sumiria. Por isso a obra, a troca de método e a reposição
+  leem `level_tfp`, sem o ganho, e a produção e o lucro leem `plant_tfp`, com ele.
+- **Os outros estados não copiam.** O ganho não entra em `Region::tfp`, que é o que se difunde.
+
+**De onde vem o número.** A mesma indústria no lugar mede de zero (máquinas) a 0,08 (alta
+tecnologia) nos Estados Unidos de 1972 a 1992 (Henderson, 2001), e a densidade, de 0,04 a 0,07
+(Combes e Gobillon, 2014). A demora segue as vizinhas das grandes fábricas: 4,8 % na média dos cinco
+primeiros anos e 12 % depois (Greenstone, Hornbeck e Moretti, 2010). O 0,04 e o teto são escolha de
+desenho: tudo isso foi medido depois de 1970.
+
+**Para a tela:** `PlantScale::reading` dá quanto cada nível vai produzir a mais que hoje, com os
+níveis de hoje e com mais K; nove décimos disso chegam em dez anos (`plant_scale::YEARS`). O ganho
+bruto da tabela não vai para a tela: na campanha já começada, o polo de 10 níveis não recebe os 9,6 %.
+
 ## O vendedor recebe o que se pagou (`seller_gets_what_was_paid`, desligada)
 
 Alguns bens têm mais de um preço no mesmo país: o transporte se acerta por estado (`econ::local`), e a

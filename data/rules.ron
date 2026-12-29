@@ -319,6 +319,12 @@
     // again. Needs `confidence`. Off: its empty market stays in panic and goes on frightening the
     // others.
     fear_needs_states: false,
+    // Factories side by side (`econ::plant_scale`, docs/economy.pt-BR.md, "O polo industrial"): the
+    // more levels of a kind of heavy, light or military factory a state has at work, the more each
+    // makes, up to 13 % at twenty levels, over years. The start keeps each country's output, and a
+    // campaign that begins to count later moves no factory that day. Off: the tenth steel mill of a
+    // state makes what the first does.
+    plant_scale: false,
     // The share market (`econ::shares`, `docs/confidence.pt-BR.md`, "A bolsa"): one price of the
     // shares per country, pushed by the last year's gains and by loans against shares; its falls
     // are losses for the investors, the banks and the families that hold shares

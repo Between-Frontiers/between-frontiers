@@ -13,7 +13,7 @@ use super::state::YearRecord;
 use super::switching::{Switching, SwitchingState};
 use super::tractor::{self, Moved};
 use super::week::ECON;
-use super::{Unlocks, fill, milli, plant_tfp};
+use super::{Unlocks, fill, level_tfp, milli, plant_tfp};
 use crate::game::GameWorld;
 
 /// Share of a private plant's levels that wears out each year: capital lasts about sixty years,
@@ -1007,7 +1007,7 @@ fn paid_switches(
             if new == p.method {
                 continue;
             }
-            let tfp = plant_tfp(
+            let tfp = level_tfp(
                 r,
                 &econ.markets[r.market as usize],
                 &cat.buildings[p.kind as usize],
@@ -1043,7 +1043,7 @@ fn paid_switches(
             let r = &econ.regions[ri];
             let p = &r.plants[i];
             let new = wanted[ri].0[i];
-            let tfp = plant_tfp(r, m, &cat.buildings[p.kind as usize]);
+            let tfp = level_tfp(r, m, &cat.buildings[p.kind as usize]);
             let mut n = p.levels;
             let mandated = ratio == Fixed::MAX && wanted[ri].1[i] == MANDATED;
             let apart = covered(p.kind);
@@ -1143,7 +1143,7 @@ fn waiting_for_power(
             continue;
         };
         let extra = more_use(cat, r, m, p, mi, cat.local[li]);
-        let tfp = plant_tfp(r, m, &cat.buildings[p.kind as usize]);
+        let tfp = level_tfp(r, m, &cat.buildings[p.kind as usize]);
         let machines = switch_cost(cat, p.kind as usize, mi, tfp);
         let net = (gain * 52 - machines * super::monthly::hurdle(m)) * p.levels;
         if extra.is_positive() && net.is_positive() {
@@ -1385,6 +1385,7 @@ mod tests {
             farm_tfp: Fixed::ZERO,
             farm_land: Fixed::ZERO,
             trade_tfp: [Fixed::ZERO; 2],
+            plant_scale: Vec::new(),
             state: 0,
             neighbours: Vec::new(),
             local: vec![LocalGood {

@@ -407,6 +407,10 @@ pub struct GameWorld {
     /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub decrees: crate::decrees::DecreesState,
+    /// The factories that count in each state (`econ::plant_scale`, switch `plant_scale`); empty
+    /// while it is off. Written with the economy (`ECON`).
+    #[serde(default)]
+    pub plant_scale: crate::econ::plant_scale::PlantScale,
 }
 
 impl HashState for GameWorld {
@@ -730,6 +734,11 @@ impl HashState for GameWorld {
             h.section("decrees");
             self.decrees.hash_state(h);
         }
+        // Worlds whose factories do not gain from each other keep their hash.
+        if !self.plant_scale.is_empty() {
+            h.section("plant_scale");
+            self.plant_scale.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -904,6 +913,7 @@ impl GameWorld {
             bills: Default::default(),
             crisis_orders: Default::default(),
             decrees: Default::default(),
+            plant_scale: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3524,6 +3534,12 @@ pub struct Switches {
     /// shares and their mood rest at the start until it has a state again. Needs `confidence`.
     /// Off: its empty market stays in panic and goes on frightening those who lent to it or owe it.
     pub fear_needs_states: bool,
+    /// Factories side by side (`econ::plant_scale`, docs/economy.pt-BR.md, "O polo industrial"): the
+    /// more levels of a kind of heavy, light or military factory a state has at work, the more each
+    /// makes, up to 13 % at twenty levels, over years. The start keeps each country's output, and a
+    /// campaign that begins to count later moves no factory that day. Saves the levels that count
+    /// (version 129). Off: the tenth steel mill of a state makes what the first does.
+    pub plant_scale: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
@@ -4271,6 +4287,7 @@ impl Switches {
         "mechanized_works_by_technology",
         "fear_keeps_money",
         "fear_needs_states",
+        "plant_scale",
         "fertility_before_fall",
         "fertility_custom",
         "fertility_start_1925",
@@ -4506,6 +4523,7 @@ impl Switches {
             "construction_loop_fix" => self.construction_loop_fix = true,
             "contagion_by_loans" => self.contagion_by_loans = true,
             "fear_needs_states" => self.fear_needs_states = true,
+            "plant_scale" => self.plant_scale = true,
             "contagion_pull" => self.contagion_pull = true,
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
@@ -5211,6 +5229,11 @@ pub fn schedule_with_diag(
                     tree.clone(),
                     &switches,
                 ),
+            });
+        }
+        if switches.plant_scale {
+            s.add(crate::econ::plant_scale::PlantScaleMonth {
+                cat: Arc::clone(&cat),
             });
         }
         if switches.power_lines {
