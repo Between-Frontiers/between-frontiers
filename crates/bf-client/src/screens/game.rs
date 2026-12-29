@@ -2187,7 +2187,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.selected_state = state.selected.is_some().then_some(s);
             state.economy = None;
         }
-        // What the goods tab leads to: the works with the building picked, or the map of a local
+        // What the goods tab leads to: the lens of works with the building picked, or the map of a local
         // good, the window closed so it shows.
         if let Some((kind, _)) = state.economy.as_mut().and_then(|w| w.build.take()) {
             state.start_build(Some(kind));

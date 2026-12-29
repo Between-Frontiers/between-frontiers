@@ -30,6 +30,8 @@ pub fn until(h: &mut H, ok: impl Fn(&H) -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(25));
         h.run_steps(1);
     }
+    // The snapshot may be newer than the frame: a click aims at what is drawn.
+    h.run_steps(2);
     true
 }
 

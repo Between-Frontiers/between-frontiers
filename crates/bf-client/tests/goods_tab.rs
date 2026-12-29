@@ -75,7 +75,7 @@ fn the_market_is_read_good_by_good() {
         .map(|w| count(&h, w))
         .sum();
     assert_eq!(each, count(&h, "All"));
-    // A local good: the way to the works, with its maker picked.
+    // A local good: the way to the lens of works, with its maker picked.
     h.get_by_label("Transportation").scroll_to_me();
     steps(&mut h);
     h.get_by_label("Transportation").click();
@@ -96,11 +96,9 @@ fn the_market_is_read_good_by_good() {
     steps(&mut h);
     match &mut h.state_mut().screen {
         Screen::Game(g) => {
-            assert!(g.economy_tab().is_none(), "the works take its place");
-            assert!(
-                g.government_window_mut().works.kind.is_some(),
-                "a building picked"
-            );
+            assert!(g.economy_tab().is_none(), "the lens takes its place");
+            let lens = g.build_lens().expect("the lens of works");
+            assert!(lens.kind.is_some(), "a building picked");
         }
         _ => panic!("not in a campaign"),
     }
