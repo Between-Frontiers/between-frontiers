@@ -470,7 +470,7 @@ pub fn january(
             cat,
             usize::from(s.kind),
             0,
-            crate::econ::plant_tfp(r, m, b),
+            crate::econ::level_tfp(r, m, b),
         );
         let v = level * s.levels * s.foreign_share(year);
         *total.entry(r.market).or_default() += v;
@@ -546,7 +546,7 @@ pub fn owned_shares(
             cat,
             usize::from(s.kind),
             0,
-            crate::econ::plant_tfp(r, m, b),
+            crate::econ::level_tfp(r, m, b),
         );
         *value.entry((s.owner, r.market)).or_default() += level * s.levels * s.foreign_share(year);
     }

@@ -92,6 +92,11 @@ pub struct Region {
     /// `GameWorld::sectors`, which is what the save and the hash hold.
     #[serde(skip)]
     pub trade_tfp: [Fixed; 2],
+    /// What a level of each building makes for the levels of its kind around it, relative to a
+    /// world without the rule (`econ::plant_scale`, `Switches::plant_scale`); one where the list
+    /// ends. Comes out of `GameWorld::plant_scale`, which is what the save and the hash hold.
+    #[serde(skip)]
+    pub plant_scale: Vec<Fixed>,
     /// Id of the map state this region is (`StateDef::id`).
     #[serde(default)]
     pub state: u16,

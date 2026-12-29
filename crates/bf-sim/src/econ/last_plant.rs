@@ -17,7 +17,7 @@ use laplace_schelling::Fixed;
 use super::catalogue::Catalogue;
 use super::monthly::{level_capital, market_wages};
 use super::state::{Market, Region};
-use super::{Economy, fill, plant_tfp, prof};
+use super::{Economy, fill, level_tfp, plant_tfp, prof};
 use crate::game::GameWorld;
 
 /// Months a builder raised by hand takes when nothing is short: a work's fastest pace
@@ -78,7 +78,7 @@ pub fn upkeep(cat: &Catalogue, world: &GameWorld, wear: Fixed) -> Vec<Upkeep> {
             let share = b.methods[usize::from(p.method)]
                 .capital
                 .unwrap_or(Fixed::ONE);
-            let year = level_capital(cat, kind, 0, plant_tfp(r, m, b)) * share * wear;
+            let year = level_capital(cat, kind, 0, level_tfp(r, m, b)) * share * wear;
             if year <= Fixed::ZERO {
                 continue;
             }
@@ -195,7 +195,7 @@ pub fn mend(cat: &Catalogue, world: &GameWorld, rate: i64, month: i64, hand_farm
             // The twelve months add up to the year's wear, to the last unit.
             let upto = |k: i64| Fixed::from_int(p.levels).mul_ratio(rate * k, 120_000);
             let due = upto(month) - upto(month - 1);
-            let level = level_capital(cat, usize::from(p.kind), 0, plant_tfp(r, m, b))
+            let level = level_capital(cat, usize::from(p.kind), 0, level_tfp(r, m, b))
                 * b.methods[usize::from(p.method)]
                     .capital
                     .unwrap_or(Fixed::ONE);

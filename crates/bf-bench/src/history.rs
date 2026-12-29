@@ -958,7 +958,7 @@ fn foreign_stock(data: &GameData, w: &GameWorld, year: i32) -> (Vec<f64>, Vec<f6
         let r = &w.econ.regions[region as usize];
         let m = &w.econ.markets[r.market as usize];
         let b = &cat.buildings[kind as usize];
-        let tfp = bf_sim::econ::plant_tfp(r, m, b);
+        let tfp = bf_sim::econ::level_tfp(r, m, b);
         (
             r.market as usize,
             bf_sim::econ::monthly::level_capital(cat, kind as usize, 0, tfp).to_f64_lossy(),

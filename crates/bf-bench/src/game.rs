@@ -829,7 +829,7 @@ fn probe(w: &bf_sim::game::GameWorld, d: Date) {
 /// yearly return against the hurdle, and the fund's pool against what it promised. A replica
 /// for the study: the methods by calendar (no tech tree), the wage as the market's average pay.
 fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
-    use bf_sim::econ::{Unlocks, monthly, plant_tfp, prof, workers};
+    use bf_sim::econ::{Unlocks, level_tfp, monthly, plant_tfp, prof, workers};
     use laplace_schelling::Fixed;
     let Ok(guard) = PROBE.lock() else { return };
     let Some((tags, from, to)) = guard.as_ref() else {
@@ -953,7 +953,7 @@ fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
                 if b.methods[method as usize].workers <= idle {
                     with_hands += 1;
                 }
-                let level = monthly::level_capital(cat, kind, 0, tfp)
+                let level = monthly::level_capital(cat, kind, 0, level_tfp(r, m, b))
                     * b.methods[method as usize].capital.unwrap_or(Fixed::ONE);
                 if level > Fixed::ZERO {
                     let ret = profit * 52 / level;

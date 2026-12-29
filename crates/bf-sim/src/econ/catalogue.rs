@@ -103,6 +103,8 @@ impl Method {
 
 #[derive(Clone, Debug, Default)]
 pub struct Building {
+    /// Its place in `Catalogue::buildings`.
+    pub ix: u16,
     pub key: String,
     pub group: String,
     /// Index into `economy::BUILDING_GROUPS`.
@@ -357,6 +359,7 @@ impl Catalogue {
                 )));
             }
             bs.push(Building {
+                ix: bs.len() as u16,
                 key: b.key.clone(),
                 group: b.group.clone(),
                 group_ix: crate::economy::BUILDING_GROUPS
