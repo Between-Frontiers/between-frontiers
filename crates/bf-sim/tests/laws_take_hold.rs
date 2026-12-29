@@ -1,0 +1,601 @@
+//! Laws that take hold little by little (switch `laws_take_hold`, docs/politics.pt-BR.md, "Lei que
+//! entra aos poucos") on the real scenario of 1925. The order of things is tested, never a date of
+//! history.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use bf_sim::data::GameData;
+use bf_sim::econ::public::pay_share;
+use bf_sim::econ::state::LawEffects;
+use bf_sim::game::{GameCommand, GameWorld, Session};
+use bf_sim::politics::Politics;
+use bf_sim::polity::backing;
+use bf_sim::rollout::{Brake, POINTS, Reach, Reading, Rollout, RolloutSetup, WHOLE, first_in};
+use bf_sim::save_format::{decode_world, encode_world};
+use laplace_schelling::hash::hash_of;
+use laplace_schelling::{Date, Fixed};
+
+const START: Date = Date::new(1925, 1, 1);
+const TODAY: Date = Date::new(1925, 1, 3);
+const LATER: Date = Date::new(1925, 1, 5);
+/// Two first days of the month after the law.
+const MARCH: Date = Date::new(1925, 3, 3);
+
+fn load(switches: &str) -> GameData {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    GameData::load_with(&root, switches).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn data() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| load("laws_take_hold"))
+}
+
+fn off() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| load(""))
+}
+
+fn politics() -> &'static Politics {
+    data().politics.as_deref().unwrap()
+}
+
+fn setup() -> &'static RolloutSetup {
+    static SETUP: OnceLock<RolloutSetup> = OnceLock::new();
+    SETUP.get_or_init(|| {
+        data()
+            .rollout
+            .as_ref()
+            .unwrap()
+            .resolve(politics())
+            .unwrap()
+    })
+}
+
+fn law(key: &str) -> u16 {
+    politics().law(key).unwrap() as u16
+}
+
+fn group(key: &str) -> usize {
+    politics().group(key).unwrap()
+}
+
+fn run(d: &GameData, w: &GameWorld, from: Date, to: Date, asked: &[&str]) -> GameWorld {
+    let mut s = Session::new(w.clone(), 1925, from, 7, Some(d.rules()));
+    for key in asked {
+        s.submit(GameCommand::SetLaw {
+            tag: "BRA".into(),
+            law: law(key),
+        });
+    }
+    s.sim.run_until(to);
+    s.world().clone()
+}
+
+/// The world of 3 January 1925 and Brazil, a country of great estates with no state industry.
+fn brazil() -> (GameWorld, usize) {
+    static WORLD: OnceLock<GameWorld> = OnceLock::new();
+    let w = WORLD.get_or_init(|| run(data(), &data().new_world(), START, TODAY, &[]));
+    let c = (w.countries.iter()).position(|(_, c)| c.tag == "BRA");
+    let c = c.unwrap();
+    let held = w.politics.law_in_force(c, group("land_tenure"));
+    assert_eq!(held, Some(law("great_estates")));
+    (w.clone(), c)
+}
+
+fn effects(w: &GameWorld, c: usize) -> &LawEffects {
+    &w.econ.markets[c].laws.effects[0]
+}
+
+fn whole(l: &str) -> Rollout {
+    let group = politics().laws[usize::from(law(l))].group;
+    Rollout::new(0, group, law(l), vec![(law(l), WHOLE)], TODAY)
+}
+
+/// Steps until nothing is left outside `to`, and how many it took.
+fn months(r: &mut Rollout, to: &str, pace: Fixed) -> u32 {
+    let mut n = 0;
+    while r.part(law(to)) < WHOLE {
+        setup().step(r, law(to), pace);
+        let sum: u32 = r.parts.iter().map(|p| p.1).sum();
+        assert_eq!(sum, WHOLE, "the parts add up");
+        n += 1;
+        assert!(n < 10_000, "never ends");
+    }
+    assert_eq!(r.parts.len(), 1);
+    n
+}
+
+#[test]
+fn each_term_ends_when_the_file_says() {
+    for (from, to, term) in [
+        ("great_estates", "land_reform", 84),
+        ("land_reform", "great_estates", 120),
+        ("freehold_farming", "collective_farming", 48),
+        ("collective_farming", "freehold_farming", 12),
+        ("laissez_faire", "planned_economy", 24),
+        ("mixed_economy", "laissez_faire", 36),
+    ] {
+        assert_eq!(
+            months(&mut whole(from), to, Fixed::ONE),
+            term,
+            "{from} to {to}"
+        );
+    }
+}
+
+/// The posts each month of `n` leaves under the laws before, as a part of those there were.
+fn left(n: i32) -> f64 {
+    let file = data().rollout.as_ref().unwrap();
+    let g = (file.groups.iter()).find(|g| g.group == "civil_service");
+    let months = f64::from(g.unwrap().vacancies.unwrap().months);
+    (1.0 - 1.0 / months).powi(n)
+}
+
+fn tax_collection(r: &Rollout, w: &GameWorld) -> Fixed {
+    let mut state = w.rollouts.clone();
+    state.running = vec![r.clone()];
+    let mut laws = w.politics.laws[0].clone();
+    laws.fill(None);
+    let e = bf_sim::politics::effect_index("tax_collection").unwrap();
+    let scope = bf_sim::politics::Scope::Metropole;
+    (setup().effect(politics(), &state, 0, &laws, scope, e)).unwrap()
+}
+
+#[test]
+fn the_civil_service_changes_with_its_vacancies_and_back_on_the_same_curve() {
+    let (w, _) = brazil();
+    let (old, new) = (law("patronage"), law("merit_service"));
+    let part = |r: &Rollout, l: u16| f64::from(r.part(l)) / f64::from(WHOLE);
+    // The curve until 28 per mille are left, then a straight line; no month more than the last.
+    let run_to = |r: &mut Rollout, from: u16, to: u16, months: u32| {
+        let (had, mut last, mut n) = (part(r, from), WHOLE / 160 + 1, 0);
+        while r.part(to) < WHOLE && n < months {
+            let (before, tax) = (r.part(to), tax_collection(r, &w));
+            setup().step(r, to, Fixed::ONE);
+            n += 1;
+            let moved = r.part(to) - before;
+            assert!(moved > 0 && moved <= last + 1, "{n}: {moved} after {last}");
+            last = moved;
+            assert!((tax_collection(r, &w) - tax).abs() <= Fixed::ONE / 100);
+            if part(r, from) > 0.029 {
+                assert!((part(r, from) - had * left(n as i32)).abs() < 0.001, "{n}");
+            }
+        }
+        n
+    };
+    let mut r = whole("patronage");
+    let all = run_to(&mut r, old, new, u32::MAX);
+    assert!((725..=735).contains(&all), "{all} months, not 61 years");
+    // Repealed after 20 years: what the merit system had goes down the same curve.
+    let mut r = whole("patronage");
+    run_to(&mut r, old, new, 240);
+    assert!((0.77..0.79).contains(&part(&r, new)));
+    run_to(&mut r, new, old, u32::MAX);
+    assert_eq!(r.parts, [(old, WHOLE)]);
+}
+
+#[test]
+fn a_brake_slows_the_vacancies() {
+    let new = law("merit_service");
+    let (mut free, mut half) = (whole("patronage"), whole("patronage"));
+    setup().step(&mut free, new, Fixed::ONE);
+    setup().step(&mut half, new, Fixed::ONE / 2);
+    assert!(half.part(new) > 0 && half.part(new) < free.part(new));
+}
+
+#[test]
+fn a_law_repealed_half_way_only_undoes_what_it_had_done() {
+    // A quarter of the reform done: a quarter of the time to undo it.
+    let mut r = whole("great_estates");
+    for _ in 0..21 {
+        setup().step(&mut r, law("land_reform"), Fixed::ONE);
+    }
+    let done = r.part(law("land_reform"));
+    assert!((249_000..=251_000).contains(&done), "{done}");
+    let back = months(&mut r, "great_estates", Fixed::ONE);
+    assert!((29..=31).contains(&back), "{back}");
+}
+
+#[test]
+fn three_laws_at_once_end_under_the_last() {
+    let mut r = whole("great_estates");
+    for _ in 0..40 {
+        setup().step(&mut r, law("land_reform"), Fixed::ONE);
+    }
+    for _ in 0..5 {
+        setup().step(&mut r, law("collective_farming"), Fixed::ONE);
+    }
+    assert_eq!(r.parts.len(), 3);
+    // Both entries are into the same law, at its term.
+    assert!((43..=44).contains(&months(&mut r, "collective_farming", Fixed::ONE)));
+}
+
+/// Brazil with a land reform stopped at 43 % of the country.
+fn stopped_reform() -> (GameWorld, usize) {
+    let (mut w, c) = brazil();
+    let g = group("land_tenure");
+    let (old, reform) = (law("great_estates"), law("land_reform"));
+    w.politics.laws[c][g] = Some(reform);
+    let mut parts = vec![(old, WHOLE / 100 * 57), (reform, WHOLE / 100 * 43)];
+    parts.sort_unstable();
+    w.rollouts.running = vec![Rollout::new(c as u16, g as u16, reform, parts, TODAY)];
+    // Two days for the economy to read it.
+    (run(data(), &w, TODAY, LATER, &[]), c)
+}
+
+#[test]
+fn a_law_changed_half_way_goes_on_from_the_mixture() {
+    let (w, c) = stopped_reform();
+    let g = group("land_tenure");
+    let at = effects(&w, c).landowner_rent;
+    let next = Date::new(1925, 1, 7);
+    for (to, term) in [("collective_farming", 48), ("great_estates", 120)] {
+        // The day of the change moves nothing.
+        let day = run(data(), &w, LATER, next, &[to]);
+        assert_eq!(day.politics.law_in_force(c, g), Some(law(to)));
+        let (now, was) = (day.rollouts.of(c, g).unwrap(), w.rollouts.of(c, g).unwrap());
+        assert_eq!((&now.parts, &now.start), (&was.parts, &was.parts), "{to}");
+        // The curve goes on, with the day of the change marked.
+        assert_eq!(now.curve[..now.curve.len() - 1], was.curve);
+        let mark = now.curve.last().unwrap();
+        assert_eq!((mark.date, mark.law), (now.since, law(to)));
+        assert!(now.since > LATER && now.since <= next);
+        assert_eq!(effects(&day, c).landowner_rent, at, "{to}");
+        // The first month moves no more than a month of the term of the whole span of the laws.
+        let month = run(data(), &day, next, Date::new(1925, 2, 3), &[]);
+        let moved = (effects(&month, c).landowner_rent - at).abs();
+        let e = bf_sim::politics::effect_index("landowner_rent").unwrap();
+        let rents = ["great_estates", "land_reform", "collective_farming"]
+            .map(|l| politics().law_effect(law(l).into(), e));
+        let span = rents.iter().max().unwrap() - rents.iter().min().unwrap();
+        let most = Fixed::ONE * span / 1000 / term + Fixed::ONE / 10_000;
+        assert!(moved > Fixed::ZERO && moved <= most, "{to}: {moved:?}");
+        // The parts add up every month to the end, and no month jumps.
+        let read = read(&day, c, to);
+        assert!(!read.forecast.is_empty());
+        for parts in &read.forecast {
+            assert_eq!(parts.iter().map(|q| q.1).sum::<u32>(), WHOLE);
+        }
+        assert_eq!(read.forecast.last().unwrap(), &vec![(law(to), WHOLE)]);
+        let mut before = 0;
+        for parts in &read.forecast {
+            let part = parts.iter().find(|q| q.0 == law(to)).map_or(0, |q| q.1);
+            let had = if before == 0 {
+                w.rollouts.of(c, g).unwrap().part(law(to))
+            } else {
+                before
+            };
+            assert!(
+                part > had && part - had <= WHOLE / term as u32 + 3,
+                "{to}: {part}"
+            );
+            before = part;
+        }
+    }
+}
+
+fn read(w: &GameWorld, c: usize, to: &str) -> Reading {
+    let scope = bf_sim::politics::Scope::Metropole;
+    (setup().read(politics(), w, c, law(to), scope)).unwrap()
+}
+
+#[test]
+fn the_reading_foretells_what_the_steps_do() {
+    let (w, c) = stopped_reform();
+    let seen = read(&w, c, "land_reform");
+    assert!(seen.in_force);
+    let mut r = w.rollouts.of(c, group("land_tenure")).unwrap().clone();
+    assert_eq!(seen.parts, r.parts);
+    for parts in &seen.forecast {
+        setup().step(&mut r, law("land_reform"), seen.brakes.pace());
+        assert_eq!(&r.parts, parts);
+    }
+    assert_eq!(seen.end, Reach::In(seen.forecast.len() as u32));
+    let (Reach::In(half), Reach::In(end)) = (seen.half, seen.end) else {
+        panic!("{:?} {:?}", seen.half, seen.end);
+    };
+    assert!(half < end);
+    // The effect the screen shows is the one the economy reads.
+    let e = bf_sim::politics::effect_index("landowner_rent").unwrap();
+    let rent = seen.effects.iter().find(|x| x.effect == e).unwrap();
+    assert_eq!(rent.today, effects(&w, c).landowner_rent);
+    assert_eq!(rent.end, Fixed::ONE * 6 / 10);
+    assert_eq!((rent.on_day, seen.since), (Some(rent.today), Some(TODAY)));
+    // A brake let go never makes it later.
+    for d in seen.delays {
+        let Reach::In(n) = d.end else { panic!("{d:?}") };
+        assert!(n <= end && (d.pace == Fixed::ONE) == (n == end), "{d:?}");
+    }
+}
+
+#[test]
+fn a_law_not_asked_for_is_foretold_as_it_would_go() {
+    let (w, c) = brazil();
+    let seen = read(&w, c, "land_reform");
+    assert!(!seen.in_force);
+    assert_eq!(seen.parts, [(law("great_estates"), WHOLE)]);
+    let day = run(data(), &w, TODAY, LATER, &["land_reform"]);
+    let after = read(&day, c, "land_reform");
+    assert!(after.in_force);
+    assert_eq!(after.parts, seen.parts);
+    let of = |r: &Reading| {
+        r.effects
+            .iter()
+            .map(|x| (x.today, x.end))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(of(&after), of(&seen));
+    // The law in force and whole has nothing ahead; one that holds at once has no reading.
+    let still = read(&w, c, "great_estates");
+    assert!(still.forecast.is_empty() && still.end == Reach::Done);
+    let free = politics()
+        .groups
+        .iter()
+        .position(|g| g.key == "conscription")
+        .unwrap();
+    let l = politics().groups[free].laws[0];
+    let scope = bf_sim::politics::Scope::Metropole;
+    assert!(setup().read(politics(), &w, c, l, scope).is_none());
+}
+
+#[test]
+fn with_no_servants_a_law_never_ends_and_the_reading_says_why() {
+    let (mut w, c) = stopped_reform();
+    for r in (w.econ.regions.iter_mut()).filter(|r| usize::from(r.market) == c) {
+        r.pops[bf_sim::econ::state::prof::CIVIL_SERVANT].size = 0;
+    }
+    let seen = read(&w, c, "land_reform");
+    assert_eq!((seen.half, seen.end), (Reach::Never, Reach::Never));
+    assert!(seen.forecast.is_empty());
+    for d in seen.delays {
+        let freed = d.brake == Brake::Servants;
+        assert_eq!(matches!(d.end, Reach::In(_)), freed, "{d:?}");
+    }
+}
+
+#[test]
+fn the_firsts_of_the_month_ahead() {
+    let day = Date::new(1925, 11, 15);
+    assert_eq!(first_in(day, 1), Date::new(1925, 12, 1));
+    assert_eq!(first_in(day, 2), Date::new(1926, 1, 1));
+    assert_eq!(first_in(day, 26), Date::new(1928, 1, 1));
+}
+
+#[test]
+fn a_slower_pace_takes_longer_and_none_stops_it() {
+    let half = Fixed::ONE / 2;
+    let n = months(&mut whole("great_estates"), "land_reform", half);
+    assert!((167..=168).contains(&n), "{n}");
+    let mut r = whole("great_estates");
+    setup().step(&mut r, law("land_reform"), Fixed::ZERO);
+    assert_eq!(r, whole("great_estates"));
+}
+
+#[test]
+fn off_a_law_holds_the_next_day_and_nothing_is_kept() {
+    let (w, c) = brazil();
+    let after = run(off(), &w, TODAY, LATER, &["land_reform"]);
+    assert!(after.rollouts.is_empty());
+    assert_eq!(effects(&after, c).landowner_rent, Fixed::ONE * 6 / 10);
+}
+
+#[test]
+fn on_and_no_law_changed_the_world_is_the_same() {
+    let (w, _) = brazil();
+    let (a, b) = (
+        run(off(), &w, TODAY, MARCH, &[]),
+        run(data(), &w, TODAY, MARCH, &[]),
+    );
+    assert_eq!(hash_of(&a), hash_of(&b));
+}
+
+#[test]
+fn on_the_rent_moves_by_the_month_and_never_by_a_step() {
+    let (w, c) = brazil();
+    let before = effects(&w, c).landowner_rent;
+    let day = run(data(), &w, TODAY, LATER, &["land_reform"]);
+    let held = day.politics.law_in_force(c, group("land_tenure"));
+    assert_eq!(held, Some(law("land_reform")));
+    assert_eq!(effects(&day, c).landowner_rent, before);
+    let two = run(data(), &day, LATER, MARCH, &[]);
+    let r = two.rollouts.of(c, group("land_tenure")).unwrap();
+    let done = r.part(law("land_reform"));
+    assert!(done > 0 && done <= 2 * (WHOLE / 84 + 1), "{done}");
+    // No month is more than 5 % of the way from 1.3 to 0.6.
+    let moved = before - effects(&two, c).landowner_rent;
+    let all = before - Fixed::ONE * 6 / 10;
+    assert!(moved > Fixed::ZERO && moved <= all / 20 * 2, "{moved:?}");
+}
+
+#[test]
+fn what_is_not_the_part_of_the_state_holds_at_once() {
+    let (w, c) = brazil();
+    let (on, plain) = (
+        run(data(), &w, TODAY, LATER, &["planned_economy"]),
+        run(off(), &w, TODAY, LATER, &["planned_economy"]),
+    );
+    let (a, b) = (effects(&on, c), effects(&plain, c));
+    assert_eq!(a.state_ownership, effects(&w, c).state_ownership);
+    assert!(b.state_ownership > a.state_ownership);
+    assert_eq!(a.foreign_investment, b.foreign_investment);
+    assert_eq!(a.research_priority, b.research_priority);
+}
+
+#[test]
+fn the_treasury_gets_the_sum_of_the_parts() {
+    // Half under a mixed economy (0.25 of the profit, 0.5 of it to the treasury), half planned
+    // (0.95, all of it): 0.5 × 0.125 + 0.5 × 0.95 of the profit.
+    let (mut w, c) = brazil();
+    let g = group("ownership");
+    let (a, b) = (law("mixed_economy"), law("planned_economy"));
+    w.politics.laws[c][g] = Some(b);
+    w.rollouts.running = vec![Rollout::new(
+        c as u16,
+        g as u16,
+        b,
+        vec![(a, WHOLE / 2), (b, WHOLE / 2)],
+        TODAY,
+    )];
+    let read = |key: &str| {
+        let e = bf_sim::politics::effect_index(key).unwrap();
+        let scope = bf_sim::politics::Scope::Metropole;
+        (setup().effect(politics(), &w.rollouts, c, &w.politics.laws[c], scope, e)).unwrap()
+    };
+    let got = read("state_ownership") * read("state_profit_to_treasury");
+    let want = Fixed::ONE * 5375 / 10_000;
+    assert!((got - want).abs() < Fixed::ONE / 1000, "{got:?}");
+    let e = bf_sim::politics::effect_index("landowner_rent").unwrap();
+    let scope = bf_sim::politics::Scope::Metropole;
+    assert_eq!(
+        setup().effect(politics(), &w.rollouts, c, &w.politics.laws[c], scope, e),
+        None
+    );
+}
+
+#[test]
+fn each_brake_alone_slows_and_none_hurries() {
+    let (w, c) = brazil();
+    let g = group("land_tenure");
+    let mut w = run(data(), &w, TODAY, LATER, &["land_reform"]);
+    let old = usize::from(law("great_estates"));
+    // Nobody against, and a treasury in cash.
+    w.politics.clout[c].fill(0);
+    w.econ.markets[c].treasury = w.econ.markets[c].budget.revenue_avg * 100;
+    let pace = |w: &GameWorld| setup().pace(politics(), w, w.rollouts.of(c, g).unwrap());
+    let free = pace(&w);
+    assert!(free > Fixed::ZERO && free <= Fixed::ONE);
+
+    let mut short = w.clone();
+    for r in (short.econ.regions.iter_mut()).filter(|r| usize::from(r.market) == c) {
+        r.pops[bf_sim::econ::state::prof::CIVIL_SERVANT].size /= 2;
+    }
+    assert!(pace(&short) < free);
+
+    let mut broke = w.clone();
+    broke.econ.markets[c].treasury = Fixed::ZERO;
+    assert!(pay_share(&broke.econ.markets[c]) < Fixed::ONE);
+    assert!(pace(&broke) < free);
+
+    // All the clout to the group that most wants the estates back.
+    let mut against = w.clone();
+    let strongest = (0..politics().interest_groups.len())
+        .max_by_key(|&i| {
+            let mut x = w.clone();
+            x.politics.clout[c][i] = 1000;
+            backing(politics(), &x.politics, c, old)
+        })
+        .unwrap();
+    against.politics.clout[c][strongest] = 1000;
+    assert!(backing(politics(), &against.politics, c, old) > 0);
+    assert_eq!(pace(&against), free / 2);
+}
+
+#[test]
+fn repealed_before_the_first_month_nothing_stays() {
+    let (w, c) = brazil();
+    let day = run(data(), &w, TODAY, LATER, &["land_reform"]);
+    assert!(day.rollouts.of(c, group("land_tenure")).is_some());
+    let back = run(
+        data(),
+        &day,
+        LATER,
+        Date::new(1925, 1, 7),
+        &["great_estates"],
+    );
+    assert!(back.rollouts.is_empty());
+    assert_eq!(effects(&back, c), effects(&w, c));
+}
+
+#[test]
+fn a_repeal_goes_on_from_where_it_was() {
+    let (w, c) = brazil();
+    let two = run(data(), &w, TODAY, MARCH, &["land_reform"]);
+    let at = effects(&two, c).landowner_rent;
+    let back = run(
+        data(),
+        &two,
+        MARCH,
+        Date::new(1925, 3, 5),
+        &["great_estates"],
+    );
+    assert_eq!(effects(&back, c).landowner_rent, at);
+    // What two months did is undone in at most three (120 months against 84).
+    let end = run(
+        data(),
+        &back,
+        Date::new(1925, 3, 5),
+        Date::new(1925, 6, 3),
+        &[],
+    );
+    assert!(end.rollouts.is_empty());
+    assert_eq!(effects(&end, c), effects(&w, c));
+}
+
+#[test]
+fn a_new_country_takes_the_law_as_far_as_it_holds() {
+    let (w, c) = brazil();
+    let mut s = run(data(), &w, TODAY, MARCH, &["land_reform"]).rollouts;
+    let g = group("land_tenure");
+    let parts = s.of(c, g).unwrap().parts.clone();
+    let born = Date::new(1925, 3, 9);
+    s.copy(c, 0, born);
+    assert_eq!(s.of(0, g).unwrap().parts, parts);
+    assert_eq!(s.of(c, g).unwrap().parts, parts);
+    let new = s.of(0, g).unwrap();
+    assert_eq!((new.since, &new.start, new.curve.len()), (born, &parts, 1));
+    assert_eq!(
+        (new.curve[0].date, new.curve[0].law),
+        (born, law("land_reform"))
+    );
+    // Born again of a country with everything whole, it has nothing on its way.
+    s.copy(1, 0, born);
+    assert!(s.of(0, g).is_none());
+}
+
+#[test]
+fn the_curve_has_a_point_a_quarter_and_never_more_than_its_ceiling() {
+    let (w, c) = brazil();
+    let w = run(data(), &w, TODAY, Date::new(1925, 7, 3), &["land_reform"]);
+    let r = w.rollouts.of(c, group("land_tenure")).unwrap();
+    let dates: Vec<Date> = r.curve.iter().map(|q| q.date).collect();
+    let quarters = [Date::new(1925, 4, 1), Date::new(1925, 7, 1)];
+    assert_eq!(dates, [&[r.since], &quarters[..]].concat());
+    for q in &r.curve {
+        assert_eq!(q.parts.iter().map(|x| x.1).sum::<u16>(), 1000);
+        assert_eq!(q.law, law("land_reform"));
+    }
+    // Three hundred laws a day apart, back and forth.
+    let mut state = w.rollouts.clone();
+    let g = group("land_tenure") as u16;
+    let (a, b) = (law("land_reform"), law("collective_farming"));
+    let days = (1..=300).map(|n| Date::from_days(Date::new(1925, 7, 3).to_days() + n));
+    for (n, day) in days.enumerate() {
+        let change = if n % 2 == 0 { (a, b) } else { (b, a) };
+        setup().enacted(&mut state, c as u16, g, change, day);
+    }
+    let r = state.of(c, g.into()).unwrap();
+    assert_eq!(r.curve.len(), POINTS);
+    assert!(r.curve.is_sorted_by_key(|q| q.date) && r.curve[0].date > Date::new(1925, 7, 3));
+}
+
+#[test]
+fn a_save_on_the_way_goes_on_the_same() {
+    let (w, _) = brazil();
+    let two = run(data(), &w, TODAY, MARCH, &["land_reform"]);
+    let next = Date::new(1925, 3, 5);
+    let changed = run(data(), &two, MARCH, next, &["collective_farming"]);
+    // Half way, and just after a change of law.
+    for (at, w) in [(MARCH, two), (next, changed)] {
+        assert!(!w.rollouts.is_empty());
+        let open = decode_world(&encode_world(&w, None).unwrap()).unwrap();
+        assert_eq!(hash_of(&open), hash_of(&w));
+        assert_eq!(open.rollouts, w.rollouts);
+        let end = Date::new(1925, 4, 3);
+        assert_eq!(
+            hash_of(&run(data(), &open, at, end, &[])),
+            hash_of(&run(data(), &w, at, end, &[]))
+        );
+    }
+}

@@ -407,6 +407,11 @@ pub struct GameWorld {
     /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub decrees: crate::decrees::DecreesState,
+    /// How much of each country already lives under each law of the subjects that take hold little
+    /// by little (`crate::rollout`, switch `laws_take_hold`): only what is on its way, empty while
+    /// it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub rollouts: crate::rollout::RolloutState,
 }
 
 impl HashState for GameWorld {
@@ -730,6 +735,10 @@ impl HashState for GameWorld {
             h.section("decrees");
             self.decrees.hash_state(h);
         }
+        if !self.rollouts.is_empty() {
+            h.section("rollouts");
+            self.rollouts.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -904,6 +913,7 @@ impl GameWorld {
             bills: Default::default(),
             crisis_orders: Default::default(),
             decrees: Default::default(),
+            rollouts: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -2768,6 +2778,8 @@ pub struct Rules {
     pub bills: Option<Arc<crate::bills::BillsSetup>>,
     /// Ruling by decree (`Switches::rule_by_decree`).
     pub decrees: Option<Arc<crate::decrees::DecreesSetup>>,
+    /// The laws that take hold little by little (`Switches::laws_take_hold`).
+    pub rollout: Option<Arc<crate::rollout::RolloutSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3855,6 +3867,11 @@ pub struct Switches {
     /// months later where there are elections, and voted after a year. Needs `law_takes_time`. Off:
     /// the command does nothing.
     pub rule_by_decree: bool,
+    /// The laws of land tenure, of the ownership of industry and of the civil service take hold
+    /// little by little (`crate::rollout`, `data/politics/rollout.ron`, docs/politics.pt-BR.md, "Lei
+    /// que entra aos poucos"): the country keeps the part of it under each law, and the economy reads
+    /// their mean. For every country. Off: a law holds everywhere the day it is in force.
+    pub laws_take_hold: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4349,6 +4366,7 @@ impl Switches {
         "law_takes_time",
         "crisis_works",
         "rule_by_decree",
+        "laws_take_hold",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4626,6 +4644,7 @@ impl Switches {
             "law_takes_time" => self.law_takes_time = true,
             "crisis_works" => self.crisis_works = true,
             "rule_by_decree" => self.rule_by_decree = true,
+            "laws_take_hold" => self.laws_take_hold = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4812,6 +4831,7 @@ pub fn schedule_with_diag(
         governing,
         bills,
         decrees,
+        rollout,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4923,7 +4943,8 @@ pub fn schedule_with_diag(
                     .with_programmes(programmes)
                     .with_governing(governing)
                     .with_bills(bills)
-                    .with_decrees(decrees),
+                    .with_decrees(decrees)
+                    .with_rollout(rollout),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());

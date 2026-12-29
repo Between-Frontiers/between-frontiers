@@ -743,11 +743,17 @@ fn new_market(parent: &Market) -> Market {
 
 /// Index of country `tag`: an existing one (a tombstone is born again), or a new row at the end of
 /// every table, made from `parent`.
-fn ensure_country(world: &mut GameWorld, rules: &BorderRules, tag: &str, parent: usize) -> usize {
+fn ensure_country(
+    world: &mut GameWorld,
+    rules: &BorderRules,
+    tag: &str,
+    parent: usize,
+    date: Date,
+) -> usize {
     if let Some(c) = tag_ix(world, tag) {
         // Born again: the parent's market and rules, no money.
         world.econ.markets[c] = new_market(&world.econ.markets[parent]);
-        copy_rows(world, rules, parent, c);
+        copy_rows(world, rules, parent, c, date);
         return c;
     }
     let c = world.countries.len();
@@ -785,14 +791,14 @@ fn ensure_country(world: &mut GameWorld, rules: &BorderRules, tag: &str, parent:
         }
     }
     world.borders.subjects.push(None);
-    copy_rows(world, rules, parent, c);
+    copy_rows(world, rules, parent, c, date);
     c
 }
 
 /// The research and politics a new country takes from `parent` (decision 6, and the laws of
 /// `docs/borders.pt-BR.md`). The techniques its plants use are applied by
 /// [`keep_plant_techniques`] once its states are in.
-fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize) {
+fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize, date: Date) {
     let r = &mut world.research;
     if !r.is_empty() {
         let stage: Vec<Stage> = r.stage[parent]
@@ -814,6 +820,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.bills.forget(c);
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
+    world.rollouts.copy(parent, c, date);
     let p = &mut world.politics;
     if !p.is_empty() {
         let mut laws = p.laws[parent].clone();
@@ -1183,7 +1190,7 @@ fn execute(
                 .collect();
             let (w, p) = weights(world, f, &rs);
             let w_metro = debt_share(world, rules, f, &rs, w);
-            let c = ensure_country(world, rules, tag, f);
+            let c = ensure_country(world, rules, tag, f, date);
             // LM1: a new state has no draft of its own yet. The heirs of a state that ends
             // (`Dissolve`) keep its law, with its army.
             if let Some((g, law)) = rules.born_volunteers
@@ -1378,7 +1385,7 @@ fn execute(
                 } else {
                     weights(world, f, &rs)
                 };
-                let c = ensure_country(world, rules, &h.tag, f);
+                let c = ensure_country(world, rules, &h.tag, f, date);
                 if i == main_heir {
                     main_ix = Some(c);
                 }

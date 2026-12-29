@@ -136,6 +136,8 @@ pub struct PoliticsSystem {
     bills: Option<Arc<crate::bills::BillsSetup>>,
     /// Ruling by decree (`Switches::rule_by_decree`); `None` off.
     decrees: Option<Arc<crate::decrees::DecreesSetup>>,
+    /// The laws that take hold little by little (`Switches::laws_take_hold`); `None` off.
+    rollout: Option<Arc<crate::rollout::RolloutSetup>>,
 }
 
 impl PoliticsSystem {
@@ -193,6 +195,7 @@ impl PoliticsSystem {
             governing: None,
             bills: None,
             decrees: None,
+            rollout: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -265,6 +268,12 @@ impl PoliticsSystem {
         self
     }
 
+    /// The same system with the laws that take hold little by little (`Switches::laws_take_hold`).
+    pub fn with_rollout(mut self, rollout: Option<Arc<crate::rollout::RolloutSetup>>) -> Self {
+        self.rollout = rollout;
+        self
+    }
+
     /// The same system with the mass media's effects (`Switches::media_effects`).
     pub fn with_media(mut self, media: Option<Arc<crate::media::MediaRules>>) -> Self {
         self.media = media;
@@ -294,14 +303,24 @@ impl PoliticsSystem {
             .collect()
     }
 
-    /// The economy's reading of the laws in force, metropole and colonies.
-    fn law_effects(&self, laws: &[Option<u16>]) -> [LawEffects; 2] {
+    /// The economy's reading of the laws in force in country `c`, metropole and colonies.
+    fn law_effects(
+        &self,
+        rollouts: &crate::rollout::RolloutState,
+        c: usize,
+        laws: &[Option<u16>],
+    ) -> [LawEffects; 2] {
         let w = &self.wired;
         [Scope::Metropole, Scope::Colonies].map(|scope| {
             let d = self.politics.declared(laws, scope);
             let mut e = LawEffects::default();
-            let fx = |i: usize| d[i].map(|v| milli(i64::from(v)));
-            let share = |i: usize| d[i].map(|v| milli(i64::from(v.clamp(0, 1000))));
+            // A subject on its way is read at the mean of its laws.
+            let mean = |i: usize| {
+                let r = self.rollout.as_deref()?;
+                r.effect(&self.politics, rollouts, c, laws, scope, i)
+            };
+            let fx = |i: usize| mean(i).or_else(|| d[i].map(|v| milli(i64::from(v))));
+            let share = |i: usize| fx(i).map(|v| v.clamp(Fixed::ZERO, Fixed::ONE));
             e.migration_reach = [
                 fx(w.within).unwrap_or(Fixed::ONE),
                 fx(w.between).unwrap_or(Fixed::ONE),
@@ -817,6 +836,8 @@ pub struct Changes {
     /// give back that day.
     decrees: Option<crate::decrees::DecreesState>,
     dents: Vec<(usize, i32)>,
+    /// The laws on their way to hold, on the first of the month while there is any.
+    rollouts: Option<crate::rollout::RolloutState>,
 }
 
 impl System<GameWorld> for PoliticsSystem {
@@ -880,6 +901,13 @@ impl System<GameWorld> for PoliticsSystem {
         ) && !world.decrees.is_empty()
         {
             self.decrees(ctx.date, world, (d, b, g), player, &mut out);
+        }
+        if let Some(r) = self.rollout.as_deref().filter(|_| first)
+            && !world.rollouts.is_empty()
+        {
+            let mut state = world.rollouts.clone();
+            r.month(p, world, &mut state, ctx.date);
+            out.rollouts = Some(state);
         }
         // Laws asked for by command, the newest request of each group.
         let group = |l: u16| p.laws.get(usize::from(l)).map(|law| usize::from(law.group));
@@ -1027,6 +1055,9 @@ impl System<GameWorld> for PoliticsSystem {
         if let Some(d) = changes.decrees {
             world.decrees = d;
         }
+        if let Some(r) = changes.rollouts {
+            world.rollouts = r;
+        }
         // Asked for with the switch off, it is dropped.
         world.decrees.asked.clear();
         let s = &mut world.politics;
@@ -1040,6 +1071,9 @@ impl System<GameWorld> for PoliticsSystem {
                 continue;
             };
             if from != l {
+                if let Some(r) = self.rollout.as_deref() {
+                    r.enacted(&mut world.rollouts, c, g as u16, (from, l), ctx.date);
+                }
                 s.changes.push(LawChangeRecord {
                     date: ctx.date,
                     country: c,
@@ -1073,7 +1107,7 @@ impl System<GameWorld> for PoliticsSystem {
             changed
         };
         for c in countries {
-            let effects = self.law_effects(&world.politics.laws[c]);
+            let effects = self.law_effects(&world.rollouts, c, &world.politics.laws[c]);
             if let Some(m) = world.econ.markets.get_mut(c)
                 && m.laws.effects != effects
             {

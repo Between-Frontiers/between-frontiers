@@ -43,6 +43,7 @@ pub mod research;
 pub mod research_system;
 pub mod resources;
 pub mod rivalry;
+pub mod rollout;
 pub mod save_format;
 pub mod scenario;
 pub mod sea;
