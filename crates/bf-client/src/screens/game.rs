@@ -1965,6 +1965,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             snap.buildings.as_deref(),
             snap.methods.as_deref(),
             snap.goods.as_deref(),
+            snap.works.as_deref(),
             player,
             state.economy.as_mut().expect("economy open"),
             &mut place,
@@ -1983,6 +1984,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let s = usize::from(id).saturating_sub(1);
             state.selected = world.states.get(s).and_then(|st| st.owner);
             state.selected_state = state.selected.is_some().then_some(s);
+            state.economy = None;
+        }
+        // What the goods tab leads to: the works with the building picked, or the map of a local
+        // good, the window closed so it shows.
+        if let Some((kind, factories)) = state.economy.as_mut().and_then(|w| w.build.take()) {
+            open_folder(state, Tab::Works);
+            if let Some(w) = &mut state.government {
+                w.works.kind = Some(kind);
+                w.works.factories = factories;
+            }
+        }
+        if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
+            && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
+        {
+            let lens = crate::map::lens::Lens::Local(good);
+            super::lens_panel::choose(view, world, lens, snap.date.year);
             state.economy = None;
         }
     }

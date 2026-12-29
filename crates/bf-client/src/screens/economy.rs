@@ -108,6 +108,12 @@ pub struct Window {
     pub place: Place,
     /// The goods tab's sorting, filters and the good opened.
     pub goods: super::goods_table::GoodsUi,
+    /// A building to order, picked in the goods tab: the kind, and whether among the state's own
+    /// factories (the game opens the works on it).
+    pub build: Option<(u16, bool)>,
+    /// A local good to see on the map (`Catalogue::local` index; the game sets the lens and
+    /// closes the window).
+    pub lens: Option<usize>,
 }
 
 /// The states a table counts.
@@ -207,6 +213,7 @@ pub fn show(
     view: Option<&BuildingsView>,
     methods: Option<&crate::methods_view::MethodsView>,
     goods: Option<&crate::goods_view::GoodsView>,
+    works: Option<&crate::works_view::WorksView>,
     player: Option<usize>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
@@ -262,15 +269,24 @@ pub fn show(
             }
             return;
         }
-        // The goods tab reads the market's monthly figures; "See in Buildings" opens the
-        // buildings tab on the kind.
+        // The goods tab reads the market's monthly figures; what it leads to outside the
+        // window is the game's to open.
         if window.tab == Tab::Goods {
             match goods {
                 Some(g) => {
-                    if let Some(kind) = super::goods_table::show(ui, i18n, g, &mut window.goods) {
-                        window.tab = Tab::Buildings;
-                        window.group = None;
-                        window.open = Some(kind);
+                    use super::goods_table::Goto;
+                    let offered = |kind| works.and_then(|w| w.offers(kind));
+                    match super::goods_table::show(ui, i18n, g, &offered, &mut window.goods) {
+                        Some(Goto::Buildings(kind)) => {
+                            window.tab = Tab::Buildings;
+                            window.group = None;
+                            window.open = Some(kind);
+                        }
+                        Some(Goto::Works { kind, factories }) => {
+                            window.build = Some((kind, factories));
+                        }
+                        Some(Goto::Lens(i)) => window.lens = Some(i),
+                        None => {}
                     }
                 }
                 None => {

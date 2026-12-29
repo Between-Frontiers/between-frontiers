@@ -4,6 +4,7 @@
 //! That keeps egui's global style from leaking from one screen into another.
 
 pub mod areas;
+pub mod balance;
 pub mod components;
 pub mod dossier;
 pub mod figures;
