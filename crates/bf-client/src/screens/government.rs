@@ -153,9 +153,9 @@ pub struct Drafts {
     pub service_taken: Option<bool>,
     /// Whether the weights of the public works are the player's, as set this tick.
     pub weights_taken: Option<bool>,
-    /// The posture on gold and the capital controls as set this tick.
+    /// The posture on gold as set this tick.
     pub posture: Option<bf_sim::econ::gold::Posture>,
-    /// (`Some(None)`: back to the folder).
+    /// The capital controls as set this tick (`Some(None)`: back to the folder).
     pub controls: Option<Option<bool>>,
     /// Paid propaganda as set this tick (`Some(None)`: back to the rule).
     pub propaganda: Option<Option<u16>>,
@@ -169,7 +169,6 @@ impl Drafts {
         if self.tick != tick {
             *self = Self {
                 tick,
-                controls_confirm: self.controls_confirm,
                 ..Self::default()
             };
         }
