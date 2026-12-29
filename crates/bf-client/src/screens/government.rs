@@ -280,8 +280,8 @@ const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
 const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
 
 /// The height a folder takes to show all it holds, on a screen with room to spare: the paper does
-/// not go on empty under it. It grows down with what is opened and does not shrink back while the
-/// folder is open, so that what is under the pointer stays there (J13).
+/// not go on empty under it. It follows what is opened and closed by its foot alone, so that what is
+/// under the pointer stays there (J13).
 #[derive(Clone, Copy, Debug)]
 struct Fit {
     height: f32,
@@ -303,12 +303,11 @@ impl Fit {
         Self::last(ctx).map(|f| f.height)
     }
 
-    fn keep(ctx: &egui::Context, wants: f32) {
+    fn keep(ctx: &egui::Context, height: f32) {
         let before = Self::height(ctx);
-        let height = before.map_or(wants, |b| b.max(wants));
         let pass = ctx.cumulative_pass_nr();
         ctx.data_mut(|d| d.insert_temp(Self::id(), Self { height, pass }));
-        if before != Some(height) {
+        if before.is_none_or(|b| (b - height).abs() > 0.5) {
             ctx.request_discard("the folder follows its content");
         }
     }

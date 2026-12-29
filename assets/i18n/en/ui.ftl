@@ -453,11 +453,14 @@ governing-points = { $value } pp
 governing-measured = measured on { $date }
 governing-legitimacy-tip = Consent to the laws in force. It is measured once a year, on 1 January.
 governing-unrest-tip = In this country, the movement for another form of government grows with legitimacy of { $at } or less and unemployment of { $idle } or more among the people it draws.
-governing-civil-war = Civil war · legitimacy ≤ { $at }
-    { $gap } pp above the limit
-governing-civil-war-now = Civil war · legitimacy ≤ { $at }
-    At or under the limit
+governing-civil-war = Civil war · legitimacy ≤ { $at } · { $stands }
+    and support for a change of regime ≥ { $mark } · now { $now }
+governing-civil-war-above = { $gap } pp above
+governing-civil-war-reached = at or under the limit
 governing-civil-war-support = Civil war · support ≥ { $at }
+    { $gap } pp under the limit
+governing-civil-war-support-now = Civil war · support ≥ { $at }
+    At or over the limit
 governing-civil-war-tip = Civil war: it starts when legitimacy is { $at } or less, support for { $movement } is { $mark } or more (now { $now }), the country is not at war and its form of government is not yet { $regime }.
 governing-part-base = Base
 governing-parts-tip = The parts add to a base of 100%.
@@ -498,15 +501,15 @@ governing-leader = Leader
 governing-of-people = Share of the people it speaks for
 governing-of-income = Share of income it speaks for
 governing-weight-tip = The clout of the group is an average of the two shares: the more people vote, the more that of the people counts.
-governing-formed = Composition since
+governing-formed = Composition since { $date }
 governing-formed-tip = The day the groups in government became these; at the start of the campaign, the day it starts.
-governing-balance = Balance of the laws since then
+governing-balance = Balance of the laws since { $date }
 governing-laws-points = { $value } points
-governing-balance-tip = Whether the laws changed since then pleased the group, from −100 to +100 points.
+governing-balance-tip = Whether the laws changed since the government has had this composition pleased the group, from −100 to +100 points.
 governing-wants-most = Wants in place of today's law, in points
 governing-rejects-most = Rejects in place of today's law, in points
 governing-in-force-now = In force now: { $name }
-governing-wants-tip = The group's stance on this law in place of the one in force, the same as in the Laws folder. 50 points are a full stance. In your country the points only inform: you are who changes the law. In the others they weigh in the government's choice.
+governing-wants-tip = The sum of what each effect of the change weighs for the group. Over zero it wants the law; under zero it rejects it.
 governing-support = Support among those who could join
 governing-support-tip = Of the people who could join the movement, the share that backs it.
 governing-mobilizes = In the street, of the people
