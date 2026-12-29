@@ -47,3 +47,5 @@ list-contingents-number = by number
 list-contingents-front = on a front
 list-contingents-mark = Mark the { $n } in sight: { $theatre }
 list-contingents-hidden = (with { $n } the search hides)
+list-orders-paid = order of payment
+list-orders-stopped = stopped

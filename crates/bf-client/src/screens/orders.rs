@@ -20,6 +20,7 @@ use super::forces::{
     OrdersUi, Step, arms_units, confirm_step, counted, domain_key, unit_amount, unit_name,
 };
 use super::government::TabContext;
+use super::list_tools::{self, ListTools};
 use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
 use crate::orders_view::{
@@ -1362,6 +1363,24 @@ fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     } else {
         // With no order dated, the head of the column says it once.
         let undated = view.spare_week <= 0.0 && view.rows.iter().all(|r| dated(r).is_none());
+        // Another page led to an order: no filter may hide it.
+        if matches!(cx.orders.sought, Some((_, true))) {
+            list_tools::clear(ui.ctx(), "orders");
+        }
+        let of = |domain: Domain| move |b: &Batch| b.row.domain == domain;
+        let shown = ListTools::new("orders", batches(&view.rows))
+            .own(i18n.tr("list-orders-paid"))
+            .filter(i18n.tr("list-orders-stopped"), |b| {
+                b.row.no_maker || b.row.waiting_weeks > 0
+            })
+            .filter(i18n.tr("forces-domain-land"), of(Domain::Land))
+            .filter(i18n.tr("forces-domain-sea"), of(Domain::Sea))
+            .filter(i18n.tr("forces-domain-air"), of(Domain::Air))
+            .sort(i18n.tr("list-soonest"), |a, b| {
+                let due = |b: &Batch| dated(&b.row).unwrap_or((i32::MAX, 0));
+                due(a).cmp(&due(b))
+            })
+            .show(ui, i18n, |b| unit_name(i18n, &b.row.unit));
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let heads = [
@@ -1376,7 +1395,7 @@ fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
             ];
             let heads = heads.map(|k| i18n.tr(k));
             queued_heads(ui, [&heads[0], &heads[1], &heads[2], &heads[3]]);
-            for b in &batches(&view.rows) {
+            for b in &shown {
                 row(ui, cx, view, b, undated);
             }
         });

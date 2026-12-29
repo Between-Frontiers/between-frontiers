@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 26;
+const PENDING: usize = 25;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -200,11 +200,7 @@ const PAGES: &[Page] = &[
             Pending("up to a hundred, the last first; in a page of journal.rs"),
         )],
     ),
-    page(
-        "orders.rs",
-        1,
-        &[("orders under way", Pending("list-tools-3"))],
-    ),
+    page("orders.rs", 1, &[("orders", Tools)]),
     page(
         "outliner.rs",
         1,

@@ -47,3 +47,5 @@ list-contingents-number = por número
 list-contingents-front = numa frente
 list-contingents-mark = Marcar os { $n } à mostra: { $theatre }
 list-contingents-hidden = (com { $n } que a busca esconde)
+list-orders-paid = ordem de pagamento
+list-orders-stopped = paradas
