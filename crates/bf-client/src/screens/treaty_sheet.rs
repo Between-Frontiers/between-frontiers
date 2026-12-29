@@ -262,6 +262,10 @@ pub(super) fn outcome(
     {
         return o;
     }
+    if let Some(why) = &w.cannot {
+        let why = super::treaty_table::failed_why(i18n, world, why);
+        return plain(Mark::No, i18n.tr("out-cannot"), why);
+    }
     if let Some((_, back)) = w.blocked.filter(|_| !countering) {
         let back = date_long(i18n, back);
         let line = says(i18n, "out-again-line", &[("back", back)]);
@@ -321,6 +325,10 @@ pub(super) fn outcome(
                 ..plain(Mark::No, title, country("out-veto-line"))
             };
         }
+        Some(Bar::Country) => {
+            let line = i18n.tr("out-fights-on-line");
+            return plain(Mark::No, country("out-fights-on"), line);
+        }
         Some(Bar::Cash) => {
             return plain(Mark::No, country("table-meter-cash"), String::new());
         }
@@ -373,7 +381,13 @@ pub(super) fn outcome(
             } else {
                 Mark::Signs
             };
-            plain(mark, title, forecast(balance))
+            // `Switches::even_peace`: the end of a war at no cost.
+            let line = if total == 0.0 {
+                i18n.tr("out-even-peace-line")
+            } else {
+                balance
+            };
+            plain(mark, title, forecast(line))
         }
         Some(Likely::Counter(_)) if round < ROUNDS => {
             plain(Mark::Counter, country("out-counters"), forecast(balance))
@@ -1122,7 +1136,7 @@ fn sentence(i18n: &I18n, how: &str, key: &str, giver: &str, receiver: &str, valu
 }
 
 /// The figure a line names: its money, its rate or its states.
-fn figure(i18n: &I18n, world: Option<&World>, kind: &ClauseKind) -> String {
+pub(super) fn figure(i18n: &I18n, world: Option<&World>, kind: &ClauseKind) -> String {
     use ClauseKind::*;
     let rate = |x: Fixed| pct(i18n, f(x) * 100.0, 0);
     match kind {
@@ -2296,6 +2310,11 @@ fn send(
         } else if let Some(r) = refusal.filter(|r| *r != "table-weighing") {
             line_of(ui, &i18n.tr(r), sans(size::SMALL), color::TEXT_MUTED);
         }
+        // A country that ends is said beside the button that ends it.
+        for gone in w.iter().flat_map(|w| &w.gone) {
+            let text = super::treaty_table::takes_whole(i18n, gone);
+            line_of(ui, &text, sans_medium(size::BODY), dossier::INK_TELEGRAM);
+        }
     });
     ask
 }
@@ -2426,6 +2445,8 @@ mod tests {
             veto: None,
             likely: Some(likely),
             blocked: None,
+            gone: Vec::new(),
+            cannot: None,
             notes: vec![ClauseNote::default(); clauses.len()],
             members: Vec::new(),
             proposal: Proposal {
@@ -2509,6 +2530,19 @@ mod tests {
         w.notes[0].to_debt = Fixed::from_f64_lossy(9.0e8);
         let acts: Vec<Act> = read(&w, 1, false).acts.into_iter().map(|a| a.1).collect();
         assert_eq!(acts, [Act::Open(0), Act::ToDebt(0, w.notes[0].to_debt)]);
+    }
+
+    #[test]
+    fn what_could_not_be_carried_out_is_not_sent_and_says_why() {
+        let mut w = weighed(vec![(cession(), false)], 1.0e9, Likely::Accept);
+        w.cannot = Some(bf_sim::borders::Why::NotHeld {
+            state: "A".into(),
+            country: "FRA".into(),
+        });
+        let said = read(&w, 1, false);
+        assert_eq!(said.mark, Mark::No);
+        assert!(said.line.contains("France"), "{}", said.line);
+        assert_eq!(w.refusal(), Some("table-refusal-cannot"));
     }
 
     #[test]

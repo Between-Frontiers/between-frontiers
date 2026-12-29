@@ -573,8 +573,19 @@ fecha.
 ### Feito: a ponte entre cláusula e operação de fronteira
 
 - `treaty_exec::settle(catálogo, proposta, chave)` traduz as cláusulas de um tratado assinado;
-  `treaty_exec::queue(mundo, acerto, ano)` põe em movimento. Quem assina chama os dois: a
+  `treaty_exec::queue(mundo, catálogo, acerto, ano)` põe em movimento. Quem assina chama os dois: a
   negociação dos tratados e a paz da guerra (fatia D).
+- **Assinar é tudo ou nada** (`borders::op::foresee`): antes de pagar, guardar ou enfileirar
+  qualquer coisa, `queue` confere as operações de fronteira em sequência, cada uma sobre o mapa que
+  as anteriores deixam, contando as que já estão na fila do dia. Se uma seria recusada, o acordo
+  fecha como `Outcome::Failed(motivo)`: nenhum dinheiro anda, nenhum acordo é registrado e a guerra
+  segue. Vale também para a exigência aceita numa crise.
+- **O motivo é um tipo** (`borders::Why`), com o país e o estado, usado também nas operações de
+  fronteira recusadas. No save ele continua a ser a frase em inglês de antes, e por isso as frases não
+  mudam; a tela diz cada motivo na língua do jogador (`failed_why`).
+- **Ceder tudo é ser anexado:** a cessão de todos os estados que um país tem vira `Annex`, como a
+  união, também quando duas cláusulas do mesmo tratado somam o país inteiro. A mesa avisa antes de
+  enviar (`treaty_exec::swallowed`).
 - **Território** vira operação de fronteira, na fila do sistema `borders` (fim do dia, cada uma
   conferida antes de mexer em algo), na ordem do tratado: cessão → `Transfer`; país novo →
   `Secede`, independente ou súdito do lado que recebe quando a cláusula nomeia um feixe, com
@@ -770,6 +781,40 @@ segundo dá preço, em anos do produto do estado, a colônia e território dista
   (`ai.pt-BR.md`, GV1) ainda podem ser renunciados por dinheiro.
 - **Custo até o passo 2:** compras de terra em paz, como a das Ilhas Virgens (1917), ficam impossíveis
   contra a IA.
+
+### O país não se vende (chave `country_not_for_sale`, desligada)
+
+Entre países em guerra a trava da terra fica de fora e a terra cedida não tem preço na conta. Com o
+fim da guerra somado ao saldo, qualquer pagamento comprava o país inteiro.
+
+- **Regra** (`treaty_table::ends_undefeated`): em guerra, a IA recusa a união com o inimigo e a
+  cessão que lhe tira o último estado, por qualquer valor, até ser derrotada.
+- **Derrotada** é o governo caído (`Support::fallen`): por apoio esgotado ou por terra tomada sem
+  aliado que lute. É a mesma condição que já a faz propor a exigência inteira do inimigo.
+- **Ceder parte da terra não muda:** segue pela conta de cada lado.
+- **A mesa** usa a mesma função na prévia e diz o motivo antes do envio.
+- **A proposta que parte da própria IA cansada** (apoio baixo ou forças muito menores, sem governo
+  caído) segue a regra da guerra (`support::part_of`) e pode oferecer a união que lhe exigiram.
+
+### A paz que não custa (chave `even_peace`, desligada)
+
+A IA só assina com saldo acima de zero, e numa paz sem ganho o saldo é o fim da guerra: o que as
+forças dela compram em um ano. Sem compras na semana ele é zero, e a paz simples era recusada.
+
+- **Regra** (`treaty_table::ends_war`): no acordo entre os líderes dos dois lados de uma guerra, a
+  IA aceita também o saldo exatamente zero. Vale para cada membro do lado que responde.
+- **Não muda:** o saldo negativo, o acordo fora da guerra e as recusas que não olham o saldo (terra em
+  paz, país inteiro, dinheiro à vista).
+- **Ceder parte da terra em guerra** não tem preço na conta. Com o saldo em zero, a IA passa a
+  cedê-la de graça, como já faz quando compra material.
+- **O país caído assina o que pediu:** com o governo caído, a união e a cessão do último estado também
+  passam pelo saldo zero, porque `country_not_for_sale` só barra quem não foi derrotado.
+- **A guerra acaba no dia da assinatura** (`war::system::end_signed`), antes das operações de
+  fronteira. Desligada, ela só acaba na segunda-feira seguinte: na semana, as forças rodam antes da
+  mesa e só veem o acordo na rodada de depois.
+- **A proposta recusada volta em seis meses contados pela data** (`Table::propose`). Desligada, a da
+  IA espera a mesa esquecer a recusa, o que só acontece numa semana com algo sobre ela: a rendição
+  oferecida uma vez podia não voltar nunca. A do jogador segue sempre a data.
 
 ### À vista até onde o caixa vai (PG1, chave `payment_within_cash`, desligada)
 
