@@ -2150,10 +2150,10 @@ pub struct OrdersUi {
     pub colonial: bool,
     /// A large order waits for its second click.
     pub confirming: bool,
-    /// The queue index whose cancellation waits for its second click.
-    pub cancel: Option<u32>,
+    /// The order whose cancellation waits for its second click.
+    pub cancel: Option<crate::orders_view::Line>,
     /// The order the table led to, marked in the queue, and whether it is still to be scrolled to.
-    pub sought: Option<(u32, bool)>,
+    pub sought: Option<(crate::orders_view::Line, bool)>,
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,

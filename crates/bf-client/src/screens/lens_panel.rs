@@ -11,7 +11,7 @@ use crate::keys::{self, Tip, id};
 use crate::map::MapView;
 use crate::map::lens::{self, Lens};
 use crate::map::power_lines;
-use crate::power_view::{FULL, MapLine, PowerView, SHORT, Standing, System};
+use crate::power_view::{FULL, MapLine, PowerView, SHORT, Standing, Use};
 use crate::world::World;
 
 // Wide enough for the seven families in English and Portuguese, as the kit draws them
@@ -630,7 +630,9 @@ pub fn show(
         let zones = view.ground && !world.live_traded.is_empty();
         let bare = current == Lens::Pick || (current == Lens::Political && !zones);
         if !bare {
-            power = legend(&mut ui, i18n, current, world);
+            // The systems are read on the map itself, so their legend grows with its letters.
+            let grown = current == Lens::Systems && super::large(ui.ctx());
+            power = bf_ui_kit::larger(&mut ui, grown, |ui| legend(ui, i18n, current, world, view));
         }
         let used = if bare {
             0.0
@@ -687,7 +689,13 @@ fn ramp(ui: &mut Ui, from: [u8; 4], to: [u8; 4], low: &str, high: &str) {
     );
 }
 
-fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) -> Option<PowerLink> {
+fn legend(
+    ui: &mut Ui,
+    i18n: &I18n,
+    current: Lens,
+    world: &World,
+    view: &MapView,
+) -> Option<PowerLink> {
     if current == Lens::Political {
         // The one mark of the political map that no name on it explains.
         let glow = bf_ui_kit::palette::map::trade_glow(255).to_array();
@@ -720,7 +728,11 @@ fn legend(ui: &mut Ui, i18n: &I18n, current: Lens, world: &World) -> Option<Powe
         return None;
     }
     if current == Lens::Systems {
-        return systems_legend(ui, i18n, world);
+        // Before the map is first drawn it has no camera, and nothing is in sight.
+        let sight = (view.camera.as_ref())
+            .map(|c| view.wires.in_sight(ui.ctx().content_rect(), c))
+            .unwrap_or_default();
+        return systems_legend(ui, i18n, world, &sight);
     }
     if current == Lens::Theatres {
         let Some(t) = world.theatres.as_deref() else {
@@ -832,7 +844,7 @@ fn strokes(ui: &mut Ui, i18n: &I18n, width: f32, only: impl Fn(Standing) -> bool
             _ => i18n.tr("legend-line-working-tip"),
         };
         let r = bf_ui_kit::legend_item(ui, Vec2::new(width, 14.0), &i18n.tr(key), &tip);
-        power_lines::sample(ui, r, standing);
+        power_lines::sample(ui, r, standing, true);
     }
 }
 
@@ -859,6 +871,16 @@ pub fn strip_strokes(world: &World, zoom: f32) -> bool {
 
 fn share(i18n: &I18n, x: f64) -> String {
     crate::text::pct_text(i18n, i18n.decimal(x * 100.0, 0))
+}
+
+/// The share of the demand met. One that lacks power never reads as the limit that says so: it
+/// takes a decimal, cut and not rounded ("89,7 %", not "90 %").
+pub fn met_text(i18n: &I18n, met: f64) -> String {
+    if met < SHORT && (met * 100.0).round() >= SHORT * 100.0 {
+        let cut = (met * 1000.0).floor() / 10.0;
+        return crate::text::pct_text(i18n, i18n.decimal(cut, 1));
+    }
+    share(i18n, met)
 }
 
 /// The player's country in one row: its name and its figures, each a link to what it counts. What
@@ -888,10 +910,7 @@ fn power_figures(ui: &mut Ui, i18n: &I18n, world: &World, view: &PowerView) -> O
         marked,
     };
     let mine = || (0..view.of.len()).filter(|&s| view.is_mine(s));
-    // The system of the most states of the player's.
-    let ours = |s: &System| s.states.iter().filter(|&&s| view.is_mine(s)).count();
-    let largest = (view.systems.iter()).max_by_key(|s| (ours(s), std::cmp::Reverse(s.head)));
-    let largest = largest.map_or_else(Vec::new, |s| s.states.clone());
+    let largest = view.largest_at_home();
     let alone: Vec<usize> = view.alone_at_home().collect();
     let short: Vec<usize> = view.short_at_home().collect();
     let full = |l: &&MapLine| l.mine && l.standing == Standing::Full;
@@ -956,22 +975,57 @@ fn power_figures(ui: &mut Ui, i18n: &I18n, world: &World, view: &PowerView) -> O
 }
 
 /// The systems of power lines: how the player's country stands, and what the strokes, the nodes
-/// and the tones say.
-fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> {
+/// and the tones in `sight` say.
+fn systems_legend(
+    ui: &mut Ui,
+    i18n: &I18n,
+    world: &World,
+    sight: &power_lines::InSight,
+) -> Option<PowerLink> {
     let view = world.live_power.as_deref()?;
     let out = (ui.horizontal_wrapped(|ui| power_figures(ui, i18n, world, view))).inner;
-    ui.horizontal_wrapped(|ui| strokes(ui, i18n, 40.0, |_| true));
+    // Those not plainly in service are told for the whole country, as its figures over them.
+    let shown = |s: Standing| match view.home() {
+        Some(_) if s != Standing::Working => sight.drawn && unlike(view, s),
+        _ => {
+            sight.standing.contains(&s)
+                || s == Standing::Parted && sight.standing.contains(&Standing::Fought)
+        }
+    };
+    let ways = [
+        Standing::Working,
+        Standing::Full,
+        Standing::Parted,
+        Standing::GoingUp,
+    ];
+    if sight.full_abroad || ways.into_iter().any(shown) {
+        ui.horizontal_wrapped(|ui| {
+            strokes(ui, i18n, 40.0, shown);
+            if sight.full_abroad {
+                let full = [("share", Arg::String(share(i18n, FULL)))];
+                let tip = i18n.tr_args("legend-line-full-abroad-tip", &full);
+                let name = i18n.tr("legend-line-full-abroad");
+                let r = bf_ui_kit::legend_item(ui, Vec2::new(40.0, 14.0), &name, &tip);
+                power_lines::sample(ui, r, Standing::Full, false);
+            }
+        });
+    }
     ui.horizontal_wrapped(|ui| {
         let mark = Vec2::splat(14.0);
         for (joined, key) in [(true, "legend-node-joined"), (false, "legend-node-alone")] {
+            if !sight.nodes[usize::from(!joined)] {
+                continue;
+            }
             let r = bf_ui_kit::legend_item(ui, mark, &i18n.tr(key), "");
             power_lines::sample_node(ui, r.center(), joined);
         }
-        let below = [("share", Arg::String(share(i18n, SHORT)))];
-        let tip = i18n.tr_args("legend-systems-short-tip", &below);
-        let r = bf_ui_kit::legend_item(ui, mark, &i18n.tr("legend-systems-short"), &tip);
-        power_lines::sample_short(ui, r.center());
-        for (tone, key, tip) in [
+        if sight.short {
+            let below = [("share", Arg::String(share(i18n, SHORT)))];
+            let tip = i18n.tr_args("legend-systems-short-tip", &below);
+            let r = bf_ui_kit::legend_item(ui, mark, &i18n.tr("legend-systems-short"), &tip);
+            power_lines::sample_short(ui, r.center());
+        }
+        let tones = [
             (
                 map_colors::SYSTEMS[0],
                 "legend-systems",
@@ -983,7 +1037,9 @@ fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> 
                 String::new(),
             ),
             (map_colors::FOREIGN, "legend-systems-foreign", String::new()),
-        ] {
+        ];
+        let seen = tones.into_iter().zip(sight.tones).filter(|t| t.1);
+        for ((tone, key, tip), _) in seen {
             let side = Vec2::new(16.0, 12.0);
             // Of the player's systems, every colour they may have.
             let own = [tone];
@@ -1064,41 +1120,51 @@ fn strip_rows(ui: &mut Ui, rect: Rect, i18n: &I18n, world: &World) -> Option<Pow
     power_figures(&mut row(ui, 0.0), i18n, world, view)
 }
 
-/// Its system as a whole, or the state itself when it has no line, each on a line of its own:
-/// the name, what it uses and the share met, what waits for power, and the shortage.
+/// What the state itself asks for and what its factories wait for, then the same of its system,
+/// each on a line of its own, and the shortage. The figures of the state are those of the works.
 fn systems_tip(i18n: &I18n, world: &World, state: usize) -> Option<String> {
     let view = world.live_power.as_deref()?;
     let system = view.system_of(state);
-    let used = system.map_or(*view.used.get(state)?, |s| s.used);
-    let gwh = |mwh: f64| Arg::String(super::works_lines::gwh(i18n, mwh));
-    let mut tip = vec![match system {
+    let own = *view.used.get(state)?;
+    let asks = |key: &str, used: Use| {
+        let [demand, got] =
+            [used.demand, used.demand * used.met].map(|mwh| super::works_lines::gwh(i18n, mwh));
+        let args = [
+            ("demand", Arg::String(demand)),
+            ("got", Arg::String(got)),
+            ("met", Arg::String(met_text(i18n, used.met))),
+        ];
+        i18n.tr_args(key, &args)
+    };
+    // What rounds to nothing is not told.
+    let waits = |key: &str, mwh: f64| {
+        let waiting = Arg::String(super::works_lines::gwh(i18n, mwh));
+        (mwh >= 5.0).then(|| i18n.tr_args(key, &[("waiting", waiting)]))
+    };
+    let waiting = |s: usize| view.waiting.get(s).copied().unwrap_or(0.0);
+    let mut tip = Vec::new();
+    match system {
         Some(s) => {
+            tip.push(asks("tip-systems-own", own));
+            tip.extend(waits("tip-systems-own-waiting", waiting(state)));
             let head = world.states.get(s.head)?;
             let name = crate::text::state_name(i18n, &head.def);
             let args = [
                 ("name", Arg::String(name)),
                 ("states", Arg::Num(s.states.len() as f64)),
             ];
-            i18n.tr_args("tip-systems", &args)
+            tip.push(i18n.tr_args("tip-systems", &args));
+            tip.push(asks("tip-systems-use", s.used));
+            let all = s.states.iter().map(|&s| waiting(s)).sum();
+            tip.extend(waits("tip-systems-waiting-all", all));
         }
-        None => i18n.tr("tip-systems-alone"),
-    }];
-    let [demand, got] = super::works_lines::gwhs(i18n, [used.demand, used.demand * used.met]);
-    tip.push(i18n.tr_args(
-        "tip-systems-use",
-        &[
-            ("demand", Arg::String(demand)),
-            ("got", Arg::String(got)),
-            ("met", Arg::String(share(i18n, used.met))),
-        ],
-    ));
-    let waits = |s: usize| view.waiting.get(s).copied().unwrap_or(0.0);
-    let waiting = system.map_or(waits(state), |s| s.states.iter().map(|&s| waits(s)).sum());
-    // What rounds to nothing is not told.
-    if waiting >= 5.0 {
-        tip.push(i18n.tr_args("tip-systems-waiting", &[("waiting", gwh(waiting))]));
+        None => {
+            tip.push(i18n.tr("tip-systems-alone"));
+            tip.push(asks("tip-systems-use-alone", own));
+            tip.extend(waits("tip-systems-waiting", waiting(state)));
+        }
     }
-    if used.short() {
+    if system.map_or(own, |s| s.used).short() {
         let below = [("share", Arg::String(share(i18n, SHORT)))];
         tip.push(i18n.tr_args("tip-systems-short", &below));
     }

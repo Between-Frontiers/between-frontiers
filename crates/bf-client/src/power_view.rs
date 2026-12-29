@@ -187,6 +187,15 @@ impl PowerView {
         (0..self.of.len()).filter(|&s| self.is_mine(s) && self.of[s].is_none())
     }
 
+    /// The states of the system that holds the most of the player's; empty without one.
+    pub fn largest_at_home(&self) -> Vec<usize> {
+        let ours = |s: &System| s.states.iter().filter(|&&s| self.is_mine(s)).count();
+        (self.systems.iter())
+            .filter(|s| ours(s) > 0)
+            .max_by_key(|s| (ours(s), std::cmp::Reverse(s.head)))
+            .map_or_else(Vec::new, |s| s.states.clone())
+    }
+
     /// A colour of `n` for each system of the player's country, `None` for the others. No two
     /// alike while there are colours left; past that, never one that a system it touches has, and
     /// of the rest the one whose systems are farthest away (`place` is where a state is). It starts
@@ -275,6 +284,38 @@ impl PowerView {
             }
             out[ours[k]] = Some(options.remove(0));
             left.push(options);
+        }
+        // The first choices were made without the systems still to come: while one has a colour
+        // whose nearest other is farther than that of its own, it takes it.
+        let gaps: Vec<Vec<f32>> = (ours.iter())
+            .map(|&i| {
+                (ours.iter())
+                    .map(|&j| apart(&self.systems[i], &self.systems[j]))
+                    .collect()
+            })
+            .collect();
+        for _ in 0..ours.len() {
+            let mut moved = false;
+            for k in 0..ours.len() {
+                let clear = |c: usize| {
+                    let others = (0..ours.len()).filter(|&m| m != k && out[ours[m]] == Some(c));
+                    let touches =
+                        |m: &usize| touch[k].contains(&ours[*m]) || touch[*m].contains(&ours[k]);
+                    (others.clone().all(|m| !touches(&m)))
+                        .then(|| others.map(|m| gaps[k][m]).fold(f32::MAX, f32::min))
+                };
+                let now = out[ours[k]].and_then(clear).unwrap_or(-1.0);
+                let best = (0..n)
+                    .filter_map(|c| Some((c, clear(c)?)))
+                    .max_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some((c, _)) = best.filter(|b| b.1 > now) {
+                    out[ours[k]] = Some(c);
+                    moved = true;
+                }
+            }
+            if !moved {
+                break;
+            }
         }
         out
     }
