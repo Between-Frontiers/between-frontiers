@@ -238,7 +238,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "claim_waits_treaty",
-        "Onde um tratado em vigor marca quando se decide o destino de uma terra, quem a reivindica espera esse ano: antes dele não a exige, não tem motivo de guerra por ela nem entra em guerra alheia para tomá-la, e a reivindicação só pesa na hostilidade. Em 1925 só o Sarre tem data, 1935. Desligada, a exigência vale desde o primeiro ano da reivindicação.",
+        "Onde um tratado em vigor marca quando se decide o destino de uma terra, quem a reivindica espera esse ano: antes dele não a exige, não tem motivo de guerra por ela nem entra em guerra alheia para tomá-la, a IA dele não propõe comprá-la, e a reivindicação só pesa na hostilidade. Em 1925 só o Sarre tem data, 1935. Desligada, a exigência vale desde o primeiro ano da reivindicação.",
     ),
     (
         "ward_vote",

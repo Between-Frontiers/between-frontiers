@@ -10,7 +10,10 @@ use bf_sim::borders::op::{Operation, Subject};
 use bf_sim::borders::vote::{WardVotes, choice};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
+use bf_sim::land_offers::offers;
 use bf_sim::scenario::SubjectKind;
+use bf_sim::treaty::ClauseCatalogue;
+use bf_sim::treaty_table::land_worth;
 use laplace_schelling::Date;
 
 fn load(rules: &str) -> GameData {
@@ -242,4 +245,36 @@ fn germany_does_not_demand_the_saar_in_1925() {
     assert_eq!(regions(&w, "SAA"), saar);
     let asks = |s: &[u16]| s.contains(&ix(&w, "GER"));
     assert!(!w.war.conflicts.wars.iter().any(|x| asks(&x.side_a)));
+}
+
+/// The Saar is not for sale: it is no colony nor in the list. Even if it were, Germany would not
+/// offer to buy it before the year of the treaty.
+#[test]
+fn germany_does_not_offer_to_buy_the_saar_before_the_vote() {
+    const RULES: &str = "war,crisis,forces,relations,negotiation,land_not_for_sale,land_price";
+    for on in [false, true] {
+        let d = load(&format!(
+            "{RULES}{}",
+            if on { ",claim_waits_treaty" } else { "" }
+        ));
+        let w = d.new_world();
+        let (ger, saa) = (ix(&w, "GER"), ix(&w, "SAA"));
+        let mut cat = (*d.rules().treaties.unwrap().clauses.clone().unwrap()).clone();
+        let offered = |cat: &ClauseCatalogue| -> Vec<i32> {
+            (1925..1935)
+                .filter(|&y| {
+                    (offers(&w, cat, Date::new(y, 1, 1)).iter())
+                        .any(|(from, to, _)| (*from, *to) == (ger, saa))
+                })
+                .collect()
+        };
+        assert_eq!(land_worth(&w, &cat, saa, "DEU-SL"), None);
+        assert!(offered(&cat).is_empty());
+
+        let sale = cat.land_lock.as_mut().unwrap().sale.as_mut().unwrap();
+        sale.rule.also.push("DEU-SL".into());
+        assert!(land_worth(&w, &cat, saa, "DEU-SL").is_some());
+        // Off, one offer: a state comes up once every ten years.
+        assert_eq!(offered(&cat).len(), usize::from(!on), "{on}");
+    }
 }

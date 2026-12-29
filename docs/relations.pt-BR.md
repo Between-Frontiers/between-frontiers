@@ -91,7 +91,7 @@ De 0 a 1000, termo a termo, cada termo de 0 a 1000 vezes o seu peso (por mil). T
 **Data da exigência** (`demand_from` em `claims.ron`, chave `claim_waits_treaty`, desligada; decisão SA1 do dono, 2026-12-24): onde um
 tratado em vigor fixa quando o destino da terra se resolve, a reivindicação pesa só na hostilidade
 até esse ano. Antes dele o país não exige a terra por motivo nenhum, não tem casus belli por ela nem
-entra em guerra alheia para tomá-la. Só o Sarre tem data: 1935, o voto que o Tratado de Versalhes
+entra em guerra alheia para tomá-la, e a IA dele não propõe comprá-la (`land_price`). Só o Sarre tem data: 1935, o voto que o Tratado de Versalhes
 marcou para quinze anos depois de 10 de janeiro de 1920. Sem o campo, ou com a chave desligada, a exigência vale
 desde `from`.
 

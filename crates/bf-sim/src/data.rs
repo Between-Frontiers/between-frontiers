@@ -2225,11 +2225,7 @@ impl GameData {
                                             rule,
                                             ids: Arc::new(self.border_rules.state_ids.clone()),
                                             goods: Arc::clone(&self.catalogue),
-                                            claims: self
-                                                .claims
-                                                .as_ref()
-                                                .map(|f| f.claims.clone())
-                                                .unwrap_or_default(),
+                                            claims: self.claims_to_buy(),
                                         }
                                     }),
                                 });
@@ -2868,6 +2864,20 @@ impl GameData {
             agendas,
             lands,
         }))
+    }
+
+    /// The claims by which a country offers to buy land: with `claim_waits_treaty`, open only from
+    /// the year the land may be demanded.
+    fn claims_to_buy(&self) -> Vec<crate::relations::Claim> {
+        let mut claims: Vec<_> = (self.claims.iter())
+            .flat_map(|f| f.claims.iter().cloned())
+            .collect();
+        if self.switches.claim_waits_treaty {
+            for c in &mut claims {
+                c.from = c.demandable();
+            }
+        }
+        claims
     }
 
     /// The votes at the end of the wards' terms; `None` with the switch off or without the data.
