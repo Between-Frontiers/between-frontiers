@@ -109,7 +109,7 @@ Grievance: Struct([Named { name: "neutral", value: U16 }, Named { name: "against
 GrievanceState: Struct([Named { name: "pairs", value: Seq(TypeName("Grievance")) }])
 Handover: Enum({0: Named { name: "Never", value: Unit }, 1: Named { name: "AtTerm", value: Unit }, 2: Named { name: "Gradual", value: Unit }})
 Heir: Struct([Named { name: "tag", value: Str }, Named { name: "states", value: Seq(Str) }, Named { name: "overlord", value: Option(Str) }])
-Held: Enum({0: Named { name: "Waiting", value: Unit }, 1: Named { name: "Lenders", value: Unit }, 2: Named { name: "Saving", value: Unit }, 3: Named { name: "Queue", value: Unit }, 4: Named { name: "Nothing", value: Unit }})
+Held: Enum({0: Named { name: "Waiting", value: Unit }, 1: Named { name: "Lenders", value: Unit }, 2: Named { name: "Gold", value: Unit }, 3: Named { name: "Saving", value: Unit }, 4: Named { name: "Queue", value: Unit }, 5: Named { name: "Nothing", value: Unit }})
 Home: Struct([Named { name: "origin", value: U16 }, Named { name: "culture", value: U16 }, Named { name: "people_1925", value: I64 }, Named { name: "territory_1925", value: I64 }])
 HostRoom: Struct([Named { name: "ceiling", value: I64 }, Named { name: "used", value: I64 }])
 How: Enum({0: Named { name: "Agreement", value: Unit }, 1: Named { name: "Dominion", value: Unit }, 2: Named { name: "Revolt", value: Unit }})

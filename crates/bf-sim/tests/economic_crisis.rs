@@ -222,7 +222,7 @@ fn what_was_put_by_begins_nothing_once_the_lenders_shut() {
 #[test]
 fn an_order_begins_nothing_while_the_gold_is_short() {
     let (from, to) = (Date::new(1925, 3, 5), Date::new(1925, 7, 8));
-    let (w, usa, rules) = in_crisis(&format!("{RULES},gold_standard"), from, 0);
+    let (w, usa, rules) = in_crisis(&format!("{RULES},payments_settle,gold_standard"), from, 0);
     let mut w = ordered(&w, &rules, from, to, (WORKS_MILLE, false));
     assert_eq!(w.gold.countries[usa].regime, Regime::Gold);
     let begin = |w: &GameWorld| {
