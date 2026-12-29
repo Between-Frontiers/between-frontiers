@@ -938,7 +938,7 @@ situação de cada número: `data/economy/SOURCES.md`.
 **O que se espera, sem medida ainda.** O retorno anda ao contrário do custo: o da loja sobe 4 vezes,
 o da ferrovia cai a um quinto. O risco é o fundo parar de erguer moradia, ferrovia e usina.
 
-## O polo industrial (`plant_scale`, ligada só no `play`)
+## O polo industrial (`plant_scale`, desligada)
 
 Sem a chave, a décima siderúrgica de um estado rende o mesmo que a primeira. Com ela, o nível de uma
 fábrica produz **N^0,04** do que produziria sozinho, com teto em 20 níveis (`econ::plant_scale`):

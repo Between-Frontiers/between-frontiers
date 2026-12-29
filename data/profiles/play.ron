@@ -35,7 +35,7 @@
         "fallout_deaths", "family_hours_unpaid", "farm_gap_closes", "farm_productivity_seed",
         "basics_by_own_goods", "state_firm_profit_once", "households_spend_spare",
         "cost_by_building", "upkeep_replaces_wear", "mechanized_works_by_technology",
-        "fear_keeps_money", "fear_needs_states", "plant_scale", "fertility_before_fall", "fertility_custom",
+        "fear_keeps_money", "fear_needs_states", "fertility_before_fall", "fertility_custom",
         "fertility_start_1925",
         "flight_ends_with_reserves",
         "fixed_methods", "fleet_fuel", "fleet_missions", "folder_delegation", "force_aging",
@@ -80,6 +80,8 @@
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "plant_scale":
+            "held back while its effect by country is measured in paired runs; if it holds, it goes to `switches` in a change of its own",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
     },

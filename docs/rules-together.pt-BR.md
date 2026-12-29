@@ -551,8 +551,9 @@ dinâmica mais completa. Não é um perfil calibrado: os números do mundo se ju
 4. **A chave em `data/profiles/play.ron`**, em `switches`. Vai para `left_out` só por um de três
    motivos: é alternativa de outra ligada; quebra o mundo (rodada que não termina, pânico, save que
    não recarrega igual), com o que se mediu; ou precisa de dado que o repositório não tem. "Não está
-   calibrada" não é motivo. O teste `play_classifies_every_switch` falha enquanto ela não estiver em
-   uma das listas.
+   calibrada" não é motivo. Exceção temporária: `plant_scale` espera a medida do efeito por país; se
+   passar, vai para `switches` numa mudança só dela. O teste `play_classifies_every_switch` falha
+   enquanto a chave não estiver em uma das listas.
 
 ## Para a calibração
 
