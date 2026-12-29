@@ -245,7 +245,8 @@ pub fn section(ui: &mut Ui, text: &str) -> Response {
 /// How [`paint_choice`] marks the option in force.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
-    /// The red pen's ring: the page of the folder that is open, and nothing else.
+    /// The red pen's ring: the page of the folder that is open. The only other thing it goes round is
+    /// the method the government fixed ([`crate::methods`]).
     Ring,
     /// A thick line in the common ink: a filter, a mode, a value.
     Line,
@@ -290,7 +291,7 @@ pub(crate) fn paint_choice(
 }
 
 /// A number that is always the same for the same words: each option keeps its own ring.
-fn seed_of(text: &str) -> u32 {
+pub(crate) fn seed_of(text: &str) -> u32 {
     text.bytes().fold(0x811C_9DC5, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
     })
@@ -351,7 +352,7 @@ fn pen_line(rect: Rect, seed: u32) -> Vec<Pos2> {
 }
 
 /// [`pen_line`] as ink: thin where the pen lands and lifts, fuller between.
-fn pen_ring(rect: Rect, seed: u32) -> Mesh {
+pub(crate) fn pen_ring(rect: Rect, seed: u32) -> Mesh {
     let line = pen_line(rect, seed);
     let last = line.len() - 1;
     let mut mesh = Mesh::default();

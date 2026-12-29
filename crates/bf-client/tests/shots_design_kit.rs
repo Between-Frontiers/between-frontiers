@@ -42,6 +42,25 @@ fn numbers(ui: &mut Ui) {
         let line = "4º mês · produção −10 % · 0 de 12";
         warn_row(ui, "Crise econômica →", line);
     });
+    block(ui, "F6 Métodos de produção", |ui| {
+        use bf_ui_kit::methods::{Gate, Sign, strip};
+        let sign = |key, in_use, fixed, gate, count| Sign {
+            key,
+            in_use,
+            fixed,
+            gate,
+            count,
+            said: key,
+        };
+        let signs = [
+            sign("lecture_halls", true, false, Gate::Open, "12"),
+            sign("automatic_loom", true, true, Gate::Open, "3"),
+            sign("assembly_line", false, false, Gate::Open, "0"),
+            sign("electric_arc", false, false, Gate::Short, "0"),
+            sign("computerized_campus", false, false, Gate::Locked, "0"),
+        ];
+        strip(ui, &signs);
+    });
     block(ui, "C1 · A1 Resumo", |ui| {
         let stats = [
             Stat::new("População", "45,1 mi")

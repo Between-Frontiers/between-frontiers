@@ -86,10 +86,11 @@ C7 is for charts with many marks.
 |---|---|
 | F1 | Mid-century paper and dossier. Colour, size, space and radius come only from `tokens` and `palette`; a screen has no literal colour or measure. Colours and type sizes are kept by `tests/style_tokens.rs`. Literal spaces and widths: **pending**. |
 | F2 | Colour by its job. Identity: `palette::SERIES`, in a fixed order, five at most. Size: a single colour. Good and bad: reserved colours, always with a sign, an icon or a label. Text never takes the colour of the series. |
-| F2b | The ring of the red pen is only for the open page (`page_tabs`). A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`; `warn_row` when the whole row leads to it), or the sign of the number. |
+| F2b | The ring of the red pen is for the open page (`page_tabs`) and, in a strip of methods, for the one the government fixed (`methods::strip`); for nothing else. A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`; `warn_row` when the whole row leads to it), or the sign of the number. |
 | F3 | Our own engraved icons first. Photographs only from the public domain or CC0, with a file of sources. |
 | F4 | Another game's mechanics may inspire; its drawing is not copied. |
 | F5 | A group of laws has an emblem (`areas::paint`): one solid figure in one ink, read at 24 px, in its row of the list and nowhere else. It copies no emblem that exists and is no political symbol. What is chosen on the left is not named again in the middle. No empty frame waits for a photograph. |
+| F6 | The production methods of a building are a strip of symbols (`methods::strip`), one engraving each, the same wherever the building is listed. How each stands has a sign besides its colour: a full square in use, the red ring fixed by the government, an outline available, a padlock without the technology, an alarm short of an input. What a choice changes is in its card, under the pointer, with the keyboard on the symbol and in place with "see". |
 
 The five colours of `SERIES` were checked on the sheet, in that order: each stands apart from its neighbour
 for a reader who cannot tell red from green too, and all have a contrast of 3:1 with the paper.
