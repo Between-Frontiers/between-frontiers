@@ -232,13 +232,13 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
         crate::keys::cover(ui, list);
         let owners: std::collections::BTreeSet<usize> =
             world.provinces.iter().filter_map(|p| p.owner).collect();
-        let q = state.query.trim().to_lowercase();
+        let q = crate::text::folded(state.query.trim());
         let mut found: Vec<(usize, String)> = owners
             .iter()
             .map(|&c| (c, names(c)))
             .filter(|(c, name)| {
                 q.is_empty()
-                    || name.to_lowercase().contains(&q)
+                    || crate::text::folded(name).contains(&q)
                     || world.countries[*c].tag().to_lowercase() == q
             })
             .collect();

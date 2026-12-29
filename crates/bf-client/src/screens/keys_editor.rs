@@ -15,6 +15,7 @@ use crate::keys::keymap::{Conflict, Export, PROFILES, profile_name_key};
 use crate::keys::{
     Category, Chord, KeyConfig, Layout, Leader, Mods, PhysKey, chord_label, id, key_label,
 };
+use crate::text::folded;
 
 /// What a captured key goes to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -673,7 +674,7 @@ fn command_list(shared: &mut Shared, ui: &mut Ui, st: &mut State) {
         let w = ui.available_width();
         bf_ui_kit::text_field(ui, &mut st.search, w);
     });
-    let needle = st.search.to_lowercase();
+    let needle = folded(st.search.trim());
     let layout = shared.keys.config().layout;
     egui::ScrollArea::vertical()
         .id_salt("keys-list")
@@ -690,11 +691,9 @@ fn command_list(shared: &mut Shared, ui: &mut Ui, st: &mut State) {
                     .map(|d| (d.id, name(shared, d.id), shared.keys.keys_of(d.id).to_vec()))
                     .filter(|(_, n, keys)| {
                         needle.is_empty()
-                            || n.to_lowercase().contains(&needle)
+                            || folded(n).contains(&needle)
                             || keys.iter().any(|k| {
-                                chord_label(*k, layout, &shared.i18n)
-                                    .to_lowercase()
-                                    .contains(&needle)
+                                folded(&chord_label(*k, layout, &shared.i18n)).contains(&needle)
                             })
                     })
                     .collect();
