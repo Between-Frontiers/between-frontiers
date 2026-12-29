@@ -19,7 +19,6 @@ economy-building-note = O “+” depois dos níveis conta os que estão em obra
 economy-none = Nenhum prédio com estes filtros.
 economy-goto-state = Abrir o painel do estado
 methods-basis = Valores de um nível num ano, aos preços deste mês, com o salário e a produtividade média do país.
-economy-shown = Mostrando { $n } de { N($all, "prédio", "prédios") }
 economy-public = Serviços públicos
 economy-public-note = O Estado escolhe o método e paga por ele; não há donos nem lucro.
 economy-filter-better = Tem método melhor ({ $n })

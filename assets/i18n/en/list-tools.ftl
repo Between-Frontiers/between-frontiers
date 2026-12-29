@@ -75,3 +75,17 @@ list-pick-clear = Clear search
 list-selected-hidden = Selected, but out of the list: { $n }
 list-states-hidden = The search or the filter hides { N($n, "marked state", "marked states") }, still marked.
 list-states-all = { $what } ({ $n }): { $names }
+
+# Relations: the causes of war and the truces
+relations-causes-peace = with a peace in force
+relations-causes-hostile = most hostile
+relations-peace-dated = with a date to end
+relations-peace-treaty = while the agreement holds
+relations-peace-first = ends first
+
+# Defence: the types in service
+defence-types-short = short of equipment
+defence-types-modernizing = modernizing
+defence-types-men = most men
+defence-types-equipment = least equipment
+defence-types-training = least training

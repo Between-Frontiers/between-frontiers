@@ -75,3 +75,17 @@ list-pick-clear = Limpar busca
 list-selected-hidden = Na seleção, mas fora da lista: { $n }
 list-states-hidden = A busca ou o filtro esconde { N($n, "estado marcado", "estados marcados") }; a marca continua valendo.
 list-states-all = { $what } ({ $n }): { $names }
+
+# Relations: the causes of war and the truces
+relations-causes-peace = com quem há paz em vigor
+relations-causes-hostile = mais hostil
+relations-peace-dated = com data para acabar
+relations-peace-treaty = enquanto o acordo valer
+relations-peace-first = acaba primeiro
+
+# Defence: the types in service
+defence-types-short = equipamento em falta
+defence-types-modernizing = em modernização
+defence-types-men = mais homens
+defence-types-equipment = menos equipamento
+defence-types-training = menos treino

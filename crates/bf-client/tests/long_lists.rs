@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 11;
+const PENDING: usize = 7;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -67,19 +67,8 @@ const PAGES: &[Page] = &[
     page("contingents.rs", 0, &[("contingents", Tools)]),
     page("country_find.rs", 1, &[("countries", Own)]),
     page("crisis.rs", 1, &[("demand-states", Tools)]),
-    page(
-        "defence_table.rs",
-        0,
-        &[(
-            "types of unit",
-            Pending("up to 33, grouped and filtered by domain; no search nor order"),
-        )],
-    ),
-    page(
-        "economy.rs",
-        1,
-        &[("buildings", Pending("redone with the methods"))],
-    ),
+    page("defence_table.rs", 0, &[("force-types", Tools)]),
+    page("economy.rs", 1, &[("buildings", Own)]),
     page("embargo.rs", 0, &[("embargoes", Tools)]),
     page(
         "fleet.rs",
@@ -225,16 +214,7 @@ const PAGES: &[Page] = &[
     page(
         "relations.rs",
         0,
-        &[
-            (
-                "truces",
-                Pending("no limit in the code, for the player's own country"),
-            ),
-            (
-                "causes of war",
-                Pending("no limit in the code, for the player's own country"),
-            ),
-        ],
+        &[("truces", Tools), ("causes-of-war", Tools)],
     ),
     page(
         "resettle.rs",

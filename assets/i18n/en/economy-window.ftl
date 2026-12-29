@@ -19,7 +19,6 @@ economy-building-note = The “+” after the levels counts those under construc
 economy-none = No buildings match the filters.
 economy-goto-state = Open the state panel
 methods-basis = Figures of one level over a year, at this month's prices, with the country's wage and mean productivity.
-economy-shown = Showing { $n } of { N($all, "building", "buildings") }
 economy-public = Public services
 economy-public-note = The state picks the method and pays for it; there are no owners and no profit.
 economy-filter-better = Better method ({ $n })

@@ -15,6 +15,7 @@ use super::budget::pct;
 use super::defence_strip::{SHORT, average, equipped, uniform, worst};
 use super::forces::{OrdersUi, Page, Step, amount, good_name, unit_name};
 use super::government::TabContext;
+use super::list_tools::{self, ListTools};
 use crate::forces_view::{ForceRow, ForcesView, MenOf};
 use crate::keys;
 use crate::text::{money_short, month_year};
@@ -82,17 +83,26 @@ pub struct TableUi {
     /// country, open in one domain.
     turned: Vec<(Option<Domain>, MenOf)>,
     pub marks: Vec<Mark>,
+    /// What the search, the filter and the order of the types leave, in order: rows of
+    /// `ForcesView::rows`; `None` when nothing is asked of them.
+    found: Option<Vec<usize>>,
     /// The type to scroll to, asked from outside the lines.
     sought: Option<Mark>,
 }
 
 impl TableUi {
+    /// An origin with types that were searched shows them.
     fn opened(&self, origin: MenOf) -> bool {
+        if self.found.is_some() {
+            return true;
+        }
         self.filter.is_some() != self.turned.contains(&(self.filter, origin))
     }
 
     /// Puts the type of `row` in sight: its origin open, under a filter that lets it through.
-    pub(super) fn reveal(&mut self, row: &ForceRow) {
+    pub(super) fn reveal(&mut self, ctx: &egui::Context, row: &ForceRow) {
+        list_tools::clear(ctx, "force-types");
+        self.found = None;
         if self.filter.is_some_and(|d| d != row.domain) {
             self.filter = None;
         }
@@ -208,6 +218,32 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
             buttons(ui, cx);
         }
     });
+    if let Some(f) = cx.snap.forces.as_deref() {
+        types_tools(ui, i18n, f, &mut cx.orders.table);
+    }
+}
+
+/// The search, the filter and the order of the types, over a table with many of them. The sums of
+/// the origins and of the country stay those of the whole.
+fn types_tools(ui: &mut Ui, i18n: &I18n, f: &ForcesView, st: &mut TableUi) {
+    let of = |r: &ForceRow| st.filter.is_none_or(|d| r.domain == d);
+    let all: Vec<(usize, &ForceRow)> = (f.rows.iter().enumerate()).filter(|(_, r)| of(r)).collect();
+    let whole: Vec<usize> = all.iter().map(|(i, _)| *i).collect();
+    let left = ListTools::new("force-types", all)
+        .filter(i18n.tr("defence-types-short"), |(_, r)| equipped(r) < SHORT)
+        .filter(i18n.tr("defence-types-modernizing"), |(_, r)| {
+            r.modernizing.is_some()
+        })
+        .sort(i18n.tr("defence-types-men"), |a, b| b.1.men.cmp(&a.1.men))
+        .sort(i18n.tr("defence-types-equipment"), |a, b| {
+            equipped(a.1).total_cmp(&equipped(b.1))
+        })
+        .sort(i18n.tr("defence-types-training"), |a, b| {
+            a.1.training.total_cmp(&b.1.training)
+        })
+        .show(ui, i18n, |(_, r)| unit_name(i18n, &r.unit));
+    let left: Vec<usize> = left.into_iter().map(|(i, _)| i).collect();
+    st.found = (left != whole).then_some(left);
 }
 
 /// At the right of the line: the new forces, the queue and, over the types, the disbanding.
@@ -245,11 +281,15 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
         .iter()
         .filter_map(|m| Some((of(m)?, m.count)))
         .collect();
-    // The marks the filter leaves out: they are disbanded with the others.
+    // The marks the filter or the search leaves out: they are disbanded with the others.
+    let found = st.table.found.as_ref();
     let hidden: Vec<&ForceRow> = marked
         .iter()
+        .filter(|(i, _)| {
+            st.table.filter.is_some_and(|d| d != f.rows[*i].domain)
+                || found.is_some_and(|x| !x.contains(i))
+        })
         .map(|(i, _)| &f.rows[*i])
-        .filter(|r| st.table.filter.is_some_and(|d| d != r.domain))
         .collect();
     let types = || ("n", Arg::Num(n as f64));
     let out = match hidden[..] {
@@ -320,7 +360,7 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
         }
         let b = bf_ui_kit::link(ui, &out[l_at]).on_hover_text(bf_ui_kit::tooltip_text(&tip));
         if b.clicked() || keys::single(ui, "forces.marked", 'M', b.rect) {
-            st.table.reveal(first);
+            st.table.reveal(ui.ctx(), first);
         }
     }
 }
@@ -675,8 +715,18 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     ui.spacing_mut().item_spacing.y = 0.0;
     // The number a type is marked by stays the same whichever lines are open.
     let number = |r: &ForceRow| f.rows.iter().position(|x| std::ptr::eq(x, r));
+    let found = st.table.found.clone();
     for (nth, group) in groups(f, filter).enumerate() {
         let origin = group[0].origin;
+        let types: Vec<&ForceRow> = match &found {
+            Some(x) => (x.iter().filter_map(|i| f.rows.get(*i)))
+                .filter(|r| r.origin == origin)
+                .collect(),
+            None => group.iter().collect(),
+        };
+        if types.is_empty() {
+            continue;
+        }
         let open = st.table.opened(origin);
         let [equipment, training] = shares(group, !open);
         let marked = st.table.marks.iter().filter(|m| m.origin == origin).count();
@@ -715,7 +765,9 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         let key = (nth + 1).to_string();
         let id = format!("forces.open.{origin:?}");
         let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-        if response.clicked() || keys::item(ui, 'G', id, &key, rect) {
+        let turned = response.clicked() || keys::item(ui, 'G', id, &key, rect);
+        // What was searched stays in sight.
+        if turned && found.is_none() {
             st.table.turn(origin);
         }
         ui.painter().hline(
@@ -724,7 +776,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             Stroke::new(1.0, ink(ui).border),
         );
         if open {
-            for r in group {
+            for r in types {
                 let at = (number(r).unwrap_or(0), units);
                 type_row(ui, i18n, cx.catalogue, f, r, at, &mut st.table);
             }
@@ -1446,6 +1498,11 @@ mod tests {
         assert!(!t.opened(MenOf::Sea));
         t.filter = None;
         t.turn(MenOf::Sea);
+        assert!(!t.opened(MenOf::Sea));
+        // Searching opens them all, and the lines come back as they were.
+        t.found = Some(vec![0]);
+        assert!(t.opened(MenOf::Sea));
+        t.found = None;
         assert!(!t.opened(MenOf::Sea));
     }
 }

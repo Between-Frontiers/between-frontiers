@@ -12,6 +12,7 @@ use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize, figure};
 use egui::{Align, Layout, Rect, RichText, Sense, Ui, vec2};
 
+use super::list_tools;
 use super::methods::{self, Act, Target};
 use super::region;
 use crate::buildings_view::{BuildingsView, KindRow, StateRow};
@@ -449,17 +450,8 @@ fn buildings(
         if window.other {
             rows.retain(|k| of(k).is_some_and(|m| m.has_other()));
         }
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args(
-                "economy-shown",
-                &[
-                    ("n", Arg::Num(rows.len() as f64)),
-                    ("all", Arg::Num(v.kinds.len() as f64)),
-                ],
-            ),
-        );
     }
+    bf_ui_kit::small(ui, &list_tools::count(i18n, rows.len(), v.kinds.len()));
     bf_ui_kit::gap(ui, space::XS);
 
     let name = |k: &KindRow| i18n.tr(&format!("building-{}", k.key));
