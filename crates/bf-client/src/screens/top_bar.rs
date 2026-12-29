@@ -1036,15 +1036,14 @@ fn cell_ui(
     let painter = ui.painter();
     // Only what a click opens lights up. The red of a deficit is an ink for paper, not for the
     // card: the week's result has a slip under it.
-    if item.flow.is_some() {
-        let paper = if opens && response.hovered() {
-            d::PAPER_HOVER
-        } else {
-            d::PAPER
-        };
-        painter.rect_filled(cell.expand(2.0), radius::SM, paper);
-    } else if opens && response.hovered() {
-        painter.rect_filled(cell.expand(2.0), radius::SM, d::FOLDER_HOVER);
+    let under = match (item.flow.is_some(), opens && response.hovered()) {
+        (true, true) => Some(d::PAPER_HOVER),
+        (true, false) => Some(d::PAPER),
+        (false, true) => Some(d::FOLDER_HOVER),
+        (false, false) => None,
+    };
+    if let Some(under) = under {
+        painter.rect_filled(cell.expand(2.0), radius::SM, under);
     }
     // The bars under the number take the height the large icon would.
     let bars = headline && item.flow.is_some();
