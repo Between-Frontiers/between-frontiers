@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 19;
+const PENDING: usize = 18;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -252,7 +252,11 @@ const PAGES: &[Page] = &[
             ("rules of a new campaign", Short("a page of choices")),
         ],
     ),
-    page("scorch.rs", 0, &[("regions", Pending("list-tools-3"))]),
+    page(
+        "scorch.rs",
+        0,
+        &[("scorch-regions", Tools), ("scorch-burned", Tools)],
+    ),
     page(
         "settings.rs",
         1,
