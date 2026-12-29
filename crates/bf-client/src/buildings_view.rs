@@ -70,6 +70,8 @@ pub struct BuildingsView {
     /// Length of the works queue when read: a work that finished or started reads it again.
     pub queue: usize,
     pub kinds: Vec<KindRow>,
+    /// The public buildings the country has none of, with no work under way either.
+    pub missing: Vec<KindRow>,
 }
 
 impl KindRow {
@@ -161,6 +163,26 @@ pub fn plant_figures(
     (workers, f(output) * 52.0)
 }
 
+/// A building with nothing counted yet.
+fn none_of(kind: u16, b: &bf_sim::econ::Building) -> KindRow {
+    KindRow {
+        kind,
+        key: b.key.clone(),
+        group: b.group_ix,
+        public: b.public,
+        state_firm: b.state_firm,
+        owned: 0,
+        levels: 0,
+        building: 0,
+        workers: 0.0,
+        output: 0.0,
+        profit: 0.0,
+        utilization: 0.0,
+        staffing: 0.0,
+        states: Vec::new(),
+    }
+}
+
 /// The player's buildings, or `None` without a player or an economy.
 pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option<BuildingsView> {
     let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
@@ -219,22 +241,7 @@ pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option
                 ),
                 _ => return,
             };
-            let k = kinds[usize::from(kind)].get_or_insert_with(|| KindRow {
-                kind,
-                key: b.key.clone(),
-                group: b.group_ix,
-                public: b.public,
-                state_firm: b.state_firm,
-                owned: 0,
-                levels: 0,
-                building: 0,
-                workers: 0.0,
-                output: 0.0,
-                profit: 0.0,
-                utilization: 0.0,
-                staffing: 0.0,
-                states: Vec::new(),
-            });
+            let k = kinds[usize::from(kind)].get_or_insert_with(|| none_of(kind, b));
             k.owned += world.industry.state_level(ri as usize, kind);
             k.levels += levels;
             k.building += row.building;
@@ -261,6 +268,10 @@ pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option
             }
         }
     }
+    let missing = (kinds.iter().zip(&cat.buildings).enumerate())
+        .filter(|(_, (row, b))| row.is_none() && b.public)
+        .map(|(k, (_, b))| none_of(k as u16, b))
+        .collect();
     let mut kinds: Vec<KindRow> = kinds.into_iter().flatten().collect();
     for k in &mut kinds {
         if k.levels > 0 {
@@ -274,5 +285,6 @@ pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option
         month: (date.year, date.month),
         queue: m.queue.len(),
         kinds,
+        missing,
     })
 }
