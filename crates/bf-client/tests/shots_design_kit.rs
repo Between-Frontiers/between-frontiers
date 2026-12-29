@@ -8,8 +8,8 @@
 mod shots;
 
 use bf_ui_kit::figures::{
-    Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
-    Threshold, compare, meter, seal, share_bar, sides, summary,
+    Band, Bands, Bar, Cell, CompareRow, Dot, Group, Head, NONE, Part, RankedBars, Sides, Stat,
+    Threshold, compare, dots, meter, seal, share_bar, sides, summary,
 };
 use bf_ui_kit::months::Months;
 use bf_ui_kit::orders::{
@@ -230,6 +230,20 @@ fn lists(ui: &mut Ui) {
         RankedBars::new("gallery.same", &bars)
             .all("Todas as classes")
             .show(ui);
+    });
+    block(ui, "A8b Pontos, diferença pequena", |ui| {
+        let items = [
+            ("Camponeses", "3,04", 3.04),
+            ("Operários", "2,61", 2.61),
+            ("Funcionários e comerciários", "2,18", 2.18),
+        ]
+        .map(|(label, value, amount)| Dot {
+            label,
+            value,
+            amount,
+            tip: "",
+        });
+        dots(ui, &items, Some(("média", 2.7)));
     });
     block(ui, "A9b Sinais de um alarme", |ui| {
         let sign = |joins, label, now, limit, lit| Sign {
