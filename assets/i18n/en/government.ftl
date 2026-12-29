@@ -6,6 +6,10 @@ gov-pct-gdp-year = { $value }% of GDP/year
 gov-no-economy = This country has no simulated economy.
 gov-pending = Paused · changes apply on resume.
 gov-budget-basis = Annual estimate in US$ at 1925 base prices.
+gov-first-week = The first week has not closed yet: the accounts show on Monday.
+gov-expected-basis = Expected for the first week, in US$ per year at 1925 base prices.
+gov-expected-tip = Expected accounts of the first week, which closes on Monday.
+gov-expected-sources = Revenue expected in the first week. The split by tax shows when it closes, on Monday.
 gov-gdp-with-colonies = The GDP behind the percentages is last year's, colonies included: { $gdp }.
 gov-money-basis = Rates and inflation in % per year · 1925 indices = 100
 

@@ -108,7 +108,9 @@ Chave `power_lines`, desligada. Código em `crates/bf-sim/src/econ/power_lines.r
   O que uma linha em obra vai trazer sai desse pedido uma vez só: primeiro da energia que faltou,
   depois da espera das trocas.
 - **De onde vem:** de um estado vizinho do mesmo país com sobra. A linha pode ser nova, ganhar
-  circuitos ou dar lugar a uma de classe maior.
+  circuitos ou dar lugar a uma de classe maior. Na linha que já existe, a obra só conta o que
+  acrescenta: o que cabe na folga de hoje não entra na entrega, no retorno nem na comparação com a
+  usina.
 - **Fundo de investimento:** todo mês, no dia 7, um dia antes das outras obras, ergue primeiro as
   linhas de maior retorno, enquanto o retorno chega ao mínimo que ele exige de qualquer obra e há
   dinheiro livre. O que ele prometeu às linhas sai do que tem para as outras obras e as trocas.

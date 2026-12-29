@@ -619,3 +619,12 @@ tip-systems-use-alone = Asks for { $demand } GWh/week · it got { $got } ({ $met
 tip-systems-waiting-all = In the system, factories wait for { $waiting } GWh/week more
 legend-line-full-abroad-tip = It carried { $share } or more of what it can last week.
 map-system-name = System of { $name }
+
+## Opening a campaign
+
+loading-data = Reading the game's data
+loading-world = Building the world
+loading-save = Opening the saved world
+loading-figures = Working out the first figures
+loading-file = Saving the campaign
+loading-stopped = the loading stopped halfway

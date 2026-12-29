@@ -560,6 +560,10 @@
     // where the country may cross; the soldiers count where they stand. Needs `contingents`. Off:
     // the weeks of the divisions, by the straight distance, and no order between theatres.
     contingent_moves: false,
+    // The men the player wants in each theatre (`docs/war.pt-BR.md`, "A meta de homens por
+    // teatro"): contingents go where a goal is short, from where there are most to spare, and
+    // those pinned stay. Needs `contingent_moves`. Off: each is sent by hand.
+    theatre_goals: false,
     // The gold standard's regimes and rule (`docs/state.pt-BR.md`, "Padrão-ouro, reservas e
     // balanço de pagamentos", slice 3): who is on gold in 1925 (`data/economy/gold.ron`), the
     // cover rule, exits, contagion, returns and the loss of who holds a falling currency. Needs

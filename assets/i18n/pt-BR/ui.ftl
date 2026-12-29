@@ -628,3 +628,12 @@ tip-systems-use-alone = Pede { $demand } GWh por semana · recebeu { $got } ({ $
 tip-systems-waiting-all = No sistema, as fábricas esperam mais { $waiting } GWh por semana
 legend-line-full-abroad-tip = Levou { $share } ou mais do que pode na semana passada.
 map-system-name = Sistema de { $name }
+
+## Abrindo uma campanha
+
+loading-data = Lendo os dados do jogo
+loading-world = Montando o mundo
+loading-save = Abrindo o mundo salvo
+loading-figures = Fazendo as primeiras contas
+loading-file = Gravando a campanha
+loading-stopped = a carga parou no meio
