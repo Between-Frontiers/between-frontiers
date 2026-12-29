@@ -168,11 +168,11 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   governo ou o mercado atualizarem; se o governo fixar, daí não tem como mudar; se o governo for
   laissez-faire, não pode fixar, e a fábrica usa o que der maior lucro". M1, M2 e E0, E2 a E4 são
   as recomendações da coordenação, aceitas.
-- **Como o jogo funciona por causa disso:** em Economia → Métodos, cada prédio mostra "Regra
-  histórica (os donos)" ou "Fixado pelo governo". Fixado, as plantas trocam em janeiro, com o
+- **Como o jogo funciona por causa disso:** em Economia → Prédios e no painel do estado, cada
+  prédio mostra um símbolo por método, e o fixado pelo governo tem um círculo de caneta vermelha. Fixado, as plantas trocam em janeiro, com o
   fundo de investimento do país pagando o equipamento antes das obras novas (a troca é gradual: a
   tela diz quantos estados já usam o método), e as plantas novas do tipo já nascem com ele. Um
-  país sob laissez-faire vê a escolha desligada, com a frase de que a lei de propriedade é que
+  país sob laissez-faire que tenta fixar vê a recusa, com a frase de que a lei de propriedade é que
   decide. Exemplo: a Suíça de 1925 (mercado regulado) fixa o comércio tradicional no lugar das
   grandes lojas, e em janeiro de 1926 os sete estados usam o comércio tradicional.
 - **Como é na vida real:** a regulação técnica de um setor inteiro por lei (a eletrificação
