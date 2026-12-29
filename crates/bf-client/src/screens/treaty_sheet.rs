@@ -337,8 +337,22 @@ pub(super) fn outcome(
             };
         }
         Some(Bar::Country) => {
-            let line = i18n.tr("out-fights-on-line");
-            return plain(Mark::No, country("out-fights-on"), line);
+            // What ends the country: without it the other side weighs the rest.
+            let theirs = |c: &Clause| {
+                let land = matches!(c.kind, ClauseKind::Union | ClauseKind::CedeStates { .. });
+                land && !a_gives(p, c)
+            };
+            let acts = (p.clauses.iter().position(theirs))
+                .map(|ci| (i18n.tr("out-remove"), Act::Remove(ci)));
+            let (line, tip) = match &w.standing {
+                Some(s) => (falls_when(i18n, s), Some(holds_out(i18n, s))),
+                None => (i18n.tr("out-fights-on-line"), None),
+            };
+            return Outcome {
+                tip,
+                acts: acts.into_iter().collect(),
+                ..plain(Mark::No, country("out-fights-on"), line)
+            };
         }
         Some(Bar::Cash) => {
             return plain(Mark::No, country("table-meter-cash"), String::new());
@@ -412,11 +426,54 @@ pub(super) fn outcome(
                         says(i18n, "out-weighs", &[("term", term)])
                     )
                 }
-                None => balance,
+                // No term weighs against it: it only gains nothing.
+                None => country("out-gains-nothing"),
             };
             plain(Mark::No, country("out-refuses"), forecast(line))
         }
     }
+}
+
+fn per_mille(i18n: &I18n, x: i64) -> String {
+    super::budget::pct(i18n, x as f64 / 10.0, 0)
+}
+
+/// What brings the enemy's government down, and how far it is.
+fn falls_when(i18n: &I18n, s: &crate::war_view::Standing) -> String {
+    let support = [
+        ("support", per_mille(i18n, i64::from(s.support))),
+        ("floor", per_mille(i18n, i64::from(s.floor))),
+    ];
+    let mut out = says(i18n, "out-falls-support", &support);
+    let o = &s.overrun;
+    if !o.colony_held && !o.ally_fights {
+        let land = [
+            ("share", per_mille(i18n, o.share)),
+            ("threshold", per_mille(i18n, i64::from(o.threshold))),
+        ];
+        out = format!("{out} {}", says(i18n, "out-falls-land", &land));
+    }
+    out
+}
+
+/// The rest of it: the countdown that runs, the capital, and what holds the government up.
+fn holds_out(i18n: &I18n, s: &crate::war_view::Standing) -> String {
+    let o = &s.overrun;
+    let mut out = Vec::new();
+    if let Some(weeks) = s.countdown {
+        let n = [("weeks", Arg::Num(f64::from(weeks)))];
+        out.push(i18n.tr_args("out-falls-countdown", &n));
+    }
+    if o.colony_held {
+        out.push(i18n.tr("out-falls-colony"));
+    } else if o.ally_fights {
+        out.push(i18n.tr("out-falls-ally"));
+    } else if !o.capital_taken {
+        let capital = per_mille(i18n, i64::from(o.capital_threshold));
+        out.push(says(i18n, "out-falls-capital", &[("capital", capital)]));
+    }
+    out.push(i18n.tr("out-fights-on-line"));
+    out.join("\n\n")
 }
 
 /// What would turn a refusal decided by the balance.
@@ -2661,6 +2718,7 @@ mod tests {
             notes: vec![ClauseNote::default(); clauses.len()],
             members: Vec::new(),
             war: None,
+            standing: None,
             proposal: Proposal {
                 side_a: vec!["GBR".into()],
                 side_b: vec!["FRA".into()],

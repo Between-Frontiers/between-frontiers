@@ -48,6 +48,7 @@ pub enum Nature {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
+    PeaceOffer,
     Answer,
     Refused,
     Call,
@@ -78,6 +79,7 @@ impl Kind {
     /// The name in the message ids (`notices-many-<key>`) and in the log of the long test.
     pub fn key(self) -> &'static str {
         match self {
+            Kind::PeaceOffer => "peace-offer",
             Kind::Answer => "answer",
             Kind::Refused => "refused",
             Kind::Call => "call",
@@ -123,6 +125,13 @@ pub enum What {
         /// The clauses' kinds (`clause-<key>`), each once.
         kinds: Vec<&'static str>,
         weeks: i64,
+    },
+    /// The enemy offers the peace: what it gives, and until when it waits.
+    PeaceOffer {
+        from: String,
+        offer: crate::treaty_view::EnemyOffer,
+        by: Date,
+        days: i64,
     },
     FolderOffer(OfferLine),
     War {
@@ -861,10 +870,25 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
         let weeks = |days: i64| (days.max(0) + 6) / 7;
         let left = weeks(l.deadline.to_days() - snap.date.to_days());
         let total = weeks(l.deadline.to_days() - l.sent.to_days());
-        let what = What::Proposal {
-            from: l.from.clone(),
-            kinds,
-            weeks: left,
+        let offer = table.and_then(|t| l.peace(&t.me));
+        let (kind, what) = match offer {
+            Some(offer) => (
+                Kind::PeaceOffer,
+                What::PeaceOffer {
+                    from: l.from.clone(),
+                    offer,
+                    by: l.deadline,
+                    days: (l.deadline.to_days() - snap.date.to_days()).max(0),
+                },
+            ),
+            None => (
+                Kind::Proposal,
+                What::Proposal {
+                    from: l.from.clone(),
+                    kinds,
+                    weeks: left,
+                },
+            ),
         };
         let goto = Goto::Entry(format!("{}{}", agendas::RECEIVED, l.id));
         out.push(Event {
@@ -873,13 +897,7 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                 left: left as u32,
                 total: total as u32,
             }),
-            ..situation(
-                format!("proposal.{}", l.id),
-                Kind::Proposal,
-                Nature::Asks,
-                what,
-                goto,
-            )
+            ..situation(format!("proposal.{}", l.id), kind, Nature::Asks, what, goto)
         });
     }
     // How the player's own ended; a counterproposal comes as a proposal received.

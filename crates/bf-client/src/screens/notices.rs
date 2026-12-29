@@ -175,6 +175,7 @@ fn named(i18n: &I18n, key: &'static str, tag: &str) -> [(&'static str, Arg<'stat
 
 fn icon(kind: Kind) -> Icon {
     match kind {
+        Kind::PeaceOffer => Icon::Pen,
         Kind::Answer | Kind::Call | Kind::Proposal => Icon::Letter,
         Kind::Refused | Kind::PartnerLeft => Icon::Forbid,
         Kind::TableAnswer => Icon::Letter,
@@ -206,6 +207,7 @@ fn nature(i18n: &I18n, n: Nature) -> (Tone, String) {
 /// The button that leads there; `None` for what leads nowhere.
 fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
     Some(i18n.tr(match goto {
+        Goto::Entry(id) if id.starts_with(super::journal::RECEIVED) => "notices-go-proposal",
         Goto::Entry(_) => "notices-go-entry",
         Goto::War => "notices-go-war",
         Goto::Supplies => "notices-go-supplies",
@@ -323,6 +325,31 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             (
                 i18n.tr_args("outliner-proposal", &args),
                 vec![weeks(*left as f64)],
+            )
+        }
+        What::PeaceOffer {
+            from,
+            offer,
+            by,
+            days,
+        } => {
+            use crate::treaty_view::EnemyOffer;
+            let (title, line) = match offer {
+                EnemyOffer::Annexed => ("notices-surrender", "notices-surrender-line"),
+                EnemyOffer::Yields => ("notices-yields", "notices-yields-line"),
+                EnemyOffer::Peace => ("notices-peace", "notices-peace-line"),
+            };
+            let country = [("country", arg(country_name(i18n, from)))];
+            let until = [
+                ("date", arg(date_long(i18n, *by))),
+                ("days", Arg::Num(*days as f64)),
+            ];
+            (
+                i18n.tr_args(title, &country),
+                vec![
+                    i18n.tr_args(line, &country),
+                    i18n.tr_args("notices-answer-by", &until),
+                ],
             )
         }
         What::FolderOffer(o) => (

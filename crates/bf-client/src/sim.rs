@@ -1528,7 +1528,7 @@ fn treaty_draft_of(
         return Some(Arc::clone(v));
     }
     let me = session.player()?;
-    Some(Arc::new(crate::treaty_view::weigh(
+    let mut weighed = crate::treaty_view::weigh(
         session.world(),
         cat,
         me,
@@ -1536,7 +1536,12 @@ fn treaty_draft_of(
         proposal,
         true,
         peace_rules(rules),
-    )))
+    );
+    if weighed.bar == Some(crate::treaty_view::Bar::Country) {
+        let setup = rules.as_ref().and_then(|r| r.fight.as_ref());
+        weighed.standing = setup.and_then(|s| crate::war_view::standing(session.world(), s, other));
+    }
+    Some(Arc::new(weighed))
 }
 
 /// The player's crises, read again when the conflicts changed since `last`.

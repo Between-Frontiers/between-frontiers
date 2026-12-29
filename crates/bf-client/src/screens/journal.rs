@@ -76,6 +76,22 @@ pub struct Window {
 }
 
 impl Window {
+    /// The peace with `enemy`: its own proposal while one waits for the player's answer, a new
+    /// draft otherwise.
+    pub fn peace(table: Option<&crate::treaty_view::TableView>, me: &str, enemy: &str) -> Self {
+        if let Some((line, _)) = table.and_then(|t| t.peace_from(enemy)) {
+            return Self {
+                picked: Some(format!("{RECEIVED}{}", line.id)),
+                ..Self::default()
+            };
+        }
+        Self {
+            picked: Some(TABLE.to_owned()),
+            table: super::treaty_table::TableUi::peace(me, enemy),
+            ..Self::default()
+        }
+    }
+
     /// Back from an inner screen to the agendas, leaving what was being drafted in it; false when
     /// the agendas show already.
     pub fn up(&mut self) -> bool {

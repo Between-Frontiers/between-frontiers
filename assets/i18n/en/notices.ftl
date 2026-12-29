@@ -22,6 +22,18 @@ notices-and-more = { $n ->
 
 ## Where the notice leads
 notices-go-entry = See in the Agendas
+notices-go-proposal = See the proposal
+notices-surrender = { ART($country, caps: 1) } { V($country, "surrenders", "surrender") }
+notices-surrender-line = { V($country, "It accepts", "They accept") } being annexed by your country. If you accept, the war ends.
+notices-yields = { ART($country, caps: 1) } { V($country, "asks", "ask") } for peace
+notices-yields-line = { V($country, "It yields", "They yield") } what is in the agreement and { V($country, "asks", "ask") } nothing in return. If you accept, the war ends.
+notices-peace = { ART($country, caps: 1) } { V($country, "proposes", "propose") } peace
+notices-peace-line = If you accept, the war ends.
+notices-answer-by = { $days ->
+    [0] Answer by { $date } (today).
+    [1] Answer by { $date } (1 day).
+   *[other] Answer by { $date } ({ $days } days).
+}
 notices-go-war = Open the War window
 notices-go-supplies = See the supplies
 notices-go-mobilize = See the mobilization

@@ -653,6 +653,9 @@ war-segment-dug = Still for { $weeks ->
    *[other] { $weeks } weeks
 }; full at { N($full, "week", "weeks") }, when the defender's terrain counts double.
 war-peace = Propose peace to { ART($country) }…
+war-see-surrender = See the surrender
+war-see-peace = See the peace proposal
+war-peace-offered = The enemy has already proposed peace: answer at the top of this page.
 war-peace-note = Peace is an agreement at the negotiation table, in the Agendas; signed between the leaders, the war ends and the occupation between them ends.
 war-peace-led = On our side only { ART($leader) }, who { V($leader, "leads", "lead") } it, can end this war. An agreement of ours with { ART($enemy) } does not stop it.
 war-support-thresholds = On the bar, the light tick is peace and the red one, collapse. An AI government below { $peace } asks for peace; below { $collapse }, it counts down to its fall.

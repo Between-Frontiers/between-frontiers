@@ -248,6 +248,16 @@ table-propose = Propose
 table-send-counter = Send the counterproposal
 table-counter-drop = Drop the counterproposal
 table-received-title = Proposal from { ART($country) }
+table-surrender-title = Surrender: { ART($country) }
+table-peace-received-title = Peace proposal: { ART($country) }
+table-surrender = { ART($country, caps: 1) } { V($country, "surrenders", "surrender") } (answer by { $date })
+table-yields = { ART($country, caps: 1) } { V($country, "asks", "ask") } for peace and { V($country, "yields", "yield") } what is in the agreement (answer by { $date })
+table-peace-received = { ART($country, caps: 1) } { V($country, "proposes", "propose") } peace (answer by { $date })
+table-surrender-what = { ART($country, caps: 1) } { V($country, "surrenders", "surrender") } and { V($country, "accepts", "accept") } being annexed by your country. If you accept, the war ends.
+table-yields-what = { ART($country, caps: 1) } { V($country, "asks", "ask") } for peace and { V($country, "yields", "yield") } what is below. If you accept, the war ends.
+table-peace-what = { ART($country, caps: 1) } { V($country, "proposes", "propose") } peace. If you accept, the war ends.
+table-surrender-refuse = If you refuse, the war goes on, and { ART($country) } will not repeat this surrender for { $months } months.
+table-peace-refuse = If you refuse, the war goes on, and { ART($country) } will not repeat this proposal for { $months } months.
 table-round = Round { $round } of 3.
 table-answer-by = Answer by { $date }; without an answer the proposal lapses as refused.
 table-accept = Accept
@@ -286,6 +296,7 @@ table-section = Negotiation table
 table-outgoing = Proposal to { ART($country) } on { $date }: waiting for the answer.
 table-closed-signed = Agreement with { ART($country) } signed on { $date }.
 table-closed-refused-them = { ART($country, caps: 1) } refused on { $date }; { $term } weighed most.
+table-closed-refused-nothing = { ART($country, caps: 1) } refused on { $date }: the agreement brought no gain at all. Offer something.
 table-closed-refused-me = You refused the proposal from { ART($country) } on { $date }.
 table-closed-countered = Counterproposal in the round with { ART($country) } on { $date }.
 table-closed-lapsed = The proposal with { ART($country) } lapsed on { $date }.
@@ -529,6 +540,17 @@ out-to-debt = Move the rest to a debt
 out-see = See the clause
 out-recognise = Swap for mutual recognition
 out-weighs = weighs most: { $term }
+out-gains-nothing = The agreement brings { ART($country) } no gain at all. Offer something
+out-falls-support = The government falls with support for the war below { $floor } (now { $support }).
+out-falls-land = Or with { $threshold } of the people under occupation (now { $share }).
+out-falls-countdown = { $weeks ->
+    [0] The government is already counting down: it falls this week.
+    [1] The government is already counting down: it falls in 1 week.
+   *[other] The government is already counting down: it falls in { $weeks } weeks.
+}
+out-falls-capital = With the capital taken, { $capital } of the people is enough.
+out-falls-colony = While it holds a free colony, occupation does not bring the government down.
+out-falls-ally = While an ally fights beside it, occupation does not bring the government down.
 peace-ends-war = If { ART($country) } { V($country, "signs", "sign") }, the war ends and so does the occupation between the two sides. The answer comes next Monday.
 peace-not-leaders = This agreement does not end the war. Only the leaders of the two sides do: { $ours } and { $theirs }.
 peace-truce-term = Neither attacks the other for { $years }.
