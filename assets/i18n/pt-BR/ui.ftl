@@ -461,7 +461,7 @@ governing-vote-tip = Quem vota. Quanto mais gente vota, mais o número de pessoa
 governing-points = { $value } p.p.
 governing-measured = medida em { $date }
 governing-legitimacy-tip = Consentimento às leis em vigor. Mede-se uma vez por ano, em 1º de janeiro.
-governing-unrest-tip = Neste país, legitimidade de até { $at }, com desemprego de { $idle } ou mais, faz crescer o movimento por outra forma de governo.
+governing-unrest-tip = Neste país, o movimento por outra forma de governo cresce com legitimidade de até { $at } e desemprego de { $idle } ou mais entre quem ele atrai.
 governing-civil-war = Guerra civil · legitimidade ≤ { $at }
     { $gap } p.p. acima do limite
 governing-civil-war-now = Guerra civil · legitimidade ≤ { $at }
