@@ -821,6 +821,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Crise econômica: no dia 1 de cada mês, cada país compara a produção real de três meses com a dos mesmos meses do ano anterior. Uma queda de 5 % ou mais abre a crise, e uma corrida aos bancos junto de lucro muito baixo também. Para quem joga, abre uma entrada nas Agendas com as respostas possíveis. Ela fecha depois de 12 meses sem nenhum sinal. Desligada, nada é medido.",
     ),
     (
+        "law_takes_time",
+        "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
