@@ -8,9 +8,10 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::econ::confidence::{
     ConfidenceRule, Effects, Inputs, Links, MarketConfidence, Options, effects, open_to_works,
-    step, step_with,
+    stateless, step, step_with,
 };
-use laplace_schelling::Fixed;
+use bf_sim::game::Session;
+use laplace_schelling::{Date, Fixed};
 
 fn rule() -> ConfidenceRule {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/economy/confidence.ron");
@@ -39,6 +40,7 @@ fn month(profit: i64, fragility: i32) -> Inputs {
         fragility,
         gdp: Fixed::from_int(10_000),
         shares: Default::default(),
+        stateless: false,
     }
 }
 
@@ -316,4 +318,78 @@ fn the_debtors_together_never_pull_below_the_most_frightened() {
     assert!(after(None) < -400, "{}", after(None));
     let held = after(Some(by_loans));
     assert!((-400..0).contains(&held), "{held}");
+}
+
+/// `fear_needs_states`: a market in panic whose country is gone pulls neither its creditor nor
+/// its debtor, the others keep their weights, and its own confidence is the neutral start.
+#[test]
+fn a_country_without_states_frightens_nobody() {
+    let r = rule();
+    // 1 and 2 owe to 0, 3 owes to 1; 1 is gone.
+    let mut links = Links {
+        creditors_of: vec![vec![], vec![(0, 1000)], vec![(0, 1000)], vec![(1, 1000)]],
+        debtors_of: Some(vec![
+            vec![(1, 500), (2, 500)],
+            vec![(3, 1000)],
+            vec![],
+            vec![],
+        ]),
+    };
+    links.forget(&[false, true, false, false]);
+    assert_eq!(links.debtors_of.as_ref().unwrap()[0], [(2, 500)]);
+    let mut x = [month(1000, 0); 4];
+    x[1].stateless = true;
+    x[1].gdp = Fixed::ZERO;
+    let prev = [calm(0), calm(-1000), calm(0), calm(0)];
+    let next = step(&r, &prev, &x, &links, 1960);
+    for k in [0, 2, 3] {
+        assert_eq!(next[k].contagion, 0, "market {k}");
+        assert!(next[k].investor >= 0);
+    }
+    let gone = &next[1];
+    assert_eq!((gone.investor, gone.bank, gone.household), (0, 0, 0));
+    assert_eq!(gone.trend_profit, None);
+    assert_eq!(gone.effects, Effects::NEUTRAL);
+    // With a state again, the first month sets the trend and starts from neutral.
+    x[1] = month(500, 0);
+    let back = step(&r, &next, &x, &no_links(4), 1960);
+    assert_eq!(back[1].trend_profit, Some(Fixed::from_int(500)));
+    assert!(back[1].investor >= 0, "{}", back[1].investor);
+}
+
+/// In the game: Germany takes the Saar's regions; from the next month the Saar rests at neutral
+/// with the switch and goes on moving without it, and it moves again once it has them back.
+#[test]
+fn the_annexed_country_rests_at_neutral() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let run = |rules: &str| {
+        let d = GameData::load_with(&root, rules).unwrap();
+        let w = d.new_world();
+        let ix = |t: &str| w.countries.iter().position(|(_, c)| c.tag == t).unwrap();
+        let (saa, ger) = (ix("SAA"), ix("GER"));
+        assert!(!stateless(&w.econ)[saa]);
+        let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));
+        s.sim.run_until(Date::new(1925, 2, 15));
+        let mut taken = Vec::new();
+        for (k, r) in s.sim.world_mut().econ.regions.iter_mut().enumerate() {
+            if usize::from(r.market) == saa {
+                r.market = ger as u16;
+                taken.push(k);
+            }
+        }
+        assert!(stateless(&s.world().econ)[saa]);
+        s.sim.world_mut().confidence.markets[saa].investor = -800;
+        s.sim.run_until(Date::new(1925, 4, 15));
+        let gone = s.world().confidence.markets[saa].clone();
+        for k in taken {
+            s.sim.world_mut().econ.regions[k].market = saa as u16;
+        }
+        s.sim.run_until(Date::new(1925, 6, 15));
+        (gone, s.world().confidence.markets[saa].clone())
+    };
+    let (gone, _) = run("confidence,contagion_pull");
+    assert!(gone.investor < -500, "{}", gone.investor);
+    let (gone, back) = run("confidence,contagion_pull,fear_needs_states");
+    assert_eq!((gone.investor, gone.trend_profit), (0, None));
+    assert!(back.trend_profit.is_some(), "it measures itself again");
 }

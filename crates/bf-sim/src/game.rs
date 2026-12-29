@@ -3457,6 +3457,11 @@ pub struct Switches {
     /// those it is linked to. Needs `confidence`. Off: each debtor weighs by the part of its own
     /// debts, and the creditor of many countries falls below all of them.
     pub contagion_by_loans: bool,
+    /// A country without states has no fear (`econ::confidence::stateless`, `docs/confidence.pt-BR.md`,
+    /// "O país que perdeu o último estado"): it pulls no other country, and its confidence, its
+    /// shares and their mood rest at the start until it has a state again. Needs `confidence`.
+    /// Off: its empty market stays in panic and goes on frightening those who lent to it or owe it.
+    pub fear_needs_states: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
@@ -4192,6 +4197,7 @@ impl Switches {
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
+        "fear_needs_states",
         "fertility_before_fall",
         "fertility_custom",
         "fertility_start_1925",
@@ -4422,6 +4428,7 @@ impl Switches {
             "market_mood" => self.market_mood = true,
             "construction_loop_fix" => self.construction_loop_fix = true,
             "contagion_by_loans" => self.contagion_by_loans = true,
+            "fear_needs_states" => self.fear_needs_states = true,
             "contagion_pull" => self.contagion_pull = true,
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
@@ -5078,6 +5085,7 @@ pub fn schedule_with_diag(
                     deadband: switches.confidence_deadband,
                 },
                 by_loans: switches.contagion_by_loans,
+                needs_states: switches.fear_needs_states,
                 shares,
                 mood,
             });

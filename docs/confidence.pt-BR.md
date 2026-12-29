@@ -1142,6 +1142,17 @@ O contágio sem teto é, portanto, a causa principal da estagnação de longo pr
 Estados Unidos chega a 121 e 122 nos dois empurrões (1925 = 100; sem a chave, 104), quando na história caiu, e seis dos oito
 grandes países ficam mais longe da série de Maddison. Fica desligada no `rd1`.
 
+### O país que perdeu o último estado (chave `fear_needs_states`, 2026-12-29, desligada)
+
+O país anexado por inteiro continua na lista de mercados, vazio. Sem fábrica nem gente, nada o faz voltar: o contágio o
+leva a −1000, e ele fica lá, puxando para baixo os países que lhe emprestaram ou que lhe devem. No `rd1` é o caso do
+Sarre, tomado pela Alemanha em junho de 1925.
+
+Com a chave, o país sem estado deixa de ser origem do contágio, e a confiança dele fica no neutro, com a bolsa e o humor
+no ponto de partida. Se voltar a ter estado, recomeça daí. Os pesos dos outros não mudam: a parte que era do país vazio
+não vai para ninguém. País ocupado na guerra ainda tem os seus estados e segue contando. A regra vale também para quem
+ainda não tem estado nenhum e ganha um depois. Nenhum número novo.
+
 ## A faixa morta (chave `confidence_deadband`, 2026-12-04)
 
 Pedido do orquestrador: a fragilidade dos EUA contamina toda medida. O estudo 3 e a RD1
