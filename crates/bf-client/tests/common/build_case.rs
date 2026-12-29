@@ -146,7 +146,8 @@ pub fn choose(h: &mut H, kind: Option<u16>) -> Arc<LensView> {
     lens(h).unwrap()
 }
 
-/// A building some state takes and another refuses, what the country lacks first.
+/// A building some state takes and another refuses, what the country lacks first; in a country of
+/// one state, a building it takes.
 pub fn split_kind(h: &mut H, view: &LensView) -> u16 {
     let mut kinds: Vec<_> = view.kinds.iter().filter(|k| k.closed.is_none()).collect();
     kinds.sort_by(|a, b| {
@@ -156,7 +157,7 @@ pub fn split_kind(h: &mut H, view: &LensView) -> u16 {
     for k in kinds {
         let seen = choose(h, Some(k.kind));
         let open = seen.places.iter().filter(|p| p.refusal.is_none()).count();
-        if open > 0 && open < seen.places.len() {
+        if open > 0 && (open < seen.places.len() || seen.places.len() == 1) {
             return k.kind;
         }
     }
