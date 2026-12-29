@@ -244,7 +244,8 @@ impl Columns {
     pub(super) fn new(width: f32) -> Self {
         let num = 34.0;
         let progress = BAR + 56.0;
-        let ready = 150.0;
+        // "stopped: occupied territory", in both languages.
+        let ready = 196.0;
         let rest = (width - num - progress - ready - Self::BUTTONS).max(200.0);
         Self {
             num,

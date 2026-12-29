@@ -84,14 +84,10 @@ fn the_order_fixed_shows_at_once_and_stays() {
     let now = wait(&sim, |_| true);
     assert_eq!(now.tick, before.tick, "paused");
     assert_eq!(keys(&now), order, "at once");
-    // Works alike cannot be told apart once one leaves.
-    let all = order.clone();
-    order.retain(|k| all.iter().filter(|o| *o == k).count() == 1);
-    let listed = |s: &Snapshot| {
-        let mut shown = keys(s);
-        shown.retain(|k| order.contains(k));
-        shown
-    };
+    // Works alike cannot be told apart: one followed is dropped when it leaves the queue or
+    // when another like it comes in.
+    let alone = |shown: &[WorkKey], k: &WorkKey| shown.iter().filter(|o| *o == k).count() == 1;
+    order.retain(|k| alone(&keys(&now), k));
     // Each day for more than a week: the works still there keep the order.
     sim.send(Command::SetSpeed(5));
     sim.send(Command::SetPaused(false));
@@ -100,13 +96,14 @@ fn the_order_fixed_shows_at_once_and_stays() {
     let end = date.to_days() + 9;
     while date.to_days() < end {
         let s = wait(&sim, |s| s.date > date);
-        let shown = listed(&s);
-        let mut kept = order.clone();
-        kept.retain(|k| shown.contains(k));
-        assert_eq!(shown, kept, "{:?}", s.date);
+        let mut shown = keys(&s);
+        order.retain(|k| alone(&shown, k));
+        shown.retain(|k| order.contains(k));
+        assert_eq!(shown, order, "{:?}", s.date);
         (date, seen) = (s.date, seen + 1);
     }
     assert!(seen >= 2, "{seen} days seen");
+    assert!(order.len() >= 2, "{} works followed", order.len());
 }
 
 /// The dates against what the simulation then does, for the works due within half a year.
