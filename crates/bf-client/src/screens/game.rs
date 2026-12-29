@@ -1117,50 +1117,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             Some(world.states.get(s)?.def.id)
         };
         let building = state.build.is_some();
-        if let (Some(lens), Some(places)) = (&mut state.build, &build_places) {
-            let read = snap.build.as_deref();
-            let hovered = response.hovered_province.and_then(state_at);
-            let ask = lens.ask(hovered, read);
-            if lens.sent.as_ref() != Some(&ask) {
-                lens.sent = Some(ask.clone());
-                state.build_asked = true;
-                state.sim.send(Command::BuildAsk(Some(ask)));
-            }
-            // A click puts the lot in the queue; a still right click takes as many out of it.
-            let put = response.clicked_province.and_then(state_at);
-            let out = (response.still_click.as_ref())
-                .and_then(|c| c.province)
-                .and_then(state_at);
-            for (at, takes) in [(put, false), (out, true)] {
-                if let Some(order) = at.zip(read).and_then(|(at, v)| lens.click(v, at, takes)) {
-                    state.sim.send(Command::Build(order));
-                }
-            }
-            let src = super::build_lens::Sources {
-                i18n,
-                world,
-                view: read,
-                works: snap.works.as_deref(),
-                date: snap.date,
-                hovered: hovered.zip(ui.input(|i| i.pointer.hover_pos())),
-            };
-            let res = super::build_lens::show(ui, places, &src, lens);
-            for order in res.orders {
-                state.sim.send(Command::Build(order));
-            }
-            if res.arrival
-                && let Some(tag) = snap.player.clone()
-            {
-                let order = GameCommand::SetWorksOrder { tag, order: None };
-                state.sim.send(Command::Issue(order));
-            }
-            state.research_open |= res.research;
-            if res.close {
-                state.build = None;
-            }
-        }
         if building {
-            // Its clicks are read above, and select nothing.
+            // Its clicks are read below, and select nothing.
         } else if picking {
             // Choosing on the map: a click puts a lit place in or takes it out, and with one
             // place to choose it goes back to the window. It selects nothing else.
@@ -1293,6 +1251,49 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             });
         // Over all that is laid on the map, and under the player's own drawings.
         view.paint_table(ui, map_rect, map);
+        // The lens of works: its panels lie on the table, over what is on it.
+        if let (Some(lens), Some(places)) = (&mut state.build, &build_places) {
+            let read = snap.build.as_deref();
+            let hovered = response.hovered_province.and_then(state_at);
+            let ask = lens.ask(hovered, read);
+            if lens.sent.as_ref() != Some(&ask) {
+                lens.sent = Some(ask.clone());
+                state.build_asked = true;
+                state.sim.send(Command::BuildAsk(Some(ask)));
+            }
+            // A click puts the lot in the queue; a still right click takes as many out of it.
+            let put = response.clicked_province.and_then(state_at);
+            let out = (response.still_click.as_ref())
+                .and_then(|c| c.province)
+                .and_then(state_at);
+            for (at, takes) in [(put, false), (out, true)] {
+                if let Some(order) = at.zip(read).and_then(|(at, v)| lens.click(v, at, takes)) {
+                    state.sim.send(Command::Build(order));
+                }
+            }
+            let src = super::build_lens::Sources {
+                i18n,
+                world,
+                view: read,
+                works: snap.works.as_deref(),
+                date: snap.date,
+                hovered: hovered.zip(ui.input(|i| i.pointer.hover_pos())),
+            };
+            let res = super::build_lens::show(ui, places, &src, lens);
+            for order in res.orders {
+                state.sim.send(Command::Build(order));
+            }
+            if res.arrival
+                && let Some(tag) = snap.player.clone()
+            {
+                let order = GameCommand::SetWorksOrder { tag, order: None };
+                state.sim.send(Command::Issue(order));
+            }
+            state.research_open |= res.research;
+            if res.close {
+                state.build = None;
+            }
+        }
         if let Some(camera) = view.camera
             && !state.research_open
         {

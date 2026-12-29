@@ -134,3 +134,62 @@ fn works_in_many_states_move_together_and_leave_state_by_state() {
     assert_eq!(paid_works(&h), [other, c]);
     let _ = std::fs::remove_dir_all(&user);
 }
+
+/// The order in which the texts are painted: the leaves of the calendar on the table, which lie
+/// turned, and the heads of the lens's list.
+fn painted(h: &H) -> (Vec<usize>, Vec<usize>) {
+    fn texts<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::epaint::TextShape>) {
+        match shape {
+            egui::Shape::Text(t) => out.push(t),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| texts(s, out)),
+            _ => {}
+        }
+    }
+    let mut all = Vec::new();
+    for s in &h.output().shapes {
+        texts(&s.shape, &mut all);
+    }
+    let at = |ok: &dyn Fn(&egui::epaint::TextShape) -> bool| {
+        (all.iter().enumerate())
+            .filter(|(_, t)| ok(t))
+            .map(|(i, _)| i)
+            .collect()
+    };
+    (
+        at(&|t| t.angle != 0.0 && t.galley.text() == "1925"),
+        at(&|t| t.galley.text().contains("custo de uma obra")),
+    )
+}
+
+/// With the map far away the table shows, and what lies on it stays under the lens's panels.
+#[test]
+fn the_panels_lie_over_the_table() {
+    use bf_client::map::table::{Object, place};
+    GameData::open_with_profile("play");
+    let s = played(&root(), "BRA", 0);
+    let user = std::env::temp_dir().join(format!("bf-build-table-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+    open(&mut h, &user, &s, "BRA");
+    choose(&mut h, None);
+    // The calendar in the middle, in sight: what counts is what is painted after what.
+    for _ in 0..3 {
+        let screen = h.ctx.content_rect();
+        let shared = &h.state().shared;
+        let camera = shared.map_view.as_ref().unwrap().camera.unwrap();
+        let map = shared.map.as_ref().unwrap();
+        let at = place(&camera, screen, map, 1925, Object::Calendar).expect("a calendar");
+        let texel = camera.center + (at - screen.center()) / camera.zoom;
+        let view = h.state_mut().shared.map_view.as_mut().unwrap();
+        view.camera.as_mut().unwrap().look_at(texel, 0.5);
+        h.run_steps(2);
+    }
+    let (table, panel) = painted(&h);
+    assert!(!table.is_empty(), "the calendar is not in sight");
+    assert!(!panel.is_empty(), "the list of the lens is not in sight");
+    assert!(
+        table.iter().max() < panel.iter().min(),
+        "the table is painted over the lens: {table:?}, {panel:?}"
+    );
+    let _ = std::fs::remove_dir_all(&user);
+}
