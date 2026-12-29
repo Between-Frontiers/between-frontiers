@@ -5743,6 +5743,33 @@ Regra em `crates/bf-sim/src/war/goals.rs`. Precisa de `contingent_moves`. Só do
 - **Limite.** O trem ainda não tem vazão (DF7): um exército grande cruza um continente em poucas
   semanas.
 
+### A expedição por contingente (chave `expedition_by_contingent`, desligada)
+
+Regra em `crates/bf-sim/src/war/expedition.rs`. Precisa de `theatre_goals`. Só do país do jogador, e
+só na guerra colonial a que se chega por mar.
+
+- **O que corrige.** Sem a chave, os homens desembarcados são um número à parte. O jogador que tem
+  frentes luta nelas com o exército inteiro, e os mesmos homens lutam também na colônia.
+- **Quem conta.** Os homens da metrópole dos contingentes parados no teatro da colônia, e os da frente
+  contra ela. Não conta quem está em outra frente, na reserva da guerra, parado por ordem ou em
+  viagem. As tropas coloniais seguem na guarnição, repartidas pela população, como antes.
+- **A ordem.** `SetExpedition` continua o mesmo comando. O que falta para a meta da expedição entra, a
+  cada semana, na meta do teatro, e os contingentes viajam pela regra de `MoveContingents`: levam
+  semanas e param com a rota cortada. O teto (`expedition_cap`) limita a meta, não quem o jogador
+  manda à mão.
+- **A volta.** Com número fixado pelo jogador, o que passa dele volta ao teatro da capital, só em
+  contingentes inteiros. Com a meta da regra, ninguém volta sozinho, e vale a maior entre ela e a
+  meta que o jogador deu ao teatro.
+- **Duas guerras no mesmo teatro** dividem os homens pela população que o país ainda tem em cada uma.
+- **A frente contra a colônia** não puxa contingentes sozinha, nem recebe da reserva da guerra.
+- **Colônia no teatro da capital** (a Coreia para o Japão): fica fora, e segue a regra de antes, com o
+  número à parte que desembarca pelos portos até o teto. Todo o exército da metrópole está parado nesse
+  teatro e contaria como desembarcado sem ter atravessado o mar. Ali os mesmos homens ainda podem contar
+  duas vezes, na expedição e numa frente.
+- **Save.** Nada novo: `Colonial::landed` passa a ser a contagem da semana.
+- **Limites.** Quem está em frente ou na reserva não atende à ordem, e a expedição pode ficar abaixo
+  da meta. As perdas na colônia ainda saem do exército inteiro, em proporção.
+
 ### As frentes da IA (FN13, chave `ai_fronts`, desligada)
 
 Decisão do dono em 2026-12-03 ("recomendadas"): objetivo nos estados reivindicados e reserva na

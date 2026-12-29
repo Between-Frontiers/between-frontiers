@@ -13,7 +13,7 @@ use laplace_schelling::{Access, Cadence, Fixed, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::Catalogue;
-use super::power_lines::{LineRequest, LineWork, PowerLinesRules, one_hand};
+use super::power_lines::{Line, LineRequest, LineWork, PowerLinesRules, one_hand};
 use super::{Market, milli};
 use crate::game::GameWorld;
 use crate::research::{Stage, TechTree};
@@ -171,7 +171,8 @@ pub struct Offer {
     /// What it returns in a year over its cost.
     pub pays: Fixed,
     pub cost: Fixed,
-    /// What it brings, and what it takes at the other end, a week.
+    /// What it brings, and what it takes at the other end, a week, beyond what the line there has
+    /// room for.
     pub brings: Fixed,
     pub takes: Fixed,
     pub from: usize,
@@ -380,6 +381,7 @@ impl Survey<'_> {
             }
             let load = spare.min(need / kept);
             let carried = there.map_or(Fixed::ZERO, |l| l.flow);
+            let (fits, reaches) = already(rules, there, km, spare, need);
             let room = same.map_or(Fixed::ZERO, |l| rules.capacity(l) - l.flow);
             // The line there still has room for it: nothing to string.
             if there.is_some_and(|l| rules.capacity(l) - l.flow >= load) {
@@ -395,9 +397,14 @@ impl Survey<'_> {
                 if !takes.is_positive() {
                     continue;
                 }
-                let brings = (takes * kept).min(need);
+                // Only what the works add: the line there has room for the rest.
+                let (takes, all) = (takes - fits, (takes * kept).min(need));
+                let brings = all - reaches;
+                if !takes.is_positive() || !brings.is_positive() {
+                    continue;
+                }
                 // The demand unmet comes first, then the switches, by their share.
-                let served = brings.min(unmet);
+                let served = all.min(unmet) - reaches.min(unmet);
                 let switched = brings - served;
                 let mut worth =
                     (served * here.price - served / kept * far.price).max(Fixed::ZERO) * 52;
@@ -616,6 +623,21 @@ fn end_served(cat: &Catalogue, world: &GameWorld, needs: &Needs, q: &LineRequest
     })
 }
 
+/// What the line `there`, `km` long, has room to take of the `spare` at one end, and what of the
+/// `need` at the other it would bring: works on its border do not add it.
+fn already(
+    rules: &PowerLinesRules,
+    there: Option<&Line>,
+    km: i64,
+    spare: Fixed,
+    need: Fixed,
+) -> (Fixed, Fixed) {
+    there.map_or((Fixed::ZERO, Fixed::ZERO), |l| {
+        let fits = (rules.capacity(l) - l.flow).max(Fixed::ZERO).min(spare);
+        (fits, (fits * rules.kept(l.class, km)).min(need))
+    })
+}
+
 /// The work `q` asks for, if the country may string it now: its two regions touch and are in its
 /// hands, it knows the class, no other line goes up there and none of a stronger class stands.
 /// Whether it pays is the player's to judge.
@@ -654,8 +676,11 @@ pub fn order(
         Some(l) => (strung - l.flow).max(Fixed::ZERO),
         None => strung,
     };
-    let sent = space.min(needs.spare[from as usize]);
-    let load = (sent * rules.kept(q.class, km)).min(needs.of(to as usize));
+    let (spare, need) = (needs.spare[from as usize], needs.of(to as usize));
+    let there = state.lines.iter().find(|l| (l.a, l.b) == border);
+    let (_, reaches) = already(rules, there, km, spare, need);
+    let all = (space.min(spare) * rules.kept(q.class, km)).min(need);
+    let load = (all - reaches).max(Fixed::ZERO);
     let points = line_points(cat, rules, class, i64::from(q.circuits), km)?;
     Some(LineWork {
         a: q.a,

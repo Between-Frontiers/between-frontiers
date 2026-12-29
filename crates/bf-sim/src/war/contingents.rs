@@ -859,7 +859,13 @@ pub fn tend(mil: &Military, g: &Ground, world: &mut GameWorld, player: Option<u1
         if let Some(moves) = g.moves {
             let net = Net::of(moves, g.theatres, world, p, g.capital, date);
             net.week(world.war.fronts.of(p), &mut cc, home);
-            if moves.goals {
+            if moves.expedition {
+                // The expeditions' orders go with the player's goals, which stay as given.
+                let goals = super::expedition::goals(g.theatres, g.capital, mil, world, &cc);
+                let own = std::mem::replace(&mut cc.goals, goals);
+                super::goals::serve(&net, &mut cc, home);
+                cc.goals = own;
+            } else if moves.goals {
                 super::goals::serve(&net, &mut cc, home);
             }
         } else {

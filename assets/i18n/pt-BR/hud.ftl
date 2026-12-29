@@ -60,6 +60,7 @@ tile-balance-tip = Estimativa anual = (receita − despesa) da última semana ×
 tile-taxes = Impostos
 tile-taxes-tip = Impostos da última semana × 52 ÷ PIB do ano passado.
 tile-first-week = A primeira semana ainda não fechou: o valor aparece na segunda-feira.
+tile-expected = Valor previsto para a primeira semana, que fecha na segunda-feira.
 tile-debt = Dívida pública
 tile-debt-tip = Títulos e dívida com o banco central ÷ PIB do ano passado. Exclui dívidas entre governos.
 tile-gdp-with-colonies = O PIB do ano passado inclui as colônias.
