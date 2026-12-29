@@ -751,6 +751,8 @@ fn outliner_and_journal() {
         civil: None,
         conduct: None,
         slow: None,
+        crisis_works: false,
+        risk_band: None,
     };
     let date = session.clock().date;
     let world = session.world();

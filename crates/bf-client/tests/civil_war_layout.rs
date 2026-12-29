@@ -66,6 +66,8 @@ fn the_journal_reads_the_civil_war() {
             .and_then(|c| c.civil.as_deref()),
         conduct: r.fight.as_ref().and_then(|f| f.conduct.as_deref()),
         slow: None,
+        crisis_works: false,
+        risk_band: None,
     };
     let j = bf_client::journal::read(s.world(), Some("ESP"), s.clock().date, jr).unwrap();
     assert!(

@@ -9,6 +9,7 @@ use super::catalogue::Catalogue;
 use super::prof::{self, P};
 use super::state::{Economy, Market, PUBLIC_CATEGORIES, Project, Region, TAX_CLASSES};
 use super::{fill, milli};
+use crate::slump::{ACCOUNT_MONTHS, Held, OrderedWork, WorksAccount};
 
 /// Tax class of each profession (`TAX_CLASSES`): 0 lower, 1 middle, 2 upper.
 pub const CLASS_OF: [usize; P] = {
@@ -529,10 +530,11 @@ pub fn public_works(
     loop_fix: bool,
     dividend: Option<(&DividendRule, &[Fixed])>,
     on_account: bool,
-) -> Vec<Project> {
+    orders: Option<(&crate::slump::OrdersState, &super::gold::GoldState)>,
+) -> (Vec<Project>, Vec<AccountStep>) {
     let kinds = PublicKinds::new(cat);
     let Some(cg) = kinds.construction else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let mut by_market: Vec<Vec<usize>> = vec![Vec::new(); econ.markets.len()];
     for (ri, r) in econ.regions.iter().enumerate() {
@@ -543,7 +545,7 @@ pub fn public_works(
         by_market[r.market as usize].push(ri);
     }
     let wages = super::monthly::market_wages(econ, wage_floor);
-    let lists: Vec<Vec<Project>> = econ
+    let lists: Vec<(Vec<Project>, Option<AccountStep>)> = econ
         .markets
         .par_iter()
         .enumerate()
@@ -562,10 +564,70 @@ pub fn public_works(
                 loop_fix,
                 dividend.map(|(rule, refs)| (rule, refs.get(mi).copied().unwrap_or(Fixed::ZERO))),
                 on_account,
+                orders.and_then(|(o, g)| Some((o.countries.get(mi)?, g.short(mi)))),
             )
         })
         .collect();
-    lists.into_iter().flatten().collect()
+    let (mut works, mut accounts) = (Vec::new(), Vec::new());
+    for (list, account) in lists {
+        works.extend(list);
+        accounts.extend(account);
+    }
+    (works, accounts)
+}
+
+/// The month's step of the works ordered against a crisis: the market, its account after it, and
+/// what those works were paid since the last.
+pub type AccountStep = (usize, WorksAccount, Fixed);
+
+/// The works of `queue` that the order began (`WorksAccount::works`), as they are now, and which
+/// of the queue they are. What is gone from it was finished, unless its land changed hands.
+struct OwnWorks {
+    in_queue: Vec<bool>,
+    works: Vec<OrderedWork>,
+    /// Points the building trade delivered them since they were last read.
+    delivered: Fixed,
+}
+
+fn own_works(econ: &Economy, mi: usize, queue: &[Project], account: &WorksAccount) -> OwnWorks {
+    let mut own = OwnWorks {
+        in_queue: vec![false; queue.len()],
+        works: Vec::new(),
+        delivered: Fixed::ZERO,
+    };
+    for w in &account.works {
+        let at = (0..queue.len()).find(|&i| {
+            let p = &queue[i];
+            !own.in_queue[i]
+                && p.public
+                && (p.region, p.kind, p.method, p.points) == (w.region, w.kind, w.method, w.points)
+                && p.left <= w.left
+        });
+        if let Some(i) = at {
+            own.in_queue[i] = true;
+            own.delivered += w.left - queue[i].left;
+            own.works.push(OrderedWork {
+                left: queue[i].left,
+                ..*w
+            });
+        } else if usize::from(econ.regions[w.region as usize].market) == mi {
+            // A month has five weeks at most, each with a part of the points.
+            let most = w.points.mul_ratio(5, super::construction::MIN_WEEKS);
+            own.delivered += w.left.min(most);
+        }
+    }
+    own
+}
+
+/// The candidate with the highest score, ties by region then kind: thread-independent.
+fn best_of(list: &[Candidate]) -> Option<usize> {
+    (0..list.len()).max_by(|&a, &b| {
+        list[a]
+            .0
+            .cmp(&list[b].0)
+            .then(list[b].1.cmp(&list[a].1))
+            .then(list[b].2.cmp(&list[a].2))
+    })
 }
 
 /// A public work worth doing: score, region, kind, method, need one level meets.
@@ -586,7 +648,8 @@ fn market_works(
     loop_fix: bool,
     dividend: Option<(&DividendRule, Fixed)>,
     on_account: bool,
-) -> Vec<Project> {
+    order: Option<(&crate::slump::Response, bool)>,
+) -> (Vec<Project>, Option<AccountStep>) {
     let price = m.price[cg as usize];
     // The public works already promised; at the construction's base price with the loop's fix
     // (`Switches::construction_loop_fix`), as the private fund counts its goods.
@@ -595,11 +658,12 @@ fn market_works(
     } else {
         price
     };
-    let committed: Fixed = m
-        .queue
-        .iter()
-        .filter(|p| p.public)
-        .map(|p| p.left * committed_price)
+    // The works ordered against a crisis are beyond the usual ones: they hold none of these back.
+    let own = order.map(|(o, _)| own_works(econ, mi, &m.queue, &o.account));
+    let usual = |i: usize| own.as_ref().is_none_or(|o| !o.in_queue[i]);
+    let committed: Fixed = (m.queue.iter().enumerate())
+        .filter(|(i, p)| p.public && usual(*i))
+        .map(|(_, p)| p.left * committed_price)
         .sum();
     let reserve = m.budget.revenue_avg * m.levers.reserve_weeks();
     // Cash above the reserve, plus what the state may borrow for works while debt and rates
@@ -613,18 +677,19 @@ fn market_works(
     // are promised like any other work.
     let mut held = [Fixed::ZERO; 2];
     if on_account {
-        let mut schools = m
-            .queue
-            .iter()
-            .filter(|p| p.public && kinds.category_of(p.kind as usize) == Some(EDUCATION));
+        let mut schools = (m.queue.iter().enumerate())
+            .filter(|(i, p)| {
+                p.public && usual(*i) && kinds.category_of(p.kind as usize) == Some(EDUCATION)
+            })
+            .map(|(_, p)| p);
         if let (Some(p), None) = (schools.next(), schools.next()) {
             let colony = econ.regions[p.region as usize].colony;
             held[usize::from(colony)] = p.left * committed_price;
             budget += held[usize::from(colony)];
         }
     }
-    if budget <= Fixed::ZERO || regions.is_empty() {
-        return Vec::new();
+    if (budget <= Fixed::ZERO && order.is_none()) || regions.is_empty() {
+        return (Vec::new(), None);
     }
     // Levels already queued, by region and kind.
     let queued = |ri: usize, kind: usize| -> i64 {
@@ -752,13 +817,21 @@ fn market_works(
         })
         .collect();
     let total: i64 = weights.iter().sum();
-    if total == 0 {
-        return Vec::new();
+    if total == 0 && order.is_none() {
+        return (Vec::new(), None);
     }
+    let level_cap = |c: usize| match c {
+        // Infrastructure: a few levels where the score is highest; services: fill the largest
+        // gaps first, one level at a time.
+        INFRASTRUCTURE => (regions.len() / 4).max(1),
+        RESEARCH => research_levels,
+        _ => MAX_PUBLIC_BUILDS,
+    };
+    let spare = order.map(|_| cands.clone());
     let colonial = colonial_purse(econ, m, regions);
     let mut out = Vec::new();
     for c in 0..PUBLIC_CATEGORIES {
-        if weights[c] == 0 {
+        if weights[c] == 0 || budget <= Fixed::ZERO {
             continue;
         }
         let mut money = budget.mul_ratio(weights[c], total);
@@ -784,25 +857,10 @@ fn market_works(
             }
         }
         let list = &mut cands[c];
-        // Infrastructure: a few levels where the score is highest; services: fill the largest
-        // gaps first, one level at a time.
-        let cap = if c == INFRASTRUCTURE {
-            (regions.len() / 4).max(1)
-        } else if c == RESEARCH {
-            research_levels
-        } else {
-            MAX_PUBLIC_BUILDS
-        };
+        let cap = level_cap(c);
         let mut started = 0;
         while started < cap && out.len() < MAX_PUBLIC_BUILDS {
-            // Highest score, ties by region then kind: thread-independent.
-            let Some(best) = (0..list.len()).max_by(|&a, &b| {
-                list[a]
-                    .0
-                    .cmp(&list[b].0)
-                    .then(list[b].1.cmp(&list[a].1))
-                    .then(list[b].2.cmp(&list[a].2))
-            }) else {
+            let Some(best) = best_of(list) else {
                 break;
             };
             let (score, ri, kind, method, per_level) = list[best];
@@ -828,7 +886,8 @@ fn market_works(
                 && *purse > Fixed::ZERO
                 && cost <= *purse * SCHOOL_MONTHS
                 && !out.iter().any(|p: &Project| school(p.kind as usize))
-                && !m.queue.iter().any(|p| p.public && school(p.kind as usize));
+                && !(m.queue.iter().enumerate())
+                    .any(|(i, p)| p.public && usual(i) && school(p.kind as usize));
             if cost > *purse && !on_account {
                 if !services {
                     break;
@@ -859,7 +918,154 @@ fn market_works(
             }
         }
     }
-    out
+    let step = order.zip(own).zip(spare).map(|(((o, short), own), cands)| {
+        let paid = own.delivered * price;
+        let left = |c: usize| {
+            let begun = |p: &&Project| kinds.category_of(p.kind as usize) == Some(c);
+            level_cap(c).saturating_sub(out.iter().filter(begun).count())
+        };
+        let caps = std::array::from_fn(left);
+        let of = OrderMonth {
+            cat,
+            econ,
+            m,
+            cg,
+            price,
+            caps,
+            short,
+        };
+        let (new, account) = of.begin(o, own.works, cands, &out);
+        out.extend(new);
+        (mi, account, paid)
+    });
+    (out, step)
+}
+
+/// The month of the works ordered against a crisis (switch `crisis_works`).
+struct OrderMonth<'a> {
+    cat: &'a Catalogue,
+    econ: &'a Economy,
+    m: &'a Market,
+    cg: u16,
+    price: Fixed,
+    /// Levels each category may still begin this month.
+    caps: [usize; PUBLIC_CATEGORIES],
+    /// On gold, under the legal cover ([`super::gold::GoldState::short`]).
+    short: bool,
+}
+
+impl OrderMonth<'_> {
+    /// Begins what the leave put by pays whole, and gives the account after it. Each time the
+    /// category furthest behind its weight takes its best work, and only one that can build counts:
+    /// what a work too dear for the month leaves waits for the next. `usual` are the works the
+    /// rule began this month, out of `cands`, which are those before it.
+    fn begin(
+        &self,
+        r: &crate::slump::Response,
+        works: Vec<OrderedWork>,
+        mut cands: [Vec<Candidate>; PUBLIC_CATEGORIES],
+        usual: &[Project],
+    ) -> (Vec<Project>, WorksAccount) {
+        let mut a = WorksAccount {
+            works,
+            ..r.account.clone()
+        };
+        let mut new = Vec::new();
+        if r.orders.works == 0 {
+            return (new, a);
+        }
+        // The lenders' brakes hold what was put by too: leave they would not back now is gone.
+        let month = super::money::crisis_room(self.m, r.orders.works);
+        let most = month * ACCOUNT_MONTHS as i64;
+        a.room = (a.room + month).min(most);
+        if month <= Fixed::ZERO {
+            a.held = Held::Lenders;
+            return (new, a);
+        }
+        // Nor is any kept while the gold is short: else a week at the legal cover would begin at
+        // once all that the months under it put by.
+        if self.short {
+            a.room = Fixed::ZERO;
+            a.held = Held::Gold;
+            return (new, a);
+        }
+        let queued: Fixed = a.works.iter().map(|w| w.left * self.price).sum();
+        if queued > most {
+            a.held = Held::Queue;
+            return (new, a);
+        }
+        for (c, list) in cands.iter_mut().enumerate() {
+            // The colonies' services are paid by the colonies (`colonial_purse`), not by this.
+            list.retain(|x| !(public_service(self.cat, x.2) && self.econ.regions[x.1].colony));
+            for p in usual {
+                begin_one(list, c, p.region as usize, usize::from(p.kind));
+            }
+        }
+        let mut caps = self.caps;
+        while new.len() + usual.len() < MAX_PUBLIC_BUILDS {
+            let next = (0..PUBLIC_CATEGORIES)
+                .filter(|&c| self.m.budget.priority[c] > 0 && caps[c] > 0)
+                .filter_map(|c| {
+                    let x = cands[c][best_of(&cands[c])?];
+                    let points = self.points(&x);
+                    let cost = points * self.price;
+                    // A work dearer than all that may be put by would hold the others for ever.
+                    let can = x.0 > Fixed::ZERO && points > Fixed::ZERO && cost <= most;
+                    let behind = a.begun[c] / i64::from(self.m.budget.priority[c]);
+                    can.then_some((behind, c, x, points, cost))
+                })
+                .min_by_key(|&(behind, c, ..)| (behind, c));
+            let Some((_, c, (_, ri, kind, method, _), points, cost)) = next else {
+                a.held = Held::Nothing;
+                return (new, a);
+            };
+            if cost > a.room {
+                break;
+            }
+            a.room -= cost;
+            a.begun[c] += cost;
+            caps[c] -= 1;
+            begin_one(&mut cands[c], c, ri, kind);
+            a.works.push(OrderedWork {
+                region: ri as u32,
+                kind: kind as u16,
+                method,
+                points,
+                left: points,
+            });
+            new.push(Project {
+                region: ri as u32,
+                kind: kind as u16,
+                method,
+                public: true,
+                points,
+                left: points,
+            });
+        }
+        a.held = Held::Saving;
+        (new, a)
+    }
+
+    fn points(&self, &(_, ri, kind, ..): &Candidate) -> Fixed {
+        let r = &self.econ.regions[ri];
+        let market = &self.econ.markets[r.market as usize];
+        let tfp = super::plant_tfp(r, market, &self.cat.buildings[kind]);
+        level_points(self.cat, kind, self.cg, tfp)
+    }
+}
+
+/// A level of `kind` began in `region`: infrastructure goes to another place, a service has one
+/// level less to fill.
+fn begin_one(list: &mut Vec<Candidate>, category: usize, region: usize, kind: usize) {
+    let Some(i) = list.iter().position(|x| (x.1, x.2) == (region, kind)) else {
+        return;
+    };
+    if category == INFRASTRUCTURE {
+        list.swap_remove(i);
+    } else {
+        let (score, met) = (list[i].0, list[i].4);
+        list[i].0 = score - met;
+    }
 }
 
 /// Whether `kind` is a public service: its first output is a public good (`Catalogue::
@@ -1168,6 +1374,34 @@ pub fn yearly_taxes(m: &mut Market, year: i32, climb_back: bool, come_down: bool
         }
     }
     cap_taxes(m);
+}
+
+/// The taxes before the year's rule, for the order that holds them during a crisis
+/// (`slump::Orders::hold_taxes`).
+pub struct TaxesHeld {
+    adjust: Fixed,
+    rates: [Fixed; TAX_CLASSES],
+    indirect: Fixed,
+}
+
+impl TaxesHeld {
+    pub fn of(m: &Market) -> Self {
+        Self {
+            adjust: m.budget.adjust,
+            rates: m.budget.tax_rates,
+            indirect: m.budget.indirect_rate,
+        }
+    }
+
+    /// Takes back what the rule raised; what it cut stays cut.
+    pub fn hold(&self, m: &mut Market) {
+        let b = &mut m.budget;
+        b.adjust = b.adjust.min(self.adjust);
+        for (r, before) in b.tax_rates.iter_mut().zip(self.rates) {
+            *r = (*r).min(before);
+        }
+        b.indirect_rate = b.indirect_rate.min(self.indirect);
+    }
 }
 
 /// Holds the class rates under the ceilings the taxation law sets.

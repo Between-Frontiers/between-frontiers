@@ -86,6 +86,7 @@ pub mod war_economy;
 pub mod works;
 pub mod works_folder;
 pub mod works_lines;
+pub mod works_order;
 pub mod works_weights;
 
 use egui::{Rect, Ui, UiBuilder};

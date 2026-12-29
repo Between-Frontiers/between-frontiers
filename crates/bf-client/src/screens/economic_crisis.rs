@@ -11,7 +11,7 @@ use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::space;
 use egui::Ui;
 
-use super::journal::{GOLD, Response, open_key, text};
+use super::journal::{GOLD, ORDERS, Response, open_key, text};
 use super::seek::{self, Spot};
 use crate::journal::{Answer, Screen, SlumpView, State};
 use crate::keys;
@@ -373,7 +373,8 @@ fn state(i18n: &I18n, s: State) -> ([String; 2], bool) {
 /// Where the control of an answer is: the folder opens at it.
 fn lead(ui: &Ui, a: &Answer, out: &mut Response) {
     match a.folder {
-        None => out.decide = Some(GOLD),
+        None if a.key == "gold" => out.decide = Some(GOLD),
+        None => out.decide = Some(ORDERS),
         Some(screen) => {
             match screen {
                 Screen::Laws => super::laws::ask_group(ui.ctx(), BANKING_GROUP),
@@ -465,9 +466,13 @@ fn answers(
         bf_ui_kit::small(ui, &key("-does"));
         bf_ui_kit::small(ui, &key("-costs"));
         // What may go wrong with a low rate is not the same on gold and off it.
+        let on = |a: &Answer| a.key == "gold" && matches!(a.state, State::Open | State::Asked);
+        let gold = v.answers.iter().any(on);
+        // The works ordered buy abroad too, and gold under the legal cover holds them back.
+        if v.answers[n].key == "works" && gold && v.orders.is_some() {
+            bf_ui_kit::small(ui, &key("-risk-gold"));
+        }
         if v.answers[n].key == "rate" {
-            let on = |a: &Answer| a.key == "gold" && matches!(a.state, State::Open | State::Asked);
-            let gold = v.answers.iter().any(on);
             bf_ui_kit::small(ui, &key(if gold { "-risk-gold" } else { "-risk-float" }));
         }
     });
