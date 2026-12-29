@@ -297,8 +297,19 @@ fn a_line_is_asked_for_and_goes_up() {
         settle(&mut h);
         shot(&mut h, THEME, &name("map"));
     }
-    // A country where some lines cost less than a plant: the sentence over the table leads to them.
-    // In France the sentence says there is none.
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A country where some lines cost less than a plant: the sentence over the table leads to them.
+/// In France the sentence says there is none.
+#[test]
+#[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
+fn the_sentence_over_the_offers_and_the_detail_under_them() {
+    let user = std::env::temp_dir().join(format!("bf-shots-works-said-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    assert!(data.switches.power_lines, "run with BF_PROFILE=play");
+    let mut s = session("GER", Date::new(YEAR, 1, 2), data.switches);
     for tag in ["GBR", "FRA"] {
         s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
         s.sim.step();
@@ -323,7 +334,7 @@ fn a_line_is_asked_for_and_goes_up() {
                 // One in the middle of the table and the last: the detail under it says which.
                 for (what, line) in [
                     ("picked-middle", "Mauritânia → Senegal"),
-                    ("picked-last", "Marraquexe → Fez e Mequinez"),
+                    ("picked-last", "Saboia → Provença"),
                 ] {
                     last(&mut h, line, true);
                     wheel_to(&mut h, "Construir");
