@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
-use bf_sim::econ::line_works::{Asked, Short, order, prospects, unserved};
-use bf_sim::econ::power_lines::{LineRequest, LineWork, live};
+use bf_sim::econ::line_works::{Asked, Offer, Short, order, prospects, unserved};
+use bf_sim::econ::power_lines::{Line, LineRequest, LineWork, live};
 use bf_sim::game::{GameCommand, GameWorld, Session};
+use bf_sim::research::Stage;
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
@@ -322,6 +323,117 @@ fn an_order_brings_what_the_offer_said() {
         }
     }
     assert!(seen > 10, "{seen} offers");
+}
+
+/// More circuits, or a stronger class, on a border whose line has room for nine tenths of the load
+/// bring only what that line has no room for.
+#[test]
+fn a_reinforcement_brings_only_what_it_adds() {
+    let d = on();
+    let rules = d.catalogue.power_lines.as_deref().unwrap();
+    let tree = d.tree.as_deref().unwrap();
+    let mut s = session(d, 2);
+    s.sim.run_until(Date::new(1925, 9, 1));
+    let mut w = s.world().clone();
+    let weak = 0;
+    let other = (0..rules.classes.len())
+        .find(|&c| rules.classes[c].tech != rules.classes[weak].tech)
+        .unwrap();
+    let (mut more, mut stronger) = (0, 0);
+    for mi in 0..w.econ.markets.len() {
+        for class in [weak, other] {
+            // The country knows how to string this class alone.
+            for c in &rules.classes {
+                w.research.stage[mi][tree.tech(&c.tech).unwrap()] = Stage::Unknown;
+            }
+            let tech = tree.tech(&rules.classes[class].tech).unwrap();
+            w.research.stage[mi][tech] = Stage::Industrial;
+            let offers = |w: &GameWorld| {
+                prospects(&d.catalogue, Some(tree), w, mi).map_or(Vec::new(), |p| p.offers)
+            };
+            for o in offers(&w) {
+                if [more, stronger][usize::from(class != weak)] >= 12 {
+                    break;
+                }
+                let border = (o.work.a, o.work.b);
+                let at = w
+                    .power_lines
+                    .lines
+                    .binary_search_by_key(&border, |l| (l.a, l.b));
+                // A line full to the last circuit, then the same line with room.
+                let mut line = Line {
+                    a: border.0,
+                    b: border.1,
+                    class: weak as u8,
+                    circuits: 40,
+                    flow: Fixed::ZERO,
+                };
+                let all = rules.capacity(&line);
+                let mut with = |room: Fixed| {
+                    let mut w = w.clone();
+                    line.flow = all - room;
+                    let line = line.clone();
+                    match at {
+                        Ok(i) => w.power_lines.lines[i] = line,
+                        Err(i) => w.power_lines.lines.insert(i, line),
+                    }
+                    let found = offers(&w);
+                    let one = found.into_iter().find(|x| (x.work.a, x.work.b) == border);
+                    (w, one)
+                };
+                let (_, Some(whole)) = with(Fixed::ZERO) else {
+                    continue;
+                };
+                let room = whole.takes * 9 / 10;
+                let (held, Some(rest)) = with(room) else {
+                    continue;
+                };
+                // Where the other end does not pay more, and the circuits reach all of the load.
+                let reaches = |o: &Offer, room: Fixed| {
+                    let strung = rules.classes[class].capacity * i64::from(o.work.circuits) + room;
+                    strung - if class == weak { Fixed::ZERO } else { all } > whole.takes
+                };
+                if rest.work.to != whole.work.to
+                    || !reaches(&whole, Fixed::ZERO)
+                    || !reaches(&rest, room)
+                {
+                    continue;
+                }
+                let km = rules
+                    .km(
+                        w.econ.regions[border.0 as usize].state,
+                        w.econ.regions[border.1 as usize].state,
+                    )
+                    .unwrap();
+                let there = room * rules.kept(weak as u8, km);
+                let off = |a: Fixed, b: Fixed| (a - b).abs() > Fixed::ONE;
+                assert!(!off(rest.takes, whole.takes - room), "{rest:?} {whole:?}");
+                assert!(
+                    !off(rest.brings, whole.brings - there),
+                    "{rest:?} {whole:?}"
+                );
+                assert_eq!(rest.work.load, rest.brings);
+                // The plant it is weighed against makes no more than that.
+                let share = |o: &Offer| o.plant.unwrap() / o.brings;
+                assert!(!off(share(&rest), share(&whole)), "{rest:?} {whole:?}");
+                let request = LineRequest {
+                    market: mi as u16,
+                    a: border.0,
+                    b: border.1,
+                    class: rest.work.class,
+                    circuits: rest.work.circuits,
+                };
+                let work = order(&d.catalogue, Some(tree), &held, &request).unwrap();
+                assert_eq!((work.to, work.load), (rest.work.to, rest.brings));
+                if class == weak {
+                    more += 1;
+                } else {
+                    stronger += 1;
+                }
+            }
+        }
+    }
+    assert!(more > 5 && stronger > 5, "{more} and {stronger} offers");
 }
 
 /// What each region of every country lacks, once the lines going up are finished.

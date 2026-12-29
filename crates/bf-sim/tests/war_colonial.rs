@@ -11,7 +11,7 @@ use bf_sim::borders::independence::{How, Record};
 use bf_sim::borders::{Operation, Terms};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
-use bf_sim::war::colonial;
+use bf_sim::war::{colonial, expedition};
 use laplace_schelling::{Date, Fixed};
 
 fn load(tweak: impl FnOnce(&mut GameData)) -> GameData {
@@ -978,6 +978,153 @@ fn the_player_orders_the_expedition() {
         .unwrap();
     assert_eq!(k.wanted, None);
     assert!(k.goal > 20_000, "the rule again: {}", k.goal);
+}
+
+/// The data with `expedition_by_contingent` and what it needs.
+fn by_contingent() -> GameData {
+    load(|d| {
+        let s = &mut d.switches;
+        s.fronts = true;
+        s.contingents = true;
+        s.contingent_moves = true;
+        s.theatre_goals = true;
+        s.expedition_by_contingent = true;
+    })
+}
+
+/// A colony in the theatre of the capital, Korea for Japan: the army resting at home did not
+/// land. The men go by the ports, a week's capacity at a time and up to the cap, as without the
+/// switch, and no goal is set for the theatre.
+#[test]
+fn a_colony_in_the_capitals_theatre_lands_by_the_ports() {
+    let mut d = by_contingent();
+    // The garrison of 1925 is too small to hold a port; without one nobody lands.
+    d.switches.colony_port_held = true;
+    let theatres = d.theatres.clone().unwrap();
+    let capital = d
+        .rules()
+        .fight
+        .as_ref()
+        .unwrap()
+        .capitals
+        .get("JAP")
+        .copied();
+    assert!(capital.is_some());
+    let mil = &d.war.as_ref().unwrap().military;
+    let k = setup(&d);
+    let (mut s, _, _) = revolt_of(&d, "KOR", "JAP");
+    s.submit(GameCommand::ChoosePlayer { tag: "JAP".into() });
+    for _ in 0..2 {
+        week(&mut s);
+    }
+    let me = index(s.world(), "JAP");
+    let c = s.world().war.colonial[0].clone();
+    assert!(!c.by_land, "Korea is overseas");
+    s.submit(GameCommand::SetExpedition {
+        tag: "JAP".into(),
+        war: c.war,
+        men: Some(1_000_000),
+    });
+    let mut before = c.landed;
+    for i in 0..8 {
+        let ports = (c.regions.iter())
+            .map(|&r| &s.world().econ.regions[r as usize])
+            .filter(|r| r.market == me && k.coastal.contains(&r.state))
+            .count() as u64;
+        week(&mut s);
+        let w = s.world();
+        let c = w.war.colonial.iter().find(|k| k.war == c.war).unwrap();
+        eprintln!(
+            "week {i}: {before} → {} by {ports} ports, cap {}",
+            c.landed, c.cap
+        );
+        assert!(c.landed <= before + ports * u64::from(k.rules.men_per_port_week));
+        assert!(c.landed <= c.goal.max(before) && c.goal <= c.cap);
+        before = c.landed;
+        let cc = w.contingents.of(me).expect("the player's layer");
+        assert!(expedition::landed(&theatres, capital, mil, w, cc).is_empty());
+        assert!(expedition::goals(&theatres, capital, mil, w, cc).is_empty());
+    }
+    assert!(before > 0, "men land");
+}
+
+/// `Switches::expedition_by_contingent`: the men France lands in Algeria are its contingents
+/// there, they take weeks to come, no more than one contingent short or over the order, and with
+/// the order at nothing they go home.
+#[test]
+fn the_expedition_is_made_of_contingents() {
+    let d = by_contingent();
+    let theatres = d.theatres.clone().unwrap();
+    let capital = d
+        .rules()
+        .fight
+        .as_ref()
+        .unwrap()
+        .capitals
+        .get("FRA")
+        .copied();
+    let mil = &d.war.as_ref().unwrap().military;
+    let (mut s, _, _) = revolt(&d);
+    s.submit(GameCommand::ChoosePlayer { tag: "FRA".into() });
+    for _ in 0..2 {
+        week(&mut s);
+    }
+    let me = index(s.world(), "FRA");
+    let id = s.world().war.colonial[0].war;
+    let order = |s: &mut Session, men| {
+        s.submit(GameCommand::SetExpedition {
+            tag: "FRA".into(),
+            war: id,
+            men: Some(men),
+        });
+    };
+    let there = |s: &Session| {
+        let w = s.world();
+        let cc = w.contingents.of(me).expect("the player's layer");
+        let k = w.war.colonial.iter().find(|k| k.war == id).unwrap();
+        // The number of the war is the men who stand there, counted before the week's journeys.
+        let now = expedition::landed(&theatres, capital, mil, w, cc)[&id];
+        (k.landed, now, k.goal)
+    };
+    let before = there(&s).1;
+    let goal = before + 40_000;
+    order(&mut s, goal);
+    let mut weeks = 0;
+    loop {
+        let last = there(&s).1;
+        week(&mut s);
+        weeks += 1;
+        let (counted, now, asked) = there(&s);
+        assert_eq!(asked, goal);
+        // Losses and recruits of the week apart, the war counts who was there.
+        assert!(counted.abs_diff(last) < 2_000, "{counted} of {last}");
+        if now + 15_000 > goal {
+            break;
+        }
+        assert!(weeks < 40, "{now} of {goal}");
+    }
+    assert!(weeks >= 3, "nobody lands the week of the order: {weeks}");
+    for _ in 0..12 {
+        week(&mut s);
+        let now = there(&s).1;
+        assert!(now.abs_diff(goal) < 20_000, "{now} of {goal}");
+    }
+    // The garrison and the men landed are no more than the army.
+    let w = s.world();
+    let army: i64 = w.war.countries[usize::from(me)]
+        .formations
+        .iter()
+        .filter(|f| mil.types[f.unit as usize].domain == bf_sim::war::Domain::Land)
+        .map(|f| bf_sim::war::state::men(mil, f))
+        .sum();
+    let k = w.war.colonial.iter().find(|k| k.war == id).unwrap();
+    assert!(colonial::theatre_men(w, k).unwrap() <= army as u64);
+    order(&mut s, 0);
+    for _ in 0..40 {
+        week(&mut s);
+    }
+    let left = there(&s).1;
+    assert!(left < 5_000, "{left} stayed");
 }
 
 /// G9: Algeria to the end with the people under the enemy counted all at once, the rule before

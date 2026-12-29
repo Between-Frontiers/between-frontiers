@@ -6,6 +6,7 @@ mod common;
 use common::layout::*;
 
 use bf_client::app::Transition;
+use bf_client::government::Accounts;
 use bf_client::saves::{self, Save};
 use bf_client::screens::Screen;
 use egui::Key;
@@ -108,9 +109,10 @@ fn open_budget(h: &H) {
     tab.expect("the tab of the budget").click();
 }
 
-/// On the day a campaign opens no week was settled; after the first Monday the figures stand.
+/// On the day a campaign opens the budget shows what the rule expects of the first week, and says
+/// so; after the first Monday the week's own accounts stand.
 #[test]
-fn no_figure_before_the_first_week() {
+fn the_first_week_is_expected_and_then_settled() {
     let home = user("week");
     let mut h = app(home.clone(), "pt-BR", egui::vec2(1280.0, 720.0));
     h.run_steps(4);
@@ -123,13 +125,19 @@ fn no_figure_before_the_first_week() {
     h.run_steps(4);
     open_budget(&h);
     h.run_steps(6);
-    let note = "A primeira semana ainda não fechou";
-    assert!(says(&h, note), "the budget does not say why it is empty");
+    let note = "Previsão para a primeira semana";
+    assert!(
+        says(&h, note),
+        "the budget does not say its figures are expected"
+    );
     assert!(!says(&h, "US$ 0"), "a missing figure as zero");
     let failures = no_overlapping_text(&h, "first day");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let settled = |h: &H| match &h.state().screen {
-        Screen::Game(g) => g.snapshot().government.is_some_and(|g| g.settled),
+        Screen::Game(g) => g
+            .snapshot()
+            .government
+            .is_some_and(|g| g.accounts == Accounts::Settled),
         _ => false,
     };
     assert!(!settled(&h));

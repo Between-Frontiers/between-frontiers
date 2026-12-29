@@ -23,15 +23,26 @@ pub struct Work {
     pub left: f64,
 }
 
+/// What a budget's figures are. A campaign opens on a Thursday and its first week closes the
+/// Monday after: until then no week was settled, and a missing figure is not a zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Accounts {
+    /// The accounts of the last week, or what the scenario filled.
+    Settled,
+    /// What the budget's rule expects of the first week (`econ::public::opening_accounts`): the
+    /// revenue in one sum, without its sources, and no public works.
+    Expected,
+    /// No figure: the rule has no revenue to go by.
+    Empty,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GovernmentView {
     /// Date the view was read on.
     pub date: Date,
     pub budget: Budget,
-    /// Whether [`Self::budget`] holds a week's accounts. A campaign opens on a Thursday and its
-    /// first week closes the Monday after: until then, unless the scenario filled them, the
-    /// revenue and most of the spending hold no figure, which is not a zero.
-    pub settled: bool,
+    /// What [`Self::budget`] holds.
+    pub accounts: Accounts,
     /// The budget levers (D1, D2, D4, D5): what the rule gives, what is fixed, the limits.
     pub levers: Option<bf_sim::econ::levers::LeversView>,
     /// The state's purchases and their military share (D3); filled where the catalogue is known.
@@ -253,6 +264,18 @@ fn has_accounts(b: &Budget) -> bool {
         .any(|x| *x != Fixed::ZERO)
 }
 
+/// The accounts to show for a market, and what they are. The rule's copy the whole market, so
+/// this belongs to the reading of the world, not to a frame; once a week closed they cost nothing.
+fn accounts_of(m: &bf_sim::econ::state::Market) -> (Budget, Accounts) {
+    if has_accounts(&m.budget) || m.demand.iter().any(|d| *d > Fixed::ZERO) {
+        return (m.budget.clone(), Accounts::Settled);
+    }
+    match bf_sim::econ::public::opening_accounts(m) {
+        Some(expected) => (expected, Accounts::Expected),
+        None => (m.budget.clone(), Accounts::Empty),
+    }
+}
+
 /// Reads the player's country; `None` without a player or an economy.
 pub fn read(
     world: &GameWorld,
@@ -293,10 +316,11 @@ pub fn read(
             left: f(p.left),
         })
         .collect();
+    let (budget, accounts) = accounts_of(m);
     Some(GovernmentView {
         date,
-        budget: m.budget.clone(),
-        settled: has_accounts(&m.budget) || m.demand.iter().any(|d| *d > Fixed::ZERO),
+        budget,
+        accounts,
         money: m.money.clone(),
         folders: false,
         folder: None,
@@ -372,7 +396,7 @@ mod tests {
         GovernmentView {
             date: Date::new(1940, 1, 1),
             budget,
-            settled: true,
+            accounts: Accounts::Settled,
             money: Money::default(),
             folders: false,
             folder: None,
@@ -471,6 +495,25 @@ mod tests {
         let s = v.revenue_sources();
         assert_eq!(s, [70.0, 15.0, 5.0, 10.0]);
         assert!((s.iter().sum::<f64>() - 100.0).abs() < 1e-9);
+    }
+
+    /// Before the first week closes the view holds the rule's accounts, with the debt's interest
+    /// in the balance; after it, the week's own.
+    #[test]
+    fn the_first_day_shows_the_expected_accounts() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = bf_sim::data::GameData::load(&root).expect("game data");
+        let start = Date::new(1925, 1, 1);
+        let mut s =
+            bf_sim::game::Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
+        let v = read(s.world(), Some("BRA"), start, None, None).expect("a country");
+        assert_eq!(v.accounts, Accounts::Expected);
+        assert!(v.received() > 0.0 && v.spending()[1] > 0.0 && v.debt_interest() > 0.0);
+        assert_eq!(v.spending()[3], 0.0);
+        let monday = Date::new(1925, 1, 7);
+        s.sim.run_until(monday);
+        let v = read(s.world(), Some("BRA"), monday, None, None).expect("a country");
+        assert_eq!(v.accounts, Accounts::Settled);
     }
 
     /// The opening payroll alone is no week's account; a revenue the scenario fills is.

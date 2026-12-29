@@ -1865,6 +1865,9 @@ impl GameData {
                             seas: self.seas.clone().map(Arc::new),
                             state_ids: self.border_rules.state_ids.clone(),
                             goals: switches.theatre_goals,
+                            expedition: switches.theatre_goals
+                                && switches.expedition_by_contingent
+                                && self.theatres.is_some(),
                         })
                     }),
                 centre_km: if switches.fronts || switches.supply_path {
@@ -2059,6 +2062,20 @@ impl GameData {
                             .then(|| self.community_table.clone()),
                         fights_on: switches.colony_fights_on,
                         any_day: switches.colonial_war_any_day,
+                        by_contingent: self
+                            .theatres
+                            .clone()
+                            .filter(|_| {
+                                switches.expedition_by_contingent
+                                    && switches.theatre_goals
+                                    && switches.contingent_moves
+                                    && switches.contingents
+                                    && switches.fronts
+                            })
+                            .map(|theatres| crate::war::expedition::ExpeditionMap {
+                                theatres,
+                                capitals: self.capital_states(),
+                            }),
                     })
                 }),
                 programme: self

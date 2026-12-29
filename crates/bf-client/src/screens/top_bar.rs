@@ -12,6 +12,7 @@ use bf_ui_kit::{Icon, dossier, paint_icon, tool_button};
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 use crate::flags::{Flags, paint_flag};
+use crate::government::Accounts;
 use crate::keys::{self, id};
 use crate::sim::Snapshot;
 use crate::text::{
@@ -254,24 +255,26 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
             }),
         ],
     ));
-    // What a week's accounts give shows once one has closed.
-    let closed = g.filter(|g| g.settled);
+    // Before a week closes, what the budget's rule expects of it; without that, no figure.
+    let known = g.filter(|g| g.accounts != Accounts::Empty);
     let of_week = |tip: &str| {
         let mut tips = vec![i18n.tr(tip)];
-        if g.is_some() && closed.is_none() {
-            tips.push(i18n.tr("tile-first-week"));
+        match g.map(|g| g.accounts) {
+            Some(Accounts::Expected) => tips.push(i18n.tr("tile-expected")),
+            Some(Accounts::Empty) => tips.push(i18n.tr("tile-first-week")),
+            Some(Accounts::Settled) | None => {}
         }
         tips
     };
     out.push(simple(
         "balance",
-        closed.map_or(unknown.clone(), |g| signed_money(i18n, g.balance() * WEEKS)),
+        known.map_or(unknown.clone(), |g| signed_money(i18n, g.balance() * WEEKS)),
         None,
         of_week("tile-balance-tip"),
     ));
     out.push(simple(
         "taxes",
-        closed.map_or(unknown.clone(), |g| {
+        known.map_or(unknown.clone(), |g| {
             share_of_gdp(fx(g.budget.revenue) * WEEKS)
         }),
         None,
@@ -317,7 +320,7 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
         .map(|(k, v)| (i18n.tr(k), money_short(i18n, v)))
         .chain(std::iter::once((
             i18n.tr("tile-debt-interest"),
-            closed.map_or(unknown.clone(), |g| {
+            known.map_or(unknown.clone(), |g| {
                 money_short(i18n, g.debt_interest() * WEEKS)
             }),
         )))
