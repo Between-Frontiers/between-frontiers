@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
+use bf_sim::demography::education::ENROLS;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::research::{Practice, Stage, TechTree};
 use bf_sim::save_format::{decode_world, encode_world};
@@ -60,12 +61,13 @@ fn it_needs_the_schooling_and_off_there_are_no_practices() {
     };
     assert!(why.contains("needs schooling"), "{why}");
     assert!(!off().tree.as_deref().unwrap().has_practices());
-    assert_eq!(practices().count(), 16);
+    assert_eq!(practices().count(), 15);
     let schools: Vec<&str> = (tree().techs.iter())
         .filter(|t| t.practice.and_then(Practice::cuts).is_some())
         .map(|t| t.key.as_str())
         .collect();
-    assert_eq!(schools, ["mass_schooling", "mass_higher_education"]);
+    // Not the university yet: its simulated enrolment runs ahead of history (technologies.ron).
+    assert_eq!(schools, ["mass_schooling"]);
 }
 
 #[test]
@@ -117,23 +119,60 @@ fn the_school_is_read_from_the_enrolment_and_never_goes_back() {
     assert_eq!(stage("GER"), Stage::Diffused);
 }
 
-/// Switching the path on moves nobody's productivity on the first day: today and 1925 are counted
-/// the same way.
+/// Switching the path on moves nobody's productivity on the first month: today and 1925 are counted
+/// the same way, before the first school year is in the world and after it. What a school year does
+/// to the enrolment is real, and counts.
 #[test]
-fn nobody_gains_or_loses_on_the_first_month() {
-    let w = run(on(), &on().new_world(), START, FIRST);
-    no_prototype(&w);
-    let before = run(off(), &off().new_world(), START, FIRST);
-    for (c, (_, country)) in w.countries.iter().enumerate() {
-        for (a, b) in (w.econ.markets[c].tech_tfp.iter()).zip(&before.econ.markets[c].tech_tfp) {
-            let gap = (*a - *b).abs();
-            assert!(
-                gap <= Fixed::from_ratio(2, 1000),
-                "{}: {a:?} {b:?}",
-                country.tag
+fn nobody_gains_or_loses_on_the_first_months() {
+    let school = &tree().techs[tree().tech("mass_schooling").unwrap()];
+    let cuts = Practice::PrimarySchool.cuts().unwrap();
+    let gain = i64::from(school.productivity.iter().map(|p| p.1).max().unwrap());
+    let (mut w, mut before) = (on().new_world(), off().new_world());
+    let mut from = START;
+    for until in [FIRST, Date::new(1925, 2, 23)] {
+        w = run(on(), &w, from, until);
+        before = run(off(), &before, from, until);
+        from = until;
+        no_prototype(&w);
+        let read = !w.education.regions.is_empty();
+        assert_eq!(
+            read,
+            until != FIRST,
+            "the first school year comes after the research"
+        );
+        for (c, (_, country)) in w.countries.iter().enumerate() {
+            let opened = (school.enrolment_1925.iter()).find(|(t, _)| *t == country.tag);
+            let moved = opened
+                .filter(|_| read)
+                .map_or(0, |&(_, e)| (primary(&w, c) - i64::from(e)).abs());
+            // The gain per mille over the way between the cuts, and two for the rounding.
+            let most = 2 + gain * moved / i64::from(cuts.diffused - cuts.innovation);
+            let (now, was) = (
+                &w.econ.markets[c].tech_tfp,
+                &before.econ.markets[c].tech_tfp,
             );
+            for (a, b) in now.iter().zip(was) {
+                assert!(
+                    (*a - *b).abs() <= Fixed::from_ratio(most, 1000),
+                    "{until:?} {}: {a:?} {b:?}, enrolment moved {moved}",
+                    country.tag
+                );
+            }
         }
     }
+}
+
+/// Primary enrolment outside the colonies, per ten thousand of the ages.
+fn primary(w: &GameWorld, c: usize) -> i64 {
+    let (mut pupils, mut children) = (0, 0);
+    for (r, _) in
+        (w.econ.regions.iter().enumerate()).filter(|(_, r)| usize::from(r.market) == c && !r.colony)
+    {
+        let ages = &w.demography.ages[r];
+        pupils += w.education.regions[r].pupils(ages)[0];
+        children += ENROLS[0].clone().map(|g| ages[g].max(0)).sum::<i64>();
+    }
+    pupils * 10_000 / children.max(1)
 }
 
 /// The hospitals take the chlorination to people: with nobody served it goes at a quarter of the

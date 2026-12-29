@@ -467,7 +467,10 @@ impl System<GameWorld> for Research {
                     let (mut stage, mut progress) =
                         tech.without_prototype(state.stage[c][t], state.progress[c][t]);
                     // The school is no programme: its stage is what the enrolment shows.
-                    if let Some(cuts) = practice.cuts() {
+                    // Until the first school year of a campaign there is none to read: 1925 holds.
+                    if let Some(cuts) = practice.cuts()
+                        && !world.education.regions.is_empty()
+                    {
                         let enrolment = service.enrolment[cuts.level];
                         if stage != Stage::Unknown || enrolment >= cuts.innovation {
                             (stage, progress) = cuts.read(stage, enrolment);

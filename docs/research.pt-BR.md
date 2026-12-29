@@ -355,7 +355,7 @@ primeiro, `Method::output_value`).
 
 Prática é o que um país adota **ensinando gente** (na escola, no posto, na loja, na fazenda, no
 escritório) a usar coisa que já se compra ou que outra tecnologia da árvore fabrica. O que pede objeto,
-substância, semente, programa, arma ou instalação nova é produto. São 16 práticas, marcadas por
+substância, semente, programa, arma ou instalação nova é produto. São 15 práticas, marcadas por
 `practice` em `technologies.ron`; as demais seguem os quatro estágios.
 
 A prática não tem protótipo: anda por **Ciência → Inovação → Difundida**. Por dentro, Inovação é o
@@ -368,10 +368,14 @@ idade, somados no país) e não volta atrás.
 | Prática | Inovação | Difundida |
 |---|---|---|
 | Escola pública obrigatória | primária ≥ 25 % | ≥ 80 % |
-| Universidade de massa | superior ≥ 15 % | ≥ 50 % |
 
-Os 15 % são de Trow (*From Mass Higher Education to Universal Access*, 2000), que chama de universal
-passar de um terço ou metade; a metade e os cortes da primária são valores de desenho.
+Os cortes são valores de desenho.
+
+**A universidade de massa ainda não está neste caminho** e segue como produto, com protótipo. Ela seria
+lida da matrícula superior, com Inovação em 15 % (Trow, *From Mass Higher Education to Universal
+Access*, 2000) e Difundida em 50 %. No jogo a matrícula americana passa de 15 % já em 1930, contra
+depois de 1945 na história, e a prática chegaria cedo demais. Entra quando a calibração corrigir a
+matrícula; basta devolver `practice: Some(HigherEducation)` à tecnologia.
 
 **As outras 14 andam com o serviço que as aplica**, não com o laboratório nem com a fábrica. O alcance
 vai de 0,25 a 1: saúde, a parte do povo que os hospitais atendem; ensino a distância, a matrícula
@@ -386,8 +390,8 @@ Inovação → Difundida   (0,5 + alfabetização) × alcance × (1 + mundo em D
 
 - **O ganho é gradual:** na Inovação o peso vai de 0,1 a 1 com o progresso (no produto é 0,5 fixo). O
   ponto de partida de 1925 se conta do mesmo jeito, para ninguém ganhar nem perder por isso.
-- **Uso sem fabricar** continua nas práticas de saúde, loja, empresa e campo. As duas de escola o
-  perdem: não se importa escola.
+- **Uso sem fabricar** continua nas práticas de saúde, loja, empresa e campo. A escola o perde:
+  não se importa escola.
 - **Protótipo antigo** (campanha salva, tratado) vira Ciência com a parte do caminho já feita, todo
   mês. País novo recebe a prática no estágio de quem o perdeu, no máximo Inovação, com progresso zero.
   Tratado que oferece protótipo de prática é recusado.
