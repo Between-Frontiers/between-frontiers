@@ -140,12 +140,12 @@ fn press(h: &mut Game<'_>, part: &str) {
     // A folder has others of the same name over and under what is in sight.
     let sight = h.ctx.content_rect().shrink2(egui::vec2(0.0, 40.0));
     let sight = sight.with_min_y(180.0);
-    let found = h.query_all_by_label_contains(part);
-    let mut seen = found.filter(|n| sight.contains(n.rect().center()));
-    (seen.next())
-        .or_else(|| h.query_all_by_label_contains(part).next())
+    let all: Vec<_> = h.query_all_by_label_contains(part).collect();
+    let seen = all.iter().find(|n| sight.contains(n.rect().center()));
+    seen.or(all.first())
         .unwrap_or_else(|| panic!("no {part:?} on the screen"))
         .click();
+    drop(all);
     settle(h);
     h.event(egui::Event::PointerGone);
     settle(h);
