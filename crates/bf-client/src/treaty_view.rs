@@ -77,6 +77,8 @@ pub struct Peace {
     pub end_years: u32,
     /// `Switches::ai_peace`: the AI accepts the peace that gives it its war's demand.
     pub own_victory: bool,
+    /// The day the draft would be sent, for the cooldown of a refused one.
+    pub today: Option<Date>,
 }
 
 /// PG1 (`Switches::payment_within_cash`): what a country that pays can pay at sight, for a payment
@@ -346,11 +348,8 @@ pub fn weigh(
         bar,
         veto,
         likely,
-        blocked: if sending {
-            treaty_table::blocked(world, me, other, proposal)
-        } else {
-            None
-        },
+        blocked: (peace.today.filter(|_| sending))
+            .and_then(|today| treaty_table::blocked(world, me, other, proposal, today)),
         notes,
         members: Vec::new(),
         proposal: proposal.clone(),

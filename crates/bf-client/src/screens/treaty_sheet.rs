@@ -381,7 +381,13 @@ pub(super) fn outcome(
             } else {
                 Mark::Signs
             };
-            plain(mark, title, forecast(balance))
+            // `Switches::even_peace`: the end of a war at no cost.
+            let line = if total == 0.0 {
+                i18n.tr("out-even-peace-line")
+            } else {
+                balance
+            };
+            plain(mark, title, forecast(line))
         }
         Some(Likely::Counter(_)) if round < ROUNDS => {
             plain(Mark::Counter, country("out-counters"), forecast(balance))

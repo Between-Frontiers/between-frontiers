@@ -960,19 +960,14 @@ fn coalition(ui: &mut Ui, i18n: &I18n, w: &Weighed) {
                         &[("country", arg(country_name(i18n, &m.tag)))],
                     )
                 } else {
-                    i18n.tr_args(
-                        "table-coalition-refuses",
-                        &[
-                            ("country", arg(country_name(i18n, &m.tag))),
-                            (
-                                "term",
-                                arg(why.map_or_else(
-                                    || i18n.tr("table-term-unknown"),
-                                    |t| i18n.tr(&format!("term-{}", t.key())),
-                                )),
-                            ),
-                        ],
-                    )
+                    let country = ("country", arg(country_name(i18n, &m.tag)));
+                    match why {
+                        Some(t) => {
+                            let term = arg(i18n.tr(&format!("term-{}", t.key())));
+                            i18n.tr_args("table-coalition-refuses", &[country, ("term", term)])
+                        }
+                        None => i18n.tr_args("table-coalition-refuses-even", &[country]),
+                    }
                 };
                 ui.add(
                     egui::Label::new(RichText::new(text).font(sans(size::SMALL)).color(if *yes {
@@ -1416,25 +1411,20 @@ pub fn closed_label(
             &[("country", country), ("date", date)],
         ),
         Outcome::Refused(term) => {
-            let who = if c.from == me {
-                "table-closed-refused-them"
-            } else {
-                "table-closed-refused-me"
-            };
-            i18n.tr_args(
-                who,
-                &[
-                    ("country", country),
-                    ("date", date),
-                    (
-                        "term",
-                        arg(term.map_or_else(
-                            || i18n.tr("table-term-unknown"),
-                            |t| i18n.tr(&format!("term-{}", t.key())),
-                        )),
-                    ),
-                ],
-            )
+            let args = [("country", country), ("date", date)];
+            match term {
+                _ if c.from != me => i18n.tr_args("table-closed-refused-me", &args),
+                Some(t) => {
+                    let term = arg(i18n.tr(&format!("term-{}", t.key())));
+                    let [country, date] = args;
+                    i18n.tr_args(
+                        "table-closed-refused-them",
+                        &[country, date, ("term", term)],
+                    )
+                }
+                // No term against it: it gained nothing.
+                None => i18n.tr_args("table-closed-refused-even", &args),
+            }
         }
         Outcome::Countered(_) => i18n.tr_args(
             "table-closed-countered",
