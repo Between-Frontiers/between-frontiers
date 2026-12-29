@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bf_ui_kit::palette::{Rgb, map as colors};
+use bf_ui_kit::palette::{Rgb, fill, map as colors};
 use bf_ui_kit::theme;
-use egui::{Color32, Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
+use egui::{Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
 use super::lens::Lens;
 use super::state_borders::StateBorders;
@@ -60,6 +60,9 @@ pub struct FrontInk {
 
 /// How far from the line, in points, the pointer still means it.
 const REACH: f32 = 6.0;
+/// Text size of the men on a counter, and of those on their way.
+const MEN: f32 = 15.0;
+const COMING: f32 = 13.0;
 /// From the line to the middle of its counter, in points.
 const APART: f32 = 36.0;
 
@@ -188,7 +191,7 @@ impl FrontInk {
             (4.0, None),
         ] {
             painter.extend(courses.iter().map(|(c, points)| {
-                let ink = ink.unwrap_or(Color32::from_rgb(c[0], c[1], c[2]));
+                let ink = ink.unwrap_or(fill(*c));
                 Shape::line(points.clone(), Stroke::new(wide, ink))
             }));
         }
@@ -206,11 +209,11 @@ impl FrontInk {
                 continue;
             };
             let ink = colors::label_ink(255);
-            let font = theme::sans_semibold(15.0);
+            let font = theme::sans_semibold(MEN);
             let men = painter.layout_no_wrap(men.clone(), font, ink);
             let coming = coming
                 .as_ref()
-                .map(|t| painter.layout_no_wrap(t.clone(), theme::sans_medium(13.0), ink));
+                .map(|t| painter.layout_no_wrap(t.clone(), theme::sans_medium(COMING), ink));
             let below = coming.as_ref().map_or(Vec2::ZERO, |g| g.size());
             let size = vec2(
                 (men.size().x + 40.0).max(below.x + 12.0),
@@ -224,7 +227,7 @@ impl FrontInk {
             if !rect.contains_rect(piece) {
                 continue;
             }
-            let colour = Color32::from_rgb(c.colour[0], c.colour[1], c.colour[2]);
+            let colour = fill(c.colour);
             painter.rect_filled(piece.translate(vec2(1.5, 2.5)), 3.0, colors::label_ink(90));
             painter.rect_filled(piece, 3.0, colors::label_paper(255));
             let edge = Stroke::new(1.5, colors::label_ink(255));
