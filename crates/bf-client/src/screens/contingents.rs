@@ -11,9 +11,9 @@ use bf_sim::game::GameCommand;
 use bf_sim::war::contingents::{COHESION_WEEKS, Contingent, MOST, NAME_CHARS, Refusal, Stand};
 use bf_sim::war::fronts::Place;
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold};
-use bf_ui_kit::tokens::{control, radius, size, space};
-use bf_ui_kit::{Button, ButtonSize, figure, ink, troops};
-use egui::{Align, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use bf_ui_kit::tokens::{control, size, space};
+use bf_ui_kit::{Button, ButtonSize, figure, ink, paint_row_rule, paint_rule, picked_row, troops};
+use egui::{Align, Pos2, Rect, Sense, Ui, Vec2};
 
 use super::budget::pct;
 use super::defence_table::{TICK, arrow, tick, under_pointer};
@@ -112,8 +112,7 @@ pub fn heads(ui: &mut Ui, cx: &TabContext<'_>) {
     write("contingents-col-count", count, Align::Max, count - name);
     write("forces-col-men", men, Align::Max, men - count);
     write("contingents-col-state", state, Align::Max, state - men);
-    let rule = Stroke::new(1.0, ink(ui).border);
-    ui.painter().hline(rect.x_range(), rect.bottom(), rule);
+    paint_rule(ui, rect, rect.bottom());
 }
 
 /// The lines: each theatre, and its contingents where it is open.
@@ -224,8 +223,7 @@ fn theatre_row(
     let room = end - men_end - space::LG;
     let small = (sans(size::SMALL), inks.text_muted);
     put_line(ui, &state, small, at(end), Align::Max, room);
-    ui.painter()
-        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, inks.border));
+    paint_rule(ui, rect, rect.bottom());
 
     // The box marks all of the theatre; the rest of the line opens it.
     let center = at(ARROW_W + TICK / 2.0);
@@ -307,8 +305,7 @@ fn contingent_row(
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, &said));
     let inks = ink(ui);
     if on {
-        ui.painter()
-            .rect_filled(rect, radius::HAIR, inks.accent_soft);
+        picked_row(ui, rect);
     }
     under_pointer(ui, rect, &response);
     let at = |x: f32| Pos2::new(rect.left() + x, rect.center().y);
@@ -341,8 +338,7 @@ fn contingent_row(
     let small = (sans(size::SMALL), inks.text_muted);
     let room = end - men_end - space::LG;
     put_line(ui, &state, small, at(end), Align::Max, room);
-    let faint = Stroke::new(1.0, inks.border.gamma_multiply(0.5));
-    ui.painter().hline(rect.x_range(), rect.bottom(), faint);
+    paint_row_rule(ui, rect);
     let mut tip = format!("{name}\n{state}");
     if loose.is_some() {
         let weeks = [("weeks", Arg::Num(COHESION_WEEKS as f64))];

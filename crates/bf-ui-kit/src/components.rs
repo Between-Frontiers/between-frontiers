@@ -1307,6 +1307,12 @@ pub fn paint_rule(ui: &Ui, rect: Rect, y: f32) {
         .hline(rect.x_range(), y, Stroke::new(1.0, ink(ui).border));
 }
 
+/// The light rule under one row of a list.
+pub fn paint_row_rule(ui: &Ui, row: Rect) {
+    let faint = Stroke::new(1.0, ink(ui).border.gamma_multiply(0.5));
+    ui.painter().hline(row.x_range(), row.bottom(), faint);
+}
+
 /// The head of a lever the government may fix: its name on the left and, on the right, the
 /// choice between the historical rule and a value fixed by the government. Returns whether the
 /// choice changed and the rectangles of the two options (for key tips).

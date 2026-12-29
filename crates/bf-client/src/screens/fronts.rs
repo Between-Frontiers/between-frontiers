@@ -173,7 +173,7 @@ pub(super) fn division_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> Str
     let kind = i18n.tr_args(
         "fronts-division",
         &[
-            ("id", arg(d.id.to_string())),
+            ("id", arg((d.id + 1).to_string())),
             ("unit", arg(unit)),
             ("generation", Arg::Num(f64::from(d.generation) + 1.0)),
         ],
