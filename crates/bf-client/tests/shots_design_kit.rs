@@ -100,7 +100,8 @@ fn polity(ui: &mut Ui) {
             now: 0.612,
             mark: Some((
                 0.5,
-                "Guerra civil · legitimidade ≤ 50,0 %\n11,2 p.p. acima do limite",
+                "Guerra civil · legitimidade ≤ 50,0 % · 11,2 p.p. acima\n\
+                 e apoio à troca de regime ≥ 40,0 % · hoje 40,6 %",
             )),
             warns: true,
             tip: "",

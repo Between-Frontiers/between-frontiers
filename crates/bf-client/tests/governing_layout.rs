@@ -143,6 +143,82 @@ const WORDS: [(&str, [&str; 7]); 2] = [
     ),
 ];
 
+/// Whether the file of the row that starts with `row` shows from its first text, which has `first`,
+/// right under the row or the head that stays for it; and the law of `link` still in sight.
+fn from_its_start(h: &H, row: &str, first: &str, link: &str) -> Result<(), String> {
+    let all = nodes(h);
+    let find = |role: Option<egui::accesskit::Role>, part: &str| {
+        let mut found = all.iter().filter(|n| {
+            !n.scrolled && role.is_none_or(|r| n.role == r) && n.label.starts_with(part)
+        });
+        found.next_back().map(|n| (n.shown, n.rect))
+    };
+    let button = Some(egui::accesskit::Role::Button);
+    let (head, _) = find(button, row).ok_or("the row is out of sight")?;
+    let (shown, text) = find(None, first).ok_or("the start of the file is out of sight")?;
+    if text.top() < head.bottom() - 1.0 || text.top() > head.bottom() + 24.0 {
+        return Err(format!("row {head:?}, file from {text:?}"));
+    }
+    if shown.height() < text.height() - 1.0 {
+        return Err(format!(
+            "the start of the file is cut: {shown:?} of {text:?}"
+        ));
+    }
+    if !link.is_empty() && find(button, link).is_none() {
+        return Err(format!("{link:?} is out of sight"));
+    }
+    Ok(())
+}
+
+/// A file opens from its start on every width, the law a movement asks for stays with it, and on a
+/// tall screen the folder is as tall as before once the file is closed.
+#[test]
+fn a_file_opens_from_its_start() {
+    let env = rules_env::rules_env();
+    let mut failures = Vec::new();
+    for (tag, rules, row, first, link) in [
+        ("GBR", RULES, "Trabalhadores: ", "Assalariados", ""),
+        (
+            "ESP",
+            WAR,
+            "Troca de regime: ",
+            "Um governo que deixa",
+            "Estado de partido único",
+        ),
+    ] {
+        env.set(rules);
+        let mut s = session(tag, rules);
+        if tag == "ESP" {
+            unsettle(&mut s, tag);
+        }
+        let (mut h, user) = open(&s, tag, "pt-BR", "start");
+        for (w, hh) in [(960.0, 540.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            h.set_size(egui::vec2(w, hh));
+            settle(&mut h);
+            let height = |h: &H| {
+                let all = nodes(h);
+                let window = all.iter().find(|n| n.label == "government");
+                window.expect("the window").rect.height()
+            };
+            let before = height(&h);
+            press(&mut h, row);
+            settle(&mut h);
+            h.run_steps(30);
+            if let Err(e) = from_its_start(&h, row, first, link) {
+                failures.push(format!("{tag} {w}: {e}"));
+            }
+            press(&mut h, row);
+            settle(&mut h);
+            if (height(&h) - before).abs() > 1.0 {
+                failures.push(format!("{tag} {w}: {before} before, {} after", height(&h)));
+            }
+        }
+        drop(h);
+        let _ = std::fs::remove_dir_all(&user);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The part the movements take, in the sum of the legitimacy.
 fn movements(locale: &str) -> &'static str {
     if locale == "en" {

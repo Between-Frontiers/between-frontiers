@@ -120,60 +120,118 @@ fn way(ui: &Ui, rect: Rect, y: f32) {
     ui.painter().galley(at, g, ink(ui).accent);
 }
 
-/// Height of the [`held_row`].
+/// Height of the line of a [`Held`].
 const HELD_H: f32 = 32.0;
 
-/// The head of a file whose row `row` went out of sight above while its file, down to `bottom`, is
-/// still in view: the name, the side it is on and its value in one line at the top of the page.
-/// Drawn after the page it stands over. Pressed, it closes the file. `None` while the row shows.
-pub fn held_row(
-    ui: &Ui,
-    row: Rect,
-    bottom: f32,
-    [name, side, value]: [&str; 3],
-) -> Option<Response> {
-    let top = ui.clip_rect().top();
-    if row.top() >= top || bottom <= top + HELD_H {
-        return None;
+/// The head of a file whose row went out of sight above while its file is still in view: the name,
+/// the side it is on and its value at the top of the page, with what the row links to beside the name
+/// or, in a narrow column, under it. Drawn after the page it stands over.
+pub struct Held<'a> {
+    pub name: &'a str,
+    pub side: &'a str,
+    pub value: &'a str,
+    /// What the row links to and where that is, for its tip; an empty name for no link.
+    pub link: [&'a str; 2],
+}
+
+/// The two places of a [`Held`]: the row, which closes the file, and its link.
+pub struct HeldParts {
+    pub row: Response,
+    pub link: Option<Response>,
+}
+
+impl Held<'_> {
+    /// The name, the value and the link in a row `width` wide, and whether the link goes under.
+    fn lay(&self, ui: &Ui, width: f32) -> ([Arc<Galley>; 3], bool) {
+        let i = ink(ui);
+        let value = number(ui, self.value);
+        let room = width - ARROW_W - value.size().x - space::SM - space::XS;
+        let font = sans_semibold(sized(ui, size::SMALL));
+        let name = lines(ui, self.name, font, i.text, (room, 1));
+        let told = match self.link[0] {
+            "" => String::new(),
+            link => format!("{link} →"),
+        };
+        let small = sans(sized(ui, size::SMALL));
+        let link = lines(ui, &told, small, i.accent, (width - ARROW_W, 1));
+        let beside = name.size().x + space::SM + link.size().x <= room;
+        let under = !told.is_empty() && !beside;
+        ([name, value, link], under)
     }
-    let i = ink(ui);
-    let rect = Rect::from_x_y_ranges(row.x_range(), top..=top + HELD_H);
-    let response = ui.interact(rect, ui.scope_id().with("held row"), Sense::click());
-    // With what is left of a taller row under it.
-    let cover = Rect::from_x_y_ranges(row.x_range(), top..=row.bottom().max(rect.bottom()));
-    ui.painter().rect_filled(
-        cover.expand2(vec2(space::XS, 0.0)),
-        0,
-        crate::tokens::dossier::PAPER,
-    );
-    lit(ui, rect, &response, true);
-    let mid = rect.center().y;
-    arrow(ui, rect, mid, true);
-    let mut right = rect.right() - ARROW_W;
-    let put = |g: Arc<Galley>, x: f32| {
-        let at = pos2(x, mid - g.size().y / 2.0);
-        ui.painter().galley(at, g, i.text);
+
+    /// How tall it stands over a page `width` wide.
+    pub fn height(&self, ui: &Ui, width: f32) -> f32 {
+        match self.lay(ui, width) {
+            ([_, _, link], true) => HELD_H + link.size().y,
+            _ => HELD_H,
+        }
+    }
+
+    /// `None` while the row at `row` shows, and once its file, down to `bottom`, is gone too.
+    pub fn show(self, ui: &Ui, row: Rect, bottom: f32) -> Option<HeldParts> {
+        let top = ui.clip_rect().top();
+        let height = self.height(ui, row.width());
+        if row.top() >= top || bottom <= top + height {
+            return None;
+        }
+        let i = ink(ui);
+        let rect = Rect::from_x_y_ranges(row.x_range(), top..=top + height);
+        let response = ui.interact(rect, ui.scope_id().with("held row"), Sense::click());
+        // With what is left of a taller row under it.
+        let cover = Rect::from_x_y_ranges(row.x_range(), top..=row.bottom().max(rect.bottom()));
+        ui.painter().rect_filled(
+            cover.expand2(vec2(space::XS, 0.0)),
+            0,
+            crate::tokens::dossier::PAPER,
+        );
+        lit(ui, rect, &response, true);
+        let ([name, value, link], under) = self.lay(ui, rect.width());
+        let mid = top + HELD_H / 2.0;
+        arrow(ui, rect, mid, true);
+        let right = rect.right() - ARROW_W - value.size().x;
+        let left = rect.left() + space::XS;
+        let after = left + name.size().x + space::SM;
+        let put = |g: Arc<Galley>, x: f32| {
+            let at = pos2(x, mid - g.size().y / 2.0);
+            ui.painter().galley(at, g, i.text);
+        };
+        put(value, right);
+        put(name, left);
+        let font = sans(sized(ui, size::SMALL));
+        let side = one_line(ui, self.side, font, i.text_muted, f32::INFINITY);
+        // The side is the first to give way: the row it came from still tells it.
+        if !self.side.is_empty() && after + side.size().x <= right - space::SM {
+            put(side, after);
+        }
+        let link = (!self.link[0].is_empty()).then(|| {
+            let at = if under {
+                pos2(left, top + HELD_H - space::XS)
+            } else {
+                pos2(after, mid - link.size().y / 2.0)
+            };
+            linked(ui, link, at, &response, self.link)
+        });
+        crate::dossier::hold(ui, rect.bottom());
+        let text = format!("{}: {}", self.name, self.value);
+        let row = button(response, true, text.trim_end_matches(": "), self.side);
+        Some(HeldParts { row, link })
+    }
+}
+
+/// The link of a row at `at`, underlined: `name` and where it leads, for its tip.
+fn linked(ui: &Ui, g: Arc<Galley>, at: egui::Pos2, row: &Response, to: [&str; 2]) -> Response {
+    let color = ink(ui).accent;
+    let place = Rect::from_min_size(at, g.size());
+    ui.painter().galley(at, g, color);
+    let link = ui.interact(place, row.id.with("wants"), Sense::click());
+    let wide = if link.hovered() || link.has_focus() {
+        2.0
+    } else {
+        1.0
     };
-    if !value.is_empty() {
-        let g = number(ui, value);
-        right -= g.size().x;
-        put(g, right);
-        right -= space::SM;
-    }
-    let left = rect.left() + space::XS;
-    let font = sans_semibold(sized(ui, size::SMALL));
-    let g = lines(ui, name, font, i.text, (right - left, 1));
-    let after = left + g.size().x + space::SM;
-    put(g, left);
-    let font = sans(sized(ui, size::SMALL));
-    let g = one_line(ui, side, font, i.text_muted, f32::INFINITY);
-    // The side is the first to give way: the row it came from still tells it.
-    if !side.is_empty() && after + g.size().x <= right {
-        put(g, after);
-    }
-    crate::dossier::hold(ui, rect.bottom());
-    let text = format!("{name}: {value}");
-    Some(button(response, true, text.trim_end_matches(": "), side))
+    let line = Stroke::new(wide, color);
+    ui.painter().hline(place.x_range(), place.bottom(), line);
+    button(link, false, to[0], to[1])
 }
 
 /// What a row opened: set in under it, with a line down its side.
@@ -285,7 +343,7 @@ pub struct Level<'a> {
     pub seal: &'a str,
     /// From 0 to 1.
     pub now: f64,
-    /// Where a rule begins, from 0 to 1, and what it is with how far it stands: up to two lines.
+    /// Where a rule begins, from 0 to 1, and what it is with how far it stands.
     pub mark: Option<(f64, &'a str)>,
     /// The rest of what the rule asks already holds: its line is a warning.
     pub warns: bool,
@@ -299,6 +357,8 @@ impl Level<'_> {
         const PAST: f32 = 4.0;
         /// The room of the mark of a warning.
         const ALERT: f32 = size::BODY + space::XS;
+        /// Two conditions, each in two lines where the column is narrow.
+        const MARK_ROWS: usize = 4;
         let i = ink(ui);
         let width = ui.available_width();
         let small = sans(sized(ui, size::SMALL));
@@ -326,7 +386,7 @@ impl Level<'_> {
                 true => (i.danger, width - ALERT),
                 false => (i.text_muted, width),
             };
-            let g = lines(ui, text, small, color, (room, 2));
+            let g = lines(ui, text, small, color, (room, MARK_ROWS));
             (at.clamp(0.0, 1.0) as f32, g)
         });
         let under = if beside || self.seal.is_empty() {
@@ -575,19 +635,13 @@ impl Asking<'_> {
         ui.painter().galley(at, value, i.text);
         ui.painter().galley(pos2(left, y), name, i.text);
         arrow(ui, rect, y + first / 2.0, self.picked);
-        let place = Rect::from_min_size(pos2(left, y + first + space::XS), wants.size());
-        ui.painter().galley(place.min, wants, color);
-        let wants = self.leads.then(|| {
-            let link = ui.interact(place, response.id.with("wants"), Sense::click());
-            let wide = if link.hovered() || link.has_focus() {
-                2.0
-            } else {
-                1.0
-            };
-            let line = Stroke::new(wide, color);
-            ui.painter().hline(place.x_range(), place.bottom(), line);
-            button(link, false, self.wants, self.path)
-        });
+        let place = pos2(left, y + first + space::XS);
+        let wants = if self.leads {
+            Some(linked(ui, wants, place, &response, [self.wants, self.path]))
+        } else {
+            ui.painter().galley(place, wants, color);
+            None
+        };
         let line = Stroke::new(1.0, i.border);
         ui.painter().hline(rect.x_range(), rect.bottom(), line);
         let text = format!("{}: {}", self.name, self.value);
@@ -748,7 +802,8 @@ mod tests {
                         now,
                         mark: Some((
                             at,
-                            "Guerra civil · legitimidade ≤ 50,0 %\n48,8 p.p. acima do limite",
+                            "Guerra civil · legitimidade ≤ 50,0 % · 48,8 p.p. acima\n\
+                             e apoio à troca de regime ≥ 40,0 % · hoje 30,9 %",
                         )),
                         warns: now < 0.5,
                         tip: "",
@@ -790,8 +845,13 @@ mod tests {
             let (_, texts) = drawn(300.0, |ui| {
                 let at = ui.clip_rect().top();
                 let row = Rect::from_min_size(pos2(0.0, at + top), vec2(300.0, 40.0));
-                let words = ["Trabalhadores", "Fora do governo", "33,6 %"];
-                found = held_row(ui, row, at + bottom, words).is_some();
+                let held = Held {
+                    name: "Trabalhadores",
+                    side: "Fora do governo",
+                    value: "33,6 %",
+                    link: ["", ""],
+                };
+                found = held.show(ui, row, at + bottom).is_some();
             });
             assert_eq!(found, !texts.is_empty());
             found
@@ -799,6 +859,41 @@ mod tests {
         assert!(!held(0.0, 300.0), "the row shows");
         assert!(held(-50.0, 300.0));
         assert!(!held(-300.0, 20.0), "the file is gone too");
+    }
+
+    /// What a movement asks for stays with its name, beside it where both fit and under it where
+    /// they do not.
+    #[test]
+    fn the_link_of_a_held_row_stays_whole() {
+        for (width, under) in [(230.0, true), (300.0, true), (800.0, false)] {
+            let mut height = 0.0;
+            let (_, texts) = drawn(width, |ui| {
+                let top = ui.clip_rect().top();
+                let row = Rect::from_min_size(pos2(0.0, top - 60.0), vec2(width, 50.0));
+                let held = Held {
+                    name: "Fim do trabalho forçado colonial",
+                    side: "",
+                    value: "−36,9 p.p.",
+                    link: ["Separação entre Igreja e Estado", ""],
+                };
+                height = held.height(ui, width);
+                assert!(
+                    held.show(ui, row, top + 300.0)
+                        .expect("held")
+                        .link
+                        .is_some()
+                );
+            });
+            assert_eq!(height > HELD_H, under, "{width}");
+            let area =
+                Rect::from_min_size(pos2(0.0, texts[0].1.top().min(0.0)), vec2(width, height));
+            apart(area, &texts);
+            assert!(
+                texts
+                    .iter()
+                    .any(|(t, _)| t == "Separação entre Igreja e Estado →")
+            );
+        }
     }
 
     #[test]

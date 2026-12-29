@@ -524,6 +524,20 @@ mod tests {
             "no country tests where the movement cannot grow"
         );
         s.sim.run_until(Date::new(1926, 7, 1));
+        // More people in the street than on the day of the measure: a part of its own closes the sum.
+        let italy = (s.world().countries.iter())
+            .position(|(_, c)| c.tag == "ITA")
+            .expect("Italy");
+        let read = |s: &Session| Board::read(s.world(), &rules, "ITA", s.clock().date);
+        let before = read(&s).expect("a government");
+        let regime = |m: &Mobilized| p.movements[usize::from(m.kind)].key == "regime_change";
+        let k = (before.mobilized.iter())
+            .find(|m| !m.weekly && m.share > 0 && !regime(m))
+            .expect("a movement")
+            .kind;
+        s.sim.world_mut().politics.movements[italy][usize::from(k)].support = 1000;
+        let after = read(&s).expect("a government");
+        assert!(after.movements > before.movements && after.since() != 0);
         let world = s.world();
         for (c, (_, country)) in world.countries.iter().enumerate() {
             let legitimacy = i32::from(world.politics.legitimacy(c));

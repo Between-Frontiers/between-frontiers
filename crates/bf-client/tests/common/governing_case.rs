@@ -15,6 +15,16 @@ pub const WAR: &str = "who_governs,characters,forces,crisis,war,civil_war";
 /// movements take 46 % of the legitimacy, which is then what its parts add up to, as on the day of a
 /// measure.
 pub fn unsettle(s: &mut bf_sim::game::Session, tag: &str) {
+    shake(s, tag, |sum, support| sum > 540 && support < 1000);
+}
+
+/// Leaves `tag` with all the support a civil war asks for, over the legitimacy it asks for: the other
+/// movements go quiet, from the first, until the sum leaves it there.
+pub fn alarm(s: &mut bf_sim::game::Session, tag: &str) {
+    shake(s, tag, |_, support| support < 400);
+}
+
+fn shake(s: &mut bf_sim::game::Session, tag: &str, more: impl Fn(i32, u16) -> bool) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data = bf_sim::data::GameData::load(&root).expect("game data");
     let p = data.politics.as_ref().expect("politics");
@@ -32,9 +42,16 @@ pub fn unsettle(s: &mut bf_sim::game::Session, tag: &str) {
             .expect("the government")
             .sum()
     };
-    while sum(world) > 540 && world.politics.movements[c][regime].support < 1000 {
+    while more(sum(world), world.politics.movements[c][regime].support) {
         world.politics.movements[c][regime].support += 1;
     }
+    for k in (0..p.movements.len()).filter(|&k| k != regime) {
+        if sum(world) > 500 {
+            break;
+        }
+        world.politics.movements[c][k].support = 0;
+    }
+    assert!(sum(world) > 500, "over the limit of the legitimacy");
     world.politics.legitimacy[c] = u16::try_from(sum(world)).expect("a legitimacy");
 }
 

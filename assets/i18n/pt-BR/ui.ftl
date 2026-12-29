@@ -462,11 +462,14 @@ governing-points = { $value } p.p.
 governing-measured = medida em { $date }
 governing-legitimacy-tip = Consentimento às leis em vigor. Mede-se uma vez por ano, em 1º de janeiro.
 governing-unrest-tip = Neste país, o movimento por outra forma de governo cresce com legitimidade de até { $at } e desemprego de { $idle } ou mais entre quem ele atrai.
-governing-civil-war = Guerra civil · legitimidade ≤ { $at }
-    { $gap } p.p. acima do limite
-governing-civil-war-now = Guerra civil · legitimidade ≤ { $at }
-    No limite ou abaixo dele
+governing-civil-war = Guerra civil · legitimidade ≤ { $at } · { $stands }
+    e apoio à troca de regime ≥ { $mark } · hoje { $now }
+governing-civil-war-above = { $gap } p.p. acima
+governing-civil-war-reached = no limite ou abaixo
 governing-civil-war-support = Guerra civil · apoio ≥ { $at }
+    { $gap } p.p. abaixo do limite
+governing-civil-war-support-now = Guerra civil · apoio ≥ { $at }
+    No limite ou acima dele
 governing-civil-war-tip = Guerra civil: começa quando legitimidade é de até { $at }, o apoio a { $movement } é de { $mark } ou mais (hoje { $now }), o país não está em guerra e a forma de governo ainda não é { $regime }.
 governing-part-base = Base
 governing-parts-tip = As parcelas somam a partir de 100 %.
@@ -507,15 +510,15 @@ governing-leader = Líder
 governing-of-people = Da população, representa
 governing-of-income = Da renda, representa
 governing-weight-tip = A força do grupo é uma média das duas parcelas: quanto mais gente vota, mais pesa a da população.
-governing-formed = Composição desde
+governing-formed = Composição desde { $date }
 governing-formed-tip = A data em que os grupos no governo passaram a ser estes; no começo da campanha, a data de início.
-governing-balance = Saldo das leis desde então
+governing-balance = Saldo das leis desde { $date }
 governing-laws-points = { $value } pontos
-governing-balance-tip = Se as leis mudadas desde então agradaram ao grupo, de −100 a +100 pontos.
+governing-balance-tip = Se as leis mudadas desde que o governo tem esta composição agradaram ao grupo, de −100 a +100 pontos.
 governing-wants-most = Quer no lugar da lei atual, em pontos
 governing-rejects-most = Rejeita no lugar da lei atual, em pontos
 governing-in-force-now = Vale hoje: { $name }
-governing-wants-tip = Posição do grupo na troca da lei em vigor por esta, a mesma da pasta Leis. 50 pontos são uma posição inteira. No seu país os pontos só informam: quem troca a lei é você. Nos outros, pesam na escolha do governo.
+governing-wants-tip = Soma do que cada efeito da troca pesa para o grupo. Acima de zero, ele quer a lei; abaixo, rejeita.
 governing-support = Apoio entre quem pode aderir
 governing-support-tip = Das pessoas que poderiam entrar no movimento, a parcela que o apoia.
 governing-mobilizes = Na rua, da população
