@@ -10,6 +10,7 @@ pub mod dossier;
 pub mod figures;
 pub mod flow;
 pub mod icons;
+pub mod methods;
 pub mod months;
 pub mod orders;
 pub mod palette;
