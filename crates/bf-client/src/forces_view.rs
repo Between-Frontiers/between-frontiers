@@ -35,6 +35,18 @@ pub struct ForceRow {
     pub origin: MenOf,
     /// The equipment furthest short, by value; `None` when nothing is.
     pub lack: Option<Lack>,
+    /// Part of it moves by itself to the next generation; `None` when nothing does.
+    pub modernizing: Option<Modernizing>,
+}
+
+/// The modernization in peace (`war::system`): each week a share of the type may take the
+/// equipment of the next generation, as far as the military budget pays for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Modernizing {
+    /// The generation it moves to, 1 for that of 1925.
+    pub to: u8,
+    /// Elements a year at most.
+    pub most: f64,
 }
 
 /// The equipment a type lacks most, and what is coming of it.
@@ -1256,10 +1268,26 @@ pub fn read(
                 standard: standard.map(f).filter(|x| *x < 1.0),
                 origin,
                 lack: None,
+                modernizing: None,
             }),
         }
         let at = at.unwrap_or(rows.len() - 1);
         lacks.resize_with(rows.len(), Default::default);
+        let next = usize::from(form.generation) + 1;
+        // FN4: what ages is replaced, never converted.
+        let ages = (peace.aging.as_ref()).is_some_and(|a| a.life(ty.domain).is_some());
+        if !form.called_up
+            && !ages
+            && next < ty.generations.len()
+            && bf_sim::war::system::can_equip(military, world, ci, form.unit, next)
+        {
+            let most = f(form.elements) / f64::from(peace.modernize_years.max(1));
+            let so_far = rows[at].modernizing.map_or(0.0, |m| m.most);
+            rows[at].modernizing = Some(Modernizing {
+                to: next as u8 + 1,
+                most: so_far + most,
+            });
+        }
         // As `war::system` makes it good: up to the standard of 1925, where there is one.
         for (g, want) in &need {
             let held = form.equipment.iter().find(|(k, _)| k == g);
@@ -1310,6 +1338,12 @@ pub fn read(
         .map(|(g, q)| f(*q * m.price[*g as usize]))
         .sum();
     let orders = crate::orders_view::read(world, date, ci, cat, military, peace, wage_floor);
+    // The needs take the whole budget: nothing is left to modernize with.
+    if orders.as_ref().is_none_or(|o| o.spare_week <= 0.0) {
+        for r in &mut rows {
+            r.modernizing = None;
+        }
+    }
     let composition = peace.composition.as_ref().map(|rule| {
         let list: Vec<_> = world.war.composition.of(ci as u16).cloned().collect();
         // What the army moves on: the formations by the equipment they hold.
@@ -2009,6 +2043,7 @@ mod tests {
                 standard: None,
                 origin: MenOf::Home,
                 lack: None,
+                modernizing: None,
             }],
             men_by: Vec::new(),
             men: 0,

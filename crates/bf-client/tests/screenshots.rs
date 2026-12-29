@@ -751,6 +751,8 @@ fn outliner_and_journal() {
         civil: None,
         conduct: None,
         slow: None,
+        crisis_works: false,
+        risk_band: None,
     };
     let date = session.clock().date;
     let world = session.world();
@@ -2949,14 +2951,13 @@ fn force_orders() {
         h.get_by_label(if en { "Defence" } else { "Defesa" })
             .click();
         h.run_steps(4);
-        bf_client::screens::forces::open_orders(&h.ctx);
-        h.run_steps(4);
-        let title = if en { "Orders" } else { "Encomendas" };
-        h.get_by_label(title).scroll_to_me();
+        bf_client::screens::forces::open_queue(&h.ctx);
         h.run_steps(4);
         let name = format!("140-orders-queue-{tag}");
         shot(&mut h, &name);
         keep(&name);
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
         let ship = || {
             egui_kittest::kittest::by()
                 .role(egui::accesskit::Role::Button)
@@ -2969,19 +2970,27 @@ fn force_orders() {
         h.run_steps(4);
         h.query_all(ship()).next().unwrap().click();
         h.run_steps(4);
-        h.get_by_label(if en { "Order" } else { "Encomendar" })
-            .scroll_to_me();
+        h.get_by_label(if en {
+            "Build 1 battleship"
+        } else {
+            "Construir 1 encouraçado"
+        })
+        .scroll_to_me();
         h.run_steps(4);
         let name = format!("141-orders-battleship-{tag}");
         shot(&mut h, &name);
         keep(&name);
-        h.get_by_label(if en { "Order" } else { "Encomendar" })
-            .click();
+        h.get_by_label(if en {
+            "Build 1 battleship"
+        } else {
+            "Construir 1 encouraçado"
+        })
+        .click();
         h.run_steps(4);
         h.get_by_label(if en {
-            "Place the order"
+            "Confirm the order"
         } else {
-            "Fazer a encomenda"
+            "Confirmar o pedido"
         })
         .scroll_to_me();
         h.run_steps(4);
@@ -2996,7 +3005,7 @@ fn force_orders() {
         h.get_by_label(if en {
             "Cancel the order"
         } else {
-            "Cancelar a encomenda"
+            "Cancelar o pedido"
         })
         .scroll_to_me();
         h.run_steps(4);

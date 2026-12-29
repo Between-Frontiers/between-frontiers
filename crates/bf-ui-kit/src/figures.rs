@@ -10,6 +10,7 @@ use egui::{Color32, Galley, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, p
 
 use crate::components::{columns, noted, stat_block_label, stat_row, tooltip_text};
 use crate::dossier::hatched_bar;
+use crate::icons::Icon;
 use crate::palette::SERIES;
 use crate::surface::{figure, ink, on_paper, row_height, sized};
 use crate::theme::{sans, sans_medium, sans_semibold};
@@ -1464,7 +1465,7 @@ impl Laid {
 }
 
 /// A closed padlock around `c`, 15 px tall.
-fn padlock(ui: &Ui, c: Pos2, color: Color32) {
+pub(crate) fn padlock(ui: &Ui, c: Pos2, color: Color32) {
     let body = Rect::from_center_size(c + vec2(0.0, 3.25), vec2(12.0, 8.5));
     ui.painter().rect_filled(body, 1.0, color);
     let shackle = [
@@ -1559,6 +1560,79 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
         fold.toggle(ui.ctx());
     }
     fold
+}
+
+/// A number of [`numbers`]: an icon and its value, which leads to what is behind it.
+#[derive(Clone, Debug)]
+pub struct Number {
+    pub icon: Icon,
+    pub value: String,
+    /// Something behind it is short of its limit: the mark before the value. The tip says what.
+    pub alarm: bool,
+    /// The value itself is short, and takes the ink of an alarm.
+    pub value_short: bool,
+    /// What a reader hears, with the name that is not written.
+    pub said: String,
+    pub tip: String,
+}
+
+/// Height of [`numbers`], its rule included, and the side of an icon in it.
+pub const NUMBERS_H: f32 = 28.0;
+const NUMBER_ICON: f32 = 16.0;
+
+/// Numbers in one low line over a rule, never two: where they do not fit the letters get smaller,
+/// and then the values are cut. Each is a button; the responses are in the order of `list`.
+pub fn numbers(ui: &mut Ui, id: &str, list: &[Number]) -> Vec<Response> {
+    let i = ink(ui);
+    let whole = ui.available_width();
+    let (area, _) = ui.allocate_exact_size(vec2(whole, NUMBERS_H), Sense::hover());
+    let rule = Stroke::new(1.0, i.border);
+    ui.painter().hline(area.x_range(), area.bottom(), rule);
+    let mark = |n: &Number| if n.alarm { size::BODY + space::XS } else { 0.0 };
+    let asked = |font: &egui::FontId| -> Vec<f32> {
+        let of = |n: &Number| {
+            let value = (ui.painter()).layout_no_wrap(n.value.clone(), font.clone(), i.text);
+            space::XS + NUMBER_ICON + space::XS + mark(n) + value.size().x + space::SM
+        };
+        list.iter().map(of).collect()
+    };
+    let mut font = figure(ui, sans_semibold(size::BODY));
+    let mut wide = asked(&font);
+    if wide.iter().sum::<f32>() > whole {
+        font = sans_semibold(size::SMALL);
+        wide = asked(&font);
+    }
+    let sum: f32 = wide.iter().sum();
+    let free = (whole - sum).max(0.0) / list.len().max(1) as f32;
+    let scale = (whole / sum.max(1.0)).min(1.0);
+    let mut x = area.left();
+    let mut out = Vec::with_capacity(list.len());
+    for (k, (n, wide)) in list.iter().zip(&wide).enumerate() {
+        let cell = vec2(wide * scale + free, NUMBERS_H - 2.0);
+        let cell = Rect::from_min_size(pos2(x, area.top()), cell);
+        x += cell.width();
+        let response = ui.interact(cell, ui.scope_id().with((id, k)), Sense::click());
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect_filled(cell, 0.0, i.hover);
+        }
+        let middle = cell.center().y;
+        let square = |left: f32, side: f32| {
+            Rect::from_center_size(pos2(left + side / 2.0, middle), vec2(side, side))
+        };
+        let mut at = cell.left() + space::XS;
+        crate::paint_icon(ui, n.icon, square(at, NUMBER_ICON), i.text_muted);
+        at += NUMBER_ICON + space::XS;
+        let tint = if n.value_short { i.danger } else { i.text };
+        if n.alarm {
+            crate::paint_icon(ui, Icon::Alert, square(at, size::BODY), i.danger);
+            at += size::BODY + space::XS;
+        }
+        let value = line(ui, &n.value, font.clone(), tint, cell.right() - at);
+        let y = middle - value.size().y / 2.0;
+        ui.painter().galley(pos2(at, y), value, tint);
+        out.push(told(response, true, n.said.clone(), &n.tip));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -2034,5 +2108,76 @@ pub(crate) mod tests {
         assert!(!f.open);
         f.toggle(&ctx);
         assert!(look().open);
+    }
+
+    #[test]
+    fn the_numbers_keep_to_one_line() {
+        let list: Vec<Number> = [
+            "261.965",
+            "279.419",
+            "99 %",
+            "—",
+            "US$ 3,9 bi",
+            "2,9 % do PIB",
+        ]
+        .map(|v| Number {
+            icon: Icon::Shield,
+            value: v.into(),
+            alarm: v == "99 %",
+            value_short: false,
+            said: v.into(),
+            tip: String::new(),
+        })
+        .into();
+        for width in [980.0, 760.0, 400.0] {
+            let show = |ui: &mut Ui| {
+                assert_eq!(numbers(ui, "t", &list).len(), list.len());
+            };
+            let (area, texts, _) = drawn(&context(), width, show);
+            assert!(area.height() <= NUMBERS_H + 0.5, "{width}: two lines");
+            assert!(area.width() <= width + 0.5);
+            if width > 700.0 {
+                assert_eq!(written(&texts, "2,9 % do PIB"), 1, "{width}: cut");
+            }
+        }
+    }
+
+    /// An average that is good keeps the common ink beside the mark of what is short behind it.
+    #[test]
+    fn an_alarm_reddens_the_mark_and_not_a_good_value() {
+        // Where the value starts, and whether it is in the ink of an alarm.
+        let of = |alarm: bool, value_short: bool| {
+            let list = [Number {
+                icon: Icon::Shield,
+                value: "99 %".into(),
+                alarm,
+                value_short,
+                said: String::new(),
+                tip: String::new(),
+            }];
+            let mut danger = Color32::PLACEHOLDER;
+            let (_, _, shapes) = drawn(&context(), 400.0, |ui| {
+                danger = ink(ui).danger;
+                numbers(ui, "t", &list);
+            });
+            let value = shapes.iter().find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "99 %" => Some(t),
+                _ => None,
+            });
+            let value = value.expect("the value is drawn");
+            let set = value.galley.job.sections[0].format.color;
+            let tint = if set == Color32::PLACEHOLDER {
+                value.fallback_color
+            } else {
+                set
+            };
+            (value.pos.x, tint == danger)
+        };
+        let (plain, red) = of(false, false);
+        assert!(!red);
+        let (marked, red) = of(true, false);
+        assert!(marked > plain, "no room for the mark");
+        assert!(!red, "a good value in the ink of an alarm");
+        assert_eq!(of(true, true), (marked, true));
     }
 }

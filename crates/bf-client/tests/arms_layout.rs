@@ -80,7 +80,7 @@ fn the_arms_caps_fit() {
         (
             "pt-BR",
             "Caças",
-            "A encomenda será cortada no teto",
+            "Nada deste pedido cabe no teto",
             "Passar do teto…",
             "Passar do teto",
             "Acordos do país",
@@ -90,7 +90,7 @@ fn the_arms_caps_fit() {
         (
             "en",
             "Fighters",
-            "The order will be cut to the cap",
+            "None of this order fits",
             "Pass the cap…",
             "Pass the cap",
             "The country's agreements",

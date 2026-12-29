@@ -1,5 +1,6 @@
 //! The gallery of the kit: one sample of each component of `docs/design-rules.md`, on one sheet, to
-//! judge them together. The numbers are made up. Prints 550 and 551.
+//! judge them together, and the ones of the orders of forces on another. The numbers are made up.
+//! Prints 550 to 552.
 //!
 //! `cargo test -p bf-client --release --test shots_design_kit -- --ignored`
 
@@ -11,6 +12,9 @@ use bf_ui_kit::figures::{
     Threshold, compare, meter, seal, share_bar, sides, summary,
 };
 use bf_ui_kit::months::Months;
+use bf_ui_kit::orders::{
+    Entry, Far, Lock, Queued, Rung, catalogue_head, ladder, notice, queued_heads,
+};
 use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
@@ -412,10 +416,152 @@ fn charts(ui: &mut Ui) {
     });
 }
 
+/// What a country can order and what it has on order (`bf_ui_kit::orders`).
+fn orders(ui: &mut Ui) {
+    block(ui, "Catálogo: tipo, de fora, bloqueado", |ui| {
+        columns(ui, 2, |cols| {
+            let kinds = [
+                [
+                    ("fighter", "Caças", true, None),
+                    (
+                        "helicopter",
+                        "Helicópteros",
+                        false,
+                        Some("Falta: Helicóptero"),
+                    ),
+                ],
+                [
+                    ("cruiser", "Cruzadores", false, None),
+                    ("submarine", "Submarinos", false, None),
+                ],
+            ];
+            let heads = [("fighter", "Ar", "um avião"), ("anchor", "Mar", "um navio")];
+            for ((ui, kinds), (mark, name, unit)) in cols.iter_mut().zip(kinds).zip(heads) {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                catalogue_head(ui, mark, name, unit);
+                for (troop, name, abroad, why) in kinds {
+                    let lock = why.map(|why| Lock {
+                        why,
+                        link: Some("Pesquisa ›"),
+                    });
+                    let entry = Entry {
+                        troop,
+                        name,
+                        height: 30.0,
+                        picked: troop == "cruiser",
+                        abroad,
+                        barred: false,
+                        lock,
+                        tip: "",
+                    };
+                    entry.show(ui);
+                }
+            }
+        });
+    });
+    block(ui, "Escada das gerações", |ui| {
+        let here = [("Custo por elemento", "£ 9 mil"), ("Por ano", "£ 2 mil")];
+        let next = [("Custo por elemento", "+£ 14 mil"), ("Por ano", "+£ 3 mil")];
+        let far = |name, locked| Far {
+            name,
+            note: "",
+            locked,
+        };
+        ladder(
+            ui,
+            Some(Rung {
+                name: "1ª · Biplano",
+                note: "o pedido sai nesta · 420 aviões em serviço",
+                rows: &here,
+                ..Rung::default()
+            }),
+            Some(Rung {
+                name: "2ª · Metálico",
+                note: "",
+                rows: &next,
+                lock: Some(Lock {
+                    why: "Falta: Revestimento resistente",
+                    link: Some("Pesquisa ›"),
+                }),
+                ..Rung::default()
+            }),
+            &[
+                far("3ª · A jato", true),
+                far("4ª · De mísseis", true),
+                far("5ª · Furtivo", true),
+            ],
+        );
+    });
+    block(ui, "Fila: andamento, parada, de fora", |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        queued_heads(ui, ["Tipo", "Pedido", "Andamento", "Entrega prevista"]);
+        let row = Queued {
+            cancel: "Cancelar",
+            cancel_on: true,
+            ..Queued::default()
+        };
+        let rows = [
+            Queued {
+                troop: "cruiser",
+                name: "Cruzadores · 1ª",
+                order: "10 navios",
+                progress: "4 de 10 entregues · 35 % do restante construído",
+                expected: "mar. 1927",
+                ..row
+            },
+            Queued {
+                troop: "infantry",
+                name: "Infantaria · 1ª",
+                origin: "colonial",
+                order: "8.000 homens",
+                progress: "Parado há 3 semanas por falta de verba",
+                alarm: true,
+                expected: "sem previsão",
+                ..row
+            },
+            Queued {
+                troop: "fighter",
+                name: "Caças",
+                origin: "comprado fora",
+                order: "24 aviões",
+                progress: "Aguarda fabricante",
+                alarm: true,
+                expected: NONE,
+                ..row
+            },
+        ];
+        for r in rows {
+            r.show(ui);
+        }
+    });
+    block(ui, "Aviso ao lado de um pedido", |ui| {
+        notice(ui, true, |ui| warn(ui, "Entra 1 de 3 no teto do tratado."));
+        notice(ui, false, |ui| {
+            small(ui, "O pedido entra na fila e começa quando sobrar.");
+        });
+    });
+}
+
+fn all(ui: &mut Ui) {
+    ui.spacing_mut().item_spacing.x = space::XXL;
+    columns(ui, 3, |cols| {
+        for (c, add) in cols.iter_mut().zip([numbers, lists, charts]) {
+            c.spacing_mut().item_spacing.x = space::SM;
+            add(c);
+        }
+    });
+}
+
 #[test]
 #[ignore = "needs a GPU or a software Vulkan driver"]
 fn the_gallery_of_the_kit() {
-    for (n, size) in [(550, [1280.0, 900.0]), (551, [1920.0, 1080.0])] {
+    type Sheet = (u32, [f32; 2], fn(&mut Ui));
+    let sheets: [Sheet; 3] = [
+        (550, [1280.0, 900.0], all),
+        (551, [1920.0, 1080.0], all),
+        (552, [980.0, 760.0], orders),
+    ];
+    for (n, size, add) in sheets {
         let mut dressed = false;
         let mut h = Harness::builder()
             .with_size(egui::Vec2::from(size))
@@ -431,13 +577,7 @@ fn the_gallery_of_the_kit() {
                     .inner_margin(space::XL)
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
-                        ui.spacing_mut().item_spacing.x = space::XXL;
-                        columns(ui, 3, |cols| {
-                            for (c, add) in cols.iter_mut().zip([numbers, lists, charts]) {
-                                c.spacing_mut().item_spacing.x = space::SM;
-                                add(c);
-                            }
-                        });
+                        add(ui);
                     });
             });
         h.run_steps(6);

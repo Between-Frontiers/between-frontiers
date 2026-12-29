@@ -582,6 +582,16 @@ pub fn borrowing_room(m: &Market) -> Fixed {
     gdp.mul_div(PUBLIC_BORROWING, Fixed::from_int(12)) * debt_room * rate_room
 }
 
+/// Works against a crisis the state may borrow for this month, for `per_mille` of GDP a year, under
+/// the same brakes as its purchases ([`deficit_room`]).
+pub fn crisis_room(m: &Market, per_mille: u16) -> Fixed {
+    let levers = super::levers::Levers {
+        deficit_cap: Some(per_mille),
+        ..Default::default()
+    };
+    deficit_room_with(m, &levers).mul_ratio(52, 12)
+}
+
 /// Purchases the state may borrow for this week (the deficit rule).
 pub fn deficit_room(m: &Market) -> Fixed {
     deficit_room_with(m, &m.levers)

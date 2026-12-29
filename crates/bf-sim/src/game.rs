@@ -399,6 +399,10 @@ pub struct GameWorld {
     /// `law_takes_time`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub bills: crate::bills::BillsState,
+    /// What the player ordered against the open crisis (`crate::slump::Orders`, switch
+    /// `crisis_works`); empty with nothing ordered. Written by the command and by `slump::SLUMP`.
+    #[serde(default)]
+    pub crisis_orders: crate::slump::OrdersState,
 }
 
 impl HashState for GameWorld {
@@ -714,6 +718,10 @@ impl HashState for GameWorld {
             h.section("bills");
             self.bills.hash_state(h);
         }
+        if !self.crisis_orders.is_empty() {
+            h.section("crisis_orders");
+            self.crisis_orders.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -886,6 +894,7 @@ impl GameWorld {
             slump: Default::default(),
             discharged: Default::default(),
             bills: Default::default(),
+            crisis_orders: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1450,6 +1459,14 @@ pub enum GameCommand {
     /// Takes back the bill of the country (`crate::bills`, switch `law_takes_time`). Nothing fell,
     /// so its subject does not rest. A no-op without one.
     WithdrawBill { tag: String },
+    /// What the government does against the open economic crisis (`slump::Orders`, switch
+    /// `crisis_works`): public works beyond the rule, per mille of GDP a year, and the year's tax
+    /// rise held. A no-op with no crisis open; both end with it.
+    SetCrisisResponse {
+        tag: String,
+        works: u16,
+        hold_taxes: bool,
+    },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1818,6 +1835,21 @@ impl Command<GameWorld> for GameCommand {
             GameCommand::WithdrawBill { tag } => {
                 if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
                     world.bills.withdraw(ci);
+                }
+            }
+            GameCommand::SetCrisisResponse {
+                tag,
+                works,
+                hold_taxes,
+            } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag)
+                    && world.slump.open(ci)
+                {
+                    let orders = crate::slump::Orders {
+                        works: (*works).min(crate::slump::WORKS_MILLE),
+                        hold_taxes: *hold_taxes,
+                    };
+                    world.crisis_orders.set(ci, orders);
                 }
             }
             GameCommand::CancelLine { tag, a, b } => {
@@ -3798,6 +3830,11 @@ pub struct Switches {
     /// and at the end it is voted. The form of government and the countries without a player stay
     /// as they are. Needs `who_governs`. Off: a law is in force the next day.
     pub law_takes_time: bool,
+    /// What the government can do about an open crisis (`crate::slump::Orders`,
+    /// docs/confidence.pt-BR.md, "Obra contra o desemprego"): public works beyond the rule, up to 2 %
+    /// of GDP a year on the debt, and no tax rise in January, by the player's order and only while the
+    /// crisis is open. Needs `economic_crisis`. Off: the orders do nothing.
+    pub crisis_works: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4291,6 +4328,7 @@ impl Switches {
         "who_governs",
         "economic_crisis",
         "law_takes_time",
+        "crisis_works",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4567,6 +4605,7 @@ impl Switches {
             "who_governs" => self.who_governs = true,
             "economic_crisis" => self.economic_crisis = true,
             "law_takes_time" => self.law_takes_time = true,
+            "crisis_works" => self.crisis_works = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -5067,6 +5106,7 @@ pub fn schedule_with_diag(
             state_industry: switches.state_industry,
             loop_fix: switches.construction_loop_fix,
             schools_on_account: switches.schools_on_account,
+            crisis_works: switches.crisis_works,
             fear_keeps: switches.fear_keeps_money,
             dividend: dividend.clone(),
             own_input: switches.own_input_fix,
@@ -5163,6 +5203,7 @@ pub fn schedule_with_diag(
             if_sold: switches.staple_farms_switch_if_sold,
             taxes_climb_back: switches.taxes_climb_back,
             taxes_come_down: switches.taxes_come_down,
+            crisis_works: switches.crisis_works,
             hand_farms: switches.hand_farms_last,
             bank_borders,
         });

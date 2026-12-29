@@ -781,6 +781,10 @@
     // month and voted at the end. The form of government and the countries without a player stay as
     // they are. Needs `who_governs`. Off: a law is in force the next day.
     law_takes_time: false,
+    // Against an open crisis (docs/confidence.pt-BR.md, "Obra contra o desemprego"): the player may
+    // order public works beyond the rule, up to 2 % of GDP a year on the debt, and hold January's tax
+    // rise; both end with the crisis. Needs `economic_crisis`. Off: the orders do nothing.
+    crisis_works: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

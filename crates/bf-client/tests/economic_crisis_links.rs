@@ -168,6 +168,72 @@ fn the_links_lead_to_the_control_and_gold_leads_back() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Gold under the legal cover holds the works ordered back: the page of the orders says so with
+/// both numbers, leads to the gold standard's decision, and back from there is the crisis.
+#[test]
+fn the_orders_held_back_by_gold_lead_to_its_decision() {
+    let env = rules_env::rules_env();
+    env.set(&format!("{RULES},crisis_works"));
+    let s = campaign();
+    let mut failures = Vec::new();
+    for (locale, title, works, told, gold, choice) in [
+        (
+            "pt-BR",
+            "Crise econômica",
+            "Decidir: Fazer obras públicas",
+            ["O ouro cobre 34", "a lei exige 40"],
+            "Decidir sobre o padrão-ouro",
+            "Sair do ouro e flutuar",
+        ),
+        (
+            "en",
+            "Economic crisis",
+            "Decide: Build public works",
+            ["Gold covers 34", "the law asks for 40"],
+            "Decide on the gold standard",
+            "Leave gold and float",
+        ),
+    ] {
+        let user = std::env::temp_dir().join(format!("bf-orders-{locale}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let mut h = open(&s, locale, &user, title);
+        reach(&mut h, works);
+        h.get_by_role_and_label(Role::Link, works).click();
+        h.run_steps(16);
+        settle(&mut h);
+        for part in told {
+            if !in_sight(&h, part) {
+                failures.push(format!("{locale}: the orders do not say {part:?}"));
+            }
+        }
+        for (w, hh) in [(960.0, 540.0), (1280.0, 720.0), (3840.0, 2160.0)] {
+            h.set_size(egui::vec2(w, hh));
+            h.run_steps(8);
+            let case = format!("{locale} orders {w}×{hh}");
+            failures.extend(check(&h, &case));
+            failures.extend(no_overlapping_text(&h, &case));
+        }
+        h.set_size(egui::vec2(1280.0, 720.0));
+        h.run_steps(8);
+        // A link outside a table is a button to who reads the screen.
+        h.get_by_role_and_label(Role::Button, gold).scroll_to_me();
+        h.run_steps(16);
+        h.get_by_role_and_label(Role::Button, gold).click();
+        h.run_steps(8);
+        if !in_sight(&h, choice) {
+            failures.push(format!("{locale}: the gold decision does not open"));
+        }
+        h.key_press(egui::Key::Escape);
+        h.run_steps(8);
+        if h.query_by_role_and_label(Role::Link, works).is_none() {
+            failures.push(format!("{locale}: back from gold is not the crisis"));
+        }
+        drop(h);
+        let _ = std::fs::remove_dir_all(&user);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 /// The same country on the eve of the twelfth month with nothing lit.
 fn eve() -> Session {
     let mut s = campaign();

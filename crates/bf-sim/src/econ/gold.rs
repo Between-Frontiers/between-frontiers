@@ -275,6 +275,11 @@ impl GoldState {
     pub fn is_empty(&self) -> bool {
         self.countries.is_empty()
     }
+
+    /// Whether `country` is on gold with the cover under the legal one, by the week's reading.
+    pub fn short(&self, country: usize) -> bool {
+        (self.countries.get(country)).is_some_and(|g| g.regime == Regime::Gold && g.weeks_short > 0)
+    }
 }
 
 impl HashState for GoldState {

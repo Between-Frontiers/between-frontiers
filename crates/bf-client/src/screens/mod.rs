@@ -49,6 +49,7 @@ pub mod money_folder;
 pub mod monuments;
 pub mod mood_chart;
 pub mod nuclear;
+pub mod orders;
 pub mod outliner;
 pub mod pen;
 pub mod pick;
@@ -84,6 +85,7 @@ pub mod war_economy;
 pub mod works;
 pub mod works_folder;
 pub mod works_lines;
+pub mod works_order;
 pub mod works_weights;
 
 use egui::{Rect, Ui, UiBuilder};

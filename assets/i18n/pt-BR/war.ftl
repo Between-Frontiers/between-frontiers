@@ -15,7 +15,7 @@ defence-page-doctrine = Doutrina e modelos
 defence-page-nuclear = Programa nuclear
 defence-doctrine-none = Nenhuma doutrina nem modelo em vigor.
 defence-gauge-men = Em serviço
-defence-gauge-men-tip = Homens de farda no país inteiro, em todas as forças. Os das encomendas ainda não entregues ficam de fora.
+defence-gauge-men-tip = Homens de farda no país inteiro, em todas as forças. Os dos pedidos ainda não entregues ficam de fora.
 defence-gauge-forming = { $men } em formação
 defence-gauge-reserve = Reserva treinada
 defence-gauge-reserve-tip = Homens em casa que já serviram. Clique para ver as turmas e quantos podem ser chamados.
@@ -82,7 +82,7 @@ defence-alarm-kit = Em vermelho: falta equipamento para mais de { $limit } da re
 defence-alarm-support = Em vermelho: abaixo de { $limit }, o governo pode cair.
 forces-none = Sem forças armadas carregadas.
 defence-filter-all = Todos
-defence-order = Encomendar…
+defence-order = + Novas forças
 defence-generation = { $n }ª ger.
 defence-col-units = Unidades
 defence-worst = pior { $share }
@@ -94,7 +94,7 @@ defence-conscripts = dos quais cumprindo o serviço militar
 defence-conscripts-tip = Conscritos do exército de paz na metrópole. Já estão no total.
 defence-forming = Em formação
 defence-forming-out = fora do total
-defence-forming-tip = Homens das encomendas ainda não entregues. Ficam fora do total. Clique para ver a fila.
+defence-forming-tip = Homens dos pedidos ainda não entregues. Ficam fora do total. Clique para ver a fila.
 defence-mark-tip = Clique para marcar e dissolver parte destas tropas.
 defence-mark-first = Marque na tabela os tipos a dissolver.
 defence-disband-marked = { $n ->
@@ -102,14 +102,14 @@ defence-disband-marked = { $n ->
    *[other] Dissolver… · { $n } tipos marcados
 }
 defence-disband-all = Todas as { $most }
-defence-to-orders = Encomendar ›
+defence-to-orders = Novas forças ›
 defence-goods-total = Total
 defence-goods-week = Compras por ano
 defence-goods-met = atendido { $share }
 defence-goods-good = Bem
 defence-goods = Depósito e compras
 defence-disband-depot-one = Volta ao depósito, em { $good }
-defence-disband-back-never = só por nova encomenda
+defence-disband-back-never = só por novo pedido
 defence-disband-back-volunteers = não (exército de voluntários)
 defence-disband-back-year = até { $men } por ano, em janeiro
 defence-disband-back-january = em janeiro
@@ -121,7 +121,7 @@ defence-disband-back-rest = Os demais
 defence-disband-leave = Deixam a farda
 defence-disband-leave-none = { $men } homens · nenhum entra na reserva
 defence-disband-leave-reserve = { $men } homens · { $reserve } entram na reserva
-defence-disband-leave-tip = Só quem serve em tropa de terra levantada por encomenda entra na reserva, com o treino que tinha. Os outros voltam para casa.
+defence-disband-leave-tip = Só quem serve em tropa de terra recrutada por pedido entra na reserva, com o treino que tinha. Os outros voltam para casa.
 defence-disband-yes = { $n ->
     [one] Dissolver { $units } unidade · { $men } homens
    *[other] Dissolver { $units } unidades · { $men } homens
@@ -156,7 +156,7 @@ forces-basis = O Estado repõe o equipamento aos poucos. Em paz, a verba que sob
 forces-reading-month = Leitura mensal · { $month } de { $year }
 forces-reading-week = semana de { $date }
 forces-men-home = Terra, na metrópole
-forces-men-raised = Terra, por encomenda
+forces-men-raised = Terra, por pedido
 forces-men-colonial = Terra, nas colônias
 forces-men-called = Reservistas chamados
 forces-men-sea = Marinha
@@ -285,7 +285,7 @@ forces-kit-good-falls = equipa { $men } reservistas · cai { $week } por sem.
 forces-kit-enough = O depósito equipa { $equipped } reservistas como infantaria: dá para toda a reserva ({ $reserve }).
 forces-kit-none-needed = A infantaria não pede equipamento: a reserva se apresenta sem esperar o depósito.
 forces-disband-note-peace-refill = O exército de paz volta ao tamanho de paz aos poucos: cada janeiro repõe só a parte da turma que a lei chama, depois da turma que sai. Dissolver agora alivia o orçamento, mas o exército leva anos para voltar. Para ficar menor de vez, mude a lei do serviço militar.
-forces-disband-note-service = Só o exército de paz da metrópole se repõe sozinho. As outras tropas, os navios, os aviões e as armas só voltam por nova encomenda, que leva meses.
+forces-disband-note-service = Só o exército de paz da metrópole se repõe sozinho. As outras tropas, os navios, os aviões e as armas só voltam por novo pedido, que leva meses.
 forces-disband-waiting = Dissolução enviada; a tabela se atualiza na próxima semana.
 forces-disband-yes = Dissolver
 forces-disband-no = Manter
@@ -350,57 +350,86 @@ unit-nuclear_warhead = Ogivas nucleares
 unit-satellite = Satélites
 unit-missile_defense = Defesa antimíssil
 
-# Encomendas de forças, na pasta Defesa.
-orders-title = Encomendas
-orders-all-types = Só { $domain } · ver todos ›
-orders-queue = Na fila
+# Novas forças, na pasta Defesa: o catálogo, a ficha de um tipo e a fila.
+orders-new = Novas forças
+orders-queue = Em preparo
+orders-queue-open = Ver fila completa ›
+orders-queue-close = Recolher
+orders-count-stalled = { $n ->
+    [1] 1 parado
+   *[other] { $n } parados
+}
+orders-count-no-maker = { $n ->
+    [1] 1 aguarda fabricante
+   *[other] { $n } aguardam fabricante
+}
+orders-col-type = Tipo
+orders-col-order = Pedido
+orders-col-progress = Andamento
+orders-col-expected = Entrega prevista
+orders-col-undated = Entrega · sem previsão
+orders-ordinal = { $n }ª
+orders-unit-land = mil homens
+orders-unit-sea = um navio
+orders-unit-air = um avião
+orders-to-research = { $n ->
+    [1] 1 tipo por pesquisar
+   *[other] { $n } tipos por pesquisar
+}
+orders-research = Pesquisa ›
+orders-lacks = Falta: { $techs }
+orders-barred = Teto do tratado: { $cap }
+orders-unknown = Nenhum país faz este equipamento ainda.
 orders-room-tip = O que sobra do orçamento militar da semana depois de abastecer as forças que já existem.
-orders-rule = As encomendas são pagas na ordem da fila, depois de manter abastecidas as forças que já existem; quando o orçamento militar não basta, elas esperam.
-orders-room = Disponível nesta semana
+orders-rule = Os pedidos são pagos na ordem da fila, depois de manter abastecidas as forças que já existem; quando o orçamento militar não basta, eles esperam.
+orders-room = Sobra da verba nesta semana
+orders-room-none = { $room } · entra na fila e espera
+orders-no-room = A verba militar desta semana vai toda para manter as forças que já existem. O pedido entra na fila e começa quando sobrar.
 orders-threat = Compras automáticas
 orders-threat-on = ligadas
 orders-threat-off = desligadas
+orders-threat-suspended = suspensas pela mobilização
 orders-threat-detail-on = Em janeiro o governo encomenda navios e aviões com { $share } da sobra do ano, como a IA. A sobra sobre as necessidades é { $room } do PIB por ano; sobre o teto de paz de { $cap } do PIB, dá a razão de ameaça de { $ratio }. Com a razão cheia, a encomenda é { $full } da sobra.
-orders-threat-detail-off = Navios e aviões só pelas suas encomendas. Ligado, em janeiro o governo encomendaria { $share } da sobra do ano: a sobra sobre as necessidades é { $room } do PIB por ano, razão de ameaça de { $ratio } sobre o teto de paz de { $cap }; com a razão cheia, { $full }.
+orders-threat-detail-off = Navios e aviões só pelos seus pedidos. Ligado, em janeiro o governo encomendaria { $share } da sobra do ano: a sobra sobre as necessidades é { $room } do PIB por ano, razão de ameaça de { $ratio } sobre o teto de paz de { $cap }; com a razão cheia, { $full }.
 orders-threat-mobilized = Mobilizado, o governo não encomenda pela ameaça.
 orders-threat-start = Ligar as compras automáticas pela ameaça
 orders-threat-stop = Desligar as compras automáticas pela ameaça
-orders-none = Nenhuma encomenda.
-orders-generation = { $unit }, geração { $generation }
-orders-colonial-unit = { $unit } (colonial)
-orders-delivered = { $done } de { $ordered }
-orders-raising = { $share } dos homens já se apresentaram; o treino vem depois.
-orders-building = { $share } construído
-orders-building-by = { $n ->
-    [one] { $share } construído · entra em { $month }
-   *[other] { $share } construído · os { $left } entram juntos em { $month }
+orders-none = Nenhum pedido em preparo.
+orders-delivered = { $done } de { $ordered } entregues · { $share } do restante construído
+orders-reported = { $done } de { $ordered } apresentados
+orders-raising = O treino vem depois da apresentação.
+orders-waits-maker = Aguarda fabricante
+orders-waiting = { $n ->
+    [1] Parado há 1 semana por falta de verba
+   *[other] Parado há { $n } semanas por falta de verba
 }
-orders-waiting = { $count ->
-    [one] Parada há { $weeks } semana
-   *[other] Parada há { $weeks } semanas
-}: o teto militar vai todo para manter e abastecer as forças. Anda quando sobrar, ou se o teto subir nas compras do Estado.
-orders-waiting-war = { $count ->
-    [one] Parada há { $weeks } semana
-   *[other] Parada há { $weeks } semanas
-}: o teto militar vai todo para manter e abastecer as forças (em guerra, a munição de combate). Anda quando sobrar, ou se o teto subir nas compras do Estado.
-orders-no-forecast = Sem previsão enquanto o teto militar não tiver sobra.
+orders-waiting-why = O teto militar vai todo para manter e abastecer as forças. O pedido anda quando sobrar, ou se o teto subir nas compras do Estado.
+orders-waiting-war = O teto militar vai todo para manter e abastecer as forças (em guerra, a munição de combate). O pedido anda quando sobrar, ou se o teto subir nas compras do Estado.
 orders-no-forecast-short = sem previsão
-orders-no-maker-short = Sem fabricante:
-orders-abroad = comprado fora: { $makers }{ $more ->
+orders-no-maker-short = Sem fabricante
+orders-abroad = Comprado fora: { $makers }{ $more ->
     [0] {""}
     [one] {" "}e mais um país
    *[other] {" "}e mais { $more } países
 }
-orders-no-maker = Sem fabricante: o país não faz este equipamento, e ninguém com quem ele comercia o vende (embargo, guerra ou tecnologia que ninguém fabrica).
+orders-bought = comprado fora
+orders-colonial = colonial
+orders-no-maker = Sem fabricante: o país não faz este equipamento, e ninguém com quem ele comercia o vende (embargo, guerra ou técnica que ninguém fabrica).
 orders-cancel = Cancelar
-orders-cancel-explain = O que foi construído vai para o depósito; os homens já chamados ficam.
-orders-cancel-yes = Cancelar a encomenda
+orders-cancel-land = Os homens que já se apresentaram ficam; os outros não são chamados.
+orders-cancel-sea = O que já foi construído vai para o depósito. Nenhum homem foi chamado: a tripulação só entra com o navio pronto.
+orders-cancel-air = Os já entregues ficam. O que foi construído e não entregue vai para o depósito; os homens só entram com a entrega.
+orders-cancel-yes = Cancelar o pedido
 orders-keep = Manter
-orders-new = Nova encomenda
-orders-nothing = Nada a encomendar ainda.
-orders-pick = Escolha um tipo para ver quanto custa.
-orders-count = Elementos
-orders-count-tip = Elementos: mil homens em terra, um navio, um avião, uma arma
+orders-nothing = Nada a pedir ainda.
+orders-count-land = Milhares de homens
+orders-count-air = Aviões
+orders-count-escort = Navios de escolta
+orders-count-coastal = Navios costeiros
+orders-count-mine_warfare = Navios de minas
+orders-count-transport = Navios de transporte
+orders-count-missile_defense = Baterias antimíssil
+orders-count-tip = Quantos pedir: cada um é mil homens em terra, um navio, um avião ou uma arma
 orders-amount-men = { $men } homens
 orders-amount-ships = { $count ->
     [one] { $n } navio
@@ -414,19 +443,108 @@ orders-amount-weapons = { $count ->
     [one] { $n } arma
    *[other] { $n } armas
 }
-orders-colonial = Recrutada nas colônias
-orders-cost-build = Para construir, aos preços desta semana
-orders-cost-yearly = Todo ano, depois de pronta
-orders-cost-yearly-share = { $money } ({ $share } do orçamento militar)
-orders-lead = Até entrar em serviço
-orders-lead-land = { N($weeks, "semana", "semanas") } para os homens se apresentarem, depois { $training } de treino
-orders-lead-build = { N($weeks, "semana", "semanas") } no estaleiro ou na linha
-orders-confirm = Encomenda grande: { $unit }, { $amount }. Custa { $build } para construir e { $yearly } todo ano depois.
-orders-confirm-yes = Fazer a encomenda
-orders-confirm-no = Voltar
-orders-place = Encomendar
-
+orders-amount-battleship = { $count ->
+    [one] { $n } encouraçado
+   *[other] { $n } encouraçados
+}
+orders-amount-carrier = { $count ->
+    [one] { $n } porta-aviões
+   *[other] { $n } porta-aviões
+}
+orders-amount-cruiser = { $count ->
+    [one] { $n } cruzador
+   *[other] { $n } cruzadores
+}
+orders-amount-destroyer = { $count ->
+    [one] { $n } contratorpedeiro
+   *[other] { $n } contratorpedeiros
+}
+orders-amount-submarine = { $count ->
+    [one] { $n } submarino
+   *[other] { $n } submarinos
+}
+orders-amount-escort = { $count ->
+    [one] { $n } navio de escolta
+   *[other] { $n } navios de escolta
+}
+orders-amount-coastal = { $count ->
+    [one] { $n } navio costeiro
+   *[other] { $n } navios costeiros
+}
+orders-amount-mine_warfare = { $count ->
+    [one] { $n } navio de minas
+   *[other] { $n } navios de minas
+}
+orders-amount-transport = { $count ->
+    [one] { $n } navio de transporte
+   *[other] { $n } navios de transporte
+}
+orders-amount-helicopter = { $count ->
+    [one] { $n } helicóptero
+   *[other] { $n } helicópteros
+}
+orders-amount-drone = { $count ->
+    [one] { $n } drone
+   *[other] { $n } drones
+}
+orders-amount-ballistic_missile = { $count ->
+    [one] { $n } míssil balístico
+   *[other] { $n } mísseis balísticos
+}
+orders-amount-missile_submarine = { $count ->
+    [one] { $n } submarino lança-mísseis
+   *[other] { $n } submarinos lança-mísseis
+}
+orders-amount-nuclear_warhead = { $count ->
+    [one] { $n } ogiva nuclear
+   *[other] { $n } ogivas nucleares
+}
+orders-amount-satellite = { $count ->
+    [one] { $n } satélite
+   *[other] { $n } satélites
+}
+orders-amount-missile_defense = { $count ->
+    [one] { $n } bateria antimíssil
+   *[other] { $n } baterias antimíssil
+}
+orders-home = Metrópole
+orders-colonies = Colônias
+orders-cost-build = Custo inicial · { $amount }
+orders-cost-build-tip = O equipamento, aos preços do mercado desta semana. Sem compradores, o preço cai; com falta, sobe.
+orders-cost-yearly = Por ano
+orders-cost-yearly-of = Por ano · { $amount }
+orders-cost-yearly-share = { $yearly } · { $share } do orçamento militar
 orders-yearly-parts = Por ano: { $pay } de soldo e { $upkeep } de manutenção e desgaste; fica enquanto a força existir.
+orders-lead = Até entrar em serviço
+orders-lead-land = { $weeks } sem. + { $training } de treino
+orders-lead-build = { N($weeks, "semana", "semanas") }
+orders-do-raise = Recrutar { $amount }
+orders-do-build = Construir { $amount }
+orders-do-make = Fabricar { $amount }
+orders-do-buy = Comprar { $amount }
+orders-confirm = { $amount } · { $lead }
+orders-confirm-cost = Custo inicial { $build } · { $yearly } por ano
+orders-confirm-yes = Confirmar o pedido
+orders-confirm-no = Voltar
+orders-sent = Pedido feito: { $amount } · { $when }
+orders-sent-month = entrega { $month }
+orders-sent-month-land = apresentados até { $month }
+orders-sent-waits = entra na fila e espera
+orders-sent-see = Ver na fila ›
+orders-sent-again = Pedir outro
+orders-comes-in = o pedido sai nesta
+orders-generation = { $unit }, geração { $generation }
+orders-serving = { $amount } em serviço
+orders-from-seller = Vem quando o vendedor a fizer.
+orders-rung-build-land = Por mil homens
+orders-rung-build-sea = Por navio
+orders-rung-build-air = Por avião
+orders-rung-build-strategic = Por arma
+orders-rung-same = igual
+orders-rung-yearly = Por ano
+orders-rung-training = Treino
+orders-weeks = { $weeks } sem.
+orders-modernizing = Da { $from } geração, até { $most } por ano passam sozinhos à { $to } enquanto sobrar verba.
 
 ## A guerra em terra (fatia C): a janela da guerra
 cmd-window-war = Guerra
