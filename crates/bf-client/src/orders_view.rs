@@ -870,25 +870,6 @@ pub fn batches(rows: &[OrderRow]) -> Vec<Batch> {
 mod tests {
     use super::*;
 
-    fn battleship() -> Orderable {
-        Orderable {
-            unit: "battleship".into(),
-            domain: Domain::Sea,
-            generation: 1,
-            men: 1200,
-            weeks: 156,
-            training_weeks: None,
-            build_cost: 30.0e6,
-            upkeep_year: 4.0e6,
-            pay_year: 1.0e6,
-            no_maker: false,
-            unknown: false,
-            cap: None,
-            abroad: Vec::new(),
-            ladder: Vec::new(),
-        }
-    }
-
     #[test]
     fn a_line_is_lost_when_another_order_takes_its_position() {
         let row = |index, unit: &str, ordered, delivered| OrderRow {
