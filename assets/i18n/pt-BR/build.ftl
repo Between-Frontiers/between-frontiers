@@ -32,7 +32,7 @@ build-line-no-room = Nenhum estado aceita agora
 build-choose = Escolha um prédio na lista
 build-choose-help = Depois clique nos estados do mapa. Cada clique põe uma obra na fila, e o botão direito tira.
 build-help = Clique no estado para pôr { $n ->
-    [one] 1 obra
+    [1] 1 obra
    *[other] { $n } obras
 }; o botão direito tira.
 build-lot-tip = Obras por clique: { $n }
@@ -73,11 +73,12 @@ build-held-workers = As fábricas de { $good } que existem têm { $share } parad
 build-held-input = As fábricas de { $good } que existem têm { $share } parado por falta de { $input }
 build-held-buyers = As fábricas de { $good } que existem não vendem tudo o que fazem
 build-place-count = { $has ->
-    [one] 1 pronto
+    [0] nenhum pronto
+    [1] 1 pronto
    *[other] { $has } prontos
 } · { $queued } na fila
 build-place-click = Clique: { $n ->
-    [one] +1 obra
+    [1] +1 obra
    *[other] +{ $n } obras
 }
 build-place-top = Na frente das outras obras públicas

@@ -4,8 +4,8 @@
 //!
 //! ```ignore
 //! let rows = ListTools::new("influence", rows)
-//!     .filter(i18n.tr("influence-filter-ours"), |p| p.ours)
-//!     .sort(i18n.tr("influence-sort-most"), |a, b| b.top().total_cmp(&a.top()))
+//!     .filter(i18n.tr("list-influence-mostly"), |p| p.mostly)
+//!     .sort(i18n.tr("list-influence-largest"), |a, b| b.top().total_cmp(&a.top()))
 //!     .show(ui, i18n, |p| country_name(p));
 //! ```
 //!

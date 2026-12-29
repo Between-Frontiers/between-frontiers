@@ -14,7 +14,7 @@ notices-left-weeks = { $n ->
    *[other] { $n } sem.
 }
 notices-more = { $n ->
-    [one] Mais 1 aviso
+    [1] Mais 1 aviso
    *[other] Mais { $n } avisos
 }
 notices-open-all = Ver todos
@@ -27,7 +27,7 @@ notices-nature-good = Boa notícia
 notices-since = { $nature }, desde { $date }
 notices-on = { $nature }, { $date }
 notices-and-more = { $n ->
-    [one] e mais 1
+    [1] e mais 1
    *[other] e mais { $n }
 }
 
@@ -96,7 +96,7 @@ notices-law-line = Em vigor { $by }.
 notices-law-movement = por pressão de um movimento
 notices-border = Mudança de fronteira não aconteceu
 notices-border-transfer = { ART($from, caps: 1) } { V($from, "cederia", "cederiam") } { $n ->
-    [one] 1 estado
+    [1] 1 estado
    *[other] { $n } estados
 } { A($to) }.
 notices-border-secede = { ART($country, caps: 1) } { V($country, "se separaria", "se separariam") } { DE($from) }.
