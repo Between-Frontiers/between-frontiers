@@ -215,8 +215,10 @@ fn the_orders_held_back_by_gold_lead_to_its_decision() {
         }
         h.set_size(egui::vec2(1280.0, 720.0));
         h.run_steps(8);
-        reach(&mut h, gold);
-        h.get_by_role_and_label(Role::Link, gold).click();
+        // A link outside a table is a button to who reads the screen.
+        h.get_by_role_and_label(Role::Button, gold).scroll_to_me();
+        h.run_steps(16);
+        h.get_by_role_and_label(Role::Button, gold).click();
         h.run_steps(8);
         if !in_sight(&h, choice) {
             failures.push(format!("{locale}: the gold decision does not open"));
