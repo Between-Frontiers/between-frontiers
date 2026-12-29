@@ -62,6 +62,22 @@ pub struct WorksUi {
     pub private_open: bool,
     /// The power lines.
     pub lines: super::works_lines::LinesUi,
+    /// "Mandar construir" is to come into view.
+    to_new: bool,
+}
+
+impl WorksUi {
+    /// Goes to the order of a power plant in `state` (map state id), where one fits.
+    pub(super) fn order_plant(&mut self, view: Option<&WorksView>, state: u16) {
+        let plant = view.and_then(|v| super::works_lines::plant_kind(v, state));
+        if let Some((kind, factories)) = plant {
+            self.kind = Some(kind);
+            self.factories = factories;
+            self.state = Some(state);
+            self.search.clear();
+            self.to_new = true;
+        }
+    }
 }
 
 pub(super) fn state_name(i18n: &I18n, world: Option<&crate::world::World>, state: u16) -> String {
@@ -646,7 +662,10 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     // 5. Ordering a work: the building, then the state.
     bf_ui_kit::gap(ui, space::MD);
     bf_ui_kit::divider(ui);
-    bf_ui_kit::heading(ui, &i18n.tr("works-new"));
+    let title = bf_ui_kit::heading(ui, &i18n.tr("works-new"));
+    if std::mem::take(&mut cx.works.to_new) {
+        ui.scroll_to_rect(title.rect, Some(Align::Min));
+    }
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(
