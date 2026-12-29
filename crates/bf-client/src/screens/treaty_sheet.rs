@@ -21,6 +21,7 @@ use egui::{
 use laplace_schelling::Fixed;
 
 use super::budget::pct;
+use super::list_tools::{self, ListTools};
 use super::map_pick::{Purpose, Request};
 use super::treaty_meter;
 use super::treaty_table::{
@@ -1817,11 +1818,17 @@ fn states(
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .width(280.0)
         .show(|ui| {
+            let shown = ListTools::new("clause-states", of_giver.iter().enumerate().collect())
+                .in_popup()
+                .filter(i18n.tr("list-marked"), |(_, s)| {
+                    picked.contains(s.def.key.as_str())
+                })
+                .show(ui, i18n, |(_, s)| state_name(i18n, &s.def));
             egui::ScrollArea::vertical()
                 .id_salt(("treaty-states", ci))
                 .max_height(260.0)
                 .show(ui, |ui| {
-                    for (k, s) in of_giver.iter().enumerate() {
+                    for (k, s) in shown {
                         let mut on = picked.contains(s.def.key.as_str());
                         let b = ui.checkbox(&mut on, state_name(i18n, &s.def));
                         let id = format!("treaty.state.{ci}.{}", s.def.key);
@@ -1837,6 +1844,8 @@ fn states(
     }
     if b.clicked() || keys::item(ui, 'E', format!("treaty.states.{ci}"), &n, b.rect) {
         st.states_of = (!was).then_some(ci);
+        // Each opening starts from the whole list, not from what was searched for another clause.
+        list_tools::clear(ui.ctx(), "clause-states");
     }
 }
 

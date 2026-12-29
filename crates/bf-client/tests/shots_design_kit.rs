@@ -331,6 +331,7 @@ fn lists(ui: &mut Ui) {
             search: "Buscar…",
             show: "Mostrar",
             sort: "Ordenar por",
+            turns: false,
         };
         let filters = ["tudo", "só as colônias"].map(String::from);
         let sorts = ["ordem do jogo", "A a Z"].map(String::from);

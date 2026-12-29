@@ -4,8 +4,6 @@ cmd-system-keys-sheet = Folha de atalhos (todas as teclas, por tela)
 keys-sheet-title = Atalhos
 keys-sheet-close = Fechar
 keys-sheet-basis = Alt acende uma letra em cada botão da tela: aperte a letra para agir. Para trocar uma tecla, use o editor de teclado ({ $editor }).
-keys-sheet-search = Buscar comando ou tecla
-keys-sheet-none = Nenhum atalho com esse nome ou tecla.
 
 # O selo de atalhos do HUD e a faixa da primeira campanha
 hud-panel-shortcuts = Atalhos

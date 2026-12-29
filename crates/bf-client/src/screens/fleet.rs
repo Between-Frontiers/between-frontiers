@@ -11,6 +11,7 @@ use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui};
 
+use super::list_tools::{self, ListTools};
 use super::map_pick::{self, Place, Purpose, Request};
 use crate::fleet_view::{FleetScreen, ForceLine};
 use crate::keys;
@@ -149,6 +150,21 @@ pub struct FleetUi {
 pub fn zone_name(i18n: &I18n, v: &FleetScreen, zone: u16) -> String {
     v.zone_key(zone)
         .map_or_else(|| zone.to_string(), |k| i18n.tr(&format!("sea-zone-{k}")))
+}
+
+/// A zone as the mission's list calls it: our own waters and an enemy's are said.
+pub(super) fn zone_label(i18n: &I18n, v: &FleetScreen, zone: u16) -> String {
+    let name = zone_name(i18n, v, zone);
+    if v.own_gateway == Some(zone) {
+        i18n.tr_args("fleet-zone-own", &[("zone", arg(name))])
+    } else if let Some((t, _)) = v.enemies.iter().find(|e| e.1 == Some(zone)) {
+        i18n.tr_args(
+            "fleet-zone-enemy",
+            &[("zone", arg(name)), ("enemy", arg(country(i18n, t)))],
+        )
+    } else {
+        name
+    }
 }
 
 fn state_name(i18n: &I18n, world: Option<&World>, state: u16) -> String {
@@ -493,18 +509,20 @@ fn draft(
                 chosen: d.zone.map(Place::Zone).into_iter().collect(),
             });
         }
+        let shown = ListTools::new("fleet-zones", v.zones.iter().copied().enumerate().collect())
+            .filter(i18n.tr("list-zones-enemy"), |(_, z)| {
+                v.enemies.iter().any(|e| e.1 == Some(*z))
+            })
+            .show(ui, i18n, |(_, z)| zone_label(i18n, v, *z));
+        // The mission goes to the zone picked, in the list or out of it.
+        if let Some(z) = d.zone.filter(|z| !shown.iter().any(|s| s.1 == *z)) {
+            let name = [("name", arg(zone_label(i18n, v, z)))];
+            bf_ui_kit::small(ui, &i18n.tr_args("list-picked", &name));
+        }
         ui.horizontal_wrapped(|ui| {
-            for (i, &z) in v.zones.iter().enumerate() {
+            for (i, z) in shown {
                 let on = d.zone == Some(z);
-                let mut name = zone_name(i18n, v, z);
-                if v.own_gateway == Some(z) {
-                    name = i18n.tr_args("fleet-zone-own", &[("zone", arg(name))]);
-                } else if let Some((t, _)) = v.enemies.iter().find(|e| e.1 == Some(z)) {
-                    name = i18n.tr_args(
-                        "fleet-zone-enemy",
-                        &[("zone", arg(name)), ("enemy", arg(country(i18n, t)))],
-                    );
-                }
+                let name = zone_label(i18n, v, z);
                 let b = if on {
                     Button::primary(&name)
                 } else {
@@ -523,6 +541,8 @@ fn draft(
                 {
                     d.zone = Some(z);
                     d.state = None;
+                    // Another zone, another coast.
+                    list_tools::clear(ui.ctx(), "fleet-coast");
                 }
             }
         });
@@ -540,10 +560,17 @@ fn draft(
             {
                 *pick = Some(Request::states(Purpose::Coast(zone), d.state));
             }
+            let coast: Vec<(usize, u16)> = states.iter().map(|s| s.0).enumerate().collect();
+            let shown = ListTools::new("fleet-coast", coast)
+                .show(ui, i18n, |(_, s)| state_name(i18n, world, *s));
+            if let Some(s) = d.state.filter(|s| !shown.iter().any(|x| x.1 == *s)) {
+                let name = [("name", arg(state_name(i18n, world, s)))];
+                bf_ui_kit::small(ui, &i18n.tr_args("list-picked", &name));
+            }
             ui.horizontal_wrapped(|ui| {
-                for (i, (sid, _, _)) in states.iter().enumerate() {
-                    let on = d.state == Some(*sid);
-                    let name = state_name(i18n, world, *sid);
+                for (i, sid) in shown {
+                    let on = d.state == Some(sid);
+                    let name = state_name(i18n, world, sid);
                     let b = if on {
                         Button::primary(&name)
                     } else {
@@ -560,7 +587,7 @@ fn draft(
                             b.rect,
                         )
                     {
-                        d.state = Some(*sid);
+                        d.state = Some(sid);
                     }
                 }
             });

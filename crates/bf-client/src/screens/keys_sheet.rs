@@ -7,14 +7,15 @@ use bf_ui_kit::theme::{sans, sans_semibold};
 use bf_ui_kit::tokens::{color, size, space};
 use egui::{Rect, Sense, Ui};
 
+use super::list_tools::{self, ListTools};
 use crate::app::Shared;
 use crate::keys::{self, Category, chord_label, id};
-use crate::text::folded;
 
-/// The open sheet: what the player searched.
+/// The open sheet.
 #[derive(Clone, Debug, Default)]
 pub struct Sheet {
-    pub query: String,
+    /// It was drawn once: what was searched the time before is gone.
+    begun: bool,
 }
 
 /// One command on the sheet: its name and its keys, as printed on the board.
@@ -24,10 +25,8 @@ pub struct Row {
     pub keys: Vec<String>,
 }
 
-/// Every command that has a key, by category, in the registry's order; those that `query`
-/// finds in their name or keys (case and accents aside).
-pub fn rows(shared: &Shared, query: &str) -> Vec<Row> {
-    let q = folded(query.trim());
+/// Every command that has a key, by category, in the registry's order.
+pub fn rows(shared: &Shared) -> Vec<Row> {
     let layout = shared.keys.config().layout;
     let mut out = Vec::new();
     for category in Category::ALL {
@@ -45,12 +44,6 @@ pub fn rows(shared: &Shared, query: &str) -> Vec<Row> {
                 continue;
             }
             let name = shared.i18n.tr(&def.name_key());
-            if !q.is_empty()
-                && !folded(&name).contains(&q)
-                && !keys.iter().any(|k| folded(k).contains(&q))
-            {
-                continue;
-            }
             out.push(Row {
                 category,
                 name,
@@ -102,52 +95,61 @@ pub fn show(ui: &mut Ui, screen: Rect, shared: &Shared, sheet: &mut Sheet) -> bo
             ui,
             &i18n.tr_args("keys-sheet-basis", &[("editor", Arg::String(editor))]),
         );
-        let field = ui.add(
-            egui::TextEdit::singleline(&mut sheet.query)
-                .id(ui.make_persistent_id("keys-sheet-search"))
-                .font(sans(size::SMALL))
-                .hint_text(i18n.tr("keys-sheet-search"))
-                .desired_width(f32::INFINITY),
-        );
-        // The search takes the keyboard on opening.
-        if ui.memory(|m| m.focused().is_none()) && !field.lost_focus() {
-            field.request_focus();
+        // Each opening starts from the whole sheet.
+        if !std::mem::replace(&mut sheet.begun, true) {
+            list_tools::clear(ui.ctx(), "keys-sheet");
         }
-        let rows = rows(shared, &sheet.query);
-        if rows.is_empty() {
-            bf_ui_kit::muted(ui, &i18n.tr("keys-sheet-none"));
+        let mut tools = ListTools::new("keys-sheet", rows(shared)).always();
+        for category in Category::ALL {
+            tools = tools.filter(i18n.tr(category.name_key()), move |r| {
+                r.category == category
+            });
+        }
+        let (rows, field) =
+            tools.show_field(ui, i18n, |r| format!("{} {}", r.name, r.keys.join(" ")));
+        // The search takes the keyboard on opening.
+        if let Some(field) = field
+            && ui.memory(|m| m.focused().is_none())
+            && !field.lost_focus()
+        {
+            field.request_focus();
         }
         egui::ScrollArea::vertical()
             .id_salt("keys-sheet-rows")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let width = ui.available_width();
-                let mut last = None;
-                for row in &rows {
-                    if last != Some(row.category) {
-                        ui.add_space(space::SM);
-                        ui.label(
-                            egui::RichText::new(i18n.tr(row.category.name_key()))
-                                .font(sans_semibold(size::LABEL))
-                                .color(color::ACCENT),
-                        );
-                        last = Some(row.category);
+                for category in Category::ALL {
+                    let mut of = rows.iter().filter(|r| r.category == category).peekable();
+                    if of.peek().is_none() {
+                        continue;
                     }
-                    ui.horizontal(|ui| {
-                        ui.set_width(width);
-                        ui.label(
-                            egui::RichText::new(&row.name)
-                                .font(sans(size::SMALL))
-                                .color(color::TEXT),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(space::SM);
+                    ui.label(
+                        egui::RichText::new(i18n.tr(category.name_key()))
+                            .font(sans_semibold(size::LABEL))
+                            .color(color::ACCENT),
+                    );
+                    for row in of {
+                        ui.horizontal(|ui| {
+                            ui.set_width(width);
                             ui.label(
-                                egui::RichText::new(row.keys.join(" · "))
-                                    .font(sans_semibold(size::SMALL))
-                                    .color(color::TEXT_MUTED),
+                                egui::RichText::new(&row.name)
+                                    .font(sans(size::SMALL))
+                                    .color(color::TEXT),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        egui::RichText::new(row.keys.join(" · "))
+                                            .font(sans_semibold(size::SMALL))
+                                            .color(color::TEXT_MUTED),
+                                    );
+                                },
                             );
                         });
-                    });
+                    }
                 }
             });
     });

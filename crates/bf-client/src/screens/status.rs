@@ -12,6 +12,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{Align2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use super::journal::Response;
+use super::list_tools::ListTools;
 use crate::keys;
 use crate::status_view::{StatusLine, StatusUnit, StatusView};
 use crate::world::World;
@@ -112,8 +113,9 @@ pub fn show(
                 super::scroll_keys(ui);
                 head(ui);
                 bf_ui_kit::caption(ui, &i18n.tr("status-units"));
+                let listed = units(ui, i18n, v);
                 ui.horizontal_wrapped(|ui| {
-                    for (i, u) in v.units.iter().enumerate() {
+                    for (i, u) in listed.into_iter().enumerate() {
                         let label = unit_label(i18n, u);
                         let b = if u.unit == shown.unit {
                             Button::primary(&label)
@@ -146,7 +148,7 @@ pub fn show(
                 ui.set_max_width(LIST_W - SCROLL_GUTTER);
                 ui.spacing_mut().item_spacing.y = space::XS;
                 bf_ui_kit::caption(ui, &i18n.tr("status-units"));
-                for (i, u) in v.units.iter().enumerate() {
+                for (i, u) in units(ui, i18n, v).into_iter().enumerate() {
                     let row = unit_row(ui, i18n, u, u.unit == shown.unit);
                     pick_unit(ui, i, u, row.clicked(), row.rect, st);
                 }
@@ -164,6 +166,17 @@ pub fn show(
                 unit(ui, i18n, world, v, &shown, st, out);
             });
     });
+}
+
+/// The colonies the search, the filter and the order leave.
+fn units<'a>(ui: &mut Ui, i18n: &I18n, v: &'a StatusView) -> Vec<&'a StatusUnit> {
+    ListTools::new("status-units", v.units.iter().collect())
+        .own(i18n.tr("list-status-strongest"))
+        .filter(i18n.tr("list-status-grantable"), |u| u.grantable() > 0)
+        .sort(i18n.tr("status-mobilized"), |a, b| {
+            b.mobilized.cmp(&a.mobilized)
+        })
+        .show(ui, i18n, |u| crate::text::country_name(i18n, &u.unit))
 }
 
 /// Wide enough for the list of colonies beside the one shown.
@@ -282,6 +295,18 @@ fn unit(
             ],
         ),
     );
+    let lines = ListTools::new("status-lines", u.lines.iter().collect())
+        .own(i18n.tr("list-most-people"))
+        .filter(i18n.tr("list-status-grantable"), |l| {
+            !l.citizen && !l.granted
+        })
+        .sort(i18n.tr("status-col-support"), |a, b| {
+            b.support.cmp(&a.support)
+        })
+        .sort(i18n.tr("status-col-organization"), |a, b| {
+            b.organization.cmp(&a.organization)
+        })
+        .show(ui, i18n, |l| community_name(i18n, l));
     egui::Grid::new(("status-lines", &u.unit))
         .num_columns(6)
         .striped(true)
@@ -299,7 +324,7 @@ fn unit(
                     "status-col-status",
                 ],
             );
-            for l in &u.lines {
+            for l in lines {
                 ui.label(community_name(i18n, l));
                 ui.label(i18n.compact(l.people as f64));
                 ui.label(per_mille(i18n, l.support));

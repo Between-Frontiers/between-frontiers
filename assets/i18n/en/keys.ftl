@@ -112,7 +112,6 @@ keys-free = free
 keys-modifier-tip = Click to see this modifier's layer.
 keys-click-to-assign = Click a key to give it to the chosen command.
 keys-hover-tip = Point at a key to see its command; click a coloured key to pick it.
-keys-search = Search
 keys-none = no key
 keys-pick-command = Pick a command in the list or on a coloured key.
 keys-remove = Take this key off the command
