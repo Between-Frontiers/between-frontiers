@@ -11,8 +11,9 @@ pub const RULES: &str = "who_governs,characters";
 /// The same with a war to come: a country with rebels to rise has its limit on the legitimacy.
 pub const WAR: &str = "who_governs,characters,forces,crisis,war,civil_war";
 
-/// The same with laws that take time and the decrees that go before the vote.
-pub const DECREE: &str = "who_governs,characters,banking_law,law_takes_time,rule_by_decree";
+/// The same with laws that take time and the decrees that go before the vote. Without the banking
+/// laws: the client reads the groups of laws once per process, and the other cases have none.
+pub const DECREE: &str = "who_governs,characters,law_takes_time,rule_by_decree";
 
 /// Puts in force in `tag`, under the law of emergency powers, the decree that costs the most.
 pub fn decree(s: &mut bf_sim::game::Session, tag: &str) {
