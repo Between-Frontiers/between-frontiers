@@ -31,7 +31,7 @@ pub const SAME_DAYS: i64 = 183;
 /// Months in a row without trouble before the treasury's notice goes away.
 const GOOD_MONTHS: u8 = 2;
 /// Lines the history of the session keeps.
-const LOG: usize = 200;
+const LOG: usize = 100;
 
 /// What a notice is to the player. The order is that of the stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

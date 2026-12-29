@@ -1,0 +1,82 @@
+# Avisos entre as duas barras do alto: a pilha, a folha de cada aviso e a página nas Agendas.
+
+notices-name = Avisos
+notices-remove = Tirar da pilha
+notices-more = { $n ->
+    [one] Mais 1 aviso
+   *[other] Mais { $n } avisos
+}
+notices-open-all = Ver todos
+notices-history-title = Avisos desta sessão
+notices-history-none = Nenhum aviso desde que a campanha foi aberta.
+notices-nature-asks = Pede resposta
+notices-nature-bad = Vai mal
+notices-nature-own = Mudança
+notices-nature-good = Boa notícia
+notices-since = { $nature }, desde { $date }
+notices-on = { $nature }, { $date }
+notices-and-more = { $n ->
+    [one] e mais 1
+   *[other] e mais { $n }
+}
+
+## Para onde o aviso leva
+notices-go-entry = Ver nas Agendas
+notices-go-war = Abrir a Guerra
+notices-go-supplies = Ver os suprimentos
+notices-go-mobilize = Ver a mobilização
+notices-go-money = Ver Moeda e dívida
+notices-go-budget = Ver o Orçamento
+notices-go-history = Ver o trilho histórico
+notices-go-research = Abrir a Pesquisa
+notices-go-works = Ver as Obras
+notices-go-laws = Ver as Leis
+
+## Vários do mesmo tipo
+notices-many-agenda-against = { $n } agendas contra nós
+notices-many-push-against = { $n } povos cobram guerra contra nós
+notices-many-border-refused = { $n } mudanças de fronteira não aconteceram
+notices-many-partner-left = { $n } pactos rompidos
+notices-many-law = { $n } leis novas
+notices-many-character = { $n } notícias de personagens
+notices-many-technology = { $n } tecnologias prontas para a indústria
+notices-many-large-work = { $n } grandes obras concluídas
+
+## O que cada aviso conta
+notices-answer-weeks = { $weeks ->
+    [0] Responder nesta semana.
+    [1] Responder em 1 semana.
+   *[other] Responder em { $weeks } semanas.
+}
+notices-refused-line = Cabe a nós declarar ou recuar.
+notices-offer-line = Uma pasta do governo pede a sua assinatura.
+notices-war-allies = { $allies ->
+    [1] Com 1 aliado.
+   *[other] Com { $allies } aliados.
+}
+notices-mobilized-line = Nós não.
+notices-agenda-line = { $name }, { $weight }.
+notices-crowd-cause = { $country }: as ações caíram { $fall } ou mais desde o pico.
+notices-partner-left-line = { ART($country, caps: 1) } { V($country, "saiu", "saíram") } do acordo.
+notices-tech = Tecnologia nova
+notices-tech-line = Pronta para uso na indústria.
+notices-work-line = Grande obra pública concluída.
+notices-law = Lei nova
+notices-law-line = Em vigor { $by }.
+notices-law-movement = por pressão de um movimento
+notices-border = Mudança de fronteira não aconteceu
+notices-border-transfer = { ART($from, caps: 1) } { V($from, "cederia", "cederiam") } { $n ->
+    [one] 1 estado
+   *[other] { $n } estados
+} { A($to) }.
+notices-border-secede = { ART($country, caps: 1) } { V($country, "se separaria", "se separariam") } { DE($from) }.
+notices-border-annex = { ART($into, caps: 1) } { V($into, "anexaria", "anexariam") } { ART($from) }.
+notices-border-subject = { ART($country, caps: 1) } { V($country, "ficaria", "ficariam") } sob o domínio { DE($overlord) }.
+notices-border-free = { ART($country, caps: 1) } { V($country, "ficaria soberano", "ficariam soberanos") }.
+notices-border-dissolve = { ART($country, caps: 1) } { V($country, "se dividiria", "se dividiriam") } em novos países.
+notices-border-terms = Um acordo sem mudança de território não foi cumprido.
+
+## Seta do cartão do país
+hud-change-line = { $year }: { $now }. { $before }: { $was }.
+
+settings-reduce-motion = Reduzir movimento nos avisos

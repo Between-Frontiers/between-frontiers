@@ -52,6 +52,7 @@ pub mod money;
 pub mod money_folder;
 pub mod monuments;
 pub mod mood_chart;
+pub mod notices;
 pub mod nuclear;
 pub mod orders;
 pub mod outliner;

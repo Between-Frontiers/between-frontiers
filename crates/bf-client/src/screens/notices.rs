@@ -1,0 +1,573 @@
+//! The notices over the map: puts into words what [`crate::notices`] read and hands it to the
+//! stack of the kit. A notice only leads to a window; it never answers or orders for the player.
+
+use bf_i18n::{Arg, I18n};
+use bf_sim::borders::op::Operation;
+use bf_sim::polity::Enactor;
+use bf_sim::research::TechTree;
+use bf_ui_kit::Icon;
+use bf_ui_kit::notice_stack::{self, Act, Disc, Stack, Tone, Words};
+use bf_ui_kit::tokens::space;
+use egui::{Rect, Ui, pos2, vec2};
+
+use crate::characters_view::CharacterRole;
+use crate::history_view::AlertKind;
+use crate::journal;
+use crate::keys::{self, id};
+use crate::notices::{Event, Goto, Kind, Nature, Notice, Reader, What};
+use crate::sim::Snapshot;
+use crate::text::{country_article, country_name, date_long, pct_text};
+use crate::world::World;
+
+/// Notices in sight on a narrow screen and on a wide one.
+const ROOM: [usize; 2] = [4, 8];
+const WIDE: f32 = 1500.0;
+/// The least the gap between the two bars must have for the stack to lie there.
+const LEAST: f32 = 96.0;
+/// Lines the sheet of a notice of many things gives them.
+const LINES: usize = 5;
+
+/// The stack of the campaign on screen.
+#[derive(Default)]
+pub struct Notices {
+    pub reader: Reader,
+    stack: Stack,
+    arrived: bool,
+}
+
+/// What the words need.
+#[derive(Clone, Copy)]
+pub struct Source<'a> {
+    pub i18n: &'a I18n,
+    pub world: Option<&'a World>,
+    pub tree: Option<&'a TechTree>,
+}
+
+impl Notices {
+    /// Compares the game with the last look. `proposals`: the others propose treaties.
+    pub fn look(&mut self, snap: &Snapshot, proposals: bool) {
+        self.reader.look(snap, proposals, self.stack.open());
+    }
+
+    /// Whether something came in sight since the last call.
+    pub fn take_arrived(&mut self) -> bool {
+        std::mem::take(&mut self.arrived)
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.stack.open()
+    }
+
+    pub fn close(&mut self) {
+        self.stack.close();
+    }
+
+    /// Shows the stack in `dock`; what the player asked to see, if anything.
+    pub fn show(&mut self, ui: &mut Ui, dock: Rect, src: &Source<'_>, calm: bool) -> Option<Goto> {
+        let i18n = src.i18n;
+        let room = ROOM[usize::from(ui.ctx().content_rect().width() >= WIDE)];
+        let arrived = self.reader.arrivals(room);
+        self.arrived |= !arrived.is_empty();
+        let (notices, hidden) = self.reader.in_sight(room);
+        let discs: Vec<Disc> = notices.iter().map(|n| disc(src, n)).collect();
+        let ways: Vec<Goto> = notices.iter().map(|n| n.goto().clone()).collect();
+        if !discs.is_empty() {
+            let asked = keys::target(ui, id::NOTICES, dock);
+            if asked || keys::fired(ui.ctx(), id::NOTICES) {
+                notice_stack::focus(ui, &discs);
+            }
+        }
+        let words = Words {
+            name: i18n.tr("notices-name"),
+            remove: i18n.tr("notices-remove"),
+            more: i18n.tr_args("notices-more", &[("n", Arg::Num(hidden as f64))]),
+            open_all: i18n.tr("notices-open-all"),
+        };
+        let shown = notice_stack::show(
+            ui,
+            dock,
+            &discs,
+            hidden,
+            &words,
+            &mut self.stack,
+            &arrived,
+            calm,
+        );
+        let mut act = shown.act;
+        for (i, (key, rect)) in shown.discs.iter().enumerate() {
+            let leads = discs.get(i).is_none_or(|d| d.action.is_some());
+            let letter = (i + 1).to_string();
+            if leads && keys::item(ui, 'Z', format!("notice.{key}"), &letter, *rect) {
+                act = Some(if i < discs.len() {
+                    Act::Open(key.clone())
+                } else {
+                    Act::More
+                });
+            }
+        }
+        if let Some(group) = shown.seen {
+            self.reader.see(&group);
+        }
+        match act? {
+            Act::Open(group) => {
+                self.reader.see(&group);
+                let i = discs.iter().position(|d| d.key == group)?;
+                ways.get(i).filter(|g| **g != Goto::Nowhere).cloned()
+            }
+            Act::Dismiss(group) => {
+                self.reader.dismiss(&group);
+                None
+            }
+            Act::More => Some(Goto::Entry(super::journal::NOTICES.to_owned())),
+        }
+    }
+}
+
+/// Where the stack lies: between the country's bar and the clock, or under the clock when they
+/// leave no room or do not share a line. `panel` is the sheet it must not cover there.
+pub fn dock(country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
+    let height = notice_stack::DISC;
+    if let Some(c) = country {
+        let (left, right) = (c.right() + space::MD, time.left() - space::MD);
+        if (c.top() - time.top()).abs() < 1.0 && right - left >= LEAST {
+            return Rect::from_min_max(
+                pos2(left.max(right - 420.0), time.top()),
+                pos2(right, time.top() + height),
+            );
+        }
+    }
+    let width = time.width().clamp(LEAST, 420.0);
+    let under = |right: f32| {
+        Rect::from_min_size(
+            pos2(right - width, time.bottom() + space::SM),
+            vec2(width, height),
+        )
+    };
+    let at = under(time.right());
+    match panel.filter(|p| p.intersects(at)) {
+        Some(p) => under(p.left() - space::MD),
+        None => at,
+    }
+}
+
+fn arg(s: String) -> Arg<'static> {
+    Arg::String(s)
+}
+
+/// A country at the head of a sentence: its name and the article, which gives the verb's number.
+fn named(i18n: &I18n, key: &'static str, tag: &str) -> [(&'static str, Arg<'static>); 2] {
+    [
+        (key, arg(country_name(i18n, tag))),
+        ("article", arg(country_article(i18n, tag))),
+    ]
+}
+
+fn icon(kind: Kind) -> Icon {
+    match kind {
+        Kind::Answer | Kind::Call | Kind::Proposal => Icon::Letter,
+        Kind::Refused | Kind::PartnerLeft => Icon::Forbid,
+        Kind::FolderOffer => Icon::Pen,
+        Kind::War | Kind::CivilWar | Kind::RivalMobilized => Icon::Helmet,
+        Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
+        Kind::Slump | Kind::SlumpOver => Icon::Chart,
+        Kind::Fiscal => Icon::Coins,
+        Kind::Ammunition => Icon::Shield,
+        Kind::AgendaAgainst => Icon::Globe,
+        Kind::Crowd => Icon::City,
+        Kind::BorderRefused => Icon::Map,
+        Kind::Law => Icon::Scales,
+        Kind::Technology => Icon::Flask,
+        Kind::LargeWork => Icon::Works,
+        Kind::CampaignEnded => Icon::Book,
+    }
+}
+
+fn nature(i18n: &I18n, n: Nature) -> (Tone, String) {
+    match n {
+        Nature::Asks => (Tone::Asks, i18n.tr("notices-nature-asks")),
+        Nature::Bad => (Tone::Bad, i18n.tr("notices-nature-bad")),
+        Nature::Own => (Tone::Own, i18n.tr("notices-nature-own")),
+        Nature::Good => (Tone::Good, i18n.tr("notices-nature-good")),
+    }
+}
+
+/// The button that leads there; `None` for what leads nowhere.
+fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
+    Some(i18n.tr(match goto {
+        Goto::Entry(_) => "notices-go-entry",
+        Goto::War => "notices-go-war",
+        Goto::Supplies => "notices-go-supplies",
+        Goto::Mobilize => "notices-go-mobilize",
+        Goto::Money => "notices-go-money",
+        Goto::Budget => "notices-go-budget",
+        Goto::History => "notices-go-history",
+        Goto::Research => "notices-go-research",
+        Goto::Works => "notices-go-works",
+        Goto::Laws => "notices-go-laws",
+        Goto::Nowhere => return None,
+    }))
+}
+
+/// The title of many things of one kind; `None` for a kind that is told by its worst.
+fn many(kind: Kind) -> Option<&'static str> {
+    Some(match kind {
+        Kind::AgendaAgainst => "notices-many-agenda-against",
+        Kind::PushAgainst => "notices-many-push-against",
+        Kind::BorderRefused => "notices-many-border-refused",
+        Kind::PartnerLeft => "notices-many-partner-left",
+        Kind::Law => "notices-many-law",
+        Kind::Character => "notices-many-character",
+        Kind::Technology => "notices-many-technology",
+        Kind::LargeWork => "notices-many-large-work",
+        _ => return None,
+    })
+}
+
+fn disc(src: &Source<'_>, n: &Notice) -> Disc {
+    let i18n = src.i18n;
+    let (tone, nature) = nature(i18n, n.nature);
+    let when = match n.since {
+        Some(d) => {
+            let key = if n.lasting {
+                "notices-since"
+            } else {
+                "notices-on"
+            };
+            let args = [("nature", arg(nature)), ("date", arg(date_long(i18n, d)))];
+            i18n.tr_args(key, &args)
+        }
+        None => nature,
+    };
+    let count = n.events.len();
+    let (title, lines) = match (n.events.as_slice(), many(n.kind)) {
+        ([], _) => (String::new(), Vec::new()),
+        ([one], _) => words(src, one),
+        (all, Some(key)) => {
+            let title = i18n.tr_args(key, &[("n", Arg::Num(count as f64))]);
+            (title, titles(src, all))
+        }
+        ([worst, rest @ ..], None) => {
+            let (title, mut lines) = words(src, worst);
+            lines.extend(titles(src, rest));
+            (title, lines)
+        }
+    };
+    Disc {
+        key: n.group.clone(),
+        icon: icon(n.kind),
+        tone,
+        count,
+        left: n.deadline().map(|d| d.share()),
+        fresh: n.fresh,
+        title,
+        when,
+        lines,
+        action: action(i18n, n.goto()),
+        news: !n.lasting,
+    }
+}
+
+/// The title of each, as many as the sheet takes, and how many more there are.
+fn titles(src: &Source<'_>, events: &[Event]) -> Vec<String> {
+    let mut out: Vec<String> = (events.iter().take(LINES))
+        .map(|e| words(src, e).0)
+        .collect();
+    if let Some(more) = events.len().checked_sub(LINES).filter(|n| *n > 0) {
+        let n = [("n", Arg::Num(more as f64))];
+        out.push(src.i18n.tr_args("notices-and-more", &n));
+    }
+    out
+}
+
+/// The title of an event and what stands under it.
+fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
+    let i18n = src.i18n;
+    let weeks = |n: f64| i18n.tr_args("notices-answer-weeks", &[("weeks", Arg::Num(n))]);
+    match &e.what {
+        What::Answer { rival, weeks: left } => (
+            i18n.tr_args("outliner-crisis-answer", &named(i18n, "rival", rival)),
+            vec![weeks(f64::from(*left))],
+        ),
+        What::Refused { rival } => (
+            i18n.tr_args("outliner-crisis-refused", &named(i18n, "rival", rival)),
+            vec![i18n.tr("notices-refused-line")],
+        ),
+        What::Call(c) => (
+            super::crisis::call_label(i18n, c),
+            vec![weeks(f64::from(c.weeks_left))],
+        ),
+        What::Proposal {
+            from,
+            kinds,
+            weeks: left,
+        } => {
+            let kinds: Vec<String> = kinds
+                .iter()
+                .map(|k| i18n.tr(&format!("clause-{k}")))
+                .collect();
+            let [country, article] = named(i18n, "country", from);
+            let args = [country, article, ("kinds", arg(kinds.join(", ")))];
+            (
+                i18n.tr_args("outliner-proposal", &args),
+                vec![weeks(*left as f64)],
+            )
+        }
+        What::FolderOffer(o) => (
+            super::folder_offer::title(i18n, o),
+            vec![i18n.tr("notices-offer-line")],
+        ),
+        What::War { theirs, allies } => {
+            let enemy = arg(super::journal::war_side(i18n, "b", theirs));
+            let mut lines = Vec::new();
+            if *allies > 0 {
+                let allies = [("allies", Arg::Num(*allies as f64))];
+                lines.push(i18n.tr_args("notices-war-allies", &allies));
+            }
+            (i18n.tr_args("outliner-war", &[("enemy", enemy)]), lines)
+        }
+        What::Entry { title, cause } => (
+            super::journal::text(i18n, src.world, title),
+            vec![super::journal::text(i18n, src.world, cause)],
+        ),
+        What::Slump(v) => (
+            i18n.tr("slump-title"),
+            vec![super::economic_crisis::notice_line(i18n, v)],
+        ),
+        What::SlumpOver(months) => {
+            let n = [("n", Arg::Num(f64::from(*months)))];
+            (
+                i18n.tr("outliner-slump-over"),
+                vec![i18n.tr_args("outliner-slump-over-line", &n)],
+            )
+        }
+        What::Ammunition(share) => {
+            let share = pct_text(i18n, i18n.decimal((share * 100.0).min(99.0), 0));
+            (
+                i18n.tr("outliner-ammo"),
+                vec![i18n.tr_args("outliner-ammo-line", &[("share", arg(share))])],
+            )
+        }
+        What::RivalMobilized { rival, can } => (
+            i18n.tr_args("outliner-rival-mobilized", &named(i18n, "rival", rival)),
+            vec![i18n.tr(if *can {
+                "notices-mobilized-line"
+            } else {
+                "outliner-rival-mobilized-none"
+            })],
+        ),
+        What::Against(a) => {
+            let country = [("country", arg(country_name(i18n, &a.by)))];
+            let weight = arg(super::history::signed(i18n, a.share));
+            match &a.what {
+                AlertKind::Agenda(name) => {
+                    let name = arg(super::history::text_of(i18n, name));
+                    let line = [("name", name), ("weight", weight)];
+                    (
+                        i18n.tr_args("outliner-agenda-against", &country),
+                        vec![i18n.tr_args("notices-agenda-line", &line)],
+                    )
+                }
+                AlertKind::Push => (
+                    i18n.tr_args("outliner-push-against", &country),
+                    vec![i18n.tr_args("outliner-push-against-line", &[("weight", weight)])],
+                ),
+                AlertKind::PushGrew => (
+                    i18n.tr_args("outliner-push-against", &country),
+                    vec![i18n.tr_args("outliner-push-against-grew", &[("weight", weight)])],
+                ),
+            }
+        }
+        What::Crowd { country, fall } => {
+            let fall = pct_text(i18n, i18n.decimal(*fall as f64, 0));
+            let cause = [
+                ("country", arg(country_name(i18n, country))),
+                ("fall", arg(fall)),
+            ];
+            (
+                i18n.tr("outliner-crowd"),
+                vec![
+                    i18n.tr("outliner-crowd-tip"),
+                    i18n.tr_args("notices-crowd-cause", &cause),
+                ],
+            )
+        }
+        What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
+        What::PartnerLeft { agreement, by } => {
+            let treaty = arg(super::ledger::treaty_name(i18n, agreement));
+            (
+                i18n.tr_args("outliner-partner-left", &[("treaty", treaty)]),
+                vec![i18n.tr_args(
+                    "notices-partner-left-line",
+                    &[("country", arg(country_name(i18n, by)))],
+                )],
+            )
+        }
+        What::Technology(t) => {
+            let tech = src.tree.and_then(|t2| t2.techs.get(usize::from(*t)));
+            let title = match tech {
+                Some(t) => i18n.tr(&format!("tech-{}", t.key)),
+                None => i18n.tr("notices-tech"),
+            };
+            (title, vec![i18n.tr("notices-tech-line")])
+        }
+        What::LargeWork { building, state } => {
+            let title = journal::label("journal-large-title")
+                .arg("building", journal::Arg::Work(building.clone(), *state))
+                .arg("state", journal::Arg::State(*state));
+            (
+                super::journal::text(i18n, src.world, &title),
+                vec![i18n.tr("notices-work-line")],
+            )
+        }
+        What::Law { to, by } => law(i18n, *to, *by),
+        What::Character {
+            name,
+            country,
+            role,
+            died,
+        } => {
+            let name = [("name", arg(name.clone()))];
+            let title = if *died {
+                i18n.tr_args("outliner-character-died", &name)
+            } else {
+                i18n.tr_args("outliner-character-appeared", &name)
+            };
+            let led = |key: &str, name: String| i18n.tr_args(key, &[("name", arg(name))]);
+            let role = match role {
+                CharacterRole::Agitator(m) => led(
+                    "outliner-character-movement",
+                    i18n.tr(&format!("movement-{m}")),
+                ),
+                CharacterRole::GroupLeader(g) => {
+                    led("outliner-character-group", i18n.tr(&format!("ig-{g}")))
+                }
+                CharacterRole::HeadOfGovernment => i18n.tr("history-character-head"),
+            };
+            let line = [
+                ("country", arg(country_name(i18n, country))),
+                ("role", arg(role)),
+            ];
+            (title, vec![i18n.tr_args("outliner-character-line", &line)])
+        }
+        What::CampaignEnded(e) => (
+            i18n.tr("campaign-ended"),
+            vec![super::campaign::ended_line(i18n, e)],
+        ),
+    }
+}
+
+fn law(i18n: &I18n, to: u16, by: Enactor) -> (String, Vec<String>) {
+    let catalogue = crate::laws_view::Catalogue::shared();
+    let title = match catalogue.and_then(|c| c.law_name_key(to)) {
+        Some(key) => i18n.tr(&format!("law-{key}")),
+        None => i18n.tr("notices-law"),
+    };
+    let by = match by {
+        Enactor::Command => i18n.tr("laws-by-command"),
+        Enactor::Groups => i18n.tr("laws-by-groups"),
+        Enactor::Programme(_) => i18n.tr("laws-by-programme"),
+        Enactor::Overturned => i18n.tr("laws-by-overturned"),
+        Enactor::Movement(_) | Enactor::Led(..) => i18n.tr("notices-law-movement"),
+    };
+    (
+        title,
+        vec![i18n.tr_args("notices-law-line", &[("by", arg(by))])],
+    )
+}
+
+/// What the change of the borders would have done.
+fn border(i18n: &I18n, op: &Operation) -> Vec<String> {
+    let name = |key: &'static str, tag: &str| (key, arg(country_name(i18n, tag)));
+    vec![match op {
+        Operation::Transfer {
+            from, to, states, ..
+        } => i18n.tr_args(
+            "notices-border-transfer",
+            &[
+                name("from", from),
+                name("to", to),
+                ("n", Arg::Num(states.len() as f64)),
+            ],
+        ),
+        Operation::Secede { from, tag, .. } => i18n.tr_args(
+            "notices-border-secede",
+            &[name("from", from), name("country", tag)],
+        ),
+        Operation::Annex { from, into, .. } => i18n.tr_args(
+            "notices-border-annex",
+            &[name("from", from), name("into", into)],
+        ),
+        Operation::Status {
+            tag,
+            overlord: Some(o),
+        } => i18n.tr_args(
+            "notices-border-subject",
+            &[name("country", tag), name("overlord", o)],
+        ),
+        Operation::Status {
+            tag,
+            overlord: None,
+        } => i18n.tr_args("notices-border-free", &[name("country", tag)]),
+        Operation::Dissolve { from, .. } => {
+            i18n.tr_args("notices-border-dissolve", &[name("country", from)])
+        }
+        Operation::Terms { .. } => i18n.tr("notices-border-terms"),
+    }]
+}
+
+/// Everything told since the campaign opened, the last first (a page of the Agendas).
+pub fn show_history(ui: &mut Ui, src: &Source<'_>, reader: &Reader) {
+    let i18n = src.i18n;
+    bf_ui_kit::heading(ui, &i18n.tr("notices-history-title"));
+    if reader.log().len() == 0 {
+        bf_ui_kit::small(ui, &i18n.tr("notices-history-none"));
+    }
+    for told in reader.log() {
+        bf_ui_kit::gap(ui, space::SM);
+        let (title, lines) = words(src, &told.event);
+        let (_, nature) = nature(i18n, told.event.nature);
+        bf_ui_kit::caption(
+            ui,
+            &i18n.tr_args(
+                "notices-on",
+                &[
+                    ("nature", arg(nature)),
+                    ("date", arg(date_long(i18n, told.date))),
+                ],
+            ),
+        );
+        bf_ui_kit::body(ui, &title);
+        for line in lines {
+            bf_ui_kit::small(ui, &line);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect::from_min_size(pos2(x, y), vec2(w, h))
+    }
+
+    #[test]
+    fn between_the_bars_when_they_leave_room() {
+        let time = rect(1500.0, 10.0, 300.0, 60.0);
+        let d = dock(Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
+        assert_eq!(d.top(), 10.0);
+        assert!(d.left() > 910.0 && d.right() < 1500.0);
+    }
+
+    #[test]
+    fn under_the_clock_otherwise_and_clear_of_the_sheet() {
+        let time = rect(900.0, 10.0, 300.0, 60.0);
+        for country in [None, Some(rect(10.0, 10.0, 860.0, 60.0))] {
+            let d = dock(country, time, None);
+            assert!(d.top() > time.bottom());
+            assert_eq!(d.right(), time.right());
+        }
+        let panel = rect(850.0, 75.0, 350.0, 600.0);
+        assert!(!dock(None, time, Some(panel)).intersects(panel));
+    }
+}

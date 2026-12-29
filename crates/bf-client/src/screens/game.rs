@@ -13,6 +13,7 @@ use crate::app::{Shared, Transition};
 use crate::hud::PanelId;
 use crate::keys::{self, id};
 use crate::map::MapMode;
+use crate::notices::Goto;
 use crate::points::{self, Kind, Point, Reason};
 use crate::saves::{self, Save};
 use crate::sim::{Command, SimHandle};
@@ -125,6 +126,8 @@ pub struct State {
     warned_size: bool,
     /// What was on the desk the frame before, for the sounds.
     sound: crate::sound::Watch,
+    /// What the country was told, and the stack that shows it.
+    notices: super::notices::Notices,
 }
 
 /// A save the simulation is writing: its answer, and what to record once it is on disk.
@@ -155,6 +158,7 @@ impl State {
             naming: None,
             warned_size: false,
             sound: Default::default(),
+            notices: Default::default(),
             save: ready.save,
             sim: ready.sim,
             selected: None,
@@ -286,8 +290,8 @@ impl State {
             windows,
             sheet: (self.selected, self.selected_state),
         };
-        let notices = self.sim.peek(crate::sound::Notices::read);
-        self.sound.look(desk, notices)
+        let arrived = self.notices.take_arrived();
+        self.sound.look(desk, arrived)
     }
 
     /// The drawings over the map (tests).
@@ -2123,6 +2127,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             folder: snap.government.as_deref().and_then(|g| g.folder.as_ref()),
             war: snap.war.as_deref(),
             status: snap.status.as_deref(),
+            notices: Some(&state.notices.reader),
+            tree: state.rules.tree.as_deref(),
         };
         let res = super::journal::show(
             ui,
@@ -2443,6 +2449,25 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
     }
 
+    // The notices, over the windows: what they tell of does not wait for one to close.
+    (state.notices).look(&snap, state.rules.switches.ai_agreements);
+    let asking = state.keys_sheet.is_some() || state.naming.is_some();
+    let hidden = state.menu_open || state.edit.on || picking || asking || state.research_open;
+    if let Some(time) = place(PanelId::Time).filter(|_| !hidden && player.is_some()) {
+        let panel = place(PanelId::CountryPanel).filter(|_| state.selected.is_some());
+        let dock = super::notices::dock(place(PanelId::Country), time, panel);
+        let src = super::notices::Source {
+            i18n: &shared.i18n,
+            world: shared.world.as_ref(),
+            tree: state.rules.tree.as_deref(),
+        };
+        let calm = shared.settings.reduce_motion;
+        if let Some(to) = state.notices.show(ui, dock, &src, calm) {
+            let ctx = ui.ctx().clone();
+            follow(state, &ctx, &snap, to);
+        }
+    }
+
     // Arranging the HUD: over everything but the in-game menu; the other keys wait.
     if keys::fired(ui.ctx(), id::HUD_EDIT) && !state.menu_open {
         toggle_hud_edit(state);
@@ -2534,7 +2559,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.menu_open = true;
             state.sim.send(Command::SetPaused(true));
         } else if fired(id::BACK) {
-            if state.lens_open {
+            if state.notices.is_open() {
+                state.notices.close();
+            } else if state.lens_open {
                 state.lens_open = false;
             } else if state.place_menu.is_some() {
                 state.place_menu = None;
@@ -3424,12 +3451,11 @@ fn overview(
             snap,
             pinned: &state.save.meta.pinned,
             sections: &sections,
-            proposals: state.rules.switches.ai_agreements,
         },
         &mut state.fold,
     );
     // The window opens afresh: a choice on the map asked from the old one is over.
-    if res.open_budget || res.open_journal.is_some() || res.ask_mobilize || res.open_forces {
+    if res.open_budget || res.open_journal.is_some() {
         state.pick = None;
     }
     if res.open_budget {
@@ -3451,34 +3477,63 @@ fn overview(
     if let Some(id) = res.unpin {
         state.toggle_pin(shared, &id, now);
     }
-    if res.open_war && state.war.is_none() {
-        toggle_war(state);
-    }
-    // With the levels of mobilization, the forces tab decides what the journal did.
-    let levels = snap.forces.as_deref().is_some_and(|f| f.levels.is_some());
-    if res.ask_mobilize && levels {
-        super::forces::open_page(ui.ctx(), super::forces::Page::People);
-    }
-    if res.open_forces || (res.ask_mobilize && levels) {
-        open_forces(state);
-    }
-    if res.open_money {
+}
+
+/// Opens what a notice leads to. Windows only: nothing is ordered or answered here.
+fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, to: Goto) {
+    let entry = |state: &mut State, picked: String, confirm: Option<String>| {
         state.pick = None;
-        state.government = Some(super::government::Window {
-            tab: super::government::Tab::Money,
-            ..Default::default()
-        });
-    }
-    if res.open_history {
-        open_track(state);
-    }
-    if res.ask_mobilize && !levels {
-        // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
+        state.research_open = false;
+        state.government = None;
+        state.war = None;
+        state.economy = None;
+        state.influence = None;
         state.journal = Some(super::journal::Window {
-            picked: Some("forces".into()),
-            confirm: Some("forces".into()),
+            picked: Some(picked),
+            confirm,
             ..Default::default()
         });
+    };
+    let folder = |state: &mut State, tab: Tab| {
+        state.pick = None;
+        open_folder(state, tab);
+    };
+    match to {
+        Goto::Entry(id) => entry(state, id, None),
+        Goto::War => {
+            state.pick = None;
+            if state.war.is_none() {
+                toggle_war(state);
+            }
+        }
+        Goto::Supplies => {
+            super::forces::open_page(ctx, super::forces::Page::Supplies);
+            folder(state, Tab::Forces);
+        }
+        // With the levels of mobilization, the forces tab decides what the journal did.
+        Goto::Mobilize if snap.forces.as_deref().is_some_and(|f| f.levels.is_some()) => {
+            super::forces::open_page(ctx, super::forces::Page::People);
+            folder(state, Tab::Forces);
+        }
+        // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
+        Goto::Mobilize => entry(state, "forces".into(), Some("forces".into())),
+        Goto::Money => folder(state, Tab::Money),
+        Goto::Budget => folder(state, Tab::Budget),
+        Goto::Works => folder(state, Tab::Works),
+        Goto::Laws => folder(state, Tab::Laws),
+        Goto::History => {
+            state.research_open = false;
+            state.government = None;
+            state.war = None;
+            state.economy = None;
+            state.influence = None;
+            open_track(state);
+        }
+        Goto::Research => {
+            state.pick = None;
+            state.research_open = true;
+        }
+        Goto::Nowhere => {}
     }
 }
 

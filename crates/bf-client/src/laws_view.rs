@@ -347,6 +347,11 @@ impl Catalogue {
             .as_ref()
     }
 
+    /// The key of a law by its index, the name of its messages (`law-<key>`).
+    pub fn law_name_key(&self, law: u16) -> Option<&str> {
+        (self.politics.laws.get(usize::from(law))).map(|l| l.key.as_str())
+    }
+
     /// One country's laws: the simulation's when `live` is that country's, else the scenario's.
     pub fn country(&self, tag: &str, live: Option<&Live>) -> Option<LawsView> {
         let index = self.countries.iter().position(|(t, _)| t == tag)?;

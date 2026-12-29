@@ -11,6 +11,7 @@ pub mod figures;
 pub mod flow;
 pub mod icons;
 pub mod months;
+pub mod notice_stack;
 pub mod orders;
 pub mod palette;
 pub mod polity;

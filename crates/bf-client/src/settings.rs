@@ -59,6 +59,8 @@ pub struct Settings {
     pub map_table: bool,
     /// The map leaning away as the camera comes closer.
     pub map_tilt: bool,
+    /// The notices come and open without movement.
+    pub reduce_motion: bool,
     /// Interval of the automatic restore points.
     pub autosave: Autosave,
     /// Automatic points kept per campaign; older ones rotate out.
@@ -97,6 +99,7 @@ impl Default for Settings {
             map_vector: true,
             map_table: true,
             map_tilt: true,
+            reduce_motion: false,
             autosave: Autosave::Quarterly,
             autosave_keep: 5,
             point_before_risk: true,
