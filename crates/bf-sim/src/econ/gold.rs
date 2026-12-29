@@ -302,6 +302,9 @@ pub struct Peg {
     pub creation: Creation,
     /// Points added to the risk premium.
     pub premium: Fixed,
+    /// Floating, the share below its value from which the currency goes there at once
+    /// ([`ExitSettles::gap`]); `None`: it drifts.
+    pub settle_gap: Option<Fixed>,
 }
 
 impl Peg {
@@ -373,6 +376,18 @@ pub struct GoldRules {
     /// `Switches::flight_ends_with_reserves`: a country on gold whose reserves are gone leaves that
     /// week, whatever its posture, without waiting for `exit_weeks`.
     pub ends_with_reserves: bool,
+    /// `Switches::gold_exit_settles`; `None` (off): a cover short of the legal one but above the
+    /// floor holds the parity for ever, and a floating currency drifts to its value.
+    pub settles: Option<ExitSettles>,
+}
+
+/// The two limits of `Switches::gold_exit_settles` (`data/economy/gold.ron`, `exit_settles`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExitSettles {
+    /// Weeks short of the legal cover, less the weeks with room, that take a country off gold.
+    pub weeks: u16,
+    /// A floating currency weaker than its value by more than this share of it goes there at once.
+    pub gap: Fixed,
 }
 
 /// Each market's unemployment (FN19): the idle over the workforce of all its pops (the
@@ -572,10 +587,13 @@ fn leave(
 
 /// The week's rule (module doc), before the central banks move (`money::week`): the cover, the
 /// player's choices, exits, contagion, devaluations and returns; returns what each bank is asked.
-/// `reserves` as the week's settlement left them.
+/// `reserves` as the week's settlement left them. `short`: by market, the weeks on gold short of
+/// the legal cover less those with room, never below zero (`GameWorld::gold_short`); empty while
+/// [`GoldRules::settles`] is `None`.
 pub fn step(
     rules: &GoldRules,
     state: &mut GoldState,
+    short: &mut Vec<u16>,
     reserves: &ReservesState,
     markets: &[Market],
     date: laplace_schelling::Date,
@@ -644,6 +662,11 @@ pub fn step(
     } else {
         rules.exit_premium
     };
+    if rules.settles.is_some() {
+        short.resize(state.countries.len(), 0);
+    } else {
+        short.clear();
+    }
     let mut left: Vec<usize> = Vec::new();
     let events = &mut state.events;
     for (mi, (s, m)) in state.countries.iter_mut().zip(markets).enumerate() {
@@ -780,8 +803,19 @@ pub fn step(
                         false
                     }
                 };
+                // Years short of the legal cover, whatever the floor: the law is not kept, and by
+                // the rule the country leaves. A week with room takes one back.
+                let years = rules.settles.is_some_and(|l| {
+                    let w = &mut short[mi];
+                    *w = if s.cover < legal {
+                        w.saturating_add(1)
+                    } else {
+                        w.saturating_sub(1)
+                    };
+                    s.posture == Posture::Rule && *w >= l.weeks
+                });
                 // Nothing left to pay gold with: the parity cannot be held.
-                if out || (rules.ends_with_reserves && gross <= Fixed::ZERO) {
+                if out || years || (rules.ends_with_reserves && gross <= Fixed::ZERO) {
                     leave(rules, s, m, Change::Leave, date, mi, events);
                     left.push(mi);
                 }
@@ -859,6 +893,12 @@ pub fn step(
             }
         }
     }
+    // Off gold nothing counts, and a return starts from zero.
+    for (w, s) in short.iter_mut().zip(&state.countries) {
+        if s.regime != Regime::Gold {
+            *w = 0;
+        }
+    }
     state
         .countries
         .iter_mut()
@@ -883,6 +923,7 @@ pub fn step(
                     Creation::Rule
                 },
                 premium: s.premium,
+                settle_gap: None,
             },
             Regime::Control => Peg {
                 parity: Some(s.parity),
@@ -891,6 +932,7 @@ pub fn step(
             },
             Regime::Float => Peg {
                 premium: s.premium,
+                settle_gap: rules.settles.map(|l| l.gap),
                 ..Peg::default()
             },
         })
@@ -1062,6 +1104,7 @@ pub(crate) mod tests {
             devaluation: Fixed::from_ratio(1, 10),
             ai: None,
             ends_with_reserves: false,
+            settles: None,
         }
     }
 
@@ -1131,6 +1174,7 @@ pub(crate) mod tests {
         let pegs = step(
             &r,
             &mut st,
+            &mut Vec::new(),
             &res,
             &markets,
             laplace_schelling::Date::new(1926, 1, 4),
@@ -1154,11 +1198,11 @@ pub(crate) mod tests {
         res.markets[2].fx.push((1, Fixed::from_int(40)));
         let mut date = laplace_schelling::Date::new(1926, 1, 4);
         for week in 0..12 {
-            step(&r, &mut st, &res, &markets, date, None);
+            step(&r, &mut st, &mut Vec::new(), &res, &markets, date, None);
             assert_eq!(st.countries[1].regime, Regime::Gold, "week {week}");
             date = laplace_schelling::Date::from_days(date.to_days() + 7);
         }
-        let pegs = step(&r, &mut st, &res, &markets, date, None);
+        let pegs = step(&r, &mut st, &mut Vec::new(), &res, &markets, date, None);
         assert_eq!(st.countries[1].regime, Regime::Float);
         assert_eq!(st.countries[2].regime, Regime::Float, "contagion");
         assert_eq!(st.countries[0].regime, Regime::Gold);
@@ -1178,6 +1222,7 @@ pub(crate) mod tests {
         step(
             &r,
             &mut st,
+            &mut Vec::new(),
             &res,
             &markets,
             laplace_schelling::Date::new(1926, 1, 4),
@@ -1188,6 +1233,7 @@ pub(crate) mod tests {
             step(
                 &r,
                 &mut st,
+                &mut Vec::new(),
                 &res,
                 &markets,
                 laplace_schelling::Date::new(1926, 1, 4),
@@ -1199,6 +1245,7 @@ pub(crate) mod tests {
         step(
             &r,
             &mut st,
+            &mut Vec::new(),
             &res,
             &markets,
             laplace_schelling::Date::new(1926, 1, 4),
@@ -1221,9 +1268,66 @@ pub(crate) mod tests {
             let mut r = rules(1);
             r.ends_with_reserves = on;
             let mut st = GoldState::default();
-            step(&r, &mut st, &reserves(&[gold]), &markets, day, None);
+            step(
+                &r,
+                &mut st,
+                &mut Vec::new(),
+                &reserves(&[gold]),
+                &markets,
+                day,
+                None,
+            );
             assert_eq!(st.countries[0].regime, regime, "on {on}, gold {gold}");
         }
+    }
+
+    /// `gold_exit_settles`: short of the legal cover but above the floor, a country leaves once its
+    /// weeks short, less those with room, reach the limit. A defended parity stays, and off the rule
+    /// nothing is counted.
+    #[test]
+    fn years_short_of_the_legal_cover_end_the_parity() {
+        let day = laplace_schelling::Date::new(1926, 1, 4);
+        let markets = vec![market(100)];
+        let on = ExitSettles {
+            weeks: 20,
+            gap: Fixed::from_ratio(1, 10),
+        };
+        // 30 % of cover is short of the legal 40 % and above the floor of 20 %; 50 % has room.
+        let run = |settles, posture, weeks: &[(i64, usize)]| {
+            let mut r = rules(1);
+            r.settles = settles;
+            let (mut st, mut short) = (GoldState::default(), Vec::new());
+            let mut pegs = Vec::new();
+            for &(gold, n) in weeks {
+                for _ in 0..n {
+                    let res = reserves(&[gold]);
+                    pegs = step(&r, &mut st, &mut short, &res, &markets, day, None);
+                    st.countries[0].posture = posture;
+                }
+            }
+            (st.countries[0].regime, short, pegs[0].settle_gap)
+        };
+        let rule = Posture::Rule;
+        assert_eq!(
+            run(Some(on), rule, &[(30, 19)]),
+            (Regime::Gold, vec![19], None)
+        );
+        let left = (Regime::Float, vec![0], Some(on.gap));
+        assert_eq!(run(Some(on), rule, &[(30, 20)]), left);
+        // Five weeks with room take five back: 19 - 5 + 5 is not enough, one more is.
+        let back = [(30, 19), (50, 5), (30, 5)];
+        assert_eq!(run(Some(on), rule, &back), (Regime::Gold, vec![19], None));
+        assert_eq!(run(Some(on), rule, &[(30, 19), (50, 5), (30, 6)]), left);
+        // Room never counts below zero.
+        assert_eq!(
+            run(Some(on), rule, &[(50, 30), (30, 19)]),
+            (Regime::Gold, vec![19], None)
+        );
+        assert_eq!(run(Some(on), Posture::Defend, &[(30, 40)]).0, Regime::Gold);
+        assert_eq!(
+            run(None, rule, &[(30, 300)]),
+            (Regime::Gold, Vec::new(), None)
+        );
     }
 
     /// FN19a: a country the AI governs, short of cover for the rule's weeks, devalues once
@@ -1252,7 +1356,7 @@ pub(crate) mod tests {
                 devalued,
                 player: Some(2),
             };
-            step(&r, st, &res, &markets, date, Some(ai));
+            step(&r, st, &mut Vec::new(), &res, &markets, date, Some(ai));
             let mut mem = AiMemory {
                 devalued: devalued.clone(),
                 ..AiMemory::default()
@@ -1315,6 +1419,7 @@ pub(crate) mod tests {
         step(
             &rules(2),
             &mut st,
+            &mut Vec::new(),
             &res,
             &markets,
             laplace_schelling::Date::new(1926, 1, 4),
@@ -1345,7 +1450,7 @@ pub(crate) mod tests {
         res.markets[2].fx.push((1, Fixed::from_int(80)));
         let mut date = laplace_schelling::Date::new(1926, 1, 4);
         for _ in 0..13 {
-            step(&r, &mut st, &res, &markets, date, None);
+            step(&r, &mut st, &mut Vec::new(), &res, &markets, date, None);
             date = laplace_schelling::Date::from_days(date.to_days() + 7);
         }
         assert_eq!(st.countries[1].regime, Regime::Float);
@@ -1369,6 +1474,7 @@ pub(crate) mod tests {
             step(
                 &r,
                 &mut st,
+                &mut Vec::new(),
                 &res,
                 &markets,
                 laplace_schelling::Date::new(1927, 1, 3),
@@ -1379,6 +1485,7 @@ pub(crate) mod tests {
         step(
             &r,
             &mut st,
+            &mut Vec::new(),
             &res,
             &markets,
             laplace_schelling::Date::new(1927, 1, 3),

@@ -1098,6 +1098,13 @@ fn home_step(
         Some(p) => money.exchange_rate = p,
         None => {
             let target_rate = exchange_target(money, premium);
+            // `Switches::gold_exit_settles`: far below its value, the currency is there at once,
+            // so nobody is promised the rise (`capital::returns` reads `drift`).
+            if (peg.settle_gap)
+                .is_some_and(|g| money.exchange_rate > target_rate * (Fixed::ONE + g))
+            {
+                money.exchange_rate = target_rate;
+            }
             money.exchange_rate += (target_rate - money.exchange_rate) / EXCHANGE_WEEKS;
             drift = percent_of(target_rate - money.exchange_rate, money.exchange_rate) * milli(870);
         }
@@ -1842,6 +1849,7 @@ mod tests {
             gold::step(
                 &rules,
                 &mut st,
+                &mut Vec::new(),
                 &res,
                 std::slice::from_ref(&start),
                 date,
@@ -1916,6 +1924,47 @@ mod tests {
         // and the parity's return in reference units.
         assert!(float_plan.outlook.floating && !control_plan.outlook.floating);
         assert!(float_plan.outlook.ret < float_plan.outlook.yield_pct);
+    }
+
+    /// `gold_exit_settles`: a floating currency weaker than its value by more than the gap is at
+    /// its value that week; nearer than that, or without the rule, it
+    /// drifts.
+    #[test]
+    fn a_currency_far_below_its_value_goes_there_at_once() {
+        let w = World {
+            inflation: TARGET,
+            rate: NEUTRAL_REAL + TARGET,
+            income: Fixed::ONE,
+        };
+        let run = |above: Fixed, settle_gap| {
+            let mut m = market(52_000);
+            m.money.exchange_rate = m.money.parity * above;
+            home_step(
+                &mut m,
+                calm(),
+                Fixed::ZERO,
+                Fixed::ONE,
+                &w,
+                1926,
+                Fixed::ZERO,
+                Peg {
+                    settle_gap,
+                    ..Peg::default()
+                },
+                false,
+            );
+            m.money.exchange_rate / m.money.parity
+        };
+        let gap = Some(Fixed::from_ratio(1, 10));
+        let (far, near) = (Fixed::from_int(2), Fixed::from_ratio(105, 100));
+        let settled = run(far, gap);
+        assert!(settled < Fixed::from_ratio(12, 10), "{settled}");
+        let drifting = run(far, None);
+        assert!(drifting > Fixed::from_ratio(19, 10), "{drifting}");
+        assert_eq!(run(near, gap), run(near, None));
+        // Stronger than its value, it still drifts down.
+        let strong = Fixed::from_ratio(1, 2);
+        assert_eq!(run(strong, gap), run(strong, None));
     }
 
     #[test]

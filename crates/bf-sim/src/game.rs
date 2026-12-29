@@ -407,6 +407,10 @@ pub struct GameWorld {
     /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub decrees: crate::decrees::DecreesState,
+    /// By market, the weeks on gold short of the legal cover less those with room (`econ::gold`,
+    /// switch `gold_exit_settles`); empty while it is off. Written with the economy (`ECON`).
+    #[serde(default)]
+    pub gold_short: Vec<u16>,
 }
 
 impl HashState for GameWorld {
@@ -730,6 +734,14 @@ impl HashState for GameWorld {
             h.section("decrees");
             self.decrees.hash_state(h);
         }
+        // Worlds where nobody counts the weeks short of the cover keep their hash.
+        if !self.gold_short.is_empty() {
+            h.section("gold_short");
+            h.write_len(self.gold_short.len());
+            for &w in &self.gold_short {
+                h.write_i64(i64::from(w));
+            }
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -904,6 +916,7 @@ impl GameWorld {
             bills: Default::default(),
             crisis_orders: Default::default(),
             decrees: Default::default(),
+            gold_short: Vec::new(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3662,6 +3675,13 @@ pub struct Switches {
     /// with none left leaves gold that week. Needs `gold_standard` and `capital_follows_rate`;
     /// off, what the reserves do not cover is paid in the country's own currency.
     pub flight_ends_with_reserves: bool,
+    /// Leaving gold settles (`econ::gold::ExitSettles`, docs/state.pt-BR.md, "A saída do ouro
+    /// acerta o câmbio"): a country short of its legal cover for four years leaves gold even above
+    /// the floor, unless the player chose to defend the parity or to devalue, and a floating
+    /// currency more than 10 % below its value goes there at once. Needs `gold_standard`. Saves the
+    /// weeks (version 133). Off: it holds the parity for decades of falling prices, and the slow
+    /// rise after the exit draws the world's capital to a small country.
+    pub gold_exit_settles: bool,
     /// FN4, the forces age (`war::aging`, docs/war.pt-BR.md, "As forças envelhecem (FN4)"):
     /// ships serve 20 years and aircraft 8, then retire; they no longer move to a newer
     /// generation in place, and the AI replaces what retired in the newest it can equip. Off:
@@ -4278,6 +4298,7 @@ impl Switches {
         "fleet_fuel",
         "fleet_missions",
         "flight_ends_with_reserves",
+        "gold_exit_settles",
         "folder_delegation",
         "force_aging",
         "forces",
@@ -4561,6 +4582,7 @@ impl Switches {
             "fleet_fuel" => self.fleet_fuel = true,
             "fleet_missions" => self.fleet_missions = true,
             "flight_ends_with_reserves" => self.flight_ends_with_reserves = true,
+            "gold_exit_settles" => self.gold_exit_settles = true,
             "folder_delegation" => self.folder_delegation = true,
             "force_aging" => self.force_aging = true,
             "forces" => self.forces = true,

@@ -1044,6 +1044,34 @@ A Alemanha sai do ouro em junho de 1925, e o grosso da fuga vem depois, com o ma
 país paga como se tivesse reserva. Falta o mesmo limite para quem flutua. A estagnação de longo prazo não vem daqui (PIB mundial
 de 2022: 12,53 trilhões sem a chave, 14,65 com ela). Fica desligada no `rd1`.
 
+**A saída do ouro acerta o câmbio (chave `gold_exit_settles`, 2026-12-29, desligada).** Sem ela, o país
+no ouro cujos preços caem fica com o câmbio parado; no dia em que sai, a moeda está muito abaixo do valor
+para onde o jogo a leva e sobe devagar. O capital privado conta essa subida como ganho certo, e países
+pequenos acumulam várias vezes o próprio PIB em dinheiro de fora. Com ela, duas regras
+(`data/economy/gold.ron`, `exit_settles`):
+- **câmbio**: a moeda que flutua mais de 10 % abaixo do alvo vai a ele na mesma semana, e não sobra subida
+  para prometer. Mais perto que isso, ou acima do alvo, ela segue devagar como antes;
+- **prazo**: o país no ouro que soma 208 semanas com cobertura abaixo da legal sai, mesmo acima do piso. A
+  semana com folga desconta uma, a conta não desce de zero e recomeça quando ele volta ao ouro. Só vale para
+  a postura "pela regra": quem escolheu defender ou desvalorizar segue a escolha.
+
+A conta fica em `GameWorld::gold_short` (save 133), vazia com a chave desligada. O prazo de quatro anos e a
+folga de 10 % são escolhas de jogo, não medida histórica.
+
+**Medida (2026-12-29), 101 anos, na versão de estudo.** No `rd1`, com três empurrões, passou nos sete itens
+do critério escrito antes; no `play`, com dois, reprovou nos dois:
+
+| | sem | com |
+|---|---|---|
+| `rd1`: anos em que o PIB do mundo cai mais de 4 %, depois de 1930 | 3, 4 e 4 | 0, 0 e 0 |
+| `rd1`: quedas de país acima de 15 % num ano | 94, 78 e 79 | 8, 9 e 9 |
+| `rd1`: PIB do mundo em 1950 (1925 = 100) | 130, 116 e 143 | 144, 145 e 145 |
+| `play`: quedas do mundo acima de 4 % depois de 1930 | 1940 e 1983; 1940 e 1996 | 1940; 1940 |
+| `play`: quedas de país acima de 15 % | 139 e 143 | 125 e 159 |
+
+A chave não acerta as datas de saída do ouro (o Reino Unido sai em 1929, não em 1931) nem o crescimento
+depois de 1950. Ligar no `rd1` é decisão do dono.
+
 **Controle de capital (PO5).** Bandeira por país, `SetCapitalControls { tag, on }` (só a
 simulação; a tela é a fatia 5; está na lista de exceções de `player_commands.rs`). Sem escolha do
 jogador, a regra liga o controle em quem segura a paridade por controle cambial (o regime
