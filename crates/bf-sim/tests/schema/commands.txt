@@ -89,4 +89,5 @@
 88 SetTheatreGoal
 89 PinContingents
 90 WithdrawBill
-91 DecreeLaw
+91 SetCrisisResponse
+92 DecreeLaw

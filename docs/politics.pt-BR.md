@@ -487,7 +487,7 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
 - **Lei trocada por outro caminho** encerra o decreto sem cobrança.
 - **Fora desta versão:** o efeito nas greves.
 - **Valores de desenho:** todos os números.
-- **Save 124.** Os anteriores abrem sem decreto nenhum.
+- **Save 125.** Os anteriores abrem sem decreto nenhum.
 
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 

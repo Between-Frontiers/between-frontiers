@@ -95,6 +95,8 @@ pub struct Yearly {
     pub taxes_climb_back: bool,
     /// `Switches::taxes_come_down`: see `public::yearly_taxes`.
     pub taxes_come_down: bool,
+    /// `Switches::crisis_works`: the player may hold the January's tax rise during a crisis.
+    pub crisis_works: bool,
     /// DT1 (`Switches::central_bank_by_cause`, `econ::bank`): the pairs of neighbouring states,
     /// which the region's door reads; `None` while it is off.
     pub bank_borders: Option<Arc<Vec<(u16, u16)>>>,
@@ -439,12 +441,17 @@ impl System<GameWorld> for Yearly {
         // Last year's inflation and the central banks; taxes for the year ahead.
         for (mi, m) in econ.markets.iter_mut().enumerate() {
             super::money::yearly(m, ctx.date.year, self.bank_borders.is_some());
+            let before = (self.crisis_works && world.crisis_orders.of(mi).hold_taxes)
+                .then(|| super::public::TaxesHeld::of(m));
             super::public::yearly_taxes(
                 m,
                 ctx.date.year,
                 self.taxes_climb_back,
                 self.taxes_come_down,
             );
+            if let Some(before) = before {
+                before.hold(m);
+            }
             if let Some(rule) = &self.dividend {
                 let reference = world.dividend.get(mi).copied().unwrap_or(Fixed::ZERO);
                 super::public::dividend_taxes(m, &self.cat, rule, reference);

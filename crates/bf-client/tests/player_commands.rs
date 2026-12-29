@@ -106,7 +106,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "OrderForces",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/orders.rs"],
     },
     Surface {
         variant: "SetComposition",
@@ -121,7 +121,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "CancelOrder",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/orders.rs"],
     },
     Surface {
         variant: "SetPayroll",
@@ -286,7 +286,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "SetThreatOrders",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/orders.rs"],
     },
     Surface {
         variant: "SetOfficerSchool",
@@ -392,6 +392,11 @@ const PLAYER: &[Surface] = &[
         variant: "SetCapitalControls",
         command: id::TAB_MONEY,
         files: &["screens/gold.rs"],
+    },
+    Surface {
+        variant: "SetCrisisResponse",
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/works_order.rs"],
     },
 ];
 

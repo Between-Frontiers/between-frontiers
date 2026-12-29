@@ -312,6 +312,8 @@ fn journal_of(
                     .and_then(|f| f.colonial.as_deref())
                     .and_then(|c| c.civil.as_deref()),
                 conduct: r.fight.as_ref().and_then(|f| f.conduct.as_deref()),
+                crisis_works: r.switches.crisis_works,
+                risk_band: r.capital.as_deref().map(|c| c.risk_band),
                 slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
             };
             crate::journal::read(session.world(), session.player(), date, rules).map(Arc::new)
@@ -465,6 +467,9 @@ fn forces_of(
                         format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)
                     },
                 );
+            }
+            if let (Some(o), Some(tree)) = (v.orders.as_mut(), r.tree.as_deref()) {
+                crate::orders_view::name_techs(o, tree);
             }
             // IA10: the doctrine that ends the standard of 1925, by its key.
             if let (Some(st), Some(tree)) = (v.standard.as_mut(), r.tree.as_deref()) {

@@ -28,7 +28,9 @@ use crate::forces_view::LevelsView;
 
 mod bills;
 mod slump;
-pub use slump::{Answer, GoldShort, SlumpView, State, months_between};
+pub use slump::{
+    Answer, Cover, GoldShort, OrdersView, SlumpView, State, WORKS_STEPS, months_between,
+};
 
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;
@@ -435,6 +437,11 @@ pub struct Rules<'a> {
     pub conduct: Option<&'a bf_sim::war::support::Conduct>,
     /// The weeks of the monuments in works.
     pub slow: Slow<'a>,
+    /// The switch `crisis_works`: what may be ordered against an economic crisis.
+    pub crisis_works: bool,
+    /// How far above the gold floor lenders start to leave, as a share of it
+    /// (`CapitalRules::risk_band`), with the switch `capital_follows_rate`.
+    pub risk_band: Option<Fixed>,
 }
 
 fn f(x: Fixed) -> f64 {
