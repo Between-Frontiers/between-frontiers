@@ -82,8 +82,16 @@ pub struct Ward {
     pub tag: Tag,
     pub kind: WardKind,
     pub from: String,
+    /// The end as it came; a reference, never read as a script.
     #[serde(default)]
     pub until: Option<String>,
+    /// The term the treaty writes, in years from `from`, after which the people vote
+    /// (`Switches::ward_vote`). `None`: no term, no vote.
+    #[serde(default)]
+    pub term_years: Option<u8>,
+    /// The countries the treaty lets the vote choose, besides keeping the regime.
+    #[serde(default)]
+    pub options: Vec<Tag>,
     pub source: String,
 }
 
@@ -413,6 +421,14 @@ impl DiplomacyFile {
                 check_tag(&at, &w.tag, &mut err);
                 check_period(&at, &w.from, w.until.as_deref(), &mut err);
                 check_source(&at, &w.source, &mut err);
+                for o in &w.options {
+                    check_tag(&at, o, &mut err);
+                }
+                if w.term_years.is_some() == w.options.is_empty() {
+                    err(format!(
+                        "{at}: a term and the options of its vote go together"
+                    ));
+                }
             }
         }
 

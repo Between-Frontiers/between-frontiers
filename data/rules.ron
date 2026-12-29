@@ -218,6 +218,14 @@
     // with the land handed over, in 17 with the claim closed by a treaty or its date. Off: the
     // part vanishes that month.
     claim_fades: false,
+    // SA1 (docs/relations.pt-BR.md, "Data da exigência"): the claimant of a land whose fate a
+    // treaty settles at a date (claims.ron, `demand_from`) waits for that year to demand it
+    // or offer to buy it. Off: it may from the first year of the claim.
+    claim_waits_treaty: false,
+    // SA2 (docs/borders.pt-BR.md, "O fim do prazo de uma tutela"): at the end of the term of a
+    // territory an organization governs (diplomacy.ron, `term_years`), its people vote. Off: the
+    // term is not read.
+    ward_vote: false,
     // RV3, step 1 (docs/treaties.pt-BR.md, "A terra na mesa"), with negotiation: in peace the AI
     // signs no treaty that gives away its land or renounces its claim, whatever it is paid. Off: the
     // account values both at nothing, and any payment buys them.

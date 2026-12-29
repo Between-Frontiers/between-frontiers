@@ -90,6 +90,7 @@ pub fn main() -> Result<(), String> {
             fertility_before_fall: None,
             borders: None,
             overlord_defends: None,
+            ward_votes: None,
             influence: None,
             war: None,
             trade: None,
