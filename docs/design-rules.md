@@ -181,3 +181,7 @@ These hold over A to J where they disagree.
 | K13 | J11 | the prints of the folder include, at 1280 × 720, a filter on, a mark outside it, a queue and a subtotal at once |
 | K14 | F1 | the gauges go to two rows where one would cut a name or a number; a name cut short is no name |
 | K15 | A2, C4 | a list of goods: the bar is of one measure only and the other is a number beside it, with the head saying which is which |
+| K16 | C3, I9 | a catalogue of what can be ordered: every type in sight, by domain, with its full name (it wraps, it is never cut). One that cannot be had says why and leads to what opens it; "bought abroad" is one mark in a column of its own | `orders::Entry`, `orders::catalogue_head` |
+| K17 | A10 | a ladder of generations: the one an order gets under a thick band, the next with what changes and its sign, the rest only by name. A type of one generation has no ladder | `orders::ladder` |
+| K18 | F2, K6 | an order under way: type and origin, amount, how far or why it is stopped, month of delivery, each in its column. The head counts the stopped ones, also when closed | `orders::Queued`, `orders::queued_heads` |
+| K19 | I6, H8 | what limits or delays an order is beside its numbers and never pushes the button: danger ink for what cuts it, common ink for a delay | `orders::notice` |

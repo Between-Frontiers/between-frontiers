@@ -1744,6 +1744,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
+        if let Some(id) = res.open_agreement {
+            state.government = None;
+            state.journal = Some(super::journal::Window {
+                picked: Some(super::journal::AGREEMENTS.to_owned()),
+                agreements: super::agreements::AgreementsUi {
+                    sought: Some(id),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
         // "Renegotiate" in the debts tab: the negotiation table, in the Agendas, with the
         // revision on it.
         if let Some(draft) = res.renegotiate.clone() {

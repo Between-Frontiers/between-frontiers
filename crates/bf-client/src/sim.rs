@@ -466,6 +466,9 @@ fn forces_of(
                     },
                 );
             }
+            if let (Some(o), Some(tree)) = (v.orders.as_mut(), r.tree.as_deref()) {
+                crate::orders_view::name_techs(o, tree);
+            }
             // IA10: the doctrine that ends the standard of 1925, by its key.
             if let (Some(st), Some(tree)) = (v.standard.as_mut(), r.tree.as_deref()) {
                 st.doctrine_key = st

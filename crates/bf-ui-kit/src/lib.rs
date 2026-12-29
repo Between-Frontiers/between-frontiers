@@ -9,6 +9,7 @@ pub mod dossier;
 pub mod figures;
 pub mod icons;
 pub mod months;
+pub mod orders;
 pub mod palette;
 pub mod sound;
 pub mod surface;
