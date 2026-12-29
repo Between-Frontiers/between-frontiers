@@ -83,6 +83,9 @@ pub struct State {
     /// What is being chosen on the map for a window, which waits for it (`map_pick`), and the
     /// windows that were open when it began: opening or closing one drops the choice.
     pick: Option<(super::map_pick::Pick, WindowsOpen)>,
+    /// The lens of works, open over the map; and whether the simulation is reading for it.
+    build: Option<super::build_lens::Lens>,
+    build_asked: bool,
     /// The lens and the camera before a choice on the map, given back when it ends.
     lens_before_pick: Option<crate::map::lens::Lens>,
     camera_before_pick: Option<Option<crate::map::Camera>>,
@@ -187,6 +190,8 @@ impl State {
             power_seen: None,
             control_seen: None,
             pick: None,
+            build: None,
+            build_asked: false,
             place_menu: None,
             lens_before_pick: None,
             camera_before_pick: None,
@@ -348,6 +353,31 @@ impl State {
                 self.selected_state = state;
             }
         }
+    }
+
+    /// Opens the lens of works over the map, with `kind` chosen; the windows give way.
+    pub fn start_build(&mut self, kind: Option<u16>) {
+        self.close_windows();
+        self.pick = None;
+        self.selected = None;
+        self.selected_state = None;
+        self.place_menu = None;
+        self.pen.leave();
+        self.build = Some(super::build_lens::Lens::new(kind));
+    }
+
+    /// The lens of works, while it is open (tests).
+    pub fn build_lens(&self) -> Option<&super::build_lens::Lens> {
+        self.build.as_ref()
+    }
+
+    fn close_windows(&mut self) {
+        self.research_open = false;
+        self.government = None;
+        self.journal = None;
+        self.influence = None;
+        self.economy = None;
+        self.war = None;
     }
 
     /// Starts a choice on the map, as the button of a window does (tests start one here too). It
@@ -716,6 +746,14 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
     }
     let picking = state.pick.is_some();
+    // The lens of works gives way to a window, to a choice on the map and to the HUD's arranging.
+    if state.windows_open().contains(&true) || picking || state.edit.on {
+        state.build = None;
+    }
+    if state.build.is_none() && state.build_asked {
+        state.build_asked = false;
+        state.sim.send(Command::BuildAsk(None));
+    }
 
     // Live map lenses: the world takes the simulation's figures; the map recolours once a
     // month, or at once when the lens opens. The HUD's country figures change with the month too.
@@ -867,6 +905,39 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     } else if !picking {
         end_pick(state, shared, snap.date.year);
     }
+    // The lens of works: its marks on the map, and the country in the room its panels leave.
+    let build_places = (state.build.as_ref())
+        .map(|lens| super::build_lens::places(rect, &taken, lens.strip_height()));
+    if let (Some(map), Some(view), Some(world)) =
+        (&shared.map, &mut shared.map_view, &mut shared.world)
+    {
+        let marks = state.build.as_ref().map(|lens| {
+            (snap.build.as_deref())
+                .map_or_else(Default::default, |v| super::build_lens::marks(v, lens.kind))
+        });
+        view.show_build(world, map, marks, snap.date.year);
+        if let (Some(lens), Some(at), Some(cam)) =
+            (&mut state.build, &build_places, view.camera.as_mut())
+            && lens.strip_height().is_some()
+            && std::mem::take(&mut lens.to_frame)
+            && let Some(c) = player.and_then(|p| world.countries.get(p))
+        {
+            let ids = c
+                .states
+                .iter()
+                .filter_map(|&s| Some(world.states.get(s)?.def.id));
+            if let Some(bounds) = map.states_bounds(&ids.collect()) {
+                frame_in(
+                    cam,
+                    map,
+                    map_rect,
+                    at.map,
+                    (bounds, LINE_CLOSEST),
+                    GROUND_ROUND,
+                );
+            }
+        }
+    }
     let i18n = &shared.i18n;
     if let (Some(map), Some(view), Some(states)) =
         (&shared.map, &mut shared.map_view, state.frame_states.take())
@@ -925,6 +996,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // Drawing over the map waits while something else has it: a window, a choice on it, the menu,
     // the arranging of the HUD. The drawings stay in sight.
     let can_draw = !picking
+        && state.build.is_none()
         && !state.map_covered()
         && !state.menu_open
         && !state.edit.on
@@ -1012,7 +1084,59 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.on_systems &= picking;
         }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
-        if picking {
+        let state_at = |id: u16| {
+            let s = world
+                .provinces
+                .get(usize::from(id).checked_sub(1)?)?
+                .state?;
+            Some(world.states.get(s)?.def.id)
+        };
+        let building = state.build.is_some();
+        if let (Some(lens), Some(places)) = (&mut state.build, &build_places) {
+            let read = snap.build.as_deref();
+            let hovered = response.hovered_province.and_then(state_at);
+            let ask = lens.ask(hovered, read);
+            if lens.sent.as_ref() != Some(&ask) {
+                lens.sent = Some(ask.clone());
+                state.build_asked = true;
+                state.sim.send(Command::BuildAsk(Some(ask)));
+            }
+            // A click puts the lot in the queue; a still right click takes as many out of it.
+            let put = response.clicked_province.and_then(state_at);
+            let out = (response.still_click.as_ref())
+                .and_then(|c| c.province)
+                .and_then(state_at);
+            for (at, takes) in [(put, false), (out, true)] {
+                if let Some(order) = at.zip(read).and_then(|(at, v)| lens.click(v, at, takes)) {
+                    state.sim.send(Command::Build(order));
+                }
+            }
+            let src = super::build_lens::Sources {
+                i18n,
+                world,
+                view: read,
+                works: snap.works.as_deref(),
+                date: snap.date,
+                hovered: hovered.zip(ui.input(|i| i.pointer.hover_pos())),
+            };
+            let res = super::build_lens::show(ui, places, &src, lens);
+            for order in res.orders {
+                state.sim.send(Command::Build(order));
+            }
+            if res.arrival
+                && let Some(tag) = snap.player.clone()
+            {
+                let order = GameCommand::SetWorksOrder { tag, order: None };
+                state.sim.send(Command::Issue(order));
+            }
+            state.research_open |= res.research;
+            if res.close {
+                state.build = None;
+            }
+        }
+        if building {
+            // Its clicks are read above, and select nothing.
+        } else if picking {
             // Choosing on the map: a click puts a lit place in or takes it out, and with one
             // place to choose it goes back to the window. It selects nothing else.
             if let (Some((pick, _)), Some(id)) = (&mut state.pick, response.clicked_province)
@@ -1252,7 +1376,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.place_menu = super::map_menu::Menu::at(click, world);
             ui.ctx().request_repaint();
         }
-        if response.clicked_sea && !picking {
+        if response.clicked_sea && !picking && !building {
             if on_theatres {
                 view.selected_theatre = None;
             }
@@ -1261,7 +1385,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.selected_state = None;
         }
         // Nothing of the map shows through the research screen, and the menu of a place names it.
-        let tips = !state.research_open && state.place_menu.is_none();
+        let tips = !state.research_open && state.place_menu.is_none() && !building;
         // The card, the ends of the line and its course stay clear of the tips.
         let course = (view.wires.picked.filter(|_| on_systems))
             .map(|ends| ends.map(|s| view.wires.place(s)))
@@ -1934,6 +2058,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if res.close {
             state.government = None;
         }
+        if (state.government.as_mut()).is_some_and(|w| std::mem::take(&mut w.works.build)) {
+            state.start_build(None);
+        }
         // A power line of the works, seen on the map: its lens, with the line chosen.
         if let Some(shown) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
@@ -1988,12 +2115,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
         // What the goods tab leads to: the works with the building picked, or the map of a local
         // good, the window closed so it shows.
-        if let Some((kind, factories)) = state.economy.as_mut().and_then(|w| w.build.take()) {
-            open_folder(state, Tab::Works);
-            if let Some(w) = &mut state.government {
-                w.works.kind = Some(kind);
-                w.works.factories = factories;
-            }
+        if let Some((kind, _)) = state.economy.as_mut().and_then(|w| w.build.take()) {
+            state.start_build(Some(kind));
         }
         if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
@@ -2538,6 +2661,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.lens_open = false;
             } else if state.place_menu.is_some() {
                 state.place_menu = None;
+            } else if state.build.is_some() {
+                // A list open over it closes itself first.
+                if !egui::Popup::is_any_open(ui.ctx()) {
+                    state.build = None;
+                }
             } else if picking {
                 // The bar over the map reads Escape itself.
             } else if pen_active {
@@ -2925,7 +3053,8 @@ fn hud_sizes(
 ) -> std::collections::BTreeMap<PanelId, egui::Vec2> {
     let mut out = std::collections::BTreeMap::new();
     let editing = state.edit.on;
-    let window = state.map_covered();
+    // The lens of works takes the room of the panels, as a window does.
+    let window = state.map_covered() || state.build.is_some();
     if player.is_some() {
         out.insert(
             PanelId::Country,
@@ -2938,7 +3067,7 @@ fn hud_sizes(
     let beside = !window
         || state.government.is_some()
         || screen.width() >= WIDEST + 2.0 * (rack.x + crate::hud::GAP * 2.0);
-    let folders = beside && !state.research_open && state.pick.is_none();
+    let folders = beside && !state.research_open && state.pick.is_none() && state.build.is_none();
     if editing || (player.is_some() && folders) {
         out.insert(PanelId::Folders, rack);
     }

@@ -62,6 +62,8 @@ pub struct WorksUi {
     pub private_open: bool,
     /// The power lines.
     pub lines: super::works_lines::LinesUi,
+    /// The lens of works asked for this frame.
+    pub build: bool,
     /// "Mandar construir" is to come into view.
     to_new: bool,
 }
@@ -108,7 +110,7 @@ fn dated(i18n: &I18n, today: Date, weeks: Option<i64>) -> String {
 }
 
 /// What holds the queue back, in a sentence; `None` when nothing does.
-fn bottleneck_line(i18n: &I18n, v: &WorksView) -> Option<String> {
+pub(super) fn bottleneck_line(i18n: &I18n, v: &WorksView) -> Option<String> {
     let key = match v.bottleneck {
         Bottleneck::None => return None,
         Bottleneck::Cement => "works-held-cement",
@@ -273,6 +275,11 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.spacing_mut().item_spacing.y = space::XS;
 
     super::works_folder::strip(ui, cx, &view);
+    // The lens over the map is where works are ordered and put in order.
+    let open = i18n.tr("build-open");
+    let b = Button::primary(&open).size(ButtonSize::Small).show(ui);
+    let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-open-tip")));
+    cx.works.build |= b.clicked() || keys::single(ui, "works.build", 'M', b.rect);
     // 1. How the queue goes.
     let width = ui.available_width();
     ui.horizontal_wrapped(|ui| {

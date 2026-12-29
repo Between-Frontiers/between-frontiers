@@ -12,7 +12,7 @@ use bf_sim::econ::public::PublicKinds;
 use bf_sim::game::{GameWorld, Rules};
 use laplace_schelling::calendar::Date;
 
-use crate::build_balance::{Country, Cover, Order, Refusal, When};
+use crate::build_balance::{Balance, Country, Cover, Order, Refusal, When};
 use crate::build_orders::{at_the_head, in_order};
 use crate::good_situation::{Situation, Why};
 use crate::works_forecast::Forecast;
@@ -91,6 +91,21 @@ pub struct PlaceLine {
     pub short: Option<(When, String)>,
 }
 
+/// A good of the country the building makes or takes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GoodCell {
+    /// Good key.
+    pub good: String,
+    /// The building makes it.
+    pub made: bool,
+    /// Left over (+) or missing (−), at the base price over a year.
+    pub balance: Balance,
+    /// From when it is missing, by more than nothing.
+    pub short: Option<When>,
+    /// What already holds the plants that make it back.
+    pub held: Option<Why>,
+}
+
 /// The lot a click would order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LotLine {
@@ -99,6 +114,10 @@ pub struct LotLine {
     pub lot: u8,
     pub top: bool,
     pub order: Order,
+    /// The goods of the order, main one first.
+    pub goods: Vec<GoodCell>,
+    /// The keys of its local goods, beside `order.local`.
+    pub local: Vec<String>,
     pub cost: f64,
     /// Weeks until the first and the last of them are ready.
     pub weeks: (Option<i64>, Option<i64>),
@@ -142,6 +161,7 @@ fn week(date: Date) -> Date {
 }
 
 /// `last` is kept where neither the question nor the country changed.
+#[allow(clippy::too_many_arguments)]
 pub fn read(
     world: &GameWorld,
     ci: usize,
@@ -334,6 +354,27 @@ fn lot(
         .and_then(|g| m.price.get(usize::from(g)))
         .map_or(0.0, |p| p.to_f64_lossy());
     let new: Vec<WorkKey> = order.works.iter().map(WorkKey::of).collect();
+    let goods = &rules.catalogue.goods;
+    let cell = |l: &crate::build_balance::GoodLine| {
+        let good = goods.get(usize::from(l.good))?;
+        let yearly = good.base_price.to_f64_lossy() * 52.0;
+        Some(GoodCell {
+            good: good.key.clone(),
+            made: l.per_level > 0.0,
+            balance: Balance {
+                today: l.balance.today * yearly,
+                queue: l.balance.queue * yearly,
+                order: l.balance.order * yearly,
+            },
+            short: l.balance.short_from(l.slack),
+            held: l.held.clone(),
+        })
+    };
+    let cells = order.goods.iter().filter_map(cell).collect();
+    let local = (order.local.iter())
+        .filter_map(|l| goods.get(usize::from(l.good)))
+        .map(|g| g.key.clone())
+        .collect();
     let occupied = order.refusal == Some(Refusal::Occupied);
     let mut out = LotLine {
         state: place.state,
@@ -346,6 +387,8 @@ fn lot(
         private_before: 0,
         lifts: None,
         occupied,
+        goods: cells,
+        local,
         order,
     };
     if new.is_empty() {

@@ -5,6 +5,7 @@
 
 pub mod areas;
 pub mod balance;
+pub mod build;
 pub mod components;
 pub mod dossier;
 pub mod figures;

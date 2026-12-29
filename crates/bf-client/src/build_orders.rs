@@ -22,8 +22,13 @@ pub enum BuildOrder {
     Unbuild { region: u32, kind: u16, n: usize },
     /// Takes back what the last lot put in the queue, where no point was paid.
     Undo,
-    /// Puts these works together at the place `to` of the public works left without them.
-    Move { keys: Vec<WorkKey>, to: usize },
+    /// Puts these works, shown together from the place `from`, at the place `to` of the public works
+    /// left without them.
+    Move {
+        keys: Vec<WorkKey>,
+        from: usize,
+        to: usize,
+    },
     /// Takes these works out of the queue, whatever was paid for them.
     Drop { keys: Vec<WorkKey> },
 }
@@ -151,11 +156,14 @@ pub fn run(s: &mut Session, done: &mut Vec<Lot>, order: BuildOrder) {
                 }
             }
         }
-        BuildOrder::Move { keys, to } => {
+        BuildOrder::Move { keys, from, to } => {
             let mut all = public_keys(s.world(), ci);
             let mut moved = Vec::new();
             for k in &keys {
-                if let Some(i) = all.iter().position(|a| a == k) {
+                // Works alike may stand elsewhere too: those nearest to where they were shown.
+                let alike = all.iter().enumerate().filter(|(_, a)| *a == k);
+                let nearest = alike.map(|(i, _)| i).min_by_key(|i| i.abs_diff(from));
+                if let Some(i) = nearest {
                     moved.push(all.remove(i));
                 }
             }
