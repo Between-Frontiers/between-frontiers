@@ -78,7 +78,7 @@ impl Folder {
             Folder::Government(tab) => tab.tip_key(),
             Folder::Agendas => "folder-agendas",
             Folder::Economy => "folder-economy",
-            Folder::Research => "folder-research",
+            Folder::Research => "folder-research-tip",
             Folder::Population => "folder-population",
         }
     }
