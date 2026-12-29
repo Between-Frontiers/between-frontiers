@@ -1002,6 +1002,7 @@ impl MapView {
             }
             c
         });
+        let hover = map_hover(ui, &response);
         let mut out = MapResponse::default();
         let live = mode != MapMode::Backdrop;
         camera.table = self.table && live;
@@ -1043,7 +1044,7 @@ impl MapView {
                     camera.go(map, view, from - camera.to_texel(rect, p));
                     moved = true;
                 }
-                if let Some(pointer) = response.hover_pos() {
+                if let Some(pointer) = hover {
                     let scroll = ui.input(|i| i.smooth_scroll_delta.y);
                     if scroll != 0.0 {
                         // Among the cities the steps are longer, not to take twice as many.
@@ -1136,7 +1137,7 @@ impl MapView {
         if matches!(mode, MapMode::Annotate { .. }) {
             let texel = |p: Pos2| camera.to_texel(rect, p);
             // The response locks the context too: read it before the input, not inside it.
-            let hover = response.hover_pos().map(texel);
+            let hover = hover.map(texel);
             let held = response.is_pointer_button_down_on();
             let clicked = response.clicked();
             let over = response.contains_pointer();
@@ -1456,6 +1457,21 @@ impl MapView {
             painter.galley(r.min, galley, Color32::BLACK);
         }
     }
+}
+
+/// Where the pointer is on the map, unless what lies over the map takes the click there. A widget
+/// that asks only for clicks leaves the drag to the map, and egui then says the pointer hovers
+/// both; a drag begun on the map hovers the map alone, whatever it passes over.
+fn map_hover(ui: &Ui, map: &egui::Response) -> Option<Pos2> {
+    let pointer = map.hover_pos()?;
+    let ctx = ui.ctx();
+    let others: Vec<_> = ctx.interaction_snapshot(|s| {
+        let hovered = s.hovered.iter().copied();
+        hovered.filter(|id| *id != map.id).collect()
+    });
+    let covered =
+        |id| (ctx.read_response(id)).is_some_and(|r: egui::Response| r.sense.senses_click());
+    (!others.into_iter().any(covered)).then_some(pointer)
 }
 
 #[cfg(test)]
