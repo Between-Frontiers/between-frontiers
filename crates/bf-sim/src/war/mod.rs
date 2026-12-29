@@ -38,6 +38,7 @@ pub mod fleet_fuel;
 pub mod forces;
 pub mod founding;
 pub mod fronts;
+pub mod goals;
 pub mod grievance;
 pub mod join;
 pub mod late;

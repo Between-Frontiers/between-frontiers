@@ -5718,6 +5718,31 @@ Regra em `crates/bf-sim/src/war/moves.rs`, valores em `data/military/war.ron`, `
 - **Limites.** Tropa nova e reposição ainda aparecem no destino sem viajar. O estreito que o inimigo
   fecharia não corta a rota, só a zona de mar. O trem não tem vazão.
 
+### A meta de homens por teatro (chave `theatre_goals`, desligada)
+
+Regra em `crates/bf-sim/src/war/goals.rs`. Precisa de `contingent_moves`. Só do país do jogador.
+
+- **`SetTheatreGoal`** guarda quantos homens o jogador quer num teatro. Sem número, tira a meta; zero
+  esvazia o teatro. A menor meta é de 5 mil.
+- **A semana.** Depois das viagens, compara a meta com os presentes mais os que estão a caminho.
+  Todos os presentes contam, também os da frente. Só manda alguém quando falta um contingente inteiro
+  (ou a meta toda, se ela for menor), para não ficar indo e vindo. A ordem é a mesma de
+  `MoveContingents`, e a viagem começa na semana seguinte.
+- **De onde saem.** Do teatro com maior sobra; entre iguais, do mais perto. O teatro da capital, sem
+  meta, dá todos os que pode; os outros sem meta não perdem ninguém. Teatro sem caminho aberto não dá.
+- **Quem vai.** O maior contingente que cabe na diferença. Para fechar a última, corta um, e nenhuma
+  das partes fica com menos de 5 mil homens. Se nenhum tem gente bastante para isso, o maior dá tudo
+  menos 5 mil.
+- **O que sobra** da meta volta ao teatro da capital, quando ele não tem meta, só em contingentes
+  inteiros. Os recrutados nas colônias ficam onde estão.
+- **Metas acima do exército** são atendidas na mesma proporção; `CountryContingents::goals` diz o
+  pedido, o que cabe, os presentes e os que estão a caminho.
+- **`PinContingents`** fixa contingentes: a meta não os move, mas eles contam. Também nunca move quem
+  está numa frente, na reserva da guerra, parado por ordem ou em viagem.
+- **Save.** O 122 guarda as metas e os fixados. Um save anterior abre sem nenhum.
+- **Limite.** O trem ainda não tem vazão (DF7): um exército grande cruza um continente em poucas
+  semanas.
+
 ### As frentes da IA (FN13, chave `ai_fronts`, desligada)
 
 Decisão do dono em 2026-12-03 ("recomendadas"): objetivo nos estados reivindicados e reserva na
