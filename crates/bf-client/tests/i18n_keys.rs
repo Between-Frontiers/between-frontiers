@@ -367,7 +367,7 @@ fn one_takes_the_singular() {
                 "nuclear-second-strike",
                 vec![one("delivered"), one("needed")],
             ),
-            ("methods-fixed-now", vec![one("on"), one("states")]),
+            ("methods-fixed-on", vec![one("on"), one("states")]),
             ("states-basis", vec![one("n")]),
             ("gov-tip-foreign-here", vec![one("owners"), one("building")]),
         ] {

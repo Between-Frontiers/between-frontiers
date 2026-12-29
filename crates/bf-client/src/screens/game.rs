@@ -1497,6 +1497,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let mut go_up = false;
     let mut open_history = false;
     let mut close_state: Option<(u32, u16, u16)> = None;
+    let mut method = None;
     if let (Some(country), Some(side)) = (
         state.selected.or(player.filter(|_| state.edit.on)),
         place(PanelId::CountryPanel),
@@ -1528,6 +1529,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     let state_shown = match (state.selected_state, &shared.world) {
                         (Some(s), Some(world)) if !state.edit.on => {
                             let figures = snap.states.as_ref().and_then(|v| v.states.get(s));
+                            let mine = world.states.get(s).and_then(|st| st.owner) == player;
                             let res = super::state_panel::show(
                                 ui,
                                 &shared.i18n,
@@ -1535,9 +1537,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                                 s,
                                 figures,
                                 snap.date.year,
-                                world.states.get(s).and_then(|st| st.owner) == player,
+                                mine,
+                                snap.methods.as_deref().filter(|_| mine),
                             );
                             close_state = res.close_state;
+                            method = res.method;
                             true
                         }
                         _ => false,
@@ -1573,6 +1577,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
 
     if go_up {
         state.selected_state = None;
+    }
+    if let Some(act) = method {
+        method_act(state, act, snap.date.year);
     }
     if open_history {
         open_track(state);
@@ -1971,8 +1978,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             &mut place,
         );
         keep_window_place(shared, "economy", place, res.place_done);
-        if let Some(c) = res.command {
-            state.sim.send(Command::Issue(c));
+        if let Some(act) = res.method {
+            method_act(state, act, snap.date.year);
         }
         if res.close {
             state.economy = None;
@@ -3072,6 +3079,25 @@ fn open_from_tile(
                 ..Default::default()
             });
         }
+    }
+}
+
+/// What a click on the symbol of a production method asks for.
+fn method_act(state: &mut State, act: super::methods::Act, year: i32) {
+    let key = match act {
+        super::methods::Act::Command(c) => {
+            state.sim.send(Command::Issue(c));
+            return;
+        }
+        super::methods::Act::Research(key) => key,
+    };
+    state.research_open = true;
+    if let Some(t) = state.rules.tree.as_ref().and_then(|tree| tree.tech(&key)) {
+        let era = super::research::current_era(year);
+        state
+            .research_camera
+            .get_or_insert_with(|| super::research::TreeCamera::new(era))
+            .look_at(t);
     }
 }
 
