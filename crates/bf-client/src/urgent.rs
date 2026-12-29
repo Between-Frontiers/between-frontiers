@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use bf_sim::GameWorld;
+use bf_sim::game::GameWorld;
 use bf_sim::war::Stage;
 use bf_sim::war::third::CallSide;
 use laplace_schelling::calendar::Date;
