@@ -18,6 +18,7 @@
 
 use laplace_schelling::Fixed;
 
+use crate::borders::Why;
 use crate::borders::op::{DebtTerm, Operation, Terms};
 use crate::game::GameWorld;
 use crate::scenario::Tag;
@@ -57,17 +58,19 @@ fn side<'a>(s: &'a Side, p: &'a Proposal) -> Vec<&'a str> {
     }
 }
 
-fn one<'a>(list: &[&'a str], what: &str, clause: &str) -> Result<&'a str, String> {
+fn one<'a>(list: &[&'a str], what: &str, clause: &str) -> Result<&'a str, Why> {
     match list {
         [x] => Ok(x),
-        _ => Err(format!("{clause}: the {what} must be one country")),
+        _ => Err(Why::other(format!(
+            "{clause}: the {what} must be one country"
+        ))),
     }
 }
 
 /// Translates the clauses of a signed treaty. `key` names the treaty in the ledger and in the
 /// record. Refuses what cannot be carried out: a cession or union with more than one giver or
 /// receiver, a debt with no principal or no term.
-pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<Settlement, String> {
+pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<Settlement, Why> {
     let mut out = Settlement::default();
     let mut debts: Vec<DebtTerm> = Vec::new();
     // The countries the treaty itself creates sign it, but are not signatories of their own
@@ -116,7 +119,7 @@ pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<S
                 if let Some(b) = bundle
                     && cat.bundle(b).is_none()
                 {
-                    return Err(format!("{k}: unknown bundle {b}"));
+                    return Err(Why::other(format!("{k}: unknown bundle {b}")));
                 }
                 let overlord = match bundle {
                     Some(_) => Some(one(&receivers, "overlord", k)?.to_string()),
@@ -144,7 +147,9 @@ pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<S
             }
             ClauseKind::Debt { terms: Some(t) } => {
                 if t.principal <= Fixed::ZERO || t.years == 0 {
-                    return Err(format!("{k}: a debt needs a principal and a term"));
+                    return Err(Why::other(format!(
+                        "{k}: a debt needs a principal and a term"
+                    )));
                 }
                 for (g, r) in &pairs {
                     debts.push(DebtTerm::Agreement {
@@ -220,7 +225,7 @@ pub fn swallowed(
     world: &GameWorld,
     cat: &ClauseCatalogue,
     p: &Proposal,
-) -> Result<Vec<(Tag, Tag)>, String> {
+) -> Result<Vec<(Tag, Tag)>, Why> {
     let ops = foresee(world, cat, &settle(cat, p, "")?)?;
     Ok(ops
         .into_iter()
@@ -236,7 +241,7 @@ fn foresee(
     world: &GameWorld,
     cat: &ClauseCatalogue,
     s: &Settlement,
-) -> Result<Vec<Operation>, String> {
+) -> Result<Vec<Operation>, Why> {
     match &cat.borders {
         Some(rules) if !s.ops.is_empty() => crate::borders::op::foresee(world, rules, &s.ops),
         _ => Ok(s.ops.clone()),
@@ -269,7 +274,7 @@ pub fn queue(
     cat: &ClauseCatalogue,
     s: &Settlement,
     year: i32,
-) -> Result<Option<u32>, String> {
+) -> Result<Option<u32>, Why> {
     let ops = foresee(world, cat, s)?;
     world.borders.pending.extend(ops);
     let index = |w: &GameWorld, t: &str| w.countries.iter().position(|(_, c)| c.tag == t);

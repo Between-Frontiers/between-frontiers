@@ -17,6 +17,7 @@ use laplace_schelling::calendar::Weekday;
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
+use crate::borders::Why;
 use crate::game::GameWorld;
 use crate::scenario::Tag;
 use crate::treaty::{
@@ -73,7 +74,7 @@ pub enum Outcome {
     /// The deadline passed without an answer.
     Lapsed,
     /// The bridge could not carry it out (the reason).
-    Failed(String),
+    Failed(Why),
 }
 
 /// The answer of a side to a proposal.
@@ -1015,7 +1016,10 @@ pub fn week_full(
             close(
                 world,
                 &p,
-                Outcome::Failed(format!("clause {ci}: {param} outside its limits")),
+                Outcome::Failed(Why::OutsideLimits {
+                    clause: *ci,
+                    param: (*param).to_owned(),
+                }),
                 date,
             );
         } else if !is_player(world, &p.to) {
@@ -1071,14 +1075,7 @@ fn close(world: &mut GameWorld, p: &Pending, outcome: Outcome, date: Date) {
 
 /// Records a treaty accepted away from the table that could not be carried out: `from` asked it of
 /// `to` in a crisis.
-pub fn failed(
-    world: &mut GameWorld,
-    from: Tag,
-    to: Tag,
-    proposal: Proposal,
-    why: String,
-    date: Date,
-) {
+pub fn failed(world: &mut GameWorld, from: Tag, to: Tag, proposal: Proposal, why: Why, date: Date) {
     let t = &mut world.treaties.table;
     let id = t.next_id;
     t.next_id += 1;
@@ -1113,7 +1110,7 @@ fn settle_answer(
     if answer == ProposalAnswer::Accept
         && let Some((tag, _)) = unpaid(world, cat, &p.proposal)
     {
-        let why = format!("{tag} cannot pay it at sight");
+        let why = Why::CannotPay { country: tag };
         close(world, &p, Outcome::Failed(why), date);
         return;
     }

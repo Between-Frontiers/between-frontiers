@@ -145,7 +145,7 @@ pub fn show(
     review
 }
 
-fn state(i18n: &I18n, world: Option<&World>, key: &str) -> String {
+pub(super) fn state(i18n: &I18n, world: Option<&World>, key: &str) -> String {
     world
         .and_then(|w| w.states.iter().find(|s| s.def.key == key))
         .map_or_else(|| key.to_owned(), |s| crate::text::state_name(i18n, &s.def))

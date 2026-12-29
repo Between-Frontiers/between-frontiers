@@ -263,7 +263,7 @@ pub(super) fn outcome(
         return o;
     }
     if let Some(why) = &w.cannot {
-        let why = super::treaty_table::failed_why(i18n, why);
+        let why = super::treaty_table::failed_why(i18n, world, why);
         return plain(Mark::No, i18n.tr("out-cannot"), why);
     }
     if let Some((_, back)) = w.blocked.filter(|_| !countering) {
@@ -2525,7 +2525,10 @@ mod tests {
     #[test]
     fn what_could_not_be_carried_out_is_not_sent_and_says_why() {
         let mut w = weighed(vec![(cession(), false)], 1.0e9, Likely::Accept);
-        w.cannot = Some("state A is not held by FRA".into());
+        w.cannot = Some(bf_sim::borders::Why::NotHeld {
+            state: "A".into(),
+            country: "FRA".into(),
+        });
         let said = read(&w, 1, false);
         assert_eq!(said.mark, Mark::No);
         assert!(said.line.contains("France"), "{}", said.line);

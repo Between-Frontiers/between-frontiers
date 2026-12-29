@@ -93,7 +93,7 @@ pub fn show(
                         ("date", arg(date_long(i18n, x.date))),
                     ],
                 ));
-                bf_ui_kit::warn(ui, &super::treaty_table::failed_why(i18n, &x.why));
+                bf_ui_kit::warn(ui, &super::treaty_table::failed_why(i18n, world, &x.why));
                 for c in &x.clauses {
                     once(ui, i18n, world, c, "agreements-not-done");
                 }

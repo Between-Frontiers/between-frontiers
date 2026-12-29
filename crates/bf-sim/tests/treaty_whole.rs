@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use bf_sim::borders::Totals;
 use bf_sim::borders::op::{self, Operation};
+use bf_sim::borders::{Totals, Why};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
@@ -158,7 +158,10 @@ fn a_country_of_one_state_that_cedes_it_is_annexed() {
     let Outcome::Failed(why) = accept(&mut w, &p) else {
         panic!("signed");
     };
-    assert!(why.contains("not held by"), "{why}");
+    assert!(
+        matches!(&why, Why::NotHeld { state, country } if state == "URY" && country == "URY"),
+        "{why}"
+    );
     assert_eq!(treasuries(&w), before);
     assert_eq!(w.treaties.agreements.len(), signed);
 }

@@ -126,9 +126,9 @@ pub struct Weighed {
     pub blocked: Option<(Date, Date)>,
     /// The countries that cease to exist once it is signed, each with the one that takes it.
     pub gone: Vec<(String, String)>,
-    /// Why, signed today, it could not be carried out, in the simulation's words
-    /// (`screens::treaty_table::failed_why` says them on the screen).
-    pub cannot: Option<String>,
+    /// Why, signed today, it could not be carried out
+    /// (`screens::treaty_table::failed_why` says it on the screen).
+    pub cannot: Option<bf_sim::borders::Why>,
     pub notes: Vec<ClauseNote>,
     /// FN9 (`Switches::coalition_peace`): the peace of two coalitions, member by member; empty
     /// for a proposal with one country a side or with the switch off.

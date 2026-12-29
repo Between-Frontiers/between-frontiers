@@ -419,7 +419,7 @@ pub struct Accepted {
     /// As it is signed.
     pub demand: Proposal,
     /// What it does, or why it cannot be carried out.
-    pub settlement: Result<crate::treaty_exec::Settlement, String>,
+    pub settlement: Result<crate::treaty_exec::Settlement, crate::borders::Why>,
 }
 
 /// What a week of crises does to the world, worked out from it in the forces system's compute.

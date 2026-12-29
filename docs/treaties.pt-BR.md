@@ -580,6 +580,9 @@ fecha.
   as anteriores deixam, contando as que já estão na fila do dia. Se uma seria recusada, o acordo
   fecha como `Outcome::Failed(motivo)`: nenhum dinheiro anda, nenhum acordo é registrado e a guerra
   segue. Vale também para a exigência aceita numa crise.
+- **O motivo é um tipo** (`borders::Why`), com o país e o estado, usado também nas operações de
+  fronteira recusadas. No save ele continua a ser a frase em inglês de antes, e por isso as frases não
+  mudam; a tela diz cada motivo na língua do jogador (`failed_why`).
 - **Ceder tudo é ser anexado:** a cessão de todos os estados que um país tem vira `Annex`, como a
   união, também quando duas cláusulas do mesmo tratado somam o país inteiro. A mesa avisa antes de
   enviar (`treaty_exec::swallowed`).

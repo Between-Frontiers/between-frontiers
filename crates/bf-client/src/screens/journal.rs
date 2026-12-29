@@ -1180,7 +1180,10 @@ pub fn show(
                     }
                     if let Some(me) = crises.me {
                         for c in &v.closed {
-                            bf_ui_kit::small(ui, &super::treaty_table::closed_label(i18n, me, c));
+                            bf_ui_kit::small(
+                                ui,
+                                &super::treaty_table::closed_label(i18n, world, me, c),
+                            );
                         }
                     }
                 }

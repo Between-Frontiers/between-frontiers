@@ -60,8 +60,7 @@ impl OnceLine {
 pub struct FailedLine {
     pub other: String,
     pub date: laplace_schelling::calendar::Date,
-    /// In the simulation's words (`screens::treaty_table::failed_why`).
-    pub why: String,
+    pub why: bf_sim::borders::Why,
     pub clauses: Vec<OnceLine>,
 }
 
