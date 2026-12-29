@@ -21,7 +21,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "ChoosePlayer",
         command: id::PICK_FIND,
-        files: &["screens/game.rs"],
+        files: &["screens/loading.rs"],
     },
     Surface {
         variant: "AnswerDemand",
@@ -79,9 +79,14 @@ const PLAYER: &[Surface] = &[
         files: &["laws_view.rs", "screens/laws.rs"],
     },
     Surface {
+        variant: "WithdrawBill",
+        command: id::TAB_LAWS,
+        files: &["screens/laws.rs"],
+    },
+    Surface {
         variant: "SwitchCountry",
         command: id::CAMPAIGN_MENU,
-        files: &["screens/game.rs", "screens/saves.rs"],
+        files: &["screens/loading.rs"],
     },
     Surface {
         variant: "Liberate",
@@ -96,7 +101,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "OrderForces",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/orders.rs"],
     },
     Surface {
         variant: "SetComposition",
@@ -111,7 +116,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "CancelOrder",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/orders.rs"],
     },
     Surface {
         variant: "SetPayroll",
@@ -276,7 +281,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "SetThreatOrders",
         command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        files: &["screens/orders.rs"],
     },
     Surface {
         variant: "SetOfficerSchool",
@@ -406,6 +411,18 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     (
         "NameContingent",
         "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "MoveContingents",
+        "the rule `contingent_moves` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "SetTheatreGoal",
+        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
+        "PinContingents",
+        "the rule `theatre_goals` is off and its screen, in the Defence folder, comes in a PR of its own",
     ),
     (
         "SetContingentSize",

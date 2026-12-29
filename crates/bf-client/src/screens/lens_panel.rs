@@ -11,7 +11,7 @@ use crate::keys::{self, Tip, id};
 use crate::map::MapView;
 use crate::map::lens::{self, Lens};
 use crate::map::power_lines;
-use crate::power_view::{FULL, MapLine, PowerView, SHORT, Standing};
+use crate::power_view::{FULL, MapLine, PowerView, SHORT, Standing, System};
 use crate::world::World;
 
 // Wide enough for the seven families in English and Portuguese, as the kit draws them
@@ -810,8 +810,8 @@ pub enum PowerLink {
     Works,
 }
 
-/// The ways a line stands, as the legend names them, each with its tip.
-fn strokes(ui: &mut Ui, i18n: &I18n, width: f32, all: bool) {
+/// The ways a line stands, as the legend names them, each with its tip; those of `only` alone.
+fn strokes(ui: &mut Ui, i18n: &I18n, width: f32, only: impl Fn(Standing) -> bool) {
     let full = share(i18n, FULL);
     for (standing, key) in [
         (Standing::Working, "legend-line-working"),
@@ -819,7 +819,7 @@ fn strokes(ui: &mut Ui, i18n: &I18n, width: f32, all: bool) {
         (Standing::Parted, "legend-line-cut"),
         (Standing::GoingUp, "legend-line-going-up"),
     ] {
-        if !all && standing == Standing::Working {
+        if !only(standing) {
             continue;
         }
         let tip = match standing {
@@ -834,6 +834,27 @@ fn strokes(ui: &mut Ui, i18n: &I18n, width: f32, all: bool) {
         let r = bf_ui_kit::legend_item(ui, Vec2::new(width, 14.0), &i18n.tr(key), &tip);
         power_lines::sample(ui, r, standing);
     }
+}
+
+/// The ways the lines of the player's country stand that are not plainly in service, as the legend
+/// names them.
+fn unlike(view: &PowerView, standing: Standing) -> bool {
+    let named = |s| {
+        if s == Standing::Fought {
+            Standing::Parted
+        } else {
+            s
+        }
+    };
+    let here = |l: &&MapLine| l.mine && named(l.standing) == standing;
+    standing != Standing::Working && view.lines.iter().any(|l| here(&l))
+}
+
+/// The strip has a row for the strokes: the map draws lines, and some are to be told apart.
+pub fn strip_strokes(world: &World, zoom: f32) -> bool {
+    let all = [Standing::Full, Standing::Parted, Standing::GoingUp];
+    let view = world.live_power.as_deref();
+    zoom >= power_lines::LINES_FROM && view.is_some_and(|v| all.into_iter().any(|s| unlike(v, s)))
 }
 
 fn share(i18n: &I18n, x: f64) -> String {
@@ -867,7 +888,10 @@ fn power_figures(ui: &mut Ui, i18n: &I18n, world: &World, view: &PowerView) -> O
         marked,
     };
     let mine = || (0..view.of.len()).filter(|&s| view.is_mine(s));
-    let linked: Vec<usize> = mine().filter(|&s| view.of[s].is_some()).collect();
+    // The system of the most states of the player's.
+    let ours = |s: &System| s.states.iter().filter(|&&s| view.is_mine(s)).count();
+    let largest = (view.systems.iter()).max_by_key(|s| (ours(s), std::cmp::Reverse(s.head)));
+    let largest = largest.map_or_else(Vec::new, |s| s.states.clone());
     let alone: Vec<usize> = view.alone_at_home().collect();
     let short: Vec<usize> = view.short_at_home().collect();
     let full = |l: &&MapLine| l.mine && l.standing == Standing::Full;
@@ -878,7 +902,7 @@ fn power_figures(ui: &mut Ui, i18n: &I18n, world: &World, view: &PowerView) -> O
             home.systems,
             false,
             i18n.tr_args("legend-systems-home", &[("systems", n(home.systems))]),
-            go(linked, Vec::new()),
+            go(largest.clone(), largest),
         ),
         (
             // Where the player acts: the states without a line, in their country.
@@ -936,7 +960,7 @@ fn power_figures(ui: &mut Ui, i18n: &I18n, world: &World, view: &PowerView) -> O
 fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> {
     let view = world.live_power.as_deref()?;
     let out = (ui.horizontal_wrapped(|ui| power_figures(ui, i18n, world, view))).inner;
-    ui.horizontal_wrapped(|ui| strokes(ui, i18n, 40.0, true));
+    ui.horizontal_wrapped(|ui| strokes(ui, i18n, 40.0, |_| true));
     ui.horizontal_wrapped(|ui| {
         let mark = Vec2::splat(14.0);
         for (joined, key) in [(true, "legend-node-joined"), (false, "legend-node-alone")] {
@@ -960,8 +984,19 @@ fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> 
             ),
             (map_colors::FOREIGN, "legend-systems-foreign", String::new()),
         ] {
-            let r = bf_ui_kit::legend_item(ui, Vec2::new(16.0, 12.0), &i18n.tr(key), &tip);
-            power_lines::sample_tone(ui, r, tone);
+            let side = Vec2::new(16.0, 12.0);
+            // Of the player's systems, every colour they may have.
+            let own = [tone];
+            let tones: &[[u8; 3]] = match key {
+                "legend-systems" => &map_colors::SYSTEMS,
+                _ => &own,
+            };
+            let room = Vec2::new(side.x * tones.len() as f32, side.y);
+            let r = bf_ui_kit::legend_item(ui, room, &i18n.tr(key), &tip);
+            for (i, tone) in tones.iter().enumerate() {
+                let at = r.min + Vec2::new(side.x * i as f32, 0.0);
+                power_lines::sample_tone(ui, Rect::from_min_size(at, side), *tone);
+            }
         }
     });
     out
@@ -970,21 +1005,20 @@ fn systems_legend(ui: &mut Ui, i18n: &I18n, world: &World) -> Option<PowerLink> 
 /// Width of the strip over the folded picker, and the height of one of its rows.
 const STRIP: Vec2 = Vec2::new(600.0, 26.0);
 
-/// The strip's height: the figures, and the strokes under them where the map draws lines.
-fn strip_h(zoom: f32) -> f32 {
-    let rows = if zoom < power_lines::LINES_FROM {
-        1.0
-    } else {
-        2.0
-    };
+/// The strip's height: the figures, and the strokes under them where there are any.
+fn strip_h(strokes: bool) -> f32 {
+    let rows = if strokes { 2.0 } else { 1.0 };
     rows * STRIP.y + space::XS
 }
 
 /// The folded picker's size, `least` with the buttons alone: the lens of the systems has a strip
-/// over them.
-pub fn folded_size(lens: Lens, zoom: f32, least: Vec2) -> Vec2 {
+/// over them, with a row more for its `strokes`, larger on a `large` screen.
+pub fn folded_size(lens: Lens, (strokes, large): (bool, bool), least: Vec2) -> Vec2 {
     match lens {
-        Lens::Systems => Vec2::new(least.x.max(STRIP.x), least.y + space::XS + strip_h(zoom)),
+        Lens::Systems => {
+            let wide = if large { STRIP.x * 1.17 } else { STRIP.x };
+            Vec2::new(least.x.max(wide), least.y + space::XS + strip_h(strokes))
+        }
         _ => least,
     }
 }
@@ -999,9 +1033,14 @@ pub fn split_strip(r: Rect, lens: Lens, least: Vec2) -> (Option<Rect>, Rect) {
     (Some(strip), Rect::from_min_size(foot, least))
 }
 
-/// How the player's country stands, over the folded picker, and the strokes of the lines that are
+/// How the player's country stands, over the folded picker, and the strokes of its lines that are
 /// not plainly in service.
 pub fn strip(ui: &mut Ui, rect: Rect, i18n: &I18n, world: &World) -> Option<PowerLink> {
+    let on = super::large(ui.ctx());
+    bf_ui_kit::larger(ui, on, |ui| strip_rows(ui, rect, i18n, world))
+}
+
+fn strip_rows(ui: &mut Ui, rect: Rect, i18n: &I18n, world: &World) -> Option<PowerLink> {
     let view = world.live_power.as_deref()?;
     bf_ui_kit::paint_overlay(ui, rect);
     ui.interact(
@@ -1020,7 +1059,7 @@ pub fn strip(ui: &mut Ui, rect: Rect, i18n: &I18n, world: &World) -> Option<Powe
         child
     };
     if inner.height() > STRIP.y * 1.5 {
-        strokes(&mut row(ui, 1.0), i18n, 32.0, false);
+        strokes(&mut row(ui, 1.0), i18n, 32.0, |s| unlike(view, s));
     }
     power_figures(&mut row(ui, 0.0), i18n, world, view)
 }
@@ -1044,10 +1083,12 @@ fn systems_tip(i18n: &I18n, world: &World, state: usize) -> Option<String> {
         }
         None => i18n.tr("tip-systems-alone"),
     }];
+    let [demand, got] = super::works_lines::gwhs(i18n, [used.demand, used.demand * used.met]);
     tip.push(i18n.tr_args(
         "tip-systems-use",
         &[
-            ("demand", gwh(used.demand)),
+            ("demand", Arg::String(demand)),
+            ("got", Arg::String(got)),
             ("met", Arg::String(share(i18n, used.met))),
         ],
     ));

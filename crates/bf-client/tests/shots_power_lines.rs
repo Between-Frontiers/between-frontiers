@@ -86,11 +86,20 @@ fn ends(o: &LineOffer) -> [usize; 2] {
     [o.from, o.to].map(|s| usize::from(s) - 1)
 }
 
-/// Both ends on the screen, about 300 points apart.
+/// Both ends on the screen, about 300 points apart; on the smallest, 130, in the part of it that
+/// the panels leave free.
 fn look_at_both(h: &mut Game<'_>, states: [usize; 2]) {
     let [a, b] = states.map(|s| place(h, s));
-    let zoom = (300.0_f32 / a.distance(b)).clamp(2.4, 9.0);
-    look(h, a + (b - a) / 2.0, zoom);
+    let screen = h.ctx.content_rect();
+    let small = screen.width() < 1200.0;
+    let apart = if small { 130.0_f32 } else { 300.0 };
+    let zoom = (apart / a.distance(b)).clamp(if small { 1.0 } else { 2.4 }, 9.0);
+    let free = if small {
+        egui::pos2(660.0, 310.0) - screen.center()
+    } else {
+        egui::Vec2::ZERO
+    };
+    look(h, a + (b - a) / 2.0 - free / zoom, zoom);
     settle(h);
 }
 
@@ -105,6 +114,16 @@ fn choose(h: &mut Game<'_>, state: usize) {
         }
     }
     panic!("the node of state {state} takes no click");
+}
+
+/// The pointer on the first element whose label has `part`, long enough for its tip.
+fn hover(h: &mut Game<'_>, part: &str) {
+    let found = h.query_all_by_label_contains(part).next();
+    let at = found
+        .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+        .rect();
+    h.hover_at(at.center());
+    settle(h);
 }
 
 /// Clicks the first element whose label has `part` (the line asked for today heads the list), and
@@ -191,6 +210,9 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     shot(h, THEME, &name("preview"));
     press(h, "Construir a linha");
     shot(h, THEME, &name("asked-map"));
+    press(h, "Cancelar a linha");
+    shot(h, THEME, &name("cancel-map"));
+    press(h, "Manter");
     press(h, "Abrir em Obras");
     assert!(
         h.query_all_by_label_contains("pedida hoje")
@@ -293,6 +315,10 @@ fn the_marks_and_the_choice_on_the_map() {
     };
     let (home, abroad) = (near(true), near(false));
     let state = &mut w.power_lines;
+    // As much work as a line of the world takes: the money paid is then of its size.
+    let points = (state.works.iter().map(|w| w.points)).max();
+    let points = points.unwrap_or(Fixed::from_int(20_000));
+    println!("the staged line takes {points:?} points");
     // The line over the border, and all of one state's lines gone: another goes up to it.
     let (a, b) = abroad[abroad.len() / 2];
     let cut = (a.min(b), a.max(b));
@@ -318,8 +344,8 @@ fn the_marks_and_the_choice_on_the_map() {
         to,
         load: Fixed::from_int(2000),
         public: true,
-        points: Fixed::from_int(100),
-        left: Fixed::from_int(60),
+        points,
+        left: points * Fixed::from_ratio(6, 10),
     });
     let state = |r: u32| usize::from(regions_state(&s, r)) - 1;
     let (cut, up) = ([state(cut.0), state(cut.1)], [state(from), state(to)]);
@@ -360,6 +386,14 @@ fn the_marks_and_the_choice_on_the_map() {
             click_at(&mut h, at);
             shot(&mut h, THEME, &name(&format!("card-{what}")));
         }
+        // The card of the line going up is there still, with money paid.
+        let (cancel, keep) = match locale {
+            "en" => ("Cancel the line", "Keep"),
+            _ => ("Cancelar a linha", "Manter"),
+        };
+        press(&mut h, cancel);
+        shot(&mut h, THEME, &name("cancel-paid"));
+        press(&mut h, keep);
         // The state's own tip, away from its node.
         let at = place(&mut h, up[0]);
         point_at(&mut h, at + egui::vec2(5.0, 5.0));
@@ -377,6 +411,15 @@ fn the_marks_and_the_choice_on_the_map() {
             shot(&mut h, THEME, &name("from"));
             choose(&mut h, states[1]);
             shot(&mut h, THEME, &name("preview"));
+            hover(
+                &mut h,
+                if locale == "en" {
+                    "Delivers"
+                } else {
+                    "Entrega"
+                },
+            );
+            shot(&mut h, THEME, &name("preview-tip"));
         }
     }
     let _ = std::fs::remove_dir_all(&user);
@@ -450,6 +493,7 @@ fn the_lines_and_their_systems() {
         // Middle of the map in texels, and pixels per texel.
         for (what, lens, legend, at, zoom) in [
             ("folded-europe", Lens::Systems, false, (4400.0, 1330.0), 0.9),
+            ("folded-world", Lens::Systems, false, (4550.0, 1900.0), 0.17),
             ("world", Lens::Systems, true, (4550.0, 1900.0), 0.17),
             ("europe", Lens::Systems, true, (4400.0, 1330.0), 0.9),
             ("germany", Lens::Systems, false, (4400.0, 1330.0), 3.0),
@@ -469,6 +513,29 @@ fn the_lines_and_their_systems() {
             settle(&mut h);
             shot(&mut h, THEME, &format!("{what}-{}", size.x));
         }
+        // The states without a line, outlined by the figure that counts them.
+        open(&mut h, false);
+        set(&mut h, Lens::Systems);
+        settle(&mut h);
+        press(&mut h, " ligados");
+        shot(&mut h, THEME, &format!("alone-{}", size.x));
+        // A click where two nodes are one target only brings the map closer.
+        wires(&mut h).choose_nothing();
+        let mine: Vec<egui::Pos2> = (0..view.of.len())
+            .filter(|&s| view.is_mine(s))
+            .map(|s| place(&mut h, s))
+            .collect();
+        let pairs = (mine.iter().enumerate())
+            .flat_map(|(i, a)| mine[i + 1..].iter().map(move |b| (*a, *b)));
+        let (a, b) = (pairs.min_by(|x, y| x.0.distance(x.1).total_cmp(&y.0.distance(y.1))))
+            .expect("two states");
+        look(&mut h, a, (16.0 / a.distance(b)).max(0.6));
+        settle(&mut h);
+        point_at(&mut h, a);
+        shot(&mut h, THEME, &format!("crowded-{}", size.x));
+        click_at(&mut h, a);
+        assert!(!wires(&mut h).on_line(), "the first click chooses nothing");
+        shot(&mut h, THEME, &format!("crowded-closer-{}", size.x));
         // The cost, with and without the lines in turns, the camera moving.
         for (what, lens, zoom) in [
             ("systems", Lens::Systems, 0.17),

@@ -147,6 +147,9 @@ pub struct GameData {
         crate::governing::GoverningFile,
         crate::governing::SeatedFile,
     )>,
+    /// How long a law takes (`data/politics/bills.ron`); read only with
+    /// `Switches::law_takes_time`.
+    pub bills: Option<crate::bills::BillsFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1145,6 +1148,7 @@ impl GameData {
         let programmes = optional(&data.join("politics/programmes.ron"))?;
         let governing = optional(&data.join("politics/governing.ron"))?
             .zip(optional(&scenario.join("governing.ron"))?);
+        let bills = optional(&data.join("politics/bills.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1333,6 +1337,7 @@ impl GameData {
             strikes,
             programmes,
             governing,
+            bills,
             preference,
             history_pressure,
             agendas,
@@ -1502,6 +1507,25 @@ impl GameData {
                         (lat * DEGREE_KM).round() as i64,
                     ),
                 )
+            })
+            .collect()
+    }
+
+    /// The neighbours by land of every map state, with the great-circle km between the centres:
+    /// for the journeys of the contingents (`war::moves`).
+    fn neighbours_km(&self) -> BTreeMap<u16, Vec<(u16, u32)>> {
+        let at = centres_degrees(&self.map);
+        let km = |a: u16, b: u16| -> Option<u32> {
+            let (a, b) = (at.get(&a)?, at.get(&b)?);
+            let (la1, la2) = (a.1.to_radians(), b.1.to_radians());
+            let h = ((la2 - la1) / 2.0).sin().powi(2)
+                + la1.cos() * la2.cos() * ((b.0 - a.0).to_radians() / 2.0).sin().powi(2);
+            Some((2.0 * 6371.0 * h.sqrt().asin()).round() as u32)
+        };
+        (self.border_rules.neighbours.iter())
+            .map(|(a, near)| {
+                let near = near.iter().filter_map(|b| Some((*b, km(*a, *b)?)));
+                (*a, near.collect())
             })
             .collect()
     }
@@ -1825,6 +1849,27 @@ impl GameData {
                     .theatres
                     .clone()
                     .filter(|_| switches.contingents && switches.fronts),
+                moves: self
+                    .war
+                    .as_ref()
+                    .and_then(|w| w.conduct.as_ref())
+                    .and_then(|c| c.moves.zip(c.fronts.as_ref()))
+                    .filter(|_| {
+                        switches.contingent_moves && switches.contingents && switches.fronts
+                    })
+                    .map(|(rules, fronts)| {
+                        Arc::new(crate::war::moves::MoveSetup {
+                            rules,
+                            rail_km_per_week: fronts.rail_km_per_week,
+                            near: self.neighbours_km(),
+                            seas: self.seas.clone().map(Arc::new),
+                            state_ids: self.border_rules.state_ids.clone(),
+                            goals: switches.theatre_goals,
+                            expedition: switches.theatre_goals
+                                && switches.expedition_by_contingent
+                                && self.theatres.is_some(),
+                        })
+                    }),
                 centre_km: if switches.fronts || switches.supply_path {
                     self.state_centres_km()
                 } else {
@@ -2017,6 +2062,20 @@ impl GameData {
                             .then(|| self.community_table.clone()),
                         fights_on: switches.colony_fights_on,
                         any_day: switches.colonial_war_any_day,
+                        by_contingent: self
+                            .theatres
+                            .clone()
+                            .filter(|_| {
+                                switches.expedition_by_contingent
+                                    && switches.theatre_goals
+                                    && switches.contingent_moves
+                                    && switches.contingents
+                                    && switches.fronts
+                            })
+                            .map(|theatres| crate::war::expedition::ExpeditionMap {
+                                theatres,
+                                capitals: self.capital_states(),
+                            }),
                     })
                 }),
                 programme: self
@@ -2421,6 +2480,7 @@ impl GameData {
             strikes: self.strikes_setup(&switches),
             programmes: self.programmes_setup(&switches),
             governing: self.governing_setup(&switches),
+            bills: self.bills_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2549,6 +2609,19 @@ impl GameData {
         Some(Arc::new(
             setup.unwrap_or_else(|e| panic!("governing.ron: {e}")),
         ))
+    }
+
+    /// The laws that take time (`Switches::law_takes_time`); none without who governs. An error of
+    /// the file is caught by `tests/law_takes_time.rs`.
+    fn bills_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::bills::BillsSetup>> {
+        if !switches.law_takes_time || !switches.who_governs {
+            return None;
+        }
+        let setup = self.bills.as_ref()?.resolve(self.politics.as_deref()?);
+        Some(Arc::new(setup.unwrap_or_else(|e| panic!("bills.ron: {e}"))))
     }
 
     /// What prices a tariff clause (`Switches::tariff_offers`); none where the tariffs of the

@@ -58,6 +58,12 @@ pub struct Window {
     pub service: Option<u16>,
     /// Asked to open on the historical track: the list scrolls to it once.
     pub to_history: bool,
+    /// The answer open on the page of the economic crisis.
+    pub answer: Option<usize>,
+    /// That page is scrolled, and its head goes in fewer lines.
+    pub crisis_folded: bool,
+    /// The entry whose link opened the decision: the way back leads to it.
+    pub back: Option<String>,
     /// A decision or another inner screen shows in place of the list, as last drawn.
     pub inside: bool,
 }
@@ -71,6 +77,9 @@ impl Window {
         }
         *self = Self {
             service: self.service.take(),
+            answer: self.answer,
+            crisis_folded: self.crisis_folded,
+            picked: self.back.take(),
             ..Self::default()
         };
         true
@@ -312,8 +321,10 @@ pub fn value(i18n: &I18n, v: Value) -> String {
     let out = match v {
         Value::Share(s) => pct(s * 100.0),
         Value::Percent(p) => pct(p),
+        Value::Rate(p) => super::budget::pct(i18n, p, 1),
         Value::Money(m) if m < 0.0 => format!("−{}", money(i18n, -m)),
         Value::Money(m) => money(i18n, m),
+        Value::MoneyShort(m) => crate::text::money_short(i18n, m),
         Value::Weeks(w) => i18n.tr_args(
             "journal-weeks",
             &[("weeks", I18nArg::String(i18n.int(w.round() as i64)))],
@@ -1048,6 +1059,7 @@ pub fn show(
                     .show(ui);
                 if b.clicked() || keys::single(ui, "journal.decision.gold", 'U', b.rect) {
                     window.picked = Some(GOLD.to_owned());
+                    window.back = None;
                     window.gold = Default::default();
                 }
             }
@@ -1214,6 +1226,7 @@ pub fn show(
             .picked
             .as_deref()
             .and_then(|id| journal.entry(id))
+            .or_else(|| journal.slump().map(|(e, _)| e))
             .or_else(|| journal.entries.iter().find(|e| is_agenda(&e.kind)))
             .unwrap_or(&journal.entries[0]);
         let picked_id = picked.id.clone();
@@ -1232,6 +1245,16 @@ pub fn show(
                 .show(ui, |ui| {
                     ui.set_max_width(LIST_W - SCROLL_GUTTER);
                     super::scroll_keys(ui);
+                    // An open crisis comes before everything else in the list.
+                    if let Some((e, _)) = journal.slump() {
+                        let pin = pinned.contains(&e.id);
+                        let row = list_row(ui, i18n, world, e, e.id == picked_id, pin);
+                        let id = format!("journal.entry.{}", e.id);
+                        if row.clicked() || keys::item(ui, 'H', id, &e.id, row.rect) {
+                            window.picked = Some(e.id.clone());
+                        }
+                        bf_ui_kit::gap(ui, space::SM);
+                    }
                     decisions(ui, window);
                     bf_ui_kit::gap(ui, space::SM);
                     if let Some(h) = history
@@ -1240,7 +1263,11 @@ pub fn show(
                         window.to_history = true;
                     }
                     bf_ui_kit::heading(ui, &i18n.tr("journal-agendas"));
-                    if !journal.entries.iter().any(|e| is_agenda(&e.kind)) {
+                    if !journal
+                        .entries
+                        .iter()
+                        .any(|e| e.slump.is_none() && is_agenda(&e.kind))
+                    {
                         bf_ui_kit::small(ui, &i18n.tr("journal-agendas-none"));
                         bf_ui_kit::gap(ui, space::SM);
                     }
@@ -1255,7 +1282,7 @@ pub fn show(
                         let entries: Vec<&Entry> = journal
                             .entries
                             .iter()
-                            .filter(|e| group_key(&e.kind) == g)
+                            .filter(|e| e.slump.is_none() && group_key(&e.kind) == g)
                             .collect();
                         if entries.is_empty() {
                             continue;
@@ -1282,14 +1309,48 @@ pub fn show(
                 });
         });
         region(ui, detail, |ui| {
+            if let Some(v) = &picked.slump {
+                let w = detail.width() - SCROLL_GUTTER;
+                let folded = window.crisis_folded;
+                ui.scope(|ui| {
+                    ui.set_max_width(w);
+                    let pin = pinned.contains(&picked.id);
+                    if super::economic_crisis::head(ui, i18n, v, pin, folded) {
+                        out.toggle_pin.push(picked.id.clone());
+                    }
+                });
+                bf_ui_kit::divider(ui);
+                let (trade, answer) = (table.trade, &mut window.answer);
+                let page = egui::ScrollArea::vertical()
+                    .id_salt("journal-slump")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_max_width(w);
+                        super::scroll_keys(ui);
+                        let month = journal.month;
+                        super::economic_crisis::body(ui, i18n, v, month, trade, answer, &mut out);
+                    });
+                window.crisis_folded =
+                    super::economic_crisis::folds(folded, page.state.clamped_offset().y);
+                if window.crisis_folded != folded {
+                    ui.ctx().request_repaint();
+                }
+                if let Some(id) = out.decide.take() {
+                    window.back = Some(picked_id.clone());
+                    window.picked = Some(id.to_owned());
+                }
+                return;
+            }
             egui::ScrollArea::vertical()
                 .id_salt("journal-detail")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
                     ui.set_max_width(detail.width() - SCROLL_GUTTER);
                     super::scroll_keys(ui);
-                    entry_detail(ui, i18n, world, picked, pinned, &mut out);
+                    let gold = table.gold.is_some();
+                    entry_detail(ui, i18n, world, picked, pinned, gold, &mut out);
                     if let Some(id) = out.decide.take() {
+                        window.back = Some(picked_id.clone());
                         window.picked = Some(id.to_owned());
                     }
                     decision(ui, i18n, picked, &mut window.confirm, &mut out);
@@ -1734,7 +1795,7 @@ fn service(
 }
 
 /// The button that opens a folder from an entry.
-fn open_key(screen: crate::journal::Screen) -> &'static str {
+pub(super) fn open_key(screen: crate::journal::Screen) -> &'static str {
     use crate::journal::Screen;
     match screen {
         Screen::Budget => "journal-open-budget",
@@ -1747,60 +1808,14 @@ fn open_key(screen: crate::journal::Screen) -> &'static str {
     }
 }
 
-/// What the government may do about an economic crisis: for each answer, what it does, what it
-/// costs, how long it takes, who backs and who opposes it, and the folder where it is given. The
-/// control itself stays in that folder.
-fn answers(
-    ui: &mut Ui,
-    i18n: &I18n,
-    world: Option<&World>,
-    list: &[crate::journal::Answer],
-    out: &mut Response,
-) {
-    if list.is_empty() {
-        return;
-    }
-    section(ui, i18n, "slump-answers");
-    for a in list {
-        bf_ui_kit::gap(ui, space::XS);
-        let (glyph, tint) = if a.taken {
-            (Mark::Reached, color::POSITIVE)
-        } else {
-            (Mark::Ahead, color::TEXT_MUTED)
-        };
-        let key = |part: &str| i18n.tr(&format!("slump-answer-{}{part}", a.key));
-        mark_line(ui, glyph, tint, key(""), Some(key("-pace")));
-        if let Some(l) = &a.stands {
-            bf_ui_kit::small(ui, &text(i18n, world, l));
-        }
-        bf_ui_kit::small(ui, &key("-does"));
-        bf_ui_kit::small(ui, &key("-costs"));
-        for (id, groups) in [("slump-backs", &a.backs), ("slump-opposes", &a.opposes)] {
-            if !groups.is_empty() {
-                let names: Vec<_> = groups.iter().map(|g| i18n.tr(&format!("ig-{g}"))).collect();
-                let names = I18nArg::String(names.join(", "));
-                bf_ui_kit::small(ui, &i18n.tr_args(id, &[("groups", names)]));
-            }
-        }
-        // Several answers open the same folder: the link's id is the answer's.
-        ui.push_id(a.key, |ui| {
-            let key = a.folder.map_or("slump-open-gold", open_key);
-            if bf_ui_kit::link(ui, &i18n.tr(key)).clicked() {
-                match a.folder {
-                    Some(screen) => out.open = Some(screen),
-                    None => out.decide = Some(GOLD),
-                }
-            }
-        });
-    }
-}
-
 fn entry_detail(
     ui: &mut Ui,
     i18n: &I18n,
     world: Option<&World>,
     e: &Entry,
     pinned: &[String],
+    // The gold standard's decision may be opened.
+    gold: bool,
     out: &mut Response,
 ) {
     ui.spacing_mut().item_spacing.y = space::XS;
@@ -1829,6 +1844,12 @@ fn entry_detail(
             if matches!(e.kind, Kind::NuclearProgramme { .. }) {
                 super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
             }
+        }
+        if gold
+            && e.kind == Kind::Gold
+            && bf_ui_kit::link(ui, &i18n.tr("slump-open-gold")).clicked()
+        {
+            out.decide = Some(GOLD);
         }
     });
     bf_ui_kit::gap(ui, space::XS);
@@ -1891,7 +1912,6 @@ fn entry_detail(
             shown.on_hover_text(bf_ui_kit::tooltip_text(&tip));
         }
     }
-    answers(ui, i18n, world, &e.answers, out);
     if !e.exit.is_empty() {
         section(ui, i18n, "journal-exit");
         for c in &e.exit {

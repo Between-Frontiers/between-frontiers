@@ -1,7 +1,8 @@
 //! The orders screen says why: Hungary in 1925, in peace, with an order of cavalry stalled and the
 //! military ceiling at zero. The waiting line gives the peace's reason (no war in it) and no date;
-//! the infantry, which no one Hungary trades with makes while `equip_abroad` is off, is offered
-//! under "No maker:" and, picked, says why instead of an order button. Its own binary.
+//! the infantry, which no one Hungary trades with makes while `equip_abroad` is off, is in the
+//! catalogue with the technology it lacks and, picked, says why instead of an order button. Its own
+//! binary.
 
 use bf_client::app::Transition;
 use bf_client::saves;
@@ -82,7 +83,7 @@ fn the_orders_screen_says_why() {
             n.click();
         }
         h.run_steps(4);
-        bf_client::screens::forces::open_orders(&h.ctx);
+        bf_client::screens::forces::open_queue(&h.ctx);
         h.run_steps(4);
         let text = |h: &egui_kittest::Harness<'_, bf_client::App>, part: &str| {
             h.query_all(egui_kittest::kittest::by().label_contains(part))
@@ -90,7 +91,7 @@ fn the_orders_screen_says_why() {
                 .is_some()
         };
         // 1. Stalled, in peace: the reason without the war, and no date.
-        let stalled = if en { "Stalled for" } else { "Parada há" };
+        let stalled = if en { "Stalled for" } else { "Parado há" };
         let war = if en { "at war" } else { "em guerra" };
         let no_date = if en { "no forecast" } else { "sem previsão" };
         if !text(&h, stalled) {
@@ -110,10 +111,15 @@ fn the_orders_screen_says_why() {
         if !text(&h, no_date) {
             failures.push(format!("{locale}: a date promised with no room"));
         }
-        // 2. The infantry offered with its reason, and no order button once picked.
-        let mark = if en { "No maker:" } else { "Sem fabricante:" };
-        let unit = if en { "Infantry" } else { "Infantaria" };
-        // The button of the type: its name is also a cell of the forces' table.
+        // 2. The infantry in the catalogue with its reason, and no order button once picked.
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
+        let unit = if en {
+            "Infantry: Needs: Machine gun"
+        } else {
+            "Infantaria: Falta: Metralhadora"
+        };
+        // The line of the type says its reason with its name.
         let button = |h: &egui_kittest::Harness<'_, bf_client::App>, press: bool| {
             let mut all = h.query_all(egui_kittest::kittest::by().label(unit));
             let found = all.find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button);
@@ -122,7 +128,7 @@ fn the_orders_screen_says_why() {
             }
             found.is_some()
         };
-        match text(&h, mark) && button(&h, false) {
+        match button(&h, false) {
             false => failures.push(format!("{locale}: the infantry is not offered")),
             true => {
                 h.run_steps(4);
@@ -136,12 +142,18 @@ fn the_orders_screen_says_why() {
                 if !text(&h, why) {
                     failures.push(format!("{locale}: no reason once picked"));
                 }
-                let order = if en { "Order" } else { "Encomendar" };
-                if h.query_all(egui_kittest::kittest::by().label(order))
+                let order = if en { "Recruit " } else { "Recrutar " };
+                if h.query_all(egui_kittest::kittest::by().label_contains(order))
                     .next()
                     .is_some()
                 {
                     failures.push(format!("{locale}: an order button for no maker"));
+                }
+                // Asked again from outside, the catalogue opens, not the sheet seen last.
+                bf_client::screens::forces::open_orders(&h.ctx);
+                h.run_steps(4);
+                if text(&h, why) {
+                    failures.push(format!("{locale}: the last sheet came back"));
                 }
             }
         }

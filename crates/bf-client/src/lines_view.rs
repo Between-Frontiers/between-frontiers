@@ -52,10 +52,14 @@ pub struct LineOffer {
     pub km: i64,
     /// What it brings a week, net of what is lost on the way, MWh.
     pub brings: f64,
-    /// What the state lacks a week, MWh: the demand unmet, and what waits for power to change
-    /// method, which is no demand yet.
+    /// What the state will lack a week once the works into it are up, MWh: the demand unmet, and
+    /// what waits for power to change method, which is no demand yet.
     pub unmet: f64,
     pub waiting: f64,
+    /// The demand left unmet there last week, before any work.
+    pub today: f64,
+    /// Another line on its way into the same state.
+    pub also: Option<Also>,
     /// Share of the power lost on the way.
     pub lost: f64,
     pub cost: f64,
@@ -69,9 +73,22 @@ pub struct LineOffer {
     pub reinforces: bool,
 }
 
+/// Another line into the state an offer would serve.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Also {
+    pub weeks: i64,
+    /// Going up, and so already out of what the state lacks; one asked for today is not yet.
+    pub counted: bool,
+}
+
 impl LineOffer {
     pub fn lack(&self) -> f64 {
         self.unmet + self.waiting
+    }
+
+    /// The line's cost over that of plants for the same power.
+    pub fn over_plant(&self) -> Option<f64> {
+        self.plant.filter(|p| *p > 0.0).map(|p| self.cost / p)
     }
 }
 
@@ -156,7 +173,7 @@ pub fn read(
     };
     let requests = || (world.power_lines.requests.iter()).filter(|q| usize::from(q.market) == ci);
     let works = &world.power_lines.works;
-    let going_up = (requests().filter_map(|q| order(cat, tree, world, q)))
+    let going_up: Vec<LineRow> = (requests().filter_map(|q| order(cat, tree, world, q)))
         .map(|w| row(&w, true, false))
         .chain(
             (works.iter().zip(hands(world, works)))
@@ -168,7 +185,16 @@ pub fn read(
     let written = |o: &Offer| {
         let to = o.work.to as usize;
         let short = found.short.iter().find(|s| s.region == to);
-        offer(world, rules, o, (price, pace), short)
+        let mut out = offer(world, rules, o, (price, pace), short);
+        // The first of the others that is ready.
+        out.also = (going_up.iter())
+            .filter(|r| r.to == out.to && r.border != out.border && !r.stopped)
+            .map(|r| Also {
+                weeks: r.weeks,
+                counted: !r.asked,
+            })
+            .min_by_key(|a| a.weeks);
+        out
     };
     let offers: Vec<LineOffer> = (best_by_state(&found.offers, &asked).into_iter())
         .map(written)
@@ -219,6 +245,14 @@ fn best_by_border<'a>(offers: &'a [Offer], asked: &[Border]) -> Vec<&'a Offer> {
         .collect()
 }
 
+/// The demand region `ri` left unmet last week, MWh.
+fn today(world: &GameWorld, rules: &PowerLinesRules, ri: usize) -> f64 {
+    let local = world.econ.regions[ri].local.get(rules.local_index());
+    local.map_or(0.0, |l| {
+        l.demand.to_f64_lossy() * (1.0 - l.buy.to_f64_lossy())
+    })
+}
+
 fn offer(
     world: &GameWorld,
     rules: &PowerLinesRules,
@@ -241,6 +275,8 @@ fn offer(
         brings: o.brings.to_f64_lossy(),
         unmet: short.map_or(0.0, |s| s.unmet.to_f64_lossy()),
         waiting: short.map_or(0.0, |s| s.waiting.to_f64_lossy()),
+        today: today(world, rules, o.work.to as usize),
+        also: None,
         lost: 1.0 - rules.kept(o.work.class, km).to_f64_lossy(),
         cost: o.cost.to_f64_lossy(),
         pays: o.pays.to_f64_lossy(),

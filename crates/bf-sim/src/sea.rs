@@ -310,14 +310,29 @@ impl SeaGraph {
         blocked: &BTreeSet<u16>,
         o: &RouteOptions,
     ) -> (Vec<u32>, Vec<Option<u16>>) {
+        let sources: Vec<(u16, u32)> = sources.iter().map(|z| (*z, 0)).collect();
+        self.reach_from(&sources, blocked, o)
+    }
+
+    /// [`Self::reach`] from zones already so many km away.
+    pub fn reach_from(
+        &self,
+        sources: &[(u16, u32)],
+        blocked: &BTreeSet<u16>,
+        o: &RouteOptions,
+    ) -> (Vec<u32>, Vec<Option<u16>>) {
         let n = self.file.zones.len();
         let mut dist = vec![u32::MAX; n + 1];
         let mut prev: Vec<Option<u16>> = vec![None; n + 1];
         let mut heap = BinaryHeap::new();
-        for &z in sources {
-            if (z as usize) <= n && !blocked.contains(&z) && self.zone_open(z, o) {
-                dist[z as usize] = 0;
-                heap.push(Reverse((0u32, z)));
+        for &(z, km) in sources {
+            if (z as usize) <= n
+                && !blocked.contains(&z)
+                && self.zone_open(z, o)
+                && km < dist[z as usize]
+            {
+                dist[z as usize] = km;
+                heap.push(Reverse((km, z)));
             }
         }
         while let Some(Reverse((d, z))) = heap.pop() {

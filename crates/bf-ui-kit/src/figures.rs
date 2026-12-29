@@ -10,6 +10,7 @@ use egui::{Color32, Galley, Pos2, Rect, Response, RichText, Sense, Stroke, Ui, p
 
 use crate::components::{columns, noted, stat_block_label, stat_row, tooltip_text};
 use crate::dossier::hatched_bar;
+use crate::icons::Icon;
 use crate::palette::SERIES;
 use crate::surface::{figure, ink, on_paper, row_height, sized};
 use crate::theme::{sans, sans_medium, sans_semibold};
@@ -41,7 +42,13 @@ fn track(ui: &Ui, rect: Rect) {
 }
 
 /// `text` on one line, cut with an ellipsis where it passes `width`.
-fn line(ui: &Ui, text: &str, font: egui::FontId, color: Color32, width: f32) -> Arc<Galley> {
+pub(crate) fn line(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> Arc<Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
     ui.painter().layout_job(job)
@@ -61,7 +68,7 @@ fn aside(ui: &Ui, text: &str) -> Arc<Galley> {
 }
 
 /// Says to a screen reader what a drawn row shows, and gives it its tip.
-fn told(response: Response, clicks: bool, text: String, tip: &str) -> Response {
+pub(crate) fn told(response: Response, clicks: bool, text: String, tip: &str) -> Response {
     let role = if clicks {
         egui::Role::Button
     } else {
@@ -257,6 +264,15 @@ pub fn meter(ui: &mut Ui, label: &str, value: &str, share: Option<f64>, tip: &st
         }
     });
     told(drawn.response, false, format!("{label}: {value}"), tip)
+}
+
+/// A bar of a line of text, `width` wide: for a count the text beside it already writes.
+pub fn line_bar(ui: &mut Ui, share: f64, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, BAR_H), Sense::hover());
+    track(ui, rect);
+    let mut done = rect;
+    done.set_width(rect.width() * share.clamp(0.0, 1.0) as f32);
+    fill_bar(ui, done, ink(ui).accent);
 }
 
 /// How far a figure is from a threshold (A9): the bar, a mark where the threshold is, and what is
@@ -844,7 +860,7 @@ fn head_in(ui: &Ui, text: &str, width: f32) -> Arc<Galley> {
 }
 
 /// The head of a column.
-fn head_text(ui: &Ui, text: &str) -> Arc<Galley> {
+pub(crate) fn head_text(ui: &Ui, text: &str) -> Arc<Galley> {
     let font = sans(sized(ui, size::SMALL));
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
@@ -1069,8 +1085,20 @@ impl<'a> From<&'a str> for Head<'a> {
 /// to make. The heads stay at the top while the rows go under them. The rows answer to their name,
 /// and their numbers are their value to a screen reader.
 pub fn compare(ui: &mut Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>], clicks: bool) -> Rows {
+    compare_together(ui, heads, rows, clicks, TOGETHER)
+}
+
+/// [`compare`] with up to `together` columns side by side where they fit: for narrow figures that
+/// are read against one another.
+pub fn compare_together(
+    ui: &mut Ui,
+    heads: &[Head<'_>],
+    rows: &[CompareRow<'_>],
+    clicks: bool,
+    together: usize,
+) -> Rows {
     debug_assert!(rows.iter().all(|r| r.cells.len() == heads.len()));
-    let columns = Columns::of(ui, heads, rows);
+    let columns = Columns::of(ui, heads, rows, together);
     let mut out = Rows::default();
     for (n, band) in columns.bands(ui, heads).into_iter().enumerate() {
         if n > 0 {
@@ -1088,6 +1116,8 @@ struct Columns {
     widths: Vec<f32>,
     /// Between two columns.
     gap: f32,
+    /// The most that stand in one table.
+    together: usize,
 }
 
 /// The least room of the names in [`compare`].
@@ -1097,7 +1127,7 @@ const TOGETHER: usize = 5;
 const APART: usize = 4;
 
 impl Columns {
-    fn of(ui: &Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>]) -> Self {
+    fn of(ui: &Ui, heads: &[Head<'_>], rows: &[CompareRow<'_>], together: usize) -> Self {
         let i = ink(ui);
         // The narrowest that holds every word and takes two lines.
         let head = |h: &Head<'_>| {
@@ -1145,12 +1175,13 @@ impl Columns {
         // Closer together where that keeps them in one table.
         let room = ui.available_width() - sized(ui, NAME_MIN) - space::XS;
         let taken = |gap: f32| widths.iter().map(|w| w + gap).sum::<f32>();
-        let close = widths.len() <= TOGETHER && taken(space::MD) > room;
+        let close = widths.len() <= together && taken(space::MD) > room;
         Self {
             heads,
             cells,
             widths,
             gap: if close { space::SM } else { space::MD },
+            together,
         }
     }
 
@@ -1159,10 +1190,10 @@ impl Columns {
     fn bands(&self, ui: &Ui, heads: &[Head<'_>]) -> Vec<std::ops::Range<usize>> {
         let whole = ui.available_width();
         let room = whole - sized(ui, NAME_MIN).max(whole * 0.25) - space::XS;
-        let most = if heads.len() > TOGETHER {
+        let most = if heads.len() > self.together {
             APART
         } else {
-            TOGETHER
+            self.together
         };
         let full = |r: std::ops::Range<usize>| {
             r.len() > most || self.widths[r].iter().map(|w| w + self.gap).sum::<f32>() > room
@@ -1434,7 +1465,7 @@ impl Laid {
 }
 
 /// A closed padlock around `c`, 15 px tall.
-fn padlock(ui: &Ui, c: Pos2, color: Color32) {
+pub(crate) fn padlock(ui: &Ui, c: Pos2, color: Color32) {
     let body = Rect::from_center_size(c + vec2(0.0, 3.25), vec2(12.0, 8.5));
     ui.painter().rect_filled(body, 1.0, color);
     let shackle = [
@@ -1531,19 +1562,92 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
     fold
 }
 
+/// A number of [`numbers`]: an icon and its value, which leads to what is behind it.
+#[derive(Clone, Debug)]
+pub struct Number {
+    pub icon: Icon,
+    pub value: String,
+    /// Something behind it is short of its limit: the mark before the value. The tip says what.
+    pub alarm: bool,
+    /// The value itself is short, and takes the ink of an alarm.
+    pub value_short: bool,
+    /// What a reader hears, with the name that is not written.
+    pub said: String,
+    pub tip: String,
+}
+
+/// Height of [`numbers`], its rule included, and the side of an icon in it.
+pub const NUMBERS_H: f32 = 28.0;
+const NUMBER_ICON: f32 = 16.0;
+
+/// Numbers in one low line over a rule, never two: where they do not fit the letters get smaller,
+/// and then the values are cut. Each is a button; the responses are in the order of `list`.
+pub fn numbers(ui: &mut Ui, id: &str, list: &[Number]) -> Vec<Response> {
+    let i = ink(ui);
+    let whole = ui.available_width();
+    let (area, _) = ui.allocate_exact_size(vec2(whole, NUMBERS_H), Sense::hover());
+    let rule = Stroke::new(1.0, i.border);
+    ui.painter().hline(area.x_range(), area.bottom(), rule);
+    let mark = |n: &Number| if n.alarm { size::BODY + space::XS } else { 0.0 };
+    let asked = |font: &egui::FontId| -> Vec<f32> {
+        let of = |n: &Number| {
+            let value = (ui.painter()).layout_no_wrap(n.value.clone(), font.clone(), i.text);
+            space::XS + NUMBER_ICON + space::XS + mark(n) + value.size().x + space::SM
+        };
+        list.iter().map(of).collect()
+    };
+    let mut font = figure(ui, sans_semibold(size::BODY));
+    let mut wide = asked(&font);
+    if wide.iter().sum::<f32>() > whole {
+        font = sans_semibold(size::SMALL);
+        wide = asked(&font);
+    }
+    let sum: f32 = wide.iter().sum();
+    let free = (whole - sum).max(0.0) / list.len().max(1) as f32;
+    let scale = (whole / sum.max(1.0)).min(1.0);
+    let mut x = area.left();
+    let mut out = Vec::with_capacity(list.len());
+    for (k, (n, wide)) in list.iter().zip(&wide).enumerate() {
+        let cell = vec2(wide * scale + free, NUMBERS_H - 2.0);
+        let cell = Rect::from_min_size(pos2(x, area.top()), cell);
+        x += cell.width();
+        let response = ui.interact(cell, ui.scope_id().with((id, k)), Sense::click());
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect_filled(cell, 0.0, i.hover);
+        }
+        let middle = cell.center().y;
+        let square = |left: f32, side: f32| {
+            Rect::from_center_size(pos2(left + side / 2.0, middle), vec2(side, side))
+        };
+        let mut at = cell.left() + space::XS;
+        crate::paint_icon(ui, n.icon, square(at, NUMBER_ICON), i.text_muted);
+        at += NUMBER_ICON + space::XS;
+        let tint = if n.value_short { i.danger } else { i.text };
+        if n.alarm {
+            crate::paint_icon(ui, Icon::Alert, square(at, size::BODY), i.danger);
+            at += size::BODY + space::XS;
+        }
+        let value = line(ui, &n.value, font.clone(), tint, cell.right() - at);
+        let y = middle - value.size().y / 2.0;
+        ui.painter().galley(pos2(at, y), value, tint);
+        out.push(told(response, true, n.said.clone(), &n.tip));
+    }
+    out
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use egui::{RawInput, Shape};
 
-    fn context() -> egui::Context {
+    pub(crate) fn context() -> egui::Context {
         let ctx = egui::Context::default();
         crate::theme::install(&ctx);
         ctx
     }
 
     /// What `add` draws in `width`: its area, and each text with its place.
-    fn drawn(
+    pub(crate) fn drawn(
         ctx: &egui::Context,
         width: f32,
         mut add: impl FnMut(&mut Ui),
@@ -1578,7 +1682,7 @@ mod tests {
     }
 
     /// Every text within `width` and clear of the others, narrow and wide.
-    fn sound(case: &str, mut add: impl FnMut(&mut Ui)) {
+    pub(crate) fn sound(case: &str, mut add: impl FnMut(&mut Ui)) {
         let ctx = context();
         for width in [260.0, 420.0, 900.0] {
             let (area, texts, _) = drawn(&ctx, width, &mut add);
@@ -1599,7 +1703,7 @@ mod tests {
         }
     }
 
-    fn written(texts: &[(String, Rect)], text: &str) -> usize {
+    pub(crate) fn written(texts: &[(String, Rect)], text: &str) -> usize {
         texts.iter().filter(|t| t.0 == text).count()
     }
 
@@ -2004,5 +2108,76 @@ mod tests {
         assert!(!f.open);
         f.toggle(&ctx);
         assert!(look().open);
+    }
+
+    #[test]
+    fn the_numbers_keep_to_one_line() {
+        let list: Vec<Number> = [
+            "261.965",
+            "279.419",
+            "99 %",
+            "—",
+            "US$ 3,9 bi",
+            "2,9 % do PIB",
+        ]
+        .map(|v| Number {
+            icon: Icon::Shield,
+            value: v.into(),
+            alarm: v == "99 %",
+            value_short: false,
+            said: v.into(),
+            tip: String::new(),
+        })
+        .into();
+        for width in [980.0, 760.0, 400.0] {
+            let show = |ui: &mut Ui| {
+                assert_eq!(numbers(ui, "t", &list).len(), list.len());
+            };
+            let (area, texts, _) = drawn(&context(), width, show);
+            assert!(area.height() <= NUMBERS_H + 0.5, "{width}: two lines");
+            assert!(area.width() <= width + 0.5);
+            if width > 700.0 {
+                assert_eq!(written(&texts, "2,9 % do PIB"), 1, "{width}: cut");
+            }
+        }
+    }
+
+    /// An average that is good keeps the common ink beside the mark of what is short behind it.
+    #[test]
+    fn an_alarm_reddens_the_mark_and_not_a_good_value() {
+        // Where the value starts, and whether it is in the ink of an alarm.
+        let of = |alarm: bool, value_short: bool| {
+            let list = [Number {
+                icon: Icon::Shield,
+                value: "99 %".into(),
+                alarm,
+                value_short,
+                said: String::new(),
+                tip: String::new(),
+            }];
+            let mut danger = Color32::PLACEHOLDER;
+            let (_, _, shapes) = drawn(&context(), 400.0, |ui| {
+                danger = ink(ui).danger;
+                numbers(ui, "t", &list);
+            });
+            let value = shapes.iter().find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "99 %" => Some(t),
+                _ => None,
+            });
+            let value = value.expect("the value is drawn");
+            let set = value.galley.job.sections[0].format.color;
+            let tint = if set == Color32::PLACEHOLDER {
+                value.fallback_color
+            } else {
+                set
+            };
+            (value.pos.x, tint == danger)
+        };
+        let (plain, red) = of(false, false);
+        assert!(!red);
+        let (marked, red) = of(true, false);
+        assert!(marked > plain, "no room for the mark");
+        assert!(!red, "a good value in the ink of an alarm");
+        assert_eq!(of(true, true), (marked, true));
     }
 }

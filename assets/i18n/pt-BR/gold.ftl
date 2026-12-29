@@ -10,10 +10,10 @@ gold-regime = Regime de câmbio
 gold-regime-float = Câmbio flutuante
 gold-regime-gold = Padrão-ouro
 gold-regime-control = Paridade sob controle cambial
-gold-regime-float-tip = O câmbio anda até a paridade do poder de compra; os juros seguem a regra de Taylor.
-gold-regime-gold-tip = O câmbio fica na paridade; a cobertura das reservas manda nos juros: abaixo da cobertura legal, os juros sobem acima da regra de Taylor e o banco não cria moeda.
+gold-regime-float-tip = O câmbio anda até a paridade do poder de compra; os juros seguem a inflação e o emprego.
+gold-regime-gold-tip = O câmbio fica na paridade; a cobertura das reservas manda nos juros: abaixo da cobertura legal, os juros sobem além do que a inflação e o emprego pedem e o banco não cria moeda.
 gold-regime-control-tip = A paridade fica, mas atrás do controle cambial: sem a regra da cobertura e sem saída por ela; o que o país não consegue pagar fica bloqueado lá fora na moeda dele.
-gold-by-rule = pela regra histórica
+gold-by-rule = decidido pelo banco central
 gold-by-government = fixado pelo governo
 gold-pending = Pedido ao governo: { $choice }. Vale na próxima semana.
 gold-parity = Paridade
@@ -28,7 +28,7 @@ gold-below-legal = Abaixo da cobertura legal há { $weeks } { $weeks ->
 gold-below-floor-rule = Abaixo do piso há { $weeks } { $weeks ->
     [one] semana
    *[other] semanas
-}: pela regra histórica, sai do padrão-ouro em { $left } { $left ->
+}: o banco central sai do padrão-ouro em { $left } { $left ->
     [one] semana
    *[other] semanas
 }.
@@ -44,7 +44,7 @@ gold-below-floor-devalue = Abaixo do piso há { $weeks } { $weeks ->
    *[other] semanas
 } o governo move a paridade em { $share } e fica no ouro; a contagem recomeça depois.
 gold-posture = Abaixo do piso
-gold-posture-rule = Regra histórica: sai do ouro
+gold-posture-rule = Banco central: sai do ouro
 gold-posture-fixed = Fixado pelo governo
 gold-posture-defend = Defender
 gold-posture-devalue = Desvalorizar
@@ -82,8 +82,8 @@ gold-capital-abroad-long = Nossos poupadores lá fora, longo prazo
 gold-capital-abroad-short = Nossos poupadores lá fora, curto prazo
 gold-capital-here-long = De fora aplicado aqui, longo prazo
 gold-capital-here-short = De fora aplicado aqui, curto prazo
-gold-below-legal-rate = juros { $points } acima da regra de Taylor;
-gold-below-legal-rate-fixed = os juros estão fixados pelo governo, sem o acréscimo da regra;
+gold-below-legal-rate = juros { $points } mais altos por causa da cobertura;
+gold-below-legal-rate-fixed = os juros estão fixados pelo governo, sem o acréscimo da cobertura;
 gold-below-legal-stop = o banco não cria moeda e, em { $left } { $left ->
     [one] semana
    *[other] semanas
@@ -96,29 +96,34 @@ gold-reserves-net-tip = Reservas menos a nossa moeda nas reservas de fora: o que
 gold-decision-open-join = Aderir ao padrão-ouro…
 gold-decision-open-leave = Sair do padrão-ouro…
 gold-decision-title = Padrão-ouro
-gold-decision-now = Hoje: { $regime }, { $by }. Cada escolha mostra o que daria nesta semana; vale na semana seguinte, com um ponto de restauração antes.
-gold-decision-parity = Paridade { $parity } (1925 = 100): a moeda fica { $gap } acima do valor de mercado
+gold-decision-now = Hoje: { $regime }, { $by }. A escolha vale na semana seguinte.
+gold-decision-parity = Paridade { $parity } (1925 = 100), em vez da de hoje: a moeda fica { $gap } acima do valor de mercado
 gold-decision-cover = Cobertura que teria { $cover } · legal { $legal } · piso { $floor } · { $margin }
 gold-margin-over = folga de { $value }
 gold-margin-short = faltam { $value } para a legal
-gold-decision-defense = Abaixo da legal: juros { $points } acima da regra de Taylor desde a primeira semana.
+gold-decision-defense = Abaixo da legal: { $points } a mais nos juros desde a primeira semana.
+gold-decision-parity-today = Paridade de hoje: { $parity } (1925 = 100)
+gold-decision-float-today = Câmbio de hoje: { $parity } (1925 = 100), sem paridade
+gold-decision-rate = Juros ao ano: hoje { $now } → passam a ≈ { $next }
+gold-decision-rate-same = Juros ao ano: { $now }, sem mudança
+gold-decision-rate-fixed = Juros ao ano: { $now }, fixados pelo governo
 gold-decision-no-prewar = Sem paridade de antes da guerra nos dados deste país: só dá para aderir no câmbio do dia.
 gold-decision-confirm = Confirmar
 gold-choice-prewar-title = Aderir na paridade de antes da guerra
 gold-choice-market-title = Aderir no câmbio do dia
 gold-choice-float-title = Sair do ouro e flutuar
 gold-choice-control-title = Segurar a paridade sob controle cambial
-gold-choice-rule-title = Devolver o câmbio à regra histórica
+gold-choice-rule-title = Devolver o câmbio ao banco central
 gold-choice-prewar-means = A moeda volta ao valor de antes da guerra: prestígio e crédito, mas a paridade fica acima do mercado e as exportações perdem preço.
 gold-choice-market-means = O câmbio fica onde está: sem perda de competitividade, e a cobertura é a de hoje.
-gold-choice-float-means = O câmbio anda até a paridade do poder de compra e os juros voltam à regra de Taylor; quem tem a nossa moeda perde se ela cair, e o prêmio de risco sobe por alguns anos.
+gold-choice-float-means = O câmbio passa a seguir a diferença entre os preços daqui e os de fora, e os juros voltam a seguir a inflação e o emprego; quem tem a nossa moeda perde se ela cair, e o prêmio de risco sobe por alguns anos.
 gold-choice-control-means = A paridade fica atrás do controle cambial: sem a regra da cobertura, e o que o país não consegue pagar fica bloqueado lá fora.
-gold-choice-rule-means = A regra histórica volta a decidir: sai abaixo do piso e volta ao ouro com inflação baixa e cobertura bastante.
+gold-choice-rule-means = O banco central volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.
 gold-choice-prewar-confirm = Aderir na paridade de antes da guerra vale na semana que vem. Se a cobertura ficar abaixo da legal, os juros sobem e o banco para de criar moeda. Um ponto de restauração é gravado antes.
 gold-choice-market-confirm = Aderir no câmbio do dia vale na semana que vem. Daí em diante, a cobertura manda nos juros. Um ponto de restauração é gravado antes.
 gold-choice-float-confirm = Sair do ouro vale na semana que vem: o câmbio flutua, o prêmio de risco sobe, e quem guarda a nossa moeda perde se ela cair. Um ponto de restauração é gravado antes.
 gold-choice-control-confirm = O controle cambial vale na semana que vem: o capital fica congelado, e o que o país não consegue pagar fica bloqueado lá fora. Um ponto de restauração é gravado antes.
-gold-choice-rule-confirm = Devolver à regra histórica vale na semana que vem. Um ponto de restauração é gravado antes.
+gold-choice-rule-confirm = Devolver o câmbio ao banco central vale na semana que vem. Um ponto de restauração é gravado antes.
 
 # A lente do padrão-ouro e o aviso do diário
 lens-ties-gold = Padrão-ouro: quem está no ouro

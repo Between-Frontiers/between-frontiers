@@ -395,6 +395,10 @@ pub struct GameWorld {
     /// (`crate::war::reserve`, switch `disbanded_to_cohorts`). Written with the forces (`WAR`).
     #[serde(default)]
     pub discharged: Vec<crate::war::reserve::Discharged>,
+    /// The laws the player asked for and still on their way (`crate::bills`, switch
+    /// `law_takes_time`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub bills: crate::bills::BillsState,
 }
 
 impl HashState for GameWorld {
@@ -706,6 +710,10 @@ impl HashState for GameWorld {
             h.section("discharged");
             self.discharged.hash_state(h);
         }
+        if !self.bills.is_empty() {
+            h.section("bills");
+            self.bills.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -877,6 +885,7 @@ impl GameWorld {
             part_time: Default::default(),
             slump: Default::default(),
             discharged: Default::default(),
+            bills: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1414,6 +1423,33 @@ pub enum GameCommand {
     /// Gives up the government's line going up between `a` and `b`, or only asked for; the points
     /// already paid are lost.
     CancelLine { tag: String, a: u32, b: u32 },
+    /// Sends contingents to another theatre, or to join one there (`crate::war::moves`, switch
+    /// `contingent_moves`; dropped without it). The weekly step finds the way, by land or sea, and
+    /// the weeks. One that already left refuses; one that has not is sent anew, or stays if sent
+    /// to where it stands.
+    MoveContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        to: crate::war::moves::Destination,
+    },
+    /// The men wanted in a theatre (`crate::war::goals`, switch `theatre_goals`; dropped without
+    /// it): the weekly step sends contingents there, or back to the capital's theatre. `None`
+    /// takes the goal off, zero empties the theatre.
+    SetTheatreGoal {
+        tag: String,
+        theatre: u8,
+        men: Option<u32>,
+    },
+    /// Keeps contingents out of the goals' orders, or lets them in again (switch
+    /// `theatre_goals`; dropped without it).
+    PinContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        on: bool,
+    },
+    /// Takes back the bill of the country (`crate::bills`, switch `law_takes_time`). Nothing fell,
+    /// so its subject does not rest. A no-op without one.
+    WithdrawBill { tag: String },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1721,6 +1757,29 @@ impl Command<GameWorld> for GameCommand {
                     world.discharge(ci, home);
                 }
             }
+            GameCommand::MoveContingents {
+                tag,
+                contingents,
+                to,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    let _ = cc.send(contingents, *to);
+                }
+            }
+            GameCommand::SetTheatreGoal { tag, theatre, men } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.set_goal(*theatre, *men);
+                }
+            }
+            GameCommand::PinContingents {
+                tag,
+                contingents,
+                on,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.pin(contingents, *on);
+                }
+            }
             GameCommand::NameContingent {
                 tag,
                 contingent,
@@ -1754,6 +1813,11 @@ impl Command<GameWorld> for GameCommand {
                         class: *class,
                         circuits: *circuits,
                     });
+                }
+            }
+            GameCommand::WithdrawBill { tag } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    world.bills.withdraw(ci);
                 }
             }
             GameCommand::CancelLine { tag, a, b } => {
@@ -2651,6 +2715,8 @@ pub struct Rules {
     pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// Who governs (`Switches::who_governs`).
     pub governing: Option<Arc<crate::governing::GoverningSetup>>,
+    /// The laws that take time (`Switches::law_takes_time`).
+    pub bills: Option<Arc<crate::bills::BillsSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3586,6 +3652,21 @@ pub struct Switches {
     /// in a theatre, joined, split, regrouped, named and disbanded by order. Needs `war` and
     /// `fronts`. Off: the divisions of `fronts`, in war only.
     pub contingents: bool,
+    /// The journeys of the contingents between theatres (`war::moves`, `war.ron` `moves`,
+    /// docs/war.pt-BR.md, "A viagem dos contingentes"): by rail, or by sea through ports that let
+    /// so many men through a week, and only where the country may cross; the soldiers are counted
+    /// in the regions of the theatre they stand in. Needs `contingents`. Off: the weeks of the
+    /// divisions, by the straight distance, and no order between theatres.
+    pub contingent_moves: bool,
+    /// The men the player wants in each theatre (`war::goals`, docs/war.pt-BR.md, "A meta de
+    /// homens por teatro"): contingents go where a goal is short, from where there are most to
+    /// spare, and those pinned stay. Needs `contingent_moves`. Off: each is sent by hand.
+    pub theatre_goals: bool,
+    /// The player's expedition to a colony in revolt is made of contingents (`war::expedition`,
+    /// docs/war.pt-BR.md, "A expedição por contingente"): the men landed are those resting in the
+    /// colony's theatre, and the expedition's order sends contingents there. Needs
+    /// `theatre_goals`. Off: the landed are a number apart, and stand on the fronts too.
+    pub expedition_by_contingent: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -3706,6 +3787,12 @@ pub struct Switches {
     /// of each month each country compares its output with the year before, and the player's journal
     /// opens an entry with what can be done about a slump. Off: nothing is read.
     pub economic_crisis: bool,
+    /// A law the player asks for becomes a bill (`crate::bills`, `data/politics/bills.ron`,
+    /// docs/politics.pt-BR.md, "Prazo e votação das leis"): it takes months by the form of
+    /// government, the legitimacy and the division of those who govern, an emergency hurries it,
+    /// and at the end it is voted. The form of government and the countries without a player stay
+    /// as they are. Needs `who_governs`. Off: a law is in force the next day.
+    pub law_takes_time: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4089,6 +4176,9 @@ impl Switches {
         "essential_men",
         "exact_front_fire",
         "exact_front_share",
+        "contingent_moves",
+        "theatre_goals",
+        "expedition_by_contingent",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4194,6 +4284,7 @@ impl Switches {
         "government_programmes",
         "who_governs",
         "economic_crisis",
+        "law_takes_time",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4398,6 +4489,9 @@ impl Switches {
             "foreign_technique" => self.foreign_technique = true,
             "fronts" => self.fronts = true,
             "contingents" => self.contingents = true,
+            "contingent_moves" => self.contingent_moves = true,
+            "theatre_goals" => self.theatre_goals = true,
+            "expedition_by_contingent" => self.expedition_by_contingent = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,
@@ -4465,6 +4559,7 @@ impl Switches {
             "government_programmes" => self.government_programmes = true,
             "who_governs" => self.who_governs = true,
             "economic_crisis" => self.economic_crisis = true,
+            "law_takes_time" => self.law_takes_time = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4649,6 +4744,7 @@ pub fn schedule_with_diag(
         strikes,
         programmes,
         governing,
+        bills,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4758,7 +4854,8 @@ pub fn schedule_with_diag(
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
                     .with_programmes(programmes)
-                    .with_governing(governing),
+                    .with_governing(governing)
+                    .with_bills(bills),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());
@@ -5171,6 +5268,11 @@ impl FrontsTransit {
         {
             return None;
         }
+        // The weekly step finds the way of a contingent's journey; `war::moves::Net::forecast`
+        // tells its weeks before that.
+        if self.fight.moves.is_some() && world.contingents.of(me as u16).is_some() {
+            return None;
+        }
         let capital = self.fight.capitals.get(tag).copied();
         if let (Some(cc), Some(theatres)) = (
             world.contingents.of(me as u16),
@@ -5181,6 +5283,7 @@ impl FrontsTransit {
                 rules: &self.rules,
                 centre_km: &self.fight.centre_km,
                 capital,
+                moves: None,
             };
             let bases = ground.bases(world, me as u16);
             let stand = to.into();
@@ -5467,6 +5570,21 @@ impl Session {
             }
             _ => command,
         };
+        // Without the journeys nobody would carry it out.
+        if matches!(command, GameCommand::MoveContingents { .. })
+            && self.fronts.as_ref().is_none_or(|f| f.fight.moves.is_none())
+        {
+            return;
+        }
+        if matches!(
+            command,
+            GameCommand::SetTheatreGoal { .. } | GameCommand::PinContingents { .. }
+        ) && (self.fronts.as_ref())
+            .and_then(|f| f.fight.moves.as_ref())
+            .is_none_or(|m| !m.goals)
+        {
+            return;
+        }
         // A division sent gets its weeks of transit now, so the screens read them at the click.
         let command = match (&command, &self.fronts) {
             (GameCommand::SendDivisions { tag, divisions, to }, Some(f)) => f

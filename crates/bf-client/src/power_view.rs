@@ -188,34 +188,93 @@ impl PowerView {
     }
 
     /// A colour of `n` for each system of the player's country, `None` for the others. No two
-    /// alike while there are colours left; past that, no two that touch. It starts from the first
-    /// state of the system, so that it seldom changes with the months.
+    /// alike while there are colours left; past that, never one that a system it touches has, and
+    /// of the rest the one whose systems are farthest away (`place` is where a state is). It starts
+    /// from the first state of the system, so that it seldom changes with the months.
     pub fn colours<'a>(
         &self,
         n: usize,
         neighbours: impl Fn(usize) -> &'a [u16],
+        place: impl Fn(usize) -> (f32, f32),
     ) -> Vec<Option<usize>> {
+        // Between the two nearest states, one of each.
+        let apart = |a: &System, b: &System| {
+            let pairs = a
+                .states
+                .iter()
+                .flat_map(|&s| b.states.iter().map(move |&t| (s, t)));
+            pairs
+                .map(|(s, t)| {
+                    let ((x, y), (z, w)) = (place(s), place(t));
+                    (x - z).hypot(y - w)
+                })
+                .fold(f32::MAX, f32::min)
+        };
+        let ours: Vec<usize> = (0..self.systems.len())
+            .filter(|&i| (self.systems[i].states.iter()).any(|&s| self.is_mine(s)))
+            .collect();
+        let touch: Vec<Vec<usize>> = (ours.iter())
+            .map(|&i| {
+                let around = (self.systems[i].states.iter()).flat_map(|&s| neighbours(s));
+                around
+                    .filter_map(|&id| *self.of.get(usize::from(id).wrapping_sub(1))?)
+                    .filter(|&j| j != i)
+                    .collect()
+            })
+            .collect();
+        // The colours for the system at `k`, the best first, given those before it.
+        let wanted = |k: usize, out: &[Option<usize>]| -> Vec<usize> {
+            let s = &self.systems[ours[k]];
+            let near = |c: usize| {
+                let other = |&j: &usize| out[j] == Some(c);
+                // Either of the two may know that they touch.
+                touch[k].iter().any(other)
+                    || (0..k).any(|m| touch[m].contains(&ours[k]) && out[ours[m]] == Some(c))
+            };
+            let far = |c: usize| {
+                (out.iter().zip(&self.systems))
+                    .filter(|(of, _)| **of == Some(c))
+                    .map(|(_, other)| apart(s, other))
+                    .fold(f32::MAX, f32::min)
+            };
+            let first = s.states[0] % n;
+            let mut free: Vec<(usize, f32)> = (0..n)
+                .map(|j| (first + j) % n)
+                .filter(|&c| !near(c))
+                .map(|c| (c, far(c)))
+                .collect();
+            free.sort_by(|a, b| b.1.total_cmp(&a.1));
+            free.into_iter().map(|c| c.0).collect()
+        };
+        // One system after the other; where the colours run out, an earlier one takes its second
+        // choice. A knot that does not come undone soon keeps the first colour of the system.
         let mut out: Vec<Option<usize>> = vec![None; self.systems.len()];
-        let mut used = vec![false; n];
-        for (i, s) in self.systems.iter().enumerate() {
-            if !s.states.iter().any(|&s| self.is_mine(s)) {
+        let mut left: Vec<Vec<usize>> = Vec::new();
+        let mut patience = 500;
+        while left.len() < ours.len() {
+            let k = left.len();
+            let mut options = wanted(k, &out);
+            if options.is_empty() && patience > 0 {
+                while let Some(mut before) = left.pop() {
+                    patience -= 1;
+                    let i = ours[left.len()];
+                    out[i] = None;
+                    if !before.is_empty() {
+                        out[i] = Some(before.remove(0));
+                        left.push(before);
+                        break;
+                    }
+                }
+                if left.is_empty() {
+                    patience = 0;
+                }
                 continue;
             }
-            let mut near = vec![false; n];
-            let around = s.states.iter().flat_map(|&s| neighbours(s));
-            for &id in around {
-                let there = self.of.get(usize::from(id).wrapping_sub(1));
-                if let Some(c) = there.copied().flatten().and_then(|j| out[j]) {
-                    near[c] = true;
-                }
+            if options.is_empty() {
+                options.push(self.systems[ours[k]].states[0] % n);
             }
-            let first = s.states[0] % n;
-            let turn = || (0..n).map(|k| (first + k) % n);
-            let c = (turn().find(|&c| !used[c]))
-                .or_else(|| turn().find(|&c| !near[c]))
-                .unwrap_or(first);
-            used[c] = true;
-            out[i] = Some(c);
+            out[ours[k]] = Some(options.remove(0));
+            left.push(options);
         }
         out
     }
@@ -447,13 +506,33 @@ mod tests {
             }
         };
         // The first and the last would start alike among nine, and with three colours no two are.
-        assert_eq!(view.colours(9, near), [Some(0), Some(2), Some(1)]);
-        let mut three_of = view.colours(3, near);
+        let at = |s: usize| (s as f32, 0.0);
+        assert_eq!(view.colours(9, near, at), [Some(0), Some(2), Some(1)]);
+        let mut three_of = view.colours(3, near, at);
         three_of.sort();
         assert_eq!(three_of, [Some(0), Some(1), Some(2)]);
         // With two, those that touch still differ.
-        let two = view.colours(2, near);
+        let two = view.colours(2, near, at);
         assert_ne!(two[0], two[2]);
+        // Where none touch, the third takes the colour of the one farthest away.
+        let two = view.colours(2, |_| &[], at);
+        assert_eq!(two[0], two[2]);
+        let turned = view.colours(2, |_| &[], |s| (if s < 2 { 9.0 } else { s as f32 }, 0.0));
+        assert_eq!(turned[1], turned[2]);
+    }
+
+    #[test]
+    fn an_earlier_colour_gives_way_where_they_run_out() {
+        // The last touches the two before it, which do not touch: with two colours they must be
+        // alike, though each would rather differ.
+        let view = three([true; 11]);
+        let near = |s: usize| -> &'static [u16] { if s == 9 { &[1, 3] } else { &[] } };
+        let two = view.colours(2, near, |s| (s as f32, 0.0));
+        assert_eq!(two[0], two[1]);
+        assert_ne!(two[0], two[2]);
+        // Where no choice helps, each still has a colour.
+        let one = view.colours(1, near, |s| (s as f32, 0.0));
+        assert_eq!(one, [Some(0); 3]);
     }
 
     #[test]
@@ -462,7 +541,7 @@ mod tests {
         mine[3] = true;
         mine[5] = true;
         let view = three(mine);
-        let coloured: Vec<bool> = (view.colours(5, |_| &[]).iter())
+        let coloured: Vec<bool> = (view.colours(5, |_| &[], |_| (0.0, 0.0)).iter())
             .map(Option::is_some)
             .collect();
         assert_eq!(coloured, [false, true, false]);

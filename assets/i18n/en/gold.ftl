@@ -10,14 +10,14 @@ gold-regime = Exchange regime
 gold-regime-float = Floating exchange rate
 gold-regime-gold = Gold standard
 gold-regime-control = Parity behind exchange control
-gold-regime-float-tip = The exchange rate drifts to purchasing-power parity; the rate follows the Taylor rule.
-gold-regime-gold-tip = The exchange rate holds the parity; the reserves' cover sets the rate: below the legal cover, the rate rises above the Taylor rule and the bank creates no money.
+gold-regime-float-tip = The exchange rate drifts to purchasing-power parity; the interest rate follows inflation and employment.
+gold-regime-gold-tip = The exchange rate holds the parity; the reserves' cover sets the interest rate: below the legal cover, it rises beyond what inflation and employment ask for and the bank creates no money.
 gold-regime-control-tip = The parity holds, behind exchange control: no cover rule and no exit by it; what the country cannot pay stays blocked abroad in its own currency.
-gold-by-rule = by the historical rule
+gold-by-rule = decided by the central bank
 gold-by-government = set by the government
 gold-pending = Asked of the government: { $choice }. Takes effect next week.
 gold-parity = Parity
-gold-parity-value = { $parity } (today's rate { $today })
+gold-parity-value = { $parity } (today's exchange rate { $today })
 gold-parity-tip = Exchange rate index, 1925 = 100. The parity is the rate the central bank holds.
 gold-cover-line = Cover { $cover } · legal { $legal } · floor { $floor }
 gold-cover-tip = Cover: the central bank's gold and foreign exchange, at the real exchange rate, over the monetary base (the bank's notes and deposits: what the game issued, bonds and credit, plus the rest of the 1925 base). It runs from −1000% to +1000%. The white mark is the legal cover; the red one, the floor.
@@ -28,7 +28,7 @@ gold-below-legal = Below the legal cover for { $weeks } { $weeks ->
 gold-below-floor-rule = Below the floor for { $weeks } { $weeks ->
     [one] week
    *[other] weeks
-}: by the historical rule, it leaves gold in { $left } { $left ->
+}: the central bank leaves gold in { $left } { $left ->
     [one] week
    *[other] weeks
 }.
@@ -44,7 +44,7 @@ gold-below-floor-devalue = Below the floor for { $weeks } { $weeks ->
    *[other] weeks
 } the government moves the parity by { $share } and stays on gold; the count starts again after.
 gold-posture = Below the floor
-gold-posture-rule = Historical rule: leave gold
+gold-posture-rule = Central bank: leaves gold
 gold-posture-fixed = Set by the government
 gold-posture-defend = Defend
 gold-posture-devalue = Devalue
@@ -82,8 +82,8 @@ gold-capital-abroad-long = Our savers abroad, long term
 gold-capital-abroad-short = Our savers abroad, short term
 gold-capital-here-long = From abroad, here, long term
 gold-capital-here-short = From abroad, here, short term
-gold-below-legal-rate = the rate { $points } above the Taylor rule;
-gold-below-legal-rate-fixed = the government fixed the rate, without the rule's addition;
+gold-below-legal-rate = the interest rate is { $points } higher because of the cover;
+gold-below-legal-rate-fixed = the government fixed the interest rate, without the cover's addition;
 gold-below-legal-stop = the bank creates no money and, in { $left } { $left ->
     [one] week
    *[other] weeks
@@ -96,29 +96,34 @@ gold-reserves-net-tip = Reserves less our currency in other reserves: what is le
 gold-decision-open-join = Adhere to the gold standard…
 gold-decision-open-leave = Leave the gold standard…
 gold-decision-title = Gold standard
-gold-decision-now = Today: { $regime }, { $by }. Each choice shows what it would mean this week; it takes effect the week after, with a restore point first.
-gold-decision-parity = Parity { $parity } (1925 = 100): the currency sits { $gap } above its market value
+gold-decision-now = Today: { $regime }, { $by }. The choice takes effect the week after.
+gold-decision-parity = Parity { $parity } (1925 = 100), instead of today's: the currency sits { $gap } above its market value
 gold-decision-cover = Cover it would give { $cover } · legal { $legal } · floor { $floor } · { $margin }
 gold-margin-over = { $value } to spare
 gold-margin-short = { $value } short of the legal cover
-gold-decision-defense = Below the legal cover: the rate { $points } above the Taylor rule from the first week.
-gold-decision-no-prewar = No prewar parity in this country's data: it can only adhere at today's rate.
+gold-decision-defense = Below the legal cover: { $points } more on the interest rate from the first week.
+gold-decision-parity-today = Today's parity: { $parity } (1925 = 100)
+gold-decision-float-today = Today's exchange rate: { $parity } (1925 = 100), with no parity
+gold-decision-rate = Interest a year: { $now } today → goes to ≈ { $next }
+gold-decision-rate-same = Interest a year: { $now }, unchanged
+gold-decision-rate-fixed = Interest a year: { $now }, fixed by the government
+gold-decision-no-prewar = No prewar parity in this country's data: it can only adhere at today's exchange rate.
 gold-decision-confirm = Confirm
 gold-choice-prewar-title = Adhere at the prewar parity
-gold-choice-market-title = Adhere at today's rate
+gold-choice-market-title = Adhere at today's exchange rate
 gold-choice-float-title = Leave gold and float
 gold-choice-control-title = Hold the parity behind exchange control
-gold-choice-rule-title = Hand the exchange back to the historical rule
+gold-choice-rule-title = Hand the exchange rate back to the central bank
 gold-choice-prewar-means = The currency goes back to its prewar value: prestige and credit, but the parity sits above the market and exports lose price.
-gold-choice-market-means = The rate stays where it is: no loss of competitiveness, and the cover is today's.
-gold-choice-float-means = The rate drifts to purchasing-power parity and the rate goes back to the Taylor rule; holders of our currency lose if it falls, and the risk premium rises for some years.
+gold-choice-market-means = The exchange rate stays where it is: no loss of competitiveness, and the cover is today's.
+gold-choice-float-means = The exchange rate comes to follow the gap between prices here and abroad, and the interest rate goes back to following inflation and employment; holders of our currency lose if it falls, and the risk premium rises for some years.
 gold-choice-control-means = The parity holds behind exchange control: no cover rule, and what the country cannot pay stays blocked abroad.
-gold-choice-rule-means = The historical rule decides again: it leaves below the floor and returns to gold with low inflation and enough cover.
-gold-choice-prewar-confirm = Adhering at the prewar parity takes effect next week. If the cover falls below the legal one, the rate rises and the bank stops creating money. A restore point is saved first.
-gold-choice-market-confirm = Adhering at today's rate takes effect next week. From then on, the cover sets the rate. A restore point is saved first.
-gold-choice-float-confirm = Leaving gold takes effect next week: the rate floats, the risk premium rises, and holders of our currency lose if it falls. A restore point is saved first.
+gold-choice-rule-means = The central bank decides again: it leaves gold below the floor and returns with low inflation and enough cover.
+gold-choice-prewar-confirm = Adhering at the prewar parity takes effect next week. If the cover falls below the legal one, the interest rate rises and the bank stops creating money. A restore point is saved first.
+gold-choice-market-confirm = Adhering at today's exchange rate takes effect next week. From then on, the cover sets the interest rate. A restore point is saved first.
+gold-choice-float-confirm = Leaving gold takes effect next week: the exchange rate floats, the risk premium rises, and holders of our currency lose if it falls. A restore point is saved first.
 gold-choice-control-confirm = Exchange control takes effect next week: capital freezes, and what the country cannot pay stays blocked abroad. A restore point is saved first.
-gold-choice-rule-confirm = Handing back to the historical rule takes effect next week. A restore point is saved first.
+gold-choice-rule-confirm = Handing the exchange rate back to the central bank takes effect next week. A restore point is saved first.
 
 # The gold standard's lens and the journal's notice
 lens-ties-gold = Gold standard: who is on gold

@@ -132,6 +132,8 @@ pub struct PoliticsSystem {
     programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// Who governs (`Switches::who_governs`); `None` off.
     governing: Option<Arc<crate::governing::GoverningSetup>>,
+    /// The laws that take time (`Switches::law_takes_time`); `None` off.
+    bills: Option<Arc<crate::bills::BillsSetup>>,
 }
 
 impl PoliticsSystem {
@@ -187,6 +189,7 @@ impl PoliticsSystem {
             strikes: None,
             programmes: None,
             governing: None,
+            bills: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -244,6 +247,12 @@ impl PoliticsSystem {
         governing: Option<Arc<crate::governing::GoverningSetup>>,
     ) -> Self {
         self.governing = governing;
+        self
+    }
+
+    /// The same system with the laws that take time (`Switches::law_takes_time`).
+    pub fn with_bills(mut self, bills: Option<Arc<crate::bills::BillsSetup>>) -> Self {
+        self.bills = bills;
         self
     }
 
@@ -394,9 +403,7 @@ impl PoliticsSystem {
             let f = &facts[scope];
             let people = f.population();
             let row = &self.recruits[k];
-            let recruits: i64 = (0..P)
-                .map(|q| (i128::from(f.size[q]) * i128::from(row[q]) / 1000) as i64)
-                .sum();
+            let recruits = self.recruits(f, k);
             let satisfied = match kind.goal {
                 GoalRef::Law(l) => laws.contains(&Some(l)),
                 // Independence and revision need borders, diplomacy and war (phases 4 and 5):
@@ -612,6 +619,47 @@ impl PoliticsSystem {
         }
     }
 
+    /// The people of `f` movement kind `k` draws from.
+    fn recruits(&self, f: &Facts, k: usize) -> i64 {
+        (0..P)
+            .map(|q| (i128::from(f.size[q]) * i128::from(self.recruits[k][q]) / 1000) as i64)
+            .sum()
+    }
+
+    /// Who is in the street for each law one step from those of `c`, per mille of the people: the
+    /// strongest movement for it, as the government of a country without a player counts it.
+    fn street(&self, world: &GameWorld, c: usize, facts: &[Facts; 2]) -> Vec<(u16, u16, u16)> {
+        let p = &*self.politics;
+        let s = &world.politics;
+        let mut out: Vec<(u16, u16, u16)> = Vec::new();
+        for (k, kind) in p.movements.iter().enumerate() {
+            let f = match kind.among {
+                Among::Everyone => &facts[0],
+                Among::Colonies => &facts[1],
+                Among::Targeted => continue,
+            };
+            let GoalRef::Law(goal) = kind.goal else {
+                continue;
+            };
+            let support = s.movements.get(c).and_then(|m| m.get(k));
+            let support = i64::from(support.map_or(0, |m| m.support));
+            let (people, Some(l)) = (f.population(), self.step_toward(&s.laws[c], goal)) else {
+                continue;
+            };
+            if people == 0 || support == 0 {
+                continue;
+            }
+            let v = (support * self.recruits(f, k) / people).clamp(0, 1000) as u16;
+            match out.iter_mut().find(|r| r.1 == l) {
+                Some(r) => r.2 = r.2.max(v),
+                None if v > 0 => out.push((c as u16, l, v)),
+                None => {}
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
     /// Reform goes by steps: the next law of the group on the way from the law in force to `goal`.
     /// `None` when the country holds no law of the group or already holds the goal.
     fn step_toward(&self, laws: &[Option<u16>], goal: u16) -> Option<u16> {
@@ -676,6 +724,8 @@ pub struct Changes {
     refresh: bool,
     /// Who governs, on the days a government is formed.
     governing: Option<crate::governing::GoverningState>,
+    /// The bills, on the days they move or one is asked for.
+    bills: Option<crate::bills::BillsState>,
 }
 
 impl System<GameWorld> for PoliticsSystem {
@@ -698,8 +748,14 @@ impl System<GameWorld> for PoliticsSystem {
             // The immigrant share (`measure::immigrant_share`).
             .read(crate::demography::DEMOGRAPHY);
         // The lost territory reads who controls each region (FN18).
-        if self.lost.is_some() {
+        let a = if self.lost.is_some() || self.bills.is_some() {
             a.read(crate::war::state::WAR)
+        } else {
+            a
+        };
+        // A bill is hurried by a crisis.
+        if self.bills.is_some() {
+            a.read(crate::slump::SLUMP)
         } else {
             a
         }
@@ -711,6 +767,20 @@ impl System<GameWorld> for PoliticsSystem {
         let mut out = Changes::default();
         if let Some(g) = self.governing.as_deref() {
             out.governing = g.step(p, world, ctx.date);
+        }
+        // The bills move on the first of the month, before one is asked for.
+        let first = ctx.date.day == 1;
+        let player =
+            (world.player).and_then(|id| world.countries.iter().position(|(i, _)| i == id));
+        if let (Some(b), Some(g)) = (self.bills.as_deref(), self.governing.as_deref())
+            && first
+            && !world.bills.is_empty()
+        {
+            let mut state = world.bills.clone();
+            for (c, l) in b.month(g, p, world, ctx.date, &mut state) {
+                out.enact.push((c, l, Enactor::Command));
+            }
+            out.bills = Some(state);
         }
         // Laws asked for by command, the newest request of each group.
         let group = |l: u16| p.laws.get(usize::from(l)).map(|law| usize::from(law.group));
@@ -726,7 +796,18 @@ impl System<GameWorld> for PoliticsSystem {
                     .is_some_and(|cur| cur != l)
                 && p.law_open(&world.research, usize::from(c), usize::from(l))
             {
-                out.enact.push((c, l, Enactor::Command));
+                // Only the player's laws take time: the others in the list are the AI's.
+                let who = out.governing.as_ref().unwrap_or(&world.governing);
+                match self.bills.as_deref() {
+                    Some(b)
+                        if player == Some(usize::from(c))
+                            && b.takes_time(p, s, who, usize::from(c), usize::from(l)) =>
+                    {
+                        let state = out.bills.get_or_insert_with(|| world.bills.clone());
+                        b.propose(p, state, c, l, ctx.date);
+                    }
+                    _ => out.enact.push((c, l, Enactor::Command)),
+                }
             }
         }
         if ctx.date.day != 1 || world.econ.regions.is_empty() {
@@ -767,6 +848,13 @@ impl System<GameWorld> for PoliticsSystem {
             }
         }
         let n = s.laws.len().min(facts.len());
+        if self.bills.is_some() {
+            let state = out.bills.get_or_insert_with(|| world.bills.clone());
+            state.street = (0..n)
+                .filter(|&c| player == Some(c) || state.of(c).is_some())
+                .flat_map(|c| self.street(world, c, &facts[c]))
+                .collect();
+        }
         out.taxes = Some(
             (0..n)
                 .map(|c| {
@@ -811,9 +899,6 @@ impl System<GameWorld> for PoliticsSystem {
                 .collect(),
         );
         if ctx.date.month == 1 {
-            let player = world
-                .player
-                .and_then(|id| world.countries.iter().position(|(i, _)| i == id));
             let idle = match self.programmes {
                 Some(_) => measure::jobless(&self.cat, world),
                 None => Vec::new(),
@@ -830,6 +915,9 @@ impl System<GameWorld> for PoliticsSystem {
         let p = &*self.politics;
         if let Some(g) = changes.governing {
             world.governing = g;
+        }
+        if let Some(b) = changes.bills {
+            world.bills = b;
         }
         let s = &mut world.politics;
         let mut changed = Vec::new();

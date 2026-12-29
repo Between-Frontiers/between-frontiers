@@ -86,6 +86,52 @@ pub struct Orderable {
     pub unknown: bool,
     /// A treaty cap by type on it (`Switches::arms_by_type`, AL1–AL3), in the treaty's unit.
     pub cap: Option<ArmsCap>,
+    /// The tags it would be bought from, when the country does not make it (`equip_abroad`).
+    pub abroad: Vec<String>,
+    /// Every generation of the type, in order.
+    pub ladder: Vec<Rung>,
+}
+
+/// A generation of a type, with what one element of it costs at this week's prices.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Rung {
+    /// The technologies that keep the country from it: neither industrial at home nor diffused
+    /// anywhere. Empty when nothing is lacking.
+    pub lacks: Vec<u16>,
+    /// The keys of [`Self::lacks`], once the tree is read ([`name_techs`]).
+    pub lacks_keys: Vec<String>,
+    pub build_cost: f64,
+    /// Consumption, wear and pay, a year.
+    pub yearly_cost: f64,
+    /// On land, the training that follows the reporting.
+    pub training_weeks: Option<u32>,
+    /// Elements of it in service.
+    pub serving: f64,
+}
+
+/// Writes the keys of the technologies that are lacking.
+pub fn name_techs(v: &mut OrdersView, tree: &bf_sim::research::TechTree) {
+    for rung in v.orderable.iter_mut().flat_map(|o| &mut o.ladder) {
+        rung.lacks_keys = (rung.lacks.iter())
+            .filter_map(|t| tree.techs.get(usize::from(*t)))
+            .map(|t| t.key.clone())
+            .collect();
+    }
+}
+
+/// The technologies `country` lacks for a generation that needs `requires`, by the rule of
+/// `bf_sim::war::system::can_equip`.
+fn lacking(world: &GameWorld, country: usize, requires: &[u16]) -> Vec<u16> {
+    use bf_sim::research::Stage;
+    let r = &world.research;
+    let has = |t: usize| {
+        let home = r.stage.get(country).and_then(|s| s.get(t));
+        let diffused = r.firsts.get(t).map(|f| f[Stage::Diffused as usize] > 0);
+        home.is_some_and(|s| *s >= Stage::Industrial) || diffused.unwrap_or(false)
+    };
+    let mut out = requires.to_vec();
+    out.retain(|t| !has(usize::from(*t)));
+    out
 }
 
 /// A treaty cap by type on a type the player may order, in the treaty's unit (tanks, aircraft,
@@ -93,6 +139,8 @@ pub struct Orderable {
 /// element is, and whether the player confirmed passing it (`GameCommand::AllowArmsBreach`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ArmsCap {
+    /// The agreement whose cap it is, the lowest of those in force.
+    pub agreement: Option<u32>,
     pub category: bf_sim::treaty::ArmsCategory,
     pub cap: i64,
     pub held: i64,
@@ -308,6 +356,24 @@ pub fn abroad_of(
     })
 }
 
+/// The agreement in force that holds `tag` to `max` in category `cat`.
+fn capping(
+    world: &GameWorld,
+    tag: &str,
+    cat: bf_sim::treaty::ArmsCategory,
+    max: u32,
+) -> Option<u32> {
+    use bf_sim::treaty::ClauseKind;
+    let caps = |k: &bf_sim::treaty::Clause| match &k.kind {
+        ClauseKind::ArmsLimit { caps } => caps
+            .iter()
+            .any(|x| x.party == tag && x.category == cat && x.max == max),
+        _ => false,
+    };
+    let mut agreements = world.treaties.agreements.iter();
+    agreements.find(|a| a.kept.iter().any(caps)).map(|a| a.id)
+}
+
 /// The caps by type (AL1–AL3) on the types the player may order; `arms` only with
 /// `Switches::arms_by_type`.
 pub fn add_caps(
@@ -357,6 +423,7 @@ pub fn add_caps(
             .sum::<i64>()
             * per;
         o.cap = Some(ArmsCap {
+            agreement: capping(world, &country.tag, cat, max),
             category: cat,
             cap: i64::from(max),
             held: bf_sim::war::arms::held(rules, military, c, cat),
@@ -477,6 +544,15 @@ pub fn read(
     wage_floor: bool,
 ) -> Option<OrdersView> {
     let v = bf_sim::war::orders_view(world, cat, military, peace, ci, wage_floor)?;
+    let tag_of = |c: &u16| {
+        let country = world.countries.iter().nth(usize::from(*c));
+        country.map(|(_, c)| c.tag.clone())
+    };
+    let prices = &world.econ.markets.get(ci)?.price;
+    let price = |list: &[(u16, Fixed)]| -> Fixed {
+        (list.iter()).map(|(g, q)| *q * prices[*g as usize]).sum()
+    };
+    let formations = &world.war.countries.get(ci)?.formations;
     let key = |ty: u16| &military.types[ty as usize];
     let offer_weeks = |ty: u16| v.offers.iter().find(|o| o.unit == ty).map(|o| o.weeks);
     let rows = v
@@ -533,7 +609,40 @@ pub fn read(
             let no_maker = o.generation.is_none();
             let g = o.generation.unwrap_or(0);
             let t = key(o.unit);
+            // The soldier's pay, from the offer: the only place that reads the wage.
+            let pay_man = if o.men > 0 {
+                f(o.pay_year) / f64::from(o.men)
+            } else {
+                0.0
+            };
+            let ladder = (t.generations.iter().enumerate())
+                .map(|(n, spec)| {
+                    let build = price(&spec.equipment);
+                    let consumed = price(&spec.upkeep) * peace.upkeep_scale;
+                    let upkeep = (consumed + build * military.rules.maintenance) * 52;
+                    let serving: Fixed = (formations.iter())
+                        .filter(|x| x.unit == o.unit && usize::from(x.generation) == n)
+                        .map(|x| x.elements)
+                        .sum();
+                    Rung {
+                        lacks: lacking(world, ci, &spec.requires),
+                        lacks_keys: Vec::new(),
+                        build_cost: f(build),
+                        yearly_cost: f(upkeep) + pay_man * f64::from(spec.men),
+                        training_weeks: (t.domain == Domain::Land).then_some(spec.training_weeks),
+                        serving: f(serving),
+                    }
+                })
+                .collect();
+            let abroad = match o.generation {
+                Some(g) if military.equip_abroad => {
+                    bf_sim::war::system::makers_abroad(military, world, ci, o.unit, g.into())
+                }
+                _ => Vec::new(),
+            };
             Orderable {
+                abroad: abroad.iter().filter_map(tag_of).collect(),
+                ladder,
                 unit: t.key.clone(),
                 domain: t.domain,
                 generation: g + 1,
@@ -606,12 +715,15 @@ mod tests {
             no_maker: false,
             unknown: false,
             cap: None,
+            abroad: Vec::new(),
+            ladder: Vec::new(),
         }
     }
 
     #[test]
     fn an_order_past_a_cap_keeps_what_fits() {
         let cap = ArmsCap {
+            agreement: None,
             category: bf_sim::treaty::ArmsCategory::Armor,
             cap: 100,
             held: 0,
@@ -684,6 +796,27 @@ mod tests {
         let missile = v.orderable.iter().find(|o| o.unit == "ballistic_missile");
         assert!(missile.unwrap().unknown, "nobody makes a missile in 1925");
         assert!(!v.at_war, "in peace the waiting line has no war in it");
+    }
+
+    /// The rung an order is laid down at costs what the offer says, and the next says what lacks.
+    #[test]
+    fn the_ladder_agrees_with_the_offer() {
+        let (d, w, ci) = hungary();
+        let war = d.rules().war.expect("forces on");
+        let peace = d.war.as_ref().unwrap().peace.clone().unwrap();
+        let date = laplace_schelling::Date::new(1925, 1, 1);
+        let mut v = read(&w, date, ci, &d.catalogue, &war.0, &peace, false).unwrap();
+        name_techs(&mut v, &d.rules().tree.expect("technologies"));
+        for o in &v.orderable {
+            let at = &o.ladder[usize::from(o.generation) - 1];
+            let near = |a: f64, b: f64| (a - b).abs() <= 0.001 * b.abs().max(1.0);
+            assert!(near(at.build_cost, o.build_cost), "{o:?}");
+            assert!(near(at.yearly_cost, o.yearly_cost()), "{o:?}");
+            assert_eq!(at.lacks.is_empty(), !o.no_maker, "{o:?}");
+            assert_eq!(at.lacks.len(), at.lacks_keys.len());
+        }
+        let cruiser = v.orderable.iter().find(|o| o.unit == "cruiser").unwrap();
+        assert_eq!(cruiser.ladder[1].lacks_keys, ["guided_missile"]);
     }
 
     /// With no room in the military budget the order promises no date.

@@ -80,7 +80,7 @@ fn top(h: &mut H) {
 /// the military share and the months of service on the supplies one.
 fn page_of(h: &mut H, at: usize) {
     if at == 1 {
-        forces::open_orders(&h.ctx);
+        forces::open_queue(&h.ctx);
     } else {
         forces::open_page(&h.ctx, Page::Supplies);
     }
@@ -284,7 +284,7 @@ fn with_the_switch_off_the_budget_and_the_forces_are_as_they_were() {
     key(&mut h, Key::G);
     assert!(shows(&h, "Parte militar das compras") && !shows(&h, "Abrir Defesa"));
     key(&mut h, Key::T);
-    forces::open_orders(&h.ctx);
+    forces::open_queue(&h.ctx);
     h.run_steps(4);
     assert!(says(&h, "Ligar as compras automáticas pela ameaça"));
     for page in Page::ALL {

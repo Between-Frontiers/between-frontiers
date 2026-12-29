@@ -300,7 +300,7 @@ legend-met = Atendida
 tip-local = { $good }: { $share } da demanda atendida
 lens-systems = Sistemas elétricos
 legend-systems = Sistema seu
-legend-systems-tip = Cada cor é um sistema do seu país: os estados que linhas em serviço ligam entre si. São cinco cores; com mais sistemas, elas se repetem entre os que não se tocam, e a dica do estado diz o nome.
+legend-systems-tip = Cada cor é um sistema do seu país: os estados que linhas em serviço ligam entre si. São cinco cores; com mais sistemas, elas se repetem entre os mais distantes.
 legend-systems-count = { $systems ->
     [0] Nenhum sistema ainda
     [one] { $systems } sistema no mundo
@@ -336,13 +336,17 @@ legend-line-going-up-tip = Pedida ou em construção: ainda não leva energia.
 tip-systems = Sistema de { $name }, { $states } estados
 tip-systems-short = Falta energia: menos de { $share } da demanda atendida
 tip-systems-alone = Sem ligação em serviço
-tip-systems-use = Usa { $demand } GWh por semana, { $met } da demanda atendida
-tip-systems-waiting = Outros { $waiting } esperam: fábricas que querem trocar de método
+tip-systems-use = Pede { $demand } GWh por semana · recebeu { $got } ({ $met })
+tip-systems-waiting = As fábricas esperam mais { $waiting } GWh por semana para trocar de método
 tip-node-start = Clique: iniciar linha aqui
 tip-node-end = Clique: ver a prévia da linha
 map-line-preview = Prévia
-map-short-system = Sistema de { $name }: { $met } atendidos
-map-short-state = { $name }: { $met } atendidos
+map-short-system =
+    Sistema de { $name }
+    { $met } atendidos, faltam { $lack } GWh
+map-short-state =
+    { $name }
+    { $met } atendidos, faltam { $lack } GWh
 legend-trade-zone = Zona comercial, no mapa de perto: quanto mais forte o brilho, mais ela compra e vende.
 tip-trade-zone = Zona comercial: { $city } · { $share } do comércio do mundo · { $states ->
     [one] { $states } estado
@@ -705,3 +709,28 @@ law-effect-base-frontier_access = Parcela da terra que o pioneiro desmata e pode
 law-effect-base-research_state_share = Parcela do gasto com pesquisa pago pelo tesouro. É quem paga; quanto o Estado quer gastar é a prioridade à pesquisa.
 law-effect-base-research_priority = Quanto o Estado quer gastar com pesquisa acima do habitual, 1 % da receita. É o tamanho do gasto; quem paga é a parcela do Estado na pesquisa.
 law-effect-base-deposit_insurance = Parcela dos depósitos bancários garantidos pelo Estado.
+tip-node-line = Já há linha entre os dois. Clique: ver a linha
+map-system = Sistema de { $name }
+
+## Abrindo uma campanha
+
+loading-data = Lendo os dados
+loading-data-done = Dados lidos
+loading-data-next = Ler os dados
+loading-world = Montando o mundo
+loading-world-done = Mundo montado
+loading-world-next = Montar o mundo
+loading-save = Abrindo o mundo salvo
+loading-save-done = Mundo salvo aberto
+loading-save-next = Abrir o mundo salvo
+loading-figures = Fazendo as primeiras contas
+loading-figures-done = Primeiras contas feitas
+loading-figures-next = Fazer as primeiras contas
+loading-file = Gravando a campanha
+loading-file-done = Campanha gravada
+loading-file-next = Gravar a campanha
+loading-stopped = a carga parou no meio
+loading-new = Nova campanha: { $name }
+loading-continue = Continuando { $name }
+loading-back = Voltando ao ponto: { $name }
+loading-time = Há { $seconds } s nesta carga
