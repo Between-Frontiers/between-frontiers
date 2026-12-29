@@ -3023,6 +3023,12 @@ pub struct Switches {
     /// nothing at a debt of 150 % of GDP); between countries at war with each other there is no limit
     /// (PG1a). Off: the whole amount leaves the treasury, whatever is in it.
     pub payment_within_cash: bool,
+    /// A country is not for sale (`treaty_table::ends_undefeated`, docs/treaties.pt-BR.md, "O país
+    /// não se vende"), with `negotiation` and `war_support`: at war, the AI signs its union with the enemy,
+    /// or the cession of its last state, only once defeated (its government fell: support spent or the
+    /// land overrun), whatever it is paid. Off: land has no price in war, and any balance above zero
+    /// buys the whole country.
+    pub country_not_for_sale: bool,
     /// PG1b (docs/treaties.pt-BR.md, "Exigência de crise"), with `crisis`: a payment demanded in a
     /// crisis and accepted goes at sight up to the target's cash plus the year's deficit of PG1, and
     /// the rest becomes a debt to the demander of twenty years at 5 %. Off: the whole amount leaves
@@ -4226,6 +4232,7 @@ impl Switches {
         "state_firm_profit_once",
         "households_spend_spare",
         "cost_by_building",
+        "country_not_for_sale",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
@@ -4436,6 +4443,7 @@ impl Switches {
             "claim_fades" => self.claim_fades = true,
             "land_not_for_sale" => self.land_not_for_sale = true,
             "payment_within_cash" => self.payment_within_cash = true,
+            "country_not_for_sale" => self.country_not_for_sale = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,

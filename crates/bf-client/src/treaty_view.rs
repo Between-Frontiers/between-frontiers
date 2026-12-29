@@ -60,6 +60,8 @@ pub enum Likely {
 pub enum Bar {
     /// It gives land that is not for sale.
     Land,
+    /// It ends the country, which is at war and not defeated.
+    Country,
     /// It cannot pay at sight what the draft asks of it.
     Cash,
     /// The balance suits it, and another member of its side refuses its own part.
@@ -310,6 +312,8 @@ pub fn weigh(
             let states = not_for_sale(world, cat, &proposal.clauses[ci].kind, other);
             veto = Some((ci, states));
             Some(Bar::Land)
+        } else if treaty_table::ends_undefeated(world, cat, proposal, other) {
+            Some(Bar::Country)
         } else if let Some(ci) = notes.iter().position(|n| {
             n.at_sight
                 .iter()

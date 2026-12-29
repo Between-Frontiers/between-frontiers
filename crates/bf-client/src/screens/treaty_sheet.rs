@@ -325,6 +325,10 @@ pub(super) fn outcome(
                 ..plain(Mark::No, title, country("out-veto-line"))
             };
         }
+        Some(Bar::Country) => {
+            let line = i18n.tr("out-fights-on-line");
+            return plain(Mark::No, country("out-fights-on"), line);
+        }
         Some(Bar::Cash) => {
             return plain(Mark::No, country("table-meter-cash"), String::new());
         }

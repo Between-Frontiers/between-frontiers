@@ -2205,6 +2205,7 @@ impl GameData {
                                 && switches.arms_secret
                                 && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
+                            c.keeps_country = switches.country_not_for_sale;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {

@@ -417,6 +417,10 @@ pub struct ClauseCatalogue {
     /// ([`crate::treaty_table::unpaid`]). Set with the rules, not read from the file.
     #[serde(skip)]
     pub within_cash: bool,
+    /// `Switches::country_not_for_sale`: at war, the AI signs its own end only once defeated
+    /// ([`crate::treaty_table::ends_undefeated`]). Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub keeps_country: bool,
     /// `Switches::debt_worth_by_flow`: a debt is worth what the ledger will pay on it
     /// ([`crate::debt_worth`]), with the payments already fixed for later years. `None` off. Set
     /// with the rules, not read from the file.

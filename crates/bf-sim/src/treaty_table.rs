@@ -479,6 +479,36 @@ pub fn locked(
     })
 }
 
+/// `Switches::country_not_for_sale`: whether `p` ends `party` (its union with another, or the
+/// cession of the last states it holds) in favour of a country it is at war with, while `party`
+/// is not defeated. Defeated is what makes it ask for peace on the enemy's terms: its government
+/// fell, for support spent or for land overrun ([`crate::war::support::Support::fallen`]).
+pub fn ends_undefeated(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+) -> bool {
+    let gives_land = |c: &crate::treaty::Clause| {
+        matches!(c.kind, ClauseKind::CedeStates { .. } | ClauseKind::Union)
+            && crate::treaty::side_members(&c.giver, p).contains(&party)
+    };
+    if !cat.keeps_country || !p.clauses.iter().any(gives_land) {
+        return false;
+    }
+    let Some(me) = index_of(world, party) else {
+        return false;
+    };
+    let fallen = (world.war.fighting.support_of(me)).is_some_and(|s| s.fallen.is_some());
+    !fallen
+        && crate::treaty_exec::swallowed(world, cat, p).is_ok_and(|gone| {
+            gone.iter().any(|(from, into)| {
+                from == party
+                    && index_of(world, into).is_some_and(|x| world.war.conflicts.at_war(me, x))
+            })
+        })
+}
+
 /// What a country can pay at sight (PG1): the treasury's cash, nothing if it is in the red, and a
 /// year of the deficit the budget rule allows it, which the debt brakes to nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -715,6 +745,9 @@ pub fn respond_with(
 ) -> (ProposalAnswer, Option<ValueTerm>) {
     if locked(world, cat, p, party).is_some() {
         return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
+    }
+    if ends_undefeated(world, cat, p, party) {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
     }
     // PG1: more at sight than the treasury can pay is not signed. It offers what it can pay, if
     // the rest of the treaty still suits it.

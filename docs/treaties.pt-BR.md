@@ -782,6 +782,20 @@ segundo dá preço, em anos do produto do estado, a colônia e território dista
 - **Custo até o passo 2:** compras de terra em paz, como a das Ilhas Virgens (1917), ficam impossíveis
   contra a IA.
 
+### O país não se vende (chave `country_not_for_sale`, desligada)
+
+Entre países em guerra a trava da terra fica de fora e a terra cedida não tem preço na conta. Com o
+fim da guerra somado ao saldo, qualquer pagamento comprava o país inteiro.
+
+- **Regra** (`treaty_table::ends_undefeated`): em guerra, a IA recusa a união com o inimigo e a
+  cessão que lhe tira o último estado, por qualquer valor, até ser derrotada.
+- **Derrotada** é o governo caído (`Support::fallen`): por apoio esgotado ou por terra tomada sem
+  aliado que lute. É a mesma condição que já a faz propor a exigência inteira do inimigo.
+- **Ceder parte da terra não muda:** segue pela conta de cada lado.
+- **A mesa** usa a mesma função na prévia e diz o motivo antes do envio.
+- **A proposta que parte da própria IA cansada** (apoio baixo ou forças muito menores, sem governo
+  caído) segue a regra da guerra (`support::part_of`) e pode oferecer a união que lhe exigiram.
+
 ### À vista até onde o caixa vai (PG1, chave `payment_within_cash`, desligada)
 
 Decisão do dono em 2026-12-23: PG1 = B e PG1a.

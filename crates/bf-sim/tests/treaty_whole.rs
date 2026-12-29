@@ -11,9 +11,10 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
 use bf_sim::treaty_exec::swallowed;
-use bf_sim::treaty_table::{Outcome, sign_now};
+use bf_sim::treaty_table::{Outcome, ProposalAnswer, ends_undefeated, respond, sign_now};
 use bf_sim::war::crisis::War;
 use bf_sim::war::fight::signed_peace;
+use bf_sim::war::support::{Fall, Support};
 use laplace_schelling::{Date, Fixed};
 
 const TODAY: Date = Date::new(1925, 2, 1);
@@ -232,4 +233,65 @@ fn two_treaties_of_one_day_do_not_sell_the_same_state() {
     assert!(matches!(accept(&mut w, &q), Outcome::Failed(_)));
     assert_eq!(treasuries(&w), before);
     run(&mut w);
+}
+
+/// `country_not_for_sale`: with it off a country at war signs its end for a million or for nothing;
+/// on, only once it is defeated, whatever is paid.
+/// A part of the land is as before, and so is a country at peace.
+#[test]
+fn at_war_a_country_signs_its_end_only_once_defeated() {
+    let on = ClauseCatalogue {
+        keeps_country: true,
+        ..cat().clone()
+    };
+    let (mut w, _) = at_war("URY");
+    let union = deal("BRA", "URY", vec![gives(ClauseKind::Union)]);
+    let whole = deal("BRA", "URY", vec![cede(states(&w, "URY"))]);
+    let free = |p: &Proposal| {
+        let mut p = p.clone();
+        p.clauses
+            .retain(|c| !matches!(c.kind, ClauseKind::Payment { .. }));
+        assert_eq!(p.clauses.len(), 1);
+        p
+    };
+    let ends = [free(&union), free(&whole), union.clone(), whole];
+    let answer = |w: &GameWorld, cat: &ClauseCatalogue, p: &Proposal| {
+        let to = &p.side_b[0];
+        respond(w, cat, p, to, true).0
+    };
+    for p in &ends {
+        assert_eq!(answer(&w, cat(), p), ProposalAnswer::Accept);
+        assert_eq!(answer(&w, &on, p), ProposalAnswer::Refuse);
+        assert!(ends_undefeated(&w, &on, p, "URY"));
+        assert!(!ends_undefeated(&w, &on, p, "BRA"), "it takes the land");
+    }
+    let country = ix(&w, "URY") as u16;
+    w.war.fighting.support = vec![Support {
+        country,
+        value: 0,
+        groups: Vec::new(),
+        weeks: 1,
+        killed_before: 0,
+        basic_before: Fixed::ZERO,
+        momentum: Fixed::ZERO,
+        terms: Default::default(),
+        countdown: None,
+        fallen: Some(Fall::Cabinet),
+        asked: 0,
+    }];
+    for p in &ends {
+        assert_eq!(answer(&w, &on, p), ProposalAnswer::Accept);
+    }
+
+    let (w, _) = at_war("POL");
+    let land = states(&w, "POL");
+    let part = deal("BRA", "POL", vec![cede(land[1..].to_vec())]);
+    assert_eq!(answer(&w, &on, &part), answer(&w, cat(), &part));
+    assert!(ends_undefeated(
+        &w,
+        &on,
+        &deal("BRA", "POL", vec![cede(land)]),
+        "POL"
+    ));
+    assert!(!ends_undefeated(&world(), &on, &union, "URY"), "at peace");
 }
