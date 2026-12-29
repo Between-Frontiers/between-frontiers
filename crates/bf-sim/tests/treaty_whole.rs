@@ -11,7 +11,7 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
 use bf_sim::treaty_exec::swallowed;
-use bf_sim::treaty_table::{Outcome, ProposalAnswer, ends_undefeated, respond, sign_now};
+use bf_sim::treaty_table::{Outcome, ProposalAnswer, ends_undefeated, respond_with, sign_now};
 use bf_sim::war::crisis::War;
 use bf_sim::war::fight::signed_peace;
 use bf_sim::war::support::{Fall, Support};
@@ -235,8 +235,9 @@ fn two_treaties_of_one_day_do_not_sell_the_same_state() {
     run(&mut w);
 }
 
-/// `country_not_for_sale`: with it off a country at war signs its end for a million or for nothing;
-/// on, only once it is defeated, whatever is paid.
+/// `country_not_for_sale`: with it off a country at war signs its end for a million, or for nothing
+/// but the end of the war (FN9, `treaty_table::war_end`); on, only once it is defeated, whatever it
+/// gains.
 /// A part of the land is as before, and so is a country at peace.
 #[test]
 fn at_war_a_country_signs_its_end_only_once_defeated() {
@@ -254,14 +255,20 @@ fn at_war_a_country_signs_its_end_only_once_defeated() {
         assert_eq!(p.clauses.len(), 1);
         p
     };
-    let ends = [free(&union), free(&whole), union.clone(), whole];
-    let answer = |w: &GameWorld, cat: &ClauseCatalogue, p: &Proposal| {
-        let to = &p.side_b[0];
-        respond(w, cat, p, to, true).0
+    // Each with what the end of the war is worth: the least there is for the free ones.
+    let ends = [
+        (free(&union), Fixed::from_raw(1)),
+        (free(&whole), Fixed::from_raw(1)),
+        (union.clone(), Fixed::ZERO),
+        (whole, Fixed::ZERO),
+    ];
+    let with = |w: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, bonus: Fixed| {
+        respond_with(w, cat, p, &p.side_b[0], true, bonus).0
     };
-    for p in &ends {
-        assert_eq!(answer(&w, cat(), p), ProposalAnswer::Accept);
-        assert_eq!(answer(&w, &on, p), ProposalAnswer::Refuse);
+    let answer = |w: &GameWorld, cat: &ClauseCatalogue, p: &Proposal| with(w, cat, p, Fixed::ZERO);
+    for (p, bonus) in &ends {
+        assert_eq!(with(&w, cat(), p, *bonus), ProposalAnswer::Accept);
+        assert_eq!(with(&w, &on, p, *bonus), ProposalAnswer::Refuse);
         assert!(ends_undefeated(&w, &on, p, "URY"));
         assert!(!ends_undefeated(&w, &on, p, "BRA"), "it takes the land");
     }
@@ -279,8 +286,8 @@ fn at_war_a_country_signs_its_end_only_once_defeated() {
         fallen: Some(Fall::Cabinet),
         asked: 0,
     }];
-    for p in &ends {
-        assert_eq!(answer(&w, &on, p), ProposalAnswer::Accept);
+    for (p, bonus) in &ends {
+        assert_eq!(with(&w, &on, p, *bonus), ProposalAnswer::Accept);
     }
 
     let (w, _) = at_war("POL");
