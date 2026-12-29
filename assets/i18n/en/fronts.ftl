@@ -165,3 +165,4 @@ tip-fronts-open = No front: { $km } km uncovered
 tip-fronts-objective = Objective of the front against { ART($enemy) }
 points-reason-front = Before leaving line without a front
 fronts-see = See the front on the map
+fronts-map-coming = +{ $men } on the way
