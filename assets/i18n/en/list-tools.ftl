@@ -53,3 +53,6 @@ list-most-people = most people
 list-liberate-own = countries first
 list-liberate-countries = countries
 list-liberate-states = single states
+list-fewest-deaths = fewest deaths
+list-cheapest = cheapest first
+list-resettle-moving = under way

@@ -53,3 +53,6 @@ list-most-people = mais gente
 list-liberate-own = países primeiro
 list-liberate-countries = países
 list-liberate-states = estados avulsos
+list-fewest-deaths = menos mortes
+list-cheapest = mais baratos primeiro
+list-resettle-moving = em andamento
