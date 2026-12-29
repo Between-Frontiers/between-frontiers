@@ -4630,36 +4630,14 @@ fn works_tab() {
         }
         h.run_steps(4);
         shot(&mut h, &format!("181-works-moved-{tag}"));
-        // A new work: the first building, then the states that take it, with costs. A click
-        // reaches only what is on screen: down to the buildings first.
-        for _ in 0..12 {
-            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
-            h.run_steps(2);
-        }
-        let school = if en {
-            " states · from "
+        // Ordering works: the lens over the map.
+        h.get_by_label(if en {
+            "Build on the map"
         } else {
-            " estados · desde "
-        };
-        let found = match h
-            .query_all(egui_kittest::kittest::by().label_contains(school))
-            .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
-        {
-            Some(b) => {
-                b.click();
-                true
-            }
-            None => false,
-        };
-        if found {
-            h.run_steps(4);
-        }
-        // Down to the states that take it.
-        for _ in 0..2 {
-            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
-            h.run_steps(2);
-        }
-        h.run_steps(4);
+            "Construir no mapa"
+        })
+        .click();
+        h.run_steps(6);
         shot(&mut h, &format!("182-works-new-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);

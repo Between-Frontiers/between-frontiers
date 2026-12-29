@@ -305,23 +305,18 @@ fn zone_blocked(snap: &Snapshot, zone: u16) -> Option<&'static str> {
 
 /// Whether a public work, or else a factory of the State, fits in the state: `Some(true)` for
 /// factories only.
-fn fits(snap: &Snapshot, id: u16) -> Option<bool> {
-    let v = snap.works.as_deref()?;
-    let holds = |list: &[crate::works_view::BuildKind]| {
-        list.iter().any(|b| b.regions.iter().any(|o| o.state == id))
-    };
-    if holds(&v.buildable) {
-        Some(false)
-    } else {
-        holds(&v.factories).then_some(true)
-    }
+fn fits(snap: &Snapshot, id: u16) -> bool {
+    snap.works.as_deref().is_some_and(|v| {
+        let mut kinds = v.buildable.iter().chain(&v.factories);
+        kinds.any(|b| b.regions.iter().any(|o| o.state == id))
+    })
 }
 
 fn build_blocked(snap: &Snapshot, id: u16, reason: &'static str) -> Option<&'static str> {
     if snap.works.is_none() {
         Some(NO_RULE)
     } else {
-        fits(snap, id).is_none().then_some(reason)
+        (!fits(snap, id)).then_some(reason)
     }
 }
 
@@ -535,6 +530,8 @@ pub enum Opened {
     War(war::Window),
     Government(government::Window),
     Journal(journal::Window),
+    /// The lens of works, with what fits in the state (map state id).
+    Build(u16),
     /// The country's panel, or the state's with one.
     Select {
         country: usize,
@@ -572,15 +569,7 @@ pub fn open(line: Line, place: Place, snap: &Snapshot, world: &World) -> Option<
         ..Default::default()
     };
     Some(match line {
-        Line::Build => {
-            let mut w = government::Window {
-                tab: government::Tab::Works,
-                ..Default::default()
-            };
-            w.works.state = Some(id);
-            w.works.factories = fits(snap, id)?;
-            Opened::Government(w)
-        }
+        Line::Build => fits(snap, id).then_some(Opened::Build(id))?,
         Line::Buildings => Opened::Select {
             country: owner,
             state: Some(state),

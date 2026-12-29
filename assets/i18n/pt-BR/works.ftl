@@ -26,8 +26,6 @@ works-col-building = Obra
 works-col-state = Estado
 works-col-progress = Andamento
 works-col-ready = Pronta em
-works-col-has = Já tem
-works-col-cost = Custo
 works-fixed = { $building } (posição fixada)
 works-ready-month = { $month } de { $year }
 works-ready-tip = { N($weeks, "semana", "semanas") } com os pontos de construção da semana passada, depois das obras da frente; { $full } se nada travasse a fila. Falta pagar { $cost }.
@@ -42,29 +40,4 @@ works-keep = Manter
 works-private-show = Mostrar { N($n, "obra privada", "obras privadas") } da mesma fila
 works-private-hide = Esconder { N($n, "obra privada", "obras privadas") }
 works-private-note = Obras privadas usam os mesmos construtores. O governo não pode movê-las nem cancelá-las.
-works-new = Mandar construir
-works-new-note = A obra entra no fim da sua ordem na hora, se a regra a aceitar. A data de cada estado conta as obras que já estão na frente.
-works-new-here = Só o que cabe em { $state }
-works-new-everywhere = Todos os estados
-works-new-here-none = Nada do que a regra aceita agora cabe neste estado.
-works-new-step-building = 1. O que construir
-works-new-step-state = 2. Onde construir: { $building }
-works-kind = { $building } · { $states ->
-    [1] 1 estado
-   *[other] { $states } estados
-} · desde { $cost }
-works-levels-queued = { $levels } +{ $queued }
-works-order = Mandar construir
-works-nothing-buildable = Nenhuma obra que a regra aceite agora.
 works-asked-row = Pedida: { $building } em { $state }. Entra na fila no próximo dia.
-works-new-public = Obras públicas
-works-new-factories = Fábricas do Estado
-works-new-factories-note = O Tesouro paga a obra, e os níveis são do Estado: o lucro ou o prejuízo deles vai ao orçamento, e eles não fecham pelo prejuízo (só você os fecha, no painel do estado). A fábrica usa o método das outras do mesmo tipo no país, ou o fixado pelo governo.
-works-search = Buscar prédio
-works-search-none = Nenhum prédio com esse nome.
-works-sector = { $marker } { $sector } · { $n }
-works-fits = { $states ->
-    [1] cabe em 1 estado
-   *[other] cabe em { $states } estados
-}
-works-from = desde { $cost }

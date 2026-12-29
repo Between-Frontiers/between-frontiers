@@ -8,6 +8,7 @@ use egui::{Rect, Sense, Ui};
 
 use super::folders_rail::{self, Folder};
 use super::government::Tab;
+use super::works::BuildStart;
 use super::{country_panel, pick::paint_tip, region, top_bar};
 use crate::app::{Shared, Transition};
 use crate::hud::PanelId;
@@ -352,6 +353,10 @@ impl State {
             Opened::War(w) => self.war = Some(w),
             Opened::Government(w) => self.government = Some(w),
             Opened::Journal(w) => self.journal = Some(w),
+            Opened::Build(state) => self.start_build(BuildStart {
+                kind: None,
+                state: Some(state),
+            }),
             Opened::Select { country, state } => {
                 self.selected = Some(country);
                 self.selected_state = state;
@@ -359,15 +364,15 @@ impl State {
         }
     }
 
-    /// Opens the lens of works over the map, with `kind` chosen; the windows give way.
-    pub fn start_build(&mut self, kind: Option<u16>) {
+    /// Opens the lens of works over the map with what `start` chose; the windows give way.
+    pub fn start_build(&mut self, start: BuildStart) {
         self.close_windows();
         self.pick = None;
         self.selected = None;
         self.selected_state = None;
         self.place_menu = None;
         self.pen.leave();
-        self.build = Some(super::build_lens::Lens::new(kind));
+        self.build = Some(super::build_lens::Lens::new(start));
     }
 
     /// The lens of works, while it is open (tests).
@@ -1331,11 +1336,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     w.works.lines.open_at(border, left.map(|l| l.1));
                 }
             }
-            if let Some(at) = res.order_plant {
-                open_folder(state, Tab::Works);
-                if let Some(w) = &mut state.government {
-                    w.works.order_plant(snap.works.as_deref(), at);
-                }
+            if let Some(start) =
+                (res.order_plant).and_then(|at| BuildStart::plant(snap.works.as_deref(), at))
+            {
+                state.start_build(start);
             }
             state.research_open |= res.open_research;
             line_card = res.card;
@@ -2085,8 +2089,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if res.close {
             state.government = None;
         }
-        if (state.government.as_mut()).is_some_and(|w| std::mem::take(&mut w.works.build)) {
-            state.start_build(None);
+        if let Some(start) = (state.government.as_mut()).and_then(|w| w.works.build.take()) {
+            state.start_build(start);
         }
         // A power line of the works, seen on the map: its lens, with the line chosen.
         if let Some(shown) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
@@ -2143,7 +2147,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // What the goods tab leads to: the works with the building picked, or the map of a local
         // good, the window closed so it shows.
         if let Some((kind, _)) = state.economy.as_mut().and_then(|w| w.build.take()) {
-            state.start_build(Some(kind));
+            state.start_build(BuildStart {
+                kind: Some(kind),
+                state: None,
+            });
         }
         if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)

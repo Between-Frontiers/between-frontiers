@@ -266,13 +266,12 @@ pub(super) fn say_verdict(
     false
 }
 
-/// The power plant among what can be built in `state`, and whether as a factory of the State's.
-pub(super) fn plant_kind(works: &WorksView, state: u16) -> Option<(u16, bool)> {
+/// The power plant among what can be built in `state`, a public work or a factory of the State's.
+pub(super) fn plant_kind(works: &WorksView, state: u16) -> Option<u16> {
     let here =
         |b: &&BuildKind| b.building == "power_plant" && b.regions.iter().any(|o| o.state == state);
-    [(&works.buildable, false), (&works.factories, true)]
-        .into_iter()
-        .find_map(|(list, factories)| Some((list.iter().find(here)?.kind, factories)))
+    let mut kinds = works.buildable.iter().chain(&works.factories);
+    kinds.find(here).map(|b| b.kind)
 }
 
 /// The order: outlined where a plant there is the cheaper way (J16).
@@ -364,10 +363,6 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
         offers.retain(kept);
     }
     let form = Form::of(&offers);
-    // The lines into the state chosen on the map come first.
-    if let Some(s) = cx.works.state {
-        offers.sort_by_key(|o| o.to != s && o.from != s);
-    }
     let (first, rest) = offers.split_at(if offers.len() > FIRST + 1 {
         FIRST
     } else {
@@ -726,7 +721,7 @@ fn table(
     }
     let works = cx.snap.works.as_deref();
     if say_verdict(ui, i18n, (o, to), works, "works.lines.plant") {
-        cx.works.order_plant(works, o.to);
+        cx.works.build = super::works::BuildStart::plant(works, o.to);
     }
     let build = build_button(ui, i18n, o);
     if let Some(row) = row {

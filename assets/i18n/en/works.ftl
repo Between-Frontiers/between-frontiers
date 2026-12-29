@@ -26,8 +26,6 @@ works-col-building = Work
 works-col-state = State
 works-col-progress = Progress
 works-col-ready = Ready in
-works-col-has = Has
-works-col-cost = Cost
 works-fixed = { $building } (position fixed)
 works-ready-month = { $month } { $year }
 works-ready-tip = { N($weeks, "week", "weeks") } with last week's construction points, after the works ahead of it; { $full } if nothing held the queue back. { $cost } left to pay.
@@ -42,29 +40,4 @@ works-keep = Keep it
 works-private-show = Show { N($n, "private work", "private works") } of the same queue
 works-private-hide = Hide { N($n, "private work", "private works") }
 works-private-note = Private projects share builders. The government cannot move or cancel them.
-works-new = Order a work
-works-new-note = The work joins the end of your order at once, if the rule allows it. The date for each state counts the works already ahead of it.
-works-new-here = Only what fits in { $state }
-works-new-everywhere = Every state
-works-new-here-none = Nothing the rule accepts now fits in this state.
-works-new-step-building = 1. What to build
-works-new-step-state = 2. Where to build: { $building }
-works-kind = { $building } · { $states ->
-    [one] 1 state
-   *[other] { $states } states
-} · from { $cost }
-works-levels-queued = { $levels } +{ $queued }
-works-order = Order it
-works-nothing-buildable = No work the rule allows now.
 works-asked-row = Asked for: { $building } in { $state }. It joins the queue with the next day.
-works-new-public = Public works
-works-new-factories = State factories
-works-new-factories-note = The treasury pays the work, and the levels are the state's: their profit or loss goes to the budget, and they do not close for losses (only you close them, in the state's panel). The factory runs the method of the country's other plants of the kind, or the one the government fixed.
-works-search = Search a building
-works-search-none = No building by that name.
-works-sector = { $marker } { $sector } · { $n }
-works-fits = { $states ->
-    [one] fits 1 state
-   *[other] fits { $states } states
-}
-works-from = from { $cost }

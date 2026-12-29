@@ -63,8 +63,6 @@ pub enum Purpose {
     FrontStates { front: Option<u32>, enemy: String },
     /// The objective of the front with this id.
     FrontObjective(u32),
-    /// The state of a new work of this building kind: a public work, or a factory of the State.
-    Work { kind: u16, factories: bool },
     /// The other country of an action.
     Country(CountryFor),
     /// The states demanded of this country.
@@ -165,7 +163,6 @@ impl Pick {
             Purpose::Zone => None,
             Purpose::FrontStates { .. }
             | Purpose::FrontObjective(_)
-            | Purpose::Work { .. }
             | Purpose::DemandStates(_)
             | Purpose::ClauseStates { .. }
             | Purpose::Liberate
@@ -281,7 +278,7 @@ impl Pick {
                     Place::Country(_) | Place::Zone(_) => None,
                 })
                 .collect(),
-            Purpose::Work { .. } | Purpose::Country(_) | Purpose::Liberate | Purpose::Zone => {
+            Purpose::Country(_) | Purpose::Liberate | Purpose::Zone => {
                 return None;
             }
         };
@@ -302,19 +299,6 @@ fn valid(purpose: &Purpose, snap: &Snapshot, world: &World) -> BTreeSet<Place> {
             .as_deref()
             .and_then(|v| v.front(*id))
             .map(|f| f.targets.clone())
-            .unwrap_or_default(),
-        Purpose::Work { kind, factories } => snap
-            .works
-            .as_deref()
-            .map(|v| {
-                if *factories {
-                    &v.factories
-                } else {
-                    &v.buildable
-                }
-            })
-            .and_then(|list| list.iter().find(|b| b.kind == *kind))
-            .map(|b| b.regions.iter().map(|o| o.state).collect())
             .unwrap_or_default(),
         Purpose::Country(_) => {
             let me = snap.player.as_deref().unwrap_or_default();
@@ -388,9 +372,7 @@ pub fn asked(w: Windows<'_>) -> Option<Request> {
     let war = w
         .war
         .and_then(|w| w.fronts.pick.take().or_else(|| w.fleet.pick.take()));
-    let government = w
-        .government
-        .and_then(|w| w.works.pick.take().or_else(|| w.tariffs.pick.take()));
+    let government = w.government.and_then(|w| w.tariffs.pick.take());
     let journal = w.journal.and_then(|w| {
         w.crisis_demand
             .pick
@@ -429,14 +411,6 @@ pub fn conclude(pick: Pick, snap: &Snapshot, world: &World, w: Windows<'_>) {
             if let (Some(w), Some(s)) = (w.war, states.first()) {
                 w.tab = super::war::Tab::Fronts;
                 w.fronts.objective = Some((front, *s));
-            }
-        }
-        Purpose::Work { kind, factories } => {
-            if let (Some(w), Some(s)) = (w.government, states.first()) {
-                w.tab = super::government::Tab::Works;
-                w.works.kind = Some(kind);
-                w.works.factories = factories;
-                w.works.state = Some(*s);
             }
         }
         Purpose::Country(for_) => {
@@ -601,26 +575,6 @@ fn title(i18n: &I18n, snap: &Snapshot, purpose: &Purpose) -> String {
             .as_deref()
             .and_then(|v| v.front(*id))
             .map_or_else(String::new, |f| enemy("pick-title-objective", &f.enemy)),
-        Purpose::Work { kind, factories } => {
-            let building = snap
-                .works
-                .as_deref()
-                .map(|v| {
-                    if *factories {
-                        &v.factories
-                    } else {
-                        &v.buildable
-                    }
-                })
-                .and_then(|list| list.iter().find(|b| b.kind == *kind))
-                .map_or_else(String::new, |b| {
-                    i18n.tr(&format!("building-{}", b.building))
-                });
-            i18n.tr_args(
-                "works-new-step-state",
-                &[("building", Arg::String(building))],
-            )
-        }
         Purpose::Country(for_) => i18n.tr(for_.title()),
         Purpose::DemandStates(of) => country("pick-title-demand-states", of),
         Purpose::ClauseStates { kind, giver, .. } => i18n.tr_args(

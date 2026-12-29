@@ -98,12 +98,14 @@ fn the_market_is_read_good_by_good() {
         Screen::Game(g) => {
             assert!(g.economy_tab().is_none(), "the works take its place");
             assert!(
-                g.government_window_mut().works.kind.is_some(),
+                g.build_lens().is_some_and(|l| l.kind.is_some()),
                 "a building picked"
             );
         }
         _ => panic!("not in a campaign"),
     }
+    h.key_press(egui::Key::Escape);
+    steps(&mut h);
     h.key_press(egui::Key::N);
     steps(&mut h);
     h.get_by_label("Goods").click();

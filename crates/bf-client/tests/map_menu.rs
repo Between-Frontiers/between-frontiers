@@ -283,9 +283,8 @@ fn own_land_other_countries_and_the_sea() {
 
         // Each line opens its window filled in.
         choose(&mut h, own, "map-menu-build");
-        let w = game(&h).government_window().expect("the government");
-        assert_eq!(w.tab, government::Tab::Works);
-        assert_eq!(w.works.state, Some(id_of(&h, own)));
+        let lens = game(&h).build_lens().expect("the lens of works");
+        assert_eq!((lens.kind, lens.only), (None, Some(id_of(&h, own))));
         escape(&mut h);
         choose(&mut h, own, "map-menu-buildings");
         assert_eq!(game(&h).selected_state(), Some(own));
@@ -474,9 +473,8 @@ fn the_fronts_and_the_land_held() {
     let rows_there = rows(&h, Place::State(index(held)));
     assert_eq!(row(&rows_there, Line::Build).blocked, None);
     choose(&mut h, index(held), "map-menu-build");
-    let w = game(&h).government_window().expect("the government");
-    assert_eq!(w.works.state, Some(held));
-    assert!(!w.works.factories);
+    let lens = game(&h).build_lens().expect("the lens of works");
+    assert_eq!(lens.only, Some(held));
 
     // Nothing was sent.
     std::thread::sleep(std::time::Duration::from_millis(300));

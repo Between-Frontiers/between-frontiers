@@ -15,7 +15,7 @@ use bf_ui_kit::{Button, ButtonSize, dossier};
 use egui::{Popup, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use laplace_schelling::calendar::Date;
 
-use super::works::{ready, share, state_name};
+use super::works::{BuildStart, ready, share, state_name};
 use crate::build_balance::{Cover, Refusal, When};
 use crate::build_lens::{Ask, Closed, GoodCell, KindLine, LensView, LotLine, PlaceLine};
 use crate::build_orders::BuildOrder;
@@ -66,6 +66,8 @@ pub struct Lens {
     pub top: bool,
     /// The last state under the pointer (map state id).
     state: Option<u16>,
+    /// Only what fits in this state is listed (map state id).
+    pub only: Option<u16>,
     search: String,
     sector: Option<u8>,
     order: Order,
@@ -89,12 +91,13 @@ pub struct Lens {
 }
 
 impl Lens {
-    pub fn new(kind: Option<u16>) -> Self {
+    pub fn new(start: BuildStart) -> Self {
         Self {
-            kind,
+            kind: start.kind,
             lot: 1,
             top: false,
-            state: None,
+            state: start.state,
+            only: start.state,
             search: String::new(),
             sector: None,
             order: Order::default(),
@@ -380,9 +383,27 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.sector = s;
         }
     });
+    // Asked for from a state: only what fits there, until every building is asked for.
+    if let Some(s) = lens.only {
+        let name = arg(state_name(i18n, Some(src.world), s));
+        bf_ui_kit::small(ui, &i18n.tr_args("build-only", &[("state", name)]));
+        let b = Button::secondary(&i18n.tr("build-only-all"))
+            .size(ButtonSize::Small)
+            .show(ui);
+        if b.clicked() || keys::single(ui, "build.only", 'E', b.rect) {
+            lens.only = None;
+        }
+    }
+    let there: Option<Vec<u16>> = lens.only.zip(src.works).map(|(s, w)| {
+        (w.buildable.iter().chain(&w.factories))
+            .filter(|b| b.regions.iter().any(|o| o.state == s))
+            .map(|b| b.kind)
+            .collect()
+    });
     let needle = folded(lens.search.trim());
     let mut rows: Vec<(&KindLine, String)> = (view.kinds.iter())
         .filter(|k| lens.sector.is_none_or(|s| s == k.group))
+        .filter(|k| there.as_ref().is_none_or(|t| t.contains(&k.kind)))
         .map(|k| (k, building_name(i18n, &k.building)))
         .filter(|(k, name)| {
             let good = k.good.as_ref().map(|g| folded(&good_name(i18n, g)));
@@ -404,7 +425,7 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         }),
     }
     // Only the list of what is missing leaves out what is not; a search looks everywhere.
-    let folds = lens.order == Order::Needed && needle.is_empty();
+    let folds = lens.order == Order::Needed && needle.is_empty() && lens.only.is_none();
     let wanted = rows.iter().filter(|(k, _)| k.wanted()).count();
     let hidden = if folds { rows.len() - wanted } else { 0 };
     let left = super::list_tools::count(i18n, rows.len(), view.kinds.len());
@@ -412,7 +433,12 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     dossier::scroll(ui, "build-kinds", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         if rows.is_empty() {
-            bf_ui_kit::muted(ui, &i18n.tr("build-none-found"));
+            let key = if needle.is_empty() && lens.only.is_some() {
+                "build-only-none"
+            } else {
+                "build-none-found"
+            };
+            bf_ui_kit::muted(ui, &i18n.tr(key));
         }
         for (i, (k, name)) in rows.iter().enumerate() {
             if hidden > 0 && i == wanted {
@@ -566,6 +592,12 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         legend(ui, i18n);
         return;
     };
+    // A factory the government builds is the State's: who gets its profit or its loss.
+    if (src.works).is_some_and(|w| w.factories.iter().any(|b| b.kind == kind.kind)) {
+        bf_ui_kit::noted(ui, &i18n.tr("build-factory-tip"), |ui| {
+            bf_ui_kit::small(ui, &i18n.tr("build-factory"))
+        });
+    }
     if let Some(closed) = &kind.closed {
         bf_ui_kit::warn(ui, &kind_line(i18n, kind).0);
         if matches!(closed, Closed::Tech(_)) {

@@ -144,38 +144,6 @@ fn fronts_objectives_and_works() {
         h.run_steps(4);
         assert!(game(&h).map_pick().is_none());
         assert_eq!(view(&h), before);
-
-        // A new work: a state the building fits in, back in the works tab.
-        assert!(
-            until(&mut h, |h| game(h)
-                .snapshot()
-                .works
-                .is_some_and(|w| !w.buildable.is_empty())),
-            "{locale}: nothing to build"
-        );
-        let works = game(&h).snapshot().works.unwrap();
-        let kind = &works.buildable[0];
-        let queue = works.asked.len();
-        let ask = Request::new(Purpose::Work {
-            kind: kind.kind,
-            factories: false,
-        });
-        start(&mut h, ask);
-        assert_eq!(pick(&h).valid.len(), kind.regions.len());
-        let there = kind.regions[0].state;
-        click_state(&mut h, there);
-        let window = game(&h).government_window().expect("the government window");
-        assert_eq!(window.tab, bf_client::screens::government::Tab::Works);
-        assert_eq!(
-            (window.works.kind, window.works.state),
-            (Some(kind.kind), Some(there))
-        );
-        assert_eq!(game(&h).snapshot().works.unwrap().asked.len(), queue);
-        for (w, hh) in [(1280.0, 720.0), (1920.0, 1080.0)] {
-            h.set_size(egui::vec2(w, hh));
-            h.run_steps(4);
-            failures.extend(check(&h, &format!("{locale} {w}×{hh} works")));
-        }
         let _ = std::fs::remove_dir_all(&user);
     }
     unsafe { std::env::remove_var("BF_RULES") };
