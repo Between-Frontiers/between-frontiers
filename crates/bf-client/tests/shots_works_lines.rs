@@ -46,6 +46,33 @@ fn first(h: &mut Game<'_>, part: &str) {
     settle(h);
 }
 
+/// Turns the wheel down until the last element whose label has `part` is whole in the window, as
+/// who reads the page does.
+fn wheel_to(h: &mut Game<'_>, part: &str) {
+    let size = h.ctx.content_rect().size();
+    h.hover_at((size * 0.5).to_pos2());
+    for _ in 0..40 {
+        let found = h.query_all_by_label_contains(part).last();
+        let bottom = found
+            .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+            .rect()
+            .bottom();
+        if bottom < size.y - 75.0 {
+            break;
+        }
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -20.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(8);
+    }
+    h.event(egui::Event::PointerGone);
+    settle(h);
+}
+
 /// The pointer on the first element whose label has `part`, long enough for its tip.
 fn tip(h: &mut Game<'_>, part: &str) {
     let found = h.query_all_by_label_contains(part).next();
@@ -203,7 +230,7 @@ fn a_line_is_asked_for_and_goes_up() {
         last(&mut h, title, false);
         shot(&mut h, THEME, &name("list"));
         last(&mut h, " → ", true);
-        last(&mut h, build, false);
+        wheel_to(&mut h, build);
         shot(&mut h, THEME, &name("picked"));
         // The heads of the columns are named by their tips.
         let heads = if pt {
@@ -270,26 +297,29 @@ fn a_line_is_asked_for_and_goes_up() {
         settle(&mut h);
         shot(&mut h, THEME, &name("map"));
     }
-    // France, where some lines cost less than a plant: the sentence over the table leads to them.
-    s.submit(GameCommand::ChoosePlayer { tag: "FRA".into() });
-    s.sim.step();
-    for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
-        let home = user.join(format!("FRA-{}", size.x));
-        let save = write_campaign(&home, &s, "Linhas", "FRA");
-        let mut h = harness(home, "pt-BR", size);
-        open(&mut h, save);
-        settle(&mut h);
-        h.key_press(egui::Key::G);
-        settle(&mut h);
-        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
-        settle(&mut h);
-        last(&mut h, "Linhas de energia", false);
-        let name = |what: &str| format!("FRA-{what}-{}", size.x);
-        last(&mut h, " que uma usina no destino", false);
-        shot(&mut h, THEME, &name("some-cheaper"));
-        if (h.query_all_by_label_contains("Mostrar todas").next()).is_none() {
-            last(&mut h, " que uma usina no destino", true);
-            shot(&mut h, THEME, &name("only-cheaper"));
+    // A country where some lines cost less than a plant: the sentence over the table leads to them.
+    // In France the sentence says there is none.
+    for tag in ["GBR", "FRA"] {
+        s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
+        s.sim.step();
+        for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+            let home = user.join(format!("{tag}-{}", size.x));
+            let save = write_campaign(&home, &s, "Linhas", tag);
+            let mut h = harness(home, "pt-BR", size);
+            open(&mut h, save);
+            settle(&mut h);
+            h.key_press(egui::Key::G);
+            settle(&mut h);
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
+            settle(&mut h);
+            last(&mut h, "Linhas de energia", false);
+            let name = |what: &str| format!("{tag}-{what}-{}", size.x);
+            last(&mut h, " que uma usina no destino", false);
+            shot(&mut h, THEME, &name("some-cheaper"));
+            if tag == "GBR" {
+                last(&mut h, " que uma usina no destino", true);
+                shot(&mut h, THEME, &name("only-cheaper"));
+            }
         }
     }
     let _ = std::fs::remove_dir_all(&user);

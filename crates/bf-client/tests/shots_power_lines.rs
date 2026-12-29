@@ -134,11 +134,16 @@ fn hover(h: &mut Game<'_>, part: &str) {
     settle(h);
 }
 
-/// Clicks the first element whose label has `part` (the line asked for today heads the list), and
-/// takes the pointer away.
+/// Clicks the first element in sight whose label has `part` (the line asked for today heads the
+/// list), and takes the pointer away.
 fn press(h: &mut Game<'_>, part: &str) {
-    h.query_all_by_label_contains(part)
-        .next()
+    // A folder has others of the same name over and under what is in sight.
+    let sight = h.ctx.content_rect().shrink2(egui::vec2(0.0, 40.0));
+    let sight = sight.with_min_y(180.0);
+    let found = h.query_all_by_label_contains(part);
+    let mut seen = found.filter(|n| sight.contains(n.rect().center()));
+    (seen.next())
+        .or_else(|| h.query_all_by_label_contains(part).next())
         .unwrap_or_else(|| panic!("no {part:?} on the screen"))
         .click();
     settle(h);

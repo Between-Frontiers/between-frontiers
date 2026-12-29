@@ -1260,9 +1260,11 @@ impl Columns {
             let held = top > 0.0 && head.top() < top && bottom > top;
             let down = top.min(bottom - head_h) - head.top();
             let head = head.translate(vec2(0.0, if held { down.max(0.0) } else { 0.0 }));
+            if top > 0.0 && bottom > top {
+                crate::dossier::hold(ui, head.top());
+            }
             if held {
                 ui.set_clip_rect(clip.with_min_y(top.max(head.bottom())));
-                crate::dossier::hold(ui, head.bottom());
             }
             for (n, ((r, cells), row)) in rows.iter().zip(&self.cells).zip(laid).enumerate() {
                 let (rect, response) = ui.allocate_exact_size(vec2(whole, row.h), sense(clicks));
