@@ -92,7 +92,6 @@ struct Texts {
     join: &'static str,
     split: &'static str,
     name: &'static str,
-    save: &'static str,
     /// What is said of those on a front.
     held: &'static str,
     link: &'static str,
@@ -111,7 +110,6 @@ const PT: Texts = Texts {
     join: "Juntar",
     split: "Dividir em 2",
     name: "Dar nome",
-    save: "Gravar",
     held: "mande à reserva primeiro",
     link: "Ordens na aba Frentes",
     fronts: "Selecionar os contingentes",
@@ -127,7 +125,6 @@ const EN: Texts = Texts {
     join: "Join",
     split: "Split in 2",
     name: "Name",
-    save: "Save",
     held: "send them to the reserve first",
     link: "Orders in the Fronts tab",
     fronts: "Select its contingents",
