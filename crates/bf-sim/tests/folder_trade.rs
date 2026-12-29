@@ -279,7 +279,15 @@ fn a_devaluation_is_offered_once_and_moves_the_parity_when_signed() {
     // The week's step moves the parity and stays on gold.
     let gold = rules.gold.unwrap();
     let markets = w.econ.markets.clone();
-    bf_sim::econ::gold::step(&gold, &mut w.gold, &w.reserves, &markets, DAY, None);
+    bf_sim::econ::gold::step(
+        &gold,
+        &mut w.gold,
+        &mut Vec::new(),
+        &w.reserves,
+        &markets,
+        DAY,
+        None,
+    );
     let s = &w.gold.countries[ci];
     assert_eq!(s.regime, Regime::Gold);
     assert_eq!(s.parity, parity + parity * gold.devaluation);

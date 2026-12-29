@@ -244,6 +244,10 @@ struct GoldFile {
     /// with the cover below the legal one at which the AI devalues once.
     #[serde(default)]
     ai_currency: Option<(i64, u16)>,
+    /// `gold_exit_settles`: the weeks short of the legal cover that take a country off gold, and
+    /// the share below its value, per mille, from which a floating currency goes there at once.
+    #[serde(default)]
+    exit_settles: Option<(u16, i64)>,
     /// Legal cover of a central bank the list does not name.
     legal_cover: i64,
     /// (tag, legal cover).
@@ -349,6 +353,10 @@ impl GoldFile {
                 }),
             base_1925: Vec::new(),
             ends_with_reserves: false,
+            settles: (self.exit_settles).map(|(weeks, gap)| crate::econ::gold::ExitSettles {
+                weeks,
+                gap: milli(gap),
+            }),
         })
     }
 }
@@ -2277,6 +2285,15 @@ impl GameData {
                     } else {
                         let mut r = (*g).clone();
                         r.ai = None;
+                        std::sync::Arc::new(r)
+                    }
+                })
+                .map(|g| {
+                    if switches.gold_exit_settles || g.settles.is_none() {
+                        g
+                    } else {
+                        let mut r = (*g).clone();
+                        r.settles = None;
                         std::sync::Arc::new(r)
                     }
                 })

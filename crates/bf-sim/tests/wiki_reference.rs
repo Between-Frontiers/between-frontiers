@@ -473,6 +473,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "No padrão-ouro, o capital privado que sai do país é pago só enquanto o banco central tem reserva; quando ela acaba, o resto espera e o país deixa o ouro na mesma semana. Desligada, o que falta é pago na moeda do próprio país e a fuga continua. Precisa das chaves `gold_standard` e `capital_follows_rate`.",
     ),
     (
+        "gold_exit_settles",
+        "O país que passa quatro anos com menos ouro do que a lei dele exige sai do padrão-ouro, a não ser que o jogador tenha escolhido defender a moeda ou desvalorizá-la; e a moeda que flutua mais de 10 % abaixo do seu valor chega a ele de uma vez. Desligada, o país pode ficar décadas no ouro com os preços caindo, e a subida lenta da moeda depois da saída atrai para um país pequeno o dinheiro do mundo. Precisa da chave `gold_standard`.",
+    ),
+    (
         "folder_delegation",
         "Cada alavanca do seu país é sua, da pasta do governo ou de quem a lei manda. Por ora vale para as pastas da Moeda e do Comércio: o banco central autônomo decide os juros, e a taxa que o governo tinha escolhido fica guardada; a pasta do Comércio muda os pontos por parceiro como a IA faria, e embargo e desvalorização chegam como proposta para você assinar. Desligada, a taxa do governo vale com qualquer banco.",
     ),

@@ -523,6 +523,12 @@
     // claim, and a country with none left leaves gold that week. Needs `gold_standard` and
     // `capital_follows_rate`. Off: what the reserves do not cover is paid in its own currency.
     flight_ends_with_reserves: false,
+    // Leaving gold settles (`docs/state.pt-BR.md`, "A saída do ouro acerta o câmbio"): a country
+    // short of its legal cover for 208 weeks (gold.ron, exit_settles) leaves gold, unless the player
+    // chose to defend the parity or to devalue, and a floating currency more than 10 % below its
+    // value goes there at once. Needs `gold_standard`. Off: the parity can hold for decades of
+    // falling prices, and the slow rise after the exit draws the world's capital there.
+    gold_exit_settles: false,
     // FN4 (docs/war.pt-BR.md, "As forças envelhecem (FN4)"): ships serve 20 years and aircraft 8,
     // then retire; the AI replaces them in the newest generation it can equip (peace.ron, aging).
     // Off: the 1925 fleets and air forces never leave and modernize in place.
