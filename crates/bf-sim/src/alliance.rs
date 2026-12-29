@@ -156,7 +156,7 @@ pub fn pacts(
             .map(|(_, c)| c.tag.as_str())
     };
     let mil = &setup.shadow.military;
-    let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
+    let power = |i: u16| crate::war::crisis::combat_power(mil, world, usize::from(i));
     let hostility = |a: u16, b: u16| rel.pair(a, b).map_or(0, |p| p.hostility);
     // The candidate pairs, the most hostile to their enemy first.
     let mut cands: Vec<(i32, u16, u16, u16)> = Vec::new();
@@ -270,7 +270,7 @@ pub fn deals(
             .map(|(_, c)| c.tag.as_str())
     };
     let mil = &setup.shadow.military;
-    let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
+    let power = |i: u16| crate::war::crisis::combat_power(mil, world, usize::from(i));
     let hostility = |a: u16, b: u16| rel.pair(a, b).map_or(0, |p| p.hostility);
     let free = |a: u16, b: u16| -> Option<(&str, &str)> {
         let (ta, tb) = (tag(a)?, tag(b)?);

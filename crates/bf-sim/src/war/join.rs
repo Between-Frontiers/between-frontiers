@@ -69,7 +69,7 @@ pub fn entries(s: &ShadowSetup, rel: &Relations, world: &GameWorld, year: i32) -
         .map(|i| i as u16);
     let power = |c: u16| -> i128 {
         i128::from(
-            super::crisis::combat_power(&s.military, &world.war, usize::from(c))
+            super::crisis::combat_power(&s.military, world, usize::from(c))
                 .raw()
                 .max(0),
         )

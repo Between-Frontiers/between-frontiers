@@ -2963,6 +2963,9 @@ impl GameData {
             if !(self.switches.training_by_class && self.switches.forces_1925_quality) {
                 peace.training = None;
             }
+            if !self.switches.basic_training {
+                peace.instruction = None;
+            }
             // AE1a: a country born during the campaign raises an army; off, it never does.
             if !self.switches.founding_army {
                 peace.founding = None;

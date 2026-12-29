@@ -217,7 +217,7 @@ fn the_power_expected_of_a_level_is_the_power_it_gives() {
             assert_eq!(w.mobilization.of(ci as u16), Some(level), "{tag}");
             let called = levels::called_men(&mil, &w.war.countries[ci]);
             assert!(called > 0, "{tag} level {level}: reservists report");
-            let got = bf_sim::war::crisis::combat_power(&mil, &w.war, ci).to_f64_lossy();
+            let got = bf_sim::war::crisis::combat_power(&mil, w, ci).to_f64_lossy();
             println!("{tag} level {level}: {expected:.0} expected, {got:.0} measured");
             assert!((expected - got).abs() <= got * 0.2, "{tag} level {level}");
         }

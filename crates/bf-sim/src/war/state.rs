@@ -159,6 +159,10 @@ pub struct PeaceRules {
     /// `training_by_class`); `None` off: every army trains to the full within months.
     #[serde(default)]
     pub training: Option<super::training::TrainingRule>,
+    /// The recruits out of the line while they learn (`war::instruction`, switch
+    /// `basic_training`); `None` off: they count as trained, or lower their formation's training.
+    #[serde(default)]
+    pub instruction: Option<super::instruction::InstructionRule>,
     /// AE1a, the army of a country born during the campaign (`war::founding`, switch
     /// `founding_army`); `None` off: it never has one but by an order or a war.
     #[serde(default)]

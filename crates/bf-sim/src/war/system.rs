@@ -65,6 +65,8 @@ pub struct ForcesChanges {
     reserve: Option<super::reserve::ReserveState>,
     /// RV4: the part-time forces, with the switch `reserve_cohorts` on.
     part_time: Option<super::reserve::PartTimeState>,
+    /// The men in basic instruction, with `basic_training` on.
+    instruction: Option<super::instruction::InstructionState>,
     /// FN4: the ships' and aircraft's cohorts after January, with the switch `force_aging` on.
     ages: Option<super::aging::ForceAges>,
     /// D1: the installments of the countries demobilizing, with `demob_follows_war` on.
@@ -345,6 +347,7 @@ type CountryWeek = (
     Option<Fixed>,
     Option<FolderOrders>,
     Option<super::reserve::PartTime>,
+    Option<super::instruction::CountryInstruction>,
 );
 
 impl Forces {
@@ -957,6 +960,7 @@ impl Forces {
     /// paid, in the order they were placed. Land orders raise a class of men this week, as far
     /// as the money pays the replacement of their equipment over `replace_weeks`; the others
     /// draw on the depot and buy this week's part of their equipment. Returns what is left.
+    /// `learn`: the men in instruction and the training of a new formation, with the switch on.
     fn place_orders(
         &self,
         world: &GameWorld,
@@ -964,6 +968,7 @@ impl Forces {
         c: &mut CountryWar,
         mut money: Fixed,
         prices: &[Fixed],
+        mut learn: Option<(&mut super::instruction::CountryInstruction, Fixed)>,
     ) -> Fixed {
         let mil = &self.military;
         let weeks = i64::from(self.peace.replace_weeks.max(1));
@@ -1035,7 +1040,25 @@ impl Forces {
         for (key, n) in raised {
             // Recruits report untrained and without equipment: the depot and the replacement
             // purchases equip them.
-            join(c, key, n, Fixed::ZERO, Vec::new());
+            // In instruction they are out of the line instead, and the formation keeps its training.
+            let (unit, generation, colonial, _) = key;
+            let training = match learn.as_mut().filter(|_| !colonial) {
+                Some((i, standard)) => {
+                    let spec = mil.spec(unit, generation as usize);
+                    i.enter(
+                        (n * i64::from(spec.men)).to_int_round(),
+                        spec.training_weeks,
+                    );
+                    c.formations
+                        .iter()
+                        .find(|f| {
+                            (f.unit, f.generation, f.colonial, f.raised) == key && !f.called_up
+                        })
+                        .map_or(*standard, |f| f.training)
+                }
+                None => Fixed::ZERO,
+            };
+            join(c, key, n, training, Vec::new());
         }
         c.queue
             .retain(|o| o.delivered < o.ordered || o.built.iter().any(|(_, q)| q.is_positive()));
@@ -1071,7 +1094,7 @@ impl Forces {
         let mut conversions: Vec<super::composition::Conversion> =
             world.war.composition.of(ci as u16).cloned().collect();
         let Some(m) = world.econ.markets.get(ci) else {
-            return (c, conversions, None, None, None, None, None);
+            return (c, conversions, None, None, None, None, None, None);
         };
         let newest = |ty: u16| self.newest(world, ci, ty);
         // The player's orders stay within the caps by type it did not confirm passing (AL3).
@@ -1162,6 +1185,39 @@ impl Forces {
         {
             kept = super::reserve::serving_moves(r);
         }
+        // The recruits in instruction (`Switches::basic_training`). At first they are the classes
+        // of a year like this one: nothing on record says how many there were. The rule waits for
+        // the men of service age, unknown until the first month of demography (15 January 1925):
+        // before it every army would read as one of volunteers.
+        let entrants = |c: &CountryWar, r: Option<&super::reserve::CountryReserve>| {
+            let Some(rule) = &self.peace.instruction else {
+                return 0;
+            };
+            let law = self.conscription(world, ci);
+            let of_age = self.men_of_service_age(world, ci);
+            let drafted = drafted_class(of_age, mil.rules.service_age, law);
+            let months = r.map_or_else(|| rule.months(law), |r| r.serving_months);
+            let army: i64 = (c.formations.iter())
+                .filter(|f| super::instruction::standing(mil, f) && !f.raised)
+                .map(|f| men(mil, f))
+                .sum();
+            rule.entrants(army, drafted as i64, months)
+        };
+        let known = world.instruction.of(ci);
+        let ready = self.peace.instruction.is_some()
+            && (known.is_some() || self.men_of_service_age(world, ci) > 0);
+        let mut learn = ready.then(|| {
+            let mut i = known.cloned().unwrap_or_else(|| {
+                let mut i = super::instruction::CountryInstruction {
+                    country: ci as u16,
+                    ..Default::default()
+                };
+                i.steady(mil, &c.formations, entrants(&c, res.as_ref()));
+                i
+            });
+            i.pass();
+            i
+        });
         // The standard of 1925 (IA10): the share of the full land equipment each formation is
         // made good to, from the purchases and from the depot.
         let keep = |f: &super::state::Formation| -> Fixed {
@@ -1506,7 +1562,12 @@ impl Forces {
                         colonial: false,
                         called_up: false,
                         equipment: Vec::new(),
-                        training: Fixed::ZERO,
+                        // In instruction, out of the line until trained.
+                        training: if learn.is_some() {
+                            standard
+                        } else {
+                            Fixed::ZERO
+                        },
                         raised: false,
                     });
                 // What the budget weighs: the army there is, or the first class.
@@ -1556,14 +1617,25 @@ impl Forces {
                     let factor = target / land_men;
                     for f in c.formations.iter_mut().filter(|f| land(f)) {
                         f.elements *= factor;
-                        // Recruits join untrained: the average falls by the share they are.
-                        if factor > Fixed::ONE {
+                        // Recruits join untrained: the average falls by the share they are. In
+                        // instruction they are out of the line instead.
+                        if factor > Fixed::ONE && learn.is_none() {
                             f.training /= factor;
                         }
+                    }
+                    if let Some(i) = learn.as_mut() {
+                        let now: i64 = (c.formations.iter())
+                            .filter(|f| land(f))
+                            .map(|f| men(mil, f))
+                            .sum();
+                        i.waiting += (now - land_men).max(0);
                     }
                 } else if let Some(mut f) = recruits {
                     f.elements = target / i64::from(mil.spec(f.unit, 0).men.max(1));
                     if men(mil, &f) > 0 {
+                        if let Some(i) = learn.as_mut() {
+                            i.waiting += men(mil, &f);
+                        }
                         c.formations.push(f);
                     }
                 }
@@ -1676,7 +1748,14 @@ impl Forces {
         // not laid down, and the week still counts as stalled.
         let paid = spare.is_positive();
         if paid && !c.queue.is_empty() {
-            spare = self.place_orders(world, ci, &mut c, spare, &m.price);
+            spare = self.place_orders(
+                world,
+                ci,
+                &mut c,
+                spare,
+                &m.price,
+                learn.as_mut().map(|i| (i, standard)),
+            );
         }
         // The conversions of the composition, from what the orders left; without it they wait,
         // and count the week as stalled.
@@ -1851,7 +1930,16 @@ impl Forces {
         if let Some(r) = &res {
             c.reserve = r.men() + part.as_ref().map_or(0, |p| p.men);
         }
-        (c, conversions, res, demob_step, fill, ordered, part)
+        // The recruits: who lacked a week joined the line when the week began; now those who come
+        // in, and no more in all than the army ended the week with.
+        if let Some(i) = learn.as_mut() {
+            let year_day = ctx.date.to_days() - Date::new(ctx.date.year, 1, 1).to_days();
+            let weeks_left = 52 - (year_day / 7).min(51);
+            let n = i.intake(entrants(&c, res.as_ref()), weeks_left, !suspended);
+            i.enter_army(mil, &c.formations, n);
+            i.fit(super::instruction::standing_men(mil, &c));
+        }
+        (c, conversions, res, demob_step, fill, ordered, part, learn)
     }
 }
 
@@ -2044,6 +2132,7 @@ impl System<GameWorld> for Forces {
                 programmes: None,
                 reserve: None,
                 part_time: None,
+                instruction: None,
                 ages: None,
                 demob: None,
                 levels: None,
@@ -2060,6 +2149,7 @@ impl System<GameWorld> for Forces {
         let mut reserves: Vec<super::reserve::CountryReserve> = Vec::new();
         let mut part_time = super::reserve::PartTimeState::default();
         let mut demob = super::demob::DemobState::default();
+        let mut instruction = super::instruction::InstructionState::default();
         // MU1: the ammunition each country at war has this week over what it asked for.
         let mut ammunition = BTreeMap::new();
         // AE1a: in January, the shares under arms the new countries' armies move toward.
@@ -2103,7 +2193,7 @@ impl System<GameWorld> for Forces {
             // With the levels, a country without one stands at peace.
             let level = level.or(self.peace.mobilization.as_ref().map(|_| 0));
             let cw = world.war.countries.get(ci).unwrap_or(&empty);
-            let (c, k, r, d, fill, orders, part) = self.country_week(
+            let (c, k, r, d, fill, orders, part, learn) = self.country_week(
                 ctx,
                 world,
                 ci,
@@ -2120,6 +2210,7 @@ impl System<GameWorld> for Forces {
             folder = folder.or(orders.map(|o| (ci, o)));
             reserves.extend(r);
             part_time.countries.extend(part);
+            instruction.countries.extend(learn);
             if let Some(n) = d {
                 demob.countries.push((ci as u16, n));
             }
@@ -2137,6 +2228,9 @@ impl System<GameWorld> for Forces {
                 countries: reserves,
             });
         let part_time = reserve.is_some().then_some(part_time);
+        // Emptied when the switch is off, also in a save played with it on.
+        let instruction = (self.peace.instruction.is_some() || !world.instruction.is_empty())
+            .then_some(instruction);
         let conversions = self
             .fight
             .is_some()
@@ -2236,6 +2330,7 @@ impl System<GameWorld> for Forces {
             programmes,
             reserve,
             part_time,
+            instruction,
             ages,
             demob,
             levels,
@@ -2264,6 +2359,9 @@ impl System<GameWorld> for Forces {
         }
         if let Some(p) = changes.part_time {
             world.part_time = p;
+        }
+        if let Some(i) = changes.instruction {
+            world.instruction = i;
         }
         if let Some(a) = changes.ages {
             world.force_ages = a;

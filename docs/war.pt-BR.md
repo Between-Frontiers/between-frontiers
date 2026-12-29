@@ -5770,6 +5770,39 @@ só na guerra colonial a que se chega por mar.
 - **Limites.** Quem está em frente ou na reserva não atende à ordem, e a expedição pode ficar abaixo
   da meta. As perdas na colônia ainda saem do exército inteiro, em proporção.
 
+### Os recrutas em instrução (chave `basic_training`, desligada)
+
+Regra em `crates/bf-sim/src/war/instruction.rs`; valores em `data/military/peace.ron`, `instruction`.
+Vale para todos os países ao mesmo tempo. Muda o equilíbrio entre os exércitos, a favor dos de
+serviço longo, e ainda não foi medida.
+
+- **O recruta fica na formação dele.** O país guarda só quantos homens estão em instrução e quantas
+  semanas faltam a cada turma. Comida, soldo, uniforme, equipamento e trabalho não leem isso. As
+  frentes, a guarnição da terra ocupada e a força que a IA compara leem o exército sem esses homens
+  e sem o equipamento que está com eles.
+- **A turma.** Toda semana entra quem substitui os que acabam o serviço: os conscritos pelo tempo de
+  serviço, a carreira e os voluntários por sete anos. O tamanho do exército não muda. Ficam fora da
+  linha pelas semanas do tipo (`training_weeks` de `units.ron`; 16 na infantaria).
+- **O tamanho em regime,** com 16 semanas e 15 % de carreira: 27 % do exército com serviço de 12
+  meses, 18 % com 18, 14 % com 24 e 4 % num exército de voluntários.
+- **O crescimento de janeiro** conta no exército em 1/1, como antes, e entra em instrução ao longo
+  do ano, no ritmo da turma ou no que o encerre até dezembro. Enquanto espera, está fora da linha.
+- **A encomenda de forças** entra em instrução a cada leva semanal.
+- **Uma penalidade só.** Com a chave, o recruta não baixa mais o treino da formação, nem a
+  prontidão com que a IA decide honrar uma aliança: ela compara a linha com a própria linha
+  equipada e treinada por inteiro.
+- **Quem não passa por ela.** O reservista chamado, que já foi treinado, e a tropa colonial, que
+  segue a regra de antes.
+- **Na mobilização** que suspende a dispensa, ninguém vai para casa e a turma não se renova: as que
+  estão em curso se formam e a linha enche. Na volta à paz a turma recomeça, uma semana por vez.
+- **Em 1/1/1925** não há fonte de quantos recrutas havia. O estoque sai da própria regra: as turmas
+  de um ano igual àquele, espalhadas por igual. A regra começa na semana seguinte a 15/1/1925,
+  quando a demografia dá os homens em idade de servir; antes disso não há turma a contar.
+- **Save.** `GameWorld::instruction`, versão 124.
+- **Limites.** A tropa desembarcada numa colônia não desconta os recrutas. O jogador ainda não pode
+  mandar o recruta à linha antes da hora. As baixas saem da linha; quando o exército encolhe por
+  outro caminho, saem primeiro os últimos a entrar só se faltar gente.
+
 ### As frentes da IA (FN13, chave `ai_fronts`, desligada)
 
 Decisão do dono em 2026-12-03 ("recomendadas"): objetivo nos estados reivindicados e reserva na

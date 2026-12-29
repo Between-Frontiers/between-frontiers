@@ -118,6 +118,15 @@
         career_mille: 150, months: [(0, 84), (300, 12), (800, 24)], volunteer_law: 20,
         reference: ["FRA", "ITA", "JAP"],
     )),
+    // DF10-A (switch basic_training, off; war::instruction): the recruits are out of the line for
+    // the training_weeks of their type (units.ron).
+    // - career_mille: as conscript_pay.cadre_mille above, the same sources.
+    // - volunteer_months: as budget.volunteer_months, and the career men's too. DESIGN VALUE for
+    //   these.
+    // - months: as law_months of the reserve, used only where the reserve by cohort is off.
+    instruction: Some((
+        career_mille: 150, volunteer_months: 84, months: [(0, 0), (300, 12), (800, 24)],
+    )),
     // AE1a (switch founding_army, off): the army of a country born during the campaign moves toward
     // the median share under arms of the countries with an army and the same military law.
     // - laws: the `conscription` effect from which each group starts (data/politics/laws.ron:

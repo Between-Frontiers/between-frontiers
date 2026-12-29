@@ -73,6 +73,8 @@
         "economic_crisis", "law_takes_time",
     ],
     left_out: {
+        "basic_training":
+            "changes the balance between the armies and has not been measured yet",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":

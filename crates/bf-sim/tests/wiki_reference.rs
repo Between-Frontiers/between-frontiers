@@ -401,6 +401,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Os homens que o jogador desembarca numa colônia em revolta são contingentes de verdade: contam os que vieram da metrópole e estão parados no teatro da colônia, e a ordem da expedição manda contingentes para lá. Quem luta na colônia não luta ao mesmo tempo numa frente. Uma colônia no mesmo teatro da capital, como a Coreia para o Japão, segue a regra de antes. Precisa de `theatre_goals`. Desligada, a expedição é um número à parte, e os mesmos homens contam também nas frentes.",
     ),
     (
+        "basic_training",
+        "O recruta aprende antes de ir para a linha. Em todos os países, a turma do ano, os homens do crescimento de janeiro e os das forças encomendadas ficam fora das frentes e das guarnições pelas semanas de treino do tipo deles, 16 na infantaria. Continuam no exército: comem, recebem soldo e deixam o trabalho. O reservista chamado já foi treinado e não passa por isso. Precisa de `forces`. Desligada, o recruta luta desde o primeiro dia, e o que entra por crescimento ou encomenda baixa o treino da tropa.",
+    ),
+    (
         "family_hours_unpaid",
         "Ao pesar a troca por máquina, a fazenda só conta como economia a mão de obra que ela paga: a família camponesa come trabalhando ou não. Desligada, cada pessoa que a máquina substitui conta como um salário poupado.",
     ),

@@ -41,6 +41,7 @@ pub mod founding;
 pub mod fronts;
 pub mod goals;
 pub mod grievance;
+pub mod instruction;
 pub mod join;
 pub mod late;
 pub mod ledger;
@@ -194,6 +195,9 @@ pub fn load(
             return Err(format!("{}: {why}", peace_path.display()));
         }
         if let Some(Err(why)) = peace.training.as_ref().map(|r| r.validate()) {
+            return Err(format!("{}: {why}", peace_path.display()));
+        }
+        if let Some(Err(why)) = peace.instruction.as_ref().map(|r| r.validate()) {
             return Err(format!("{}: {why}", peace_path.display()));
         }
         Some(peace)

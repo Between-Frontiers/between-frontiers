@@ -569,6 +569,11 @@
     // and the expedition's order sends contingents there. Needs `theatre_goals`. Off: the landed
     // are a number apart, and stand on the fronts too.
     expedition_by_contingent: false,
+    // The recruits learn before they stand in the line (`docs/war.pt-BR.md`, "Os recrutas em
+    // instrução"; peace.ron, `instruction`): in every country, those of the class, of January's
+    // growth and of an order are out of the fronts and garrisons for the weeks of their type.
+    // Needs `forces`. Off: they fight from the first day.
+    basic_training: false,
     // The gold standard's regimes and rule (`docs/state.pt-BR.md`, "Padrão-ouro, reservas e
     // balanço de pagamentos", slice 3): who is on gold in 1925 (`data/economy/gold.ron`), the
     // cover rule, exits, contagion, returns and the loss of who holds a falling currency. Needs
