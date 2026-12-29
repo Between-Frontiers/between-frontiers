@@ -651,6 +651,11 @@ fn end_pick(state: &mut State, shared: &mut Shared, year: i32) {
 fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
     let mut out = None;
     let now = ui.input(|i| i.time);
+    // Asked before the snapshot is taken: true, then, of the snapshot itself.
+    let settled = state.sim.settled();
+    if let Some(w) = &mut state.government {
+        w.orders.settled = settled;
+    }
     let snap = state.sim.snapshot();
 
     // Automatic restore point on the interval's calendar boundary: the simulation writes it

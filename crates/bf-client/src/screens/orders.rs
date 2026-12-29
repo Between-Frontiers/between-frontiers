@@ -20,9 +20,11 @@ use super::forces::{
     OrdersUi, Step, arms_units, confirm_step, counted, domain_key, unit_amount, unit_name,
 };
 use super::government::TabContext;
-use crate::forces_view::ForcesView;
+use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
-use crate::orders_view::{ArmsCap, OrderRow, Orderable, OrdersView, Progress, ThreatOrders};
+use crate::orders_view::{
+    ArmsCap, Batch, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
+};
 use crate::text::{country_name, money_short, month_year};
 
 fn arg(s: String) -> Arg<'static> {
@@ -37,8 +39,6 @@ const SHEET_MIN: f32 = 470.0;
 /// The most room of what the order costs, and the least of the warnings beside it.
 const ANSWERS_W: f32 = 520.0;
 const NOTICES_MIN: f32 = 220.0;
-/// The least width of the way back from a large order, in the place of the button that asked it.
-const BACK_MIN: f32 = 96.0;
 /// Heights of a line of the catalogue: the least, and the most when there is room.
 const ENTRY_H: [f32; 2] = [26.0, 30.0];
 /// The three domains side by side, and the least width of one.
@@ -88,7 +88,6 @@ pub fn part(st: &OrdersUi) -> u8 {
 fn leave(st: &mut OrdersUi) {
     st.unit = None;
     st.placed = None;
-    st.confirming = false;
     st.breach_confirm = false;
     st.secret_confirm = false;
 }
@@ -109,15 +108,51 @@ pub(super) fn enter_queue(st: &mut OrdersUi) {
     st.from_table = true;
 }
 
-/// An order just sent, until the player does something else.
+/// What was ordered of a type since its sheet was opened, a click after the other.
 #[derive(Clone, Debug)]
 pub struct Placed {
     unit: String,
+    /// The orders, first to last.
+    sent: Vec<Sent>,
+    /// How many of them the view already counts.
+    seen: usize,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sent {
+    elements: u32,
     colonial: bool,
-    /// What was ordered: "3 submarines".
-    amount: String,
-    /// The orders in the queue before it.
-    before: usize,
+    /// The week of the click ([`week_of`]).
+    week: i64,
+}
+
+impl Placed {
+    fn total(&self) -> u32 {
+        self.sent.iter().map(|s| s.elements).sum()
+    }
+
+    /// The last of them in the queue: the last of the type from the same place.
+    fn row<'a>(&self, view: &'a OrdersView) -> Option<&'a OrderRow> {
+        let last = self.sent.last()?;
+        let mut rows = view.rows.iter().rev();
+        rows.find(|r| r.unit == self.unit && r.colonial == last.colonial)
+    }
+
+    /// Whether the last order can still be taken back as if it had never been made: in the week
+    /// of its click and before anything was paid for it.
+    fn undoes(&self, view: &OrdersView, settled: bool, week: i64) -> bool {
+        let Some(last) = self.sent.last().filter(|s| s.week == week) else {
+            return false;
+        };
+        let same = |r: &OrderRow| r.untouched() && r.ordered == f64::from(last.elements);
+        !settled || self.row(view).is_some_and(same)
+    }
+}
+
+/// Elements ordered that the view does not count yet: a treaty's cap has to.
+fn coming(st: &OrdersUi) -> u32 {
+    let placed = st.placed.as_ref().filter(|_| !st.settled);
+    placed.map_or(0, |p| p.sent[p.seen..].iter().map(|s| s.elements).sum())
 }
 
 fn pick(st: &mut OrdersUi, unit: &str) {
@@ -450,8 +485,12 @@ struct Asked {
 }
 
 impl Asked {
-    fn of(o: &Orderable, count: u32) -> Self {
-        let kept = o.cap.map_or(count, |c| c.kept(count));
+    /// `coming`: what was ordered and the view does not count yet ([`coming`]).
+    fn of(o: &Orderable, count: u32, coming: u32) -> Self {
+        let kept = o.cap.map_or(count, |mut c| {
+            c.ordered += i64::from(coming) * c.per_element.max(1);
+            c.kept(count)
+        });
         // With nothing going in, the cost is that of what was asked.
         let n = f64::from(if kept == 0 { count } else { kept });
         Self {
@@ -506,7 +545,7 @@ fn sheet(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView
     if o.no_maker {
         locked(ui, cx, o);
     } else {
-        let asked = Asked::of(o, cx.orders.count.clamp(1, MAX_COUNT));
+        let asked = Asked::of(o, cx.orders.count.clamp(1, MAX_COUNT), coming(cx.orders));
         let gap = ui.spacing().item_spacing.x;
         let whole = ui.available_width();
         let left = ANSWERS_W.min(whole);
@@ -530,10 +569,36 @@ fn sheet(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView
     bf_ui_kit::gap(ui, space::MD);
     generations(ui, cx, o);
     // The old ones that take the new equipment by themselves.
-    let own = f.rows.iter().filter(|r| r.unit == o.unit);
-    for (r, m) in own.filter_map(|r| Some((r, r.modernizing?))) {
-        bf_ui_kit::small(ui, &modernizing(i18n, r, m));
+    for r in modernized(&f.rows, &o.unit) {
+        if let Some(m) = r.modernizing {
+            bf_ui_kit::small(ui, &modernizing(i18n, &r, m));
+        }
     }
+}
+
+/// The rows of `unit` that move by themselves to a newer generation, those of the metropole and
+/// of the colonies as one: it is the same exchange.
+fn modernized(rows: &[ForceRow], unit: &str) -> Vec<ForceRow> {
+    let mut out: Vec<ForceRow> = Vec::new();
+    for r in rows.iter().filter(|r| r.unit == unit) {
+        let Some(m) = r.modernizing else {
+            continue;
+        };
+        let same = |x: &&mut ForceRow| {
+            x.generation == r.generation && x.modernizing.is_some_and(|y| y.to == m.to)
+        };
+        match out.iter_mut().find(same) {
+            Some(x) => {
+                x.elements += r.elements;
+                x.men += r.men;
+                if let Some(y) = &mut x.modernizing {
+                    y.most += m.most;
+                }
+            }
+            None => out.push(r.clone()),
+        }
+    }
+    out
 }
 
 /// "Up to 1,200 men a year pass to the 2nd…".
@@ -642,104 +707,80 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
     bf_ui_kit::stat_row(ui, &i18n.tr("orders-lead"), &lead);
 }
 
-/// The click that orders, in the foot under the sheet: a large order asks for a second one, with
-/// what it is in short beside it.
+/// The click that orders, in the foot under the sheet. The button keeps its place and each click
+/// is one more order; beside it, what was ordered since the sheet was opened.
 fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable) {
     let i18n = cx.i18n;
-    if let Some(p) = cx.orders.placed.clone().filter(|p| p.unit == o.unit) {
-        sent(ui, cx, view, o, &p);
-        return;
-    }
-    let st = &mut *cx.orders;
-    let asked = Asked::of(o, st.count.clamp(1, MAX_COUNT));
-    let order = GameCommand::OrderForces {
-        tag: cx.tag.to_owned(),
-        unit: o.unit.clone(),
-        elements: asked.kept,
-        colonial: view.colonies && st.colonial,
+    let asked = {
+        let st = &mut *cx.orders;
+        if let Some(p) = st.placed.as_mut().filter(|_| st.settled) {
+            p.seen = p.sent.len();
+        }
+        Asked::of(o, st.count.clamp(1, MAX_COUNT), coming(st))
     };
-    // How large it is, by what goes in.
-    let large = crate::orders_view::is_large(o, asked.kept, view.military_year);
-    let reached = reach(i18n, o, asked.shown());
-    let amount = reached.clone();
-    let placed = Placed {
-        unit: o.unit.clone(),
-        colonial: view.colonies && st.colonial,
-        amount: reached,
-        before: view.rows.len(),
-    };
-    // What the order is in short, in two lines beside the button.
-    let short = |ui: &mut Ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
+    let amount = reach(i18n, o, asked.shown());
+    let says = i18n.tr_args(verb(o), &[("amount", arg(amount.clone()))]);
+    let on = asked.kept > 0;
+    let b = Button::primary(&says)
+        .size(ButtonSize::Medium)
+        .enabled(on)
+        .show(ui);
+    if cx.orders.placed.is_some() {
+        placed(ui, cx, view, o);
+    } else if cx.orders.strip_scrolls {
+        // A low window may cut the page above: the cost and the time stay with the button.
+        beside_button(ui, |ui| {
             let lead = ("lead", arg(lead(i18n, o)));
-            bf_ui_kit::body(
-                ui,
-                &i18n.tr_args("orders-confirm", &[("amount", arg(amount.clone())), lead]),
-            );
+            let order = [("amount", arg(amount)), lead];
+            bf_ui_kit::body(ui, &i18n.tr_args("orders-confirm", &order));
             let cost = [
                 ("build", arg(money_short(i18n, asked.build))),
                 ("yearly", arg(money_short(i18n, asked.yearly))),
             ];
             bf_ui_kit::small(ui, &i18n.tr_args("orders-confirm-cost", &cost));
         });
-    };
-    if !(st.confirming && large && asked.kept > 0) {
-        let says = i18n.tr_args(verb(o), &[("amount", arg(amount.clone()))]);
-        let first = Button::primary(&says)
-            .size(ButtonSize::Medium)
-            .enabled(asked.kept > 0);
-        // A low window may cut the page above: the cost and the time stay with the button.
-        let b = if st.strip_scrolls {
-            ui.horizontal(|ui| {
-                let b = first.show(ui);
-                short(ui);
-                b
-            })
-            .inner
-        } else {
-            first.show(ui)
-        };
-        if asked.kept > 0 && (b.clicked() || keys::single(ui, "orders.place", 'O', b.rect)) {
-            if large {
-                st.confirming = true;
-                st.place_w = b.rect.width();
-            } else {
-                cx.commands.push(order);
-                st.placed = Some(placed);
-            }
-        }
-        return;
     }
-    ui.horizontal(|ui| {
-        // Where the first click was is the way back: a double click never confirms.
-        let no = Button::secondary(&i18n.tr("orders-confirm-no"))
-            .size(ButtonSize::Medium)
-            .width(st.place_w.max(BACK_MIN))
-            .show(ui);
-        if no.clicked() || keys::single(ui, "orders.no", 'N', no.rect) {
-            st.confirming = false;
-        }
-        let yes = Button::primary(&i18n.tr("orders-confirm-yes"))
-            .size(ButtonSize::Medium)
-            .show(ui);
-        if yes.clicked() || keys::single(ui, "orders.yes", 'Y', yes.rect) {
-            cx.commands.push(order);
-            st.confirming = false;
-            st.placed = Some(placed);
-        }
-        short(ui);
+    if on && (b.clicked() || keys::single(ui, "orders.place", 'O', b.rect)) {
+        let st = &mut *cx.orders;
+        let colonial = view.colonies && st.colonial;
+        cx.commands.push(GameCommand::OrderForces {
+            tag: cx.tag.to_owned(),
+            unit: o.unit.clone(),
+            elements: asked.kept,
+            colonial,
+        });
+        let p = st.placed.get_or_insert_with(|| Placed {
+            unit: o.unit.clone(),
+            sent: Vec::new(),
+            seen: 0,
+        });
+        p.sent.push(Sent {
+            elements: asked.kept,
+            colonial,
+            week: week_of(cx.snap.date),
+        });
+        // Until the next frame knows it is on its way.
+        st.settled = false;
+    }
+}
+
+/// Two lines beside the button of the order.
+fn beside_button(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        add(ui);
     });
 }
 
-/// In the place of the button once the order is sent: what was ordered, when it is delivered and
-/// the way to it in the queue. It stays until the player does something else.
-fn sent(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, p: &Placed) {
+/// Beside the button: how much was ordered since the sheet was opened and when the last of it is
+/// delivered, the way to it in the queue and, until its week turns, the way back.
+fn placed(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable) {
     let i18n = cx.i18n;
-    // Its line in the queue, once the simulation took it: the last of the type.
-    let row = (view.rows.iter().rev())
-        .find(|r| r.unit == p.unit && r.colonial == p.colonial)
-        .filter(|_| view.rows.len() > p.before);
+    let Some(p) = cx.orders.placed.as_ref() else {
+        return;
+    };
+    let settled = cx.orders.settled;
+    let row = p.row(view).filter(|_| settled);
     let when = if view.spare_week <= 0.0 {
         i18n.tr("orders-sent-waits")
     } else {
@@ -752,22 +793,48 @@ fn sent(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, 
         };
         i18n.tr_args(key, &month)
     };
-    let args = [("amount", arg(p.amount.clone())), ("when", arg(when))];
-    ui.horizontal(|ui| {
-        bf_ui_kit::body(ui, &i18n.tr_args("orders-sent", &args));
-        let see = bf_ui_kit::link(ui, &i18n.tr("orders-sent-see"));
-        if see.clicked() || keys::single(ui, "orders.sent", 'Y', see.rect) {
-            cx.orders.queue_open = true;
-            cx.orders.from_table = false;
-            cx.orders.sought = row.map(|r| (r.index, true));
-            cx.orders.placed = None;
-        }
-        let again = Button::secondary(&i18n.tr("orders-sent-again"))
-            .size(ButtonSize::Small)
-            .show(ui);
-        if again.clicked() || keys::single(ui, "orders.again", 'O', again.rect) {
-            cx.orders.placed = None;
-        }
+    let args = [
+        ("amount", arg(reach(i18n, o, p.total()))),
+        ("when", arg(when)),
+    ];
+    let said = i18n.tr_args("orders-sent", &args);
+    let undoes = p.undoes(view, settled, week_of(cx.snap.date));
+    let undoes = (p.sent.last().copied()).filter(|_| undoes);
+    let index = row.map(|r| r.index);
+    beside_button(ui, |ui| {
+        bf_ui_kit::body(ui, &said);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
+            let see = bf_ui_kit::link(ui, &i18n.tr("orders-sent-see"));
+            if see.clicked() || keys::single(ui, "orders.sent", 'Y', see.rect) {
+                cx.orders.queue_open = true;
+                cx.orders.from_table = false;
+                cx.orders.sought = index.map(|k| (k, true));
+            }
+            let Some(last) = undoes else {
+                return;
+            };
+            ui.add_space(space::SM);
+            let undo = bf_ui_kit::link(ui, &i18n.tr("orders-undo"));
+            let of = [("amount", arg(reach(i18n, o, last.elements)))];
+            let tip = i18n.tr_args("orders-undo-tip", &of);
+            let undo = undo.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+            let pressed = undo.clicked() || keys::single(ui, "orders.undo", 'N', undo.rect);
+            // Its place in the queue is known once the view shows it.
+            if let (true, Some(index)) = (pressed, index) {
+                cx.commands.push(GameCommand::CancelOrder {
+                    tag: cx.tag.to_owned(),
+                    index,
+                });
+                let st = &mut *cx.orders;
+                st.settled = false;
+                if let Some(p) = &mut st.placed {
+                    p.sent.pop();
+                    p.seen = p.seen.min(p.sent.len());
+                }
+                st.placed.take_if(|p| p.sent.is_empty());
+            }
+        });
     });
 }
 
@@ -812,10 +879,7 @@ fn counter(
         + space::LG;
     let from = |ui: &mut Ui, st: &mut OrdersUi| {
         let tips = ["1", "2"].map(|n| keys::Tip::Item('I', format!("orders.colonial.{n}"), n));
-        if keys::segmented(ui, &mut st.colonial, &options, &tips) {
-            st.confirming = false;
-            st.placed = None;
-        }
+        keys::segmented(ui, &mut st.colonial, &options, &tips);
     };
     // The line starts as tall as its tallest, for all in it to sit on one centre.
     let was = ui.spacing().interact_size.y;
@@ -879,8 +943,6 @@ fn how_many(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, o: &Orderable, count: u
     let step = super::gov_ui::step_to(step, count as i32, 1, 1.0, 1, MAX_COUNT as i32);
     if let Some(to) = step.map(|x| x as u32).or(to) {
         st.count = to;
-        st.confirming = false;
-        st.placed = None;
     }
 }
 
@@ -1198,7 +1260,9 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
             rule(ui);
         }
         let room = egui::vec2(ui.available_width(), LINE_H - ui.spacing().item_spacing.y);
-        ui.allocate_ui(room, |ui| {
+        // On the centre of a line of one height, whatever is beside it: the button never moves.
+        let line = egui::Layout::left_to_right(egui::Align::Center);
+        ui.allocate_ui_with_layout(room, line, |ui| {
             ui.set_min_height(room.y);
             place(ui, cx, view, o);
         });
@@ -1213,8 +1277,8 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     }
     if cx.orders.queue_open {
         bf_ui_kit::small_in(ui, &i18n.tr("orders-rule"), 2);
-    } else if let Some(r) = view.rows.first() {
-        row(ui, cx, view, r, false);
+    } else if let Some(b) = batches(&view.rows).first() {
+        row(ui, cx, view, b, false);
     } else {
         bf_ui_kit::muted(ui, &i18n.tr("orders-none"));
     }
@@ -1238,7 +1302,6 @@ fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
         if b.clicked() || keys::single(ui, "orders.queue", 'V', b.rect) {
             cx.orders.queue_open = !open;
             cx.orders.sought = None;
-            cx.orders.placed = None;
             // Back to where the queue was opened from.
             if std::mem::take(&mut cx.orders.from_table) && open {
                 cx.orders.step = Step::Table;
@@ -1294,8 +1357,8 @@ fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
             ];
             let heads = heads.map(|k| i18n.tr(k));
             queued_heads(ui, [&heads[0], &heads[1], &heads[2], &heads[3]]);
-            for r in &view.rows {
-                row(ui, cx, view, r, undated);
+            for b in &batches(&view.rows) {
+                row(ui, cx, view, b, undated);
             }
         });
     }
@@ -1345,10 +1408,14 @@ fn cancelling(d: Domain) -> &'static str {
     }
 }
 
-/// An order of the queue and, once its cancel is pressed, what cancelling does and the click
-/// that does it. `undated`: the head of the column says that none has a month.
-fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, undated: bool) {
+/// An order of the queue, or equal ones in a row, and, once its cancel is pressed, what
+/// cancelling does and the click that does it. `undated`: the head of the column says that none
+/// has a month.
+fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, undated: bool) {
     let i18n = cx.i18n;
+    let r = &batch.row;
+    let orders = batch.indexes.len();
+    let many = [("n", Arg::Num(orders as f64))];
     let st = &mut *cx.orders;
     let several = (view.orderable.iter()).any(|o| o.unit == r.unit && o.ladder.len() > 1);
     let mut name = unit_name(i18n, &r.unit);
@@ -1357,6 +1424,9 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
         name = format!("{name} · {}", ordinal(i18n, g));
     }
     let mut origin = Vec::new();
+    if orders > 1 {
+        origin.push(i18n.tr_args("orders-together", &many));
+    }
     if r.colonial {
         origin.push(i18n.tr("orders-colonial"));
     }
@@ -1387,7 +1457,8 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
     if !r.abroad.is_empty() {
         tip.push(bought(i18n, &r.abroad));
     }
-    let sought = st.sought.as_ref().is_some_and(|(k, _)| *k == r.index);
+    let sought = (st.sought.as_ref()).is_some_and(|(k, _)| batch.indexes.contains(k));
+    let this = Some((r.index, view.rows.len()));
     let shown = Queued {
         troop: &r.unit,
         name: &name,
@@ -1397,7 +1468,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
         alarm,
         expected: &expected,
         cancel: &i18n.tr("orders-cancel"),
-        cancel_on: st.cancel != Some(r.index),
+        cancel_on: st.cancel != this,
         picked: sought,
         tip: &tip.join("\n"),
     }
@@ -1410,25 +1481,51 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
     let id = format!("orders.cancel.{}", r.index);
     let key = (r.index + 1).to_string();
     if shown.cancel.clicked() || keys::item(ui, 'C', id, &key, shown.cancel.rect) {
-        st.cancel = Some(r.index);
+        st.cancel = this;
         // The foot has no room for what cancelling does.
         st.queue_open = true;
     }
-    if st.cancel != Some(r.index) || !st.queue_open {
+    if st.cancel != this || !st.queue_open {
         return;
     }
     notice(ui, true, |ui| {
         bf_ui_kit::small(ui, &i18n.tr(cancelling(r.domain)));
         ui.horizontal(|ui| {
-            let yes = Button::danger(&i18n.tr("orders-cancel-yes"))
+            // While a command is on its way the places in the queue may be others.
+            let on = st.settled;
+            let all = match orders {
+                1 => i18n.tr("orders-cancel-yes"),
+                _ => i18n.tr_args("orders-cancel-all", &many),
+            };
+            let yes = Button::danger(&all)
                 .size(ButtonSize::Small)
+                .enabled(on)
                 .show(ui);
-            if yes.clicked() || keys::single(ui, "orders.cancel.yes", 'Y', yes.rect) {
+            let mut gone: &[u32] = &[];
+            if on && (yes.clicked() || keys::single(ui, "orders.cancel.yes", 'Y', yes.rect)) {
+                gone = &batch.indexes;
+            }
+            if orders > 1 {
+                let last = Button::secondary(&i18n.tr("orders-cancel-last"))
+                    .size(ButtonSize::Small)
+                    .enabled(on)
+                    .show(ui);
+                if on && (last.clicked() || keys::single(ui, "orders.cancel.last", 'U', last.rect))
+                {
+                    gone = &batch.indexes[orders - 1..];
+                }
+            }
+            // The last first: taking one out moves only those after it.
+            for index in gone.iter().rev() {
                 cx.commands.push(GameCommand::CancelOrder {
                     tag: cx.tag.to_owned(),
-                    index: r.index,
+                    index: *index,
                 });
+            }
+            if !gone.is_empty() {
                 st.cancel = None;
+                // What was ordered on this visit is no longer what the sheet said.
+                st.placed = None;
             }
             let no = Button::ghost(&i18n.tr("orders-keep"))
                 .size(ButtonSize::Small)

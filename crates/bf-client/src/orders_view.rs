@@ -686,15 +686,82 @@ pub fn read(
     })
 }
 
-/// An order large enough to ask twice: its build cost is at least this share of a year of the
-/// military budget, or it takes at least this many weeks (a battleship, a carrier).
-pub const LARGE_SHARE: f64 = 0.10;
-pub const LARGE_WEEKS: u32 = 104;
+/// Equal orders that follow one another in the queue, read as one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Batch {
+    /// The orders together: its `index` is that of the first.
+    pub row: OrderRow,
+    /// Position of each in the queue, first to last.
+    pub indexes: Vec<u32>,
+}
 
-/// Whether ordering `elements` of `o` asks for a confirmation.
-pub fn is_large(o: &Orderable, elements: u32, military_year: f64) -> bool {
-    let cost = o.build_cost * f64::from(elements);
-    o.weeks >= LARGE_WEEKS || (military_year > 0.0 && cost >= military_year * LARGE_SHARE)
+impl OrderRow {
+    /// Nothing was paid, built or called up for it yet: taking it back leaves no trace.
+    pub fn untouched(&self) -> bool {
+        let begun = match self.progress {
+            Progress::Raising { reported } => reported,
+            Progress::Building { built } => built,
+        };
+        self.generation.is_none()
+            && self.waiting_weeks == 0
+            && self.delivered <= 0.0
+            && begun <= 0.0
+    }
+
+    /// Whether `next` says the same but for how many: the same type, from the same place, as
+    /// long stopped and for the same month.
+    fn same(&self, next: &Self) -> bool {
+        self.unit == next.unit
+            && self.generation == next.generation
+            && self.colonial == next.colonial
+            && self.abroad == next.abroad
+            && self.no_maker == next.no_maker
+            && self.waiting_weeks == next.waiting_weeks
+            && self.weeks == next.weeks
+            && self.expected == next.expected
+    }
+
+    fn join(&mut self, next: &Self) {
+        let left = [&*self, next].map(|r| (r.ordered - r.delivered).max(0.0));
+        self.ordered += next.ordered;
+        self.delivered += next.delivered;
+        self.progress = match (&self.progress, &next.progress) {
+            (Progress::Building { built: a }, Progress::Building { built: b }) => {
+                let all = left[0] + left[1];
+                let built = if all > 0.0 {
+                    (a * left[0] + b * left[1]) / all
+                } else {
+                    0.0
+                };
+                Progress::Building { built }
+            }
+            _ => Progress::Raising {
+                reported: if self.ordered > 0.0 {
+                    self.delivered / self.ordered
+                } else {
+                    0.0
+                },
+            },
+        };
+    }
+}
+
+/// The queue with equal orders in a row added up.
+pub fn batches(rows: &[OrderRow]) -> Vec<Batch> {
+    let mut out: Vec<Batch> = Vec::new();
+    for r in rows {
+        match out.last_mut().filter(|b| b.row.same(r)) {
+            Some(b) => {
+                b.row.join(r);
+                b.indexes.push(r.index);
+            }
+            None => out.push(Batch {
+                row: r.clone(),
+                indexes: vec![r.index],
+            }),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -746,19 +813,55 @@ mod tests {
         );
     }
 
+    fn cruisers(index: u32, ordered: f64, built: f64) -> OrderRow {
+        OrderRow {
+            index,
+            unit: "cruiser".into(),
+            domain: Domain::Sea,
+            generation: None,
+            colonial: false,
+            ordered,
+            delivered: 0.0,
+            progress: Progress::Building { built },
+            weeks: Some(104),
+            waiting_weeks: 0,
+            abroad: Vec::new(),
+            no_maker: false,
+            expected: Some((1927, 1)),
+        }
+    }
+
     #[test]
-    fn a_battleship_asks_twice_and_a_small_order_does_not() {
-        assert!(is_large(&battleship(), 1, 1.0e12));
-        let infantry = Orderable {
-            unit: "infantry".into(),
-            domain: Domain::Land,
-            weeks: 12,
-            training_weeks: Some(16),
-            build_cost: 1.0e6,
-            ..battleship()
+    fn equal_orders_in_a_row_are_read_as_one() {
+        let mut other = cruisers(2, 1.0, 0.0);
+        other.expected = Some((1927, 3));
+        let rows = [
+            cruisers(0, 1.0, 0.4),
+            cruisers(1, 3.0, 0.0),
+            other,
+            cruisers(3, 5.0, 0.0),
+        ];
+        let b = batches(&rows);
+        let indexes: Vec<_> = b.iter().map(|b| b.indexes.clone()).collect();
+        assert_eq!(indexes, [vec![0, 1], vec![2], vec![3]]);
+        assert_eq!(b[0].row.ordered, 4.0);
+        // Four tenths of one of four ships.
+        let Progress::Building { built } = b[0].row.progress else {
+            panic!("ships are built")
         };
-        assert!(!is_large(&infantry, 2, 100.0e6));
-        assert!(is_large(&infantry, 10, 100.0e6));
+        assert!((built - 0.1).abs() < 1e-9, "{built}");
+    }
+
+    #[test]
+    fn an_order_is_untouched_until_its_first_week() {
+        assert!(cruisers(0, 1.0, 0.0).untouched());
+        assert!(!cruisers(0, 1.0, 0.1).untouched());
+        let mut laid = cruisers(0, 1.0, 0.0);
+        laid.generation = Some(1);
+        assert!(!laid.untouched());
+        let mut stopped = cruisers(0, 1.0, 0.0);
+        stopped.waiting_weeks = 1;
+        assert!(!stopped.untouched());
     }
 
     fn hungary() -> (bf_sim::data::GameData, bf_sim::game::GameWorld, usize) {

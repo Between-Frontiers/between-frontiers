@@ -1,6 +1,6 @@
 //! Prints of "New forces" in the Defence folder, the nine cases of its drawing and those it left
 //! open: the catalogue, a type with no room in the budget, a treaty's cap, the ladder, what is
-//! bought abroad, the table that leads there, the large order and the queue.
+//! bought abroad, the table that leads there, orders one after the other and the queue.
 //! `cargo test -p bf-client --test shots_new_forces -- --ignored`; images in
 //! `target/screenshots/new-forces/`.
 
@@ -200,7 +200,7 @@ fn the_cases_of_new_forces() {
         ("artillery", 5),
     ];
     let mut britain = campaign("GBR", &orders, Date::new(1925, 9, 2));
-    // A: the catalogue. D: the ladder of five. H: the large order, asked and confirmed.
+    // A: the catalogue. D: the ladder of five. H: an order of years, and the way back.
     for (locale, lang, fighters, carriers) in [
         ("pt-BR", "pt", "Caças", "Porta-aviões"),
         ("en", "en", "Fighters", "Aircraft carriers"),
@@ -236,17 +236,21 @@ fn the_cases_of_new_forces() {
                 "Construir 1 "
             },
         );
-        print(&mut h, &format!("h-carrier-confirm-{lang}"));
-        // The moment after the click that orders.
+        print(&mut h, &format!("h-carrier-placed-{lang}"));
+        // Three clicks on the same button, the last one taken back.
         sheet(&mut h, fighters);
-        press(
-            &mut h,
-            if lang == "en" {
-                "Produce 1 "
-            } else {
-                "Fabricar 1 "
-            },
-        );
+        for _ in 0..3 {
+            press(
+                &mut h,
+                if lang == "en" {
+                    "Produce 1 "
+                } else {
+                    "Fabricar 1 "
+                },
+            );
+        }
+        print(&mut h, &format!("j-three-{lang}"));
+        press(&mut h, if lang == "en" { "Undo" } else { "Desfazer" });
         print(&mut h, &format!("j-sent-{lang}"));
         // I: the queue, and a cancellation asked.
         forces::open_queue(&h.ctx);
@@ -266,7 +270,7 @@ fn the_cases_of_new_forces() {
     sheet(&mut h, "Porta-aviões");
     print(&mut h, "h-carrier-960");
     press(&mut h, "Construir 1 ");
-    print(&mut h, "h-carrier-confirm-960");
+    print(&mut h, "h-carrier-placed-960");
     forces::open_queue(&h.ctx);
     settle(&mut h);
     print(&mut h, "i-queue-960");
@@ -278,7 +282,7 @@ fn the_cases_of_new_forces() {
     print(&mut h, "g-infantry-1920");
     sheet(&mut h, "Porta-aviões");
     press(&mut h, "Construir 1 ");
-    print(&mut h, "h-carrier-confirm-1920");
+    print(&mut h, "h-carrier-placed-1920");
     drop(h);
 
     // C: three submarines asked under a cap with room for one.
