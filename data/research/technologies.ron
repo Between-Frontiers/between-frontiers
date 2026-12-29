@@ -39,6 +39,12 @@
 // births avoided; literacy, research and trade speed up literacy growth, raise research per
 // researcher and cut the cost of trade. Provisional until the demography and trade phases.
 //
+// `practice`: spread by teaching people to use what is already bought or made elsewhere, not by a
+// laboratory or a factory (switch `practice_path`; docs/research.pt-BR.md, "Caminho da prática").
+// `mass_higher_education` would be `HigherEducation`, but the simulated enrolment of the universities
+// passes 15 % in the United States by 1930 (history: after 1945). It stays a product until that is
+// calibrated; then this line comes back.
+//
 // 1925 start: era-0 technologies have a default stage and the countries that differ; later ones
 // are unknown, except those already understood (science) somewhere in 1925.
 (
@@ -274,6 +280,7 @@
         (
             key: "water_chlorination",
             field: "medicine",
+            practice: Some(Health),
             era: 0,
             demonstrated: 1908,
             industrialized: 1914,
@@ -330,6 +337,7 @@
         (
             key: "mass_schooling",
             field: "society",
+            practice: Some(PrimarySchool),
             era: 0,
             demonstrated: 1870,
             industrialized: 1880,
@@ -341,6 +349,7 @@
         (
             key: "plantation_fertilization",
             field: "agriculture",
+            practice: Some(Business),
             era: 1,
             requires: ["haber_bosch"],
             demonstrated: 1928,
@@ -736,6 +745,7 @@
         (
             key: "supermarket",
             field: "society",
+            practice: Some(Business),
             era: 1,
             requires: ["household_refrigerator", "motor_vehicle", "frozen_food"],
             demonstrated: 1930,
@@ -1006,6 +1016,7 @@
         (
             key: "business_computing",
             field: "electronics",
+            practice: Some(Business),
             era: 2,
             requires: ["electronic_computer"],
             demonstrated: 1951,
@@ -1199,6 +1210,7 @@
         (
             key: "family_planning",
             field: "society",
+            practice: Some(Health),
             era: 2,
             requires: ["oral_contraceptive"],
             demonstrated: 1952,
@@ -1446,6 +1458,7 @@
         (
             key: "oral_rehydration",
             field: "medicine",
+            practice: Some(Health),
             era: 3,
             requires: ["water_chlorination"],
             demonstrated: 1968,
@@ -1456,6 +1469,7 @@
         (
             key: "cold_chain_immunization",
             field: "medicine",
+            practice: Some(Health),
             era: 3,
             requires: ["measles_vaccine", "household_refrigerator", "frozen_food"],
             demonstrated: 1974,
@@ -1520,6 +1534,7 @@
         (
             key: "barcode",
             field: "society",
+            practice: Some(Business),
             era: 3,
             requires: ["laser", "integrated_circuit", "supermarket"],
             demonstrated: 1974,
@@ -1530,6 +1545,7 @@
         (
             key: "lean_manufacturing",
             field: "society",
+            practice: Some(Business),
             era: 3,
             requires: ["assembly_line"],
             demonstrated: 1962,
@@ -1550,6 +1566,7 @@
         (
             key: "precision_agriculture",
             field: "agriculture",
+            practice: Some(Business),
             era: 4,
             requires: ["gps", "personal_computer"],
             demonstrated: 1993,
@@ -1746,6 +1763,7 @@
         (
             key: "e_commerce",
             field: "society",
+            practice: Some(Business),
             era: 4,
             requires: ["world_wide_web"],
             demonstrated: 1994,
@@ -1757,6 +1775,7 @@
         (
             key: "global_supply_chain",
             field: "society",
+            practice: Some(Business),
             era: 4,
             requires: ["container", "personal_computer", "lean_manufacturing"],
             demonstrated: 1985,
@@ -1987,6 +2006,7 @@
         (
             key: "mobile_money",
             field: "society",
+            practice: Some(Business),
             era: 5,
             requires: ["digital_mobile"],
             demonstrated: 2007,
@@ -1998,6 +2018,7 @@
         (
             key: "online_learning",
             field: "society",
+            practice: Some(DistanceLearning),
             era: 5,
             requires: ["mobile_broadband"],
             demonstrated: 2008,

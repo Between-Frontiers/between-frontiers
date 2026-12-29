@@ -453,6 +453,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com medo, a família guarda a poupança extra em vez de mandá-la ao fundo de investimento, e o investidor segura o dinheiro do fundo: o pânico derruba a venda e a obra em vez de virar mais obra. O dinheiro volta ao consumo e à obra aos poucos, conforme a confiança volta.",
     ),
     (
+        "fear_needs_states",
+        "O país que perdeu o último estado não assusta mais ninguém, e a confiança dele fica no neutro; se voltar a ter estado, recomeça daí. Desligada, o mercado vazio segue em pânico para sempre e puxa para baixo quem lhe emprestou ou lhe deve.",
+    ),
+    (
         "fixed_methods",
         "O governo fixa o método de produção de um tipo de prédio no país, fora do laissez-faire.",
     ),
@@ -847,6 +851,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
+    ),
+    (
+        "practice_path",
+        "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 13) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória e da universidade de massa é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.",
     ),
     (
         "tariff_offers",

@@ -23,6 +23,8 @@
 //!   the creditor's loans; with `Switches::contagion_pull` it pulls a market toward the lower
 //!   level instead, so a world all in panic recovers in the calm and −1000 is no longer a trap
 //!   (`docs/confidence.pt-BR.md`, "O contágio que prende em −1000").
+//! - **no states, no fear**: with `Switches::fear_needs_states`, a market whose country lost its
+//!   last state pulls nobody and stays neutral until the country has a state again;
 //! - **dead band**: with `Switches::confidence_deadband`, a month's loss up to `deadband` is the
 //!   cycle's noise and counts as calm, and above it only the excess counts
 //!   (`docs/confidence.pt-BR.md`, "A faixa morta").
@@ -234,6 +236,9 @@ pub struct Inputs {
     pub gdp: Fixed,
     /// The month's losses in the share market (`econ::shares`); none while its switch is off.
     pub shares: super::shares::Losses,
+    /// `Switches::fear_needs_states`: the country has no state left, so its confidence rests at
+    /// neutral. Never set with the switch off.
+    pub stateless: bool,
 }
 
 /// Debt links between the markets.
@@ -249,6 +254,17 @@ pub struct Links {
 }
 
 impl Links {
+    /// `Switches::fear_needs_states`: the markets `gone` pull nobody and nobody pulls them. The
+    /// others keep their weights: what was owed to or by a country that is gone moves no one.
+    pub fn forget(&mut self, gone: &[bool]) {
+        let gone = |k: usize| gone.get(k).copied().unwrap_or(false);
+        for of in std::iter::once(&mut self.creditors_of).chain(&mut self.debtors_of) {
+            for (i, xs) in of.iter_mut().enumerate() {
+                xs.retain(|&(k, _)| !gone(i) && !gone(k));
+            }
+        }
+    }
+
     /// The debtors of each of `n` markets, with the weight of each one's panic on it.
     fn debtors(&self, n: usize) -> Vec<Vec<(usize, i64)>> {
         if let Some(by_loans) = &self.debtors_of {
@@ -407,6 +423,14 @@ pub fn step_with(
         .map(|i| {
             let mut c = prev.get(i).cloned().unwrap_or_else(|| fresh.clone());
             let x = &inputs[i];
+            if x.stateless {
+                let mut c = MarketConfidence {
+                    insured: c.insured,
+                    ..fresh.clone()
+                };
+                c.effects = effects(rule, &c);
+                return c;
+            }
             let profit_loss = c.trend_profit.map_or(0, |t| loss_against(t, x.profit));
             let idle_loss = c.trend_idle.map_or(0, |t| {
                 ((x.idle - t).raw() * i64::from(rule.idle_weight) / 10).clamp(-1000, 1000) as i32
@@ -558,6 +582,18 @@ pub fn inputs(world: &GameWorld) -> Vec<Inputs> {
     out
 }
 
+/// Which markets have no state left: no region of the map belongs to them (an occupied one still
+/// belongs to its country).
+pub fn stateless(econ: &Economy) -> Vec<bool> {
+    let mut gone = vec![true; econ.markets.len()];
+    for r in &econ.regions {
+        if let Some(g) = gone.get_mut(usize::from(r.market)) {
+            *g = false;
+        }
+    }
+    gone
+}
+
 /// The debt links: the debts between states (`treaty::Ledger`) and the private claims
 /// (`econ::capital`), each borrower's debts shared among its creditors.
 ///
@@ -678,6 +714,8 @@ pub struct ConfidenceMonth {
     pub opts: Options,
     /// `Switches::contagion_by_loans` ([`links`]).
     pub by_loans: bool,
+    /// `Switches::fear_needs_states` ([`stateless`]).
+    pub needs_states: bool,
     /// The share market (`Switches::share_market`); `None`: off.
     pub shares: Option<Arc<super::shares::ShareRule>>,
     /// The mood of the share market (`Switches::market_mood`), read only with `shares`; `None`:
@@ -708,6 +746,14 @@ impl ConfidenceMonth {
                     .iter()
                     .nth(i)
                     .map_or("", |(_, c)| c.tag.as_str());
+                if x.stateless {
+                    let s = super::shares::start(rule, tag);
+                    if self.mood.is_some() {
+                        let m = MarketMood::default();
+                        moods.push((m, mood::point(&m, s.price)));
+                    }
+                    return s;
+                }
                 let s = world
                     .shares
                     .markets
@@ -812,10 +858,20 @@ impl System<GameWorld> for ConfidenceMonth {
         };
         let year = ctx.date.year;
         let mut inputs = inputs(world);
+        let gone = self.needs_states.then(|| stateless(&world.econ));
+        for (x, &g) in inputs.iter_mut().zip(gone.iter().flatten()) {
+            if g {
+                x.stateless = true;
+                x.gdp = Fixed::ZERO;
+            }
+        }
         let (shares, moods) = self.shares.as_ref().map_or_else(Default::default, |rule| {
             self.shares(rule, world, prev, &mut inputs, year)
         });
-        let links = links(&world.econ, &world.capital, self.by_loans);
+        let mut links = links(&world.econ, &world.capital, self.by_loans);
+        if let Some(gone) = &gone {
+            links.forget(gone);
+        }
         let markets = step_with(&self.rule, prev, &inputs, &links, year, self.opts);
         // Who the month's contagion came from, for the records.
         let gdp: Vec<Fixed> = inputs.iter().map(|x| x.gdp).collect();

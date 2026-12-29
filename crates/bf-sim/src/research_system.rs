@@ -7,11 +7,13 @@ use std::sync::Arc;
 use laplace_schelling::Fixed;
 use laplace_schelling::schedule::{Access, Cadence, ResourceId, System, TickCtx};
 
+use crate::demography::education::{ENROLS, SCHOOL_LEVELS, WHOLE};
+use crate::econ::public::{CARE_PER_PERSON, coverage};
 use crate::econ::week::ECON;
 use crate::econ::{Catalogue, Unlocks, milli};
 use crate::economy::BUILDING_GROUPS;
 use crate::game::GameWorld;
-use crate::research::{EFFECTS, ResearchState, Stage, TechTree};
+use crate::research::{EFFECTS, Practice, ResearchState, Stage, TechTree};
 
 pub const RESEARCH: ResourceId = ResourceId(11);
 
@@ -49,6 +51,9 @@ const IMITATION_YEARS: i64 = 5;
 /// Years for a technology made abroad to reach full use at home (vaccines, the pill) without
 /// being made there.
 const ADOPTION_YEARS: i64 = 15;
+/// Least reach of the service that spreads a practice (design value, docs/research.pt-BR.md,
+/// "Caminho da prática").
+const LEAST_REACH: Fixed = milli(250);
 
 pub struct Research {
     pub cat: Arc<Catalogue>,
@@ -138,15 +143,6 @@ fn imitation_channel(m: Option<&crate::econ::Market>) -> Fixed {
     })
 }
 
-/// Weight of a stage in productivity and effects.
-fn weight(stage: Stage) -> Fixed {
-    match stage {
-        Stage::Industrial => milli(500),
-        Stage::Diffused => Fixed::ONE,
-        _ => Fixed::ZERO,
-    }
-}
-
 /// Cost multiplier for being ahead of history: five years early doubles the cost.
 fn ahead(year: i32, history: i32) -> Fixed {
     if year >= history {
@@ -162,6 +158,87 @@ struct CountryFacts {
     literacy: Fixed,
     population: i64,
     gdp: Fixed,
+}
+
+/// What spreads the practices of a country (`Switches::practice_path`), over the regions that are
+/// not colonies.
+#[derive(Clone, Copy, Default)]
+struct Service {
+    literacy: Fixed,
+    /// Share of the people the hospitals reach.
+    care: Fixed,
+    /// Pupils over the children of the age, per ten thousand, by school level: the country's sum,
+    /// not the mean of its regions.
+    enrolment: [u16; SCHOOL_LEVELS],
+}
+
+fn services(cat: &Catalogue, world: &GameWorld) -> Vec<Service> {
+    #[derive(Clone, Copy, Default)]
+    struct Sum {
+        people: i64,
+        literacy: Fixed,
+        care: Fixed,
+        pupils: [i64; SCHOOL_LEVELS],
+        children: [i64; SCHOOL_LEVELS],
+    }
+    let econ = &world.econ;
+    let hospital = cat.building("hospital");
+    let mut sums = vec![Sum::default(); econ.markets.len()];
+    for (ri, r) in econ.regions.iter().enumerate().filter(|(_, r)| !r.colony) {
+        let s = &mut sums[usize::from(r.market)];
+        let people = r.population();
+        s.people += people;
+        s.literacy += r.literacy * people;
+        s.care += coverage(cat, r, hospital, CARE_PER_PERSON) * people;
+        let (Some(school), Some(ages)) = (
+            world.education.regions.get(ri),
+            world.demography.ages.get(ri),
+        ) else {
+            continue;
+        };
+        for (l, pupils) in school.pupils(ages).into_iter().enumerate() {
+            s.pupils[l] += pupils;
+            s.children[l] += ENROLS[l].clone().map(|g| ages[g].max(0)).sum::<i64>();
+        }
+    }
+    sums.iter()
+        .map(|s| {
+            let people = s.people.max(1);
+            Service {
+                literacy: s.literacy / people,
+                care: s.care / people,
+                enrolment: std::array::from_fn(|l| {
+                    let e = s.pupils[l] * i64::from(WHOLE) / s.children[l].max(1);
+                    e.clamp(0, i64::from(WHOLE)) as u16
+                }),
+            }
+        })
+        .collect()
+}
+
+impl Service {
+    /// How far the service that applies technology `t` goes in a country at `stages`, a quarter to
+    /// one. Shops, firms and farms: how far what the practice needs has arrived.
+    fn reach(&self, tree: &TechTree, t: usize, practice: Practice, stages: &[Stage]) -> Fixed {
+        let reach = match practice {
+            Practice::PrimarySchool => Fixed::from_ratio(i64::from(self.enrolment[0]), 10_000),
+            Practice::DistanceLearning => Fixed::from_ratio(i64::from(self.enrolment[1]), 10_000),
+            Practice::HigherEducation => Fixed::from_ratio(i64::from(self.enrolment[2]), 10_000),
+            Practice::Health => self.care,
+            Practice::Business => {
+                let needs = &tree.techs[t].requires;
+                let arrived: Fixed = (needs.iter())
+                    .map(|&r| match stages[usize::from(r)] {
+                        Stage::Industrial => milli(500),
+                        Stage::Diffused => Fixed::ONE,
+                        _ => Fixed::ZERO,
+                    })
+                    .sum();
+                arrived / (needs.len().max(1) as i64)
+            }
+        };
+        reach.clamp(LEAST_REACH, Fixed::ONE)
+    }
 }
 
 fn facts(cat: &Catalogue, world: &GameWorld) -> Vec<CountryFacts> {
@@ -240,6 +317,13 @@ impl System<GameWorld> for Research {
             .write(ECON)
             .read(RESEARCH)
             .write(RESEARCH);
+        // The schools and the ages they enrol (only with the practices, for the same reason as
+        // below).
+        let a = if self.tree.has_practices() {
+            a.read(crate::demography::DEMOGRAPHY)
+        } else {
+            a
+        };
         // The programmes' money (only with the programme, so the schedule is the same without).
         if self.programme.is_some() {
             a.read(crate::war::WAR)
@@ -256,6 +340,11 @@ impl System<GameWorld> for Research {
         let n = state.stage.len().min(world.econ.markets.len());
         let nt = tree.techs.len();
         let facts = facts(cat, world);
+        let services = if tree.has_practices() {
+            services(cat, world)
+        } else {
+            Vec::new()
+        };
         let world_gdp: Fixed = facts.iter().map(|f| f.gdp).sum::<Fixed>().max(milli(1));
         // The yardstick of a researcher's quality: the wage of the best-paid economy among those
         // with at least 1 % of world output (a microstate does not set it).
@@ -361,6 +450,35 @@ impl System<GameWorld> for Research {
             let effort = Fixed::from_ratio(f.research, 1000) * quality;
             let points = duplicated(effort) * POINTS_PER_EFFORT * boost / 12;
             state.points[c] = points;
+            // Every month, so that a new country or a treaty never leaves a practice at a prototype.
+            if let Some(service) = services.get(c) {
+                for (t, tech) in tree.techs.iter().enumerate() {
+                    let Some(practice) = tech.practice else {
+                        continue;
+                    };
+                    let (mut stage, mut progress) =
+                        tech.without_prototype(state.stage[c][t], state.progress[c][t]);
+                    // The school is no programme: its stage is what the enrolment shows.
+                    // Until the first school year of a campaign there is none to read: 1925 holds.
+                    if let Some(cuts) = practice.cuts()
+                        && !world.education.regions.is_empty()
+                    {
+                        let enrolment = service.enrolment[cuts.level];
+                        if stage != Stage::Unknown || enrolment >= cuts.innovation {
+                            (stage, progress) = cuts.read(stage, enrolment);
+                        }
+                    }
+                    state.stage[c][t] = stage;
+                    state.progress[c][t] = progress;
+                    let firsts = &mut state.firsts[t];
+                    firsts[Stage::Prototype as usize] = 0;
+                    for s in [Stage::Science, Stage::Industrial, Stage::Diffused] {
+                        if stage >= s && firsts[s as usize] == 0 {
+                            firsts[s as usize] = year;
+                        }
+                    }
+                }
+            }
             let stages = state.stage[c].clone();
             let channel = imitation_channel(world.econ.markets.get(c));
 
@@ -421,7 +539,7 @@ impl System<GameWorld> for Research {
 
             // Prototypes of what is understood.
             let at_science: Vec<usize> = (0..nt)
-                .filter(|&t| stages[t] == Stage::Science && allowed(t))
+                .filter(|&t| stages[t] == Stage::Science && allowed(t) && !tree.is_practice(t))
                 .collect();
             if !at_science.is_empty() {
                 let each = points * (Fixed::ONE - SCIENCE_SHARE) / at_science.len() as i64;
@@ -486,7 +604,13 @@ impl System<GameWorld> for Research {
             // Imitation: what is made at scale abroad is copied, a stage at a time, faster where
             // people read; no own research needed; through the same channel.
             for t in 0..nt {
-                if stages[t] < Stage::Industrial && industrial[t] > Fixed::ZERO && allowed(t) {
+                // A practice already understood spreads by its service, below.
+                let served = tree.is_practice(t) && stages[t] >= Stage::Science;
+                if stages[t] < Stage::Industrial
+                    && industrial[t] > Fixed::ZERO
+                    && allowed(t)
+                    && !served
+                {
                     // N2: weapons are copied slower than what is made in the open.
                     let weapon = self
                         .programme
@@ -504,17 +628,45 @@ impl System<GameWorld> for Research {
 
             // Industry to everywhere.
             for t in 0..nt {
-                if stages[t] == Stage::Industrial {
+                if stages[t] == Stage::Industrial && !tree.is_practice(t) {
                     state.progress[c][t] += (milli(500) + f.literacy) * (Fixed::ONE + diffused[t])
                         / (DIFFUSION_YEARS * 12)
                         * spread(c, t);
                 }
             }
 
-            // Stages advance when progress fills.
+            // Practices: the service that applies them takes them to people, not the laboratory nor
+            // the factory. The two of the school were read from the enrolment above.
+            if let Some(service) = services.get(c) {
+                for (t, tech) in tree.techs.iter().enumerate() {
+                    let Some(practice) = tech.practice.filter(|p| p.cuts().is_none()) else {
+                        continue;
+                    };
+                    let reach = service.reach(tree, t, practice, &stages);
+                    let years = tech.practice_years();
+                    let taught = (milli(500) + service.literacy) * reach;
+                    state.progress[c][t] += match stages[t] {
+                        Stage::Science => {
+                            taught.min(Fixed::ONE) / (years * 12)
+                                + (milli(300) + service.literacy) * industrial[t] * channel * reach
+                                    / (2 * IMITATION_YEARS * 12)
+                        }
+                        Stage::Industrial => {
+                            taught * (Fixed::ONE + diffused[t]) / (years.max(DIFFUSION_YEARS) * 12)
+                        }
+                        _ => Fixed::ZERO,
+                    };
+                }
+            }
+
+            // Stages advance when progress fills. A school's stage is the reading of its enrolment,
+            // except the idea itself, which is understood like any other.
             for t in 0..nt {
+                let practice = tree.techs[t].practice;
+                let read = practice.is_some_and(|p| p.cuts().is_some());
                 if state.progress[c][t] >= Fixed::ONE
-                    && let Some(next) = state.stage[c][t].next()
+                    && !(read && state.stage[c][t] != Stage::Unknown)
+                    && let Some(next) = state.stage[c][t].next(practice.is_some())
                 {
                     state.stage[c][t] = next;
                     state.progress[c][t] = Fixed::ZERO;
@@ -539,14 +691,18 @@ impl System<GameWorld> for Research {
                 // What others make is bought and used: vaccines, antibiotics and the pill spread
                 // over the years after the first factory, faster where people read.
                 let first = state.firsts[t][Stage::Industrial as usize];
-                let adoption = if first > 0 {
+                // Nobody imports a school.
+                let imported = tech.practice.is_none_or(|p| p.cuts().is_none());
+                let adoption = if first > 0 && imported {
                     let years =
                         Fixed::from_ratio(i64::from(year - first), ADOPTION_YEARS).min(Fixed::ONE);
                     years * (milli(400) + facts[c].literacy * milli(600))
                 } else {
                     Fixed::ZERO
                 };
-                let w = weight(state.stage[c][t]).max(adoption);
+                let w = tech
+                    .weight(state.stage[c][t], state.progress[c][t])
+                    .max(adoption);
                 for &(k, v) in &tech.effects {
                     e[k as usize] += Fixed::from_int(i64::from(v)) * w;
                 }
@@ -577,11 +733,17 @@ impl System<GameWorld> for Research {
                             for (g, v) in &tech.productivity {
                                 if g == group {
                                     let gain = Fixed::from_ratio(i64::from(*v), 1000);
-                                    now *= Fixed::ONE + gain * weight(state.stage[c][t]);
+                                    now *= Fixed::ONE
+                                        + gain
+                                            * tech.weight(state.stage[c][t], state.progress[c][t]);
                                     let s0 = tags
                                         .get(c)
                                         .map_or(Stage::Unknown, |tag| tree.start_stage(t, tag));
-                                    start *= Fixed::ONE + gain * weight(s0);
+                                    // Counted the way it is counted today, so that no country
+                                    // gains or loses for how a stage weighs.
+                                    let (s0, p0) =
+                                        tech.opening(s0, tags.get(c).copied().unwrap_or_default());
+                                    start *= Fixed::ONE + gain * tech.weight(s0, p0);
                                 }
                             }
                         }

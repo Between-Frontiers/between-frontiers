@@ -3589,6 +3589,11 @@ pub struct Switches {
     /// those it is linked to. Needs `confidence`. Off: each debtor weighs by the part of its own
     /// debts, and the creditor of many countries falls below all of them.
     pub contagion_by_loans: bool,
+    /// A country without states has no fear (`econ::confidence::stateless`, `docs/confidence.pt-BR.md`,
+    /// "O país que perdeu o último estado"): it pulls no other country, and its confidence, its
+    /// shares and their mood rest at the start until it has a state again. Needs `confidence`.
+    /// Off: its empty market stays in panic and goes on frightening those who lent to it or owe it.
+    pub fear_needs_states: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
@@ -3946,6 +3951,12 @@ pub struct Switches {
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
     /// that holds the law keeps it. Read at load. Off: no law asks for anything.
     pub law_needs_tech: bool,
+    /// The path of the practices (`research::Practice`, docs/research.pt-BR.md, "Caminho da
+    /// prática"): compulsory schooling, oral rehydration, the supermarket and the like have no
+    /// prototype. They go from the idea to innovation to everywhere at the pace of the service that
+    /// applies them, and the two of the school are read from the enrolment. Needs `schooling`. Read
+    /// at load. Off: every technology takes the four stages of a product.
+    pub practice_path: bool,
     /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
     /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
     /// state's sellers get the average of the prices of who bought from them, and what the
@@ -4340,6 +4351,7 @@ impl Switches {
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
+        "fear_needs_states",
         "fertility_before_fall",
         "fertility_custom",
         "fertility_start_1925",
@@ -4439,6 +4451,7 @@ impl Switches {
         "rule_by_decree",
         "laws_take_hold",
         "law_needs_tech",
+        "practice_path",
         "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
@@ -4575,6 +4588,7 @@ impl Switches {
             "market_mood" => self.market_mood = true,
             "construction_loop_fix" => self.construction_loop_fix = true,
             "contagion_by_loans" => self.contagion_by_loans = true,
+            "fear_needs_states" => self.fear_needs_states = true,
             "contagion_pull" => self.contagion_pull = true,
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
@@ -4719,6 +4733,7 @@ impl Switches {
             "rule_by_decree" => self.rule_by_decree = true,
             "laws_take_hold" => self.laws_take_hold = true,
             "law_needs_tech" => self.law_needs_tech = true,
+            "practice_path" => self.practice_path = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
@@ -5242,6 +5257,7 @@ pub fn schedule_with_diag(
                     deadband: switches.confidence_deadband,
                 },
                 by_loans: switches.contagion_by_loans,
+                needs_states: switches.fear_needs_states,
                 shares,
                 mood,
             });

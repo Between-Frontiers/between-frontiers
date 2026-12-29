@@ -522,7 +522,10 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
             .get(usize::from(t))
             .map(|t| i18n.tr(&format!("tech-{}", t.key)))
             .unwrap_or_default();
-        let stage = i18n.tr(&format!("tech-stage-{}", toward.key()));
+        let stage = i18n.tr(&format!(
+            "tech-stage-{}",
+            tree.stage_key(usize::from(t), toward)
+        ));
         let right = format!(
             "{} · {}",
             stage,
