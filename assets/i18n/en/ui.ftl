@@ -647,6 +647,15 @@ desk-telegram = Telegram
 desk-folder-1 = Debt
 desk-folder-2 = War
 desk-folder-3 = Treaties
+# What a click on each object opens or does.
+desk-due = Agendas: due { $date }
+desk-proposal = Proposal from { ART($name) }
+desk-call = Call from { ART($name) }
+desk-demand = Demand from { ART($name) }
+desk-bill = Laws: bill under way
+desk-pen = Draw on the map
+desk-sound-off = Turn the sound off
+desk-sound-on = Turn the sound on
 
 ## What each effect measures
 
