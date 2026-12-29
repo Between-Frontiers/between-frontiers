@@ -529,6 +529,14 @@
     // value goes there at once. Needs `gold_standard`. Off: the parity can hold for decades of
     // falling prices, and the slow rise after the exit draws the world's capital there.
     gold_exit_settles: false,
+    // The opening of gold (`docs/state.pt-BR.md`, "A largada do ouro"). First: a country whose
+    // monetary base of 1925 (reserves.ron, base_1925) is below 5 % of its GDP opens with it, the
+    // rest of the public debt held at home. New games only. Off: every central bank opens with 5 %.
+    bank_issue_1925: false,
+    // Second: a central bank whose currency has a parity lends its treasury at most 5 % of the
+    // week's GDP in a week (gold.ron, treasury_loan) for what nobody else lent. Needs
+    // `gold_standard`. Off: all that is missing, at once.
+    treasury_loan_by_week: false,
     // FN4 (docs/war.pt-BR.md, "As forças envelhecem (FN4)"): ships serve 20 years and aircraft 8,
     // then retire; the AI replaces them in the newest generation it can equip (peace.ron, aging).
     // Off: the 1925 fleets and air forces never leave and modernize in place.

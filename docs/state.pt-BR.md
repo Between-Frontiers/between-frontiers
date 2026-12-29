@@ -1072,6 +1072,40 @@ do critério escrito antes; no `play`, com dois, reprovou nos dois:
 A chave não acerta as datas de saída do ouro (o Reino Unido sai em 1929, não em 1931) nem o crescimento
 depois de 1950. Ligar no `rd1` é decisão do dono.
 
+**A largada do ouro (chaves `bank_issue_1925` e `treasury_loan_by_week`, 2026-12-29, desligadas).** Duas
+correções da abertura de 1925, que não gravam nada no save:
+- **emissão pelo dado** (`bank_issue_1925`, só partida nova): o jogo abre todo banco central com 5 % do PIB
+  emprestados ao Tesouro. A base monetária do fim de 1925 (`reserves.ron`, `base_1925`) é menor que isso em
+  catorze países, em milésimos do PIB: Polônia 7, Índia 24, Lituânia 28, Chile 32, Alemanha 32, Holanda 33,
+  Estônia 34, Reino Unido 36, Nova Zelândia 37, Estados Unidos 40, Canadá 45, Japão 45, Hungria 47 e Áustria 49. Eles passam a abrir com ela, e
+  a diferença vai para a dívida em casa; a total não muda. Quem tem base maior já é acertado pela parte da
+  base que o dinheiro do jogo não tem (`gold::Standing::base_other`), e quem não tem dado fica como estava;
+- **ritmo do banco com o Tesouro** (`treasury_loan_by_week`): quem tem paridade a segurar, no ouro ou por
+  controle cambial, empresta no máximo 5 % do PIB da semana por semana (`gold.ron`, `treasury_loan`) para o
+  que ninguém mais emprestou. O número é escolha de jogo, sem fonte; com 4 % e 6 % a saída britânica muda no
+  máximo um mês. O que falta fica no caixa do Tesouro, negativo, e é pedido de novo na semana seguinte.
+
+**Áustria e Hungria, rentes ao corte.** A base das duas foi conferida no *Federal Reserve Bulletin* de
+fevereiro de 1926, p. 121 (notas mais depósitos): Áustria, 890 + 55 = 945 milhões de xelins em dezembro de 1925,
+133 milhões de dólares; Hungria, 416 + 190 + 24 = 630 milhões de pengős, 110 milhões de dólares. O PIB é o do
+cenário (Maddison 2023, dólares internacionais de 2011). Em milésimos do PIB, com o corte em 50:
+
+| base e PIB | Áustria | Hungria |
+|---|---|---|
+| os dois de 1925 (a chave) | 48,8 | 47,4 |
+| os dois de 1924 | 49,1 | 47,2 |
+| base de 1925, PIB de 1924 | 51,9 | 56,5 |
+
+Com a base e o PIB da mesma data, as duas entram. A versão de estudo corrigia só doze países, porque dividia pelo
+PIB que o jogo media no fim de janeiro de 1925 (Áustria 54, Hungria 51, Índia 26 e Lituânia 29); a chave divide
+pelo PIB da abertura.
+
+**Medida (2026-12-29), na versão de estudo, com `gold_exit_settles`, no `rd1`.** Em 101 anos passou nos cinco
+itens do critério escrito antes: nenhuma queda do PIB do mundo acima de 4 % num ano, nenhum fundo de
+investimento acima de três vezes o PIB, um ano de país com deflação acima de 5 % (13 na base) e 6 quedas de
+país acima de 15 % num ano (94 na base). A maior delas, a Bélgica em 1961, é a independência do Congo, que
+deixa de ser contado. As três não criam a depressão de 1929 a 1932.
+
 **Controle de capital (PO5).** Bandeira por país, `SetCapitalControls { tag, on }` (só a
 simulação; a tela é a fatia 5; está na lista de exceções de `player_commands.rs`). Sem escolha do
 jogador, a regra liga o controle em quem segura a paridade por controle cambial (o regime

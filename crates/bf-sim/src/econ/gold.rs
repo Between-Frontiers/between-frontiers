@@ -305,6 +305,9 @@ pub struct Peg {
     /// Floating, the share below its value from which the currency goes there at once
     /// ([`ExitSettles::gap`]); `None`: it drifts.
     pub settle_gap: Option<Fixed>,
+    /// With a parity to hold, the most the bank lends the treasury in a week for what nobody else
+    /// lent, as a share of the week's GDP ([`GoldRules::treasury_loan`]); `None`: all of it.
+    pub treasury_loan: Option<Fixed>,
 }
 
 impl Peg {
@@ -379,6 +382,10 @@ pub struct GoldRules {
     /// `Switches::gold_exit_settles`; `None` (off): a cover short of the legal one but above the
     /// floor holds the parity for ever, and a floating currency drifts to its value.
     pub settles: Option<ExitSettles>,
+    /// `Switches::treasury_loan_by_week` (`data/economy/gold.ron`, `treasury_loan`): the most a bank
+    /// whose currency has a parity lends its treasury in a week, as a share of the week's GDP;
+    /// `None` (off): whatever is missing, at once.
+    pub treasury_loan: Option<Fixed>,
 }
 
 /// The two limits of `Switches::gold_exit_settles` (`data/economy/gold.ron`, `exit_settles`).
@@ -924,10 +931,12 @@ pub fn step(
                 },
                 premium: s.premium,
                 settle_gap: None,
+                treasury_loan: rules.treasury_loan,
             },
             Regime::Control => Peg {
                 parity: Some(s.parity),
                 premium: s.premium,
+                treasury_loan: rules.treasury_loan,
                 ..Peg::default()
             },
             Regime::Float => Peg {
@@ -1105,6 +1114,7 @@ pub(crate) mod tests {
             ai: None,
             ends_with_reserves: false,
             settles: None,
+            treasury_loan: None,
         }
     }
 
@@ -1328,6 +1338,28 @@ pub(crate) mod tests {
             run(None, rule, &[(30, 300)]),
             (Regime::Gold, Vec::new(), None)
         );
+    }
+
+    /// `treasury_loan_by_week`: the limit binds on gold and behind exchange control, where there is
+    /// a parity to hold, and not on a floating currency.
+    #[test]
+    fn the_treasury_loan_has_a_limit_only_with_a_parity() {
+        let day = laplace_schelling::Date::new(1926, 1, 4);
+        let limit = Some(Fixed::from_ratio(1, 20));
+        for (regime, want) in [
+            (Regime::Gold, limit),
+            (Regime::Control, limit),
+            (Regime::Float, None),
+        ] {
+            let mut r = rules(1);
+            r.start[0].0 = regime;
+            r.treasury_loan = limit;
+            let (mut st, res) = (GoldState::default(), reserves(&[100]));
+            let markets = vec![market(100)];
+            let pegs = step(&r, &mut st, &mut Vec::new(), &res, &markets, day, None);
+            assert_eq!(st.countries[0].regime, regime);
+            assert_eq!(pegs[0].treasury_loan, want, "{regime:?}");
+        }
     }
 
     /// FN19a: a country the AI governs, short of cover for the rule's weeks, devalues once

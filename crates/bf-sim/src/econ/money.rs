@@ -328,6 +328,21 @@ impl Money {
         }
     }
 
+    /// `Switches::bank_issue_1925`: a country whose monetary base of 1925 (`base`, zero without
+    /// data) is below what the start gives every central bank ([`START_DEBT_BANK`]) opens with that
+    /// base, to a thousandth of its GDP; the rest of the debt is held at home, and the total stays.
+    pub fn issue_by_base(&mut self, base: Fixed, gdp: Fixed) {
+        if base <= Fixed::ZERO || gdp <= Fixed::ZERO {
+            return;
+        }
+        let share = base / gdp;
+        if share < START_DEBT_BANK {
+            let all = self.debt_home + self.debt_bank;
+            self.debt_bank = gdp * share;
+            self.debt_home = all - self.debt_bank;
+        }
+    }
+
     /// Real exchange rate: above 100 the currency is cheaper than parity.
     pub fn real_exchange(&self) -> Fixed {
         if self.parity <= Fixed::ZERO {
@@ -661,6 +676,9 @@ struct Plan {
     /// The gold standard's cover binds the bank (`gold::Peg::bound`): it lends the treasury
     /// nothing.
     bound: bool,
+    /// The most the bank lends the treasury this week for what nobody else lent, as a share of the
+    /// week's GDP (`gold::Peg::treasury_loan`).
+    treasury_loan: Option<Fixed>,
     /// Capital controls (`econ::capital`): nothing is asked or lent abroad, and the principal
     /// of the bonds held abroad is not repaid.
     closed: bool,
@@ -1282,6 +1300,7 @@ fn home_step(
         abroad_interest,
         local_abroad,
         bound: peg.bound(),
+        treasury_loan: peg.treasury_loan,
         closed: false,
         outlook,
     }
@@ -1308,10 +1327,15 @@ fn settle_week(
         && plan.local_abroad.is_none()
         && !plan.bound
     {
-        m.money.debt_bank += plan.need;
-        m.treasury += plan.need;
-        m.budget.issued += plan.need;
-        forced = plan.need;
+        // `Switches::treasury_loan_by_week`: with a parity to hold, what is missing comes by the week.
+        let lent = match plan.treasury_loan {
+            Some(share) => plan.need.min(gdp_week * share),
+            None => plan.need,
+        };
+        m.money.debt_bank += lent;
+        m.treasury += lent;
+        m.budget.issued += lent;
+        forced = lent;
     }
     let mut repaid = Fixed::ZERO;
     // A surplus pays back foreign-currency debt first, then debt held abroad, then at home.
@@ -1653,6 +1677,7 @@ mod tests {
             abroad_interest: Fixed::ZERO,
             local_abroad: None,
             bound: false,
+            treasury_loan: None,
             closed: false,
             outlook: Default::default(),
         };
@@ -1762,6 +1787,7 @@ mod tests {
             abroad_interest: Fixed::ZERO,
             local_abroad: None,
             bound: false,
+            treasury_loan: None,
             closed: false,
             outlook: Default::default(),
         };
@@ -1965,6 +1991,53 @@ mod tests {
         // Stronger than its value, it still drifts down.
         let strong = Fixed::from_ratio(1, 2);
         assert_eq!(run(strong, gap), run(strong, None));
+    }
+
+    /// `bank_issue_1925`: a base below the start's 5 % of GDP is what the bank opens with, and the
+    /// rest of the debt is held at home; a larger base, or none in the data, changes nothing.
+    #[test]
+    fn a_small_base_of_1925_is_what_the_bank_opens_with() {
+        let gdp = Fixed::from_int(1000);
+        let open = |base| {
+            let mut m = Money::start(gdp);
+            m.issue_by_base(Fixed::from_int(base), gdp);
+            (m.debt_bank, m.debt_home)
+        };
+        let int = Fixed::from_int;
+        assert_eq!(open(36), (int(36), int(264)));
+        for base in [0, 50, 400] {
+            assert_eq!(open(base), (int(50), int(250)), "base {base}");
+        }
+    }
+
+    /// `treasury_loan_by_week`: with a parity to hold, the bank lends the treasury at most the
+    /// share of the week's GDP, and all that is missing where there is no limit.
+    #[test]
+    fn a_bank_with_a_parity_lends_the_treasury_by_the_week() {
+        let lent = |treasury_loan, need| {
+            let mut m = market(52_000);
+            let (bank, cash) = (m.money.debt_bank, m.treasury);
+            let plan = Plan {
+                need: Fixed::from_int(need),
+                from_households: Fixed::ZERO,
+                idle: Fixed::ZERO,
+                lendable: Fixed::ZERO,
+                fx_share: Fixed::ZERO,
+                abroad_interest: Fixed::ZERO,
+                local_abroad: None,
+                bound: false,
+                treasury_loan,
+                closed: false,
+                outlook: Default::default(),
+            };
+            settle_week(&mut m, &plan, 1926, (Fixed::ZERO, Fixed::ZERO));
+            assert_eq!(m.treasury - cash, m.money.debt_bank - bank);
+            m.money.debt_bank - bank
+        };
+        let share = Some(milli(50));
+        assert_eq!(lent(share, 400), Fixed::from_int(50));
+        assert_eq!(lent(share, 30), Fixed::from_int(30));
+        assert_eq!(lent(None, 400), Fixed::from_int(400));
     }
 
     #[test]
