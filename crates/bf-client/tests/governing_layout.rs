@@ -16,7 +16,7 @@ use bf_client::screens::Screen;
 use bf_client::screens::government::Tab;
 use bf_sim::characters::{CharactersFile, Role};
 use bf_sim::game::{GameCommand, Session};
-use governing_case::{RULES, WAR, open_folder, press, unsettle};
+use governing_case::{DECREE, RULES, WAR, decree, open_folder, press, unsettle};
 use laplace_schelling::calendar::Date;
 
 type H = egui_kittest::Harness<'static, bf_client::App>;
@@ -232,12 +232,13 @@ fn movements(locale: &str) -> &'static str {
 fn the_folder_reads_on_every_screen_with_its_rules_on_and_off() {
     let env = rules_env::rules_env();
     let mut failures = Vec::new();
-    // With a head of government; without one in the data; close to a civil war; and with the rules
-    // off.
+    // With a head of government; without one in the data; close to a civil war; with a decree in
+    // force; and with the rules off.
     for (case, tag, rules) in [
         ("head", "USA", RULES),
         ("on", "GBR", RULES),
         ("near", "ESP", WAR),
+        ("decree", "GBR", DECREE),
         ("off", "GBR", ""),
     ] {
         env.set(rules);
@@ -249,12 +250,20 @@ fn the_folder_reads_on_every_screen_with_its_rules_on_and_off() {
         if case == "near" {
             unsettle(&mut s, tag);
         }
+        if case == "decree" {
+            decree(&mut s, tag);
+        }
         for (locale, [group, income, head, vote, monuments, outside, street]) in WORDS {
             let name = format!("{locale} {case}");
             let (mut h, user) = open(&s, tag, locale, case);
             every_size(&mut h, &name, &mut failures);
             // What a rule that is off would say is not there, nor an empty place for it.
             // A country whose head has no name in the data still has the line.
+            let title = if locale == "en" { "Decree" } else { "Decreto" };
+            let decreed = nodes(&h).iter().any(|n| n.label.starts_with(title));
+            if decreed != (case == "decree") {
+                failures.push(format!("{name}: the decree's part, shown {decreed}"));
+            }
             for (part, wanted) in [(head, on), (outside, on), (income, false)] {
                 if has(&h, part) != wanted {
                     failures.push(format!("{name}: {part:?}, wanted {wanted}"));

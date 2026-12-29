@@ -1180,7 +1180,8 @@ dela, só por reivindicação territorial. Código em `shadow::AiCrisis`; dado e
 - **Teste** (`tests/ai_crisis.rs`, `the_ai_demands_a_claim_and_the_target_weighs_it`): a
   Alemanha exige a união do Sarre, o Sarre a pesa como existencial, recusa, e a Alemanha declara
   em junho de 1925; o Sarre pede a paz da união, a Alemanha aceita (IA14), e o Sarre é alemão
-  antes de julho. Desligada, nada.
+  antes de julho. Desligada, nada. Com `claim_waits_treaty` a Alemanha espera 1935
+  (`docs/relations.pt-BR.md`, "Data da exigência").
 - **Conserto da leitura da exigência (2026-12-03):**
   - **O defeito:** a exigência da IA nomeia o alvo na cláusula (`Side::Parties([alvo])`), e
     `war::crisis::target_gives` só lia `Junior` e `All`. A crise lia a exigência como vazia

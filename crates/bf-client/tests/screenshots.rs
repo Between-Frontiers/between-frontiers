@@ -2987,14 +2987,10 @@ fn force_orders() {
         })
         .click();
         h.run_steps(4);
-        h.get_by_label(if en {
-            "Confirm the order"
-        } else {
-            "Confirmar o pedido"
-        })
-        .scroll_to_me();
+        h.get_by_label(if en { "Undo" } else { "Desfazer" })
+            .scroll_to_me();
         h.run_steps(4);
-        let name = format!("142-orders-confirm-{tag}");
+        let name = format!("142-orders-placed-{tag}");
         shot(&mut h, &name);
         keep(&name);
         let cancel = || egui_kittest::kittest::by().label(if en { "Cancel" } else { "Cancelar" });

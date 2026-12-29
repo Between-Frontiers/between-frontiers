@@ -403,6 +403,10 @@ pub struct GameWorld {
     /// `crisis_works`); empty with nothing ordered. Written by the command and by `slump::SLUMP`.
     #[serde(default)]
     pub crisis_orders: crate::slump::OrdersState,
+    /// The laws in force by the player's decree and what they cost (`crate::decrees`, switch
+    /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub decrees: crate::decrees::DecreesState,
     /// The player's decisions that weigh and how the country stood after them
     /// (`crate::decisions`); empty without a player. A record: read by nothing, out of the hash.
     #[serde(default)]
@@ -726,6 +730,10 @@ impl HashState for GameWorld {
             h.section("crisis_orders");
             self.crisis_orders.hash_state(h);
         }
+        if !self.decrees.is_empty() {
+            h.section("decrees");
+            self.decrees.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -899,6 +907,7 @@ impl GameWorld {
             discharged: Default::default(),
             bills: Default::default(),
             crisis_orders: Default::default(),
+            decrees: Default::default(),
             decisions: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
@@ -1472,6 +1481,9 @@ pub enum GameCommand {
         works: u16,
         hold_taxes: bool,
     },
+    /// Puts a law in force before any vote (`crate::decrees`, switch `rule_by_decree`). A no-op
+    /// without an emergency about the subject or the law of emergency powers.
+    DecreeLaw { tag: String, law: u16 },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1856,6 +1868,11 @@ impl Command<GameWorld> for GameCommand {
                         hold_taxes: *hold_taxes,
                     };
                     world.crisis_orders.set(ci, orders);
+                }
+            }
+            GameCommand::DecreeLaw { tag, law } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    world.decrees.asked = vec![(ci as u16, *law)];
                 }
             }
             GameCommand::CancelLine { tag, a, b } => {
@@ -2641,6 +2658,8 @@ pub struct Rules {
     pub borders: Option<Arc<crate::borders::BorderRules>>,
     /// Which subjects their overlord defends (`Switches::overlord_defends`); `None` off.
     pub overlord_defends: Option<Arc<crate::borders::OverlordDefence>>,
+    /// The votes at the end of a ward's term (`Switches::ward_vote`); `None` off.
+    pub ward_votes: Option<Arc<crate::borders::vote::WardVotes>>,
     /// Rules of influence (`data/diplomacy/influence.ron`); without them nobody holds any.
     pub influence: Option<Arc<crate::influence::InfluenceSetup>>,
     /// The unit catalogue and how the forces sit in peace; without them no forces run.
@@ -2755,6 +2774,8 @@ pub struct Rules {
     pub governing: Option<Arc<crate::governing::GoverningSetup>>,
     /// The laws that take time (`Switches::law_takes_time`).
     pub bills: Option<Arc<crate::bills::BillsSetup>>,
+    /// Ruling by decree (`Switches::rule_by_decree`).
+    pub decrees: Option<Arc<crate::decrees::DecreesSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3020,6 +3041,15 @@ pub struct Switches {
     /// with the land handed over, in 17 with the claim closed by a treaty or its date. Off: the
     /// part vanishes that month.
     pub claim_fades: bool,
+    /// SA1 (`relations::Claim::demand_from`, docs/relations.pt-BR.md, "Data da exigência"): where
+    /// a treaty in force fixes when the fate of the land is settled, its claimant waits for that
+    /// year to demand it, have a casus belli for it or enter another's war for it. Off: it may from
+    /// the first year of the claim.
+    pub claim_waits_treaty: bool,
+    /// SA2 (`borders::vote`, docs/borders.pt-BR.md, "O fim do prazo de uma tutela"): when the term
+    /// of a territory an organization governs ends, its people choose, by culture, between the
+    /// countries the treaty names and the regime they have. Off: the term is not read.
+    pub ward_vote: bool,
     /// RV3, step 1 (`treaty_table::locked`, docs/treaties.pt-BR.md, "A terra na mesa"), with
     /// `negotiation`: in peace the AI signs no treaty that gives away its land or renounces its
     /// claim, whatever it is paid. Off: the account values both at nothing, and any payment buys
@@ -3497,6 +3527,11 @@ pub struct Switches {
     /// those it is linked to. Needs `confidence`. Off: each debtor weighs by the part of its own
     /// debts, and the creditor of many countries falls below all of them.
     pub contagion_by_loans: bool,
+    /// A country without states has no fear (`econ::confidence::stateless`, `docs/confidence.pt-BR.md`,
+    /// "O país que perdeu o último estado"): it pulls no other country, and its confidence, its
+    /// shares and their mood rest at the start until it has a state again. Needs `confidence`.
+    /// Off: its empty market stays in panic and goes on frightening those who lent to it or owe it.
+    pub fear_needs_states: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
@@ -3838,6 +3873,12 @@ pub struct Switches {
     /// of GDP a year on the debt, and no tax rise in January, by the player's order and only while the
     /// crisis is open. Needs `economic_crisis`. Off: the orders do nothing.
     pub crisis_works: bool,
+    /// In an emergency about the subject, or under the law of emergency powers, the player can put a
+    /// law in force by decree (`crate::decrees`, `data/politics/decrees.ron`,
+    /// docs/politics.pt-BR.md, "Decreto"): it costs legitimacy while it stands, is confirmed two
+    /// months later where there are elections, and voted after a year. Needs `law_takes_time`. Off:
+    /// the command does nothing.
+    pub rule_by_decree: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4237,6 +4278,7 @@ impl Switches {
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
+        "fear_needs_states",
         "fertility_before_fall",
         "fertility_custom",
         "fertility_start_1925",
@@ -4317,6 +4359,8 @@ impl Switches {
         "officer_school",
         "opening_at_rest",
         "overlord_defends",
+        "claim_waits_treaty",
+        "ward_vote",
         "own_input_fix",
         "own_plot_is_work",
         "payment_within_cash",
@@ -4331,6 +4375,7 @@ impl Switches {
         "economic_crisis",
         "law_takes_time",
         "crisis_works",
+        "rule_by_decree",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4468,6 +4513,7 @@ impl Switches {
             "market_mood" => self.market_mood = true,
             "construction_loop_fix" => self.construction_loop_fix = true,
             "contagion_by_loans" => self.contagion_by_loans = true,
+            "fear_needs_states" => self.fear_needs_states = true,
             "contagion_pull" => self.contagion_pull = true,
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
@@ -4566,6 +4612,8 @@ impl Switches {
             "law_by_years" => self.law_by_years = true,
             "officer_school" => self.officer_school = true,
             "overlord_defends" => self.overlord_defends = true,
+            "claim_waits_treaty" => self.claim_waits_treaty = true,
+            "ward_vote" => self.ward_vote = true,
             "ledger_record" => self.ledger_record = true,
             "lost_territory" => self.lost_territory = true,
             "market_stock" => self.market_stock = true,
@@ -4607,6 +4655,7 @@ impl Switches {
             "economic_crisis" => self.economic_crisis = true,
             "law_takes_time" => self.law_takes_time = true,
             "crisis_works" => self.crisis_works = true,
+            "rule_by_decree" => self.rule_by_decree = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4739,6 +4788,7 @@ pub fn schedule_with_diag(
     if let Some(Rules {
         // Read by the world itself (`Session::new`), not by a system.
         overlord_defends: _,
+        ward_votes,
         catalogue: cat,
         tree,
         politics,
@@ -4792,6 +4842,7 @@ pub fn schedule_with_diag(
         programmes,
         governing,
         bills,
+        decrees,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4912,7 +4963,8 @@ pub fn schedule_with_diag(
                     .with_strikes(strikes.clone())
                     .with_programmes(programmes)
                     .with_governing(governing)
-                    .with_bills(bills),
+                    .with_bills(bills)
+                    .with_decrees(decrees),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());
@@ -5136,6 +5188,7 @@ pub fn schedule_with_diag(
                     deadband: switches.confidence_deadband,
                 },
                 by_loans: switches.contagion_by_loans,
+                needs_states: switches.fear_needs_states,
                 shares,
                 mood,
             });
@@ -5258,6 +5311,9 @@ pub fn schedule_with_diag(
         }
         if let Some(setup) = independence {
             s.add(crate::borders::independence::IndependenceSystem { setup });
+        }
+        if let Some(votes) = ward_votes {
+            s.add(crate::borders::vote::WardVoteMonth { votes });
         }
         if let Some(rules) = borders {
             s.add(crate::borders::op::Borders { rules });

@@ -65,6 +65,8 @@ pub enum Enactor {
     /// The country itself, by this programme of its government (an index into
     /// `data/politics/programmes.ron`; `crate::programmes`).
     Programme(u16),
+    /// The vote that overturned a decree: the law before it is back (`crate::decrees`).
+    Overturned,
 }
 
 impl HashState for Enactor {
@@ -85,6 +87,7 @@ impl HashState for Enactor {
                 h.write_u8(4);
                 h.write_u16(*i);
             }
+            Enactor::Overturned => h.write_u8(5),
         }
     }
 }

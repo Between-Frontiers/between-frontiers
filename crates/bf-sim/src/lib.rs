@@ -12,6 +12,7 @@ pub mod data;
 pub mod debt_relief;
 pub mod debt_worth;
 pub mod decisions;
+pub mod decrees;
 pub mod delegation;
 pub mod demography;
 pub mod denounce;

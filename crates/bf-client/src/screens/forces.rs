@@ -2117,21 +2117,21 @@ pub struct OrdersUi {
     pub listed_at: Option<egui::Rect>,
     /// The strategic weapons were open in the catalogue the last time it was drawn.
     pub strategic_open: bool,
-    /// The order just sent, said in the place of its button.
+    /// What was ordered of the picked type since its sheet was opened, said beside the button.
     pub placed: Option<super::orders::Placed>,
-    /// Width of the button that asked for a large order: the way back takes its place.
-    pub place_w: f32,
+    /// The views show every command sent so far.
+    pub settled: bool,
     /// The queue was opened from the table, and closing it goes back there.
     pub from_table: bool,
     /// Elements to order (0 reads as 1).
     pub count: u32,
     pub colonial: bool,
-    /// A large order waits for its second click.
-    pub confirming: bool,
-    /// The queue index whose cancellation waits for its second click.
-    pub cancel: Option<u32>,
+    /// The order whose cancellation waits for its second click: of equal ones in a row, the first.
+    pub cancel: Option<crate::orders_view::Line>,
+    /// Orders cancelled this frame, for the simulation.
+    pub cancelled: Vec<crate::orders_view::Cancel>,
     /// The order the table led to, marked in the queue, and whether it is still to be scrolled to.
-    pub sought: Option<(u32, bool)>,
+    pub sought: Option<(crate::orders_view::Line, bool)>,
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,

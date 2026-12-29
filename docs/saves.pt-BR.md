@@ -182,7 +182,7 @@ nascimentos, mortes, migração e filhos por mulher de cada ano, e a pirâmide e
 
 ### Registro das decisões
 
-`GameWorld::decisions` (`crates/bf-sim/src/decisions.rs`, desde a versão 125) guarda as decisões do
+`GameWorld::decisions` (`crates/bf-sim/src/decisions.rs`, desde a versão 130) guarda as decisões do
 jogador que pesam e como o país estava no dia, 12 e 24 meses depois, ao lado de países de renda
 parecida. Como os registros acima, **nenhuma regra o lê** e ele fica fora do hash. As ordens em si
 continuam todas no histórico de comandos do save; aqui fica o antes e depois.
@@ -193,7 +193,8 @@ continuam todas no histórico de comandos do save; aqui fica o antes e depois.
 - **O que entra:** lei pedida pelo jogador, imposto, tarifa por bem e por parceiro, embargo, obras
   ordenadas e prontas no mês, acordo assinado ou rompido, guerra e paz, método fixado. Os limiares
   estão em `data/politics/decisions.ron`. Fica de fora o que mudou sem ordem do jogador (a regra, o
-  ministro de uma pasta delegada, o teto de uma lei nova) e o acordo cujo prazo acabou.
+  ministro de uma pasta delegada, o teto de uma lei nova), o acordo cujo prazo acabou e a lei que
+  volta quando o decreto cai. O decreto em si entra como lei.
 - **Datas:** `date` é a do efeito (na obra, a conclusão; no acordo, o dia 1º que o encontrou) e
   `ordered` a da ordem, quando houve uma.
 - **Grupo de comparação:** os 8 países soberanos de PIB por pessoa mais próximo no último ano

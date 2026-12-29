@@ -354,7 +354,7 @@ pub fn ordered(world: &mut GameWorld, command: &GameCommand, date: Date) {
     let one = |s: Option<Subject>| s.into_iter().collect::<Vec<_>>();
     use GameCommand as G;
     let (tag, subjects) = match command {
-        G::SetLaw { tag, law } => {
+        G::SetLaw { tag, law } | G::DecreeLaw { tag, law } => {
             // Asked again while on its way, it keeps the day it was first asked for.
             let c = ix(world, tag);
             let going = (world.bills.bills.iter()).any(|b| Some(b.country) == c && b.law == *law);
