@@ -3687,6 +3687,11 @@ pub struct Switches {
     /// standing forces of 18 countries, from The Statesman's Year-Book and, for Ethiopia, its own
     /// sources. Read at load. Off, and for the countries still without a source: no army.
     pub forces_1925_minor: bool,
+    /// With `forces_1925_minor`, the rows `forces_minor.ron` has for a country `forces.ron` lists
+    /// too join that country's ([`crate::war::ForcesFile::join`]): Uruguay, whose three ships are
+    /// in one file and whose army is in the other. Read at load, for a new campaign. Off: the
+    /// second file's rows for such a country are left out, and Uruguay has ships and no army.
+    pub forces_1925_join: bool,
     /// The quality of the armies of 1925 (`war::forces::apply_quality`, the owner's IA8): each army
     /// starts with the equipment its defence budget per soldier bought (the League's Armaments
     /// Year-Book 1924, in dollars at the League's rates) and the
@@ -4297,6 +4302,7 @@ impl Switches {
         "force_aging",
         "forces",
         "forces_1925_minor",
+        "forces_1925_join",
         "forces_1925_quality",
         "training_by_class",
         "forces_1925_standard",
@@ -4582,6 +4588,7 @@ impl Switches {
             "force_aging" => self.force_aging = true,
             "forces" => self.forces = true,
             "forces_1925_minor" => self.forces_1925_minor = true,
+            "forces_1925_join" => self.forces_1925_join = true,
             "forces_1925_quality" => self.forces_1925_quality = true,
             "training_by_class" => self.training_by_class = true,
             "forces_1925_standard" => self.forces_1925_standard = true,

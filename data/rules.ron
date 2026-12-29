@@ -549,6 +549,9 @@
     // of 18 countries, from The Statesman's Year-Book and, for Ethiopia, its own sources. Read at
     // load. Off, and for the countries still without a source: no army.
     forces_1925_minor: false,
+    // With forces_1925_minor: a country in both files gets the rows of both. Uruguay: its three
+    // ships from forces.ron and its army of 8,252 from forces_minor.ron. Off: no army for Uruguay.
+    forces_1925_join: false,
     // The quality of the armies of 1925 (`docs/war.pt-BR.md`, "Qualidade dos exércitos de 1925";
     // the owner's IA8): equipment by defence budget per soldier (the League's Armaments Year-Book
     // 1924, in dollars at the League's rates), training by the men's literacy. Off: every army of 1925 fully equipped and trained.

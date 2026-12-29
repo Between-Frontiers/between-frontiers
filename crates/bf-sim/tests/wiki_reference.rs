@@ -497,6 +497,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Dezoito países sem exército no dado de 1925, como Cuba, Peru, Egito e Afeganistão, começam com a sua força permanente; os que não têm fonte seguem sem.",
     ),
     (
+        "forces_1925_join",
+        "Com `forces_1925_minor`, o Uruguai começa com o seu exército de 8.252 homens (efetivo de paz de 1926), além dos três navios. Vale para campanha nova; desligada, ele tem navios e nenhum exército.",
+    ),
+    (
         "forces_1925_quality",
         "Cada exército de 1925 começa com o equipamento que o seu orçamento de defesa por soldado comprava (Armaments Year-Book da Liga) e o treino que a alfabetização dos homens dá; os desarmados pelos tratados de paz começam sem material pesado.",
     ),

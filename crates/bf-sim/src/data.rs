@@ -1123,7 +1123,7 @@ impl GameData {
                     &countries,
                 )
                 .map_err(|e| format!("scenario/1925/forces_minor.ron: {}", e.join("; ")))?;
-            f.countries.extend(minor.countries);
+            f.join(minor, switches.forces_1925_join);
         }
         let candidates: Option<crate::borders::CandidatesFile> =
             optional(&data.join("borders/candidates.ron"))?;
