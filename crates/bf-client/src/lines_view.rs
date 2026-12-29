@@ -37,6 +37,8 @@ pub struct LineRow {
     pub paid: f64,
     /// It waits: its two ends are in different hands.
     pub stopped: bool,
+    /// It adds to a line that is up, or takes its place.
+    pub reinforces: bool,
 }
 
 /// A line the player could ask for.
@@ -84,6 +86,11 @@ pub struct Also {
 impl LineOffer {
     pub fn lack(&self) -> f64 {
         self.unmet + self.waiting
+    }
+
+    /// The works on their way into the state take from what it lacks already.
+    pub fn after_works(&self) -> bool {
+        self.also.is_some_and(|a| a.counted) || self.unmet + 5.0 < self.today
     }
 
     /// The line's cost over that of plants for the same power.
@@ -169,6 +176,7 @@ pub fn read(
             cost_left: left * price,
             paid: (points - left) * price,
             stopped,
+            reinforces: is_up(world, (w.a, w.b)),
         }
     };
     let requests = || (world.power_lines.requests.iter()).filter(|q| usize::from(q.market) == ci);
@@ -245,6 +253,11 @@ fn best_by_border<'a>(offers: &'a [Offer], asked: &[Border]) -> Vec<&'a Offer> {
         .collect()
 }
 
+/// A line stands over the border already.
+fn is_up(world: &GameWorld, border: Border) -> bool {
+    (world.power_lines.lines.iter()).any(|l| (l.a, l.b) == border)
+}
+
 /// The demand region `ri` left unmet last week, MWh.
 fn today(world: &GameWorld, rules: &PowerLinesRules, ri: usize) -> f64 {
     let local = world.econ.regions[ri].local.get(rules.local_index());
@@ -282,7 +295,7 @@ fn offer(
         pays: o.pays.to_f64_lossy(),
         weeks: weeks_at(o.work.points, o.work.points, pace),
         plant: o.plant.map(|p| p.to_f64_lossy() * price),
-        reinforces: (world.power_lines.lines.iter()).any(|l| (l.a, l.b) == border),
+        reinforces: is_up(world, border),
     }
 }
 

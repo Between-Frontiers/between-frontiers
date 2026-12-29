@@ -551,3 +551,78 @@ fn an_ally_and_a_state_to_resettle() {
     assert_eq!(w.resettle.confirming, Some(candidate.region));
     let _ = std::fs::remove_dir_all(&user);
 }
+
+/// The folders at the left stand over the map: with the pointer on one the map points at nothing
+/// and the wheel leaves it be, while a drag begun on the map goes on past them.
+#[test]
+fn the_folders_cover_the_map() {
+    let env = rules_env::rules_env();
+    env.set(&format!("{},negotiation", sea_case::RULES));
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let session = sea_case::at_sea(&data);
+    let user = std::env::temp_dir().join(format!("bf-menu-folders-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let mut h = app(user.clone(), "en", egui::vec2(1600.0, 900.0));
+    open(&mut h, &user, &session, "GBR");
+    let name = text(&h, government::Tab::ALL[0].label_key());
+    let folder = {
+        use egui_kittest::kittest::{Queryable, by};
+        let all = h.query_all(by().label(&name));
+        all.map(|n| n.rect())
+            .filter(|r| r.left() < 80.0)
+            .min_by(|a, b| a.left().total_cmp(&b.left()))
+            .expect("the first folder")
+    };
+    let france = inside(&h, id_of(&h, state_of(&h, "FRA", false)));
+    let rect = h.ctx.content_rect();
+    let owner = |h: &H| h.state().shared.map_view.as_ref().unwrap().hovered_owner;
+    // France under `spot`, the pointer there, then a turn of the wheel: what the map points at,
+    // and how much it came closer.
+    let at = |h: &mut H, spot: Pos2| {
+        let v = h.state_mut().shared.map_view.as_mut().unwrap();
+        let camera = v.camera.as_mut().unwrap();
+        camera.look_at(france - (spot - rect.center()) / 4.0, 4.0);
+        h.event(Event::PointerMoved(spot));
+        h.run_steps(3);
+        let (pointed, before) = (owner(h), view(h).1.zoom);
+        h.event(Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 60.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(8);
+        (pointed, view(h).1.zoom / before)
+    };
+    let open_map = Pos2::new(rect.center().x, rect.height() * 0.62);
+    let (pointed, closer) = at(&mut h, open_map);
+    assert!(pointed.is_some(), "the map points at nothing on open land");
+    assert!(closer > 1.01, "the wheel does not come closer: {closer}");
+    let (pointed, closer) = at(&mut h, folder.center());
+    let failed = [
+        pointed.map(|c| format!("under the folder the map points at country {c}")),
+        (closer != 1.0).then(|| format!("on the folder the wheel comes {closer} times closer")),
+    ];
+    let failed: Vec<_> = failed.into_iter().flatten().collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+
+    // A drag begun on the map passes over the folder and still moves the map.
+    let start = Pos2::new(folder.right() + 500.0, rect.height() * 0.62);
+    h.event(Event::PointerMoved(start));
+    h.run_steps(1);
+    button(&mut h, start, PointerButton::Primary, true);
+    for step in 1..=5 {
+        h.event(Event::PointerMoved(
+            start.lerp(folder.center(), step as f32 / 5.0),
+        ));
+        h.run_steps(1);
+    }
+    let over = view(&h).1.center;
+    h.event(Event::PointerMoved(folder.center() + egui::vec2(12.0, 0.0)));
+    h.run_steps(1);
+    assert_ne!(view(&h).1.center, over, "the drag stops at the folder");
+    button(&mut h, folder.center(), PointerButton::Primary, false);
+    assert!(no_window(&h), "letting go over the folder opens it");
+    let _ = std::fs::remove_dir_all(&user);
+}
