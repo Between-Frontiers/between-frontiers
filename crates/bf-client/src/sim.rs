@@ -68,6 +68,8 @@ pub struct Snapshot {
     pub influence: Option<Arc<crate::influence_view::InfluenceView>>,
     /// Who holds every state, read again when a border operation ran; `None` without the rules.
     pub owners: Option<Arc<bf_sim::borders::op::OwnersView>>,
+    /// The births of the countries history did not make, read with [`Self::owners`].
+    pub newborn: Arc<Vec<crate::newborn::Newborn>>,
     /// The ways the player's country can free land (the decision "Libertar território"), read
     /// once a month and when the borders or the player change.
     pub liberation: Option<Arc<LiberationView>>,
@@ -135,6 +137,8 @@ pub struct LiberationView {
     pub month: (i32, u8),
     pub changes: usize,
     pub options: Vec<bf_sim::borders::op::LiberationOption>,
+    /// The country each option gives birth to.
+    pub born: Vec<String>,
     /// NLD3 (`secession_debt`): the debt leaves with every state by its income, colonies too.
     pub debt_by_income: bool,
 }
@@ -157,11 +161,28 @@ fn liberation_of(
     }
     let b = rules.as_ref()?.borders.as_ref()?;
     let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    let options = bf_sim::borders::op::liberation_options(w, b, c);
+    let born = (options.iter())
+        .map(|o| match &o.tag {
+            Some(tag) => tag.clone(),
+            None => {
+                let ids: Vec<u16> = (o.states.iter())
+                    .filter_map(|k| b.state_ids.get(k).copied())
+                    .collect();
+                let regions: Vec<usize> = (w.econ.regions.iter().enumerate())
+                    .filter(|(_, r)| usize::from(r.market) == c && ids.contains(&r.state))
+                    .map(|(i, _)| i)
+                    .collect();
+                bf_sim::borders::op::tag_for(w, b, &regions)
+            }
+        })
+        .collect();
     Some(Arc::new(LiberationView {
         tag: tag.to_owned(),
         month: (date.year, date.month),
         changes,
-        options: bf_sim::borders::op::liberation_options(w, b, c),
+        options,
+        born,
         debt_by_income: b.secession_debt,
     }))
 }
@@ -651,6 +672,7 @@ struct Monthly {
     ledger: Option<Arc<crate::ledger_view::LedgerView>>,
     influence: Option<Arc<crate::influence_view::InfluenceView>>,
     owners: Option<Arc<bf_sim::borders::op::OwnersView>>,
+    newborn: Arc<Vec<crate::newborn::Newborn>>,
     liberation: Option<Arc<LiberationView>>,
     forces: Option<Arc<crate::forces_view::ForcesView>>,
     lens_influence: Option<Arc<crate::influence_view::InfluenceView>>,
@@ -1650,6 +1672,12 @@ impl Monthly {
             status: status_of(session, rules, &last.status),
             ledger: ledger_of(session, &last.ledger),
             influence,
+            newborn: match &last.owners {
+                Some(o) if o.changes == session.world().borders.changes.len() => {
+                    Arc::clone(&last.newborn)
+                }
+                _ => Arc::new(crate::newborn::births(&session.world().borders.changes)),
+            },
             owners: owners_of(session, rules, &last.owners),
             liberation: liberation_of(session, rules, &last.liberation),
             forces,
@@ -1684,6 +1712,7 @@ fn snapshot_of(
         ledger: monthly.ledger,
         influence: monthly.influence,
         owners: monthly.owners,
+        newborn: monthly.newborn,
         liberation: monthly.liberation,
         forces: monthly.forces,
         lens_influence: monthly.lens_influence,
