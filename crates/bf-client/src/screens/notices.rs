@@ -9,6 +9,7 @@ use bf_ui_kit::Icon;
 use bf_ui_kit::notice_stack::{self, Act, Disc, Stack, Tone, Words};
 use bf_ui_kit::tokens::space;
 use egui::{Rect, Ui, pos2, vec2};
+use laplace_schelling::calendar::Date;
 
 use crate::characters_view::CharacterRole;
 use crate::history_view::AlertKind;
@@ -33,6 +34,8 @@ pub struct Notices {
     pub reader: Reader,
     stack: Stack,
     arrived: bool,
+    /// The day, and the commands the simulation had answered, at the last reading.
+    read: Option<(Date, u64)>,
 }
 
 /// What the words need.
@@ -44,9 +47,14 @@ pub struct Source<'a> {
 }
 
 impl Notices {
-    /// Compares the game with the last look. `proposals`: the others propose treaties.
-    pub fn look(&mut self, snap: &Snapshot, proposals: bool) {
-        self.reader.look(snap, proposals, self.stack.open());
+    /// Compares the game with the last look, once a day of the game and after each order
+    /// (`answered`: `SimHandle::answered`). `proposals`: the others propose treaties.
+    pub fn look(&mut self, snap: &Snapshot, answered: u64, proposals: bool) {
+        let now = Some((snap.date, answered));
+        if self.read != now {
+            self.read = now;
+            self.reader.look(snap, proposals, self.stack.open());
+        }
     }
 
     /// Whether something came in sight since the last call.
@@ -71,16 +79,18 @@ impl Notices {
         let (notices, hidden) = self.reader.in_sight(room);
         let discs: Vec<Disc> = notices.iter().map(|n| disc(src, n)).collect();
         let ways: Vec<Goto> = notices.iter().map(|n| n.goto().clone()).collect();
-        if !discs.is_empty() {
-            let asked = keys::target(ui, id::NOTICES, dock);
-            if asked || keys::fired(ui.ctx(), id::NOTICES) {
-                notice_stack::focus(ui, &discs);
-            }
+        let asked = keys::target(ui, id::NOTICES, dock);
+        if asked || keys::fired(ui.ctx(), id::NOTICES) {
+            notice_stack::focus(ui, &discs);
         }
         let words = Words {
             name: i18n.tr("notices-name"),
             remove: i18n.tr("notices-remove"),
-            more: i18n.tr_args("notices-more", &[("n", Arg::Num(hidden as f64))]),
+            more: if hidden > 0 {
+                i18n.tr_args("notices-more", &[("n", Arg::Num(hidden as f64))])
+            } else {
+                i18n.tr("notices-history-title")
+            },
             open_all: i18n.tr("notices-open-all"),
         };
         let shown = notice_stack::show(

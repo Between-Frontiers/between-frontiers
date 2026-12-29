@@ -695,6 +695,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let now = ui.input(|i| i.time);
     // Asked before the snapshot is taken: true, then, of the snapshot itself.
     let settled = state.sim.settled();
+    let answered = state.sim.answered();
     if let Some(w) = &mut state.government {
         w.orders.settled = settled;
     }
@@ -2595,7 +2596,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
 
     // The notices, over the windows: what they tell of does not wait for one to close.
-    (state.notices).look(&snap, state.rules.switches.ai_agreements);
+    let proposals = state.rules.switches.ai_agreements;
+    state.notices.look(&snap, answered, proposals);
     let asking = state.keys_sheet.is_some() || state.naming.is_some();
     let away = state.research_open || state.build.is_some();
     let hidden = state.menu_open || state.edit.on || picking || asking || away;

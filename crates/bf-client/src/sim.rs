@@ -2093,6 +2093,12 @@ impl SimHandle {
         self.answered.load(Ordering::Acquire) >= self.sent.load(Ordering::Relaxed)
     }
 
+    /// How many commands the snapshot shows. Read before [`Self::snapshot`], the same count and
+    /// the same day mean the same game: what was read from it still holds.
+    pub fn answered(&self) -> u64 {
+        self.answered.load(Ordering::Acquire)
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot
             .lock()

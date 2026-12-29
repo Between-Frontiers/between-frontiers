@@ -37,7 +37,9 @@ const WAIT: f64 = 0.26;
 const TAG: f64 = 4.0;
 /// Share of the way left that a disc covers in a sixtieth of a second.
 const EASE: f32 = 0.24;
-/// The slot of those that did not fit.
+/// The size of the last disc when every notice is in sight.
+const QUIET: f32 = 0.7;
+/// The last slot: those that did not fit, and the way to all that was told.
 const MORE: &str = "+";
 
 /// What a notice is to the player, told by the ring's colour and by the mark of the seal.
@@ -230,12 +232,12 @@ fn disc_id(key: &str) -> Id {
 
 /// Gives the keyboard to the first disc: its sheet opens and the arrows walk from it.
 pub fn focus(ui: &Ui, discs: &[Disc]) {
-    if let Some(d) = discs.first() {
-        ui.memory_mut(|m| m.request_focus(disc_id(&d.key)));
-    }
+    let first = discs.first().map_or(MORE, |d| d.key.as_str());
+    ui.memory_mut(|m| m.request_focus(disc_id(first)));
 }
 
-/// Shows the stack in `dock`, its first disc at the right end; `hidden` more did not fit.
+/// Shows the stack in `dock`, its first disc at the right end; `hidden` more did not fit. The last
+/// disc leads to every notice of the session, and stands there alone when there is no other.
 /// `arrived` are the discs that came in sight in this frame, and `calm` asks for no movement.
 #[allow(clippy::too_many_arguments)]
 pub fn show(
@@ -249,14 +251,8 @@ pub fn show(
     calm: bool,
 ) -> Shown {
     let mut keys: Vec<&str> = discs.iter().map(|d| d.key.as_str()).collect();
-    if hidden > 0 {
-        keys.push(MORE);
-    }
+    keys.push(MORE);
     let n = keys.len();
-    if n == 0 {
-        *state = Stack::default();
-        return Shown::default();
-    }
     let screen = ui.ctx().content_rect();
     // A window made tiny, or put away, has no room for a sheet.
     if screen.width() < SHEET_W {
@@ -662,6 +658,14 @@ fn mark(ui: &Ui, tone: Tone, c: Pos2, r: f32) {
 
 fn paint_more(ui: &Ui, rect: Rect, hidden: usize, focus: bool) {
     let ring = Stroke::new(1.5, dossier::CONTROL_BORDER);
+    if hidden == 0 {
+        // Nothing waits behind it: smaller than a notice, and without a figure.
+        let small = Rect::from_center_size(rect.center(), rect.size() * QUIET);
+        paper(ui, small, ring, focus);
+        let figure = Rect::from_center_size(small.center(), small.size() * 0.55);
+        paint_icon(ui, Icon::More, figure, dossier::INK);
+        return;
+    }
     paper(ui, rect, ring, focus);
     ui.painter().text(
         rect.center(),
