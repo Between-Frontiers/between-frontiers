@@ -6,9 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bf_client::build_lens::LensView;
-use bf_client::build_orders::{BuildOrder, run};
+use bf_client::build_orders::{BuildOrder, public_keys, run};
 use bf_sim::data::GameData;
-use bf_sim::econ::levers::state_buildable;
+use bf_sim::econ::levers::{WorkKey, state_buildable};
 use bf_sim::game::{GameCommand, Session};
 use laplace_schelling::calendar::Date;
 
@@ -46,6 +46,86 @@ pub fn played(root: &Path, tag: &str, queue: usize) -> Session {
         turn += 1;
     }
     s
+}
+
+/// `tag` with four public works and no other: one building in three states, the first of them paid
+/// in part, then another building.
+pub fn grouped(root: &Path, tag: &str) -> Session {
+    let mut s = played(root, tag, 0);
+    let data = GameData::load(root).expect("game data");
+    let ci = {
+        let mut all = s.world().countries.iter();
+        all.position(|(_, c)| c.tag == tag).expect("the country")
+    };
+    let mut done = Vec::new();
+    let clear = |s: &mut Session, but: Option<(u32, u16)>| {
+        let mut keys = public_keys(s.world(), ci);
+        keys.retain(|k| Some((k.region, k.kind)) != but);
+        run(s, &mut Vec::new(), BuildOrder::Drop { keys });
+    };
+    let mut build = |s: &mut Session, region: u32, kind: u16| {
+        let before = public_keys(s.world(), ci).len();
+        let (n, top) = (1, false);
+        let order = BuildOrder::Build {
+            region,
+            kind,
+            n,
+            top,
+        };
+        run(s, &mut done, order);
+        public_keys(s.world(), ci).len() > before
+    };
+    let (tree, year) = (data.tree.as_deref(), s.clock().date.year);
+    let offers = state_buildable(&data.catalogue, s.world(), tree, year, ci);
+    let takes = |kind: u16| -> Vec<u32> {
+        (offers.iter())
+            .filter(|(_, kinds)| kinds.iter().any(|(k, _)| *k == kind))
+            .map(|(region, _)| *region)
+            .collect()
+    };
+    let kinds: std::collections::BTreeSet<u16> = (offers.iter())
+        .flat_map(|(_, kinds)| kinds.iter().map(|(k, _)| *k))
+        .collect();
+    let first = (kinds.iter().copied())
+        .max_by_key(|k| takes(*k).len())
+        .expect("a building to put up");
+    let regions = takes(first);
+    clear(&mut s, None);
+    assert!(build(&mut s, regions[0], first), "the first work refused");
+    let paid = |s: &Session| {
+        let queue = &s.world().econ.markets[ci].queue;
+        (queue.iter())
+            .find(|p| p.public && (p.region, p.kind) == (regions[0], first))
+            .map(|p| p.left < p.points)
+    };
+    let mut to = s.clock().date;
+    for _ in 0..40 {
+        if paid(&s) != Some(false) {
+            break;
+        }
+        to = Date::from_days(to.to_days() + 7);
+        s.sim.run_until(to);
+    }
+    assert_eq!(paid(&s), Some(true), "the first work is not paid in part");
+    clear(&mut s, Some((regions[0], first)));
+    let mut more = 0;
+    for region in &regions[1..] {
+        if more < 2 && build(&mut s, *region, first) {
+            more += 1;
+        }
+    }
+    assert_eq!(more, 2, "three states do not take the building");
+    let other = (kinds.iter().copied())
+        .filter(|k| *k != first)
+        .any(|k| takes(k).iter().any(|r| build(&mut s, *r, k)));
+    assert!(other, "no other building goes up");
+    s
+}
+
+/// The public works in the order shown, and how much of each is paid.
+pub fn paid_works(h: &H) -> Vec<(WorkKey, f64)> {
+    let works = game(h).snapshot().works.expect("the works");
+    works.rows.iter().map(|r| (r.key, r.progress)).collect()
 }
 
 pub fn lens(h: &H) -> Option<Arc<LensView>> {
