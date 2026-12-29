@@ -8,6 +8,7 @@ use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::war::Domain;
 use bf_sim::war::instruction::{line, standing, standing_men};
 use bf_sim::war::state::men;
+use bf_sim::war::third::{Call, CallSide, honour_account};
 use laplace_schelling::{Date, Fixed};
 
 fn data(on: bool) -> GameData {
@@ -241,4 +242,50 @@ fn nobody_is_lost_or_counted_twice() {
         (again.1 - peace.1).abs() < peace.1 / 20,
         "{again:?} {peace:?}"
     );
+}
+
+/// Readiness is of equipment and training: an army full and fully trained is as ready with its
+/// recruits out of the line as without the switch, and answers a call the same.
+#[test]
+fn a_recruit_does_not_lower_the_readiness() {
+    let run = |on: bool| {
+        let d = data(on);
+        let mut s = start(&d);
+        s.sim.run_until(Date::new(1925, 1, 21));
+        let mut w = s.world().clone();
+        let setup = d.war.as_ref().unwrap();
+        let mil = &setup.military;
+        let rules = setup.crisis.as_ref().unwrap().ai_honour.as_ref().unwrap();
+        for c in &mut w.war.countries {
+            for f in &mut c.formations {
+                let spec = mil.spec(f.unit, f.generation as usize);
+                f.training = Fixed::ONE;
+                f.equipment = spec
+                    .equipment
+                    .iter()
+                    .map(|(g, q)| (*g, *q * f.elements))
+                    .collect();
+            }
+        }
+        ["BEL", "FRA", "GBR", "ITA", "SOV"].map(|tag| {
+            let ci = index(&w, tag);
+            let call = Call {
+                war: u32::MAX,
+                party: ci as u16,
+                side: CallSide::Defender,
+                agreement: 0,
+                clause: 0,
+                weeks_left: 1,
+            };
+            let h = honour_account(rules, mil, &w, &call);
+            (count(&d, &w, ci).1, h.own, h.readiness)
+        })
+    };
+    for (on, off) in run(true).into_iter().zip(run(false)) {
+        println!("on {on:?}, off {off:?}");
+        assert!(on.0 > 0 && off.0 == 0);
+        assert!(on.1 < off.1, "the line is weaker");
+        assert_eq!(off.2, Fixed::ONE);
+        assert_eq!(on.2, off.2, "and as ready");
+    }
 }

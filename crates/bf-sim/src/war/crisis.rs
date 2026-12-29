@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 use super::catalogue::{Domain, Military};
-use super::state::{WarState, men};
+use super::state::{Formation, WarState, men};
 use crate::game::GameWorld;
 use crate::treaty::{ClauseCatalogue, ClauseKind, Proposal, Side};
 
@@ -256,16 +256,23 @@ pub fn combat_power(mil: &Military, world: &GameWorld, country: usize) -> Fixed 
     let Some(c) = world.war.countries.get(country) else {
         return Fixed::ZERO;
     };
-    let c = &*super::instruction::line(mil, world, country, c);
-    let land: Vec<_> = c
-        .formations
-        .iter()
-        .filter(|f| mil.types[f.unit as usize].domain == Domain::Land && f.elements.is_positive())
-        .collect();
-    let equipment: Vec<(u16, Fixed)> = land.iter().flat_map(|f| f.equipment.clone()).collect();
-    let elements: Fixed = land.iter().map(|f| f.elements).sum();
+    // The men in instruction are not in it. Every pair of countries asks for this: no copy of the
+    // army is made.
+    let line = super::instruction::InLine::of(mil, world, country, c);
+    let part = |f: &Formation, x: Fixed| line.map_or(x, |l| l.part(mil, f, x));
+    let mut equipment: Vec<(u16, Fixed)> = Vec::new();
+    let (mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO);
+    for f in &c.formations {
+        let here = part(f, f.elements);
+        if mil.types[f.unit as usize].domain != Domain::Land || !here.is_positive() {
+            continue;
+        }
+        equipment.extend(f.equipment.iter().map(|&(g, q)| (g, part(f, q))));
+        elements += here;
+        trained += f.training * here;
+    }
     let training = if elements.is_positive() {
-        land.iter().map(|f| f.training * f.elements).sum::<Fixed>() / elements
+        trained / elements
     } else {
         Fixed::ZERO
     };

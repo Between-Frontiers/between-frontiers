@@ -5788,7 +5788,9 @@ serviço longo, e ainda não foi medida.
 - **O crescimento de janeiro** conta no exército em 1/1, como antes, e entra em instrução ao longo
   do ano, no ritmo da turma ou no que o encerre até dezembro. Enquanto espera, está fora da linha.
 - **A encomenda de forças** entra em instrução a cada leva semanal.
-- **Uma penalidade só.** Com a chave, o recruta não baixa mais o treino da formação.
+- **Uma penalidade só.** Com a chave, o recruta não baixa mais o treino da formação, nem a
+  prontidão com que a IA decide honrar uma aliança: ela compara a linha com a própria linha
+  equipada e treinada por inteiro.
 - **Quem não passa por ela.** O reservista chamado, que já foi treinado, e a tropa colonial, que
   segue a regra de antes.
 - **Na mobilização** que suspende a dispensa, ninguém vai para casa e a turma não se renova: as que

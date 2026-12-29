@@ -218,26 +218,55 @@ pub fn weeks_of(mil: &Military, f: &Formation) -> u32 {
         .max(1)
 }
 
-/// `c` as it fights and garrisons: without the men in instruction and the equipment they hold,
-/// from each formation in proportion. With the switch off, `c` itself.
+/// The part of the standing formations that is in the line: all but the men in instruction, from
+/// each formation in proportion.
+#[derive(Clone, Copy, Debug)]
+pub struct InLine {
+    keep: i64,
+    army: i64,
+}
+
+impl InLine {
+    /// `None` when nobody of `country` learns, as with the switch off.
+    pub fn of(mil: &Military, world: &GameWorld, country: usize, c: &CountryWar) -> Option<Self> {
+        let learning = world.instruction.of(country).map_or(0, |i| i.men());
+        if learning <= 0 {
+            return None;
+        }
+        let army = standing_men(mil, c);
+        (army > 0).then(|| Self {
+            keep: (army - learning).max(0),
+            army,
+        })
+    }
+
+    /// What the line has of `x`, which formation `f` holds.
+    pub fn part(&self, mil: &Military, f: &Formation, x: Fixed) -> Fixed {
+        if standing(mil, f) {
+            x.mul_ratio(self.keep, self.army)
+        } else {
+            x
+        }
+    }
+}
+
+/// `c` as it fights and garrisons: without the men in instruction and the equipment they hold
+/// ([`InLine`]). With the switch off, `c` itself.
 pub fn line<'a>(
     mil: &Military,
     world: &GameWorld,
     country: usize,
     c: &'a CountryWar,
 ) -> Cow<'a, CountryWar> {
-    let learning = world.instruction.of(country).map_or(0, |i| i.men());
-    let army = standing_men(mil, c);
-    if learning <= 0 || army <= 0 {
+    let Some(of) = InLine::of(mil, world, country, c) else {
         return Cow::Borrowed(c);
-    }
-    let keep = (army - learning).max(0);
+    };
     let mut out = c.clone();
-    for f in out.formations.iter_mut().filter(|f| standing(mil, f)) {
-        f.elements = f.elements.mul_ratio(keep, army);
-        for e in &mut f.equipment {
-            e.1 = e.1.mul_ratio(keep, army);
+    for f in &mut out.formations {
+        for i in 0..f.equipment.len() {
+            f.equipment[i].1 = of.part(mil, f, f.equipment[i].1);
         }
+        f.elements = of.part(mil, f, f.elements);
     }
     Cow::Owned(out)
 }

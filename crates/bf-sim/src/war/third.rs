@@ -339,11 +339,14 @@ pub struct Honour {
     pub honour: bool,
 }
 
-/// What a country's land forces would fire fully equipped and trained.
+/// What a country's land forces in the line would fire fully equipped and trained. The men in
+/// instruction are out of it as they are out of `combat_power`: the readiness is of equipment and
+/// training, and a recruit does not lower it too.
 fn full_power(mil: &super::catalogue::Military, world: &GameWorld, country: usize) -> Fixed {
     let Some(c) = world.war.countries.get(country) else {
         return Fixed::ZERO;
     };
+    let line = super::instruction::InLine::of(mil, world, country, c);
     let mut equipment: Vec<(u16, Fixed)> = Vec::new();
     for f in c
         .formations
@@ -351,7 +354,8 @@ fn full_power(mil: &super::catalogue::Military, world: &GameWorld, country: usiz
         .filter(|f| mil.types[f.unit as usize].domain == super::catalogue::Domain::Land)
     {
         for (g, q) in &mil.spec(f.unit, f.generation as usize).equipment {
-            equipment.push((*g, *q * f.elements));
+            let full = *q * f.elements;
+            equipment.push((*g, line.map_or(full, |l| l.part(mil, f, full))));
         }
     }
     mil.land_fire(&equipment)

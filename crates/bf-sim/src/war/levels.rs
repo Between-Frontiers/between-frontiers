@@ -184,22 +184,25 @@ pub fn power_at(s: &LevelSetup, world: &GameWorld, ci: usize, level: u8) -> Fixe
     let target = s.rule.target(level, called, c.reserve);
     let standard = world.training.of(ci).unwrap_or(Fixed::ONE);
     let trained_to = |t: Fixed| standard.max(t).min(Fixed::ONE);
-    let land = |f: &&Formation| {
-        s.mil.types[f.unit as usize].domain == Domain::Land && f.elements.is_positive()
-    };
     let (mut fire, mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO, Fixed::ZERO);
     // The recruits are out of the line at any level.
-    let line = super::instruction::line(s.mil, world, ci, c);
-    for f in line.formations.iter().filter(land) {
+    let line = super::instruction::InLine::of(s.mil, world, ci, c);
+    let part = |f: &Formation, x: Fixed| line.map_or(x, |l| l.part(s.mil, f, x));
+    for f in &c.formations {
+        let here = part(f, f.elements);
+        if s.mil.types[f.unit as usize].domain != Domain::Land || !here.is_positive() {
+            continue;
+        }
         // A lower level sends the called-up men home with their share of everything.
         let keep = if f.called_up && target < called {
             Fixed::from_ratio(target as i64, called.max(1) as i64)
         } else {
             Fixed::ONE
         };
-        fire += s.mil.land_fire(&f.equipment) * keep;
-        elements += f.elements * keep;
-        trained += trained_to(f.training) * f.elements * keep;
+        let held: Vec<(u16, Fixed)> = f.equipment.iter().map(|&(g, q)| (g, part(f, q))).collect();
+        fire += s.mil.land_fire(&held) * keep;
+        elements += here * keep;
+        trained += trained_to(f.training) * here * keep;
     }
     if let Some(inf) = s.infantry.filter(|_| target > called) {
         let spec = s.mil.spec(inf, 0);
