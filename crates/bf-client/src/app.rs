@@ -71,6 +71,16 @@ impl Shared {
         }
         self.flags = crate::flags::Flags::load(ctx, &self.paths.assets.join("flags"), world);
         self.map_gpu_dirty = true;
+        self.name_newborn();
+    }
+
+    /// Gives the countries history did not make their names, in the language in use.
+    fn name_newborn(&mut self) {
+        let Some(world) = &self.world else { return };
+        for (tag, n) in world.newborn_names(&self.i18n) {
+            self.i18n
+                .name_country(&tag, &n.name, &n.article, &n.capital);
+        }
     }
 
     pub fn refresh_saves(&mut self) {
@@ -81,6 +91,7 @@ impl Shared {
         match load_i18n(&self.paths, locale) {
             Ok(i18n) => {
                 self.i18n = i18n;
+                self.name_newborn();
                 self.settings.locale = locale.code().to_owned();
                 self.persist_settings();
             }
@@ -478,6 +489,8 @@ fn load_cities(paths: &Paths, rivers: Rivers, world: &mut World) -> Cities {
         log(&e);
     }
     let defs: Vec<CityDef> = read_optional(&paths.data.join("map/cities.ron")).unwrap_or_default();
+    let people = read_optional(&paths.data.join("scenario/1925/population.ron"));
+    world.places = crate::newborn::places(people.as_ref(), &defs);
     let mut cities = Cities::new(defs, rivers, models, world);
     if let Some(file) = read_optional::<MonumentsFile>(&paths.data.join("history/monuments.ron")) {
         world.monuments.clone_from(&file.monuments);

@@ -56,6 +56,15 @@ pub fn show(
         return;
     }
     let picked = state.option.and_then(|i| view.options.get(i));
+    // The country that would be born, said before the land is freed.
+    let born = state.option.and_then(|i| view.born.get(i)).zip(picked);
+    if let (Some((tag, o)), Some(w)) = (born, world)
+        && !matches!(&state.born, Some((t, s, _)) if t == tag && *s == o.states)
+    {
+        let name = w.name_at_birth(i18n, tag, &o.states);
+        state.born = Some((tag.clone(), o.states.clone(), name));
+    }
+    let born = born.and(state.born.as_ref()).map(|(_, _, n)| n.clone());
 
     if !state.confirming {
         // Step 1: what (left), how and what it costs (right).
@@ -154,6 +163,7 @@ pub fn show(
                             if hidden {
                                 bf_ui_kit::heading(ui, &option_name(i18n, world, o));
                             }
+                            born_row(ui, i18n, born.as_deref());
                             consequences(ui, i18n, world, view, o, state.subject);
                         }
                         None => {
@@ -182,6 +192,7 @@ pub fn show(
             &[("name", Arg::String(name))],
         ),
     );
+    born_row(ui, i18n, born.as_deref());
     consequences(ui, i18n, world, view, o, state.subject);
     bf_ui_kit::small(ui, &i18n.tr("liberate-final"));
     ui.horizontal(|ui| {
@@ -199,6 +210,12 @@ pub fn show(
             state.confirming = false;
         }
     });
+}
+
+fn born_row(ui: &mut Ui, i18n: &I18n, name: Option<&str>) {
+    if let Some(name) = name {
+        bf_ui_kit::stat_row(ui, &i18n.tr("liberate-born"), name);
+    }
 }
 
 /// What leaves with the land, what stays, and, as a subject, what the new country yields.

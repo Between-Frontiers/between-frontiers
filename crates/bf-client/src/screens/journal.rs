@@ -263,6 +263,9 @@ pub struct Liberate {
     pub confirming: bool,
     /// The land asked for on the map.
     pub pick: Option<super::map_pick::Request>,
+    /// The name of the country that would be born, for its tag and its land: it takes a look at
+    /// every state and country, too much for each frame.
+    pub born: Option<(String, Vec<String>, String)>,
 }
 
 #[derive(Default)]
