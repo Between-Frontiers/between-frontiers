@@ -422,8 +422,7 @@ research-all-fields = All fields
 research-fields-tip = Light one field on the tree
 
 ## Government window
-bar-government = Government
-bar-economy = Economy: buildings and works
+bar-economy = Economy
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
@@ -438,6 +437,10 @@ gov-folder-trade = Tariffs by good and by partner.
 gov-folder-laws = Laws in force and proposals.
 gov-folder-governing = Legitimacy, interest groups and movements.
 gov-folder-forces = Troops, orders and military service.
+folder-agendas = Entries open to a decision, treaties and monuments.
+folder-economy = Buildings, their methods, states and goods.
+folder-research = The technology tree and the goal.
+folder-population = Who lives in the country, and how.
 gov-close = Close
 gov-coming = Not built yet.
 
