@@ -164,6 +164,13 @@ pub mod map {
     /// The rest of the line a front being drawn may take.
     pub const FRONT_LINE: Rgb = [150, 150, 150];
 
+    /// Choosing where to build: a state where the building fits, one with some in the queue, one
+    /// where it cannot go up (hatched too), and everything outside the country.
+    pub const BUILD_OPEN: Rgb = [242, 224, 180];
+    pub const BUILD_QUEUED: Rgb = [222, 160, 72];
+    pub const BUILD_CLOSED: Rgb = [176, 170, 152];
+    pub const BUILD_OUTSIDE: Rgb = [96, 98, 86];
+
     /// The theatres, in the order of `data/map/theatres.ron`. Neighbours, by land or by sea, stay at
     /// least 8 apart (OKLab x 100), also to who confuses red, green or blue (Machado et al. 2009).
     pub const THEATRES: [Rgb; 12] = [

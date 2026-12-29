@@ -843,7 +843,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             .map(|f| crate::world::FigureTable::live(&world.countries, f))
             .or(world.live.take());
         // The map was painted political again: a choice on it is painted at the next frame.
-        world.live_pick = None;
+        (world.live_pick, world.live_build) = (None, None);
         shared.rebuild_map(ui.ctx());
         // Annexed, or beaten by a revolt: the choice of another country is needed now, not
         // offered (decision 4 of `docs/borders.pt-BR.md`).
