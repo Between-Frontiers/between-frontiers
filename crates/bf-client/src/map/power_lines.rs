@@ -591,7 +591,7 @@ pub fn paint_marks(
                         .flat_map(|at| sides(camera.to_screen(rect, *at)))
                         .map(|(at, align)| (align.anchor_size(at, size), (at, align)))
                         .filter(|(r, _)| whole(painter, *r) && !taken(r))
-                        .find(|(r, _)| strays(r, on) == 0)
+                        .find(|(r, _)| edge(r).all(on))
                         .map(|(_, side)| (side, name))
                 })
             };
@@ -655,13 +655,13 @@ fn sides(at: Pos2) -> [(Pos2, Align2); 4] {
     ]
 }
 
-/// How many of the points along the edges of `r` fall off the ground it speaks of.
-fn strays(r: &Rect, theirs: impl Fn(Pos2) -> bool) -> usize {
-    let across = |i: u8| r.left() + r.width() * f32::from(i) / 6.0;
-    (0..=6)
-        .flat_map(|i| [r.top(), r.bottom()].map(|y| Pos2::new(across(i), y)))
-        .filter(|p| !theirs(*p))
-        .count()
+/// The points along the edges of `r` that tell whether it lies on the ground it speaks of.
+fn edge(r: &Rect) -> impl Iterator<Item = Pos2> {
+    let (r, step) = (*r, r.width() / 6.0);
+    (0..=6_u8).flat_map(move |i| {
+        let x = r.left() + step * f32::from(i);
+        [r.top(), r.bottom()].map(|y| Pos2::new(x, y))
+    })
 }
 
 /// A name under the node at `at`, or on the first side of it that is free.
@@ -696,7 +696,7 @@ fn beside(
         .map(|(at, align)| (align.anchor_size(at, galley.size()), (at, align)))
         .filter(|(r, _)| whole(painter, *r))
         .filter(|(r, _)| !taken.iter().any(|t| *t != mark && t.intersects(*r)))
-        .map(|(r, side)| (strays(&r, &theirs), side))
+        .map(|(r, side)| (edge(&r).filter(|p| !theirs(*p)).count(), side))
         .min_by_key(|s| s.0)?;
     written(painter, at, align, text, (strong, 1.0), &[])
 }
