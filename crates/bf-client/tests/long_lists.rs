@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 25;
+const PENDING: usize = 23;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -269,8 +269,8 @@ const PAGES: &[Page] = &[
         "treaty_sheet.rs",
         4,
         &[
-            ("states ceded", Pending("list-tools-3")),
-            ("clauses", Pending("list-tools-3")),
+            ("clause-states", Tools),
+            ("clauses", Short("fewer than ten in each drawer")),
             (
                 "the sheet and its summary",
                 Short("what the player put in the proposal"),

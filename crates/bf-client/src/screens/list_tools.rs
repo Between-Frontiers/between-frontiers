@@ -33,6 +33,7 @@ pub struct ListTools<'a, T> {
     code: Option<Name<'a, T>>,
     always: bool,
     by_name: bool,
+    in_popup: bool,
 }
 
 impl<'a, T> ListTools<'a, T> {
@@ -47,6 +48,7 @@ impl<'a, T> ListTools<'a, T> {
             code: None,
             always: false,
             by_name: false,
+            in_popup: false,
         }
     }
 
@@ -86,6 +88,12 @@ impl<'a, T> ListTools<'a, T> {
         self
     }
 
+    /// The list is in a popup, where the menus are buttons that go to the next option.
+    pub fn in_popup(mut self) -> Self {
+        self.in_popup = true;
+        self
+    }
+
     /// Draws the tools where the list needs them, and gives the items to draw, in order. When the
     /// player's search leaves none, it says so and offers to clear it.
     pub fn show(self, ui: &mut Ui, i18n: &I18n, name: impl Fn(&T) -> String) -> Vec<T> {
@@ -108,6 +116,7 @@ impl<'a, T> ListTools<'a, T> {
             code,
             always,
             by_name,
+            in_popup,
         } = self;
         let total = items.len();
         let mut state = State::load(ui.ctx(), id);
@@ -152,6 +161,7 @@ impl<'a, T> ListTools<'a, T> {
                 search: &i18n.tr("list-tools-search"),
                 show: &i18n.tr("list-tools-show"),
                 sort: &i18n.tr("list-tools-sort"),
+                turns: in_popup,
             },
             &shows,
             &orders,
@@ -219,6 +229,13 @@ pub fn none(ui: &mut Ui, i18n: &I18n, id: &str, text: &str) -> bool {
 /// it, so that both answer the search.
 pub fn finds(ctx: &egui::Context, id: &str, name: &str) -> bool {
     State::load(ctx, id).finds(name)
+}
+
+/// What the player typed in the search of the list `id`, if anything.
+pub fn query(ctx: &egui::Context, id: &str) -> Option<String> {
+    let state = State::load(ctx, id);
+    let q = state.query.trim();
+    (!q.is_empty()).then(|| q.to_owned())
 }
 
 /// Whether the search or the filter of the list `id` may hide some of it.
