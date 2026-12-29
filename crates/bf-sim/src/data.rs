@@ -156,6 +156,9 @@ pub struct GameData {
     /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
     /// with `Switches::laws_take_hold`.
     pub rollout: Option<crate::rollout::RolloutFile>,
+    /// The technologies the state orders (`data/research/orders.ron`); read only with
+    /// `Switches::tech_orders`.
+    pub tech_orders: Option<crate::tech_orders::OrdersFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1173,6 +1176,7 @@ impl GameData {
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
         let rollout = optional(&data.join("politics/rollout.ron"))?;
+        let tech_orders = optional(&data.join("research/orders.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1364,6 +1368,7 @@ impl GameData {
             bills,
             decrees,
             rollout,
+            tech_orders,
             preference,
             history_pressure,
             agendas,
@@ -2506,6 +2511,7 @@ impl GameData {
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
             rollout: self.rollout_setup(&switches),
+            tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2677,6 +2683,21 @@ impl GameData {
         let setup = self.rollout.as_ref()?.resolve(self.politics.as_deref()?);
         Some(Arc::new(
             setup.unwrap_or_else(|e| panic!("rollout.ron: {e}")),
+        ))
+    }
+
+    /// The technologies the state orders (`Switches::tech_orders`). An error of the file is caught by
+    /// `tests/tech_orders.rs`.
+    fn tech_orders_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::tech_orders::OrdersSetup>> {
+        if !switches.tech_orders {
+            return None;
+        }
+        let setup = (self.tech_orders.as_ref()?).resolve(self.tree.as_deref()?, &self.catalogue);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("orders.ron: {e}")),
         ))
     }
 

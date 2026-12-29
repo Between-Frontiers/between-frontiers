@@ -392,6 +392,40 @@ Inovação → Difundida   (0,5 + alfabetização) × alcance × (1 + mundo em D
   mês. País novo recebe a prática no estágio de quem o perdeu, no máximo Inovação, com progresso zero.
   Tratado que oferece protótipo de prática é recusado.
 
+## Encomenda tecnológica (chave `tech_orders`, desligada)
+
+O governo escolhe uma tecnologia já entendida e paga para tê-la. Valores em
+`data/research/orders.ron`; código em `crate::tech_orders`. São duas formas, uma de cada por país ao
+mesmo tempo, e o tipo da tecnologia diz qual é.
+
+**Encomenda (produto).** O jogador dá a parte do PIB por ano e a prioridade. Cada etapa (Ciência →
+Protótipo → Industrial) custa metade do custo da tecnologia, vezes o preço por ponto, vezes a
+penalidade por estar à frente da história. O avanço do mês é o menor de três limites:
+
+| Limite | Família nuclear | Demais |
+|---|---|---|
+| **Verba** | US$ 8 milhões por ponto, como no programa nuclear | US$ 2 milhões |
+| **Gente** | 4 pontos de avanço por ponto da pesquisa do país; prende até 25 % da pesquisa, 50 % com prioridade | igual |
+| **Tempo** | 4 anos até o protótipo; depois, o intervalo histórico | 2 anos até o protótipo; depois, o intervalo histórico |
+
+- **O dinheiro compra material de laboratório** toda semana, fora do orçamento e pago pelo Tesouro, e só
+  o que o mercado entrega vira avanço. A verba é teto: não se compra mais do que gente e tempo
+  permitem usar. Somada ao programa nuclear, não passa de 2 % do PIB por ano.
+- **A gente presa sai do resto da pesquisa** enquanto durar.
+- **Não soma com o que já andaria.** O mês vale o maior entre a encomenda e o caminho comum
+  (laboratório, comprador e imitação).
+- **Parar** guarda o avanço, perde o dinheiro e devolve a gente no mês seguinte.
+- **Não se encomenda** o que o país ainda não entende, a bomba (só pelo programa nuclear), a cadeia do
+  programa nuclear enquanto ele durar, nem o que o país já faz em escala.
+
+**Programa público (prática).** Custa 0,01 % do PIB por ano (0,03 % com prioridade) e soma 0,25 (0,75) ao
+alcance do serviço, que não passa de 1: onde ele já chega a todos, o programa não adianta nada. Não
+prende pesquisador e vai até Difundida. As duas práticas de escola não têm programa: o caminho delas é
+a escola.
+
+Os preços e prazos são valores de desenho, comparados com casos reais (reator de Shippingport,
+penicilina, computador, avião de metal). A IA não encomenda.
+
 ## A árvore de 1925 a 2025
 
 168 tecnologias em 12 campos e 6 eras (`data/research/technologies.ron`). Regras que os testes de

@@ -416,6 +416,11 @@ pub struct GameWorld {
     /// `fixed_methods`), ahead of `industry`'s; empty while nobody fixes one.
     #[serde(default)]
     pub state_methods: crate::econ::industry::StateMethods,
+    /// The technologies the states ordered and the practices' public programmes
+    /// (`crate::tech_orders`, switch `tech_orders`); empty while nobody asks for one. Written with
+    /// the research (`RESEARCH`).
+    #[serde(default)]
+    pub tech_orders: crate::tech_orders::TechOrders,
 }
 
 impl HashState for GameWorld {
@@ -747,6 +752,10 @@ impl HashState for GameWorld {
             h.section("state_methods");
             self.state_methods.hash_state(h);
         }
+        if !self.tech_orders.is_empty() {
+            h.section("tech_orders");
+            self.tech_orders.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -923,6 +932,7 @@ impl GameWorld {
             decrees: Default::default(),
             rollouts: Default::default(),
             state_methods: Default::default(),
+            tech_orders: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1509,6 +1519,17 @@ pub enum GameCommand {
         kind: u16,
         method: Option<u8>,
         public: bool,
+    },
+    /// Orders technology `tech` at `share` of GDP a year (hundredths of a thousandth: 50 is 0.05 %),
+    /// or opens a public programme for a practice, whose price the rule sets; `None` ends either.
+    /// `Session::submit_as` checks it (`tech_orders::OrdersSetup::may`) and sets a programme's share
+    /// to 0, which is how it is told from an order. `site`: the state of the pioneer plant.
+    OrderTechnology {
+        tag: String,
+        tech: u16,
+        share: Option<u16>,
+        priority: bool,
+        site: Option<u16>,
     },
 }
 
@@ -2503,6 +2524,30 @@ impl Command<GameWorld> for GameCommand {
                     world.state_methods.set(r, *kind, *method);
                 }
             }
+            GameCommand::OrderTechnology {
+                tag,
+                tech,
+                share,
+                priority,
+                site,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let Some(share) = *share else {
+                    world.tech_orders.stop(ci, *tech);
+                    return;
+                };
+                world.tech_orders.give(crate::tech_orders::TechOrder {
+                    country: ci as u16,
+                    tech: *tech,
+                    share,
+                    priority: *priority,
+                    since: (ctx.date.year, ctx.date.month, ctx.date.day),
+                    site: *site,
+                    ..Default::default()
+                });
+            }
             GameCommand::CloseStateLevels {
                 tag,
                 region,
@@ -2840,6 +2885,8 @@ pub struct Rules {
     pub decrees: Option<Arc<crate::decrees::DecreesSetup>>,
     /// The laws that take hold little by little (`Switches::laws_take_hold`).
     pub rollout: Option<Arc<crate::rollout::RolloutSetup>>,
+    /// The technologies the state orders (`Switches::tech_orders`).
+    pub tech_orders: Option<Arc<crate::tech_orders::OrdersSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3957,6 +4004,11 @@ pub struct Switches {
     /// applies them, and the two of the school are read from the enrolment. Needs `schooling`. Read
     /// at load. Off: every technology takes the four stages of a product.
     pub practice_path: bool,
+    /// Technologies the state orders, and public programmes for the practices
+    /// (`crate::tech_orders`, `data/research/orders.ron`, docs/research.pt-BR.md, "Encomenda
+    /// tecnológica"): a share of GDP and part of the country's researchers take one technology to
+    /// the prototype and to industry. Only by command. Off: the command does nothing.
+    pub tech_orders: bool,
     /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
     /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
     /// state's sellers get the average of the prices of who bought from them, and what the
@@ -4452,6 +4504,7 @@ impl Switches {
         "laws_take_hold",
         "law_needs_tech",
         "practice_path",
+        "tech_orders",
         "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
@@ -4734,6 +4787,7 @@ impl Switches {
             "laws_take_hold" => self.laws_take_hold = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "practice_path" => self.practice_path = true,
+            "tech_orders" => self.tech_orders = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
@@ -4921,6 +4975,7 @@ pub fn schedule_with_diag(
         bills,
         decrees,
         rollout,
+        tech_orders,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -5105,7 +5160,15 @@ pub fn schedule_with_diag(
                 setup: Arc::clone(setup),
             });
         }
+        // The orders of technology: before the week that delivers what they buy.
+        if let (Some(setup), Some(tree)) = (&tech_orders, &tree) {
+            s.add(crate::tech_orders::OrdersWeek {
+                setup: Arc::clone(setup),
+                tree: Arc::clone(tree),
+            });
+        }
         s.add(crate::econ::week::Week {
+            tech_orders: tech_orders.is_some(),
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             peace_dividend: switches.peace_dividend,
@@ -5274,6 +5337,7 @@ pub fn schedule_with_diag(
                 wage_floor: switches.small_market_wage_floor,
                 foreign_technique: switches.foreign_technique,
                 programme: programme.clone(),
+                orders: tech_orders,
             });
         }
         let borders = borders.map(|b| {
@@ -5521,6 +5585,8 @@ struct WorkRules {
     occupier_works: bool,
     /// The state's factories (`Switches::state_industry`).
     state: Option<crate::econ::monthly::StateRule>,
+    /// `Switches::tech_orders`.
+    tech_orders: Option<Arc<crate::tech_orders::OrdersSetup>>,
 }
 
 impl WorkRules {
@@ -5531,6 +5597,19 @@ impl WorkRules {
             occupied_works: rules.switches.occupied_works,
             occupier_works: rules.switches.occupier_works,
             state: state_rule(&rules.switches),
+            tech_orders: rules.tech_orders.clone(),
+        }
+    }
+
+    /// The share an order of `tech` goes in with (0 for a practice's programme), or `None` when
+    /// `tag` may not ask for it now.
+    fn order(&self, world: &GameWorld, tag: &str, tech: u16, share: u16) -> Option<u16> {
+        use crate::tech_orders::Form;
+        let (setup, tree) = (self.tech_orders.as_deref()?, self.tree.as_deref()?);
+        let c = world.countries.iter().position(|(_, c)| c.tag == tag)?;
+        match setup.may(world, tree, c, usize::from(tech)).ok()? {
+            Form::Programme => Some(0),
+            Form::Order => (share > 0).then(|| share.min(setup.rule.max_share)),
         }
     }
 
@@ -5776,6 +5855,29 @@ impl Session {
                 }
             }
             (command, _) => command,
+        };
+        let command = match command {
+            GameCommand::OrderTechnology {
+                tag,
+                tech,
+                share: Some(share),
+                priority,
+                site,
+            } => {
+                let world = self.sim.world();
+                let share = (self.works.as_ref()).and_then(|w| w.order(world, &tag, tech, share));
+                if share.is_none() {
+                    return;
+                }
+                GameCommand::OrderTechnology {
+                    tag,
+                    tech,
+                    share,
+                    priority,
+                    site,
+                }
+            }
+            command => command,
         };
         // A monument asked for is checked now and its work joins the queue at once.
         let command = match &command {

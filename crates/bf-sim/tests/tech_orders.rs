@@ -1,0 +1,214 @@
+//! Technologies the state orders (switch `tech_orders`, docs/research.pt-BR.md, "Encomenda
+//! tecnológica") on the real scenario.
+
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use bf_sim::data::GameData;
+use bf_sim::game::{GameCommand, GameWorld, Session};
+use bf_sim::research::{Stage, TechTree};
+use bf_sim::save_format::{decode_world, encode_world};
+use bf_sim::tech_orders::{Form, Limit, Means, OrdersSetup, Refusal};
+use laplace_schelling::{Date, Fixed};
+
+/// The scenario of 1925 with the calendar of 1955: what the orders read is the year and the stages.
+const START: Date = Date::new(1955, 1, 1);
+/// The day after the research of March: the money bought in February has been used.
+const LATER: Date = Date::new(1955, 3, 23);
+
+fn load(switches: &str) -> GameData {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    GameData::load_with(&root, switches).unwrap()
+}
+
+fn on() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| load("schooling,practice_path,tech_orders"))
+}
+
+fn off() -> &'static GameData {
+    static DATA: OnceLock<GameData> = OnceLock::new();
+    DATA.get_or_init(|| load("schooling,practice_path"))
+}
+
+fn tree() -> &'static TechTree {
+    on().tree.as_deref().unwrap()
+}
+
+fn setup() -> OrdersSetup {
+    let file = on().tech_orders.as_ref().unwrap();
+    file.resolve(tree(), &on().catalogue).unwrap()
+}
+
+fn tech(key: &str) -> usize {
+    tree().tech(key).unwrap_or_else(|| panic!("no {key}"))
+}
+
+/// The world with technology `key` at `stage` in `tag`, and all it needs at `needs`.
+fn world(tag: &str, key: &str, stage: Stage, needs: Stage) -> (GameWorld, usize, usize) {
+    let mut w = on().new_world();
+    let c = w.countries.iter().position(|(_, c)| c.tag == tag).unwrap();
+    let t = tech(key);
+    let mut open: Vec<usize> = tree().techs[t].requires.iter().map(|&r| r.into()).collect();
+    while let Some(r) = open.pop() {
+        w.research.stage[c][r] = needs;
+        open.extend(tree().techs[r].requires.iter().map(|&r| usize::from(r)));
+    }
+    w.research.stage[c][t] = stage;
+    w.research.progress[c][t] = Fixed::ZERO;
+    (w, c, t)
+}
+
+fn session(data: &GameData, w: &GameWorld) -> Session {
+    Session::new(w.clone(), 1925, START, 2, Some(data.rules()))
+}
+
+fn order(tag: &str, t: usize, share: Option<u16>, priority: bool) -> GameCommand {
+    GameCommand::OrderTechnology {
+        tag: tag.into(),
+        tech: t as u16,
+        share,
+        priority,
+        site: None,
+    }
+}
+
+fn means(points_a_year: i64, gdp: i64, share: u16, priority: bool) -> Means {
+    Means {
+        points: Fixed::from_ratio(points_a_year, 12),
+        gdp: Fixed::from_int(gdp),
+        share,
+        priority,
+    }
+}
+
+#[test]
+fn what_may_be_ordered() {
+    let rule = setup();
+    let (w, c, _) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let may = |key: &str| rule.may(&w, tree(), c, tech(key));
+    assert_eq!(may("nuclear_power"), Ok(Form::Order));
+    assert_eq!(may("nuclear_fission"), Err(Refusal::Done));
+    assert_eq!(may("atomic_bomb"), Err(Refusal::Bomb));
+    assert_eq!(may("mass_schooling"), Err(Refusal::School));
+    assert_eq!(may("nuclear_submarine"), Err(Refusal::Unknown));
+    let (w, c, t) = world("BRA", "supermarket", Stage::Industrial, Stage::Industrial);
+    assert_eq!(rule.may(&w, tree(), c, t), Ok(Form::Programme));
+}
+
+#[test]
+fn a_refused_order_leaves_nothing_and_off_the_command_does_nothing() {
+    let (w, _, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let day = Date::new(1955, 1, 3);
+    let mut s = session(on(), &w);
+    s.submit(order("USA", tech("atomic_bomb"), Some(50), false));
+    s.submit(order("USA", t, Some(0), false));
+    s.sim.run_until(day);
+    assert!(s.world().tech_orders.is_empty());
+    s.submit(order("USA", t, Some(u16::MAX), false));
+    s.sim.run_until(Date::new(1955, 1, 5));
+    let rows = &s.world().tech_orders.rows;
+    assert_eq!((rows.len(), rows[0].share), (1, 2000), "the ceiling of 2 %");
+
+    let mut plain = session(off(), &w);
+    let mut asked = session(off(), &w);
+    asked.submit(order("USA", t, Some(50), false));
+    for s in [&mut plain, &mut asked] {
+        s.sim.run_until(day);
+    }
+    assert_eq!(plain.state_hash(), asked.state_hash());
+}
+
+/// Money and people make the month, the rest of the research pays for it, stopping keeps the
+/// progress, and a save in the middle goes on the same.
+#[test]
+fn an_order_spends_holds_people_and_stops() {
+    let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut plain = session(on(), &w);
+    let mut asked = session(on(), &w);
+    asked.submit(order("USA", t, Some(400), true));
+    plain.sim.run_until(LATER);
+    asked.sim.run_until(LATER);
+    let row = asked.world().tech_orders.of(c, Form::Order).unwrap();
+    assert!(row.spent.is_positive() && !row.buying.is_empty(), "{row:?}");
+    let progress = |s: &Session, t: usize| s.world().research.progress[c][t];
+    assert!(progress(&asked, t) > progress(&plain, t));
+    // The others at the same stage, which share what is left of the research.
+    let others = |s: &Session| -> Fixed {
+        (0..tree().techs.len())
+            .filter(|&o| o != t && w.research.stage[c][o] == Stage::Science)
+            .filter(|&o| !tree().is_practice(o))
+            .filter(|&o| s.world().research.stage[c][o] == Stage::Science)
+            .map(|o| progress(s, o))
+            .sum()
+    };
+    assert!(others(&asked) < others(&plain));
+
+    let bytes = encode_world(asked.world(), None).unwrap();
+    let again = decode_world(&bytes).unwrap();
+    assert_eq!(again.tech_orders, asked.world().tech_orders);
+
+    let done = progress(&asked, t);
+    asked.submit(order("USA", t, None, false));
+    asked.sim.run_until(Date::new(1955, 3, 25));
+    assert!(asked.world().tech_orders.is_empty());
+    assert_eq!(progress(&asked, t), done);
+}
+
+/// A programme carries the service further where it does not reach everyone, and only there.
+#[test]
+fn a_programme_helps_only_where_the_service_falls_short() {
+    let month = Date::new(1955, 1, 23);
+    let run = |needs: Stage, ask: bool| {
+        let (w, c, t) = world("BRA", "supermarket", Stage::Science, needs);
+        let mut s = session(on(), &w);
+        if ask {
+            s.submit(order("BRA", t, Some(1), true));
+        }
+        s.sim.run_until(month);
+        let spent = (s.world().tech_orders.of(c, Form::Programme)).map(|o| (o.share, o.spent));
+        (s.world().research.progress[c][t], spent)
+    };
+    let (alone, none) = run(Stage::Industrial, false);
+    let (helped, row) = run(Stage::Industrial, true);
+    assert_eq!(none, None);
+    let (share, spent) = row.unwrap();
+    assert!(share == 0 && spent.is_positive());
+    assert!(helped > alone, "{helped} {alone}");
+    // All it needs is everywhere: the reach is whole already.
+    assert_eq!(run(Stage::Diffused, true).0, run(Stage::Diffused, false).0);
+}
+
+/// The cases of the study with the output and the research of the year, held still
+/// (docs/research.pt-BR.md, "Encomenda tecnológica").
+#[test]
+fn the_forecast_says_when_how_much_and_what_holds_it() {
+    let (rule, t) = (setup(), tech("nuclear_power"));
+    let science = (Stage::Science, Fixed::ZERO);
+    // United States, 1951, 0.05 % of GDP: the time of the work holds it, not the people.
+    let usa = |share| means(2135, 3_370_000_000_000, share, false);
+    let f = rule.forecast(tree(), t, science, (1951, 1), usa(50));
+    assert_eq!(f.limit, Some(Limit::Time));
+    let (made, _) = f.industry.unwrap();
+    assert!((1955..=1960).contains(&made), "{f:?}");
+    assert!(f.held * 20 <= usa(50).points, "{f:?}");
+    // Asked five years before history, it spends at least a quarter more.
+    let (late, early) = (
+        rule.forecast(tree(), t, science, (1951, 1), usa(400)),
+        rule.forecast(tree(), t, science, (1946, 1), usa(400)),
+    );
+    assert!(early.spent * 4 >= late.spent * 5, "{early:?} {late:?}");
+    // Two points of research a year: no money buys the people.
+    let poor = means(2, 21_000_000_000, 2000, true);
+    let f = rule.forecast(tree(), t, science, (1955, 1), poor);
+    assert_eq!(f.limit, Some(Limit::People));
+    assert!(f.prototype.is_none_or(|(y, _)| y >= 1975), "{f:?}");
+    // Penicillin, United States, 1941, already a prototype (output and research of the time assumed).
+    let us_1941 = means(1200, 1_900_000_000_000, 30, false);
+    let penicillin = tech("penicillin");
+    let start = (Stage::Prototype, Fixed::ZERO);
+    let f = rule.forecast(tree(), penicillin, start, (1941, 1), us_1941);
+    let (made, _) = f.industry.unwrap();
+    assert!((1943..=1946).contains(&made), "{f:?}");
+    assert!(f.spent * 10_000 <= us_1941.gdp * 3, "{f:?}");
+}

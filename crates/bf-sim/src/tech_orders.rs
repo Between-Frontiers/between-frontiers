@@ -1,0 +1,537 @@
+//! Technologies the state orders (switch `tech_orders`; docs/research.pt-BR.md, "Encomenda
+//! tecnológica"; `data/research/orders.ron`). Two forms, one of each per country at a time:
+//!
+//! - **Order**, for a product already understood. A share of GDP a year buys a laboratory's goods
+//!   every week, and what the market delivers pays for the next stage. Three things hold it: the
+//!   money, the country's own researchers (part of its research points is taken off everything
+//!   else) and the time the work takes. The month's progress is the larger of the order's and of
+//!   what the technology would have made without it.
+//! - **Programme**, for a practice (`research::Practice`): the treasury pays a small share of GDP and
+//!   the service that applies the practice reaches further. It holds no researcher. The two of the
+//!   school have none: their stage is the enrolment.
+//!
+//! Stopping keeps the progress and loses the money. [`TechOrders`] is written with the research
+//! (`RESEARCH`).
+
+use std::sync::Arc;
+
+use laplace_schelling::hash::{HashState, StateHasher};
+use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
+use laplace_schelling::{Fixed, Weekday};
+use serde::{Deserialize, Serialize};
+
+use crate::econ::Catalogue;
+use crate::econ::week::ECON;
+use crate::game::GameWorld;
+use crate::research::{Practice, Stage, TechTree};
+use crate::research_system::{PROTOTYPE_COST, RESEARCH, ahead};
+use crate::war::WAR;
+use crate::war::programme::basket_buy;
+
+/// Shares of GDP are in hundredths of a thousandth.
+const SHARE_UNIT: i64 = 100_000;
+/// A nuclear programme's share is per mille (`war::programme::Programme::share`).
+const PER_MILLE: u16 = 100;
+/// The years a forecast looks ahead.
+const HORIZON: i32 = 75;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Price {
+    pub dollars_per_point: u32,
+    /// The least years from the idea to the prototype.
+    pub years: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PracticeRule {
+    pub cost: u16,
+    pub cost_priority: u16,
+    pub reach: u16,
+    pub reach_priority: u16,
+}
+
+/// `data/research/orders.ron`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OrdersFile {
+    pub product: Price,
+    pub nuclear: Price,
+    pub nuclear_family: Vec<String>,
+    pub bombs: Vec<String>,
+    pub programme_chain: Vec<String>,
+    pub points_carried: u32,
+    pub held: u16,
+    pub held_priority: u16,
+    pub max_share: u16,
+    pub practice: PracticeRule,
+}
+
+/// The rule against the tree and the catalogue.
+#[derive(Clone, Debug)]
+pub struct OrdersSetup {
+    pub rule: OrdersFile,
+    nuclear_family: Vec<usize>,
+    bombs: Vec<usize>,
+    programme_chain: Vec<usize>,
+    /// What a laboratory uses, weighted by its value at base prices.
+    basket: Vec<(u16, u32)>,
+}
+
+impl OrdersFile {
+    pub fn resolve(&self, tree: &TechTree, cat: &Catalogue) -> Result<OrdersSetup, String> {
+        let find = |keys: &[String]| -> Result<Vec<usize>, String> {
+            keys.iter()
+                .map(|k| {
+                    tree.tech(k)
+                        .ok_or_else(|| format!("unknown technology {k}"))
+                })
+                .collect()
+        };
+        if self.points_carried == 0
+            || self.held == 0
+            || self.held > self.held_priority
+            || self.held_priority > 1000
+            || i64::from(self.max_share) > SHARE_UNIT
+            || [self.product, self.nuclear]
+                .iter()
+                .any(|p| p.dollars_per_point == 0 || p.years == 0)
+        {
+            return Err("prices, years and shares must be positive, and shares at most one".into());
+        }
+        let lab = cat.laboratory.ok_or("no laboratory in the catalogue")?;
+        let basket = cat.buildings[usize::from(lab)].methods[0]
+            .inputs
+            .iter()
+            .map(|&(g, q)| {
+                let value = (q * cat.goods[usize::from(g)].base_price).to_int_round();
+                (g, u32::try_from(value).unwrap_or(u32::MAX))
+            })
+            .collect();
+        Ok(OrdersSetup {
+            nuclear_family: find(&self.nuclear_family)?,
+            bombs: find(&self.bombs)?,
+            programme_chain: find(&self.programme_chain)?,
+            basket,
+            rule: self.clone(),
+        })
+    }
+}
+
+/// What the state asks for: the path of the technology says which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    Order,
+    Programme,
+}
+
+/// Why a country may not ask for a technology.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// It, or one it requires, is still unknown there: that is science.
+    Unknown,
+    /// Only a nuclear programme makes it.
+    Bomb,
+    /// The nuclear programme under way already works on it.
+    NuclearProgramme,
+    /// The country already makes it at scale, or applies the practice everywhere.
+    Done,
+    /// A school's stage is its enrolment: the way is the schools.
+    School,
+}
+
+/// What holds an order back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Limit {
+    Money,
+    People,
+    Time,
+}
+
+/// The next stage of an ordered technology, with the penalty for being ahead of history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Step {
+    pub points: Fixed,
+    pub dollars: Fixed,
+    pub months: Fixed,
+}
+
+/// Of a step, what each limit lets a month make.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Pace {
+    pub money: Fixed,
+    pub people: Fixed,
+    pub time: Fixed,
+}
+
+impl Pace {
+    pub fn rate(self) -> Fixed {
+        self.money.min(self.people).min(self.time)
+    }
+
+    pub fn limit(self) -> Limit {
+        if self.time <= self.money && self.time <= self.people {
+            Limit::Time
+        } else if self.people <= self.money {
+            Limit::People
+        } else {
+            Limit::Money
+        }
+    }
+}
+
+/// An order as it would go with the money, the research and the output of today.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Forecast {
+    /// (year, month) of the prototype and of the industry; `None` past [`HORIZON`] years.
+    pub prototype: Option<(i32, u8)>,
+    pub industry: Option<(i32, u8)>,
+    /// What it spends until the industry, or until the horizon.
+    pub spent: Fixed,
+    /// The most of the country's research it holds.
+    pub held: Fixed,
+    /// What holds the stage under way.
+    pub limit: Option<Limit>,
+}
+
+/// What a country has for an order, today.
+#[derive(Clone, Copy, Debug)]
+pub struct Means {
+    /// Research points a month.
+    pub points: Fixed,
+    pub gdp: Fixed,
+    /// Of GDP a year (see [`OrdersFile::max_share`]).
+    pub share: u16,
+    pub priority: bool,
+}
+
+impl OrdersSetup {
+    /// Whether country `c` may ask for technology `t`, and in which form.
+    pub fn may(
+        &self,
+        world: &GameWorld,
+        tree: &TechTree,
+        c: usize,
+        t: usize,
+    ) -> Result<Form, Refusal> {
+        let (Some(stages), Some(tech)) = (world.research.stage.get(c), tree.techs.get(t)) else {
+            return Err(Refusal::Unknown);
+        };
+        let known = |t: usize| stages.get(t).is_some_and(|&s| s != Stage::Unknown);
+        if tech.practice.and_then(Practice::cuts).is_some() {
+            return Err(Refusal::School);
+        }
+        if self.bombs.contains(&t) {
+            return Err(Refusal::Bomb);
+        }
+        if !known(t) || !tech.requires.iter().all(|&r| known(usize::from(r))) {
+            return Err(Refusal::Unknown);
+        }
+        let (form, last) = if tech.practice.is_some() {
+            (Form::Programme, Stage::Diffused)
+        } else {
+            (Form::Order, Stage::Industrial)
+        };
+        if stages[t] >= last {
+            return Err(Refusal::Done);
+        }
+        if self.programme_chain.contains(&t) && world.war.nuclear.of(c as u16).is_some() {
+            return Err(Refusal::NuclearProgramme);
+        }
+        Ok(form)
+    }
+
+    /// The stage after `stage` of product `t`: half the technology's cost each.
+    pub fn step(&self, tree: &TechTree, t: usize, stage: Stage, year: i32) -> Option<Step> {
+        let tech = &tree.techs[t];
+        let price = if self.nuclear_family.contains(&t) {
+            self.rule.nuclear
+        } else {
+            self.rule.product
+        };
+        let (years, history) = match stage {
+            Stage::Science => (i64::from(price.years), tech.demonstrated),
+            Stage::Prototype => (tech.interval(), tech.industrialized),
+            _ => return None,
+        };
+        let early = ahead(year, history);
+        let points = Fixed::from_int(i64::from(tech.cost)) * PROTOTYPE_COST * early;
+        Some(Step {
+            points,
+            dollars: points * i64::from(price.dollars_per_point),
+            months: early * (years * 12),
+        })
+    }
+
+    /// The points of a month, of `points`, an order may hold.
+    fn holds(&self, points: Fixed, priority: bool) -> Fixed {
+        let held = if priority {
+            self.rule.held_priority
+        } else {
+            self.rule.held
+        };
+        points.mul_ratio(i64::from(held), 1000)
+    }
+
+    /// What a month makes of `step` with `points` of research and `money` in hand.
+    pub fn pace(&self, step: Step, points: Fixed, money: Fixed, priority: bool) -> Pace {
+        let carried = self.holds(points, priority) * i64::from(self.rule.points_carried);
+        Pace {
+            money: money.max(Fixed::ZERO) / step.dollars.max(Fixed::ONE),
+            people: carried / step.points.max(Fixed::ONE),
+            time: Fixed::ONE / step.months.max(Fixed::ONE),
+        }
+    }
+
+    /// The country's own points a month of `rate` of `step` takes off the rest of its research.
+    pub fn held(&self, step: Step, rate: Fixed) -> Fixed {
+        rate * step.points / i64::from(self.rule.points_carried)
+    }
+
+    /// The share of `order` once the nuclear programme has taken its own: both under one ceiling.
+    pub fn share(&self, world: &GameWorld, order: &TechOrder) -> u16 {
+        let nuclear =
+            (world.war.nuclear.of(order.country)).map_or(0, |p| p.share.saturating_mul(PER_MILLE));
+        order.share.min(self.rule.max_share.saturating_sub(nuclear))
+    }
+
+    /// What the public programme for a practice costs a year (share of GDP) and adds to the reach.
+    pub fn practice(&self, priority: bool) -> (u16, Fixed) {
+        let p = self.rule.practice;
+        let (cost, reach) = if priority {
+            (p.cost_priority, p.reach_priority)
+        } else {
+            (p.cost, p.reach)
+        };
+        (cost, Fixed::from_ratio(i64::from(reach), 1000))
+    }
+
+    /// How an order of product `t` would go from `stage` and `progress` at (year, month), with
+    /// `means` as they are today and nobody else making the technology.
+    pub fn forecast(
+        &self,
+        tree: &TechTree,
+        t: usize,
+        (mut stage, mut progress): (Stage, Fixed),
+        (year, month): (i32, u8),
+        means: Means,
+    ) -> Forecast {
+        let mut out = Forecast::default();
+        let money = means
+            .gdp
+            .max(Fixed::ZERO)
+            .mul_ratio(i64::from(means.share), SHARE_UNIT)
+            / 12;
+        let mut saved = Fixed::ZERO;
+        let first = year * 12 + i32::from(month) - 1;
+        for m in first..first + HORIZON * 12 {
+            let y = m.div_euclid(12);
+            let Some(step) = self.step(tree, t, stage, y) else {
+                break;
+            };
+            saved += money;
+            let pace = self.pace(step, means.points, saved, means.priority);
+            out.limit.get_or_insert(pace.limit());
+            let rate = pace.rate();
+            let used = rate * step.dollars;
+            out.spent += used;
+            out.held = out.held.max(self.held(step, rate));
+            // What cannot be used is not bought.
+            saved = (saved - used).clamp(Fixed::ZERO, money);
+            progress += rate;
+            if progress >= Fixed::ONE {
+                progress = Fixed::ZERO;
+                let when = Some((y, (m.rem_euclid(12) + 1) as u8));
+                if stage == Stage::Science {
+                    stage = Stage::Prototype;
+                    out.prototype = when;
+                } else {
+                    stage = Stage::Industrial;
+                    out.industry = when;
+                }
+            }
+        }
+        out
+    }
+}
+
+/// An order or a programme under way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechOrder {
+    pub country: u16,
+    pub tech: u16,
+    /// Of GDP a year (see [`OrdersFile::max_share`]); 0 marks a public programme, whose price the
+    /// rule sets.
+    pub share: u16,
+    pub priority: bool,
+    /// (year, month, day) it was given.
+    pub since: (i32, u8, u8),
+    /// Money spent so far.
+    pub spent: Fixed,
+    /// Money delivered and not yet turned into progress.
+    pub month: Fixed,
+    /// What it buys this week: good and quantity.
+    pub buying: Vec<(u16, Fixed)>,
+    /// The state of the pioneer plant; nothing reads it yet.
+    pub site: Option<u16>,
+}
+
+impl TechOrder {
+    pub fn form(&self) -> Form {
+        if self.share == 0 {
+            Form::Programme
+        } else {
+            Form::Order
+        }
+    }
+}
+
+/// The orders and programmes under way, by country and then the order before the programme.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TechOrders {
+    pub rows: Vec<TechOrder>,
+}
+
+impl TechOrders {
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    pub fn of(&self, country: usize, form: Form) -> Option<&TechOrder> {
+        (self.rows.iter()).find(|o| usize::from(o.country) == country && o.form() == form)
+    }
+
+    /// The goods the order of `country` buys this week.
+    pub fn buying(&self, country: usize) -> Option<&[(u16, Fixed)]> {
+        let order = self.of(country, Form::Order)?;
+        (!order.buying.is_empty()).then_some(&order.buying)
+    }
+
+    /// Gives an order (`share` above 0) or opens a programme (0). A change of money or priority
+    /// goes on with the same one; another technology takes its place.
+    pub fn give(&mut self, new: TechOrder) {
+        let form = new.form();
+        match (self.rows.iter_mut()).find(|o| o.country == new.country && o.form() == form) {
+            Some(o) if o.tech == new.tech => {
+                o.share = new.share;
+                o.priority = new.priority;
+                o.site = new.site;
+            }
+            Some(o) => *o = new,
+            None => {
+                self.rows.push(new);
+                (self.rows).sort_by_key(|o| (o.country, o.form() == Form::Programme));
+            }
+        }
+    }
+
+    /// Ends what `country` asked of `tech`: the progress stays, the money is lost.
+    pub fn stop(&mut self, country: usize, tech: u16) {
+        (self.rows).retain(|o| usize::from(o.country) != country || o.tech != tech);
+    }
+
+    pub fn forget(&mut self, country: usize) {
+        (self.rows).retain(|o| usize::from(o.country) != country);
+    }
+}
+
+impl HashState for TechOrders {
+    fn hash_state(&self, h: &mut StateHasher) {
+        h.write_len(self.rows.len());
+        for o in &self.rows {
+            h.write_u16(o.country);
+            h.write_u16(o.tech);
+            h.write_u16(o.share);
+            h.write_u8(u8::from(o.priority));
+            h.write_i64(i64::from(o.since.0));
+            h.write_u8(o.since.1);
+            h.write_u8(o.since.2);
+            o.spent.hash_state(h);
+            o.month.hash_state(h);
+            h.write_len(o.buying.len());
+            for (g, q) in &o.buying {
+                h.write_u16(*g);
+                q.hash_state(h);
+            }
+            h.write_u32(o.site.map_or(u32::MAX, u32::from));
+        }
+    }
+}
+
+/// Credits what the market delivered to each order and buys for the week, before the market
+/// clears (`econ::week::Week` adds `buying` to the state's purchases, paid by the treasury).
+pub struct OrdersWeek {
+    pub setup: Arc<OrdersSetup>,
+    pub tree: Arc<TechTree>,
+}
+
+impl System<GameWorld> for OrdersWeek {
+    type Changes = TechOrders;
+
+    fn name(&self) -> &'static str {
+        "tech-orders"
+    }
+
+    fn cadence(&self) -> Cadence {
+        Cadence::Weekly(Weekday::Monday)
+    }
+
+    fn access(&self) -> Access {
+        Access::new()
+            .read(ECON)
+            .read(WAR)
+            .read(RESEARCH)
+            .write(RESEARCH)
+    }
+
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> TechOrders {
+        let mut out = world.tech_orders.clone();
+        // Done, or taken over by a nuclear programme, or not understood after a change of owner.
+        out.rows.retain(|o| {
+            let (c, t) = (usize::from(o.country), usize::from(o.tech));
+            self.setup.may(world, &self.tree, c, t) == Ok(o.form())
+        });
+        for o in out.rows.iter_mut().filter(|o| o.form() == Form::Order) {
+            let (c, t) = (usize::from(o.country), usize::from(o.tech));
+            let Some(m) = world.econ.markets.get(c) else {
+                continue;
+            };
+            let got: Fixed = (o.buying.iter())
+                .map(|(g, q)| {
+                    let g = usize::from(*g);
+                    *q * m.price[g] * m.buy_ratio.get(g).copied().unwrap_or(Fixed::ZERO)
+                })
+                .sum();
+            o.month += got;
+            o.spent += got;
+            let points = world.research.points.get(c).copied().unwrap_or(Fixed::ZERO);
+            let stage = world.research.stage[c][t];
+            o.buying = match self.setup.step(&self.tree, t, stage, ctx.date.year) {
+                Some(step) => {
+                    // The money is a ceiling: no more is bought than people and time let a month
+                    // use, a quarter of it a week and a quarter over in hand.
+                    let pace = self.setup.pace(step, points, Fixed::ZERO, o.priority);
+                    let usable = pace.people.min(pace.time) * step.dollars;
+                    let share = i64::from(self.setup.share(world, o));
+                    let budget =
+                        (m.gdp_last_year.max(Fixed::ZERO)).mul_ratio(share, SHARE_UNIT) / 52;
+                    let room = usable + usable / 4 - o.month;
+                    let money = budget.min(usable / 4).min(room).max(Fixed::ZERO);
+                    basket_buy(&self.setup.basket, money, &m.price)
+                }
+                None => Vec::new(),
+            };
+        }
+        out
+    }
+
+    fn apply(&self, _ctx: &TickCtx, changes: TechOrders, world: &mut GameWorld) {
+        world.tech_orders = changes;
+    }
+}
+
+/// A month of the practices' programme in a country with an output of `gdp` a year.
+pub fn practice_month(gdp: Fixed, cost: u16) -> Fixed {
+    gdp.max(Fixed::ZERO).mul_ratio(i64::from(cost), SHARE_UNIT) / 12
+}

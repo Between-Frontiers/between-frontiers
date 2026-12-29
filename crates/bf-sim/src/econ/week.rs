@@ -1,5 +1,6 @@
 //! The weekly market: orders, clearing with world trade, settlement.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use laplace_schelling::schedule::{Access, Cadence, ResourceId, System, TickCtx};
@@ -108,6 +109,8 @@ pub struct Week {
     pub by_level: bool,
     /// TR1 (`econ::tractor`): so does a new farm of the crops the tractor's pace is about.
     pub tractor: bool,
+    /// `game::Switches::tech_orders`: the goods of the technologies the state ordered.
+    pub tech_orders: bool,
     /// The peace dividend (`game::Switches::peace_dividend`, DP1): the military cut is not
     /// spent on the civilian goods.
     pub peace_dividend: bool,
@@ -2232,6 +2235,12 @@ impl System<GameWorld> for Week {
                 let military = world.war.orders(mi);
                 // A nuclear programme buys on top of the budget (`war::programme`).
                 let programme = world.war.nuclear.of(mi as u16).map(|p| p.buying.as_slice());
+                // So does what the state ordered of the laboratories (`tech_orders`).
+                let ordered = (self.tech_orders.then(|| world.tech_orders.buying(mi))).flatten();
+                let programme = match (programme, ordered) {
+                    (Some(p), Some(o)) => Some(Cow::Owned([p, o].concat())),
+                    (p, o) => p.or(o).map(Cow::Borrowed),
+                };
                 let retool = self.war_economy.as_ref().and_then(|r| {
                     let money = world.war_economy.retool.get(mi).copied()?;
                     money
@@ -2246,7 +2255,7 @@ impl System<GameWorld> for Week {
                     exists,
                     &upkeep[mi],
                     military,
-                    programme,
+                    programme.as_deref(),
                     retool.as_deref(),
                     office,
                     super::construction::Waiting {

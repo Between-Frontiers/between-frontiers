@@ -857,6 +857,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 13) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória e da universidade de massa é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.",
     ),
     (
+        "tech_orders",
+        "Encomenda tecnológica: o jogador destina uma parte do PIB por ano a uma tecnologia já entendida, e ela vai ao protótipo e à indústria no ritmo do que faltar primeiro: verba, gente (a encomenda prende até 25 % da pesquisa do país, ou 50 % com prioridade) ou tempo de obra. O avanço do mês é o maior entre a encomenda e o que a tecnologia andaria sozinha. Numa prática, é um programa público, que aumenta o alcance do serviço. Parar guarda o avanço e perde o dinheiro. Só por comando: a IA não encomenda. Desligada, o comando não faz nada.",
+    ),
+    (
         "tariff_offers",
         "Preferência de tarifa entre quem tem vínculo: a mesa passa a dar valor às cláusulas que baixam tarifa (o que se exporta a mais, contra o que as próprias fábricas deixam de vender). Em janeiro, um domínio ou colônia da Coroa e o país que manda nele, quando um dos dois cobra tarifa alta, assinam por alguns anos o mesmo desconto nos dois sentidos, se os dois ganham. O jogador recebe a proposta na mesa. Desligada, a mesa não dá valor à tarifa e a IA não oferece desconto.",
     ),

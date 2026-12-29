@@ -14,6 +14,7 @@ use crate::econ::{Catalogue, Unlocks, milli};
 use crate::economy::BUILDING_GROUPS;
 use crate::game::GameWorld;
 use crate::research::{EFFECTS, Practice, ResearchState, Stage, TechTree};
+use crate::tech_orders::{Form, OrdersSetup, TechOrders, practice_month};
 
 pub const RESEARCH: ResourceId = ResourceId(11);
 
@@ -43,7 +44,7 @@ const SCIENCE_SHARE: Fixed = milli(700);
 /// How much cheaper it is to learn what the whole world already knows.
 const SPILLOVER: Fixed = milli(750);
 /// A prototype costs this share of the science.
-const PROTOTYPE_COST: Fixed = milli(500);
+pub(crate) const PROTOTYPE_COST: Fixed = milli(500);
 /// Years from industry to everywhere in an average country.
 const DIFFUSION_YEARS: i64 = 10;
 /// Years an average literate country takes to copy a stage of what others already make.
@@ -65,6 +66,8 @@ pub struct Research {
     /// The nuclear programme (N1, N2), with `Switches::war`: the money it delivered is credited
     /// to its chain, it is the state buyer of its prototypes, and weapons are imitated slower.
     pub programme: Option<Arc<crate::war::programme::ProgrammeSetup>>,
+    /// The technologies the state orders (`Switches::tech_orders`); `None` off.
+    pub orders: Option<Arc<OrdersSetup>>,
 }
 
 /// Share of the levels of the buildings each technology serves (`Tech::methods`) that foreign
@@ -131,6 +134,9 @@ fn foreign_shares(
 pub struct ResearchChanges {
     state: ResearchState,
     tech_tfp: Vec<Vec<Fixed>>,
+    /// The orders after the month, and what each treasury pays for its public programme; `None`
+    /// with `Switches::tech_orders` off.
+    orders: Option<(TechOrders, Vec<Fixed>)>,
 }
 
 /// Share of today's imitation rate a country keeps through its trade and foreign capital laws
@@ -144,7 +150,7 @@ fn imitation_channel(m: Option<&crate::econ::Market>) -> Fixed {
 }
 
 /// Cost multiplier for being ahead of history: five years early doubles the cost.
-fn ahead(year: i32, history: i32) -> Fixed {
+pub(crate) fn ahead(year: i32, history: i32) -> Fixed {
     if year >= history {
         return Fixed::ONE;
     }
@@ -432,6 +438,8 @@ impl System<GameWorld> for Research {
             })
         };
 
+        let mut orders = (self.orders.as_deref()).map(|_| world.tech_orders.clone());
+        let mut paid = vec![Fixed::ZERO; n];
         for c in 0..n {
             let f = &facts[c];
             let boost = Fixed::ONE + state.effects[c][3] * 2;
@@ -477,6 +485,21 @@ impl System<GameWorld> for Research {
                 }
             }
             let stages = state.stage[c].clone();
+            // What the state ordered (`Switches::tech_orders`): the month its money and its people
+            // make, and the people it takes off everything else.
+            let mut points = points;
+            let mut ordered = None;
+            if let (Some(setup), Some(orders)) = (self.orders.as_deref(), orders.as_mut())
+                && let Some(o) = (orders.rows.iter_mut())
+                    .find(|o| usize::from(o.country) == c && o.form() == Form::Order)
+                && let t = usize::from(o.tech)
+                && let Some(step) = setup.step(tree, t, stages[t], year)
+            {
+                let rate = setup.pace(step, points, o.month, o.priority).rate();
+                o.month = (o.month - rate * step.dollars).max(Fixed::ZERO);
+                points = (points - setup.held(step, rate)).max(Fixed::ZERO);
+                ordered = Some((t, rate, state.progress[c][t]));
+            }
             let channel = imitation_channel(world.econ.markets.get(c));
 
             // A programme-only technology (the production reactor) is out of reach without a
@@ -632,6 +655,13 @@ impl System<GameWorld> for Research {
                 }
             }
 
+            // The order and what the technology would have made without it do not add up: the larger
+            // of the two is the month's.
+            if let Some((t, rate, before)) = ordered {
+                let alone = state.progress[c][t] - before;
+                state.progress[c][t] = before + alone.max(rate);
+            }
+
             // Practices: the service that applies them takes them to people, not the laboratory nor
             // the factory. The two of the school were read from the enrolment above.
             if let Some(service) = services.get(c) {
@@ -639,7 +669,22 @@ impl System<GameWorld> for Research {
                     let Some(practice) = tech.practice.filter(|p| p.cuts().is_none()) else {
                         continue;
                     };
-                    let reach = service.reach(tree, t, practice, &stages);
+                    let mut reach = service.reach(tree, t, practice, &stages);
+                    // The government's programme carries the service further, never past everyone.
+                    if let (Some(setup), Some(orders)) = (self.orders.as_deref(), orders.as_mut())
+                        && let Some(o) = (orders.rows.iter_mut()).find(|o| {
+                            usize::from(o.country) == c
+                                && usize::from(o.tech) == t
+                                && o.form() == Form::Programme
+                        })
+                        && matches!(stages[t], Stage::Science | Stage::Industrial)
+                    {
+                        let (cost, more) = setup.practice(o.priority);
+                        let cost = practice_month(f.gdp, cost);
+                        o.spent += cost;
+                        paid[c] += cost;
+                        reach = (reach + more).min(Fixed::ONE);
+                    }
                     let years = tech.practice_years();
                     let taught = (milli(500) + service.literacy) * reach;
                     state.progress[c][t] += match stages[t] {
@@ -749,13 +794,23 @@ impl System<GameWorld> for Research {
                     .collect()
             })
             .collect();
-        ResearchChanges { state, tech_tfp }
+        ResearchChanges {
+            state,
+            tech_tfp,
+            orders: orders.map(|o| (o, paid)),
+        }
     }
 
     fn apply(&self, _ctx: &TickCtx, changes: ResearchChanges, world: &mut GameWorld) {
         world.research = changes.state;
         for (m, tfp) in world.econ.markets.iter_mut().zip(changes.tech_tfp) {
             m.tech_tfp = tfp;
+        }
+        if let Some((orders, paid)) = changes.orders {
+            world.tech_orders = orders;
+            for (m, paid) in world.econ.markets.iter_mut().zip(paid) {
+                m.treasury -= paid;
+            }
         }
     }
 }

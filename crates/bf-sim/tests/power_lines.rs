@@ -190,19 +190,20 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// Saves of version 127 lack the methods fixed by state, those of 125 the laws taking hold, those of 124 the decrees, four lists, those of 123 the orders against a crisis,
+/// Saves of version 128 lack the technologies ordered, those of 127 the methods fixed by state, those of 125 the laws taking hold, those of 124 the decrees, four lists, those of 123 the orders against a crisis,
 /// those of 122 the laws on their way, three lists, those of 121 the goals and those of 120 the journeys of contingents nobody has yet, those of 119 the men disbanded, those of 118
 /// the economic crisis, those of 117 the last four lists of the power lines, those of 116 the
 /// part-time forces, those of 115 who governs, and those of 113 and 114 the lines at all. In a new
 /// world each of these is an empty list, a zero.
 #[test]
-fn saves_of_113_to_127_open() {
+fn saves_of_113_to_128_open() {
     let w = off().new_world();
     let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     for (old, zeros) in [
-        (127u32, 1),
+        (128u32, 1),
+        (127, 1),
         (125, 1),
         (124, 4),
         (123, 1),

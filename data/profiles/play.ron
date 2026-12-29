@@ -57,7 +57,7 @@
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
         "payment_within_cash", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
-        "law_needs_tech", "practice_path", "tariff_offers", "peace_of_the_war", "mobilization_levels",
+        "law_needs_tech", "practice_path", "tech_orders", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
