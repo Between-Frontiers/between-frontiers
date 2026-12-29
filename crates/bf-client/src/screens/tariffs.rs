@@ -18,6 +18,7 @@ use super::budget::{WEEKS, pct, with_gdp};
 use super::country_find::{self, FindUi};
 use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
 use super::government::TabContext;
+use super::list_tools::ListTools;
 use super::map_pick::{CountryFor, Purpose, Request};
 use super::trade_folder;
 use crate::keys::{self, Tip};
@@ -568,7 +569,22 @@ fn category(
             set(table, fixed, None);
         }
     });
-    for (row, g) in c.goods.iter().enumerate() {
+    let shown = ListTools::new("tariff-goods", c.goods.iter().enumerate().collect())
+        .filter(i18n.tr("list-tariff-fixed"), |(_, g)| {
+            table.good(usize::from(g.good)).is_some()
+        })
+        .sort(i18n.tr("tariff-col-imports"), |(_, a), (_, b)| {
+            let bought = |g| good_year(v, table, g).0;
+            bought(*b).total_cmp(&bought(*a))
+        })
+        .sort(i18n.tr("tariff-col-revenue"), |(_, a), (_, b)| {
+            let raised = |g| good_year(v, table, g).1;
+            raised(*b).total_cmp(&raised(*a))
+        })
+        .show(ui, i18n, |(_, g)| {
+            good_name(i18n, &cx.catalogue.goods[usize::from(g.good)].key)
+        });
+    for (row, g) in shown {
         let gi = usize::from(g.good);
         let key = &cx.catalogue.goods[gi].key;
         ui.horizontal(|ui| {
@@ -731,6 +747,16 @@ fn partners(
         })
         .map(|(_, p)| p)
         .collect();
+    let none = shown.is_empty();
+    let shown = ListTools::new("tariff-partners", shown)
+        .filter(i18n.tr("list-partners-points"), |p| {
+            table.partner(p.country) != Fixed::ZERO
+        })
+        .filter(i18n.tr("list-partners-agreement"), |p| !p.terms.is_empty())
+        .sort(i18n.tr("tariff-col-imports"), |a, b| {
+            b.imports.total_cmp(&a.imports)
+        })
+        .show(ui, i18n, |p| country_name(i18n, &p.tag));
     let c = partner_cols(ui, i18n);
     ui.horizontal(|ui| {
         text_cell(ui, c.name, false, faint(ui, i18n.tr("tariff-col-partner")));
@@ -928,7 +954,7 @@ fn partners(
             });
         }
     }
-    if shown.is_empty() {
+    if none {
         bf_ui_kit::muted(ui, &i18n.tr("tariff-partners-none"));
     }
     if let Some(world) = cx.world {

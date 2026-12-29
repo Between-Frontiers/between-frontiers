@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 44;
+const PENDING: usize = 28;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -45,9 +45,11 @@ const PAGES: &[Page] = &[
         "agreements.rs",
         0,
         &[
-            ("in force", Pending("list-tools-2")),
-            ("ended", Pending("list-tools-2")),
-            ("reputations", Pending("list-tools-2")),
+            ("agreements", Tools),
+            ("agreements-ended", Tools),
+            ("breaches", Tools),
+            ("agreements-exits", Tools),
+            ("reputations", Tools),
         ],
     ),
     page(
@@ -55,11 +57,7 @@ const PAGES: &[Page] = &[
         0,
         &[("contingents", Pending("list-tools-3"))],
     ),
-    page(
-        "country_find.rs",
-        1,
-        &[("countries", Pending("it searches; the count is missing"))],
-    ),
+    page("country_find.rs", 1, &[("countries", Own)]),
     page(
         "crisis.rs",
         1,
@@ -78,7 +76,7 @@ const PAGES: &[Page] = &[
         1,
         &[("buildings", Pending("redone with the methods"))],
     ),
-    page("embargo.rs", 0, &[("embargoes", Pending("list-tools-2"))]),
+    page("embargo.rs", 0, &[("embargoes", Tools)]),
     page(
         "fleet.rs",
         0,
@@ -126,16 +124,16 @@ const PAGES: &[Page] = &[
         "history.rs",
         0,
         &[
-            ("entries", Pending("list-tools-2")),
-            ("agendas", Pending("list-tools-2")),
-            ("characters", Pending("list-tools-2")),
+            ("history-entries", Tools),
+            ("history-agendas", Tools),
+            ("characters", Tools),
         ],
     ),
     page(
         "influence.rs",
         3,
         &[
-            ("countries", Pending("list-tools-2")),
+            ("influence", Tools),
             ("one pair", Short("the detail of a pair of countries")),
         ],
     ),
@@ -143,7 +141,7 @@ const PAGES: &[Page] = &[
         "journal.rs",
         14,
         &[
-            ("agendas", Pending("list-tools-2")),
+            ("agendas", Tools),
             (
                 "one agenda",
                 Short("a page of text and at most a handful of choices"),
@@ -167,7 +165,7 @@ const PAGES: &[Page] = &[
             Short("a law has fewer than ten options"),
         )],
     ),
-    page("ledger.rs", 1, &[("debts", Pending("list-tools-2"))]),
+    page("ledger.rs", 1, &[("ledger", Tools)]),
     page(
         "lens_panel.rs",
         2,
@@ -211,7 +209,7 @@ const PAGES: &[Page] = &[
         "pick.rs",
         2,
         &[
-            ("countries", Pending("list-tools-2")),
+            ("pick-countries", Tools),
             ("the country picked", Short("a page of figures")),
         ],
     ),
@@ -245,8 +243,8 @@ const PAGES: &[Page] = &[
         "saves.rs",
         3,
         &[
-            ("campaigns", Pending("list-tools-2")),
-            ("points", Pending("list-tools-2")),
+            ("campaigns", Tools),
+            ("points", Tools),
             ("rules of a new campaign", Short("a page of choices")),
         ],
     ),
@@ -261,10 +259,7 @@ const PAGES: &[Page] = &[
     page(
         "tariffs.rs",
         0,
-        &[
-            ("goods of a category", Pending("list-tools-2")),
-            ("partners", Pending("list-tools-2")),
-        ],
+        &[("tariff-goods", Tools), ("tariff-partners", Tools)],
     ),
     page(
         "treaty_sheet.rs",

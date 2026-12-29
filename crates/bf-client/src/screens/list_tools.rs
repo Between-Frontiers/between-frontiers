@@ -14,13 +14,14 @@
 use std::cmp::Ordering;
 
 use bf_i18n::{Arg, I18n};
-use bf_ui_kit::list::{self, LONG, Order, State, Words};
+use bf_ui_kit::list::{self, LONG, Order, State, Words, folded};
 use egui::Ui;
 
 use crate::keys;
 
 type Keep<'a, T> = Box<dyn Fn(&T) -> bool + 'a>;
 type Compare<'a, T> = Box<dyn Fn(&T, &T) -> Ordering + 'a>;
+type Name<'a, T> = Box<dyn Fn(&T) -> String + 'a>;
 
 /// A list about to be drawn; see the module.
 pub struct ListTools<'a, T> {
@@ -29,7 +30,9 @@ pub struct ListTools<'a, T> {
     own: Option<String>,
     filters: Vec<(String, Keep<'a, T>)>,
     sorts: Vec<(String, Compare<'a, T>)>,
+    code: Option<Name<'a, T>>,
     always: bool,
+    by_name: bool,
 }
 
 impl<'a, T> ListTools<'a, T> {
@@ -41,7 +44,9 @@ impl<'a, T> ListTools<'a, T> {
             own: None,
             filters: Vec::new(),
             sorts: Vec::new(),
+            code: None,
             always: false,
+            by_name: false,
         }
     }
 
@@ -63,6 +68,18 @@ impl<'a, T> ListTools<'a, T> {
         self
     }
 
+    /// The list opens from A to Z instead of in an order of its own.
+    pub fn by_name(mut self) -> Self {
+        self.by_name = true;
+        self
+    }
+
+    /// A short code that also finds the item, when typed whole: a country's tag.
+    pub fn code(mut self, code: impl Fn(&T) -> String + 'a) -> Self {
+        self.code = Some(Box::new(code));
+        self
+    }
+
     /// The tools stand over a short list too: where a search was there before.
     pub fn always(mut self) -> Self {
         self.always = true;
@@ -72,30 +89,60 @@ impl<'a, T> ListTools<'a, T> {
     /// Draws the tools where the list needs them, and gives the items to draw, in order. When the
     /// player's search leaves none, it says so and offers to clear it.
     pub fn show(self, ui: &mut Ui, i18n: &I18n, name: impl Fn(&T) -> String) -> Vec<T> {
+        self.show_field(ui, i18n, name).0
+    }
+
+    /// [`Self::show`], with the search field for a screen that sends the keyboard there.
+    pub fn show_field(
+        self,
+        ui: &mut Ui,
+        i18n: &I18n,
+        name: impl Fn(&T) -> String,
+    ) -> (Vec<T>, Option<egui::Response>) {
         let Self {
             id,
             items,
             own,
             filters,
             sorts,
+            code,
             always,
+            by_name,
         } = self;
         let total = items.len();
         let mut state = State::load(ui.ctx(), id);
         // A short list has no tools, but those in use stay until the player undoes them.
         if total == 0 || !(always || total > LONG || state != State::default()) {
-            return items;
+            if by_name {
+                return (
+                    list::pick(items, &state, &name, |_| true, Order::Name),
+                    None,
+                );
+            }
+            return (items, None);
         }
         let shows: Vec<String> = std::iter::once(i18n.tr("list-tools-all"))
             .chain(filters.iter().map(|f| f.0.clone()))
             .collect();
-        let orders: Vec<String> = std::iter::once(own.unwrap_or_else(|| i18n.tr("list-tools-own")))
-            .chain(sorts.iter().map(|s| s.0.clone()))
-            .chain([i18n.tr("list-tools-name")])
-            .collect();
-        let keep = |st: &State, t: &T| match st.filter.checked_sub(1) {
-            Some(k) => filters.get(k).is_none_or(|f| f.1(t)),
-            None => true,
+        let az = i18n.tr("list-tools-name");
+        let mut orders = vec![match own {
+            _ if by_name => az.clone(),
+            Some(own) => own,
+            None => i18n.tr("list-tools-own"),
+        }];
+        orders.extend(sorts.iter().map(|s| s.0.clone()));
+        if !by_name {
+            orders.push(az);
+        }
+        let keep = |st: &State, t: &T| {
+            let kept = match st.filter.checked_sub(1) {
+                Some(k) => filters.get(k).is_none_or(|f| f.1(t)),
+                None => true,
+            };
+            let q = st.query.trim();
+            kept && (q.is_empty()
+                || st.finds(&name(t))
+                || code.as_ref().is_some_and(|c| folded(&c(t)) == folded(q)))
         };
         let placed = list::tools(
             ui,
@@ -109,10 +156,7 @@ impl<'a, T> ListTools<'a, T> {
             &shows,
             &orders,
             |st| {
-                let left = items
-                    .iter()
-                    .filter(|t| keep(st, t) && (!searches(st) || st.finds(&name(t))))
-                    .count();
+                let left = items.iter().filter(|t| keep(st, t)).count();
                 count(i18n, left, total)
             },
         );
@@ -136,24 +180,22 @@ impl<'a, T> ListTools<'a, T> {
             ui.ctx().request_repaint();
         }
         let order = match state.sort {
+            0 if by_name => Order::Name,
             0 => Order::Own,
             k => match sorts.get(k - 1) {
                 Some((_, by)) => Order::By(by.as_ref()),
                 None => Order::Name,
             },
         };
-        let left = list::pick(items, &state, &name, |t| keep(&state, t), order);
+        // `keep` has searched already.
+        let left = list::pick(items, &State::default(), &name, |t| keep(&state, t), order);
         if left.is_empty() && none(ui, i18n, id, &i18n.tr("list-tools-none")) {
             state.clear();
             ui.ctx().request_repaint();
         }
         state.store(ui.ctx(), id);
-        left
+        (left, Some(placed.search))
     }
-}
-
-fn searches(state: &State) -> bool {
-    !state.query.trim().is_empty()
 }
 
 /// "12 of 160".
@@ -177,4 +219,18 @@ pub fn none(ui: &mut Ui, i18n: &I18n, id: &str, text: &str) -> bool {
 /// it, so that both answer the search.
 pub fn finds(ctx: &egui::Context, id: &str, name: &str) -> bool {
     State::load(ctx, id).finds(name)
+}
+
+/// Whether the search or the filter of the list `id` may hide some of it.
+pub fn narrows(ctx: &egui::Context, id: &str) -> bool {
+    State::load(ctx, id).narrows()
+}
+
+/// Shows the whole list `id` again: before leading the player to one of its items.
+pub fn clear(ctx: &egui::Context, id: &str) {
+    let mut state = State::load(ctx, id);
+    if state.narrows() {
+        state.clear();
+        state.store(ctx, id);
+    }
 }
