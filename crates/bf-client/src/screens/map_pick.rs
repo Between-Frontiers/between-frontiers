@@ -14,6 +14,7 @@ use bf_ui_kit::palette::sea;
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Rect, Ui};
 
+use super::list_tools;
 use crate::keys::{self, id};
 use crate::map::Camera;
 use crate::map::sea::SeaLayer;
@@ -85,6 +86,22 @@ pub enum Purpose {
 }
 
 impl Purpose {
+    /// The list of the window that asks, by the id of its tools: the search typed there counts on
+    /// the map too.
+    fn list(&self) -> Option<&'static str> {
+        match self {
+            Purpose::FrontStates { .. } => Some("front-states"),
+            Purpose::FrontObjective(_) => Some("front-objective"),
+            Purpose::DemandStates(_) => Some("demand-states"),
+            Purpose::ClauseStates { .. } => Some("clause-states"),
+            Purpose::Liberate => Some("liberate"),
+            Purpose::Resettle(_) => Some("resettle"),
+            Purpose::Zone => Some("fleet-zones"),
+            Purpose::Coast(_) => Some("fleet-coast"),
+            Purpose::Country(_) => None,
+        }
+    }
+
     /// The action takes several places: clicks put in and take out, and "Concluir" ends. With
     /// one place only, the click itself goes back to the window.
     pub fn many(&self) -> bool {
@@ -145,6 +162,46 @@ impl Pick {
         self.valid = valid(&self.purpose, snap, world);
         let valid = &self.valid;
         self.chosen.retain(|p| valid.contains(p));
+    }
+
+    /// Leaves lit, of what may be chosen, what the search of the window's list finds, by the
+    /// names that list searches; what was chosen already stays.
+    pub fn search(&mut self, ctx: &egui::Context, i18n: &I18n, snap: &Snapshot, world: &World) {
+        let Some(id) = self.purpose.list() else {
+            return;
+        };
+        if list_tools::query(ctx, id).is_none() {
+            return;
+        }
+        let found = |name: String| list_tools::finds(ctx, id, &name);
+        let land = |s: u16| super::war::state_name(i18n, Some(world), s);
+        let fronts = snap.fronts.as_deref();
+        // A country of the catalogue is found by its own name, on any state of it.
+        let freed: BTreeSet<&str> = (snap.liberation.iter())
+            .filter(|_| self.purpose == Purpose::Liberate)
+            .flat_map(|v| &v.options)
+            .filter(|o| found(super::liberate::option_name(i18n, Some(world), o)))
+            .flat_map(|o| o.states.iter().map(String::as_str))
+            .collect();
+        let purpose = &self.purpose;
+        let shows = |p: &Place| match (p, purpose) {
+            (Place::State(s), Purpose::Liberate) => usize::from(*s)
+                .checked_sub(1)
+                .and_then(|k| world.states.get(k))
+                .is_some_and(|s| freed.contains(s.def.key.as_str())),
+            (Place::State(s), Purpose::FrontStates { .. }) => fronts
+                .and_then(|v| v.line.iter().find(|l| l.state == *s))
+                .is_some_and(|l| found(super::fronts::line_name(i18n, Some(world), l))),
+            (Place::State(s), Purpose::FrontObjective(id)) => fronts
+                .and_then(|v| v.front(*id))
+                .is_some_and(|f| found(super::fronts::target_name(i18n, Some(world), f, *s))),
+            (Place::State(s), _) => found(land(*s)),
+            (Place::Zone(z), _) => (snap.fleet.as_deref())
+                .is_some_and(|v| found(super::fleet::zone_label(i18n, v, *z))),
+            (Place::Country(_), _) => true,
+        };
+        let chosen = &self.chosen;
+        self.valid.retain(|p| chosen.contains(p) || shows(p));
     }
 
     /// The choice falls on the sea: the map needs the zones.
@@ -535,6 +592,12 @@ pub fn bar(
                 ui.set_width(width);
                 bf_ui_kit::heading(ui, &title(i18n, snap, &pick.purpose));
                 bf_ui_kit::small(ui, &help(i18n, snap, pick));
+                let searched = (pick.purpose.list())
+                    .and_then(|id| Some((id, list_tools::query(ui.ctx(), id)?)));
+                if let Some((_, text)) = &searched {
+                    let text = [("text", Arg::String(text.clone()))];
+                    bf_ui_kit::small(ui, &i18n.tr_args("list-pick-searched", &text));
+                }
                 ui.horizontal(|ui| {
                     if pick.purpose.many() {
                         let done = Button::primary(&i18n.tr("pick-done"))
@@ -547,6 +610,14 @@ pub fn bar(
                         .show(ui);
                     out.cancel =
                         cancel.clicked() || keys::single(ui, "pick.cancel", 'X', cancel.rect);
+                    if let Some((id, _)) = searched {
+                        let clear = Button::ghost(&i18n.tr("list-pick-clear"))
+                            .size(ButtonSize::Small)
+                            .show(ui);
+                        if clear.clicked() || keys::single(ui, "pick.search", 'L', clear.rect) {
+                            list_tools::clear(ui.ctx(), id);
+                        }
+                    }
                 });
             });
         });

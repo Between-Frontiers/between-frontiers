@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 25;
+const PENDING: usize = 9;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -64,17 +64,9 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
-    page(
-        "contingents.rs",
-        0,
-        &[("contingents", Pending("list-tools-3"))],
-    ),
+    page("contingents.rs", 0, &[("contingents", Tools)]),
     page("country_find.rs", 1, &[("countries", Own)]),
-    page(
-        "crisis.rs",
-        1,
-        &[("states demanded", Pending("list-tools-3"))],
-    ),
+    page("crisis.rs", 1, &[("demand-states", Tools)]),
     page(
         "defence_table.rs",
         0,
@@ -92,17 +84,15 @@ const PAGES: &[Page] = &[
     page(
         "fleet.rs",
         0,
-        &[
-            ("sea zones", Pending("list-tools-3")),
-            ("coastal states", Pending("list-tools-3")),
-        ],
+        &[("fleet-zones", Tools), ("fleet-coast", Tools)],
     ),
     page(
         "fronts.rs",
         2,
         &[
-            ("contingents of the front", Pending("list-tools-3")),
-            ("objective", Pending("list-tools-3")),
+            ("front-divisions", Tools),
+            ("front-states", Tools),
+            ("front-objective", Tools),
         ],
     ),
     page(
@@ -164,11 +154,11 @@ const PAGES: &[Page] = &[
         "keys_editor.rs",
         2,
         &[
-            ("commands", Pending("list-tools-3")),
+            ("keys", Tools),
             ("one command", Short("the keys of a command")),
         ],
     ),
-    page("keys_sheet.rs", 1, &[("keys", Pending("list-tools-3"))]),
+    page("keys_sheet.rs", 1, &[("keys-sheet", Tools)]),
     page(
         "laws.rs",
         1,
@@ -189,8 +179,8 @@ const PAGES: &[Page] = &[
             ("blocs of the legend", Short("cut in the code")),
         ],
     ),
-    page("liberate.rs", 2, &[("states", Pending("list-tools-3"))]),
-    page("monuments.rs", 0, &[("monuments", Pending("list-tools-3"))]),
+    page("liberate.rs", 2, &[("liberate", Tools)]),
+    page("monuments.rs", 0, &[("monuments", Tools)]),
     page(
         "mood_chart.rs",
         1,
@@ -204,11 +194,7 @@ const PAGES: &[Page] = &[
             Pending("up to a hundred, the last first; in a page of journal.rs"),
         )],
     ),
-    page(
-        "orders.rs",
-        1,
-        &[("orders under way", Pending("list-tools-3"))],
-    ),
+    page("orders.rs", 1, &[("orders", Tools)]),
     page(
         "outliner.rs",
         1,
@@ -250,7 +236,11 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
-    page("resettle.rs", 0, &[("states", Pending("list-tools-3"))]),
+    page(
+        "resettle.rs",
+        0,
+        &[("resettle", Tools), ("resettle-orders", Tools)],
+    ),
     page(
         "saves.rs",
         3,
@@ -260,14 +250,22 @@ const PAGES: &[Page] = &[
             ("rules of a new campaign", Short("a page of choices")),
         ],
     ),
-    page("scorch.rs", 0, &[("regions", Pending("list-tools-3"))]),
+    page(
+        "scorch.rs",
+        0,
+        &[("scorch-regions", Tools), ("scorch-burned", Tools)],
+    ),
     page(
         "settings.rs",
         1,
         &[("settings", Short("a page of choices"))],
     ),
     page("states_table.rs", 1, &[("states", Own)]),
-    page("status.rs", 3, &[("units", Pending("list-tools-3"))]),
+    page(
+        "status.rs",
+        3,
+        &[("status-units", Tools), ("status-lines", Tools)],
+    ),
     page(
         "tariffs.rs",
         0,
@@ -277,8 +275,8 @@ const PAGES: &[Page] = &[
         "treaty_sheet.rs",
         4,
         &[
-            ("states ceded", Pending("list-tools-3")),
-            ("clauses", Pending("list-tools-3")),
+            ("clause-states", Tools),
+            ("clauses", Short("fewer than ten in each drawer")),
             (
                 "the sheet and its summary",
                 Short("what the player put in the proposal"),

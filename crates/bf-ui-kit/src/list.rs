@@ -115,6 +115,9 @@ pub struct Words<'a> {
     pub show: &'a str,
     /// Before the order on: "Sort by".
     pub sort: &'a str,
+    /// Inside a popup, which another menu would close: the menus are buttons, and each click
+    /// goes to the next option.
+    pub turns: bool,
 }
 
 /// Where the tools were drawn, for their keys. A list of one filter or one order has no menu.
@@ -147,8 +150,20 @@ pub fn tools(
                 .event_filter(crate::ESCAPE_KEPT),
         );
         crate::leave_on_escape(ui, &search);
-        let filter = menu(ui, (id, "show"), words.show, filters, &mut state.filter);
-        let sort = menu(ui, (id, "sort"), words.sort, sorts, &mut state.sort);
+        let filter = menu(
+            ui,
+            (id, "show"),
+            (words.show, words.turns),
+            filters,
+            &mut state.filter,
+        );
+        let sort = menu(
+            ui,
+            (id, "sort"),
+            (words.sort, words.turns),
+            sorts,
+            &mut state.sort,
+        );
         let text = count(state);
         let wide = width(ui, &text);
         break_before(ui, wide);
@@ -190,7 +205,7 @@ fn break_before(ui: &mut Ui, wide: f32) {
 fn menu(
     ui: &mut Ui,
     salt: (&str, &str),
-    label: &str,
+    (label, turns): (&str, bool),
     options: &[String],
     on: &mut usize,
 ) -> Option<Rect> {
@@ -199,6 +214,14 @@ fn menu(
     }
     *on = (*on).min(options.len() - 1);
     let text = format!("{label}: {}", options[*on]);
+    if turns {
+        break_before(ui, width(ui, &text) + 2.0 * space::MD);
+        let b = Button::ghost(&text).size(ButtonSize::Small).show(ui);
+        if b.clicked() {
+            *on = (*on + 1) % options.len();
+        }
+        return Some(b.rect);
+    }
     let s = ui.spacing();
     let around = s.button_padding.x * 2.0 + s.icon_spacing + s.icon_width;
     let wide = width(ui, &text) + around + 1.0;
@@ -294,6 +317,7 @@ mod tests {
             search: "Buscar…",
             show: "Mostrar",
             sort: "Ordenar por",
+            turns: false,
         };
         let filters = ["tudo", "só as colônias"].map(String::from);
         let sorts = ["ordem do jogo", "valor", "A a Z"].map(String::from);

@@ -751,7 +751,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if let Some((pick, windows)) = &mut state.pick {
         let kept = *windows == windows_now;
         match &shared.world {
-            Some(world) if kept => pick.refresh(&snap, world),
+            Some(world) if kept => {
+                pick.refresh(&snap, world);
+                pick.search(ui.ctx(), &shared.i18n, &snap, world);
+            }
             _ => state.pick = None,
         }
     }
