@@ -389,6 +389,12 @@ fn switched_methods(
     let mut off: Vec<String> = Vec::new();
     let mut on: Vec<String> = Vec::new();
     for b in &mut buildings.buildings {
+        // Without `nuclear_capital` every method costs what the first one does.
+        if !switches.nuclear_capital {
+            for m in &mut b.methods {
+                m.capital = None;
+            }
+        }
         let mut kept = Vec::with_capacity(b.methods.len());
         for mut m in b.methods.drain(..) {
             let key = format!("{}.{}", b.key, m.key);

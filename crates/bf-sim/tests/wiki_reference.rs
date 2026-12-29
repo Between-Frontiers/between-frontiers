@@ -861,6 +861,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Encomenda tecnológica: o jogador destina uma parte do PIB por ano a uma tecnologia já entendida, e ela vai ao protótipo e à indústria no ritmo do que faltar primeiro: verba, gente (a encomenda prende até 25 % da pesquisa do país, ou 50 % com prioridade) ou tempo de obra. O avanço do mês é o maior entre a encomenda e o que a tecnologia andaria sozinha. Numa prática, é um programa público, que aumenta o alcance do serviço. Parar guarda o avanço e perde o dinheiro. Só por comando: a IA não encomenda. Desligada, o comando não faz nada.",
     ),
     (
+        "nuclear_capital",
+        "Preço da usina nuclear: um nível nuclear custa 6,5 vezes o de carvão e gera 3,3 vezes mais eletricidade. A empresa privada pesa esse custo ao escolher o que erguer, e o Estado o paga na obra. Usina que já está em pé compara o lucro cheio, porque a obra já foi paga. Desligada, um nível custa o mesmo em qualquer método.",
+    ),
+    (
         "tariff_offers",
         "Preferência de tarifa entre quem tem vínculo: a mesa passa a dar valor às cláusulas que baixam tarifa (o que se exporta a mais, contra o que as próprias fábricas deixam de vender). Em janeiro, um domínio ou colônia da Coroa e o país que manda nele, quando um dos dois cobra tarifa alta, assinam por alguns anos o mesmo desconto nos dois sentidos, se os dois ganham. O jogador recebe a proposta na mesa. Desligada, a mesa não dá valor à tarifa e a IA não oferece desconto.",
     ),

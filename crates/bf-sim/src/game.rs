@@ -4009,6 +4009,11 @@ pub struct Switches {
     /// tecnológica"): a share of GDP and part of the country's researchers take one technology to
     /// the prototype and to industry. Only by command. Off: the command does nothing.
     pub tech_orders: bool,
+    /// What a nuclear plant costs to build (`Method::capital` of the power plant,
+    /// docs/economy.pt-BR.md, "Capital por método"): 6.5 times a coal plant's level. The choice of a
+    /// new plant weighs it, private or of the state; a plant that stands does not. Read at load.
+    /// Off: a level costs the same whatever its method.
+    pub nuclear_capital: bool,
     /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
     /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
     /// state's sellers get the average of the prices of who bought from them, and what the
@@ -4505,6 +4510,7 @@ impl Switches {
         "law_needs_tech",
         "practice_path",
         "tech_orders",
+        "nuclear_capital",
         "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
@@ -4788,6 +4794,7 @@ impl Switches {
             "law_needs_tech" => self.law_needs_tech = true,
             "practice_path" => self.practice_path = true,
             "tech_orders" => self.tech_orders = true,
+            "nuclear_capital" => self.nuclear_capital = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,

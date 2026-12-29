@@ -753,7 +753,9 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                             if mi != p.method
                                 && worth_switching(
                                     super::monthly::method_score(&b.methods[mi as usize], profit),
-                                    super::monthly::method_score(now, current),
+                                    // What stands is paid for: only the new method answers for
+                                    // its capital (`Method::capital`).
+                                    current,
                                     rule.real_loss,
                                 )
                                 && super::monthly::pays_wires(

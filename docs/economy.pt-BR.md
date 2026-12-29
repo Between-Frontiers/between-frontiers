@@ -422,6 +422,22 @@ declaração parcial. Onde há declaração, a escolha de método pesa o lucro d
 (`monthly::method_score`) e a obra nova e a troca de método o pagam (`monthly::method_capital`). Onde
 não há, nada muda: com nenhum prédio declarando, a rodada de 101 anos dá o hash final da `main`.
 
+**A usina nuclear (chave `nuclear_capital`, desligada).** Só a nuclear sai do preço comum: 6,5 vezes um
+nível a carvão; os outros quatro métodos valem 1. A conta é a eletricidade do nível (3,33 vezes) vezes o
+custo por kW, com o mesmo aproveitamento de 65 % nas duas:
+
+| Lugar e época | Nuclear ÷ carvão, por kW |
+|---|---|
+| Canadá, Pickering A (1971–73) e Lambton (1969–70) | 2,8 (Marczak, McMaster, 1982, p. 148) |
+| EUA, modelo de custo, 800 MW, dólares de 1984 | **1,94** (ORNL/TM-10195, p. 45–46) |
+| EUA, 89 nucleares e 108 a carvão, média geométrica | 1,6 (ORNL/Sub/85-7685/1, p. 35–36) |
+
+- **A obra do Estado paga o método que ergue** (`public::level_points`). Antes pagava sempre o primeiro.
+- **Usina em pé compara o lucro cheio.** O custo só pesa no método novo: sem isso, a nuclear pronta seria
+  convertida a gás no ano seguinte.
+- **Efeito esperado, sem medida ainda:** a preços de base, a empresa privada só escolhe nuclear com
+  capital abaixo de cerca de 3. Quem a constrói é o Estado.
+
 **As usinas (testado e guardado).** Os valores pelo custo de capital por kW (EIA, *Capital Cost and
 Performance Characteristic Estimates for Utility Scale Electric Power Generating Technologies*,
 fevereiro de 2020, Tabela 2, dólares de 2019 por kW: carvão ultrassupercrítico 3 676, ciclo
