@@ -127,10 +127,11 @@ pub enum Form {
 }
 
 /// Why a country may not ask for a technology.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// It, or one it requires, is still unknown there: that is science.
-    Unknown,
+    /// It, or one it requires, is still unknown there: that is science. All that is left to
+    /// understand, itself included, each after what it requires: the way a research goal takes.
+    Unknown(Vec<u16>),
     /// Only a nuclear programme makes it.
     Bomb,
     /// The nuclear programme under way already works on it.
@@ -216,17 +217,29 @@ impl OrdersSetup {
         t: usize,
     ) -> Result<Form, Refusal> {
         let (Some(stages), Some(tech)) = (world.research.stage.get(c), tree.techs.get(t)) else {
-            return Err(Refusal::Unknown);
+            return Err(Refusal::Unknown(Vec::new()));
         };
-        let known = |t: usize| stages.get(t).is_some_and(|&s| s != Stage::Unknown);
         if tech.practice.and_then(Practice::cuts).is_some() {
             return Err(Refusal::School);
         }
         if self.bombs.contains(&t) {
             return Err(Refusal::Bomb);
         }
-        if !known(t) || !tech.requires.iter().all(|&r| known(usize::from(r))) {
-            return Err(Refusal::Unknown);
+        let mut left = tree.way_to(stages, t);
+        if left.is_empty() {
+            // Understood itself, as a treaty may leave it: what it requires may not be.
+            for &r in &tech.requires {
+                for u in tree.way_to(stages, usize::from(r)) {
+                    if !left.contains(&u) {
+                        left.push(u);
+                    }
+                }
+            }
+        }
+        if !left.is_empty() {
+            return Err(Refusal::Unknown(
+                left.into_iter().map(|u| u as u16).collect(),
+            ));
         }
         let (form, last) = if tech.practice.is_some() {
             (Form::Programme, Stage::Diffused)

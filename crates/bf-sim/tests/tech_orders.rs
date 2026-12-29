@@ -91,9 +91,42 @@ fn what_may_be_ordered() {
     assert_eq!(may("nuclear_fission"), Err(Refusal::Done));
     assert_eq!(may("atomic_bomb"), Err(Refusal::Bomb));
     assert_eq!(may("mass_schooling"), Err(Refusal::School));
-    assert_eq!(may("nuclear_submarine"), Err(Refusal::Unknown));
     let (w, c, t) = world("BRA", "supermarket", Stage::Industrial, Stage::Industrial);
     assert_eq!(rule.may(&w, tree(), c, t), Ok(Form::Programme));
+}
+
+/// A refusal for want of science names all that is left to understand, in the order to research it.
+#[test]
+fn an_unknown_technology_says_what_is_left() {
+    let rule = setup();
+    let w = on().new_world();
+    let c = w
+        .countries
+        .iter()
+        .position(|(_, c)| c.tag == "BRA")
+        .unwrap();
+    let left = |w: &GameWorld| match rule.may(w, tree(), c, tech("nuclear_power")) {
+        Err(Refusal::Unknown(left)) => left,
+        other => panic!("{other:?}"),
+    };
+    let all = left(&w);
+    assert_eq!(all.last(), Some(&(tech("nuclear_power") as u16)));
+    for key in ["nuclear_fission", "uranium_enrichment"] {
+        assert!(all.contains(&(tech(key) as u16)), "{key}");
+    }
+    let mut stages = w.research.stage[c].clone();
+    for &t in &all {
+        let t = usize::from(t);
+        assert_eq!(stages[t], Stage::Unknown);
+        let ready = |r: &u16| stages[usize::from(*r)] != Stage::Unknown;
+        assert!(tree().techs[t].requires.iter().all(ready));
+        stages[t] = Stage::Science;
+    }
+    // Understood, with a requirement that is not: only that one is left.
+    let mut w = w;
+    w.research.stage[c] = stages;
+    w.research.stage[c][tech("uranium_enrichment")] = Stage::Unknown;
+    assert_eq!(left(&w), [tech("uranium_enrichment") as u16]);
 }
 
 #[test]
