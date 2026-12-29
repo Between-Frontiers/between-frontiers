@@ -26,7 +26,7 @@ orders-arms-cap = Teto do tratado: { $cap }. O país tem e pediu: { $held }.
 orders-arms-allowed = O país já decidiu passar deste teto: cada mês acima dele é uma quebra do acordo.
 orders-arms-cut = { $kept ->
     [0] Nada deste pedido cabe no teto do tratado.
-    [one] Entra 1 de { $asked } no teto do tratado.
+    [1] Entra 1 de { $asked } no teto do tratado.
    *[other] Entram { $kept } de { $asked } no teto do tratado.
 }
 orders-arms-breach = Passar do teto…

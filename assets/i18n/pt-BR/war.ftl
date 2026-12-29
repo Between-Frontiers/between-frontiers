@@ -356,11 +356,11 @@ orders-queue = Em preparo
 orders-queue-open = Ver fila completa ›
 orders-queue-close = Recolher
 orders-count-stalled = { $n ->
-    [one] 1 parado
+    [1] 1 parado
    *[other] { $n } parados
 }
 orders-count-no-maker = { $n ->
-    [one] 1 aguarda fabricante
+    [1] 1 aguarda fabricante
    *[other] { $n } aguardam fabricante
 }
 orders-col-type = Tipo
@@ -372,7 +372,7 @@ orders-unit-land = mil homens
 orders-unit-sea = um navio
 orders-unit-air = um avião
 orders-to-research = { $n ->
-    [one] 1 tipo por pesquisar
+    [1] 1 tipo por pesquisar
    *[other] { $n } tipos por pesquisar
 }
 orders-research = Pesquisa ›
@@ -397,7 +397,7 @@ orders-reported = { $done } de { $ordered } apresentados
 orders-raising = O treino vem depois da apresentação.
 orders-waits-maker = Aguarda fabricante
 orders-waiting = { $n ->
-    [one] Parado há 1 semana por falta de verba
+    [1] Parado há 1 semana por falta de verba
    *[other] Parado há { $n } semanas por falta de verba
 }
 orders-waiting-why = O teto militar vai todo para manter e abastecer as forças. O pedido anda quando sobrar, ou se o teto subir nas compras do Estado.
@@ -420,7 +420,7 @@ orders-nothing = Nada a pedir ainda.
 orders-count = Elementos
 orders-count-tip = Elementos: mil homens em terra, um navio, um avião, uma arma
 orders-asked = { $n ->
-    [one] 1 solicitado
+    [1] 1 solicitado
    *[other] { $n } solicitados
 }
 orders-amount-men = { $men } homens
