@@ -144,14 +144,17 @@ pub fn rack_folder(ui: &mut Ui, rect: Rect, icon: Icon, name: &str, open: bool) 
 const FADE_H: f32 = 36.0;
 const FADE_BARE: f32 = 10.0;
 
-/// What the heads of a table that stay in view tell the page they are on: where they end.
+/// What the heads of a table that stay in view tell the page they are on: where they start.
 fn held() -> egui::Id {
     egui::Id::unique("bf.held-heads")
 }
 
-/// The page under way in [`scroll`] fades under `bottom` at its top: heads stay in view over it.
-pub(crate) fn hold(ui: &Ui, bottom: f32) {
-    ui.data_mut(|d| d.insert_temp(held(), bottom));
+/// The page under way in [`scroll`] fades at its top no further than `top`, where the heads of a
+/// table are that stay in view: held there, or about to be.
+pub(crate) fn hold(ui: &Ui, top: f32) {
+    if top < ui.clip_rect().top() + FADE_H {
+        ui.data_mut(|d| d.insert_temp(held(), top));
+    }
 }
 
 /// What scrolls on a sheet, in all the height left: a thin bar whenever something is hidden, and
@@ -177,12 +180,14 @@ pub fn scroll(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl
     );
     let x = egui::Rangef::new(view.left() - 4.0, view.right() - bar);
     let top = ui.data_mut(|d| d.remove_temp::<f32>(held()));
-    // Rows go under the heads by themselves.
-    if above > 0.5 && top.is_none() {
-        fade(ui, x, view.top(), 1.0, (above / FADE_BARE).min(1.0));
+    // Rows go under the heads by themselves, and the heads do not fade.
+    let room = top.map_or(FADE_H, |t| (t - view.top()).clamp(0.0, FADE_H));
+    if above > 0.5 && room > 0.5 {
+        fade(ui, x, (view.top(), room), (above / FADE_BARE).min(1.0));
     }
     if below > 0.5 {
-        fade(ui, x, view.bottom(), -1.0, (below / FADE_BARE).min(1.0));
+        let strength = (below / FADE_BARE).min(1.0);
+        fade(ui, x, (view.bottom(), -FADE_H), strength);
     }
 }
 
@@ -199,15 +204,16 @@ fn hidden(offset: f32, content: f32, view: f32) -> (f32, f32) {
     (offset.max(0.0), (content - view - offset).max(0.0))
 }
 
-fn fade(ui: &Ui, x: egui::Rangef, edge: f32, inward: f32, strength: f32) {
+/// Fades the page from its `edge` over `deep`, negative upwards.
+fn fade(ui: &Ui, x: egui::Rangef, (edge, deep): (f32, f32), strength: f32) {
     let full = d::PAPER.gamma_multiply(strength);
     let mut mesh = Mesh::default();
     for (depth, c) in [
         (0.0, full),
-        (FADE_BARE, full),
-        (FADE_H, Color32::TRANSPARENT),
+        (FADE_BARE / FADE_H, full),
+        (1.0, Color32::TRANSPARENT),
     ] {
-        let y = edge + inward * depth;
+        let y = edge + deep * depth;
         mesh.colored_vertex(pos2(x.min, y), c);
         mesh.colored_vertex(pos2(x.max, y), c);
     }

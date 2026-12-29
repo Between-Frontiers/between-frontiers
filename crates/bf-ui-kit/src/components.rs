@@ -97,6 +97,16 @@ pub fn body(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`body`] that opens with the name of what it is about, in the stronger letter.
+pub fn body_of(ui: &mut Ui, name: &str, text: &str) -> Response {
+    let (side, color) = (lettered(ui, size::BODY), ink(ui).text);
+    let mut job = LayoutJob::default();
+    let strong = TextFormat::simple(sans_semibold(side), color);
+    job.append(&format!("{name}: "), 0.0, strong);
+    job.append(text, 0.0, TextFormat::simple(sans(side), color));
+    ui.add(egui::Label::new(job).wrap())
+}
+
 pub fn muted(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(
@@ -210,9 +220,24 @@ pub fn noted(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
 /// with its buttons round the text.
 pub fn noted_over(ui: &mut Ui, card: egui::Rect, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
     let drawn = dotted(ui, add);
-    let mut over = egui::Tooltip::for_enabled(&drawn);
-    over.popup = (over.popup.anchor(card)).align(egui::RectAlign::TOP_START);
-    over.show(|ui| ui.label(tooltip_text(tip)));
+    tip_by(&drawn, card, egui::RectAlign::TOP_START, tip);
+}
+
+/// [`noted`] whose tip stands under the text: for a card with what must stay in sight over it.
+pub fn noted_under(ui: &mut Ui, tip: &str, add: impl FnOnce(&mut Ui) -> Response) {
+    let drawn = dotted(ui, add);
+    tip_by(&drawn, drawn.rect, egui::RectAlign::BOTTOM_START, tip);
+}
+
+/// The tip of what is `drawn` over `card`, or beside it, as in [`noted_over`]: for its buttons.
+pub fn tip_over(drawn: &Response, card: egui::Rect, tip: &str) {
+    tip_by(drawn, card, egui::RectAlign::TOP_START, tip);
+}
+
+fn tip_by(drawn: &Response, by: egui::Rect, align: egui::RectAlign, tip: &str) {
+    let mut shown = egui::Tooltip::for_enabled(drawn);
+    shown.popup = shown.popup.anchor(by).align(align);
+    shown.show(|ui| ui.label(tooltip_text(tip)));
 }
 
 /// What `add` draws, with the dots of a text that has a tip.
@@ -240,12 +265,18 @@ pub fn link_plain(ui: &mut Ui, text: &str) -> Response {
     link_in(ui, text, ink(ui).text)
 }
 
+/// [`link`] of a whole sentence, which goes on over the next line.
+pub fn link_sentence(ui: &mut Ui, text: &str) -> Response {
+    link_within(ui, text, ink(ui).accent, ui.available_width())
+}
+
 fn link_in(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    let galley = ui.painter().layout_no_wrap(
-        text.to_owned(),
-        sans_medium(lettered(ui, size::SMALL)),
-        color,
-    );
+    link_within(ui, text, color, f32::INFINITY)
+}
+
+fn link_within(ui: &mut Ui, text: &str, color: Color32, width: f32) -> Response {
+    let font = sans_medium(lettered(ui, size::SMALL));
+    let galley = (ui.painter()).layout(text.to_owned(), font, color, width);
     let pad = Vec2::new(0.0, space::XS);
     let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
@@ -253,8 +284,11 @@ fn link_in(ui: &mut Ui, text: &str, color: Color32) -> Response {
         let at = rect.shrink2(pad);
         // Heavier under the pointer; the focus of the keyboard has the ring of a button.
         let line = if response.hovered() { 2.0 } else { 1.0 };
-        ui.painter()
-            .hline(at.x_range(), at.bottom(), Stroke::new(line, color));
+        for row in &galley.rows {
+            let row = row.rect().translate(at.min.to_vec2());
+            ui.painter()
+                .hline(row.x_range(), row.bottom(), Stroke::new(line, color));
+        }
         if response.has_focus() {
             ui.painter().rect_stroke(
                 rect.expand2(Vec2::new(space::XS, 0.0)),

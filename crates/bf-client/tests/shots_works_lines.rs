@@ -37,6 +37,52 @@ fn last(h: &mut Game<'_>, part: &str, click: bool) {
     }
 }
 
+/// Brings to view the first element whose label has `part`.
+fn first(h: &mut Game<'_>, part: &str) {
+    let found = h.query_all_by_label_contains(part).next();
+    found
+        .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+        .scroll_to_me();
+    settle(h);
+}
+
+/// Turns the wheel down until the last element whose label has `part` is whole in the window, as
+/// who reads the page does.
+fn wheel_to(h: &mut Game<'_>, part: &str) {
+    let size = h.ctx.content_rect().size();
+    h.hover_at((size * 0.5).to_pos2());
+    for _ in 0..40 {
+        let found = h.query_all_by_label_contains(part).last();
+        let bottom = found
+            .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+            .rect()
+            .bottom();
+        if bottom < size.y - 75.0 {
+            break;
+        }
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -20.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+        });
+        h.run_steps(8);
+    }
+    h.event(egui::Event::PointerGone);
+    settle(h);
+}
+
+/// The pointer on the first element whose label has `part`, long enough for its tip.
+fn tip(h: &mut Game<'_>, part: &str) {
+    let found = h.query_all_by_label_contains(part).next();
+    let at = found
+        .unwrap_or_else(|| panic!("no {part:?} on the screen"))
+        .rect();
+    h.hover_at(at.center());
+    settle(h);
+}
+
 /// The lines each country could string.
 fn offered(data: &bf_sim::data::GameData, world: &bf_sim::game::GameWorld) -> Vec<Found> {
     let rules = data.rules();
@@ -157,6 +203,8 @@ fn a_line_is_asked_for_and_goes_up() {
         (s.world().power_lines.works.iter()).any(|w| (w.a, w.b) == (work.a, work.b) && w.public),
         "the line asked for goes up"
     );
+    let up = &s.world().power_lines.lines;
+    let more = usize::from(up.iter().any(|l| (l.a, l.b) == (work.a, work.b)));
     for (locale, size) in [
         ("pt-BR", egui::vec2(1280.0, 720.0)),
         ("pt-BR", egui::vec2(1920.0, 1080.0)),
@@ -164,9 +212,9 @@ fn a_line_is_asked_for_and_goes_up() {
     ] {
         let pt = locale == "pt-BR";
         let (title, build, asked) = if pt {
-            ("Linhas de energia", "Construir a linha", "pedida hoje")
+            ("Linhas de energia", "Construir", "pedida hoje")
         } else {
-            ("Power lines", "Build the line", "ordered today")
+            ("Power lines", "Build the", "ordered today")
         };
         let name = |what: &str| format!("{what}-{locale}-{}", size.x);
         let home = user.join(name("home"));
@@ -182,15 +230,61 @@ fn a_line_is_asked_for_and_goes_up() {
         last(&mut h, title, false);
         shot(&mut h, THEME, &name("list"));
         last(&mut h, " → ", true);
-        last(&mut h, build, false);
+        wheel_to(&mut h, build);
         shot(&mut h, THEME, &name("picked"));
-        // The head of the column of plants, which has no label of its own: over the rows, whose
-        // right end is that of the table.
-        let right = (h.query_all_by_label_contains(" → ")).map(|n| n.rect().right());
-        let right = right.fold(0.0, f32::max);
-        h.hover_at(egui::pos2(right - 180.0, 268.0));
+        // The heads of the columns are named by their tips.
+        let heads = if pt {
+            [
+                ("plant", "Quanto custaria, no estado"),
+                ("pays", "O que a energia entregue vale"),
+            ]
+        } else {
+            [
+                ("plant", "What the part of a steam"),
+                ("pays", "What the power delivered"),
+            ]
+        };
+        for (what, part) in heads {
+            tip(&mut h, part);
+            shot(&mut h, THEME, &name(&format!("tip-{what}")));
+        }
+        // The tip of the button and the head stay as they are; the verdict leads to the plant.
+        let verdict = if pt {
+            "Para a mesma entrega"
+        } else {
+            "For the same power"
+        };
+        last(&mut h, verdict, true);
+        shot(&mut h, THEME, &name("plant-order"));
+        // The work going up, with money paid: the tip of its button, and the first click on it.
+        let (cancel, keep, fund) = if pt {
+            (
+                ["Cancelar a linha", "Cancelar reforço"][more],
+                "Manter",
+                "· do fundo",
+            )
+        } else {
+            (
+                ["Cancel the line", "Cancel the reinforcement"][more],
+                "Keep",
+                "· fund",
+            )
+        };
+        first(&mut h, cancel);
+        tip(&mut h, cancel);
+        shot(&mut h, THEME, &name("tip-cancel"));
+        (h.query_all_by_label_contains(cancel).next().unwrap()).click();
         settle(&mut h);
-        shot(&mut h, THEME, &name("tip-plant"));
+        shot(&mut h, THEME, &name("cancel-paid"));
+        (h.query_all_by_label_contains(keep).last().unwrap()).click();
+        settle(&mut h);
+        if (h.query_all_by_label_contains(fund).next()).is_some() {
+            first(&mut h, fund);
+            tip(&mut h, fund);
+            shot(&mut h, THEME, &name("tip-fund"));
+        } else {
+            println!("no work of the fund in {tag}");
+        }
         h.event(egui::Event::PointerGone);
         settle(&mut h);
         last(&mut h, build, true);
@@ -202,6 +296,54 @@ fn a_line_is_asked_for_and_goes_up() {
         link.expect("a way to the map").click();
         settle(&mut h);
         shot(&mut h, THEME, &name("map"));
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A country where some lines cost less than a plant: the sentence over the table leads to them.
+/// In France the sentence says there is none.
+#[test]
+#[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
+fn the_sentence_over_the_offers_and_the_detail_under_them() {
+    let user = std::env::temp_dir().join(format!("bf-shots-works-said-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    assert!(data.switches.power_lines, "run with BF_PROFILE=play");
+    let mut s = session("GER", Date::new(YEAR, 1, 2), data.switches);
+    for tag in ["GBR", "FRA"] {
+        s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
+        s.sim.step();
+        for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+            let home = user.join(format!("{tag}-{}", size.x));
+            let save = write_campaign(&home, &s, "Linhas", tag);
+            let mut h = harness(home, "pt-BR", size);
+            open(&mut h, save);
+            settle(&mut h);
+            h.key_press(egui::Key::G);
+            settle(&mut h);
+            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
+            settle(&mut h);
+            last(&mut h, "Linhas de energia", false);
+            let name = |what: &str| format!("{tag}-{what}-{}", size.x);
+            last(&mut h, " que uma usina no destino", false);
+            shot(&mut h, THEME, &name("some-cheaper"));
+            if tag == "GBR" {
+                last(&mut h, " que uma usina no destino", true);
+                shot(&mut h, THEME, &name("only-cheaper"));
+            } else {
+                // One in the middle of the table, and one whose row is then under the heads: the
+                // detail says which.
+                for (what, line) in [
+                    ("picked-middle", "Mauritânia → Senegal"),
+                    ("picked-out-of-sight", "Saboia → Provença"),
+                ] {
+                    last(&mut h, line, true);
+                    wheel_to(&mut h, "Construir");
+                    first(&mut h, &format!("{line}: "));
+                    shot(&mut h, THEME, &name(what));
+                }
+            }
+        }
     }
     let _ = std::fs::remove_dir_all(&user);
 }
