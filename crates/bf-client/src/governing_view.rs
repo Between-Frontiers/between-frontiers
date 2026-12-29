@@ -83,9 +83,9 @@ impl Civil {
     }
 }
 
-/// What a low legitimacy feeds in every country: the movement for another form of government grows
-/// while the legitimacy is at most `legitimacy` and the unemployment at least `unemployment`, per
-/// mille, as its cause in the catalogue says.
+/// What a low legitimacy feeds: the movement for another form of government grows while the
+/// legitimacy is at most `legitimacy` and the unemployment among those it draws at least
+/// `unemployment`, per mille, as its cause in the catalogue says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unrest {
     pub legitimacy: i32,
@@ -157,7 +157,7 @@ impl Board {
                 regime: s.regime,
                 support: i32::from(bf_sim::war::civil::support(s, world, c as u16)),
             }),
-            unrest: unrest(p),
+            unrest: unrest(world, p, c),
             heads: rules.characters.is_some(),
             mobilized,
             head: head(world, rules, c, year),
@@ -273,8 +273,10 @@ fn january_strike(
     (i64::from(lost) * then / whole) as i32
 }
 
-/// The movement whose cause is a low legitimacy with unemployment, as the catalogue has it.
-fn unrest(p: &Politics) -> Option<Unrest> {
+/// The movement whose cause is a low legitimacy with unemployment, as the catalogue has it. `None`
+/// where it cannot grow: the country has the law it asks for, or may not give it yet.
+fn unrest(world: &GameWorld, p: &Politics, c: usize) -> Option<Unrest> {
+    let laws = world.politics.laws_in_force(c);
     let bound = |cause: &[(Measure, Bound)], of: &str| {
         let mut all = cause.iter();
         let found = all.find(
@@ -283,6 +285,12 @@ fn unrest(p: &Politics) -> Option<Unrest> {
         found.map(|(_, b)| *b)
     };
     p.movements.iter().find_map(|m| {
+        let GoalRef::Law(goal) = m.goal else {
+            return None;
+        };
+        if laws.contains(&Some(goal)) || !p.law_open(&world.research, c, usize::from(goal)) {
+            return None;
+        }
         match (
             bound(&m.cause, "legitimacy")?,
             bound(&m.cause, "unemployment")?,
@@ -464,6 +472,7 @@ mod tests {
         let p = rules.politics.as_deref().expect("politics");
         let world = s.world();
         let mut capped = 0;
+        let mut one_party_states = 0;
         let mut seen = 0;
         for (c, (_, country)) in world.countries.iter().enumerate() {
             let date = s.clock().date;
@@ -482,6 +491,10 @@ mod tests {
                     clout[g]
                 );
             }
+            let one_party = p.laws.iter().position(|l| l.key == "one_party_state");
+            let has = (world.politics.laws_in_force(c)).contains(&one_party.map(|l| l as u16));
+            assert_eq!(b.unrest.is_none(), has, "{}", country.tag);
+            one_party_states += usize::from(has);
             let legitimacy = i32::from(world.politics.legitimacy(c));
             // A law given that day already took its movement off the street, and what the state's
             // media hold back joins the movement for a change of regime after the count.
@@ -506,6 +519,10 @@ mod tests {
             assert_eq!(cabinet.moved.len(), p.interest_groups.len());
         }
         assert!(seen > 20 && capped < seen, "{seen} read, {capped} capped");
+        assert!(
+            one_party_states > 0,
+            "no country tests where the movement cannot grow"
+        );
         s.sim.run_until(Date::new(1926, 7, 1));
         let world = s.world();
         for (c, (_, country)) in world.countries.iter().enumerate() {
