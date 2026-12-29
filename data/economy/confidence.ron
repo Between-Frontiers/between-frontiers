@@ -2,11 +2,11 @@
 // `confidence`, off).
 //
 // SOURCE: `loss_aversion` is the coefficient 2.25 of Tversky and Kahneman, "Advances in
-// Prospect Theory", Journal of Risk and Uncertainty 5 (1992). Every other number is a DESIGN
-// VALUE of docs/confidence.pt-BR.md (1/36 to fill, 1/60 to recover, a half-life of the memory of
-// about 15 years, +8 points of hurdle in panic, +10 points of precautionary saving, a run below
-// −600 that ends above −300), or ours where the document gives none (marked), to calibrate
-// against the targets of the same document.
+// Prospect Theory", Journal of Risk and Uncertainty 5 (1992); the source of `works_in_fear` is
+// beside it. Every other number is a DESIGN VALUE of docs/confidence.pt-BR.md (1/36 to fill, 1/60
+// to recover, a half-life of the memory of about 15 years, +8 points of hurdle in panic, +10
+// points of precautionary saving, a run below −600 that ends above −300), or ours where the
+// document gives none (marked), to calibrate against the targets of the same document.
 (
     rise_months: 36,
     recover_months: 60,
@@ -38,4 +38,9 @@
     // the cycle's noise and takes nothing away: profit up to 5 % below its two-year trend, or
     // unemployment up to 1.25 points above its own. Not aimed at any year.
     deadband: 50,
+    // Switch `fear_leaves_some_works`: in full panic the fund still opens this part of its free
+    // money, per mille. SOURCE: United States, private fixed investment in 1932 over 1929, 34 %
+    // (volume; Bureau of Economic Analysis, NIPA table 1.1.3, line 8, public domain). Applying the ratio to the money that
+    // stands idle is ours: that money piles up, so works come back sooner than they did then.
+    works_in_fear: 340,
 )

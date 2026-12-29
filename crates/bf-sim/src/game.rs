@@ -3529,6 +3529,11 @@ pub struct Switches {
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
     /// Needs `confidence`. Off: a panic builds more.
     pub fear_keeps_money: bool,
+    /// Fear leaves some works (`docs/confidence.pt-BR.md`, "O pânico deixa parte da obra"): in full
+    /// panic the investment fund still opens a part of its free money to new works, new methods and
+    /// power lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`.
+    /// Off: at −1000 the fund opens nothing.
+    pub fear_leaves_some_works: bool,
     /// Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     /// (docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found of the
     /// whole basket, so that a shortage of banking or of services kills as hunger does.
@@ -4270,6 +4275,7 @@ impl Switches {
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
+        "fear_leaves_some_works",
         "fear_needs_states",
         "fertility_before_fall",
         "fertility_custom",
@@ -4553,6 +4559,7 @@ impl Switches {
             "upkeep_replaces_wear" => self.upkeep_replaces_wear = true,
             "mechanized_works_by_technology" => self.mechanized_works_by_technology = true,
             "fear_keeps_money" => self.fear_keeps_money = true,
+            "fear_leaves_some_works" => self.fear_leaves_some_works = true,
             "fertility_before_fall" => self.fertility_before_fall = true,
             "fertility_custom" => self.fertility_custom = true,
             "fertility_start_1925" => self.fertility_start_1925 = true,

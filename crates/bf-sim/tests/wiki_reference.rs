@@ -453,6 +453,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com medo, a família guarda a poupança extra em vez de mandá-la ao fundo de investimento, e o investidor segura o dinheiro do fundo: o pânico derruba a venda e a obra em vez de virar mais obra. O dinheiro volta ao consumo e à obra aos poucos, conforme a confiança volta.",
     ),
     (
+        "fear_leaves_some_works",
+        "Mesmo em pânico, o investidor ainda libera para obra nova cerca de um terço do dinheiro parado do fundo a cada mês. Desligada, no fundo da confiança o fundo não abre obra nenhuma. Só age com `fear_keeps_money`.",
+    ),
+    (
         "fear_needs_states",
         "O país que perdeu o último estado não assusta mais ninguém, e a confiança dele fica no neutro; se voltar a ter estado, recomeça daí. Desligada, o mercado vazio segue em pânico para sempre e puxa para baixo quem lhe emprestou ou lhe deve.",
     ),

@@ -989,7 +989,7 @@ fn paid_switches(
         .map(|(m, lines)| {
             let free = m.pool - super::monthly::committed(cat, m, loop_fix) - *lines;
             if fear_keeps {
-                super::confidence::open_to_works(m.confidence.as_ref(), free)
+                super::confidence::open_to_works(m.confidence.as_ref(), free, cat.works_in_fear)
             } else {
                 free
             }

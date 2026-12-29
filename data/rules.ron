@@ -334,6 +334,11 @@
     // and the investors' fear holds back the fund's money for new works and methods. Needs
     // `confidence`. Off: a panic builds more.
     fear_keeps_money: false,
+    // Fear leaves some works (`docs/confidence.pt-BR.md`, "O pânico deixa parte da obra"): in full
+    // panic the fund still opens a part of its free money to new works, new methods and power
+    // lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`. Off: at
+    // −1000 the fund opens nothing.
+    fear_leaves_some_works: false,
     // Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     // (`econ::week`, docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found
     // of the whole basket, so that a shortage of banking or of services kills as hunger does.
