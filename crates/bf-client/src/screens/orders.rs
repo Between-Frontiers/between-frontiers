@@ -22,7 +22,7 @@ use super::forces::{
 use super::government::TabContext;
 use crate::forces_view::ForcesView;
 use crate::keys;
-use crate::orders_view::{ArmsCap, OrderRow, Orderable, OrdersView, Progress, ThreatOrders};
+use crate::orders_view::{ArmsCap, Line, OrderRow, Orderable, OrdersView, Progress, ThreatOrders};
 use crate::text::{country_name, money_short, month_year};
 
 fn arg(s: String) -> Arg<'static> {
@@ -759,7 +759,7 @@ fn sent(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, 
         if see.clicked() || keys::single(ui, "orders.sent", 'Y', see.rect) {
             cx.orders.queue_open = true;
             cx.orders.from_table = false;
-            cx.orders.sought = row.map(|r| (r.id, true));
+            cx.orders.sought = row.map(|r| (Line::of(r), true));
             cx.orders.placed = None;
         }
         let again = Button::secondary(&i18n.tr("orders-sent-again"))
@@ -1224,6 +1224,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
 fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     let i18n = cx.i18n;
     let open = cx.orders.queue_open;
+    follow(cx.orders, view);
     ui.horizontal(|ui| {
         let [title, stalled, no_maker] = under_way(i18n, view);
         bf_ui_kit::heading(ui, &title)
@@ -1272,9 +1273,16 @@ fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     });
 }
 
+/// What was said of an order closes when it leaves the queue.
+fn follow(st: &mut OrdersUi, view: &OrdersView) {
+    st.cancel = st.cancel.take().and_then(|l| l.still(&view.rows));
+    st.sought = (st.sought.take()).and_then(|(l, scroll)| Some((l.still(&view.rows)?, scroll)));
+}
+
 /// Every order, in the order they are paid, and the government's own purchases under them.
 fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     let i18n = cx.i18n;
+    follow(cx.orders, view);
     if view.rows.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("orders-none"));
     } else {
@@ -1387,7 +1395,8 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
     if !r.abroad.is_empty() {
         tip.push(bought(i18n, &r.abroad));
     }
-    let sought = st.sought.as_ref().is_some_and(|(k, _)| *k == r.id);
+    let cancelled = |st: &OrdersUi| st.cancel.as_ref().is_some_and(|l| l.id() == r.id);
+    let sought = st.sought.as_ref().is_some_and(|(l, _)| l.id() == r.id);
     let shown = Queued {
         troop: &r.unit,
         name: &name,
@@ -1397,7 +1406,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
         alarm,
         expected: &expected,
         cancel: &i18n.tr("orders-cancel"),
-        cancel_on: st.cancel != Some(r.id),
+        cancel_on: !cancelled(st),
         picked: sought,
         tip: &tip.join("\n"),
     }
@@ -1410,11 +1419,11 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
     let id = format!("orders.cancel.{}", r.id);
     let key = (r.index + 1).to_string();
     if shown.cancel.clicked() || keys::item(ui, 'C', id, &key, shown.cancel.rect) {
-        st.cancel = Some(r.id);
+        st.cancel = Some(Line::of(r));
         // The foot has no room for what cancelling does.
         st.queue_open = true;
     }
-    if st.cancel != Some(r.id) || !st.queue_open {
+    if !cancelled(st) || !st.queue_open {
         return;
     }
     notice(ui, true, |ui| {

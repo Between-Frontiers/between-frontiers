@@ -1,5 +1,6 @@
 //! The war window's "Frentes" tab fits every supported logical screen, in both languages: the
 //! fronts, the divisions with a selection and where to send it, and a front's second step.
+//! The contingents too, with the rules the player's own game opens with.
 
 mod common;
 use common::layout::*;
@@ -162,6 +163,74 @@ fn the_fronts_tab_fits() {
             failures.extend(check(&h, &case));
             // Over the HUD's panels, the war window's texts lie over theirs: there only cut
             // numbers count (as in `late_screens_layout`).
+            failures.extend(
+                no_overlapping_text(&h, &case)
+                    .into_iter()
+                    .filter(|l| l.contains(" cut to ")),
+            );
+        }
+        let _ = std::fs::remove_dir_all(&user);
+    }
+    let data = war_case::played(&root());
+    let names = bf_sim::data::GameData::profile(&root().join("data"), "play").expect("play");
+    // SAFETY: as above.
+    unsafe { std::env::set_var("BF_RULES", &names) };
+    // With a front left without states, its men on it.
+    let session = war_case::brazil_drawn_over(&data);
+    for (locale, tab, territory, select, send) in [
+        (
+            "pt-BR",
+            "Frentes",
+            "Frente sem território",
+            "Selecionar os contingentes",
+            "Mandar para",
+        ),
+        (
+            "en",
+            "Fronts",
+            "A front with no territory",
+            "Select its contingents",
+            "Send to",
+        ),
+    ] {
+        let user = std::env::temp_dir().join(format!(
+            "bf-matrix-contingents-{locale}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&user);
+        let start = Date::new(1925, 1, 1);
+        let mut save = saves::create(&user.join("saves"), "Frentes", 7, start).unwrap();
+        save.meta.player = Some("BRA".into());
+        let bytes = session.save("test", "fronts").unwrap();
+        std::fs::write(save.dir.join(saves::WORLD_FILE), bytes).unwrap();
+        saves::write(&save).unwrap();
+        let mut h = app(user.clone(), locale, egui::vec2(1600.0, 900.0));
+        h.run_steps(4);
+        let ctx = h.ctx.clone();
+        h.state_mut().apply(Transition::Game(save), &ctx);
+        let ready = |h: &egui_kittest::Harness<'static, bf_client::App>| {
+            let shared = &h.state().shared;
+            shared.world.is_some() && shared.map.is_some()
+        };
+        if !until(&mut h, ready) {
+            failures.push(format!("{locale}: the played campaign did not open"));
+            continue;
+        }
+        h.key_press(egui::Key::K);
+        h.run_steps(4);
+        for part in [tab, territory, select] {
+            if !click(&mut h, part) {
+                failures.push(format!("{locale} contingents: no {part}"));
+            }
+        }
+        if !nodes(&h).iter().any(|n| n.label.contains(send)) {
+            failures.push(format!("{locale} contingents: nowhere to send them"));
+        }
+        for (w, hh) in SIZES {
+            h.set_size(egui::vec2(w, hh));
+            h.run_steps(4);
+            let case = format!("{locale} {w}×{hh} contingents");
+            failures.extend(check(&h, &case));
             failures.extend(
                 no_overlapping_text(&h, &case)
                     .into_iter()

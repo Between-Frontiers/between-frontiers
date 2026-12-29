@@ -159,7 +159,8 @@ atendida), de eletricidade ou de transporte, com o número no tooltip. Lê o est
 recolore uma vez por mês.
 
 "Sistemas elétricos", na mesma lente, dá uma cor a cada sistema do país do jogador. São cinco cores; o
-sexto sistema em diante repete a cor de um que ele não toca, e a dica do estado diz o nome. O estado do
+sexto sistema em diante repete a cor do mais distante que ele não toca, e a dica do estado diz o nome. Ao
+escolher o modo, o mapa vai para o maior sistema do país do jogador. O estado do
 jogador sem linha tem um tom claro próprio, e os outros países, um tom só. Um contorno escuro separa os
 sistemas, e o das fronteiras entre países é mais forte. O nome de um sistema é o do seu estado mais
 populoso. Com a chave `power_lines` desligada, o modo não aparece na lista.
@@ -169,23 +170,27 @@ populoso. Com a chave `power_lines` desligada, o modo não aparece na lista.
   aparece em obra. A prévia de uma linha ainda não pedida tem traços longos e o carimbo "Prévia". O
   traçado não é o histórico. As linhas só aparecem nesta lente.
 - **Falta de energia:** o sistema, ou o estado sem linha, com menos de 90 % da demanda da semana atendida
-  ganha um aviso no meio dele, com o nome e a parcela atendida. Os 90 % são valor de desenho. O aviso é do
-  sistema inteiro, nunca de um estado dele. O dos outros países é neutro e só aparece mais de perto.
+  ganha um aviso no meio dele, com a parcela atendida. Os 90 % são valor de desenho. O aviso é do sistema
+  inteiro, nunca de um estado dele. O dos outros países é só o sinal, em cinza, aparece mais de perto, e a
+  dica do estado dá os números.
 - **Distância:** com o mundo à vista, só as áreas e os avisos do país do jogador; na distância de um
   continente, as linhas e os nós dele; de perto, todos os nós e o nome dos estados.
 - **Faixa do modo recolhido:** quantos sistemas, quantos estados ligados, linhas em obra, no limite e
   estados com falta. Cada número leva ao lugar no mapa ou à lista de Obras.
 - **Pedir e cancelar:** o clique no nó de um estado do jogador escolhe a origem; os vizinhos possíveis
   acendem e o resto apaga. O clique num deles só fixa a prévia, que diz o que muda, o que a linha entrega
-  já sem a perda, o que ainda falta, quando fica pronta e quanto custaria uma usina no lugar. Só
-  "Construir a linha" pede. Se a linha não pode sair, o cartão diz por quê. Onde os nós se sobrepõem, o
+  já sem a perda, o que ainda há a suprir, quando fica pronta e qual das duas sai mais barata, a linha ou a
+  parcela de uma usina no destino. Só "Construir a linha" pede. Alvo fora do quadro é contado no cartão, com
+  um link que o mostra. Se a linha não pode sair, o cartão diz por quê. Onde os nós se sobrepõem, o
   primeiro clique aproxima o mapa. Clicar numa linha mostra a carga e, se a obra é do governo, "Cancelar",
   com o que se perde e um segundo clique. O cartão abre a linha em Obras, e a lista de Obras a mostra no
   mapa e volta à mesma linha.
 
 **Duas medidas de falta.** A dica do estado conta a demanda da semana passada. A lista de Obras e a prévia
 somam a ela a energia que as fábricas esperam para trocar de método, que ainda não é demanda. Por isso um
-estado 100 % atendido pode ter uma proposta de linha, e a tela dá nome às duas partes.
+estado 100 % atendido pode ter uma proposta de linha, e a tela dá nome às duas partes: "falta" é só a
+demanda não atendida, e a soma com a espera se chama "a suprir". A dica dá primeiro os números do estado,
+os mesmos de Obras, e depois os do sistema dele.
 
 A leitura é mensal, e também no dia em que uma linha é pedida, começa, termina ou é cancelada.
 

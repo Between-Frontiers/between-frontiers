@@ -5766,7 +5766,7 @@ impl Session {
         rules: Option<Rules>,
         diag: CapitalDiag,
     ) -> Result<Self, LoadError> {
-        let file: SaveFile<GameCommand> =
+        let mut file: SaveFile<GameCommand> =
             SaveFile::decode(bytes, GAME_ID).map_err(LoadError::Save)?;
         let (mut world, saved) =
             crate::save_format::decode(&file.snapshot).map_err(|e| match e {
@@ -5799,6 +5799,7 @@ impl Session {
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
         }
+        number_old_cancels(&mut file, &world);
         let mut sim = Simulation::resume(
             world,
             file.header.seed,
@@ -5836,12 +5837,159 @@ impl Session {
     }
 }
 
+/// Before version 129 `CancelOrder` named an order by its place in the queue, not by its number.
+/// Those still waiting for their tick (more than one issuer, or a save of before
+/// [`SaveFile::applied`]) take here the number of the order they would have found: each reads the
+/// queue as the commands before it leave it. A place with no order gets a number no order has.
+fn number_old_cancels(file: &mut SaveFile<GameCommand>, world: &GameWorld) {
+    let version = crate::save_format::split(&file.snapshot).map_or(0, |s| s.version);
+    let clock = file.header.clock;
+    let waits = |e: &Stamped<GameCommand>| {
+        e.tick > clock.tick || (e.tick == clock.tick && !file.applied.contains(&e.seq))
+    };
+    let cancels = |e: &Stamped<GameCommand>| matches!(e.command, GameCommand::CancelOrder { .. });
+    if version >= 129 || !(file.log.entries().iter()).any(|e| waits(e) && cancels(e)) {
+        return;
+    }
+    let mut then = world.clone();
+    let mut log = CommandLog::new();
+    // The log is in the order the commands are applied.
+    for entry in file.log.entries() {
+        let mut entry = entry.clone();
+        if waits(&entry) {
+            if let GameCommand::CancelOrder { tag, order } = &mut entry.command {
+                *order = (then.countries.iter())
+                    .position(|(_, c)| c.tag == *tag)
+                    .and_then(|ci| then.war.countries.get(ci)?.queue.get(*order as usize))
+                    .map_or(u32::MAX, |o| o.id);
+            }
+            let ctx = TickCtx {
+                tick: entry.tick,
+                date: clock.date,
+                seed: file.header.seed,
+                stream: entry.seq,
+            };
+            entry.command.apply(&ctx, &mut then);
+        }
+        log.push(entry);
+    }
+    file.log = log;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     use crate::scenario::Status;
     use laplace_schelling::save::{decode_snapshot, encode_snapshot};
+
+    /// A save of version 124 with cancellations still waiting: each names a place in the queue as
+    /// the ones before it leave it. It loads with the orders those places held, and the numbers go
+    /// on from there without repeating one.
+    #[test]
+    fn an_old_save_cancels_the_orders_its_places_named() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut data = crate::data::GameData::load(&root).unwrap();
+        data.enable_forces();
+        let start = Date::new(1925, 1, 1);
+        let gbr = |w: &GameWorld| {
+            w.countries
+                .iter()
+                .position(|(_, c)| c.tag == "GBR")
+                .unwrap()
+        };
+        let queue = |s: &Session| -> Vec<(u32, String)> {
+            (s.world().war.countries[gbr(s.world())].queue.iter())
+                .map(|o| (o.id, o.unit.clone()))
+                .collect()
+        };
+        let order = |unit: &str| GameCommand::OrderForces {
+            tag: "GBR".into(),
+            unit: unit.into(),
+            elements: 2,
+            colonial: false,
+        };
+        let cancel = |place| GameCommand::CancelOrder {
+            tag: "GBR".into(),
+            order: place,
+        };
+        let mut s = Session::new(data.new_world(), 1925, start, 1, Some(data.rules()));
+        for unit in ["cruiser", "destroyer", "submarine"] {
+            s.submit(order(unit));
+        }
+        let world = s.world();
+        // The world as version 124 wrote it: the same but for the war.
+        #[derive(Serialize)]
+        struct War124<'a>(
+            #[serde(serialize_with = "crate::war::state::v124::war")] &'a crate::war::WarState,
+        );
+        let (now, war) = (
+            encode_snapshot(world).unwrap(),
+            encode_snapshot(&world.war).unwrap(),
+        );
+        let mut at = now
+            .windows(war.len())
+            .enumerate()
+            .filter(|(_, w)| *w == war);
+        let (from, _) = at.next().expect("the war is in the world");
+        assert!(at.next().is_none());
+        let mut snapshot = crate::save_format::WORLD_MAGIC.to_vec();
+        snapshot.extend(124u32.to_le_bytes());
+        snapshot.extend(0u32.to_le_bytes());
+        snapshot.extend(&now[..from]);
+        snapshot.extend(encode_snapshot(&War124(&world.war)).unwrap());
+        snapshot.extend(&now[from + war.len()..]);
+        // The clock has not moved: what `applied` lists is in the snapshot, the rest waits.
+        let mut log = s.history();
+        let applied: Vec<u64> = log.entries().iter().map(|e| e.seq).collect();
+        let waiting = [
+            // The cruiser, then the submarine, which moved up to the second place.
+            cancel(0),
+            cancel(1),
+            // No order there: nobody leaves.
+            cancel(5),
+            order("carrier"),
+            // The carrier just ordered.
+            cancel(1),
+            order("cruiser"),
+        ];
+        let first = applied.iter().max().unwrap() + 1;
+        for (seq, command) in (first..).zip(waiting) {
+            log.push(Stamped {
+                tick: s.clock().tick,
+                issuer: PLAYER,
+                seq,
+                command,
+            });
+        }
+        let bytes = SaveFile {
+            header: SaveHeader::new(GAME_ID, "old", 1925, s.clock(), s.state_hash()),
+            snapshot,
+            log,
+            applied,
+        }
+        .encode()
+        .unwrap();
+        let mut back = Session::load(&bytes, 1, Some(data.rules())).unwrap();
+        assert_eq!(queue(&back), queue(&s), "nothing applied by the load");
+        // Saved again before its tick, in this version: the numbers are not read as places.
+        let again = back.save("test", "").unwrap();
+        let mut again = Session::load(&again, 1, Some(data.rules())).unwrap();
+        for s in [&mut back, &mut again] {
+            s.sim.apply_due();
+            // 3 was the carrier's.
+            assert_eq!(queue(s), [(1, "destroyer".into()), (4, "cruiser".into())]);
+        }
+        // Loaded once more, the next number is still a new one.
+        let bytes = back.save("test", "").unwrap();
+        let mut back = Session::load(&bytes, 1, Some(data.rules())).unwrap();
+        back.submit(cancel(4));
+        back.submit(order("submarine"));
+        assert_eq!(
+            queue(&back),
+            [(1, "destroyer".into()), (5, "submarine".into())]
+        );
+    }
 
     /// A 1925 world written in every layout the saves had loads in this build with the hash it
     /// was saved with: this build; before the ledger; before the ledger and the border state;
