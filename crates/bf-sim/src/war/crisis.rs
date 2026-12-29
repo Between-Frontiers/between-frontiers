@@ -411,12 +411,23 @@ pub fn weigh_crisis(
     w
 }
 
+/// A demand accepted.
+#[derive(Debug)]
+pub struct Accepted {
+    pub by: u16,
+    pub target: u16,
+    /// As it is signed.
+    pub demand: Proposal,
+    /// What it does, or why it cannot be carried out.
+    pub settlement: Result<crate::treaty_exec::Settlement, crate::borders::Why>,
+}
+
 /// What a week of crises does to the world, worked out from it in the forces system's compute.
 #[derive(Debug, Default)]
 pub struct CrisisWeek {
     pub conflicts: Conflicts,
     /// Demands accepted, to carry out as treaties.
-    pub settled: Vec<crate::treaty_exec::Settlement>,
+    pub settled: Vec<Accepted>,
     /// Calls whose deadline ran out, honoured (`true`) or betrayed by the rule `lapsed_call_honours`.
     pub lapsed: Vec<(super::third::Call, bool)>,
 }
@@ -480,18 +491,24 @@ pub fn crisis_week(setup: &CrisisSetup, mil: &Military, world: &GameWorld) -> Cr
                 if let Some(cat) = &setup.clauses {
                     let demand = if setup.rest_as_debt {
                         let mut spent = BTreeMap::new();
-                        for (from, _, x) in out.settled.iter().flat_map(|s| &s.payments) {
+                        let earlier = out
+                            .settled
+                            .iter()
+                            .filter_map(|a| a.settlement.as_ref().ok());
+                        for (from, _, x) in earlier.flat_map(|s| &s.payments) {
                             *spent.entry(from.clone()).or_default() += *x;
                         }
                         crate::treaty_table::rest_as_debt(world, &k.demand, spent)
                     } else {
                         k.demand.clone()
                     };
-                    if let Ok(s) =
-                        crate::treaty_exec::settle(cat, &demand, &format!("crisis-{}", k.id))
-                    {
-                        out.settled.push(s);
-                    }
+                    let key = format!("crisis-{}", k.id);
+                    out.settled.push(Accepted {
+                        by: k.by,
+                        target: k.target,
+                        settlement: crate::treaty_exec::settle(cat, &demand, &key),
+                        demand,
+                    });
                 }
             }
             // The AI that demanded and heard a refusal backs down.
