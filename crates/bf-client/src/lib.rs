@@ -58,6 +58,7 @@ pub mod treaty_view;
 pub mod ui_scale;
 pub mod war_economy_view;
 pub mod war_view;
+pub mod works_forecast;
 pub mod works_view;
 pub mod world;
 

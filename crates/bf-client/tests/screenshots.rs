@@ -751,6 +751,8 @@ fn outliner_and_journal() {
         civil: None,
         conduct: None,
         slow: None,
+        switches: &rules.switches,
+        trade: None,
         crisis_works: false,
         risk_band: None,
     };

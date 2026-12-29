@@ -2412,10 +2412,11 @@ impl Command<GameWorld> for GameCommand {
                 let Some(m) = world.econ.markets.get_mut(ci) else {
                     return;
                 };
+                // Of works alike, the last: the first is the furthest on.
                 if let Some(i) = m
                     .queue
                     .iter()
-                    .position(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
+                    .rposition(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
                 {
                     m.queue.remove(i);
                     world.monuments.cancel(work.region, work.kind);
