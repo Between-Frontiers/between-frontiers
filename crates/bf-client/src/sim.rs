@@ -1847,6 +1847,10 @@ fn snapshot_of(
                     None => l,
                 }
             })
+            .map(|l| match rules.as_ref() {
+                Some(r) => l.board(session.world(), r, session.clock().date),
+                None => l,
+            })
             .map(|l| {
                 let r = rules.as_ref();
                 let with = r.and_then(|r| {

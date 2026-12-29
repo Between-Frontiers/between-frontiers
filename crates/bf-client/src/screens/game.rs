@@ -1744,6 +1744,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
+        if res.open_monuments {
+            state.government = None;
+            state.journal = Some(super::journal::Window {
+                picked: Some(super::journal::MONUMENTS.to_owned()),
+                ..Default::default()
+            });
+        }
         if let Some(id) = res.open_agreement {
             state.government = None;
             state.journal = Some(super::journal::Window {
@@ -2878,9 +2885,8 @@ fn open_from_tile(
         Open::Budget => state.government = folder(Tab::Budget),
         Open::Works => state.government = folder(Tab::Works),
         Open::Money => state.government = folder(Tab::Money),
-        Open::Laws => state.government = folder(Tab::Laws),
+        Open::Governing => state.government = folder(Tab::Governing),
         Open::Research => state.research_open = true,
-        Open::Journal => state.journal = Some(super::journal::Window::default()),
         Open::Country => {
             state.selected = player;
             state.selected_state = None;

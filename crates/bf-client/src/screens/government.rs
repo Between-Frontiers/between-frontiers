@@ -26,6 +26,8 @@ pub enum Tab {
     Budget,
     Money,
     Laws,
+    /// Who governs, and what the consent to it is made of.
+    Governing,
     /// Debts between governments.
     Ledger,
     Forces,
@@ -36,13 +38,14 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 7] = [
+    pub const ALL: [Tab; 8] = [
         Tab::Budget,
         Tab::Works,
         Tab::Money,
         Tab::Ledger,
         Tab::Trade,
         Tab::Laws,
+        Tab::Governing,
         Tab::Forces,
     ];
 
@@ -52,6 +55,7 @@ impl Tab {
             Tab::Budget => id::TAB_BUDGET,
             Tab::Money => id::TAB_MONEY,
             Tab::Laws => id::TAB_LAWS,
+            Tab::Governing => id::TAB_GOVERNING,
             Tab::Ledger => id::TAB_LEDGER,
             Tab::Forces => id::TAB_FORCES,
             Tab::Works => id::TAB_WORKS,
@@ -65,6 +69,7 @@ impl Tab {
             Tab::Budget => "gov-tab-budget",
             Tab::Money => "gov-tab-money",
             Tab::Laws => "gov-tab-laws",
+            Tab::Governing => "gov-tab-governing",
             Tab::Ledger => "gov-tab-ledger",
             Tab::Forces => "gov-tab-forces",
             Tab::Works => "gov-tab-works",
@@ -78,6 +83,7 @@ impl Tab {
             Tab::Budget => "gov-folder-budget",
             Tab::Money => "gov-folder-money",
             Tab::Laws => "gov-folder-laws",
+            Tab::Governing => "gov-folder-governing",
             Tab::Ledger => "gov-folder-ledger",
             Tab::Forces => "gov-folder-forces",
             Tab::Works => "gov-folder-works",
@@ -90,6 +96,7 @@ impl Tab {
             Tab::Budget => Icon::Budget,
             Tab::Money => Icon::Coin,
             Tab::Laws => Icon::Scales,
+            Tab::Governing => Icon::Government,
             Tab::Ledger => Icon::Bond,
             Tab::Forces => Icon::Helmet,
             Tab::Works => Icon::Works,
@@ -103,6 +110,7 @@ impl Tab {
             Tab::Budget => "government-budget",
             Tab::Money => "government-money",
             Tab::Laws => "government-laws",
+            Tab::Governing => "government-governing",
             Tab::Ledger => "government-ledger",
             Tab::Forces => "government-forces",
             Tab::Works => "government-works",
@@ -226,6 +234,8 @@ pub struct TabContext<'a> {
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
     pub open_forces_entry: &'a mut bool,
+    /// The link to the monuments, in the Agendas, was pressed.
+    pub open_monuments: &'a mut bool,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
 }
@@ -249,6 +259,8 @@ pub struct GovernmentResponse {
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
     /// window.
     pub open_forces_entry: bool,
+    /// Open the Agendas on the monuments, in place of this window.
+    pub open_monuments: bool,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
 }
@@ -266,6 +278,40 @@ const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
 
 /// The smallest the player may make the window.
 const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
+
+/// The height a folder takes to show all it holds, on a screen with room to spare: the paper does
+/// not go on empty under it. It follows what is opened and closed by its foot alone, so that what is
+/// under the pointer stays there (J13).
+#[derive(Clone, Copy, Debug)]
+struct Fit {
+    height: f32,
+    /// The pass it was last drawn in: a folder opened again starts over.
+    pass: u64,
+}
+
+impl Fit {
+    fn id() -> egui::Id {
+        egui::Id::unique("government-fit")
+    }
+
+    fn last(ctx: &egui::Context) -> Option<Self> {
+        let fit: Option<Self> = ctx.data(|d| d.get_temp(Self::id()));
+        fit.filter(|f| ctx.cumulative_pass_nr() <= f.pass + 2)
+    }
+
+    fn height(ctx: &egui::Context) -> Option<f32> {
+        Self::last(ctx).map(|f| f.height)
+    }
+
+    fn keep(ctx: &egui::Context, height: f32) {
+        let before = Self::height(ctx);
+        let pass = ctx.cumulative_pass_nr();
+        ctx.data_mut(|d| d.insert_temp(Self::id(), Self { height, pass }));
+        if before.is_none_or(|b| (b - height).abs() > 0.5) {
+            ctx.request_discard("the folder follows its content");
+        }
+    }
+}
 
 /// What the window reads from the campaign.
 pub struct Sources<'a> {
@@ -311,6 +357,11 @@ pub fn show(
         screen.right() - space::LG - left,
         screen.bottom() - top - space::LG,
     ));
+    let mut size = size;
+    if window.tab == Tab::Governing && super::governing::fits_content(ui.ctx()) {
+        let fit = Fit::height(ui.ctx()).unwrap_or(size.y);
+        size.y = size.y.min(fit.max(MIN_WINDOW.y));
+    }
     let x = (screen.center().x - size.x / 2.0).max(left);
     let default = Rect::from_min_size(egui::pos2(x, top), size);
     let (rect, folder, moved) =
@@ -337,6 +388,7 @@ pub fn show(
     let page = folder.page();
     let mut goto = None;
     let mut foot = 0.0;
+    let mut chrome = 0.0;
     region(ui, page, |ui| {
         ui.horizontal(|ui| {
             let forces = snap.forces.as_deref().filter(|_| shown == Tab::Forces);
@@ -390,11 +442,13 @@ pub fn show(
             open_routes: &mut out.open_routes,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
+            open_monuments: &mut out.open_monuments,
             open_agreement: &mut out.open_agreement,
         };
         // What stays while the tab scrolls.
         match *tab {
             Tab::Budget => super::budget::head(ui, &mut cx),
+            Tab::Governing => super::governing::head(ui, &mut cx),
             Tab::Forces => super::forces::head(ui, &mut cx),
             Tab::Ledger => {
                 super::ledger::show(ui, &mut cx);
@@ -418,12 +472,15 @@ pub fn show(
         // What stays at the bottom: the total of the forces' table.
         foot = match *tab {
             Tab::Forces => super::forces::foot_height(&cx),
+            Tab::Governing => super::governing::foot_height(ui, &cx),
             _ => 0.0,
         };
         let mut under = ui.available_rect_before_wrap();
         let mut body = under;
         body.max.y -= foot;
         under.min.y = body.max.y;
+        // All of the window but what scrolls.
+        chrome = rect.height() - body.height();
         let mut body = ui.new_child(egui::UiBuilder::new().max_rect(body));
         dossier::scroll(&mut body, ("gov-tab", *tab as u8, page), |ui| {
             // Room on the right for the scroll bar.
@@ -434,6 +491,7 @@ pub fn show(
                 Tab::Budget => super::budget::show(ui, &mut cx),
                 Tab::Money => super::money::show(ui, &mut cx),
                 Tab::Laws => super::laws::show(ui, &mut cx),
+                Tab::Governing => super::governing::show(ui, &mut cx),
                 Tab::Ledger => {}
                 Tab::Forces => super::forces::show(ui, &mut cx),
                 Tab::Works => super::works::show(ui, &mut cx),
@@ -442,9 +500,17 @@ pub fn show(
         });
         if foot > 0.0 {
             under.max.x -= SCROLL_GUTTER;
-            region(ui, under, |ui| super::forces::foot(ui, &mut cx));
+            region(ui, under, |ui| match shown {
+                Tab::Governing => super::governing::foot(ui, &mut cx),
+                _ => super::forces::foot(ui, &mut cx),
+            });
         }
     });
+    if shown == Tab::Governing
+        && let Some(content) = super::governing::content_height(ui.ctx())
+    {
+        Fit::keep(ui.ctx(), chrome + content + space::SM);
+    }
     if let Some(to) = goto {
         *tab = to;
     }

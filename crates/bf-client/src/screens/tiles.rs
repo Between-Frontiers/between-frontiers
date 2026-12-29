@@ -13,9 +13,8 @@ pub enum Open {
     Budget,
     Works,
     Money,
-    Laws,
+    Governing,
     Research,
-    Journal,
     /// The country's own panel, which lists its area, its ranks and its subjects.
     Country,
     /// The population panel, scrolled to a section.
@@ -32,9 +31,8 @@ impl Open {
             Self::Budget => "tile-open-budget",
             Self::Works => "tile-open-works",
             Self::Money => "tile-open-money",
-            Self::Laws => "tile-open-laws",
+            Self::Governing => "tile-open-governing",
             Self::Research => "tile-open-research",
-            Self::Journal => "tile-open-journal",
             Self::Country => "tile-open-country",
             Self::Population(Section::Top) => "tile-open-population",
             Self::Population(Section::Rates) => "tile-open-population-rates",
@@ -142,13 +140,13 @@ pub const TILES: [TileDef; 25] = [
         "legitimacy",
         Icon::Crown,
         "tile-legitimacy",
-        Some(Open::Laws),
+        Some(Open::Governing),
     ),
     t(
         "movements",
         Icon::People,
         "tile-movements",
-        Some(Open::Journal),
+        Some(Open::Governing),
     ),
     t("works", Icon::City, "tile-works", Some(Open::Works)),
     t(
