@@ -28,6 +28,7 @@ Toda decisão sobre um lugar também começa no mapa: o botão direito, parado, 
 | Banco central: histórico, autônomo ou subordinado | `SetCentralBank` | Governo → Moeda e dívida | G, M | no jogo |
 | Propor uma lei | `SetLaw` | Governo → Leis: escolher a lei e "Propor" | G, L; Ctrl+Enter propõe | no jogo |
 | Retirar a proposta de lei em andamento | `WithdrawBill` | Governo → Leis: escolher a lei em andamento e "Retirar a proposta". O andamento se perde e o assunto não descansa. Só com `law_takes_time` | G, L; Alt mostra a letra do botão | regra desligada (`law_takes_time`) |
+| Pôr uma lei em vigor por decreto | `DecreeLaw` | Governo → Leis: escolher a lei e "Decretar". Só com emergência ligada ao assunto ou com a lei de poderes de exceção. Custa legitimidade; onde há eleição, pode cair em dois meses. Só com `rule_by_decree` | G, L; Alt mostra a letra do botão | regra desligada (`rule_by_decree`) |
 | Folha do Estado: servidores e clero por mil habitantes (D1) | `SetPayroll` | Governo → Orçamento → "Folha e Tesouro": regra histórica ou fixado | G, B | no jogo (#165) |
 | Salário público sobre o privado (D2) | `SetPublicPay` | Governo → Orçamento → "Folha e Tesouro" | G, B | no jogo (#165) |
 | Compras do Estado e a parte militar (D3) | `SetStatePurchases` | Governo → Orçamento → "Folha e Tesouro": regra histórica ou fixado, com o teto militar da semana | G, B | no jogo (#186) |

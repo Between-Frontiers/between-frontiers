@@ -465,6 +465,32 @@ apoia, o dia da posse e as leis em vigor naquele dia (`GameWorld::governing`).
 - **Valores de desenho:** a tabela inteira, o peso de metade e o limite de -300.
 - **Limites.** Não há eleição nem golpe: uma ditadura estável não muda de base.
 
+### Decreto (chave `rule_by_decree`, desligada)
+
+Regra em `crates/bf-sim/src/decrees.rs`, valores em `data/politics/decrees.ron`. Precisa de
+`law_takes_time`. O jogador põe uma lei em vigor no dia seguinte, sem votação (`DecreeLaw`), um decreto
+por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
+
+- **Quando abre:** com uma emergência de peso 500 ou mais ligada ao assunto (a tabela é a do prazo das
+  leis; a crise econômica abre só bancos e impostos), mesmo sem maioria; ou com a lei `emergency_powers`
+  em vigor, para qualquer assunto. Nunca para a forma de governo nem para lei sem a tecnologia.
+- **Preço em legitimidade:** força dos grupos fora do governo e contrários à lei × 0,3, vezes 1 com a
+  legitimidade cheia a 2 com ela em zero. Onde não há voto, pagam os contrários que governam. A perda
+  dura enquanto o decreto dura.
+- **Movimentos** por outra lei do mesmo assunto crescem 50 % mais rápido enquanto isso.
+- **Confirmação, só onde há voto:** no segundo dia 1 depois do decreto, ele cai se a força de fora e
+  contrária passa da força do governo que não é contrária. Fora do governo e indiferente, abstém-se.
+- **Fim, aos 12 meses:** a votação do prazo das leis. O decreto vira lei comum, sem mais custo, se voltar
+  à lei anterior não teria maioria.
+- **Derrubado:** volta a lei anterior, o assunto descansa dois anos (para decreto e para proposta), e o
+  preço é cobrado de novo; os dois se apagam em 12 meses.
+- **Lei trocada por outro caminho** encerra o decreto sem cobrança. Vale também quando uma proposta do
+  assunto passa no dia 1 em que o decreto cairia: fica a lei votada.
+- **Na pasta Governo** o decreto tem parcela própria na legitimidade, desde o dia em que é tomado.
+- **Fora desta versão:** o efeito nas greves.
+- **Valores de desenho:** todos os números.
+- **Save 125.** Os anteriores abrem sem decreto nenhum.
+
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
 Regra em `crates/bf-sim/src/bills.rs`, valores em `data/politics/bills.ron`. Precisa de `who_governs`. A
@@ -499,7 +525,7 @@ vigor depois de votada.
 - **Valores de desenho:** todos os números. O prazo de partida mira os 5 a 9 meses que um projeto do
   governo leva em parlamentos do pós-guerra; que a autocracia seja mais rápida é escolha do dono, não
   medida.
-- **Limites.** O decreto ainda não existe. O jogador pode pular degraus do grupo, como antes.
+- **Limites.** O jogador pode pular degraus do grupo, como antes.
 - **Save 123.** Os anteriores abrem sem proposta nenhuma.
 
 ### Lei presa a pesquisa (chave `law_needs_tech`, desligada)

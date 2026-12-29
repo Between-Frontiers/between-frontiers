@@ -178,8 +178,8 @@ pub struct Extra<'a> {
     pub tiles: &'a [&'static str],
 }
 
-/// The parts of the legitimacy: what the movements and the last strike took from it, and what the
-/// head of government and the monuments added.
+/// The parts of the legitimacy: what the movements, the last strike and the decrees took from it,
+/// and what the head of government and the monuments added.
 fn legitimacy_parts(i18n: &I18n, l: &crate::laws_view::Live) -> Vec<(String, String)> {
     let plus = |v: i32| format!("+{}", crate::text::pct_read(i18n, f64::from(v) / 10.0));
     let head = l.head.as_ref().map(|name| {
@@ -198,7 +198,9 @@ fn legitimacy_parts(i18n: &I18n, l: &crate::laws_view::Live) -> Vec<(String, Str
     let board = l.board.as_ref();
     let moved = board.and_then(|b| less("governing-movements", b.movements));
     let strike = board.and_then(|b| less("governing-part-strike", b.strike.unwrap_or(0)));
-    (moved.into_iter().chain(head).chain(monuments).chain(strike)).collect()
+    let decree = board.and_then(|b| less("decree-title", b.decree.unwrap_or(0)));
+    let parts = moved.into_iter().chain(head).chain(monuments);
+    parts.chain(strike).chain(decree).collect()
 }
 
 /// Blocks that read the treasury, the debt, politics, works and research.

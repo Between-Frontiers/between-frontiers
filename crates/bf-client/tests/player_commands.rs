@@ -84,6 +84,11 @@ const PLAYER: &[Surface] = &[
         files: &["screens/laws.rs"],
     },
     Surface {
+        variant: "DecreeLaw",
+        command: id::TAB_LAWS,
+        files: &["laws_view.rs", "screens/laws.rs"],
+    },
+    Surface {
         variant: "SwitchCountry",
         command: id::CAMPAIGN_MENU,
         files: &["screens/loading.rs"],

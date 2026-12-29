@@ -1862,7 +1862,12 @@ fn snapshot_of(
                 });
                 match with {
                     Some((politics, setups)) => {
-                        l.terms(session.world(), politics, setups, session.clock().date)
+                        let (world, date) = (session.world(), session.clock().date);
+                        let l = l.terms(world, politics, setups, date);
+                        match r.and_then(|r| r.decrees.as_deref()) {
+                            Some(d) => l.by_decree(world, politics, (d, setups.0, setups.1), date),
+                            None => l,
+                        }
                     }
                     None => l,
                 }

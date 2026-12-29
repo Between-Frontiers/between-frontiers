@@ -319,7 +319,7 @@ impl BillsSetup {
     }
 
     /// The gravest emergency about law group `group`.
-    fn emergency(
+    pub fn emergency(
         &self,
         p: &Politics,
         world: &GameWorld,
