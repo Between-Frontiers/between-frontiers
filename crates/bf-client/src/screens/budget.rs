@@ -251,6 +251,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         bf_ui_kit::muted(ui, &cx.i18n.tr(super::government::waiting_key(cx.snap)));
         return;
     };
+    ui.scope(|ui| super::primary::section(ui, cx.i18n, &cx.snap.weeks));
     ui.spacing_mut().item_spacing.x = space::XXL;
     bf_ui_kit::columns(ui, 2, |cols| {
         for c in cols.iter_mut() {

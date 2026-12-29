@@ -55,6 +55,7 @@ pub mod outliner;
 pub mod pen;
 pub mod pick;
 pub mod population;
+pub mod primary;
 pub mod propaganda;
 pub mod relations;
 pub mod research;

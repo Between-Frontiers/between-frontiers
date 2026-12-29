@@ -44,6 +44,8 @@ pub struct Snapshot {
     /// The player's treasury, currency and debt, read at every publication; `None` without a
     /// player or an economy.
     pub government: Option<Arc<crate::government::GovernmentView>>,
+    /// The treasury's weeks as this session saw them close.
+    pub weeks: Arc<crate::budget_weeks::BudgetWeeks>,
     /// The player's laws, interest groups and movements; `None` without the politics data.
     pub laws: Option<Arc<crate::laws_view::Live>>,
     /// The economic crisis that closed this month, and how many months it lasted.
@@ -674,6 +676,7 @@ struct Monthly {
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
     slump: SlumpTrack,
+    weeks: Arc<crate::budget_weeks::BudgetWeeks>,
 }
 
 /// The economic crisis of the player's country as this session saw it. The simulation forgets a
@@ -1607,6 +1610,7 @@ impl Monthly {
         let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
         let journal = journal_of(session, rules, &last.journal).map(|j| j.with_levels(levels));
         Self {
+            weeks: crate::budget_weeks::BudgetWeeks::kept(session, &last.weeks),
             slump: SlumpTrack::read(session, journal.as_deref(), &last.slump),
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
@@ -1670,6 +1674,7 @@ fn snapshot_of(
         local: Arc::new(local_view(session)),
         figures: monthly.figures,
         journal: monthly.journal,
+        weeks: monthly.weeks,
         slump_over: monthly.slump.over.map(|(_, months)| months),
         population: monthly.population,
         demands: monthly.demands,
@@ -2142,7 +2147,10 @@ fn run(
             debt = (debt + dt * DAYS_PER_SECOND[(ctl.speed - 1) as usize]).min(MAX_DEBT_DAYS);
             let batch = Instant::now();
             while debt >= 1.0 && !ctl.paused && batch.elapsed() < BATCH_BUDGET {
+                let day = session.clock().date;
                 session.sim.step();
+                // Several days go by between two snapshots: each week is kept as it closes.
+                crate::budget_weeks::day_went_by(&session, &mut monthly.weeks, day);
                 debt -= 1.0;
                 ctl.changed = true;
                 month_turned |= session.clock().date.day == 1;
@@ -2163,6 +2171,7 @@ fn run(
                 // What was watched is not read again.
                 monthly = Monthly {
                     slump: monthly.slump,
+                    weeks: monthly.weeks,
                     ..Monthly::default()
                 };
             }
