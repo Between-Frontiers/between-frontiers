@@ -51,3 +51,31 @@ fn a_switch_and_a_work_cost_the_same() {
         assert!((work - switch).abs() <= price, "{work} {switch}");
     }
 }
+
+/// The switch is about the power plants: the bombs' plants keep the capital they declare without it.
+#[test]
+fn the_other_buildings_keep_their_capital() {
+    let declared = |switches: &str| {
+        let data = load(switches);
+        let mut all = Vec::new();
+        for b in data
+            .catalogue
+            .buildings
+            .iter()
+            .filter(|b| b.key != "power_plant")
+        {
+            all.extend(
+                b.methods
+                    .iter()
+                    .filter_map(|m| Some((m.key.clone(), m.capital?))),
+            );
+        }
+        all
+    };
+    let off = declared("");
+    assert!(
+        off.iter()
+            .any(|(k, c)| k == "production_reactor" && *c < Fixed::ONE)
+    );
+    assert_eq!(off, declared("nuclear_capital"));
+}

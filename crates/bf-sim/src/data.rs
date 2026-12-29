@@ -389,8 +389,8 @@ fn switched_methods(
     let mut off: Vec<String> = Vec::new();
     let mut on: Vec<String> = Vec::new();
     for b in &mut buildings.buildings {
-        // Without `nuclear_capital` every method costs what the first one does.
-        if !switches.nuclear_capital {
+        // Without `nuclear_capital` every way of making power costs what the first one does.
+        if !switches.nuclear_capital && b.key == "power_plant" {
             for m in &mut b.methods {
                 m.capital = None;
             }
