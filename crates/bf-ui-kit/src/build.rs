@@ -225,8 +225,7 @@ pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
         let tall = cells
             .iter()
             .fold(name_shown.size().y, |h, g| h.max(g.size().y));
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(width, ROW.max(tall + space::XS)), Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(vec2(width, ROW.max(tall)), Sense::hover());
         let words = cells
             .iter()
             .fold(name.to_owned(), |w, g| w + ", " + g.text());
