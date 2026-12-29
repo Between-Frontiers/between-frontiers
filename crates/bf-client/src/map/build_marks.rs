@@ -45,6 +45,8 @@ pub enum Short {
 
 /// Text size of the counts.
 const SIZE: f32 = 15.0;
+/// Text size of the sign of a shortage.
+const SIGN: f32 = 12.0;
 /// Half the width of the mark of a shortage.
 const HALF: f32 = 9.0;
 
@@ -251,7 +253,7 @@ pub fn paint_short(painter: &egui::Painter, at: Pos2, short: Short) {
             (letter, red)
         }
     };
-    let font = theme::sans_semibold(12.0);
+    let font = theme::sans_semibold(SIGN);
     painter.text(at, Align2::CENTER_CENTER, sign, font, ink);
 }
 
