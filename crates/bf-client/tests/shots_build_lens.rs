@@ -103,6 +103,23 @@ fn walk(h: &mut H, end: &str, urgent: &str) {
     assert!(found.is_some(), "no first row in the queue");
     settle(h);
     shot(h, THEME, &format!("e-row-{end}"));
+    // The building that gives the states what they are short of, then the list again.
+    let en = end.contains("-en-");
+    if shots::click_containing(h, if en { "Choose " } else { "Escolher " }) {
+        settle(h);
+        shot(h, THEME, &format!("h-mend-{end}"));
+    }
+    if click_label(
+        h,
+        if en {
+            "Change building"
+        } else {
+            "Trocar de prédio"
+        },
+    ) {
+        settle(h);
+        shot(h, THEME, &format!("i-list-{end}"));
+    }
 }
 
 #[test]

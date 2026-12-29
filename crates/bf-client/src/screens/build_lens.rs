@@ -33,6 +33,11 @@ const LOTS: [u8; 3] = [1, 5, 10];
 const WIDE: f32 = 1500.0;
 /// The widest strip.
 const STRIP: f32 = 900.0;
+/// The height of the catalogue put away.
+const FOLDED: f32 = 86.0;
+/// A state smaller than this on the screen, on average, with the country whole: the country is
+/// large, and the list gives way to the map once a building is chosen.
+const SMALL_STATE: f32 = 90.0;
 /// The goods the strip shows, the building's own first.
 const GOODS: usize = 4;
 
@@ -55,8 +60,21 @@ enum Shown {
     End,
 }
 
-/// Works of the queue shown together: the n-th run of `kind` in `region`.
+/// Whether the list of buildings is put away while one is chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Fold {
+    /// In a large country.
+    #[default]
+    Auto,
+    Open,
+    Shut,
+}
+
+/// Works of the queue shown together: the n-th run of `kind` in `region`, or in [`MANY`] states.
 type Run = (u32, u16, usize);
+
+/// In the place of the region, of works that follow one another in more than one state.
+const MANY: u32 = u32::MAX;
 
 /// What the lens keeps between frames.
 #[derive(Clone, Debug)]
@@ -71,11 +89,18 @@ pub struct Lens {
     order: Order,
     /// Those nobody lacks are listed too.
     rest: bool,
+    fold: Fold,
+    /// The country is large ([`SMALL_STATE`]).
+    large: bool,
+    /// The building chosen before this one, left to give a state its transport or electricity.
+    back: Option<u16>,
     queue_search: String,
     queue_state: Option<u16>,
     shown: Shown,
     /// The run whose actions are open, whether they are of all its works, and the place typed.
     open: Option<Run>,
+    /// The state open inside it, where it has more than one.
+    inner: Option<Run>,
     whole: bool,
     to: String,
     /// The run whose paid works wait for the second click.
@@ -99,10 +124,14 @@ impl Lens {
             sector: None,
             order: Order::default(),
             rest: false,
+            fold: Fold::default(),
+            large: false,
+            back: None,
             queue_search: String::new(),
             queue_state: None,
             shown: Shown::default(),
             open: None,
+            inner: None,
             whole: true,
             to: String::new(),
             drop: None,
@@ -111,6 +140,26 @@ impl Lens {
             sent: None,
             to_frame: true,
         }
+    }
+
+    /// The list of buildings is put away.
+    pub fn folded(&self) -> bool {
+        self.kind.is_some() && (self.fold == Fold::Shut || self.fold == Fold::Auto && self.large)
+    }
+
+    /// Takes in how the country looks whole: its size on the screen, and its states.
+    pub fn measure(&mut self, size: Vec2, states: usize) {
+        self.large = size.x * size.y < SMALL_STATE * SMALL_STATE * states as f32;
+    }
+
+    pub fn large(&self) -> bool {
+        self.large
+    }
+
+    fn pick(&mut self, kind: Option<u16>) {
+        self.kind = kind;
+        self.fold = Fold::Auto;
+        self.back = None;
     }
 
     /// The question to send: the state is the one under the pointer, or the last that was.
@@ -201,7 +250,8 @@ pub struct Places {
     pub map: Rect,
 }
 
-pub fn places(screen: Rect, panels: &[Rect], strip: Option<f32>) -> Places {
+/// `folded`: the list of buildings is put away.
+pub fn places(screen: Rect, panels: &[Rect], strip: Option<f32>, folded: bool) -> Places {
     let area = screen.shrink(GAP);
     let (left, right) = if screen.width() >= WIDE {
         (340.0, 360.0)
@@ -228,7 +278,12 @@ pub fn places(screen: Rect, panels: &[Rect], strip: Option<f32>) -> Places {
         vec2(width, height),
     );
     let top = under(room.min, room.max);
-    let map = Rect::from_min_max(pos2(room.min, top), pos2(room.max, strip.top() - GAP));
+    let mut map = Rect::from_min_max(pos2(room.min, top), pos2(room.max, strip.top() - GAP));
+    let mut catalogue = catalogue;
+    if folded {
+        catalogue.max.y = catalogue.top() + FOLDED;
+        map.min.x = area.left();
+    }
     Places {
         catalogue,
         queue,
@@ -257,7 +312,11 @@ fn building_name(i18n: &I18n, key: &str) -> String {
 pub fn show(ui: &mut Ui, at: &Places, src: &Sources<'_>, lens: &mut Lens) -> Shut {
     let mut out = Shut::default();
     column(ui, at.catalogue, "build-catalogue", |ui| {
-        catalogue(ui, src, lens, &mut out);
+        if at.catalogue.height() <= FOLDED {
+            put_away(ui, src, lens, &mut out);
+        } else {
+            catalogue(ui, src, lens, &mut out);
+        }
     });
     column(ui, at.queue, "build-queue", |ui| {
         queue(ui, src, lens, &mut out);
@@ -335,6 +394,36 @@ fn choice<T: Copy + PartialEq>(
     picked
 }
 
+fn close(ui: &mut Ui, i18n: &I18n, out: &mut Shut) {
+    let (label, tip) = (i18n.tr("build-close"), i18n.tr("build-close-tip"));
+    let b = bf_ui_kit::close_button(ui, &label, &tip);
+    out.close |= b.clicked() || keys::single(ui, "build.close", 'X', b.rect);
+}
+
+/// The list put away: the building chosen, and the way back to the list.
+fn put_away(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
+    let i18n = src.i18n;
+    let kind = (src.view).and_then(|v| v.kinds.iter().find(|k| Some(k.kind) == lens.kind));
+    let name = kind.map_or_else(String::new, |k| building_name(i18n, &k.building));
+    ui.horizontal(|ui| {
+        let right = egui::Layout::right_to_left(egui::Align::Center);
+        ui.with_layout(right, |ui| {
+            close(ui, i18n, out);
+            let left = egui::Layout::left_to_right(egui::Align::Center);
+            ui.with_layout(left, |ui| {
+                bf_ui_kit::heading(ui, &name);
+            });
+        });
+    });
+    let b = Button::secondary(&i18n.tr("build-change"))
+        .size(ButtonSize::Small)
+        .width(ui.available_width())
+        .show(ui);
+    if b.clicked() || keys::single(ui, "build.change", 'T', b.rect) {
+        lens.fold = Fold::Open;
+    }
+}
+
 /// The buildings.
 fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     let i18n = src.i18n;
@@ -342,9 +431,15 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         dossier::stamped_title(ui, &i18n.tr("build-title"));
         let right = egui::Layout::right_to_left(egui::Align::Center);
         ui.with_layout(right, |ui| {
-            let (label, tip) = (i18n.tr("build-close"), i18n.tr("build-close-tip"));
-            let b = bf_ui_kit::close_button(ui, &label, &tip);
-            out.close |= b.clicked() || keys::single(ui, "build.close", 'X', b.rect);
+            close(ui, i18n, out);
+            if lens.kind.is_some() {
+                let label = i18n.tr("build-fold");
+                let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
+                let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-fold-tip")));
+                if b.clicked() || keys::single(ui, "build.change", 'T', b.rect) {
+                    lens.fold = Fold::Shut;
+                }
+            }
         });
     });
     let Some(view) = src.view else {
@@ -450,7 +545,7 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
             let id = format!("build.kind.{}", k.building);
             if r.clicked() || keys::item(ui, 'C', id, name, r.rect) {
                 // A second click lets the building go.
-                lens.kind = (lens.kind != Some(k.kind)).then_some(k.kind);
+                lens.pick((lens.kind != Some(k.kind)).then_some(k.kind));
             }
         }
     });
@@ -582,6 +677,7 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
             ui,
             &i18n.tr_args("build-help", &[("n", Arg::Num(f64::from(lens.lot)))]),
         );
+        mend(ui, src, lens);
         legend(ui, i18n);
         return;
     };
@@ -596,7 +692,101 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         goods(ui);
         notes(ui);
     }
+    mend(ui, src, lens);
     legend(ui, i18n);
+}
+
+/// The states short of transport or of electricity, and the building that gives it: a click
+/// chooses it, and the one chosen before waits to be taken up again. Of the whole country, not of
+/// the state under the pointer, which changes on the way from the map to the button.
+fn mend(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
+    let i18n = src.i18n;
+    let Some(view) = src.view else {
+        return;
+    };
+    let makes = |good: &str| -> Vec<&KindLine> {
+        let of = |k: &&KindLine| k.closed.is_none() && k.good.as_deref() == Some(good);
+        view.kinds.iter().filter(of).collect()
+    };
+    let mut lacks: Vec<(&str, When, Vec<u16>)> = Vec::new();
+    for p in view.places.iter() {
+        let Some((when, good)) = &p.short else {
+            continue;
+        };
+        match lacks.iter_mut().find(|(g, w, _)| g == good && w == when) {
+            Some((.., states)) => states.push(p.state),
+            None => lacks.push((good.as_str(), *when, vec![p.state])),
+        }
+    }
+    lacks.sort_by_key(|(_, when, states)| (*when, std::cmp::Reverse(states.len())));
+    let mut seen: Vec<&str> = Vec::new();
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(space::SM, space::XS);
+        for (good, when, states) in &lacks {
+            let makers = makes(good);
+            // Its own building chosen, the map already says where.
+            let ours = makers.iter().any(|k| Some(k.kind) == lens.kind);
+            if makers.is_empty() || ours || seen.contains(good) {
+                continue;
+            }
+            seen.push(good);
+            let name = ("good", arg(good_name(i18n, good)));
+            let line = match (states.as_slice(), when) {
+                ([one], When::Today) => {
+                    let state = ("state", arg(state_name(i18n, Some(src.world), *one)));
+                    i18n.tr_args("build-mend-one", &[name, state])
+                }
+                ([one], _) => {
+                    let state = ("state", arg(state_name(i18n, Some(src.world), *one)));
+                    i18n.tr_args("build-mend-one-queue", &[name, state])
+                }
+                (many, When::Today) => {
+                    i18n.tr_args("build-mend-many", &[name, ("n", count(many.len()))])
+                }
+                (many, _) => {
+                    i18n.tr_args("build-mend-many-queue", &[name, ("n", count(many.len()))])
+                }
+            };
+            bf_ui_kit::small(ui, &line);
+            let label = match makers.as_slice() {
+                [k] => {
+                    let building = ("building", arg(building_name(i18n, &k.building)));
+                    i18n.tr_args("build-mend-choose", &[building])
+                }
+                _ => i18n.tr("build-mend-makers"),
+            };
+            let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
+            if b.clicked() || keys::item(ui, 'J', format!("build.mend.{good}"), good, b.rect) {
+                chosen = Some((*good, makers.first().map(|k| k.kind), makers.len()));
+            }
+        }
+        let back = lens
+            .back
+            .and_then(|b| view.kinds.iter().find(|k| k.kind == b));
+        if let Some(k) = back {
+            let building = [("building", arg(building_name(i18n, &k.building)))];
+            let label = i18n.tr_args("build-mend-back", &building);
+            let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
+            if b.clicked() || keys::single(ui, "build.back", 'K', b.rect) {
+                lens.pick(Some(k.kind));
+            }
+        }
+    });
+    match chosen {
+        Some((_, kind @ Some(_), 1)) => {
+            let back = lens.back.or(lens.kind);
+            lens.pick(kind);
+            lens.back = back;
+        }
+        // More than one makes it: the list, with those alone.
+        Some((good, ..)) => {
+            lens.search = good_name(i18n, good);
+            lens.sector = None;
+            lens.fold = Fold::Open;
+        }
+        None => {}
+    }
 }
 
 /// The lot read, while it answers the building chosen.
@@ -874,17 +1064,22 @@ fn local(ui: &mut Ui, i18n: &I18n, lot: &LotLine) {
     }
 }
 
-/// Works that follow one another in the queue.
+/// Works of a building that follow one another in the queue, in one state or in many.
 struct Group<'a> {
     run: Run,
     /// Place of the first, from zero.
     from: usize,
     rows: &'a [WorkRow],
     name: String,
+    /// The state, or how many they are.
     state: String,
 }
 
 impl Group<'_> {
+    fn many(&self) -> bool {
+        self.run.0 == MANY
+    }
+
     /// The keys a move takes: all of them, or the first alone.
     fn keys(&self, whole: bool) -> Vec<WorkKey> {
         let n = if whole { self.rows.len() } else { 1 };
@@ -906,28 +1101,53 @@ impl Group<'_> {
     }
 }
 
-fn groups<'a>(src: &Sources<'a>, rows: &'a [WorkRow]) -> Vec<Group<'a>> {
+/// The works that follow one another: of a building in a state or, where `joined`, of a building
+/// whatever the state.
+fn groups<'a>(src: &Sources<'a>, rows: &'a [WorkRow], joined: bool) -> Vec<Group<'a>> {
     let mut seen = std::collections::BTreeMap::<(u32, u16), usize>::new();
     let mut from = 0;
     let alike = |a: &WorkRow, b: &WorkRow| {
-        (a.key.region, a.key.kind) == (b.key.region, b.key.kind) && a.stopped == b.stopped
+        a.key.kind == b.key.kind
+            && (joined || a.key.region == b.key.region)
+            && a.stopped == b.stopped
     };
     (rows.chunk_by(alike))
         .map(|rows| {
             let key = rows[0].key;
-            let nth = seen.entry((key.region, key.kind)).or_default();
+            let states: std::collections::BTreeSet<u32> =
+                rows.iter().map(|r| r.key.region).collect();
+            let (region, state) = match states.len() {
+                1 => {
+                    let name = state_name(src.i18n, Some(src.world), rows[0].state);
+                    (key.region, name)
+                }
+                n => {
+                    let n = [("n", count(n))];
+                    (MANY, src.i18n.tr_args("build-queue-states", &n))
+                }
+            };
+            let nth = seen.entry((region, key.kind)).or_default();
             let group = Group {
-                run: (key.region, key.kind, *nth),
+                run: (region, key.kind, *nth),
                 from,
                 rows,
                 name: building_name(src.i18n, &rows[0].building),
-                state: state_name(src.i18n, Some(src.world), rows[0].state),
+                state,
             };
             *nth += 1;
             from += rows.len();
             group
         })
         .collect()
+}
+
+/// The states of works in many of them, in the order of the queue.
+fn inside<'a>(src: &Sources<'a>, g: &Group<'a>) -> Vec<Group<'a>> {
+    let mut all = groups(src, g.rows, false);
+    for one in &mut all {
+        one.from += g.from;
+    }
+    all
 }
 
 /// The place, among the works left without them, of those of `group` put before the place `to`.
@@ -940,8 +1160,10 @@ fn without(group: &Group<'_>, n: usize, to: usize) -> usize {
 fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     let i18n = src.i18n;
     let rows = src.works.map_or(&[][..], |w| &w.rows);
-    let groups = groups(src, rows);
     let needle = folded(lens.queue_search.trim());
+    // Looked at by state, each state has its row.
+    let whole = needle.is_empty() && lens.queue_state.is_none() && lens.shown == Shown::Place;
+    let groups = groups(src, rows, whole);
     let mut shown: Vec<&Group<'_>> = (groups.iter())
         .filter(|g| lens.queue_state.is_none_or(|s| g.rows[0].state == s))
         .filter(|g| {
@@ -999,11 +1221,11 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
         let half = (width - space::XS) / 2.0;
-        let mut states: Vec<(Option<u16>, String)> = (groups.iter())
-            .map(|g| (Some(g.rows[0].state), g.state.clone()))
+        let ids: std::collections::BTreeSet<u16> = rows.iter().map(|r| r.state).collect();
+        let mut states: Vec<(Option<u16>, String)> = (ids.into_iter())
+            .map(|id| (Some(id), state_name(i18n, Some(src.world), id)))
             .collect();
         states.sort_by(|a, b| a.1.cmp(&b.1));
-        states.dedup();
         states.insert(0, (None, i18n.tr("build-queue-state-all")));
         // The works of the state shown are over: the whole queue again.
         if !states.iter().any(|(s, _)| *s == lens.queue_state) {
@@ -1140,7 +1362,7 @@ fn run(
     let first = &g.rows[0];
     let detail = if first.stopped {
         i18n.tr_args("build-queue-stopped", &[state, times])
-    } else if first.progress >= 0.005 {
+    } else if first.progress >= 0.005 && !g.many() {
         let done = ("share", arg(share(i18n, first.progress)));
         i18n.tr_args("build-queue-done", &[state, times, done])
     } else {
@@ -1166,6 +1388,7 @@ fn run(
     let id = format!("build.run.{}.{}.{}", g.run.0, g.run.1, g.run.2);
     if shown.row.clicked() || keys::item(ui, 'R', id, &g.name, at) {
         lens.open = (!open).then_some(g.run);
+        lens.inner = None;
         lens.whole = true;
         lens.drop = None;
         lens.to.clear();
@@ -1176,9 +1399,61 @@ fn run(
     if lens.open == Some(g.run) {
         bf_ui_kit::gap(ui, space::XS);
         actions(ui, src, lens, g, total, out);
+        if g.many() && lens.inner.is_none() {
+            bf_ui_kit::small(ui, &i18n.tr("build-queue-inside"));
+        }
+        bf_ui_kit::gap(ui, space::XS);
+        if g.many() {
+            for one in inside(src, g) {
+                state_row(ui, src, lens, &one, total, out);
+            }
+        }
         bf_ui_kit::gap(ui, space::SM);
     }
     at
+}
+
+/// A state of works in many of them, and what can be done with those of it alone.
+fn state_row(
+    ui: &mut Ui,
+    src: &Sources<'_>,
+    lens: &mut Lens,
+    g: &Group<'_>,
+    total: usize,
+    out: &mut Shut,
+) {
+    let i18n = src.i18n;
+    let args = [
+        ("state", arg(g.state.clone())),
+        ("n", arg(g.rows.len().to_string())),
+    ];
+    let label = i18n.tr_args("build-queue-count", &args);
+    let end = match g.rows.last().and_then(|r| r.weeks) {
+        Some(w) => ready(i18n, src.date, w),
+        None if g.rows[0].stopped => "—".into(),
+        None => i18n.tr("works-ready-far"),
+    };
+    let open = lens.inner == Some(g.run);
+    let words = format!("{label} · {end}");
+    let entry = if open {
+        Button::secondary(&words)
+    } else {
+        Button::ghost(&words)
+    };
+    let b = (entry.size(ButtonSize::Small).align_left())
+        .width(ui.available_width())
+        .show(ui);
+    let id = format!("build.state.{}.{}.{}", g.run.0, g.run.1, g.run.2);
+    if b.clicked() || keys::item(ui, 'R', id, &g.state, b.rect) {
+        lens.inner = (!open).then_some(g.run);
+        lens.whole = true;
+        lens.drop = None;
+        lens.to.clear();
+    }
+    if lens.inner == Some(g.run) {
+        actions(ui, src, lens, g, total, out);
+        bf_ui_kit::gap(ui, space::XS);
+    }
 }
 
 /// What can be done with a run: one of its works or all, to the top, up, down, to a place, out.
@@ -1191,6 +1466,10 @@ fn actions(
     out: &mut Shut,
 ) {
     let i18n = src.i18n;
+    // Of the works in many states, those of the state open have the actions.
+    if g.many() && lens.inner.is_some() {
+        return;
+    }
     ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
     let n = g.rows.len();
     if n > 1 {
@@ -1253,6 +1532,11 @@ fn actions(
     if moved {
         // The run stands elsewhere now, maybe joined to another.
         lens.open = None;
+        lens.inner = None;
+    }
+    if g.many() {
+        // Taken out state by state: a click never empties the queue of a whole country.
+        return;
     }
     let paid = g.paid(whole);
     let sure = lens.drop == Some(g.run);
@@ -1274,7 +1558,10 @@ fn actions(
                 keys: g.leaving(whole),
             });
             lens.drop = None;
-            lens.open = None;
+            lens.inner = None;
+            if lens.open == Some(g.run) {
+                lens.open = None;
+            }
         }
     }
 }
