@@ -174,6 +174,8 @@ pub mod map {
     ];
     /// The line no front covers (FR8), hatched.
     pub const UNCOVERED: Rgb = [200, 40, 40];
+    /// What pales the states of a front under its line.
+    pub const FRONT_PAPER: Rgb = [238, 227, 200];
     /// The rest of the line a front being drawn may take.
     pub const FRONT_LINE: Rgb = [150, 150, 150];
 
