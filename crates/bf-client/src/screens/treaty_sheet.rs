@@ -68,6 +68,8 @@ const OUTCOME_H: f32 = 62.0;
 const DETAIL_H: f32 = 84.0;
 const BAND_H: f32 = 36.0;
 const FOOT_H: f32 = 46.0;
+/// The states of the proposal, all by name, over the foot: more than these lines scroll.
+const NAMED_LINES: f32 = 3.0;
 const STRIP_H: f32 = 20.0;
 /// The folder under the row of slips.
 const TRAY_FOOT: f32 = 6.0;
@@ -116,8 +118,9 @@ impl Dim {
     }
 
     /// The least height that leaves two lines on each sheet.
-    fn least(self, detail: bool) -> f32 {
-        let fixed = OUTCOME_H + BAND_H + self.head + 2.0 * self.line + FOOT_H + 3.0 * space::SM;
+    fn least(self, detail: bool, named: f32) -> f32 {
+        let fixed =
+            OUTCOME_H + BAND_H + self.head + 2.0 * self.line + named + FOOT_H + 3.0 * space::SM;
         let tray = if self.beside {
             0.0
         } else {
@@ -459,11 +462,12 @@ pub(super) fn show(
 ) -> Option<Ask> {
     let area = ui.available_rect_before_wrap();
     let dim = Dim::of(area.size());
-    let least = dim.least(st.account_open);
+    let named = Named::of(ui, c, p, area.width() - space::LG);
+    let least = dim.least(st.account_open, named.height);
     if area.height() >= least {
         ui.allocate_rect(area, Sense::hover());
         return cell(ui, "treaty-sheets", area, Layout::default(), |ui| {
-            draw(ui, area, dim, c, p, st, edit)
+            draw(ui, area, dim, &named, c, p, st, edit)
         });
     }
     egui::ScrollArea::vertical()
@@ -475,16 +479,69 @@ pub(super) fn show(
             let (rect, _) = ui.allocate_exact_size(room, Sense::hover());
             let dim = Dim::of(room);
             cell(ui, "treaty-sheets", rect, Layout::default(), |ui| {
-                draw(ui, rect, dim, c, p, st, edit)
+                draw(ui, rect, dim, &named, c, p, st, edit)
             })
         })
         .inner
 }
 
+/// The states of the proposal, clause by clause and all by name: what is sent, whatever the search
+/// of the list or the short line of the sheet leaves out.
+struct Named {
+    lines: Vec<String>,
+    /// With what parts it from the foot; nothing where no clause names a state.
+    height: f32,
+}
+
+impl Named {
+    fn of(ui: &Ui, c: &Cast<'_>, p: &Proposal, width: f32) -> Self {
+        let lines: Vec<String> = p
+            .clauses
+            .iter()
+            .filter_map(|cl| Some((cl, states_of(&cl.kind).filter(|s| !s.is_empty())?)))
+            .map(|(cl, keys)| list_tools::every_state(c.i18n, c.world, said(c, p, cl), keys))
+            .collect();
+        if lines.is_empty() {
+            return Self { lines, height: 0.0 };
+        }
+        let font = sans(size::SMALL);
+        let high = |text: &str, width: f32| {
+            let text = text.to_owned();
+            let galley = ui.painter().layout(text, font.clone(), color::TEXT, width);
+            galley.size().y
+        };
+        let all: f32 = lines.iter().map(|t| high(t, width) + space::XS).sum();
+        let most = high("A", f32::INFINITY) * NAMED_LINES + space::XS;
+        Self {
+            lines,
+            height: all.min(most) + space::SM,
+        }
+    }
+
+    fn show(&self, ui: &mut Ui, rect: Rect) {
+        cell(ui, "treaty-named", rect, Layout::default(), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("treaty-named-scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(rect.width() - space::LG);
+                    for text in &self.lines {
+                        let text = RichText::new(text)
+                            .font(sans(size::SMALL))
+                            .color(color::TEXT);
+                        ui.add(egui::Label::new(text).wrap());
+                    }
+                });
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw(
     ui: &mut Ui,
     area: Rect,
     dim: Dim,
+    named: &Named,
     c: &Cast<'_>,
     p: &mut Proposal,
     st: &mut TableUi,
@@ -520,9 +577,15 @@ fn draw(
     both(ui, band, c, p, st, edit);
     top += BAND_H + space::SM;
     let foot = Rect::from_min_max(pos2(area.left(), area.bottom() - FOOT_H), area.max);
+    // The names of the states stand between the sheets and the button that sends them.
+    let floor = foot.top() - named.height;
+    if !named.lines.is_empty() {
+        let at = Rect::from_min_max(pos2(area.left(), floor), pos2(area.right(), foot.top()));
+        named.show(ui, at);
+    }
     let (sheets, tray_at) = if dim.beside {
         let side = 285.0;
-        let bottom = foot.top() - space::SM;
+        let bottom = floor - space::SM;
         (
             Rect::from_min_max(
                 pos2(area.left(), top),
@@ -531,7 +594,7 @@ fn draw(
             Rect::from_min_max(pos2(area.right() - side, top), pos2(area.right(), bottom)),
         )
     } else {
-        let tray_top = foot.top() - dim.tabs - dim.chip - TRAY_FOOT - space::XS;
+        let tray_top = floor - dim.tabs - dim.chip - TRAY_FOOT - space::XS;
         (
             Rect::from_min_max(
                 pos2(area.left(), top),
@@ -539,7 +602,7 @@ fn draw(
             ),
             Rect::from_min_max(
                 pos2(area.left(), tray_top),
-                pos2(area.right(), foot.top() - space::XS),
+                pos2(area.right(), floor - space::XS),
             ),
         )
     };
@@ -1824,6 +1887,10 @@ fn states(
                     picked.contains(s.def.key.as_str())
                 })
                 .show(ui, i18n, |(_, s)| state_name(i18n, &s.def));
+            let in_sight = shown
+                .iter()
+                .filter(|(_, s)| picked.contains(s.def.key.as_str()));
+            list_tools::marked_out_of_sight(ui, i18n, picked.len(), in_sight.count());
             egui::ScrollArea::vertical()
                 .id_salt(("treaty-states", ci))
                 .max_height(260.0)
@@ -2527,5 +2594,101 @@ mod tests {
         w.blocked = Some((day, day));
         assert_eq!(read(&w, 1, false).mark, Mark::No);
         assert_eq!(read(&w, 1, true).mark, Mark::Care);
+    }
+
+    /// Two states marked, one of them out of the search: the screen says so, names both beside the
+    /// button, and both are in the draft.
+    #[test]
+    fn a_state_the_search_hides_is_still_told_and_sent() {
+        use egui_kittest::kittest::{Queryable, by};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let text = std::fs::read_to_string(root.join("data/diplomacy/clauses.ron"));
+        let cat: ClauseCatalogue = ron::from_str(&text.expect("the file")).expect("the clauses");
+        let world = World::load(
+            &root.join("assets/map/provinces.ron"),
+            &root.join("data/scenario/1925/countries.ron"),
+        )
+        .expect("the world");
+        let i18n = i18n();
+        let of_giver = world.states_of("USA");
+        assert!(of_giver.len() > bf_ui_kit::list::LONG);
+        let name = |s: &crate::world::State| state_name(&i18n, &s.def);
+        let one = of_giver[0];
+        let other = of_giver
+            .iter()
+            .find(|s| {
+                let folded = bf_ui_kit::list::folded;
+                !folded(&name(s)).contains(&folded(&name(one)))
+            })
+            .expect("another state");
+        let draft = weighed(
+            vec![(ClauseKind::CedeStates { states: Vec::new() }, false)],
+            0.0,
+            Likely::Accept,
+        );
+        let mut draft = draft.proposal;
+        draft.side_b = vec!["USA".into()];
+        let table = TableUi {
+            open: Some(0),
+            states_of: Some(0),
+            theirs: true,
+            ..TableUi::default()
+        };
+        let mut dressed = false;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(1280.0, 720.0))
+            .build_ui_state(
+                |ui, (p, st): &mut (Proposal, TableUi)| {
+                    // The fonts are there from the next frame on.
+                    if !std::mem::replace(&mut dressed, true) {
+                        bf_ui_kit::install(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let cast = Cast {
+                        i18n: &i18n,
+                        world: Some(&world),
+                        flags: None,
+                        cat: &cat,
+                        me: "GBR",
+                        other: "USA",
+                        my_gdp: 1.0e11,
+                        other_gdp: 1.0e11,
+                        weighed: None,
+                        countering: false,
+                        round: 1,
+                        deadline_weeks: 4,
+                    };
+                    let mut edit = Edit::default();
+                    show(ui, &cast, p, st, &mut edit);
+                    edit.apply(p, &cat, 1.0e11, 1.0e11);
+                },
+                (draft, table),
+            );
+        h.run_steps(6);
+        for s in [one, *other] {
+            h.get(by().role(egui::accesskit::Role::CheckBox).label(&name(s)))
+                .click_accesskit();
+            h.run_steps(4);
+        }
+        let hidden = i18n.tr_args("list-states-hidden", &[("n", Arg::Num(1.0))]);
+        let told = |h: &egui_kittest::Harness<'_, _>, text: &str| {
+            h.query_all(by().label_contains(text)).next().is_some()
+        };
+        assert!(!told(&h, &hidden));
+        let field = h.get(by().role(egui::accesskit::Role::TextInput));
+        field.focus();
+        field.type_text(&name(one));
+        h.run_steps(4);
+        assert!(told(&h, &hidden), "the screen says one is hidden");
+        let mut names = [name(one), name(other)];
+        names.sort_by_cached_key(|n| bf_ui_kit::list::folded(n));
+        let all = format!("(2): {}", names.join(", "));
+        assert!(told(&h, &all), "both are named beside the button");
+        let mut sent = states_of(&h.state().0.clauses[0].kind).unwrap().to_vec();
+        let mut marked = vec![one.def.key.clone(), other.def.key.clone()];
+        sent.sort();
+        marked.sort();
+        assert_eq!(sent, marked);
     }
 }

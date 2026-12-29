@@ -273,9 +273,13 @@ const PAGES: &[Page] = &[
     ),
     page(
         "treaty_sheet.rs",
-        4,
+        5,
         &[
             ("clause-states", Tools),
+            (
+                "the states of the proposal by name",
+                Short("the running text of what is sent"),
+            ),
             ("clauses", Short("fewer than ten in each drawer")),
             (
                 "the sheet and its summary",
