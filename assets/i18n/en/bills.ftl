@@ -76,4 +76,5 @@ decree-standing = A decree is already in force: { $law }.
 decree-resting = A decree on this subject was overturned. It can return in { $date }.
 decree-act = Decree · costs { $value } legitimacy
 decree-act-tip = The law is in force from tomorrow. If it is overturned, the one before it returns and the subject rests for two years.
+governing-part-decree-tip = A decree costs legitimacy while it stands. If it is overturned, the cost is charged again and fades in 12 months.
 laws-by-overturned = by the fall of the decree

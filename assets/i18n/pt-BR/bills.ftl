@@ -76,4 +76,5 @@ decree-standing = Já há um decreto em vigor: { $law }.
 decree-resting = Um decreto deste assunto foi derrubado. Ele volta em { $date }.
 decree-act = Decretar · custa { $value } de legitimidade
 decree-act-tip = A lei vale a partir de amanhã. Se for derrubada, volta a anterior e o assunto descansa dois anos.
+governing-part-decree-tip = O decreto custa legitimidade enquanto vale. Se for derrubado, o custo é cobrado de novo e se apaga em 12 meses.
 laws-by-overturned = por queda do decreto

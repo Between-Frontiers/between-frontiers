@@ -11,6 +11,41 @@ pub const RULES: &str = "who_governs,characters";
 /// The same with a war to come: a country with rebels to rise has its limit on the legitimacy.
 pub const WAR: &str = "who_governs,characters,forces,crisis,war,civil_war";
 
+/// The same with laws that take time and the decrees that go before the vote.
+pub const DECREE: &str = "who_governs,characters,banking_law,law_takes_time,rule_by_decree";
+
+/// Puts in force in `tag`, under the law of emergency powers, the decree that costs the most.
+pub fn decree(s: &mut bf_sim::game::Session, tag: &str) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data = bf_sim::data::GameData::load_with(&root, DECREE).expect("game data");
+    let rules = data.rules();
+    let p = data.politics.as_ref().expect("politics");
+    let date = s.clock().date;
+    let world = s.sim.world_mut();
+    let c = (world.countries.iter())
+        .position(|(_, c)| c.tag == tag)
+        .expect("the country");
+    let policing = p.group("policing").expect("the group");
+    world.politics.laws[c][policing] = p.law("emergency_powers").map(|l| l as u16);
+    let decrees = rules.decrees.as_deref().expect("decrees");
+    let bills = rules.bills.as_deref().expect("bills");
+    let governing = rules.governing.as_deref().expect("who governs");
+    let price = |l: usize| {
+        let read = decrees.read(bills, governing, p, world, c, l, date)?;
+        Some((read.ok()?.price, l as u16))
+    };
+    let (_, law) = (0..p.laws.len())
+        .filter_map(price)
+        .max()
+        .expect("a law to decree");
+    s.submit(bf_sim::game::GameCommand::DecreeLaw {
+        tag: tag.into(),
+        law,
+    });
+    s.sim.run_until(date.next_day().next_day());
+    assert!(s.world().decrees.of(c).expect("a decree").price > 0);
+}
+
 /// Leaves `tag` close to a civil war: more and more people back another form of government until the
 /// movements take 46 % of the legitimacy, which is then what its parts add up to, as on the day of a
 /// measure.
