@@ -629,6 +629,7 @@ pub fn line(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             icon: g.icon,
             value: g.value.clone(),
             alarm: g.alarm.is_some(),
+            value_short: g.value_short,
             said: format!("{}: {}", name_of(i18n, g), g.value),
             tip: format!("{}\n{}", name_of(i18n, g), tip_of(i18n, g)),
         })

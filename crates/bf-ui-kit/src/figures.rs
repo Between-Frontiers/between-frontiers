@@ -1567,8 +1567,10 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
 pub struct Number {
     pub icon: Icon,
     pub value: String,
-    /// It is short of its limit: the mark before the value, both in the ink of an alarm.
+    /// Something behind it is short of its limit: the mark before the value. The tip says what.
     pub alarm: bool,
+    /// The value itself is short, and takes the ink of an alarm.
+    pub value_short: bool,
     /// What a reader hears, with the name that is not written.
     pub said: String,
     pub tip: String,
@@ -1620,9 +1622,9 @@ pub fn numbers(ui: &mut Ui, id: &str, list: &[Number]) -> Vec<Response> {
         let mut at = cell.left() + space::XS;
         crate::paint_icon(ui, n.icon, square(at, NUMBER_ICON), i.text_muted);
         at += NUMBER_ICON + space::XS;
-        let tint = if n.alarm { i.danger } else { i.text };
+        let tint = if n.value_short { i.danger } else { i.text };
         if n.alarm {
-            crate::paint_icon(ui, Icon::Alert, square(at, size::BODY), tint);
+            crate::paint_icon(ui, Icon::Alert, square(at, size::BODY), i.danger);
             at += size::BODY + space::XS;
         }
         let value = line(ui, &n.value, font.clone(), tint, cell.right() - at);
@@ -2122,6 +2124,7 @@ pub(crate) mod tests {
             icon: Icon::Shield,
             value: v.into(),
             alarm: v == "99 %",
+            value_short: false,
             said: v.into(),
             tip: String::new(),
         })
@@ -2137,5 +2140,44 @@ pub(crate) mod tests {
                 assert_eq!(written(&texts, "2,9 % do PIB"), 1, "{width}: cut");
             }
         }
+    }
+
+    /// An average that is good keeps the common ink beside the mark of what is short behind it.
+    #[test]
+    fn an_alarm_reddens_the_mark_and_not_a_good_value() {
+        // Where the value starts, and whether it is in the ink of an alarm.
+        let of = |alarm: bool, value_short: bool| {
+            let list = [Number {
+                icon: Icon::Shield,
+                value: "99 %".into(),
+                alarm,
+                value_short,
+                said: String::new(),
+                tip: String::new(),
+            }];
+            let mut danger = Color32::PLACEHOLDER;
+            let (_, _, shapes) = drawn(&context(), 400.0, |ui| {
+                danger = ink(ui).danger;
+                numbers(ui, "t", &list);
+            });
+            let value = shapes.iter().find_map(|s| match &s.shape {
+                Shape::Text(t) if t.galley.text() == "99 %" => Some(t),
+                _ => None,
+            });
+            let value = value.expect("the value is drawn");
+            let set = value.galley.job.sections[0].format.color;
+            let tint = if set == Color32::PLACEHOLDER {
+                value.fallback_color
+            } else {
+                set
+            };
+            (value.pos.x, tint == danger)
+        };
+        let (plain, red) = of(false, false);
+        assert!(!red);
+        let (marked, red) = of(true, false);
+        assert!(marked > plain, "no room for the mark");
+        assert!(!red, "a good value in the ink of an alarm");
+        assert_eq!(of(true, true), (marked, true));
     }
 }
