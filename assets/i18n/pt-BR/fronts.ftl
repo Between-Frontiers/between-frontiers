@@ -178,3 +178,11 @@ tip-fronts-objective = Objetivo da frente contra { ART($enemy) }
 points-reason-front = Antes de deixar linha sem frente
 fronts-see = Ver a frente no mapa
 fronts-map-coming = +{ $men } a caminho
+fronts-map-coming-in = +{ $men } em { $days ->
+    [1] 1 dia
+   *[other] { $days } dias
+}
+fronts-map-coming-within = +{ $men } em até { $days ->
+    [1] 1 dia
+   *[other] { $days } dias
+}
