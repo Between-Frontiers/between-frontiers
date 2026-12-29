@@ -111,7 +111,7 @@ fn line_without_a_front_shows_too() {
     let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
     open(&mut h, &user, &s, "BRA");
     assert!(until(&mut h, |h| {
-        let fronts = game(h).snapshot().fronts.as_ref();
+        let fronts = game(h).snapshot().fronts.clone();
         fronts.is_some_and(|v| v.fronts.is_empty())
     }));
     h.run_steps(3);
