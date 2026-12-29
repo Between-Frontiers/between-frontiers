@@ -2130,6 +2130,7 @@ impl GameData {
             });
         crate::game::Rules {
             overlord_defends: self.overlord_defence(switches.overlord_defends),
+            ward_votes: self.ward_votes(switches.ward_vote),
             catalogue: Arc::clone(&self.catalogue),
             tree: self.tree.clone(),
             politics: self.politics.clone(),
@@ -2229,11 +2230,7 @@ impl GameData {
                                             rule,
                                             ids: Arc::new(self.border_rules.state_ids.clone()),
                                             goods: Arc::clone(&self.catalogue),
-                                            claims: self
-                                                .claims
-                                                .as_ref()
-                                                .map(|f| f.claims.clone())
-                                                .unwrap_or_default(),
+                                            claims: self.claims_to_buy(),
                                         }
                                     }),
                                 });
@@ -2494,7 +2491,7 @@ impl GameData {
                 self.relations_setup().and_then(|rel| {
                     Some(Arc::new(crate::war::casus_belli::CasusBelliSetup {
                         rules: rel.rules.casus_belli.clone()?,
-                        claims: rel.claims,
+                        claims: rel.demands,
                         claim_land: rel.claim_land,
                         entries: self.entries_on(&switches),
                     }))
@@ -2891,6 +2888,27 @@ impl GameData {
         }))
     }
 
+    /// The claims by which a country offers to buy land: with `claim_waits_treaty`, open only from
+    /// the year the land may be demanded.
+    fn claims_to_buy(&self) -> Vec<crate::relations::Claim> {
+        let mut claims: Vec<_> = (self.claims.iter())
+            .flat_map(|f| f.claims.iter().cloned())
+            .collect();
+        if self.switches.claim_waits_treaty {
+            for c in &mut claims {
+                c.from = c.demandable();
+            }
+        }
+        claims
+    }
+
+    /// The votes at the end of the wards' terms; `None` with the switch off or without the data.
+    fn ward_votes(&self, on: bool) -> Option<Arc<crate::borders::vote::WardVotes>> {
+        let file = self.diplomacy.as_ref().filter(|_| on)?;
+        let table = Arc::clone(self.community_table.as_ref()?);
+        Some(Arc::new(crate::borders::vote::WardVotes::new(file, table)))
+    }
+
     /// The grades whose bundle holds a defence given by the overlord, with the bonds of the start
     /// date; `None` with the switch off or without the clause catalogue.
     fn overlord_defence(&self, on: bool) -> Option<Arc<crate::borders::OverlordDefence>> {
@@ -3177,6 +3195,28 @@ impl GameData {
                     .iter()
                     .flat_map(|f| &f.claims)
                     .filter_map(|c| Some((index(&c.claimant)?, index(&c.holder)?, c.from, c.until)))
+                    .collect()
+            },
+            demands: {
+                let index = |t: &str| {
+                    start
+                        .countries
+                        .iter()
+                        .position(|(_, c)| c.tag == t)
+                        .map(|i| i as u16)
+                };
+                self.claims
+                    .iter()
+                    .flat_map(|f| &f.claims)
+                    .filter_map(|c| {
+                        let (a, b) = (index(&c.claimant)?, index(&c.holder)?);
+                        let from = if self.switches.claim_waits_treaty {
+                            c.demandable()
+                        } else {
+                            c.from
+                        };
+                        Some((a, b, from, c.until))
+                    })
                     .collect()
             },
             claim_states: {

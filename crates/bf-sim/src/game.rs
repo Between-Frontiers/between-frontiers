@@ -2652,6 +2652,8 @@ pub struct Rules {
     pub borders: Option<Arc<crate::borders::BorderRules>>,
     /// Which subjects their overlord defends (`Switches::overlord_defends`); `None` off.
     pub overlord_defends: Option<Arc<crate::borders::OverlordDefence>>,
+    /// The votes at the end of a ward's term (`Switches::ward_vote`); `None` off.
+    pub ward_votes: Option<Arc<crate::borders::vote::WardVotes>>,
     /// Rules of influence (`data/diplomacy/influence.ron`); without them nobody holds any.
     pub influence: Option<Arc<crate::influence::InfluenceSetup>>,
     /// The unit catalogue and how the forces sit in peace; without them no forces run.
@@ -3031,6 +3033,15 @@ pub struct Switches {
     /// with the land handed over, in 17 with the claim closed by a treaty or its date. Off: the
     /// part vanishes that month.
     pub claim_fades: bool,
+    /// SA1 (`relations::Claim::demand_from`, docs/relations.pt-BR.md, "Data da exigência"): where
+    /// a treaty in force fixes when the fate of the land is settled, its claimant waits for that
+    /// year to demand it, have a casus belli for it or enter another's war for it. Off: it may from
+    /// the first year of the claim.
+    pub claim_waits_treaty: bool,
+    /// SA2 (`borders::vote`, docs/borders.pt-BR.md, "O fim do prazo de uma tutela"): when the term
+    /// of a territory an organization governs ends, its people choose, by culture, between the
+    /// countries the treaty names and the regime they have. Off: the term is not read.
+    pub ward_vote: bool,
     /// RV3, step 1 (`treaty_table::locked`, docs/treaties.pt-BR.md, "A terra na mesa"), with
     /// `negotiation`: in peace the AI signs no treaty that gives away its land or renounces its
     /// claim, whatever it is paid. Off: the account values both at nothing, and any payment buys
@@ -3508,6 +3519,11 @@ pub struct Switches {
     /// those it is linked to. Needs `confidence`. Off: each debtor weighs by the part of its own
     /// debts, and the creditor of many countries falls below all of them.
     pub contagion_by_loans: bool,
+    /// A country without states has no fear (`econ::confidence::stateless`, `docs/confidence.pt-BR.md`,
+    /// "O país que perdeu o último estado"): it pulls no other country, and its confidence, its
+    /// shares and their mood rest at the start until it has a state again. Needs `confidence`.
+    /// Off: its empty market stays in panic and goes on frightening those who lent to it or owe it.
+    pub fear_needs_states: bool,
     /// Fear keeps money (`docs/confidence.pt-BR.md`, "A contração da demanda de 1929"): the
     /// precautionary saving stays with the households instead of going to the investment fund the
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
@@ -4254,6 +4270,7 @@ impl Switches {
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
+        "fear_needs_states",
         "fertility_before_fall",
         "fertility_custom",
         "fertility_start_1925",
@@ -4334,6 +4351,8 @@ impl Switches {
         "officer_school",
         "opening_at_rest",
         "overlord_defends",
+        "claim_waits_treaty",
+        "ward_vote",
         "own_input_fix",
         "own_plot_is_work",
         "payment_within_cash",
@@ -4486,6 +4505,7 @@ impl Switches {
             "market_mood" => self.market_mood = true,
             "construction_loop_fix" => self.construction_loop_fix = true,
             "contagion_by_loans" => self.contagion_by_loans = true,
+            "fear_needs_states" => self.fear_needs_states = true,
             "contagion_pull" => self.contagion_pull = true,
             "conversion_keeps_men" => self.conversion_keeps_men = true,
             "own_input_fix" => self.own_input_fix = true,
@@ -4584,6 +4604,8 @@ impl Switches {
             "law_by_years" => self.law_by_years = true,
             "officer_school" => self.officer_school = true,
             "overlord_defends" => self.overlord_defends = true,
+            "claim_waits_treaty" => self.claim_waits_treaty = true,
+            "ward_vote" => self.ward_vote = true,
             "ledger_record" => self.ledger_record = true,
             "lost_territory" => self.lost_territory = true,
             "market_stock" => self.market_stock = true,
@@ -4758,6 +4780,7 @@ pub fn schedule_with_diag(
     if let Some(Rules {
         // Read by the world itself (`Session::new`), not by a system.
         overlord_defends: _,
+        ward_votes,
         catalogue: cat,
         tree,
         politics,
@@ -5147,6 +5170,7 @@ pub fn schedule_with_diag(
                     deadband: switches.confidence_deadband,
                 },
                 by_loans: switches.contagion_by_loans,
+                needs_states: switches.fear_needs_states,
                 shares,
                 mood,
             });
@@ -5269,6 +5293,9 @@ pub fn schedule_with_diag(
         }
         if let Some(setup) = independence {
             s.add(crate::borders::independence::IndependenceSystem { setup });
+        }
+        if let Some(votes) = ward_votes {
+            s.add(crate::borders::vote::WardVoteMonth { votes });
         }
         if let Some(rules) = borders {
             s.add(crate::borders::op::Borders { rules });
