@@ -127,6 +127,8 @@ pub fn prepare(
         focus: None,
         draft: None,
         treaty_draft: None,
+        build: None,
+        built: 0,
         relations: rules
             .as_ref()
             .filter(|r| r.switches.relations || r.switches.ai_budget)

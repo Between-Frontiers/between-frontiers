@@ -25,6 +25,7 @@ fn france() -> (GameData, Session, usize) {
     s.sim.run_until(Date::new(1925, 3, 2));
     let mut all = s.world().countries.iter();
     let ci = all.position(|(_, c)| c.tag == TAG).unwrap();
+    drop(all);
     (data, s, ci)
 }
 

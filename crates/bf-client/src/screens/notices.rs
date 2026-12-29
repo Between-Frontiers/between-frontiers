@@ -177,6 +177,7 @@ fn icon(kind: Kind) -> Icon {
     match kind {
         Kind::Answer | Kind::Call | Kind::Proposal => Icon::Letter,
         Kind::Refused | Kind::PartnerLeft => Icon::Forbid,
+        Kind::TableAnswer => Icon::Letter,
         Kind::FolderOffer => Icon::Pen,
         Kind::War | Kind::CivilWar | Kind::RivalMobilized => Icon::Helmet,
         Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
@@ -226,6 +227,7 @@ fn many(kind: Kind) -> Option<&'static str> {
         Kind::PushAgainst => "notices-many-push-against",
         Kind::BorderRefused => "notices-many-border-refused",
         Kind::PartnerLeft => "notices-many-partner-left",
+        Kind::TableAnswer => "notices-many-table-answer",
         Kind::Law => "notices-many-law",
         Kind::Character => "notices-many-character",
         Kind::Technology => "notices-many-technology",
@@ -403,6 +405,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             )
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
+        What::TableAnswer(l) => table_answer(i18n, l),
         What::PartnerLeft { agreement, by } => {
             let treaty = arg(super::ledger::treaty_name(i18n, agreement));
             (
@@ -484,6 +487,20 @@ fn law(i18n: &I18n, to: u16, by: Enactor) -> (String, Vec<String>) {
         title,
         vec![i18n.tr_args("notices-law-line", &[("by", arg(by))])],
     )
+}
+
+/// How the proposal the player sent ended: who answered, and why.
+fn table_answer(i18n: &I18n, l: &crate::treaty_view::ClosedLine) -> (String, Vec<String>) {
+    use bf_sim::treaty_table::Outcome;
+    let key = match l.outcome {
+        Outcome::Signed(_) => "notices-table-signed",
+        Outcome::Lapsed => "notices-table-lapsed",
+        Outcome::Failed(_) => "notices-table-failed",
+        Outcome::Refused(_) | Outcome::Countered(_) => "notices-table-refused",
+    };
+    let country = [("country", arg(country_name(i18n, &l.to)))];
+    let line = super::treaty_table::closed_said(i18n, &l.from, l);
+    (i18n.tr_args(key, &country), vec![line])
 }
 
 /// What the change of the borders would have done.

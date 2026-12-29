@@ -65,6 +65,7 @@ pub enum Kind {
     Crowd,
     BorderRefused,
     PartnerLeft,
+    TableAnswer,
     Law,
     Character,
     SlumpOver,
@@ -94,6 +95,7 @@ impl Kind {
             Kind::Crowd => "crowd",
             Kind::BorderRefused => "border-refused",
             Kind::PartnerLeft => "partner-left",
+            Kind::TableAnswer => "table-answer",
             Kind::Law => "law",
             Kind::Character => "character",
             Kind::SlumpOver => "slump-over",
@@ -153,6 +155,8 @@ pub enum What {
         agreement: String,
         by: String,
     },
+    /// How a proposal of the player's ended.
+    TableAnswer(crate::treaty_view::ClosedLine),
     /// Index in the technology tree.
     Technology(u16),
     LargeWork {
@@ -877,6 +881,25 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                 goto,
             )
         });
+    }
+    // How the player's own ended; a counterproposal comes as a proposal received.
+    use bf_sim::treaty_table::Outcome;
+    for t in table {
+        for l in t.closed.iter().filter(|l| l.from == t.me) {
+            let nature = match &l.outcome {
+                Outcome::Countered(_) => continue,
+                Outcome::Signed(_) => Nature::Good,
+                _ => Nature::Bad,
+            };
+            out.push(news(
+                format!("table.{}", l.id),
+                Kind::TableAnswer,
+                nature,
+                What::TableAnswer(l.clone()),
+                Goto::Entry(agendas::TABLE.to_owned()),
+                l.date,
+            ));
+        }
     }
     let folder = snap.government.as_deref().and_then(|g| g.folder.as_ref());
     for o in folder.iter().flat_map(|f| &f.offers) {

@@ -10,7 +10,7 @@ use bf_client::screens::Screen;
 use bf_client::screens::economy::Tab;
 use common::layout::{app, root};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use laplace_schelling::calendar::Date;
 
 fn steps(h: &mut Harness<'_, bf_client::App>) {
