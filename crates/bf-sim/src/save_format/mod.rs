@@ -171,7 +171,7 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-/// 126 is held for the generations called by choice.
+/// 126 is held for the generations of weapons the player picks.
 pub const WORLD_VERSION: u32 = 127;
 
 /// Why a snapshot does not read.
