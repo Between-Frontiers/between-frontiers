@@ -8,6 +8,7 @@
 //! is a part of its own, so that the rows, their total and the legitimacy always close.
 
 use bf_sim::characters::HEAD_LEGITIMACY;
+use bf_sim::decrees::DecreesSetup;
 use bf_sim::econ::prof::P;
 use bf_sim::game::{GameWorld, Rules};
 use bf_sim::monuments;
@@ -102,6 +103,11 @@ pub struct Board {
     pub monuments: Option<i32>,
     /// Lost to the answer to the last strike.
     pub strike: Option<i32>,
+    /// Taken by the decree in force and by those overturned (`rule_by_decree`): it counts from the
+    /// day of the decree, not from the next measure.
+    pub decree: Option<i32>,
+    /// The part of `decree` the measure already counted.
+    pub decree_then: i32,
     /// Taken by the movements without an answer: the sum of their rows.
     pub movements: i32,
     pub civil: Option<Civil>,
@@ -138,6 +144,7 @@ impl Board {
         let built = (rules.monuments.is_some()).then(|| january_monuments(world, c, year));
         let strike =
             (rules.strikes.as_deref()).map(|r| january_strike(world, c, date, &r.rules.answers));
+        let decrees = rules.decrees.as_deref();
         let yearly = mobilized.iter().filter(|m| !m.weekly);
         let movements = yearly.map(|m| m.cost).sum();
         let civil = (rules.fight.as_deref())
@@ -149,6 +156,8 @@ impl Board {
             head_adds,
             monuments: built,
             strike,
+            decree: decrees.map(|d| d.dent(&world.decrees, c)),
+            decree_then: decrees.map_or(0, |d| january_decree(world, d, c, date)),
             movements,
             civil: civil.filter(|s| s.rebels_of(tag).is_some()).map(|s| Civil {
                 at: i32::from(s.rules.legitimacy_max),
@@ -185,11 +194,27 @@ impl Board {
 }
 
 impl Board {
-    /// What the parts of the legitimacy come to before its ceiling and its floor.
+    /// What the parts of the legitimacy come to before its ceiling and its floor. What the decrees
+    /// took or gave back since the measure moves the figure already cut that day.
     pub fn sum(&self) -> i32 {
+        let measured = self.rows() + self.decree.unwrap_or(0) - self.decree_then;
+        match self.decree.unwrap_or(0) - self.decree_then {
+            0 => measured,
+            moved => measured.clamp(0, WHOLE) - moved,
+        }
+    }
+
+    /// The parts, one by one, with nothing cut.
+    fn rows(&self) -> i32 {
         WHOLE + self.head_adds.unwrap_or(0) + self.monuments.unwrap_or(0)
             - self.strike.unwrap_or(0)
+            - self.decree.unwrap_or(0)
             - self.movements
+    }
+
+    /// What the ceiling took from the parts (negative) or the floor gave them.
+    pub fn cut(&self) -> i32 {
+        self.sum().clamp(0, WHOLE) - self.rows()
     }
 
     /// What people and laws changed since the measure: the legitimacy less what the parts come to
@@ -271,6 +296,38 @@ fn january_strike(
         return 0;
     }
     (i64::from(lost) * then / whole) as i32
+}
+
+/// What the decrees took on the last 1 January: the one that stands if it did that day, and those
+/// overturned as they were before the months since faded them. One overturned since then stood that
+/// day at half of what it costs now, charged again as it was.
+fn january_decree(world: &GameWorld, setup: &DecreesSetup, c: usize, date: Date) -> i32 {
+    // The last day played: on 1 January the measure is still to come.
+    let last = Date::from_days(date.to_days() - 1);
+    let first = Date::new(last.year, 1, 1);
+    let state = &world.decrees;
+    let standing = state.of(c).filter(|d| d.since <= first);
+    let fade = i32::from(setup.file.fade);
+    let scars = (state.scars.iter()).filter(|s| usize::from(s.country) == c);
+    let faded = scars.map(|s| {
+        let (price, left) = (i32::from(s.price), i32::from(s.left));
+        let then = left + i32::from(last.month) - 1;
+        if then <= fade {
+            return price * then / fade;
+        }
+        let month = i32::from(last.month) - (fade - left);
+        let stood = state.rests.iter().any(|r| {
+            let since = (world.politics.law_changes(c))
+                .filter(|x| x.to == r.law && x.date < r.fell)
+                .map(|x| x.date)
+                .max();
+            usize::from(r.country) == c
+                && (r.fell.year, i32::from(r.fell.month)) == (last.year, month)
+                && since.is_some_and(|d| d <= first)
+        });
+        if stood { price / 2 } else { 0 }
+    });
+    standing.map_or(0, |d| i32::from(d.price)) + faded.sum::<i32>()
 }
 
 /// The movement whose cause is a low legitimacy with unemployment, as the catalogue has it. `None`
@@ -548,6 +605,107 @@ mod tests {
                 let closed = b.sum().clamp(0, 1000) + b.since();
                 assert_eq!(closed, legitimacy, "{}", country.tag);
             }
+        }
+    }
+
+    /// A decree has a part of its own from the day it is taken, and again once overturned: what is
+    /// left as changed since the measure is what it would be without the decree.
+    #[test]
+    fn a_decree_is_a_part_of_its_own() {
+        let switches = "banking_law,who_governs,characters,law_takes_time,rule_by_decree";
+        let data = bf_sim::data::GameData::load_with(&root(), switches).expect("game data");
+        let rules = data.rules();
+        let p = rules.politics.as_deref().expect("politics");
+        let mut s = Session::new(
+            data.new_world(),
+            1925,
+            Date::new(1925, 1, 1),
+            2,
+            Some(rules.clone()),
+        );
+        s.submit(GameCommand::ChoosePlayer { tag: "USA".into() });
+        s.sim.run_until(Date::new(1925, 1, 3));
+        let c = (s.world().countries.iter())
+            .position(|(_, c)| c.tag == "USA")
+            .expect("the country");
+        let policing = p.group("policing").expect("the group");
+        let powers = p.law("emergency_powers").expect("the law") as u16;
+        s.sim.world_mut().politics.laws[c][policing] = Some(powers);
+        let (d, b, g) = (
+            rules.decrees.as_deref().expect("decrees"),
+            rules.bills.as_deref().expect("bills"),
+            rules.governing.as_deref().expect("who governs"),
+        );
+        // A law one group wants and another does not: the first governs, the second is stronger.
+        let split = |s: &mut Session, (yes, no): (usize, usize)| {
+            let w = s.sim.world_mut();
+            w.politics.clout[c].fill(0);
+            (w.politics.clout[c][yes], w.politics.clout[c][no]) = (400, 600);
+            w.governing.countries[c].groups = vec![yes as u16];
+        };
+        let today = s.clock().date;
+        let (law, sides) = (0..p.laws.len())
+            .find_map(|l| {
+                let open = d.read(b, g, p, s.world(), c, l, today)?.is_ok();
+                let stand = bf_sim::polity::stances(p, &s.world().politics, c, l);
+                let yes = stand.iter().position(|x| x.total > 0)?;
+                let no = stand.iter().position(|x| x.total < 0)?;
+                open.then_some((l as u16, (yes, no)))
+            })
+            .expect("a law that divides");
+        split(&mut s, sides);
+        let before = s.world().politics.legitimacy(c);
+        s.submit(GameCommand::DecreeLaw {
+            tag: "USA".into(),
+            law,
+        });
+        let check = |s: &Session, times: i32, price: i32| {
+            let read = |w: &GameWorld| Board::read(w, &rules, "USA", s.clock().date).expect("one");
+            let with = read(s.world());
+            assert_eq!(with.decree, Some(times * price));
+            assert_eq!(with.legitimacy, i32::from(before) - times * price);
+            assert_eq!(with.rows() + with.cut() + with.since(), with.legitimacy);
+            let mut plain = s.world().clone();
+            plain.decrees.forget(c);
+            plain.politics.legitimacy[c] = before;
+            assert_eq!(with.since(), read(&plain).since());
+        };
+        s.sim.run_until(Date::new(1925, 1, 5));
+        let price = i32::from(s.world().decrees.of(c).expect("a decree").price);
+        assert!(price > 0);
+        check(&s, 1, price);
+        s.sim.run_until(Date::new(1925, 2, 28));
+        split(&mut s, sides);
+        s.sim.run_until(Date::new(1925, 3, 2));
+        assert!(s.world().decrees.of(c).is_none());
+        check(&s, 2, price);
+
+        // The day it was taken, the day it fell and what is left of it, against 1 January.
+        let day = |y, m| Date::new(y, m, 2);
+        let mut w = s.world().clone();
+        let then = |w: &GameWorld, date| january_decree(w, d, c, date);
+        assert_eq!(then(&w, day(1925, 3)), 0);
+        for x in &mut w.politics.changes {
+            x.date = x.date.min(Date::new(1925, 1, 1));
+        }
+        assert_eq!(then(&w, day(1925, 3)), price);
+        w.decrees.scars[0].left = 1;
+        assert_eq!(then(&w, day(1926, 2)), 2 * price * 2 / 12);
+
+        // Where the parts pass the ceiling, the decree comes off the figure already cut.
+        let mut b = Board::read(&w, &rules, "USA", day(1925, 3)).expect("one");
+        (b.head_adds, b.monuments, b.strike) = (Some(50), Some(30), None);
+        b.movements = 0;
+        for (now, then, legitimacy, cut) in [
+            (100, 100, 980, 0),
+            (50, 50, 1000, -30),
+            (100, 0, 900, -80),
+            (0, 100, 1000, -80),
+            (200, 100, 880, 0),
+            (0, 0, 1000, -80),
+        ] {
+            (b.decree, b.decree_then, b.legitimacy) = (Some(now), then, legitimacy);
+            assert_eq!((b.since(), b.cut()), (0, cut), "{now} now, {then} then");
         }
     }
 }

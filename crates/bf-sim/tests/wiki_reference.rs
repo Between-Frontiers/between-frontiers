@@ -841,6 +841,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Obra contra o desemprego: com a crise econômica aberta, quem joga pode mandar fazer obras públicas além da verba de sempre, até 2 % do PIB por ano, pagas com dívida, e segurar o aumento de imposto de janeiro. As duas ordens acabam quando a crise fecha, e a obra começada termina. Precisa da crise econômica. Desligada, as ordens não fazem nada.",
     ),
     (
+        "rule_by_decree",
+        "Decreto: numa emergência ligada ao assunto, ou com a lei de poderes de exceção, quem joga pode pôr uma lei em vigor no dia seguinte, sem votação. Custa legitimidade conforme a força dos grupos contrários, enquanto o decreto durar. Onde há eleição, a oposição pode derrubar o decreto dois meses depois; aos doze meses há votação. Derrubado, volta a lei anterior, o assunto descansa dois anos e a perda é cobrada de novo. Um decreto por vez, só no país de quem joga. Precisa da lei que leva tempo. Desligada, a ordem não faz nada.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
