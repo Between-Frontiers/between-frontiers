@@ -11,7 +11,7 @@ use bf_ui_kit::figures::{
     Threshold, compare, meter, seal, share_bar, sides, summary,
 };
 use bf_ui_kit::months::Months;
-use bf_ui_kit::tables::{Choice, Choices, Sign, signs};
+use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
     Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
@@ -34,7 +34,8 @@ fn numbers(ui: &mut Ui) {
         page_tabs(ui, &mut 0, &names(["Efetivo", "Pessoal", "Suprimentos"]));
         segmented(ui, &mut 1, &names(["Todos", "Terra", "Mar"]));
         warn(ui, "Faltam 2 mil fuzis: a munição dura 0,9 semana.");
-        warn_row(ui, "Crise econômica", "4º mês · 0 de 12 sem sinal");
+        let line = "4º mês · produção −10 % · 0 de 12";
+        warn_row(ui, "Crise econômica →", line);
     });
     block(ui, "C1 · A1 Resumo", |ui| {
         let stats = [
@@ -165,14 +166,21 @@ fn lists(ui: &mut Ui) {
             ..Sign::default()
         };
         let rows = [
-            sign("", "Produção", "−10 %", "−5 %", Some("aceso")),
+            sign("", "Produção", "−10 %", "−5 %", true),
             Sign {
                 apart: true,
-                ..sign("ou", "Corrida aos bancos", "não", "sim", None)
+                ..sign(
+                    "ou",
+                    "Corrida aos bancos",
+                    "nenhuma",
+                    "qualquer corrida",
+                    false,
+                )
             },
-            sign("e", "Lucro", "−31 %", "−20 % por 3 meses", Some("aceso")),
+            sign("e", "Lucro", "−31 %", "−20 % por 3 meses", true),
         ];
-        signs(ui, ["Sinal", "Agora", "Acende em"], &rows);
+        let end = signs(ui, ["Sinal", "Agora", "Limiar"], "aceso", &rows);
+        beside(ui, end, "Desemprego", "14 %", "+6 p.p. desde a abertura");
     });
     block(ui, "A10b Respostas", |ui| {
         let rows = [
@@ -182,14 +190,21 @@ fn lists(ui: &mut Ui) {
                 label: ["Garantir os depósitos", "contra: corrida aos bancos"],
                 today: ["com garantia", ""],
                 pace: ["até 1 mês", ""],
-                link: "Abrir as leis",
+                link: "Leis",
+                ..Choice::default()
             },
             Choice {
                 state: ["disponível", ""],
                 label: ["Baixar os juros", "contra: queda do lucro"],
                 today: ["4 % ao ano", ""],
                 pace: ["1 semana", ""],
-                link: "Abrir a moeda",
+                link: "Moeda",
+                ..Choice::default()
+            },
+            Choice {
+                state: ["não se aplica", "já fora do ouro"],
+                label: ["Sair do padrão-ouro", "contra: lucro das empresas"],
+                off: true,
                 ..Choice::default()
             },
         ];
@@ -248,9 +263,9 @@ fn charts(ui: &mut Ui) {
             bf_ui_kit::dossier::filing(ui, egui::vec2(96.0, 96.0), 0.6);
             ui.vertical(|ui| {
                 for (text, mark) in [
-                    ("Lendo os dados do jogo", bf_ui_kit::dossier::StepMark::Done),
+                    ("Dados lidos", bf_ui_kit::dossier::StepMark::Done),
                     ("Montando o mundo", bf_ui_kit::dossier::StepMark::Now),
-                    ("Gravando a campanha", bf_ui_kit::dossier::StepMark::Next),
+                    ("Gravar a campanha", bf_ui_kit::dossier::StepMark::Next),
                 ] {
                     bf_ui_kit::dossier::step(ui, text, mark, 0.6);
                 }
@@ -338,9 +353,30 @@ fn charts(ui: &mut Ui) {
             texts: &[],
             part: 3,
             ends: ["mar. 1925", "mai. 1926"],
-            limit: (-0.05, "−5 %"),
-            zero: "igual",
-            mark: Some((11, "abertura")),
+            limit: (-0.05, "limiar −5 %"),
+            zero: "0 %",
+            parts: ["base", "medidos"],
+            now: "−10 %",
+            range: (-0.25, 0.05),
+            floor: "−25 %",
+            mark: Some((11, "abertura, mar. 1926")),
+            cut: None,
+        }
+        .show(ui);
+        let deep = points.map(|x| x * 3.1);
+        Months {
+            points: &deep,
+            texts: &[],
+            part: 3,
+            ends: ["mar. 1925", "mai. 1926"],
+            limit: (-0.05, "limiar −5 %"),
+            zero: "0 %",
+            parts: ["base", "medidos"],
+            now: "−30 %",
+            range: (-0.25, 0.05),
+            floor: "−25 %",
+            mark: None,
+            cut: Some((14, "−31 %")),
         }
         .show(ui);
     });

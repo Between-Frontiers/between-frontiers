@@ -52,6 +52,9 @@ pub struct MoveSetup {
     pub state_ids: BTreeMap<String, u16>,
     /// The goals of men by theatre (`Switches::theatre_goals`, [`super::goals`]).
     pub goals: bool,
+    /// The expedition to a colony is made of contingents (`Switches::expedition_by_contingent`,
+    /// [`super::expedition`]).
+    pub expedition: bool,
 }
 
 /// The most weeks a journey is run ahead; one that takes longer is told as this.
@@ -876,6 +879,7 @@ mod tests {
             seas: None,
             state_ids: BTreeMap::new(),
             goals: false,
+            expedition: false,
         }
     }
 

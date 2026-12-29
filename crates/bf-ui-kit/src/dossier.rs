@@ -81,10 +81,17 @@ impl Folder {
     }
 }
 
-/// The folder's one tab, over the left end of its sheet: the icon it is known by.
-pub fn icon_tab(ui: &Ui, strip: Rect, icon: Icon) {
+/// The folder's one tab, over the left end of its sheet, with nothing on it: a folder that is not
+/// one of the screens.
+pub fn blank_tab(ui: &Ui, strip: Rect) -> Rect {
     let rect = Rect::from_min_size(strip.min, vec2(ICON_TAB_W, strip.height() + 1.0));
     ui.painter().rect_filled(rect, tab_corners(), d::PAPER);
+    rect
+}
+
+/// The folder's one tab with the icon it is known by.
+pub fn icon_tab(ui: &Ui, strip: Rect, icon: Icon) {
+    let rect = blank_tab(ui, strip);
     let at = Rect::from_center_size(rect.center(), Vec2::splat(ICON_SIDE));
     paint_icon(ui, icon, at, d::INK);
 }
@@ -504,6 +511,8 @@ pub fn step(ui: &mut Ui, text: &str, mark: StepMark, time: f64) -> Response {
 /// Seconds a sheet takes into the folder of [`filing`], and the part of them it is moving.
 const FILING_S: f64 = 1.5;
 const FILING_MOVE: f32 = 0.7;
+/// The part of its way in which a sheet comes into view.
+const FILING_SHOW: f32 = 0.15;
 
 /// Sheets going into an open folder, one after the other, for as long as a work lasts: it goes
 /// round and says nothing of how much is left.
@@ -539,9 +548,12 @@ pub fn filing(ui: &mut Ui, size: Vec2, time: f64) -> Response {
     }
     let moved = (turn / FILING_MOVE).min(1.0);
     let fall = 1.0 - (1.0 - moved).powi(3);
-    let from = pos2(rest.x, rect.top() - paper.y / 2.0);
+    // Whole from the start, above the folder: never a strip cut by the edge of the drawing.
+    let from = pos2(rest.x, rect.top() + paper.y / 2.0 + 1.0);
+    let mut coming = painter.clone();
+    coming.multiply_opacity((moved / FILING_SHOW).min(1.0));
     sheet_of_paper(
-        &painter,
+        &coming,
         from + (rest - from) * fall,
         paper,
         lean(round) * fall,

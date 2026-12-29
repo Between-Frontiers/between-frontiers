@@ -8,7 +8,7 @@ use bf_sim::econ::public::CLASS_OF;
 use bf_sim::econ::state::{Budget, Laws, TAX_CLASSES};
 use bf_sim::game::GameWorld;
 use laplace_schelling::Fixed;
-use laplace_schelling::calendar::Date;
+use laplace_schelling::calendar::{Date, Weekday};
 
 /// A work in the player's construction queue.
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +243,16 @@ impl GovernmentView {
     /// Last week's balance (bonds sold cover a deficit).
     pub fn balance(&self) -> f64 {
         self.received() - self.paid_out()
+    }
+
+    /// A text on the first week's accounts, with the day they close: the Monday after the view's.
+    pub fn first_week(&self, i18n: &bf_i18n::I18n, key: &str) -> String {
+        let mut day = self.date.next_day();
+        while day.weekday() != Weekday::Monday {
+            day = day.next_day();
+        }
+        let day = bf_i18n::Arg::String(crate::text::date_long(i18n, day));
+        i18n.tr_args(key, &[("date", day)])
     }
 
     /// The rate the government fixes, where it is the one to decide.

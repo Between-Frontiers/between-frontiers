@@ -112,12 +112,11 @@ fn gdp_base(cx: &TabContext<'_>, gdp: f64) -> Option<String> {
 
 /// The line under a tab's title: the unit of its figures, with what its shares of GDP are taken
 /// over on hover.
-pub fn basis(ui: &mut Ui, cx: &TabContext<'_>, key: &str, gdp: f64) {
-    let line = cx.i18n.tr(key);
+pub fn basis(ui: &mut Ui, cx: &TabContext<'_>, line: &str, gdp: f64) {
     match gdp_base(cx, gdp) {
-        Some(base) => bf_ui_kit::noted(ui, &base, |ui| bf_ui_kit::small(ui, &line)),
+        Some(base) => bf_ui_kit::noted(ui, &base, |ui| bf_ui_kit::small(ui, line)),
         None => {
-            bf_ui_kit::small(ui, &line);
+            bf_ui_kit::small(ui, line);
         }
     }
 }
@@ -197,12 +196,12 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
         ),
     ];
     ui.spacing_mut().item_spacing.y = space::XS;
-    let basis_key = match v.accounts {
-        Accounts::Settled => "gov-budget-basis",
-        Accounts::Expected => "gov-expected-basis",
-        Accounts::Empty => "gov-first-week",
+    let line = match v.accounts {
+        Accounts::Settled => i18n.tr("gov-budget-basis"),
+        Accounts::Expected => i18n.tr("gov-expected-basis"),
+        Accounts::Empty => v.first_week(i18n, "gov-first-week"),
     };
-    basis(ui, cx, basis_key, gdp);
+    basis(ui, cx, &line, gdp);
     bf_ui_kit::gap(ui, space::XS);
     let band = ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = space::LG;
@@ -212,8 +211,13 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 let (value, of, tone, tip) = match v.accounts {
                     _ if of.is_none() => (value, of, tone, tip),
                     Accounts::Settled => (value, of, tone, tip),
-                    Accounts::Expected => (value, of, tone, i18n.tr("gov-expected-tip")),
-                    Accounts::Empty => (NONE.into(), None, ink(ui).text, i18n.tr("gov-first-week")),
+                    Accounts::Expected => (value, of, tone, v.first_week(i18n, "gov-expected-tip")),
+                    Accounts::Empty => (
+                        NONE.into(),
+                        None,
+                        ink(ui).text,
+                        v.first_week(i18n, "gov-first-week"),
+                    ),
                 };
                 let block = ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = space::XXS;
@@ -259,8 +263,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
 }
 
 /// The lines of the accounts before a week closed: which they are, with no figure.
-fn blank_accounts(ui: &mut Ui, i18n: &I18n) {
-    let tip = i18n.tr("gov-first-week");
+fn blank_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
+    let tip = v.first_week(i18n, "gov-first-week");
     let line = |ui: &mut Ui, key: &str| {
         Account::new(&i18n.tr(key), NONE, &tip).show(ui);
     };
@@ -278,10 +282,10 @@ fn blank_accounts(ui: &mut Ui, i18n: &I18n) {
 /// The lines of the accounts the rule expects of the first week: the revenue in one sum, because
 /// its sources are only known once the week closes, and no figure where the rule gives none.
 fn expected_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
-    let tip = i18n.tr("gov-expected-tip");
+    let tip = v.first_week(i18n, "gov-expected-tip");
     bf_ui_kit::heading(ui, &i18n.tr("gov-revenue"));
     let value = money(i18n, v.received() * WEEKS);
-    let sources = i18n.tr("gov-expected-sources");
+    let sources = v.first_week(i18n, "gov-expected-sources");
     Account::new(&i18n.tr("gov-revenue-total"), &value, &sources).show(ui);
     bf_ui_kit::gap(ui, space::MD);
     bf_ui_kit::heading(ui, &i18n.tr("gov-spending"));
@@ -293,7 +297,7 @@ fn expected_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
                 .share(amount / total)
                 .show(ui);
         } else {
-            Account::new(&label, NONE, &i18n.tr("gov-first-week")).show(ui);
+            Account::new(&label, NONE, &v.first_week(i18n, "gov-first-week")).show(ui);
         }
     }
 }
@@ -302,7 +306,7 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     match v.accounts {
         Accounts::Settled => {}
         Accounts::Expected => return expected_accounts(ui, i18n, v),
-        Accounts::Empty => return blank_accounts(ui, i18n),
+        Accounts::Empty => return blank_accounts(ui, i18n, v),
     }
     let b = &v.budget;
     let gdp = v.gdp_last_year;

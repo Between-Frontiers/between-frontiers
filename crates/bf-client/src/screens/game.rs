@@ -581,8 +581,15 @@ impl State {
         self.write_point(Kind::Before(Reason::Load), None, None, false);
         self.wait_writes(shared, now);
         let mut save = self.save.clone();
+        let name = (points::list(&save).into_iter().find(|p| p.id == id))
+            .map(|p| {
+                p.name
+                    .clone()
+                    .unwrap_or_else(|| super::saves::kind_label(shared, &p))
+            })
+            .unwrap_or_default();
         match points::restore(&mut save, id) {
-            Ok(()) => Some(Transition::Game(save)),
+            Ok(()) => Some(Transition::Point(save, name)),
             Err(e) => {
                 let msg = shared.i18n.tr_args(
                     "saves-error-io",

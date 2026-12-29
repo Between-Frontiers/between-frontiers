@@ -132,6 +132,9 @@ pub struct ColonialSetup {
     pub fights_on: bool,
     /// `Switches::colonial_war_any_day`: a revolt on a Monday opens its war too.
     pub any_day: bool,
+    /// `Switches::expedition_by_contingent`: the men the player lands are contingents
+    /// ([`super::expedition`]); `None` off.
+    pub by_contingent: Option<super::expedition::ExpeditionMap>,
 }
 
 impl ColonialSetup {
@@ -720,6 +723,10 @@ pub(crate) fn expedition_wanted(r: &ColonialRules, world: &GameWorld, c: &Coloni
 /// recruits irregulars toward its combatants, drawn by its support and held back by its arms.
 pub fn week(setup: &ColonialSetup, mil: &Military, world: &mut GameWorld, date: &str) {
     let r = &setup.rules;
+    let by_contingent: BTreeMap<u32, u64> = match &setup.by_contingent {
+        Some(map) => map.landed(mil, world),
+        None => BTreeMap::new(),
+    };
     let wars = std::mem::take(&mut world.war.colonial);
     let mut out = Vec::with_capacity(wars.len());
     for mut c in wars {
@@ -760,7 +767,10 @@ pub fn week(setup: &ColonialSetup, mil: &Military, world: &mut GameWorld, date: 
             } else {
                 ports * u64::from(r.men_per_port_week)
             };
-            c.landed = if c.landed < goal {
+            c.landed = if let Some(&n) = by_contingent.get(&c.war) {
+                // The contingents there; the goal sends them ([`super::goals`]).
+                n
+            } else if c.landed < goal {
                 (c.landed + pace).min(goal)
             } else {
                 c.landed.saturating_sub(pace).max(goal)
