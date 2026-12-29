@@ -31,20 +31,32 @@ fn settle(h: &mut H) {
     }
 }
 
-/// Clicks the line or the button whose label starts with `part`.
+/// Clicks the line or the button whose label starts with `part`, scrolled into view. The title of
+/// a fold is a label that takes clicks: it is asked for with the "·" after its name.
 fn press(h: &mut H, part: &str) {
-    let button = |h: &H| {
+    let fold = part.ends_with('·');
+    let button = |h: &H, view: bool| {
         let all = h.query_all(by().label_contains(part));
         let mut all = all.filter(|n| {
             let node = n.accesskit_node();
-            !matches!(
+            let text = matches!(
                 node.role(),
                 egui::accesskit::Role::Label | egui::accesskit::Role::Cell
-            ) && node.label().is_some_and(|l| l.starts_with(part))
+            );
+            // A label's text is its value.
+            let said = node.label().or_else(|| node.value());
+            text == fold && said.is_some_and(|l| l.starts_with(part))
         });
-        all.next().map(|n| n.rect().center())
+        all.next().map(|n| {
+            if view {
+                n.scroll_to_me();
+            }
+            n.rect().center()
+        })
     };
-    let at = button(h).unwrap_or_else(|| panic!("no button {part:?}"));
+    button(h, true);
+    settle(h);
+    let at = button(h, false).unwrap_or_else(|| panic!("no button {part:?}"));
     h.hover_at(at);
     h.run_steps(2);
     h.drag_at(at);
@@ -181,9 +193,9 @@ fn the_cases_of_new_forces() {
         press(
             &mut h,
             if lang == "en" {
-                "Strategic"
+                "Strategic ·"
             } else {
-                "Estratégico"
+                "Estratégico ·"
             },
         );
         print(&mut h, &format!("a-strategic-{lang}"));

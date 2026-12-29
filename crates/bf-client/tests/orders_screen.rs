@@ -1,7 +1,8 @@
 //! The orders screen says why: Hungary in 1925, in peace, with an order of cavalry stalled and the
 //! military ceiling at zero. The waiting line gives the peace's reason (no war in it) and no date;
 //! the infantry, which no one Hungary trades with makes while `equip_abroad` is off, is in the
-//! catalogue with "No maker" and, picked, says why instead of an order button. Its own binary.
+//! catalogue with the technology it lacks and, picked, says why instead of an order button. Its own
+//! binary.
 
 use bf_client::app::Transition;
 use bf_client::saves;
@@ -113,11 +114,10 @@ fn the_orders_screen_says_why() {
         // 2. The infantry in the catalogue with its reason, and no order button once picked.
         bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
-        let mark = if en { "No maker" } else { "Sem fabricante" };
         let unit = if en {
-            "Infantry: No maker"
+            "Infantry: Missing: Machine gun"
         } else {
-            "Infantaria: Sem fabricante"
+            "Infantaria: Falta: Metralhadora"
         };
         // The line of the type says its reason with its name.
         let button = |h: &egui_kittest::Harness<'_, bf_client::App>, press: bool| {
@@ -128,7 +128,7 @@ fn the_orders_screen_says_why() {
             }
             found.is_some()
         };
-        match text(&h, mark) && button(&h, false) {
+        match button(&h, false) {
             false => failures.push(format!("{locale}: the infantry is not offered")),
             true => {
                 h.run_steps(4);

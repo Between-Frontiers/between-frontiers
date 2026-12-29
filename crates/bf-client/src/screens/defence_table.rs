@@ -289,8 +289,12 @@ fn disband_marked(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, f: &ForcesView) {
     };
     b.on_disabled_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(why)));
     if let (Some(out), Some(first)) = (&out, hidden.first()) {
-        let b = bf_ui_kit::link(ui, &out[l_at])
-            .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("defence-marked-out-tip")));
+        // The short wording has no room for the type: the tip names it.
+        let mut tip = i18n.tr("defence-marked-out-tip");
+        if l_at > 0 && out[0] != out[1] {
+            tip = format!("{}\n{tip}", out[0]);
+        }
+        let b = bf_ui_kit::link(ui, &out[l_at]).on_hover_text(bf_ui_kit::tooltip_text(&tip));
         if b.clicked() || keys::single(ui, "forces.marked", 'M', b.rect) {
             st.table.reveal(first);
         }
