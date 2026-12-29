@@ -270,7 +270,7 @@ pub(super) fn say_verdict(
 pub(super) fn plant_kind(works: &WorksView, state: u16) -> Option<u16> {
     let here =
         |b: &&BuildKind| b.building == "power_plant" && b.regions.iter().any(|o| o.state == state);
-    let mut kinds = works.buildable.iter().chain(&works.factories);
+    let mut kinds = works.buildable.iter().chain(works.factories.iter());
     kinds.find(here).map(|b| b.kind)
 }
 

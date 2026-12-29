@@ -307,7 +307,7 @@ fn zone_blocked(snap: &Snapshot, zone: u16) -> Option<&'static str> {
 /// factories only.
 fn fits(snap: &Snapshot, id: u16) -> bool {
     snap.works.as_deref().is_some_and(|v| {
-        let mut kinds = v.buildable.iter().chain(&v.factories);
+        let mut kinds = v.buildable.iter().chain(v.factories.iter());
         kinds.any(|b| b.regions.iter().any(|o| o.state == id))
     })
 }

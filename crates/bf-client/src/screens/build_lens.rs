@@ -395,7 +395,7 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         }
     }
     let there: Option<Vec<u16>> = lens.only.zip(src.works).map(|(s, w)| {
-        (w.buildable.iter().chain(&w.factories))
+        (w.buildable.iter().chain(w.factories.iter()))
             .filter(|b| b.regions.iter().any(|o| o.state == s))
             .map(|b| b.kind)
             .collect()
