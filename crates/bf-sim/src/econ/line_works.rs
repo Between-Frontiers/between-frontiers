@@ -140,7 +140,7 @@ pub fn line_points(
     km: i64,
 ) -> Option<Fixed> {
     let kind = cat.building(PLANT)?;
-    let level = super::public::level_points(cat, kind, cat.construction?, Fixed::ONE);
+    let level = super::public::level_points(cat, kind, 0, cat.construction?, Fixed::ONE);
     let megawatts = cat.buildings[kind].methods[0].outputs.first()?.1 / HOURS;
     let plant = megawatts * 1000 * rules.plant_dollars_per_kw;
     let line = rules.classes[class].dollars_per_km * km * circuits;
@@ -446,7 +446,7 @@ impl Survey<'_> {
     fn plant_points(&self, power: Fixed) -> Option<Fixed> {
         let cat = self.cat;
         let kind = cat.building(PLANT)?;
-        let level = super::public::level_points(cat, kind, cat.construction?, Fixed::ONE);
+        let level = super::public::level_points(cat, kind, 0, cat.construction?, Fixed::ONE);
         let makes = cat.buildings[kind].methods[0].outputs.first()?.1;
         Some(level * power / makes)
     }

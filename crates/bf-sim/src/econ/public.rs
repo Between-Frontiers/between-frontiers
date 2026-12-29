@@ -415,7 +415,7 @@ pub fn buildable_in(
         if level_output(cat, r, kind, method) <= Fixed::ZERO {
             continue;
         }
-        let points = level_points(cat, kind, cg, super::plant_tfp(r, m, b));
+        let points = level_points(cat, kind, method, cg, super::plant_tfp(r, m, b));
         if points > Fixed::ZERO {
             out.push((kind, method as u8, points));
         }
@@ -467,7 +467,13 @@ pub fn state_plant_in(
     let method = (0..b.methods.len())
         .rev()
         .find(|&me| unlocks.method(cat, mi, kind, me))?;
-    let points = level_points(cat, kind, cg, super::plant_tfp(r, &econ.markets[mi], b));
+    let points = level_points(
+        cat,
+        kind,
+        method,
+        cg,
+        super::plant_tfp(r, &econ.markets[mi], b),
+    );
     (points > Fixed::ZERO).then_some((kind, method as u8, points))
 }
 
@@ -500,10 +506,22 @@ pub fn coverage(cat: &Catalogue, r: &Region, kind: Option<usize>, per_person: Fi
     )
 }
 
-/// Construction points a level of `kind` costs (`monthly::level_capital`), in points at the
-/// base price of construction.
-pub fn level_points(cat: &Catalogue, kind: usize, construction: u16, tfp: Fixed) -> Fixed {
-    super::monthly::level_capital(cat, kind, 0, tfp) / cat.goods[construction as usize].base_price
+/// Construction points a level of `kind` built with `method` costs, in points at the base price of
+/// construction: a level of the building's first method (`monthly::level_capital`), times the
+/// method's share where the building declares capital by method (`Method::capital`).
+pub fn level_points(
+    cat: &Catalogue,
+    kind: usize,
+    method: usize,
+    construction: u16,
+    tfp: Fixed,
+) -> Fixed {
+    let first = super::monthly::level_capital(cat, kind, 0, tfp);
+    let level = match cat.buildings[kind].methods[method].capital {
+        Some(share) => first * share,
+        None => first,
+    };
+    level / cat.goods[construction as usize].base_price
 }
 
 /// Most public works a country starts in a month.
@@ -869,7 +887,7 @@ fn market_works(
             }
             let r = &econ.regions[ri];
             let tfp = super::plant_tfp(r, &econ.markets[r.market as usize], &cat.buildings[kind]);
-            let points = level_points(cat, kind, cg, tfp);
+            let points = level_points(cat, kind, usize::from(method), cg, tfp);
             let cost = points * price;
             let purse = if services && r.colony {
                 &mut colony_money
@@ -1046,11 +1064,11 @@ impl OrderMonth<'_> {
         (new, a)
     }
 
-    fn points(&self, &(_, ri, kind, ..): &Candidate) -> Fixed {
+    fn points(&self, &(_, ri, kind, method, _): &Candidate) -> Fixed {
         let r = &self.econ.regions[ri];
         let market = &self.econ.markets[r.market as usize];
         let tfp = super::plant_tfp(r, market, &self.cat.buildings[kind]);
-        level_points(self.cat, kind, self.cg, tfp)
+        level_points(self.cat, kind, usize::from(method), self.cg, tfp)
     }
 }
 
