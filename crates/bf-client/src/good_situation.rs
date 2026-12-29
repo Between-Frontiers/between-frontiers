@@ -215,7 +215,7 @@ pub fn figures(cat: &Catalogue, m: &Market, regions: &[&Region], g: u16, grid: b
 }
 
 /// What the plants of `regions` that make `g` could make of it, and what they lost.
-fn capacity<'a>(
+pub(crate) fn capacity<'a>(
     cat: &Catalogue,
     m: &Market,
     regions: impl Iterator<Item = &'a Region>,
