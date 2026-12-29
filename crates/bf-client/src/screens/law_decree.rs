@@ -15,7 +15,7 @@ use crate::laws_view::LawsView;
 fn points(i18n: &I18n, per_mille: u16) -> String {
     i18n.decimal(
         f64::from(per_mille) / 10.0,
-        usize::from(per_mille % 10 != 0),
+        usize::from(!per_mille.is_multiple_of(10)),
     )
 }
 
