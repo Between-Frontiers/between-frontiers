@@ -27,6 +27,8 @@ pub struct Snapshot {
     pub date: Date,
     pub tick: u64,
     pub paused: bool,
+    /// Why the clock stopped by itself; empty while it runs, or when the player stopped it.
+    pub stopped: Vec<crate::urgent::Urgent>,
     /// 1 to 5.
     pub speed: u8,
     /// Short state hash, refreshed when the game pauses and on the first of each month.
@@ -258,6 +260,8 @@ fn research_view(session: &Session, rules: &Rules) -> Option<ResearchView> {
 
 pub enum Command {
     SetPaused(bool),
+    /// Whether the clock stops when an answer becomes urgent (`urgent`); it starts on.
+    PauseUrgent(bool),
     /// The country the "Influence" lens looks at (`None`: the lens is off).
     LensFocus(Option<String>),
     /// The demand the player is drafting, to be weighed (`None`: no draft).
@@ -1855,6 +1859,7 @@ fn snapshot_of(
         date: session.clock().date,
         tick: session.clock().tick,
         paused,
+        stopped: Vec::new(),
         speed,
         hash,
         player: session.player().map(str::to_owned),
@@ -2215,6 +2220,9 @@ struct Control {
     /// Commands applied since the start.
     applied: u64,
     paused: bool,
+    /// Whether an urgent answer stops the clock, and those that stopped it now.
+    pause_urgent: bool,
+    stopped: Vec<crate::urgent::Urgent>,
     speed: u8,
     /// A command changed what the interface shows.
     changed: bool,
@@ -2241,14 +2249,25 @@ fn cancel_orders(session: &Session, cancel: &crate::orders_view::Cancel) -> Vec<
     country.map_or_else(Vec::new, |c| cancel.commands(&c.queue))
 }
 
+/// The answers the player owes within the week.
+fn urgent_now(session: &Session) -> Vec<crate::urgent::Urgent> {
+    session.player().map_or_else(Vec::new, |me| {
+        crate::urgent::waiting(session.world(), me, session.clock().date)
+    })
+}
+
 /// Applies one command.
 fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
     ctl.applied += 1;
     match command {
         Command::SetPaused(p) => {
             ctl.paused = p;
+            if !p {
+                ctl.stopped.clear();
+            }
             ctl.changed = true;
         }
+        Command::PauseUrgent(on) => ctl.pause_urgent = on,
         Command::SetSpeed(s) => {
             ctl.speed = s.clamp(1, 5);
             ctl.changed = true;
@@ -2334,6 +2353,8 @@ fn run(
     let mut ctl = Control {
         applied: 0,
         paused: true,
+        pause_urgent: true,
+        stopped: Vec::new(),
         speed: 2,
         changed: false,
         reread: false,
@@ -2351,6 +2372,8 @@ fn run(
         .hash
         .clone();
     let mut hash_tick = session.clock().tick;
+    let mut watch = crate::urgent::Watch::default();
+    watch.look(session.player(), &urgent_now(&session));
     let mut debt = 0.0f64;
     let mut last = Instant::now();
     loop {
@@ -2385,6 +2408,11 @@ fn run(
                 debt -= 1.0;
                 ctl.changed = true;
                 month_turned |= session.clock().date.day == 1;
+                let urgent = urgent_now(&session);
+                if watch.look(session.player(), &urgent) && ctl.pause_urgent {
+                    ctl.paused = true;
+                    ctl.stopped = urgent;
+                }
                 if !drain(&mut session, &mut ctl, &rx) {
                     return;
                 }
@@ -2413,7 +2441,12 @@ fn run(
             extras.build.clone_from(&ctl.build);
             extras.built = ctl.built.len();
             monthly = Monthly::read(&session, &rules, &extras, &monthly);
-            let snap = snapshot_of(
+            if !ctl.stopped.is_empty() {
+                // What was answered meanwhile no longer explains the pause.
+                let now = urgent_now(&session);
+                ctl.stopped.retain(|u| now.iter().any(|n| n.key == u.key));
+            }
+            let mut snap = snapshot_of(
                 &session,
                 ctl.paused,
                 ctl.speed,
@@ -2421,6 +2454,7 @@ fn run(
                 monthly.clone(),
                 &rules,
             );
+            snap.stopped.clone_from(&ctl.stopped);
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
         }

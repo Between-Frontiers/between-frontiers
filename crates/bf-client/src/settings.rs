@@ -61,6 +61,8 @@ pub struct Settings {
     pub map_tilt: bool,
     /// The notices come and open without movement.
     pub reduce_motion: bool,
+    /// The clock stops once when an answer with a price is about to lapse (`urgent`).
+    pub pause_urgent: bool,
     /// Interval of the automatic restore points.
     pub autosave: Autosave,
     /// Automatic points kept per campaign; older ones rotate out.
@@ -100,6 +102,7 @@ impl Default for Settings {
             map_table: true,
             map_tilt: true,
             reduce_motion: false,
+            pause_urgent: true,
             autosave: Autosave::Quarterly,
             autosave_keep: 5,
             point_before_risk: true,

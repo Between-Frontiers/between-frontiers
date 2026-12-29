@@ -135,6 +135,19 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> bool {
                         bf_ui_kit::body(ui, &shared.tr("settings-reduce-motion"));
                     });
 
+                    ui.horizontal(|ui| {
+                        let mut stop = shared.settings.pause_urgent;
+                        let tip = shared.tr("settings-pause-urgent-tip");
+                        if bf_ui_kit::toggle(ui, &mut stop)
+                            .on_hover_text(&tip)
+                            .changed()
+                        {
+                            shared.settings.pause_urgent = stop;
+                            shared.persist_settings();
+                        }
+                        bf_ui_kit::body(ui, &shared.tr("settings-pause-urgent"));
+                    });
+
                     let label = shared.tr("settings-keys");
                     let leader =
                         super::keys_editor::leader_name(shared, shared.keys.config().leader);

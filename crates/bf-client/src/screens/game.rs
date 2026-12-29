@@ -131,6 +131,8 @@ pub struct State {
     sound: crate::sound::Watch,
     /// What the country was told, and the stack that shows it.
     notices: super::notices::Notices,
+    /// `Settings::pause_urgent` as the simulation has it.
+    pause_urgent: bool,
 }
 
 /// A save the simulation is writing: its answer, and what to record once it is on disk.
@@ -162,6 +164,7 @@ impl State {
             warned_size: false,
             sound: Default::default(),
             notices: Default::default(),
+            pause_urgent: true,
             save: ready.save,
             sim: ready.sim,
             selected: None,
@@ -693,6 +696,10 @@ fn end_pick(state: &mut State, shared: &mut Shared, year: i32) {
 fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
     let mut out = None;
     let now = ui.input(|i| i.time);
+    if state.pause_urgent != shared.settings.pause_urgent {
+        state.pause_urgent = shared.settings.pause_urgent;
+        state.sim.send(Command::PauseUrgent(state.pause_urgent));
+    }
     // Asked before the snapshot is taken: true, then, of the snapshot itself.
     let settled = state.sim.settled();
     let answered = state.sim.answered();

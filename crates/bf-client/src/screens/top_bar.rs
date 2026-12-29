@@ -1357,6 +1357,17 @@ fn banner_ui(
     }
 }
 
+/// What stopped the clock: `id` with the kind of the answer that is due.
+fn stopped_words(i18n: &I18n, id: &str, u: &crate::urgent::Urgent) -> String {
+    i18n.tr_args(
+        &format!("{id}-{}", u.kind.key()),
+        &[
+            ("country", Arg::String(country_name(i18n, &u.from))),
+            ("days", Arg::Num(u.days.unwrap_or_default() as f64)),
+        ],
+    )
+}
+
 /// Date and speed, in a panel at the top right.
 fn time_panel(
     ui: &mut Ui,
@@ -1476,13 +1487,19 @@ fn time_panel(
         stamp(font),
         d::STAMP,
     );
+    let stopped = snap.stopped.first().filter(|_| snap.paused);
     if snap.paused {
+        // Stopped by itself: what for, in red.
+        let (text, ink) = stopped.map_or_else(
+            || (i18n.tr("game-paused"), d::INK),
+            |u| (stopped_words(i18n, "bar-stopped", u), d::STAMP),
+        );
         painter.text(
             Pos2::new(date_rect.center().x, date_rect.bottom() - 9.0),
             Align2::CENTER_CENTER,
-            i18n.tr("game-paused"),
+            text,
             typed_bold(size::TIP),
-            d::INK,
+            ink,
         );
     } else {
         let pip = Vec2::new(16.0, 4.0);
@@ -1496,8 +1513,17 @@ fn time_panel(
             painter.rect_filled(Rect::from_min_size(min, pip), radius::XS, fill);
         }
     }
+    let mut why = String::new();
+    if stopped.is_some() {
+        for u in &snap.stopped {
+            why += &stopped_words(i18n, "bar-stopped-tip", u);
+            why.push('\n');
+        }
+        why += &i18n.tr("bar-stopped-resume");
+        why.push('\n');
+    }
     let tip = format!(
-        "{}\n{}",
+        "{why}{}\n{}",
         i18n.tr_args("bar-date-tip", &[("speed", Arg::Num(snap.speed as f64))]),
         i18n.tr_args(
             "hud-engine",

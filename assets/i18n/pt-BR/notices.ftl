@@ -110,3 +110,22 @@ notices-border-terms = Um acordo sem mudança de território não foi cumprido.
 hud-change-line = { $year }: { $now }. { $before }: { $was }.
 
 settings-reduce-motion = Reduzir movimento nos avisos
+settings-pause-urgent = Pausar em aviso urgente
+settings-pause-urgent-tip = Quando faltam 7 dias ou menos para vencer uma proposta de paz, uma exigência ou o chamado de um aliado, o tempo para. Cada aviso para o tempo uma vez só.
+
+## O relógio parou sozinho
+bar-stopped-peace-offer = { $days ->
+    [0] Paz vence hoje
+    [1] Paz vence em 1 dia
+   *[other] Paz vence em { $days } dias
+}
+bar-stopped-answer = Exigência a vencer
+bar-stopped-call = Aliado à espera
+bar-stopped-tip-peace-offer = { $days ->
+    [0] O tempo parou: a proposta de paz { DE($country) } vence hoje.
+    [1] O tempo parou: a proposta de paz { DE($country) } vence em 1 dia.
+   *[other] O tempo parou: a proposta de paz { DE($country) } vence em { $days } dias.
+}
+bar-stopped-tip-answer = O tempo parou: a exigência { DE($country) } vence nesta semana. Sem resposta, vale como recusa.
+bar-stopped-tip-call = O tempo parou: o chamado { DE($country) } à guerra vence nesta semana.
+bar-stopped-resume = Ao soltar a pausa, a velocidade volta como estava. Em Configurações dá para desligar esta pausa.

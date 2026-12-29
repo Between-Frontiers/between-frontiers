@@ -110,3 +110,22 @@ notices-border-terms = An agreement without a change of territory was not carrie
 hud-change-line = { $year }: { $now }. { $before }: { $was }.
 
 settings-reduce-motion = Reduce motion in the notices
+settings-pause-urgent = Pause on an urgent notice
+settings-pause-urgent-tip = When a peace offer, a demand or the call of an ally has 7 days or less left, time stops. Each notice stops it only once.
+
+## The clock stopped by itself
+bar-stopped-peace-offer = { $days ->
+    [0] Peace: last day
+    [1] Peace: 1 day left
+   *[other] Peace: { $days } days left
+}
+bar-stopped-answer = A demand is due
+bar-stopped-call = An ally is waiting
+bar-stopped-tip-peace-offer = { $days ->
+    [0] Time stopped: the peace offered by { ART($country) } lapses today.
+    [1] Time stopped: the peace offered by { ART($country) } lapses in 1 day.
+   *[other] Time stopped: the peace offered by { ART($country) } lapses in { $days } days.
+}
+bar-stopped-tip-answer = Time stopped: the demand of { ART($country) } lapses this week. Without an answer, it counts as a refusal.
+bar-stopped-tip-call = Time stopped: the call to war of { ART($country) } lapses this week.
+bar-stopped-resume = When you resume, the speed is what it was. This pause can be turned off in Settings.

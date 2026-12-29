@@ -76,6 +76,12 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// To let it lapse has a price: the war goes on, the demand is refused, the ally is on its own.
+    /// A common proposal only goes away.
+    pub fn costly(self) -> bool {
+        matches!(self, Kind::PeaceOffer | Kind::Answer | Kind::Call)
+    }
+
     /// The name in the message ids (`notices-many-<key>`) and in the log of the long test.
     pub fn key(self) -> &'static str {
         match self {
@@ -284,9 +290,9 @@ impl Notice {
         self.nature == Nature::Asks && self.deadline().is_some()
     }
 
-    /// Pressing, and the player has not looked at it: it stays open.
+    /// Pressing, with a price if it lapses, and the player has not looked at it: it stays open.
     pub fn stands(&self) -> bool {
-        self.fresh && self.pressing()
+        self.fresh && self.kind.costly() && self.pressing()
     }
 }
 
@@ -459,7 +465,7 @@ impl Reader {
                 }
             }
             // An answer still due when the campaign opens may never have been looked at.
-            let due = events[0].nature == Nature::Asks && events[0].deadline.is_some();
+            let due = events[0].kind.costly() && events[0].deadline.is_some();
             self.turn += 1;
             self.notices.push(Notice {
                 group,
@@ -1199,8 +1205,18 @@ mod tests {
         assert_eq!(r.notices().len(), 3);
         let mut more = all(1);
         more.push(asks(9, 4));
+        // A common proposal waits on its disc, with the time it has.
+        more.push(Event {
+            kind: Kind::Proposal,
+            ..asks(10, 1)
+        });
         r.apply(reading(at(1, 19), more), false);
         assert_eq!(standing(&r), ["answer.9"]);
+        assert!(
+            r.notices()
+                .iter()
+                .any(|n| n.group == "answer.10" && n.pressing())
+        );
     }
 
     /// A notice out of sight is heard when it comes in sight, not before.
