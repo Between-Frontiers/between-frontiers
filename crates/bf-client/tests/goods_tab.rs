@@ -108,6 +108,14 @@ fn the_market_is_read_good_by_good() {
     steps(&mut h);
     h.get_by_label("Goods").click();
     steps(&mut h);
+    // The list sorts by a number that has no column of its own.
+    let sorts = egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox);
+    h.get(sorts).click();
+    steps(&mut h);
+    h.get_by_label("Imports").click();
+    steps(&mut h);
+    let sorts = egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox);
+    assert_eq!(h.get(sorts).value().as_deref(), Some("Imports"));
     // Iron ore is listed; the search narrows the list to it.
     assert!(
         h.query_by_label("Iron ore").is_some(),

@@ -24,7 +24,7 @@ const TABLE_LEAST: f32 = ROW + 10.0 + ROW * 2.0 + space::XXL;
 /// Width from which the card sets the price beside the makers and the takers.
 const CARD_COLUMNS: f32 = 800.0;
 
-/// What the table is sorted by, in the order of its columns.
+/// What the table is sorted by: its columns, and the numbers that share the bar's one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sort {
     Name,
@@ -34,7 +34,26 @@ pub enum Sort {
     Asked,
     Price,
     Stock,
+    Short,
+    Made,
+    Used,
+    Imports,
+    Exports,
 }
+
+/// The sorts the list "sort by" offers, in its order.
+const SORTS: [(Sort, &str); 10] = [
+    (Sort::Situation, "goods-col-situation"),
+    (Sort::Short, "goods-short"),
+    (Sort::Made, "goods-sort-made"),
+    (Sort::Used, "goods-sort-used"),
+    (Sort::Imports, "goods-sort-imports"),
+    (Sort::Exports, "goods-sort-exports"),
+    (Sort::Asked, "goods-sort-asked"),
+    (Sort::Price, "goods-col-price"),
+    (Sort::Stock, "goods-col-stock"),
+    (Sort::Name, "goods-col-good"),
+];
 
 /// The tab's state.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -240,6 +259,7 @@ pub fn show(
                 st.category = Some((*c).to_owned());
             }
         }
+        sort_by(ui, i18n, st);
         // The search ends the last row of the categories, or takes the next one whole.
         let label = i18n.tr("goods-search");
         ui.allocate_ui_with_layout(
@@ -282,6 +302,11 @@ pub fn show(
         Sort::Asked => rows.sort_by(most(|g| g.asked)),
         Sort::Price => rows.sort_by(most(|g| g.price)),
         Sort::Stock => rows.sort_by(most(|g| g.stock.unwrap_or(-1.0))),
+        Sort::Short => rows.sort_by(most(|g| g.short)),
+        Sort::Made => rows.sort_by(most(|g| g.made)),
+        Sort::Used => rows.sort_by(most(|g| g.used)),
+        Sort::Imports => rows.sort_by(most(|g| g.imports)),
+        Sort::Exports => rows.sort_by(most(|g| g.exports)),
     }
     if st.reversed {
         rows.reverse();
@@ -335,7 +360,11 @@ pub fn show(
         None,
         Some(Sort::Stock),
     ];
-    let on = sorts.iter().position(|s| *s == Some(st.sort)).unwrap_or(1);
+    // Past the last column when sorted by a number that has none.
+    let on = sorts
+        .iter()
+        .position(|s| *s == Some(st.sort))
+        .unwrap_or(sorts.len());
     let ascending = (st.sort == Sort::Name) != st.reversed;
     let pressed = table.heads(
         ui,
@@ -412,6 +441,25 @@ pub fn show(
 }
 
 /// A filter of a row of them; whether it was pressed.
+/// The list "sort by": the most first, or A to Z for the name.
+fn sort_by(ui: &mut Ui, i18n: &I18n, st: &mut GoodsUi) {
+    bf_ui_kit::small(ui, &i18n.tr("goods-sort"));
+    let word = |s: Sort| {
+        let id = SORTS.iter().find(|(x, _)| *x == s).map_or("", |(_, id)| id);
+        egui::RichText::new(i18n.tr(id)).font(sans(size::SMALL))
+    };
+    egui::ComboBox::from_id_salt("goods-sort")
+        .selected_text(word(st.sort))
+        .show_ui(ui, |ui| {
+            for (s, _) in SORTS {
+                if ui.selectable_label(st.sort == s, word(s)).clicked() {
+                    st.sort = s;
+                    st.reversed = false;
+                }
+            }
+        });
+}
+
 fn chip(ui: &mut Ui, label: &str, on: bool, family: char, id: &str, k: usize) -> bool {
     let b = if on {
         Button::primary(label)
