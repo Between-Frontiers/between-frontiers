@@ -6,8 +6,13 @@ mod common;
 
 use bf_client::hud::WindowPlace;
 use bf_client::influence_view::{ISSUES, InfluenceView, IssueRow, Pair};
+use bf_client::screens::crisis::{self, DemandUi};
 use bf_client::screens::influence;
-use bf_i18n::{I18n, Locale};
+use bf_client::screens::journal::Response;
+use bf_client::text::state_name;
+use bf_client::world::World;
+use bf_i18n::{Arg, I18n, Locale};
+use bf_sim::treaty::{ClauseKind, Proposal};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{Queryable, by};
@@ -95,4 +100,81 @@ fn the_influence_list_is_searched_and_cleared() {
         h.run_steps(4);
         assert!(has(&h, "24 de 24"));
     }
+}
+
+/// Two states marked, one of them out of the search: the screen says so and names both beside the
+/// button, in the two steps, and the demand takes both.
+#[test]
+fn a_state_the_search_hides_is_still_demanded() {
+    let i18n = i18n();
+    let root = common::layout::root();
+    let world = World::load(
+        &root.join("assets/map/provinces.ron"),
+        &root.join("data/scenario/1925/countries.ron"),
+    )
+    .expect("the world");
+    let states = world.states_of("USA");
+    assert!(states.len() > bf_ui_kit::list::LONG);
+    let named: Vec<(String, String)> = states
+        .iter()
+        .map(|s| (s.def.key.clone(), state_name(&i18n, &s.def)))
+        .collect();
+    let folded = bf_ui_kit::list::folded;
+    let one = &named[0];
+    let other = named
+        .iter()
+        .find(|s| !folded(&s.1).contains(&folded(&one.1)))
+        .expect("another state");
+    let mut h = Harness::builder()
+        .with_size(egui::vec2(900.0, 1000.0))
+        .build_ui_state(
+            |ui, (d, sent): &mut (DemandUi, Option<Proposal>)| {
+                bf_ui_kit::theme::install(ui.ctx());
+                let mut out = Response::default();
+                crisis::show_demand(
+                    ui,
+                    &i18n,
+                    Some(&world),
+                    "GBR",
+                    Some("USA"),
+                    None,
+                    None,
+                    d,
+                    &mut out,
+                );
+                if let Some((_, p)) = out.crisis_demand {
+                    *sent = Some(p);
+                }
+            },
+            (DemandUi::default(), None),
+        );
+    h.run_steps(4);
+    for (_, name) in [one, other] {
+        h.get(by().role(Role::CheckBox).label(name))
+            .click_accesskit();
+        h.run_steps(4);
+    }
+    let hidden = i18n.tr_args("list-states-hidden", &[("n", Arg::Num(1.0))]);
+    assert!(!has(&h, &hidden));
+    search(&mut h, &one.1);
+    assert!(has(&h, &hidden), "the screen says one is hidden");
+    let mut names = [one.1.clone(), other.1.clone()];
+    names.sort_by_cached_key(|n| folded(n));
+    let what = i18n.tr("crisis-demand-states");
+    let all = format!("{what} (2): {}", names.join(", "));
+    assert!(has(&h, &all), "both are named before the review");
+    h.get_by_label(&i18n.tr("crisis-demand-review"))
+        .click_accesskit();
+    h.run_steps(4);
+    assert!(has(&h, &all), "and before sending");
+    h.get_by_label(&i18n.tr("crisis-demand-send"))
+        .click_accesskit();
+    h.run_steps(4);
+    let sent = h.state().1.as_ref().expect("the demand sent");
+    let ClauseKind::CedeStates { states } = &sent.clauses[0].kind else {
+        panic!("not a cession");
+    };
+    let mut marked = [one.0.clone(), other.0.clone()];
+    marked.sort();
+    assert_eq!(states[..], marked);
 }

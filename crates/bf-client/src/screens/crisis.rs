@@ -535,6 +535,8 @@ pub fn show_demand(
                     d.states.contains(key)
                 })
                 .show(ui, i18n, |(_, (_, name))| name.clone());
+            let in_sight = shown.iter().filter(|(_, (key, _))| d.states.contains(key));
+            list_tools::marked_out_of_sight(ui, i18n, d.states.len(), in_sight.count());
             egui::ScrollArea::vertical()
                 .id_salt("crisis-demand-states")
                 .max_height(140.0)
@@ -633,6 +635,14 @@ pub fn show_demand(
         }
     }
     bf_ui_kit::gap(ui, space::SM);
+    // Every state of the demand by name, in both steps: read from what is sent, not from the list.
+    for clause in &p.clauses {
+        if let ClauseKind::CedeStates { states } = &clause.kind {
+            let what = i18n.tr("crisis-demand-states");
+            let all = list_tools::every_state(i18n, Some(world), what, states);
+            bf_ui_kit::body(ui, &all);
+        }
+    }
     if !d.confirming {
         let next = Button::secondary(&i18n.tr("crisis-demand-review"))
             .size(ButtonSize::Medium)

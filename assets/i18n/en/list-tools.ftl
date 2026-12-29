@@ -73,3 +73,5 @@ list-keys-without = without a key
 list-pick-searched = Only what the search finds is lit: “{ $text }”.
 list-pick-clear = Clear search
 list-selected-hidden = Selected, but out of the list: { $n }
+list-states-hidden = The search or the filter hides { N($n, "marked state", "marked states") }, still marked.
+list-states-all = { $what } ({ $n }): { $names }

@@ -18,6 +18,7 @@ use bf_ui_kit::list::{self, LONG, Order, State, Words, folded};
 use egui::Ui;
 
 use crate::keys;
+use crate::world::World;
 
 type Keep<'a, T> = Box<dyn Fn(&T) -> bool + 'a>;
 type Compare<'a, T> = Box<dyn Fn(&T, &T) -> Ordering + 'a>;
@@ -206,6 +207,38 @@ impl<'a, T> ListTools<'a, T> {
         state.store(ui.ctx(), id);
         (left, Some(placed.search))
     }
+}
+
+/// How many of the `marked` the search or the filter leaves out of the list drawn (`shown` of them
+/// are in it): they are still marked, and the player has to know.
+pub fn marked_out_of_sight(ui: &mut Ui, i18n: &I18n, marked: usize, shown: usize) {
+    let n = marked.saturating_sub(shown);
+    if n > 0 {
+        let n = [("n", Arg::Num(n as f64))];
+        bf_ui_kit::warn(ui, &i18n.tr_args("list-states-hidden", &n));
+    }
+}
+
+/// `what`, how many states and all their names: "Estados a ceder (2): Alsácia, Lorena". It takes
+/// the keys that are sent, so that one the map does not know is still told.
+pub fn every_state(i18n: &I18n, world: Option<&World>, what: String, keys: &[String]) -> String {
+    let mut names: Vec<String> = keys
+        .iter()
+        .map(|k| {
+            world
+                .and_then(|w| w.states.iter().find(|s| s.def.key == *k))
+                .map_or_else(|| k.clone(), |s| crate::text::state_name(i18n, &s.def))
+        })
+        .collect();
+    names.sort_by_cached_key(|n| folded(n));
+    i18n.tr_args(
+        "list-states-all",
+        &[
+            ("what", Arg::String(what)),
+            ("n", Arg::String(names.len().to_string())),
+            ("names", Arg::String(names.join(", "))),
+        ],
+    )
 }
 
 /// "12 of 160".
