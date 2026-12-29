@@ -24,6 +24,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 use std::sync::Arc;
 
+use crate::campaign_view::CampaignView;
 use crate::forces_view::LevelsView;
 
 mod bills;
@@ -217,7 +218,14 @@ pub enum Kind {
     },
     /// FN4: the ships and aircraft that retire next January (from October).
     Aging,
+    /// The adult literacy campaign: under way, or possible where enough adults cannot read.
+    Campaign {
+        running: bool,
+    },
 }
+
+/// The id of the literacy campaign's entry.
+pub const LITERACY: &str = "literacy-campaign";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fiscal {
@@ -258,6 +266,7 @@ impl Kind {
             Kind::Gold => "gold".into(),
             Kind::Slump { .. } => "slump".into(),
             Kind::Aging => "aging".into(),
+            Kind::Campaign { .. } => LITERACY.into(),
         }
     }
 }
@@ -319,6 +328,8 @@ pub struct Entry {
     pub service: Option<crate::forces_view::ServiceView>,
     /// The economic crisis' entry, which has a page of its own.
     pub slump: Option<SlumpView>,
+    /// The literacy campaign's entry: its figures.
+    pub campaign: Option<Arc<CampaignView>>,
 }
 
 /// Works of one building, public or private, for the side panel: one line however many
@@ -394,6 +405,20 @@ impl Journal {
             e.put_to(l);
         }
         j.levels = Some(l.clone());
+        Arc::new(j)
+    }
+
+    /// The journal with the literacy campaign's entry put to `campaign`: a command starts or stops
+    /// one within the month the rest was read in.
+    pub fn with_campaign(self: Arc<Self>, campaign: Option<&Arc<CampaignView>>) -> Arc<Self> {
+        let campaign = campaign.filter(|v| v.listed());
+        let now = self.entry(LITERACY).and_then(|e| e.campaign.as_ref());
+        if now == campaign {
+            return self;
+        }
+        let mut j = Self::clone(&self);
+        j.entries.retain(|e| e.id != LITERACY);
+        j.entries.extend(campaign.map(campaign_entry));
         Arc::new(j)
     }
 
@@ -901,6 +926,32 @@ fn programme_entry(
     out.push(e);
 }
 
+/// The literacy campaign: an agenda with one decision, to start or to stop. Its page draws its
+/// figures itself (`screens/campaign.rs`).
+fn campaign_entry(v: &Arc<CampaignView>) -> Entry {
+    let running = v.running();
+    let mut e = entry(
+        Kind::Campaign { running },
+        Tone::Neutral,
+        label("campaign-title"),
+        label("campaign-cause"),
+        Screen::Budget,
+    );
+    e.id = LITERACY.to_owned();
+    // The bar is of the school years done, each in January; only possible, there is none.
+    e.progress = running.then(|| {
+        let done = f32::from(v.years.saturating_sub(v.outlook.years_left));
+        (
+            done / f32::from(v.years.max(1)),
+            label("campaign-year")
+                .value("year", Value::Count(i64::from(v.year())))
+                .value("years", Value::Count(i64::from(v.years))),
+        )
+    });
+    e.campaign = Some(Arc::clone(v));
+    e
+}
+
 fn entry(kind: Kind, tone: Tone, title: Label, cause: Label, screen: Screen) -> Entry {
     Entry {
         id: String::new(),
@@ -917,6 +968,7 @@ fn entry(kind: Kind, tone: Tone, title: Label, cause: Label, screen: Screen) -> 
         screen,
         service: None,
         slump: None,
+        campaign: None,
     }
 }
 

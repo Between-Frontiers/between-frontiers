@@ -26,6 +26,8 @@ const SCROLL_GUTTER: f32 = 16.0;
 #[derive(Clone, Debug, Default)]
 pub struct Window {
     pub picked: Option<String>,
+    /// The literacy campaign's order just given, until the simulation carries it out.
+    pub literacy_sent: Option<bool>,
     /// The decision to free land, while it is open.
     pub liberate: Liberate,
     /// A decision clicked once and waiting for its confirmation (the entry id).
@@ -236,6 +238,8 @@ pub struct Response {
     pub liberate: Option<(Vec<String>, Option<String>, bool)>,
     /// The player confirmed mobilizing (`true`) or sending the reserve home (`false`).
     pub mobilize: Option<bool>,
+    /// The player confirmed starting (`true`) or stopping the literacy campaign.
+    pub literacy: Option<bool>,
     /// The player confirmed a new length of military service, months.
     pub service_months: Option<u16>,
     /// The player confirmed an answer to a demand of independence: (unit, answer).
@@ -393,12 +397,14 @@ fn group_key(kind: &Kind) -> &'static str {
         | Kind::CivilWar(_)
         | Kind::NuclearProgramme { .. }
         | Kind::Aging => "journal-group-forces",
+        Kind::Campaign { .. } => "journal-group-society",
     }
 }
 
 /// Agendas first: entries with a condition and a consequence. Then what is only followed.
-const AGENDAS: [&str; 3] = [
+const AGENDAS: [&str; 4] = [
     "journal-group-politics",
+    "journal-group-society",
     "journal-group-fiscal",
     "journal-group-forces",
 ];
@@ -1382,6 +1388,10 @@ pub fn show(
                         window.picked = Some(id.to_owned());
                     }
                     decision(ui, i18n, picked, &mut window.confirm, &mut out);
+                    if let Some(v) = &picked.campaign {
+                        let (confirm, sent) = (&mut window.confirm, &mut window.literacy_sent);
+                        super::campaign::show(ui, i18n, v, confirm, sent, &mut out);
+                    }
                     if let Some(s) = &picked.service {
                         service(
                             ui,

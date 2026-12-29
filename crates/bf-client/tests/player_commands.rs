@@ -45,8 +45,8 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "LiteracyCampaign",
-        command: id::TAB_BUDGET,
-        files: &["screens/budget.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/campaign.rs"],
     },
     Surface {
         variant: "SetMigrationLaw",

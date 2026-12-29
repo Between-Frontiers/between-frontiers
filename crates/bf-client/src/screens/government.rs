@@ -131,9 +131,6 @@ pub struct Drafts {
     pub migration: Option<MigrationLaw>,
     pub rate: Option<Option<u16>>,
     pub bank: Option<CentralBank>,
-    /// The player is at the confirmation step of starting or stopping the literacy campaign.
-    /// Survives the ticks: a confirmation is not a draft.
-    pub campaign_confirm: bool,
     /// The budget levers as the player set them this tick (shown before the tick applies them).
     pub levers: Option<bf_sim::econ::levers::Levers>,
     /// Where the treasury issues, as the player set it this tick (`Some(None)`: the rule).
@@ -161,7 +158,7 @@ pub struct Drafts {
     /// (`Some(None)`: back to the folder).
     pub controls: Option<Option<bool>>,
     /// The player is at the second step of turning capital controls on or off; survives the
-    /// ticks, as the campaign's.
+    /// ticks: a confirmation is not a draft.
     pub controls_confirm: bool,
     /// Paid propaganda as set this tick (`Some(None)`: back to the rule).
     pub propaganda: Option<Option<u16>>,
@@ -175,7 +172,6 @@ impl Drafts {
         if self.tick != tick {
             *self = Self {
                 tick,
-                campaign_confirm: self.campaign_confirm,
                 controls_confirm: self.controls_confirm,
                 ..Self::default()
             };
@@ -236,6 +232,8 @@ pub struct TabContext<'a> {
     pub open_forces_entry: &'a mut bool,
     /// The link to the monuments, in the Agendas, was pressed.
     pub open_monuments: &'a mut bool,
+    /// The link to the literacy campaign, in the Agendas, was pressed.
+    pub open_campaign: &'a mut bool,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
 }
@@ -261,6 +259,8 @@ pub struct GovernmentResponse {
     pub open_forces_entry: bool,
     /// Open the Agendas on the monuments, in place of this window.
     pub open_monuments: bool,
+    /// Open the Agendas on the literacy campaign, in place of this window.
+    pub open_campaign: bool,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
 }
@@ -370,7 +370,6 @@ pub fn show(
     // A later tick carries what the player changed.
     if snap.tick > window.drafts.tick {
         window.drafts = Drafts {
-            campaign_confirm: window.drafts.campaign_confirm,
             controls_confirm: window.drafts.controls_confirm,
             ..Drafts::default()
         };
@@ -443,6 +442,7 @@ pub fn show(
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
+            open_campaign: &mut out.open_campaign,
             open_agreement: &mut out.open_agreement,
         };
         // What stays while the tab scrolls.

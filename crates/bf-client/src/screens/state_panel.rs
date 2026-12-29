@@ -489,7 +489,7 @@ fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
         "state-panel-scarcity-manual-note",
         &[
             ("empty", Arg::String(i18n.compact(short as f64))),
-            ("places", Arg::String(i18n.compact(s.places as f64))),
+            ("places", Arg::String(i18n.compact_of(s.places as f64))),
         ],
     );
     let noted = |ui: &mut Ui, name: &str, value: &str, note: &str| {

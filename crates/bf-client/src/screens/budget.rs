@@ -326,7 +326,7 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         let tip = i18n.tr_args(
             "gov-tip-class-tax",
             &[
-                ("people", arg(i18n.compact(v.class_people[c] as f64))),
+                ("people", arg(i18n.compact_of(v.class_people[c] as f64))),
                 ("income", arg(money(i18n, v.class_income[c] * WEEKS))),
                 ("rate", arg(pct(i18n, rate, 1))),
                 ("tax", arg(money(i18n, tax[c] * WEEKS))),
@@ -427,7 +427,7 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         i18n.tr_args(
             "gov-tip-payroll",
             &[
-                ("workers", arg(i18n.compact(v.gov_workers as f64))),
+                ("workers", arg(i18n.compact_of(v.gov_workers as f64))),
                 ("pay", arg(wage_pct.clone())),
             ],
         ),
@@ -675,106 +675,25 @@ pub(super) fn elsewhere(
     b.clicked() || keys::single(ui, id, letter, b.rect)
 }
 
-/// The adult literacy campaign, a budget programme: what it would cost and teach, or how it
-/// goes; starting and stopping it take a confirmation step.
+/// The adult literacy campaign while it runs: what it costs, and the way to its entry in the
+/// Agendas, where it is started and stopped.
 fn campaign(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
-    let Some(c) = v.campaign else { return };
     let i18n = cx.i18n;
-    bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::noted(ui, &i18n.tr("gov-campaign-note"), |ui| {
-        bf_ui_kit::heading(ui, &i18n.tr("gov-campaign"))
-    });
-    let gdp = v.gdp_last_year;
-    let running = c.years_left > 0;
-    if running {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr_args(
-                "gov-campaign-running",
-                &[
-                    ("years", arg(c.years_left.to_string())),
-                    ("taught", arg(i18n.compact(c.taught_last_year as f64))),
-                    (
-                        "cost",
-                        arg(with_gdp(
-                            i18n,
-                            money(i18n, c.cost_last_month * 12.0),
-                            c.cost_last_month * 12.0,
-                            gdp,
-                        )),
-                    ),
-                ],
-            ),
-        );
-    } else {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr_args(
-                "gov-campaign-offer",
-                &[
-                    ("illiterate", arg(i18n.compact(c.illiterate as f64))),
-                    ("enrolled", arg(i18n.compact(c.enrolled_per_year as f64))),
-                    ("readers", arg(i18n.compact(c.readers_per_year as f64))),
-                    (
-                        "cost",
-                        arg(with_gdp(
-                            i18n,
-                            money(i18n, c.cost_per_year),
-                            c.cost_per_year,
-                            gdp,
-                        )),
-                    ),
-                ],
-            ),
-        );
-    }
-    let (ask, key) = if running {
-        ("gov-campaign-stop", "gov.campaign.stop")
-    } else {
-        ("gov-campaign-start", "gov.campaign.start")
-    };
-    if !cx.drafts.campaign_confirm {
-        let b = ui.button(i18n.tr(ask));
-        let typed = keys::item(
-            ui,
-            'L',
-            key.into(),
-            if running { "stop" } else { "start" },
-            b.rect,
-        );
-        if b.clicked() || typed {
-            cx.drafts.campaign_confirm = true;
-        }
+    let Some(c) = v.campaign.filter(|c| c.years_left > 0) else {
         return;
+    };
+    bf_ui_kit::gap(ui, space::SM);
+    let yearly = c.cost_last_month * 12.0;
+    let line = if yearly > 0.0 {
+        let cost = with_gdp(i18n, money(i18n, yearly), yearly, v.gdp_last_year);
+        i18n.tr_args("campaign-budget", &[("cost", arg(cost))])
+    } else {
+        i18n.tr("campaign-budget-first")
+    };
+    let open = i18n.tr("campaign-budget-open");
+    if elsewhere(ui, &line, &open, 'L', "gov.link.campaign") {
+        *cx.open_campaign = true;
     }
-    // Confirmation step.
-    bf_ui_kit::body(
-        ui,
-        &i18n.tr_args(
-            if running {
-                "gov-campaign-confirm-stop"
-            } else {
-                "gov-campaign-confirm-start"
-            },
-            &[("cost", arg(money(i18n, c.cost_per_year)))],
-        ),
-    );
-    ui.horizontal(|ui| {
-        let yes = ui.button(i18n.tr("gov-campaign-yes"));
-        let yes_typed = keys::item(ui, 'L', "gov.campaign.yes".into(), "yes", yes.rect);
-        let no = ui.button(i18n.tr("gov-campaign-no"));
-        let no_typed = keys::item(ui, 'L', "gov.campaign.no".into(), "no", no.rect);
-        if yes.clicked() || yes_typed {
-            cx.commands.push(GameCommand::LiteracyCampaign {
-                tag: cx.tag.to_owned(),
-                on: !running,
-            });
-            cx.drafts.campaign_confirm = false;
-        }
-        if no.clicked() || no_typed {
-            cx.drafts.campaign_confirm = false;
-        }
-    });
 }
 
 /// Says that changes made while paused apply when the game runs.

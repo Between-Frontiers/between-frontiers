@@ -145,6 +145,7 @@ pub fn show(ui: &mut Ui, rect: Rect, src: Sources<'_>, fold: &mut Fold) -> Respo
             let content_top = ui.min_rect().top();
             crises(ui, &src, &mut out);
             economic_crisis(ui, &src, &mut out);
+            campaign_ended(ui, &src);
             rationed(ui, &src, &mut out);
             rival_mobilized(ui, &src, &mut out);
             against_us(ui, &src, &mut out);
@@ -1046,6 +1047,18 @@ fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
     if resp.clicked() || typed {
         out.open_journal = Some(Some(e.id.clone()));
     }
+}
+
+/// The literacy campaign that ran its years, the month it ended: what its last school year taught,
+/// and the literacy it began with against today's.
+fn campaign_ended(ui: &mut Ui, src: &Sources<'_>) {
+    let Some(e) = src.snap.campaign_ended.as_deref() else {
+        return;
+    };
+    let i18n = src.i18n;
+    let tint = tone_color(crate::journal::Tone::Neutral);
+    let title = i18n.tr("campaign-ended");
+    told(ui, &title, &super::campaign::ended_line(i18n, e), tint);
 }
 
 /// ET4: the news of the first crash of the world's largest exchange, a crowd before a building,

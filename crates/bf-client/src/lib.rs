@@ -5,6 +5,7 @@ pub mod app;
 pub mod army_view;
 pub mod blocs_view;
 pub mod buildings_view;
+pub mod campaign_view;
 pub mod characters_view;
 pub mod confidence_view;
 pub mod crisis_view;

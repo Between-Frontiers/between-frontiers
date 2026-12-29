@@ -382,7 +382,7 @@ pub fn show(
                     "lever-admin-computers",
                     &[
                         ("found", arg(i18n.compact(found))),
-                        ("ordered", arg(i18n.compact(ordered))),
+                        ("ordered", arg(i18n.compact_of(ordered))),
                     ],
                 ),
             );

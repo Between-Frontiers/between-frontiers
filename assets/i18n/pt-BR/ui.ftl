@@ -13,6 +13,14 @@ number-billions = { $count ->
     [one] { $value } bilhão
    *[other] { $value } bilhões
 }
+number-millions-of = { $count ->
+    [one] { $value } milhão de
+   *[other] { $value } milhões de
+}
+number-billions-of = { $count ->
+    [one] { $value } bilhão de
+   *[other] { $value } bilhões de
+}
 money-intl-dollars = US$ { $value }
 date-long = { $day ->
     [1] 1º

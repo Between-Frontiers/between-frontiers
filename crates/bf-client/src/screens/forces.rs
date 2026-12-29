@@ -1054,8 +1054,8 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             &i18n.tr_args(
                 "programme-ore-value",
                 &[
-                    ("mined", arg(i18n.compact(o.mined_year))),
-                    ("used", arg(i18n.compact(o.used_year))),
+                    ("mined", arg(i18n.compact_of(o.mined_year))),
+                    ("used", arg(i18n.compact_of(o.used_year))),
                 ],
             ),
         );
@@ -1064,7 +1064,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             &i18n.tr_args(
                 "programme-ore-market",
                 &[
-                    ("stock", arg(i18n.compact(o.stock))),
+                    ("stock", arg(i18n.compact_of(o.stock))),
                     ("price", arg(money_short(i18n, o.price))),
                     ("delivered", arg(pct(i18n, o.delivered * 100.0, 0))),
                 ],
