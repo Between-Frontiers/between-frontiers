@@ -77,7 +77,8 @@ fn a_campaign_under_way_starts_level() {
     bytes[at..at + 4].copy_from_slice(&BEFORE.to_le_bytes());
     let level = |w: &GameWorld| factors(w).iter().flatten().all(|f| *f == Fixed::ONE);
     let opened = decode_world(&bytes).unwrap();
-    assert_eq!(&opened, old.world());
+    // By hash: the save leaves out what the first week works out again.
+    assert_eq!(hash_of(&opened), hash_of(old.world()));
     let mut s = Session::new(opened, 1925, Date::new(1925, 2, 10), 2, Some(d.rules()));
     s.sim.run_until(Date::new(1925, 2, 11));
     assert!(level(s.world()));
