@@ -20,6 +20,7 @@ use super::defence_table::{TICK, arrow, tick, under_pointer};
 use super::fronts::{arrival, division_name, place_name};
 use super::government::TabContext;
 use super::journal::put_line;
+use super::list_tools::{self, ListTools};
 use crate::fronts_view::{DivisionRow, FrontsView};
 use crate::keys;
 
@@ -48,6 +49,11 @@ pub struct ContingentsUi {
     anchor: Option<u32>,
     /// The contingent being named and the name typed.
     naming: Option<(u32, String)>,
+    /// Those the search and the filter leave, in the order asked: written over the heads for the
+    /// lines under them.
+    found: Option<Vec<u32>>,
+    /// How many of those marked the search or the filter hides: the orders take them all the same.
+    hidden: usize,
 }
 
 /// A theatre and its contingents, by number.
@@ -91,9 +97,37 @@ fn columns(width: f32) -> [f32; 4] {
     [0.42, 0.53, 0.66, 1.0].map(|x| x * width)
 }
 
-/// The heads of the columns.
-pub fn heads(ui: &mut Ui, cx: &TabContext<'_>) {
+/// The search, the filter and the order over every contingent, whatever theatre is open.
+fn tools(ui: &mut Ui, i18n: &I18n, v: &FrontsView, st: &mut ContingentsUi) {
+    keep(st, v);
+    let all: Vec<&DivisionRow> = groups(v).into_iter().flat_map(|g| g.rows).collect();
+    let left = ListTools::new("contingents", all)
+        .own(i18n.tr("list-contingents-number"))
+        .filter(i18n.tr("list-marked"), |d| st.marked.contains(&d.id))
+        .filter(i18n.tr("list-contingents-front"), |d| {
+            matches!(d.place, Stand::Front(_)) && !d.moving()
+        })
+        .filter(i18n.tr("fronts-show-moving"), |d| d.moving())
+        .filter(i18n.tr("contingents-stationed"), |d| {
+            d.place == Stand::Theatre && !d.moving()
+        })
+        .sort(i18n.tr("list-most-men"), |a, b| b.men.cmp(&a.men))
+        .show(ui, i18n, |d| {
+            let place = theatre(i18n, d.theatre.as_deref().unwrap_or_default());
+            let stands = standing(i18n, v, d);
+            format!("{} {place} {stands}", division_name(i18n, v, d))
+        });
+    let found: Vec<u32> = left.iter().map(|d| d.id).collect();
+    st.hidden = st.marked.iter().filter(|id| !found.contains(id)).count();
+    st.found = Some(found);
+}
+
+/// The tools of the list and the heads of the columns.
+pub fn heads(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
+    if let Some(v) = cx.snap.army.as_deref() {
+        tools(ui, i18n, v, &mut cx.orders.contingents);
+    }
     let size = Vec2::new(ui.available_width(), ROW_H - space::XS);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     // As wide as the lines, which leave room for the scroll bar.
@@ -123,17 +157,28 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     let st = &mut cx.orders.contingents;
     keep(st, v);
-    let groups = groups(v);
+    let mut groups = groups(v);
     if groups.is_empty() {
         bf_ui_kit::gap(ui, space::SM);
         bf_ui_kit::muted(ui, &i18n.tr("contingents-none"));
         return;
     }
+    let alone = groups.len() == 1;
+    // Each theatre keeps those the search left, in the order asked; one with none leaves the list.
+    if let Some(found) = st.found.take() {
+        let place: BTreeMap<u32, usize> = found.into_iter().zip(0..).collect();
+        for g in &mut groups {
+            g.rows.retain(|d| place.contains_key(&d.id));
+            g.rows.sort_by_key(|d| place[&d.id]);
+        }
+        groups.retain(|g| !g.rows.is_empty());
+    }
+    let narrowed = list_tools::narrows(ui.ctx(), "contingents");
     let spacing = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = 0.0;
-    let alone = groups.len() == 1;
+    // What a search finds is in sight.
     let open: Vec<bool> = (groups.iter())
-        .map(|g| alone != st.turned.contains(g.key))
+        .map(|g| narrowed || alone != st.turned.contains(g.key))
         .collect();
     // A range goes over the lines in sight.
     let shown: Vec<u32> = (groups.iter().zip(&open))
@@ -142,7 +187,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>) {
         .collect();
     let mut nth = 0;
     for (k, (g, open)) in groups.iter().zip(&open).enumerate() {
-        theatre_row(ui, i18n, g, (k + 1, *open), st);
+        theatre_row(ui, i18n, g, (k + 1, *open, narrowed), st);
         if *open {
             for d in &g.rows {
                 nth += 1;
@@ -161,7 +206,7 @@ fn theatre_row(
     ui: &mut Ui,
     i18n: &I18n,
     g: &Group<'_>,
-    (nth, open): (usize, bool),
+    (nth, open, narrowed): (usize, bool, bool),
     st: &mut ContingentsUi,
 ) {
     let name = theatre(i18n, g.key);
@@ -231,7 +276,13 @@ fn theatre_row(
     let hit = Rect::from_center_size(center, Vec2::splat(ROW_H - space::XS));
     let id = ui.make_persistent_id(("contingents-all", g.key));
     let mark = ui.interact(hit, id, Sense::click());
-    let label = i18n.tr_args("contingents-mark-all", &[("theatre", arg(name))]);
+    // Of a list the player narrowed, the box takes those in sight, and says so.
+    let label = if narrowed {
+        let n = ("n", Arg::Num(g.rows.len() as f64));
+        i18n.tr_args("list-contingents-mark", &[n, ("theatre", arg(name))])
+    } else {
+        i18n.tr_args("contingents-mark-all", &[("theatre", arg(name))])
+    };
     mark.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, all_marked, &label));
     tick(ui, center, all_marked);
     let mark = mark
@@ -250,7 +301,9 @@ fn theatre_row(
     }
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     let id = format!("contingents.open.{}", g.key);
-    if (response.clicked() || keys::item(ui, 'G', id, &key, rect)) && !st.turned.remove(g.key) {
+    let pressed = response.clicked() || keys::item(ui, 'G', id, &key, rect);
+    // Under a search every theatre stays open: a press would only show once it is over.
+    if pressed && !narrowed && !st.turned.remove(g.key) {
         st.turned.insert(g.key.to_owned());
     }
 }
@@ -504,7 +557,11 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
         ("n", Arg::Num(ids.len() as f64)),
         ("men", arg(i18n.int(men as i64))),
     ];
-    let chosen = i18n.tr_args("contingents-chosen", &args);
+    let mut chosen = i18n.tr_args("contingents-chosen", &args);
+    if st.hidden > 0 {
+        let n = [("n", Arg::Num(st.hidden as f64))];
+        chosen = format!("{chosen} {}", i18n.tr_args("list-contingents-hidden", &n));
+    }
     // What keeps them from any order comes before what joining needs.
     let held = cc.check_split(&ids, PARTS[0]).err();
     let held = held.filter(|r| matches!(r, Refusal::OnFront | Refusal::Moving));
