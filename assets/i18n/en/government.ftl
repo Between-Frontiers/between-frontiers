@@ -223,7 +223,8 @@ gov-no-player = No country to govern in this campaign.
 
 gov-external = External accounts
 gov-external-year = External accounts of { $year }
-gov-external-none = External accounts appear in January after a full year.
+gov-external-so-far = External accounts of { $year } so far
+gov-external-none = The full year appears in January.
 gov-external-value = { $amount } · { $share } of GDP
 gov-external-line = { $line }: { $amount }
 gov-current-account = Current account

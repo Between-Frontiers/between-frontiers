@@ -9,6 +9,8 @@
 use bf_sim::demography::DemographyState;
 use bf_sim::demography::education::EducationState;
 use bf_sim::econ::Economy;
+use bf_sim::econ::confidence_series::ConfidenceSeries;
+use bf_sim::econ::mood::MoodState;
 use bf_sim::econ::payments::PaymentsState;
 use bf_sim::econ::state::{Market, Region};
 use bf_sim::game::{GameWorld, Rules, Session};
@@ -36,12 +38,20 @@ struct People {
     education: EducationState,
 }
 
+/// What the month's investment day writes down of the confidence and of the share market.
+#[derive(Clone)]
+struct Readings {
+    confidence: ConfidenceSeries,
+    mood: MoodState,
+}
+
 #[derive(Clone)]
 pub struct Forecast {
     /// The month foreseen.
     pub month: (i32, u8),
     accounts: Option<Accounts>,
     people: Option<People>,
+    readings: Option<Readings>,
     /// The treasury's weeks of the month, for the player's country.
     pub(crate) weeks: Vec<Week>,
 }
@@ -54,6 +64,8 @@ pub struct Foreseen {
     pub accounts: bool,
     /// Births, deaths, migration and the communities.
     pub people: bool,
+    /// The month's reading of the confidence and of the share market.
+    pub readings: bool,
 }
 
 /// Whether a week was run: the scenario opens with no demand anywhere.
@@ -69,6 +81,11 @@ pub fn week_closed_in(m: &Market) -> bool {
 /// Whether the people were counted once.
 pub fn people_counted(world: &GameWorld) -> bool {
     world.econ.regions.is_empty() || !world.demography.vital.is_empty()
+}
+
+/// Whether a month of the confidence was written down.
+pub fn month_read(world: &GameWorld) -> bool {
+    world.econ.markets.is_empty() || !world.confidence_series.months.is_empty()
 }
 
 impl Forecast {
@@ -93,6 +110,7 @@ impl Forecast {
             month: (first.year, first.month),
             accounts: None,
             people: None,
+            readings: None,
             weeks: Vec::new(),
         };
         for _ in 0..MOST_DAYS {
@@ -112,6 +130,12 @@ impl Forecast {
                     education: w.education.clone(),
                 });
             }
+            if people && out.readings.is_none() && month_read(w) {
+                out.readings = Some(Readings {
+                    confidence: w.confidence_series.clone(),
+                    mood: w.mood.clone(),
+                });
+            }
             if (day.year, day.month) == out.month {
                 out.weeks.extend(Week::closed_on(&copy, day));
             }
@@ -125,13 +149,14 @@ impl Forecast {
             month: self.month,
             accounts: self.accounts.is_some() && !week_closed(world),
             people: self.people.is_some() && !people_counted(world),
+            readings: self.readings.is_some() && !month_read(world),
         }
     }
 
     /// `world` with the figures it has not closed yet; `None` when it has them all.
     pub fn over(&self, world: &GameWorld) -> Option<GameWorld> {
         let on = self.stands(world);
-        if !on.accounts && !on.people {
+        if !on.accounts && !on.people && !on.readings {
             return None;
         }
         let mut out = world.clone();
@@ -140,6 +165,10 @@ impl Forecast {
         }
         if let Some(p) = self.people.as_ref().filter(|_| on.people) {
             p.lay(&mut out);
+        }
+        if let Some(r) = self.readings.as_ref().filter(|_| on.readings) {
+            out.confidence_series.clone_from(&r.confidence);
+            out.mood.clone_from(&r.mood);
         }
         Some(out)
     }
@@ -245,11 +274,25 @@ impl People {
     }
 }
 
+/// What closes the figures of a screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closes {
+    /// The economy's week.
+    Week,
+    /// The month's count of the people and its investment day.
+    Month,
+}
+
 impl Foreseen {
-    /// "Previsto para janeiro de 1925, sem contar ordens novas."
-    pub fn tip(self, i18n: &bf_i18n::I18n) -> String {
+    /// "Previsto para a primeira semana de janeiro de 1925, sem contar ordens novas." `None` once
+    /// the campaign's own figures closed.
+    pub fn tip(self, i18n: &bf_i18n::I18n, closes: Closes) -> Option<String> {
+        let (on, key) = match closes {
+            Closes::Week => (self.accounts, "forecast-tip-week"),
+            Closes::Month => (self.people || self.readings, "forecast-tip"),
+        };
         let month = crate::text::month_year(i18n, self.month);
-        i18n.tr_args("forecast-tip", &[("month", bf_i18n::Arg::String(month))])
+        on.then(|| i18n.tr_args(key, &[("month", bf_i18n::Arg::String(month))]))
     }
 
     /// Kept for the frame's screens, which mark their figures with [`noted`].
@@ -267,11 +310,12 @@ fn note() -> egui::Id {
     egui::Id::unique("figures-foreseen")
 }
 
-/// The line of a screen that says how its figures are read, with the month they are foreseen for
-/// under the pointer while they are.
-pub fn noted(line: egui::Response, i18n: &bf_i18n::I18n) -> egui::Response {
-    match line.ctx.data(|d| d.get_temp::<Foreseen>(note())) {
-        Some(f) => line.on_hover_text(bf_ui_kit::tooltip_text(&f.tip(i18n))),
+/// The line of a screen that says how its figures are read, with the week or the month they are
+/// foreseen for under the pointer while they are.
+pub fn noted(line: egui::Response, i18n: &bf_i18n::I18n, closes: Closes) -> egui::Response {
+    let on = line.ctx.data(|d| d.get_temp::<Foreseen>(note()));
+    match on.and_then(|f| f.tip(i18n, closes)) {
+        Some(tip) => line.on_hover_text(bf_ui_kit::tooltip_text(&tip)),
         None => line,
     }
 }

@@ -329,7 +329,11 @@ fn buildings(
     window: &mut Window,
 ) -> Option<Act> {
     ui.spacing_mut().item_spacing.y = space::XS;
-    crate::forecast::noted(bf_ui_kit::small(ui, &i18n.tr("economy-basis")), i18n);
+    crate::forecast::noted(
+        bf_ui_kit::small(ui, &i18n.tr("economy-basis")),
+        i18n,
+        crate::forecast::Closes::Week,
+    );
     // The state's own firms: their profit or loss is the treasury's.
     let (state, building) = v.state_levels();
     bf_ui_kit::small(

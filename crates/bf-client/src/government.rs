@@ -4,6 +4,7 @@
 //! dollars at 1925 base prices) and the screens say how they turn them into yearly figures.
 
 use bf_sim::econ::money::Money;
+use bf_sim::econ::payments::{Lines, PaymentsView};
 use bf_sim::econ::public::CLASS_OF;
 use bf_sim::econ::state::{Budget, Laws, TAX_CLASSES};
 use bf_sim::game::GameWorld;
@@ -97,7 +98,9 @@ pub struct GovernmentView {
     /// rate: the part of `Budget::debt` that `Money::total_debt` leaves out.
     pub owed_governments: f64,
     /// The balance of payments of the last full year (`econ::payments::view`).
-    pub payments: bf_sim::econ::payments::PaymentsView,
+    pub payments: PaymentsView,
+    /// The balance of the year that runs, until its first closes; no GDP to read it against.
+    pub payments_so_far: Option<PaymentsView>,
     /// The exchange regime, reserves and capital; `None` while the gold standard is off.
     pub gold: Option<crate::gold_view::GoldView>,
     /// The state's offices with computers; `None` without `computer_efficiency` and
@@ -283,6 +286,38 @@ impl GovernmentView {
     }
 }
 
+/// The lines of market `ci` since 1 January of `year`, out of the world's own record, which the
+/// save keeps. `None` before the first week of that year.
+pub fn payments_so_far(world: &GameWorld, ci: usize, year: i32) -> Option<PaymentsView> {
+    let p = &world.payments;
+    let lines = p.markets.get(ci).filter(|_| p.year == year)?.year;
+    (lines != Lines::default()).then(|| payments_view(&lines, year))
+}
+
+/// The lines as `bf_sim::econ::payments::view` gives them, without the GDP.
+pub fn payments_view(l: &Lines, year: i32) -> PaymentsView {
+    PaymentsView {
+        goods: l.goods(),
+        services: l.services(),
+        interest: l.interest(),
+        ledger_interest: l.ledger_interest(),
+        remittances: l.remittances(),
+        transfers: l.transfers(),
+        current_account: l.current_account(),
+        bonds: l.bonds_sold - l.bonds_bought,
+        principal: l.principal_received - l.principal_repaid,
+        ledger_principal: l.ledger_principal_received - l.ledger_principal_repaid,
+        direct_investment: l.fdi_in - l.fdi_out,
+        capital_income: l.capital_income(),
+        capital_long: l.capital_long(),
+        capital_short: l.capital_short(),
+        financial_account: l.financial_account(),
+        not_settled: l.not_settled(),
+        year,
+        gdp: Fixed::ZERO,
+    }
+}
+
 /// What the debts between governments moved last week in market `ci`, received and paid
 /// ([`GovernmentView::between_governments`]).
 pub fn between_governments(world: &GameWorld, ci: usize, b: &Budget) -> [f64; 2] {
@@ -400,6 +435,7 @@ pub fn read(
             .owed_by(ci as u16)
             .mul_div(m.money.real_exchange(), bf_sim::econ::money::INDEX_BASE)),
         payments: bf_sim::econ::payments::view(world, ci, date.year),
+        payments_so_far: payments_so_far(world, ci, date.year),
         gold: None,
         admin: None,
         propaganda: None,
@@ -459,6 +495,7 @@ mod tests {
             between_governments: [0.0; 2],
             owed_governments: 0.0,
             payments: Default::default(),
+            payments_so_far: None,
             gold: None,
             admin: None,
             propaganda: None,

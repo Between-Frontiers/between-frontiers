@@ -246,11 +246,12 @@ pub fn stamped_title_within(ui: &mut Ui, text: &str) -> Response {
 
 /// The heading of a section, stamped in blue.
 pub fn section(ui: &mut Ui, text: &str) -> Response {
-    ui.label(
+    let name = ui.label(
         RichText::new(text)
             .font(stamp(crate::surface::sized(ui, d::size::SECTION)))
             .color(d::INK_HEADING),
-    )
+    );
+    crate::names_a_board(name)
 }
 
 /// How [`paint_choice`] marks the option in force.

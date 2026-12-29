@@ -83,7 +83,11 @@ pub fn show(
     let mut close = false;
     super::region(ui, rect.shrink(space::LG), |ui| {
         ui.horizontal(|ui| {
-            crate::forecast::noted(bf_ui_kit::title(ui, &i18n.tr("population-title")), i18n);
+            crate::forecast::noted(
+                bf_ui_kit::title(ui, &i18n.tr("population-title")),
+                i18n,
+                crate::forecast::Closes::Month,
+            );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = i18n.tr("population-close");
                 let tip = keys::tip(ui.ctx(), &label, keys::id::BACK);

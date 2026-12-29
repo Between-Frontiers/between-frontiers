@@ -318,7 +318,11 @@ pub fn show(
         }
         // It takes the room of the note on how the table is read.
         None => {
-            crate::forecast::noted(bf_ui_kit::small(ui, &i18n.tr("goods-basis")), i18n);
+            crate::forecast::noted(
+                bf_ui_kit::small(ui, &i18n.tr("goods-basis")),
+                i18n,
+                crate::forecast::Closes::Week,
+            );
         }
     }
     let key = [

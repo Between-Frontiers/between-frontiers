@@ -223,7 +223,8 @@ gov-no-player = Nenhum país para governar nesta campanha.
 
 gov-external = Contas externas
 gov-external-year = Contas externas de { $year }
-gov-external-none = Contas externas em janeiro, após um ano completo.
+gov-external-so-far = Contas externas de { $year } até agora
+gov-external-none = O ano completo aparece em janeiro.
 gov-external-value = { $amount } · { $share } do PIB
 gov-external-line = { $line }: { $amount }
 gov-current-account = Conta corrente

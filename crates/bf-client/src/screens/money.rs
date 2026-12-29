@@ -542,7 +542,7 @@ fn private_debt(ui: &mut Ui, i18n: &I18n, d: &PrivateDebtView, gdp: f64) {
 
 /// The balance of payments of the last full year (`econ::payments::view`): the current account
 /// and the financial account, each in dollars and as a share of that year's GDP, with its lines
-/// on hover.
+/// on hover. Until a year closes, those of the year so far.
 fn external(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     let pv = &v.payments;
     bf_ui_kit::gap(ui, space::SM);
@@ -553,7 +553,15 @@ fn external(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         ..Default::default()
     };
     if *pv == blank {
-        bf_ui_kit::caption(ui, &i18n.tr("gov-external"));
+        if let Some(so_far) = &v.payments_so_far {
+            let year = arg(so_far.year.to_string());
+            let name = i18n.tr_args("gov-external-so-far", &[("year", year)]);
+            let name = bf_ui_kit::caption(ui, &name);
+            crate::forecast::noted(name, i18n, crate::forecast::Closes::Week);
+            external_accounts(ui, i18n, so_far);
+        } else {
+            bf_ui_kit::caption(ui, &i18n.tr("gov-external"));
+        }
         bf_ui_kit::small(ui, &i18n.tr("gov-external-none"));
         return;
     }
@@ -561,6 +569,11 @@ fn external(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         ui,
         &i18n.tr_args("gov-external-year", &[("year", arg(pv.year.to_string()))]),
     );
+    external_accounts(ui, i18n, pv);
+}
+
+/// The two accounts of `pv`, with their share of the GDP where there is one.
+fn external_accounts(ui: &mut Ui, i18n: &I18n, pv: &bf_sim::econ::payments::PaymentsView) {
     let gdp = fx(pv.gdp);
     let value = |x: f64| {
         let amount = super::budget::signed_money(i18n, x);
@@ -898,10 +911,11 @@ fn confidence_reading(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
         return;
     };
     bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::small(
+    let line = bf_ui_kit::small(
         ui,
         &i18n.tr_args("conf-reading", &[("date", arg(month_of(r)))]),
     );
+    crate::forecast::noted(line, i18n, crate::forecast::Closes::Month);
     if c.months.len() >= 2 {
         bf_ui_kit::small(
             ui,
@@ -912,6 +926,14 @@ fn confidence_reading(ui: &mut Ui, i18n: &I18n, c: &ConfidenceView) {
                     ("to", arg(month_of(r))),
                 ],
             ),
+        );
+    }
+    // The curve by year needs two years closed, each by the January after it.
+    if c.years.len() < 2 {
+        let when = r.year + 2 - c.years.len() as i32;
+        bf_ui_kit::small(
+            ui,
+            &i18n.tr_args("conf-years-when", &[("year", arg(when.to_string()))]),
         );
     }
     let share = |i18n: &I18n, x: f64| pct(i18n, x * 100.0, 1);

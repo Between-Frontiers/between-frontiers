@@ -78,6 +78,7 @@ tile-taxes-tip = Last week's taxes × 52 ÷ last year's GDP.
 tile-first-week = The accounts of the first week close on { $date }.
 tile-expected = Figure expected for the first week, which closes on { $date }.
 forecast-tip = Expected for { $month }, new orders not counted.
+forecast-tip-week = Expected for the first week of { $month }, new orders not counted.
 tile-debt = Public debt
 tile-debt-tip = Bonds and central bank debt ÷ last year's GDP. Excludes intergovernmental debt.
 tile-gdp-with-colonies = Last year's GDP includes colonies.

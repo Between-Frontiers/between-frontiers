@@ -64,11 +64,23 @@ pub fn heading(ui: &mut Ui, text: &str) -> Response {
     if on_paper(ui) {
         return crate::dossier::section(ui, text);
     }
-    ui.label(
+    let name = ui.label(
         RichText::new(text)
             .font(serif_medium(lettered(ui, size::HEADING)))
             .color(ink(ui).text),
-    )
+    );
+    names_a_board(name)
+}
+
+/// The class, in the accessibility tree, of what names a board of a screen: a heading, a caption,
+/// a row of an account. A test reads by it which boards a screen shows.
+pub const BOARD: &str = "board";
+
+/// Marks what names a board with [`BOARD`].
+pub fn names_a_board(name: Response) -> Response {
+    name.ctx
+        .accesskit_node_builder(name.id, |n| n.set_class_name(BOARD));
+    name
 }
 
 /// [`heading`] of two names with `between` them, a row each where one does not hold both.
@@ -330,11 +342,12 @@ pub fn error_text(ui: &mut Ui, text: &str) -> Response {
 
 /// Upper-case, letter-spaced label above a group or a field.
 pub fn caption(ui: &mut Ui, text: &str) -> Response {
-    ui.label(caption_at(
+    let name = ui.label(caption_at(
         text,
         ink(ui).text_faint,
         sized(ui, size::CAPTION),
-    ))
+    ));
+    names_a_board(name)
 }
 
 pub fn caption_job(text: &str, color: Color32) -> LayoutJob {

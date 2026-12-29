@@ -195,7 +195,7 @@ pub fn show(
             )],
         ),
     );
-    crate::forecast::noted(line, i18n);
+    crate::forecast::noted(line, i18n, crate::forecast::Closes::Week);
     bf_ui_kit::gap(ui, space::SM);
     super::economy::search_and_place(ui, i18n, search, place, colonies);
     bf_ui_kit::gap(ui, space::XS);

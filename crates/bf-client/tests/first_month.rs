@@ -12,7 +12,7 @@ mod pick_case;
 use std::time::{Duration, Instant};
 
 use bf_client::forecast::Forecast;
-use bf_client::government::Accounts;
+use bf_client::government::{Accounts, payments_so_far, payments_view};
 use bf_client::screens::government::Tab;
 use bf_client::sim::{Command, Extras, SimHandle, Snapshot};
 use bf_sim::data::GameData;
@@ -118,7 +118,10 @@ fn the_week_closes_as_foreseen() {
     let sim = sim(&data, s, Some(f));
     let first = wait(&sim, |_| true);
     let on = first.foreseen.expect("a forecast");
-    assert!(on.accounts && on.people);
+    assert!(on.accounts && on.people && on.readings);
+    let board = first.government.as_ref().expect("the budget");
+    let confidence = board.confidence.as_ref().expect("the confidence");
+    assert!(confidence.reading.is_some() && board.mood.is_some());
     let accounts = |s: &Snapshot| s.government.as_ref().expect("the budget").accounts;
     assert_eq!(accounts(&first), Accounts::Foreseen);
     let ahead: Vec<Date> = first.weeks.ahead().iter().map(|w| w.day).collect();
@@ -177,6 +180,47 @@ fn a_year_on_the_hash_is_the_same() {
     assert!(plain.starts_with(&last.hash), "{plain} and {}", last.hash);
 }
 
+/// The external accounts of the year so far are the lines the closed year shows: with its last
+/// week they add up to it, they start again in January, and a save opened in the year keeps them.
+#[test]
+fn the_year_so_far_adds_up_to_the_closed_year() {
+    let data = data();
+    let mut s = new(&data, "BRA");
+    let ci = (s.world().countries.iter())
+        .position(|(_, c)| c.tag == "BRA")
+        .unwrap();
+    let lines = |s: &Session| s.world().payments.markets[ci].clone();
+    let so_far = |s: &Session, year| payments_so_far(s.world(), ci, year);
+    assert_eq!(so_far(&s, 1925), None);
+
+    // The last Monday of 1925 has not run.
+    s.sim.run_until(Date::new(1925, 12, 28));
+    let before = lines(&s).year;
+    let shown = so_far(&s, 1925).expect("the year so far");
+    let bytes = s.save("test", "").unwrap();
+    let opened = Session::load(&bytes, 2, Some(data.rules())).unwrap();
+    assert_eq!(so_far(&opened, 1925), Some(shown));
+
+    s.sim.run_until(Date::new(1926, 1, 1));
+    let mut sum = before;
+    sum += lines(&s).week;
+    let whole = payments_view(&sum, 1925);
+    assert!(
+        whole != payments_view(&before, 1925),
+        "the last week is blank"
+    );
+    // The closed year, before the first Monday of the next and after it.
+    for day in [Date::new(1926, 1, 1), Date::new(1926, 1, 5)] {
+        s.sim.run_until(day);
+        let mut closed = bf_sim::econ::payments::view(s.world(), ci, 1926);
+        assert!(closed.gdp > laplace_schelling::Fixed::ZERO);
+        closed.gdp = whole.gdp;
+        assert_eq!(closed, whole, "{day:?}");
+    }
+    let first = payments_view(&lines(&s).week, 1926);
+    assert_eq!(so_far(&s, 1926), Some(first));
+}
+
 /// Saved, closed and opened again, the chart has the weeks it had, on the campaign's save and on a
 /// point gone back to; without the file beside it the save opens all the same.
 #[test]
@@ -229,11 +273,13 @@ fn a_save_keeps_the_weeks_of_the_chart() {
 }
 
 /// The words a screen says for a figure it has not.
-const WAITS: [&str; 9] = [
+const WAITS: [&str; 11] = [
     "economy-waiting",
     "journal-not-ready",
     "population-no-data",
     "population-waiting",
+    "population-by-class-wait",
+    "population-communities-wait",
     "primary-none",
     "trade-none",
     "tariff-partners-none",
@@ -305,4 +351,69 @@ fn no_screen_opens_empty() {
         let _ = std::fs::remove_dir_all(&user);
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// The names of the boards of each tab of figures, their numbers left out.
+fn boards(h: &mut H) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+    fn read(h: &H) -> std::collections::BTreeSet<String> {
+        let named = nodes(h).into_iter().filter(|n| n.board);
+        let bare = |t: String| -> String { t.chars().filter(|c| !c.is_ascii_digit()).collect() };
+        named.map(|n| bare(n.label)).collect()
+    }
+    let mut out = std::collections::BTreeMap::new();
+    // The Agendas are left out: their boards are the news of the day.
+    for tab in Tab::ALL {
+        go(h, Place::Folder(tab));
+        out.insert(format!("{tab:?}"), read(h));
+    }
+    h.key_press(egui::Key::Escape);
+    settle(h);
+    for (key, tabs) in [
+        (egui::Key::N, vec!["Prédios", "Estados", "Bens"]),
+        (egui::Key::Y, vec![]),
+        (egui::Key::R, vec![]),
+    ] {
+        h.key_press(key);
+        settle(h);
+        out.insert(format!("{key:?}"), read(h));
+        for tab in tabs {
+            pick_case::press(h, tab);
+            settle(h);
+            out.insert(format!("{key:?} {tab}"), read(h));
+        }
+        h.key_press(key);
+        settle(h);
+    }
+    out
+}
+
+/// A board that hides while it has no figure leaves no blank behind: the first day shows every
+/// board the same tabs have once a week and a month of the campaign's own have closed. What waits
+/// for a year (the external accounts, the curves by year) keeps its board and says when it comes.
+#[test]
+fn no_board_is_missing_on_the_first_day() {
+    let data = data();
+    let mut missing = Vec::new();
+    for tag in ["BRA", "USA"] {
+        let [first, then] = [0, 32].map(|days| {
+            let mut s = new(&data, tag);
+            for _ in 0..days {
+                s.sim.step();
+            }
+            let user = std::env::temp_dir().join(format!("bf-boards-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&user);
+            let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+            pick_case::open(&mut h, &user, &s, tag);
+            assert_eq!(game(&h).snapshot().foreseen.is_some(), days == 0);
+            let all = boards(&mut h);
+            let _ = std::fs::remove_dir_all(&user);
+            all
+        });
+        assert!(then.values().any(|b| !b.is_empty()), "no board was read");
+        for (tab, names) in then {
+            let gone = names.difference(&first[&tab]);
+            missing.extend(gone.map(|name| format!("{tag} {tab}: {name:?}")));
+        }
+    }
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
 }

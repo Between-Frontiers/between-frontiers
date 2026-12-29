@@ -279,7 +279,11 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
             Some((g, Accounts::Expected)) => tips.push(g.first_week(i18n, "tile-expected")),
             Some((g, Accounts::Empty)) => tips.push(g.first_week(i18n, "tile-first-week")),
             Some((_, Accounts::Foreseen)) => {
-                tips.extend(x.snap.foreseen.map(|f| f.tip(i18n)));
+                tips.extend(
+                    x.snap
+                        .foreseen
+                        .and_then(|f| f.tip(i18n, crate::forecast::Closes::Week)),
+                );
             }
             Some((_, Accounts::Settled)) | None => {}
         }

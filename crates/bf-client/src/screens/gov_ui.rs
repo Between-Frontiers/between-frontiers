@@ -185,6 +185,7 @@ impl<'a> Account<'a> {
         }
         let label = self.label.to_owned();
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+        let response = bf_ui_kit::names_a_board(response);
         let Some(series) = self.series else {
             return response.on_hover_text(bf_ui_kit::tooltip_text(self.tip));
         };

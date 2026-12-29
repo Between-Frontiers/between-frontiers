@@ -78,6 +78,7 @@ tile-taxes-tip = Impostos da última semana × 52 ÷ PIB do ano passado.
 tile-first-week = As contas da primeira semana fecham em { $date }.
 tile-expected = Valor previsto para a primeira semana, que fecha em { $date }.
 forecast-tip = Previsto para { $month }, sem contar ordens novas.
+forecast-tip-week = Previsto para a primeira semana de { $month }, sem contar ordens novas.
 tile-debt = Dívida pública
 tile-debt-tip = Títulos e dívida com o banco central ÷ PIB do ano passado. Exclui dívidas entre governos.
 tile-gdp-with-colonies = O PIB do ano passado inclui as colônias.
