@@ -250,7 +250,7 @@ fn a_law_changed_half_way_goes_on_from_the_mixture() {
         let rents = ["great_estates", "land_reform", "collective_farming"]
             .map(|l| politics().law_effect(law(l).into(), e));
         let span = rents.iter().max().unwrap() - rents.iter().min().unwrap();
-        let most = Fixed::ONE * span / 1000 / term + Fixed::ONE / 10_000;
+        let most = Fixed::from_ratio(i64::from(span), 1000 * term) + Fixed::from_raw(1);
         assert!(moved > Fixed::ZERO && moved <= most, "{to}: {moved:?}");
         // The parts add up every month to the end, and no month jumps.
         let read = read(&day, c, to);
@@ -344,7 +344,7 @@ fn a_law_not_asked_for_is_foretold_as_it_would_go() {
 fn with_no_servants_a_law_never_ends_and_the_reading_says_why() {
     let (mut w, c) = stopped_reform();
     for r in (w.econ.regions.iter_mut()).filter(|r| usize::from(r.market) == c) {
-        r.pops[bf_sim::econ::state::prof::CIVIL_SERVANT].size = 0;
+        r.pops[bf_sim::econ::prof::CIVIL_SERVANT].size = 0;
     }
     let seen = read(&w, c, "land_reform");
     assert_eq!((seen.half, seen.end), (Reach::Never, Reach::Never));
@@ -469,7 +469,7 @@ fn each_brake_alone_slows_and_none_hurries() {
 
     let mut short = w.clone();
     for r in (short.econ.regions.iter_mut()).filter(|r| usize::from(r.market) == c) {
-        r.pops[bf_sim::econ::state::prof::CIVIL_SERVANT].size /= 2;
+        r.pops[bf_sim::econ::prof::CIVIL_SERVANT].size /= 2;
     }
     assert!(pace(&short) < free);
 
