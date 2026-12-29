@@ -35,7 +35,29 @@ fn home(name: &str) -> std::path::PathBuf {
 
 fn load(h: &mut H, save: Save) {
     let ctx = h.ctx.clone();
-    h.state_mut().load(save, &ctx);
+    h.state_mut().load(save, None, &ctx);
+}
+
+/// The loading screen as it stands at a stage after a time, whatever the machine takes.
+fn held(h: &mut H, name: &str, stage: usize, ms: u64) {
+    let Screen::Loading(state) = &mut h.state_mut().screen else {
+        panic!("not loading");
+    };
+    state.held = Some((stage, Duration::from_millis(ms)));
+    h.run_steps(2);
+    shot(h, THEME, name);
+}
+
+fn go_on(h: &mut H) {
+    if let Screen::Loading(state) = &mut h.state_mut().screen {
+        state.held = None;
+    }
+    let since = Instant::now();
+    while matches!(h.state().screen, Screen::Loading(_)) {
+        assert!(since.elapsed().as_secs() < 120, "never loaded");
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[test]
@@ -46,21 +68,32 @@ fn a_campaign_opening() {
             let dir = home(&format!("{locale}-{w}"));
             let mut h = harness(dir.clone(), locale, egui::vec2(w, height));
             h.run_steps(4);
-            load(&mut h, campaign(&dir, "BRA"));
-            let since = Instant::now();
-            let mut n = 0;
-            while matches!(h.state().screen, Screen::Loading(_)) {
-                assert!(since.elapsed().as_secs() < 120, "never loaded");
-                h.run_steps(1);
-                // A few moments of the same opening, at the middle size.
-                if n < 4 && since.elapsed() > Duration::from_millis(300 + 700 * n) {
-                    if n == 0 || w == 1280.0 {
-                        shot(&mut h, THEME, &format!("70{n}-loading-{w}-{locale}"));
-                    }
-                    n += 1;
-                }
-                std::thread::sleep(Duration::from_millis(10));
-            }
+            let save = campaign(&dir, "BRA");
+            load(&mut h, save.clone());
+            let name = |what: &str| format!("{what}-{w}-{locale}");
+            held(&mut h, &name("700-short"), 0, 300);
+            held(&mut h, &name("701-loading"), 1, 1500);
+            held(&mut h, &name("702-long"), 2, 6200);
+            go_on(&mut h);
+            let ctx = h.ctx.clone();
+            let point = if locale == "en" {
+                "Before the crisis"
+            } else {
+                "Antes da crise"
+            };
+            h.state_mut().load(save.clone(), Some(point.into()), &ctx);
+            held(&mut h, &name("703-point"), 1, 1500);
+            go_on(&mut h);
+            // A saved world that cannot be read, then the same campaign made anew.
+            let world = save.dir.join(saves::WORLD_FILE);
+            std::fs::write(&world, b"not a world").unwrap();
+            load(&mut h, save.clone());
+            go_on(&mut h);
+            h.run_steps(4);
+            shot(&mut h, THEME, &name("704-not-opened"));
+            std::fs::remove_file(&world).unwrap();
+            load(&mut h, save);
+            go_on(&mut h);
             h.run_steps(8);
             h.key_press(egui::Key::G);
             h.run_steps(6);
@@ -68,7 +101,7 @@ fn a_campaign_opening() {
             let tab = h.query_all(by().role(Role::Button).label(budget)).next();
             tab.expect("the tab of the budget").click();
             h.run_steps(8);
-            shot(&mut h, THEME, &format!("705-first-day-{w}-{locale}"));
+            shot(&mut h, THEME, &name("705-first-day"));
             let _ = std::fs::remove_dir_all(&dir);
         }
     }

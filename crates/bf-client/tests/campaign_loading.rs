@@ -5,6 +5,8 @@
 mod common;
 use common::layout::*;
 
+use std::time::Duration;
+
 use bf_client::app::Transition;
 use bf_client::government::Accounts;
 use bf_client::saves::{self, Save};
@@ -32,7 +34,16 @@ fn campaign(user: &std::path::Path, tag: &str) -> Save {
 
 fn load(h: &mut H, save: Save) {
     let ctx = h.ctx.clone();
-    h.state_mut().load(save, &ctx);
+    h.state_mut().load(save, None, &ctx);
+}
+
+/// Keeps the loading screen at the stage and after the time, or lets it go on.
+fn hold(h: &mut H, at: Option<(usize, u64)>) {
+    let Screen::Loading(state) = &mut h.state_mut().screen else {
+        panic!("not loading");
+    };
+    state.held = at.map(|(stage, ms)| (stage, Duration::from_millis(ms)));
+    h.run_steps(2);
 }
 
 fn says(h: &H, part: &str) -> bool {
@@ -50,19 +61,23 @@ fn a_campaign_loads_while_the_frames_go_on() {
         (
             "pt-BR",
             [
-                "Lendo os dados do jogo",
+                "Nova campanha: Ordem e Progresso",
+                "Dados lidos",
                 "Montando o mundo",
-                "Fazendo as primeiras contas",
-                "Gravando a campanha",
+                "Fazer as primeiras contas",
+                "Gravar a campanha",
+                "Há 6 s nesta carga",
             ],
         ),
         (
             "en",
             [
-                "Reading the game's data",
+                "New campaign: Ordem e Progresso",
+                "Data read",
                 "Building the world",
-                "Working out the first figures",
-                "Saving the campaign",
+                "Work out the first figures",
+                "Save the campaign",
+                "Loading for 6 s",
             ],
         ),
     ] {
@@ -70,10 +85,15 @@ fn a_campaign_loads_while_the_frames_go_on() {
         let mut h = app(home.clone(), locale, egui::vec2(1280.0, 720.0));
         h.run_steps(4);
         load(&mut h, campaign(&home, "BRA"));
+        // A short opening shows no sheet, and the time comes only in a long one.
+        hold(&mut h, Some((1, 400)));
+        assert!(!says(&h, stages[2]), "{locale}: the sheet flashes");
+        hold(&mut h, Some((1, 2900)));
+        assert!(says(&h, stages[2]) && !says(&h, stages[5]), "{locale}");
+        hold(&mut h, Some((1, 6200)));
         for size in [(960.0, 540.0), (1280.0, 720.0), (1920.0, 1080.0)] {
             h.set_size(size.into());
             h.run_steps(2);
-            // The data alone takes longer than these frames.
             assert!(loading(&h), "{locale} {size:?}: loaded in the frame");
             let case = format!("{locale} {size:?}");
             for stage in stages {
@@ -82,11 +102,39 @@ fn a_campaign_loads_while_the_frames_go_on() {
             failures.extend(check(&h, &case));
             failures.extend(no_overlapping_text(&h, &case));
         }
+        hold(&mut h, None);
         assert!(until(&mut h, |h| !loading(h)), "{locale}: never loaded");
         assert!(matches!(h.state().screen, Screen::Game(_)), "{locale}");
         let _ = std::fs::remove_dir_all(&home);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Back to a point, and on with a saved campaign: the line says which.
+#[test]
+fn the_sheet_says_what_was_asked_for() {
+    let home = user("asked");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(960.0, 540.0));
+    h.run_steps(4);
+    let save = campaign(&home, "BRA");
+    load(&mut h, save.clone());
+    assert!(until(&mut h, |h| !loading(h)), "never loaded");
+    let ctx = h.ctx.clone();
+    for (point, line) in [
+        (None, "Continuando Ordem e Progresso"),
+        (
+            Some("Antes da crise".to_owned()),
+            "Voltando ao ponto: Antes da crise",
+        ),
+    ] {
+        h.state_mut().load(save.clone(), point, &ctx);
+        hold(&mut h, Some((1, 1000)));
+        assert!(says(&h, line), "no {line}");
+        assert!(says(&h, "Abrindo o mundo salvo"));
+    }
+    hold(&mut h, None);
+    assert!(until(&mut h, |h| !loading(h)), "never loaded");
+    let _ = std::fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -99,6 +147,11 @@ fn a_damaged_campaign_goes_back_to_the_campaigns() {
     load(&mut h, save);
     assert!(until(&mut h, |h| !loading(h)), "never ended");
     assert!(matches!(h.state().screen, Screen::Saves(_)));
+    let notice = h.state().shared.toasted().unwrap_or_default();
+    assert!(
+        notice.ends_with("o arquivo não é um save deste jogo"),
+        "{notice}"
+    );
     let _ = std::fs::remove_dir_all(&home);
 }
 

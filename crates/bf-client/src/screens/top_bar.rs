@@ -259,10 +259,10 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
     let known = g.filter(|g| g.accounts != Accounts::Empty);
     let of_week = |tip: &str| {
         let mut tips = vec![i18n.tr(tip)];
-        match g.map(|g| g.accounts) {
-            Some(Accounts::Expected) => tips.push(i18n.tr("tile-expected")),
-            Some(Accounts::Empty) => tips.push(i18n.tr("tile-first-week")),
-            Some(Accounts::Settled) | None => {}
+        match g.map(|g| (g, g.accounts)) {
+            Some((g, Accounts::Expected)) => tips.push(g.first_week(i18n, "tile-expected")),
+            Some((g, Accounts::Empty)) => tips.push(g.first_week(i18n, "tile-first-week")),
+            Some((_, Accounts::Settled)) | None => {}
         }
         tips
     };
