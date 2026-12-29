@@ -367,6 +367,7 @@ orders-col-type = Tipo
 orders-col-order = Pedido
 orders-col-progress = Andamento
 orders-col-expected = Entrega prevista
+orders-col-undated = Entrega · sem previsão
 orders-ordinal = { $n }ª
 orders-unit-land = mil homens
 orders-unit-sea = um navio
@@ -377,10 +378,12 @@ orders-to-research = { $n ->
 }
 orders-research = Pesquisa ›
 orders-lacks = Falta: { $techs }
+orders-barred = Teto do tratado: { $cap }
 orders-unknown = Nenhum país faz este equipamento ainda.
 orders-room-tip = O que sobra do orçamento militar da semana depois de abastecer as forças que já existem.
 orders-rule = Os pedidos são pagos na ordem da fila, depois de manter abastecidas as forças que já existem; quando o orçamento militar não basta, eles esperam.
 orders-room = Sobra da verba nesta semana
+orders-room-none = { $room } · entra na fila e espera
 orders-no-room = A verba militar desta semana vai toda para manter as forças que já existem. O pedido entra na fila e começa quando sobrar.
 orders-threat = Compras automáticas
 orders-threat-on = ligadas
@@ -413,14 +416,19 @@ orders-bought = comprado fora
 orders-colonial = colonial
 orders-no-maker = Sem fabricante: o país não faz este equipamento, e ninguém com quem ele comercia o vende (embargo, guerra ou técnica que ninguém fabrica).
 orders-cancel = Cancelar
-orders-cancel-explain = O que já foi entregue fica. O que foi construído e não entregue vai para o depósito; os homens já chamados ficam.
+orders-cancel-land = Os homens que já se apresentaram ficam; os outros não são chamados.
+orders-cancel-sea = O que já foi construído vai para o depósito. Nenhum homem foi chamado: a tripulação só entra com o navio pronto.
+orders-cancel-air = Os já entregues ficam. O que foi construído e não entregue vai para o depósito; os homens só entram com a entrega.
 orders-cancel-yes = Cancelar o pedido
 orders-keep = Manter
 orders-nothing = Nada a pedir ainda.
 orders-count-land = Milhares de homens
-orders-count-sea = Navios
 orders-count-air = Aviões
-orders-count-strategic = Armas
+orders-count-escort = Navios de escolta
+orders-count-coastal = Navios costeiros
+orders-count-mine_warfare = Navios de minas
+orders-count-transport = Navios de transporte
+orders-count-missile_defense = Baterias antimíssil
 orders-count-tip = Quantos pedir: cada um é mil homens em terra, um navio, um avião ou uma arma
 orders-amount-men = { $men } homens
 orders-amount-ships = { $count ->
@@ -435,12 +443,77 @@ orders-amount-weapons = { $count ->
     [one] { $n } arma
    *[other] { $n } armas
 }
+orders-amount-battleship = { $count ->
+    [one] { $n } encouraçado
+   *[other] { $n } encouraçados
+}
+orders-amount-carrier = { $count ->
+    [one] { $n } porta-aviões
+   *[other] { $n } porta-aviões
+}
+orders-amount-cruiser = { $count ->
+    [one] { $n } cruzador
+   *[other] { $n } cruzadores
+}
+orders-amount-destroyer = { $count ->
+    [one] { $n } contratorpedeiro
+   *[other] { $n } contratorpedeiros
+}
+orders-amount-submarine = { $count ->
+    [one] { $n } submarino
+   *[other] { $n } submarinos
+}
+orders-amount-escort = { $count ->
+    [one] { $n } navio de escolta
+   *[other] { $n } navios de escolta
+}
+orders-amount-coastal = { $count ->
+    [one] { $n } navio costeiro
+   *[other] { $n } navios costeiros
+}
+orders-amount-mine_warfare = { $count ->
+    [one] { $n } navio de minas
+   *[other] { $n } navios de minas
+}
+orders-amount-transport = { $count ->
+    [one] { $n } navio de transporte
+   *[other] { $n } navios de transporte
+}
+orders-amount-helicopter = { $count ->
+    [one] { $n } helicóptero
+   *[other] { $n } helicópteros
+}
+orders-amount-drone = { $count ->
+    [one] { $n } drone
+   *[other] { $n } drones
+}
+orders-amount-ballistic_missile = { $count ->
+    [one] { $n } míssil balístico
+   *[other] { $n } mísseis balísticos
+}
+orders-amount-missile_submarine = { $count ->
+    [one] { $n } submarino lança-mísseis
+   *[other] { $n } submarinos lança-mísseis
+}
+orders-amount-nuclear_warhead = { $count ->
+    [one] { $n } ogiva nuclear
+   *[other] { $n } ogivas nucleares
+}
+orders-amount-satellite = { $count ->
+    [one] { $n } satélite
+   *[other] { $n } satélites
+}
+orders-amount-missile_defense = { $count ->
+    [one] { $n } bateria antimíssil
+   *[other] { $n } baterias antimíssil
+}
 orders-home = Metrópole
 orders-colonies = Colônias
 orders-cost-build = Custo inicial · { $amount }
 orders-cost-build-tip = O equipamento, aos preços do mercado desta semana. Sem compradores, o preço cai; com falta, sobe.
 orders-cost-yearly = Por ano
-orders-cost-yearly-share = Por ano · { $share } do orçamento militar
+orders-cost-yearly-of = Por ano · { $amount }
+orders-cost-yearly-share = { $yearly } · { $share } do orçamento militar
 orders-yearly-parts = Por ano: { $pay } de soldo e { $upkeep } de manutenção e desgaste; fica enquanto a força existir.
 orders-lead = Até entrar em serviço
 orders-lead-land = { $weeks } sem. + { $training } de treino
@@ -449,9 +522,16 @@ orders-do-raise = Recrutar { $amount }
 orders-do-build = Construir { $amount }
 orders-do-make = Fabricar { $amount }
 orders-do-buy = Comprar { $amount }
-orders-confirm = Pedido grande, { $amount }: { $build } agora e { $yearly } por ano.
+orders-confirm = { $amount } · { $lead }
+orders-confirm-cost = Custo inicial { $build } · { $yearly } por ano
 orders-confirm-yes = Confirmar o pedido
 orders-confirm-no = Voltar
+orders-sent = Pedido feito: { $amount } · { $when }
+orders-sent-month = entrega { $month }
+orders-sent-month-land = apresentados até { $month }
+orders-sent-waits = entra na fila e espera
+orders-sent-see = Ver na fila ›
+orders-sent-again = Pedir outro
 orders-comes-in = o pedido sai nesta
 orders-generation = { $unit }, geração { $generation }
 orders-serving = { $amount } em serviço

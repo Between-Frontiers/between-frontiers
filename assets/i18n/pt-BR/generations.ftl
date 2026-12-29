@@ -2,10 +2,10 @@
 # `data/military/units.ron`. A mesma técnica tem o mesmo nome em todos os tipos; nenhum nome de arma,
 # modelo ou marca real. Tipo de uma geração só não tem nome.
 generation-infantry-1 = De metralhadora
-generation-infantry-2 = Padronizada
+generation-infantry-2 = De produção em série
 generation-infantry-3 = De mísseis
 generation-light_infantry-1 = De metralhadora
-generation-light_infantry-2 = Padronizada
+generation-light_infantry-2 = De produção em série
 generation-light_infantry-3 = De mísseis
 generation-artillery-1 = Hipomóvel
 generation-artillery-2 = Motorizada
@@ -63,7 +63,7 @@ generation-air_transport-3 = A jato
 generation-naval_aviation-1 = Biplano
 generation-naval_aviation-2 = Metálico
 generation-naval_aviation-3 = A jato
-generation-helicopter-1 = Convencional
+generation-helicopter-1 = A turbina
 generation-helicopter-2 = De precisão
 generation-drone-1 = Armado
 generation-drone-2 = Munição vagante

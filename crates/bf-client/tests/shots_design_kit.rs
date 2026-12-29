@@ -450,6 +450,7 @@ fn orders(ui: &mut Ui) {
                         height: 30.0,
                         picked: troop == "cruiser",
                         abroad,
+                        barred: false,
                         lock,
                         tip: "",
                     };
@@ -472,7 +473,7 @@ fn orders(ui: &mut Ui) {
                 name: "1ª · Biplano",
                 note: "o pedido sai nesta · 420 aviões em serviço",
                 rows: &here,
-                lock: None,
+                ..Rung::default()
             }),
             Some(Rung {
                 name: "2ª · Metálico",
@@ -482,6 +483,7 @@ fn orders(ui: &mut Ui) {
                     why: "Falta: Revestimento resistente",
                     link: Some("Pesquisa ›"),
                 }),
+                ..Rung::default()
             }),
             &[
                 far("3ª · A jato", true),

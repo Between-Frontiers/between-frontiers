@@ -115,7 +115,7 @@ fn the_orders_screen_says_why() {
         bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         let unit = if en {
-            "Infantry: Missing: Machine gun"
+            "Infantry: Needs: Machine gun"
         } else {
             "Infantaria: Falta: Metralhadora"
         };

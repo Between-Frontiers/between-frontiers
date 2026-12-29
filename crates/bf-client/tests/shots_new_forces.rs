@@ -73,6 +73,23 @@ fn press(h: &mut H, part: &str) {
     settle(h);
 }
 
+/// Scrolls until the line that starts with `part` is in sight.
+fn reveal(h: &mut H, part: &str) {
+    let found = {
+        let mut all = h.query_all(by().label_contains(part));
+        let line = all.find(|n| {
+            let node = n.accesskit_node();
+            let said = node.label().or_else(|| node.value());
+            said.is_some_and(|l| l.starts_with(part))
+        });
+        line.map(|n| n.scroll_to_me()).is_some()
+    };
+    if !found {
+        MISSED.lock().unwrap().push(part.to_owned());
+    }
+    settle(h);
+}
+
 /// `tag` in 1925, with `orders` placed on the first day.
 fn campaign(tag: &str, orders: &[(&str, u32)], until: Date) -> Session {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
@@ -207,6 +224,8 @@ fn the_cases_of_new_forces() {
         print(&mut h, &format!("a-strategic-{lang}"));
         sheet(&mut h, fighters);
         print(&mut h, &format!("d-fighters-{lang}"));
+        reveal(&mut h, if lang == "en" { "5th · " } else { "5ª · " });
+        print(&mut h, &format!("d-fighters-ladder-{lang}"));
         sheet(&mut h, carriers);
         print(&mut h, &format!("h-carrier-{lang}"));
         press(
@@ -218,6 +237,17 @@ fn the_cases_of_new_forces() {
             },
         );
         print(&mut h, &format!("h-carrier-confirm-{lang}"));
+        // The moment after the click that orders.
+        sheet(&mut h, fighters);
+        press(
+            &mut h,
+            if lang == "en" {
+                "Produce 1 "
+            } else {
+                "Fabricar 1 "
+            },
+        );
+        print(&mut h, &format!("j-sent-{lang}"));
         // I: the queue, and a cancellation asked.
         forces::open_queue(&h.ctx);
         settle(&mut h);
@@ -233,12 +263,22 @@ fn the_cases_of_new_forces() {
     print(&mut h, "a-catalogue-960");
     sheet(&mut h, "Caças");
     print(&mut h, "d-fighters-960");
+    sheet(&mut h, "Porta-aviões");
+    print(&mut h, "h-carrier-960");
+    press(&mut h, "Construir 1 ");
+    print(&mut h, "h-carrier-confirm-960");
+    forces::open_queue(&h.ctx);
+    settle(&mut h);
+    print(&mut h, "i-queue-960");
     let mut h = folder("large", &britain, "GBR", "pt-BR", LARGE);
     forces::open_orders(&h.ctx);
     settle(&mut h);
     print(&mut h, "a-catalogue-1920");
     sheet(&mut h, "Infantaria");
     print(&mut h, "g-infantry-1920");
+    sheet(&mut h, "Porta-aviões");
+    press(&mut h, "Construir 1 ");
+    print(&mut h, "h-carrier-confirm-1920");
     drop(h);
 
     // C: three submarines asked under a cap with room for one.
@@ -259,6 +299,19 @@ fn the_cases_of_new_forces() {
     forces::open_queue(&h.ctx);
     settle(&mut h);
     print(&mut h, "i-queue-stalled");
+    sheet(&mut h, "Caças");
+    press(&mut h, "Fabricar 1 ");
+    print(&mut h, "j-sent-no-room");
+    drop(h);
+    // An order for the colonies, one of ships and one of aircraft, each with what cancelling does.
+    let few = [("light_infantry", 4), ("submarine", 3), ("fighter", 24)];
+    let s = campaign("GBR", &few, Date::new(1925, 2, 2));
+    let mut h = folder("colonial", &s, "GBR", "pt-BR", SMALL);
+    // From the table, to which closing the queue comes back.
+    press(&mut h, "Em preparo");
+    print(&mut h, "i-queue-colonial");
+    press(&mut h, "Recolher");
+    print(&mut h, "i-queue-closed-to-table");
     drop(h);
 
     // E: what is bought abroad, and a treaty that bans the type (Germany's aircraft).
@@ -270,6 +323,13 @@ fn the_cases_of_new_forces() {
         print(&mut h, &format!("e-catalogue-{tag}"));
         press(&mut h, "Caças");
         print(&mut h, &format!("e-fighters-{tag}"));
+        if tag == "CHL" {
+            reveal(&mut h, "5ª · ");
+            print(&mut h, "e-fighters-ladder-CHL");
+            forces::open_queue(&h.ctx);
+            settle(&mut h);
+            print(&mut h, "i-queue-abroad");
+        }
     }
     // Nothing on order, and a type no one makes yet.
     let s = campaign("CHL", &[], Date::new(1925, 2, 2));

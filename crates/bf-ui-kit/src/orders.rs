@@ -40,6 +40,8 @@ pub struct Entry<'a> {
     pub picked: bool,
     /// It is bought abroad: the mark at the right end.
     pub abroad: bool,
+    /// None of it may be had, by a treaty: its mark takes the place of the one of `abroad`.
+    pub barred: bool,
     pub lock: Option<Lock<'a>>,
     pub tip: &'a str,
 }
@@ -111,10 +113,15 @@ impl Entry<'_> {
         let x = rect.left() + start;
         let below = top + name.size().y + space::XXS;
         ui.painter().galley(pos2(x, top), name, tint);
-        if self.abroad {
+        if self.barred || self.abroad {
             let at = pos2(rect.right() - space::XS - MARK / 2.0, rect.center().y);
             let mark = Rect::from_center_size(at, vec2(MARK, MARK));
-            paint_icon(ui, Icon::Swap, mark, i.text_muted);
+            let icon = if self.barred {
+                Icon::Forbid
+            } else {
+                Icon::Swap
+            };
+            paint_icon(ui, icon, mark, i.text_muted);
         }
         let said = match self.lock {
             Some(l) if !l.why.is_empty() => format!("{}: {}", self.name, l.why),
@@ -166,14 +173,24 @@ pub fn catalogue_head(ui: &mut Ui, troop: &str, name: &str, unit: &str) {
     told(response, false, name.to_owned(), "");
 }
 
-/// A padlock, why, and the words that lead to what opens it, wrapping in the room there is.
+/// A padlock, why, and the words that lead to what opens it. The lines after the first start
+/// under the reason, not under the padlock.
 pub fn lock_line(ui: &mut Ui, lock: Lock<'_>) -> Option<Response> {
-    ui.horizontal_wrapped(|ui| {
+    let font = sans(sized(ui, size::SMALL));
+    let high = ui.fonts_mut(|f| f.row_height(&font)).max(LOCK_W);
+    ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
-        let (at, _) = ui.allocate_exact_size(vec2(LOCK_W, LOCK_W), Sense::hover());
+        ui.spacing_mut().interact_size.y = high;
+        let (at, _) = ui.allocate_exact_size(vec2(LOCK_W, high), Sense::hover());
         padlock(ui, at.center(), ink(ui).text_muted);
-        small(ui, lock.why);
-        lock.link.map(|t| link(ui, t))
+        ui.vertical(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                small(ui, lock.why);
+                lock.link.map(|t| link(ui, t))
+            })
+            .inner
+        })
+        .inner
     })
     .inner
 }
@@ -186,6 +203,8 @@ pub struct Rung<'a> {
     /// Label and value.
     pub rows: &'a [(&'a str, &'a str)],
     pub lock: Option<Lock<'a>>,
+    /// A padlock before the name: it cannot be had, and the reason is said elsewhere.
+    pub locked: bool,
 }
 
 /// A generation that is only named: one gone by, or beyond the next.
@@ -257,7 +276,17 @@ fn rung(ui: &mut Ui, r: Rung<'_>, here: bool) -> Option<Response> {
     ui.painter().rect_filled(top, 0.0, fill);
     let font = figure(ui, sans_semibold(sized(ui, size::BODY)));
     let name = egui::RichText::new(r.name).font(font).color(i.text);
-    ui.add(egui::Label::new(name).wrap());
+    if r.locked {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = space::XS;
+            let high = ui.text_style_height(&egui::TextStyle::Body).max(LOCK_W);
+            let (at, _) = ui.allocate_exact_size(vec2(LOCK_W, high), Sense::hover());
+            padlock(ui, at.center(), i.text_muted);
+            ui.add(egui::Label::new(name).wrap());
+        });
+    } else {
+        ui.add(egui::Label::new(name).wrap());
+    }
     if !r.note.is_empty() {
         small(ui, r.note);
     }
@@ -384,7 +413,7 @@ impl Queued<'_> {
         );
         let origin = (!self.origin.is_empty())
             .then(|| cell(self.origin, sans(small), i.text_muted, room(0) - start));
-        let order = cell(self.order, figure(ui, sans_medium(small)), i.text, room(1));
+        let order = cell(self.order, sans_medium(small), i.text, room(1));
         let mark = if self.alarm { MARK + space::XS } else { 0.0 };
         let tint = if self.alarm { i.danger } else { i.text };
         let font = if self.alarm {
@@ -526,7 +555,7 @@ mod tests {
             name: "1ª · Biplano",
             note: "o pedido sai nesta · 120 em serviço",
             rows: &rows,
-            lock: None,
+            ..Rung::default()
         };
         let next = Rung {
             name: "2ª · Metálico",
@@ -548,6 +577,28 @@ mod tests {
         sound("no next", |ui| {
             assert!(ladder(ui, Some(here), None, &others).is_none());
         });
+        let barred = Rung {
+            locked: true,
+            rows: &[],
+            ..here
+        };
+        sound("locked", |ui| {
+            assert!(ladder(ui, None, Some(barred), &others).is_none());
+        });
+    }
+
+    #[test]
+    fn a_reason_goes_on_under_itself() {
+        let why = "Falta: Produção em massa de armamento";
+        let show = |ui: &mut Ui| {
+            let link = Some("Pesquisa ›");
+            assert!(lock_line(ui, Lock { why, link }).is_some());
+        };
+        let (_, texts, _) = drawn(&context(), 190.0, show);
+        let at = |t: &str| texts.iter().find(|(s, _)| s == t).expect("drawn").1;
+        assert!(at(why).height() > 20.0, "one line: nothing to align");
+        assert!(at(why).left() >= LOCK_W);
+        assert!(at("Pesquisa ›").left() >= at(why).left());
     }
 
     #[test]

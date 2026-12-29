@@ -596,26 +596,53 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 .vline(cell.left(), cell.shrink(space::XS).y_range(), rule);
         }
         let response = gauge(ui, cx.i18n, cell, g);
-        match g.to {
-            To::Reserve => {
-                egui::Popup::menu(&response)
-                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                    .show(|ui| reserve(ui, cx, f));
-            }
-            To::War if response.clicked() => *cx.open_war = true,
-            To::Spot(spot) if response.clicked() => go(ui, cx, spot),
-            To::Type(row) if response.clicked() => {
-                go(ui, cx, Spot::Units);
-                cx.orders.table.reveal(&f.rows[row]);
-            }
-            To::War | To::Spot(_) | To::Type(_) => {}
-        }
+        follow(ui, cx, f, g, &response);
     }
     ui.painter().hline(area.x_range(), area.bottom(), rule);
 }
 
+/// What a click on a gauge opens.
+fn follow(ui: &Ui, cx: &mut TabContext<'_>, f: &ForcesView, g: &Gauge, response: &egui::Response) {
+    match g.to {
+        To::Reserve => {
+            egui::Popup::menu(response)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| reserve(ui, cx, f));
+        }
+        To::War if response.clicked() => *cx.open_war = true,
+        To::Spot(spot) if response.clicked() => go(ui, cx, spot),
+        To::Type(row) if response.clicked() => {
+            go(ui, cx, Spot::Units);
+            cx.orders.table.reveal(&f.rows[row]);
+        }
+        To::War | To::Spot(_) | To::Type(_) => {}
+    }
+}
+
+/// The gauges in one low line, icon and number: over a step that needs the height. The name and
+/// what is behind each are in its tip, and it leads where the gauge does.
+pub fn line(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
+    let list = gauges(cx, f);
+    let i18n = cx.i18n;
+    let numbers: Vec<bf_ui_kit::figures::Number> = (list.iter())
+        .map(|g| bf_ui_kit::figures::Number {
+            icon: g.icon,
+            value: g.value.clone(),
+            alarm: g.alarm.is_some(),
+            said: format!("{}: {}", name_of(i18n, g), g.value),
+            tip: format!("{}\n{}", name_of(i18n, g), tip_of(i18n, g)),
+        })
+        .collect();
+    let shown = bf_ui_kit::figures::numbers(ui, "forces-numbers", &numbers);
+    for (g, response) in list.iter().zip(&shown) {
+        follow(ui, cx, f, g, response);
+    }
+}
+
 /// To the lines of `spot`.
 fn go(ui: &Ui, cx: &mut TabContext<'_>, spot: Spot) {
+    // "Close" on the queue then leads back to the table it was opened from.
+    cx.orders.from_table = spot == Spot::Orders && cx.orders.step == Step::Table;
     cx.orders.page = spot.page();
     cx.orders.step = match spot {
         Spot::Orders => Step::Orders,
@@ -741,7 +768,8 @@ fn name_of(i18n: &I18n, g: &Gauge) -> String {
     g.name.clone().unwrap_or_else(|| i18n.tr(g.key))
 }
 
-fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
+/// The cell of a gauge as a button: what it says and the marks of the pointer and the focus.
+fn pressed(ui: &Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
     let response = ui.interact(
         cell,
         ui.make_persistent_id(("forces-gauge", g.key)),
@@ -765,6 +793,24 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
             egui::StrokeKind::Inside,
         );
     }
+    response
+}
+
+fn tip_of(i18n: &I18n, g: &Gauge) -> String {
+    let mut tip = i18n.tr(&format!("{}-tip", g.key));
+    if let Some(detail) = g.detail.first() {
+        tip = format!("{detail}\n\n{tip}");
+    }
+    if let Some(why) = &g.alarm {
+        tip = format!("{tip}\n\n{why}");
+    }
+    tip
+}
+
+fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
+    let response = pressed(ui, i18n, cell, g);
+    let name = name_of(i18n, g);
+    let inks = ink(ui);
     let left = cell.left() + space::SM;
     let room = cell.right() - left - space::XS;
     let mut y = cell.top() + space::XS;
@@ -862,13 +908,7 @@ fn gauge(ui: &mut Ui, i18n: &I18n, cell: Rect, g: &Gauge) -> egui::Response {
         ui.painter().rect_filled(track, radius::HAIR, inks.sunken);
         ui.painter().rect_filled(fill, radius::HAIR, tint);
     }
-    let mut tip = i18n.tr(&format!("{}-tip", g.key));
-    if let Some(detail) = g.detail.first() {
-        tip = format!("{detail}\n\n{tip}");
-    }
-    if let Some(why) = &g.alarm {
-        tip = format!("{tip}\n\n{why}");
-    }
+    let tip = tip_of(i18n, g);
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(bf_ui_kit::tooltip_text(&tip))

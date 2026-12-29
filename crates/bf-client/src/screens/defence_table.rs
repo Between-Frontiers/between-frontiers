@@ -959,8 +959,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 (Some(o), None) => Some((o.index, true)),
                 _ => None,
             };
-            cx.orders.step = Step::Orders;
-            cx.orders.queue_open = true;
+            super::orders::enter_queue(cx.orders);
         }
     }
     ui.spacing_mut().item_spacing.y = spacing;

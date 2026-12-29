@@ -2,10 +2,10 @@
 # them in `data/military/units.ron`. One technology has one name in every type; no name of a real
 # weapon, model or brand. A type of a single generation has no name.
 generation-infantry-1 = Machine-gun
-generation-infantry-2 = Standardised
+generation-infantry-2 = Mass-produced
 generation-infantry-3 = Missile-armed
 generation-light_infantry-1 = Machine-gun
-generation-light_infantry-2 = Standardised
+generation-light_infantry-2 = Mass-produced
 generation-light_infantry-3 = Missile-armed
 generation-artillery-1 = Horse-drawn
 generation-artillery-2 = Motorised
@@ -63,7 +63,7 @@ generation-air_transport-3 = Jet
 generation-naval_aviation-1 = Biplane
 generation-naval_aviation-2 = All-metal
 generation-naval_aviation-3 = Jet
-generation-helicopter-1 = Conventional
+generation-helicopter-1 = Turbine-powered
 generation-helicopter-2 = Precision-guided
 generation-drone-1 = Armed
 generation-drone-2 = Loitering munition

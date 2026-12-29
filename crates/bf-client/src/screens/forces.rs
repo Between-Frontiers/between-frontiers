@@ -81,6 +81,10 @@ pub enum Step {
 const STRIP_ROOM: f32 = 350.0;
 /// The least height under the tabs with the first order in the foot of the catalogue.
 const TALL_ROOM: f32 = 560.0;
+/// The least height of the folder with the signs of the government over "New forces".
+const SIGNS_ROOM: f32 = 400.0;
+/// Under this height of the window the gauges over "New forces" are one line.
+const LOW_WINDOW: f32 = 900.0;
 
 fn open_page_id() -> egui::Id {
     egui::Id::unique("forces.page.open")
@@ -119,8 +123,13 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     let spacing = ui.spacing().item_spacing.y;
     ui.spacing_mut().item_spacing.y = space::XS;
-    Signs::read(cx.snap, cx.tag).show(ui, i18n, called_up(i18n, f));
-    bf_ui_kit::gap(ui, space::XS);
+    // "New forces" needs the height: in a low window the gauges over it are one line of numbers,
+    // and in the lowest the signs of the government go too.
+    let ordering = cx.orders.page == Page::Strength && cx.orders.step == Step::Orders;
+    if !(ordering && ui.available_height() < SIGNS_ROOM) {
+        Signs::read(cx.snap, cx.tag).show(ui, i18n, called_up(i18n, f));
+        bf_ui_kit::gap(ui, space::XS);
+    }
     // A tab with nothing to hold goes, and whoever was sent there lands on the first.
     let pages: Vec<Page> = Page::ALL
         .into_iter()
@@ -140,7 +149,14 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     // The gauges stay in sight where the lines under them still have room.
     cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
     cx.orders.short = ui.available_height() < TALL_ROOM;
-    if !cx.orders.strip_scrolls {
+    // Read after the tabs: one of them may just have been left.
+    let ordering = cx.orders.page == Page::Strength && cx.orders.step == Step::Orders;
+    let low = ui.ctx().content_rect().height() < LOW_WINDOW;
+    cx.orders.lined = ordering && (low || cx.orders.strip_scrolls);
+    if cx.orders.lined {
+        defence_strip::line(ui, cx, f);
+        strength_head(ui, cx, f);
+    } else if !cx.orders.strip_scrolls {
         defence_strip::show(ui, cx, f);
         bf_ui_kit::gap(ui, space::XS);
         strength_head(ui, cx, f);
@@ -302,7 +318,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         return;
     };
     ui.spacing_mut().item_spacing.y = space::XS;
-    if cx.orders.strip_scrolls {
+    if cx.orders.strip_scrolls && !cx.orders.lined {
         defence_strip::show(ui, cx, f);
         bf_ui_kit::gap(ui, space::SM);
         strength_head(ui, cx, f);
@@ -2092,8 +2108,21 @@ pub struct OrdersUi {
     pub strip_scrolls: bool,
     /// The foot of the orders keeps no more than its title: the lines above need the room.
     pub short: bool,
+    /// The gauges are one line of numbers, always in sight.
+    pub lined: bool,
     /// Unit key picked.
     pub unit: Option<String>,
+    /// The type the list beside a sheet last came to, and where the picked one is drawn.
+    pub listed: Option<String>,
+    pub listed_at: Option<egui::Rect>,
+    /// The strategic weapons were open in the catalogue the last time it was drawn.
+    pub strategic_open: bool,
+    /// The order just sent, said in the place of its button.
+    pub placed: Option<super::orders::Placed>,
+    /// Width of the button that asked for a large order: the way back takes its place.
+    pub place_w: f32,
+    /// The queue was opened from the table, and closing it goes back there.
+    pub from_table: bool,
     /// Elements to order (0 reads as 1).
     pub count: u32,
     pub colonial: bool,
@@ -2159,6 +2188,32 @@ pub(super) fn threat_detail(i18n: &I18n, t: &crate::orders_view::ThreatOrders, o
 
 pub(super) fn unit_name(i18n: &I18n, unit: &str) -> String {
     i18n.tr(&format!("unit-{unit}"))
+}
+
+/// `n` of a type written as `text`, in what it is counted in: submarines, aircraft, missiles.
+pub(super) fn counted(i18n: &I18n, unit: &str, domain: Domain, text: String, n: f64) -> String {
+    let key = match (domain, unit) {
+        (Domain::Sea | Domain::Strategic, _) | (_, "helicopter" | "drone") => {
+            format!("orders-amount-{unit}")
+        }
+        _ => "orders-amount-aircraft".into(),
+    };
+    i18n.tr_args(&key, &[("n", arg(text)), ("count", Arg::Num(n))])
+}
+
+/// [`amount`] by the name of the type: "3 submarines", and not "3 ships".
+pub(super) fn unit_amount(
+    i18n: &I18n,
+    unit: &str,
+    domain: Domain,
+    elements: f64,
+    men_each: u32,
+) -> String {
+    if domain == Domain::Land {
+        return amount(i18n, domain, elements, men_each);
+    }
+    let text = i18n.int(elements.round() as i64);
+    counted(i18n, unit, domain, text, elements)
 }
 
 /// What `elements` of a type are, in men, ships or aircraft.

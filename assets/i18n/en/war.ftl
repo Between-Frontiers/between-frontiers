@@ -354,7 +354,7 @@ unit-missile_defense = Missile defence
 orders-new = New forces
 orders-queue = Under way
 orders-queue-open = See the whole queue ›
-orders-queue-close = Close the queue
+orders-queue-close = Hide queue
 orders-count-stalled = { $n } stalled
 orders-count-no-maker = { $n ->
     [one] 1 waits for a maker
@@ -363,7 +363,8 @@ orders-count-no-maker = { $n ->
 orders-col-type = Type
 orders-col-order = Order
 orders-col-progress = Progress
-orders-col-expected = Delivery expected
+orders-col-expected = Expected delivery
+orders-col-undated = Delivery · no forecast
 orders-ordinal = { $n ->
     [1] 1st
     [2] 2nd
@@ -378,11 +379,13 @@ orders-to-research = { $n ->
    *[other] { $n } types to research
 }
 orders-research = Research ›
-orders-lacks = Missing: { $techs }
+orders-lacks = Needs: { $techs }
+orders-barred = The treaty’s cap: { $cap }
 orders-unknown = No country makes this equipment yet.
 orders-room-tip = What the week’s military budget leaves once the standing forces are supplied.
 orders-rule = Orders are paid in queue order, after keeping the existing forces supplied; when the military budget is not enough, they wait.
 orders-room = Left of this week’s budget
+orders-room-none = { $room } · joins the queue and waits
 orders-no-room = This week’s military budget goes all to keeping the existing forces. The order joins the queue and starts when there is room left.
 orders-threat = Automatic purchases
 orders-threat-on = on
@@ -394,7 +397,7 @@ orders-threat-mobilized = Mobilized, the government does not order by the threat
 orders-threat-start = Turn on the automatic purchases by the threat
 orders-threat-stop = Turn off the automatic purchases by the threat
 orders-none = No order under way.
-orders-delivered = { $done } of { $ordered } delivered · { $share } of the rest built
+orders-delivered = { $done } of { $ordered } delivered · { $share } of the remainder built
 orders-reported = { $done } of { $ordered } reported
 orders-raising = Their training comes after they report.
 orders-waits-maker = Waits for a maker
@@ -415,14 +418,19 @@ orders-bought = bought abroad
 orders-colonial = colonial
 orders-no-maker = No maker: the country does not make this equipment, and no one it trades with sells it (an embargo, a war, or a technology no one makes).
 orders-cancel = Cancel
-orders-cancel-explain = What was delivered stays. What was built and not delivered goes to the depot; the men already called up stay.
+orders-cancel-land = The men who have reported stay; the others are not called up.
+orders-cancel-sea = What was built goes to the depot. No men were called up: the crew only joins when the ship is ready.
+orders-cancel-air = Those delivered stay. What was built and not delivered goes to the depot; the men only join on delivery.
 orders-cancel-yes = Cancel the order
 orders-keep = Keep it
 orders-nothing = Nothing to order yet.
 orders-count-land = Thousands of men
-orders-count-sea = Ships
 orders-count-air = Aircraft
-orders-count-strategic = Weapons
+orders-count-escort = Escort ships
+orders-count-coastal = Coastal ships
+orders-count-mine_warfare = Mine warfare ships
+orders-count-transport = Transport ships
+orders-count-missile_defense = Missile defence batteries
 orders-count-tip = How many to order: each is 1,000 men on land, one ship, one aircraft or one weapon
 orders-amount-men = { $men } men
 orders-amount-ships = { $count ->
@@ -437,23 +445,95 @@ orders-amount-weapons = { $count ->
     [one] { $n } weapon
    *[other] { $n } weapons
 }
+orders-amount-battleship = { $count ->
+    [one] { $n } battleship
+   *[other] { $n } battleships
+}
+orders-amount-carrier = { $count ->
+    [one] { $n } aircraft carrier
+   *[other] { $n } aircraft carriers
+}
+orders-amount-cruiser = { $count ->
+    [one] { $n } cruiser
+   *[other] { $n } cruisers
+}
+orders-amount-destroyer = { $count ->
+    [one] { $n } destroyer
+   *[other] { $n } destroyers
+}
+orders-amount-submarine = { $count ->
+    [one] { $n } submarine
+   *[other] { $n } submarines
+}
+orders-amount-escort = { $count ->
+    [one] { $n } escort ship
+   *[other] { $n } escort ships
+}
+orders-amount-coastal = { $count ->
+    [one] { $n } coastal ship
+   *[other] { $n } coastal ships
+}
+orders-amount-mine_warfare = { $count ->
+    [one] { $n } mine warfare ship
+   *[other] { $n } mine warfare ships
+}
+orders-amount-transport = { $count ->
+    [one] { $n } transport ship
+   *[other] { $n } transport ships
+}
+orders-amount-helicopter = { $count ->
+    [one] { $n } helicopter
+   *[other] { $n } helicopters
+}
+orders-amount-drone = { $count ->
+    [one] { $n } drone
+   *[other] { $n } drones
+}
+orders-amount-ballistic_missile = { $count ->
+    [one] { $n } ballistic missile
+   *[other] { $n } ballistic missiles
+}
+orders-amount-missile_submarine = { $count ->
+    [one] { $n } missile submarine
+   *[other] { $n } missile submarines
+}
+orders-amount-nuclear_warhead = { $count ->
+    [one] { $n } nuclear warhead
+   *[other] { $n } nuclear warheads
+}
+orders-amount-satellite = { $count ->
+    [one] { $n } satellite
+   *[other] { $n } satellites
+}
+orders-amount-missile_defense = { $count ->
+    [one] { $n } missile defence battery
+   *[other] { $n } missile defence batteries
+}
 orders-home = Home country
 orders-colonies = Colonies
 orders-cost-build = Initial cost · { $amount }
 orders-cost-build-tip = The equipment, at this week’s market prices. With no buyers the price falls; in a shortage it rises.
-orders-cost-yearly = Every year
-orders-cost-yearly-share = Every year · { $share } of the military budget
-orders-yearly-parts = A year: { $pay } of pay and { $upkeep } of upkeep and wear; it stays as long as the force does.
+orders-cost-yearly = Per year
+orders-cost-yearly-of = Per year · { $amount }
+orders-cost-yearly-share = { $yearly } · { $share } of the military budget
+orders-yearly-parts = Per year: { $pay } of pay and { $upkeep } of upkeep and wear; it stays as long as the force does.
 orders-lead = Time to service
 orders-lead-land = { $weeks } wk + { $training } of training
 orders-lead-build = { N($weeks, "week", "weeks") }
 orders-do-raise = Recruit { $amount }
 orders-do-build = Build { $amount }
-orders-do-make = Make { $amount }
+orders-do-make = Produce { $amount }
 orders-do-buy = Buy { $amount }
-orders-confirm = A large order, { $amount }: { $build } now and { $yearly } a year.
+orders-confirm = { $amount } · { $lead }
+orders-confirm-cost = Initial cost { $build } · { $yearly } per year
 orders-confirm-yes = Confirm the order
 orders-confirm-no = Back
+orders-sent = Order placed: { $amount } · { $when }
+orders-sent-month = delivery { $month }
+orders-sent-month-land = reported by { $month }
+orders-sent-waits = joins the queue and waits
+orders-sent-see = See it in the queue ›
+orders-sent-again = Order another
 orders-comes-in = the order comes in this one
 orders-generation = { $unit }, generation { $generation }
 orders-serving = { $amount } in service
@@ -463,7 +543,7 @@ orders-rung-build-sea = Per ship
 orders-rung-build-air = Per aircraft
 orders-rung-build-strategic = Per weapon
 orders-rung-same = same
-orders-rung-yearly = Every year
+orders-rung-yearly = Per year
 orders-rung-training = Training
 orders-weeks = { $weeks } wk
 orders-modernizing = Of the { $from } generation, up to { $most } a year pass to the { $to } by themselves while there is budget left.

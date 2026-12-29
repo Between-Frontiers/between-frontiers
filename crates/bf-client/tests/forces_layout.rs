@@ -136,15 +136,15 @@ fn the_forces_tab_holds_the_orders() {
         fits(&mut h, &format!("{locale} catalogue"), &mut failures);
         let steps = if en {
             [
-                ("Battleships", "Build 1 ship"),
-                ("Build 1 ship", "Confirm the order"),
-                ("See the whole queue ›", "Close the queue"),
+                ("Battleships", "Build 1 battleship"),
+                ("Build 1 battleship", "Confirm the order"),
+                ("See the whole queue ›", "Hide queue"),
                 ("Cancel", "Cancel the order"),
             ]
         } else {
             [
-                ("Encouraçados", "Construir 1 navio"),
-                ("Construir 1 navio", "Confirmar o pedido"),
+                ("Encouraçados", "Construir 1 encouraçado"),
+                ("Construir 1 encouraçado", "Confirmar o pedido"),
                 ("Ver fila completa ›", "Recolher"),
                 ("Cancelar", "Cancelar o pedido"),
             ]

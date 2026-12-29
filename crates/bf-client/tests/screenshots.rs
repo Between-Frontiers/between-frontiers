@@ -2969,9 +2969,9 @@ fn force_orders() {
         h.query_all(ship()).next().unwrap().click();
         h.run_steps(4);
         h.get_by_label(if en {
-            "Build 1 ship"
+            "Build 1 battleship"
         } else {
-            "Construir 1 navio"
+            "Construir 1 encouraçado"
         })
         .scroll_to_me();
         h.run_steps(4);
@@ -2979,9 +2979,9 @@ fn force_orders() {
         shot(&mut h, &name);
         keep(&name);
         h.get_by_label(if en {
-            "Build 1 ship"
+            "Build 1 battleship"
         } else {
-            "Construir 1 navio"
+            "Construir 1 encouraçado"
         })
         .click();
         h.run_steps(4);
