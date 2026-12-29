@@ -171,10 +171,11 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 ///      `Formation::refit`), and the numbers of the orders (`ForceOrder::id`,
 ///      `CountryWar::next_order`).
 /// 127. the laws taking hold little by little (`GameWorld::rollouts`).
+/// 128. the methods fixed state by state (`GameWorld::state_methods`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-pub const WORLD_VERSION: u32 = 127;
+pub const WORLD_VERSION: u32 = 128;
 
 /// Why a snapshot does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -425,6 +426,7 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         124 => return Ok(v124_to_v125(decode_snapshot(body)?)),
         125 => return Ok(v125_to_v126(decode_snapshot(body)?)),
         126 => return Ok(v126_to_v127(decode_snapshot(body)?)),
+        127 => return Ok(v127_to_v128(decode_snapshot(body)?)),
         WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };
