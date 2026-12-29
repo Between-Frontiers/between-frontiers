@@ -59,10 +59,11 @@ impl KindRow<'_> {
         ui.painter().galley(pos2(end, top), cost, tint);
         let font = sans_semibold(size::BODY);
         let name = one_line(ui, self.name, font, tint, end - left - space::SM);
+        let mut cut = name.elided;
         ui.painter().galley(pos2(left, top), name, tint);
         let at = pos2(left, top + 19.0);
-        under(ui, at, right, self.line, self.alarm);
-        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+        cut |= under(ui, at, right, self.line, self.alarm);
+        whole_words(response, cut, self.name, self.line)
     }
 }
 
@@ -71,8 +72,18 @@ fn whole(ui: &Ui, text: &str, font: FontId, tint: Color32) -> Arc<Galley> {
     ui.painter().layout_no_wrap(text.to_owned(), font, tint)
 }
 
-/// The second line of a row, with the mark where it is a warning.
-fn under(ui: &Ui, at: egui::Pos2, right: f32, line: &str, alarm: bool) {
+/// The row under the pointer: where its words were cut, they are read whole.
+fn whole_words(row: Response, cut: bool, name: &str, line: &str) -> Response {
+    let row = row.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if cut {
+        row.on_hover_text(crate::tooltip_text(&format!("{name}\n{line}")))
+    } else {
+        row
+    }
+}
+
+/// The second line of a row, with the mark where it is a warning; whether it was cut.
+fn under(ui: &Ui, at: egui::Pos2, right: f32, line: &str, alarm: bool) -> bool {
     let inks = ink(ui);
     let (mut x, mut tint) = (at.x, inks.text_muted);
     if alarm {
@@ -82,7 +93,9 @@ fn under(ui: &Ui, at: egui::Pos2, right: f32, line: &str, alarm: bool) {
         x += MARK + space::XS;
     }
     let text = one_line(ui, line, sans(size::SMALL), tint, right - x);
+    let cut = text.elided;
     ui.painter().galley(pos2(x, at.y), text, tint);
+    cut
 }
 
 /// What lies under a row: the one picked, the one under the pointer, the one with the keyboard.
@@ -166,10 +179,11 @@ impl QueueRow<'_> {
         let left = left + PLACE;
         let font = sans_semibold(size::BODY);
         let name = one_line(ui, self.name, font, inks.text, limit - left - space::SM);
+        let mut cut = name.elided;
         ui.painter().galley(pos2(left, top), name, inks.text);
-        under(ui, pos2(left, top + 18.0), right, self.detail, false);
+        cut |= under(ui, pos2(left, top + 18.0), right, self.detail, false);
         QueueShown {
-            row: row.on_hover_cursor(egui::CursorIcon::PointingHand),
+            row: whole_words(row, cut, self.name, self.detail),
             grip,
         }
     }
