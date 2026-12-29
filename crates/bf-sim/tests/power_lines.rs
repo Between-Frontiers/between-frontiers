@@ -2,6 +2,9 @@
 //! none; on, the first week strings those the free exchange would have used, the states are served
 //! as before, and a line cut by a front or a border carries nothing until both ends are in one hand.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -13,6 +16,7 @@ use bf_sim::research::Stage;
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
+use old_war::before_126;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -199,7 +203,7 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
 #[test]
 fn saves_of_113_to_125_open() {
     let w = off().new_world();
-    let mut b = encode_world(&w, None).unwrap();
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     for (old, zeros) in [

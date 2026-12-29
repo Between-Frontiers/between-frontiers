@@ -6701,27 +6701,26 @@ mod tests {
             hash_of(&decode_world(&now_headed).unwrap()),
             hash_of(&with_ledger)
         );
-        assert_eq!(
-            hash_of(&headed(83, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
-        assert_eq!(
-            hash_of(&headed(82, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
-        assert_eq!(
-            hash_of(&headed(81, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
-        assert_eq!(
-            hash_of(&headed(80, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
+        // Up to version 125 the war had no classes in change, choices or numbers of orders.
+        let before_126 = {
+            #[derive(Serialize)]
+            struct War125<'a>(
+                #[serde(serialize_with = "crate::war::state::v124::war")] &'a crate::war::WarState,
+            );
+            let mut b = encode_snapshot(&with_ledger).unwrap();
+            let war = encode_snapshot(&with_ledger.war).unwrap();
+            let from = b.windows(war.len()).position(|w| w == war);
+            let from = from.expect("the war is in the world");
+            let old = encode_snapshot(&War125(&with_ledger.war)).unwrap();
+            b.splice(from..from + war.len(), old);
+            b
+        };
+        assert_eq!(hash_of(&headed(83, &before_126)), hash_of(&with_ledger));
+        assert_eq!(hash_of(&headed(82, &before_126)), hash_of(&with_ledger));
+        assert_eq!(hash_of(&headed(81, &before_126)), hash_of(&with_ledger));
+        assert_eq!(hash_of(&headed(80, &before_126)), hash_of(&with_ledger));
         // Version 79, before `Enactor::Led` (H7b): the same layout.
-        assert_eq!(
-            hash_of(&headed(79, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
+        assert_eq!(hash_of(&headed(79, &before_126)), hash_of(&with_ledger));
         // The war levers as versions 68 and 69 wrote them: without the staff school (FN6).
         #[derive(Serialize)]
         struct Levers69<'a> {

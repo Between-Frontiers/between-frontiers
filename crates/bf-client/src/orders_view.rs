@@ -143,6 +143,8 @@ pub struct Change {
     /// That is in force. At sea and in the air it is not until the government chooses: nothing
     /// is ordered in place of what retires.
     pub ruled: bool,
+    /// Asked for and not in force yet: the simulation reads it in its next week.
+    pub asked: bool,
     pub pace: Pace,
     /// Elements in the change now.
     pub moving: f64,
@@ -269,6 +271,7 @@ pub fn add_changes(v: &mut OrdersView, world: &GameWorld, ci: usize, s: refit::S
         o.change = Some(Change {
             generation,
             ruled: o.domain == Domain::Land || known.is_some_and(|k| k.chosen || k.ask.is_some()),
+            asked: known.is_some_and(|k| k.ask.is_some()),
             pace,
             moving: newest.rungs.iter().map(|r| f(r.refit)).sum(),
             blocked,

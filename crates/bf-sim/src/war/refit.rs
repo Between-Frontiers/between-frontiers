@@ -360,8 +360,10 @@ fn settle(f: &mut Formation) {
 /// the switch off too: a class that began ends.
 pub(crate) fn finish(c: &mut CountryWar) {
     let mut done = Vec::new();
+    let mut lost = false;
     for f in c.formations.iter_mut().filter(|f| !f.refit.is_empty()) {
         settle(f);
+        lost |= !f.elements.is_positive();
         let mut ready = Fixed::ZERO;
         f.refit.retain_mut(|k| {
             k.weeks = k.weeks.saturating_sub(1);
@@ -387,7 +389,7 @@ pub(crate) fn finish(c: &mut CountryWar) {
             kit,
         ));
     }
-    if done.is_empty() {
+    if done.is_empty() && !lost {
         return;
     }
     // A formation whose last class ended is empty; one lost to the last man goes too.

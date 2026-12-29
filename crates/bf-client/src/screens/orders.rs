@@ -1334,8 +1334,8 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
         let of = [("amount", arg(amount(c.moving)))];
         bf_ui_kit::small(ui, &i18n.tr_args("orders-change-moving", &of));
     }
-    let stops = match c.blocked.filter(|_| asked.is_none()) {
-        _ if asked.is_some() => Some("orders-change-sent"),
+    let stops = match c.blocked {
+        _ if asked.is_some() || c.asked => Some("orders-change-sent"),
         _ if !ruled => Some("orders-change-none"),
         Some(Block::Mobilized) => Some("orders-change-mobilized"),
         Some(Block::CannotEquip) => Some("orders-change-cannot-equip"),
