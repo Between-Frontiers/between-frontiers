@@ -2,6 +2,17 @@
 
 notices-name = Avisos
 notices-remove = Tirar da pilha
+notices-fold = Recolher ao ícone
+# No disco do aviso: o que falta para responder, em poucas letras.
+notices-left-days = { $n ->
+    [0] hoje
+    [1] 1 dia
+   *[other] { $n } dias
+}
+notices-left-weeks = { $n ->
+    [0] < 1 sem.
+   *[other] { $n } sem.
+}
 notices-more = { $n ->
     [one] Mais 1 aviso
    *[other] Mais { $n } avisos
@@ -23,6 +34,8 @@ notices-and-more = { $n ->
 ## Para onde o aviso leva
 notices-go-entry = Ver nas Agendas
 notices-go-proposal = Ver a proposta
+notices-go-surrender = Ver a rendição
+notices-go-demand = Ver a exigência
 notices-surrender = { ART($country, caps: 1) } se { V($country, "rende", "rendem") }
 notices-surrender-line = { V($country, "Aceita", "Aceitam") } a anexação ao seu país. Se você aceitar, a guerra acaba.
 notices-yields = { ART($country, caps: 1) } { V($country, "pede", "pedem") } a paz

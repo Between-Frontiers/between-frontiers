@@ -2636,7 +2636,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     state.notices.look(&snap, answered, proposals);
     let asking = state.keys_sheet.is_some() || state.naming.is_some();
     let away = state.research_open || state.build.is_some();
-    let hidden = state.menu_open || state.edit.on || picking || asking || away;
+    // These have no place for the stack, but an answer that is due does not wait for them.
+    let busy = picking || away;
+    if !busy
+        && state.government.is_none()
+        && let Some(entry) = state.journal.as_ref().and_then(|w| w.picked.as_deref())
+    {
+        state.notices.reader.see_entry(entry);
+    }
+    let hidden = state.menu_open || state.edit.on || asking || (busy && !state.notices.stands());
     if let Some(time) = place(PanelId::Time).filter(|_| !hidden && player.is_some()) {
         let panel = place(PanelId::CountryPanel).filter(|_| state.selected.is_some());
         let dock = super::notices::dock(place(PanelId::Country), time, panel);
@@ -2646,7 +2654,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             tree: state.rules.tree.as_deref(),
         };
         let calm = shared.settings.reduce_motion;
-        if let Some(to) = state.notices.show(ui, dock, &src, calm) {
+        if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
             let ctx = ui.ctx().clone();
             follow(state, &ctx, &snap, to);
         }
@@ -3763,6 +3771,9 @@ fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, t
         state.pick = None;
         open_folder(state, tab);
     };
+    if to != Goto::Nowhere {
+        state.build = None;
+    }
     match to {
         Goto::Entry(id) => entry(state, id, None),
         Goto::War => {

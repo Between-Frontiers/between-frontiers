@@ -5,6 +5,8 @@
 //!
 //! The disc a pointer is on is told by where it rests, never by where it was pushed to, and the
 //! row opens around the disc the pointer came in by: the target does not run away.
+//!
+//! A notice that stands keeps its sheet out by itself until the player looks at it.
 
 use std::collections::HashMap;
 
@@ -73,8 +75,12 @@ pub struct Disc {
     pub count: usize,
     /// The share of the time to answer still left.
     pub left: Option<f32>,
+    /// The same time in two words, written on the disc in place of the seal.
+    pub wait: Option<String>,
     /// Not looked at yet.
     pub fresh: bool,
+    /// Its sheet stays out, without the pointer, until the player goes where it leads or folds it.
+    pub stand: bool,
     pub title: String,
     /// The nature, and since when.
     pub when: String,
@@ -90,6 +96,8 @@ pub struct Disc {
 pub struct Words {
     pub name: String,
     pub remove: String,
+    /// The button that folds a sheet that stands.
+    pub fold: String,
     /// The notices that did not fit, and the button that shows them all.
     pub more: String,
     pub open_all: String,
@@ -132,6 +140,8 @@ impl Stack {
 pub enum Act {
     Open(String),
     Dismiss(String),
+    /// Folded back into its disc, where it goes on waiting.
+    Fold(String),
     /// Every notice of the session.
     More,
 }
@@ -456,7 +466,7 @@ pub fn show(
         let (rect, act) = match discs.get(k) {
             Some(d) => {
                 out.seen = Some(d.key.clone());
-                sheet(ui, &around, d, words)
+                sheet(ui, &around, d, words, false)
             }
             None => {
                 let all = Disc {
@@ -465,14 +475,16 @@ pub fn show(
                     tone: Tone::Own,
                     count: 1,
                     left: None,
+                    wait: None,
                     fresh: false,
+                    stand: false,
                     title: words.more.clone(),
                     when: String::new(),
                     lines: Vec::new(),
                     action: Some(words.open_all.clone()),
                     news: false,
                 };
-                let (rect, act) = sheet(ui, &around, &all, words);
+                let (rect, act) = sheet(ui, &around, &all, words, false);
                 (rect, act.map(|_| Act::More))
             }
         };
@@ -484,6 +496,21 @@ pub fn show(
             if let Some(f) = focused {
                 ui.memory_mut(|m| m.surrender_focus(disc_id(keys[f])));
             }
+            state.close();
+        }
+    } else if let Some((d, place)) = discs.iter().zip(&places).find(|(d, _)| d.stand) {
+        // Shown is not looked at: `seen` waits for the pointer or for a button.
+        state.tag = None;
+        let around = Around {
+            middle: place.base,
+            top: top + SHEET_TOP,
+            screen,
+        };
+        let (rect, act) = sheet(ui, &around, d, words, true);
+        state.sheet = Some(rect);
+        out.sheet = Some(rect);
+        out.act = out.act.take().or(act);
+        if matches!(out.act, Some(Act::Open(_) | Act::More)) {
             state.close();
         }
     } else {
@@ -580,8 +607,42 @@ fn paint(ui: &Ui, rect: Rect, d: &Disc, focus: bool) {
     }
     let figure = Rect::from_center_size(rect.center(), rect.size() * 0.5);
     paint_icon(ui, d.icon, figure, dossier::INK);
+    if let Some(wait) = &d.wait {
+        let text = p.layout_no_wrap(
+            wait.clone(),
+            sans_semibold(size::CAPTION),
+            dossier::ON_STAMP,
+        );
+        let at = pos2(rect.center().x, rect.bottom() - 2.0);
+        let slip = Rect::from_center_size(at, text.size() + vec2(space::SM, 0.0));
+        p.rect(
+            slip,
+            radius::SM,
+            tint,
+            Stroke::new(1.0, dossier::PAPER_RAISED),
+            egui::StrokeKind::Outside,
+        );
+        p.galley(at - text.size() / 2.0, text, dossier::ON_STAMP);
+    }
     let seal = rect.center() + Vec2::splat(rect.width() * 0.34);
     let r = 8.5 * scale;
+    if d.wait.is_none() {
+        paint_seal(ui, seal, r, d);
+    }
+    if d.fresh {
+        let at = rect.center() + vec2(rect.width() * 0.36, rect.width() * -0.36);
+        p.circle(
+            at,
+            4.5 * scale,
+            night::ACCENT_HOVER,
+            Stroke::new(1.0, dossier::INK),
+        );
+    }
+}
+
+/// The seal of a disc: how many things it holds, or the mark of its nature.
+fn paint_seal(ui: &Ui, seal: Pos2, r: f32, d: &Disc) {
+    let (p, tint) = (ui.painter(), d.tone.color());
     p.circle(seal, r, tint, Stroke::new(1.0, dossier::PAPER_RAISED));
     if d.count > 1 {
         p.text(
@@ -593,15 +654,6 @@ fn paint(ui: &Ui, rect: Rect, d: &Disc, focus: bool) {
         );
     } else {
         mark(ui, d.tone, seal, r * 0.55);
-    }
-    if d.fresh {
-        let at = rect.center() + vec2(rect.width() * 0.36, rect.width() * -0.36);
-        p.circle(
-            at,
-            4.5 * scale,
-            night::ACCENT_HOVER,
-            Stroke::new(1.0, dossier::INK),
-        );
     }
 }
 
@@ -683,8 +735,9 @@ struct Around {
     screen: Rect,
 }
 
-/// The sheet of a disc: what happened, since when, and what can be done.
-fn sheet(ui: &Ui, around: &Around, d: &Disc, words: &Words) -> (Rect, Option<Act>) {
+/// The sheet of a disc: what happened, since when, and what can be done. One that stands has a
+/// button to fold it.
+fn sheet(ui: &Ui, around: &Around, d: &Disc, words: &Words, stands: bool) -> (Rect, Option<Act>) {
     let width = SHEET_W.min(around.screen.width() - space::XL);
     let left = (around.middle - width / 2.0).clamp(
         around.screen.left() + space::MD,
@@ -701,15 +754,21 @@ fn sheet(ui: &Ui, around: &Around, d: &Disc, words: &Words) -> (Rect, Option<Act
                 ui.set_width(width - space::XL - 2.0);
                 ui.spacing_mut().item_spacing.y = space::XS;
                 let font = sans_semibold(size::BODY_LG);
-                if d.news {
+                if d.news || stands {
+                    let away = if stands { &words.fold } else { &words.remove };
                     ui.horizontal_top(|ui| {
                         let title = ui.available_width() - 32.0 - space::SM;
                         ui.vertical(|ui| {
                             ui.set_width(title);
                             line(ui, &d.title, font, color::TEXT);
                         });
-                        if close_button(ui, &words.remove, &words.remove).clicked() {
-                            act = Some(Act::Dismiss(d.key.clone()));
+                        if close_button(ui, away, away).clicked() {
+                            let key = d.key.clone();
+                            act = Some(if stands {
+                                Act::Fold(key)
+                            } else {
+                                Act::Dismiss(key)
+                            });
                         }
                     });
                 } else {
