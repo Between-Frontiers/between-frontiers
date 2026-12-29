@@ -58,3 +58,6 @@ list-cheapest = mais baratos primeiro
 list-resettle-moving = em andamento
 list-status-strongest = movimento mais forte
 list-status-grantable = a quem conceder
+list-front-along = ao longo da linha
+list-front-uncovered = sem frente
+list-front-longest = trecho mais longo
