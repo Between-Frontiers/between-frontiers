@@ -691,6 +691,8 @@ fn the_lines_and_their_systems() {
         ] {
             open(&mut h, legend);
             set(&mut h, lens);
+            // The lens frames the largest system as it opens; the camera goes where asked after it.
+            settle(&mut h);
             look(&mut h, egui::pos2(at.0, at.1), zoom);
             settle(&mut h);
             shot(&mut h, THEME, &format!("{what}-{}", size.x));
