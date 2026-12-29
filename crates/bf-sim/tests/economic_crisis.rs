@@ -4,9 +4,10 @@
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
+use bf_sim::econ::gold::Regime;
 use bf_sim::game::{GameCommand, GameWorld, Rules, Session};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
-use bf_sim::slump::{Held, OpenSlump, WORKS_MILLE};
+use bf_sim::slump::{Held, OpenSlump, WORKS_MILLE, WorksAccount};
 use laplace_schelling::{Date, Fixed};
 
 fn at(switches: &str, to: Date) -> Session {
@@ -214,6 +215,35 @@ fn what_was_put_by_begins_nothing_once_the_lenders_shut() {
     let a = begin(&w);
     assert_eq!((a.room, a.held), (Fixed::ZERO, Held::Lenders));
     assert!(a.works.is_empty());
+}
+
+/// On gold and under the legal cover the order begins nothing more, and what was put by is gone; the
+/// works begun go on.
+#[test]
+fn an_order_begins_nothing_while_the_gold_is_short() {
+    let (from, to) = (Date::new(1925, 3, 5), Date::new(1925, 7, 8));
+    let (w, usa, rules) = in_crisis(&format!("{RULES},gold_standard"), from, 0);
+    let mut w = ordered(&w, &rules, from, to, (WORKS_MILLE, false));
+    assert_eq!(w.gold.countries[usa].regime, Regime::Gold);
+    let begin = |w: &GameWorld| {
+        let next = ordered(w, &rules, to, Date::new(1925, 7, 9), (0, false));
+        next.crisis_orders.account(usa).unwrap().clone()
+    };
+    let begun = |a: &WorksAccount| a.begun.iter().sum::<Fixed>();
+    let before = w.crisis_orders.account(usa).unwrap().clone();
+    assert!(begun(&before) > Fixed::ZERO);
+    w.gold.countries[usa].weeks_short = 0;
+    let covered = begin(&w);
+    assert!(begun(&covered) > begun(&before));
+    assert_ne!(covered.held, Held::Gold);
+    w.gold.countries[usa].weeks_short = 1;
+    let short = begin(&w);
+    assert_eq!((short.room, short.held), (Fixed::ZERO, Held::Gold));
+    assert_eq!(begun(&short), begun(&before));
+    assert!(!short.works.is_empty() && short.works.len() <= before.works.len());
+    // Off the standard no cover is asked for.
+    w.gold.countries[usa].regime = Regime::Float;
+    assert_ne!(begin(&w).held, Held::Gold);
 }
 
 /// The works begun are the account's: not one in a subject without weight, and each paid as it goes.

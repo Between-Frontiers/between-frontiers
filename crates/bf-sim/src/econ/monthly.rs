@@ -2046,7 +2046,8 @@ impl System<GameWorld> for Investment {
                 .as_deref()
                 .map(|rule| (rule, world.dividend.as_slice())),
             self.schools_on_account,
-            (self.crisis_works && !world.crisis_orders.is_empty()).then_some(&world.crisis_orders),
+            (self.crisis_works && !world.crisis_orders.is_empty())
+                .then_some((&world.crisis_orders, &world.gold)),
         );
         // Works the governments asked for (D8) that the daily `WorkRequests` did not take yet;
         // the state's own factories among them (`econ::industry`) will be its levels.

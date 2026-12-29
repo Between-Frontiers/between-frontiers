@@ -510,7 +510,7 @@ pub fn public_works(
     loop_fix: bool,
     dividend: Option<(&DividendRule, &[Fixed])>,
     on_account: bool,
-    orders: Option<&crate::slump::OrdersState>,
+    orders: Option<(&crate::slump::OrdersState, &super::gold::GoldState)>,
 ) -> (Vec<Project>, Vec<AccountStep>) {
     let kinds = PublicKinds::new(cat);
     let Some(cg) = kinds.construction else {
@@ -544,7 +544,7 @@ pub fn public_works(
                 loop_fix,
                 dividend.map(|(rule, refs)| (rule, refs.get(mi).copied().unwrap_or(Fixed::ZERO))),
                 on_account,
-                orders.and_then(|o| o.countries.get(mi)),
+                orders.and_then(|(o, g)| Some((o.countries.get(mi)?, g.short(mi)))),
             )
         })
         .collect();
@@ -628,7 +628,7 @@ fn market_works(
     loop_fix: bool,
     dividend: Option<(&DividendRule, Fixed)>,
     on_account: bool,
-    order: Option<&crate::slump::Response>,
+    order: Option<(&crate::slump::Response, bool)>,
 ) -> (Vec<Project>, Option<AccountStep>) {
     let price = m.price[cg as usize];
     // The public works already promised; at the construction's base price with the loop's fix
@@ -639,7 +639,7 @@ fn market_works(
         price
     };
     // The works ordered against a crisis are beyond the usual ones: they hold none of these back.
-    let own = order.map(|o| own_works(econ, mi, &m.queue, &o.account));
+    let own = order.map(|(o, _)| own_works(econ, mi, &m.queue, &o.account));
     let usual = |i: usize| own.as_ref().is_none_or(|o| !o.in_queue[i]);
     let committed: Fixed = (m.queue.iter().enumerate())
         .filter(|(i, p)| p.public && usual(*i))
@@ -898,7 +898,7 @@ fn market_works(
             }
         }
     }
-    let step = order.zip(own).zip(spare).map(|((o, own), cands)| {
+    let step = order.zip(own).zip(spare).map(|(((o, short), own), cands)| {
         let paid = own.delivered * price;
         let left = |c: usize| {
             let begun = |p: &&Project| kinds.category_of(p.kind as usize) == Some(c);
@@ -912,6 +912,7 @@ fn market_works(
             cg,
             price,
             caps,
+            short,
         };
         let (new, account) = of.begin(o, own.works, cands, &out);
         out.extend(new);
@@ -929,6 +930,8 @@ struct OrderMonth<'a> {
     price: Fixed,
     /// Levels each category may still begin this month.
     caps: [usize; PUBLIC_CATEGORIES],
+    /// On gold, under the legal cover ([`super::gold::GoldState::short`]).
+    short: bool,
 }
 
 impl OrderMonth<'_> {
@@ -957,6 +960,13 @@ impl OrderMonth<'_> {
         a.room = (a.room + month).min(most);
         if month <= Fixed::ZERO {
             a.held = Held::Lenders;
+            return (new, a);
+        }
+        // Nor is any kept while the gold is short: else a week at the legal cover would begin at
+        // once all that the months under it put by.
+        if self.short {
+            a.room = Fixed::ZERO;
+            a.held = Held::Gold;
             return (new, a);
         }
         let queued: Fixed = a.works.iter().map(|w| w.left * self.price).sum();

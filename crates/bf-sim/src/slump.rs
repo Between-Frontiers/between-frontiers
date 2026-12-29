@@ -204,6 +204,8 @@ pub enum Held {
     Waiting,
     /// The lenders bring nothing: too much debt, or too dear.
     Lenders,
+    /// On gold with the cover under the legal one: the works spend the gold that is missing.
+    Gold,
     /// The next work costs more than what is put by for it.
     Saving,
     /// More than a year of the order's own works in the queue.

@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
+use bf_sim::econ::gold::Regime;
 use bf_sim::econ::money::crisis_room;
 use bf_sim::econ::state::Project;
 use bf_sim::game::{GameCommand, GameWorld, Rules, Session};
@@ -100,7 +101,7 @@ fn arm(
         let day = Date::from_days(start + week * 7);
         s.sim.run_until(day);
         let g = &s.world().gold.countries[ci];
-        let on = g.regime == bf_sim::econ::gold::Regime::Gold;
+        let on = g.regime == Regime::Gold;
         for (at, mark) in a.under.iter_mut().zip(MARKS) {
             if on && at.is_none() && g.cover < Fixed::from_ratio(mark, 1000) {
                 *at = Some(day);
@@ -149,7 +150,7 @@ fn arm(
         a.jobless.push(w.slump.countries[ci].jobless * 100);
         a.debt = m.money.total_debt() * 100 / m.gdp_last_year;
         let g = &w.gold.countries[ci];
-        if g.regime == bf_sim::econ::gold::Regime::Gold {
+        if g.regime == Regime::Gold {
             a.cover = a.cover.min(g.cover);
         } else if a.off_gold.is_none() {
             a.off_gold = Some(day);
@@ -180,25 +181,40 @@ fn mean(v: &[Fixed]) -> Fixed {
     v.iter().sum::<Fixed>() / v.len() as i64
 }
 
-/// The country's first crisis, by order, one line each.
-fn report(d: &GameData, push: i64, tags: &[&str], arms: &[(u16, Option<Fixed>)]) {
+/// The first crisis of each of `tags`, by order, one line each; with `gold`, that of every other
+/// country on gold when it opens too.
+fn report(d: &GameData, push: i64, tags: &[&str], gold: bool, arms: &[(u16, Option<Fixed>)]) {
     let rules = d.rules();
     let mut w = d.new_world();
     for m in &mut w.econ.markets {
         m.pool = m.pool.mul_ratio(1000 + push, 1000);
     }
     let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(rules.clone()));
-    let mut left = tags.to_vec();
+    let mut left: Vec<String> = (s.world().countries.iter())
+        .map(|(_, c)| c.tag.clone())
+        .filter(|t| gold || tags.contains(&t.as_str()))
+        .collect();
     for i in 0..72 {
         let day = Date::new(1925 + i / 12, (i % 12 + 1) as u8, 2);
         s.sim.run_until(day);
         let w = s.world();
         left.retain(|tag| {
             let ci = (w.countries.iter().position(|(_, c)| c.tag == *tag)).expect("tag");
+            if w.slump.countries.len() <= ci {
+                return false;
+            }
             if !w.slump.open(ci) {
                 return true;
             }
-            println!("ABRE;{push};{tag};{day:?};{}", w.gold.countries[ci].cover);
+            let g = &w.gold.countries[ci];
+            let legal = rules.gold.as_ref().map(|r| r.legal_cover[ci]);
+            println!(
+                "ABRE;{push};{tag};{day:?};{};{legal:?};{:?};{}",
+                g.cover, g.regime, g.weeks_short
+            );
+            if !tags.contains(&tag.as_str()) && g.regime != Regime::Gold {
+                return false;
+            }
             for &(order, least) in arms {
                 let a = arm(w, d, &rules, day, tag, (order, least));
                 println!(
@@ -249,9 +265,9 @@ fn load() -> GameData {
 fn two_years_with_the_order_and_without_it() {
     let d = load();
     let arms = [0, 10, 20].map(|o| (o, None));
-    report(&d, 0, &COUNTRIES, &arms);
+    report(&d, 0, &COUNTRIES, false, &arms);
     for push in [4, -4] {
-        report(&d, push, &["GBR"], &arms);
+        report(&d, push, &["GBR"], false, &arms);
     }
 }
 
@@ -269,6 +285,19 @@ fn the_order_taken_back_as_the_gold_goes() {
         }
     }
     for push in [0, 4, -4] {
-        report(&d, push, &["GBR"], &arms);
+        report(&d, push, &["GBR"], false, &arms);
     }
+}
+
+/// The order that begins nothing under the legal cover: Great Britain by push and order, then every
+/// country on gold when its crisis opens, and the four judged.
+#[test]
+#[ignore = "long: run in the slot"]
+fn the_order_held_back_under_the_legal_cover() {
+    let d = load();
+    for push in [0, 4, -4] {
+        report(&d, push, &["GBR"], false, &[0, 10, 20].map(|o| (o, None)));
+    }
+    let judged = &COUNTRIES[..4];
+    report(&d, 0, judged, true, &[0, 20].map(|o| (o, None)));
 }
