@@ -47,6 +47,8 @@ const COLUMN_MIN: f32 = 215.0;
 const DOMAINS: [Domain; 4] = [Domain::Land, Domain::Sea, Domain::Air, Domain::Strategic];
 /// Room left under the last line of the page, so that the fade of what scrolls never covers it.
 const END: f32 = 24.0;
+/// Height of the choice of where the men come from.
+const FROM_H: f32 = 36.0;
 /// Least height of a line of what the order costs.
 const ANSWER_H: f32 = 22.0;
 /// The foot: with a sheet open the button of the order, then the head of the queue and, where
@@ -364,7 +366,8 @@ fn strategic(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, h: f32) {
 fn beside(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView, o: &Orderable) {
     let gap = ui.spacing().item_spacing.x;
     let rest = ui.available_width() - LIST_W - gap;
-    if rest < SHEET_MIN {
+    // In a low window the answers come first: another type is one click away, in the catalogue.
+    if rest < SHEET_MIN || cx.orders.strip_scrolls {
         sheet(ui, cx, f, view, o);
         return;
     }
@@ -620,8 +623,7 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
     // Cut by a treaty: of how many, as the initial cost says it.
     if asked.kept < asked.count {
         label = i18n.tr_args("orders-cost-yearly-of", &[of]);
-    }
-    if view.military_year > 0.0 {
+    } else if view.military_year > 0.0 {
         let share = asked.yearly / view.military_year;
         let args = [
             ("yearly", arg(label)),
@@ -659,18 +661,45 @@ fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable)
     // How large it is, by what goes in.
     let large = crate::orders_view::is_large(o, asked.kept, view.military_year);
     let reached = reach(i18n, o, asked.shown());
-    let amount = [("amount", arg(reached.clone()))];
+    let amount = reached.clone();
     let placed = Placed {
         unit: o.unit.clone(),
         colonial: view.colonies && st.colonial,
         amount: reached,
         before: view.rows.len(),
     };
+    // What the order is in short, in two lines beside the button.
+    let short = |ui: &mut Ui| {
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let lead = ("lead", arg(lead(i18n, o)));
+            bf_ui_kit::body(
+                ui,
+                &i18n.tr_args("orders-confirm", &[("amount", arg(amount.clone())), lead]),
+            );
+            let cost = [
+                ("build", arg(money_short(i18n, asked.build))),
+                ("yearly", arg(money_short(i18n, asked.yearly))),
+            ];
+            bf_ui_kit::small(ui, &i18n.tr_args("orders-confirm-cost", &cost));
+        });
+    };
     if !(st.confirming && large && asked.kept > 0) {
-        let b = Button::primary(&i18n.tr_args(verb(o), &amount))
+        let says = i18n.tr_args(verb(o), &[("amount", arg(amount.clone()))]);
+        let first = Button::primary(&says)
             .size(ButtonSize::Medium)
-            .enabled(asked.kept > 0)
-            .show(ui);
+            .enabled(asked.kept > 0);
+        // A low window may cut the page above: the cost and the time stay with the button.
+        let b = if st.strip_scrolls {
+            ui.horizontal(|ui| {
+                let b = first.show(ui);
+                short(ui);
+                b
+            })
+            .inner
+        } else {
+            first.show(ui)
+        };
         if asked.kept > 0 && (b.clicked() || keys::single(ui, "orders.place", 'O', b.rect)) {
             if large {
                 st.confirming = true;
@@ -682,7 +711,6 @@ fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable)
         }
         return;
     }
-    let [amount] = amount;
     ui.horizontal(|ui| {
         // Where the first click was is the way back: a double click never confirms.
         let no = Button::secondary(&i18n.tr("orders-confirm-no"))
@@ -700,16 +728,7 @@ fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable)
             st.confirming = false;
             st.placed = Some(placed);
         }
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let lead = ("lead", arg(lead(i18n, o)));
-            bf_ui_kit::body(ui, &i18n.tr_args("orders-confirm", &[amount, lead]));
-            let cost = [
-                ("build", arg(money_short(i18n, asked.build))),
-                ("yearly", arg(money_short(i18n, asked.yearly))),
-            ];
-            bf_ui_kit::small(ui, &i18n.tr_args("orders-confirm-cost", &cost));
-        });
+        short(ui);
     });
 }
 
@@ -791,15 +810,21 @@ fn counter(
         .map(|(_, t)| across(ui, t) + space::LG * 2.0 + space::XS)
         .sum::<f32>()
         + space::LG;
-    let mut from = |ui: &mut Ui, st: &mut OrdersUi| {
+    let from = |ui: &mut Ui, st: &mut OrdersUi| {
         let tips = ["1", "2"].map(|n| keys::Tip::Item('I', format!("orders.colonial.{n}"), n));
         if keys::segmented(ui, &mut st.colonial, &options, &tips) {
             st.confirming = false;
             st.placed = None;
         }
     };
+    // The line starts as tall as its tallest, for all in it to sit on one centre.
+    let was = ui.spacing().interact_size.y;
+    if view.colonies {
+        ui.spacing_mut().interact_size.y = FROM_H;
+    }
     let beside = ui
         .horizontal_wrapped(|ui| {
+            ui.spacing_mut().interact_size.y = was;
             how_many(ui, i18n, st, o, count);
             let fits = view.colonies && ui.available_size_before_wrap().x >= asks;
             if fits {
@@ -809,6 +834,7 @@ fn counter(
             fits
         })
         .inner;
+    ui.spacing_mut().interact_size.y = was;
     if view.colonies && !beside {
         from(ui, st);
     }

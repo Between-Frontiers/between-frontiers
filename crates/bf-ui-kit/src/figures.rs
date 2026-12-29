@@ -1609,7 +1609,7 @@ pub fn numbers(ui: &mut Ui, id: &str, list: &[Number]) -> Vec<Response> {
         let cell = vec2(wide * scale + free, NUMBERS_H - 2.0);
         let cell = Rect::from_min_size(pos2(x, area.top()), cell);
         x += cell.width();
-        let response = ui.interact(cell, ui.id().with((id, k)), Sense::click());
+        let response = ui.interact(cell, ui.scope_id().with((id, k)), Sense::click());
         if response.hovered() || response.has_focus() {
             ui.painter().rect_filled(cell, 0.0, i.hover);
         }

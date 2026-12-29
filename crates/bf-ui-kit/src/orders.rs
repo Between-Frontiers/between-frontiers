@@ -178,6 +178,11 @@ pub fn catalogue_head(ui: &mut Ui, troop: &str, name: &str, unit: &str) {
 pub fn lock_line(ui: &mut Ui, lock: Lock<'_>) -> Option<Response> {
     let font = sans(sized(ui, size::SMALL));
     let high = ui.fonts_mut(|f| f.row_height(&font)).max(LOCK_W);
+    // A link is taller than its text: the line starts at its height, for both on one centre.
+    let high = match lock.link {
+        Some(_) => high + space::XS * 2.0,
+        None => high,
+    };
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
         ui.spacing_mut().interact_size.y = high;
@@ -351,7 +356,7 @@ pub struct QueuedShown {
 pub const QUEUED_H: f32 = 37.0;
 const CANCEL_W: f32 = 92.0;
 /// Shares of the line: the type, the order, how far it is, the month.
-const QUEUED: [f32; 4] = [0.31, 0.17, 0.35, 0.17];
+const QUEUED: [f32; 4] = [0.26, 0.18, 0.35, 0.21];
 
 /// Where the columns of the queue start, and where the last one ends.
 fn queued_at(rect: Rect) -> [f32; 5] {
