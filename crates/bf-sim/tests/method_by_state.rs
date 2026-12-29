@@ -164,9 +164,8 @@ fn the_state_goes_ahead_of_the_country_whose_order_clears_it() {
 fn a_public_building_obeys_under_laissez_faire_and_a_mill_does_not() {
     let d = data();
     let mut s = session(&d);
-    let lf = (s.world().econ.markets.iter())
-        .position(|m| !may_fix(&m.laws.effects[0]) && !m.queue.is_empty())
-        .expect("a laissez-faire country in 1925");
+    let lf = country(s.world(), "BRA");
+    assert!(!may_fix(&s.world().econ.markets[lf].laws.effects[0]));
     let t = tag(s.world(), lf);
     let r = regions(s.world(), lf)[0];
     let kind = |key: &str| d.catalogue.building(key).unwrap() as u16;
