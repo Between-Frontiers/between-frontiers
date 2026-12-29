@@ -710,17 +710,9 @@ fn table(
         return;
     };
     let o = offers[k];
-    // The row above has the name: here is the rest of it.
-    let when = ready(i18n, cx.snap.date, o.weeks);
-    let detail = i18n.tr_args(
-        "lines-detail",
-        &[
-            ("what", arg(texts[k].1[1].clone())),
-            ("lost", arg(share(i18n, o.lost))),
-            ("when", arg(when)),
-        ],
-    );
-    bf_ui_kit::body(ui, &detail);
+    // Under the whole table, which may be rows away from the one picked.
+    ui.add_space(space::SM);
+    detail(ui, i18n, &texts[k].1, o, cx.snap.date);
     bf_ui_kit::small(ui, &delivers(i18n, o, false));
     bf_ui_kit::noted(ui, &i18n.tr("lines-lack-tip"), |ui| {
         bf_ui_kit::small(ui, &shortages(i18n, o))
@@ -753,6 +745,19 @@ fn table(
     }
 }
 
+/// Which line was picked, what it is, what it loses and when it would be ready.
+fn detail(ui: &mut Ui, i18n: &I18n, [line, what]: &[String; 2], o: &LineOffer, date: Date) {
+    let text = i18n.tr_args(
+        "lines-detail",
+        &[
+            ("what", arg(what.clone())),
+            ("lost", arg(share(i18n, o.lost))),
+            ("when", arg(ready(i18n, date, o.weeks))),
+        ],
+    );
+    bf_ui_kit::body_of(ui, line, &text);
+}
+
 /// "110 kV, 2 circuits, 180 km".
 pub(super) fn what(i18n: &I18n, o: &LineOffer) -> String {
     i18n.tr_args(
@@ -767,4 +772,52 @@ pub(super) fn what(i18n: &I18n, o: &LineOffer) -> String {
             ("km", arg(i18n.int(o.km))),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+
+    /// The detail stands under the last row, whichever is picked: it says which line it is of.
+    #[test]
+    fn the_detail_names_its_line() {
+        let o = LineOffer {
+            border: (1, 2),
+            from: 1,
+            to: 2,
+            class: 0,
+            key: "110kv".into(),
+            circuits: 1,
+            km: 740,
+            brings: 800.0,
+            unmet: 0.0,
+            waiting: 800.0,
+            today: 0.0,
+            also: None,
+            lost: 0.37,
+            cost: 1.0,
+            pays: 0.086,
+            weeks: 26,
+            plant: None,
+            reinforces: false,
+        };
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
+        for locale in [bf_i18n::Locale::PtBr, bf_i18n::Locale::En] {
+            let i18n = I18n::load(&root, locale).expect("texts");
+            let said = ["Mauritânia → Senegal".to_owned(), what(&i18n, &o)];
+            let date = Date::new(1934, 1, 3);
+            let mut themed = false;
+            let mut h = egui_kittest::Harness::new_ui(|ui| {
+                // The fonts are there from the frame after.
+                if std::mem::replace(&mut themed, true) {
+                    detail(ui, &i18n, &said, &o, date);
+                } else {
+                    bf_ui_kit::theme::install(ui.ctx());
+                }
+            });
+            h.run_steps(2);
+            h.get_by_label_contains(&format!("Mauritânia → Senegal: {}", said[1]));
+        }
+    }
 }

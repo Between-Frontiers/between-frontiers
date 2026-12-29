@@ -97,6 +97,16 @@ pub fn body(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`body`] that opens with the name of what it is about, in the stronger letter.
+pub fn body_of(ui: &mut Ui, name: &str, text: &str) -> Response {
+    let (side, color) = (lettered(ui, size::BODY), ink(ui).text);
+    let mut job = LayoutJob::default();
+    let strong = TextFormat::simple(sans_semibold(side), color);
+    job.append(&format!("{name}: "), 0.0, strong);
+    job.append(text, 0.0, TextFormat::simple(sans(side), color));
+    ui.add(egui::Label::new(job).wrap())
+}
+
 pub fn muted(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(

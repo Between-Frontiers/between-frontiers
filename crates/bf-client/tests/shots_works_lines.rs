@@ -319,6 +319,17 @@ fn a_line_is_asked_for_and_goes_up() {
             if tag == "GBR" {
                 last(&mut h, " que uma usina no destino", true);
                 shot(&mut h, THEME, &name("only-cheaper"));
+            } else {
+                // One in the middle of the table and the last: the detail under it says which.
+                for (what, line) in [
+                    ("picked-middle", "Mauritânia → Senegal"),
+                    ("picked-last", "Marraquexe → Fez e Mequinez"),
+                ] {
+                    last(&mut h, line, true);
+                    wheel_to(&mut h, "Construir");
+                    first(&mut h, &format!("{line}: "));
+                    shot(&mut h, THEME, &name(what));
+                }
             }
         }
     }
