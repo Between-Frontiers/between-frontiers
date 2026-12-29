@@ -505,6 +505,7 @@ pub struct Button<'a> {
     menu: Option<bool>,
     end: Option<&'a str>,
     faint: bool,
+    held: bool,
 }
 
 impl<'a> Button<'a> {
@@ -521,6 +522,7 @@ impl<'a> Button<'a> {
             menu: None,
             end: None,
             faint: false,
+            held: false,
         }
     }
 
@@ -596,6 +598,13 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// A button that acts while it is held: egui gives up a press that only clicks after
+    /// `max_click_duration`, and one that may drag it keeps until it is let go.
+    pub fn held(mut self) -> Self {
+        self.held = true;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let (height, font) = match self.size {
             ButtonSize::Large => (
@@ -657,7 +666,9 @@ impl<'a> Button<'a> {
             Some(w) => w,
             None => content_w + pad * 2.0,
         };
-        let sense = if self.enabled {
+        let sense = if self.enabled && self.held {
+            Sense::click_and_drag()
+        } else if self.enabled {
             Sense::click()
         } else {
             Sense::hover()

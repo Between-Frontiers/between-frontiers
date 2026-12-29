@@ -150,7 +150,10 @@ pub fn back(cx: &TabContext<'_>, v: &GovernmentView) -> Option<String> {
 
 /// What the folder does to the correction next January, with today's accounts.
 fn why(i18n: &I18n, v: &GovernmentView) -> String {
-    let Some(o) = v.tax.filter(|_| v.accounts == Accounts::Settled) else {
+    let Some(o) = v
+        .tax
+        .filter(|_| matches!(v.accounts, Accounts::Settled | Accounts::Foreseen))
+    else {
         return i18n.tr("folder-tax-why");
     };
     let key = match o.case {

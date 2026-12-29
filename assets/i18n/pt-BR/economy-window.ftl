@@ -82,7 +82,7 @@ methods-gradual = Troca gradual: cada estado revê os métodos num mês do ano. 
 }, no próximo { $next }, de { $states } do país.
 methods-best-none = Nenhum método roda hoje: falta insumo no mercado.
 methods-owners-pick = escolha dos donos hoje
-methods-needs = pede { $tech }
+methods-needs = pede { $tech } na etapa industrial (hoje: { $stage })
 methods-not-yet = ainda não disponível
 methods-inputs = Usa
 methods-outputs = Produz

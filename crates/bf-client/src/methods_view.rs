@@ -24,6 +24,8 @@ pub struct MethodRow {
     pub key: String,
     /// Technology key that unlocks it, if any.
     pub tech: Option<String>,
+    /// How far the country has it: the method opens at the industrial stage.
+    pub tech_stage: bf_sim::research::Stage,
     /// The country may build with it now.
     pub available: bool,
     /// The country can run it: it is available and the market has its inputs
@@ -285,6 +287,10 @@ pub fn read(
                     .and_then(|t| t.method_tech.get(k)?.get(mi).copied().flatten())
                     .and_then(|t| tree?.techs.get(usize::from(t)))
                     .map(|t| t.key.clone()),
+                tech_stage: tree
+                    .and_then(|t| t.method_tech.get(k)?.get(mi).copied().flatten())
+                    .and_then(|t| world.research.stage.get(ci)?.get(usize::from(t)).copied())
+                    .unwrap_or_default(),
                 available: unlocks.method(cat, ci, k, mi),
                 usable: bf_sim::econ::monthly::method_usable(cat, k, mi, &unlocks, ci, &buy),
                 missing: me

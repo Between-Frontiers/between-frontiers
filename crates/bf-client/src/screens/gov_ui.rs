@@ -456,12 +456,17 @@ fn steps_now(ui: &Ui, button: &egui::Response, enabled: bool) -> bool {
         // Let go after steps of its own, it makes no other.
         return button.clicked() && !held.is_some_and(|h| h.went);
     }
-    let now = ui.input(|i| i.time);
+    // Off the button, or with another button of the mouse, it waits.
+    let (now, on) = ui.input(|i| {
+        let at = i.pointer.interact_pos();
+        let on = at.is_some_and(|p| button.rect.contains(p));
+        (i.time, on && i.pointer.primary_down())
+    });
     let mut h = held.unwrap_or(Held {
         next: now + HOLD,
         went: false,
     });
-    let step = enabled && now >= h.next;
+    let step = enabled && on && now >= h.next;
     if step {
         h = Held {
             next: now + REPEAT,
@@ -469,9 +474,11 @@ fn steps_now(ui: &Ui, button: &egui::Response, enabled: bool) -> bool {
         };
     }
     ui.data_mut(|d| d.insert_temp(id, h));
-    let wait = (h.next - now).max(0.0);
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_secs_f64(wait));
+    if on {
+        let wait = (h.next - now).max(0.0);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(wait));
+    }
     step
 }
 
@@ -682,7 +689,8 @@ fn stepper_any(
                     );
                     let mut button = Button::secondary(&label)
                         .size(ButtonSize::Small)
-                        .enabled(enabled);
+                        .enabled(enabled)
+                        .held();
                     if on_paper(ui) && two.is_none() {
                         button = button.width(control::HEIGHT_SM);
                     }

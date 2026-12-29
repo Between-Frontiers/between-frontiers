@@ -29,6 +29,8 @@ pub struct Work {
 pub enum Accounts {
     /// The accounts of the last week, or what the scenario filled.
     Settled,
+    /// The first week's, from the copy that ran ahead (`crate::forecast`): whole, line by line.
+    Foreseen,
     /// What the budget's rule expects of the first week (`econ::public::opening_accounts`): the
     /// revenue in one sum, without its sources, and no public works.
     Expected,

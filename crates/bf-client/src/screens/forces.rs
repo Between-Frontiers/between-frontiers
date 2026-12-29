@@ -1296,10 +1296,10 @@ fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     // What the player set wins over the view until the tick applies it.
     let st = &mut *cx.orders;
-    if st.composition.is_some() && st.composition == cv.fixed {
+    if st.composition == Some(cv.fixed) {
         st.composition = None;
     }
-    let shown = st.composition.or(cv.fixed);
+    let shown = st.composition.unwrap_or(cv.fixed);
     let mut fixed = shown.is_some();
     bf_ui_kit::gap(ui, space::SM);
     let tag = cx.tag.to_owned();
@@ -1393,7 +1393,7 @@ fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
     }
     if let Some(c) = send {
-        st.composition = c;
+        st.composition = Some(c);
         cx.commands.push(GameCommand::SetComposition {
             tag,
             composition: c,
@@ -2277,9 +2277,9 @@ pub struct OrdersUi {
     /// The forces as they stood when a disband was sent: the step waits for the simulation to
     /// carry it out before taking another (the formations' indices move).
     pub disband_sent: Option<crate::forces_view::Stock>,
-    /// The composition being set: wheels and tracks per mille, while "fixed by the government"
-    /// is being edited.
-    pub composition: Option<[u16; 2]>,
+    /// The composition being set: wheels and tracks per mille (`Some(None)`: back to the folder),
+    /// until the simulation applies it.
+    pub composition: Option<Option<[u16; 2]>>,
     /// FN6: the school's share being set, per mille (`Some(None)`: back to the rule), until the
     /// simulation applies it.
     pub school: Option<Option<u16>>,

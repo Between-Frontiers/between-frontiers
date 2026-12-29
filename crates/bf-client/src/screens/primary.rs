@@ -64,7 +64,8 @@ pub fn short_after_interest(i18n: &I18n, w: &Week) -> Option<String> {
 /// The bars of the last half year, `height` tall; `pointed` gives each its text under the pointer.
 /// Nothing before the first week closes.
 pub fn chart(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks, height: f32, pointed: bool) {
-    let shown = weeks.shown();
+    let ahead = weeks.ahead();
+    let shown: Vec<Week> = weeks.shown().iter().chain(ahead).copied().collect();
     let (Some(first), Some(last)) = (shown.first(), shown.last()) else {
         return;
     };
@@ -74,7 +75,10 @@ pub fn chart(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks, height: f32, pointed
             .iter()
             .map(|w| {
                 let amount = signed(w.primary, |v| money(i18n, v));
-                let text = format!("{} · {amount}", date_short(i18n, w.day));
+                let mut text = format!("{} · {amount}", date_short(i18n, w.day));
+                if ahead.iter().any(|a| a.day == w.day) {
+                    text = i18n.tr_args("primary-ahead", &[("week", Arg::String(text))]);
+                }
                 match short_after_interest(i18n, w) {
                     Some(mark) => format!("{text}\n{mark}"),
                     None => text,
@@ -84,13 +88,14 @@ pub fn chart(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks, height: f32, pointed
     } else {
         Vec::new()
     };
-    let from = if shown.len() == SHOWN {
+    let from = if shown.len() >= SHOWN {
         i18n.tr_args("primary-weeks-ago", &[("n", Arg::Num(SHOWN as f64))])
     } else {
         on(i18n, "primary-from", first.day)
     };
     Flow {
         values: &values,
+        ahead: ahead.len(),
         texts: &texts,
         slots: SHOWN,
         height,
@@ -117,7 +122,15 @@ pub fn section(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks) {
         return;
     };
     let labels = [
-        on(i18n, "primary-closed", w.day),
+        on(
+            i18n,
+            if weeks.foreseen() {
+                "primary-foreseen"
+            } else {
+                "primary-closed"
+            },
+            w.day,
+        ),
         i18n.tr("primary-interest"),
         i18n.tr("primary-after"),
         year_label(i18n, weeks),

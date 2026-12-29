@@ -38,7 +38,7 @@ pub fn show(ui: &mut Ui, i18n: &I18n, world: &World, view: &TradeView, country: 
         return;
     };
     bf_ui_kit::divider(ui);
-    bf_ui_kit::heading(ui, &i18n.tr("trade-title"));
+    crate::forecast::noted(bf_ui_kit::heading(ui, &i18n.tr("trade-title")), i18n);
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(

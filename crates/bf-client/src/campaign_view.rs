@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bf_sim::demography::education::{self, CampaignOutlook, EducationRules};
 use bf_sim::game::GameWorld;
 use laplace_schelling::calendar::Date;
+use serde::{Deserialize, Serialize};
 
 /// The Agendas offer a campaign from this share of the adults aged 15 to 49 who cannot read.
 /// DESIGN VALUE of the screen, not a rule of the simulation, which takes the command at any
@@ -115,7 +116,7 @@ impl CampaignView {
 }
 
 /// A campaign that ran its years: told in the month it ended.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ended {
     pub month: (i32, u8),
     /// Adults the last school year taught.
@@ -129,7 +130,7 @@ pub struct Ended {
 /// The player's campaign as this session saw it, read again when the month changes or a command
 /// starts or stops one. The simulation keeps nothing of a campaign that ended: only who watched
 /// it end knows, and a save opened later does not.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CampaignTrack {
     player: Option<String>,
     month: (i32, u8),
@@ -137,7 +138,10 @@ pub struct CampaignTrack {
     mark: u8,
     /// The same at the last reading outside January, when the school year counts a year down.
     before_january: u8,
+    /// Read again from the world when missing.
+    #[serde(skip)]
     pub view: Option<Arc<CampaignView>>,
+    #[serde(default, with = "crate::watched::shared_option")]
     pub ended: Option<Arc<Ended>>,
 }
 

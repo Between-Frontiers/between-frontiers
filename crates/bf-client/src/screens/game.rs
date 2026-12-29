@@ -86,6 +86,9 @@ pub struct State {
     pick: Option<(super::map_pick::Pick, WindowsOpen)>,
     /// The lens of works, open over the map; and whether the simulation is reading for it.
     build: Option<super::build_lens::Lens>,
+    /// The goal of the research just ordered, and whether it is the player's: shown until the
+    /// simulation answers.
+    focus_sent: Option<(Option<u16>, bool)>,
     build_asked: bool,
     /// The lens and the camera before a choice on the map, given back when it ends.
     lens_before_pick: Option<crate::map::lens::Lens>,
@@ -198,6 +201,7 @@ impl State {
             control_seen: None,
             pick: None,
             build: None,
+            focus_sent: None,
             build_asked: false,
             place_menu: None,
             lens_before_pick: None,
@@ -706,7 +710,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if let Some(w) = &mut state.government {
         w.orders.settled = settled;
     }
+    if settled {
+        state.focus_sent = None;
+    }
     let snap = state.sim.snapshot();
+    crate::forecast::Foreseen::keep(snap.foreseen, ui.ctx());
 
     // Automatic restore point on the interval's calendar boundary: the simulation writes it
     // (and the current state with it) while the interface keeps drawing.
@@ -923,6 +931,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // The lens of works: its marks on the map, and the country in the room its panels leave.
     let build_places = (state.build.as_ref())
         .map(|lens| super::build_lens::places(rect, &taken, lens.strip_height(), lens.folded()));
+    let build_queue = build_places.map(|p| p.queue);
     if let (Some(map), Some(view), Some(world)) =
         (&shared.map, &mut shared.map_view, &mut shared.world)
     {
@@ -1897,12 +1906,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
 
     // Research screen.
+    let mut focus_sent = state.focus_sent;
     if state.research_open
         && let (Some(tree), Some(view)) = (&state.rules.tree, &snap.research)
     {
         let camera = state.research_camera.get_or_insert_with(|| {
             super::research::TreeCamera::new(super::research::current_era(snap.date.year))
         });
+        let ordered = focus_sent.map(|(focus, taken)| {
+            let mut v = view.clone();
+            v.focus = focus;
+            if let Some(f) = &mut v.folder {
+                f.taken = taken;
+            }
+            v
+        });
+        let view = ordered.as_ref().unwrap_or(view);
         let res = super::research::show(
             ui,
             rect,
@@ -1922,18 +1941,21 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             open_forces(state);
         }
         if let (true, Some(tag)) = (res.take, &state.save.meta.player) {
+            focus_sent = Some((view.focus, true));
             state.sim.send(Command::Issue(GameCommand::TakeLever {
                 tag: tag.clone(),
                 lever: bf_sim::delegation::Lever::ResearchFocus,
             }));
         }
         if let (Some(focus), Some(tag)) = (res.focus, &state.save.meta.player) {
+            focus_sent = Some((focus, focus.is_some()));
             state.sim.send(Command::Issue(GameCommand::SetResearch {
                 tag: tag.clone(),
                 tech: focus,
             }));
         }
     }
+    state.focus_sent = focus_sent;
 
     // Choosing on the map: the bar in the window's place. The window comes back at the next frame,
     // so the key that ended the choice is not read by it too.
@@ -2658,7 +2680,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     let hidden = state.menu_open || state.edit.on || asking || (busy && !state.notices.stands());
     if let Some(time) = place(PanelId::Time).filter(|_| !hidden && player.is_some()) {
-        let panel = place(PanelId::CountryPanel).filter(|_| state.selected.is_some());
+        // Nor the public queue, with the lens of works open.
+        let panel = build_queue
+            .or_else(|| place(PanelId::CountryPanel).filter(|_| state.selected.is_some()));
         let dock = super::notices::dock(place(PanelId::Country), time, panel);
         let src = super::notices::Source {
             i18n: &shared.i18n,

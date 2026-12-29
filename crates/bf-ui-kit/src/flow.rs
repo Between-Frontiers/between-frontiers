@@ -1,7 +1,7 @@
 //! [`Flow`]: what came in and went out, period by period, as bars above and below zero. The last
 //! period is at the right; the ones there is no record of leave their place empty at the left.
 
-use egui::{Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Rect, Response, Sense, Shape, Stroke, Ui, pos2, vec2};
 
 use crate::components::tooltip_text;
 use crate::surface::{ink, sized};
@@ -10,11 +10,13 @@ use crate::tokens::{size, space};
 
 /// Gap between two bars.
 const GAP: f32 = 1.0;
+/// Length of a dot of a forecast's outline, and of the gap after it.
+const DOT: f32 = 2.0;
 
 /// Paints `values`, oldest first, in `slots` places over `rect`. The height goes from the least to
 /// the greatest value, zero always inside. The side of the line says the sign, the colour repeats
-/// it.
-pub fn paint_flow(ui: &Ui, rect: Rect, values: &[f64], slots: usize) {
+/// it. The last `ahead` are a forecast: only their dotted outline.
+pub fn paint_flow(ui: &Ui, rect: Rect, values: &[f64], ahead: usize, slots: usize) {
     let shown = &values[values.len().saturating_sub(slots)..];
     let zero = zero_y(rect, shown);
     let y = |v: f64| rect.bottom() - rect.height() * share_of(shown, v);
@@ -32,7 +34,23 @@ pub fn paint_flow(ui: &Ui, rect: Rect, values: &[f64], slots: usize) {
             continue;
         };
         let bar = Rect::from_min_max(pos2(left, from), pos2(left + (step - GAP).max(1.0), to));
-        p.rect_filled(bar, 0.0, color);
+        if k + ahead < shown.len() {
+            p.rect_filled(bar, 0.0, color);
+        } else {
+            let edge = bar.shrink(0.5);
+            let corners = [
+                edge.left_bottom(),
+                edge.left_top(),
+                edge.right_top(),
+                edge.right_bottom(),
+            ];
+            p.extend(Shape::dashed_line(
+                &corners,
+                Stroke::new(1.0, color),
+                DOT,
+                DOT,
+            ));
+        }
     }
     p.hline(rect.x_range(), zero, Stroke::new(1.0, i.text));
 }
@@ -64,6 +82,8 @@ fn zero_y(rect: Rect, values: &[f64]) -> f32 {
 #[must_use]
 pub struct Flow<'a> {
     pub values: &'a [f64],
+    /// How many of the last ones are a forecast ([`paint_flow`]).
+    pub ahead: usize,
     /// Each value written, with its date; empty where nothing is pointed at (a tooltip).
     pub texts: &'a [String],
     pub slots: usize,
@@ -104,7 +124,7 @@ impl Flow<'_> {
             let band = Rect::from_min_size(pos2(at, plot.top()), vec2(step, plot.height()));
             ui.painter().rect_filled(band, 0.0, ink(ui).hover);
         }
-        paint_flow(ui, plot, self.values, self.slots);
+        paint_flow(ui, plot, self.values, self.ahead, self.slots);
         let y = plot.bottom() + space::XXS;
         let end = rect.right() - right.size().x;
         // The left end goes where the two would run into each other.

@@ -199,6 +199,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.spacing_mut().item_spacing.y = space::XS;
     let line = match v.accounts {
         Accounts::Settled => i18n.tr("gov-budget-basis"),
+        Accounts::Foreseen => i18n.tr("gov-expected-basis"),
         Accounts::Expected => i18n.tr("gov-expected-basis"),
         Accounts::Empty => v.first_week(i18n, "gov-first-week"),
     };
@@ -211,7 +212,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 // Until a week closes only the cash is a figure of the treasury's own.
                 let (value, of, tone, tip) = match v.accounts {
                     _ if of.is_none() => (value, of, tone, tip),
-                    Accounts::Settled => (value, of, tone, tip),
+                    Accounts::Settled | Accounts::Foreseen => (value, of, tone, tip),
                     Accounts::Expected => (value, of, tone, v.first_week(i18n, "gov-expected-tip")),
                     Accounts::Empty => (
                         NONE.into(),
@@ -306,7 +307,7 @@ fn expected_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
 
 fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     match v.accounts {
-        Accounts::Settled => {}
+        Accounts::Settled | Accounts::Foreseen => {}
         Accounts::Expected => return expected_accounts(ui, i18n, v),
         Accounts::Empty => return blank_accounts(ui, i18n, v),
     }

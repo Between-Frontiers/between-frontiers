@@ -96,7 +96,7 @@ mod tests {
 
     /// A market with a weekly revenue of 100, an interest bill, cash and a correction (per mille).
     fn market(interest: i64, cash: i64, adjust: i64) -> Market {
-        let mut m = Market::default();
+        let mut m = Market::empty(0);
         m.budget.revenue_avg = Fixed::from_int(100);
         m.budget.interest = Fixed::from_int(interest);
         m.budget.adjust = Fixed::from_raw(adjust);

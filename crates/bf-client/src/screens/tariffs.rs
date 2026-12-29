@@ -282,7 +282,8 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
         }),
         i18n.tr("tariff-imports-only")
     );
-    bf_ui_kit::small(ui, &i18n.tr("tariff-line")).on_hover_text(bf_ui_kit::tooltip_text(&rule));
+    let line = bf_ui_kit::small(ui, &i18n.tr("tariff-line"));
+    crate::forecast::noted(line.on_hover_text(bf_ui_kit::tooltip_text(&rule)), i18n);
     // The sum of the rows below. What the customs took in, and what the year's purchases by
     // partner would give, are other sums: they go under the pointer, each by its name.
     let yearly = v.week_total(table) * WEEKS;

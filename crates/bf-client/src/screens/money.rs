@@ -428,7 +428,7 @@ fn debt(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         ],
     );
     let (value, tip) = match v.accounts {
-        Accounts::Settled => (money(i18n, interest), tip),
+        Accounts::Settled | Accounts::Foreseen => (money(i18n, interest), tip),
         Accounts::Expected => (
             money(i18n, interest),
             v.first_week(i18n, "gov-expected-tip"),

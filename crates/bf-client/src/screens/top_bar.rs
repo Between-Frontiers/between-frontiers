@@ -278,6 +278,9 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
         match g.map(|g| (g, g.accounts)) {
             Some((g, Accounts::Expected)) => tips.push(g.first_week(i18n, "tile-expected")),
             Some((g, Accounts::Empty)) => tips.push(g.first_week(i18n, "tile-first-week")),
+            Some((_, Accounts::Foreseen)) => {
+                tips.extend(x.snap.foreseen.map(|f| f.tip(i18n)));
+            }
             Some((_, Accounts::Settled)) | None => {}
         }
         tips
@@ -1173,8 +1176,11 @@ fn cell_ui(
             Pos2::new(cell.left() + 2.0, icon_rect.bottom() + 3.0),
             Pos2::new(cell.right() - 2.0, cell.bottom() - 1.0),
         );
-        let values: Vec<f64> = f.weeks.shown().iter().map(|w| w.primary).collect();
-        bf_ui_kit::paint_flow(ui, plot, &values, crate::budget_weeks::SHOWN);
+        let ahead = f.weeks.ahead();
+        let weeks = f.weeks.shown().iter().chain(ahead);
+        let values: Vec<f64> = weeks.map(|w| w.primary).collect();
+        let slots = crate::budget_weeks::SHOWN;
+        bf_ui_kit::paint_flow(ui, plot, &values, ahead.len(), slots);
     }
     if headline && track {
         let track = Rect::from_min_size(

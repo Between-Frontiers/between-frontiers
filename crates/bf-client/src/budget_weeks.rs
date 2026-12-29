@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use bf_sim::game::{GameWorld, Session};
-use laplace_schelling::Fixed;
 use laplace_schelling::calendar::{Date, Weekday};
+use serde::{Deserialize, Serialize};
 
 use crate::government::{between_governments, primary};
 
@@ -15,7 +15,7 @@ pub const SHOWN: usize = 26;
 const KEPT: usize = 60;
 
 /// The accounts of a week that closed, in dollars of the week (not of a year).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Week {
     /// The Monday it closed.
     pub day: Date,
@@ -39,6 +39,14 @@ impl Week {
         self.primary > 0.0 && self.balance() < 0.0
     }
 
+    /// The week of the player's country that closed on `day`, the day `session` has just run.
+    pub(crate) fn closed_on(session: &Session, day: Date) -> Option<Self> {
+        if day.weekday() != Weekday::Monday {
+            return None;
+        }
+        Self::of(session.world(), place(session)?, day)
+    }
+
     fn of(world: &GameWorld, ci: usize, day: Date) -> Option<Self> {
         let b = &world.econ.markets.get(ci)?.budget;
         let [received, paid] = between_governments(world, ci, b);
@@ -59,16 +67,48 @@ pub struct YearSoFar {
     pub since: Option<Date>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct BudgetWeeks {
     player: Option<String>,
     /// Oldest first.
     weeks: Vec<Week>,
+    /// The weeks foreseen after those, oldest first (`crate::forecast`): each goes when its own
+    /// closes.
+    #[serde(skip)]
+    ahead: Vec<Week>,
 }
 
 impl BudgetWeeks {
+    /// The last week that closed; before any did, the first one foreseen.
     pub fn last(&self) -> Option<&Week> {
-        self.weeks.last()
+        self.known().last()
+    }
+
+    /// Whether [`Self::last`] is a forecast.
+    pub fn foreseen(&self) -> bool {
+        self.weeks.is_empty() && !self.ahead.is_empty()
+    }
+
+    fn known(&self) -> &[Week] {
+        if self.weeks.is_empty() {
+            &self.ahead[..self.ahead.len().min(1)]
+        } else {
+            &self.weeks
+        }
+    }
+
+    /// The weeks foreseen, for the chart.
+    pub fn ahead(&self) -> &[Week] {
+        &self.ahead
+    }
+
+    pub(crate) fn foresee(&mut self, weeks: &[Week]) {
+        let after = self.weeks.last().map(|w| w.day);
+        self.ahead = weeks
+            .iter()
+            .filter(|w| Some(w.day) > after)
+            .copied()
+            .collect();
     }
 
     /// The chart's weeks, oldest first.
@@ -78,8 +118,9 @@ impl BudgetWeeks {
 
     /// The primary result of the last week's year up to it.
     pub fn year(&self) -> Option<YearSoFar> {
-        let year = self.weeks.last()?.day.year;
-        let mut of_year = self.weeks.iter().filter(|w| w.day.year == year).peekable();
+        let known = self.known();
+        let year = known.last()?.day.year;
+        let mut of_year = known.iter().filter(|w| w.day.year == year).peekable();
         let first = of_year.peek()?.day;
         Some(YearSoFar {
             primary: of_year.map(|w| w.primary).sum(),
@@ -95,13 +136,12 @@ impl BudgetWeeks {
         }
         let mut new = Self {
             player: session.player().map(str::to_owned),
-            weeks: Vec::new(),
+            ..Self::default()
         };
         // The scenario opens with accounts of its own: only a week that was run has a demand.
         let world = session.world();
         if let Some(ci) = place(session)
-            && (world.econ.markets.get(ci))
-                .is_some_and(|m| m.demand.iter().any(|d| *d > Fixed::ZERO))
+            && (world.econ.markets.get(ci)).is_some_and(crate::forecast::week_closed_in)
         {
             new.push(Week::of(world, ci, last_monday(session.clock().date)));
         }
@@ -109,6 +149,9 @@ impl BudgetWeeks {
     }
 
     fn push(&mut self, week: Option<Week>) {
+        if let Some(w) = &week {
+            self.ahead.retain(|a| a.day > w.day);
+        }
         self.weeks.extend(week);
         let over = self.weeks.len().saturating_sub(KEPT);
         self.weeks.drain(..over);
@@ -117,11 +160,11 @@ impl BudgetWeeks {
 
 /// Keeps the week that closed on `day`, the day the simulation has just run.
 pub fn day_went_by(session: &Session, weeks: &mut Arc<BudgetWeeks>, day: Date) {
-    if day.weekday() != Weekday::Monday || weeks.player.as_deref() != session.player() {
+    if weeks.player.as_deref() != session.player() {
         return;
     }
-    if let Some(ci) = place(session) {
-        Arc::make_mut(weeks).push(Week::of(session.world(), ci, day));
+    if let Some(week) = Week::closed_on(session, day) {
+        Arc::make_mut(weeks).push(Some(week));
     }
 }
 

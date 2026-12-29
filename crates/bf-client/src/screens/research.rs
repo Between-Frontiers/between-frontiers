@@ -1302,6 +1302,8 @@ fn card(
     let unknown = stage == Stage::Unknown;
     let hovered = response.contains_pointer();
     let queued = queue.is_some_and(|q| q.holds(t));
+    // "The stage reached, on the way to the next", shorter where the card has no room for it.
+    let mut shorter = None;
     let (status, status_color) = if unknown && hovered {
         (goal_action(i18n, queue, t), color::ACCENT_HOVER)
     } else if goal && now {
@@ -1328,28 +1330,33 @@ fn card(
     } else if unknown && !can_focus {
         (i18n.tr("research-locked-short"), color::TEXT_FAINT)
     } else {
+        shorter = Some(i18n.tr(&format!("tech-card-{}-short", stage.key())));
         (
-            i18n.tr(&format!("tech-stage-{}", stage.key())),
+            i18n.tr(&format!("tech-card-{}", stage.key())),
             stage_color(stage),
         )
     };
     // The link to the programme stands where the status would (`graph`), and this under it.
     let line = if closed { inner.top() + LAST * z } else { line };
-    painter.text(
-        Pos2::new(inner.left(), line),
-        Align2::LEFT_TOP,
-        status,
-        sans(size::SMALL * z),
-        dim(status_color, t),
-    );
-    // The year of history.
-    painter.text(
-        Pos2::new(inner.right(), line),
-        Align2::RIGHT_TOP,
-        tech.demonstrated.to_string(),
-        sans(size::SMALL * z),
-        dim(color::TEXT_FAINT, t),
-    );
+    let font = sans(size::SMALL * z);
+    let lay = |text: String, ink: Color32| painter.layout_no_wrap(text, font.clone(), dim(ink, t));
+    let mut status = lay(status, status_color);
+    // The year of history, said to be so where the line has room.
+    let year = tech.demonstrated.to_string();
+    let of_history = i18n.tr_args("tech-card-year", &[("year", Arg::String(year.clone()))]);
+    let mut year_at = lay(of_history, color::TEXT_FAINT);
+    let room = inner.width() - space::SM * z;
+    if status.size().x + year_at.size().x > room {
+        if let Some(short) = shorter {
+            status = lay(short, status_color);
+        }
+        if status.size().x + year_at.size().x > room {
+            year_at = lay(year, color::TEXT_FAINT);
+        }
+    }
+    painter.galley(Pos2::new(inner.left(), line), status, status_color);
+    let year_left = inner.right() - year_at.size().x;
+    painter.galley(Pos2::new(year_left, line), year_at, color::TEXT_FAINT);
     if closed {
         return;
     }
@@ -1378,7 +1385,13 @@ fn card(
         if filled > 0.0 {
             let mut done = seg;
             done.set_width(seg.width() * filled);
-            painter.rect_filled(done, radius::XS, dim(stage_color(*s), t));
+            // A step under way is fainter than one reached: a full one is not taken for it.
+            let ink = if stage >= *s {
+                stage_color(*s)
+            } else {
+                stage_color(*s).gamma_multiply(0.5)
+            };
+            painter.rect_filled(done, radius::XS, dim(ink, t));
         }
     }
 }

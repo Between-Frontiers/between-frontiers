@@ -185,7 +185,7 @@ pub fn show(
     }
 
     ui.spacing_mut().item_spacing.y = space::XS;
-    bf_ui_kit::small(
+    let line = bf_ui_kit::small(
         ui,
         &i18n.tr_args(
             "states-basis",
@@ -195,6 +195,7 @@ pub fn show(
             )],
         ),
     );
+    crate::forecast::noted(line, i18n);
     bf_ui_kit::gap(ui, space::SM);
     super::economy::search_and_place(ui, i18n, search, place, colonies);
     bf_ui_kit::gap(ui, space::XS);

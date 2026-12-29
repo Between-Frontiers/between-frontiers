@@ -1,0 +1,308 @@
+//! A campaign opens with its accounts worked out: a copy runs the first month behind the loading
+//! screen (`bf_client::forecast`). What it foresees is what the campaign's own first week says,
+//! nothing of the month but the accounts reaches the player, the campaign's hash is the same with
+//! it and without, and no screen of figures opens empty.
+
+mod common;
+#[path = "common/lever_case.rs"]
+mod lever_case;
+#[path = "common/pick_case.rs"]
+mod pick_case;
+
+use std::time::{Duration, Instant};
+
+use bf_client::forecast::Forecast;
+use bf_client::government::Accounts;
+use bf_client::screens::government::Tab;
+use bf_client::sim::{Command, Extras, SimHandle, Snapshot};
+use bf_sim::data::GameData;
+use bf_sim::game::{GameCommand, Session};
+use common::layout::{app, no_overlapping_text, nodes, root};
+use laplace_schelling::calendar::Date;
+use lever_case::{H, Place, game, go, settle};
+
+const START: Date = Date::new(1925, 1, 1);
+const TAGS: [&str; 4] = ["BRA", "USA", "URY", "CAN"];
+
+fn data() -> GameData {
+    GameData::open_with_profile("play");
+    GameData::load(&root()).expect("game data")
+}
+
+fn new(data: &GameData, tag: &str) -> Session {
+    let mut s = Session::new(data.new_world(), 7, START, 2, Some(data.rules()));
+    s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
+    s
+}
+
+fn foresee(data: &GameData, s: &Session) -> Forecast {
+    let forecast = Forecast::of(s, &data.rules()).expect("the copy runs");
+    forecast.expect("the first week has not closed")
+}
+
+fn sim(data: &GameData, s: Session, forecast: Option<Forecast>) -> SimHandle {
+    let extras = Extras {
+        forecast,
+        ..Extras::default()
+    };
+    SimHandle::start(s, Some(data.rules()), extras, || {})
+}
+
+/// The first snapshot with every command answered that `ok` accepts.
+fn wait(sim: &SimHandle, ok: impl Fn(&Snapshot) -> bool) -> Snapshot {
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(600) {
+        let settled = sim.settled();
+        let s = sim.snapshot();
+        if settled && ok(&s) {
+            return s;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    panic!("no such snapshot in ten minutes");
+}
+
+/// What the month costs, for the report.
+#[test]
+fn the_copy_leaves_the_campaign_where_it_was() {
+    let data = data();
+    let s = new(&data, "BRA");
+    let before = s.state_hash();
+    let at = Instant::now();
+    let f = foresee(&data, &s);
+    println!("month: {} ms", at.elapsed().as_millis());
+    assert_eq!((s.state_hash(), s.clock().date), (before, START));
+    let at = Instant::now();
+    let over = f.over(s.world()).expect("nothing is closed");
+    println!("over the world: {} us", at.elapsed().as_micros());
+
+    // Whatever is not an account of the week or of the people is the campaign's own.
+    let mut rest = over.clone();
+    let own = s.world();
+    rest.econ.clone_from(&own.econ);
+    rest.demography.clone_from(&own.demography);
+    rest.education.clone_from(&own.education);
+    rest.tariffs.revenue.clone_from(&own.tariffs.revenue);
+    rest.payments.clone_from(&own.payments);
+    rest.sales.received.clone_from(&own.sales.received);
+    rest.power_lines.sent.clone_from(&own.power_lines.sent);
+    assert!(rest == *own, "the copy tells more than accounts");
+    assert!(over.demography.waves == own.demography.waves);
+    for (o, w) in over.econ.markets.iter().zip(&own.econ.markets) {
+        assert_eq!((o.treasury, &o.queue), (w.treasury, &w.queue));
+        assert_eq!(o.budget.tax_rates, w.budget.tax_rates);
+    }
+    for (o, w) in over.econ.regions.iter().zip(&own.econ.regions) {
+        assert_eq!(o.population(), w.population());
+        let levels = |r: &bf_sim::econ::state::Region| -> Vec<(u16, i64, u8)> {
+            let plants = r.plants.iter();
+            plants.map(|p| (p.kind, p.levels, p.method)).collect()
+        };
+        assert_eq!(levels(o), levels(w));
+    }
+}
+
+/// Without orders the first week closes as it was foreseen, and each view takes the campaign's own
+/// figures without going empty in between.
+#[test]
+fn the_week_closes_as_foreseen() {
+    let data = data();
+    // The copy runs by the switches of the player's game, this one among them.
+    let floor = data.rules().catalogue.works_in_fear;
+    assert!(
+        floor > laplace_schelling::Fixed::ZERO,
+        "not the player's rules"
+    );
+    let s = new(&data, "BRA");
+    let f = foresee(&data, &s);
+    let sim = sim(&data, s, Some(f));
+    let first = wait(&sim, |_| true);
+    let on = first.foreseen.expect("a forecast");
+    assert!(on.accounts && on.people);
+    let accounts = |s: &Snapshot| s.government.as_ref().expect("the budget").accounts;
+    assert_eq!(accounts(&first), Accounts::Foreseen);
+    let ahead: Vec<Date> = first.weeks.ahead().iter().map(|w| w.day).collect();
+    assert_eq!(ahead, [5, 12, 19, 26].map(|d| Date::new(1925, 1, d)));
+    assert!(first.weeks.shown().is_empty() && first.weeks.foreseen());
+    assert!(first.trade.is_some() && first.journal.is_some());
+
+    sim.send(Command::PauseUrgent(false));
+    sim.send(Command::SetSpeed(1));
+    sim.send(Command::SetPaused(false));
+    let now = wait(&sim, |s| {
+        assert!(s.trade.is_some() && s.journal.is_some() && s.goods.is_some());
+        assert!(s.weeks.last().is_some(), "the week went empty");
+        !s.foreseen.is_some_and(|f| f.accounts)
+    });
+    assert_eq!(now.date, Date::new(1925, 1, 6));
+    assert_eq!(accounts(&now), Accounts::Settled);
+    assert_eq!(now.weeks.shown(), &first.weeks.ahead()[..1]);
+    assert_eq!(now.weeks.ahead(), &first.weeks.ahead()[1..]);
+    let budget = |s: &Snapshot| s.government.as_ref().unwrap().budget.clone();
+    let (a, b) = (budget(&first), budget(&now));
+    assert_eq!(
+        [
+            a.revenue, a.payroll, a.goods, a.services, a.works, a.interest
+        ],
+        [
+            b.revenue, b.payroll, b.goods, b.services, b.works, b.interest
+        ]
+    );
+    assert!(first.goods == now.goods, "the goods of the first week");
+    sim.send(Command::SetSpeed(5));
+    let later = wait(&sim, |s| s.date >= Date::new(1925, 2, 1));
+    assert_eq!(later.foreseen, None);
+    assert!(later.weeks.ahead().is_empty());
+    assert_eq!(later.weeks.shown(), first.weeks.ahead());
+}
+
+/// The campaign that opened with the forecast is, a year on, the one that opened without it.
+#[test]
+fn a_year_on_the_hash_is_the_same() {
+    let data = data();
+    let end = Date::new(1926, 1, 1);
+    let mut plain = new(&data, "BRA");
+    plain.sim.run_until(end);
+    let s = new(&data, "BRA");
+    let f = foresee(&data, &s);
+    let sim = sim(&data, s, Some(f));
+    sim.send(Command::PauseUrgent(false));
+    sim.send(Command::SetSpeed(5));
+    sim.send(Command::SetPaused(false));
+    wait(&sim, |s| s.date >= Date::new(1925, 12, 1));
+    sim.send(Command::SetSpeed(2));
+    let last = wait(&sim, |s| s.date >= end);
+    assert_eq!(last.date, end, "the first of January went by");
+    let plain = plain.state_hash().to_string();
+    assert!(plain.starts_with(&last.hash), "{plain} and {}", last.hash);
+}
+
+/// Saved, closed and opened again, the chart has the weeks it had, on the campaign's save and on a
+/// point gone back to; without the file beside it the save opens all the same.
+#[test]
+fn a_save_keeps_the_weeks_of_the_chart() {
+    use bf_client::watched::{Watched, beside};
+    let data = data();
+    let dir = std::env::temp_dir().join(format!("bf-first-save-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut save = bf_client::saves::create(&dir, "Semanas", 7, START).unwrap();
+    let world = save.dir.join(bf_client::saves::WORLD_FILE);
+    let point = bf_client::points::save_path(&save, "p1");
+
+    let run = sim(&data, new(&data, "BRA"), None);
+    run.send(Command::PauseUrgent(false));
+    run.send(Command::SetSpeed(5));
+    run.send(Command::SetPaused(false));
+    wait(&run, |s| s.weeks.shown().len() >= 8);
+    run.send(Command::SetPaused(true));
+    let then = wait(&run, |s| s.paused);
+    let copies = vec![point.clone()];
+    let answer = run.save_to(world.clone(), copies, "Semanas".into());
+    answer.recv().unwrap().unwrap();
+
+    let open = |watched: bool| {
+        let bytes = std::fs::read(&world).unwrap();
+        let s = Session::load(&bytes, 2, Some(data.rules())).unwrap();
+        let extras = Extras {
+            watched: Watched::read(s.state_hash(), &world).filter(|_| watched),
+            ..Extras::default()
+        };
+        let sim = SimHandle::start(s, Some(data.rules()), extras, || {});
+        wait(&sim, |_| true)
+    };
+    assert_eq!(open(true).weeks.shown(), then.weeks.shown());
+    assert_eq!(open(false).weeks.shown().len(), 1);
+
+    std::fs::remove_file(beside(&world)).unwrap();
+    let kept = bf_client::points::Point {
+        id: "p1".into(),
+        kind: bf_client::points::Kind::Manual,
+        name: None,
+        date: then.date,
+        written: 1,
+        bytes: 0,
+    };
+    bf_client::points::record(&save, kept).unwrap();
+    bf_client::points::restore(&mut save, "p1").unwrap();
+    assert_eq!(open(true).weeks.shown(), then.weeks.shown());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The words a screen says for a figure it has not.
+const WAITS: [&str; 9] = [
+    "economy-waiting",
+    "journal-not-ready",
+    "population-no-data",
+    "population-waiting",
+    "primary-none",
+    "trade-none",
+    "tariff-partners-none",
+    "gov-waiting",
+    "gov-first-week",
+];
+
+/// What the screen in front leaves empty.
+fn empty(h: &H, place: &str) -> Vec<String> {
+    let i18n = &h.state().shared.i18n;
+    let waits: Vec<String> = (WAITS.iter())
+        .map(|k| i18n.tr(k))
+        .filter(|t| t.len() > 6)
+        .map(|t| t.split('{').next().unwrap_or_default().trim().to_owned())
+        .collect();
+    let all = nodes(h);
+    let mut out = Vec::new();
+    for (k, n) in all.iter().enumerate() {
+        let waits = waits.iter().any(|w| n.label.contains(w.as_str()));
+        if n.label.trim() == "—" || waits {
+            let before = (all[..k].iter().rev())
+                .map(|n| n.label.as_str())
+                .filter(|l| !l.is_empty())
+                .take(2);
+            let near: Vec<&str> = before.collect();
+            out.push(format!("{place}: {:?} after {near:?}", n.label));
+        }
+    }
+    out
+}
+
+/// Every tab of figures on the first day, the clock stopped.
+#[test]
+fn no_screen_opens_empty() {
+    let data = data();
+    let mut found = Vec::new();
+    for tag in TAGS {
+        let user = std::env::temp_dir().join(format!("bf-first-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+        pick_case::open(&mut h, &user, &new(&data, tag), tag);
+        assert_eq!(game(&h).snapshot().date, START);
+        found.extend(empty(&h, &format!("{tag} bar")));
+        for tab in Tab::ALL {
+            go(&mut h, Place::Folder(tab));
+            let place = format!("{tag} {tab:?}");
+            found.extend(empty(&h, &place));
+            found.extend(no_overlapping_text(&h, &place));
+        }
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
+        for (key, tabs) in [
+            (egui::Key::N, vec!["Prédios", "Estados", "Bens"]),
+            (egui::Key::Y, vec![]),
+            (egui::Key::J, vec![]),
+            (egui::Key::R, vec![]),
+        ] {
+            h.key_press(key);
+            settle(&mut h);
+            found.extend(empty(&h, &format!("{tag} {key:?}")));
+            for tab in tabs {
+                pick_case::press(&mut h, tab);
+                settle(&mut h);
+                found.extend(empty(&h, &format!("{tag} {key:?} {tab}")));
+            }
+            h.key_press(key);
+            settle(&mut h);
+        }
+        let _ = std::fs::remove_dir_all(&user);
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}

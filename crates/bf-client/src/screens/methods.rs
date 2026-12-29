@@ -348,7 +348,16 @@ fn standing(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> 
             |t| {
                 i18n.tr_args(
                     "methods-needs",
-                    &[("tech", Arg::String(i18n.tr(&format!("tech-{t}"))))],
+                    &[
+                        ("tech", Arg::String(i18n.tr(&format!("tech-{t}")))),
+                        (
+                            "stage",
+                            Arg::String(
+                                i18n.tr(&format!("tech-stage-{}", m.tech_stage.key()))
+                                    .to_lowercase(),
+                            ),
+                        ),
+                    ],
                 )
             },
         ));

@@ -82,7 +82,7 @@ methods-gradual = Gradual switching: each state reviews its methods in one month
 }, next month { $next }, of the country's { $states }.
 methods-best-none = No method runs today: an input is missing from the market.
 methods-owners-pick = owners' pick today
-methods-needs = needs { $tech }
+methods-needs = needs { $tech } at the industrial stage (today: { $stage })
 methods-not-yet = not available yet
 methods-inputs = Uses
 methods-outputs = Makes

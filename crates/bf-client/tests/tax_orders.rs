@@ -75,7 +75,7 @@ fn shown(h: &H) -> i32 {
 }
 
 /// Frames while the days run for `days` more; the field never shows a number but `want`.
-fn holds(h: &mut H, want: i32, days: i32) {
+fn holds(h: &mut H, want: i32, days: i64) {
     let end = game(h).snapshot().date.to_days() + days;
     let started = Instant::now();
     while game(h).snapshot().date.to_days() < end {
@@ -99,7 +99,8 @@ fn every_click_counts_and_the_number_never_goes_back() {
     let before = shown(&h);
     for n in 1..=5 {
         step(&h, "+0,1");
-        h.run_steps(1);
+        // The click is read in one frame and the number it gives painted in the next.
+        h.run_steps(2);
         assert_eq!(shown(&h), before + n, "click {n}");
         // The days go by between two clicks: any of these frames may bring a new snapshot.
         holds(&mut h, before + n, 3);
@@ -107,11 +108,12 @@ fn every_click_counts_and_the_number_never_goes_back() {
     // Five in a row, without waiting for any.
     for n in 1..=5 {
         step(&h, "+0,1");
-        h.run_steps(1);
+        // The click is read in one frame and the number it gives painted in the next.
+        h.run_steps(2);
         assert_eq!(shown(&h), before + 5 + n, "click {n} in a row");
     }
     step(&h, "−1");
-    h.run_steps(1);
+    h.run_steps(2);
     holds(&mut h, before, 40);
     let rates = government(&h).tax_asked.expect("the rates asked");
     assert_eq!(i32::from(rates[UPPER]), before, "the order says another");
@@ -137,6 +139,24 @@ fn a_button_held_goes_on_and_stops_when_let_go() {
     let after = shown(&h);
     assert!(after - held <= 1, "it went on: {held} to {after}");
     holds(&mut h, after, 20);
+
+    // Dragged off the button it waits, the page under it stays, and let go there it does nothing.
+    pick_case::button(&mut h, at, egui::PointerButton::Primary, true);
+    h.run_steps(12);
+    assert!(shown(&h) >= after + 3, "the second press does not go on");
+    let off = at + egui::vec2(0.0, 70.0);
+    h.event(egui::Event::PointerMoved(off));
+    h.run_steps(2);
+    let left = shown(&h);
+    h.run_steps(12);
+    assert_eq!(shown(&h), left, "it goes on off the button");
+    let place = h.query_all(by().label("+0,1")).nth(UPPER).unwrap().rect();
+    assert!(
+        place.contains(at),
+        "the page moved with the pointer: {place}"
+    );
+    pick_case::button(&mut h, off, egui::PointerButton::Primary, false);
+    holds(&mut h, left, 20);
     let _ = std::fs::remove_dir_all(&user);
 }
 
@@ -180,7 +200,10 @@ fn a_rate_is_typed_while_the_days_run_and_the_ceiling_says_what_it_takes() {
     assert_eq!(v.budget.tax_rates[UPPER], caps[UPPER], "not cut");
     let note = format!("Pedido: {over},0 %. Cobrado: ").replace(' ', "");
     let told = (h.query_all(by().label_contains("Pedido: ")))
-        .filter_map(|n| n.accesskit_node().label())
+        .filter_map(|n| {
+            let n = n.accesskit_node();
+            n.label().or_else(|| n.value())
+        })
         .map(|l| l.split_whitespace().collect::<String>())
         .find(|l| l.starts_with(&note))
         .expect("what is asked and charged is not said");
