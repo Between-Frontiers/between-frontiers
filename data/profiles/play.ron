@@ -70,11 +70,9 @@
         "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
-        "economic_crisis", "law_takes_time",
+        "economic_crisis", "law_takes_time", "basic_training",
     ],
     left_out: {
-        "basic_training":
-            "changes the balance between the armies and has not been measured yet",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
