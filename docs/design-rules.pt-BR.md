@@ -156,7 +156,7 @@ Valem sobre A a I onde contradizem.
 | J10 | I9 | o motivo do desligado é o mesmo texto em toda resolução |
 | J11 | I11 | os prints incluem o pior caso combinado: cheio, com erro e com linha aberta ao mesmo tempo |
 | J12 | C3 | o que "ver números" abre não repete o que já está à vista |
-| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. As pastas do Governo abrem todas com 1040 de largura, centradas, e a altura que a tela deixa, até 900; só a de Leis tem até 1440 de largura, no mesmo centro. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel. Uma exceção: em tela alta (900 px ou mais) a pasta Governo tem a altura do que contém, até 900, e só cresce, para baixo, enquanto está aberta |
+| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. As pastas do Governo abrem todas com 1040 de largura, centradas, e a altura que a tela deixa, até 900; só a de Leis tem até 1440 de largura, no mesmo centro. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel. Uma exceção: em tela alta (900 px ou mais) a pasta Governo tem a altura do que contém, até 900: o que se abre e se fecha nela move só o pé |
 | J14 | nova | seleção e escala de desfecho não dividem cor: a escolha é tinta comum (F2b) |
 | J15 | nova | texto de no mínimo 13 px em 1280 × 720. **Pendente**: nenhum teste mede |
 | J16 | nova | o botão principal perde o destaque quando a previsão é recusa |
