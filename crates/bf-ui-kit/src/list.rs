@@ -167,7 +167,16 @@ pub fn tools(
         let text = count(state);
         let wide = width(ui, &text);
         break_before(ui, wide);
-        crate::small(ui, &text);
+        // In one line of its own: a wrapping label in a row begins at the row's start, and its text
+        // takes the place of the tools before it.
+        ui.add(
+            egui::Label::new(
+                RichText::new(text)
+                    .font(sans(sized(ui, size::SMALL)))
+                    .color(crate::surface::ink(ui).text_muted),
+            )
+            .truncate(),
+        );
         Placed {
             search,
             filter,

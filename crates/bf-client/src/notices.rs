@@ -283,6 +283,11 @@ impl Notice {
     pub fn pressing(&self) -> bool {
         self.nature == Nature::Asks && self.deadline().is_some()
     }
+
+    /// Pressing, and the player has not looked at it: it stays open.
+    pub fn stands(&self) -> bool {
+        self.fresh && self.pressing()
+    }
 }
 
 /// A line of the history of the session.
@@ -453,13 +458,15 @@ impl Reader {
                     self.write(e.clone(), date);
                 }
             }
+            // An answer still due when the campaign opens may never have been looked at.
+            let due = events[0].nature == Nature::Asks && events[0].deadline.is_some();
             self.turn += 1;
             self.notices.push(Notice {
                 group,
                 kind: events[0].kind,
                 nature: events[0].nature,
                 since,
-                fresh: !quiet,
+                fresh: !quiet || (first && due),
                 lasting: true,
                 ages: Vec::new(),
                 ring: !quiet,
@@ -551,6 +558,15 @@ impl Reader {
     pub fn see(&mut self, group: &str) {
         if let Some(n) = self.notices.iter_mut().find(|n| n.group == group) {
             n.fresh = false;
+        }
+    }
+
+    /// The player has this entry of the Agendas in front: what leads there was looked at.
+    pub fn see_entry(&mut self, entry: &str) {
+        for n in &mut self.notices {
+            if matches!(n.goto(), Goto::Entry(id) if id == entry) {
+                n.fresh = false;
+            }
         }
     }
 
@@ -902,7 +918,7 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
     }
     // How the player's own ended; a counterproposal comes as a proposal received.
     use bf_sim::treaty_table::Outcome;
-    for t in table {
+    for t in table.iter() {
         for l in t.closed.iter().filter(|l| l.from == t.me) {
             let nature = match &l.outcome {
                 Outcome::Countered(_) => continue,
@@ -1160,6 +1176,31 @@ mod tests {
         r.apply(other, false);
         assert_eq!(groups(&r), ["war.2"]);
         assert!(r.arrivals(8).is_empty());
+    }
+
+    /// What waits for an answer stands from the first look until the player looks at it, and goes
+    /// on waiting; the rest never stands.
+    #[test]
+    fn what_waits_for_an_answer_stands_until_looked_at() {
+        let mut r = Reader::default();
+        let all = |left| vec![holds("war.1", Kind::War), asks(7, left), asks(8, left)];
+        let standing = |r: &Reader| {
+            let all = r.notices().iter().filter(|n| n.stands());
+            all.map(|n| n.group.clone()).collect::<Vec<_>>()
+        };
+        r.apply(reading(at(1, 5), all(3)), false);
+        assert_eq!(standing(&r), ["answer.8", "answer.7"]);
+        assert!(r.arrivals(8).is_empty());
+        r.see("answer.8");
+        r.see_entry("crisis:7");
+        assert!(standing(&r).is_empty());
+        r.apply(reading(at(1, 12), all(2)), false);
+        assert!(standing(&r).is_empty());
+        assert_eq!(r.notices().len(), 3);
+        let mut more = all(1);
+        more.push(asks(9, 4));
+        r.apply(reading(at(1, 19), more), false);
+        assert_eq!(standing(&r), ["answer.9"]);
     }
 
     /// A notice out of sight is heard when it comes in sight, not before.

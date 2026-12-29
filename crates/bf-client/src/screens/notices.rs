@@ -71,13 +71,32 @@ impl Notices {
         self.stack.close();
     }
 
-    /// Shows the stack in `dock`; what the player asked to see, if anything.
-    pub fn show(&mut self, ui: &mut Ui, dock: Rect, src: &Source<'_>, calm: bool) -> Option<Goto> {
+    /// Whether something with a day to answer was not looked at yet.
+    pub fn stands(&self) -> bool {
+        self.reader.notices().iter().any(Notice::stands)
+    }
+
+    /// Shows the stack in `dock`; what the player asked to see, if anything. `busy`, a screen that
+    /// has no place for the stack, takes only what stands.
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        dock: Rect,
+        src: &Source<'_>,
+        calm: bool,
+        busy: bool,
+    ) -> Option<Goto> {
         let i18n = src.i18n;
-        let room = ROOM[usize::from(ui.ctx().content_rect().width() >= WIDE)];
+        // What presses is in sight whatever the room.
+        let room = if busy {
+            0
+        } else {
+            ROOM[usize::from(ui.ctx().content_rect().width() >= WIDE)]
+        };
         let arrived = self.reader.arrivals(room);
         self.arrived |= !arrived.is_empty();
         let (notices, hidden) = self.reader.in_sight(room);
+        let notices: Vec<&Notice> = (notices.iter()).filter(|n| !busy || n.stands()).collect();
         let discs: Vec<Disc> = notices.iter().map(|n| disc(src, n)).collect();
         let ways: Vec<Goto> = notices.iter().map(|n| n.goto().clone()).collect();
         let asked = keys::target(ui, id::NOTICES, dock);
@@ -87,6 +106,7 @@ impl Notices {
         let words = Words {
             name: i18n.tr("notices-name"),
             remove: i18n.tr("notices-remove"),
+            fold: i18n.tr("notices-fold"),
             more: if hidden > 0 {
                 i18n.tr_args("notices-more", &[("n", Arg::Num(hidden as f64))])
             } else {
@@ -124,6 +144,10 @@ impl Notices {
                 self.reader.see(&group);
                 let i = discs.iter().position(|d| d.key == group)?;
                 ways.get(i).filter(|g| **g != Goto::Nowhere).cloned()
+            }
+            Act::Fold(group) => {
+                self.reader.see(&group);
+                None
             }
             Act::Dismiss(group) => {
                 self.reader.dismiss(&group);
@@ -222,6 +246,29 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
     }))
 }
 
+/// The button of a notice: what it asks for by its name, where it has one.
+fn button(i18n: &I18n, n: &Notice) -> Option<String> {
+    use crate::treaty_view::EnemyOffer;
+    match n.events.first().map(|e| &e.what) {
+        Some(What::PeaceOffer {
+            offer: EnemyOffer::Annexed,
+            ..
+        }) => Some(i18n.tr("notices-go-surrender")),
+        Some(What::Answer { .. }) => Some(i18n.tr("notices-go-demand")),
+        _ => action(i18n, n.goto()),
+    }
+}
+
+/// The time left to answer, for the disc: days where the game counts them, or weeks.
+fn wait(i18n: &I18n, n: &Notice) -> Option<String> {
+    let left = n.deadline().filter(|_| n.pressing())?.left;
+    let (key, count) = match n.events.first().map(|e| &e.what) {
+        Some(What::PeaceOffer { days, .. }) => ("notices-left-days", *days as f64),
+        _ => ("notices-left-weeks", f64::from(left)),
+    };
+    Some(i18n.tr_args(key, &[("n", Arg::Num(count))]))
+}
+
 /// The title of many things of one kind; `None` for a kind that is told by its worst.
 fn many(kind: Kind) -> Option<&'static str> {
     Some(match kind {
@@ -273,11 +320,13 @@ fn disc(src: &Source<'_>, n: &Notice) -> Disc {
         tone,
         count,
         left: n.deadline().map(|d| d.share()),
+        wait: wait(i18n, n),
         fresh: n.fresh,
+        stand: n.stands(),
         title,
         when,
         lines,
-        action: action(i18n, n.goto()),
+        action: button(i18n, n),
         news: !n.lasting,
     }
 }

@@ -45,6 +45,21 @@ pub fn title(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`title`] after a flag on the same line: a long one breaks into rows instead of leaving the
+/// panel.
+pub fn title_beside(ui: &mut Ui, text: &str) -> Response {
+    let font = if on_paper(ui) {
+        crate::theme::stamp(crate::tokens::dossier::size::TITLE)
+    } else {
+        serif(size::TITLE)
+    };
+    let one = (ui.painter()).layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+    if one.size().x <= ui.available_width() {
+        return title(ui, text);
+    }
+    ui.vertical(|ui| title(ui, text)).inner
+}
+
 pub fn heading(ui: &mut Ui, text: &str) -> Response {
     if on_paper(ui) {
         return crate::dossier::section(ui, text);

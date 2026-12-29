@@ -4,6 +4,9 @@ build-open-tip = Escolha um prédio e clique nos estados: cada clique põe obras
 build-title = Construção
 build-close = Fechar
 build-close-tip = Fechar a construção (Esc)
+build-fold = Recolher
+build-fold-tip = Recolher a lista e deixar o mapa livre
+build-change = Trocar de prédio
 build-search = Procurar prédio ou bem
 build-search-queue = Procurar na fila
 build-order-needed = O que falta
@@ -29,7 +32,7 @@ build-line-no-room = Nenhum estado aceita agora
 build-choose = Escolha um prédio na lista
 build-choose-help = Depois clique nos estados do mapa. Cada clique põe uma obra na fila, e o botão direito tira.
 build-help = Clique no estado para pôr { $n ->
-    [one] 1 obra
+    [1] 1 obra
    *[other] { $n } obras
 }; o botão direito tira.
 build-lot-tip = Obras por clique: { $n }
@@ -54,21 +57,31 @@ build-lot-lifts = Já há obra igual com { $share } feito: ela sobe para a frent
 build-lot-occupied = Estado ocupado: a obra espera a volta do território e não pode ser urgente
 build-lot-fits = Transporte e eletricidade ainda atendem { N($n, "nível", "níveis") }
 build-lot-fits-none = Transporte ou eletricidade já não atendem mais nenhum
+build-lot-local-loss = O saldo do país não desconta o que se perde por falta de transporte ou eletricidade neste estado
 build-warn-missing = Com este pedido, falta { $good }
 build-warn-missing-queue = Com a fila, já falta { $good }
 build-warn-missing-today = Hoje já falta { $good }
-build-warn-glut = Com este pedido, sobra { $good }
+build-warn-glut = A fila já cobre { $good }: este pedido passa do que falta
+build-mend-one = Falta { $good }: { $state }
+build-mend-one-queue = Com a fila, faltará { $good }: { $state }
+build-mend-many = Falta { $good } em { N($n, "estado", "estados") }
+build-mend-many-queue = Com a fila, faltará { $good } em { N($n, "estado", "estados") }
+build-mend-choose = Escolher { $building }
+build-mend-makers = Ver quem faz
+build-mend-back = Voltar a { $building }
 build-held-workers = As fábricas de { $good } que existem têm { $share } parado por falta de trabalhadores
 build-held-input = As fábricas de { $good } que existem têm { $share } parado por falta de { $input }
 build-held-buyers = As fábricas de { $good } que existem não vendem tudo o que fazem
 build-place-count = { $has ->
-    [one] 1 pronto
+    [0] nenhum pronto
+    [1] 1 pronto
    *[other] { $has } prontos
 } · { $queued } na fila
 build-place-click = Clique: { $n ->
-    [one] +1 obra
+    [1] +1 obra
    *[other] +{ $n } obras
 }
+build-place-top = Na frente das outras obras públicas
 build-place-fewer = Cabem só { $n }
 build-refusal-occupied = Ocupado pelo inimigo
 build-refusal-foreign = Terra de outro país
@@ -89,6 +102,8 @@ build-queue-by-end = Fim
 build-queue-by-tip = Ordem em que a lista aparece; a prioridade não muda
 build-queue-grip = Arraste para mudar a prioridade
 build-queue-count = { $state } · ×{ $n }
+build-queue-states = { N($n, "estado", "estados") }
+build-queue-inside = Para retirar, abra um estado
 build-queue-done = { $state } · ×{ $n } · { $share } feito
 build-queue-stopped = { $state } · ×{ $n } · parada: estado ocupado
 build-queue-one = Só 1

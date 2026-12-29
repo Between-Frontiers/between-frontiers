@@ -2,6 +2,17 @@
 
 notices-name = Notices
 notices-remove = Take off the stack
+notices-fold = Fold into the icon
+# On the disc: the time left to answer, in few letters.
+notices-left-days = { $n ->
+    [0] today
+    [1] 1 day
+   *[other] { $n } days
+}
+notices-left-weeks = { $n ->
+    [0] < 1 wk
+   *[other] { $n } wk
+}
 notices-more = { $n ->
     [one] 1 more notice
    *[other] { $n } more notices
@@ -23,6 +34,8 @@ notices-and-more = { $n ->
 ## Where the notice leads
 notices-go-entry = See in the Agendas
 notices-go-proposal = See the proposal
+notices-go-surrender = See the surrender
+notices-go-demand = See the demand
 notices-surrender = { ART($country, caps: 1) } { V($country, "surrenders", "surrender") }
 notices-surrender-line = { V($country, "It accepts", "They accept") } being annexed by your country. If you accept, the war ends.
 notices-yields = { ART($country, caps: 1) } { V($country, "asks", "ask") } for peace

@@ -915,7 +915,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // The lens of works: its marks on the map, and the country in the room its panels leave.
     let build_places = (state.build.as_ref())
-        .map(|lens| super::build_lens::places(rect, &taken, lens.strip_height()));
+        .map(|lens| super::build_lens::places(rect, &taken, lens.strip_height(), lens.folded()));
     if let (Some(map), Some(view), Some(world)) =
         (&shared.map, &mut shared.map_view, &mut shared.world)
     {
@@ -924,8 +924,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .map_or_else(Default::default, |v| super::build_lens::marks(v, lens.kind))
         });
         view.show_build(world, map, marks, snap.date.year);
-        if let (Some(lens), Some(at), Some(cam)) =
-            (&mut state.build, &build_places, view.camera.as_mut())
+        if let (Some(lens), Some(cam)) = (&mut state.build, view.camera.as_mut())
             && lens.strip_height().is_some()
             && std::mem::take(&mut lens.to_frame)
             && let Some(c) = player.and_then(|p| world.countries.get(p))
@@ -935,11 +934,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .iter()
                 .filter_map(|&s| Some(world.states.get(s)?.def.id));
             if let Some(bounds) = map.states_bounds(&ids.collect()) {
+                let room =
+                    |folded| super::build_lens::places(rect, &taken, lens.strip_height(), folded);
+                let whole = zoom_in(room(true).map, bounds, GROUND_ROUND);
+                lens.measure(bounds.size() * whole, c.states.len());
+                // A large country takes the room the list will leave.
+                let clear =
+                    super::build_lens::places(rect, &taken, lens.strip_height(), lens.large());
                 frame_in(
                     cam,
                     map,
                     map_rect,
-                    at.map,
+                    clear.map,
                     (bounds, LINE_CLOSEST),
                     GROUND_ROUND,
                 );
@@ -2630,7 +2636,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     state.notices.look(&snap, answered, proposals);
     let asking = state.keys_sheet.is_some() || state.naming.is_some();
     let away = state.research_open || state.build.is_some();
-    let hidden = state.menu_open || state.edit.on || picking || asking || away;
+    // These have no place for the stack, but an answer that is due does not wait for them.
+    let busy = picking || away;
+    if !busy
+        && state.government.is_none()
+        && let Some(entry) = state.journal.as_ref().and_then(|w| w.picked.as_deref())
+    {
+        state.notices.reader.see_entry(entry);
+    }
+    let hidden = state.menu_open || state.edit.on || asking || (busy && !state.notices.stands());
     if let Some(time) = place(PanelId::Time).filter(|_| !hidden && player.is_some()) {
         let panel = place(PanelId::CountryPanel).filter(|_| state.selected.is_some());
         let dock = super::notices::dock(place(PanelId::Country), time, panel);
@@ -2640,7 +2654,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             tree: state.rules.tree.as_deref(),
         };
         let calm = shared.settings.reduce_motion;
-        if let Some(to) = state.notices.show(ui, dock, &src, calm) {
+        if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
             let ctx = ui.ctx().clone();
             follow(state, &ctx, &snap, to);
         }
@@ -3757,6 +3771,9 @@ fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, t
         state.pick = None;
         open_folder(state, tab);
     };
+    if to != Goto::Nowhere {
+        state.build = None;
+    }
     match to {
         Goto::Entry(id) => entry(state, id, None),
         Goto::War => {
