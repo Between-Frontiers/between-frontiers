@@ -61,12 +61,13 @@ fn it_needs_the_schooling_and_off_there_are_no_practices() {
     };
     assert!(why.contains("needs schooling"), "{why}");
     assert!(!off().tree.as_deref().unwrap().has_practices());
-    assert_eq!(practices().count(), 16);
+    assert_eq!(practices().count(), 15);
     let schools: Vec<&str> = (tree().techs.iter())
         .filter(|t| t.practice.and_then(Practice::cuts).is_some())
         .map(|t| t.key.as_str())
         .collect();
-    assert_eq!(schools, ["mass_schooling", "mass_higher_education"]);
+    // Not the university yet: its simulated enrolment runs ahead of history (technologies.ron).
+    assert_eq!(schools, ["mass_schooling"]);
 }
 
 #[test]
