@@ -487,6 +487,7 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
 - **Lei trocada por outro caminho** encerra o decreto sem cobrança.
 - **Fora desta versão:** o efeito nas greves.
 - **Valores de desenho:** todos os números.
+- **Save 124.** Os anteriores abrem sem decreto nenhum.
 
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
@@ -522,7 +523,7 @@ vigor depois de votada.
 - **Valores de desenho:** todos os números. O prazo de partida mira os 5 a 9 meses que um projeto do
   governo leva em parlamentos do pós-guerra; que a autocracia seja mais rápida é escolha do dono, não
   medida.
-- **Limites.** O decreto ainda não existe. O jogador pode pular degraus do grupo, como antes.
+- **Limites.** O jogador pode pular degraus do grupo, como antes.
 - **Save 123.** Os anteriores abrem sem proposta nenhuma.
 
 ### Lei presa a pesquisa (chave `law_needs_tech`, desligada)

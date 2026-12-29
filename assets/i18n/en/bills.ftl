@@ -15,6 +15,7 @@ bill-base-tip = Set by the form of government: longer where there is a parliamen
 bill-legitimacy = Legitimacy of { $value }
 bill-legitimacy-tip = The more legitimate the government, the less a law takes.
 bill-union-whole = United government
+bill-union-mostly = Mostly united government
 bill-union-split = Divided government
 bill-union-tip = Weighs, among the groups that govern, those who gain with the law against those who lose. A planned economy, collective farming, closed capital and autarky take longer still in a divided government.
 bill-rulers-for = Those who govern want the law

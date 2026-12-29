@@ -15,6 +15,7 @@ bill-base-tip = Vem da forma de governo: mais longo onde há parlamento, mais cu
 bill-legitimacy = Legitimidade de { $value }
 bill-legitimacy-tip = Quanto mais legítimo o governo, menos a lei demora.
 bill-union-whole = Governo unido
+bill-union-mostly = Governo pouco dividido
 bill-union-split = Governo dividido
 bill-union-tip = Compara, entre os grupos que governam, os que ganham e os que perdem com a lei. Economia planificada, coletivização, capital fechado e autarquia demoram ainda mais num governo dividido.
 bill-rulers-for = Quem governa quer a lei
