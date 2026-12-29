@@ -775,7 +775,8 @@ fn goods_of(
         _ => {
             let r = rules.as_ref()?;
             let tag = session.player()?;
-            crate::goods_view::read(session.world(), tag, &r.catalogue, date).map(Arc::new)
+            crate::goods_view::read(session.world(), tag, &r.catalogue, r.tree.as_deref(), date)
+                .map(Arc::new)
         }
     }
 }

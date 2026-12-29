@@ -854,3 +854,7 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   grupos, e só a régua do pé os diz. (A soma de 99,3 % saiu: a tela distribui o que a simulação corta de cada grupo, `governing_view::whole`.)
 - **Pesquisa, depois dos ajustes da meta.** "Bloqueada" e "Desconhecida" não se explicam à vista, só na dica; os rótulos
   do cartão da árvore têm 10 px.
+- **Economia › Bens (2026-12-29).** A aba diz o que falta, o que vem de fora e o que sobra, e por quê. Os limiares
+  (falta acima de 3 % da procura, importado acima de 25 %, sobra acima de 5 % do que se faz ou 15 % de capacidade
+  parada) estão em `goods_view::limits` e são da tela, não da simulação. As colunas Produção, Consumo, Importação e
+  Exportação viraram a barra, a dica e a linha de números do bem aberto; ordenar por cada uma delas saiu.

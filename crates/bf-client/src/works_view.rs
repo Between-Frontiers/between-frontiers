@@ -108,6 +108,18 @@ pub struct WorksView {
 }
 
 impl WorksView {
+    /// Whether the state may order the building `kind` somewhere now: among its own factories
+    /// (`true`) or the public works; `None` when it may not.
+    pub fn offers(&self, kind: u16) -> Option<bool> {
+        let among =
+            |list: &[BuildKind]| list.iter().any(|b| b.kind == kind && !b.regions.is_empty());
+        if among(&self.buildable) {
+            Some(false)
+        } else {
+            among(&self.factories).then_some(true)
+        }
+    }
+
     /// Money the public works still need, at today's price of construction.
     pub fn cost_left(&self) -> f64 {
         self.rows.iter().map(|r| r.cost_left).sum()

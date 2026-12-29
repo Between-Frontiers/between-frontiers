@@ -1,6 +1,6 @@
-//! The economy window's goods tab: a month in, the market's goods are listed; the search
-//! narrows them; a good opens on who makes it, and "See in Buildings" goes to the buildings
-//! tab on the maker.
+//! The economy window's goods tab: a month in, the market's goods are listed, and the counts of the
+//! filters add up; the search narrows them; a good opens on who makes it, "See in Buildings" goes
+//! to the buildings tab on the maker, and "Build" to the works with it picked.
 
 mod common;
 
@@ -56,6 +56,54 @@ fn the_market_is_read_good_by_good() {
         steps(&mut h);
     }
     steps(&mut h);
+    h.key_press(egui::Key::N);
+    steps(&mut h);
+    h.get_by_label("Goods").click();
+    steps(&mut h);
+    // Every good stands one way or another: the counts add up to the whole.
+    let count = |h: &Harness<'_, bf_client::App>, word: &str| -> usize {
+        let start = format!("{word} (");
+        let label = h
+            .query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Button))
+            .filter_map(|n| n.accesskit_node().label())
+            .find(|l| l.starts_with(&start))
+            .unwrap_or_else(|| panic!("the filter {word}"));
+        label[start.len()..].trim_end_matches(')').parse().unwrap()
+    };
+    let each: usize = ["Short", "From abroad", "Surplus", "In balance"]
+        .iter()
+        .map(|w| count(&h, w))
+        .sum();
+    assert_eq!(each, count(&h, "All"));
+    // A local good: the way to the works, with its maker picked.
+    h.get_by_label("Transportation").scroll_to_me();
+    steps(&mut h);
+    h.get_by_label("Transportation").click();
+    steps(&mut h);
+    assert!(
+        h.query_by_label("See on the map the states that lack it")
+            .is_some(),
+        "the way to the lens"
+    );
+    h.query_all(
+        egui_kittest::kittest::by()
+            .role(egui::accesskit::Role::Button)
+            .label_contains("Build "),
+    )
+    .next()
+    .expect("a maker of transport the state may order")
+    .click();
+    steps(&mut h);
+    match &mut h.state_mut().screen {
+        Screen::Game(g) => {
+            assert!(g.economy_tab().is_none(), "the works take its place");
+            assert!(
+                g.government_window_mut().works.kind.is_some(),
+                "a building picked"
+            );
+        }
+        _ => panic!("not in a campaign"),
+    }
     h.key_press(egui::Key::N);
     steps(&mut h);
     h.get_by_label("Goods").click();
