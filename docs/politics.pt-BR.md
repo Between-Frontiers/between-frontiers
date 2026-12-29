@@ -500,7 +500,7 @@ vigor depois de votada.
   governo leva em parlamentos do pós-guerra; que a autocracia seja mais rápida é escolha do dono, não
   medida.
 - **Limites.** O decreto ainda não existe. O jogador pode pular degraus do grupo, como antes.
-- **Save 122.** Os anteriores abrem sem proposta nenhuma.
+- **Save 123.** Os anteriores abrem sem proposta nenhuma.
 
 ### Lei presa a pesquisa (chave `law_needs_tech`, desligada)
 
