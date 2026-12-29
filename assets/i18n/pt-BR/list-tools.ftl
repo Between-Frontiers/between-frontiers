@@ -68,3 +68,5 @@ list-monuments-needs = falta condição
 list-monuments-works = em obras
 list-monuments-done = prontos
 list-quickest = mais rápidos primeiro
+list-keys-clash = em conflito
+list-keys-without = sem tecla

@@ -112,7 +112,6 @@ keys-free = livre
 keys-modifier-tip = Clique para ver a camada deste modificador.
 keys-click-to-assign = Clique numa tecla para dá-la ao comando escolhido.
 keys-hover-tip = Passe o mouse numa tecla para ver o comando; clique numa tecla colorida para escolhê-lo.
-keys-search = Buscar
 keys-none = sem tecla
 keys-pick-command = Escolha um comando na lista ou numa tecla colorida.
 keys-remove = Tirar esta tecla do comando

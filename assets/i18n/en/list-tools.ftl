@@ -68,3 +68,5 @@ list-monuments-needs = lacking a condition
 list-monuments-works = under construction
 list-monuments-done = finished
 list-quickest = quickest first
+list-keys-clash = in conflict
+list-keys-without = without a key
