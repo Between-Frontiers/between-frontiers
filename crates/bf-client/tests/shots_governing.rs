@@ -11,7 +11,7 @@ mod rules_env;
 mod shots;
 
 use egui_kittest::kittest::{NodeT, Queryable, by};
-use governing_case::{RULES, WAR, open_folder, press, unsettle};
+use governing_case::{RULES, WAR, alarm, open_folder, press, unsettle};
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -73,6 +73,8 @@ fn the_folder_of_who_governs() {
         ("?Legitimidade: ", "555-near-tip"),
         ("Troca de regime: ", "559-near-movement"),
     ];
+    // All the support it asks for, and the legitimacy still over its limit.
+    let warn = [("", "560-warn"), ("Troca de regime: ", "560-warn-movement")];
     let wide = (1920.0, 1080.0);
     let usual = (1280.0, 720.0);
     let slim = (960.0, 540.0);
@@ -103,6 +105,14 @@ fn the_folder_of_who_governs() {
             ][..],
         ),
         (
+            WAR,
+            &[
+                ("ESP", "pt-BR", usual, &warn[..]),
+                ("ESP", "pt-BR", wide, &warn[..]),
+                ("ESP", "pt-BR", slim, &warn[..]),
+            ][..],
+        ),
+        (
             "",
             &[
                 ("GBR", "pt-BR", usual, &off[..]),
@@ -120,12 +130,14 @@ fn the_folder_of_who_governs() {
             if last.as_ref().is_none_or(|l| l.0 != *tag) {
                 let mut s = session(tag, Date::new(1926, 2, 1), switches);
                 if *tag == "ESP" {
-                    unsettle(&mut s, tag);
+                    let warns = steps[0].1 == warn[0].1;
+                    let shake = if warns { alarm } else { unsettle };
+                    shake(&mut s, tag);
                 }
                 last = Some((tag, s));
             }
             let s = &last.as_ref().expect("the campaign").1;
-            let home = user.join(format!("{tag}-{locale}-{w}-{}", rules.len()));
+            let home = user.join(format!("{tag}-{locale}-{w}-{}-{}", rules.len(), steps[0].1));
             let save = write_campaign(&home, s, "Governo", tag);
             let mut h = harness(home, locale, egui::vec2(*w, *hh));
             open(&mut h, save);

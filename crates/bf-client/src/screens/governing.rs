@@ -15,7 +15,7 @@ use bf_sim::politics::GoalRef;
 use bf_ui_kit::dossier;
 use bf_ui_kit::figures::{NONE, collapse};
 use bf_ui_kit::polity::{
-    Asking, Engraving, Level, Person, Standing, block_head, engraving, held_row, opened, part_row,
+    Asking, Engraving, Held, Level, Person, Standing, block_head, engraving, opened, part_row,
     two_sides,
 };
 use bf_ui_kit::tokens::space;
@@ -60,8 +60,9 @@ enum Card {
 #[derive(Clone, Copy, Debug, Default)]
 struct Kept {
     card: Option<Card>,
-    /// The file has just opened: it scrolls into sight.
-    fresh: bool,
+    /// The passes until the file that has just opened scrolls into sight: the sheet first grows
+    /// with it.
+    fresh: u8,
     /// The list of movements was asked for from the top of the page.
     to_movements: bool,
 }
@@ -82,10 +83,31 @@ struct Leads {
 
 /// The row of the open file, and where the file ends.
 #[derive(Clone, Copy, Debug)]
-struct Held {
+struct Open {
     card: Card,
     row: egui::Rect,
     bottom: f32,
+}
+
+/// What [`Held`] shows of a row.
+#[derive(Default)]
+struct HeldWords {
+    name: String,
+    side: String,
+    value: String,
+    link: String,
+    path: String,
+}
+
+impl HeldWords {
+    fn held(&self) -> Held<'_> {
+        Held {
+            name: &self.name,
+            side: &self.side,
+            value: &self.value,
+            link: [&self.link, &self.path],
+        }
+    }
 }
 
 /// Whether the screen has room for larger letters and every row.
@@ -228,7 +250,7 @@ fn on_page(ui: &mut Ui, cx: &mut TabContext<'_>, add: impl FnOnce(&Page<'_>, &mu
         date: cx.snap.date,
         pending: pending(ui, cx, &view),
         kept,
-        held: Cell::new(None),
+        open: Cell::new(None),
     };
     let mut leads = Leads::default();
     let roomy = tall(ui) && ui.available_width() >= THREE_W;
@@ -242,11 +264,23 @@ fn on_page(ui: &mut Ui, cx: &mut TabContext<'_>, add: impl FnOnce(&Page<'_>, &mu
     let pressed = leads.card.is_some() || leads.movements.is_some();
     // The head and the foot are drawn beside the page, which is the one that scrolls to a file.
     if pressed || leads.drawn {
-        let next = Kept {
-            card,
-            fresh: card.is_some() && pressed,
-            to_movements: leads.movements.is_some(),
+        let next = if pressed {
+            Kept {
+                card,
+                fresh: if card.is_some() { 2 } else { 0 },
+                to_movements: leads.movements.is_some(),
+            }
+        } else {
+            let fresh = kept.fresh.saturating_sub(1);
+            Kept {
+                card,
+                fresh,
+                to_movements: kept.to_movements && fresh > 0,
+            }
         };
+        if next.fresh > 0 {
+            ui.ctx().request_repaint();
+        }
         ui.data_mut(|d| d.insert_temp(id, next));
     }
     if let Some(key) = leads.group {
@@ -286,7 +320,7 @@ struct Page<'a> {
     /// The laws asked for.
     pending: Vec<usize>,
     kept: Kept,
-    held: Cell<Option<Held>>,
+    open: Cell<Option<Open>>,
 }
 
 impl Page<'_> {
@@ -368,44 +402,80 @@ impl Page<'_> {
             }
         });
         let bottom = drawn.response.rect.bottom();
-        self.held.set(Some(Held { card, row, bottom }));
-        if self.kept.fresh && !self.kept.to_movements {
-            // Whole, over the fade at the foot of the page.
-            let clear = drawn.response.rect.with_max_y(bottom + dossier::CLEAR);
-            ui.scroll_to_rect(clear, None);
+        self.open.set(Some(Open { card, row, bottom }));
+        if self.kept.fresh != 1 || self.kept.to_movements {
+            return;
+        }
+        // Clear of the fade at the head and at the foot of the page.
+        let view = ui.clip_rect();
+        let (from, to) = (row.top() - dossier::CLEAR, bottom + dossier::CLEAR);
+        let up = if to - from > view.height() {
+            // No room for both: the file from its start, right under the head that stays.
+            let words = self.held_words(card);
+            let height = words.held().height(ui, row.width());
+            (row.bottom() - height).max(row.top() + 1.0) - view.top()
+        } else if to > view.bottom() {
+            to - view.bottom()
+        } else {
+            (from - view.top()).min(0.0)
+        };
+        if up != 0.0 {
+            ui.scroll_with_delta(egui::vec2(0.0, -up));
+        }
+    }
+
+    /// What the row of `card` keeps in sight at the top of the page.
+    fn held_words(&self, card: Card) -> HeldWords {
+        match card {
+            Card::Head => {
+                let head = self.board.and_then(|b| b.head.as_ref());
+                HeldWords {
+                    name: head.map_or(String::new(), |h| h.name.clone()),
+                    side: self.tr("history-character-head"),
+                    ..Default::default()
+                }
+            }
+            Card::Group(g) => {
+                let board = self.board.filter(|b| b.cabinet.is_some());
+                HeldWords {
+                    name: self.group_name(g),
+                    side: board.map_or(String::new(), |b| self.tr(side_key(b.governs(g)))),
+                    value: self.pct(self.clout(g)),
+                    ..Default::default()
+                }
+            }
+            Card::Movement(k) => {
+                let law = self.view.asked_by(k);
+                let wants = self.wants(k);
+                let (side, link) = match law {
+                    Some(_) => (String::new(), wants),
+                    None => (wants, String::new()),
+                };
+                HeldWords {
+                    name: movement_name(self.i18n, self.view, k),
+                    side,
+                    value: self.taken(self.board.and_then(|b| b.mobilized(k))),
+                    link,
+                    path: law.map_or(String::new(), |l| self.law_path(l)),
+                }
+            }
         }
     }
 
     /// The row of the open file at the top of the page, while its file goes on under it.
     fn hold(&self, ui: &mut Ui, leads: &mut Leads) {
         leads.drawn = true;
-        let Some(Held { card, row, bottom }) = self.held.get() else {
+        let Some(Open { card, row, bottom }) = self.open.get() else {
             return;
         };
-        let (name, side, value) = match card {
-            Card::Head => {
-                let head = self.board.and_then(|b| b.head.as_ref());
-                let name = head.map_or(String::new(), |h| h.name.clone());
-                (name, self.tr("history-character-head"), String::new())
-            }
-            Card::Group(g) => {
-                let side = (self.board.filter(|b| b.cabinet.is_some()))
-                    .map_or("", |b| side_key(b.governs(g)));
-                let side = if side.is_empty() {
-                    String::new()
-                } else {
-                    self.tr(side)
-                };
-                (self.group_name(g), side, self.pct(self.clout(g)))
-            }
-            Card::Movement(k) => (
-                movement_name(self.i18n, self.view, k),
-                String::new(),
-                self.taken(self.board.and_then(|b| b.mobilized(k))),
-            ),
+        let Some(held) = self.held_words(card).held().show(ui, row, bottom) else {
+            return;
         };
-        let held = held_row(ui, row, bottom, [&name, &side, &value]);
-        if held.is_some_and(|r| r.clicked()) {
+        if held.link.is_some_and(|l| l.clicked()) {
+            if let Card::Movement(k) = card {
+                leads.law = self.view.asked_by(k);
+            }
+        } else if held.row.clicked() {
             leads.card = Some(card);
         }
     }
@@ -466,17 +536,21 @@ impl Page<'_> {
         let mark = civil.map(|civil| {
             tip = format!("{tip}\n{}", self.civil_tip(civil));
             let gap = f64::from((now - civil.at).max(0)) / 10.0;
+            let stands = if now > civil.at {
+                let gap = self.i18n.decimal(gap, 1);
+                self.say("governing-civil-war-above", "gap", gap)
+            } else {
+                self.tr("governing-civil-war-reached")
+            };
+            // Both limits: near one of them alone is not near a war.
             let args = [
                 ("at", Arg::String(self.pct(civil.at))),
-                ("gap", Arg::String(self.i18n.decimal(gap, 1))),
+                ("stands", Arg::String(stands)),
+                ("mark", Arg::String(self.pct(civil.mark))),
+                ("now", Arg::String(self.pct(civil.support))),
             ];
-            let key = if now > civil.at {
-                "governing-civil-war"
-            } else {
-                "governing-civil-war-now"
-            };
             let at = f64::from(civil.at) / 1000.0;
-            (at, self.i18n.tr_args(key, &args))
+            (at, self.i18n.tr_args("governing-civil-war", &args))
         });
         let _ = Level {
             label: &label,
@@ -714,15 +788,20 @@ impl Page<'_> {
                 }
             }
         };
-        if board.cabinet.is_none() {
+        let Some(cabinet) = &board.cabinet else {
             block(ui, &all, None, leads);
             return;
-        }
+        };
         let (inside, outside): (Vec<usize>, Vec<usize>) =
             all.iter().partition(|&&g| board.governs(g));
         let sums = [&inside, &outside].map(|of| of.iter().map(|&g| self.clout(g)).sum::<i32>());
         let names = [true, false].map(|within| self.tr(side_key(within)));
         two_sides(ui, [&names[0], &names[1]], sums.map(f64::from), "");
+        // Of the government as a whole, so by the strip and in no group's file.
+        let formed = self.say("governing-formed", "date", self.date(cabinet.since));
+        bf_ui_kit::noted(ui, &self.tr("governing-formed-tip"), |ui| {
+            bf_ui_kit::small(ui, &formed)
+        });
         bf_ui_kit::small(ui, &self.tr("governing-no-effect"));
         for (k, of) in [inside, outside].iter().enumerate() {
             bf_ui_kit::gap(ui, space::XS);
@@ -776,7 +855,7 @@ impl Page<'_> {
 
     fn movements(&self, ui: &mut Ui, total: bool, leads: &mut Leads) {
         let title = dossier::section(ui, &self.tr("governing-movements"));
-        if self.kept.to_movements {
+        if self.kept.to_movements && self.kept.fresh == 1 {
             title.scroll_to_me(Some(egui::Align::TOP));
         }
         let Some(board) = self.board else {
@@ -909,14 +988,13 @@ impl Page<'_> {
             self.line(ui, "governing-of-income", &self.pct(w.income), tip);
         }
         if let Some(cabinet) = &board.cabinet {
-            let since = self.date(cabinet.since);
-            let tip = "governing-formed-tip";
-            self.line(ui, "governing-formed", &since, tip);
             // Nothing changed for it: no line that says nothing.
             if let Some(moved) = cabinet.moved.get(g).filter(|v| **v != 0) {
                 let value = self.signed(i64::from(*moved));
                 let value = self.say("governing-laws-points", "value", value);
-                self.line(ui, "governing-balance", &value, "governing-balance-tip");
+                let name = self.say("governing-balance", "date", self.date(cabinet.since));
+                let tip = self.tr("governing-balance-tip");
+                part_row(ui, &name, &value, false, &tip);
             }
         }
         let sides = ["governing-wants-most", "governing-rejects-most"];
@@ -966,7 +1044,17 @@ impl Page<'_> {
         let backed = support(self.view, kind).map(i32::from);
         let civil = (self.board.and_then(|b| b.civil.as_ref())).filter(|c| c.movement == kind);
         if let Some(civil) = civil {
-            let mark = self.say("governing-civil-war-support", "at", self.pct(civil.mark));
+            let gap = f64::from((civil.mark - civil.support).max(0)) / 10.0;
+            let args = [
+                ("at", Arg::String(self.pct(civil.mark))),
+                ("gap", Arg::String(self.i18n.decimal(gap, 1))),
+            ];
+            let key = if civil.backed() {
+                "governing-civil-war-support-now"
+            } else {
+                "governing-civil-war-support"
+            };
+            let mark = self.i18n.tr_args(key, &args);
             let _ = Level {
                 label: &self.tr("governing-support"),
                 value: &self.pct(civil.support),
