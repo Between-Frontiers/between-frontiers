@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
-use bf_sim::econ::line_works::{order, prospects};
-use bf_sim::econ::power_lines::{LineRequest, live};
+use bf_sim::econ::line_works::{Asked, Offer, Short, order, prospects, unserved};
+use bf_sim::econ::power_lines::{Line, LineRequest, LineWork, live};
 use bf_sim::game::{GameCommand, GameWorld, Session};
+use bf_sim::research::Stage;
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
@@ -189,18 +190,21 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// Saves of version 121 lack the orders against a crisis, those of 120 the journeys of contingents
-/// nobody has yet, those of 119 the men disbanded, those of 118 the economic crisis, those of 117 the last four lists of the power lines, those of 116 the
+/// Saves of version 123 lack the orders against a crisis, those of 122 the laws on their way, three
+/// lists, those of 121 the goals and those of 120 the journeys of contingents nobody has yet, those of 119 the men disbanded, those of 118
+/// the economic crisis, those of 117 the last four lists of the power lines, those of 116 the
 /// part-time forces, those of 115 who governs, and those of 113 and 114 the lines at all. In a new
 /// world each of these is an empty list, a zero.
 #[test]
-fn saves_of_113_to_121_open() {
+fn saves_of_113_to_123_open() {
     let w = off().new_world();
     let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     for (old, zeros) in [
-        (121u32, 1),
+        (123u32, 1),
+        (122, 3),
+        (121, 0),
         (120, 0),
         (119, 1),
         (118, 1),
@@ -320,4 +324,200 @@ fn an_order_brings_what_the_offer_said() {
         }
     }
     assert!(seen > 10, "{seen} offers");
+}
+
+/// More circuits, or a stronger class, on a border whose line has room for nine tenths of the load
+/// bring only what that line has no room for.
+#[test]
+fn a_reinforcement_brings_only_what_it_adds() {
+    let d = on();
+    let rules = d.catalogue.power_lines.as_deref().unwrap();
+    let tree = d.tree.as_deref().unwrap();
+    let mut s = session(d, 2);
+    s.sim.run_until(Date::new(1925, 9, 1));
+    let mut w = s.world().clone();
+    let weak = 0;
+    let other = (0..rules.classes.len())
+        .find(|&c| rules.classes[c].tech != rules.classes[weak].tech)
+        .unwrap();
+    let (mut more, mut stronger) = (0, 0);
+    for mi in 0..w.econ.markets.len() {
+        for class in [weak, other] {
+            // The country knows how to string this class alone.
+            for c in &rules.classes {
+                w.research.stage[mi][tree.tech(&c.tech).unwrap()] = Stage::Unknown;
+            }
+            let tech = tree.tech(&rules.classes[class].tech).unwrap();
+            w.research.stage[mi][tech] = Stage::Industrial;
+            let offers = |w: &GameWorld| {
+                prospects(&d.catalogue, Some(tree), w, mi).map_or(Vec::new(), |p| p.offers)
+            };
+            for o in offers(&w) {
+                if [more, stronger][usize::from(class != weak)] >= 12 {
+                    break;
+                }
+                let border = (o.work.a, o.work.b);
+                let at = w
+                    .power_lines
+                    .lines
+                    .binary_search_by_key(&border, |l| (l.a, l.b));
+                // A line full to the last circuit, then the same line with room.
+                let mut line = Line {
+                    a: border.0,
+                    b: border.1,
+                    class: weak as u8,
+                    circuits: 40,
+                    flow: Fixed::ZERO,
+                };
+                let all = rules.capacity(&line);
+                let mut with = |room: Fixed| {
+                    let mut w = w.clone();
+                    line.flow = all - room;
+                    let line = line.clone();
+                    match at {
+                        Ok(i) => w.power_lines.lines[i] = line,
+                        Err(i) => w.power_lines.lines.insert(i, line),
+                    }
+                    let found = offers(&w);
+                    let one = found.into_iter().find(|x| (x.work.a, x.work.b) == border);
+                    (w, one)
+                };
+                let (_, Some(whole)) = with(Fixed::ZERO) else {
+                    continue;
+                };
+                let room = whole.takes * 9 / 10;
+                let (held, Some(rest)) = with(room) else {
+                    continue;
+                };
+                // Where the other end does not pay more, and the circuits reach all of the load.
+                let reaches = |o: &Offer, room: Fixed| {
+                    let strung = rules.classes[class].capacity * i64::from(o.work.circuits) + room;
+                    strung - if class == weak { Fixed::ZERO } else { all } > whole.takes
+                };
+                if rest.work.to != whole.work.to
+                    || !reaches(&whole, Fixed::ZERO)
+                    || !reaches(&rest, room)
+                {
+                    continue;
+                }
+                let km = rules
+                    .km(
+                        w.econ.regions[border.0 as usize].state,
+                        w.econ.regions[border.1 as usize].state,
+                    )
+                    .unwrap();
+                let there = room * rules.kept(weak as u8, km);
+                let off = |a: Fixed, b: Fixed| (a - b).abs() > Fixed::ONE;
+                assert!(!off(rest.takes, whole.takes - room), "{rest:?} {whole:?}");
+                assert!(
+                    !off(rest.brings, whole.brings - there),
+                    "{rest:?} {whole:?}"
+                );
+                assert_eq!(rest.work.load, rest.brings);
+                // The plant it is weighed against makes no more than that.
+                let share = |o: &Offer| o.plant.unwrap() / o.brings;
+                assert!(!off(share(&rest), share(&whole)), "{rest:?} {whole:?}");
+                let request = LineRequest {
+                    market: mi as u16,
+                    a: border.0,
+                    b: border.1,
+                    class: rest.work.class,
+                    circuits: rest.work.circuits,
+                };
+                let work = order(&d.catalogue, Some(tree), &held, &request).unwrap();
+                assert_eq!((work.to, work.load), (rest.work.to, rest.brings));
+                if class == weak {
+                    more += 1;
+                } else {
+                    stronger += 1;
+                }
+            }
+        }
+    }
+    assert!(more > 5 && stronger > 5, "{more} and {stronger} offers");
+}
+
+/// What each region of every country lacks, once the lines going up are finished.
+fn short(w: &GameWorld) -> Vec<Short> {
+    let d = on();
+    (0..w.econ.markets.len())
+        .filter_map(|mi| prospects(&d.catalogue, d.tree.as_deref(), w, mi))
+        .flat_map(|p| p.short)
+        .collect()
+}
+
+/// A line going up into `to`, that is to bring `load` there.
+fn going_up(w: &GameWorld, to: usize, load: Fixed) -> LineWork {
+    let r = &w.econ.regions[to];
+    let from = (r.neighbours.iter().copied())
+        .find(|&n| w.econ.regions[n as usize].market == r.market)
+        .expect("a neighbour of the same country");
+    LineWork {
+        a: from.min(to as u32),
+        b: from.max(to as u32),
+        class: 0,
+        circuits: 1,
+        to: to as u32,
+        load,
+        public: false,
+        points: Fixed::ONE,
+        left: Fixed::ONE,
+    }
+}
+
+#[test]
+fn a_line_going_up_is_counted_once() {
+    let d = on();
+    let mut s = session(d, 2);
+    s.sim.run_until(Date::new(1926, 3, 1));
+    let mut w = s.world().clone();
+    w.power_lines.works.clear();
+    let least = Fixed::ONE;
+    // Five states that use power and touch another of their country: half of their demand goes
+    // unmet, and their factories wait for more than they have to spare.
+    let g = d.catalogue.good("electricity").unwrap();
+    let li = bf_sim::econ::local::local_index(&d.catalogue, g).unwrap();
+    let regions = &w.econ.regions;
+    let staged: Vec<usize> = (0..regions.len())
+        .filter(|&i| {
+            let r = &regions[i];
+            (r.local.get(li)).is_some_and(|l| l.demand > least)
+                && (r.neighbours.iter()).any(|&n| regions[n as usize].market == r.market)
+        })
+        .take(5)
+        .collect();
+    let ask = Asked {
+        lack: Fixed::from_int(1_000_000),
+        worth: Fixed::from_int(1_000_000),
+    };
+    w.power_lines.asked = vec![Asked::default(); w.econ.regions.len()];
+    for &i in &staged {
+        w.econ.regions[i].local[li].buy = Fixed::ONE / 2;
+        w.power_lines.asked[i] = ask;
+    }
+    let of = |w: &GameWorld, region: usize| short(w).into_iter().find(|x| x.region == region);
+    let both: Vec<Short> = (short(&w).into_iter())
+        .filter(|x| staged.contains(&x.region))
+        .collect();
+    assert_eq!(both.len(), 5);
+    assert!(
+        both.iter()
+            .all(|x| x.unmet.is_positive() && x.waiting > least)
+    );
+    for was in &both {
+        let asked = |w: &GameWorld| unserved(&d.catalogue, w).unwrap().asked[was.region].lack;
+        let whole = asked(&w);
+        // Less than either; then all of the demand unmet and half of what the switches ask.
+        for load in [was.unmet.min(was.waiting) / 2, was.unmet + was.waiting / 2] {
+            w.power_lines.works = vec![going_up(&w, was.region, load)];
+            let is = of(&w, was.region).expect("it still lacks power");
+            let to_unmet = load.min(was.unmet);
+            assert_eq!(is.lack(), was.lack() - load, "{was:?}, {load:?} going up");
+            assert_eq!(is.unmet, was.unmet - to_unmet);
+            assert_eq!(is.waiting, was.waiting - (load - to_unmet));
+            // The plants see all of the line served to the switches, as before.
+            assert_eq!(asked(&w), whole - load.min(whole));
+        }
+        w.power_lines.works.clear();
+    }
 }

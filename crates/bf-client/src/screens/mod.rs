@@ -31,12 +31,14 @@ pub mod issuance;
 pub mod journal;
 pub mod keys_editor;
 pub mod keys_sheet;
+pub mod law_term;
 pub mod laws;
 pub mod ledger;
 pub mod lens_panel;
 pub mod levers;
 pub mod liberate;
 pub mod lines_map;
+pub mod loading;
 pub mod map_menu;
 pub mod map_pick;
 pub mod menu;
@@ -80,9 +82,9 @@ pub mod treaty_table;
 pub mod war;
 pub mod war_economy;
 pub mod works;
-pub mod works_order;
 pub mod works_folder;
 pub mod works_lines;
+pub mod works_order;
 pub mod works_weights;
 
 use egui::{Rect, Ui, UiBuilder};
@@ -95,6 +97,8 @@ pub enum Screen {
     Settings(Box<Screen>),
     Saves(saves::State),
     Pick(pick::State),
+    /// A campaign being opened.
+    Loading(Box<loading::State>),
     Game(Box<game::State>),
 }
 
@@ -124,6 +128,7 @@ pub fn show(
         }
         Screen::Saves(state) => saves::show(state, shared, ui, rect),
         Screen::Pick(state) => pick::show(state, shared, ui, rect),
+        Screen::Loading(state) => loading::show(state, shared, ui, rect),
         Screen::Game(state) => game::show(state, shared, ui, rect),
     }
 }

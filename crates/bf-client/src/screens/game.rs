@@ -16,7 +16,7 @@ use crate::points::{self, Kind, Point, Reason};
 use crate::saves::{self, Save};
 use crate::sim::{Command, SimHandle};
 use crate::text::country_name;
-use bf_sim::game::{GameCommand, Session};
+use bf_sim::game::GameCommand;
 
 pub struct State {
     save: Save,
@@ -134,68 +134,28 @@ struct Writing {
 }
 
 impl State {
-    /// Opens the campaign's engine save, or starts the simulation when the campaign has none
-    /// yet (a country was just chosen).
+    /// Opens the campaign at once, in the calling thread (tests, tools). The game itself loads
+    /// behind [`super::loading`].
     pub fn new(shared: &Shared, save: Save, ctx: &egui::Context) -> Result<Self, String> {
-        let path = save.dir.join(saves::WORLD_FILE);
-        let root = shared
-            .paths
-            .data
-            .parent()
-            .ok_or("data folder has no parent")?;
-        let data = saves::game_data(root, &save.meta)?;
-        let rules = Some(data.rules());
-        let session = if path.is_file() {
-            let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-            let mut session = Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
-            // Another country chosen on the campaigns screen ("⋯ → Jogar com outro país").
-            if let Some(tag) = &save.meta.player
-                && session.player() != Some(tag.as_str())
-            {
-                session.submit(GameCommand::SwitchCountry { tag: tag.clone() });
-            }
-            session
-        } else {
-            let mut session = Session::new(
-                data.new_world(),
-                save.meta.seed,
-                save.meta.date,
-                0,
-                rules.clone(),
-            );
-            if let Some(tag) = &save.meta.player {
-                session.submit(GameCommand::ChoosePlayer { tag: tag.clone() });
-            }
-            session
-        };
-        let repaint = ctx.clone();
-        let extras = crate::sim::Extras {
-            diplomacy: data.diplomacy.clone().map(std::sync::Arc::new),
-            focus: None,
-            draft: None,
-            treaty_draft: None,
-            relations: rules
-                .as_ref()
-                .filter(|r| r.switches.relations || r.switches.ai_budget)
-                .and_then(|_| data.relations_setup())
-                .map(|setup| std::sync::Arc::new((setup, data.community_table.clone()))),
-        };
-        let sim = SimHandle::start(session, rules.clone(), extras, move || {
-            repaint.request_repaint()
-        });
-        let state = Self {
-            last_autosave: save.meta.date,
+        let ready = super::loading::prepare(&shared.paths.data, save, ctx, |_| {})?;
+        Ok(Self::on(ready))
+    }
+
+    /// The desk of a campaign that finished loading.
+    pub fn on(ready: super::loading::Ready) -> Self {
+        Self {
+            last_autosave: ready.save.meta.date,
             writing: Vec::new(),
             naming: None,
             warned_size: false,
             sound: Default::default(),
-            save,
-            sim,
+            save: ready.save,
+            sim: ready.sim,
             selected: None,
             selected_state: None,
             menu_open: false,
-            rules: data.rules(),
-            signed: crate::ledger_view::signed_1925(&data),
+            rules: ready.rules,
+            signed: ready.signed,
             research_open: false,
             keys_sheet: None,
             tips_banner: false,
@@ -235,11 +195,19 @@ impl State {
             lens_focus: None,
             crisis_draft: None,
             treaty_draft: None,
-        };
-        if !path.is_file() {
-            state.sim.save(path, state.save.meta.name.clone())?;
         }
-        Ok(state)
+    }
+
+    /// Takes the drawings on the map away, with the campaign they belong to.
+    pub fn take_drawings(&mut self) -> super::loading::Drawings {
+        (self.save.dir.clone(), std::mem::take(&mut self.pen))
+    }
+
+    /// Takes the drawings when they are this campaign's.
+    pub fn keep_drawings(&mut self, (dir, pen): super::loading::Drawings) {
+        if dir == self.save.dir {
+            self.pen = pen;
+        }
     }
 
     /// Pins or unpins a journal entry and records it with the campaign.
@@ -322,13 +290,6 @@ impl State {
     /// The same, to put drawings there (tests).
     pub fn pen_mut(&mut self) -> &mut crate::pen::Pen {
         &mut self.pen
-    }
-
-    /// Takes the drawings of `old` when it is the same campaign.
-    pub fn keep_drawings(&mut self, old: &mut State) {
-        if old.save.dir == self.save.dir {
-            self.pen = std::mem::take(&mut old.pen);
-        }
     }
 
     /// A window or the research screen covers the map. The window that asked for a choice on the
@@ -613,8 +574,15 @@ impl State {
         self.write_point(Kind::Before(Reason::Load), None, None, false);
         self.wait_writes(shared, now);
         let mut save = self.save.clone();
+        let name = (points::list(&save).into_iter().find(|p| p.id == id))
+            .map(|p| {
+                p.name
+                    .clone()
+                    .unwrap_or_else(|| super::saves::kind_label(shared, &p))
+            })
+            .unwrap_or_default();
         match points::restore(&mut save, id) {
-            Ok(()) => Some(Transition::Game(save)),
+            Ok(()) => Some(Transition::Point(save, name)),
             Err(e) => {
                 let msg = shared.i18n.tr_args(
                     "saves-error-io",

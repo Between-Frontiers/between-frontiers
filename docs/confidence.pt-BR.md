@@ -1960,6 +1960,10 @@ começa. Com a chave, enquanto a crise está aberta o jogador pode dar duas orde
   - Com mais de um ano de obra da ordem na fila, a verba espera. Tirar a ordem apaga a licença.
 - **Segurar o imposto:** em janeiro nenhuma alíquota sobe; o que a regra baixar continua valendo.
 
+Medido no `rd1`, de 1926 a 1928, uma rodada por país e sem réplica: no Reino Unido a cobertura fica abaixo do mínimo (30 %)
+durante a ordem, e **ela não começa nada** até a crise fechar, no começo de 1928. O país continua no ouro porque não houve obra, e isso não prova que
+obra com pouco ouro seja segura.
+
 As duas acabam no dia em que a crise fecha, e a obra começada termina. O país sem jogador ainda não as usa. A obra ocupa a
 construção civil: se ela já estiver no limite, a verba sobe o preço da construção em vez de dar emprego.
 

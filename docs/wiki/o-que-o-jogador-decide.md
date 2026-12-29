@@ -27,6 +27,7 @@ Toda decisão sobre um lugar também começa no mapa: o botão direito, parado, 
 | Taxa de juros do banco central, ou regra automática | `SetPolicyRate` | Governo → Moeda e dívida | G abre; M a aba | no jogo |
 | Banco central: histórico, autônomo ou subordinado | `SetCentralBank` | Governo → Moeda e dívida | G, M | no jogo |
 | Propor uma lei | `SetLaw` | Governo → Leis: escolher a lei e "Propor" | G, L; Ctrl+Enter propõe | no jogo |
+| Retirar a proposta de lei em andamento | `WithdrawBill` | Governo → Leis: escolher a lei em andamento e "Retirar a proposta". O andamento se perde e o assunto não descansa. Só com `law_takes_time` | G, L; Alt mostra a letra do botão | regra desligada (`law_takes_time`) |
 | Folha do Estado: servidores e clero por mil habitantes (D1) | `SetPayroll` | Governo → Orçamento → "Folha e Tesouro": regra histórica ou fixado | G, B | no jogo (#165) |
 | Salário público sobre o privado (D2) | `SetPublicPay` | Governo → Orçamento → "Folha e Tesouro" | G, B | no jogo (#165) |
 | Compras do Estado e a parte militar (D3) | `SetStatePurchases` | Governo → Orçamento → "Folha e Tesouro": regra histórica ou fixado, com o teto militar da semana | G, B | no jogo (#186) |
@@ -106,6 +107,8 @@ Exceções:
   desligada). A tela, na pasta de Defesa, vem em PR próprio.
 - `MoveContingents` manda contingentes a outro teatro, ou para se juntar a um que está lá (regra
   `contingent_moves`, desligada). A tela vem com a de cima.
+- `SetTheatreGoal` diz quantos homens o jogador quer num teatro, e `PinContingents` deixa
+  contingentes fora dessa conta (regra `theatre_goals`, desligada). A tela vem com a de cima.
 - `QueueMonument` é a forma que a sessão dá ao `BuildMonument` no clique: confere as condições e põe
   a obra na fila. As telas emitem `BuildMonument`.
 - `OpenFolders` é da sessão: com a delegação por pastas ligada (`folder_delegation`), vai antes da

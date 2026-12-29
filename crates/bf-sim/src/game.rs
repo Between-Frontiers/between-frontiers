@@ -395,6 +395,10 @@ pub struct GameWorld {
     /// (`crate::war::reserve`, switch `disbanded_to_cohorts`). Written with the forces (`WAR`).
     #[serde(default)]
     pub discharged: Vec<crate::war::reserve::Discharged>,
+    /// The laws the player asked for and still on their way (`crate::bills`, switch
+    /// `law_takes_time`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub bills: crate::bills::BillsState,
     /// What the player ordered against the open crisis (`crate::slump::Orders`, switch
     /// `crisis_works`); empty with nothing ordered. Written by the command and by `slump::SLUMP`.
     #[serde(default)]
@@ -710,6 +714,10 @@ impl HashState for GameWorld {
             h.section("discharged");
             self.discharged.hash_state(h);
         }
+        if !self.bills.is_empty() {
+            h.section("bills");
+            self.bills.hash_state(h);
+        }
         if !self.crisis_orders.is_empty() {
             h.section("crisis_orders");
             self.crisis_orders.hash_state(h);
@@ -885,6 +893,7 @@ impl GameWorld {
             part_time: Default::default(),
             slump: Default::default(),
             discharged: Default::default(),
+            bills: Default::default(),
             crisis_orders: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
@@ -1432,6 +1441,24 @@ pub enum GameCommand {
         contingents: Vec<u32>,
         to: crate::war::moves::Destination,
     },
+    /// The men wanted in a theatre (`crate::war::goals`, switch `theatre_goals`; dropped without
+    /// it): the weekly step sends contingents there, or back to the capital's theatre. `None`
+    /// takes the goal off, zero empties the theatre.
+    SetTheatreGoal {
+        tag: String,
+        theatre: u8,
+        men: Option<u32>,
+    },
+    /// Keeps contingents out of the goals' orders, or lets them in again (switch
+    /// `theatre_goals`; dropped without it).
+    PinContingents {
+        tag: String,
+        contingents: Vec<u32>,
+        on: bool,
+    },
+    /// Takes back the bill of the country (`crate::bills`, switch `law_takes_time`). Nothing fell,
+    /// so its subject does not rest. A no-op without one.
+    WithdrawBill { tag: String },
     /// What the government does against the open economic crisis (`slump::Orders`, switch
     /// `crisis_works`): public works beyond the rule, per mille of GDP a year, and the year's tax
     /// rise held. A no-op with no crisis open; both end with it.
@@ -1756,6 +1783,20 @@ impl Command<GameWorld> for GameCommand {
                     let _ = cc.send(contingents, *to);
                 }
             }
+            GameCommand::SetTheatreGoal { tag, theatre, men } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.set_goal(*theatre, *men);
+                }
+            }
+            GameCommand::PinContingents {
+                tag,
+                contingents,
+                on,
+            } => {
+                if let Some(cc) = world.contingents_of(tag) {
+                    cc.pin(contingents, *on);
+                }
+            }
             GameCommand::NameContingent {
                 tag,
                 contingent,
@@ -1789,6 +1830,11 @@ impl Command<GameWorld> for GameCommand {
                         class: *class,
                         circuits: *circuits,
                     });
+                }
+            }
+            GameCommand::WithdrawBill { tag } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    world.bills.withdraw(ci);
                 }
             }
             GameCommand::SetCrisisResponse {
@@ -2701,6 +2747,8 @@ pub struct Rules {
     pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// Who governs (`Switches::who_governs`).
     pub governing: Option<Arc<crate::governing::GoverningSetup>>,
+    /// The laws that take time (`Switches::law_takes_time`).
+    pub bills: Option<Arc<crate::bills::BillsSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3642,6 +3690,15 @@ pub struct Switches {
     /// in the regions of the theatre they stand in. Needs `contingents`. Off: the weeks of the
     /// divisions, by the straight distance, and no order between theatres.
     pub contingent_moves: bool,
+    /// The men the player wants in each theatre (`war::goals`, docs/war.pt-BR.md, "A meta de
+    /// homens por teatro"): contingents go where a goal is short, from where there are most to
+    /// spare, and those pinned stay. Needs `contingent_moves`. Off: each is sent by hand.
+    pub theatre_goals: bool,
+    /// The player's expedition to a colony in revolt is made of contingents (`war::expedition`,
+    /// docs/war.pt-BR.md, "A expedição por contingente"): the men landed are those resting in the
+    /// colony's theatre, and the expedition's order sends contingents there. Needs
+    /// `theatre_goals`. Off: the landed are a number apart, and stand on the fronts too.
+    pub expedition_by_contingent: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -3762,6 +3819,12 @@ pub struct Switches {
     /// of each month each country compares its output with the year before, and the player's journal
     /// opens an entry with what can be done about a slump. Off: nothing is read.
     pub economic_crisis: bool,
+    /// A law the player asks for becomes a bill (`crate::bills`, `data/politics/bills.ron`,
+    /// docs/politics.pt-BR.md, "Prazo e votação das leis"): it takes months by the form of
+    /// government, the legitimacy and the division of those who govern, an emergency hurries it,
+    /// and at the end it is voted. The form of government and the countries without a player stay
+    /// as they are. Needs `who_governs`. Off: a law is in force the next day.
+    pub law_takes_time: bool,
     /// What the government can do about an open crisis (`crate::slump::Orders`,
     /// docs/confidence.pt-BR.md, "Obra contra o desemprego"): public works beyond the rule, up to 2 %
     /// of GDP a year on the debt, and no tax rise in January, by the player's order and only while the
@@ -4151,6 +4214,8 @@ impl Switches {
         "exact_front_fire",
         "exact_front_share",
         "contingent_moves",
+        "theatre_goals",
+        "expedition_by_contingent",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4256,6 +4321,7 @@ impl Switches {
         "government_programmes",
         "who_governs",
         "economic_crisis",
+        "law_takes_time",
         "crisis_works",
         "law_needs_tech",
         "tariff_offers",
@@ -4462,6 +4528,8 @@ impl Switches {
             "fronts" => self.fronts = true,
             "contingents" => self.contingents = true,
             "contingent_moves" => self.contingent_moves = true,
+            "theatre_goals" => self.theatre_goals = true,
+            "expedition_by_contingent" => self.expedition_by_contingent = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,
@@ -4529,6 +4597,7 @@ impl Switches {
             "government_programmes" => self.government_programmes = true,
             "who_governs" => self.who_governs = true,
             "economic_crisis" => self.economic_crisis = true,
+            "law_takes_time" => self.law_takes_time = true,
             "crisis_works" => self.crisis_works = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
@@ -4714,6 +4783,7 @@ pub fn schedule_with_diag(
         strikes,
         programmes,
         governing,
+        bills,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4823,7 +4893,8 @@ pub fn schedule_with_diag(
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
                     .with_programmes(programmes)
-                    .with_governing(governing),
+                    .with_governing(governing)
+                    .with_bills(bills),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());
@@ -5543,6 +5614,15 @@ impl Session {
         // Without the journeys nobody would carry it out.
         if matches!(command, GameCommand::MoveContingents { .. })
             && self.fronts.as_ref().is_none_or(|f| f.fight.moves.is_none())
+        {
+            return;
+        }
+        if matches!(
+            command,
+            GameCommand::SetTheatreGoal { .. } | GameCommand::PinContingents { .. }
+        ) && (self.fronts.as_ref())
+            .and_then(|f| f.fight.moves.as_ref())
+            .is_none_or(|m| !m.goals)
         {
             return;
         }

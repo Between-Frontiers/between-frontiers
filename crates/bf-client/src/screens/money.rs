@@ -14,7 +14,7 @@ use super::gov_ui::{Account, Drawing, StepTips, control_row};
 use super::government::TabContext;
 use crate::confidence_view::{ConfidenceView, ReadingView};
 use crate::foreign_capital_view::ForeignCapitalView;
-use crate::government::GovernmentView;
+use crate::government::{Accounts, GovernmentView};
 use crate::keys::{self, Tip};
 use crate::private_debt_view::PrivateDebtView;
 use crate::text::money;
@@ -40,7 +40,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         super::money_folder::strip(ui, cx, v);
         bf_ui_kit::gap(ui, space::SM);
     }
-    super::budget::basis(ui, cx, "gov-money-basis", v.gdp_last_year);
+    super::budget::basis(ui, cx, &cx.i18n.tr("gov-money-basis"), v.gdp_last_year);
     bf_ui_kit::gap(ui, space::SM);
     ui.spacing_mut().item_spacing.x = space::XXL;
     bf_ui_kit::columns(ui, 2, |cols| {
@@ -427,7 +427,14 @@ fn debt(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
             ("gdp", arg(of_gdp(i18n, interest, gdp))),
         ],
     );
-    let value = money(i18n, interest);
+    let (value, tip) = match v.accounts {
+        Accounts::Settled => (money(i18n, interest), tip),
+        Accounts::Expected => (
+            money(i18n, interest),
+            v.first_week(i18n, "gov-expected-tip"),
+        ),
+        Accounts::Empty => ("—".into(), v.first_week(i18n, "gov-first-week")),
+    };
     Account::new(&i18n.tr("gov-interest-paid"), &value, &tip).show(ui);
     let rows = [
         ("gov-bond-rate", fx(m.bond_rate), "gov-tip-bond-rate"),

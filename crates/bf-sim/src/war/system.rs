@@ -1901,12 +1901,14 @@ pub fn place_soldiers(
 /// The land army of a country with contingents in the regions of the theatre each one stands in,
 /// spread by population (`Switches::contingent_moves`); one on its way still counts where it left
 /// from. The men of a theatre where the country has no region, and those of the air and the
-/// navy, go by the rule of [`place_soldiers`], whose numbers in `out` this replaces.
+/// navy, go by the rule of [`place_soldiers`], whose numbers in `out` this replaces. So do those
+/// `landed` names, the men of an expedition: `Colonial::landed` counts them in the colony.
 fn place_by_theatre(
     mil: &Military,
     countries: &[CountryWar],
     cc: &super::contingents::CountryContingents,
     theatres: &super::theatres::Theatres,
+    landed: &dyn Fn(&super::contingents::Contingent) -> bool,
     econ: &crate::econ::Economy,
     out: &mut [i64],
 ) {
@@ -1923,28 +1925,40 @@ fn place_by_theatre(
             here.entry(t).or_default().push(i);
         }
     }
-    // Elements of each stock by theatre.
-    let mut held: BTreeMap<Stock, BTreeMap<u8, Fixed>> = BTreeMap::new();
-    for c in cc.list.iter().filter(|c| here.contains_key(&c.theatre)) {
+    // Elements of each stock by theatre, and those where the country has no region.
+    let mut held: BTreeMap<Stock, (BTreeMap<u8, Fixed>, Fixed)> = BTreeMap::new();
+    for c in &cc.list {
+        let landed = landed(c);
         for (s, n) in &c.parts {
-            *held.entry(*s).or_default().entry(c.theatre).or_default() += *n;
+            let (by, away) = held.entry(*s).or_default();
+            if here.contains_key(&c.theatre) && (s.colonial || !landed) {
+                *by.entry(c.theatre).or_default() += *n;
+            } else {
+                *away += *n;
+            }
         }
     }
     let mut placed: BTreeMap<u8, i64> = BTreeMap::new();
     let mut rest = cw.clone();
-    rest.formations.retain(|f| {
-        let by = held
+    rest.formations.retain_mut(|f| {
+        let held = held
             .get(&Stock::of(f))
             .filter(|_| mil.types[f.unit as usize].domain == super::catalogue::Domain::Land);
-        let Some(by) = by else { return true };
+        let Some((by, away)) = held.filter(|h| !h.0.is_empty()) else {
+            return true;
+        };
+        let all = by.values().copied().sum::<Fixed>() + *away;
+        if !all.is_positive() {
+            return true;
+        }
+        let whole = men(mil, f);
+        f.elements = f.elements.mul_div(*away, all);
+        let staying = (whole - men(mil, f)).max(0);
         let weights: Vec<Fixed> = by.values().copied().collect();
-        for (t, n) in by
-            .keys()
-            .zip(apportion(men(mil, f).max(0) as u64, &weights))
-        {
+        for (t, n) in by.keys().zip(apportion(staying as u64, &weights)) {
             *placed.entry(*t).or_default() += n as i64;
         }
-        false
+        f.elements.is_positive()
     });
     let mut alone: Vec<CountryWar> = vec![CountryWar::default(); usize::from(cc.country)];
     alone.push(rest);
@@ -2139,12 +2153,22 @@ impl System<GameWorld> for Forces {
             if let Some(f) = self.fight.as_ref().filter(|f| f.moves.is_some())
                 && let Some(theatres) = &f.theatres
             {
+                let expedition = f.moves.as_ref().is_some_and(|m| m.expedition);
                 for cc in &world.contingents.countries {
+                    let wars = if expedition {
+                        let c = world.countries.iter().nth(usize::from(cc.country));
+                        let capital = c.and_then(|(_, c)| f.capitals.get(&c.tag)).copied();
+                        super::expedition::wars(theatres, capital, world, cc.country)
+                    } else {
+                        Vec::new()
+                    };
+                    let cf = world.war.fronts.of(cc.country);
                     place_by_theatre(
                         &self.military,
                         &countries,
                         cc,
                         theatres,
+                        &|c| super::expedition::serves(c, cf, &wars),
                         &world.econ,
                         &mut out,
                     );
@@ -4077,5 +4101,79 @@ mod by_class_tests {
         // A good no formation holds, and an empty depot.
         assert_eq!(depot_room(&tops, &depot, 9), Fixed::ZERO);
         assert_eq!(depot_room(&tops, &[], 7), Fixed::from_int(20));
+    }
+}
+
+#[cfg(test)]
+mod theatre_tests {
+    use super::super::contingents::{Contingent, CountryContingents, Stand, Stock};
+    use super::*;
+
+    /// Half of a colonial force in Indochina and half where France has no region: the first half
+    /// is in Indochina and the other goes over all the colonies, as without contingents.
+    #[test]
+    fn men_where_there_is_no_region_go_by_the_common_rule() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let d = crate::data::GameData::load(&root).unwrap_or_else(|e| panic!("{e}"));
+        let mil = &d.war.as_ref().unwrap().military;
+        let theatres = d.theatres.as_ref().unwrap();
+        let w = d.new_world();
+        let me = w
+            .countries
+            .iter()
+            .position(|(_, c)| c.tag == "FRA")
+            .unwrap();
+        let theatre = |i: usize| theatres.of(w.econ.regions[i].state);
+        let mine: Vec<usize> = (0..w.econ.regions.len())
+            .filter(|&i| usize::from(w.econ.regions[i].market) == me)
+            .collect();
+        let key = |s: &&crate::scenario::StateDef| s.key.starts_with("VNM-");
+        let asia = theatres.of(d.map.states.iter().find(key).unwrap().id);
+        let nowhere = (0..u8::MAX)
+            .find(|t| mine.iter().all(|&i| theatre(i) != Some(*t)))
+            .unwrap();
+
+        let army = |elements: i64| {
+            let mut all = w.war.countries.clone();
+            all[me].formations.retain(|f| {
+                f.colonial
+                    && mil.types[f.unit as usize].domain == super::super::catalogue::Domain::Land
+            });
+            all[me].formations.truncate(1);
+            all[me].formations[0].elements = Fixed::from_int(elements);
+            all
+        };
+        let (whole, half) = (army(40), army(20));
+        let stock = Stock::of(&whole[me].formations[0]);
+        let part = |id, theatre| Contingent {
+            id,
+            name: None,
+            parts: vec![(stock, Fixed::from_int(20))],
+            full: Fixed::from_int(20),
+            theatre,
+            stand: Stand::Theatre,
+            transit: 0,
+            from: None,
+            cohesion: Fixed::ONE,
+            march: None,
+            pinned: false,
+        };
+        let mut cc = CountryContingents::new(me as u16);
+        cc.list = vec![part(0, asia.unwrap()), part(1, nowhere)];
+
+        let mut out = place_soldiers(mil, &whole, &w.econ);
+        place_by_theatre(mil, &whole, &cc, theatres, &|_| false, &w.econ, &mut out);
+        let common = place_soldiers(mil, &half, &w.econ);
+        let sum = |v: &[i64]| mine.iter().map(|&i| v[i]).sum::<i64>();
+        let force = men(mil, &half[me].formations[0]);
+        assert_eq!(sum(&out), 2 * force);
+        let (there, away): (Vec<usize>, Vec<usize>) =
+            mine.iter().partition(|&&i| theatre(i) == asia);
+        for &i in &away {
+            assert_eq!(out[i], common[i], "{}", w.econ.regions[i].state);
+        }
+        assert!(away.iter().any(|&i| out[i] > 0));
+        let more: i64 = there.iter().map(|&i| out[i] - common[i]).sum();
+        assert_eq!(more, force);
     }
 }

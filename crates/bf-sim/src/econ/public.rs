@@ -147,6 +147,26 @@ pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
     }
 }
 
+/// For the screen, before the first week closes: the week's accounts as the budget's rule would
+/// make them today, from the revenue, the pay and the public services the seed already counted
+/// (`setup::build`) and the interest of the debt in private hands. `None` once a week has closed.
+/// The test is empty accounts, not the date: a country born in the middle of the game gets them
+/// too, if it has a smoothed revenue, until its own first week closes.
+/// Nothing in the simulation reads it, so it changes no result: the accounts in `m.budget` stay
+/// empty until the first week writes them. It is the rule's number, not a real year's.
+pub fn opening_accounts(m: &Market) -> Option<super::state::Budget> {
+    let b = &m.budget;
+    if b.revenue != Fixed::ZERO || b.goods != Fixed::ZERO || b.revenue_avg <= Fixed::ZERO {
+        return None;
+    }
+    let mut shown = m.clone();
+    shown.budget.revenue = b.revenue_avg;
+    shown.budget.interest = super::money::weekly(m.money.debt_home, m.money.cost_local);
+    shown.budget.debt = m.money.total_debt();
+    shown.budget.goods = goods_budget(&shown);
+    Some(shown.budget)
+}
+
 /// Weight per mille of the military goods in the state's basket: the rule's military share of
 /// the goods budget (`data/economy/purchases.ron`).
 pub fn military_weight(cat: &Catalogue) -> i64 {

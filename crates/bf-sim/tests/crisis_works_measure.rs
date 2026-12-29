@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::econ::gold::Regime;
 use bf_sim::econ::money::crisis_room;
-use bf_sim::econ::state::Project;
+use bf_sim::econ::state::{Market, Project};
 use bf_sim::game::{GameCommand, GameWorld, Rules, Session};
 use laplace_schelling::{Date, Fixed};
 
@@ -59,6 +59,12 @@ fn new_works(old: &[Project], new: &[Project]) -> Fixed {
     sum
 }
 
+/// The output of last year, or that of this one where the country had none.
+fn year_of(m: &Market) -> Fixed {
+    let years = [m.gdp_last_year, m.gdp_running];
+    (years.into_iter().find(|y| *y > Fixed::ZERO)).unwrap_or(Fixed::ONE)
+}
+
 /// `least`: the country on gold takes the order back, for good, once its cover is under this.
 fn arm(
     w: &GameWorld,
@@ -70,7 +76,7 @@ fn arm(
 ) -> Arm {
     let ci = (w.countries.iter().position(|(_, c)| c.tag == tag)).expect("tag");
     let cg = usize::from(d.catalogue.construction.expect("the building trade"));
-    let gdp = w.econ.markets[ci].gdp_last_year;
+    let gdp = year_of(&w.econ.markets[ci]);
     let mut s = Session::new(w.clone(), 1925, from, 2, Some(rules.clone()));
     let ask = |works| GameCommand::SetCrisisResponse {
         tag: tag.into(),
@@ -148,7 +154,7 @@ fn arm(
             a.room += crisis_room(m, standing) * 100 / gdp;
         }
         a.jobless.push(w.slump.countries[ci].jobless * 100);
-        a.debt = m.money.total_debt() * 100 / m.gdp_last_year;
+        a.debt = m.money.total_debt() * 100 / year_of(m);
         let g = &w.gold.countries[ci];
         if g.regime == Regime::Gold {
             a.cover = a.cover.min(g.cover);
@@ -194,6 +200,9 @@ fn report(d: &GameData, push: i64, tags: &[&str], gold: bool, arms: &[(u16, Opti
         .map(|(_, c)| c.tag.clone())
         .filter(|t| gold || tags.contains(&t.as_str()))
         .collect();
+    let from: Option<i32> = std::env::var("BF_FROM_YEAR")
+        .ok()
+        .map(|y| y.parse().expect("a year"));
     for i in 0..72 {
         let day = Date::new(1925 + i / 12, (i % 12 + 1) as u8, 2);
         s.sim.run_until(day);
@@ -206,6 +215,12 @@ fn report(d: &GameData, push: i64, tags: &[&str], gold: bool, arms: &[(u16, Opti
             if !w.slump.open(ci) {
                 return true;
             }
+            // The crises before `BF_FROM_YEAR` were measured by another run.
+            if from.is_some_and(|y| day.year < y) {
+                return false;
+            }
+            let m = &w.econ.markets[ci];
+            println!("PIB;{tag};{};{}", m.gdp_last_year, m.gdp_running);
             let g = &w.gold.countries[ci];
             let legal = rules.gold.as_ref().map(|r| r.legal_cover[ci]);
             println!(

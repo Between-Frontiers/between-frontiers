@@ -3,6 +3,7 @@
 pub mod agenda_tension;
 pub mod agendas;
 pub mod alliance;
+pub mod bills;
 pub mod borders;
 pub mod characters;
 pub mod claim_memory;

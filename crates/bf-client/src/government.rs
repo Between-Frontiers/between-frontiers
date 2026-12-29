@@ -8,7 +8,7 @@ use bf_sim::econ::public::CLASS_OF;
 use bf_sim::econ::state::{Budget, Laws, TAX_CLASSES};
 use bf_sim::game::GameWorld;
 use laplace_schelling::Fixed;
-use laplace_schelling::calendar::Date;
+use laplace_schelling::calendar::{Date, Weekday};
 
 /// A work in the player's construction queue.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,11 +23,26 @@ pub struct Work {
     pub left: f64,
 }
 
+/// What a budget's figures are. A campaign opens on a Thursday and its first week closes the
+/// Monday after: until then no week was settled, and a missing figure is not a zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Accounts {
+    /// The accounts of the last week, or what the scenario filled.
+    Settled,
+    /// What the budget's rule expects of the first week (`econ::public::opening_accounts`): the
+    /// revenue in one sum, without its sources, and no public works.
+    Expected,
+    /// No figure: the rule has no revenue to go by.
+    Empty,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GovernmentView {
     /// Date the view was read on.
     pub date: Date,
     pub budget: Budget,
+    /// What [`Self::budget`] holds.
+    pub accounts: Accounts,
     /// The budget levers (D1, D2, D4, D5): what the rule gives, what is fixed, the limits.
     pub levers: Option<bf_sim::econ::levers::LeversView>,
     /// The state's purchases and their military share (D3); filled where the catalogue is known.
@@ -230,6 +245,16 @@ impl GovernmentView {
         self.received() - self.paid_out()
     }
 
+    /// A text on the first week's accounts, with the day they close: the Monday after the view's.
+    pub fn first_week(&self, i18n: &bf_i18n::I18n, key: &str) -> String {
+        let mut day = self.date.next_day();
+        while day.weekday() != Weekday::Monday {
+            day = day.next_day();
+        }
+        let day = bf_i18n::Arg::String(crate::text::date_long(i18n, day));
+        i18n.tr_args(key, &[("date", day)])
+    }
+
     /// The rate the government fixes, where it is the one to decide.
     pub fn rate_fixed(&self) -> Option<Fixed> {
         self.money.rate_fixed(self.date.year, self.folders)
@@ -238,6 +263,26 @@ impl GovernmentView {
     /// Cash the treasury keeps before it pays for new public works.
     pub fn reserve(&self) -> f64 {
         f(self.budget.revenue_avg) * bf_sim::econ::public::RESERVE_WEEKS as f64
+    }
+}
+
+/// Whether the week's accounts were filled, by a week that closed or by the scenario. The payroll
+/// and the public services do not tell: every scenario opens with them.
+fn has_accounts(b: &Budget) -> bool {
+    [b.revenue, b.goods, b.works, b.interest, b.issued]
+        .iter()
+        .any(|x| *x != Fixed::ZERO)
+}
+
+/// The accounts to show for a market, and what they are. The rule's copy the whole market, so
+/// this belongs to the reading of the world, not to a frame; once a week closed they cost nothing.
+fn accounts_of(m: &bf_sim::econ::state::Market) -> (Budget, Accounts) {
+    if has_accounts(&m.budget) || m.demand.iter().any(|d| *d > Fixed::ZERO) {
+        return (m.budget.clone(), Accounts::Settled);
+    }
+    match bf_sim::econ::public::opening_accounts(m) {
+        Some(expected) => (expected, Accounts::Expected),
+        None => (m.budget.clone(), Accounts::Empty),
     }
 }
 
@@ -281,9 +326,11 @@ pub fn read(
             left: f(p.left),
         })
         .collect();
+    let (budget, accounts) = accounts_of(m);
     Some(GovernmentView {
         date,
-        budget: m.budget.clone(),
+        budget,
+        accounts,
         money: m.money.clone(),
         folders: false,
         folder: None,
@@ -359,6 +406,7 @@ mod tests {
         GovernmentView {
             date: Date::new(1940, 1, 1),
             budget,
+            accounts: Accounts::Settled,
             money: Money::default(),
             folders: false,
             folder: None,
@@ -457,5 +505,38 @@ mod tests {
         let s = v.revenue_sources();
         assert_eq!(s, [70.0, 15.0, 5.0, 10.0]);
         assert!((s.iter().sum::<f64>() - 100.0).abs() < 1e-9);
+    }
+
+    /// Before the first week closes the view holds the rule's accounts, with the debt's interest
+    /// in the balance; after it, the week's own.
+    #[test]
+    fn the_first_day_shows_the_expected_accounts() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = bf_sim::data::GameData::load(&root).expect("game data");
+        let start = Date::new(1925, 1, 1);
+        let mut s =
+            bf_sim::game::Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
+        let v = read(s.world(), Some("BRA"), start, None, None).expect("a country");
+        assert_eq!(v.accounts, Accounts::Expected);
+        assert!(v.received() > 0.0 && v.spending()[1] > 0.0 && v.debt_interest() > 0.0);
+        assert_eq!(v.spending()[3], 0.0);
+        let monday = Date::new(1925, 1, 7);
+        s.sim.run_until(monday);
+        let v = read(s.world(), Some("BRA"), monday, None, None).expect("a country");
+        assert_eq!(v.accounts, Accounts::Settled);
+    }
+
+    /// The opening payroll alone is no week's account; a revenue the scenario fills is.
+    #[test]
+    fn accounts_are_empty_until_filled() {
+        let mut b = Budget {
+            payroll: Fixed::from_int(30),
+            services: Fixed::from_int(6),
+            revenue_avg: Fixed::from_int(40),
+            ..Budget::default()
+        };
+        assert!(!has_accounts(&b));
+        b.revenue = Fixed::from_int(40);
+        assert!(has_accounts(&b));
     }
 }

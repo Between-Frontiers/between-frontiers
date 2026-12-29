@@ -50,6 +50,11 @@ pub struct MoveSetup {
     pub seas: Option<Arc<SeaGraph>>,
     /// The id of each state by its key, for the bases of the treaties.
     pub state_ids: BTreeMap<String, u16>,
+    /// The goals of men by theatre (`Switches::theatre_goals`, [`super::goals`]).
+    pub goals: bool,
+    /// The expedition to a colony is made of contingents (`Switches::expedition_by_contingent`,
+    /// [`super::expedition`]).
+    pub expedition: bool,
 }
 
 /// The most weeks a journey is run ahead; one that takes longer is told as this.
@@ -308,6 +313,17 @@ impl<'a> Net<'a> {
     /// Whether the country may stand in theatre `t`.
     pub fn open(&self, t: u8) -> bool {
         self.bases.contains_key(&t)
+    }
+
+    /// Weeks the first men take from theatre `a` to `b` by the quicker way open now, queues left
+    /// out; `None` without one.
+    pub fn between(&self, a: u8, b: u8) -> Option<u16> {
+        let (land, sea) = self.ways(&[*self.bases.get(&a)?], &[*self.bases.get(&b)?]);
+        let sea = sea.and_then(|w| {
+            let s = w.sea.filter(|s| s.cut.is_none())?;
+            Some(w.rail + 1 + s.after)
+        });
+        land.map(|w| w.rail).into_iter().chain(sea).min()
     }
 
     /// Ports of a quay; one where the country has none left and leaves a beach.
@@ -862,6 +878,8 @@ mod tests {
             near: BTreeMap::new(),
             seas: None,
             state_ids: BTreeMap::new(),
+            goals: false,
+            expedition: false,
         }
     }
 

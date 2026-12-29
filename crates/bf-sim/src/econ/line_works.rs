@@ -13,7 +13,7 @@ use laplace_schelling::{Access, Cadence, Fixed, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::Catalogue;
-use super::power_lines::{LineRequest, LineWork, PowerLinesRules, one_hand};
+use super::power_lines::{Line, LineRequest, LineWork, PowerLinesRules, one_hand};
 use super::{Market, milli};
 use crate::game::GameWorld;
 use crate::research::{Stage, TechTree};
@@ -74,14 +74,20 @@ fn smallest(cat: &Catalogue, kind: usize) -> Fixed {
 }
 
 /// What the switches ask beyond what each region has to spare, the lines going up and the plants in
-/// the queue; `None` without the lines.
+/// the queue; `None` without the lines. A line counts here with all it brings, also where part of
+/// it goes to the demand unmet.
 pub fn unserved(cat: &Catalogue, world: &GameWorld) -> Option<Unserved> {
+    unserved_after(cat, world, &world.power_lines.works)
+}
+
+/// What the switches ask beyond the spare, the plants in the queue and the lines of `works`.
+fn unserved_after(cat: &Catalogue, world: &GameWorld, works: &[LineWork]) -> Option<Unserved> {
     let rules = cat.power_lines.as_deref()?;
     let (econ, state) = (&world.econ, &world.power_lines);
     let kind = cat.building(PLANT)?;
     let li = rules.local_index();
     let mut coming = vec![Fixed::ZERO; econ.regions.len()];
-    for w in &state.works {
+    for w in works {
         coming[w.to as usize] += w.load;
     }
     for p in econ.markets.iter().flat_map(|m| &m.queue) {
@@ -165,7 +171,8 @@ pub struct Offer {
     /// What it returns in a year over its cost.
     pub pays: Fixed,
     pub cost: Fixed,
-    /// What it brings, and what it takes at the other end, a week.
+    /// What it brings, and what it takes at the other end, a week, beyond what the line there has
+    /// room for.
     pub brings: Fixed,
     pub takes: Fixed,
     pub from: usize,
@@ -187,22 +194,21 @@ struct Needs {
 
 impl Needs {
     fn read(cat: &Catalogue, rules: &PowerLinesRules, world: &GameWorld) -> Option<Self> {
+        // The lines going up are served below, once: the demand unmet first, then the switches.
         let Unserved {
-            asked,
+            mut asked,
             mut spare,
             made,
             block,
             ..
-        } = unserved(cat, world)?;
+        } = unserved_after(cat, world, &[])?;
         let li = rules.local_index();
-        let mut unmet: Vec<Fixed> = (0..world.econ.regions.len())
-            .map(|i| unmet(world, li, i))
-            .collect();
+        let mut unmet: Vec<Fixed> = (world.econ.regions.iter()).map(|r| unmet(r, li)).collect();
         for w in &world.power_lines.works {
             let to = w.to as usize;
             let from = (if w.to == w.a { w.b } else { w.a }) as usize;
             spare[from] = (spare[from] - w.load).max(Fixed::ZERO);
-            unmet[to] = (unmet[to] - w.load).max(Fixed::ZERO);
+            serve(&mut asked[to], &mut unmet[to], w.load);
         }
         Some(Self {
             asked,
@@ -375,6 +381,7 @@ impl Survey<'_> {
             }
             let load = spare.min(need / kept);
             let carried = there.map_or(Fixed::ZERO, |l| l.flow);
+            let (fits, reaches) = already(rules, there, km, spare, need);
             let room = same.map_or(Fixed::ZERO, |l| rules.capacity(l) - l.flow);
             // The line there still has room for it: nothing to string.
             if there.is_some_and(|l| rules.capacity(l) - l.flow >= load) {
@@ -390,9 +397,14 @@ impl Survey<'_> {
                 if !takes.is_positive() {
                     continue;
                 }
-                let brings = (takes * kept).min(need);
+                // Only what the works add: the line there has room for the rest.
+                let (takes, all) = (takes - fits, (takes * kept).min(need));
+                let brings = all - reaches;
+                if !takes.is_positive() || !brings.is_positive() {
+                    continue;
+                }
                 // The demand unmet comes first, then the switches, by their share.
-                let served = brings.min(unmet);
+                let served = all.min(unmet) - reaches.min(unmet);
                 let switched = brings - served;
                 let mut worth =
                     (served * here.price - served / kept * far.price).max(Fixed::ZERO) * 52;
@@ -561,9 +573,9 @@ impl System<GameWorld> for LineWorks {
     }
 }
 
-/// The demand for power region `ri` left unmet last week.
-fn unmet(world: &GameWorld, li: usize, ri: usize) -> Fixed {
-    (world.econ.regions[ri].local.get(li)).map_or(Fixed::ZERO, |l| l.demand * (Fixed::ONE - l.buy))
+/// The demand for power region `r` left unmet last week.
+pub(super) fn unmet(r: &super::Region, li: usize) -> Fixed {
+    (r.local.get(li)).map_or(Fixed::ZERO, |l| l.demand * (Fixed::ONE - l.buy))
 }
 
 /// The end of its border that the line `q` asks for would serve: the one of the offer that pays
@@ -611,6 +623,21 @@ fn end_served(cat: &Catalogue, world: &GameWorld, needs: &Needs, q: &LineRequest
     })
 }
 
+/// What the line `there`, `km` long, has room to take of the `spare` at one end, and what of the
+/// `need` at the other it would bring: works on its border do not add it.
+fn already(
+    rules: &PowerLinesRules,
+    there: Option<&Line>,
+    km: i64,
+    spare: Fixed,
+    need: Fixed,
+) -> (Fixed, Fixed) {
+    there.map_or((Fixed::ZERO, Fixed::ZERO), |l| {
+        let fits = (rules.capacity(l) - l.flow).max(Fixed::ZERO).min(spare);
+        (fits, (fits * rules.kept(l.class, km)).min(need))
+    })
+}
+
 /// The work `q` asks for, if the country may string it now: its two regions touch and are in its
 /// hands, it knows the class, no other line goes up there and none of a stronger class stands.
 /// Whether it pays is the player's to judge.
@@ -649,8 +676,11 @@ pub fn order(
         Some(l) => (strung - l.flow).max(Fixed::ZERO),
         None => strung,
     };
-    let sent = space.min(needs.spare[from as usize]);
-    let load = (sent * rules.kept(q.class, km)).min(needs.of(to as usize));
+    let (spare, need) = (needs.spare[from as usize], needs.of(to as usize));
+    let there = state.lines.iter().find(|l| (l.a, l.b) == border);
+    let (_, reaches) = already(rules, there, km, spare, need);
+    let all = (space.min(spare) * rules.kept(q.class, km)).min(need);
+    let load = (all - reaches).max(Fixed::ZERO);
     let points = line_points(cat, rules, class, i64::from(q.circuits), km)?;
     Some(LineWork {
         a: q.a,

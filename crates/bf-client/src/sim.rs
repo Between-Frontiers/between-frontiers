@@ -1844,6 +1844,19 @@ fn snapshot_of(
                     None => l,
                 }
             })
+            .map(|l| {
+                let r = rules.as_ref();
+                let with = r.and_then(|r| {
+                    let setups = (r.bills.as_deref()?, r.governing.as_deref()?);
+                    Some((r.politics.as_deref()?, setups))
+                });
+                match with {
+                    Some((politics, setups)) => {
+                        l.terms(session.world(), politics, setups, session.clock().date)
+                    }
+                    None => l,
+                }
+            })
             .map(Arc::new),
     }
 }

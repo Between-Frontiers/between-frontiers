@@ -86,4 +86,7 @@
 85 BuildLine
 86 CancelLine
 87 MoveContingents
-88 SetCrisisResponse
+88 SetTheatreGoal
+89 PinContingents
+90 WithdrawBill
+91 SetCrisisResponse

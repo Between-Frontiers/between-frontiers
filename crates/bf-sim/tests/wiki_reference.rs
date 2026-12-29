@@ -393,6 +393,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "O contingente viaja de um teatro a outro por trem ou por mar. Cada porto deixa passar mil homens por semana, a rota passa só pela terra do país, do aliado de guerra ou de quem deu passagem ou base, e zona de mar dominada por inimigo não se cruza. A ordem mostra quantas semanas leva. Precisa de `contingents`. Desligada, só se manda tropa a uma frente ou à reserva, pela distância em linha reta.",
     ),
     (
+        "theatre_goals",
+        "O jogador diz quantos homens quer em cada teatro. Toda semana, quem falta pelo menos um contingente recebe do teatro com maior sobra, e o que passa da meta volta para o teatro da capital. Quem está numa frente, na reserva da guerra, em viagem ou fixado não se mexe. Precisa de `contingent_moves`. Desligada, cada contingente se manda à mão.",
+    ),
+    (
+        "expedition_by_contingent",
+        "Os homens que o jogador desembarca numa colônia em revolta são contingentes de verdade: contam os que vieram da metrópole e estão parados no teatro da colônia, e a ordem da expedição manda contingentes para lá. Quem luta na colônia não luta ao mesmo tempo numa frente. Uma colônia no mesmo teatro da capital, como a Coreia para o Japão, segue a regra de antes. Precisa de `theatre_goals`. Desligada, a expedição é um número à parte, e os mesmos homens contam também nas frentes.",
+    ),
+    (
         "family_hours_unpaid",
         "Ao pesar a troca por máquina, a fazenda só conta como economia a mão de obra que ela paga: a família camponesa come trabalhando ou não. Desligada, cada pessoa que a máquina substitui conta como um salário poupado.",
     ),
@@ -811,6 +819,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "economic_crisis",
         "Crise econômica: no dia 1 de cada mês, cada país compara a produção real de três meses com a dos mesmos meses do ano anterior. Uma queda de 5 % ou mais abre a crise, e uma corrida aos bancos junto de lucro muito baixo também. Para quem joga, abre uma entrada nas Agendas com as respostas possíveis. Ela fecha depois de 12 meses sem nenhum sinal. Desligada, nada é medido.",
+    ),
+    (
+        "law_takes_time",
+        "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.",
     ),
     (
         "crisis_works",
