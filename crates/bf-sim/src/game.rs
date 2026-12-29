@@ -395,6 +395,10 @@ pub struct GameWorld {
     /// (`crate::war::reserve`, switch `disbanded_to_cohorts`). Written with the forces (`WAR`).
     #[serde(default)]
     pub discharged: Vec<crate::war::reserve::Discharged>,
+    /// The laws the player asked for and still on their way (`crate::bills`, switch
+    /// `law_takes_time`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub bills: crate::bills::BillsState,
 }
 
 impl HashState for GameWorld {
@@ -706,6 +710,10 @@ impl HashState for GameWorld {
             h.section("discharged");
             self.discharged.hash_state(h);
         }
+        if !self.bills.is_empty() {
+            h.section("bills");
+            self.bills.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -877,6 +885,7 @@ impl GameWorld {
             part_time: Default::default(),
             slump: Default::default(),
             discharged: Default::default(),
+            bills: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1438,6 +1447,9 @@ pub enum GameCommand {
         contingents: Vec<u32>,
         on: bool,
     },
+    /// Takes back the bill of the country (`crate::bills`, switch `law_takes_time`). Nothing fell,
+    /// so its subject does not rest. A no-op without one.
+    WithdrawBill { tag: String },
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -1801,6 +1813,11 @@ impl Command<GameWorld> for GameCommand {
                         class: *class,
                         circuits: *circuits,
                     });
+                }
+            }
+            GameCommand::WithdrawBill { tag } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    world.bills.withdraw(ci);
                 }
             }
             GameCommand::CancelLine { tag, a, b } => {
@@ -2698,6 +2715,8 @@ pub struct Rules {
     pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// Who governs (`Switches::who_governs`).
     pub governing: Option<Arc<crate::governing::GoverningSetup>>,
+    /// The laws that take time (`Switches::law_takes_time`).
+    pub bills: Option<Arc<crate::bills::BillsSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -3768,6 +3787,12 @@ pub struct Switches {
     /// of each month each country compares its output with the year before, and the player's journal
     /// opens an entry with what can be done about a slump. Off: nothing is read.
     pub economic_crisis: bool,
+    /// A law the player asks for becomes a bill (`crate::bills`, `data/politics/bills.ron`,
+    /// docs/politics.pt-BR.md, "Prazo e votação das leis"): it takes months by the form of
+    /// government, the legitimacy and the division of those who govern, an emergency hurries it,
+    /// and at the end it is voted. The form of government and the countries without a player stay
+    /// as they are. Needs `who_governs`. Off: a law is in force the next day.
+    pub law_takes_time: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4259,6 +4284,7 @@ impl Switches {
         "government_programmes",
         "who_governs",
         "economic_crisis",
+        "law_takes_time",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4533,6 +4559,7 @@ impl Switches {
             "government_programmes" => self.government_programmes = true,
             "who_governs" => self.who_governs = true,
             "economic_crisis" => self.economic_crisis = true,
+            "law_takes_time" => self.law_takes_time = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -4717,6 +4744,7 @@ pub fn schedule_with_diag(
         strikes,
         programmes,
         governing,
+        bills,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -4826,7 +4854,8 @@ pub fn schedule_with_diag(
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
                     .with_programmes(programmes)
-                    .with_governing(governing),
+                    .with_governing(governing)
+                    .with_bills(bills),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());

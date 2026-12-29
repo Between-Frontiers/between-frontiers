@@ -1,0 +1,53 @@
+# Prazo e votação das leis (chave law_takes_time)
+bill-title = Prazo e votação
+bill-title-tip = A lei proposta anda no dia 1 de cada mês e é votada no fim. O prazo é refeito todo mês com a situação do país.
+bill-done = Andamento
+bill-done-tip = Proposta desde { $date }.
+bill-vote = Votação prevista
+bill-vote-tip = Na situação de hoje. Muda se mudarem a legitimidade, o governo ou uma emergência.
+bill-majority = Se fosse votada hoje
+bill-passes = passaria ({ $value })
+bill-falls = cairia ({ $value })
+bill-majority-tip = Apoio, de −100 a +100: com zero ou mais a lei passa. Grupos de interesse: { $groups }; quem está fora do governo pesa metade. Manifestantes que pedem a lei: { $street }.
+bill-majority-rulers-tip = Apoio, de −100 a +100: com zero ou mais a lei passa. Sem eleições, contam só os grupos que governam: { $groups }. Manifestantes que pedem a lei: { $street }.
+bill-base = Prazo de partida
+bill-base-tip = Vem da forma de governo: mais longo onde há parlamento, mais curto onde um só decide.
+bill-legitimacy = Legitimidade de { $value }
+bill-legitimacy-tip = Quanto mais legítimo o governo, menos a lei demora.
+bill-union-whole = Governo unido
+bill-union-split = Governo dividido
+bill-union-tip = Compara, entre os grupos que governam, os que ganham e os que perdem com a lei. Economia planificada, coletivização, capital fechado e autarquia demoram ainda mais num governo dividido.
+bill-rulers-for = Quem governa quer a lei
+bill-rulers-even = Quem governa não se importa
+bill-rulers-against = Quem governa resiste à lei
+bill-rulers-tip = Sem eleições, o prazo depende só de os grupos que governam quererem a lei.
+bill-war = Guerra
+bill-bank-run = Corrida aos bancos
+bill-slump = Crise econômica
+bill-new-regime = Regime novo
+bill-emergency-tip = A emergência apressa as leis ligadas a ela, desde que tenham apoio.
+bill-term = Prazo total
+bill-term-tip = O prazo de partida vezes os fatores acima.
+bill-times = ×{ $value }
+bill-divided = ÷{ $value }
+bill-months = { $n ->
+    [one] { $months } mês
+   *[other] { $months } meses
+}
+bill-propose = Propor lei · votação em { $date }
+bill-proposed = Proposta · votação em { $date }
+bill-withdraw = Retirar a proposta
+bill-withdraw-tip = O andamento se perde. Dá para propor de novo quando quiser.
+bill-busy = Em andamento: { $law } →
+bill-busy-tip = Só uma proposta anda por vez. Espere a votação ou retire a outra.
+bill-resting = Uma proposta deste assunto caiu. Ele volta em { $date }.
+bill-sides-tip = Parcela da força política do país nos grupos que preferem a lei vigente, nos indiferentes e nos que preferem a proposta. Na votação, o que conta é o apoio em "Prazo e votação".
+bill-journal-title = Proposta de lei: { $law }
+bill-journal-cause = A lei anda até a votação. A pasta de Leis mostra a data prevista e o que a atrasa.
+bill-journal-enter = Proposta
+bill-journal-exit = Votada
+bill-journal-progress = Andamento: { $share }
+bill-fell-title = Proposta derrotada: { $law }
+bill-fell-cause = A lei não teve apoio e caiu. Outra lei do mesmo assunto só pode ser proposta depois de dois anos.
+bill-fell-enter = Derrotada
+bill-fell-exit = O assunto pode voltar
