@@ -17,6 +17,7 @@ use egui::{RichText, Sense, Ui, vec2};
 use laplace_schelling::Fixed;
 
 use super::journal::Response;
+use super::list_tools::{self, ListTools};
 use super::map_pick::{self, CountryFor, Purpose, Request};
 use crate::crisis_view::{CauseLine, CrisisLine, DraftWeighing, Role};
 use crate::keys;
@@ -486,6 +487,8 @@ pub fn show_demand(
             chosen: d.chosen.take(),
             ..DemandUi::default()
         };
+        // What was searched was a state of the other country.
+        list_tools::clear(ui.ctx(), "demand-states");
     }
     if on_map {
         d.pick = Some(Request::new(Purpose::Country(CountryFor::Demand)));
@@ -527,13 +530,18 @@ pub fn show_demand(
                         .map(|s| s.def.id),
                 ));
             }
+            let shown = ListTools::new("demand-states", states.iter().enumerate().collect())
+                .filter(i18n.tr("list-marked"), |(_, (key, _))| {
+                    d.states.contains(key)
+                })
+                .show(ui, i18n, |(_, (_, name))| name.clone());
             egui::ScrollArea::vertical()
                 .id_salt("crisis-demand-states")
                 .max_height(140.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        for (k, (key, name)) in states.iter().enumerate() {
+                        for (k, (key, name)) in shown {
                             let mut on = d.states.contains(key);
                             let b = ui.checkbox(&mut on, name);
                             if keys::item(
