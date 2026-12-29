@@ -412,6 +412,10 @@ pub struct GameWorld {
     /// it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub rollouts: crate::rollout::RolloutState,
+    /// The methods the governments fixed state by state (`econ::industry`, switch
+    /// `fixed_methods`), ahead of `industry`'s; empty while nobody fixes one.
+    #[serde(default)]
+    pub state_methods: crate::econ::industry::StateMethods,
 }
 
 impl HashState for GameWorld {
@@ -739,6 +743,10 @@ impl HashState for GameWorld {
             h.section("rollouts");
             self.rollouts.hash_state(h);
         }
+        if !self.state_methods.is_empty() {
+            h.section("state_methods");
+            self.state_methods.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -914,6 +922,7 @@ impl GameWorld {
             crisis_orders: Default::default(),
             decrees: Default::default(),
             rollouts: Default::default(),
+            state_methods: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1489,6 +1498,28 @@ pub enum GameCommand {
     /// Puts a law in force before any vote (`crate::decrees`, switch `rule_by_decree`). A no-op
     /// without an emergency about the subject or the law of emergency powers.
     DecreeLaw { tag: String, law: u16 },
+    /// [`GameCommand::SetMethod`] for one state (`region`) or, with `None`, the whole country, which
+    /// clears what was fixed for the kind state by state. `method: None` hands it back: a state to
+    /// the country's order, the country to the owners. `public` says the kind is a public building,
+    /// which the government may fix under any ownership law: `Session::submit_as` fills it from the
+    /// catalogue, whatever was sent, and turns a `SetMethod` of a public building into this one.
+    FixMethod {
+        tag: String,
+        region: Option<u32>,
+        kind: u16,
+        method: Option<u8>,
+        public: bool,
+    },
+}
+
+/// Fixes the method of `kind` in the whole country `ci`, or hands it back to the owners: either way
+/// no state of it keeps one of its own.
+fn fix_in_country(world: &mut GameWorld, ci: usize, kind: u16, method: Option<u8>) {
+    world.industry.set_method(ci, kind, method);
+    let regions = &world.econ.regions;
+    (world.state_methods.rows).retain(|&(r, k, _)| {
+        k != kind || (regions.get(r as usize)).is_none_or(|x| usize::from(x.market) != ci)
+    });
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -2443,7 +2474,34 @@ impl Command<GameWorld> for GameCommand {
                 if method.is_some() && !crate::econ::industry::may_fix(&m.laws.effects[0]) {
                     return;
                 }
-                world.industry.set_method(ci, *kind, *method);
+                fix_in_country(world, ci, *kind, *method);
+            }
+            GameCommand::FixMethod {
+                tag,
+                region,
+                kind,
+                method,
+                public,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let Some(m) = world.econ.markets.get(ci) else {
+                    return;
+                };
+                let may = *public || crate::econ::industry::may_fix(&m.laws.effects[0]);
+                if method.is_some() && !may {
+                    return;
+                }
+                let Some(r) = *region else {
+                    fix_in_country(world, ci, *kind, *method);
+                    return;
+                };
+                let theirs = (world.econ.regions.get(r as usize))
+                    .is_some_and(|x| usize::from(x.market) == ci);
+                if theirs {
+                    world.state_methods.set(r, *kind, *method);
+                }
             }
             GameCommand::CloseStateLevels {
                 tag,
@@ -5460,6 +5518,11 @@ impl WorkRules {
         }
     }
 
+    /// Whether `kind` is a public building (`Building::public`).
+    fn public(&self, kind: u16) -> bool {
+        (self.cat.buildings.get(usize::from(kind))).is_some_and(|b| b.public)
+    }
+
     /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now.
     fn check(
         &self,
@@ -5658,6 +5721,45 @@ impl Session {
                 }
             }
             _ => command,
+        };
+        // Whether a building is public is the catalogue's to say, not the sender's.
+        let command = match (command, &self.works) {
+            (GameCommand::SetMethod { tag, kind, method }, Some(w)) if w.public(kind) => {
+                GameCommand::FixMethod {
+                    tag,
+                    region: None,
+                    kind,
+                    method,
+                    public: true,
+                }
+            }
+            (
+                GameCommand::FixMethod {
+                    tag,
+                    region,
+                    kind,
+                    method,
+                    ..
+                },
+                works,
+            ) => {
+                // A method the building does not have is dropped.
+                let has = works.as_ref().is_some_and(|w| {
+                    (w.cat.buildings.get(usize::from(kind)))
+                        .is_some_and(|b| method.is_none_or(|m| usize::from(m) < b.methods.len()))
+                });
+                if !has {
+                    return;
+                }
+                GameCommand::FixMethod {
+                    tag,
+                    region,
+                    kind,
+                    method,
+                    public: works.as_ref().is_some_and(|w| w.public(kind)),
+                }
+            }
+            (command, _) => command,
         };
         // A monument asked for is checked now and its work joins the queue at once.
         let command = match &command {

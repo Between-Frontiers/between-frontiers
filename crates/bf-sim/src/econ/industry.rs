@@ -21,6 +21,14 @@
 //!   worn ones again as public works. The only limit is the treasury's cash
 //!   (E4): the public work waits while the treasury pays late.
 //!
+//! - **State by state:** the government may also fix the method of a kind in one state
+//!   ([`StateMethods`], `GameCommand::FixMethod`). The order is: what is fixed in the state, then
+//!   what is fixed in the country, then the owners' choice. Fixing a kind in the country, or
+//!   handing it back, clears what was fixed for it state by state; a state that changes hands
+//!   leaves its own behind. The limits, who pays and the pace are those of the country's order.
+//! - **Public buildings** (`Building::public`: schools, hospitals, universities) are the
+//!   government's own: it fixes their method under any ownership law ([`allows`]).
+//!
 //! With nothing fixed anywhere the state stays out of the hash and the save holds two empty
 //! lists.
 
@@ -46,6 +54,82 @@ pub struct IndustryState {
 /// the only one with no state ownership (`data/politics/laws.ron`).
 pub fn may_fix(laws: &LawEffects) -> bool {
     laws.state_ownership > Fixed::ZERO
+}
+
+/// Whether the government of `laws` may fix the method of `b`: its own public buildings always,
+/// the owners' as [`may_fix`] says.
+pub fn allows(laws: &LawEffects, b: &super::catalogue::Building) -> bool {
+    b.public || may_fix(laws)
+}
+
+/// The method the government ordered for the plants of `kind` in region `ri`, where the ownership
+/// law lets the order count: the state's own, or else the country's. Without asking the switch
+/// (`Switches::fixed_methods`) or whether the plant can run it (`monthly::fixed_method` does).
+pub fn ordered_method(
+    cat: &super::Catalogue,
+    world: &crate::game::GameWorld,
+    ri: usize,
+    kind: u16,
+) -> Option<u8> {
+    if world.industry.methods.is_empty() && world.state_methods.is_empty() {
+        return None;
+    }
+    let mi = usize::from(world.econ.regions.get(ri)?.market);
+    let b = cat.buildings.get(usize::from(kind))?;
+    if !allows(&world.econ.markets.get(mi)?.laws.effects[0], b) {
+        return None;
+    }
+    world
+        .state_methods
+        .of(ri as u32, kind)
+        .or_else(|| world.industry.fixed(mi, kind))
+}
+
+/// The methods fixed state by state, ahead of the country's (`IndustryState::methods`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StateMethods {
+    /// (region, kind, method), sorted by region and kind, one line for each pair.
+    pub rows: Vec<(u32, u16, u8)>,
+}
+
+impl StateMethods {
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// The method fixed for `kind` in region `r` itself.
+    pub fn of(&self, r: u32, kind: u16) -> Option<u8> {
+        self.rows
+            .binary_search_by_key(&(r, kind), |e| (e.0, e.1))
+            .ok()
+            .map(|i| self.rows[i].2)
+    }
+
+    /// Fixes the method of `kind` in region `r`, or with `None` leaves it to the country's order.
+    pub fn set(&mut self, r: u32, kind: u16, method: Option<u8>) {
+        match (
+            self.rows.binary_search_by_key(&(r, kind), |e| (e.0, e.1)),
+            method,
+        ) {
+            (Ok(i), Some(m)) => self.rows[i].2 = m,
+            (Ok(i), None) => {
+                self.rows.remove(i);
+            }
+            (Err(i), Some(m)) => self.rows.insert(i, (r, kind, m)),
+            (Err(_), None) => {}
+        }
+    }
+}
+
+impl HashState for StateMethods {
+    fn hash_state(&self, h: &mut StateHasher) {
+        h.write_u64(self.rows.len() as u64);
+        for &(r, k, m) in &self.rows {
+            h.write_u32(r);
+            h.write_u16(k);
+            h.write_u8(m);
+        }
+    }
 }
 
 /// Whether the state may own levels of `b` (a productive building that is not a public service,
@@ -207,6 +291,21 @@ mod tests {
         assert!(s.methods.is_empty());
         s.set_method(9, 1, None);
         assert!(s.methods.is_empty());
+    }
+
+    #[test]
+    fn a_state_has_its_own_method() {
+        let mut s = StateMethods::default();
+        s.set(9, 4, Some(2));
+        s.set(3, 7, Some(1));
+        s.set(3, 4, Some(0));
+        assert_eq!(s.rows, [(3, 4, 0), (3, 7, 1), (9, 4, 2)]);
+        s.set(3, 7, Some(5));
+        assert_eq!((s.of(3, 7), s.of(9, 7)), (Some(5), None));
+        for (r, k) in [(9, 4), (3, 7), (3, 4), (1, 1)] {
+            s.set(r, k, None);
+        }
+        assert!(s.is_empty());
     }
 
     #[test]
