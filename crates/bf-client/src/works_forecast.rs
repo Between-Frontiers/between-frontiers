@@ -4,8 +4,10 @@
 //! of the screen's, not the simulation's: the building trade may grow, and the rule may queue
 //! more works.
 
-use bf_sim::econ::construction::{MIN_WEEKS, Waiting, deliver, queue_want};
+use bf_sim::econ::Catalogue;
+use bf_sim::econ::construction::{MIN_WEEKS, Slow, Waiting, deliver, queue_want};
 use bf_sim::econ::state::{Market, Project};
+use bf_sim::game::{GameWorld, Switches};
 use laplace_schelling::Fixed;
 
 /// Weeks looked ahead; a work not ready by then has no date.
@@ -49,10 +51,70 @@ impl Trade {
     }
 }
 
+/// A country's queue in the order the week gives the points in, with its dates: the one reading
+/// behind the works' screen, the journal and the outliner.
+pub struct Queue {
+    /// The country's market, its queue in the order the government fixed.
+    pub market: Market,
+    pub trade: Trade,
+    pub forecast: Forecast,
+}
+
+impl Queue {
+    /// `last`: what the same week's points were read as before ([`Trade::read`]).
+    pub fn read(
+        world: &GameWorld,
+        country: usize,
+        cat: &Catalogue,
+        switches: &Switches,
+        slow: Slow<'_>,
+        last: Option<Trade>,
+    ) -> Option<Self> {
+        use bf_sim::econ::construction::{holders, stopped};
+        let mut market = world.econ.markets.get(country)?.clone();
+        if let Some(order) = world.levers.order(country) {
+            bf_sim::econ::levers::order_queue(&mut market, order);
+        }
+        let held = (switches.occupied_works && !switches.occupier_works)
+            .then(|| stopped(world))
+            .flatten();
+        let by = (switches.occupied_works && switches.occupier_works)
+            .then(|| holders(world))
+            .flatten();
+        let waiting = Waiting {
+            stopped: held.as_deref(),
+            holders: by.as_deref().map(|h| (h, country as u16)),
+            slow,
+        };
+        let trade = cat.construction.map_or_else(Trade::default, |g| {
+            Trade::read(&market, usize::from(g), waiting, last)
+        });
+        let forecast = Forecast::of(&market.queue, trade, waiting);
+        Some(Self {
+            market,
+            trade,
+            forecast,
+        })
+    }
+}
+
+/// Why a work gets no points in the coming week.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Idle {
+    /// The works before it take them all.
+    Behind,
+    /// Its land is held by another.
+    Occupied,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Forecast {
     /// By work of the queue, private ones too: the weeks until it is ready.
     pub weeks: Vec<Option<i64>>,
+    /// By work of the queue: why it gets nothing in the coming week; `None` when it gets some.
+    pub idle: Vec<Option<Idle>>,
+    /// Points the queue gets in the coming week.
+    pub delivered: f64,
     /// Points the queue leaves each week, for a work at its end.
     spare: Vec<f64>,
 }
@@ -67,7 +129,7 @@ impl Forecast {
         let mut left: Vec<usize> = (0..queue.len()).collect();
         let mut out = Self {
             weeks: vec![None; queue.len()],
-            spare: Vec::new(),
+            ..Self::default()
         };
         for week in 1..=HORIZON {
             let want = queue_want(&m, w);
@@ -91,8 +153,37 @@ impl Forecast {
                 }
                 gone.is_none()
             });
+            if week == 1 {
+                out.first_week(queue, &m.queue, &left, w);
+            }
+        }
+        if out.idle.len() < queue.len() {
+            // Nothing asked for in the first week: no work can take a point.
+            out.first_week(queue, queue, &(0..queue.len()).collect::<Vec<_>>(), w);
         }
         out
+    }
+
+    /// What the first week gave: `after` is the queue left by it, its works the ones of `queue`
+    /// at the places `left`.
+    fn first_week(&mut self, queue: &[Project], after: &[Project], left: &[usize], w: Waiting<'_>) {
+        self.idle = vec![None; queue.len()];
+        self.delivered = queue.iter().map(|p| p.left.to_f64_lossy()).sum();
+        for (&i, now) in left.iter().zip(after) {
+            self.delivered -= now.left.to_f64_lossy();
+            if now.left < queue[i].left {
+                continue;
+            }
+            let alone = Market {
+                queue: vec![queue[i].clone()],
+                ..Market::empty(0)
+            };
+            self.idle[i] = Some(if queue_want(&alone, w) <= Fixed::ZERO {
+                Idle::Occupied
+            } else {
+                Idle::Behind
+            });
+        }
     }
 
     /// The weeks a work of `points` asked for now, last in the queue, would take.
@@ -161,6 +252,24 @@ mod tests {
         let stopped = [false, true];
         let f = Forecast::of(&queue, trade(100, 0), Waiting::new(Some(&stopped)));
         assert_eq!(f.weeks, [None, Some(26)]);
+        assert_eq!(f.idle, [Some(Idle::Occupied), None]);
+        let f = Forecast::of(&queue[..1], trade(100, 0), Waiting::new(Some(&stopped)));
+        assert_eq!(f.idle, [Some(Idle::Occupied)]);
+        assert_eq!(f.delivered, 0.0);
+    }
+
+    /// The first week: what the queue gets, and who gets nothing of it.
+    #[test]
+    fn the_first_week_tells_who_waits() {
+        let queue = [work(0, 2600, true), work(1, 2600, false)];
+        let of = |points| Forecast::of(&queue, trade(points, 0), Waiting::default());
+        let f = of(150);
+        assert_eq!(f.idle, [None, None]);
+        assert!((f.delivered - 150.0).abs() < 0.01, "{}", f.delivered);
+        assert_eq!(of(100).idle, [None, Some(Idle::Behind)]);
+        let f = of(0);
+        assert_eq!(f.idle, [Some(Idle::Behind); 2]);
+        assert_eq!(f.weeks, [None, None]);
     }
 
     #[test]

@@ -290,6 +290,7 @@ fn journal_of(
     session: &Session,
     rules: &Rules,
     last: &Option<Arc<Journal>>,
+    trade: Option<crate::works_forecast::Trade>,
 ) -> Option<Arc<Journal>> {
     let date = session.clock().date;
     match last {
@@ -315,6 +316,8 @@ fn journal_of(
                 crisis_works: r.switches.crisis_works,
                 risk_band: r.capital.as_deref().map(|c| c.risk_band),
                 slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
+                switches: &r.switches,
+                trade,
             };
             crate::journal::read(session.world(), session.player(), date, rules).map(Arc::new)
         }
@@ -1611,8 +1614,10 @@ impl Monthly {
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
         let forces = forces_of(session, rules, &last.forces);
         let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
-        let journal = journal_of(session, rules, &last.journal).map(|j| j.with_levels(levels));
         let works = works_of(session, rules, &last.works, last.works_trade);
+        let works_trade = works.as_ref().map(|w| w.trade);
+        let journal =
+            journal_of(session, rules, &last.journal, works_trade).map(|j| j.with_levels(levels));
         Self {
             slump: SlumpTrack::read(session, journal.as_deref(), &last.slump),
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
@@ -1627,7 +1632,7 @@ impl Monthly {
             blocs: blocs_of(session, rules, extras, &last.blocs),
             crises: crises_of(session, rules, &last.crises),
             crisis_draft: draft_of(session, rules, extras, &last.crisis_draft),
-            works_trade: works.as_ref().map(|w| w.trade),
+            works_trade,
             works,
             buildings: buildings_of(session, rules, &last.buildings),
             goods: goods_of(session, rules, &last.goods),

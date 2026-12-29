@@ -15,7 +15,7 @@
 use std::sync::Arc;
 
 use bf_sim::econ::Catalogue;
-use bf_sim::econ::construction::{MIN_WEEKS, Slow, Waiting, holders, stopped as held_by_others};
+use bf_sim::econ::construction::{MIN_WEEKS, Slow};
 use bf_sim::econ::levers::{Bottleneck, WorkKey};
 use bf_sim::game::{GameWorld, Switches};
 use bf_sim::research::TechTree;
@@ -23,7 +23,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
 use crate::lines_view::LinesView;
-use crate::works_forecast::{Forecast, Trade};
+use crate::works_forecast::{Forecast, Queue, Trade};
 
 /// One public work of the queue.
 #[derive(Clone, Debug, PartialEq)]
@@ -220,22 +220,12 @@ pub fn read(
                 })
         };
     let order = world.levers.order(ci);
-    let mut ordered = world.econ.markets.get(ci)?.clone();
-    if let Some(order) = order {
-        bf_sim::econ::levers::order_queue(&mut ordered, order);
-    }
-    let m = &ordered;
-    let held = (switches.occupied_works && !switches.occupier_works)
-        .then(|| held_by_others(world))
-        .flatten();
-    let by = (switches.occupied_works && switches.occupier_works)
-        .then(|| holders(world))
-        .flatten();
-    let waiting = Waiting {
-        stopped: held.as_deref(),
-        holders: by.as_deref().map(|h| (h, ci as u16)),
-        slow,
-    };
+    let Queue {
+        market,
+        trade,
+        forecast,
+    } = Queue::read(world, ci, cat, switches, slow, trade)?;
+    let m = &market;
     let building = |kind: u16| {
         cat.buildings
             .get(usize::from(kind))
@@ -262,8 +252,6 @@ pub fn read(
         },
         |w| w.pace,
     );
-    let trade = construction.map_or_else(Trade::default, |g| Trade::read(m, g, waiting, trade));
-    let forecast = Forecast::of(&m.queue, trade, waiting);
     let dated = || m.queue.iter().zip(forecast.weeks.iter().copied());
     // The lines are the public works, in the order of the queue.
     let rows = lines

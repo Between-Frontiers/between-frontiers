@@ -314,6 +314,7 @@ fn work_text(src: &Sources<'_>, w: &WorkLine) -> (String, String) {
             "outliner-weeks",
             &[("weeks", Arg::String(i18n.int(i64::from(n))))],
         ),
+        None if w.stopped => i18n.tr("works-stopped-occupied"),
         None if w.waiting => i18n.tr("outliner-waiting"),
         None => i18n.tr_args(
             "outliner-weeks-beyond",
