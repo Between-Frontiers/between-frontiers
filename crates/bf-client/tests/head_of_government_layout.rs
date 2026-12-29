@@ -116,8 +116,8 @@ fn the_country_panel_names_the_head_of_government_while_there_is_one() {
                 all.position(|(_, c)| c.tag == tag).expect("the country")
             };
             let dead = case == "dead";
-            world.characters.characters[i].appeared = Some((1925, 1, 1));
-            world.characters.characters[i].died = dead.then_some((1925, 2, 1));
+            world.characters.characters[i].appeared = Some((1924, 12, 1));
+            world.characters.characters[i].died = dead.then_some((1924, 12, 31));
             world.characters.heads[ci] = (!dead).then_some(i as u16);
         }
         for (locale, title, effect, panel) in LOCALES {

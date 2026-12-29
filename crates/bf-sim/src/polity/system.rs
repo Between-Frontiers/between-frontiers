@@ -681,6 +681,13 @@ impl PoliticsSystem {
             .chain(state.scars.iter().map(|x| x.country))
             .map(usize::from)
             .collect();
+        // A law voted today on the subject of a decree takes its place, and the decree ends at no
+        // cost, though its own vote were due.
+        state.standing.retain(|x| {
+            let subject = p.laws[usize::from(x.law)].group;
+            !(out.enact.iter())
+                .any(|e| e.0 == x.country && p.laws[usize::from(e.1)].group == subject)
+        });
         for (c, l) in d.day(b, g, p, world, date, &mut state) {
             out.enact.push((c, l, Enactor::Overturned));
         }

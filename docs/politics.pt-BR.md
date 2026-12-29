@@ -484,7 +484,9 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
   à lei anterior não teria maioria.
 - **Derrubado:** volta a lei anterior, o assunto descansa dois anos (para decreto e para proposta), e o
   preço é cobrado de novo; os dois se apagam em 12 meses.
-- **Lei trocada por outro caminho** encerra o decreto sem cobrança.
+- **Lei trocada por outro caminho** encerra o decreto sem cobrança. Vale também quando uma proposta do
+  assunto passa no dia 1 em que o decreto cairia: fica a lei votada.
+- **Na pasta Governo** o decreto tem parcela própria na legitimidade, desde o dia em que é tomado.
 - **Fora desta versão:** o efeito nas greves.
 - **Valores de desenho:** todos os números.
 - **Save 125.** Os anteriores abrem sem decreto nenhum.

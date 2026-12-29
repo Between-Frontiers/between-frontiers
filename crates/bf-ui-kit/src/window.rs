@@ -67,6 +67,15 @@ impl TitlePath<'_> {
     /// Draws the path in the row of the title, at most `room` wide: a long one goes a size down,
     /// and only then loses its end, which its tip has whole.
     pub fn show(self, ui: &mut Ui, room: f32) -> Path {
+        self.draw(ui, room, true)
+    }
+
+    /// The same path over a column of the page, in the letters of its sections.
+    pub fn show_in_column(self, ui: &mut Ui, room: f32) -> Path {
+        self.draw(ui, room, false)
+    }
+
+    fn draw(self, ui: &mut Ui, room: f32, title: bool) -> Path {
         const STEP: &str = "›";
         let paper = on_paper(ui);
         let font = |large: bool| match (paper, large) {
@@ -90,7 +99,7 @@ impl TitlePath<'_> {
                 .sum();
             steps + line(self.here)
         };
-        let font = font(wide(true) <= room);
+        let font = font(title && wide(true) <= room);
         let mut path = Path::default();
         ui.scope(|ui| {
             ui.set_max_width(room);

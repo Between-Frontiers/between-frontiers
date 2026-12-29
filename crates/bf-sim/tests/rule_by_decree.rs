@@ -279,6 +279,42 @@ fn a_stronger_opposition_overturns_it_in_two_months() {
 }
 
 #[test]
+fn a_law_voted_the_day_a_decree_would_fall_stays() {
+    let (w, c) = usa();
+    let w = powers(w, c);
+    let (law, yes, no) = divisive(&w, c);
+    let (after, d) = standing(&split(&w, c, yes, &[(yes, 400), (no, 600)]), c, law);
+    let (eve, voted) = (Date::new(1925, 2, 28), Date::new(1925, 3, 2));
+    let w = run(data(), &after, LATER, eve, &[]);
+    let mut hostile = split(&w, c, yes, &[(yes, 400), (no, 600)]);
+    let subject = politics().laws[law].group;
+    let third = (0..politics().laws.len())
+        .find(|&l| {
+            politics().laws[l].group == subject
+                && l != law
+                && l != usize::from(d.before)
+                && politics().law_open(&w.research, c, l)
+        })
+        .expect("a third law of the subject");
+    // Its bill comes to the vote on the day the decree is due, with the street behind it.
+    hostile.bills.bills = vec![Bill {
+        country: c as u16,
+        law: third as u16,
+        since: START,
+        done: u32::MAX,
+        hopeless: 0,
+    }];
+    hostile.bills.street = vec![(c as u16, third as u16, 1000)];
+    let end = run(data(), &hostile, eve, voted, &[]);
+    assert!(in_force(&end, c, third) && end.decrees.is_empty());
+    assert_eq!(end.politics.changes.last().unwrap().by, Enactor::Command);
+    assert_eq!(
+        end.politics.legitimacy(c),
+        hostile.politics.legitimacy(c) + d.price
+    );
+}
+
+#[test]
 fn without_elections_it_lasts_a_year_and_is_then_voted() {
     let (w, c) = usa();
     let mut w = powers(w, c);

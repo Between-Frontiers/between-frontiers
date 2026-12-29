@@ -14,12 +14,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 /// The icons of the rack, and the folder each opens; the budget is last, open at the start.
-const FOLDERS: [(&str, Tab); 7] = [
+const FOLDERS: [(&str, Tab); 8] = [
     ("Works", Tab::Works),
     ("Money and debt", Tab::Money),
     ("Debts between governments", Tab::Ledger),
     ("Trade", Tab::Trade),
     ("Laws", Tab::Laws),
+    ("Government", Tab::Governing),
     ("Defence", Tab::Forces),
     ("Budget", Tab::Budget),
 ];
@@ -178,7 +179,7 @@ fn fades_at_the_foot(h: &Harness<'_, App>, window: Rect) -> bool {
 }
 
 /// Every folder opens at the same place and size, whatever its page holds, so the tabs stay under
-/// the pointer (rule J13); where the page goes on, it fades into the paper.
+/// the pointer (rule J13), but for the Government's on a tall screen; where the page goes on, it fades into the paper.
 #[test]
 fn every_folder_has_the_same_size() {
     let (mut h, user) = opened_at("size", egui::vec2(1280.0, 720.0));
@@ -203,7 +204,13 @@ fn every_folder_has_the_same_size() {
             h.get_all_by_label(label).next().expect(label).click();
             steps(&mut h);
             let now = frame(&h, "government");
-            if label == "Laws" {
+            if label == "Government" && screen.y >= 900.0 {
+                // On a tall screen it is as high as what it holds, from the same top.
+                assert_eq!(now.top(), first.top(), "{label} at {screen:?}");
+                assert!(now.bottom() <= first.bottom(), "{label} at {screen:?}");
+                assert!(now.width() >= first.width(), "{label} at {screen:?}");
+                assert!(!fades_at_the_foot(&h, now), "{label} cut at {screen:?}");
+            } else if ["Laws", "Government"].contains(&label) {
                 // Wider, over the same middle, with the same top and foot.
                 assert_eq!(now.y_range(), first.y_range(), "{label} at {screen:?}");
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");

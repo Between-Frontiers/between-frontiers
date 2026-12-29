@@ -319,25 +319,25 @@ legend-node-alone = State without a line
 legend-line-working = In service
 legend-line-working-tip = It takes power from one state to the other, with room to spare.
 legend-line-full = At its limit
-legend-line-full-tip = It carried { $share } or more of what it can last week.
+legend-line-full-tip = In the country: it carried { $share } or more of what it can last week.
 legend-line-cut = Cut
-legend-line-cut-tip = A front of the war or a border parts its ends: no power crosses.
+legend-line-cut-tip = In the country: a front of the war or a border parts its ends, and no power crosses.
 legend-line-going-up = Under construction
 legend-line-going-up-tip = Ordered or being built: it carries no power yet.
 tip-systems = System of { $name }, { $states } states
 tip-systems-short = Short of power: less than { $share } of the demand met
 tip-systems-alone = No line in service
-tip-systems-use = Needs { $demand } GWh a week · got { $got } ({ $met })
+tip-systems-use = The system asks for { $demand } GWh/week · it got { $got } ({ $met })
 tip-systems-waiting = Factories need another { $waiting } GWh/week to switch methods
 tip-node-start = Click: start a line here
 tip-node-end = Click: see the line's preview
 map-line-preview = Preview
 map-short-system =
-    System of { $name }
-    { $met } met, { $lack } GWh short
+    System: { $met } met
+    { $lack } GWh short
 map-short-state =
-    { $name }
-    { $met } met, { $lack } GWh short
+    { $met } met
+    { $lack } GWh short
 legend-trade-zone = Trade zone, on the close-up map: the stronger the glow, the more it buys and sells.
 tip-trade-zone = Trade zone: { $city } · { $share } of world trade · { $states ->
     [one] { $states } state
@@ -427,6 +427,7 @@ bar-economy = Economy: buildings and works
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
+gov-tab-governing = Government
 
 # Each folder's tip: what is in it.
 gov-folder-budget = Taxes, spending and balance.
@@ -435,9 +436,91 @@ gov-folder-money = Interest, inflation, exchange and bonds.
 gov-folder-ledger = Who owes whom, and renegotiating.
 gov-folder-trade = Tariffs by good and by partner.
 gov-folder-laws = Laws in force and proposals.
+gov-folder-governing = Legitimacy, interest groups and movements.
 gov-folder-forces = Troops, orders and military service.
 gov-close = Close
 gov-coming = Not built yet.
+
+## Government (government tab)
+# Government folder: who governs, the legitimacy, the interest groups and the movements.
+governing-in-laws = Laws › { $name }
+governing-regime = Regime
+governing-in-agendas = Agendas › Monuments
+governing-monuments = Monuments
+governing-of-adults = { $value } of adults
+governing-vote-tip = Who votes. The more people vote, the more a group's numbers count for its clout; the rest comes from income.
+governing-points = { $value } pp
+governing-measured = measured on { $date }
+governing-legitimacy-tip = Consent to the laws in force. It is measured once a year, on 1 January.
+governing-unrest-tip = In this country, the movement for another form of government grows with legitimacy of { $at } or less and unemployment of { $idle } or more among the people it draws.
+governing-civil-war = Civil war · legitimacy ≤ { $at } · { $stands }
+    and support for a change of regime ≥ { $mark } · now { $now }
+governing-civil-war-above = { $gap } pp above
+governing-civil-war-reached = at or under the limit
+governing-civil-war-support = Civil war · support ≥ { $at }
+    { $gap } pp under the limit
+governing-civil-war-support-now = Civil war · support ≥ { $at }
+    At or over the limit
+governing-civil-war-tip = Civil war: it starts when legitimacy is { $at } or less, support for { $movement } is { $mark } or more (now { $now }), the country is not at war and its form of government is not yet { $regime }.
+governing-part-base = Base
+governing-parts-tip = The parts add to a base of 100%.
+governing-part-movements-tip = The sum of the movements in the list. Each 1% of the people in the street takes 3 pp.
+governing-part-head-tip = A head of government the game has a name for, in office on the day of the measure, adds 5 pp.
+governing-part-monuments-tip = A finished monument adds, and fades over the years.
+governing-part-strike = Answer to the last strike
+governing-part-strike-tip = Giving in to a strike or repressing it costs legitimacy, which comes back over the weeks.
+governing-part-ceiling = Ceiling of 100%
+governing-part-floor = Floor of 0%
+governing-part-since = Changed since the measure
+governing-part-since-tip = The movements are counted with the people and the laws of today; the legitimacy is of the day of the measure. The difference counts in the next, on 1 January.
+governing-no-head-tip = The game does not have the name of who governs this country at this date yet.
+governing-unmeasured = Measured from 1 January on.
+governing-force-on = Political clout on { $date }
+governing-force-tip = Share of the country's political clout: it comes from how many people the group speaks for and from their income, more from the numbers where more people vote. The bars go from 0 to { $full }.
+governing-inside = In government
+governing-outside = Out of government
+governing-no-effect = Does not count for legitimacy.
+governing-no-group = No group.
+governing-others = { $n } others · { $value }
+governing-movements = Movements
+governing-measured-on = Measured on { $date }
+governing-taken = Taken from legitimacy
+governing-counts-on = { $value } on { $date }
+governing-no-movement = No movement with support.
+governing-quiet = { $n } others, nobody in the street
+governing-wants-independence = A state of their own
+governing-wants-revision = The lost lands back
+governing-wants-peace = The end of the war
+governing-since-label = In office since
+governing-historical = historical
+governing-adds = Adds to legitimacy
+governing-worth = After the ceiling
+governing-worth-tip = How far legitimacy would fall without the head of government: the sum passes 100%, and what passes does not count.
+governing-adds-from = Adds to legitimacy from { $date }.
+governing-leader = Leader
+governing-of-people = Share of the people it speaks for
+governing-of-income = Share of income it speaks for
+governing-weight-tip = The clout of the group is an average of the two shares: the more people vote, the more that of the people counts.
+governing-formed = Composition since { $date }
+governing-formed-tip = The day the groups in government became these; at the start of the campaign, the day it starts.
+governing-balance = Balance of the laws since { $date }
+governing-laws-points = { $value } points
+governing-balance-tip = Whether the laws changed since the government has had this composition pleased the group, from −100 to +100 points.
+governing-wants-most = Wants in place of today's law, in points
+governing-rejects-most = Rejects in place of today's law, in points
+governing-in-force-now = In force now: { $name }
+governing-wants-tip = The sum of what each effect of the change weighs for the group. Over zero it wants the law; under zero it rejects it.
+governing-support = Support among those who could join
+governing-support-tip = Of the people who could join the movement, the share that backs it.
+governing-mobilizes = In the street, of the people
+governing-mobilizes-colonies = In the street, of the people of the colonies
+governing-mobilized-tip = Share of the people the movement brings to the street: its support among those who could join times how many they are.
+governing-costs-nothing = Brings nobody to the street for a law already in force or that cannot be given yet.
+governing-proposed = { $more ->
+    [0] Law proposed: { $law } · takes effect on { $date }
+   *[other] Laws proposed: { $law } and { $more } more · take effect on { $date }
+}
+governing-open-laws = Open in Laws
 
 ## Laws (government tab)
 laws-missing = The law data was not found.
@@ -611,7 +694,14 @@ law-effect-base-research_state_share = Share of the spending on research paid by
 law-effect-base-research_priority = How much the state wants to spend on research above the usual 1% of revenue. It is the size of the spending; who pays is the state share of research.
 law-effect-base-deposit_insurance = Share of bank deposits insured by the state.
 tip-node-line = There is a line between the two already. Click: see it
-map-system = System of { $name }
+legend-line-full-abroad = At its limit, abroad
+tip-node-crowded = Click: come closer to choose between { $a } and { $b }
+tip-systems-own = This state asks for { $demand } GWh/week · it got { $got } ({ $met })
+tip-systems-own-waiting = Its factories wait for { $waiting } GWh/week more
+tip-systems-use-alone = Asks for { $demand } GWh/week · it got { $got } ({ $met })
+tip-systems-waiting-all = In the system, factories wait for { $waiting } GWh/week more
+legend-line-full-abroad-tip = It carried { $share } or more of what it can last week.
+map-system-name = System of { $name }
 
 ## Opening a campaign
 
