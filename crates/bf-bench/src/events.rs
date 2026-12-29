@@ -23,17 +23,20 @@
 //!   (HR12): nothing there is scored.
 //! - **`wars`**, **`crises`** and **`states_changed`** (version 3): each war and crisis from start
 //!   to end, with its sides, and every state that changed hands (`crate::wars`).
+//! - **`refused`** (version 4): what the borders refused and the treaties accepted that could not
+//!   be carried out, with the date and the reason.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bf_sim::borders::{BordersFile, ChangeKind};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
+use bf_sim::treaty_table::Outcome;
 use laplace_schelling::Date;
 use serde::Serialize;
 
 /// Version of the file's format (`docs/history.pt-BR.md`).
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 
 /// One closed question with its reference.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -78,6 +81,17 @@ pub struct Unreferenced {
     pub simulated_date: String,
 }
 
+/// A border operation or an accepted treaty that was not carried out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Refused {
+    pub date: String,
+    /// `border` or `treaty`.
+    pub kind: &'static str,
+    /// The operation, or the treaty (who asked, of whom, its clauses), as the simulation holds it.
+    pub what: String,
+    pub reason: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct EventsFile {
     pub version: u32,
@@ -90,6 +104,7 @@ pub struct EventsFile {
     pub crises: Vec<crate::wars::CrisisRow>,
     pub wars: Vec<crate::wars::WarRow>,
     pub states_changed: Vec<crate::wars::StateChange>,
+    pub refused: Vec<Refused>,
 }
 
 /// What the run is watched for, a tick at a time.
@@ -107,6 +122,8 @@ pub struct Events {
     born: BTreeMap<String, Date>,
     unreferenced: Vec<Unreferenced>,
     log: crate::wars::Log,
+    /// The treaties not carried out, by their id at the table, which forgets them after months.
+    failed: BTreeMap<u32, Refused>,
 }
 
 pub(crate) fn iso(d: Date) -> String {
@@ -180,12 +197,28 @@ impl Events {
             born: BTreeMap::new(),
             unreferenced: Vec::new(),
             log: crate::wars::Log::new(data, s.world()),
+            failed: BTreeMap::new(),
         }
     }
 
     pub fn tick(&mut self, s: &Session) {
         let w = s.world();
         let date = s.clock().date;
+        for c in &w.treaties.table.closed {
+            if let Outcome::Failed(why) = &c.outcome {
+                self.failed.entry(c.id).or_insert_with(|| Refused {
+                    date: iso(c.date),
+                    kind: "treaty",
+                    what: format!(
+                        "{} -> {}: {}",
+                        c.from,
+                        c.to,
+                        ron::to_string(&c.proposal.clauses).unwrap_or_default()
+                    ),
+                    reason: why.to_string(),
+                });
+            }
+        }
         let c = &w.war.conflicts;
         for k in &c.crises {
             if self.crises.insert(k.id) {
@@ -396,6 +429,14 @@ impl Events {
         // HR12a: the main score is the page layer; Wikidata alone is a layer apart.
         let main = score("page", &events, &end);
         let (crises, wars, states_changed) = self.log.finish();
+        let borders = w.borders.refused.iter().map(|r| Refused {
+            date: iso(r.date),
+            kind: "border",
+            what: ron::to_string(&r.op).unwrap_or_default(),
+            reason: r.reason.to_string(),
+        });
+        let mut refused: Vec<Refused> = self.failed.into_values().chain(borders).collect();
+        refused.sort_by(|a, b| a.date.cmp(&b.date));
         let wikidata_only = score("wikidata", &events, &end);
         EventsFile {
             version: VERSION,
@@ -406,6 +447,7 @@ impl Events {
             crises,
             wars,
             states_changed,
+            refused,
         }
     }
 }
@@ -536,6 +578,7 @@ mod tests {
         assert_eq!(mck.source.as_deref(), Some("Wikidata Q30623 P571"));
         assert!(file.unreferenced.is_empty());
         assert!(file.wars.is_empty() && file.crises.is_empty() && file.states_changed.is_empty());
+        assert!(file.refused.is_empty());
         assert!(file.events.iter().all(|e| e.source_kind
             == if e.id.contains("-law-") {
                 "page"

@@ -244,7 +244,7 @@ fn a_clause_outside_its_limits_fails() {
     week(&mut w, cat(), D0);
     let c = w.treaties.table.closed.iter().find(|c| c.id == id).unwrap();
     assert!(
-        matches!(&c.outcome, Outcome::Failed(r) if r.contains("amount")),
+        matches!(&c.outcome, Outcome::Failed(r) if matches!(r, bf_sim::borders::Why::OutsideLimits { param, .. } if param == "amount")),
         "{:?}",
         c.outcome
     );

@@ -17,6 +17,7 @@ use laplace_schelling::calendar::Weekday;
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
+use crate::borders::Why;
 use crate::game::GameWorld;
 use crate::scenario::Tag;
 use crate::treaty::{
@@ -73,7 +74,7 @@ pub enum Outcome {
     /// The deadline passed without an answer.
     Lapsed,
     /// The bridge could not carry it out (the reason).
-    Failed(String),
+    Failed(Why),
 }
 
 /// The answer of a side to a proposal.
@@ -478,6 +479,36 @@ pub fn locked(
     })
 }
 
+/// `Switches::country_not_for_sale`: whether `p` ends `party` (its union with another, or the
+/// cession of the last states it holds) in favour of a country it is at war with, while `party`
+/// is not defeated. Defeated is what makes it ask for peace on the enemy's terms: its government
+/// fell, for support spent or for land overrun ([`crate::war::support::Support::fallen`]).
+pub fn ends_undefeated(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+) -> bool {
+    let gives_land = |c: &crate::treaty::Clause| {
+        matches!(c.kind, ClauseKind::CedeStates { .. } | ClauseKind::Union)
+            && crate::treaty::side_members(&c.giver, p).contains(&party)
+    };
+    if !cat.keeps_country || !p.clauses.iter().any(gives_land) {
+        return false;
+    }
+    let Some(me) = index_of(world, party) else {
+        return false;
+    };
+    let fallen = (world.war.fighting.support_of(me)).is_some_and(|s| s.fallen.is_some());
+    !fallen
+        && crate::treaty_exec::swallowed(world, cat, p).is_ok_and(|gone| {
+            gone.iter().any(|(from, into)| {
+                from == party
+                    && index_of(world, into).is_some_and(|x| world.war.conflicts.at_war(me, x))
+            })
+        })
+}
+
 /// What a country can pay at sight (PG1): the treasury's cash, nothing if it is in the red, and a
 /// year of the deficit the budget rule allows it, which the debt brakes to nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -714,6 +745,9 @@ pub fn respond_with(
 ) -> (ProposalAnswer, Option<ValueTerm>) {
     if locked(world, cat, p, party).is_some() {
         return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
+    }
+    if ends_undefeated(world, cat, p, party) {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
     }
     // PG1: more at sight than the treasury can pay is not signed. It offers what it can pay, if
     // the rest of the treaty still suits it.
@@ -1015,7 +1049,10 @@ pub fn week_full(
             close(
                 world,
                 &p,
-                Outcome::Failed(format!("clause {ci}: {param} outside its limits")),
+                Outcome::Failed(Why::OutsideLimits {
+                    clause: *ci,
+                    param: (*param).to_owned(),
+                }),
                 date,
             );
         } else if !is_player(world, &p.to) {
@@ -1069,6 +1106,22 @@ fn close(world: &mut GameWorld, p: &Pending, outcome: Outcome, date: Date) {
     });
 }
 
+/// Records a treaty accepted away from the table that could not be carried out: `from` asked it of
+/// `to` in a crisis.
+pub fn failed(world: &mut GameWorld, from: Tag, to: Tag, proposal: Proposal, why: Why, date: Date) {
+    let t = &mut world.treaties.table;
+    let id = t.next_id;
+    t.next_id += 1;
+    t.closed.push(Closed {
+        id,
+        from,
+        to,
+        proposal,
+        date,
+        outcome: Outcome::Failed(why),
+    });
+}
+
 /// Signs open proposal `id` at once, as if its receiver had accepted it this week (IA16: two AIs
 /// that both weighed it by the honour account).
 pub fn sign_now(world: &mut GameWorld, cat: &ClauseCatalogue, id: u32, date: Date) {
@@ -1090,20 +1143,20 @@ fn settle_answer(
     if answer == ProposalAnswer::Accept
         && let Some((tag, _)) = unpaid(world, cat, &p.proposal)
     {
-        let why = format!("{tag} cannot pay it at sight");
+        let why = Why::CannotPay { country: tag };
         close(world, &p, Outcome::Failed(why), date);
         return;
     }
     match answer {
         ProposalAnswer::Accept => {
             let key = format!("agreement-{}", p.id);
-            match crate::treaty_exec::settle(cat, &p.proposal, &key) {
-                Ok(s) => {
-                    let id = crate::treaty_exec::queue(world, &s, date.year);
-                    close(world, &p, Outcome::Signed(id.unwrap_or(u32::MAX)), date);
-                }
-                Err(e) => close(world, &p, Outcome::Failed(e), date),
-            }
+            let signed = crate::treaty_exec::settle(cat, &p.proposal, &key)
+                .and_then(|s| crate::treaty_exec::queue(world, cat, &s, date.year));
+            let outcome = match signed {
+                Ok(id) => Outcome::Signed(id.unwrap_or(u32::MAX)),
+                Err(why) => Outcome::Failed(why),
+            };
+            close(world, &p, outcome, date);
         }
         ProposalAnswer::Refuse => close(world, &p, Outcome::Refused(why), date),
         ProposalAnswer::Counter(mut q) if p.round < MAX_ROUNDS => {

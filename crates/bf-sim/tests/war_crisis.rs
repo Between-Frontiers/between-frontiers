@@ -132,7 +132,8 @@ fn past_the_cash_a_demand_becomes_a_debt() {
     assert!(!setup.rest_as_debt);
     let off = crisis_week(&setup, mil, &w);
     let paid = |c: &bf_sim::war::crisis::CrisisWeek, i: usize| -> Fixed {
-        c.settled[i].payments.iter().map(|p| p.2).sum()
+        let s = c.settled[i].settlement.as_ref().unwrap();
+        s.payments.iter().map(|p| p.2).sum()
     };
     assert_eq!(paid(&off, 0), limit + owed);
     assert_eq!(paid(&off, 1), limit + owed);

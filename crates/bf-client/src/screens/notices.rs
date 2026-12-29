@@ -405,7 +405,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             )
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
-        What::TableAnswer(l) => table_answer(i18n, l),
+        What::TableAnswer(l) => table_answer(i18n, src.world, l),
         What::PartnerLeft { agreement, by } => {
             let treaty = arg(super::ledger::treaty_name(i18n, agreement));
             (
@@ -490,7 +490,11 @@ fn law(i18n: &I18n, to: u16, by: Enactor) -> (String, Vec<String>) {
 }
 
 /// How the proposal the player sent ended: who answered, and why.
-fn table_answer(i18n: &I18n, l: &crate::treaty_view::ClosedLine) -> (String, Vec<String>) {
+fn table_answer(
+    i18n: &I18n,
+    world: Option<&World>,
+    l: &crate::treaty_view::ClosedLine,
+) -> (String, Vec<String>) {
     use bf_sim::treaty_table::Outcome;
     let key = match l.outcome {
         Outcome::Signed(_) => "notices-table-signed",
@@ -499,7 +503,7 @@ fn table_answer(i18n: &I18n, l: &crate::treaty_view::ClosedLine) -> (String, Vec
         Outcome::Refused(_) | Outcome::Countered(_) => "notices-table-refused",
     };
     let country = [("country", arg(country_name(i18n, &l.to)))];
-    let line = super::treaty_table::closed_said(i18n, &l.from, l);
+    let line = super::treaty_table::closed_said(i18n, world, &l.from, l);
     (i18n.tr_args(key, &country), vec![line])
 }
 

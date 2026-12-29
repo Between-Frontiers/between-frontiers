@@ -60,6 +60,8 @@ pub enum Likely {
 pub enum Bar {
     /// It gives land that is not for sale.
     Land,
+    /// It ends the country, which is at war and not defeated.
+    Country,
     /// It cannot pay at sight what the draft asks of it.
     Cash,
     /// The balance suits it, and another member of its side refuses its own part.
@@ -124,6 +126,11 @@ pub struct Weighed {
     pub likely: Option<Likely>,
     /// An identical proposal was refused or lapsed: when, and when it may come back.
     pub blocked: Option<(Date, Date)>,
+    /// The countries that cease to exist once it is signed, each with the one that takes it.
+    pub gone: Vec<(String, String)>,
+    /// Why, signed today, it could not be carried out
+    /// (`screens::treaty_table::failed_why` says it on the screen).
+    pub cannot: Option<bf_sim::borders::Why>,
     pub notes: Vec<ClauseNote>,
     /// FN9 (`Switches::coalition_peace`): the peace of two coalitions, member by member; empty
     /// for a proposal with one country a side or with the switch off.
@@ -169,8 +176,9 @@ impl Weighed {
         self.notes.iter().any(over)
     }
 
-    /// Why the draft cannot go: a clause outside its limits or forbidden by recognition, or the
-    /// cooldown of an identical refusal (the key in `treaties.ftl`).
+    /// Why the draft cannot go: a clause outside its limits or forbidden by recognition, one that
+    /// could not be carried out, or the cooldown of an identical refusal (the key in
+    /// `treaties.ftl`).
     pub fn refusal(&self) -> Option<&'static str> {
         if self.proposal.clauses.is_empty() {
             Some("table-refusal-empty")
@@ -180,6 +188,8 @@ impl Weighed {
             Some("table-refusal-limits")
         } else if self.unpaid() {
             Some("table-refusal-at-sight")
+        } else if self.cannot.is_some() {
+            Some("table-refusal-cannot")
         } else if self.blocked.is_some() {
             Some("table-refusal-cooldown")
         } else {
@@ -318,6 +328,8 @@ pub fn weigh(
             let states = not_for_sale(world, cat, &proposal.clauses[ci].kind, other);
             veto = Some((ci, states));
             Some(Bar::Land)
+        } else if treaty_table::ends_undefeated(world, cat, proposal, other) {
+            Some(Bar::Country)
         } else if let Some(ci) = notes.iter().position(|n| {
             n.at_sight
                 .iter()
@@ -336,8 +348,14 @@ pub fn weigh(
             (ProposalAnswer::Refuse, why) => Likely::Refuse(why),
         }
     });
+    let (gone, cannot) = match bf_sim::treaty_exec::swallowed(world, cat, proposal) {
+        Ok(gone) => (gone, None),
+        Err(why) => (Vec::new(), Some(why)),
+    };
     Weighed {
         other: other.to_owned(),
+        gone,
+        cannot,
         me: Account::of(&treaty_table::account(world, cat, proposal, me), n),
         other_account: Account::of(&treaty_table::account(world, cat, proposal, other), n),
         war_end: war_end.to_f64_lossy(),

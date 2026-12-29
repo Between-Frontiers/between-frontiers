@@ -1192,7 +1192,7 @@ impl GameData {
         if let Some(c) = war.as_ref().and_then(|w| w.conduct.clone()) {
             crate::war::support::Conduct::resolve(c, politics.clone())?;
         }
-        let clauses: Option<crate::treaty::ClauseCatalogue> =
+        let mut clauses: Option<crate::treaty::ClauseCatalogue> =
             optional(&data.join("diplomacy/clauses.ron"))?;
         let mut border_rules = crate::borders::BorderRules::new(
             Arc::new(map.clone()),
@@ -1209,6 +1209,9 @@ impl GameData {
         );
         border_rules.recognition = clauses.as_ref().map(|c| c.policy.recognition_default);
         let border_rules = Arc::new(border_rules);
+        if let Some(c) = &mut clauses {
+            c.borders = Some(Arc::clone(&border_rules));
+        }
         let mut diplomacy: Option<DiplomacyFile> = optional(&scenario.join("diplomacy.ron"))?;
         // The entries of the interwar years, after the others: they also name states, treaties and
         // the bonds of the start.
@@ -2208,6 +2211,7 @@ impl GameData {
                                 && switches.arms_secret
                                 && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
+                            c.keeps_country = switches.country_not_for_sale;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {

@@ -417,6 +417,10 @@ pub struct ClauseCatalogue {
     /// ([`crate::treaty_table::unpaid`]). Set with the rules, not read from the file.
     #[serde(skip)]
     pub within_cash: bool,
+    /// `Switches::country_not_for_sale`: at war, the AI signs its own end only once defeated
+    /// ([`crate::treaty_table::ends_undefeated`]). Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub keeps_country: bool,
     /// `Switches::debt_worth_by_flow`: a debt is worth what the ledger will pay on it
     /// ([`crate::debt_worth`]), with the payments already fixed for later years. `None` off. Set
     /// with the rules, not read from the file.
@@ -430,6 +434,11 @@ pub struct ClauseCatalogue {
     /// ([`crate::debt_relief`]). Read from the file and set to `None` with the switch off.
     #[serde(default)]
     pub relief: Option<crate::debt_relief::ReliefRule>,
+    /// What the border operations of a treaty are checked with before it is signed
+    /// ([`crate::treaty_exec::queue`]); without it they are only checked as they run. Set with the
+    /// data, not read from the file.
+    #[serde(skip)]
+    pub borders: Option<std::sync::Arc<crate::borders::BorderRules>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).
