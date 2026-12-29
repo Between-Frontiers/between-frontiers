@@ -2104,6 +2104,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }
             state.sim.send(Command::Issue(c));
         }
+        if let Some(w) = &mut state.government {
+            w.drafts.went(state.sim.sent());
+        }
         if res.close {
             state.government = None;
         }

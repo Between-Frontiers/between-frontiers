@@ -981,14 +981,15 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
         return;
     }
+    let share = cx.drafts.programme.unwrap_or(p.share);
     let d = super::gov_ui::control_row(ui, &i18n.tr("programme-share"), |ui| {
         super::gov_ui::stepper_typed(
             ui,
-            &pm(p.share),
+            &pm(share),
             super::gov_ui::STEP_VALUE_W,
             &i18n.tr("programme-step-tip"),
-            p.share > 1,
-            p.share < p.max_share,
+            share > 1,
+            share < p.max_share,
             super::gov_ui::StepTips {
                 family: 'U',
                 id: "forces.programme.share",
@@ -996,7 +997,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             },
             super::gov_ui::typed_pct(
                 i18n,
-                f64::from(p.share) / 10.0,
+                f64::from(share) / 10.0,
                 0.1,
                 f64::from(p.max_share) / 10.0,
                 1,
@@ -1004,9 +1005,11 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         )
     });
     if let Some(share) =
-        super::gov_ui::step_to(d, i32::from(p.share), 1, 10.0, 1, i32::from(p.max_share))
+        super::gov_ui::step_to(d, i32::from(share), 1, 10.0, 1, i32::from(p.max_share))
     {
         let share = share as u16;
+        cx.drafts.touch(cx.snap.tick);
+        cx.drafts.programme = Some(share);
         cx.commands.push(GameCommand::NuclearProgramme {
             tag: tag.clone(),
             share: Some(share),

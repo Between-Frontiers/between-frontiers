@@ -26,6 +26,8 @@ const BATCH_BUDGET: Duration = Duration::from_millis(50);
 pub struct Snapshot {
     pub date: Date,
     pub tick: u64,
+    /// Commands whose effect it shows ([`SimHandle::sent`] counts those sent).
+    pub applied: u64,
     pub paused: bool,
     /// Why the clock stopped by itself; empty while it runs, or when the player stopped it.
     pub stopped: Vec<crate::urgent::Urgent>,
@@ -1858,6 +1860,7 @@ fn snapshot_of(
     Snapshot {
         date: session.clock().date,
         tick: session.clock().tick,
+        applied: 0,
         paused,
         stopped: Vec::new(),
         speed,
@@ -2170,6 +2173,11 @@ impl SimHandle {
         self.answered.load(Ordering::Acquire)
     }
 
+    /// How many commands were sent.
+    pub fn sent(&self) -> u64 {
+        self.sent.load(Ordering::Relaxed)
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot
             .lock()
@@ -2247,6 +2255,16 @@ struct Control {
     changed: bool,
     /// The played country changed: the monthly views are read again now.
     reread: bool,
+    /// When the last order came that only the views read for every snapshot tell in full
+    /// ([`light`]); the others are read again when the orders stop.
+    late: Option<Instant>,
+    /// When the first of those orders came: a button held gives them without a rest.
+    late_since: Option<Instant>,
+    /// The income tax as the player last asked for it, above the law's ceilings or not: the world
+    /// keeps only what is charged.
+    // TODO: once `Budget::tax_rates` keeps what the player asked for and the ceiling is applied
+    // where it is read, drop this field and read `GovernmentView::tax_asked` from the world.
+    tax_asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>,
     /// The influence lens's country, as the last `LensFocus` set it.
     focus: Option<String>,
     /// The demand being drafted, as the last `CrisisDraft` set it.
@@ -2273,6 +2291,23 @@ fn urgent_now(session: &Session) -> Vec<crate::urgent::Urgent> {
     session.player().map_or_else(Vec::new, |me| {
         crate::urgent::waiting(session.world(), me, session.clock().date)
     })
+}
+
+/// How long without another [`light`] order before the other views are read again.
+const ORDERS_REST: Duration = Duration::from_millis(400);
+
+/// How long they may wait with the days stopped, the orders resting or not: until then the other
+/// screens still show the accounts of the rate before.
+const ORDERS_WAIT: Duration = Duration::from_millis(600);
+
+/// The fastest speed at which they are read again at the orders' rest: above it the month, which
+/// reads them too, comes within seconds.
+const REST_READS_TO: u8 = 2;
+
+/// Whether the order shows in the government's view, read for every snapshot: given in a row,
+/// with the button held, it must not stop the days to read all the others.
+fn light(c: &GameCommand) -> bool {
+    matches!(c, GameCommand::SetTaxRates { .. })
 }
 
 /// Applies one command.
@@ -2323,8 +2358,21 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
         // Holds at once, even paused (`Session::submit_as`): every view is read again and a
         // snapshot goes out now, so the screen shows the decision in the next frame.
         Command::Issue(c) => {
+            match &c {
+                GameCommand::SetTaxRates { tag, rates } if session.player() == Some(tag) => {
+                    ctl.tax_asked = *rates;
+                }
+                GameCommand::ChoosePlayer { .. } => ctl.tax_asked = None,
+                _ => {}
+            }
+            if light(&c) {
+                let now = Instant::now();
+                ctl.late = Some(now);
+                ctl.late_since.get_or_insert(now);
+            } else {
+                ctl.reread = true;
+            }
             session.submit(c);
-            ctl.reread = true;
             ctl.changed = true;
         }
         // Checked here, between two ticks: nothing moves the queue before the commands hold.
@@ -2377,6 +2425,9 @@ fn run(
         speed: 2,
         changed: false,
         reread: false,
+        late: None,
+        late_since: None,
+        tax_asked: None,
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
@@ -2396,7 +2447,9 @@ fn run(
     let mut debt = 0.0f64;
     let mut last = Instant::now();
     loop {
-        let timeout = if ctl.paused {
+        let timeout = if ctl.paused && ctl.late.is_some() {
+            Duration::from_millis(50)
+        } else if ctl.paused {
             Duration::from_millis(250)
         } else {
             Duration::from_millis(8)
@@ -2437,6 +2490,13 @@ fn run(
                 }
             }
         }
+        let past = |at: Option<Instant>, most| at.is_some_and(|at| at.elapsed() >= most);
+        if (past(ctl.late, ORDERS_REST) && (ctl.paused || ctl.speed <= REST_READS_TO))
+            || (past(ctl.late_since, ORDERS_WAIT) && ctl.paused)
+        {
+            ctl.reread = true;
+            ctl.changed = true;
+        }
         if ctl.changed {
             let tick = session.clock().tick;
             let reread = std::mem::take(&mut ctl.reread);
@@ -2444,6 +2504,10 @@ fn run(
             if (ctl.paused || month_turned) && (tick != hash_tick || reread) {
                 hash = short(&session.state_hash());
                 hash_tick = tick;
+            }
+            if reread || month_turned {
+                ctl.late = None;
+                ctl.late_since = None;
             }
             if reread {
                 // What was watched is not read again.
@@ -2474,6 +2538,10 @@ fn run(
                 &rules,
             );
             snap.stopped.clone_from(&ctl.stopped);
+            snap.applied = ctl.applied;
+            if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
+                g.tax_asked = ctl.tax_asked.filter(|r| g.charges(*r));
+            }
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
         }

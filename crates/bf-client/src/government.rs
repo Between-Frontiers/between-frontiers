@@ -59,6 +59,10 @@ pub struct GovernmentView {
     /// Next January's fiscal correction with today's accounts; filled with the rules, `None` with
     /// the folders off.
     pub tax: Option<crate::tax_view::TaxOutlook>,
+    /// The income tax as the player asked for it this session, in thousandths, while it is what
+    /// the rates in force come from: the law's ceilings may charge less.
+    // TODO: read it from the world once `Budget::tax_rates` keeps what was asked (`sim::Control`).
+    pub tax_asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>,
     /// Cash in the treasury (negative: bills nobody would lend for).
     pub treasury: f64,
     /// GDP of the last full year, real dollars.
@@ -175,6 +179,14 @@ pub fn admin_line(
 }
 
 impl GovernmentView {
+    /// Whether the rates in force are what is charged of `asked` under the law's ceilings.
+    pub fn charges(&self, asked: [u16; TAX_CLASSES]) -> bool {
+        let caps = self.laws.effects[0].tax_caps;
+        let asked = asked.map(|r| Fixed::from_raw(r.into()));
+        !self.budget.tax_auto
+            && bf_sim::econ::public::capped_rates(caps, asked).0 == self.budget.tax_rates
+    }
+
     /// Tax each class paid last week: its income after tax grossed up by its rate. The rates
     /// may have moved since the week was settled, so the classes are scaled to the treasury's
     /// own total.
@@ -358,6 +370,7 @@ pub fn read(
         folder: None,
         laws: m.laws.clone(),
         tax: None,
+        tax_asked: None,
         treasury: f(m.treasury),
         gdp_last_year: f(m.gdp_last_year),
         gov_workers: m.gov_workers,
@@ -428,6 +441,7 @@ mod tests {
             folder: None,
             laws: Laws::default(),
             tax: None,
+            tax_asked: None,
             treasury: 0.0,
             gdp_last_year: 0.0,
             gov_workers: 0,

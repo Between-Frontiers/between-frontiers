@@ -205,8 +205,11 @@ folder-tax-still = Com as contas de hoje, a correção continua em { $to } em ja
 folder-tax-back = Devolver muda as alíquotas na hora: de { $from } para { $to }.
 folder-tax-back-same = Devolver não muda as alíquotas de hoje. Em janeiro, a pasta volta a revê-las.
 folder-tax-below = Alguma alíquota em vigor ficou abaixo da conta: em janeiro, a queda do gasto militar ou a ordem contra a crise a segurou.
+folder-tax-over = Pedido: { $asked }. Cobrado: { $now }, o teto da lei “{ $law }”.
+folder-tax-at = No teto da lei “{ $law }”: o que passar de { $now } vira imposto sobre consumo.
+folder-tax-over-lost = O que passa do teto não é cobrado hoje: em janeiro ele deixou de virar imposto sobre consumo.
 folder-tax-ceiling = A lei de impostos limita as alíquotas ({ $caps }). O que o teto corta vira imposto sobre consumo, hoje de { $rate }.
-folder-tax-ceiling-own = Com alíquotas suas, esse imposto sobre consumo acaba em janeiro ou quando você mudar uma delas para dentro do teto.
+folder-tax-ceiling-own = Com alíquotas suas, esse imposto sobre consumo acaba em janeiro, ou quando nenhuma delas passar do teto.
 
 folder-payroll-tip = Servidores e clero pagos pelo Tesouro, por mil habitantes.
 folder-payroll-why = Servidores: { $servants }. Clero: { $clergy }. A cada mês a pasta contrata um décimo do que falta, e não demite.

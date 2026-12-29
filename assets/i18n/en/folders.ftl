@@ -205,8 +205,11 @@ folder-tax-still = With today's accounts, the correction stays at { $to } in Jan
 folder-tax-back = Handing it back changes the rates at once: from { $from } to { $to }.
 folder-tax-back-same = Handing it back does not change today's rates. In January the folder reviews them again.
 folder-tax-below = Some rate in force is below the sum: in January, the fall in military spending or the order against the crisis held it down.
+folder-tax-over = Asked: { $asked }. Charged: { $now }, the ceiling of the law “{ $law }”.
+folder-tax-at = At the ceiling of the law “{ $law }”: what goes over { $now } becomes a tax on consumption.
+folder-tax-over-lost = What is over the ceiling is not charged today: in January it stopped becoming a tax on consumption.
 folder-tax-ceiling = The tax law limits the rates ({ $caps }). What the ceiling cuts becomes a tax on consumption, { $rate } today.
-folder-tax-ceiling-own = With rates of yours, that tax on consumption ends in January, or when you move one of them inside the ceiling.
+folder-tax-ceiling-own = With rates of yours, that tax on consumption ends in January, or when none of them is over its ceiling.
 
 folder-payroll-tip = Servants and clergy paid by the treasury, per thousand people.
 folder-payroll-why = Servants: { $servants }. Clergy: { $clergy }. Each month the folder hires a tenth of what is missing, and it never fires.

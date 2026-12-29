@@ -16,6 +16,7 @@ use super::gov_ui::Account;
 use super::government::TabContext;
 use super::money_folder::{self, Act};
 use crate::government::{Accounts, GovernmentView};
+use crate::laws_view::Catalogue;
 use crate::tax_view::Case;
 
 type Rates = [u16; TAX_CLASSES];
@@ -47,6 +48,60 @@ fn now(cx: &TabContext<'_>, v: &GovernmentView) -> (bool, Rates) {
         Some(None) => (false, folders(v)),
         None => (!v.budget.tax_auto, v.budget.tax_rates.map(milli)),
     }
+}
+
+/// The rates as the player asked for them: where a ceiling of the law cuts them, what is charged
+/// is less ([`now`]).
+fn asked(cx: &TabContext<'_>, v: &GovernmentView) -> Rates {
+    match cx.drafts.tax {
+        Some(Some(r)) => r,
+        Some(None) => folders(v),
+        None => v.tax_asked.unwrap_or_else(|| now(cx, v).1),
+    }
+}
+
+/// The tax on consumption that takes what the ceilings cut: with the order on its way, what it
+/// will be.
+fn consumption(cx: &TabContext<'_>, v: &GovernmentView) -> Fixed {
+    let caps = v.laws.effects[0].tax_caps;
+    match cx.drafts.tax {
+        Some(Some(r)) => capped_rates(caps, r.map(|x| Fixed::from_raw(i64::from(x)))).1,
+        Some(None) => capped_rates(caps, account(v)).1,
+        None => v.budget.indirect_rate,
+    }
+}
+
+/// The law that sets the ceilings, by its name.
+fn law(cx: &TabContext<'_>) -> Option<String> {
+    let view = Catalogue::shared()?.country(cx.tag, cx.snap.laws.as_deref())?;
+    let group = (0..view.group_count()).find(|&g| view.group_key(g) == "taxation")?;
+    let law = view.in_force(group)?;
+    Some(cx.i18n.tr(&format!("law-{}", view.law_key(law))))
+}
+
+/// Under the steps of class `c`: what is asked, what is charged and the ceiling of the law
+/// between them; or, at the ceiling, that more goes to consumption.
+pub(super) fn over(ui: &mut Ui, cx: &TabContext<'_>, v: &GovernmentView, asked: Rates, c: usize) {
+    let cap = v.laws.effects[0].tax_caps[c];
+    if cap >= MAX_TAX || asked[c] < milli(cap) {
+        return;
+    }
+    let i18n = cx.i18n;
+    let rate = |r: u16| arg(pct(i18n, f64::from(r) / 10.0, 1));
+    let key = if asked[c] > milli(cap) {
+        "folder-tax-over"
+    } else {
+        "folder-tax-at"
+    };
+    let args = [
+        ("asked", rate(asked[c])),
+        ("now", rate(milli(cap))),
+        (
+            "law",
+            arg(law(cx).unwrap_or_else(|| i18n.tr("law-group-taxation"))),
+        ),
+    ];
+    bf_ui_kit::small(ui, &i18n.tr_args(key, &args));
 }
 
 /// Whether the rates are the player's.
@@ -140,7 +195,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             };
             if own {
                 let tip = |c: usize| i18n.tr_args("folder-tax-class-tip", &class(c));
-                tax_steps(ui, cx, rates, tip);
+                let asked = asked(cx, v);
+                tax_steps(ui, cx, v, asked, tip);
             } else {
                 for c in 0..TAX_CLASSES {
                     // The rate in force is not the account where a ceiling or January cut it.
@@ -160,14 +216,19 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     if !own && rates.iter().zip(folders(v)).any(|(r, f)| *r < f) {
         bf_ui_kit::small(ui, &i18n.tr("folder-tax-below"));
     }
-    ceilings(ui, i18n, v, own);
+    ceilings(ui, cx, v, own);
     bf_ui_kit::gap(ui, space::SM);
 }
 
 /// The ceilings of the tax law, while what they cut is a tax on consumption.
-fn ceilings(ui: &mut Ui, i18n: &I18n, v: &GovernmentView, own: bool) {
-    let indirect = v.budget.indirect_rate;
+fn ceilings(ui: &mut Ui, cx: &TabContext<'_>, v: &GovernmentView, own: bool) {
+    let i18n = cx.i18n;
+    let indirect = consumption(cx, v);
     if indirect <= Fixed::ZERO {
+        // January, or a step under a ceiling, ended it: what is over is charged to nobody.
+        if own && asked(cx, v) != now(cx, v).1 {
+            bf_ui_kit::small(ui, &i18n.tr("folder-tax-over-lost"));
+        }
         return;
     }
     let caps: Vec<String> = v.laws.effects[0]

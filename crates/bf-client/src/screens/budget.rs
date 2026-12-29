@@ -14,7 +14,7 @@ use bf_ui_kit::{dossier, figure, ink, on_paper};
 use egui::Ui;
 
 use super::gov_ui::{
-    Account, STEP_VALUE_W, StepTips, control_row, step_to, stepper_typed, typed_pct,
+    Account, STEP_VALUE_W, StepTips, TwoSteps, control_row, step_to, stepper_two, typed_pct,
 };
 use super::government::TabContext;
 use crate::government::{Accounts, GovernmentView};
@@ -25,8 +25,9 @@ use crate::text::money;
 pub const WEEKS: f64 = 52.0;
 /// Lines of the spending ([`GovernmentView::spending`]).
 const SPENDING: usize = 5;
-/// Step of a tax rate, in thousandths (one point).
-const TAX_STEP: i32 = 10;
+/// Steps of a tax rate, in thousandths: a tenth of a point, and how many of it the large one makes.
+const TAX_STEP: i32 = 1;
+const TAX_STEPS: i32 = 10;
 
 pub fn pct(i18n: &I18n, percent: f64, digits: usize) -> String {
     i18n.tr_args(
@@ -538,7 +539,7 @@ fn taxes(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         .map(|r| (fx(*r) * fx(b.adjust)).min(fx(MAX_TAX)))
         .collect();
     bf_ui_kit::heading(ui, &i18n.tr("gov-taxes"));
-    let (auto, rates): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax {
+    let (auto, rates): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax.or(v.tax_asked.map(Some)) {
         Some(Some(r)) => (false, r),
         Some(None) => (
             true,
@@ -565,7 +566,7 @@ fn taxes(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         cx.drafts.tax = Some(rates);
     }
     let adjust = fx(b.adjust);
-    tax_steps(ui, cx, rates, |c| {
+    tax_steps(ui, cx, v, rates, |c| {
         let base = fx(historical_rates(year)[c]) * 100.0;
         i18n.tr_args(
             "gov-tip-tax-rule",
@@ -587,20 +588,27 @@ fn taxes(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     });
 }
 
-/// The rates of the classes, each with its steps: a step makes them all the player's.
+/// The rates asked of the classes, each with its steps and, under it, what the law's ceiling does
+/// to it: a step makes them all the player's.
 pub(super) fn tax_steps(
     ui: &mut Ui,
     cx: &mut TabContext<'_>,
+    v: &GovernmentView,
     rates: [u16; TAX_CLASSES],
     tip: impl Fn(usize) -> String,
 ) {
     let i18n = cx.i18n;
+    let steps = TwoSteps {
+        fine: i18n.decimal(f64::from(TAX_STEP) / 10.0, 1),
+        coarse: i18n.decimal(f64::from(TAX_STEP * TAX_STEPS) / 10.0, 0),
+        by: TAX_STEPS,
+    };
     for c in 0..TAX_CLASSES {
         let tip = tip(c);
         let now = rates[c];
         let max = milli(MAX_TAX);
         let step = control_row(ui, &i18n.tr(&format!("gov-class-{c}")), |ui| {
-            stepper_typed(
+            stepper_two(
                 ui,
                 &pct(i18n, f64::from(now) / 10.0, 1),
                 STEP_VALUE_W,
@@ -613,6 +621,7 @@ pub(super) fn tax_steps(
                     row: c,
                 },
                 typed_pct(i18n, f64::from(now) / 10.0, 0.0, f64::from(max) / 10.0, 1),
+                &steps,
             )
         });
         if let Some(to) = step_to(step, now.into(), TAX_STEP, 10.0, 0, max.into()) {
@@ -625,6 +634,7 @@ pub(super) fn tax_steps(
             cx.drafts.touch(cx.snap.tick);
             cx.drafts.tax = Some(Some(new));
         }
+        super::tax_folder::over(ui, cx, v, rates, c);
     }
 }
 
