@@ -11,7 +11,8 @@ use bf_ui_kit::tokens::{color, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Ui, vec2};
 
-use crate::goods_view::{GoodRow, GoodsView, Situation, Trend, Why, limits};
+use crate::good_situation::{Situation, Trend, Why, limits};
+use crate::goods_view::{GoodRow, GoodsView};
 use crate::keys;
 use crate::text::{folded, money_short};
 
