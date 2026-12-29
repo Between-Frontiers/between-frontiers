@@ -18,7 +18,7 @@ fn data(rules: &str) -> GameData {
 }
 
 /// The version of the saves without the factories that count.
-const BEFORE: u32 = 124;
+const BEFORE: u32 = 125;
 
 fn factors(w: &GameWorld) -> Vec<Vec<Fixed>> {
     (w.econ.regions.iter())
