@@ -116,7 +116,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "CancelOrder",
         command: id::TAB_FORCES,
-        files: &["screens/orders.rs"],
+        files: &["orders_view.rs"],
     },
     Surface {
         variant: "SetPayroll",

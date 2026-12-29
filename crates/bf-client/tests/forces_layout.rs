@@ -1,6 +1,6 @@
 //! The forces tab with orders fits every logical screen, in both languages: Britain in 1925 with
-//! a battleship, destroyers and infantry on order, the queue, a large order waiting for its second
-//! click and a cancellation asked. A country at war whose reserve was sent home is not "in peace".
+//! a battleship, destroyers and infantry on order, the queue, battleships ordered click after click
+//! on a button that stays where it is, the last one taken back, and a cancellation asked. A country at war whose reserve was sent home is not "in peace".
 //! Its own binary: the forces ship off and switch on through
 //! `BF_RULES=forces`, which only a process alone may write.
 
@@ -129,37 +129,77 @@ fn the_forces_tab_holds_the_orders() {
         if queue != 3 {
             failures.push(format!("{locale}: {queue} orders in the queue, not 3"));
         }
-        // The catalogue, a battleship asked twice for, and a cancellation in the queue, which the
-        // foot of the page opens and which asks twice too.
+        // The catalogue, battleships ordered one after the other, and a cancellation in the queue,
+        // which the foot of the page opens and which asks twice.
         bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         fits(&mut h, &format!("{locale} catalogue"), &mut failures);
         let steps = if en {
             [
                 ("Battleships", "Build 1 battleship"),
-                ("Build 1 battleship", "Confirm the order"),
-                ("See the whole queue ›", "Hide queue"),
+                ("Build 1 battleship", "visit: 1 battleship ·"),
+                ("Build 1 battleship", "visit: 2 battleships ·"),
+                ("Build 1 battleship", "visit: 3 battleships ·"),
+                ("Undo", "visit: 2 battleships ·"),
+                ("See the whole queue ›", "2 equal orders"),
                 ("Cancel", "Cancel the order"),
             ]
         } else {
             [
                 ("Encouraçados", "Construir 1 encouraçado"),
-                ("Construir 1 encouraçado", "Confirmar o pedido"),
-                ("Ver fila completa ›", "Recolher"),
+                ("Construir 1 encouraçado", "visita: 1 encouraçado ·"),
+                ("Construir 1 encouraçado", "visita: 2 encouraçados ·"),
+                ("Construir 1 encouraçado", "visita: 3 encouraçados ·"),
+                ("Desfazer", "visita: 2 encouraçados ·"),
+                ("Ver fila completa ›", "2 pedidos iguais"),
                 ("Cancelar", "Cancelar o pedido"),
             ]
         };
+        let order = steps[1].0;
+        let button = |h: &egui_kittest::Harness<'_, bf_client::App>| {
+            let mut all = h.query_all(egui_kittest::kittest::by().label(order));
+            all.next().map(|n| n.rect())
+        };
+        let mut place = None;
         for (press, then) in steps {
             if !click(&mut h, press) {
                 failures.push(format!("{locale}: no {press:?}"));
             }
-            if h.query_all(egui_kittest::kittest::by().label(then))
-                .next()
-                .is_none()
-            {
+            // The simulation answers on its own thread, and the last order is taken back only once
+            // its place in the queue is known.
+            settle(&mut h);
+            let said = |h: &egui_kittest::Harness<'_, bf_client::App>| {
+                nodes(h).iter().any(|n| n.label.contains(then))
+            };
+            if !until(&mut h, said) {
                 failures.push(format!("{locale}: no {then:?} after {press:?}"));
             }
-            fits(&mut h, &format!("{locale} {then}"), &mut failures);
+            if press == order || then == order {
+                let at = button(&h);
+                if at.is_none() || place.is_some_and(|p| p != at) {
+                    failures.push(format!("{locale}: the button at {at:?}, was at {place:?}"));
+                }
+                place = Some(at);
+                fits(&mut h, &format!("{locale} {then}"), &mut failures);
+            }
+        }
+        // What the simulation has: the three of the start and the two that were not taken back.
+        let bf_client::screens::Screen::Game(g) = &h.state().screen else {
+            panic!("the game")
+        };
+        let rows = g.snapshot().forces.and_then(|f| f.orders.clone());
+        let units: Vec<String> = (rows.iter().flat_map(|o| &o.rows))
+            .map(|r| r.unit.clone())
+            .collect();
+        let want = [
+            "battleship",
+            "destroyer",
+            "infantry",
+            "battleship",
+            "battleship",
+        ];
+        if units != want {
+            failures.push(format!("{locale}: the queue holds {units:?}"));
         }
         let _ = std::fs::remove_dir_all(&user);
     }
