@@ -11,7 +11,7 @@ mod rules_env;
 mod shots;
 
 use egui_kittest::kittest::{NodeT, Queryable, by};
-use governing_case::{RULES, WAR, alarm, open_folder, press, unsettle};
+use governing_case::{DECREE, RULES, WAR, alarm, decree, open_folder, press, unsettle};
 use laplace_schelling::calendar::Date;
 use shots::*;
 
@@ -75,6 +75,11 @@ fn the_folder_of_who_governs() {
     ];
     // All the support it asks for, and the legitimacy still over its limit.
     let warn = [("", "560-warn"), ("Troca de regime: ", "560-warn-movement")];
+    let decreed = [
+        ("", "956-decree"),
+        ("?Legitimidade: ", "956-decree-legitimacy-tip"),
+        ("?Decreto", "956-decree-tip"),
+    ];
     let wide = (1920.0, 1080.0);
     let usual = (1280.0, 720.0);
     let slim = (960.0, 540.0);
@@ -113,6 +118,14 @@ fn the_folder_of_who_governs() {
             ][..],
         ),
         (
+            DECREE,
+            &[
+                ("GBR", "pt-BR", usual, &decreed[..]),
+                ("GBR", "pt-BR", wide, &decreed[..]),
+                ("GBR", "pt-BR", slim, &decreed[..]),
+            ][..],
+        ),
+        (
             "",
             &[
                 ("GBR", "pt-BR", usual, &off[..]),
@@ -133,6 +146,9 @@ fn the_folder_of_who_governs() {
                     let warns = steps[0].1 == warn[0].1;
                     let shake = if warns { alarm } else { unsettle };
                     shake(&mut s, tag);
+                }
+                if rules == DECREE {
+                    decree(&mut s, tag);
                 }
                 last = Some((tag, s));
             }

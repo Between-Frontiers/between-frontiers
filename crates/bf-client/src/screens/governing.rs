@@ -700,14 +700,19 @@ impl Page<'_> {
                 let tip = self.tr("governing-part-strike-tip");
                 part_row(ui, &name, &self.pp(-lost), false, &tip);
             }
+            if let Some(lost) = board.decree.filter(|v| *v != 0) {
+                let name = self.tr("decree-title");
+                let tip = self.tr("governing-part-decree-tip");
+                part_row(ui, &name, &self.pp(-lost), false, &tip);
+            }
             // The sum closes on the figure above it.
-            let sum = board.sum();
-            if sum > 1000 {
+            let cut = board.cut();
+            if cut < 0 {
                 let name = self.tr("governing-part-ceiling");
-                part_row(ui, &name, &self.pp(1000 - sum), false, "");
-            } else if sum < 0 {
+                part_row(ui, &name, &self.pp(cut), false, "");
+            } else if cut > 0 {
                 let name = self.tr("governing-part-floor");
-                part_row(ui, &name, &self.pp(-sum), false, "");
+                part_row(ui, &name, &self.pp(cut), false, "");
             }
             if board.since() != 0 {
                 let name = self.tr("governing-part-since");

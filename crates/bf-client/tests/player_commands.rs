@@ -84,6 +84,11 @@ const PLAYER: &[Surface] = &[
         files: &["screens/laws.rs"],
     },
     Surface {
+        variant: "DecreeLaw",
+        command: id::TAB_LAWS,
+        files: &["laws_view.rs", "screens/laws.rs"],
+    },
+    Surface {
         variant: "SwitchCountry",
         command: id::CAMPAIGN_MENU,
         files: &["screens/loading.rs"],
@@ -116,7 +121,7 @@ const PLAYER: &[Surface] = &[
     Surface {
         variant: "CancelOrder",
         command: id::TAB_FORCES,
-        files: &["screens/orders.rs"],
+        files: &["orders_view.rs"],
     },
     Surface {
         variant: "SetPayroll",
