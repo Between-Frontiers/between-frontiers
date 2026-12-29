@@ -90,9 +90,12 @@ pub fn entries(s: &ShadowSetup, rel: &Relations, world: &GameWorld, year: i32) -
     };
     let stake = |a: u16, b: u16| -> u32 {
         let (taken, abroad) = rel.stakes.get(&(a, b)).copied().unwrap_or((0, 0));
-        let claim = s.relations.claims.iter().any(|&(x, y, from, until)| {
-            x == a && y == b && from <= year && until.is_none_or(|u| year <= u)
-        }) && s.relations.claim_land.weighs(world, a, b);
+        // The land's fate waits for a treaty's date: no war for it.
+        if s.relations.waits(a, b, year) {
+            return 0;
+        }
+        let claim =
+            s.relations.demandable(a, b, year) && s.relations.claim_land.weighs(world, a, b);
         let v = if claim {
             r.claim_share.max(taken).max(abroad)
         } else {

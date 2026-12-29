@@ -423,6 +423,29 @@ Código em `crates/bf-sim/src/borders/op.rs`; testes em `crates/bf-sim/tests/bor
 - **Determinismo:** campanha com libertação, anexação e independência dá o mesmo hash com 1 e 2
   threads e com save e load no meio.
 
+### O fim do prazo de uma tutela (chave `ward_vote`, desligada; decisão SA2 do dono, 2026-12-26)
+
+Um território que uma organização governa por prazo de tratado decide o próprio destino quando o prazo
+acaba. Código em `borders/vote.rs`; dado em `diplomacy.ron`, na tutela: `term_years`, contado de `from`,
+e `options`, os países que o tratado põe no voto. Em 1925 só o Sarre tem prazo: quinze anos desde 10 de
+janeiro de 1920 (Tratado de Versalhes, arts. 49 e 50 e anexo). `until`, o fim como ele veio, é só
+referência.
+
+- **Quando:** no dia 1º do mês seguinte ao fim do prazo, uma vez só. Nada é salvo: uma campanha
+  carregada depois desse mês não vota.
+- **Quem vence:** cada pessoa do território conta pela cultura. Vence o país do voto cuja cultura
+  principal tem mais da metade da população; senão o regime fica, sem prazo e sem nova votação. Dois
+  países de mesma cultura no voto também deixam o regime como está.
+- **O que acontece:** o território inteiro passa ao vencedor (`Operation::Annex`, como metrópole). Sem
+  crise, sem guerra e sem passar pela conta de força.
+- **Não há voto** se outra potência ocupa parte do território, se ele já foi anexado ou se tem suserano. O país
+  escolhido que não existe mais, ou está em guerra com o território, não o recebe: o regime fica.
+- **O jogador** segue a mesma regra. Quem joga com o país escolhido recebe o território; quem joga com o
+  território anexado escolhe outro país, como em toda anexação.
+- **Limite:** cultura não é opinião. A regra conta como voto a cultura de todos, até das crianças, e por isso
+  tende a exagerar a margem de quem vence.
+- **Testes:** `tests/ward_vote.rs`.
+
 ### Onde ficam as ações (decisão do dono de 2026-11-17)
 
 Libertar território e jogar com outro país não são decisões comuns. Um fluxo de um toque ocupa

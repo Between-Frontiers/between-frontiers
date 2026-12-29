@@ -43,7 +43,8 @@ pub struct CasusBelliRules {
 #[derive(Clone, Debug)]
 pub struct CasusBelliSetup {
     pub rules: CasusBelliRules,
-    /// The territorial claims (`RelationsSetup::claims`): (claimant, holder, from, until).
+    /// The territorial claims the claimant may demand (`RelationsSetup::demands`): (claimant,
+    /// holder, from, until).
     pub claims: Vec<(u16, u16, i32, Option<i32>)>,
     /// The land behind them (`Switches::claim_land`).
     pub claim_land: Arc<crate::relations::ClaimLand>,
