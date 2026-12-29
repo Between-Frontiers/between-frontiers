@@ -1818,8 +1818,9 @@ fn snapshot_of(
                     v.pull = r.switches.contagion_pull;
                     if let Some(rule) = r.confidence.as_deref() {
                         let by_loans = r.switches.contagion_by_loans;
+                        let states = r.switches.fear_needs_states;
                         v.sources = crate::confidence_view::contagion_sources(
-                            w, ci, rule, v.pull, by_loans,
+                            w, ci, rule, v.pull, by_loans, states,
                         );
                     }
                     Some(v)

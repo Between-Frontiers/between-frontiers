@@ -12,6 +12,7 @@
 
 pub mod independence;
 pub mod op;
+pub mod vote;
 pub mod why;
 
 pub use op::{BorderRules, BordersState, Heir, Operation, OverlordDefence, Terms};

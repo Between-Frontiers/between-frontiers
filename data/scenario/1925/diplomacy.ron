@@ -79,7 +79,7 @@
                 (tag: "EGY", joined: "1937-05-26"),
             ],
             wards: [
-                (tag: "SAA", kind: Governs, from: "1920-01-10", until: Some("1935-03-01"), source: "Treaty of Versailles arts. 45-50 and annex (Governing Commission); WP 'Territory of the Saar Basin'"),
+                (tag: "SAA", kind: Governs, from: "1920-01-10", until: Some("1935-03-01"), term_years: Some(15), options: ["FRA", "GER"], source: "Treaty of Versailles arts. 45-50 and annex (Governing Commission; the vote after fifteen years, annex ch. III, paras. 34-35); WP 'Territory of the Saar Basin'"),
                 (tag: "DNZ", kind: Protects, from: "1920-11-15", source: "Treaty of Versailles arts. 100-108; WP 'Free City of Danzig' (High Commissioner of the League)"),
             ],
         ),
