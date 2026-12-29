@@ -119,7 +119,7 @@ fn state_name(i18n: &I18n, world: Option<&World>, id: u16) -> String {
         .map_or_else(|| id.to_string(), |s| crate::text::state_name(i18n, &s.def))
 }
 
-fn place_name(i18n: &I18n, v: &FrontsView, p: Place) -> String {
+pub(super) fn place_name(i18n: &I18n, v: &FrontsView, p: Place) -> String {
     match p {
         Place::Front(id) => v.front(id).map_or_else(
             || i18n.tr("fronts-place-gone"),
@@ -168,7 +168,7 @@ fn stand_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
     }
 }
 
-fn division_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
+pub(super) fn division_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
     let unit = i18n.tr(&format!("unit-{}", d.unit));
     let kind = i18n.tr_args(
         "fronts-division",
@@ -1211,7 +1211,7 @@ fn divisions(ui: &mut Ui, i18n: &I18n, v: &FrontsView, state: &mut FrontsUi, out
 }
 
 /// `place`, with when a unit on its way gets there.
-fn arrival(i18n: &I18n, place: String, a: Arrival) -> String {
+pub(super) fn arrival(i18n: &I18n, place: String, a: Arrival) -> String {
     let (id, weeks) = match a {
         Arrival::There => return place,
         Arrival::In { weeks, .. } => ("fronts-arrives", weeks),

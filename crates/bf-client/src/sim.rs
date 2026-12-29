@@ -121,6 +121,9 @@ pub struct Snapshot {
     /// The player's drawn fronts and divisions (switch `fronts`), read when they change or a
     /// week goes by; `None` with the rule off or no war.
     pub fronts: Option<Arc<crate::fronts_view::FrontsView>>,
+    /// The player's army by contingents (switch `contingents`), for the Defence folder: at war
+    /// the reading of the fronts itself. `None` where it is in divisions.
+    pub army: Option<Arc<crate::fronts_view::FrontsView>>,
     /// Who holds what in every war, for the map's war lens; `None` with no war.
     pub control: Option<Arc<crate::war_view::ControlView>>,
     /// Every country's exchange regime, for the gold standard's lens.
@@ -681,6 +684,7 @@ struct Monthly {
     war: Option<Arc<crate::war_view::WarView>>,
     fleet: Option<Arc<crate::fleet_view::FleetScreen>>,
     fronts: Option<Arc<crate::fronts_view::FrontsView>>,
+    army: Option<Arc<crate::fronts_view::FrontsView>>,
     control: Option<Arc<crate::war_view::ControlView>>,
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
@@ -893,7 +897,6 @@ fn methods_of(
     }
 }
 
-/// The player's wars, read again when the fighting changed or a week went by.
 /// The player's drawn fronts, read again when they change or a week went by.
 fn fronts_of(
     session: &Session,
@@ -911,6 +914,28 @@ fn fronts_of(
     }
 }
 
+/// The player's contingents: those of `fronts`, or the reading at peace.
+fn army_of(
+    session: &Session,
+    rules: &Rules,
+    fronts: &Option<Arc<crate::fronts_view::FrontsView>>,
+    last: &Option<Arc<crate::fronts_view::FrontsView>>,
+) -> Option<Arc<crate::fronts_view::FrontsView>> {
+    if let Some(v) = fronts {
+        return v.in_contingents().then(|| Arc::clone(v));
+    }
+    let r = rules.as_ref()?;
+    let setup = r.fight.as_deref()?;
+    let (military, _) = r.war.as_ref()?;
+    let days = session.clock().date.to_days();
+    let (world, tag) = (session.world(), session.player()?);
+    match last {
+        Some(v) if crate::fronts_view::army_fresh(v, world, tag, days) => Some(Arc::clone(v)),
+        _ => crate::fronts_view::read_army(world, tag, setup, military, days).map(Arc::new),
+    }
+}
+
+/// The player's wars, read again when the fighting changed or a week went by.
 fn war_of(
     session: &Session,
     rules: &Rules,
@@ -1628,6 +1653,7 @@ fn schooling_of(rules: &Rules) -> Option<(&bf_sim::demography::education::Educat
 
 impl Monthly {
     fn read(session: &Session, rules: &Rules, extras: &Extras, last: &Monthly) -> Self {
+        let fronts = fronts_of(session, rules, &last.fronts);
         let influence = influence_of(session, rules, &last.influence);
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
         let forces = forces_of(session, rules, &last.forces);
@@ -1674,7 +1700,8 @@ impl Monthly {
             relations: relations_of(session, rules, extras, &last.relations),
             war: war_of(session, rules, &last.war),
             fleet: fleet_of(session, rules, &last.fleet),
-            fronts: fronts_of(session, rules, &last.fronts),
+            army: army_of(session, rules, &fronts, &last.army),
+            fronts,
             control: control_of(session, &last.control),
             figures: figures_of(session, rules, &last.figures),
             journal,
@@ -1741,6 +1768,7 @@ fn snapshot_of(
         war: monthly.war,
         fleet: monthly.fleet,
         fronts: monthly.fronts,
+        army: monthly.army,
         control: monthly.control,
         treaty_table: monthly.treaty_table,
         treaty_draft: monthly.treaty_draft,

@@ -238,6 +238,51 @@ pub fn read(
 ) -> Option<FrontsView> {
     let ci = world.countries.iter().position(|(_, c)| c.tag == tag)? as u16;
     let cf = world.war.fronts.of(ci)?;
+    read_over(world, (tag, ci), cf, setup, military, days)
+}
+
+/// Whether the reading [`read_army`] made for `tag` still holds.
+pub fn army_fresh(v: &FrontsView, world: &GameWorld, tag: &str, days: i64) -> bool {
+    let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == tag) else {
+        return false;
+    };
+    v.tag == tag
+        && v.week == days / 7
+        && world.war.fronts.of(ci as u16).is_none()
+        && v.contingents.is_some()
+        && world.contingents.of(ci as u16) == v.contingents.as_ref()
+}
+
+/// The contingents of a country with no fronts, at peace: a view with no front and no line, for
+/// the Defence folder. `None` where the army is not in contingents, or has fronts ([`read`]).
+pub fn read_army(
+    world: &GameWorld,
+    tag: &str,
+    setup: &FightSetup,
+    military: &Military,
+    days: i64,
+) -> Option<FrontsView> {
+    let ci = world.countries.iter().position(|(_, c)| c.tag == tag)? as u16;
+    setup.theatres.as_ref()?;
+    world.contingents.of(ci)?;
+    if world.war.fronts.of(ci).is_some() {
+        return None;
+    }
+    let none = CountryFronts {
+        country: ci,
+        ..Default::default()
+    };
+    read_over(world, (tag, ci), &none, setup, military, days)
+}
+
+fn read_over(
+    world: &GameWorld,
+    (tag, ci): (&str, u16),
+    cf: &CountryFronts,
+    setup: &FightSetup,
+    military: &Military,
+    days: i64,
+) -> Option<FrontsView> {
     let rules = setup.fronts.as_deref()?;
     let tag_of = |c: u16| {
         world
