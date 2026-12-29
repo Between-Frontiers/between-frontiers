@@ -63,10 +63,10 @@ fn the_armies_left_out_come_from_the_file() {
     let Some(text) = local("forces_minor.ron") else {
         return;
     };
-    let (off, on) = (data(""), data("forces_1925_minor"));
+    let (off, on) = (data(""), data("forces_1925_minor,forces_1925_join"));
     let (w0, w1) = (off.new_world(), on.new_world());
     let rows = file_men(&text);
-    assert_eq!(rows.len(), 18, "{rows:?}");
+    assert_eq!(rows.len(), 19, "{rows:?}");
     assert!(rows.contains(&("ETH".to_owned(), 5000)), "{rows:?}");
     for (tag, n) in &rows {
         assert_eq!(men(&off, &w0, tag), 0, "{tag} off");

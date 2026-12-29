@@ -46,6 +46,9 @@
         (tag: "PRY", rows: [
             (type: "infantry", count: 2370, source: "The Statesman's Year-Book 1928, p. 1182: establishment of 1926, 85 officers and 2,285 men"),
         ]),
+        (tag: "URY", rows: [
+            (type: "infantry", count: 8252, source: "The Statesman's Year-Book 1928, p. 1364: peace strength in 1926, 788 officers and 7,464 men", estimate: Some("the figure of 1926; the edition of 1922 (10,400) prints an older, larger establishment")),
+        ]),
         (tag: "AFG", rows: [
             (type: "infantry", count: 25000, source: "The Statesman's Year-Book 1928, p. 644: standing army, all arms", estimate: Some("a round number (about 25,000); the tribesmen are left out")),
         ]),
