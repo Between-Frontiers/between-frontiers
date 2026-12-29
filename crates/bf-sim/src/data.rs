@@ -994,6 +994,14 @@ impl GameData {
         if switches.upkeep_replaces_wear {
             catalogue.replaced_wear = Some(rules.replaced_wear);
         }
+        let education_1925: Option<crate::demography::education::EducationFile> =
+            optional(&scenario.join("education.ron"))?;
+        if switches.practice_path && !switches.schooling {
+            return Err("practice_path reads the enrolment: it needs schooling".into());
+        }
+        let enrolment_1925 = (education_1925.as_ref())
+            .map(crate::demography::education::EducationFile::enrolment_1925)
+            .unwrap_or_default();
         let tree = technologies
             .map(|mut file| {
                 // Without radium the tree is main's: the technology its use fades with leaves.
@@ -1005,9 +1013,18 @@ impl GameData {
                 if !switches.helicopter {
                     file.technologies.retain(|t| t.key != "helicopter");
                 }
+                // Without `practice_path` every technology is a product.
+                if !switches.practice_path {
+                    for t in &mut file.technologies {
+                        t.practice = None;
+                    }
+                }
                 file
             })
-            .map(|file| TechTree::build(&file, &catalogue).map(Arc::new))
+            .map(|file| {
+                TechTree::build(&file, &catalogue)
+                    .map(|tree| Arc::new(tree.with_enrolment(&enrolment_1925)))
+            })
             .transpose()
             .map_err(|e| format!("research/technologies.ron: {e}"))?;
         let map: MapFile = read(&root.join("assets/map/provinces.ron"))?;
@@ -1056,7 +1073,6 @@ impl GameData {
                 .transpose()
                 .map_err(|e| format!("map/theatres.ron: {e}"))?
                 .map(Arc::new);
-        let education_1925 = optional(&scenario.join("education.ron"))?;
         let fertility_1925 = optional(&scenario.join("fertility.ron"))?.map(Arc::new);
         let fertility_before_fall = optional(&scenario.join("fertility_before_fall.ron"))?;
         let literacy_campaign = optional(&data.join("economy/literacy_campaign.ron"))?;

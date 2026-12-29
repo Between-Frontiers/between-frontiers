@@ -3876,6 +3876,12 @@ pub struct Switches {
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
     /// that holds the law keeps it. Read at load. Off: no law asks for anything.
     pub law_needs_tech: bool,
+    /// The path of the practices (`research::Practice`, docs/research.pt-BR.md, "Caminho da
+    /// prática"): compulsory schooling, oral rehydration, the supermarket and the like have no
+    /// prototype. They go from the idea to innovation to everywhere at the pace of the service that
+    /// applies them, and the two of the school are read from the enrolment. Needs `schooling`. Read
+    /// at load. Off: every technology takes the four stages of a product.
+    pub practice_path: bool,
     /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
     /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
     /// state's sellers get the average of the prices of who bought from them, and what the
@@ -4369,6 +4375,7 @@ impl Switches {
         "crisis_works",
         "rule_by_decree",
         "law_needs_tech",
+        "practice_path",
         "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
@@ -4649,6 +4656,7 @@ impl Switches {
             "crisis_works" => self.crisis_works = true,
             "rule_by_decree" => self.rule_by_decree = true,
             "law_needs_tech" => self.law_needs_tech = true,
+            "practice_path" => self.practice_path = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,

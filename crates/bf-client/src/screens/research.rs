@@ -1209,7 +1209,7 @@ fn card(
         (i18n.tr("research-locked-short"), color::TEXT_FAINT)
     } else {
         (
-            i18n.tr(&format!("tech-stage-{}", stage.key())),
+            i18n.tr(&format!("tech-stage-{}", tree.stage_key(t, stage))),
             stage_color(stage),
         )
     };
@@ -1239,7 +1239,8 @@ fn card(
     if closed {
         return;
     }
-    // The four-step track.
+    // The track, a mark by stage: four for a product, three for a practice, which has no
+    // prototype.
     // Under a name of two lines it goes lower, off the letters of the status.
     let (down, height) = if two { (-1.0, 5.0) } else { (6.0, 6.0) };
     let track = Rect::from_min_size(
@@ -1247,8 +1248,12 @@ fn card(
         Vec2::new(inner.width(), height * z),
     );
     let gap = 3.0 * z;
-    let step_w = (track.width() - 3.0 * gap) / 4.0;
-    for (i, s) in Stage::ALL.iter().skip(1).enumerate() {
+    let practice = tree.is_practice(t);
+    let marks: Vec<Stage> = (Stage::ALL.into_iter().skip(1))
+        .filter(|&s| !(practice && s == Stage::Prototype))
+        .collect();
+    let step_w = (track.width() - (marks.len() - 1) as f32 * gap) / marks.len() as f32;
+    for (i, s) in marks.iter().enumerate() {
         let seg = Rect::from_min_size(
             Pos2::new(track.left() + i as f32 * (step_w + gap), track.top()),
             Vec2::new(step_w, track.height()),
@@ -1256,7 +1261,7 @@ fn card(
         painter.rect_filled(seg, radius::XS, dim(color::SURFACE_SUNKEN, t));
         let filled = if stage >= *s {
             1.0
-        } else if stage.next() == Some(*s) {
+        } else if stage.next(practice) == Some(*s) {
             view.progress[t].clamp(0.0, 1.0)
         } else {
             0.0
@@ -1537,9 +1542,14 @@ fn tooltip(
             note(ui, i18n.tr_args("research-missing", &args), color::ACCENT);
         }
     }
+    let practice = tech.practice.is_some();
     ui.label(
         egui::RichText::new(i18n.tr_args(
-            "research-history",
+            if practice {
+                "research-history-practice"
+            } else {
+                "research-history"
+            },
             &[
                 ("demonstrated", Arg::String(tech.demonstrated.to_string())),
                 (
@@ -1555,7 +1565,11 @@ fn tooltip(
     if first > 0 {
         ui.label(
             egui::RichText::new(i18n.tr_args(
-                "research-first-industrial",
+                if practice {
+                    "research-first-innovation"
+                } else {
+                    "research-first-industrial"
+                },
                 &[("year", Arg::String(first.to_string()))],
             ))
             .font(sans(size::NOTE))

@@ -849,6 +849,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),
     (
+        "practice_path",
+        "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 13) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória e da universidade de massa é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.",
+    ),
+    (
         "tariff_offers",
         "Preferência de tarifa entre quem tem vínculo: a mesa passa a dar valor às cláusulas que baixam tarifa (o que se exporta a mais, contra o que as próprias fábricas deixam de vender). Em janeiro, um domínio ou colônia da Coroa e o país que manda nele, quando um dos dois cobra tarifa alta, assinam por alguns anos o mesmo desconto nos dois sentidos, se os dois ganham. O jogador recebe a proposta na mesa. Desligada, a mesa não dá valor à tarifa e a IA não oferece desconto.",
     ),

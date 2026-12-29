@@ -351,6 +351,47 @@ na tela de Pesquisa. Para a interface: o método de cada nível (`Plant::method`
 `computers` faltando (`Plant::input_ratio`) e o fator de cada método (a produção sobre a do
 primeiro, `Method::output_value`).
 
+## Caminho da prática (chave `practice_path`, desligada)
+
+Prática é o que um país adota **ensinando gente** (na escola, no posto, na loja, na fazenda, no
+escritório) a usar coisa que já se compra ou que outra tecnologia da árvore fabrica. O que pede objeto,
+substância, semente, programa, arma ou instalação nova é produto. São 16 práticas, marcadas por
+`practice` em `technologies.ron`; as demais seguem os quatro estágios.
+
+A prática não tem protótipo: anda por **Ciência → Inovação → Difundida**. Por dentro, Inovação é o
+estágio industrial, então leis e métodos que pedem esse estágio continuam valendo. A chave precisa de
+`schooling`; a carga recusa uma sem a outra.
+
+**Escola não é programa: o estágio é leitura da matrícula** da metrópole (alunos sobre crianças da
+idade, somados no país) e não volta atrás.
+
+| Prática | Inovação | Difundida |
+|---|---|---|
+| Escola pública obrigatória | primária ≥ 25 % | ≥ 80 % |
+| Universidade de massa | superior ≥ 15 % | ≥ 50 % |
+
+Os 15 % são de Trow (*From Mass Higher Education to Universal Access*, 2000), que chama de universal
+passar de um terço ou metade; a metade e os cortes da primária são valores de desenho.
+
+**As outras 14 andam com o serviço que as aplica**, não com o laboratório nem com a fábrica. O alcance
+vai de 0,25 a 1: saúde, a parte do povo que os hospitais atendem; ensino a distância, a matrícula
+secundária; loja, empresa e campo, a média da chegada do que a prática exige (Industrial vale 0,5;
+Difundida, 1). Alcance e alfabetização são da metrópole. Por mês, com `N` = intervalo histórico + 3 anos:
+
+```
+Ciência → Inovação     mín((0,5 + alfabetização) × alcance; 1) / (N × 12)
+                       + (0,3 + alfabetização) × mundo em Inovação × canal × alcance / 120
+Inovação → Difundida   (0,5 + alfabetização) × alcance × (1 + mundo em Difundida) / (máx(N, 10) × 12)
+```
+
+- **O ganho é gradual:** na Inovação o peso vai de 0,1 a 1 com o progresso (no produto é 0,5 fixo). O
+  ponto de partida de 1925 se conta do mesmo jeito, para ninguém ganhar nem perder por isso.
+- **Uso sem fabricar** continua nas práticas de saúde, loja, empresa e campo. As duas de escola o
+  perdem: não se importa escola.
+- **Protótipo antigo** (campanha salva, tratado) vira Ciência com a parte do caminho já feita, todo
+  mês. País novo recebe a prática no estágio de quem o perdeu, no máximo Inovação, com progresso zero.
+  Tratado que oferece protótipo de prática é recusado.
+
 ## A árvore de 1925 a 2025
 
 168 tecnologias em 12 campos e 6 eras (`data/research/technologies.ron`). Regras que os testes de

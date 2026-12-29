@@ -485,6 +485,11 @@ fn check_terms(world: &GameWorld, rules: &BorderRules, terms: &Terms) -> Result<
         if usize::from(t.tech) >= techs {
             return Err(format!("unknown technology {}", t.tech));
         }
+        let practice =
+            (rules.tree.as_ref()).is_some_and(|tree| tree.is_practice(usize::from(t.tech)));
+        if t.stage == Stage::Prototype && practice {
+            return Err("a practice has no prototype to hand over".into());
+        }
         if t.people < Fixed::ZERO || t.people > Fixed::ONE {
             return Err("people must be 0 to 1".into());
         }
@@ -795,15 +800,19 @@ fn ensure_country(world: &mut GameWorld, rules: &BorderRules, tag: &str, parent:
 fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize) {
     let r = &mut world.research;
     if !r.is_empty() {
-        let stage: Vec<Stage> = r.stage[parent]
-            .iter()
-            .map(|&s| s.min(Stage::Prototype))
-            .collect();
-        let progress = r.stage[parent]
+        // A practice has no prototype: it goes on being applied where it was, from the start of the
+        // innovation stage at most (`Switches::practice_path`).
+        let practice = |t: usize| rules.tree.as_ref().is_some_and(|tree| tree.is_practice(t));
+        let (stage, progress): (Vec<Stage>, Vec<Fixed>) = r.stage[parent]
             .iter()
             .zip(&r.progress[parent])
-            .map(|(&s, &p)| if s > Stage::Prototype { Fixed::ZERO } else { p })
-            .collect();
+            .enumerate()
+            .map(|(t, (&s, &p))| match s {
+                _ if practice(t) => (s.min(Stage::Industrial), Fixed::ZERO),
+                s if s > Stage::Prototype => (Stage::Prototype, Fixed::ZERO),
+                s => (s, p),
+            })
+            .unzip();
         r.stage[c] = stage;
         r.progress[c] = progress;
         r.focus[c] = None;
@@ -1113,7 +1122,15 @@ fn apply_terms(world: &mut GameWorld, terms: &Terms) {
             continue;
         }
         let i = usize::from(t.tech);
-        let ceiling = r.stage[a][i].min(t.stage);
+        // A term signed before `Switches::practice_path` may hand over a practice's prototype: the
+        // idea is what there is of it.
+        let practice = rules.tree.as_ref().is_some_and(|tree| tree.is_practice(i));
+        let term = if practice && t.stage == Stage::Prototype {
+            Stage::Science
+        } else {
+            t.stage
+        };
+        let ceiling = r.stage[a][i].min(term);
         if r.stage[b][i] < ceiling {
             r.stage[b][i] = ceiling;
             r.progress[b][i] = Fixed::ZERO;
