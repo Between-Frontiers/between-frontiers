@@ -572,25 +572,33 @@ pub fn paint_marks(
             let Some(name) = wires.words.systems.get(&system.head) else {
                 continue;
             };
-            let galley = lettering(painter, name, (true, 1.0));
+            // By any other city than its head's it would read as the name of that city's state:
+            // there it says that it is a system.
+            let title = wires.words.titles.get(&system.head);
             let by = cities(view, system, |s| wires.place(s));
+            let head: Vec<Pos2> = wires.place(system.head).into_iter().collect();
+            let ways = [(title, &by), (Some(name), &head)];
             // The sea beside it is no ground of its.
             let on = |p: Pos2| state_at(p).is_some() && theirs(system.head, p);
             // On its own ground alone, by the city nearest to the middle; with no room left, over
             // the nodes, never over another name or a panel. One wider than its system waits for
             // the map to come closer.
             let find = |taken: &dyn Fn(&Rect) -> bool| {
-                (by.iter().take(CITIES))
-                    .flat_map(|at| sides(camera.to_screen(rect, *at)))
-                    .map(|(at, align)| (align.anchor_size(at, galley.size()), (at, align)))
-                    .filter(|(r, _)| whole(painter, *r) && !taken(r))
-                    .find(|(r, _)| strays(r, on) == 0)
-                    .map(|(_, side)| side)
+                ways.iter().find_map(|(name, by)| {
+                    let name = (*name)?;
+                    let size = lettering(painter, name, (true, 1.0)).size();
+                    (by.iter().take(CITIES))
+                        .flat_map(|at| sides(camera.to_screen(rect, *at)))
+                        .map(|(at, align)| (align.anchor_size(at, size), (at, align)))
+                        .filter(|(r, _)| whole(painter, *r) && !taken(r))
+                        .find(|(r, _)| strays(r, on) == 0)
+                        .map(|(_, side)| (side, name))
+                })
             };
             let hits = |all: &[Rect], r: &Rect| all.iter().any(|t| t.intersects(*r));
             let found = find(&|r| hits(&taken, r) || hits(&names, r))
                 .or_else(|| find(&|r| hits(&wires.covered, r) || hits(&names, r)));
-            if let Some((at, align)) = found {
+            if let Some(((at, align), name)) = found {
                 names.extend(written(painter, at, align, name, (true, 1.0), &[]));
             }
         }

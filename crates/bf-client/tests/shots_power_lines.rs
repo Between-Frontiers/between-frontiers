@@ -101,7 +101,7 @@ fn look_at_both(h: &mut Game<'_>, states: [usize; 2]) {
     let screen = h.ctx.content_rect();
     let small = screen.width() < 1200.0;
     let apart = if small { 130.0_f32 } else { 300.0 };
-    let zoom = (apart / a.distance(b)).clamp(if small { 1.0 } else { 2.4 }, 9.0);
+    let zoom = (apart / a.distance(b)).clamp(0.6, 9.0);
     let free = if small {
         egui::pos2(660.0, 310.0) - screen.center()
     } else {
@@ -215,10 +215,10 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     };
     // Each scene of another line, as far as there are lines for that.
     let mut told = Vec::new();
-    let cheaper = |o: &&LineOffer| o.over_plant().is_some_and(|x| x < 1.0);
+    let cheaper = |o: &&LineOffer| is_cheaper(o);
     let also = |o: &&LineOffer| o.also.is_some();
     let more = |o: &&LineOffer| o.reinforces;
-    let plant = |o: &&LineOffer| o.reinforces && o.over_plant().is_some_and(|x| x > 1.0);
+    let plant = |o: &&LineOffer| plant_wins(o);
     let scenes: [(&str, Is<'_>); 5] = [
         // One that costs less than its share of a plant: the whole button.
         ("cheaper", &cheaper),
@@ -338,11 +338,30 @@ fn tour(h: &mut Game<'_>, name: &dyn Fn(&str) -> String) {
     }
 }
 
-/// A country, its systems, its states short of power and its lines that would join two systems.
-type Shows = (String, usize, usize, usize);
+/// A country, its systems, its states short of power and its lines that would join two systems,
+/// add to one that is there, do so for more than a plant costs, and cost less than a plant.
+struct Shows {
+    tag: String,
+    systems: usize,
+    short: usize,
+    two: usize,
+    more: usize,
+    plant: usize,
+    cheaper: usize,
+}
 
-/// The countries to tour: the one with the most systems, one short of power at home and one whose
-/// line would join two systems.
+/// More circuits that cost more than their share of a plant.
+fn plant_wins(o: &LineOffer) -> bool {
+    o.reinforces && o.over_plant().is_some_and(|x| x > 1.0)
+}
+
+/// A line that costs less than its share of a plant.
+fn is_cheaper(o: &LineOffer) -> bool {
+    o.over_plant().is_some_and(|x| x < 1.0)
+}
+
+/// The countries to tour: the one with the most systems, one short of power at home, and the ones
+/// with the most lines of each kind.
 fn to_tour(data: &bf_sim::data::GameData, s: &bf_sim::game::Session) -> Vec<String> {
     let (cat, world) = (&data.catalogue, s.world());
     let rules = data.rules();
@@ -356,20 +375,40 @@ fn to_tour(data: &bf_sim::data::GameData, s: &bf_sim::game::Session) -> Vec<Stri
                 a.is_some() && b.is_some() && a != b
             };
             let two = lines.all.iter().filter(two).count();
+            let count =
+                |is: &dyn Fn(&LineOffer) -> bool| lines.all.iter().filter(|o| is(o)).count();
+            let more = count(&|o| o.reinforces);
+            let (plant, cheaper) = (count(&plant_wins), count(&is_cheaper));
             if home.systems + home.short + two > 0 {
-                println!("{}: {home:?}, {two} offers would join two systems", c.tag);
+                println!(
+                    "{}: {home:?}, {} offers: {two} would join two systems, {more} add to a line \
+                     ({plant} dearer than the plant), {cheaper} cheaper than the plant",
+                    c.tag,
+                    lines.all.len()
+                );
             }
-            Some((c.tag.clone(), home.systems, home.short, two))
+            Some(Shows {
+                tag: c.tag.clone(),
+                systems: home.systems,
+                short: home.short,
+                two,
+                more,
+                plant,
+                cheaper,
+            })
         })
         .collect();
     let most = |of: &dyn Fn(&Shows) -> usize| {
         let best = found.iter().max_by_key(|f| of(f))?;
-        (of(best) > 0).then(|| best.0.clone())
+        (of(best) > 0).then(|| best.tag.clone())
     };
     let mut tags: Vec<String> = [
-        most(&|f| f.1),
-        most(&|f| f.2.min(5) * (f.1 + 1)),
-        most(&|f| f.3),
+        most(&|f| f.systems),
+        most(&|f| f.short.min(5) * (f.systems + 1)),
+        most(&|f| f.two),
+        most(&|f| f.more),
+        most(&|f| f.plant),
+        most(&|f| f.cheaper),
     ]
     .into_iter()
     .flatten()
@@ -448,7 +487,26 @@ fn the_marks_and_the_choice_on_the_map() {
         points,
         left: points * Fixed::from_ratio(6, 10),
     });
+    // A state on its own right under the limit of a shortage.
+    let g = data.catalogue.good("electricity").unwrap();
+    let li = bf_sim::econ::local::local_index(&data.catalogue, g).unwrap();
+    let joined = |i: u32| {
+        (state.lines.iter()).any(|l| [l.a, l.b].contains(&i))
+            || state.works.iter().any(|w| [w.a, w.b].contains(&i))
+    };
+    let edge = (0..w.econ.regions.len())
+        .find(|&i| {
+            let r = &w.econ.regions[i];
+            r.market == ger
+                && !joined(i as u32)
+                && r.local
+                    .get(li)
+                    .is_some_and(|l| l.demand > Fixed::from_int(1000))
+        })
+        .expect("a state without a line");
+    w.econ.regions[edge].local[li].buy = Fixed::from_ratio(8975, 10_000);
     let state = |r: u32| usize::from(regions_state(&s, r)) - 1;
+    let edge = state(edge as u32);
     let (cut, up) = ([state(cut.0), state(cut.1)], [state(from), state(to)]);
     for (locale, size) in [
         ("pt-BR", egui::vec2(1280.0, 720.0)),
@@ -465,6 +523,13 @@ fn the_marks_and_the_choice_on_the_map() {
         set(&mut h, Lens::Systems);
         settle(&mut h);
         let name = |what: &str| format!("{what}-{locale}-{}", size.x);
+        // It has a decimal, and never reads as the limit.
+        let at = place(&mut h, edge);
+        look(&mut h, at, 4.0);
+        settle(&mut h);
+        shot(&mut h, THEME, &name("threshold"));
+        point_at(&mut h, at + egui::vec2(5.0, 5.0));
+        shot(&mut h, THEME, &name("threshold-tip"));
         for (what, states) in [("cut", cut), ("going-up", up)] {
             let [a, b] = states.map(|s| place(&mut h, s));
             let middle = a + (b - a) / 2.0;
@@ -642,21 +707,6 @@ fn the_lines_and_their_systems() {
         wires(&mut h).choose_nothing();
         settle(&mut h);
         shot(&mut h, THEME, &format!("alone-same-view-{}", size.x));
-        // A shortage right under the limit has a decimal, and never reads as the limit.
-        let staged = h.state_mut().shared.world.as_mut().unwrap();
-        let mut power = PowerView::clone(staged.live_power.as_ref().unwrap());
-        let alone = (0..power.of.len()).find(|&s| power.is_mine(s) && power.of[s].is_none());
-        if let Some(s) = alone {
-            power.used[s].met = 0.8975;
-            staged.live_power = Some(std::sync::Arc::new(power));
-            let at = place(&mut h, s);
-            look(&mut h, at, 4.0);
-            settle(&mut h);
-            point_at(&mut h, at + egui::vec2(5.0, 5.0));
-            shot(&mut h, THEME, &format!("threshold-{}", size.x));
-            h.state_mut().shared.world.as_mut().unwrap().live_power = Some(view.clone());
-            settle(&mut h);
-        }
         // A click where two nodes are one target only brings the map closer.
         wires(&mut h).choose_nothing();
         let mine: Vec<egui::Pos2> = (0..view.of.len())
