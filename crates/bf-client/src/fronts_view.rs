@@ -5,14 +5,22 @@
 //! place and weeks in transit; the line's states no front covers (FR8) and the weeks by rail
 //! between every two places, so that the screen says them before the player sends anything.
 //! Read again when the player's fronts change or a week goes by.
+//!
+//! With the switch `contingents` the player's army is in contingents (`war::contingents`) and the
+//! fronts have no division: the rows are the contingents, the colonial troops too, and the weeks
+//! of a journey are the simulation's own (`war::moves::Net`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use bf_sim::game::GameWorld;
+use bf_sim::war::contingents::{Contingent, CountryContingents, Ground, Stand, Stock};
 use bf_sim::war::fight::FightSetup;
 use bf_sim::war::fronts::{CountryFronts, Place};
+use bf_sim::war::moves::{HORIZON, Net};
+use bf_sim::war::theatres::Theatres;
 use bf_sim::war::{Domain, Military};
 use laplace_schelling::Fixed;
+use laplace_schelling::calendar::Date;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrontRow {
@@ -37,8 +45,8 @@ pub struct FrontRow {
     pub others: Vec<(u16, String)>,
     /// Its divisions, ready or on the way.
     pub divisions: usize,
-    /// Divisions on the way to it: (id, weeks left).
-    pub incoming: Vec<(u32, u16)>,
+    /// Divisions on the way to it, with when each arrives.
+    pub incoming: Vec<(u32, Arrival)>,
     /// Index into `palette::map::FRONTS`.
     pub colour: usize,
 }
@@ -49,17 +57,48 @@ impl FrontRow {
     }
 }
 
+/// When a division gets where it was sent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arrival {
+    There,
+    In {
+        weeks: u16,
+        by_sea: bool,
+    },
+    /// No date to give: an enemy holds the sea on the way, or the weekly step has yet to tell it.
+    Undated,
+    /// No way there: the order will be taken back.
+    NoWay,
+}
+
+/// A division, or a contingent of the player's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DivisionRow {
     pub id: u32,
-    /// Unit key (`unit-<key>` in the Fluent files).
+    /// The name the player gave the contingent.
+    pub name: Option<String>,
+    /// Unit key (`unit-<key>` in the Fluent files): of most of its men.
     pub unit: String,
     pub generation: u8,
-    pub called_up: bool,
+    /// It has men of other types or generations too.
+    pub mixed: bool,
     pub men: u64,
-    pub place: Place,
-    /// Weeks left in transit (0: there).
-    pub transit: u16,
+    pub place: Stand,
+    /// The theatre a contingent stands in, or left (`theatre-<key>`).
+    pub theatre: Option<String>,
+    pub arrival: Arrival,
+    /// Some of its men left already: it takes no order until it arrives.
+    pub under_way: bool,
+    /// Where a journey of its own would start: the theatre's number and what it does there.
+    origin: Origin,
+}
+
+type Origin = (u8, Stand);
+
+impl DivisionRow {
+    pub fn moving(&self) -> bool {
+        self.arrival != Arrival::There
+    }
 }
 
 /// A state of the player's on the line of contact.
@@ -79,6 +118,8 @@ pub struct FrontsView {
     pub tag: String,
     /// What it was read from: read again when it changes.
     pub source: CountryFronts,
+    /// The player's contingents it was read from; `None` where the army is in divisions.
+    pub contingents: Option<CountryContingents>,
     /// The week it was read in (days / 7).
     pub week: i64,
     /// The enemies (tags), for a new front.
@@ -90,10 +131,8 @@ pub struct FrontsView {
     pub uncovered: Vec<(u16, u32)>,
     /// The front the reserve reinforced last week.
     pub reinforced: Option<u32>,
-    /// The places a division may be sent to (the fronts and the reserve), and the weeks by rail
-    /// from each to each, in that order (`weeks[from][to]`).
-    pub places: Vec<Place>,
-    pub weeks: Vec<Vec<u16>>,
+    /// The journey from each place to each front and to the reserve ([`Self::journey`]).
+    journeys: BTreeMap<(Origin, Stand), Arrival>,
 }
 
 impl FrontsView {
@@ -105,24 +144,49 @@ impl FrontsView {
         self.fronts.iter().find(|f| f.id == id)
     }
 
-    /// Weeks by rail from `from` to `to` (a division sent nowhere leaves from the capital).
-    pub fn weeks(&self, from: Place, to: Place) -> Option<u16> {
-        let ix = |p: Place| {
-            let p = if p == Place::Idle { Place::Reserve } else { p };
-            self.places.iter().position(|x| *x == p)
-        };
-        if from == to {
-            return Some(0);
-        }
-        Some(self.weeks[ix(from)?][ix(to)?])
+    /// Whether the army is in contingents, for the texts to call them so.
+    pub fn in_contingents(&self) -> bool {
+        self.contingents.is_some()
+    }
+
+    /// The journey of `d`, sent alone to `to`; `None` where it stands, or where no journey is made.
+    /// By sea it is the least it takes: the ports let so many men through a week, and the smallest
+    /// contingent there was reckoned.
+    pub fn journey(&self, d: &DivisionRow, to: Place) -> Option<Arrival> {
+        let to = Stand::from(to);
+        (d.place != to)
+            .then(|| self.journeys.get(&(d.origin, to)).copied())
+            .flatten()
     }
 
     /// Men of the divisions at `place`.
-    pub fn men_at(&self, place: Place) -> u64 {
+    pub fn men_at(&self, place: Stand) -> u64 {
         self.divisions
             .iter()
             .filter(|d| d.place == place)
             .map(|d| d.men)
+            .sum()
+    }
+
+    /// Where the men of `f`, a front left with no state, have a line to defend: the front with most
+    /// km against its enemy, or with most of all.
+    pub fn heir(&self, f: &FrontRow) -> Option<&FrontRow> {
+        let held = self.fronts.iter().filter(|o| !o.states.is_empty());
+        held.filter(|o| o.id != f.id).max_by(|a, b| {
+            let same = |x: &FrontRow| x.enemy == f.enemy;
+            (same(a).cmp(&same(b)))
+                .then(a.km.total_cmp(&b.km))
+                .then(b.id.cmp(&a.id))
+        })
+    }
+
+    /// Men of the fronts that `states`, drawn as `front`, would leave with no state at all: they
+    /// stay on them, with no line to defend.
+    pub fn stranded_men(&self, front: Option<u32>, states: &BTreeSet<u16>) -> u64 {
+        (self.fronts.iter())
+            .filter(|f| Some(f.id) != front && !f.states.is_empty())
+            .filter(|f| f.states.iter().all(|s| states.contains(s)))
+            .map(|f| self.men_at(Stand::Front(f.id)))
             .sum()
     }
 
@@ -136,12 +200,12 @@ impl FrontsView {
                 let on = self
                     .divisions
                     .iter()
-                    .filter(|d| d.place == Place::Front(f.id));
+                    .filter(|d| d.place == Stand::Front(f.id));
                 let mut any = false;
                 let mut all_sent = true;
                 for d in on {
                     any = true;
-                    all_sent &= ids.contains(&d.id);
+                    all_sent &= ids.contains(&d.id) && !d.under_way;
                 }
                 any && all_sent
             })
@@ -162,6 +226,7 @@ pub fn fresh(v: &FrontsView, world: &GameWorld, tag: &str, days: i64) -> bool {
             .fronts
             .of(ci as u16)
             .is_some_and(|cf| *cf == v.source)
+        && world.contingents.of(ci as u16) == v.contingents.as_ref()
 }
 
 pub fn read(
@@ -224,78 +289,30 @@ pub fn read(
         }
         out.into_iter().map(|(_, n, h)| (n, h)).collect()
     };
-    // Men of a division: its share of its kind's formations.
-    let cw = world.war.countries.get(usize::from(ci));
-    let mut kind_men: BTreeMap<bf_sim::war::fronts::Kind, (i64, Fixed)> = BTreeMap::new();
-    if let Some(cw) = cw {
-        for f in &cw.formations {
-            if military.types[f.unit as usize].domain != Domain::Land || f.colonial {
-                continue;
-            }
-            let e = kind_men
-                .entry(bf_sim::war::fronts::Kind::of(f))
-                .or_insert((0, Fixed::ZERO));
-            e.0 += bf_sim::war::state::men(military, f);
-            e.1 += f.elements;
-        }
-    }
-    let men_of = |d: &bf_sim::war::fronts::Division| -> u64 {
-        kind_men.get(&d.kind).map_or(0, |&(men, el)| {
-            if el.is_positive() {
-                (Fixed::from_int(men) * (d.elements / el).min(Fixed::ONE))
-                    .to_int_round()
-                    .max(0) as u64
-            } else {
-                0
-            }
-        })
-    };
-    let mut places: Vec<Place> = cf.fronts.iter().map(|f| Place::Front(f.id)).collect();
-    places.push(Place::Reserve);
     let capital = setup.capitals.get(tag).copied();
-    let weeks = places
-        .iter()
-        .map(|from| {
-            places
-                .iter()
-                .map(|to| {
-                    if from == to {
-                        0
-                    } else {
-                        bf_sim::war::fronts::transit_weeks(
-                            rules,
-                            cf,
-                            &setup.centre_km,
-                            capital,
-                            *from,
-                            *to,
-                        )
-                    }
-                })
-                .collect()
-        })
-        .collect();
-    // The weeks of a division sent are in the world from the click (`SendDivisionsTimed`); a
-    // command logged before them waits for the weekly step (`u16::MAX`), shown as unknown (0).
-    let transit_of = |d: &bf_sim::war::fronts::Division| -> u16 {
-        if d.transit == u16::MAX { 0 } else { d.transit }
+    let army = Army {
+        world,
+        ci,
+        cf,
+        setup,
+        military,
+        capital,
     };
-    let divisions: Vec<DivisionRow> = cf
-        .divisions
-        .iter()
-        .map(|d| DivisionRow {
-            id: d.id,
-            unit: military
-                .types
-                .get(usize::from(d.kind.unit))
-                .map_or_else(String::new, |t| t.key.clone()),
-            generation: d.kind.generation,
-            called_up: d.kind.called_up,
-            men: men_of(d),
-            place: d.place,
-            transit: transit_of(d),
-        })
-        .collect();
+    let contingents = world.contingents.of(ci);
+    let (divisions, journeys) = match contingents.zip(setup.theatres.as_deref()) {
+        Some((cc, theatres)) => {
+            let date = Date::from_days(days).to_string();
+            let ground = Ground {
+                theatres,
+                rules,
+                centre_km: &setup.centre_km,
+                capital,
+                moves: setup.moves.as_deref(),
+            };
+            army.contingents(cc, &ground, &date)
+        }
+        None => army.divisions(rules),
+    };
     let fronts: Vec<FrontRow> = cf
         .fronts
         .iter()
@@ -303,7 +320,7 @@ pub fn read(
         .map(|(i, f)| {
             let on: Vec<&DivisionRow> = divisions
                 .iter()
-                .filter(|d| d.place == Place::Front(f.id))
+                .filter(|d| d.place == Stand::Front(f.id))
                 .collect();
             let targets = targets_of(&f.states, f.enemy);
             FrontRow {
@@ -311,7 +328,7 @@ pub fn read(
                 enemy: tag_of(f.enemy),
                 states: f.states.clone(),
                 km: f.states.iter().map(|s| state_km(*s)).sum(),
-                men: on.iter().filter(|d| d.transit == 0).map(|d| d.men).sum(),
+                men: on.iter().filter(|d| !d.moving()).map(|d| d.men).sum(),
                 attack: f.attack,
                 exception: f.attack != world.war.fighting.posture(ci, f.enemy).unwrap_or(false),
                 objective: f.objective,
@@ -324,8 +341,8 @@ pub fn read(
                 divisions: on.len(),
                 incoming: on
                     .iter()
-                    .filter(|d| d.transit > 0)
-                    .map(|d| (d.id, d.transit))
+                    .filter(|d| d.moving())
+                    .map(|d| (d.id, d.arrival))
                     .collect(),
                 colour: i % bf_ui_kit::palette::map::FRONTS.len(),
             }
@@ -343,6 +360,7 @@ pub fn read(
     Some(FrontsView {
         tag: tag.to_owned(),
         source: cf.clone(),
+        contingents: contingents.cloned(),
         week: days / 7,
         enemies: enemies.iter().map(|e| tag_of(*e)).collect(),
         fronts,
@@ -350,7 +368,269 @@ pub fn read(
         line: line_states,
         uncovered: cf.uncovered.clone(),
         reinforced: cf.reinforced,
-        places,
-        weeks,
+        journeys,
     })
+}
+
+type Rows = (Vec<DivisionRow>, BTreeMap<(Origin, Stand), Arrival>);
+
+/// What the rows of the army are read from.
+struct Army<'a> {
+    world: &'a GameWorld,
+    ci: u16,
+    cf: &'a CountryFronts,
+    setup: &'a FightSetup,
+    military: &'a Military,
+    capital: Option<u16>,
+}
+
+impl Army<'_> {
+    fn unit(&self, unit: u16) -> String {
+        (self.military.types.get(usize::from(unit))).map_or_else(String::new, |t| t.key.clone())
+    }
+
+    /// Where men may be sent on a journey: the fronts and the reserve.
+    fn goals(&self) -> impl Iterator<Item = Place> + '_ {
+        let fronts = self.cf.fronts.iter().map(|f| Place::Front(f.id));
+        fronts.chain([Place::Reserve])
+    }
+
+    fn divisions(&self, rules: &bf_sim::war::fronts::FrontRules) -> Rows {
+        // Men of a division: its share of its kind's formations.
+        let mut kind_men: BTreeMap<bf_sim::war::fronts::Kind, (i64, Fixed)> = BTreeMap::new();
+        if let Some(cw) = self.world.war.countries.get(usize::from(self.ci)) {
+            for f in &cw.formations {
+                if self.military.types[f.unit as usize].domain != Domain::Land || f.colonial {
+                    continue;
+                }
+                let e = kind_men
+                    .entry(bf_sim::war::fronts::Kind::of(f))
+                    .or_insert((0, Fixed::ZERO));
+                e.0 += bf_sim::war::state::men(self.military, f);
+                e.1 += f.elements;
+            }
+        }
+        let men_of = |d: &bf_sim::war::fronts::Division| -> u64 {
+            kind_men.get(&d.kind).map_or(0, |&(men, el)| {
+                if el.is_positive() {
+                    (Fixed::from_int(men) * (d.elements / el).min(Fixed::ONE))
+                        .to_int_round()
+                        .max(0) as u64
+                } else {
+                    0
+                }
+            })
+        };
+        let rows = (self.cf.divisions.iter())
+            .map(|d| DivisionRow {
+                id: d.id,
+                name: None,
+                unit: self.unit(d.kind.unit),
+                generation: d.kind.generation,
+                mixed: false,
+                men: men_of(d),
+                place: d.place.into(),
+                theatre: None,
+                // The weeks of a division sent are in the world from the click
+                // (`SendDivisionsTimed`); a command logged before them waits for the weekly step.
+                arrival: match d.transit {
+                    0 => Arrival::There,
+                    u16::MAX => Arrival::Undated,
+                    weeks => Arrival::In {
+                        weeks,
+                        by_sea: false,
+                    },
+                },
+                under_way: false,
+                origin: (0, d.place.into()),
+            })
+            .collect();
+        let mut journeys = BTreeMap::new();
+        for from in self.goals().chain([Place::Idle]) {
+            for to in self.goals().filter(|to| *to != from) {
+                let weeks = bf_sim::war::fronts::transit_weeks(
+                    rules,
+                    self.cf,
+                    &self.setup.centre_km,
+                    self.capital,
+                    // One sent nowhere leaves from the capital, as the reserve does.
+                    if from == Place::Idle {
+                        Place::Reserve
+                    } else {
+                        from
+                    },
+                    to,
+                );
+                // As the session counts them at the click: the weekly step takes one off at once.
+                let weeks = weeks.saturating_add(1);
+                let by_sea = false;
+                journeys.insert(((0, from.into()), to.into()), Arrival::In { weeks, by_sea });
+            }
+        }
+        (rows, journeys)
+    }
+
+    fn contingents(&self, cc: &CountryContingents, ground: &Ground, date: &str) -> Rows {
+        let (world, ci) = (self.world, self.ci);
+        let theatres: &Theatres = ground.theatres;
+        let net = (ground.moves).map(|m| Net::of(m, theatres, world, ci, self.capital, date));
+        let home = self.capital.and_then(|s| theatres.of(s)).unwrap_or(0);
+        // The orders the weekly step has yet to see, as it will: what it does to a copy.
+        let asked = cc.list.iter().any(|c| c.transit == u16::MAX);
+        let next = net.as_ref().filter(|_| asked).map(|net| {
+            let mut next = cc.clone();
+            net.week(Some(self.cf), &mut next, home);
+            next
+        });
+        let arrival = |c: &Contingent| match c.transit {
+            0 => Arrival::There,
+            u16::MAX => {
+                (next.as_ref()).map_or(Arrival::Undated, |n| after_a_week(n, c.id, c.stand))
+            }
+            HORIZON => Arrival::Undated,
+            weeks => Arrival::In {
+                weeks,
+                by_sea: c.march.is_some_and(|m| m.by_sea),
+            },
+        };
+        let mut men = Men::of(self.military, world.war.countries.get(usize::from(ci)));
+        let rows = (cc.list.iter())
+            .map(|c| {
+                let mut kinds: BTreeMap<(u16, u8), Fixed> = BTreeMap::new();
+                for (s, n) in &c.parts {
+                    *kinds.entry((s.kind.unit, s.kind.generation)).or_default() += *n;
+                }
+                let most = kinds.iter().max_by_key(|k| (k.1, std::cmp::Reverse(k.0)));
+                let (unit, generation) = most.map_or((u16::MAX, 0), |k| *k.0);
+                DivisionRow {
+                    id: c.id,
+                    name: c.name.clone(),
+                    unit: self.unit(unit),
+                    generation,
+                    mixed: kinds.len() > 1,
+                    men: men.take(c),
+                    place: c.stand,
+                    theatre: (theatres.list.get(usize::from(c.theatre))).map(|t| t.0.clone()),
+                    arrival: arrival(c),
+                    under_way: under_way(c),
+                    origin: origin(c),
+                }
+            })
+            .collect();
+        // One journey for all that stand in one place: the smallest contingent's, sent alone
+        // behind the journeys already open. By land every one takes as long; by sea none less.
+        let mut first: BTreeMap<Origin, &Contingent> = BTreeMap::new();
+        for c in cc.list.iter().filter(|c| !under_way(c)) {
+            let e = first.entry(origin(c)).or_insert(c);
+            if (c.elements(), c.id) < (e.elements(), e.id) {
+                *e = c;
+            }
+        }
+        let bases = ground.bases(world, ci);
+        let mut open = cc.clone();
+        open.list.retain(|c| c.march.is_some());
+        let mut journeys = BTreeMap::new();
+        for (from, c) in first {
+            // As it stood before any order still to be seen.
+            let rested = Contingent {
+                stand: from.1,
+                transit: 0,
+                from: None,
+                march: None,
+                ..c.clone()
+            };
+            for to in self.goals() {
+                let stand = Stand::from(to);
+                let there = if from.1 == stand {
+                    // Its order taken back: the step still counts a week.
+                    Arrival::In {
+                        weeks: 1,
+                        by_sea: false,
+                    }
+                } else if let Some(net) = &net {
+                    let mut sent = open.clone();
+                    sent.list.retain(|x| x.id != c.id);
+                    sent.list.push(rested.clone());
+                    sent.order(&[c.id], to, &[]);
+                    net.week(Some(self.cf), &mut sent, home);
+                    after_a_week(&sent, c.id, stand)
+                } else {
+                    // As the session counts them at the click.
+                    let weeks = ground.weeks(self.cf, &bases, &rested, from.1, stand);
+                    Arrival::In {
+                        weeks: weeks.saturating_add(1),
+                        by_sea: false,
+                    }
+                };
+                journeys.insert((from, stand), there);
+            }
+        }
+        (rows, journeys)
+    }
+}
+
+/// Where a journey of `c` starts: where it stands, or stood before an order still to be seen.
+fn origin(c: &Contingent) -> Origin {
+    (c.theatre, c.from.unwrap_or(c.stand))
+}
+
+fn under_way(c: &Contingent) -> bool {
+    c.march.is_some_and(|m| m.under_way)
+}
+
+/// What the order that sent `id` to `to` comes to, read a week after it in `next`.
+fn after_a_week(next: &CountryContingents, id: u32, to: Stand) -> Arrival {
+    match next.get(id) {
+        Some(c) if c.transit == HORIZON => Arrival::Undated,
+        Some(c) if c.transit > 0 => Arrival::In {
+            weeks: c.transit + 1,
+            by_sea: c.march.is_some_and(|m| m.by_sea),
+        },
+        // It stayed: no way there.
+        Some(c) if c.stand != to => Arrival::NoWay,
+        // There, or joined to another there.
+        _ => Arrival::In {
+            weeks: 1,
+            by_sea: false,
+        },
+    }
+}
+
+/// The men of the formations given out to the contingents by their parts, so that together they
+/// are the formations' to the man.
+struct Men {
+    /// Men and elements of each stock.
+    of: BTreeMap<Stock, (i64, Fixed)>,
+    /// Elements of each stock given out.
+    used: BTreeMap<Stock, Fixed>,
+}
+
+impl Men {
+    fn of(military: &Military, cw: Option<&bf_sim::war::state::CountryWar>) -> Self {
+        let mut of: BTreeMap<Stock, (i64, Fixed)> = BTreeMap::new();
+        for f in cw.into_iter().flat_map(|cw| &cw.formations) {
+            if military.types[f.unit as usize].domain == Domain::Land && f.elements.is_positive() {
+                let e = of.entry(Stock::of(f)).or_default();
+                e.0 += bf_sim::war::state::men(military, f);
+                e.1 += f.elements;
+            }
+        }
+        let used = BTreeMap::new();
+        Self { of, used }
+    }
+
+    fn take(&mut self, c: &Contingent) -> u64 {
+        let mut out = 0;
+        for (s, n) in &c.parts {
+            let Some(&(men, all)) = self.of.get(s) else {
+                continue;
+            };
+            let used = self.used.entry(*s).or_default();
+            let upto = |n: Fixed| i128::from(men) * i128::from(n.raw()) / i128::from(all.raw());
+            let before = upto(*used);
+            *used = (*used + *n).min(all);
+            out += upto(*used) - before;
+        }
+        out.max(0) as u64
+    }
 }

@@ -1846,6 +1846,7 @@ fn fronts_tip(i18n: &I18n, world: &World, state: usize) -> Option<String> {
                     Arg::String(i18n.int(f.men_per_km().unwrap_or(0.0).round() as i64)),
                 ),
                 ("divisions", Arg::Num(f.divisions as f64)),
+                super::fronts::army(v),
             ],
         ));
     }
