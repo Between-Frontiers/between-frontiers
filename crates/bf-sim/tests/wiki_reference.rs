@@ -397,6 +397,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O jogador diz quantos homens quer em cada teatro. Toda semana, quem falta pelo menos um contingente recebe do teatro com maior sobra, e o que passa da meta volta para o teatro da capital. Quem está numa frente, na reserva da guerra, em viagem ou fixado não se mexe. Precisa de `contingent_moves`. Desligada, cada contingente se manda à mão.",
     ),
     (
+        "expedition_by_contingent",
+        "Os homens que o jogador desembarca numa colônia em revolta são contingentes de verdade: contam os que vieram da metrópole e estão parados no teatro da colônia, e a ordem da expedição manda contingentes para lá. Quem luta na colônia não luta ao mesmo tempo numa frente. Uma colônia no mesmo teatro da capital, como a Coreia para o Japão, segue a regra de antes. Precisa de `theatre_goals`. Desligada, a expedição é um número à parte, e os mesmos homens contam também nas frentes.",
+    ),
+    (
         "family_hours_unpaid",
         "Ao pesar a troca por máquina, a fazenda só conta como economia a mão de obra que ela paga: a família camponesa come trabalhando ou não. Desligada, cada pessoa que a máquina substitui conta como um salário poupado.",
     ),

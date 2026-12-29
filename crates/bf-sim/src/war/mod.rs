@@ -33,6 +33,7 @@ pub mod conversion;
 pub mod crisis;
 pub mod demob;
 pub mod doctrine;
+pub mod expedition;
 pub mod fight;
 pub mod fleet_fuel;
 pub mod forces;
