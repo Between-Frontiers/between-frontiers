@@ -431,7 +431,9 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.allocate_ui(line, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
-            let small = |b: Button| b.size(ButtonSize::Small);
+            fn small(b: Button<'_>) -> Button<'_> {
+                b.size(ButtonSize::Small)
+            }
             let b = small(Button::secondary(&i18n.tr("contingents-merge")))
                 .enabled(merge.is_ok())
                 .show(ui)
