@@ -221,7 +221,7 @@ pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
     let widest = (figures.iter().flatten()).fold(0.0f32, |w, g| w.max(g.size().x));
     let col = column(width, widest);
     let first = width - col * 3.0;
-    let mut line = |name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; 3]| {
+    let line = |ui: &mut Ui, name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; 3]| {
         let tall = cells
             .iter()
             .fold(name_shown.size().y, |h, g| h.max(g.size().y));
@@ -251,10 +251,10 @@ pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
     let [name, a, b, c] = heads;
     let cells = [a, b, c].map(|t| head(t, col - BETWEEN, Align::RIGHT));
-    line(name, head(name, first - BETWEEN, Align::LEFT), &cells);
+    line(ui, name, head(name, first - BETWEEN, Align::LEFT), &cells);
     for (r, cells) in rows.iter().zip(&figures) {
         let name = one_line(ui, r.name, small.clone(), inks.text, first - BETWEEN);
-        line(r.name, name, cells);
+        line(ui, r.name, name, cells);
     }
     ui.spacing_mut().item_spacing.y = gap;
 }
