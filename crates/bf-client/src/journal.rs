@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crate::forces_view::LevelsView;
 
 mod slump;
-pub use slump::{Answer, SlumpView, State, months_between};
+pub use slump::{Answer, GoldShort, SlumpView, State, months_between};
 
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;
@@ -47,8 +47,12 @@ pub enum Value {
     Share(f64),
     /// Already in percent (inflation, rates).
     Percent(f64),
+    /// An interest rate in percent, always with its decimal.
+    Rate(f64),
     /// Real dollars at 1925 base prices.
     Money(f64),
+    /// [`Value::Money`] for a narrow column, "US$ 59 bi".
+    MoneyShort(f64),
     Weeks(f64),
     Count(i64),
     Year(i32),
