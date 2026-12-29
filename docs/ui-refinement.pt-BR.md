@@ -826,6 +826,12 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   mundo abrem o painel do país (prints 306 a 309; destinos em `screens/tiles.rs`). **Falta:** qualidade de vida, a
   posição nela e as fatias do PIB e da população do mundo não têm janela que as explique, e por isso não respondem ao
   clique. Proposta: uma seção no painel do país com as três partes do índice e a lista dos países.
+- **Feito. O resultado primário da semana no cartão do país.** É o primeiro bloco do padrão: receita menos
+  funcionalismo, compras, serviços públicos e obras da última semana fechada, sem multiplicar por 52, com barras das
+  últimas 26 semanas acima e abaixo do zero. Um alerta ao lado do número diz que a semana se paga e ainda falta para os
+  juros; a dica e o Orçamento mostram os juros, o saldo depois deles e a soma do ano. As semanas ficam só na sessão
+  (`budget_weeks.rs`): um save aberto começa com a última. **Falta:** guardar as semanas no save e marcar no gráfico
+  as decisões do jogador, que hoje não têm registro.
 - **Feito. Menos texto de ajuda nos indicadores.** De cara ficam o rótulo, o número e a unidade, com no máximo uma
   linha curta por bloco; a conta, a fonte e o método ficam na dica, e uma linha pontilhada embaixo do texto diz que há
   dica (`bf_ui_kit::noted`, prints 530 a 535). Aviso de valor estimado ou de 1925 continua visível. Valem já o painel do

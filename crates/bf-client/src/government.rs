@@ -266,6 +266,25 @@ impl GovernmentView {
     }
 }
 
+/// What the debts between governments moved last week in market `ci`, received and paid
+/// ([`GovernmentView::between_governments`]).
+pub fn between_governments(world: &GameWorld, ci: usize, b: &Budget) -> [f64; 2] {
+    world.payments.markets.get(ci).map_or([0.0; 2], |p| {
+        let w = &p.week;
+        [
+            f(w.ledger_interest_received + w.ledger_principal_received),
+            // Never more than the bill it is part of.
+            f((w.ledger_interest_paid + w.ledger_principal_repaid).min(b.interest)),
+        ]
+    })
+}
+
+/// A week's primary result: the revenue less the payroll, the purchases, the public services and
+/// the public works. The interest and the debts between governments stay out.
+pub fn primary(b: &Budget) -> f64 {
+    f(b.revenue - b.payroll - b.goods - b.services - b.works)
+}
+
 /// Whether the week's accounts were filled, by a week that closed or by the scenario. The payroll
 /// and the public services do not tell: every scenario opens with them.
 fn has_accounts(b: &Budget) -> bool {
@@ -355,14 +374,7 @@ pub fn read(
             bf_sim::demography::education::campaign_outlook(world, rules, price, ci)
         }),
         customs: world.tariffs.revenue.get(ci).map_or(0.0, |r| f(*r)),
-        between_governments: world.payments.markets.get(ci).map_or([0.0; 2], |p| {
-            let w = &p.week;
-            [
-                f(w.ledger_interest_received + w.ledger_principal_received),
-                // Never more than the bill it is part of.
-                f((w.ledger_interest_paid + w.ledger_principal_repaid).min(m.budget.interest)),
-            ]
-        }),
+        between_governments: between_governments(world, ci, &m.budget),
         owed_governments: f(world
             .econ
             .ledger

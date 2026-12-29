@@ -165,6 +165,16 @@ struct Item {
     /// 0–1, for the headline row.
     bar: Option<f32>,
     tip: Tip,
+    /// A figure of a week that comes in or goes out: its bars and its mark.
+    flow: Option<WeekFlow>,
+}
+
+/// The block of the week's primary result, on a slip of its own.
+struct WeekFlow {
+    weeks: std::sync::Arc<crate::budget_weeks::BudgetWeeks>,
+    negative: bool,
+    /// The surplus the interest eats, written: the alert beside the number says it.
+    short: Option<String>,
 }
 
 /// What the blocks read besides the map's figures.
@@ -220,6 +230,7 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
             Item {
                 icon: def.icon,
                 bar,
+                flow: None,
                 tip: Tip {
                     title: i18n.tr(def.name),
                     value: value.clone(),
@@ -273,6 +284,31 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
         }
         tips
     };
+    // The week itself, not a year of it: what the player's last decisions did.
+    let weeks = &x.snap.weeks;
+    let result = known.map(|g| crate::government::primary(&g.budget));
+    let mut primary = simple(
+        "primary",
+        result.map_or(unknown.clone(), |v| super::primary::signed_short(i18n, v)),
+        None,
+        of_week("tile-primary-tip"),
+    );
+    if let Some(v) = result {
+        let short = (weeks.last()).and_then(|w| super::primary::short_after_interest(i18n, w));
+        primary.1.tip.summary.extend(short.clone());
+        primary.1.tip.breakdown = super::primary::breakdown(i18n, weeks);
+        primary
+            .1
+            .tip
+            .footer
+            .extend(super::primary::short_record(i18n, weeks));
+        primary.1.flow = Some(WeekFlow {
+            weeks: std::sync::Arc::clone(weeks),
+            negative: v < 0.0,
+            short,
+        });
+    }
+    out.push(primary);
     out.push(simple(
         "balance",
         known.map_or(unknown.clone(), |g| signed_money(i18n, g.balance() * WEEKS)),
@@ -527,6 +563,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             icon: Icon::Heart,
             value: quality_value.clone(),
             bar: f.quality.map(|q| (q.index / 100.0) as f32),
+            flow: None,
             tip: tip(
                 "bar-quality",
                 &quality_value,
@@ -543,6 +580,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::Book,
                 bar: f.literacy.map(|l| l as f32),
+                flow: None,
                 tip: tip(
                     "bar-literacy",
                     &v,
@@ -560,6 +598,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::Hourglass,
                 bar: None,
+                flow: None,
                 tip: tip(
                     "bar-life",
                     &v,
@@ -575,6 +614,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::City,
                 bar: f.urbanization.map(|u| u as f32),
+                flow: None,
                 tip: tip(
                     "bar-urban",
                     &v,
@@ -590,6 +630,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::Coin,
                 bar: None,
+                flow: None,
                 tip: tip(
                     "hud-per-capita",
                     &v,
@@ -639,6 +680,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Chart,
             bar: None,
+            flow: None,
             tip: tip(
                 "bar-gdp",
                 &gdp,
@@ -674,6 +716,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::People,
             bar: None,
+            flow: None,
             tip: tip(
                 "bar-population",
                 &population,
@@ -690,6 +733,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Density,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-density",
                 &density,
@@ -702,6 +746,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Map,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-area",
                 &area,
@@ -724,6 +769,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Grid,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-states",
                 &states,
@@ -759,6 +805,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Pie,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-gdp-share",
                 &gdp_share,
@@ -781,6 +828,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Globe,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-pop-share",
                 &pop_share,
@@ -799,6 +847,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Heart,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-rank-quality",
                 &quality_rank,
@@ -811,6 +860,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::People,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-rank-population",
                 &population_rank,
@@ -823,6 +873,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Crown,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-subjects",
                 &subjects_value,
@@ -944,6 +995,9 @@ fn corner_panel(
     banner_ui(ui, banner, i18n, world, flags, p, out);
 }
 
+/// Side of the alert beside a surplus the interest eats.
+const ALERT: f32 = 13.0;
+
 /// Draws a block; true when it was clicked and it opens a screen.
 #[allow(clippy::too_many_arguments)]
 fn cell_ui(
@@ -966,7 +1020,11 @@ fn cell_ui(
             Sense::hover()
         },
     );
-    let a11y = format!("{}: {}", item.tip.title, item.value);
+    let short = item.flow.as_ref().and_then(|f| f.short.as_deref());
+    let a11y = match short {
+        Some(short) => format!("{}: {}. {short}", item.tip.title, item.value),
+        None => format!("{}: {}", item.tip.title, item.value),
+    };
     response.widget_info(|| {
         let role = if opens {
             egui::Role::Button
@@ -976,16 +1034,28 @@ fn cell_ui(
         egui::WidgetInfo::labeled(role, true, a11y.clone())
     });
     let painter = ui.painter();
-    // Only what a click opens lights up.
-    if opens && response.hovered() {
+    // Only what a click opens lights up. The red of a deficit is an ink for paper, not for the
+    // card: the week's result has a slip under it.
+    if item.flow.is_some() {
+        let paper = if opens && response.hovered() {
+            d::PAPER_HOVER
+        } else {
+            d::PAPER
+        };
+        painter.rect_filled(cell.expand(2.0), radius::SM, paper);
+    } else if opens && response.hovered() {
         painter.rect_filled(cell.expand(2.0), radius::SM, d::FOLDER_HOVER);
     }
-    let icon_size = if headline { 22.0 } else { 16.0 };
+    // The bars under the number take the height the large icon would.
+    let bars = headline && item.flow.is_some();
+    let icon_size = if headline && !bars { 22.0 } else { 16.0 };
     let icon_rect = Rect::from_min_size(
         Pos2::new(
             cell.left() + 2.0,
             cell.top()
-                + if headline {
+                + if bars {
+                    1.0
+                } else if headline {
                     4.0
                 } else {
                     (cell.height() - 16.0) / 2.0
@@ -1005,7 +1075,13 @@ fn cell_ui(
     );
     let tx = icon_rect.right() + if headline { 8.0 } else { 6.0 };
     // The value at its size when it fits; smaller, then cut, when it does not.
-    let room = cell.right() - tx - 2.0;
+    let alert = if short.is_some() { ALERT + 4.0 } else { 0.0 };
+    let room = cell.right() - tx - 2.0 - alert;
+    let tone = match &item.flow {
+        Some(f) if f.negative => d::STAMP,
+        Some(_) => d::INK_POSITIVE,
+        None => d::INK,
+    };
     let (mut size, floor) = if headline { (16.0, 12.0) } else { (13.0, 11.0) };
     let painter = ui.painter();
     while size > floor
@@ -1017,13 +1093,25 @@ fn cell_ui(
     {
         size -= 1.0;
     }
-    let (galley, _) =
-        super::journal::one_line(painter, &item.value, typed_bold(size), d::INK, room);
+    let (galley, _) = super::journal::one_line(painter, &item.value, typed_bold(size), tone, room);
     painter.galley(
         Pos2::new(tx, icon_rect.center().y - galley.size().y / 2.0),
         galley,
-        d::INK,
+        tone,
     );
+    if short.is_some() {
+        let at = Pos2::new(cell.right() - 1.0 - ALERT / 2.0, icon_rect.center().y);
+        let mark = Rect::from_center_size(at, Vec2::splat(ALERT));
+        paint_icon(ui, Icon::Alert, mark, d::STAMP);
+    }
+    if let Some(f) = item.flow.as_ref().filter(|_| bars) {
+        let plot = Rect::from_min_max(
+            Pos2::new(cell.left() + 2.0, icon_rect.bottom() + 3.0),
+            Pos2::new(cell.right() - 2.0, cell.bottom() - 1.0),
+        );
+        let values: Vec<f64> = f.weeks.shown().iter().map(|w| w.primary).collect();
+        bf_ui_kit::paint_flow(ui, plot, &values, crate::budget_weeks::SHOWN);
+    }
     if headline && track {
         let track = Rect::from_min_size(
             Pos2::new(tx, cell.bottom() - 10.0),
@@ -1043,7 +1131,7 @@ fn cell_ui(
     };
     response
         .on_hover_ui(|ui| {
-            tooltip(ui, item.icon, &item.tip);
+            tooltip(ui, i18n, item);
             if let Some(open) = open {
                 ui.add_space(space::XS);
                 ui.label(
@@ -1067,7 +1155,8 @@ fn bar_color(f: f32) -> Color32 {
     }
 }
 
-fn tooltip(ui: &mut Ui, icon: Icon, tip: &Tip) {
+fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
+    let (icon, tip) = (item.icon, &item.tip);
     ui.set_max_width(340.0);
     ui.spacing_mut().item_spacing.y = space::XS + 1.0;
     ui.spacing_mut().interact_size.y = 16.0;
@@ -1113,6 +1202,10 @@ fn tooltip(ui: &mut Ui, icon: Icon, tip: &Tip) {
     }
     if let Some(series) = &tip.series {
         series.show(ui);
+    }
+    if let Some(f) = &item.flow {
+        ui.add_space(space::XS);
+        super::primary::chart(ui, i18n, &f.weeks, 48.0, false);
     }
     let footer: Vec<&String> = tip.footer.iter().filter(|l| !l.is_empty()).collect();
     if !footer.is_empty() {
