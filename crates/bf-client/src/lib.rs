@@ -5,6 +5,7 @@ pub mod app;
 pub mod army_view;
 pub mod blocs_view;
 pub mod budget_weeks;
+pub mod build_balance;
 pub mod buildings_view;
 pub mod campaign_view;
 pub mod characters_view;
