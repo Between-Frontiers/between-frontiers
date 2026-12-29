@@ -261,6 +261,95 @@ fn the_rack_stands_beside_the_open_folder() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
+/// The folders that were buttons of the clock's bar open the same windows, by their icon and by
+/// their key, and the key of the government still opens it.
+#[test]
+fn the_folders_of_the_other_windows_open_them() {
+    let (mut h, user) = opened_at("others", egui::vec2(1600.0, 900.0));
+    let population = |h: &Harness<'_, App>| {
+        let hud = &h.state().shared.hud.layout;
+        hud.place(bf_client::hud::PanelId::Population).visible
+    };
+    h.key_press(egui::Key::G);
+    steps(&mut h);
+    assert!(game(&h).open_windows().is_empty(), "the government closed");
+    for (label, key, window) in [
+        ("Agendas", egui::Key::J, "journal"),
+        ("Economy", egui::Key::N, "economy"),
+        ("Research", egui::Key::R, "research-panel"),
+    ] {
+        let shown = |h: &Harness<'_, App>| nodes(h).iter().any(|n| n.label == window);
+        assert!(!shown(&h), "{label} before");
+        h.get_all_by_label(label).next().expect(label).click();
+        steps(&mut h);
+        assert!(shown(&h), "{label} by its folder");
+        h.key_press(key);
+        steps(&mut h);
+        assert!(!shown(&h), "{label} closed by its key");
+        h.key_press(key);
+        steps(&mut h);
+        assert!(shown(&h), "{label} by its key");
+        h.key_press(egui::Key::Escape);
+        steps(&mut h);
+    }
+    let was = population(&h);
+    h.get_all_by_label("Population").next().unwrap().click();
+    steps(&mut h);
+    assert_ne!(population(&h), was, "the population by its folder");
+    h.key_press(egui::Key::Y);
+    steps(&mut h);
+    assert_eq!(population(&h), was, "the population by its key");
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The rack covers no other panel, from 960 × 540 to 1080p, at its place and where the player
+/// moved it.
+#[test]
+fn the_rack_covers_nothing() {
+    use bf_client::hud::{Anchor, PanelId, Placement};
+    let (mut h, user) = opened("clear");
+    h.key_press(egui::Key::G);
+    steps(&mut h);
+    let home = h.state().shared.hud.layout.place(PanelId::Folders);
+    for place in [home, Placement::at(Anchor::TopRight, -40.0, 200.0)] {
+        h.state_mut()
+            .shared
+            .hud
+            .layout
+            .set_place(PanelId::Folders, place);
+        h.state_mut().shared.hud.changed();
+        for (w, hh) in [
+            (960.0, 540.0),
+            (1280.0, 720.0),
+            (1600.0, 900.0),
+            (1920.0, 1080.0),
+        ] {
+            h.set_size(egui::vec2(w, hh));
+            steps(&mut h);
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, hh));
+            let rack = frame(&h, "folders");
+            assert!(screen.contains_rect(rack), "{w}×{hh}: {rack:?}");
+            let all = nodes(&h);
+            for n in &all {
+                let panel = ["time", "country-figures", "overview", "country-panel"];
+                if panel.contains(&n.label.as_str()) || n.label.starts_with("Map mode") {
+                    assert!(
+                        !rack.shrink(0.5).intersects(n.rect),
+                        "{w}×{hh}: the rack {rack:?} over {} {:?}",
+                        n.label,
+                        n.rect
+                    );
+                }
+            }
+            assert!(
+                all.iter().any(|n| n.label.starts_with("Map mode")),
+                "{w}×{hh}: no map modes"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
 /// A folder moved keeps its place, and the others keep theirs.
 #[test]
 fn each_folder_keeps_its_own_place() {

@@ -44,11 +44,6 @@ pub struct BarResponse {
     pub toggle_pause: bool,
     pub speed: Option<u8>,
     pub open_menu: bool,
-    pub open_research: bool,
-    pub open_government: bool,
-    pub open_journal: bool,
-    pub open_economy: bool,
-    pub open_population: bool,
     /// A block was clicked: the screen its figure comes from.
     pub open: Option<super::tiles::Open>,
 }
@@ -76,20 +71,23 @@ pub fn corner_size(tiles: usize) -> Vec2 {
     )
 }
 
-/// Width of the date: what the country figures leave on the top row, up to its full width. At
-/// 1280 px the long date has no room beside the figures; the short one ("2 mar. 1925") fits in
-/// what is left, so the panel stays on the top row instead of dropping under the figures.
+/// Width of the date: whole on a screen with room to spare beside the country figures, smaller on
+/// a narrow one, where the room between them and this panel is for the notices.
 fn date_width(screen: Rect) -> f32 {
-    let room = screen.width() - HUD_RIGHT - MARGIN * 2.0 - PAD * 2.0 - TIME_FIXED;
-    room.clamp(DATE_MIN, 210.0)
+    if screen.width() < NARROW {
+        return DATE_NARROW;
+    }
+    210.0
 }
 
-/// The narrowest date: the short form at the smallest size.
-const DATE_MIN: f32 = 76.0;
+/// Under this width of screen the date takes [`DATE_NARROW`], enough for the longest one, whole,
+/// at the smallest letter ("28 de fevereiro de 1959").
+const NARROW: f32 = 1500.0;
+const DATE_NARROW: f32 = 162.0;
 
 const TIME_BUTTON: f32 = 32.0;
 const TIME_SMALL: f32 = 28.0;
-const TIME_FIXED: f32 = TIME_SMALL * 2.0 + TIME_BUTTON * 7.0 + space::SM * 9.0;
+const TIME_FIXED: f32 = TIME_SMALL * 2.0 + TIME_BUTTON * 2.0 + space::SM * 4.0;
 
 /// Size of the date and speed panel on `screen`.
 pub fn time_size(screen: Rect) -> Vec2 {
@@ -1229,11 +1227,6 @@ fn time_panel(
     let date_rect = next(date_w, TIME_H - 14.0);
     let plus_rect = next(small, small);
     let pause_rect = next(button, button);
-    let government_rect = next(button, button);
-    let economy_rect = next(button, button);
-    let journal_rect = next(button, button);
-    let population_rect = next(button, button);
-    let research_rect = next(button, button);
     let menu_rect = next(button, button);
 
     let mut at = |r: Rect, f: &mut dyn FnMut(&mut Ui)| {
@@ -1280,48 +1273,6 @@ fn time_panel(
             out.toggle_pause = true;
         }
     });
-    at(government_rect, &mut |ui| {
-        let text = i18n.tr("bar-government");
-        if command(ui, Icon::Shield, button, &text, id::GOVERNMENT, false) {
-            out.open_government = true;
-        }
-    });
-    at(economy_rect, &mut |ui| {
-        let text = i18n.tr("bar-economy");
-        if command(ui, Icon::Coins, button, &text, id::ECONOMY, false) {
-            out.open_economy = true;
-        }
-    });
-    at(journal_rect, &mut |ui| {
-        if command(
-            ui,
-            Icon::Book,
-            button,
-            &i18n.tr("bar-journal"),
-            id::JOURNAL,
-            false,
-        ) {
-            out.open_journal = true;
-        }
-    });
-    at(population_rect, &mut |ui| {
-        if command(
-            ui,
-            Icon::People,
-            button,
-            &i18n.tr("bar-population-panel"),
-            id::POPULATION,
-            false,
-        ) {
-            out.open_population = true;
-        }
-    });
-    at(research_rect, &mut |ui| {
-        let text = i18n.tr("bar-research");
-        if command(ui, Icon::Flask, button, &text, id::RESEARCH, false) {
-            out.open_research = true;
-        }
-    });
     at(menu_rect, &mut |ui| {
         if command(
             ui,
@@ -1347,7 +1298,7 @@ fn time_panel(
             .layout_no_wrap(text.to_owned(), stamp(font), d::STAMP)
             .size()
             .x
-            <= date_w - 12.0
+            <= date_w - 4.0
     };
     let mut date = date_long(i18n, snap.date);
     if !fits(&date, 13.0) {

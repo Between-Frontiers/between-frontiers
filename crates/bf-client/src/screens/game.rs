@@ -6,6 +6,7 @@ use bf_ui_kit::{
 };
 use egui::{Rect, Sense, Ui};
 
+use super::folders_rail::{self, Folder};
 use super::government::Tab;
 use super::{country_panel, pick::paint_tip, region, top_bar};
 use crate::app::{Shared, Transition};
@@ -1400,13 +1401,28 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }
         }
     }
-    // The government's folders, before the panels that may repeat their names.
+    // The rack of folders, before the panels that may repeat their names.
     if let Some(r) = place(PanelId::Folders) {
-        let open = state.government.as_ref().map(|w| w.tab);
-        if let Some(tab) = super::folders_rail::show(ui, r, &shared.i18n, open)
-            && !state.edit.on
-        {
-            open_folder(state, tab);
+        let population = shared.hud.layout.place(PanelId::Population).visible;
+        let open = |f: Folder| match f {
+            Folder::Government(tab) => state.government.as_ref().is_some_and(|w| w.tab == tab),
+            Folder::Agendas => state.journal.is_some(),
+            Folder::Economy => state.economy.is_some(),
+            Folder::Research => state.research_open,
+            Folder::Population => population,
+        };
+        let rack = folders_rail::rack(rack_room(shared, ui.ctx(), rect));
+        let asked = folders_rail::show(ui, r, &shared.i18n, &rack, open);
+        match asked.filter(|_| !state.edit.on) {
+            Some(Folder::Government(tab)) => open_folder(state, tab),
+            Some(Folder::Agendas) => toggle_journal(state),
+            Some(Folder::Economy) => toggle_economy(state),
+            Some(Folder::Research) => toggle_research(state),
+            Some(Folder::Population) => {
+                toggle_population(state, shared, rect);
+                shared.persist_hud();
+            }
+            None => {}
         }
     }
     if fold_lens {
@@ -1468,27 +1484,6 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     if let Some(speed) = bar_out.speed {
         state.sim.send(Command::SetSpeed(speed));
-    }
-    if bar_out.open_research {
-        state.research_open = !state.research_open;
-        state.government = None;
-        state.journal = None;
-        state.influence = None;
-        state.economy = None;
-        state.war = None;
-    }
-    if bar_out.open_government {
-        toggle_government(state);
-    }
-    if bar_out.open_journal {
-        toggle_journal(state);
-    }
-    if bar_out.open_economy {
-        toggle_economy(state);
-    }
-    if bar_out.open_population && !state.edit.on {
-        toggle_population(state, shared, rect);
-        shared.persist_hud();
     }
     if let Some(screen) = bar_out.open {
         open_from_tile(state, shared, player, screen);
@@ -2463,12 +2458,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let fired = |cmd: &str| keys::fired(&ctx, cmd) && !(sheet_back && cmd == id::BACK);
     if !state.menu_open {
         if fired(id::RESEARCH) {
-            state.research_open = !state.research_open;
-            state.government = None;
-            state.journal = None;
-            state.influence = None;
-            state.economy = None;
-            state.war = None;
+            toggle_research(state);
         }
         if fired(id::GOVERNMENT) {
             toggle_government(state);
@@ -2774,6 +2764,16 @@ fn toggle_government(state: &mut State) {
     state.war = None;
 }
 
+/// Opens the research screen, or closes it; the windows give way.
+fn toggle_research(state: &mut State) {
+    state.research_open = !state.research_open;
+    state.government = None;
+    state.journal = None;
+    state.influence = None;
+    state.economy = None;
+    state.war = None;
+}
+
 /// Opens one of the government's folders in place of any other window.
 fn open_folder(state: &mut State, tab: Tab) {
     state.research_open = false;
@@ -2870,8 +2870,21 @@ const SIDE_GUTTER: f32 = 12.0;
 /// How near the map comes to show the place of a monument.
 const SITE_ZOOM: f32 = 40.0;
 
-/// The narrowest screen with room for the rack of folders beside the widest window.
-const RACK_BESIDE: f32 = 1100.0 + 2.0 * (super::folders_rail::SIZE.x + crate::hud::GAP * 2.0);
+/// The widest window the rack of folders stands beside.
+const WIDEST: f32 = 1100.0;
+
+/// The height the rack of folders has between the country's figures and the folded map modes: the
+/// same with a window open, which hides those, so that the folders keep their size.
+fn rack_room(shared: &Shared, ctx: &egui::Context, screen: Rect) -> f32 {
+    let figures = top_bar::corner_size(shared.hud.layout.tiles().len()).y + crate::hud::GAP * 2.0;
+    let modes = super::lens_panel::folded_size(
+        (shared.map_view.as_ref())
+            .map_or(crate::map::lens::Lens::Political, |v| strip_lens(v, screen)),
+        (true, super::large(ctx)),
+        folded_picker(),
+    );
+    screen.height() - figures.max(top_bar::LEFT_BOTTOM) - modes.y - crate::hud::GAP * 2.0
+}
 
 /// The size each panel of the HUD asks for now; a panel not on screen asks for none.
 fn hud_sizes(
@@ -2892,10 +2905,13 @@ fn hud_sizes(
     }
     out.insert(PanelId::Time, top_bar::time_size(screen));
     // The rack of folders stays beside a window, but for one that takes nearly all the screen.
-    let beside = !window || state.government.is_some() || screen.width() >= RACK_BESIDE;
+    let rack = folders_rail::rack(rack_room(shared, ctx, screen)).size;
+    let beside = !window
+        || state.government.is_some()
+        || screen.width() >= WIDEST + 2.0 * (rack.x + crate::hud::GAP * 2.0);
     let folders = beside && !state.research_open && state.pick.is_none();
     if editing || (player.is_some() && folders) {
-        out.insert(PanelId::Folders, super::folders_rail::SIZE);
+        out.insert(PanelId::Folders, rack);
     }
     // The windows cover the map; the mode picker and the overview would show through.
     if let Some(view) = &shared.map_view

@@ -431,8 +431,7 @@ research-all-fields = Todas as áreas
 research-fields-tip = Acender uma área na árvore
 
 ## Janela do governo
-bar-government = Governo
-bar-economy = Economia: prédios e obras
+bar-economy = Economia
 gov-tab-budget = Orçamento
 gov-tab-money = Moeda e dívida
 gov-tab-laws = Leis
@@ -447,6 +446,10 @@ gov-folder-trade = Tarifas por bem e por parceiro.
 gov-folder-laws = Leis em vigor e propostas.
 gov-folder-governing = Legitimidade, grupos de interesse e movimentos.
 gov-folder-forces = Tropas, encomendas e serviço militar.
+folder-agendas = O que espera decisão, tratados e monumentos.
+folder-economy = Prédios, métodos, estados e bens.
+folder-research = A árvore de tecnologias e a meta.
+folder-population = Quem vive no país, e como.
 gov-close = Fechar
 gov-coming = Ainda não feito.
 
