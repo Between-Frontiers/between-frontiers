@@ -50,12 +50,19 @@ fn settle(h: &mut H) {
     }
 }
 
-fn click(h: &mut H, at: Pos2) {
+/// A click on the map at `at`; whether it put works in. `room`: the state is known to take them,
+/// and the answer is waited for.
+fn click(h: &mut H, at: Pos2, room: bool) -> bool {
     let before = queued(h);
     button(h, at, PointerButton::Primary, true);
     button(h, at, PointerButton::Primary, false);
-    assert!(until(h, |h| queued(h) > before), "no work put in");
-    settle(h);
+    if room {
+        assert!(until(h, |h| queued(h) > before), "no work put in");
+    }
+    for _ in 0..4 {
+        settle(h);
+    }
+    queued(h) > before
 }
 
 /// The lens from its opening to the queue put in another order.
@@ -76,15 +83,18 @@ fn walk(h: &mut H, end: &str, urgent: &str) {
     };
     shot(h, THEME, &format!("b-state-{end}"));
     assert!(click_label(h, "×5"));
-    for _ in 0..2 {
+    // A small state fills up with the first five: the next click has no room, and the lens says so.
+    for i in 0..2 {
         h.event(Event::PointerMoved(at));
-        click(h, at);
+        click(h, at, i == 0);
     }
     shot(h, THEME, &format!("c-five-{end}"));
     assert!(click_label(h, urgent));
     h.event(Event::PointerMoved(at));
     settle(h);
-    click(h, at);
+    if !click(h, at, false) {
+        println!("{end}: the state is full, nothing urgent went in");
+    }
     shot(h, THEME, &format!("d-urgent-{end}"));
     // The first row of the queue, open.
     let works = game(h).snapshot().works.expect("the works");

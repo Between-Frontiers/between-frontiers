@@ -2,7 +2,13 @@
 //! being dragged will land, the table that compares today, the queue and the order, and the samples
 //! of its legend.
 
-use egui::{Color32, Rangef, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use std::sync::Arc;
+
+use egui::text::LayoutJob;
+use egui::{
+    Align, Color32, FontId, Galley, Rangef, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2,
+    pos2, vec2,
+};
 
 use crate::theme::{sans, sans_semibold};
 use crate::tokens::{radius, size, space};
@@ -46,7 +52,8 @@ impl KindRow<'_> {
         };
         let (left, right) = (row.left() + space::MD, row.right() - space::MD);
         let font = figure(ui, sans_semibold(size::BODY));
-        let cost = one_line(ui, self.cost, font, tint, 96.0);
+        // A figure is never cut: the name gives way.
+        let cost = whole(ui, self.cost, font, tint);
         let end = right - cost.size().x;
         let top = row.top() + 6.0;
         ui.painter().galley(pos2(end, top), cost, tint);
@@ -57,6 +64,11 @@ impl KindRow<'_> {
         under(ui, at, right, self.line, self.alarm);
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     }
+}
+
+/// A figure or a date on one line, as wide as it is.
+fn whole(ui: &Ui, text: &str, font: FontId, tint: Color32) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(text.to_owned(), font, tint)
 }
 
 /// The second line of a row, with the mark where it is a warning.
@@ -148,7 +160,7 @@ impl QueueRow<'_> {
         let x = left + (PLACE - space::XS - place.size().x).max(0.0) / 2.0;
         ui.painter().galley(pos2(x, top), place, inks.text);
         let right = rect.right() - space::MD;
-        let end = one_line(ui, self.end, sans(size::SMALL), inks.text, 110.0);
+        let end = whole(ui, self.end, sans(size::SMALL), inks.text);
         let limit = right - end.size().x;
         ui.painter().galley(pos2(limit, top), end, inks.text);
         let left = left + PLACE;
@@ -177,53 +189,74 @@ pub struct TableRow<'a> {
     pub cells: [(&'a str, bool); 3],
 }
 
-/// A name and three figures: today, with the queue, with the order.
+/// Between two columns of [`table`].
+const BETWEEN: f32 = space::SM;
+
+/// The width of a column of figures: its share of the table, or the widest figure where that is
+/// more.
+fn column(width: f32, widest: f32) -> f32 {
+    (width * 0.22).clamp(56.0, 120.0).max(widest + BETWEEN)
+}
+
+/// A name and three figures: today, with the queue, with the order. A head that does not fit goes
+/// on under itself, and a figure is never cut.
 pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
     const ROW: f32 = 20.0;
     let width = ui.available_width();
-    let col = (width * 0.22).clamp(56.0, 120.0);
+    let inks = ink(ui);
+    let painter = ui.painter().clone();
+    let (small, strong) = (sans(size::SMALL), sans_semibold(size::SMALL));
+    let typed = figure(ui, strong.clone());
+    let figures: Vec<[Arc<Galley>; 3]> = (rows.iter())
+        .map(|r| {
+            r.cells.map(|(text, short)| {
+                let tint = if short { inks.danger } else { inks.text };
+                // Words where there is no figure: not in the letter of figures, which is wide.
+                let is_figure = text.contains(|c: char| c.is_ascii_digit());
+                let font = if is_figure { &typed } else { &strong };
+                whole(ui, text, font.clone(), tint)
+            })
+        })
+        .collect();
+    let widest = (figures.iter().flatten()).fold(0.0f32, |w, g| w.max(g.size().x));
+    let col = column(width, widest);
     let first = width - col * 3.0;
-    let line = |ui: &mut Ui, name: &str, cells: [(&str, bool); 3], head: bool| {
-        let (rect, response) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
-        let words = cells.iter().fold(name.to_owned(), |w, c| w + ", " + c.0);
+    let mut line = |name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; 3]| {
+        let tall = cells
+            .iter()
+            .fold(name_shown.size().y, |h, g| h.max(g.size().y));
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(width, ROW.max(tall + space::XS)), Sense::hover());
+        let words = cells
+            .iter()
+            .fold(name.to_owned(), |w, g| w + ", " + g.text());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
-        let inks = ink(ui);
-        let quiet = if head { inks.text_muted } else { inks.text };
-        let put = |text: &str, font, tint, x: f32, w: f32, end: bool| {
-            let g = one_line(ui, text, font, tint, w);
-            let x = if end { x + w - g.size().x } else { x };
+        let put = |g: &Arc<Galley>, x: f32| {
             let at = pos2(x, rect.center().y - g.size().y / 2.0);
-            ui.painter().galley(at, g, tint);
+            ui.painter().galley(at, Arc::clone(g), inks.text);
         };
-        let small = sans(size::SMALL);
-        put(
-            name,
-            small.clone(),
-            quiet,
-            rect.left(),
-            first - space::SM,
-            false,
-        );
-        for (i, (text, short)) in cells.into_iter().enumerate() {
-            let tint = if short { inks.danger } else { quiet };
-            let font = if head {
-                small.clone()
-            } else {
-                figure(ui, sans_semibold(size::SMALL))
-            };
-            let x = rect.left() + first + col * i as f32;
-            put(text, font, tint, x + space::XS, col - space::XS, true);
+        put(&name_shown, rect.left());
+        for (i, g) in cells.iter().enumerate() {
+            // Its own left edge is at zero, or left of it where its rows end together.
+            let right = rect.left() + first + col * (i + 1) as f32;
+            put(g, right - g.rect.right());
         }
         paint_row_rule(ui, rect);
     };
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let [name, a, b, c] = heads;
-        line(ui, name, [(a, false), (b, false), (c, false)], true);
-        for r in rows {
-            line(ui, r.name, r.cells, false);
-        }
-    });
+    let head = |text: &str, room: f32, side: Align| {
+        let mut job = LayoutJob::simple(text.to_owned(), small.clone(), inks.text_muted, room);
+        job.halign = side;
+        painter.layout_job(job)
+    };
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+    let [name, a, b, c] = heads;
+    let cells = [a, b, c].map(|t| head(t, col - BETWEEN, Align::RIGHT));
+    line(name, head(name, first - BETWEEN, Align::LEFT), &cells);
+    for (r, cells) in rows.iter().zip(&figures) {
+        let name = one_line(ui, r.name, small.clone(), inks.text, first - BETWEEN);
+        line(r.name, name, cells);
+    }
+    ui.spacing_mut().item_spacing.y = gap;
 }
 
 /// A colour of the map in the legend; `hatched` as on the map.
@@ -245,4 +278,87 @@ pub fn field_hint(ui: &Ui, field: Rect, words: &str) {
     let g = one_line(ui, words, sans(size::BODY), tint, field.width());
     let at = pos2(field.left(), field.center().y - g.size().y / 2.0);
     ui.painter().galley(at, g, tint);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::figures::tests::{context, drawn, sound, written};
+
+    const HEADS: [&str; 4] = ["Uso no estado", "Hoje", "Com a fila", "Com o pedido"];
+
+    fn shortages(ui: &mut Ui) {
+        let none = ("sem oferta", true);
+        let rows = [
+            TableRow {
+                name: "Transporte",
+                cells: [("48%", false), ("103%", true), ("1.250%", true)],
+            },
+            TableRow {
+                name: "Eletricidade",
+                cells: [none, none, none],
+            },
+        ];
+        table(ui, HEADS, &rows);
+    }
+
+    /// The texts cut with an ellipsis.
+    fn cut(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let texts = shapes.iter().filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.elided => Some(t.galley.text().to_owned()),
+            _ => None,
+        });
+        texts.collect()
+    }
+
+    /// The card of a state is the narrowest place: heads, names and figures are whole in it.
+    #[test]
+    fn a_narrow_table_cuts_nothing() {
+        let ctx = context();
+        for width in [308.0, 480.0, 640.0] {
+            let (area, texts, shapes) = drawn(&ctx, width, shortages);
+            assert!(area.width() <= width + 0.5, "{width}: {area:?}");
+            for text in HEADS
+                .iter()
+                .chain(&["Transporte", "Eletricidade", "1.250%"])
+            {
+                assert_eq!(written(&texts, text), 1, "{width}, {text}: {texts:?}");
+            }
+            assert_eq!(written(&texts, "sem oferta"), 3, "{width}: {texts:?}");
+            assert_eq!(cut(&shapes), [""; 0], "{width}");
+        }
+    }
+
+    /// The name of a row gives way, never its cost or its date.
+    #[test]
+    fn a_cost_and_a_date_are_never_cut() {
+        let ctx = context();
+        let (_, texts, shapes) = drawn(&ctx, 268.0, |ui| {
+            let kind = KindRow {
+                name: "Fábrica de equipamentos elétricos",
+                cost: "US$ 84,2 mi",
+                line: "Falta",
+                alarm: true,
+                closed: false,
+                picked: false,
+            };
+            kind.show(ui);
+            let run = QueueRow {
+                place: "100º",
+                name: "Fábrica de equipamentos elétricos",
+                detail: "3 estados · ×5",
+                end: "mais de 10 anos",
+                open: false,
+                grip: true,
+            };
+            run.show(ui, "");
+        });
+        for text in ["US$ 84,2 mi", "mais de 10 anos", "100º"] {
+            assert_eq!(written(&texts, text), 1, "{text}: {texts:?}");
+            assert!(!cut(&shapes).iter().any(|t| t == text), "{text} is cut");
+        }
+        sound("title", |ui| {
+            crate::dossier::stamped_title_within(ui, "Construção");
+        });
+    }
 }

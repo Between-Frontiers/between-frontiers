@@ -22,7 +22,7 @@ use crate::build_orders::BuildOrder;
 use crate::good_situation::{Situation, Why};
 use crate::hud::GAP;
 use crate::keys;
-use crate::text::{folded, money_short};
+use crate::text::{folded, money_short, month_year};
 use crate::works_view::{WorkRow, WorksView};
 use crate::world::World;
 
@@ -400,6 +400,24 @@ fn close(ui: &mut Ui, i18n: &I18n, out: &mut Shut) {
     out.close |= b.clicked() || keys::single(ui, "build.close", 'X', b.rect);
 }
 
+/// The title of a column, in the room that `end`, laid from the right, leaves it.
+fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
+    const HEIGHT: f32 = 40.0;
+    let line = vec2(ui.available_width(), HEIGHT);
+    let right = egui::Layout::right_to_left(egui::Align::Center);
+    ui.allocate_ui_with_layout(line, right, |ui| {
+        end(ui);
+        let left = egui::Layout::left_to_right(egui::Align::Center);
+        ui.with_layout(left, |ui| dossier::stamped_title_within(ui, title));
+    });
+}
+
+/// The month a work `weeks` from now is ready, short: "nov. 1927".
+fn month(i18n: &I18n, today: Date, weeks: i64) -> String {
+    let d = Date::from_days(today.to_days() + weeks.max(0) * 7);
+    month_year(i18n, (d.year, d.month))
+}
+
 /// The list put away: the building chosen, and the way back to the list.
 fn put_away(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     let i18n = src.i18n;
@@ -427,20 +445,16 @@ fn put_away(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
 /// The buildings.
 fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     let i18n = src.i18n;
-    ui.horizontal(|ui| {
-        dossier::stamped_title(ui, &i18n.tr("build-title"));
-        let right = egui::Layout::right_to_left(egui::Align::Center);
-        ui.with_layout(right, |ui| {
-            close(ui, i18n, out);
-            if lens.kind.is_some() {
-                let label = i18n.tr("build-fold");
-                let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
-                let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-fold-tip")));
-                if b.clicked() || keys::single(ui, "build.change", 'T', b.rect) {
-                    lens.fold = Fold::Shut;
-                }
+    titled(ui, &i18n.tr("build-title"), |ui| {
+        close(ui, i18n, out);
+        if lens.kind.is_some() {
+            let label = i18n.tr("build-fold");
+            let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
+            let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-fold-tip")));
+            if b.clicked() || keys::single(ui, "build.change", 'T', b.rect) {
+                lens.fold = Fold::Shut;
             }
-        });
+        }
     });
     let Some(view) = src.view else {
         bf_ui_kit::muted(ui, &i18n.tr("build-waiting"));
@@ -967,7 +981,7 @@ fn refusal(i18n: &I18n, why: Refusal) -> String {
 
 /// What the state under the pointer says, beside the pointer.
 fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2, room: Rect) {
-    const WIDTH: f32 = 300.0;
+    const WIDTH: f32 = 340.0;
     let i18n = src.i18n;
     let Some(place) = src.view.and_then(|v| v.place(state)) else {
         return;
@@ -1179,17 +1193,13 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         Shown::Name => shown.sort_by(|a, b| a.name.cmp(&b.name)),
         Shown::End => shown.sort_by_key(|g| end(g)),
     }
-    ui.horizontal(|ui| {
-        dossier::stamped_title(ui, &i18n.tr("build-queue-title"));
-        let right = egui::Layout::right_to_left(egui::Align::Center);
-        ui.with_layout(right, |ui| {
-            let n: usize = shown.iter().map(|g| g.rows.len()).sum();
-            let args = [
-                ("n", arg(n.to_string())),
-                ("total", arg(rows.len().to_string())),
-            ];
-            bf_ui_kit::small(ui, &i18n.tr_args("build-queue-shown", &args));
-        });
+    titled(ui, &i18n.tr("build-queue-title"), |ui| {
+        let n: usize = shown.iter().map(|g| g.rows.len()).sum();
+        let args = [
+            ("n", arg(n.to_string())),
+            ("total", arg(rows.len().to_string())),
+        ];
+        bf_ui_kit::small(ui, &i18n.tr_args("build-queue-shown", &args));
     });
     if let Some(w) = src.works {
         match super::works::bottleneck_line(i18n, w) {
@@ -1369,7 +1379,7 @@ fn run(
         i18n.tr_args("build-queue-count", &[state, times])
     };
     let end = match g.rows.last().and_then(|r| r.weeks) {
-        Some(w) => ready(i18n, src.date, w),
+        Some(w) => month(i18n, src.date, w),
         None if first.stopped => "—".into(),
         None => i18n.tr("works-ready-far"),
     };
@@ -1429,7 +1439,7 @@ fn state_row(
     ];
     let label = i18n.tr_args("build-queue-count", &args);
     let end = match g.rows.last().and_then(|r| r.weeks) {
-        Some(w) => ready(i18n, src.date, w),
+        Some(w) => month(i18n, src.date, w),
         None if g.rows[0].stopped => "—".into(),
         None => i18n.tr("works-ready-far"),
     };

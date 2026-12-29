@@ -233,6 +233,17 @@ pub fn stamped_title(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`stamped_title`] in the room left on its line: a smaller letter where the whole one does not
+/// fit, down to that of a section.
+pub fn stamped_title_within(ui: &mut Ui, text: &str) -> Response {
+    let whole = d::size::TITLE;
+    let galley = (ui.painter()).layout_no_wrap(text.to_owned(), stamp(whole), SHEET.text);
+    let fits = (ui.available_width() / galley.size().x.max(1.0)).min(1.0);
+    let letter = (whole * fits).floor().max(d::size::SECTION);
+    let text = RichText::new(text).font(stamp(letter)).color(SHEET.text);
+    ui.add(egui::Label::new(text).truncate())
+}
+
 /// The heading of a section, stamped in blue.
 pub fn section(ui: &mut Ui, text: &str) -> Response {
     ui.label(
