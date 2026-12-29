@@ -25,6 +25,9 @@ const SEARCH_W: f32 = 270.0;
 const TABLE_LEAST: f32 = ROW + 10.0 + ROW * 2.0 + space::XXL;
 /// Width from which the card sets the price beside the makers and the takers.
 const CARD_COLUMNS: f32 = 800.0;
+/// Height of the tab under which an open good takes the room of the categories and of the bar's
+/// key: a table without a row says less than either.
+const TIGHT: f32 = 400.0;
 
 /// What the table is sorted by: its columns, and the numbers that share the bar's one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -226,6 +229,7 @@ pub fn show(
 ) -> Option<Goto> {
     let mut goto = None;
     ui.spacing_mut().item_spacing.y = space::XS;
+    let tight = st.open.is_some() && ui.available_height() < TIGHT;
 
     // How many stand each way: the summary, and the first filter.
     ui.horizontal_wrapped(|ui| {
@@ -250,15 +254,18 @@ pub fn show(
         }
     }
     ui.horizontal_wrapped(|ui| {
-        let all = i18n.tr("goods-category-any");
-        if chip(ui, &all, st.category.is_none(), 'S', "goods.category", 0) {
-            st.category = None;
-        }
-        for (k, c) in categories.iter().enumerate() {
-            let label = i18n.tr(&format!("good-category-{c}"));
-            let on = st.category.as_deref() == Some(c);
-            if chip(ui, &label, on, 'S', "goods.category", k + 1) {
-                st.category = Some((*c).to_owned());
+        // A category picked stays in sight: it says why the list is short.
+        if !tight || st.category.is_some() {
+            let all = i18n.tr("goods-category-any");
+            if chip(ui, &all, st.category.is_none(), 'S', "goods.category", 0) {
+                st.category = None;
+            }
+            for (k, c) in categories.iter().enumerate() {
+                let label = i18n.tr(&format!("good-category-{c}"));
+                let on = st.category.as_deref() == Some(c);
+                if chip(ui, &label, on, 'S', "goods.category", k + 1) {
+                    st.category = Some((*c).to_owned());
+                }
             }
         }
         sort_by(ui, i18n, st);
@@ -325,16 +332,18 @@ pub fn show(
             );
         }
     }
-    let key = [
-        "goods-key-home",
-        "goods-key-imported",
-        "goods-key-missing",
-        "goods-key-unsold",
-        "goods-key-exported",
-        "goods-key-asked",
-    ]
-    .map(|id| i18n.tr(id));
-    balance_key(ui, key.each_ref().map(String::as_str));
+    if !tight {
+        let key = [
+            "goods-key-home",
+            "goods-key-imported",
+            "goods-key-missing",
+            "goods-key-unsold",
+            "goods-key-exported",
+            "goods-key-asked",
+        ]
+        .map(|id| i18n.tr(id));
+        balance_key(ui, key.each_ref().map(String::as_str));
+    }
 
     // The stock has a column only where some good of the market has one.
     let stock = v.goods.iter().any(|g| g.stock.is_some_and(|s| s > 0.0));
@@ -532,7 +541,7 @@ fn detail(
                     };
                     bf_ui_kit::body(ui, &said);
                     bf_ui_kit::small(ui, &numbers(i18n, g));
-                    if let Some(l) = g.local {
+                    if let Some(l) = g.local.filter(|l| l.short > 0) {
                         let label = i18n.tr("goods-see-lens");
                         let link = bf_ui_kit::link(ui, &label);
                         if link.clicked() || keys::single(ui, "goods.lens", 'I', link.rect) {
@@ -600,7 +609,14 @@ fn who(
             if let Some(factories) = offered(*b) {
                 any = true;
                 let label = named("goods-build");
-                let b_resp = Button::primary(&label).size(ButtonSize::Small).show(ui);
+                // What the country lacks asks to be built; what is left over may be, no more.
+                let lacks = matches!(g.situation, Situation::Short | Situation::Abroad);
+                let b = if lacks {
+                    Button::primary(&label)
+                } else {
+                    Button::secondary(&label)
+                };
+                let b_resp = b.size(ButtonSize::Small).show(ui);
                 let id = format!("goods.build.{b}");
                 if b_resp.clicked() || keys::item(ui, 'B', id, &(k + 1).to_string(), b_resp.rect) {
                     goto = Some(Goto::Works {
