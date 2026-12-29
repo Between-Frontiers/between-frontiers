@@ -278,7 +278,13 @@ fn asked(i18n: &bf_i18n::I18n, state: &State) -> String {
 }
 
 pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
-    let out = state.hear(|| shared.tr("loading-stopped"));
+    let mut out = state.hear(|| shared.tr("loading-stopped"));
+    // The engine tells a damaged file in English; the campaigns have the same cause in words.
+    if let Some(Transition::Opened(Err(why))) = &mut out
+        && let saves::Readable::Damaged(cause) = saves::readable(&state.save)
+    {
+        *why = shared.tr(cause);
+    }
     super::backdrop_map(shared, ui, rect, 0.2);
     ui.ctx().request_repaint();
     let taken = state.held.map_or_else(|| state.since.elapsed(), |h| h.1);

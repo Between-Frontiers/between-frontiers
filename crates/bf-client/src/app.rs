@@ -211,6 +211,11 @@ impl Shared {
     pub fn toast(&mut self, text: String, now: f64) {
         self.toast = Some((text, now + 2.5));
     }
+
+    /// The notice on screen. It is painted, not laid out, so the tests read it here.
+    pub fn toasted(&self) -> Option<&str> {
+        self.toast.as_ref().map(|t| t.0.as_str())
+    }
 }
 
 fn load_i18n(paths: &Paths, locale: Locale) -> Result<I18n, bf_i18n::LoadError> {

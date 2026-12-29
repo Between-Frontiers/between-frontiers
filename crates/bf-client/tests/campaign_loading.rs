@@ -147,6 +147,11 @@ fn a_damaged_campaign_goes_back_to_the_campaigns() {
     load(&mut h, save);
     assert!(until(&mut h, |h| !loading(h)), "never ended");
     assert!(matches!(h.state().screen, Screen::Saves(_)));
+    let notice = h.state().shared.toasted().unwrap_or_default();
+    assert!(
+        notice.ends_with("o arquivo não é um save deste jogo"),
+        "{notice}"
+    );
     let _ = std::fs::remove_dir_all(&home);
 }
 
