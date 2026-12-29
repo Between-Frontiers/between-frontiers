@@ -3,44 +3,92 @@
 //! It repeats no control: each answer leads to the folder that owns it.
 
 use super::*;
+use bf_sim::delegation::{Lever, taken};
 use bf_sim::econ::gold::Regime;
-use bf_sim::slump::{CALM_MONTHS, OUTPUT_FALL, PROFIT_FALL, PROFIT_MONTHS};
+use bf_sim::slump::CALM_MONTHS;
+
+/// How an answer stands today.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// The government may give it.
+    Open,
+    /// The law is in force, since the day it changed, if the campaign saw it.
+    InForce(Option<Date>),
+    /// The lever is fixed, by the government or by its folder. The simulation keeps no date.
+    Fixed { folder: bool },
+    /// The central bank decides the rate, not the government.
+    BankDecides,
+    /// Asked for, to take effect with the week's run.
+    Asked,
+    /// The country is off the gold standard.
+    OffGold,
+}
 
 /// Something the government may do about the crisis. Its texts are `slump-answer-{key}`, with
 /// `-does`, `-costs` and `-pace`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Answer {
     pub key: &'static str,
+    /// The sign it works against, in the order of `Slump::lit`.
+    pub against: usize,
     /// The folder that owns the control; `None` for the gold standard, a decision of the journal's
     /// own window.
     pub folder: Option<Screen>,
-    /// The country has done it.
-    pub taken: bool,
-    /// How it stands today, done or not.
-    pub stands: Option<Label>,
-    /// Keys of the interest groups that gain and that lose with it. Only a law has them: the
-    /// simulation gives the groups no opinion of the other answers.
-    pub backs: Vec<String>,
-    pub opposes: Vec<String>,
+    pub state: State,
+    /// Today's number and what goes with it; `None` where it is read elsewhere (the tariffs) or
+    /// there is none.
+    pub today: Option<Label>,
+    pub under: Option<Label>,
 }
 
-impl Answer {
-    /// An answer that is done once there is something to say of it.
-    fn new(key: &'static str, folder: Option<Screen>, stands: Option<Label>) -> Self {
-        Self {
-            key,
-            folder,
-            taken: stands.is_some(),
-            stands,
-            backs: Vec::new(),
-            opposes: Vec::new(),
-        }
-    }
+/// Gold under the legal cover: for how many weeks in a row, the cover and the legal one, shares.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GoldShort {
+    pub weeks: u16,
+    pub cover: f64,
+    pub legal: f64,
+}
+
+/// The open crisis of the player's country, as its page shows it. Shares are of 1.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlumpView {
+    pub since: Date,
+    /// Which month of the crisis this is, the one it opened in being the first.
+    pub month: u32,
+    /// Months in a row with nothing lit.
+    pub calm: u8,
+    /// Output, run on the banks, profit.
+    pub lit: [bool; 3],
+    pub opened_by: [bool; 3],
+    /// Output against the same months of the year before, and profit against its trend: a fall is
+    /// negative.
+    pub output: f64,
+    pub profit: f64,
+    /// Months in a row with the profit past its limit.
+    pub weak: u8,
+    pub jobless: f64,
+    pub jobless_then: f64,
+    /// The gold standard's cover, while it is under the legal one.
+    pub gold_short: Option<GoldShort>,
+    /// The output per week of each month kept, the oldest first; the last is the month before
+    /// this one.
+    pub months: Vec<f64>,
+    /// What the usual rules changed: the tax, and what the state buys. Zero for no change.
+    pub tax: f64,
+    pub bought: f64,
+    /// In the order of the signs they work against.
+    pub answers: Vec<Answer>,
+}
+
+/// Months from the one `a` is in to the one `b` is in.
+pub fn months_between(a: (i32, u8), b: (i32, u8)) -> u32 {
+    ((b.0 - a.0) * 12 + i32::from(b.1) - i32::from(a.1)).max(0) as u32
 }
 
 pub(super) fn entry(
     world: &GameWorld,
     c: usize,
+    date: Date,
     rules: &Rules<'_>,
     works: &Works,
     out: &mut Vec<Entry>,
@@ -49,141 +97,160 @@ pub(super) fn entry(
         return;
     };
     let Some(open) = &s.open else { return };
-    let [output, run, profit] = s.lit;
+    let lit = s.lit.iter().filter(|on| **on).count();
     let mut e = super::entry(
         Kind::Slump { since: open.since },
-        if run { Tone::Danger } else { Tone::Warning },
+        if lit > 0 { Tone::Danger } else { Tone::Warning },
         label("slump-title"),
-        label("slump-cause").arg("date", Arg::Date(open.since)),
+        label("slump-cause"),
         Screen::Budget,
     );
+    e.progress = Some((
+        f32::from(open.calm) / f32::from(CALM_MONTHS),
+        label("slump-progress")
+            .value("lit", Value::Count(lit as i64))
+            .value("calm", Value::Count(i64::from(open.calm)))
+            .value("all", Value::Count(i64::from(CALM_MONTHS))),
+    ));
 
-    // What is lit now, then the jobless and the gold, which light nothing. The gold is said only
-    // while the country is on it.
-    let months = |n: u8| Value::Count(i64::from(n));
-    let fall = |v: i32| Value::Share(f64::from(v) / 1000.0);
-    e.enter.push(
-        Condition::new(label("slump-sign-output"))
-            .measured(fall(s.drop))
-            .limit(Cmp::AtLeast, fall(OUTPUT_FALL))
-            .holds(output),
-    );
-    e.enter
-        .push(Condition::new(label("slump-sign-run")).holds(run));
-    e.enter.push(
-        Condition::new(label("slump-sign-profit").value("months", months(PROFIT_MONTHS)))
-            .measured(fall(s.fall))
-            .limit(Cmp::AtLeast, fall(PROFIT_FALL))
-            .holds(profit),
-    );
-    e.enter.push(
-        Condition::new(label("slump-jobless").value("then", Value::Share(f(open.jobless))))
-            .measured(Value::Share(f(s.jobless))),
-    );
     let gold = rules.gold.and(world.gold.countries.get(c));
-    let on_gold = gold.is_some_and(|g| g.regime == Regime::Gold);
-    if let Some(g) = gold.filter(|_| on_gold) {
-        e.enter.push(
-            Condition::new(label("slump-gold")).measured(Value::Weeks(f64::from(g.weeks_short))),
-        );
-    }
-
-    // What the usual rules do while nobody decides.
-    if m.budget.tax_auto {
-        e.forces.push(Force {
-            label: label("journal-force-tax-rule"),
-            value: Some(Value::Number(f(m.budget.adjust))),
-            helps: m.budget.adjust <= Fixed::ONE,
-        });
-    }
-    let kept = austerity(m);
-    e.forces.push(Force {
-        label: label("journal-force-kept"),
-        value: Some(Value::Share(f(kept))),
-        helps: kept >= Fixed::ONE,
+    let milli = |v: i32| f64::from(v) / 1000.0;
+    let month = |d: Date| (d.year, d.month);
+    // The correction of the tax counts only while its rule decides.
+    let adjust = if m.budget.tax_auto {
+        m.budget.adjust
+    } else {
+        Fixed::ONE
+    };
+    e.slump = Some(SlumpView {
+        since: open.since,
+        month: months_between(month(open.since), month(date)) + 1,
+        calm: open.calm,
+        lit: s.lit,
+        opened_by: open.opened_by,
+        output: -milli(s.drop),
+        profit: -milli(s.fall),
+        weak: s.weak,
+        jobless: f(s.jobless),
+        jobless_then: f(open.jobless),
+        gold_short: gold
+            .filter(|g| g.regime == Regime::Gold && g.weeks_short > 0)
+            .zip(rules.gold.and_then(|r| r.legal_cover.get(c)))
+            .map(|(g, legal)| GoldShort {
+                weeks: g.weeks_short,
+                cover: f(g.cover),
+                legal: f(*legal),
+            }),
+        months: s.output.iter().map(|v| f(*v)).collect(),
+        tax: f(adjust - Fixed::ONE),
+        bought: f(austerity(m) - Fixed::ONE),
+        answers: answers(world, c, m, date, rules, works),
     });
-
-    e.answers = answers(world, c, m, rules, works, gold.is_some().then_some(on_gold));
-
-    e.exit.push(
-        Condition::new(label("slump-exit-calm"))
-            .measured(months(open.calm))
-            .limit(Cmp::AtLeast, months(CALM_MONTHS))
-            .holds(open.calm >= CALM_MONTHS),
-    );
     out.push(e);
 }
 
-/// The answers the game has today. `on_gold`: whether the country is on the gold standard, `None`
-/// where the game runs without it.
+/// The answers the game has today, in the order of the signs they work against.
 fn answers(
     world: &GameWorld,
     c: usize,
     m: &Market,
+    date: Date,
     rules: &Rules<'_>,
     works: &Works,
-    on_gold: Option<bool>,
 ) -> Vec<Answer> {
+    const OUTPUT: usize = 0;
+    const RUN: usize = 1;
+    const PROFIT: usize = 2;
+    let new = |key, against, folder| Answer {
+        key,
+        against,
+        folder,
+        state: State::Open,
+        today: None,
+        under: None,
+    };
+    let fixed = |lever| State::Fixed {
+        folder: !taken(world, c, lever),
+    };
     let mut out = Vec::new();
     // A law nobody may be told of does nothing: the insurance acts through the confidence.
     if let Some(p) = rules.politics.filter(|_| !world.confidence.is_empty())
         && let Some(law) = p.law("deposit_insurance")
     {
-        out.push(by_law(world, c, p, law, "deposits"));
+        let state = in_force(world, c, p, law);
+        out.push(Answer {
+            state,
+            today: Some(label(match state {
+                State::InForce(_) => "slump-today-insured",
+                _ => "slump-today-uninsured",
+            })),
+            ..new("deposits", RUN, Some(Screen::Laws))
+        });
     }
-    if let Some(on) = on_gold {
-        let left = (!on).then(|| label("slump-taken-gold"));
-        out.push(Answer::new("gold", None, left));
-    }
-    let rate = m.money.rate_command;
-    out.push(Answer::new(
-        "rate",
-        Some(Screen::Money),
-        rate.map(|r| label("slump-taken-rate").value("rate", Value::Percent(f(r)))),
-    ));
-    let queued = works.public;
-    // The state always has some routine works: the count is said, but is no answer given.
+    let b = &m.budget;
     out.push(Answer {
-        taken: false,
-        ..Answer::new(
-            "works",
-            Some(Screen::Works),
-            Some(label("slump-stands-works").value("n", Value::Count(queued as i64))),
-        )
+        today: Some(label("slump-today-works").value("money", Value::MoneyShort(f(b.works)))),
+        under: Some(label("slump-today-works-queue").value("n", Value::Count(works.public as i64))),
+        ..new("works", OUTPUT, Some(Screen::Works))
     });
-    out.push(Answer::new(
-        "deficit",
-        Some(Screen::Budget),
-        (m.levers.deficit_cap).map(|v| {
-            label("slump-taken-deficit").value("cap", Value::Share(f64::from(v) / 1000.0))
-        }),
-    ));
-    out.push(Answer::new("tariff", Some(Screen::Trade), None));
+    let paid = b.payroll + b.goods + b.services + b.works + b.interest;
+    let balance = f(b.revenue - paid) * WEEKS;
+    let gdp = f(m.gdp_last_year);
+    out.push(Answer {
+        state: match m.levers.deficit_cap {
+            Some(_) => fixed(Lever::DeficitCap),
+            None => State::Open,
+        },
+        today: Some(
+            label(if balance < 0.0 {
+                "slump-today-deficit"
+            } else {
+                "slump-today-surplus"
+            })
+            .value("money", Value::MoneyShort(balance.abs())),
+        ),
+        under: (gdp > 0.0)
+            .then(|| label("slump-today-of-gdp").value("share", Value::Share(balance.abs() / gdp))),
+        ..new("deficit", OUTPUT, Some(Screen::Budget))
+    });
+    out.push(Answer {
+        state: if !m.money.subordinate(date.year) {
+            State::BankDecides
+        } else if m.money.rate_command.is_some() {
+            State::Fixed { folder: false }
+        } else {
+            State::Open
+        },
+        today: Some(label("slump-today-rate").value("rate", Value::Rate(f(m.money.policy_rate)))),
+        ..new("rate", PROFIT, Some(Screen::Money))
+    });
+    if let Some(g) = rules.gold.and(world.gold.countries.get(c)) {
+        let on = g.regime == Regime::Gold;
+        out.push(Answer {
+            state: match (on, g.pending) {
+                (true, Some(_)) => State::Asked,
+                (true, None) => State::Open,
+                (false, _) => State::OffGold,
+            },
+            today: Some(label(crate::screens::gold::regime_key(g.regime))),
+            under: on.then(|| label("slump-today-cover").value("cover", Value::Share(f(g.cover)))),
+            ..new("gold", PROFIT, None)
+        });
+    }
+    out.push(new("tariff", PROFIT, Some(Screen::Trade)));
     out
 }
 
-/// A law as an answer: in force since when, or who gains and who loses with it.
-fn by_law(world: &GameWorld, c: usize, p: &Politics, law: usize, key: &'static str) -> Answer {
+/// Weeks the budget's week stands for, in a year.
+const WEEKS: f64 = 52.0;
+
+/// Whether `law` is in force, and since when.
+fn in_force(world: &GameWorld, c: usize, p: &Politics, law: usize) -> State {
     let s = &world.politics;
-    let group = usize::from(p.laws[law].group);
-    if s.law_in_force(c, group) == Some(law as u16) {
-        let since = (s.changes.iter().rev())
-            .find(|r| usize::from(r.country) == c && usize::from(r.to) == law)
-            .map(|r| r.date);
-        let taken = match since {
-            Some(d) => label("slump-taken-law-since").arg("date", Arg::Date(d)),
-            None => label("slump-taken-law"),
-        };
-        return Answer::new(key, Some(Screen::Laws), Some(taken));
+    if s.law_in_force(c, usize::from(p.laws[law].group)) != Some(law as u16) {
+        return State::Open;
     }
-    let mut a = Answer::new(key, Some(Screen::Laws), None);
-    for (ig, stance) in bf_sim::polity::stances(p, s, c, law).iter().enumerate() {
-        let side = match stance.total {
-            0 => continue,
-            t if t > 0 => &mut a.backs,
-            _ => &mut a.opposes,
-        };
-        side.push(p.interest_groups[ig].key.clone());
-    }
-    a
+    let change =
+        (s.changes.iter().rev()).find(|r| usize::from(r.country) == c && usize::from(r.to) == law);
+    State::InForce(change.map(|r| r.date))
 }

@@ -56,7 +56,7 @@ fn defence_folder_and_offer() {
             "pt-1920",
             "Assumir a pasta",
             "Parte militar das compras",
-            "Encomendas",
+            "Em preparo",
             "Começar um programa",
         ),
         (
@@ -65,7 +65,7 @@ fn defence_folder_and_offer() {
             "pt-1280",
             "Assumir a pasta",
             "Parte militar das compras",
-            "Encomendas",
+            "Em preparo",
             "Começar um programa",
         ),
         (
@@ -74,7 +74,7 @@ fn defence_folder_and_offer() {
             "en-1280",
             "Take the folder",
             "Military share of purchases",
-            "Orders",
+            "Under way",
             "Start a nuclear",
         ),
     ] {
@@ -91,7 +91,7 @@ fn defence_folder_and_offer() {
         h.key_press(Key::T);
         settle(&mut h);
         shot(&mut h, THEME, &format!("491-forces-{tag}"));
-        forces::open_orders(&h.ctx);
+        forces::open_queue(&h.ctx);
         settle(&mut h);
         reach(&mut h, orders);
         shot(&mut h, THEME, &format!("492-orders-{tag}"));

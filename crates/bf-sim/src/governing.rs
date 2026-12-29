@@ -265,6 +265,11 @@ impl GoverningFile {
 }
 
 impl GoverningSetup {
+    /// Whether the laws of `country` are voted: it holds a franchise with some vote.
+    pub fn votes(&self, s: &PoliticsState, country: usize) -> bool {
+        (s.law_in_force(country, self.franchise)).is_some_and(|v| !self.no_vote.contains(&v))
+    }
+
     /// The governments after today's events, or `None` when no country had one.
     pub fn step(&self, p: &Politics, world: &GameWorld, date: Date) -> Option<GoverningState> {
         let s = &world.politics;

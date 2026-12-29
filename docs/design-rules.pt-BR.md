@@ -22,10 +22,13 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | A6 | distribuição em faixas com ordem natural (idade, renda) | barras na ordem natural, não na do valor; faixas de mesmo sentido pintadas juntas, com o total escrito uma vez | `figures::Bands` |
 | A6b | a mesma distribuição em outra data ou lugar | contorno fino sobre as barras, na mesma unidade | `figures::Bands` com `outline` |
 | A7 | mudança no tempo | linha; só com dois anos guardados ou mais; uma medida por eixo, nunca dois eixos | `Trend` |
+| A7b | o que muda dentro de um ou dois anos e se compara com os mesmos meses do ano anterior | linha mês a mês em variação, com os meses comparados sombreados nas duas pontas, o limite tracejado e a marca do que aconteceu; some enquanto não houver os meses das duas pontas | `Months` |
 | A8 | o mesmo valor em todos os itens | uma linha só ("Todas as classes · 6,50"); nunca N barras iguais | `figures::RankedBars` com `all` |
 | A8b | a mesma medida em vários itens, com diferença pequena (filhos por mulher por classe) | um ponto por item num eixo comum, que vai do menor ao maior e não do zero, com a média marcada; barra não, porque sairiam todas quase iguais | `figures::dots` |
 | A9 | progresso até um limiar | barra com a marca do limiar e "faltam N" | `figures::Threshold` |
+| A9b | sinais que acendem um alarme por uma regra com "ou" e "e" | uma linha por sinal: agora e acende em, em colunas; a regra escrita entre as linhas; o aceso tem ícone e a palavra; o que só acompanha fica fora da tabela | `signs` |
 | A10 | antes contra depois, ou alternativas contra a que vale (lei, acordo, método) | colunas alinhadas; o que vale e o que foi proposto têm marca própria; diferença com sinal. Colunas da mesma família dividem um cabeçalho (`Head::over`), a base do percentual fica na dica do cabeçalho, e a coluna que não cabe segue em outra tabela embaixo: nenhuma some. Opção que espera por algo tem um cadeado no lugar do anel e, sob o nome, o que ela pede, como link (`CompareRow::needs`). O cabeçalho fica preso ao topo enquanto as linhas rolam | `figures::compare` |
+| A10b | o que se pode fazer sobre um problema, com o comando em outra pasta | uma linha por resposta: estado, resposta, número de hoje, em quanto tempo vale, link; efeito e custo abrem na linha, uma por vez, sem mudar as colunas (K9) | `Choices` |
 | A11 | dado que não existe | travessão (`figures::NONE`) e nenhuma barra; zero é zero e ocupa lugar na escala | todos |
 | A12 | série sem anos guardados | o gráfico some; não se desenha linha de zeros | `Trend` |
 
@@ -83,7 +86,7 @@ C7 vale para gráfico de muitas marcas.
 |---|---|
 | F1 | Papel e dossiê de meados do século. Cor, tamanho, espaço e raio só saem de `tokens` e `palette`; a tela não tem cor nem medida literal. Cor e tamanho de letra: garantidos por `tests/style_tokens.rs`. Espaço e largura literais: **pendente**. |
 | F2 | Cor pela função. Identidade: `palette::SERIES`, em ordem fixa, no máximo cinco. Grandeza: uma cor só. Bom e ruim: cores reservadas, sempre com sinal, ícone ou rótulo. Texto nunca usa a cor da série. |
-| F2b | O círculo da caneta vermelha é só da página aberta (`page_tabs`). Filtro, modo e valor escolhidos têm sublinhado grosso em tinta comum (`segmented`). O que vai mal tem ícone e palavras em vermelho (`warn`), ou o sinal do número. |
+| F2b | O círculo da caneta vermelha é só da página aberta (`page_tabs`). Filtro, modo e valor escolhidos têm sublinhado grosso em tinta comum (`segmented`). O que vai mal tem ícone e palavras em vermelho (`warn`; `warn_row` quando a linha inteira leva a ele), ou o sinal do número. |
 | F3 | Ícone próprio, em gravura, primeiro. Foto só de domínio público ou CC0, com arquivo de fontes. |
 | F4 | Inspiração de mecânica de outro jogo pode; o desenho dele não se copia. |
 | F5 | Grupo de leis tem emblema (`areas::paint`): uma figura cheia, de uma tinta só, que se lê a 24 px, na linha dele na lista e em nenhum outro lugar. Não copia emblema que exista nem é símbolo político. O que se escolheu à esquerda não se repete no meio. Quadro vazio à espera de foto não entra. |
@@ -179,3 +182,7 @@ Valem sobre A a J onde contradizem.
 | K13 | J11 | os prints da pasta incluem, em 1280 × 720, filtro ligado, marca fora dele, fila e subtotal ao mesmo tempo |
 | K14 | F1 | os medidores vão a duas filas quando uma cortaria nome ou número; nome cortado não é nome |
 | K15 | A2, C4 | lista de bens: a barra é de uma medida só, e a outra é número ao lado, com o cabeçalho dizendo qual é qual |
+| K16 | C3, I9 | um catálogo do que se pode pedir: todos os tipos à vista, por domínio, com o nome inteiro (quebra em duas linhas, nunca se corta). O que não se pode ter diz por quê e leva ao que o abre; "comprado fora" é uma marca numa coluna própria | `orders::Entry`, `orders::catalogue_head` |
+| K17 | A10 | uma escada de gerações: a que o pedido recebe sob uma faixa grossa, a seguinte com o que muda e o sinal, as outras só pelo nome. Tipo de uma geração só não tem escada | `orders::ladder` |
+| K18 | F2, K6 | um pedido em preparo: tipo e origem, quantidade, andamento ou motivo da parada, mês da entrega, cada um na sua coluna. O título conta os parados, também com a fila fechada | `orders::Queued`, `orders::queued_heads` |
+| K19 | I6, H8 | o que limita ou atrasa um pedido fica ao lado dos números e nunca empurra o botão: tinta de perigo para o que corta, tinta comum para o atraso | `orders::notice` |

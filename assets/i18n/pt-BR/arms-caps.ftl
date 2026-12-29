@@ -22,12 +22,12 @@ arms-units-artillery = { $count ->
 arms-units-army = { $n } homens
 arms-units-capital_ships = { $n } toneladas de navios capitais
 arms-units-carriers = { $n } toneladas de porta-aviões
-orders-arms-cap = Teto do tratado: { $cap }. O país tem e encomendou: { $held }.
+orders-arms-cap = Teto do tratado: { $cap }. O país tem e pediu: { $held }.
 orders-arms-allowed = O país já decidiu passar deste teto: cada mês acima dele é uma quebra do acordo.
-orders-arms-cut = A encomenda será cortada no teto: { $count ->
-    [0] nenhum elemento entra.
-    [one] entra { $kept } elemento.
-   *[other] entram { $kept } elementos.
+orders-arms-cut = { $kept ->
+    [0] Nada deste pedido cabe no teto do tratado.
+    [1] Entra 1 de { $asked } no teto do tratado.
+   *[other] Entram { $kept } de { $asked } no teto do tratado.
 }
 orders-arms-breach = Passar do teto…
 orders-arms-breach-explain = O país passa do teto do tratado nesta categoria até o fim da partida. Cada mês acima dele é uma quebra do acordo: as duas reputações caem, e os outros signatários ganham causa e podem suspender o que davam em troca.

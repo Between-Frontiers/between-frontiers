@@ -450,6 +450,7 @@ pub fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     bf_ui_kit::gap(ui, space::MD);
 
     // The rate: the government's only while the bank answers to it.
+    super::seek::here(ui, super::seek::Spot::Rate);
     let who = holder(cx, v, Lever::PolicyRate).unwrap_or(Holder::Folder);
     let now_rate = fx(m.policy_rate);
     let kept = now(cx, v).rate;

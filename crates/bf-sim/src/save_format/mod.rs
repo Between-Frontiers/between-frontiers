@@ -161,10 +161,14 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 ///      (`PowerLinesState::{works, asked, due, requests}`).
 /// 119. the economic crisis of each country (`GameWorld::slump`).
 /// 120. the men disbanded and not yet in the reserve (`GameWorld::discharged`).
+/// 121. the journeys of the contingents (`Contingent::march`).
+/// 122. the goals of men by theatre and who is out of them (`CountryContingents::goals`,
+///      `Contingent::pinned`).
+/// 123. the laws on their way (`GameWorld::bills`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-pub const WORLD_VERSION: u32 = 120;
+pub const WORLD_VERSION: u32 = 123;
 
 /// Why a snapshot does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -408,6 +412,9 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         117 => return Ok(v117_to_v118(decode_snapshot(body)?)),
         118 => return Ok(v118_to_v119(decode_snapshot(body)?)),
         119 => return Ok(v119_to_v120(decode_snapshot(body)?)),
+        120 => return Ok(v120_to_v121(decode_snapshot(body)?)),
+        121 => return Ok(v121_to_v122(decode_snapshot(body)?)),
+        122 => return Ok(v122_to_v123(decode_snapshot(body)?)),
         WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };

@@ -10,7 +10,9 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
+use bf_sim::bills::{Bill, BillsSetup, Reading as TermReading, Rest};
 use bf_sim::game::{GameCommand, GameWorld, Rules};
+use bf_sim::governing::GoverningSetup;
 use bf_sim::politics::{
     Bound, CATEGORIES, Combine, EFFECTS, GoalRef, InterestGroupsFile, LawsFile, LawsInForce,
     Measure, MovementsFile, Politics, ScenarioLawsFile, Scope,
@@ -45,11 +47,23 @@ pub struct Live {
     /// Laws the country lacks the technology to enter, with the technology's key and the stage
     /// asked for (`law_needs_tech`, [`Live::locks`]).
     pub locked: Vec<(u16, String, Stage)>,
+    /// The laws that take time (`law_takes_time`, [`Live::terms`]); `None` with the switch off.
+    pub bills: Option<Bills>,
     /// The tax the budget asks for and each class's income: a ceiling above what is asked for
     /// moves nobody. `None` before the simulation measured them.
     pub taxes: Option<TaxContext>,
     /// What the Government folder shows ([`Live::board`]).
     pub board: Option<Board>,
+}
+
+/// The country's bill and what each law would meet if it were proposed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Bills {
+    /// By law, those that wait for a term.
+    pub terms: Vec<(u16, TermReading)>,
+    pub open: Option<Bill>,
+    /// The laws that fell and keep their subject at rest.
+    pub rests: Vec<Rest>,
 }
 
 impl Live {
@@ -72,6 +86,7 @@ impl Live {
             pending: p.pending_laws(c).collect(),
             changes: p.law_changes(c).cloned().collect(),
             locked: Vec::new(),
+            bills: None,
             taxes: p.taxes.get(c).copied(),
             board: None,
         })
@@ -89,6 +104,33 @@ impl Live {
                 Some((l as u16, tree.techs[usize::from(t)].key.clone(), stage))
             })
             .collect();
+        self
+    }
+
+    /// The same politics with the bill of the country and the term of each law (`law_takes_time`).
+    #[must_use]
+    pub fn terms(
+        mut self,
+        world: &GameWorld,
+        politics: &Politics,
+        (bills, governing): (&BillsSetup, &GoverningSetup),
+        date: Date,
+    ) -> Self {
+        let Some(c) = world.countries.iter().position(|(_, c)| c.tag == self.tag) else {
+            return self;
+        };
+        let of = |l: usize| {
+            let now = (*self.laws.get(usize::from(politics.laws[l].group))?)?;
+            (usize::from(now) != l).then_some(())?;
+            let r = bills.read(governing, politics, world, c, l, date)?;
+            Some((l as u16, r))
+        };
+        let resting = |r: &&Rest| usize::from(r.country) == c && date < r.until;
+        self.bills = Some(Bills {
+            terms: (0..politics.laws.len()).filter_map(of).collect(),
+            open: world.bills.of(c).cloned(),
+            rests: world.bills.rests.iter().filter(resting).cloned().collect(),
+        });
         self
     }
 
@@ -170,6 +212,12 @@ pub enum Blocked<'a> {
     NotHeld,
     /// Already asked for.
     Pending,
+    /// On its way to the vote.
+    Underway,
+    /// Another law is: one at a time.
+    Busy(usize),
+    /// A law of the group fell, and nobody brings the subject back before this day.
+    Resting(Date),
     /// The country lacks a technology (its key) at the stage the law asks for.
     NeedsTech(&'a str, Stage),
 }
@@ -410,6 +458,7 @@ impl LawsView {
 
     pub fn is_pending(&self, law: usize) -> bool {
         self.sent.contains(&law)
+            || self.underway(law).is_some()
             || self
                 .live
                 .as_ref()
@@ -637,20 +686,65 @@ impl LawsView {
         found.map(|(_, tech, stage)| (tech.as_str(), *stage))
     }
 
+    fn bills(&self) -> Option<&Bills> {
+        self.live.as_ref()?.bills.as_ref()
+    }
+
+    /// The bill for `law`, on its way.
+    pub fn underway(&self, law: usize) -> Option<&Bill> {
+        let bill = self.bills()?.open.as_ref();
+        bill.filter(|b| usize::from(b.law) == law)
+    }
+
+    /// What `law` meets on its way to a vote; `None` for one in force the next day.
+    pub fn term(&self, law: usize) -> Option<&TermReading> {
+        let mut all = self.bills()?.terms.iter();
+        all.find(|(l, _)| usize::from(*l) == law).map(|(_, r)| r)
+    }
+
+    /// The month `law` would be voted in, as things stand: proposed on `date`, or on its way.
+    pub fn vote(&self, law: usize, date: Date) -> Option<(i32, u8)> {
+        let months = self.term(law)?;
+        let bill = self.underway(law);
+        let left = months.months_left(bill.map_or(0, |b| b.done));
+        // On the 1st, a bill already open still moves today; one proposed today does not.
+        let first = u32::from(bill.is_none() || date.day != 1);
+        let at = u32::from(date.month) - 1 + first + left - 1;
+        Some((date.year + (at / 12) as i32, (at % 12) as u8 + 1))
+    }
+
     /// The command that asks for `law`, or why it cannot be asked for now.
     pub fn propose(&self, law: usize) -> Result<GameCommand, Blocked<'_>> {
         match self.in_force(self.law_group(law)) {
             None => Err(Blocked::NotHeld),
             Some(c) if c == law => Err(Blocked::InForce),
+            Some(_) if self.underway(law).is_some() => Err(Blocked::Underway),
             Some(_) if self.is_pending(law) => Err(Blocked::Pending),
             Some(_) => match self.lock(law) {
                 Some((tech, stage)) => Err(Blocked::NeedsTech(tech, stage)),
-                None => Ok(GameCommand::SetLaw {
-                    tag: self.tag.clone(),
-                    law: law as u16,
-                }),
+                None => match self.waits(law) {
+                    Some(why) => Err(why),
+                    None => Ok(GameCommand::SetLaw {
+                        tag: self.tag.clone(),
+                        law: law as u16,
+                    }),
+                },
             },
         }
+    }
+
+    /// The bill in the way of `law`, one open or one that fell. A law with no term waits for none.
+    fn waits(&self, law: usize) -> Option<Blocked<'_>> {
+        self.term(law)?;
+        let bills = self.bills()?;
+        if let Some(b) = &bills.open {
+            return Some(Blocked::Busy(b.law.into()));
+        }
+        let group = self.law_group(law);
+        let mut rests = bills.rests.iter();
+        rests
+            .find(|r| self.law_group(r.law.into()) == group)
+            .map(|r| Blocked::Resting(r.until))
     }
 }
 
@@ -804,6 +898,7 @@ mod tests {
             pending: Vec::new(),
             changes: Vec::new(),
             locked: Vec::new(),
+            bills: None,
             taxes: None,
             board: None,
         };
@@ -839,6 +934,7 @@ mod tests {
             pending: Vec::new(),
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
+            bills: None,
             taxes: None,
             board: None,
         });
@@ -846,6 +942,65 @@ mod tests {
         assert_eq!(view.propose(other).err(), Some(waits));
         // The law in force is in force, whatever the country knows.
         assert_eq!(view.propose(current).err(), Some(Blocked::InForce));
+    }
+
+    /// With the laws that take time, the month of the vote and what holds a second bill back.
+    #[test]
+    fn a_bill_holds_the_place_of_the_others() {
+        use bf_sim::game::{GameCommand, Session};
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = bf_sim::data::GameData::load_with(&root, "who_governs,law_takes_time")
+            .expect("game data");
+        let start = Date::new(1925, 1, 1);
+        let mut s = Session::new(data.new_world(), 1925, start, 7, Some(data.rules()));
+        s.submit(GameCommand::ChoosePlayer { tag: "USA".into() });
+        s.sim.run_until(Date::new(1925, 1, 4));
+        let rules = data.rules();
+        let setups = (
+            rules.bills.as_deref().unwrap(),
+            rules.governing.as_deref().unwrap(),
+        );
+        let politics = rules.politics.as_deref().unwrap();
+        let read = |s: &Session| {
+            let date = s.clock().date;
+            let clock = std::time::Instant::now();
+            let live = Live::read(s.world(), Some("USA")).unwrap();
+            let live = live.terms(s.world(), politics, setups, date);
+            println!("every term read in {:?}", clock.elapsed());
+            (catalogue().country("USA", Some(&live)).unwrap(), date)
+        };
+        let (view, date) = read(&s);
+        let taxation = view.politics().group("taxation").unwrap();
+        let current = view.in_force(taxation);
+        let other = |v: &LawsView, group: usize| {
+            let now = v.in_force(group);
+            v.laws_of(group)
+                .into_iter()
+                .find(|&l| Some(l) != now)
+                .unwrap()
+        };
+        let law = other(&view, taxation);
+        assert_eq!(view.term(current.unwrap()), None);
+        let left = view.term(law).unwrap().months_left(0);
+        let at = 1925 * 12 + left;
+        assert_eq!(
+            view.vote(law, date),
+            Some(((at / 12) as i32, (at % 12) as u8 + 1))
+        );
+        let government = view.politics().group("government").unwrap();
+        assert_eq!(view.vote(other(&view, government), date), None);
+        s.submit(view.propose(law).unwrap());
+        s.sim.run_until(Date::new(1925, 1, 6));
+
+        let (view, _) = read(&s);
+        assert_eq!(view.propose(law), Err(Blocked::Underway));
+        assert!(view.is_pending(law) && view.in_force(taxation) == current);
+        let press = other(&view, view.politics().group("press").unwrap());
+        assert_eq!(view.propose(press), Err(Blocked::Busy(law)));
+        assert!(view.propose(other(&view, government)).is_ok());
+        // The 1st moves the open bill that same day: the month does not change by waiting.
+        let vote = view.vote(law, Date::new(1925, 1, 31));
+        assert_eq!(view.vote(law, Date::new(1925, 2, 1)), vote);
     }
 
     #[test]
@@ -898,6 +1053,7 @@ mod tests {
             pending: Vec::new(),
             changes: Vec::new(),
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
+            bills: None,
             taxes: None,
             board: None,
         };

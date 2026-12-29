@@ -200,7 +200,8 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
 fn systems_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     let view = world.live_power.as_deref();
     let near = |s: usize| world.states.get(s).map_or(&[][..], |s| &s.def.neighbours);
-    let hues = view.map_or_else(Vec::new, |v| v.colours(colors::SYSTEMS.len(), near));
+    let place = |s: usize| world.states.get(s).map_or((0.0, 0.0), |s| s.def.center);
+    let hues = view.map_or_else(Vec::new, |v| v.colours(colors::SYSTEMS.len(), near, place));
     for p in &world.provinces {
         out[p.def.id as usize] = opaque(match view.zip(p.state) {
             Some((v, s)) => match v.of.get(s).copied().flatten() {

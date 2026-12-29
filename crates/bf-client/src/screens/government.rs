@@ -236,6 +236,8 @@ pub struct TabContext<'a> {
     pub open_forces_entry: &'a mut bool,
     /// The link to the monuments, in the Agendas, was pressed.
     pub open_monuments: &'a mut bool,
+    /// The link to the agreement of this id, in the Agendas, was pressed.
+    pub open_agreement: &'a mut Option<u32>,
 }
 
 #[derive(Default)]
@@ -259,6 +261,8 @@ pub struct GovernmentResponse {
     pub open_forces_entry: bool,
     /// Open the Agendas on the monuments, in place of this window.
     pub open_monuments: bool,
+    /// Open the Agendas on the agreements, at the one of this id, in place of this window.
+    pub open_agreement: Option<u32>,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -440,6 +444,7 @@ pub fn show(
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
+            open_agreement: &mut out.open_agreement,
         };
         // What stays while the tab scrolls.
         match *tab {
@@ -456,7 +461,11 @@ pub fn show(
         // So does each page of the forces, and each step of the first one.
         let page = match *tab {
             Tab::Forces if cx.orders.page == super::forces::Page::Strength => {
-                (cx.orders.page as u8, cx.orders.step as u8)
+                let part = match cx.orders.step {
+                    super::forces::Step::Orders => super::orders::part(cx.orders),
+                    _ => 0,
+                };
+                (cx.orders.page as u8, cx.orders.step as u8 + part)
             }
             Tab::Forces => (cx.orders.page as u8, 0),
             _ => (0, 0),

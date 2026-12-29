@@ -211,6 +211,11 @@ impl Shared {
     pub fn toast(&mut self, text: String, now: f64) {
         self.toast = Some((text, now + 2.5));
     }
+
+    /// The notice on screen. It is painted, not laid out, so the tests read it here.
+    pub fn toasted(&self) -> Option<&str> {
+        self.toast.as_ref().map(|t| t.0.as_str())
+    }
 }
 
 fn load_i18n(paths: &Paths, locale: Locale) -> Result<I18n, bf_i18n::LoadError> {
@@ -231,7 +236,12 @@ pub enum Transition {
     /// Choose another country to play in a saved campaign (the campaigns' "⋯" menu, or the game
     /// when the player's country no longer exists).
     SwitchCountry(Save),
+    /// Open a campaign.
     Game(Save),
+    /// Open a campaign on one of its points, by the name the player knows it by.
+    Point(Save, String),
+    /// The campaign being loaded is ready, or could not be opened.
+    Opened(Result<Box<screens::game::State>, String>),
     Quit,
 }
 
@@ -322,7 +332,8 @@ impl App {
         }
     }
 
-    pub fn apply(&mut self, transition: Transition, ctx: &egui::Context) {
+    /// The map without the choices and the owners of the campaign being left.
+    fn clear_desk(&mut self, ctx: &egui::Context) {
         let shared = &mut self.shared;
         if let Some(view) = &mut shared.map_view {
             view.camera = None;
@@ -344,6 +355,25 @@ impl App {
         if owners_changed {
             shared.rebuild_map(ctx);
         }
+    }
+
+    /// Opens a campaign behind the loading screen: the work goes to a thread of its own and the
+    /// frame goes on being drawn. `point` is the name of the point it goes back to, if it does.
+    pub fn load(&mut self, save: Save, point: Option<String>, ctx: &egui::Context) {
+        self.clear_desk(ctx);
+        // The campaign being left goes first: two worlds need not fit in memory.
+        let drawings = match std::mem::replace(&mut self.screen, Screen::Menu) {
+            Screen::Game(mut old) => Some(old.take_drawings()),
+            _ => None,
+        };
+        let state = screens::loading::State::start(&self.shared, save, point, drawings, ctx);
+        self.screen = Screen::Loading(Box::new(state));
+    }
+
+    /// Changes the screen at once; a campaign is loaded before it returns (tests, tools).
+    pub fn apply(&mut self, transition: Transition, ctx: &egui::Context) {
+        self.clear_desk(ctx);
+        let shared = &mut self.shared;
         self.screen = match transition {
             Transition::Menu => {
                 shared.refresh_saves();
@@ -363,24 +393,17 @@ impl App {
                 shared.rebuild_map(ctx);
                 Screen::Pick(state)
             }
-            Transition::Game(save) => match screens::game::State::new(shared, save, ctx) {
-                Ok(mut state) => {
+            Transition::Game(save) | Transition::Point(save, _) => {
+                let opened = screens::game::State::new(shared, save, ctx).map(|mut state| {
                     // Another point of the same campaign: the drawings on the map stay.
                     if let Screen::Game(old) = &mut self.screen {
-                        state.keep_drawings(old);
+                        state.keep_drawings(old.take_drawings());
                     }
-                    Screen::Game(Box::new(state))
-                }
-                Err(e) => {
-                    let now = ctx.input(|i| i.time);
-                    let msg = shared
-                        .i18n
-                        .tr_args("saves-error-load", &[("error", bf_i18n::Arg::String(e))]);
-                    shared.toast(msg, now);
-                    shared.refresh_saves();
-                    Screen::Saves(screens::saves::State::new(shared))
-                }
-            },
+                    Box::new(state)
+                });
+                opened_screen(shared, opened, ctx)
+            }
+            Transition::Opened(opened) => opened_screen(shared, opened, ctx),
             Transition::Quit => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
@@ -576,6 +599,26 @@ fn add_rivers(
     Ok(Rivers::new(&rivers))
 }
 
+/// The campaign's screen, or the campaigns with the cause when it could not be opened.
+fn opened_screen(
+    shared: &mut Shared,
+    opened: Result<Box<screens::game::State>, String>,
+    ctx: &egui::Context,
+) -> Screen {
+    match opened {
+        Ok(state) => Screen::Game(state),
+        Err(e) => {
+            let now = ctx.input(|i| i.time);
+            let msg = shared
+                .i18n
+                .tr_args("saves-error-load", &[("error", bf_i18n::Arg::String(e))]);
+            shared.toast(msg, now);
+            shared.refresh_saves();
+            Screen::Saves(screens::saves::State::new(shared))
+        }
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         apply_scale(ui.ctx(), self.shared.scale_choice());
@@ -607,7 +650,11 @@ impl eframe::App for App {
         self.scale_controls(ui, screen);
         if let Some(t) = transition {
             let ctx = ui.ctx().clone();
-            self.apply(t, &ctx);
+            match t {
+                Transition::Game(save) => self.load(save, None, &ctx),
+                Transition::Point(save, name) => self.load(save, Some(name), &ctx),
+                t => self.apply(t, &ctx),
+            }
             ctx.request_repaint();
         }
         self.play_sounds(ui.ctx());

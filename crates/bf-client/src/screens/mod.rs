@@ -9,6 +9,7 @@ pub mod defence_folder;
 pub mod defence_strip;
 pub mod defence_table;
 pub mod demand;
+pub mod economic_crisis;
 pub mod economy;
 pub mod embargo;
 pub mod fleet;
@@ -31,12 +32,14 @@ pub mod issuance;
 pub mod journal;
 pub mod keys_editor;
 pub mod keys_sheet;
+pub mod law_term;
 pub mod laws;
 pub mod ledger;
 pub mod lens_panel;
 pub mod levers;
 pub mod liberate;
 pub mod lines_map;
+pub mod loading;
 pub mod map_menu;
 pub mod map_pick;
 pub mod menu;
@@ -47,6 +50,7 @@ pub mod money_folder;
 pub mod monuments;
 pub mod mood_chart;
 pub mod nuclear;
+pub mod orders;
 pub mod outliner;
 pub mod pen;
 pub mod pick;
@@ -61,6 +65,7 @@ pub mod resettle;
 pub mod saves;
 pub mod scorch;
 pub mod sea_lens;
+pub mod seek;
 pub mod settings;
 pub mod shortcuts_chip;
 pub mod state_panel;
@@ -93,6 +98,8 @@ pub enum Screen {
     Settings(Box<Screen>),
     Saves(saves::State),
     Pick(pick::State),
+    /// A campaign being opened.
+    Loading(Box<loading::State>),
     Game(Box<game::State>),
 }
 
@@ -122,6 +129,7 @@ pub fn show(
         }
         Screen::Saves(state) => saves::show(state, shared, ui, rect),
         Screen::Pick(state) => pick::show(state, shared, ui, rect),
+        Screen::Loading(state) => loading::show(state, shared, ui, rect),
         Screen::Game(state) => game::show(state, shared, ui, rect),
     }
 }
@@ -304,6 +312,14 @@ pub fn window_grip_in(
 pub fn frame(ui: &mut Ui, rect: Rect, name: &str) {
     bf_ui_kit::paint_overlay(ui, rect);
     mark_frame(ui, rect, name);
+}
+
+/// From this width on, in points, what is read from afar goes a step up the scale of letters.
+const LARGE: f32 = 1600.0;
+
+/// The screen is large ([`bf_ui_kit::larger`]).
+pub fn large(ctx: &egui::Context) -> bool {
+    ctx.content_rect().width() >= LARGE
 }
 
 /// [`frame`] of a window: a sheet on its card.

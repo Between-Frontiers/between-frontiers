@@ -379,3 +379,22 @@ fn one_takes_the_singular() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Every type of force with more than one generation has a name for each, in every locale: the id
+/// is built at run time (`generation-{unit}-{n}`).
+#[test]
+fn every_generation_has_a_name() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let data = bf_sim::data::GameData::load(&root).expect("game data");
+    let military = data.rules().war.expect("forces on").0;
+    let ids: Vec<String> = (military.types.iter())
+        .filter(|u| u.generations.len() > 1)
+        .flat_map(|u| (1..=u.generations.len()).map(|n| format!("generation-{}-{n}", u.key)))
+        .collect();
+    assert!(!ids.is_empty(), "no type has a second generation");
+    for locale in Locale::ALL {
+        let i18n = I18n::load(&root.join("assets/i18n"), locale).unwrap();
+        let missing: Vec<&String> = ids.iter().filter(|id| !i18n.has(id)).collect();
+        assert!(missing.is_empty(), "{locale} lacks: {missing:#?}");
+    }
+}

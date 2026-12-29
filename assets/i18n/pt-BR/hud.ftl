@@ -58,6 +58,8 @@ tile-balance = Saldo do orçamento
 tile-balance-tip = Estimativa anual = (receita − despesa) da última semana × 52. Inclui impostos, estatais, alfândega e pagamentos de dívida entre governos nos dois sentidos.
 tile-taxes = Impostos
 tile-taxes-tip = Impostos da última semana × 52 ÷ PIB do ano passado.
+tile-first-week = As contas da primeira semana fecham em { $date }.
+tile-expected = Valor previsto para a primeira semana, que fecha em { $date }.
 tile-debt = Dívida pública
 tile-debt-tip = Títulos e dívida com o banco central ÷ PIB do ano passado. Exclui dívidas entre governos.
 tile-gdp-with-colonies = O PIB do ano passado inclui as colônias.

@@ -309,6 +309,8 @@ fn the_men_disbanded_reach_the_reserve() {
                 transit: 0,
                 from: None,
                 cohesion: Fixed::ONE,
+                march: None,
+                pinned: false,
             });
             world.contingents.countries = vec![cc];
         }

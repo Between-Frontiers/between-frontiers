@@ -136,13 +136,40 @@ pub fn roomy<R>(ui: &mut egui::Ui, on: bool, add: impl FnOnce(&mut egui::Ui) -> 
         .inner
 }
 
+/// Tag of a part of the screen a step up the scale of letters.
+const LARGER: &str = "bf.larger";
+
+/// Draws `add` a step up the scale of letters where `on`: on a large screen, what is read from the
+/// map. The rows and the boxes keep their size.
+pub fn larger<R>(ui: &mut egui::Ui, on: bool, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if !on {
+        return add(ui);
+    }
+    let tag = egui::UiStackInfo::default().with_tag(LARGER);
+    ui.scope_builder(egui::UiBuilder::new().ui_stack_info(tag), add)
+        .inner
+}
+
+fn is_larger(ui: &egui::Ui) -> bool {
+    ui.stack().iter().any(|level| level.tags().contains(LARGER))
+}
+
+/// A size of letter from the scale, as it is drawn here ([`larger`]).
+pub fn lettered(ui: &egui::Ui, size: f32) -> f32 {
+    if is_larger(ui) { size + 2.0 } else { size }
+}
+
 pub(crate) fn is_roomy(ui: &egui::Ui) -> bool {
     ui.stack().iter().any(|level| level.tags().contains(ROOMY))
 }
 
-/// A size of letter from the scale, as it is drawn here ([`roomy`]).
+/// A size of letter from the scale, as it is drawn here ([`roomy`] or [`larger`]).
 pub fn sized(ui: &egui::Ui, size: f32) -> f32 {
-    if is_roomy(ui) { size + 2.0 } else { size }
+    if is_roomy(ui) {
+        size + 2.0
+    } else {
+        lettered(ui, size)
+    }
 }
 
 /// The height of a row, as it is drawn here ([`roomy`]).

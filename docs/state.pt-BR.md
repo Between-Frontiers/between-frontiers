@@ -70,6 +70,23 @@ dívida total; `Budget::interest`, o juro da semana.
 - **Sem emissão invisível:** o substituto do banco central da fase 1 (dinheiro criado no Tesouro
   quando havia fábrica ociosa) acabou. A diferença entre despesa e receita vira título.
 
+### As contas do primeiro dia
+
+O mundo abre com caixa, dívida, folha e serviços públicos, mas as contas da "semana passada"
+(receita, compras, juros e dívida do `Budget`) só existem depois que a primeira semana fecha, na
+primeira segunda-feira. Até lá a tela pode mostrar `public::opening_accounts`, que faz a conta de
+uma semana pela regra do orçamento: a receita é a média que o cenário calcula, o juro é o da dívida
+em mãos privadas e as compras são as de `goods_budget`. Obras ficam em zero.
+
+- **Vale também para país novo.** O teste é conta vazia (receita e compras em zero), não a data: um
+  país criado no meio do jogo, se já tem receita média, recebe essas contas até fechar a primeira
+  semana dele.
+- **Só leitura.** A função não escreve no mundo. Gravar essas contas na abertura muda a simulação:
+  com o perfil `play` o PIB mundial de 1925 caía 0,9 % (medido em 2026-12-28). A suspeita, não
+  provada, é uma regra que as lê antes de a primeira semana fechar.
+- **É número da regra, não da história.** Todo país abre com a mesma dívida e o mesmo juro em
+  relação ao PIB; a tela não deve apresentar essas contas como as de um ano real.
+
 ## Obra pública
 
 Todo mês, o dinheiro acima da reserva é dividido entre quatro categorias pelos pesos do país

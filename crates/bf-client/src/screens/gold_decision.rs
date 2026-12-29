@@ -1,8 +1,8 @@
 //! The Agendas' decision on the gold standard (slice 5): adhere (at the prewar parity or the
 //! day's rate), leave (to float or behind exchange control), or hand the regime back to the
-//! historical rule. Each choice says what it would mean this week (`gold::preview`): the
-//! parity, the cover it would give against the legal cover and the floor, the points above the
-//! Taylor rule that asks for, and how far the parity sits from the market. A choice the rule
+//! historical rule. Each choice says what it would mean this week (`gold::preview`): the interest
+//! rate today and after, the cover it would give against the legal cover and the floor, and the
+//! parity where it is not the one of today, with how far it sits from the market. A choice the rule
 //! refuses shows disabled with why. Two steps, with a restore point before.
 
 use bf_i18n::{Arg, I18n};
@@ -49,18 +49,46 @@ fn offered(regime: Regime) -> Vec<GoldChoice> {
         .collect()
 }
 
-fn preview_lines(i18n: &I18n, c: GoldChoice, p: &Preview) -> Vec<(String, egui::Color32)> {
+/// The interest rate today and with the choice.
+fn rate_line(i18n: &I18n, g: &GoldView, p: &Preview) -> String {
+    let written = |x: f64| pct(i18n, x, 1);
+    let (now, next) = (written(g.rate), written(g.rate_with(p)));
+    let id = if g.rate_fixed {
+        "gold-decision-rate-fixed"
+    } else if now == next {
+        "gold-decision-rate-same"
+    } else {
+        "gold-decision-rate"
+    };
+    i18n.tr_args(id, &[("now", arg(now)), ("next", arg(next))])
+}
+
+/// What a choice would give; `rate`: with its own interest rate, not the same in all of them.
+fn preview_lines(
+    i18n: &I18n,
+    g: &GoldView,
+    c: GoldChoice,
+    p: &Preview,
+    rate: bool,
+) -> Vec<(String, egui::Color32)> {
     let pc = |x: f64| pct(i18n, x * 100.0, 0);
-    let mut out = vec![(
-        i18n.tr_args(
-            "gold-decision-parity",
-            &[
-                ("parity", arg(i18n.decimal(p.parity, 1))),
-                ("gap", arg(pct(i18n, p.gap * 100.0, 1))),
-            ],
-        ),
-        color::TEXT_MUTED,
-    )];
+    let mut out = Vec::new();
+    if rate {
+        out.push((rate_line(i18n, g, p), color::TEXT));
+    }
+    // The one of today is written once, above the choices.
+    if (p.parity - g.today).abs() >= 0.05 {
+        out.push((
+            i18n.tr_args(
+                "gold-decision-parity",
+                &[
+                    ("parity", arg(i18n.decimal(p.parity, 1))),
+                    ("gap", arg(pct(i18n, p.gap * 100.0, 1))),
+                ],
+            ),
+            color::TEXT_MUTED,
+        ));
+    }
     if matches!(c, GoldChoice::Prewar | GoldChoice::Market) {
         let slack = (p.cover - p.legal) * 100.0;
         let tone = if p.cover >= p.legal {
@@ -92,7 +120,7 @@ fn preview_lines(i18n: &I18n, c: GoldChoice, p: &Preview) -> Vec<(String, egui::
             ),
             tone,
         ));
-        if p.defense > 0.0 {
+        if p.defense > 0.0 && !g.rate_fixed {
             out.push((
                 i18n.tr_args(
                     "gold-decision-defense",
@@ -107,6 +135,12 @@ fn preview_lines(i18n: &I18n, c: GoldChoice, p: &Preview) -> Vec<(String, egui::
         color::TEXT_MUTED,
     ));
     out
+}
+
+fn plain(ui: &mut Ui, line: &str, tone: egui::Color32) {
+    let font = bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL);
+    let text = egui::RichText::new(line).font(font).color(tone);
+    ui.add(egui::Label::new(text).wrap());
 }
 
 /// Draws the decision; `Some(choice)` once confirmed (`Some(None)`: back to the rule).
@@ -133,11 +167,28 @@ pub fn show(
             &i18n.tr_args("gold-pending", &[("choice", arg(i18n.tr(choice_key(c))))]),
         );
     }
+    let today = if g.regime == Regime::Float {
+        "gold-decision-float-today"
+    } else {
+        "gold-decision-parity-today"
+    };
+    let parity = [("parity", arg(i18n.decimal(g.today, 1)))];
+    bf_ui_kit::small(ui, &i18n.tr_args(today, &parity));
+    let of = |c: &GoldChoice| CHOICES.iter().position(|x| x == c).unwrap_or(0);
+    // The interest rate is written once, above the choices, where they all give the same.
+    let mut rates: Vec<String> = (offered(g.regime).iter())
+        .filter_map(|c| g.choices.get(of(c))?.as_ref().ok())
+        .map(|p| rate_line(i18n, g, p))
+        .collect();
+    rates.dedup();
+    let one = rates.len() == 1;
+    if one {
+        plain(ui, &rates[0], color::TEXT);
+    }
     bf_ui_kit::gap(ui, space::SM);
     let width = ui.available_width();
     for (k, c) in offered(g.regime).into_iter().enumerate() {
-        let ix = CHOICES.iter().position(|x| *x == c).unwrap_or(0);
-        let preview = g.choices.get(ix).copied();
+        let preview = g.choices.get(of(&c)).copied();
         ui.group(|ui| {
             ui.set_width(width - space::LG);
             let title = i18n.tr(&format!("{}-title", choice_key(c)));
@@ -155,15 +206,8 @@ pub fn show(
                     {
                         state.confirm = Some(Some(c));
                     }
-                    for (line, tone) in preview_lines(i18n, c, &p) {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(line)
-                                    .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
-                                    .color(tone),
-                            )
-                            .wrap(),
-                        );
+                    for (line, tone) in preview_lines(i18n, g, c, &p, !one) {
+                        plain(ui, &line, tone);
                     }
                 }
                 Some(Err(Refusal::NoPrewarParity)) | None => {

@@ -1,5 +1,6 @@
 //! The gallery of the kit: one sample of each component of `docs/design-rules.md`, on one sheet, to
-//! judge them together. The numbers are made up. Prints 550 and 551.
+//! judge them together, and the ones of the orders of forces on another. The numbers are made up.
+//! Prints 550 to 552.
 //!
 //! `cargo test -p bf-client --release --test shots_design_kit -- --ignored`
 
@@ -10,11 +11,16 @@ use bf_ui_kit::figures::{
     Band, Bands, Bar, Cell, CompareRow, Dot, Group, Head, NONE, Part, RankedBars, Sides, Stat,
     Threshold, compare, dots, meter, seal, share_bar, sides, summary,
 };
+use bf_ui_kit::months::Months;
+use bf_ui_kit::orders::{
+    Entry, Far, Lock, Queued, Rung, catalogue_head, ladder, notice, queued_heads,
+};
 use bf_ui_kit::polity::{Asking, Level, Person, Standing, block_head, opened, part_row, two_sides};
+use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
     Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
-    tree, warn, warn_link,
+    tree, warn, warn_link, warn_row,
 };
 use egui::Ui;
 use egui_kittest::Harness;
@@ -33,6 +39,8 @@ fn numbers(ui: &mut Ui) {
         page_tabs(ui, &mut 0, &names(["Efetivo", "Pessoal", "Suprimentos"]));
         segmented(ui, &mut 1, &names(["Todos", "Terra", "Mar"]));
         warn(ui, "Faltam 2 mil fuzis: a munição dura 0,9 semana.");
+        let line = "4º mês · produção −10 % · 0 de 12";
+        warn_row(ui, "Crise econômica →", line);
     });
     block(ui, "C1 · A1 Resumo", |ui| {
         let stats = [
@@ -236,6 +244,68 @@ fn lists(ui: &mut Ui) {
         });
         dots(ui, &items, Some(("média", 2.7)));
     });
+    block(ui, "A9b Sinais de um alarme", |ui| {
+        let sign = |joins, label, now, limit, lit| Sign {
+            joins,
+            label,
+            now,
+            limit,
+            lit,
+            ..Sign::default()
+        };
+        let rows = [
+            sign("", "Produção", "−10 %", "−5 %", true),
+            Sign {
+                apart: true,
+                ..sign(
+                    "ou",
+                    "Corrida aos bancos",
+                    "nenhuma",
+                    "qualquer corrida",
+                    false,
+                )
+            },
+            sign("e", "Lucro", "−31 %", "−20 % por 3 meses", true),
+        ];
+        let end = signs(ui, ["Sinal", "Agora", "Limiar"], "aceso", &rows);
+        beside(ui, end, "Desemprego", "14 %", "+6 p.p. desde a abertura");
+    });
+    block(ui, "A10b Respostas", |ui| {
+        let rows = [
+            Choice {
+                state: ["em vigor", "desde mai. 1926"],
+                made: true,
+                label: ["Garantir os depósitos", "contra: corrida aos bancos"],
+                today: ["com garantia", ""],
+                pace: ["até 1 mês", ""],
+                link: "Leis",
+                ..Choice::default()
+            },
+            Choice {
+                state: ["disponível", ""],
+                label: ["Baixar os juros", "contra: queda do lucro"],
+                today: ["4 % ao ano", ""],
+                pace: ["1 semana", ""],
+                link: "Moeda",
+                ..Choice::default()
+            },
+            Choice {
+                state: ["não se aplica", "já fora do ouro"],
+                label: ["Sair do padrão-ouro", "contra: lucro das empresas"],
+                off: true,
+                ..Choice::default()
+            },
+        ];
+        let _ = Choices {
+            path: "gallery",
+            heads: ["Estado", "Resposta", "Hoje", "Vale em"],
+            rows: &rows,
+            open: Some(1),
+        }
+        .show(ui, |ui, _| {
+            small(ui, "Crédito mais barato para as empresas.");
+        });
+    });
     block(ui, "C3 a C5 Recolhido", |ui| {
         collapse(ui, "gallery.fold", "8 grupos indiferentes");
     });
@@ -276,6 +346,20 @@ fn graph(ui: &mut Ui) {
 }
 
 fn charts(ui: &mut Ui) {
+    block(ui, "Trabalho em curso", |ui| {
+        ui.horizontal_top(|ui| {
+            bf_ui_kit::dossier::filing(ui, egui::vec2(96.0, 96.0), 0.6);
+            ui.vertical(|ui| {
+                for (text, mark) in [
+                    ("Dados lidos", bf_ui_kit::dossier::StepMark::Done),
+                    ("Montando o mundo", bf_ui_kit::dossier::StepMark::Now),
+                    ("Gravar a campanha", bf_ui_kit::dossier::StepMark::Next),
+                ] {
+                    bf_ui_kit::dossier::step(ui, text, mark, 0.6);
+                }
+            });
+        });
+    });
     let shares = [
         ("0 a 14", "24 %", 24.0),
         ("15 a 64", "69 %", 69.0),
@@ -347,6 +431,43 @@ fn charts(ui: &mut Ui) {
         })
         .show(ui);
     });
+    block(ui, "A7b Mês a mês", |ui| {
+        let points = [
+            0.0, 0.01, 0.0, 0.01, 0.0, 0.0, -0.01, 0.0, -0.01, -0.04, -0.05, -0.07, -0.09, -0.1,
+            -0.1,
+        ];
+        Months {
+            points: &points,
+            texts: &[],
+            part: 3,
+            ends: ["mar. 1925", "mai. 1926"],
+            limit: (-0.05, "limiar −5 %"),
+            zero: "0 %",
+            parts: ["base", "medidos"],
+            now: "−10 %",
+            range: (-0.25, 0.05),
+            floor: "−25 %",
+            mark: Some((11, "abertura, mar. 1926")),
+            cut: None,
+        }
+        .show(ui);
+        let deep = points.map(|x| x * 3.1);
+        Months {
+            points: &deep,
+            texts: &[],
+            part: 3,
+            ends: ["mar. 1925", "mai. 1926"],
+            limit: (-0.05, "limiar −5 %"),
+            zero: "0 %",
+            parts: ["base", "medidos"],
+            now: "−30 %",
+            range: (-0.25, 0.05),
+            floor: "−25 %",
+            mark: None,
+            cut: Some((14, "−31 %")),
+        }
+        .show(ui);
+    });
     block(ui, "A10 Antes e depois", |ui| {
         let cell = |text, good| Cell { text, good };
         let now = [cell("× 1,0", None), cell("0", None)];
@@ -379,10 +500,153 @@ fn charts(ui: &mut Ui) {
     });
 }
 
+/// What a country can order and what it has on order (`bf_ui_kit::orders`).
+fn orders(ui: &mut Ui) {
+    block(ui, "Catálogo: tipo, de fora, bloqueado", |ui| {
+        columns(ui, 2, |cols| {
+            let kinds = [
+                [
+                    ("fighter", "Caças", true, None),
+                    (
+                        "helicopter",
+                        "Helicópteros",
+                        false,
+                        Some("Falta: Helicóptero"),
+                    ),
+                ],
+                [
+                    ("cruiser", "Cruzadores", false, None),
+                    ("submarine", "Submarinos", false, None),
+                ],
+            ];
+            let heads = [("fighter", "Ar", "um avião"), ("anchor", "Mar", "um navio")];
+            for ((ui, kinds), (mark, name, unit)) in cols.iter_mut().zip(kinds).zip(heads) {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                catalogue_head(ui, mark, name, unit);
+                for (troop, name, abroad, why) in kinds {
+                    let lock = why.map(|why| Lock {
+                        why,
+                        link: Some("Pesquisa ›"),
+                    });
+                    let entry = Entry {
+                        troop,
+                        name,
+                        height: 30.0,
+                        picked: troop == "cruiser",
+                        abroad,
+                        barred: false,
+                        lock,
+                        tip: "",
+                    };
+                    entry.show(ui);
+                }
+            }
+        });
+    });
+    block(ui, "Escada das gerações", |ui| {
+        let here = [("Custo por elemento", "£ 9 mil"), ("Por ano", "£ 2 mil")];
+        let next = [("Custo por elemento", "+£ 14 mil"), ("Por ano", "+£ 3 mil")];
+        let far = |name, locked| Far {
+            name,
+            note: "",
+            locked,
+        };
+        ladder(
+            ui,
+            Some(Rung {
+                name: "1ª · Biplano",
+                note: "o pedido sai nesta · 420 aviões em serviço",
+                rows: &here,
+                ..Rung::default()
+            }),
+            Some(Rung {
+                name: "2ª · Metálico",
+                note: "",
+                rows: &next,
+                lock: Some(Lock {
+                    why: "Falta: Revestimento resistente",
+                    link: Some("Pesquisa ›"),
+                }),
+                ..Rung::default()
+            }),
+            &[
+                far("3ª · A jato", true),
+                far("4ª · De mísseis", true),
+                far("5ª · Furtivo", true),
+            ],
+        );
+    });
+    block(ui, "Fila: andamento, parada, de fora", |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        queued_heads(ui, ["Tipo", "Pedido", "Andamento", "Entrega prevista"]);
+        let row = Queued {
+            cancel: "Cancelar",
+            cancel_on: true,
+            ..Queued::default()
+        };
+        let rows = [
+            Queued {
+                troop: "cruiser",
+                name: "Cruzadores · 1ª",
+                order: "10 navios",
+                progress: "4 de 10 entregues · 35 % do restante construído",
+                expected: "mar. 1927",
+                ..row
+            },
+            Queued {
+                troop: "infantry",
+                name: "Infantaria · 1ª",
+                origin: "colonial",
+                order: "8.000 homens",
+                progress: "Parado há 3 semanas por falta de verba",
+                alarm: true,
+                expected: "sem previsão",
+                ..row
+            },
+            Queued {
+                troop: "fighter",
+                name: "Caças",
+                origin: "comprado fora",
+                order: "24 aviões",
+                progress: "Aguarda fabricante",
+                alarm: true,
+                expected: NONE,
+                ..row
+            },
+        ];
+        for r in rows {
+            r.show(ui);
+        }
+    });
+    block(ui, "Aviso ao lado de um pedido", |ui| {
+        notice(ui, true, |ui| warn(ui, "Entra 1 de 3 no teto do tratado."));
+        notice(ui, false, |ui| {
+            small(ui, "O pedido entra na fila e começa quando sobrar.");
+        });
+    });
+}
+
+fn all(ui: &mut Ui) {
+    ui.spacing_mut().item_spacing.x = space::XXL;
+    columns(ui, 3, |cols| {
+        for (c, add) in cols.iter_mut().zip([numbers, lists, charts]) {
+            c.spacing_mut().item_spacing.x = space::SM;
+            add(c);
+        }
+    });
+}
+
 #[test]
 #[ignore = "needs a GPU or a software Vulkan driver"]
 fn the_gallery_of_the_kit() {
-    for (n, size) in [(550, [1280.0, 900.0]), (551, [1920.0, 1080.0])] {
+    type Sheet = (u32, [f32; 2], fn(&mut Ui));
+    let sheets: [Sheet; 4] = [
+        (550, [1280.0, 900.0], all),
+        (551, [1920.0, 1080.0], all),
+        (552, [980.0, 760.0], orders),
+        (553, [460.0, 760.0], polity),
+    ];
+    for (n, size, add) in sheets {
         let mut dressed = false;
         let mut h = Harness::builder()
             .with_size(egui::Vec2::from(size))
@@ -398,14 +662,7 @@ fn the_gallery_of_the_kit() {
                     .inner_margin(space::XL)
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
-                        ui.spacing_mut().item_spacing.x = space::XXL;
-                        columns(ui, 4, |cols| {
-                            let parts = [numbers, lists, charts, polity];
-                            for (c, add) in cols.iter_mut().zip(parts) {
-                                c.spacing_mut().item_spacing.x = space::SM;
-                                add(c);
-                            }
-                        });
+                        add(ui);
                     });
             });
         h.run_steps(6);

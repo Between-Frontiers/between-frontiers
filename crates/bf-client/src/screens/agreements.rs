@@ -29,6 +29,8 @@ pub struct AgreementsUi {
     pub denounce: Option<(u32, bool)>,
     /// The denunciation of an agreement's caps by type (AL6) waiting for its second click.
     pub arms: Option<u32>,
+    /// The agreement another window led to, still to be scrolled to.
+    pub sought: Option<u32>,
 }
 
 fn names(i18n: &I18n, tags: &[String]) -> String {
@@ -87,6 +89,10 @@ pub fn show(
         bf_ui_kit::small(ui, &i18n.tr("agreements-none"));
     }
     for (k, a) in view.in_force.iter().enumerate() {
+        if st.sought == Some(a.id) {
+            st.sought = None;
+            ui.scroll_to_cursor(Some(egui::Align::TOP));
+        }
         agreement(ui, i18n, view, a, k, st, out);
     }
     // Ended, each with who left it.
