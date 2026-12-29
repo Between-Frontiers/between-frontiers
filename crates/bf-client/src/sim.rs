@@ -135,6 +135,9 @@ pub struct Snapshot {
     pub treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     /// The proposal the player is drafting on the table, weighed.
     pub treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
+    /// The changes of the borders that named the player's country and were refused in the last
+    /// month: which it was among all of the campaign's, the day and the change.
+    pub refused: Arc<Vec<(usize, Date, bf_sim::borders::op::Operation)>>,
 }
 
 /// What the decision to free land shows.
@@ -1762,6 +1765,38 @@ impl Monthly {
     }
 }
 
+/// Whether an operation changes what country `tag` holds, or who it answers to.
+fn names(op: &bf_sim::borders::op::Operation, tag: &str) -> bool {
+    use bf_sim::borders::op::Operation as Op;
+    match op {
+        Op::Transfer { from, to, .. } => from == tag || to == tag,
+        Op::Secede { from, overlord, .. } => from == tag || overlord.as_deref() == Some(tag),
+        Op::Annex { from, into, .. } => from == tag || into == tag,
+        Op::Status { tag: t, overlord } => t == tag || overlord.as_deref() == Some(tag),
+        Op::Dissolve { from, .. } => from == tag,
+        Op::Terms { .. } => false,
+    }
+}
+
+/// The refused border operations of [`Snapshot::refused`].
+fn refused_of(session: &Session) -> Vec<(usize, Date, bf_sim::borders::op::Operation)> {
+    let Some(tag) = session.player() else {
+        return Vec::new();
+    };
+    let today = session.clock().date.to_days();
+    let all = session.world().borders.refused.iter().enumerate();
+    // The list is in the order of the days: only its end is recent.
+    let recent = all
+        .rev()
+        .take_while(|(_, r)| today - r.date.to_days() <= crate::notices::NEWS_DAYS);
+    let mut out: Vec<_> = recent
+        .filter(|(_, r)| names(&r.op, tag))
+        .map(|(n, r)| (n, r.date, r.op.clone()))
+        .collect();
+    out.reverse();
+    out
+}
+
 fn snapshot_of(
     session: &Session,
     paused: bool,
@@ -1817,6 +1852,7 @@ fn snapshot_of(
         control: monthly.control,
         treaty_table: monthly.treaty_table,
         treaty_draft: monthly.treaty_draft,
+        refused: Arc::new(refused_of(session)),
         gold_map: crate::gold_view::map(
             session.world(),
             rules.as_ref().and_then(|r| r.gold.as_deref()),

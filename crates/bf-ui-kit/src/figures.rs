@@ -67,6 +67,31 @@ fn aside(ui: &Ui, text: &str) -> Arc<Galley> {
         .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
 }
 
+/// The arrow beside a number that says how it stands against the year before (A13): up or down by
+/// its shape, good or bad by its ink, and the quieter ink where it is neither.
+pub fn paint_change(ui: &Ui, rect: Rect, up: bool, good: Option<bool>) {
+    let i = ink(ui);
+    let fill = match good {
+        Some(true) => i.positive,
+        Some(false) => i.danger,
+        None => i.text_muted,
+    };
+    ui.painter().add(egui::Shape::convex_polygon(
+        change_shape(rect, up),
+        fill,
+        Stroke::NONE,
+    ));
+}
+
+fn change_shape(rect: Rect, up: bool) -> Vec<Pos2> {
+    let r = rect.shrink2(vec2(0.0, rect.height() * 0.1));
+    if up {
+        vec![r.center_top(), r.right_bottom(), r.left_bottom()]
+    } else {
+        vec![r.left_top(), r.right_top(), r.center_bottom()]
+    }
+}
+
 /// Says to a screen reader what a drawn row shows, and gives it its tip.
 pub(crate) fn told(response: Response, clicks: bool, text: String, tip: &str) -> Response {
     let role = if clicks {
@@ -1759,6 +1784,15 @@ pub fn numbers(ui: &mut Ui, id: &str, list: &[Number]) -> Vec<Response> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_arrow_points_where_the_number_went() {
+        let r = Rect::from_min_size(Pos2::ZERO, vec2(8.0, 8.0));
+        let (up, down) = (change_shape(r, true), change_shape(r, false));
+        assert!(up[0].y < up[1].y && up[1].y == up[2].y);
+        assert!(down[2].y > down[0].y && down[0].y == down[1].y);
+        assert!(up.iter().chain(&down).all(|p| r.contains(*p)));
+    }
     use egui::{RawInput, Shape};
 
     pub(crate) fn context() -> egui::Context {

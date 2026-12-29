@@ -982,7 +982,8 @@ fn corner_panel(
         // A bar only where the figure has a known ceiling; its track stays when the data lacks.
         let track = super::tiles::SHARES.contains(key);
         let open = super::tiles::def(key).and_then(|d| d.open);
-        if cell_ui(ui, i18n, cell, item, row == 0, track, open, key) {
+        let change = change_of(i18n, table, p, key);
+        if cell_ui(ui, i18n, cell, item, row == 0, track, open, key, change) {
             out.open = open;
         }
     }
@@ -996,6 +997,64 @@ fn corner_panel(
 /// Side of the alert beside a surplus the interest eats.
 const ALERT: f32 = 13.0;
 
+/// Side of the arrow that says whether a figure rose or fell.
+const CHANGE: f32 = 8.0;
+
+/// What the last closed year of a figure did against the year before.
+struct Change {
+    up: bool,
+    /// Whether that is good for the country; `None` where it is neither.
+    good: Option<bool>,
+    /// Both years with their values.
+    line: String,
+}
+
+/// The change of the block `key`; `None` for a block the simulation does not keep by year,
+/// without two years in a row, and where both years read the same.
+fn change_of(
+    i18n: &I18n,
+    table: &crate::world::FigureTable,
+    p: usize,
+    key: &str,
+) -> Option<Change> {
+    // Whether a rise is good: a debt and an inflation are not to grow, and a population or a
+    // city is only larger.
+    let (which, rise) = match key {
+        "population" => (Figure::Population, None),
+        "gdp" => (Figure::Gdp, Some(true)),
+        "per-capita" => (Figure::GdpPerCapita, Some(true)),
+        "literacy" => (Figure::Literacy, Some(true)),
+        "urban" => (Figure::Urban, None),
+        "life" => (Figure::Life, Some(true)),
+        "debt" => (Figure::Debt, Some(false)),
+        "inflation" => (Figure::Inflation, Some(false)),
+        _ => return None,
+    };
+    let (kind, points, _) = figure_points(table, p, which)?;
+    let [.., (before, was), (year, now)] = points[..] else {
+        return None;
+    };
+    let (old, new) = (write_value(i18n, kind, was), write_value(i18n, kind, now));
+    if year != before + 1 || old == new {
+        return None;
+    }
+    let up = now > was;
+    let line = i18n.tr_args(
+        "hud-change-line",
+        &[
+            ("year", Arg::String(year.to_string())),
+            ("now", Arg::String(new)),
+            ("before", Arg::String(before.to_string())),
+            ("was", Arg::String(old)),
+        ],
+    );
+    Some(Change {
+        up,
+        good: rise.map(|r| r == up),
+        line,
+    })
+}
+
 /// Draws a block; true when it was clicked and it opens a screen.
 #[allow(clippy::too_many_arguments)]
 fn cell_ui(
@@ -1007,6 +1066,7 @@ fn cell_ui(
     track: bool,
     open: Option<super::tiles::Open>,
     key: &str,
+    change: Option<Change>,
 ) -> bool {
     let opens = open.is_some();
     let response = ui.interact(
@@ -1073,7 +1133,8 @@ fn cell_ui(
     let tx = icon_rect.right() + if headline { 8.0 } else { 6.0 };
     // The value at its size when it fits; smaller, then cut, when it does not.
     let alert = if short.is_some() { ALERT + 4.0 } else { 0.0 };
-    let room = cell.right() - tx - 2.0 - alert;
+    let arrow = if change.is_some() { CHANGE + 3.0 } else { 0.0 };
+    let room = cell.right() - tx - 2.0 - alert - arrow;
     let tone = match &item.flow {
         Some(f) if f.negative => d::STAMP,
         Some(_) => d::INK_POSITIVE,
@@ -1091,11 +1152,17 @@ fn cell_ui(
         size -= 1.0;
     }
     let (galley, _) = super::journal::one_line(painter, &item.value, typed_bold(size), tone, room);
+    let written = galley.size().x;
     painter.galley(
         Pos2::new(tx, icon_rect.center().y - galley.size().y / 2.0),
         galley,
         tone,
     );
+    if let Some(c) = &change {
+        let at = Pos2::new(tx + written + 3.0 + CHANGE / 2.0, icon_rect.center().y);
+        let mark = Rect::from_center_size(at, Vec2::splat(CHANGE));
+        bf_ui_kit::figures::paint_change(ui, mark, c.up, c.good);
+    }
     if short.is_some() {
         let at = Pos2::new(cell.right() - 1.0 - ALERT / 2.0, icon_rect.center().y);
         let mark = Rect::from_center_size(at, Vec2::splat(ALERT));
@@ -1129,6 +1196,10 @@ fn cell_ui(
     response
         .on_hover_ui(|ui| {
             tooltip(ui, i18n, item);
+            if let Some(c) = &change {
+                ui.add_space(space::XS);
+                bf_ui_kit::small(ui, &c.line);
+            }
             if let Some(open) = open {
                 ui.add_space(space::XS);
                 ui.label(
@@ -1469,21 +1540,18 @@ fn change_sign(d: f64) -> &'static str {
     }
 }
 
-/// The chart of a figure of country `p`, built from its closed years; `None` outside a
-/// campaign. The yearly record counts the whole market: with colonies it is not the metropole
-/// the blocks show, and a chart of it would mislead, so a country with colonies gets a line
-/// saying so instead (until the simulation records the metropole apart).
-fn figure_series(
-    i18n: &I18n,
+/// The closed years of a figure of country `p`, the oldest first, how its values read and
+/// whether they are the metropole's own; `None` outside a campaign. The yearly record counts the
+/// whole market: with colonies it is not the metropole the blocks show, so a country with colonies
+/// has the metropole's own numbers, from the year the simulation began to keep them apart.
+fn figure_points(
     table: &crate::world::FigureTable,
     p: usize,
     which: Figure,
-) -> Option<Trend> {
+) -> Option<(SeriesKind, Vec<(i32, f64)>, bool)> {
     if !matches!(table.source, Source::Live { .. }) {
         return None;
     }
-    // A country with colonies: the metropole's own numbers, which the blocks show, from the
-    // year the simulation began to keep them apart; before that its years are left out.
     let colonies = table
         .countries
         .get(p)
@@ -1535,7 +1603,16 @@ fn figure_series(
         Figure::Inflation => (SeriesKind::Percent, |h, _| h.series.map(|s| s.inflation)),
         Figure::Rate => (SeriesKind::Percent, |h, _| h.series.map(|s| s.rate)),
     };
-    let write = |v: f64| match kind {
+    let points = history
+        .iter()
+        .filter_map(|h| Some((h.year, value(h, colonies)?)))
+        .collect();
+    Some((kind, points, colonies))
+}
+
+/// A value of a figure as its block writes it.
+fn write_value(i18n: &I18n, kind: SeriesKind, v: f64) -> String {
+    match kind {
         SeriesKind::Count => i18n.compact(v),
         SeriesKind::Money => crate::text::money_short(i18n, v),
         SeriesKind::Share => pct(i18n, v),
@@ -1544,11 +1621,19 @@ fn figure_series(
             "hud-series-years",
             &[("n", Arg::String(i18n.decimal(v, 1)))],
         ),
-    };
-    let points: Vec<(i32, f64)> = history
-        .iter()
-        .filter_map(|h| Some((h.year, value(h, colonies)?)))
-        .collect();
+    }
+}
+
+/// The chart of a figure of country `p`, built from its closed years; `None` outside a
+/// campaign. With colonies the years are the metropole's, and a line says so.
+fn figure_series(
+    i18n: &I18n,
+    table: &crate::world::FigureTable,
+    p: usize,
+    which: Figure,
+) -> Option<Trend> {
+    let (kind, points, colonies) = figure_points(table, p, which)?;
+    let write = |v: f64| write_value(i18n, kind, v);
     let in_points = |d: f64| {
         let value = format!("{}{}", change_sign(d), i18n.decimal(d.abs(), 1));
         i18n.tr_args("hud-series-points", &[("value", Arg::String(value))])

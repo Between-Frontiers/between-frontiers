@@ -132,6 +132,9 @@ fn inside(
     if picked == Some(AGREEMENTS) && table.agreements.is_some() {
         return Some(i18n.tr("agreements-title"));
     }
+    if picked == Some(NOTICES) && table.notices.is_some() {
+        return Some(i18n.tr("notices-history-title"));
+    }
     if picked == Some(GOLD) && table.gold.is_some() {
         return Some(i18n.tr("gold-decision-title"));
     }
@@ -193,6 +196,8 @@ pub const CALL: &str = "call:";
 pub const OPEN_WAR: &str = "open:war";
 /// The id the agreements screen takes in `Window::picked`.
 pub const AGREEMENTS: &str = "decision:agreements";
+/// The id the page of the session's notices takes in `Window::picked`.
+pub const NOTICES: &str = "decision:notices";
 /// The id the gold standard decision takes in `Window::picked`.
 pub const GOLD: &str = "decision:gold";
 /// The id the orders against the economic crisis take in `Window::picked`.
@@ -316,6 +321,9 @@ pub struct TableInput<'a> {
     /// The colonial units by community (grant of the citizen's status); `None` with
     /// `community_support` off.
     pub status: Option<&'a crate::status_view::StatusView>,
+    /// What the session told the player, and the tree that names its technologies.
+    pub notices: Option<&'a crate::notices::Reader>,
+    pub tree: Option<&'a bf_sim::research::TechTree>,
 }
 
 /// What the journal shows of crises: the player's, the draft's weighing, and the country picked
@@ -705,6 +713,26 @@ pub fn show(
                     super::scroll_keys(ui);
                     ui.set_max_width(ui.available_width() - space::LG);
                     super::agreements::show(ui, i18n, view, &mut window.agreements, &mut out);
+                });
+            return;
+        }
+        // So does the page of the notices.
+        if let Some(reader) = table
+            .notices
+            .filter(|_| window.picked.as_deref() == Some(NOTICES))
+        {
+            let src = super::notices::Source {
+                i18n,
+                world,
+                tree: table.tree,
+            };
+            egui::ScrollArea::vertical()
+                .id_salt("notices")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    super::scroll_keys(ui);
+                    ui.set_max_width(ui.available_width() - space::LG);
+                    super::notices::show_history(ui, &src, reader);
                 });
             return;
         }

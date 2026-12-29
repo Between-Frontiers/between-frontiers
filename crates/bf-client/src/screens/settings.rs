@@ -126,6 +126,15 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> bool {
                         bf_ui_kit::body(ui, &shared.tr("settings-map-tilt"));
                     });
 
+                    ui.horizontal(|ui| {
+                        let mut calm = shared.settings.reduce_motion;
+                        if bf_ui_kit::toggle(ui, &mut calm).changed() {
+                            shared.settings.reduce_motion = calm;
+                            shared.persist_settings();
+                        }
+                        bf_ui_kit::body(ui, &shared.tr("settings-reduce-motion"));
+                    });
+
                     let label = shared.tr("settings-keys");
                     let leader =
                         super::keys_editor::leader_name(shared, shared.keys.config().leader);

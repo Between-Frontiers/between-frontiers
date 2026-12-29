@@ -1,0 +1,82 @@
+# Notices between the two bars at the top: the stack, the sheet of each and the page in the Agendas.
+
+notices-name = Notices
+notices-remove = Take off the stack
+notices-more = { $n ->
+    [one] 1 more notice
+   *[other] { $n } more notices
+}
+notices-open-all = See them all
+notices-history-title = Notices of this session
+notices-history-none = No notice since the campaign was opened.
+notices-nature-asks = Awaits an answer
+notices-nature-bad = Going badly
+notices-nature-own = Change
+notices-nature-good = Good news
+notices-since = { $nature }, since { $date }
+notices-on = { $nature }, { $date }
+notices-and-more = { $n ->
+    [one] and 1 more
+   *[other] and { $n } more
+}
+
+## Where the notice leads
+notices-go-entry = See in the Agendas
+notices-go-war = Open the War window
+notices-go-supplies = See the supplies
+notices-go-mobilize = See the mobilization
+notices-go-money = See Money and debt
+notices-go-budget = See the Budget
+notices-go-history = See the historical track
+notices-go-research = Open Research
+notices-go-works = See the Works
+notices-go-laws = See the Laws
+
+## Several of one kind
+notices-many-agenda-against = { $n } agendas against us
+notices-many-push-against = { $n } peoples press for war against us
+notices-many-border-refused = { $n } border changes did not happen
+notices-many-partner-left = { $n } pacts broken
+notices-many-law = { $n } new laws
+notices-many-character = News of { $n } characters
+notices-many-technology = { $n } technologies ready for industry
+notices-many-large-work = { $n } large works completed
+
+## What each notice tells
+notices-answer-weeks = { $weeks ->
+    [0] Answer this week.
+    [1] Answer within 1 week.
+   *[other] Answer within { $weeks } weeks.
+}
+notices-refused-line = Ours to declare or back down.
+notices-offer-line = A folder of the government asks for your signature.
+notices-war-allies = { $allies ->
+    [1] With 1 ally.
+   *[other] With { $allies } allies.
+}
+notices-mobilized-line = We have not.
+notices-agenda-line = { $name }, { $weight }.
+notices-crowd-cause = { $country }: shares fell { $fall } or more from their peak.
+notices-partner-left-line = { ART($country, caps: 1) } left the agreement.
+notices-tech = New technology
+notices-tech-line = Ready for use in industry.
+notices-work-line = Large public work completed.
+notices-law = New law
+notices-law-line = In force { $by }.
+notices-law-movement = under the pressure of a movement
+notices-border = A border change did not happen
+notices-border-transfer = { ART($from, caps: 1) } would have ceded { $n ->
+    [one] 1 state
+   *[other] { $n } states
+} to { ART($to) }.
+notices-border-secede = { ART($country, caps: 1) } would have broken away from { ART($from) }.
+notices-border-annex = { ART($into, caps: 1) } would have annexed { ART($from) }.
+notices-border-subject = { ART($country, caps: 1) } would have come under { ART($overlord) }.
+notices-border-free = { ART($country, caps: 1) } would have become sovereign.
+notices-border-dissolve = { ART($country, caps: 1) } would have split into new countries.
+notices-border-terms = An agreement without a change of territory was not carried out.
+
+## Arrow of the country card
+hud-change-line = { $year }: { $now }. { $before }: { $was }.
+
+settings-reduce-motion = Reduce motion in the notices

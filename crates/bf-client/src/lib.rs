@@ -39,6 +39,7 @@ pub mod map;
 pub mod methods_view;
 pub mod monuments_view;
 pub mod mood_view;
+pub mod notices;
 pub mod nuclear_view;
 pub mod orders_view;
 pub mod paths;

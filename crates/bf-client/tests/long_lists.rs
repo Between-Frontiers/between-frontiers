@@ -151,7 +151,7 @@ const PAGES: &[Page] = &[
     ),
     page(
         "journal.rs",
-        14,
+        15,
         &[
             ("agendas", Tools),
             (
@@ -197,6 +197,14 @@ const PAGES: &[Page] = &[
         &[("countries compared", Short("at most twelve"))],
     ),
     page(
+        "notices.rs",
+        0,
+        &[(
+            "the session's notices",
+            Pending("up to a hundred, the last first; in a page of journal.rs"),
+        )],
+    ),
+    page(
         "orders.rs",
         1,
         &[("orders under way", Pending("list-tools-3"))],
@@ -205,8 +213,8 @@ const PAGES: &[Page] = &[
         "outliner.rs",
         1,
         &[(
-            "notices and what goes on",
-            Pending("redone with the notices"),
+            "what goes on",
+            Short("the works, the research and what the player pinned"),
         )],
     ),
     page(

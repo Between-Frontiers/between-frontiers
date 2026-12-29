@@ -14,6 +14,7 @@ pub mod icons;
 pub mod list;
 pub mod methods;
 pub mod months;
+pub mod notice_stack;
 pub mod orders;
 pub mod palette;
 pub mod polity;
