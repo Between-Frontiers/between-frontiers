@@ -68,7 +68,7 @@ fn a_work_asked_for_while_paused() {
                 size.y / 2.0,
             )));
         h.run_steps(1);
-        for _ in 0..3 {
+        for _ in 0..4 {
             h.input_mut().events.push(egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, -300.0),
