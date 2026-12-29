@@ -88,10 +88,11 @@ impl Entry<'_> {
         let led_w = led.as_ref().map_or(0.0, |g| g.size().x + space::SM);
         let why = self.lock.map(|l| {
             let most = whole - start - LOCK_W - led_w - space::XS;
-            line(ui, l.why, font, tint, most)
+            (ui.painter()).layout(l.why.to_owned(), font, tint, most.max(1.0))
         });
         let reason = why.as_ref().map_or(0.0, |g| LOCK_W + g.size().x + led_w);
-        let beside = name.size().x + space::MD + reason + space::XS <= whole - start;
+        let beside = why.as_ref().is_none_or(|g| g.rows.len() == 1)
+            && name.size().x + space::MD + reason + space::XS <= whole - start;
         let under = (why.as_ref().filter(|_| !beside)).map_or(0.0, |g| g.size().y + space::XXS);
         let tall = (name.size().y + under + space::XS).max(self.height);
         let sense = Sense::click();
@@ -128,12 +129,14 @@ impl Entry<'_> {
             } else {
                 (x, below)
             };
-            let mid = y + why.size().y / 2.0;
-            padlock(ui, pos2(x + 6.0, mid), tint);
+            // The padlock by the first line of the reason, the way out by the last.
+            let one = why.size().y / why.rows.len().max(1) as f32;
+            padlock(ui, pos2(x + 6.0, y + one / 2.0), tint);
             let after = x + LOCK_W + why.size().x;
+            let last = y + why.size().y - one;
             ui.painter().galley(pos2(x + LOCK_W, y), why, tint);
             if let (Some(g), Some(text)) = (led, lead_text) {
-                link = Some(lead(ui, &row, g, text, pos2(after + space::SM, y)));
+                link = Some(lead(ui, &row, g, text, pos2(after + space::SM, last)));
             }
         }
         Shown { row, link }

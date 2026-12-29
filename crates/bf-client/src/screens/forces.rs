@@ -79,6 +79,8 @@ pub enum Step {
 
 /// The least height under the tabs with the gauges fixed over the page.
 const STRIP_ROOM: f32 = 350.0;
+/// The least height under the tabs with the first order in the foot of the catalogue.
+const TALL_ROOM: f32 = 560.0;
 
 fn open_page_id() -> egui::Id {
     egui::Id::unique("forces.page.open")
@@ -137,6 +139,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     bf_ui_kit::gap(ui, space::XS);
     // The gauges stay in sight where the lines under them still have room.
     cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
+    cx.orders.short = ui.available_height() < TALL_ROOM;
     if !cx.orders.strip_scrolls {
         defence_strip::show(ui, cx, f);
         bf_ui_kit::gap(ui, space::XS);
@@ -259,10 +262,12 @@ fn strength_head(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
 pub fn foot_height(cx: &TabContext<'_>) -> f32 {
     let st = &*cx.orders;
     match cx.snap.forces.as_deref() {
-        Some(f) if st.page == Page::Strength && !st.strip_scrolls => match st.step {
+        Some(f) if st.page == Page::Strength => match st.step {
+            // The button of an order is in sight in the lowest window too.
+            Step::Orders => super::orders::foot_height(f, st),
+            _ if st.strip_scrolls => 0.0,
             Step::Table => defence_table::foot_height(f, st),
             Step::Disband => defence_table::confirm_height(cx, f),
-            Step::Orders => super::orders::foot_height(f),
         },
         _ => 0.0,
     }
@@ -2085,6 +2090,8 @@ pub struct OrdersUi {
     pub page: Page,
     /// The gauges scroll with the page: the window is too low to keep them in sight.
     pub strip_scrolls: bool,
+    /// The foot of the orders keeps no more than its title: the lines above need the room.
+    pub short: bool,
     /// Unit key picked.
     pub unit: Option<String>,
     /// Elements to order (0 reads as 1).

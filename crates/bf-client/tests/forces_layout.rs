@@ -129,8 +129,8 @@ fn the_forces_tab_holds_the_orders() {
         if queue != 3 {
             failures.push(format!("{locale}: {queue} orders in the queue, not 3"));
         }
-        // The catalogue, a battleship asked twice for, and a cancellation, which opens the queue
-        // from the foot of the page and asks twice too.
+        // The catalogue, a battleship asked twice for, and a cancellation in the queue, which the
+        // foot of the page opens and which asks twice too.
         bf_client::screens::forces::open_orders(&h.ctx);
         h.run_steps(4);
         fits(&mut h, &format!("{locale} catalogue"), &mut failures);
@@ -138,12 +138,14 @@ fn the_forces_tab_holds_the_orders() {
             [
                 ("Battleships", "Build 1 ship"),
                 ("Build 1 ship", "Confirm the order"),
+                ("See the whole queue ›", "Close the queue"),
                 ("Cancel", "Cancel the order"),
             ]
         } else {
             [
                 ("Encouraçados", "Construir 1 navio"),
                 ("Construir 1 navio", "Confirmar o pedido"),
+                ("Ver fila completa ›", "Recolher"),
                 ("Cancelar", "Cancelar o pedido"),
             ]
         };

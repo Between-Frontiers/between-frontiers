@@ -41,9 +41,10 @@ const ENTRY_H: [f32; 2] = [26.0, 30.0];
 const COLUMNS: [Domain; 3] = [Domain::Land, Domain::Sea, Domain::Air];
 const COLUMN_MIN: f32 = 215.0;
 const DOMAINS: [Domain; 4] = [Domain::Land, Domain::Sea, Domain::Air, Domain::Strategic];
-/// The foot: the head of the queue and one line under it, as tall open as closed, so what
-/// opens it and what closes it are in the same place.
-const FOOT_H: f32 = 84.0;
+/// The foot: the head of the queue, and the line that goes with it where there is room: its first
+/// order, the rule that pays it or, with a sheet open, the button of the order.
+const TITLE_H: f32 = 38.0;
+const LINE_H: f32 = 46.0;
 
 /// The engraving at the head of a domain.
 fn domain_mark(d: Domain) -> &'static str {
@@ -153,7 +154,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     }
     if cx.orders.strip_scrolls {
         bf_ui_kit::gap(ui, space::MD);
-        foot(ui, cx, view);
+        rule(ui);
+        under_way_line(ui, cx, view);
     }
 }
 
@@ -423,7 +425,6 @@ fn sheet(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView
         let whole = ui.available_width();
         let left = ANSWERS_W.min(whole);
         let warns = has_notices(view, o);
-        // The button is under the numbers whatever is said beside them.
         if warns && whole - gap - NOTICES_MIN >= SHEET_MIN * 0.72 {
             let right = (whole - gap - left).max(NOTICES_MIN);
             bf_ui_kit::columns_by(ui, &[whole - gap - right, right], |cols| {
@@ -517,11 +518,12 @@ fn locked(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
     }
 }
 
-/// How many, from where, what it costs, how long it takes, and the button right under.
+/// How many, from where, what it costs and how long it takes. The button is in the foot
+/// ([`place`]).
 fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, asked: &Asked) {
     let i18n = cx.i18n;
     let st = &mut *cx.orders;
-    counter(ui, i18n, st, asked.count);
+    counter(ui, i18n, st, o.domain, asked.count);
     if view.colonies {
         let options = [
             (false, i18n.tr("orders-home")),
@@ -535,7 +537,9 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
     let of = reach(i18n, o, asked.shown());
     let of = [("amount", arg(of))];
     let build = money_short(i18n, asked.build);
-    bf_ui_kit::stat_row(ui, &i18n.tr_args("orders-cost-build", &of), &build);
+    // It moves with the market: with no buyer, the same rifles cost less.
+    bf_ui_kit::stat_row_label(ui, &i18n.tr_args("orders-cost-build", &of), &build)
+        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-cost-build-tip")));
     let room = money_short(i18n, view.spare_week.max(0.0));
     bf_ui_kit::stat_row_label(ui, &i18n.tr("orders-room"), &room)
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-room-tip")));
@@ -557,7 +561,14 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
     let lead = lead(i18n, o);
     bf_ui_kit::stat_row(ui, &i18n.tr("orders-lead"), &lead);
     bf_ui_kit::gap(ui, space::XS);
+}
 
+/// The click that orders, in the foot under the sheet: a large order asks for a second one, with
+/// what it is in short beside it.
+fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable) {
+    let i18n = cx.i18n;
+    let st = &mut *cx.orders;
+    let asked = Asked::of(o, st.count.clamp(1, MAX_COUNT));
     let order = GameCommand::OrderForces {
         tag: cx.tag.to_owned(),
         unit: o.unit.clone(),
@@ -566,52 +577,50 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
     };
     // How large it is, by what goes in.
     let large = crate::orders_view::is_large(o, asked.kept, view.military_year);
-    if st.confirming && large && asked.kept > 0 {
-        let args = [
-            ("amount", arg(reach(i18n, o, asked.kept))),
-            ("unit", arg(unit_name(i18n, &o.unit))),
-            ("build", arg(build)),
-            ("yearly", arg(yearly)),
-            ("lead", arg(lead)),
-        ];
-        bf_ui_kit::warn(ui, &i18n.tr_args("orders-confirm", &args));
-        ui.horizontal(|ui| {
-            let yes = Button::primary(&i18n.tr("orders-confirm-yes"))
-                .size(ButtonSize::Medium)
-                .show(ui);
-            if yes.clicked() || keys::single(ui, "orders.yes", 'Y', yes.rect) {
+    let amount = [("amount", arg(reach(i18n, o, asked.shown())))];
+    if !(st.confirming && large && asked.kept > 0) {
+        let b = Button::primary(&i18n.tr_args(verb(o), &amount))
+            .size(ButtonSize::Medium)
+            .enabled(asked.kept > 0)
+            .show(ui);
+        if asked.kept > 0 && (b.clicked() || keys::single(ui, "orders.place", 'O', b.rect)) {
+            if large {
+                st.confirming = true;
+            } else {
                 cx.commands.push(order);
-                st.confirming = false;
             }
-            let no = Button::ghost(&i18n.tr("orders-confirm-no"))
-                .size(ButtonSize::Medium)
-                .show(ui);
-            if no.clicked() || keys::single(ui, "orders.no", 'N', no.rect) {
-                st.confirming = false;
-            }
-        });
+        }
         return;
     }
-    let of = [("amount", arg(reach(i18n, o, asked.shown())))];
-    let b = Button::primary(&i18n.tr_args(verb(o), &of))
-        .size(ButtonSize::Medium)
-        .enabled(asked.kept > 0)
-        .show(ui);
-    if asked.kept > 0 && (b.clicked() || keys::single(ui, "orders.place", 'O', b.rect)) {
-        if large {
-            st.confirming = true;
-        } else {
+    let [amount] = amount;
+    let args = [
+        amount,
+        ("build", arg(money_short(i18n, asked.build))),
+        ("yearly", arg(money_short(i18n, asked.yearly))),
+    ];
+    ui.horizontal(|ui| {
+        let yes = Button::primary(&i18n.tr("orders-confirm-yes"))
+            .size(ButtonSize::Medium)
+            .show(ui);
+        if yes.clicked() || keys::single(ui, "orders.yes", 'Y', yes.rect) {
             cx.commands.push(order);
+            st.confirming = false;
         }
-    }
+        let no = Button::ghost(&i18n.tr("orders-confirm-no"))
+            .size(ButtonSize::Medium)
+            .show(ui);
+        if no.clicked() || keys::single(ui, "orders.no", 'N', no.rect) {
+            st.confirming = false;
+        }
+        bf_ui_kit::warn(ui, &i18n.tr_args("orders-confirm", &args));
+    });
 }
 
 /// How many elements: a step of one, ten or a hundred, or the number typed.
-fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, count: u32) {
+fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, d: Domain, count: u32) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
-        let label = bf_ui_kit::body(ui, &i18n.tr("orders-count"));
-        label.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-count-tip")));
+        bf_ui_kit::body(ui, &i18n.tr(&format!("orders-count-{}", domain_id(d))));
         let mut to = None;
         let mut jump = |ui: &mut Ui, by: i64, k: usize| {
             let label = format!("{}{}", if by < 0 { '−' } else { '+' }, by.abs());
@@ -628,7 +637,7 @@ fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, count: u32) {
         };
         jump(ui, -100, 3);
         jump(ui, -10, 4);
-        let d = super::gov_ui::stepper_typed(
+        let step = super::gov_ui::stepper_typed(
             ui,
             &count.to_string(),
             super::gov_ui::STEP_VALUE_W,
@@ -644,7 +653,7 @@ fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, count: u32) {
         );
         jump(ui, 10, 5);
         jump(ui, 100, 6);
-        let step = super::gov_ui::step_to(d, count as i32, 1, 1.0, 1, MAX_COUNT as i32);
+        let step = super::gov_ui::step_to(step, count as i32, 1, 1.0, 1, MAX_COUNT as i32);
         if let Some(to) = step.map(|x| x as u32).or(to) {
             st.count = to;
             st.confirming = false;
@@ -791,18 +800,17 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
         parts.join(" · ")
     };
     let labels = [
-        "orders-rung-build",
-        "orders-rung-yearly",
-        "orders-rung-training",
+        i18n.tr(&format!("orders-rung-build-{}", domain_id(o.domain))),
+        i18n.tr("orders-rung-yearly"),
+        i18n.tr("orders-rung-training"),
     ];
-    let labels = labels.map(|k| i18n.tr(k));
     let weeks = |n: i64| i18n.tr_args("orders-weeks", &[("weeks", arg(n.to_string()))]);
     let card = |k: usize, from: Option<usize>| {
         let r = &o.ladder[k];
         let base = from.map(|k| &o.ladder[k]);
         // Beside the one before it, what changes, with its sign.
         let money = |x: f64, was: Option<f64>| match was {
-            Some(was) => signed(x - was, |d| money_short(i18n, d)),
+            Some(was) => signed(i18n, x - was, |d| money_short(i18n, d)),
             None => money_short(i18n, x),
         };
         let mut out = vec![
@@ -812,7 +820,7 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
         if let Some(t) = r.training_weeks {
             let was = base.and_then(|b| b.training_weeks);
             out.push(match was {
-                Some(was) => signed(f64::from(t) - f64::from(was), |d| weeks(d as i64)),
+                Some(was) => signed(i18n, f64::from(t) - f64::from(was), |d| weeks(d as i64)),
                 None => weeks(i64::from(t)),
             });
         }
@@ -883,18 +891,34 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
     }
 }
 
-/// A difference with its sign.
-fn signed(d: f64, write: impl Fn(f64) -> String) -> String {
+/// A difference with its sign, or that there is none.
+fn signed(i18n: &I18n, d: f64, write: impl Fn(f64) -> String) -> String {
+    let text = write(d.abs());
+    if text == write(0.0) {
+        return i18n.tr("orders-rung-same");
+    }
     let sign = if d < 0.0 { "−" } else { "+" };
-    format!("{sign}{}", write(d.abs()))
+    format!("{sign}{text}")
 }
 
 // ---------------------------------------------------------------------------------------------
 // The queue
 
-/// How much of the page the foot keeps.
-pub fn foot_height(f: &ForcesView) -> f32 {
-    if f.orders.is_some() { FOOT_H } else { 0.0 }
+/// The type whose sheet is open and that can be ordered: its button is in the foot.
+fn to_place<'a>(st: &OrdersUi, view: &'a OrdersView) -> Option<&'a Orderable> {
+    let k = open(st, view).filter(|_| !st.queue_open)?;
+    view.orderable.get(k).filter(|o| !o.no_maker)
+}
+
+/// How much of the page the foot keeps. In the lowest window its title scrolls with the page, and
+/// only the button of an order stays.
+pub fn foot_height(f: &ForcesView, st: &OrdersUi) -> f32 {
+    let Some(view) = &f.orders else {
+        return 0.0;
+    };
+    let title = if st.strip_scrolls { 0.0 } else { TITLE_H };
+    let line = to_place(st, view).is_some() || !st.short;
+    title + if line { LINE_H } else { 0.0 }
 }
 
 /// "Under way · 6 · 1 stalled · 1 waits for a maker": what is ordered, and in it what is stopped.
@@ -937,13 +961,47 @@ pub fn queue_link(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, view: &OrdersView
     }
 }
 
-/// The head of the queue, in sight while the catalogue or the sheet scrolls, over its first order
-/// or, open, over the rule that pays it.
-pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
-    let i18n = cx.i18n;
+fn rule(ui: &mut Ui) {
     let area = ui.available_rect_before_wrap();
     bf_ui_kit::paint_rule(ui, area, area.top());
     ui.add_space(space::XS);
+}
+
+/// What stays in sight while the page scrolls: the button of the order over a sheet, and the head
+/// of the queue. In a low window the button is over the title, which then keeps its place from
+/// the catalogue to the sheet and the queue.
+pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
+    let i18n = cx.i18n;
+    rule(ui);
+    let order = to_place(cx.orders, view);
+    if cx.orders.short {
+        if let Some(o) = order {
+            let room = egui::vec2(ui.available_width(), LINE_H - ui.spacing().item_spacing.y);
+            ui.allocate_ui(room, |ui| {
+                ui.set_min_height(room.y);
+                place(ui, cx, view, o);
+            });
+        }
+        if !cx.orders.strip_scrolls {
+            under_way_line(ui, cx, view);
+        }
+        return;
+    }
+    under_way_line(ui, cx, view);
+    if let Some(o) = order {
+        place(ui, cx, view, o);
+    } else if cx.orders.queue_open {
+        bf_ui_kit::small_in(ui, &i18n.tr("orders-rule"), 2);
+    } else if let Some(r) = view.rows.first() {
+        row(ui, cx, view, r);
+    } else {
+        bf_ui_kit::muted(ui, &i18n.tr("orders-none"));
+    }
+}
+
+/// The head of the queue: how many are under way, what stopped, and what opens it.
+fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
+    let i18n = cx.i18n;
     let open = cx.orders.queue_open;
     ui.horizontal(|ui| {
         let [title, stopped] = under_way(i18n, view);
@@ -982,13 +1040,6 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
             }
         });
     });
-    if open {
-        bf_ui_kit::small_in(ui, &i18n.tr("orders-rule"), 2);
-    } else if let Some(r) = view.rows.first() {
-        row(ui, cx, view, r);
-    } else {
-        bf_ui_kit::muted(ui, &i18n.tr("orders-none"));
-    }
 }
 
 /// Every order, in the order they are paid, and the government's own purchases under them.

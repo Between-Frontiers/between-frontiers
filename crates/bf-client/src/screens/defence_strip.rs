@@ -326,7 +326,8 @@ fn gauges(cx: &TabContext<'_>, f: &ForcesView) -> Vec<Gauge> {
         men_to,
     );
     // Over a table held to one domain, the strip still counts the whole country.
-    if cx.orders.page == Page::Strength && cx.orders.table.filter.is_some() {
+    let table = cx.orders.page == Page::Strength && cx.orders.step == Step::Table;
+    if table && cx.orders.table.filter.is_some() {
         men.name = Some(i18n.tr("defence-gauge-men-country"));
     }
     let kit = without_arms(cx, f);
