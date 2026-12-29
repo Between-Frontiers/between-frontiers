@@ -10,16 +10,15 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::Ui;
 
 use super::journal::{Liberate, Response};
+use super::list_tools::ListTools;
 use super::map_pick;
 use crate::keys;
 use crate::sim::LiberationView;
 use crate::text::{country_name, money};
 use crate::world::World;
 
-/// Highest number of options listed (the largest by people, catalogue countries first).
-const LISTED: usize = 60;
-
-fn option_name(i18n: &I18n, world: Option<&World>, o: &LiberationOption) -> String {
+/// A country of the catalogue by its name, a state alone by its own.
+pub(super) fn option_name(i18n: &I18n, world: Option<&World>, o: &LiberationOption) -> String {
     match &o.tag {
         Some(tag) => country_name(i18n, tag),
         None => {
@@ -68,14 +67,25 @@ pub fn show(
             if map_pick::button(left, i18n, "liberate", "1") {
                 state.pick = Some(map_pick::Request::new(map_pick::Purpose::Liberate));
             }
+            let people = |i: &usize| view.options[*i].preview.people;
+            let shown = ListTools::new("liberate", (0..view.options.len()).collect())
+                .own(i18n.tr("list-liberate-own"))
+                .filter(i18n.tr("list-liberate-countries"), |i| {
+                    view.options[*i].tag.is_some()
+                })
+                .filter(i18n.tr("list-liberate-states"), |i| {
+                    view.options[*i].tag.is_none()
+                })
+                .sort(i18n.tr("list-most-people"), |a, b| {
+                    people(b).cmp(&people(a))
+                })
+                .show(left, i18n, |i| option_name(i18n, world, &view.options[*i]));
+            // The one picked may be out of the list: its name then heads what it brings.
+            let hidden = state.option.is_some_and(|i| !shown.contains(&i));
             egui::ScrollArea::vertical()
                 .id_salt("liberate-options")
                 .auto_shrink([false, false])
                 .show(left, |ui| {
-                    // The one chosen on the map shows even past the largest.
-                    let listed = |i: usize| i < LISTED || state.option == Some(i);
-                    let shown: Vec<usize> =
-                        (0..view.options.len()).filter(|i| listed(*i)).collect();
                     for i in shown {
                         let o = &view.options[i];
                         let name = option_name(i18n, world, o);
@@ -140,7 +150,12 @@ pub fn show(
                         state.confirming = true;
                     }
                     match picked {
-                        Some(o) => consequences(ui, i18n, world, view, o, state.subject),
+                        Some(o) => {
+                            if hidden {
+                                bf_ui_kit::heading(ui, &option_name(i18n, world, o));
+                            }
+                            consequences(ui, i18n, world, view, o, state.subject);
+                        }
                         None => {
                             bf_ui_kit::small(ui, &i18n.tr("liberate-pick-first"));
                         }

@@ -49,3 +49,7 @@ list-contingents-mark = Mark the { $n } in sight: { $theatre }
 list-contingents-hidden = (with { $n } the search hides)
 list-orders-paid = order of payment
 list-orders-stopped = stopped
+list-most-people = most people
+list-liberate-own = countries first
+list-liberate-countries = countries
+list-liberate-states = single states
