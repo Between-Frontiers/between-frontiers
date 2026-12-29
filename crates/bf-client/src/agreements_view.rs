@@ -5,7 +5,8 @@
 //! simulation's thread when the agreements change.
 
 use bf_sim::game::GameWorld;
-use bf_sim::treaty::{Agreement, AgreementStatus, BreachCause};
+use bf_sim::treaty::{Agreement, AgreementStatus, BreachCause, ClauseKind, Proposal};
+use bf_sim::treaty_table::{Closed, Outcome};
 
 /// One clause an agreement keeps.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +18,50 @@ pub struct ClauseLine {
     pub mine: bool,
     /// The date it ends before the agreement (ISO), if any.
     pub until: Option<String>,
+}
+
+/// What a treaty of the table did, or would have done, at once: a clause no agreement keeps.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OnceLine {
+    pub kind: ClauseKind,
+    pub givers: Vec<String>,
+    pub receivers: Vec<String>,
+    /// The player's country gives it.
+    pub mine: bool,
+}
+
+impl OnceLine {
+    fn of(p: &Proposal, kept: &[bf_sim::treaty::Clause], me: &str) -> Vec<Self> {
+        let once = p.clauses.iter().filter(|c| !kept.contains(c));
+        once.map(|c| {
+            let side = |s: &bf_sim::treaty::Side| -> Vec<String> {
+                use bf_sim::treaty::Side;
+                match s {
+                    Side::Senior => p.side_a.clone(),
+                    Side::Junior => p.side_b.clone(),
+                    Side::All => p.side_a.iter().chain(&p.side_b).cloned().collect(),
+                    Side::Parties(v) => v.clone(),
+                }
+            };
+            let givers = side(&c.giver);
+            OnceLine {
+                kind: c.kind.clone(),
+                mine: givers.iter().any(|g| g == me),
+                givers,
+                receivers: side(&c.receiver),
+            }
+        })
+        .collect()
+    }
+}
+
+/// A treaty both sides accepted and that could not be carried out: nothing of it happened.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FailedLine {
+    pub other: String,
+    pub date: laplace_schelling::calendar::Date,
+    pub why: bf_sim::borders::Why,
+    pub clauses: Vec<OnceLine>,
 }
 
 /// One agreement.
@@ -31,6 +76,9 @@ pub struct AgreementLine {
     pub term_years: Option<u16>,
     pub notice_years: u16,
     pub clauses: Vec<ClauseLine>,
+    /// What it did the day it was signed (states ceded, money paid), while the table still
+    /// remembers the proposal (`treaty_table::COOLDOWN_MONTHS`).
+    pub once: Vec<OnceLine>,
     /// The year it ended (ended ones) or will end by its term (in force), if any.
     pub ends: Option<i32>,
     /// The caps by type it puts on the player's country (AL1, `Switches::arms_by_type`): category
@@ -129,6 +177,7 @@ impl AgreementLine {
                 })
                 .count(),
             left: Vec::new(),
+            once: Vec::new(),
             ends: match a.status {
                 AgreementStatus::Ended { year } => Some(year),
                 AgreementStatus::InForce => a.term_years.map(|t| a.signed + i32::from(t)),
@@ -251,6 +300,8 @@ pub struct AgreementsView {
     pub me: String,
     pub in_force: Vec<AgreementLine>,
     pub ended: Vec<AgreementLine>,
+    /// Accepted and not carried out, the latest first, while the table remembers them.
+    pub failed: Vec<FailedLine>,
     pub breaches: Vec<BreachLine>,
     /// Causes the player's country holds (`true`) or faces: (other party, value, held).
     pub causes: Vec<(String, f64, bool)>,
@@ -280,8 +331,19 @@ pub struct AgreementsView {
 }
 
 /// The agreements, ended ones, breaches, denunciations asked, reputations, the month, and the
-/// caps by type in force (a denunciation of caps drops some).
-pub type Signature = (usize, usize, usize, usize, usize, (i32, u8), usize, usize);
+/// caps by type in force (a denunciation of caps drops some), the suspicions, and the proposals
+/// closed at the table.
+pub type Signature = (
+    usize,
+    usize,
+    usize,
+    usize,
+    usize,
+    (i32, u8),
+    usize,
+    usize,
+    usize,
+);
 
 pub fn signature(world: &GameWorld, month: (i32, u8)) -> Signature {
     let t = &world.treaties;
@@ -301,6 +363,7 @@ pub fn signature(world: &GameWorld, month: (i32, u8)) -> Signature {
             })
             .sum(),
         world.arms.suspected.len(),
+        t.table.closed.len(),
     )
 }
 
@@ -386,15 +449,38 @@ pub fn read(
     ai_denounce: bool,
 ) -> Option<AgreementsView> {
     let t = &world.treaties;
-    if t.agreements.is_empty() && t.ended.is_empty() {
+    let closed = || {
+        let of_mine = |c: &&Closed| c.from == me || c.to == me;
+        t.table.closed.iter().rev().filter(of_mine)
+    };
+    let failed: Vec<FailedLine> = closed()
+        .filter_map(|c| match &c.outcome {
+            Outcome::Failed(why) => Some(FailedLine {
+                other: if c.from == me { &c.to } else { &c.from }.clone(),
+                date: c.date,
+                why: why.clone(),
+                clauses: OnceLine::of(&c.proposal, &[], me),
+            }),
+            _ => None,
+        })
+        .collect();
+    if t.agreements.is_empty() && t.ended.is_empty() && failed.is_empty() {
         return None;
     }
+    let once = |a: &Agreement| {
+        closed()
+            .find(|c| c.outcome == Outcome::Signed(a.id))
+            .map_or_else(Vec::new, |c| OnceLine::of(&c.proposal, &a.kept, me))
+    };
     let mine = |a: &&Agreement| a.side_a.iter().chain(&a.side_b).any(|x| x == me);
     let in_force: Vec<AgreementLine> = t
         .agreements
         .iter()
         .filter(mine)
-        .map(|a| AgreementLine::of(a, me))
+        .map(|a| AgreementLine {
+            once: once(a),
+            ..AgreementLine::of(a, me)
+        })
         .collect();
     let left = exits(t, me);
     let ended: Vec<AgreementLine> = t
@@ -498,6 +584,7 @@ pub fn read(
         me: me.to_owned(),
         in_force,
         ended,
+        failed,
         breaches,
         causes,
         reputation_on: t.reputation_on,
@@ -526,6 +613,46 @@ pub fn read(
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_a_treaty_did_at_once_is_what_it_does_not_keep() {
+        use bf_sim::treaty::{Clause, Side};
+        let clause = |kind, giver, receiver| Clause {
+            kind,
+            giver,
+            receiver,
+            until: None,
+            note: None,
+        };
+        let states = vec!["URY".to_owned()];
+        let base = ClauseKind::Base { at: states.clone() };
+        let p = Proposal {
+            side_a: vec!["BRA".into()],
+            side_b: vec!["URY".into()],
+            clauses: vec![
+                clause(
+                    ClauseKind::CedeStates { states },
+                    Side::Junior,
+                    Side::Senior,
+                ),
+                clause(base, Side::Junior, Side::Senior),
+                clause(
+                    ClauseKind::Payment {
+                        amount: laplace_schelling::Fixed::ONE,
+                    },
+                    Side::Senior,
+                    Side::Junior,
+                ),
+            ],
+            term_years: None,
+            notice_years: 0,
+        };
+        let once = OnceLine::of(&p, &p.clauses[1..2], "BRA");
+        let read: Vec<_> = once.iter().map(|c| (c.kind.key(), c.mine)).collect();
+        assert_eq!(read, [("cede_states", false), ("payment", true)]);
+        assert_eq!(once[0].givers, ["URY"]);
+        assert_eq!(once[1].receivers, ["URY"]);
+    }
+
     fn line(key: &str, ends: Option<i32>) -> AgreementLine {
         AgreementLine {
             id: 1,
@@ -540,6 +667,7 @@ mod tests {
             arms: Vec::new(),
             arms_clauses: 0,
             left: Vec::new(),
+            once: Vec::new(),
         }
     }
 

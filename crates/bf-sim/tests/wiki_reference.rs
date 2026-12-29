@@ -37,6 +37,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "As famílias gastam tudo o que não poupam, por mais que passe das necessidades delas. Desligada, o que passa de 120 vezes o custo do conforto e do luxo vai para o fundo de investimento do país.",
     ),
     (
+        "country_not_for_sale",
+        "Em guerra, a IA só assina a união com o inimigo, ou a cessão do último estado que tem, depois de derrotada: o governo caiu, por falta de apoio ou com a terra tomada. Dinheiro não muda a resposta. Precisa de `negotiation` e `war_support`. Desligada, a terra não tem preço em guerra, e qualquer saldo positivo compra o país inteiro.",
+    ),
+    (
+        "even_peace",
+        "Em guerra, a IA aceita o acordo entre os líderes dos dois lados que não lhe dá nem lhe tira nada, como quando as forças dela não compram nada e o fim da guerra não lhe poupa gasto. A guerra acaba no dia da assinatura, e a IA pode repetir uma proposta seis meses depois da recusa. Precisa de `negotiation`. Desligada, a IA só aceita acordo com saldo acima de zero, a guerra acaba uma semana depois e a recusa vale até a mesa esquecê-la.",
+    ),
+    (
         "cost_by_building",
         "Cada prédio novo custa o capital que o ramo dele prende: a loja e a confecção ficam baratas, a ferrovia, a usina e a moradia ficam caras. Desligada, todo prédio custa três anos do valor que adiciona.",
     ),
