@@ -1738,7 +1738,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
         if res.programme {
             state.research_open = false;
-            super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
+            super::forces::open_programme_from_research(ui.ctx());
             open_forces(state);
         }
         if let (true, Some(tag)) = (res.take, &state.save.meta.player) {

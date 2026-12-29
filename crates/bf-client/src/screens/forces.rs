@@ -101,33 +101,78 @@ fn open_page_id() -> egui::Id {
     egui::Id::unique("forces.page.open")
 }
 
+/// Where a link of another window leads the folder.
+#[derive(Clone, Copy, Default)]
+struct Opening {
+    page: Page,
+    step: Step,
+    /// The whole queue open over the catalogue.
+    queue: bool,
+    /// The page keeps the way back to the technology tree.
+    from_research: bool,
+}
+
+fn open(ctx: &egui::Context, to: Opening) {
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), to));
+}
+
 /// The next time the folder shows, it opens on `page`: where a link of another window leads.
 pub fn open_page(ctx: &egui::Context, page: Page) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (page, Step::Table, false)));
+    open(
+        ctx,
+        Opening {
+            page,
+            ..Default::default()
+        },
+    );
+}
+
+/// [`open_page`] on the nuclear programme from the technology tree, with the way back to it.
+pub fn open_programme_from_research(ctx: &egui::Context) {
+    open(
+        ctx,
+        Opening {
+            page: Page::Nuclear,
+            from_research: true,
+            ..Default::default()
+        },
+    );
 }
 
 /// [`open_page`] on the orders of forces.
 pub fn open_orders(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, false)));
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            ..Default::default()
+        },
+    );
 }
 
 /// [`open_orders`] with the whole queue open over the catalogue.
 pub fn open_queue(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, true)));
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            queue: true,
+            ..Default::default()
+        },
+    );
 }
 
 /// What stays while a page scrolls: when the forces were read and the tabs.
 pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    if let Some((page, step, queue)) =
-        ui.data_mut(|d| d.remove_temp::<(Page, Step, bool)>(open_page_id()))
-    {
-        if step == Step::Orders {
+    if let Some(to) = ui.data_mut(|d| d.remove_temp::<Opening>(open_page_id())) {
+        if to.step == Step::Orders {
             super::orders::enter(cx.orders);
         }
-        cx.orders.page = page;
-        cx.orders.step = step;
-        cx.orders.queue_open = queue;
+        cx.orders.page = to.page;
+        cx.orders.step = to.step;
+        cx.orders.queue_open = to.queue;
+        cx.orders.from_research = to.from_research;
     }
     if cx.orders.step == Step::Theatres && cx.snap.army.is_none() {
         cx.orders.step = Step::Table;
@@ -159,6 +204,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let numbers = ["1", "2", "3", "4", "5"];
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
     keys::page_tabs(ui, &mut cx.orders.page, &options, &tips);
+    cx.orders.from_research &= cx.orders.page == Page::Nuclear;
     bf_ui_kit::gap(ui, space::XS);
     // The gauges stay in sight where the lines under them still have room.
     cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
@@ -866,6 +912,12 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let Some(p) = cx.snap.forces.as_deref().and_then(|f| f.programme.as_ref()) else {
         return;
     };
+    if cx.orders.from_research {
+        let back = bf_ui_kit::link(ui, &format!("‹ {}", i18n.tr("research-title")));
+        if back.clicked() || keys::single(ui, "forces.to-research", 'B', back.rect) {
+            *cx.open_research = true;
+        }
+    }
     bf_ui_kit::heading(ui, &i18n.tr("programme-title"))
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("programme-basis")));
     // Outside a ceiling only where one is fixed.
@@ -1354,7 +1406,7 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
         None => i18n.tr_args(
             "forces-reading-month",
             &[
-                ("month", arg(i18n.tr(&format!("month-{}", f.month.1)))),
+                ("month", arg(i18n.tr(&format!("month-short-{}", f.month.1)))),
                 ("year", arg(f.month.0.to_string())),
             ],
         ),
@@ -2126,6 +2178,8 @@ fn number(ui: &mut Ui, text: String) {
 pub struct OrdersUi {
     /// The page of the folder on show.
     pub page: Page,
+    /// The technology tree led here: the programme has the way back.
+    pub from_research: bool,
     /// The gauges scroll with the page: the window is too low to keep them in sight.
     pub strip_scrolls: bool,
     /// The foot of the orders keeps no more than its title: the lines above need the room.

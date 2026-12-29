@@ -320,7 +320,7 @@ fn graph(ui: &mut Ui) {
     tree::way(ui, area, &line, 1.0, 2.0, 0.0);
     tree::number(ui, area, step, 1.0, 1, false);
     tree::number(ui, area, goal, 1.0, 2, true);
-    tree::stop(ui, area, goal);
+    tree::stop(ui, area, goal, &[]);
     tree::goal(ui, area, goal, 1.0);
     let at = goal.min + egui::vec2(6.0, 14.0);
     let id = ui.scope_id().with("programme");

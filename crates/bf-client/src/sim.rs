@@ -186,6 +186,8 @@ pub struct ResearchView {
     pub firsts: Vec<[i32; 5]>,
     /// The country runs a nuclear programme: the programme-only technologies are open to it.
     pub programme: bool,
+    /// The campaign has nuclear programmes at all: without the war there is none to start.
+    pub programmes: bool,
     /// Points each unknown technology asks for, less what the world already knows of it
     /// (`research_pace::costs`).
     pub costs: Vec<f64>,
@@ -211,6 +213,10 @@ fn research_view(session: &Session, rules: &Rules) -> Option<ResearchView> {
         points: r.points.get(c).map_or(0.0, |p| p.to_f64_lossy() as f32),
         firsts: r.firsts.clone(),
         programme: w.war.nuclear.of(c as u16).is_some(),
+        programmes: rules
+            .as_ref()
+            .and_then(|r| r.fight.as_ref())
+            .is_some_and(|f| f.programme.is_some()),
         costs: rules
             .as_ref()
             .and_then(|r| r.tree.as_ref())

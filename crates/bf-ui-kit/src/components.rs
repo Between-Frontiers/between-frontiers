@@ -489,6 +489,7 @@ pub struct Button<'a> {
     icon: Option<Icon>,
     menu: Option<bool>,
     end: Option<&'a str>,
+    faint: bool,
 }
 
 impl<'a> Button<'a> {
@@ -504,6 +505,7 @@ impl<'a> Button<'a> {
             icon: None,
             menu: None,
             end: None,
+            faint: false,
         }
     }
 
@@ -570,6 +572,12 @@ impl<'a> Button<'a> {
     /// A short value at the right edge, quieter than the label: the year of a row in a list.
     pub fn end(mut self, end: Option<&'a str>) -> Self {
         self.end = end;
+        self
+    }
+
+    /// Quieter words: a row that still leads somewhere but waits behind something.
+    pub fn faint(mut self, faint: bool) -> Self {
+        self.faint = faint;
         self
     }
 
@@ -693,6 +701,9 @@ impl<'a> Button<'a> {
             };
         }
         let (mut text, mut sub, mut stroke) = (text, sub, stroke);
+        if self.faint {
+            text = sub;
+        }
         if !self.enabled {
             // Flat and without an outline: a raised sheet with one is a button that works.
             fill = match self.variant {
