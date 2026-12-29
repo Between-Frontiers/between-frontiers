@@ -53,6 +53,8 @@ pub struct FightSetup {
     /// The theatres of the player's contingents (switch `contingents`, which needs `fronts`);
     /// none with it off.
     pub theatres: Option<Arc<super::theatres::Theatres>>,
+    /// The journeys between them (`Switches::contingent_moves`); `None` off.
+    pub moves: Option<Arc<super::moves::MoveSetup>>,
     /// The centre of each map state, km east and north, for the weeks in transit.
     pub centre_km: BTreeMap<u16, (i64, i64)>,
     /// War support and occupation (G3, G4), when `data/military/war.ron` exists.
@@ -891,8 +893,19 @@ pub fn fight_week(
                 rules: r,
                 centre_km: &setup.centre_km,
                 capital,
+                moves: setup.moves.as_deref(),
             };
             let bases = ground.bases(world, p);
+            // The front of a colony overseas takes nobody by itself: its men are the expedition's.
+            let (mut before, mut lost) = (before, lost);
+            if setup.moves.as_ref().is_some_and(|m| m.expedition) {
+                let wars = super::expedition::wars(theatres, capital, world, p);
+                let colony = |e: u16| wars.iter().any(|w| w.colony == e);
+                for f in cf.fronts.iter().filter(|f| colony(f.enemy)) {
+                    before.insert(f.id);
+                    lost.remove(&f.id);
+                }
+            }
             super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost);
             return Some((r.clone(), p, cf));
         }

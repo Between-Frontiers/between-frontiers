@@ -1301,14 +1301,21 @@ impl MapView {
                 || power_lines::distance(camera.zoom) < power_lines::Distance::Country
             {
                 // Where the systems name the states, the country's name would lie over them.
-                self.paint_labels(ui, rect, &camera, map, names, mode);
+                // Nor over the nodes of the player's country, where they are drawn.
+                let nodes =
+                    on_systems && power_lines::distance(camera.zoom) > power_lines::Distance::World;
+                let nodes: Vec<Pos2> = (self.wires.nodes_at_home())
+                    .filter(|_| nodes)
+                    .map(|p| camera.to_screen(rect, p))
+                    .collect();
+                self.paint_labels(ui, rect, &camera, map, (names, &nodes), mode);
             }
             if shown > 0.0 {
                 self.paint_cities(ui, rect, &camera, sight, shown);
             }
         }
         if on_systems {
-            power_lines::paint_marks(ui, rect, &camera, world, &self.wires);
+            power_lines::paint_marks(ui, rect, &camera, (world, map), &self.wires);
         }
         out
     }
@@ -1399,7 +1406,7 @@ impl MapView {
         rect: Rect,
         camera: &Camera,
         map: &MapData,
-        names: &dyn Fn(usize) -> String,
+        (names, clear): (&dyn Fn(usize) -> String, &[Pos2]),
         mode: MapMode,
     ) {
         let painter = ui.painter().with_clip_rect(rect);
@@ -1432,7 +1439,7 @@ impl MapView {
             );
             let galley = painter.layout_job(job);
             let r = Align2::CENTER_CENTER.anchor_size(pos, galley.size());
-            if taken.iter().any(|t| t.intersects(r)) {
+            if taken.iter().any(|t| t.intersects(r)) || clear.iter().any(|p| r.contains(*p)) {
                 continue;
             }
             taken.push(r);

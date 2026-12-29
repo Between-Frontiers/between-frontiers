@@ -91,7 +91,7 @@ const PT: Texts = Texts {
     total: "Total nacional:",
     strategic: "Estratégico",
     none: "Nenhuma força estratégica em serviço.",
-    out: ["1 fora do filtro · Infantaria ›", "2 fora do filtro ›"],
+    out: ["1 fora do filtro ›", "2 fora do filtro ›"],
     air: "Ar",
     fighters: "Caças:",
     ask: "Dissolver… · 3",
@@ -99,7 +99,7 @@ const PT: Texts = Texts {
     leave: [" homem sai", " homens saem"],
     depot: "Volta ao depósito",
     forming: "Em formação",
-    queue: "Encomendas",
+    queue: "Em preparo",
     back: "‹ Efetivo",
 };
 const EN: Texts = Texts {
@@ -114,10 +114,7 @@ const EN: Texts = Texts {
     total: "National total:",
     strategic: "Strategic",
     none: "No strategic forces in service.",
-    out: [
-        "1 outside the filter · Infantry ›",
-        "2 outside the filter ›",
-    ],
+    out: ["1 outside the filter ›", "2 outside the filter ›"],
     air: "Air",
     fighters: "Fighters:",
     ask: "Disband… · 3",
@@ -125,7 +122,7 @@ const EN: Texts = Texts {
     leave: [" man leaves", " men leave"],
     depot: "Back to the depot",
     forming: "In formation",
-    queue: "Orders",
+    queue: "Under way",
     back: "‹ Strength",
 };
 

@@ -17,22 +17,22 @@ use egui::{
 };
 
 use super::rails::{BEND, Way, bow, pieces, thinned};
-use super::{Camera, cities::Cities};
-use crate::power_view::{MapLine, PowerView, Standing, Use};
+use super::{Camera, MapData, cities::Cities};
+use crate::power_view::{MapLine, PowerView, Standing, System, Use};
 use crate::world::World;
 
 /// A stretch of the strokes, along the line, and the strip they are drawn on, in points.
 const TILE: [f32; 2] = [26.0, 13.0];
 /// Pixels of the picture of the strip in a point.
 const FINE: f32 = 2.0;
-/// The strokes, each apart from the others without its colour: a thin wire, a thick one, dashes and
-/// dots.
+/// The strokes, each apart from the others without its colour: a thin wire, a thick one and dots.
 const THIN: usize = 0;
 const THICK: usize = 1;
-const DASHES: usize = 2;
-const DOTS: usize = 3;
+const DOTS: usize = 2;
 /// The strips of the picture, one over the other.
-const KINDS: usize = 4;
+const KINDS: usize = 3;
+/// Half the break of a line that is cut, round its cross, in points.
+const BREAK: f32 = 14.0;
 /// How much wider each class is drawn than the one below it.
 const WIDER: f32 = 0.18;
 /// The lines drawn in one view.
@@ -46,7 +46,7 @@ const NODE_REACH: f32 = 12.0;
 const LINE_REACH: f32 = 6.0;
 /// How far apart two nodes come when a click falls where their targets meet, in points.
 const PARTED: f32 = 4.0 * NODE_REACH;
-/// The dashes of a line only looked at, long beside those of a line that is cut, in points.
+/// The dashes of a line only looked at, in points.
 const PREVIEW: [f32; 2] = [16.0, 8.0];
 /// How much is left of a node that cannot be the other end while one is chosen.
 const FADED: f32 = 0.3;
@@ -95,6 +95,8 @@ pub struct Words {
     pub names: Vec<String>,
     /// The stamp of a line only looked at.
     pub preview: String,
+    /// The name of each system of the player's, by its head.
+    pub systems: HashMap<usize, String>,
     /// What each shortage says, by the state it goes by (`PowerView::shortages`).
     pub met: HashMap<usize, String>,
     /// The month it was written from.
@@ -114,6 +116,8 @@ pub struct Wires {
     /// The line chosen, on the map or in the list of works; it may not be there yet. The first is
     /// the end the choice began from.
     pub picked: Option<[usize; 2]>,
+    /// The end that power is to reach, for a line not up yet.
+    pub toward: Option<usize>,
     /// No line can go between the two chosen: nothing is drawn from one to the other.
     pub unfit: bool,
     /// States a figure of the legend leads to, outlined until something else is chosen.
@@ -189,6 +193,22 @@ impl Wires {
         self.lines = view.lines.iter().filter_map(laid).collect();
     }
 
+    /// The state is an end of the line being chosen, or may be the other: seen and named at any
+    /// distance.
+    fn called(&self, s: usize) -> bool {
+        self.from == Some(s)
+            || self.valid.contains(&s)
+            || self.picked.is_some_and(|p| p.contains(&s))
+    }
+
+    /// Where the nodes of the player's country are drawn, for what should leave them in sight.
+    pub fn nodes_at_home(&self) -> impl Iterator<Item = Pos2> {
+        let view = self.seen.as_deref().filter(|_| !self.hidden);
+        (0..self.places.len())
+            .filter(move |&s| view.is_some_and(|v| v.is_mine(s)))
+            .filter_map(|s| self.place(s))
+    }
+
     /// Where the node of a state stands, in texels.
     pub fn place(&self, s: usize) -> Option<Pos2> {
         *self.places.get(s)?
@@ -198,7 +218,8 @@ impl Wires {
     pub fn at(&self, rect: Rect, camera: &Camera, pos: Pos2) -> Option<Target> {
         let view = self.seen.as_deref()?;
         let far = distance(camera.zoom);
-        if far == Distance::World {
+        // From afar only the ends of the line being chosen are there.
+        if far == Distance::World && self.from.is_none() {
             return None;
         }
         let near = |s: usize| {
@@ -207,7 +228,11 @@ impl Wires {
             (d <= NODE_REACH).then_some((d, Target::Node(s)))
         };
         let nodes = (0..view.of.len())
-            .filter(|&s| far == Distance::Country || view.is_mine(s))
+            .filter(|&s| match far {
+                Distance::World => self.called(s),
+                Distance::Continent => view.is_mine(s),
+                Distance::Country => true,
+            })
             .filter_map(near);
         let along = |(line, way): &(MapLine, Way)| {
             let around = Rect::from_two_pos(way.ends[0], way.ends[1]);
@@ -224,8 +249,11 @@ impl Wires {
         let nearest = |found: &mut dyn Iterator<Item = (f32, Target)>| {
             found.min_by(|a, b| a.0.total_cmp(&b.0)).map(|f| f.1)
         };
-        nearest(&mut nodes.into_iter())
-            .or_else(|| nearest(&mut self.lines.iter().filter_map(along)))
+        let lines = || {
+            let drawn = self.lines.iter().filter(|_| far > Distance::World);
+            nearest(&mut drawn.filter_map(along))
+        };
+        nearest(&mut nodes.into_iter()).or_else(lines)
     }
 
     /// Where a click falls when the targets of two nodes meet there: the middle of the two and the
@@ -281,12 +309,15 @@ fn from_segment(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     p.distance(a + way * t)
 }
 
-/// The ink of a line and its stroke.
-fn look(standing: Standing) -> (Color32, usize) {
+/// The ink of a line and its stroke. The red of one at its limit is for the country that can do
+/// something about it.
+fn look(standing: Standing, ours: bool) -> (Color32, usize) {
     match standing {
         Standing::Working => (wire(230), THIN),
-        Standing::Full => (wire_full(245), THICK),
-        Standing::Fought | Standing::Parted => (wire(215), DASHES),
+        Standing::Full if ours => (wire_full(245), THICK),
+        Standing::Full => (wire(230), THICK),
+        // Whole and grey: it is there, and no power goes through.
+        Standing::Fought | Standing::Parted => (label_ink(120), THIN),
         Standing::GoingUp => (wire(235), DOTS),
     }
 }
@@ -323,17 +354,16 @@ pub fn paint(
     if let Some((_, way)) = wires.lines.iter().find(picked) {
         halo(painter, rect, camera, way);
     }
-    let home = world
-        .live_power
-        .as_ref()
-        .is_some_and(|v| v.home().is_some());
+    let home = (world.live_power.as_ref()).is_some_and(|v| v.home().is_some());
     for (line, way) in in_view.take(IN_VIEW) {
-        let (ink, stroke) = look(line.standing);
+        let (ink, stroke) = look(line.standing, line.mine || !home);
         let scale = (1.0 + WIDER * f32::from(line.class)) * width(camera.zoom);
         // Those of other countries are fainter.
         let whose = if home && !line.mine { 0.6 } else { 1.0 };
         let ink = ink.gamma_multiply(whose);
-        for piece in pieces(way, camera, rect, &[]) {
+        let cut = matches!(line.standing, Standing::Fought | Standing::Parted);
+        let hole = cut.then(|| (way.at(0.5), BREAK / camera.zoom));
+        for piece in pieces(way, camera, rect, hole.as_slice()) {
             let course = thinned(&piece);
             strip(&mut mesh, &course, scale, stroke, ink);
             // Paper under the ink: the line reads on every colour and on the relief.
@@ -349,7 +379,13 @@ pub fn paint(
 
 /// Over the lines: the line only looked at, the marks of what fails, the nodes and the names of the
 /// states.
-pub fn paint_marks(ui: &mut egui::Ui, rect: Rect, camera: &Camera, world: &World, wires: &Wires) {
+pub fn paint_marks(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    camera: &Camera,
+    (world, map): (&World, &MapData),
+    wires: &Wires,
+) {
     let Some(view) = world.live_power.as_deref().filter(|_| !wires.hidden) else {
         return;
     };
@@ -366,25 +402,38 @@ pub fn paint_marks(ui: &mut egui::Ui, rect: Rect, camera: &Camera, world: &World
     // While one end is chosen, what cannot be the other steps back.
     let choosing = wires.from.is_some();
     let open = |s: usize| !choosing || wires.from == Some(s) || wires.valid.contains(&s);
+    let watched = view.home().is_none();
     if far > Distance::World {
         for (line, way) in &wires.lines {
             let middle = way.at(0.5);
             if sight.contains(middle) {
-                mark(painter, camera.to_screen(rect, middle), line.standing);
+                let at = camera.to_screen(rect, middle);
+                mark(painter, at, line.standing, line.mine || watched);
             }
         }
+    }
+    if far > Distance::World || wires.on_line() {
         let missing = (wires.picked).filter(|states| !wires.unfit && view.line(*states).is_none());
         if let Some(way) = missing.and_then(|states| lay(states.map(|s| wires.place(s)), states)) {
             taken.push(preview(ui, rect, camera, &way, &wires.words.preview));
         }
         for s in 0..view.of.len() {
-            if far == Distance::Continent && !view.is_mine(s) {
+            let drawn = match far {
+                Distance::World => false,
+                Distance::Continent => view.is_mine(s),
+                Distance::Country => true,
+            };
+            if !drawn && !wires.called(s) {
                 continue;
             }
             if let Some(at) = place(s) {
                 let end = wires.from == Some(s) || wires.picked.is_some_and(|p| p.contains(&s));
-                let ring = if end || wires.under == Some(Target::Node(s)) && open(s) {
-                    Ring::Chosen
+                let ring = if wires.toward == Some(s) && end {
+                    Ring::Open
+                } else if end {
+                    Ring::From
+                } else if wires.under == Some(Target::Node(s)) && open(s) {
+                    Ring::Under
                 } else if choosing && open(s) {
                     Ring::Open
                 } else {
@@ -404,7 +453,6 @@ pub fn paint_marks(ui: &mut egui::Ui, rect: Rect, camera: &Camera, world: &World
         }
     }
     let raise = if far == Distance::World { 0.0 } else { 18.0 };
-    let watched = view.home().is_none();
     let mut marks = 0;
     for lack in shortages(view, |s| wires.place(s)) {
         // The others' shortages do not call from afar, nor while a line is being chosen.
@@ -417,19 +465,49 @@ pub fn paint_marks(ui: &mut egui::Ui, rect: Rect, camera: &Camera, world: &World
         if !rect.intersects(r) || taken.iter().any(|t| t.intersects(r)) {
             continue;
         }
+        let mark = short(ui, at, ours);
+        taken.push(mark);
         let text = wires.words.met.get(&lack.state);
-        let text = text.filter(|_| far == Distance::Country);
-        taken.push(short(ui, at, ours, text.map(String::as_str)));
+        if let Some(text) = text.filter(|_| far == Distance::Country) {
+            // Over the ground of those that lack it, as far as there is a side for that.
+            let theirs = |p: Pos2| {
+                let id = usize::from(map.id_at(camera.to_texel(rect, p)));
+                let there = id
+                    .checked_sub(1)
+                    .and_then(|i| world.provinces.get(i)?.state);
+                there.is_none_or(|s| {
+                    s == lack.state || view.of[s].is_some() && view.of[s] == view.of[lack.state]
+                })
+            };
+            taken.extend(beside(painter, mark, text, ours, &taken, theirs));
+        }
         marks += 1;
         if marks > SHORTAGES {
             break;
         }
     }
-    if far == Distance::Country {
-        // The player's states first, and the greater before the lesser.
-        let mut order: Vec<usize> = (0..view.of.len()).filter(|&s| place(s).is_some()).collect();
+    if far == Distance::Continent && !wires.on_line() {
+        // The names of the systems, until those of the states take their place.
+        for system in &view.systems {
+            let Some(name) = wires.words.systems.get(&system.head) else {
+                continue;
+            };
+            // By the city nearest to the middle with room about it.
+            let drawn = (cities(view, system, |s| wires.place(s)).into_iter()).find_map(|at| {
+                let at = camera.to_screen(rect, at);
+                aside(painter, at, name, (true, 1.0), &taken)
+            });
+            taken.extend(drawn);
+        }
+    }
+    if far == Distance::Country || wires.on_line() {
+        // The ends of the line, the player's states, and the greater before the lesser.
+        let named =
+            |s: &usize| place(*s).is_some() && (far == Distance::Country || wires.called(*s));
+        let mut order: Vec<usize> = (0..view.of.len()).filter(named).collect();
         order.sort_by(|&a, &b| {
-            (view.is_mine(b).cmp(&view.is_mine(a)))
+            (wires.called(b).cmp(&wires.called(a)))
+                .then(view.is_mine(b).cmp(&view.is_mine(a)))
                 .then(view.used[b].demand.total_cmp(&view.used[a].demand))
         });
         for s in order {
@@ -438,20 +516,64 @@ pub fn paint_marks(ui: &mut egui::Ui, rect: Rect, camera: &Camera, world: &World
             };
             let at = camera.to_screen(rect, at);
             let look = (view.is_mine(s), if open(s) { 1.0 } else { FADED });
-            // Under the node, or on the first side of it that is free.
-            let sides = [
-                (vec2(0.0, 8.0), Align2::CENTER_TOP),
-                (vec2(0.0, -8.0), Align2::CENTER_BOTTOM),
-                (vec2(12.0, 0.0), Align2::LEFT_CENTER),
-                (vec2(-12.0, 0.0), Align2::RIGHT_CENTER),
-            ];
-            let mut tries = (sides.into_iter())
-                .filter_map(|(by, align)| written(painter, at + by, align, name, look, &taken));
-            if let Some(r) = tries.next() {
-                taken.push(r);
-            }
+            let drawn = aside(painter, at, name, look, &taken).or_else(|| {
+                // An end is named even over a mark, never under a panel.
+                let called = wires.called(s);
+                called.then(|| aside(painter, at, name, look, &wires.covered))?
+            });
+            taken.extend(drawn);
         }
     }
+}
+
+/// A name under the node at `at`, or on the first side of it that is free.
+fn aside(
+    painter: &egui::Painter,
+    at: Pos2,
+    name: &str,
+    look: (bool, f32),
+    taken: &[Rect],
+) -> Option<Rect> {
+    // Clear of the ring of a node that is an end.
+    let sides = [
+        (vec2(0.0, 13.0), Align2::CENTER_TOP),
+        (vec2(0.0, -13.0), Align2::CENTER_BOTTOM),
+        (vec2(17.0, 0.0), Align2::LEFT_CENTER),
+        (vec2(-17.0, 0.0), Align2::RIGHT_CENTER),
+    ];
+    (sides.into_iter()).find_map(|(by, align)| written(painter, at + by, align, name, look, taken))
+}
+
+/// What a mark says, on the side of it that covers the least of other states; `None` where no side
+/// is free.
+fn beside(
+    painter: &egui::Painter,
+    mark: Rect,
+    text: &str,
+    strong: bool,
+    taken: &[Rect],
+    theirs: impl Fn(Pos2) -> bool,
+) -> Option<Rect> {
+    let sides = [
+        (mark.right_center() + vec2(4.0, 0.0), Align2::LEFT_CENTER),
+        (mark.left_center() - vec2(4.0, 0.0), Align2::RIGHT_CENTER),
+        (mark.center_top() - vec2(0.0, 3.0), Align2::CENTER_BOTTOM),
+        (mark.center_bottom() + vec2(0.0, 3.0), Align2::CENTER_TOP),
+    ];
+    let galley = lettering(painter, text, (strong, 1.0));
+    let outside = |r: &Rect| {
+        let across = |i: u8| r.left() + r.width() * f32::from(i) / 6.0;
+        (0..=6)
+            .flat_map(|i| [r.top(), r.bottom()].map(|y| Pos2::new(across(i), y)))
+            .filter(|p| !theirs(*p))
+            .count()
+    };
+    let (_, (at, align)) = (sides.into_iter())
+        .map(|(at, align)| (align.anchor_size(at, galley.size()), (at, align)))
+        .filter(|(r, _)| !taken.iter().any(|t| *t != mark && t.intersects(*r)))
+        .map(|(r, side)| (outside(&r), side))
+        .min_by_key(|s| s.0)?;
+    written(painter, at, align, text, (strong, 1.0), &[])
 }
 
 /// A system, or a state on its own, that lacks power.
@@ -463,31 +585,27 @@ struct Lack {
     used: Use,
 }
 
-/// The shortages, the greatest first, and where their mark goes: the city nearest to the middle of
-/// what the system uses, never the place of the one state to blame.
+/// The cities of a system, the nearest to the middle of what it uses first.
+fn cities(view: &PowerView, system: &System, city: impl Fn(usize) -> Option<Pos2>) -> Vec<Pos2> {
+    let mut at: Vec<(Pos2, f32)> = (system.states.iter())
+        .filter_map(|&s| Some((city(s)?, view.used[s].demand.max(1.0) as f32)))
+        .collect();
+    let all: f32 = at.iter().map(|a| a.1).sum();
+    let sum = at.iter().fold(Vec2::ZERO, |v, (p, w)| v + p.to_vec2() * *w);
+    let middle = (sum / all.max(1.0)).to_pos2();
+    at.sort_by(|a, b| a.0.distance(middle).total_cmp(&b.0.distance(middle)));
+    at.into_iter().map(|a| a.0).collect()
+}
+
+/// The shortages, the greatest first, and where their mark goes: the middle of the system, never
+/// the place of the one state to blame.
 fn shortages(view: &PowerView, city: impl Fn(usize) -> Option<Pos2>) -> Vec<Lack> {
     let place = |(state, used): (usize, Use)| {
-        let Some(system) = view.system_of(state) else {
-            return Some(Lack {
-                state,
-                at: city(state)?,
-                used,
-            });
+        let at = match view.system_of(state) {
+            Some(system) => *cities(view, system, &city).first()?,
+            None => city(state)?,
         };
-        let at: Vec<(Pos2, f32)> = (system.states.iter())
-            .filter_map(|&s| Some((city(s)?, view.used[s].demand.max(1.0) as f32)))
-            .collect();
-        let all: f32 = at.iter().map(|a| a.1).sum();
-        let sum = at.iter().fold(Vec2::ZERO, |v, (p, w)| v + p.to_vec2() * *w);
-        let middle = (sum / all.max(1.0)).to_pos2();
-        let near = |a: &&(Pos2, f32), b: &&(Pos2, f32)| {
-            a.0.distance(middle).total_cmp(&b.0.distance(middle))
-        };
-        Some(Lack {
-            state,
-            at: at.iter().min_by(near)?.0,
-            used,
-        })
+        Some(Lack { state, at, used })
     };
     let mut all: Vec<Lack> = view.shortages().filter_map(place).collect();
     let lack = |l: &Lack| l.used.demand * (1.0 - l.used.met);
@@ -495,27 +613,36 @@ fn shortages(view: &PowerView, city: impl Fn(usize) -> Option<Pos2>) -> Vec<Lack
     all
 }
 
-/// The mark of a shortage, with what it says beside it; gives back the room it takes. The player's
-/// own is a seal; another country's, the bare sign in the common ink.
-fn short(ui: &egui::Ui, at: Pos2, ours: bool, text: Option<&str>) -> Rect {
+/// The mark of a shortage, of one size at any distance; gives back the room it takes. The player's
+/// own is a full seal; another country's, the bare sign in the common ink.
+fn short(ui: &egui::Ui, at: Pos2, ours: bool) -> Rect {
     let painter = ui.painter();
-    let half = if text.is_some() { 9.0 } else { 7.0 };
-    let ink = if ours {
-        painter.circle(at, half, label_paper(245), Stroke::new(1.5, power_short()));
-        power_short()
+    let (half, ink) = if ours {
+        painter.circle(at, 10.0, power_short(), Stroke::new(1.5, label_paper(255)));
+        (10.0, label_paper(255))
     } else {
-        label_ink(215)
+        (7.0, label_ink(215))
     };
     let icon = Rect::from_center_size(at - vec2(0.0, 0.5), Vec2::splat(half * 1.35));
     paint_icon(ui, Icon::Alert, icon, ink);
-    let mut room = Rect::from_center_size(at, Vec2::splat(half * 2.0 + 2.0));
-    if let Some(text) = text {
-        let from = at + vec2(half + 5.0, 0.0);
-        if let Some(r) = written(painter, from, Align2::LEFT_CENTER, text, (ours, 1.0), &[]) {
-            room = room.union(r);
-        }
-    }
-    room
+    Rect::from_center_size(at, Vec2::splat(half * 2.0 + 2.0))
+}
+
+/// The letters of the marks, `(strong, shown)`.
+fn lettering(
+    painter: &egui::Painter,
+    text: &str,
+    (strong, shown): (bool, f32),
+) -> Arc<egui::Galley> {
+    use bf_ui_kit::theme::{sans, sans_semibold};
+    use bf_ui_kit::tokens::size;
+    let font = if strong {
+        sans_semibold(size::SMALL)
+    } else {
+        sans(size::SMALL)
+    };
+    let ink = label_ink(if strong { 255 } else { 215 }).gamma_multiply(shown);
+    painter.layout_no_wrap(text.to_owned(), font, ink)
 }
 
 /// Text on a strip of paper, unless it falls on what is taken.
@@ -527,15 +654,7 @@ fn written(
     (strong, shown): (bool, f32),
     taken: &[Rect],
 ) -> Option<Rect> {
-    use bf_ui_kit::theme::{sans, sans_semibold};
-    use bf_ui_kit::tokens::size;
-    let font = if strong {
-        sans_semibold(size::SMALL)
-    } else {
-        sans(size::SMALL)
-    };
-    let ink = label_ink(if strong { 255 } else { 215 }).gamma_multiply(shown);
-    let galley = painter.layout_no_wrap(text.to_owned(), font, ink);
+    let galley = lettering(painter, text, (strong, shown));
     let r = align.anchor_size(at, galley.size());
     if taken.iter().any(|t| t.intersects(r)) {
         return None;
@@ -545,7 +664,7 @@ fn written(
         2.0,
         label_paper(190).gamma_multiply(shown),
     );
-    painter.galley(r.min, galley, ink);
+    painter.galley(r.min, galley, label_ink(255));
     Some(r)
 }
 
@@ -553,14 +672,16 @@ fn written(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ring {
     None,
-    /// It may be the other end of the line being chosen.
+    /// Where the line being chosen may go, or goes: the ring alone.
     Open,
-    /// An end of the line chosen, or under the pointer.
-    Chosen,
+    /// The end it starts from: a full node in the ring, or either end of a line that is up.
+    From,
+    /// Under the pointer: the node as it is, in the ring.
+    Under,
 }
 
 /// The node of a state, `(joined, mine)`: full when a line joins it to another, hollow when none
-/// does.
+/// does. While a line is chosen its ends say only which is which.
 fn node(painter: &egui::Painter, at: Pos2, (joined, mine): (bool, bool), ring: Ring, shown: f32) {
     let r = if mine { 4.5 } else { 3.5 };
     let ink = label_ink(255).gamma_multiply(shown);
@@ -568,9 +689,15 @@ fn node(painter: &egui::Painter, at: Pos2, (joined, mine): (bool, bool), ring: R
     match ring {
         Ring::None => {}
         Ring::Open => {
-            painter.circle(at, NODE_REACH, label_paper(150), Stroke::new(1.5, ink));
+            painter.circle(
+                at,
+                NODE_REACH - 2.0,
+                label_paper(230),
+                Stroke::new(2.5, ink),
+            );
+            return;
         }
-        Ring::Chosen => {
+        Ring::From | Ring::Under => {
             painter.circle(at, NODE_REACH, label_paper(230), Stroke::new(2.5, ink));
         }
     }
@@ -578,22 +705,31 @@ fn node(painter: &egui::Painter, at: Pos2, (joined, mine): (bool, bool), ring: R
     painter.circle(
         at,
         r,
-        if joined { ink } else { paper },
+        if joined || ring == Ring::From {
+            ink
+        } else {
+            paper
+        },
         Stroke::new(1.5, ink),
     );
 }
 
-/// What tells a line that fails at its middle: a full diamond where it carries all it can, a cross
-/// where it is cut.
-fn mark(painter: &egui::Painter, at: Pos2, standing: Standing) {
+/// What tells a line that fails at its middle: a diamond where it carries all it can, full in the
+/// player's country and hollow in another, and a cross where it is cut.
+fn mark(painter: &egui::Painter, at: Pos2, standing: Standing, ours: bool) {
     let r = 6.0;
     match standing {
         Standing::Full => {
             let corners = [vec2(0.0, -r), vec2(r, 0.0), vec2(0.0, r), vec2(-r, 0.0)];
+            let (fill, edge) = if ours {
+                (wire_full(255), label_paper(255))
+            } else {
+                (label_paper(255), wire(230))
+            };
             painter.add(Shape::convex_polygon(
                 corners.map(|c| at + c).to_vec(),
-                wire_full(255),
-                Stroke::new(1.5, label_paper(255)),
+                fill,
+                Stroke::new(1.5, edge),
             ));
         }
         Standing::Fought | Standing::Parted => {
@@ -664,11 +800,18 @@ pub fn sample(ui: &egui::Ui, rect: Rect, standing: Standing) {
         t
     });
     let mut mesh = Mesh::with_texture(tile.id());
-    let (ink, stroke) = look(standing);
-    let course = [rect.left_center(), rect.right_center()];
-    strip(&mut mesh, &course, 1.0, stroke, ink);
+    let (ink, stroke) = look(standing, true);
+    let [left, right] = [rect.left_center(), rect.right_center()];
+    if matches!(standing, Standing::Fought | Standing::Parted) {
+        // In the little room of a legend the break is as wide as the cross.
+        let half = vec2(8.0, 0.0);
+        strip(&mut mesh, &[left, rect.center() - half], 1.0, stroke, ink);
+        strip(&mut mesh, &[rect.center() + half, right], 1.0, stroke, ink);
+    } else {
+        strip(&mut mesh, &[left, right], 1.0, stroke, ink);
+    }
     ui.painter().add(Shape::mesh(mesh));
-    mark(ui.painter(), rect.center(), standing);
+    mark(ui.painter(), rect.center(), standing, true);
 }
 
 /// The node as the map draws it, for a legend.
@@ -678,7 +821,7 @@ pub fn sample_node(ui: &egui::Ui, at: Pos2, joined: bool) {
 
 /// The mark of a shortage, for a legend.
 pub fn sample_short(ui: &egui::Ui, at: Pos2) {
-    short(ui, at, true, None);
+    short(ui, at, true);
 }
 
 /// A tone of the ground, for a legend.
@@ -698,12 +841,11 @@ fn tile() -> ColorImage {
             let along = (x as f32 + 0.5) / FINE;
             let off = ((y as f32 + 0.5) / FINE - TILE[1] / 2.0).abs();
             let covered = |half: f32, from: f32| ((half - from) * FINE + 0.5).clamp(0.0, 1.0);
-            // Both go into the length of the strip a whole number of times.
-            let (dash, dot) = (along % 13.0, along % 6.5);
+            // It goes into the length of the strip a whole number of times.
+            let dot = along % 6.5;
             let stroke = match kind {
                 THIN => covered(0.65, off),
                 THICK => covered(1.9, off),
-                DASHES => covered(1.0, off) * covered(3.5, (dash - 6.5).abs()),
                 _ => covered(1.5, off.hypot(dot - 3.25)),
             };
             Color32::WHITE.gamma_multiply(stroke)
@@ -738,7 +880,6 @@ fn strip(mesh: &mut Mesh, course: &[Pos2], scale: f32, kind: usize, ink: Color32
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::power_view::System;
 
     #[test]
     fn the_strokes_differ_without_their_colour() {
@@ -762,13 +903,7 @@ mod tests {
         };
         assert_eq!((long(THIN), long(THICK)), (w, w));
         assert!(wide(THICK) > 2 * wide(THIN));
-        assert!(long(DASHES) < w && long(DOTS) < w);
-        // The dashes are longer than the dots, and fewer.
-        let runs = |kind: usize| {
-            let on = |x: usize| tile[(x % w, kind * h + h / 2)].a() > 100;
-            (0..w).filter(|&x| on(x) && !on(x + 1)).count()
-        };
-        assert!(runs(DASHES) < runs(DOTS));
+        assert!(long(DOTS) < w);
     }
 
     #[test]

@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogue::{Domain, Military, Mobility};
 use super::fronts::{CountryFronts, FrontForce, FrontRules, Kind, Place, rail_weeks};
+use super::moves::{March, MoveSetup, Net};
 use super::state::{CountryWar, Formation};
 use super::theatres::Theatres;
 use crate::demography::communities::apportion;
@@ -104,6 +105,10 @@ pub struct Contingent {
     pub from: Option<Stand>,
     /// 1 whole; multiplies the training of its men.
     pub cohesion: Fixed,
+    /// Its journey (`Switches::contingent_moves`); `None` at rest, and always with it off.
+    pub march: Option<March>,
+    /// Held out of the goals of the theatres (`Switches::theatre_goals`).
+    pub pinned: bool,
 }
 
 impl Contingent {
@@ -187,6 +192,8 @@ pub struct CountryContingents {
     pub list: Vec<Contingent>,
     /// Where the men stand is still the estimate by population: the player sent none of them.
     pub estimated: bool,
+    /// Men wanted in a theatre, by theatre (`Switches::theatre_goals`; [`super::goals`]).
+    pub goals: Vec<(u8, u32)>,
 }
 
 /// Every country's contingents (only the player's); empty with the switch off.
@@ -218,6 +225,7 @@ impl CountryContingents {
             next_id: 0,
             list: Vec::new(),
             estimated: true,
+            goals: Vec::new(),
         }
     }
 
@@ -225,7 +233,7 @@ impl CountryContingents {
         self.list.iter().find(|c| c.id == id)
     }
 
-    fn size(&self) -> Fixed {
+    pub(super) fn size(&self) -> Fixed {
         Fixed::from_int(i64::from(self.size.max(1)))
     }
 
@@ -252,6 +260,8 @@ impl CountryContingents {
             transit: 0,
             from: None,
             cohesion: Fixed::ONE,
+            march: None,
+            pinned: false,
         });
         self.list.last_mut().expect("just pushed")
     }
@@ -376,7 +386,9 @@ impl CountryContingents {
         let dust = |c: &Contingent| c.elements() < Fixed::from_ratio(1, 10);
         while let Some((i, j)) = self.list.iter().enumerate().find_map(|(i, c)| {
             let beside = |o: &Contingent| {
-                o.id != c.id && (o.theatre, o.stand, o.transit) == (c.theatre, c.stand, c.transit)
+                o.id != c.id
+                    && (o.theatre, o.stand, o.transit) == (c.theatre, c.stand, c.transit)
+                    && o.march == c.march
             };
             let j = self.list.iter().position(beside).filter(|_| dust(c))?;
             Some((i, j))
@@ -484,17 +496,37 @@ impl CountryContingents {
             let full = self.list[i].full / i64::from(parts);
             self.list[i].full = full;
             for _ in 1..parts {
-                let (theatre, stand, cohesion) = {
+                let (theatre, stand, cohesion, pinned) = {
                     let c = &self.list[i];
-                    (c.theatre, c.stand, c.cohesion)
+                    (c.theatre, c.stand, c.cohesion, c.pinned)
                 };
                 let taken = self.list[i].take(Fixed::from_raw(all / i64::from(parts)));
                 let new = self.raise(full, theatre, stand);
                 new.parts = taken;
                 new.cohesion = cohesion;
+                new.pinned = pinned;
             }
         }
         Ok(())
+    }
+
+    /// Cuts `n` elements off contingent `id` into a new one beside it, of the same mix and
+    /// cohesion; its number. `None` with too many contingents, or too few men.
+    pub(super) fn detach(&mut self, id: u32, n: Fixed) -> Option<u32> {
+        let i = self.list.iter().position(|c| c.id == id)?;
+        let all = self.list[i].elements();
+        if self.list.len() >= MOST || !n.is_positive() || n >= all {
+            return None;
+        }
+        let full = self.list[i].full.mul_div(n, all);
+        self.list[i].full -= full;
+        let parts = self.list[i].take(n);
+        let c = &self.list[i];
+        let (theatre, stand, cohesion) = (c.theatre, c.stand, c.cohesion);
+        let new = self.raise(full, theatre, stand);
+        new.parts = parts;
+        new.cohesion = cohesion;
+        Some(new.id)
     }
 
     /// Whether `ids` may be put together and cut again into `parts`; the cohesion of each part.
@@ -526,6 +558,7 @@ impl CountryContingents {
         let full: Fixed = at.iter().map(|&i| self.list[i].full).sum();
         let (theatre, stand) = (self.list[at[0]].theatre, self.list[at[0]].stand);
         let chosen: BTreeSet<u32> = at.iter().map(|&i| self.list[i].id).collect();
+        let pinned = at.iter().all(|&i| self.list[i].pinned);
         let (mut sources, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.list)
             .into_iter()
             .partition(|c| chosen.contains(&c.id));
@@ -568,6 +601,7 @@ impl CountryContingents {
                 c.add(s, n);
             }
             c.cohesion = cohesion;
+            c.pinned = pinned;
             if let Some(id) = keeps {
                 c.id = id;
                 c.name = sources
@@ -604,10 +638,12 @@ impl CountryContingents {
     pub fn order(&mut self, ids: &[u32], to: Place, weeks: &[(u32, u16)]) {
         let to = Stand::from(to);
         for c in &mut self.list {
-            if !ids.contains(&c.id) || c.stand == to {
+            let left = c.march.is_some_and(|m| m.under_way);
+            if !ids.contains(&c.id) || c.stand == to || left {
                 continue;
             }
             self.estimated = false;
+            c.march = None;
             if to == Stand::Idle {
                 c.transit = 0;
                 c.from = None;
@@ -627,8 +663,11 @@ impl CountryContingents {
         for c in &mut self.list {
             if c.stand == Stand::Front(front) {
                 c.stand = Stand::Idle;
-                c.transit = 0;
-                c.from = None;
+                // On a journey, it goes on to the theatre.
+                if c.march.is_none() {
+                    c.transit = 0;
+                    c.from = None;
+                }
             }
         }
     }
@@ -673,6 +712,13 @@ impl HashState for ContingentsState {
             h.write_u32(c.size);
             h.write_u32(c.next_id);
             c.estimated.hash_state(h);
+            if !c.goals.is_empty() {
+                h.write_len(c.goals.len());
+                for (t, men) in &c.goals {
+                    h.write_u8(*t);
+                    h.write_u32(*men);
+                }
+            }
             h.write_len(c.list.len());
             for x in &c.list {
                 h.write_u32(x.id);
@@ -695,6 +741,12 @@ impl HashState for ContingentsState {
                     None => h.write_u8(4),
                 }
                 x.cohesion.hash_state(h);
+                if let Some(m) = &x.march {
+                    m.hash_state(h);
+                }
+                if x.pinned {
+                    h.write_u8(1);
+                }
             }
         }
     }
@@ -720,6 +772,8 @@ pub struct Ground<'a> {
     pub centre_km: &'a BTreeMap<u16, (i64, i64)>,
     /// The state of the country's capital.
     pub capital: Option<u16>,
+    /// The journeys (`Switches::contingent_moves`); `None` counts the weeks as the divisions'.
+    pub moves: Option<&'a MoveSetup>,
 }
 
 impl Ground<'_> {
@@ -770,7 +824,7 @@ impl Ground<'_> {
 /// The end of each week of the forces: the player's layer is made if it is missing, follows the
 /// formations and mends. A country the player left loses its layer; the men are in the
 /// formations.
-pub fn tend(mil: &Military, g: &Ground, world: &mut GameWorld, player: Option<u16>) {
+pub fn tend(mil: &Military, g: &Ground, world: &mut GameWorld, player: Option<u16>, date: &str) {
     let mut state = std::mem::take(&mut world.contingents);
     state.countries.retain(|c| Some(c.country) == player);
     if let Some(p) = player
@@ -790,8 +844,10 @@ pub fn tend(mil: &Military, g: &Ground, world: &mut GameWorld, player: Option<u1
             // Out of the war, back to the theatre each one stands in.
             for c in &mut cc.list {
                 c.stand = Stand::Theatre;
-                c.transit = 0;
-                c.from = None;
+                if c.march.is_none() || g.moves.is_none() {
+                    c.transit = 0;
+                    c.from = None;
+                }
             }
         }
         let new = if at_war {
@@ -800,6 +856,29 @@ pub fn tend(mil: &Military, g: &Ground, world: &mut GameWorld, player: Option<u1
             Stand::Theatre
         };
         cc.sync(&want, home, new);
+        if let Some(moves) = g.moves {
+            let net = Net::of(moves, g.theatres, world, p, g.capital, date);
+            net.week(world.war.fronts.of(p), &mut cc, home);
+            if moves.expedition {
+                // The expeditions' orders go with the player's goals, which stay as given.
+                let goals = super::expedition::goals(g.theatres, g.capital, mil, world, &cc);
+                let own = std::mem::replace(&mut cc.goals, goals);
+                super::goals::serve(&net, &mut cc, home);
+                cc.goals = own;
+            } else if moves.goals {
+                super::goals::serve(&net, &mut cc, home);
+            }
+        } else {
+            // The switch went off in a campaign: the journeys under way end where they were
+            // going, and an order nobody will carry out is taken back.
+            for c in &mut cc.list {
+                match c.march {
+                    Some(m) if m.asked => c.stay(),
+                    Some(m) => c.arrive(m.to),
+                    None => {}
+                }
+            }
+        }
         for c in &mut cc.list {
             let step = Fixed::from_ratio(1000 - NEWCOMER, 1000 * COHESION_WEEKS);
             c.cohesion = (c.cohesion + step).min(Fixed::ONE);
@@ -932,7 +1011,7 @@ pub fn week(
         }
     }
     for c in &mut cc.list {
-        if c.transit != u16::MAX && c.transit > 0 {
+        if g.moves.is_none() && c.transit != u16::MAX && c.transit > 0 {
             c.transit -= 1;
         }
         if c.transit == 0
@@ -952,14 +1031,23 @@ pub fn week(
         let n = (reserve.len() as u64 * u64::from(g.rules.reserve_step.min(1000))).div_ceil(1000);
         for &i in &reserve[..n as usize] {
             let c = &mut cc.list[i];
-            c.transit = g.weeks(cf, bases, c, Stand::Reserve, Stand::Front(target));
+            c.transit = if g.moves.is_some() {
+                c.from = Some(Stand::Reserve);
+                u16::MAX
+            } else {
+                g.weeks(cf, bases, c, Stand::Reserve, Stand::Front(target))
+            };
             c.stand = Stand::Front(target);
         }
         if n > 0 {
             cf.reinforced = Some(target);
         }
     }
-    // Those just sent (by a command) get their weeks, from next week on.
+    // Those just sent (by a command) get their weeks, from next week on; the journeys find their
+    // own in [`tend`].
+    if g.moves.is_some() {
+        return;
+    }
     for c in &mut cc.list {
         if c.transit == u16::MAX {
             let from = c.from.take().unwrap_or(Stand::Reserve);

@@ -17,8 +17,8 @@ use crate::components::lerp_color;
 use crate::icons::{Icon, paint_icon};
 use crate::surface::PAPER as SHEET;
 use crate::texture::{Grain, paint_grain};
-use crate::theme::stamp;
-use crate::tokens::{dossier as d, shadow, space};
+use crate::theme::{sans, sans_medium, stamp};
+use crate::tokens::{dossier as d, shadow, size, space};
 
 /// Height of the strip over the card where the folder's tab stands.
 pub const TABS_H: f32 = 32.0;
@@ -81,10 +81,17 @@ impl Folder {
     }
 }
 
-/// The folder's one tab, over the left end of its sheet: the icon it is known by.
-pub fn icon_tab(ui: &Ui, strip: Rect, icon: Icon) {
+/// The folder's one tab, over the left end of its sheet, with nothing on it: a folder that is not
+/// one of the screens.
+pub fn blank_tab(ui: &Ui, strip: Rect) -> Rect {
     let rect = Rect::from_min_size(strip.min, vec2(ICON_TAB_W, strip.height() + 1.0));
     ui.painter().rect_filled(rect, tab_corners(), d::PAPER);
+    rect
+}
+
+/// The folder's one tab with the icon it is known by.
+pub fn icon_tab(ui: &Ui, strip: Rect, icon: Icon) {
+    let rect = blank_tab(ui, strip);
     let at = Rect::from_center_size(rect.center(), Vec2::splat(ICON_SIDE));
     paint_icon(ui, icon, at, d::INK);
 }
@@ -456,6 +463,136 @@ pub fn total_lines(ui: &Ui, rect: Rect) {
         (rect.bottom() + 1.0, 1.0),
     ] {
         painter.hline(rect.x_range(), y, Stroke::new(width, d::INK));
+    }
+}
+
+/// Where a stage of a work stands ([`step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepMark {
+    Done,
+    Now,
+    Next,
+}
+
+/// Side of the mark before a stage, and how many turns a second the arc of the one under way takes.
+const STEP_MARK: f32 = 18.0;
+const STEP_TURNS: f32 = 0.6;
+
+/// A stage of a work under way: ticked, turning, or still to come. Nothing tells how far it is.
+/// `time` is the frame's, in seconds.
+pub fn step(ui: &mut Ui, text: &str, mark: StepMark, time: f64) -> Response {
+    let (font, tone) = match mark {
+        StepMark::Now => (sans_medium(size::BODY), SHEET.text),
+        StepMark::Done => (sans(size::BODY), SHEET.text),
+        StepMark::Next => (sans(size::BODY), SHEET.text_muted),
+    };
+    let wrap = ui.available_width() - STEP_MARK - space::SM;
+    let label = ui.painter().layout(text.to_owned(), font, tone, wrap);
+    let size = vec2(
+        STEP_MARK + space::SM + label.size().x,
+        label.size().y.max(STEP_MARK),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let row = label.rows.first().map_or(STEP_MARK, |r| r.height());
+    let at = Rect::from_center_size(
+        pos2(
+            rect.left() + STEP_MARK / 2.0,
+            rect.top() + row.max(STEP_MARK) / 2.0,
+        ),
+        Vec2::splat(STEP_MARK),
+    );
+    let painter = ui.painter();
+    let radius = STEP_MARK / 2.0 - 3.0;
+    match mark {
+        StepMark::Done => paint_icon(ui, Icon::Check, at, d::INK_POSITIVE),
+        StepMark::Next => {
+            painter.circle_stroke(at.center(), radius, Stroke::new(1.0, d::CONTROL_BORDER));
+        }
+        StepMark::Now => {
+            painter.circle_stroke(at.center(), radius, Stroke::new(1.0, d::SEPARATOR));
+            let start = (time * f64::from(STEP_TURNS)).fract() as f32 * std::f32::consts::TAU;
+            let arc = (0..=12)
+                .map(|k| at.center() + Vec2::angled(start + k as f32 * 0.13) * radius)
+                .collect();
+            painter.line(arc, Stroke::new(2.4, d::INK));
+        }
+    }
+    let y = rect.top() + (STEP_MARK - row).max(0.0) / 2.0;
+    painter.galley(pos2(rect.left() + STEP_MARK + space::SM, y), label, tone);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, text));
+    response
+}
+
+/// Seconds a sheet takes into the folder of [`filing`], and the part of them it is moving.
+const FILING_S: f64 = 1.5;
+const FILING_MOVE: f32 = 0.7;
+/// The part of its way in which a sheet comes into view.
+const FILING_SHOW: f32 = 0.15;
+
+/// Sheets going into an open folder, one after the other, for as long as a work lasts: it goes
+/// round and says nothing of how much is left.
+pub fn filing(ui: &mut Ui, size: Vec2, time: f64) -> Response {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let turn = (time / FILING_S).fract() as f32;
+    let round = (time / FILING_S) as i64;
+    let edge = Stroke::new(1.0, d::FOLDER_EDGE);
+    let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    // The back of the folder with its tab; the front, lower, covers what went in.
+    let back = Rect::from_min_max(
+        pos2(rect.left(), rect.top() + rect.height() * 0.42),
+        rect.max,
+    );
+    let front = back.with_min_y(rect.top() + rect.height() * 0.62);
+    let tab = Rect::from_min_size(
+        back.min - vec2(0.0, RACK_TAB + 5.0),
+        vec2(back.width() * 0.36, RACK_TAB + 8.0),
+    );
+    painter.rect(tab, tab_corners(), d::FOLDER_TAB, edge, StrokeKind::Inside);
+    painter.rect(
+        back,
+        d::RADIUS_FOLDER,
+        d::FOLDER_TAB,
+        edge,
+        StrokeKind::Inside,
+    );
+    // The last two sheets, already in, and the one on its way.
+    let paper = vec2(rect.width() * 0.78, rect.height() * 0.5);
+    let rest = pos2(rect.center().x, front.top() + paper.y / 2.0 - 14.0);
+    for back in [2, 1] {
+        sheet_of_paper(&painter, rest, paper, lean(round - back));
+    }
+    let moved = (turn / FILING_MOVE).min(1.0);
+    let fall = 1.0 - (1.0 - moved).powi(3);
+    // Whole from the start, above the folder: never a strip cut by the edge of the drawing.
+    let from = pos2(rest.x, rect.top() + paper.y / 2.0 + 1.0);
+    let mut coming = painter.clone();
+    coming.multiply_opacity((moved / FILING_SHOW).min(1.0));
+    sheet_of_paper(
+        &coming,
+        from + (rest - from) * fall,
+        paper,
+        lean(round) * fall,
+    );
+    painter.rect(front, d::RADIUS_FOLDER, d::FOLDER, edge, StrokeKind::Inside);
+    response
+}
+
+/// How far a sheet leans, in radians: its own, so that a pile looks laid by hand.
+fn lean(sheet: i64) -> f32 {
+    [-0.035, 0.02, -0.01, 0.04, -0.02][sheet.rem_euclid(5) as usize]
+}
+
+/// A typed sheet: its edge and a few lines of writing.
+fn sheet_of_paper(painter: &egui::Painter, center: Pos2, size: Vec2, angle: f32) {
+    let turn = egui::emath::Rot2::from_angle(angle);
+    let at = |x: f32, y: f32| center + turn * vec2(x * size.x / 2.0, y * size.y / 2.0);
+    painter.add(Shape::convex_polygon(
+        vec![at(-1.0, -1.0), at(1.0, -1.0), at(1.0, 1.0), at(-1.0, 1.0)],
+        d::MOUNT,
+        Stroke::new(1.0, d::SEPARATOR),
+    ));
+    for (y, end) in [(-0.72, 0.1), (-0.5, 0.8), (-0.32, 0.7), (-0.14, 0.8)] {
+        painter.line_segment([at(-0.8, y), at(end, y)], Stroke::new(1.4, d::SEPARATOR));
     }
 }
 

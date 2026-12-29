@@ -121,7 +121,7 @@ fn the_forces_tab_holds_the_orders() {
             }
         }
         // The queue holds the three orders.
-        bf_client::screens::forces::open_orders(&h.ctx);
+        bf_client::screens::forces::open_queue(&h.ctx);
         h.run_steps(4);
         let queue = h
             .query_all(egui_kittest::kittest::by().label(if en { "Cancel" } else { "Cancelar" }))
@@ -129,49 +129,63 @@ fn the_forces_tab_holds_the_orders() {
         if queue != 3 {
             failures.push(format!("{locale}: {queue} orders in the queue, not 3"));
         }
-        // A battleship asks twice; a cancellation asks twice.
-        click(&mut h, if en { "Battleships" } else { "Encouraçados" });
-        click(&mut h, if en { "Order" } else { "Encomendar" });
-        if !click(&mut h, if en { "Cancel" } else { "Cancelar" }) {
-            failures.push(format!("{locale}: no cancel"));
-        }
-        let asks = [
-            if en {
-                "Place the order"
-            } else {
-                "Fazer a encomenda"
-            },
-            if en {
-                "Cancel the order"
-            } else {
-                "Cancelar a encomenda"
-            },
-        ];
-        for a in asks {
-            if h.query_all(egui_kittest::kittest::by().label(a))
+        // The catalogue, a battleship asked twice for, and a cancellation in the queue, which the
+        // foot of the page opens and which asks twice too.
+        bf_client::screens::forces::open_orders(&h.ctx);
+        h.run_steps(4);
+        fits(&mut h, &format!("{locale} catalogue"), &mut failures);
+        let steps = if en {
+            [
+                ("Battleships", "Build 1 battleship"),
+                ("Build 1 battleship", "Confirm the order"),
+                ("See the whole queue ›", "Hide queue"),
+                ("Cancel", "Cancel the order"),
+            ]
+        } else {
+            [
+                ("Encouraçados", "Construir 1 encouraçado"),
+                ("Construir 1 encouraçado", "Confirmar o pedido"),
+                ("Ver fila completa ›", "Recolher"),
+                ("Cancelar", "Cancelar o pedido"),
+            ]
+        };
+        for (press, then) in steps {
+            if !click(&mut h, press) {
+                failures.push(format!("{locale}: no {press:?}"));
+            }
+            if h.query_all(egui_kittest::kittest::by().label(then))
                 .next()
                 .is_none()
             {
-                failures.push(format!("{locale}: no {a:?}"));
+                failures.push(format!("{locale}: no {then:?} after {press:?}"));
             }
-        }
-        // Back to the top of the tab: rows scrolled out of view still report where they were.
-        for _ in 0..20 {
-            h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageUp);
-            h.run_steps(2);
-        }
-        h.run_steps(4);
-        for (w, hh) in SIZES {
-            h.set_size(egui::vec2(w, hh));
-            h.run_steps(4);
-            let case = format!("{locale} {w}×{hh} forces orders");
-            failures.extend(check(&h, &case));
-            failures.extend(no_overlapping_text(&h, &case));
+            fits(&mut h, &format!("{locale} {then}"), &mut failures);
         }
         let _ = std::fs::remove_dir_all(&user);
     }
     demobilized_at_war(&mut failures);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Every size, from the top of the tab: rows scrolled out of view still report where they were.
+fn fits(
+    h: &mut egui_kittest::Harness<'static, bf_client::App>,
+    what: &str,
+    failures: &mut Vec<String>,
+) {
+    for _ in 0..20 {
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageUp);
+        h.run_steps(2);
+    }
+    for (w, hh) in SIZES {
+        h.set_size(egui::vec2(w, hh));
+        h.run_steps(4);
+        let case = format!("{w}×{hh} forces {what}");
+        failures.extend(check(h, &case));
+        failures.extend(no_overlapping_text(h, &case));
+    }
+    h.set_size(egui::vec2(1600.0, 900.0));
+    h.run_steps(4);
 }
 
 /// The Soviet Union at war with Poland, its reserve sent home by the player (a declaration calls

@@ -7,6 +7,7 @@ use bf_i18n::{Arg, I18n};
 use bf_sim::econ::public::{MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, historical_rates};
 use bf_sim::econ::state::TAX_CLASSES;
 use bf_sim::game::GameCommand;
+use bf_ui_kit::figures::NONE;
 use bf_ui_kit::theme::sans_medium;
 use bf_ui_kit::tokens::{size, space};
 use bf_ui_kit::{dossier, figure, ink, on_paper};
@@ -16,12 +17,14 @@ use super::gov_ui::{
     Account, STEP_VALUE_W, StepTips, control_row, step_to, stepper_typed, typed_pct,
 };
 use super::government::TabContext;
-use crate::government::GovernmentView;
+use crate::government::{Accounts, GovernmentView};
 use crate::keys::{self, Tip};
 use crate::text::money;
 
 /// Weeks in the year the weekly accounts are multiplied by.
 pub const WEEKS: f64 = 52.0;
+/// Lines of the spending ([`GovernmentView::spending`]).
+const SPENDING: usize = 5;
 /// Step of a tax rate, in thousandths (one point).
 const TAX_STEP: i32 = 10;
 
@@ -109,12 +112,11 @@ fn gdp_base(cx: &TabContext<'_>, gdp: f64) -> Option<String> {
 
 /// The line under a tab's title: the unit of its figures, with what its shares of GDP are taken
 /// over on hover.
-pub fn basis(ui: &mut Ui, cx: &TabContext<'_>, key: &str, gdp: f64) {
-    let line = cx.i18n.tr(key);
+pub fn basis(ui: &mut Ui, cx: &TabContext<'_>, line: &str, gdp: f64) {
     match gdp_base(cx, gdp) {
-        Some(base) => bf_ui_kit::noted(ui, &base, |ui| bf_ui_kit::small(ui, &line)),
+        Some(base) => bf_ui_kit::noted(ui, &base, |ui| bf_ui_kit::small(ui, line)),
         None => {
-            bf_ui_kit::small(ui, &line);
+            bf_ui_kit::small(ui, line);
         }
     }
 }
@@ -194,12 +196,29 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
         ),
     ];
     ui.spacing_mut().item_spacing.y = space::XS;
-    basis(ui, cx, "gov-budget-basis", gdp);
+    let line = match v.accounts {
+        Accounts::Settled => i18n.tr("gov-budget-basis"),
+        Accounts::Expected => i18n.tr("gov-expected-basis"),
+        Accounts::Empty => v.first_week(i18n, "gov-first-week"),
+    };
+    basis(ui, cx, &line, gdp);
     bf_ui_kit::gap(ui, space::XS);
     let band = ui.scope(|ui| {
         ui.spacing_mut().item_spacing.x = space::LG;
         bf_ui_kit::columns(ui, figures.len(), |cols| {
             for (ui, (label, value, of, tone, tip)) in cols.iter_mut().zip(figures) {
+                // Until a week closes only the cash is a figure of the treasury's own.
+                let (value, of, tone, tip) = match v.accounts {
+                    _ if of.is_none() => (value, of, tone, tip),
+                    Accounts::Settled => (value, of, tone, tip),
+                    Accounts::Expected => (value, of, tone, v.first_week(i18n, "gov-expected-tip")),
+                    Accounts::Empty => (
+                        NONE.into(),
+                        None,
+                        ink(ui).text,
+                        v.first_week(i18n, "gov-first-week"),
+                    ),
+                };
                 let block = ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = space::XXS;
                     bf_ui_kit::small(ui, &i18n.tr(label));
@@ -243,7 +262,52 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     });
 }
 
+/// The lines of the accounts before a week closed: which they are, with no figure.
+fn blank_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
+    let tip = v.first_week(i18n, "gov-first-week");
+    let line = |ui: &mut Ui, key: &str| {
+        Account::new(&i18n.tr(key), NONE, &tip).show(ui);
+    };
+    bf_ui_kit::heading(ui, &i18n.tr("gov-revenue"));
+    for key in ["gov-income-tax", "gov-customs"] {
+        line(ui, key);
+    }
+    bf_ui_kit::gap(ui, space::MD);
+    bf_ui_kit::heading(ui, &i18n.tr("gov-spending"));
+    for k in 0..SPENDING {
+        line(ui, &format!("gov-spend-{k}"));
+    }
+}
+
+/// The lines of the accounts the rule expects of the first week: the revenue in one sum, because
+/// its sources are only known once the week closes, and no figure where the rule gives none.
+fn expected_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
+    let tip = v.first_week(i18n, "gov-expected-tip");
+    bf_ui_kit::heading(ui, &i18n.tr("gov-revenue"));
+    let value = money(i18n, v.received() * WEEKS);
+    let sources = v.first_week(i18n, "gov-expected-sources");
+    Account::new(&i18n.tr("gov-revenue-total"), &value, &sources).show(ui);
+    bf_ui_kit::gap(ui, space::MD);
+    bf_ui_kit::heading(ui, &i18n.tr("gov-spending"));
+    let total = v.paid_out();
+    for (k, amount) in v.spending().into_iter().enumerate() {
+        let label = i18n.tr(&format!("gov-spend-{k}"));
+        if amount > 0.0 {
+            Account::new(&label, &money(i18n, amount * WEEKS), &tip)
+                .share(amount / total)
+                .show(ui);
+        } else {
+            Account::new(&label, NONE, &v.first_week(i18n, "gov-first-week")).show(ui);
+        }
+    }
+}
+
 fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
+    match v.accounts {
+        Accounts::Settled => {}
+        Accounts::Expected => return expected_accounts(ui, i18n, v),
+        Accounts::Empty => return blank_accounts(ui, i18n, v),
+    }
     let b = &v.budget;
     let gdp = v.gdp_last_year;
     let revenue = v.received();

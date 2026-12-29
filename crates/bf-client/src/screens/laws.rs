@@ -23,6 +23,7 @@ use crate::laws_view::{
 use bf_sim::game::GameCommand;
 use bf_sim::polity::Enactor;
 use bf_sim::research::Stage;
+use laplace_schelling::calendar::Date;
 
 /// Width of the group list and of the stances column; the laws take the rest.
 const GROUPS_W: f32 = 236.0;
@@ -103,6 +104,16 @@ pub fn sent(ctx: &egui::Context, tag: &str, tick: u64) -> Option<usize> {
     picked.sent.filter(|s| s.1 == tick).map(|s| s.0)
 }
 
+fn asked_id() -> egui::Id {
+    egui::Id::unique("laws-tab.asked")
+}
+
+/// [`open_group`] for a window that does not have the folder's context: the group is picked when
+/// the tab shows.
+pub fn ask_group(ctx: &egui::Context, key: &'static str) {
+    ctx.data_mut(|d| d.insert_temp(asked_id(), key));
+}
+
 /// Whether a page `width` wide folds the list of groups.
 pub fn narrow(width: f32) -> bool {
     width < NARROW_W
@@ -127,9 +138,14 @@ struct Leads {
     /// To the technology a law waits for, by its key.
     research: Option<String>,
     budget: bool,
+    /// To the law on its way, which holds the place of the others.
+    law: Option<usize>,
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
+    if let Some(key) = ui.data_mut(|d| d.remove_temp::<&'static str>(asked_id())) {
+        open_group(ui.ctx(), cx, key);
+    }
     let i18n = cx.i18n;
     let Some(view) = Catalogue::shared().and_then(|c| c.country(cx.tag, cx.snap.laws.as_deref()))
     else {
@@ -167,6 +183,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         law,
         // A law asked for on one day is the one in force when the clock shows the next.
         starts: crate::text::date_short(i18n, cx.snap.date.next_day()),
+        date: cx.snap.date,
     };
     let mut command = None;
     let mut leads = Leads::default();
@@ -245,8 +262,14 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
     });
     if let Some(command) = command {
+        // A bill taken back asks for nothing.
+        let asks = matches!(command, GameCommand::SetLaw { .. });
+        picked.sent = asks.then_some((law, cx.snap.tick));
         cx.commands.push(command);
-        picked.sent = Some((law, cx.snap.tick));
+    }
+    if let Some(law) = leads.law {
+        picked.group = view.law_group(law);
+        picked.law = Some(law);
     }
     if leads.research.is_some() {
         *cx.open_technology = leads.research;
@@ -761,8 +784,9 @@ struct Chosen<'a> {
     view: &'a LawsView,
     army: Option<(&'a LawArmy, Option<i64>)>,
     law: usize,
-    /// The day it would be in force, written.
+    /// The day it would be in force, written; the law that takes time has the month of its vote.
     starts: String,
+    date: Date,
 }
 
 impl Chosen<'_> {
@@ -782,7 +806,7 @@ impl Chosen<'_> {
             return 0.0;
         }
         let act = match self.view.propose(self.law) {
-            Err(Blocked::NeedsTech(..)) => ACT_H + NEEDS_H,
+            Err(Blocked::NeedsTech(..) | Blocked::Busy(_)) => ACT_H + NEEDS_H,
             _ => ACT_H,
         };
         match (self.held(), narrow) {
@@ -804,6 +828,7 @@ impl Chosen<'_> {
 
     fn show(&self, ui: &mut Ui) {
         let (i18n, view, law) = (self.i18n, self.view, self.law);
+        super::law_term::show(ui, i18n, view, law, self.date);
         // What the law in force does is in the table.
         let current = view.in_force(view.law_group(law));
         if let Some(current) = current.filter(|&c| c != law) {
@@ -933,7 +958,8 @@ impl Chosen<'_> {
             ),
             (i18n.tr("laws-sides-gain"), share(b.for_), b.for_),
         ];
-        let tip = i18n.tr("laws-sides-tip");
+        let voted = self.view.term(self.law).is_some();
+        let tip = i18n.tr(["laws-sides-tip", "bill-sides-tip"][usize::from(voted)]);
         let part = |k: usize| Part {
             label: &words[k].0,
             value: &words[k].1,
@@ -946,10 +972,17 @@ impl Chosen<'_> {
 
     fn act(&self, ui: &mut Ui, leads: &mut Leads) -> Option<GameCommand> {
         let i18n = self.i18n;
-        let on = [("date", Arg::String(self.starts.clone()))];
+        // A law that takes time says when it is voted, the others when they are in force.
+        let vote = self.view.vote(self.law, self.date);
+        let on = match vote {
+            Some(month) => crate::text::month_year(i18n, month),
+            None => self.starts.clone(),
+        };
+        let on = [("date", Arg::String(on))];
+        let voted = usize::from(vote.is_some());
         let (text, sealed) = match self.view.propose(self.law) {
             Ok(command) => {
-                let label = i18n.tr_args("laws-propose", &on);
+                let label = i18n.tr_args(["laws-propose", "bill-propose"][voted], &on);
                 let button = Button::primary(&label).width(f32::INFINITY).show(ui);
                 let tip = keys::tip(ui.ctx(), &label, id::PROPOSE_LAW);
                 let button = button.on_hover_text(tip);
@@ -972,7 +1005,40 @@ impl Chosen<'_> {
                     .show(ui);
                 return None;
             }
-            Err(Blocked::Pending) => (i18n.tr_args("laws-proposed", &on), true),
+            Err(Blocked::Underway) => {
+                let withdraw = i18n.tr("bill-withdraw");
+                let button = Button::secondary(&withdraw);
+                let button = button.width(f32::INFINITY).show(ui);
+                let done = button.clicked() || keys::single(ui, "laws.withdraw", 'R', button.rect);
+                button.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("bill-withdraw-tip")));
+                return done.then(|| GameCommand::WithdrawBill {
+                    tag: self.view.tag.clone(),
+                });
+            }
+            Err(Blocked::Busy(other)) => {
+                ui.spacing_mut().item_spacing.y = space::XS;
+                let name = i18n.tr(&format!("law-{}", self.view.law_key(other)));
+                let text = i18n.tr_args("bill-busy", &[("law", Arg::String(name))]);
+                let link = bf_ui_kit::link_plain(ui, &text);
+                if link.clicked() || keys::single(ui, "laws.underway", 'E', link.rect) {
+                    leads.law = Some(other);
+                }
+                link.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("bill-busy-tip")));
+                Button::secondary(&i18n.tr("laws-propose-shut"))
+                    .width(f32::INFINITY)
+                    .enabled(false)
+                    .show(ui);
+                return None;
+            }
+            Err(Blocked::Resting(until)) => {
+                let until = crate::text::month_year(i18n, (until.year, until.month));
+                let until = [("date", Arg::String(until))];
+                (i18n.tr_args("bill-resting", &until), false)
+            }
+            Err(Blocked::Pending) => (
+                i18n.tr_args(["laws-proposed", "bill-proposed"][voted], &on),
+                true,
+            ),
             Err(Blocked::NotHeld) => (i18n.tr("laws-propose-not-held"), false),
         };
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
