@@ -23,7 +23,7 @@ use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
 use crate::orders_view::{
-    ArmsCap, Batch, Cancel, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
+    ArmsCap, Batch, Cancel, Line, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
 };
 use crate::text::{country_name, money_short, month_year};
 
@@ -814,6 +814,7 @@ fn placed(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable
     let undoes = p.undoes(view, settled, week_of(cx.snap.date));
     let undoes = (p.sent.last().copied()).filter(|_| undoes);
     let index = row.map(|r| r.index);
+    let line = row.map(Line::of);
     beside_button(ui, |ui| {
         bf_ui_kit::body(ui, &said);
         ui.horizontal(|ui| {
@@ -822,7 +823,7 @@ fn placed(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable
             if see.clicked() || keys::single(ui, "orders.sent", 'Y', see.rect) {
                 cx.orders.queue_open = true;
                 cx.orders.from_table = false;
-                cx.orders.sought = index.map(|k| (k, true));
+                cx.orders.sought = line.map(|l| (l, true));
             }
             let Some(last) = undoes else {
                 return;
@@ -1297,6 +1298,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
 fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     let i18n = cx.i18n;
     let open = cx.orders.queue_open;
+    follow(cx.orders, view);
     ui.horizontal(|ui| {
         let [title, stalled, no_maker] = under_way(i18n, view);
         bf_ui_kit::heading(ui, &title)
@@ -1344,9 +1346,17 @@ fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     });
 }
 
+/// `CancelOrder` takes a position: when the order the player pointed at leaves the queue, another
+/// one takes its place, and what was said of it closes.
+fn follow(st: &mut OrdersUi, view: &OrdersView) {
+    st.cancel = st.cancel.take().and_then(|l| l.still(&view.rows));
+    st.sought = (st.sought.take()).and_then(|(l, scroll)| Some((l.still(&view.rows)?, scroll)));
+}
+
 /// Every order, in the order they are paid, and the government's own purchases under them.
 fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     let i18n = cx.i18n;
+    follow(cx.orders, view);
     if view.rows.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("orders-none"));
     } else {
@@ -1466,8 +1476,8 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
     if !r.abroad.is_empty() {
         tip.push(bought(i18n, &r.abroad));
     }
-    let sought = (st.sought.as_ref()).is_some_and(|(k, _)| batch.indexes.contains(k));
-    let this = Some((r.index, view.rows.len()));
+    let sought = (st.sought.as_ref()).is_some_and(|(l, _)| batch.indexes.contains(&l.index()));
+    let cancelled = |st: &OrdersUi| st.cancel.as_ref().is_some_and(|l| l.index() == r.index);
     let shown = Queued {
         troop: &r.unit,
         name: &name,
@@ -1477,7 +1487,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
         alarm,
         expected: &expected,
         cancel: &i18n.tr("orders-cancel"),
-        cancel_on: st.cancel != this,
+        cancel_on: !cancelled(st),
         picked: sought,
         tip: &tip.join("\n"),
     }
@@ -1490,11 +1500,12 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
     let id = format!("orders.cancel.{}", r.index);
     let key = (r.index + 1).to_string();
     if shown.cancel.clicked() || keys::item(ui, 'C', id, &key, shown.cancel.rect) {
-        st.cancel = this;
+        // The order itself, not the sum of the equal ones: `follow` looks for it in the queue.
+        st.cancel = (view.rows.iter().find(|x| x.index == r.index)).map(Line::of);
         // The foot has no room for what cancelling does.
         st.queue_open = true;
     }
-    if st.cancel != this || !st.queue_open {
+    if !cancelled(st) || !st.queue_open {
         return;
     }
     notice(ui, true, |ui| {

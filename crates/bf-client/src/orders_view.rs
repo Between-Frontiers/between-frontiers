@@ -17,6 +17,43 @@ fn f(x: Fixed) -> f64 {
     x.to_f64_lossy()
 }
 
+/// An order of the queue kept from one snapshot to the next. It has no number of its own, so it is
+/// known by its position and by what does not change in it, and what was delivered never goes back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    index: u32,
+    unit: String,
+    colonial: bool,
+    ordered: f64,
+    delivered: f64,
+}
+
+impl Line {
+    pub fn of(r: &OrderRow) -> Self {
+        Self {
+            index: r.index,
+            unit: r.unit.clone(),
+            colonial: r.colonial,
+            ordered: r.ordered,
+            delivered: r.delivered,
+        }
+    }
+
+    pub fn index(&self) -> u32 {
+        self.index
+    }
+
+    /// The same order in `rows`; `None` once its position belongs to another one, or to none.
+    pub fn still(&self, rows: &[OrderRow]) -> Option<Self> {
+        let now = Self::of(rows.iter().find(|r| r.index == self.index)?);
+        let same = now.unit == self.unit
+            && now.colonial == self.colonial
+            && now.ordered == self.ordered
+            && now.delivered >= self.delivered;
+        same.then_some(now)
+    }
+}
+
 /// How far an order is, in the way it really advances.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Progress {
@@ -849,6 +886,42 @@ mod tests {
             cap: None,
             abroad: Vec::new(),
             ladder: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_line_is_lost_when_another_order_takes_its_position() {
+        let row = |index, unit: &str, ordered, delivered| OrderRow {
+            index,
+            unit: unit.into(),
+            domain: Domain::Sea,
+            generation: None,
+            colonial: false,
+            ordered,
+            delivered,
+            progress: Progress::Building { built: 0.0 },
+            weeks: None,
+            waiting_weeks: 0,
+            abroad: Vec::new(),
+            no_maker: false,
+            expected: None,
+        };
+        let line = Line::of(&row(1, "cruiser", 6.0, 0.0));
+        let moved = line.still(&[row(0, "carrier", 1.0, 0.0), row(1, "cruiser", 6.0, 2.0)]);
+        let moved = moved.expect("a delivery keeps it");
+        // The first order ended and all moved up a place.
+        assert_eq!(moved.still(&[row(0, "cruiser", 6.0, 2.0)]), None);
+        let others = [
+            row(1, "submarine", 6.0, 2.0),
+            row(1, "cruiser", 3.0, 2.0),
+            row(1, "cruiser", 6.0, 0.0),
+            OrderRow {
+                colonial: true,
+                ..row(1, "cruiser", 6.0, 2.0)
+            },
+        ];
+        for r in others {
+            assert_eq!(moved.still(std::slice::from_ref(&r)), None, "{r:?}");
         }
     }
 

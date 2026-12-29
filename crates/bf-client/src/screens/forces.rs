@@ -2126,13 +2126,12 @@ pub struct OrdersUi {
     /// Elements to order (0 reads as 1).
     pub count: u32,
     pub colonial: bool,
-    /// The queue index whose cancellation waits for its second click, and how many orders the
-    /// queue had: with another number of them the index may be of another order.
-    pub cancel: Option<(u32, usize)>,
+    /// The order whose cancellation waits for its second click: of equal ones in a row, the first.
+    pub cancel: Option<crate::orders_view::Line>,
     /// Orders cancelled this frame, for the simulation.
     pub cancelled: Vec<crate::orders_view::Cancel>,
     /// The order the table led to, marked in the queue, and whether it is still to be scrolled to.
-    pub sought: Option<(u32, bool)>,
+    pub sought: Option<(crate::orders_view::Line, bool)>,
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,
