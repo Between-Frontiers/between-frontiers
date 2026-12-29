@@ -749,7 +749,10 @@ fn the_lines_and_their_systems() {
 }
 
 /// What the lens costs a frame, with and without the lines in turns, the camera moving. The
-/// campaign is kept in `BF_COST_HOME`, so that two builds can draw the same one.
+/// campaign is kept in `BF_COST_HOME`, so that two builds can draw the same one; `BF_COST_WIDTH`
+/// (1280 or 1920) keeps to one window, for short runs of the two builds in turns. The figure is
+/// the tenth fastest of a hundred frames: what else the machine does only adds time. The time of
+/// this thread alone stands beside it.
 #[test]
 #[ignore = "needs a GPU, the generated map and BF_PROFILE=play; run with --ignored"]
 fn the_cost_of_the_lens() {
@@ -757,6 +760,7 @@ fn the_cost_of_the_lens() {
         println!("run with BF_COST_HOME, the folder of the campaign");
         return;
     };
+    let width = std::env::var("BF_COST_WIDTH").ok();
     let kept = || {
         bf_client::saves::list(&user.join("saves"))
             .into_iter()
@@ -768,7 +772,14 @@ fn the_cost_of_the_lens() {
         let s = session("GER", Date::new(YEAR, 1, 2), data.switches);
         write_campaign(&user, &s, "Linhas", "GER");
     }
+    let tenth = |mut t: Vec<f64>| {
+        t.sort_by(f64::total_cmp);
+        t[t.len() / 10]
+    };
     for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+        if width.as_ref().is_some_and(|w| *w != size.x.to_string()) {
+            continue;
+        }
         let mut h = harness(user.clone(), "pt-BR", size);
         open(&mut h, kept().expect("the campaign"));
         settle(&mut h);
@@ -781,30 +792,50 @@ fn the_cost_of_the_lens() {
         ] {
             set(&mut h, lens);
             let mut times = [Vec::new(), Vec::new()];
-            for round in 0..12 {
+            let mut thread = [Vec::new(), Vec::new()];
+            for round in 0..42 {
                 let hidden = round % 2;
                 (h.state_mut().shared.map_view.as_mut().unwrap().wires).hidden = hidden == 1;
-                for frame in 0..12 {
+                for frame in 0..7 {
                     let at = egui::pos2(4400.0 + frame as f32 * 2.0 / zoom, 1330.0);
                     look(&mut h, at, zoom);
-                    let t = std::time::Instant::now();
+                    let (t, own) = (std::time::Instant::now(), thread_ms());
                     h.run_steps(1);
                     h.render().expect("render");
                     // The first rounds only warm up.
                     if round > 1 && frame >= 2 {
                         times[hidden].push(t.elapsed().as_secs_f64() * 1e3);
+                        thread[hidden].push(thread_ms() - own);
                     }
                 }
             }
-            let [with, without] = times.map(|mut t| {
-                t.sort_by(f64::total_cmp);
-                t[t.len() / 2]
-            });
+            let [with, without] = times.map(tenth);
+            let [own, own_without] = thread.map(tenth);
             println!(
-                "{} {what} zoom {zoom}: {with:.2} ms, {without:.2} without, {:+.2}",
+                "{} {what} zoom {zoom}: {with:.3} ms, {without:.3} without, {:+.3}; \
+                 thread {own:.3} ms, {own_without:.3} without, {:+.3}",
                 size.x,
-                with - without
+                with - without,
+                own - own_without
             );
         }
     }
+}
+
+/// The processor's time this thread has had, ms.
+#[cfg(target_os = "linux")]
+fn thread_ms() -> f64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    // SAFETY: `t` is a valid place for the time asked for.
+    let got = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &raw mut t) };
+    assert_eq!(got, 0, "the clock of the thread");
+    t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
+}
+
+#[cfg(not(target_os = "linux"))]
+fn thread_ms() -> f64 {
+    f64::NAN
 }

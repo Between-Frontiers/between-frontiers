@@ -331,10 +331,11 @@ fn the_sentence_over_the_offers_and_the_detail_under_them() {
                 last(&mut h, " que uma usina no destino", true);
                 shot(&mut h, THEME, &name("only-cheaper"));
             } else {
-                // One in the middle of the table and the last: the detail under it says which.
+                // One in the middle of the table, and one whose row is then under the heads: the
+                // detail says which.
                 for (what, line) in [
                     ("picked-middle", "Mauritânia → Senegal"),
-                    ("picked-last", "Saboia → Provença"),
+                    ("picked-out-of-sight", "Saboia → Provença"),
                 ] {
                     last(&mut h, line, true);
                     wheel_to(&mut h, "Construir");

@@ -1415,7 +1415,7 @@ impl Columns {
                 Stroke::new(1.0, i.border),
             );
         }
-        let last = band.end - 1;
+        let end = band.end;
         for k in band {
             let h = &self.heads[k];
             // Right-aligned text hangs from its right end; the heads stand on the line.
@@ -1430,7 +1430,7 @@ impl Columns {
                 });
                 // Over the head: under it, it would cover the figures it speaks of.
                 // That of the last column keeps off the corner of the window, where its ✕ is.
-                let by = area.translate(vec2(if k == last { -CORNER } else { 0.0 }, 0.0));
+                let by = area.translate(vec2(if k + 1 == end { -CORNER } else { 0.0 }, 0.0));
                 let mut tip = egui::Tooltip::for_enabled(&head);
                 tip.popup = (tip.popup)
                     .anchor(by)
