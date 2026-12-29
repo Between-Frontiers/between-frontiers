@@ -228,6 +228,8 @@ pub enum Command {
     TreatyDraft(Option<(String, bf_sim::treaty::Proposal)>),
     SetSpeed(u8),
     Issue(GameCommand),
+    /// Cancels orders of forces, if the queue is still the one the player saw.
+    CancelOrders(crate::orders_view::Cancel),
     /// Writes the engine save to `path`; replies with the error text on failure.
     Save {
         path: PathBuf,
@@ -2026,6 +2028,15 @@ struct Control {
     treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
 }
 
+/// The commands of a cancel, by the player's queue as it is now.
+fn cancel_orders(session: &Session, cancel: &crate::orders_view::Cancel) -> Vec<GameCommand> {
+    let w = session.world();
+    let player = session.player();
+    let ci = (w.countries.iter()).position(|(_, c)| Some(c.tag.as_str()) == player);
+    let country = ci.and_then(|ci| w.war.countries.get(ci));
+    country.map_or_else(Vec::new, |c| cancel.commands(&c.queue))
+}
+
 /// Applies one command.
 fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
     ctl.applied += 1;
@@ -2060,6 +2071,14 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
         // snapshot goes out now, so the screen shows the decision in the next frame.
         Command::Issue(c) => {
             session.submit(c);
+            ctl.reread = true;
+            ctl.changed = true;
+        }
+        // Checked here, between two ticks: nothing moves the queue before the commands hold.
+        Command::CancelOrders(cancel) => {
+            for c in cancel_orders(session, &cancel) {
+                session.submit(c);
+            }
             ctl.reread = true;
             ctl.changed = true;
         }

@@ -23,7 +23,7 @@ use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
 use crate::orders_view::{
-    ArmsCap, Batch, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
+    ArmsCap, Batch, Cancel, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
 };
 use crate::text::{country_name, money_short, month_year};
 
@@ -116,6 +116,8 @@ pub struct Placed {
     sent: Vec<Sent>,
     /// How many of them the view already counts.
     seen: usize,
+    /// The last is being taken back: how many orders the queue had at the click.
+    undoing: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -141,7 +143,8 @@ impl Placed {
     /// Whether the last order can still be taken back as if it had never been made: in the week
     /// of its click and before anything was paid for it.
     fn undoes(&self, view: &OrdersView, settled: bool, week: i64) -> bool {
-        let Some(last) = self.sent.last().filter(|s| s.week == week) else {
+        let last = self.sent.last().filter(|_| self.undoing.is_none());
+        let Some(last) = last.filter(|s| s.week == week) else {
             return false;
         };
         let same = |r: &OrderRow| r.untouched() && r.ordered == f64::from(last.elements);
@@ -714,8 +717,13 @@ fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable)
     let asked = {
         let st = &mut *cx.orders;
         if let Some(p) = st.placed.as_mut().filter(|_| st.settled) {
+            // Still in the queue when its week turned before the click arrived.
+            if p.undoing.take().is_some_and(|had| view.queue < had) {
+                p.sent.pop();
+            }
             p.seen = p.sent.len();
         }
+        st.placed.take_if(|p| p.sent.is_empty());
         Asked::of(o, st.count.clamp(1, MAX_COUNT), coming(st))
     };
     let amount = reach(i18n, o, asked.shown());
@@ -753,7 +761,12 @@ fn place(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable)
             unit: o.unit.clone(),
             sent: Vec::new(),
             seen: 0,
+            undoing: None,
         });
+        // One more before the view shows the other gone: taken as gone.
+        if p.undoing.take().is_some() {
+            p.sent.pop();
+        }
         p.sent.push(Sent {
             elements: asked.kept,
             colonial,
@@ -822,17 +835,13 @@ fn placed(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable
             let pressed = undo.clicked() || keys::single(ui, "orders.undo", 'N', undo.rect);
             // Its place in the queue is known once the view shows it.
             if let (true, Some(index)) = (pressed, index) {
-                cx.commands.push(GameCommand::CancelOrder {
-                    tag: cx.tag.to_owned(),
-                    index,
-                });
+                let gone = Cancel::of(cx.tag, &view.rows, view.queue, &[index]);
                 let st = &mut *cx.orders;
+                st.cancelled.push(gone);
                 st.settled = false;
                 if let Some(p) = &mut st.placed {
-                    p.sent.pop();
-                    p.seen = p.seen.min(p.sent.len());
+                    p.undoing = Some(view.queue);
                 }
-                st.placed.take_if(|p| p.sent.is_empty());
             }
         });
     });
@@ -1515,14 +1524,9 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
                     gone = &batch.indexes[orders - 1..];
                 }
             }
-            // The last first: taking one out moves only those after it.
-            for index in gone.iter().rev() {
-                cx.commands.push(GameCommand::CancelOrder {
-                    tag: cx.tag.to_owned(),
-                    index: *index,
-                });
-            }
             if !gone.is_empty() {
+                let gone = Cancel::of(cx.tag, &view.rows, view.queue, gone);
+                st.cancelled.push(gone);
                 st.cancel = None;
                 // What was ordered on this visit is no longer what the sheet said.
                 st.placed = None;

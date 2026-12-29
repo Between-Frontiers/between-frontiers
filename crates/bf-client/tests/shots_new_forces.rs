@@ -348,3 +348,30 @@ fn the_cases_of_new_forces() {
     let missed = MISSED.lock().unwrap();
     assert!(missed.is_empty(), "no button: {missed:?}");
 }
+
+/// Three orders one after the other and the last taken back, with the switches the player's game
+/// opens with.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn three_orders_in_the_players_game() {
+    let _env = rules_env::rules_env();
+    // SAFETY: the lock of `rules_env` is held to the end of the test.
+    unsafe { std::env::set_var("BF_PROFILE", "play") };
+    let britain = campaign("GBR", &[], Date::new(1925, 2, 4));
+    let mut h = folder("play", &britain, "GBR", "pt-BR", SMALL);
+    forces::open_orders(&h.ctx);
+    settle(&mut h);
+    sheet(&mut h, "Caças");
+    for n in 1..=3 {
+        press(&mut h, "Fabricar 1 ");
+        print(&mut h, &format!("play-order-{n}"));
+    }
+    press(&mut h, "Desfazer");
+    print(&mut h, "play-undo");
+    forces::open_queue(&h.ctx);
+    settle(&mut h);
+    print(&mut h, "play-queue");
+    unsafe { std::env::remove_var("BF_PROFILE") };
+    let missed = MISSED.lock().unwrap();
+    assert!(missed.is_empty(), "no button: {missed:?}");
+}

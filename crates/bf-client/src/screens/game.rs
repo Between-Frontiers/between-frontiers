@@ -1790,6 +1790,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         {
             state.restore_point_before(shared, Reason::Disband);
         }
+        if let Some(w) = &mut state.government {
+            for c in std::mem::take(&mut w.orders.cancelled) {
+                state.sim.send(Command::CancelOrders(c));
+            }
+        }
         for c in res.commands {
             if matches!(c, GameCommand::SetLaw { .. }) {
                 state.restore_point_before(shared, Reason::Law);

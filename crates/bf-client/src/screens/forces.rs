@@ -2129,6 +2129,8 @@ pub struct OrdersUi {
     /// The queue index whose cancellation waits for its second click, and how many orders the
     /// queue had: with another number of them the index may be of another order.
     pub cancel: Option<(u32, usize)>,
+    /// Orders cancelled this frame, for the simulation.
+    pub cancelled: Vec<crate::orders_view::Cancel>,
     /// The order the table led to, marked in the queue, and whether it is still to be scrolled to.
     pub sought: Option<(u32, bool)>,
     /// What the first page shows, and the filter, the open lines and the marks of its table.
