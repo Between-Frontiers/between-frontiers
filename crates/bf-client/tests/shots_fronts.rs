@@ -1,7 +1,9 @@
 //! Prints of the war window's "Frentes" tab (switch `fronts`): the Soviet Union at war with
 //! Poland and its allies, the fronts laid down at the start; a front drawn on the map (the
 //! window as a bar, the "Fronts" lens); deleting a front, its second step in red; and the
-//! divisions of a front selected, with where to send them.
+//! divisions of a front selected, with where to send them. And the tab with the rules the player's
+//! own game opens with, Brazil at war with Uruguay: the contingents (418 and 419), and a front
+//! drawn over another (420 to 422).
 //! `cargo test -p bf-client --release --test shots_fronts -- --ignored`; images in
 //! `target/screenshots/fronts/`.
 
@@ -226,6 +228,124 @@ fn one_posture() {
         assert!(click_containing(&mut h, tab), "no {tab} tab");
         settle(&mut h);
         shot(&mut h, THEME, &format!("415-posture-fronts-{name}"));
+    }
+    rules.set("");
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The tab as the player's own game shows it: the rows are the contingents. Images
+/// `418-contingents-*`, and `419-*` with those of a front selected.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn contingents() {
+    use egui_kittest::kittest::{Queryable, by};
+    let rules = rules_env::rules_env();
+    let user = std::env::temp_dir().join(format!("bf-shots-contingents-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let d = case::played(&root());
+    let names = bf_sim::data::GameData::profile(&root().join("data"), "play").expect("play");
+    rules.set(&names);
+    let s = case::brazil_at_war(&d);
+    for (locale, size, name, tab, select, send) in [
+        (
+            "pt-BR",
+            egui::vec2(1920.0, 1080.0),
+            "pt",
+            "Frentes",
+            "Selecionar os contingentes",
+            "Mandar para",
+        ),
+        (
+            "pt-BR",
+            egui::vec2(1280.0, 720.0),
+            "pt-1280",
+            "Frentes",
+            "Selecionar os contingentes",
+            "Mandar para",
+        ),
+        (
+            "en",
+            egui::vec2(1280.0, 720.0),
+            "en-1280",
+            "Fronts",
+            "Select its contingents",
+            "Send to",
+        ),
+    ] {
+        let home = user.join(name);
+        let save = write_campaign(&home, &s, "Contingentes", "BRA");
+        let mut h = harness(home.clone(), locale, size);
+        open(&mut h, save);
+        settle(&mut h);
+        h.key_press(egui::Key::K);
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("418-war-{name}"));
+        assert!(click_containing(&mut h, tab), "no {tab} tab");
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("418-contingents-{name}"));
+        let see = |h: &mut egui_kittest::Harness<'_, bf_client::App>, part: &str| {
+            let n = h.query_all(by().label_contains(part)).next();
+            n.unwrap_or_else(|| panic!("no {part}")).scroll_to_me();
+            settle(h);
+        };
+        see(&mut h, select);
+        assert!(click_containing(&mut h, select), "no {select}");
+        settle(&mut h);
+        see(&mut h, send);
+        shot(&mut h, THEME, &format!("419-contingents-selected-{name}"));
+    }
+    rules.set("");
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A front drawn over another leaves it with its men and no state. Images `420-no-line-*` with
+/// the way out, `421-*` once they were sent to the one with the territory, and `422-*` with what
+/// is said before a front takes the last state of another.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn no_line() {
+    use egui_kittest::kittest::{Queryable, by};
+    let rules = rules_env::rules_env();
+    let user = std::env::temp_dir().join(format!("bf-shots-no-line-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let d = case::played(&root());
+    let names = bf_sim::data::GameData::profile(&root().join("data"), "play").expect("play");
+    rules.set(&names);
+    let s = case::brazil_drawn_over(&d);
+    for (size, name) in [
+        (egui::vec2(1920.0, 1080.0), "pt"),
+        (egui::vec2(1280.0, 720.0), "pt-1280"),
+    ] {
+        let home = user.join(name);
+        let save = write_campaign(&home, &s, "Sem linha", "BRA");
+        let mut h = harness(home.clone(), "pt-BR", size);
+        open(&mut h, save);
+        settle(&mut h);
+        h.key_press(egui::Key::K);
+        settle(&mut h);
+        assert!(click_containing(&mut h, "Frentes"), "no tab");
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("420-no-line-{name}"));
+        let press = |h: &mut egui_kittest::Harness<'_, bf_client::App>, part: &str| {
+            let n = h.query_all(by().label_contains(part)).next();
+            n.unwrap_or_else(|| panic!("no {part}")).scroll_to_me();
+            settle(h);
+            assert!(click_containing(h, part), "no {part}");
+            settle(h);
+        };
+        press(&mut h, "Mandar todos à que tem o território");
+        shot(&mut h, THEME, &format!("421-no-line-sent-{name}"));
+        // The first front, empty, takes back the only stretch of the line.
+        press(&mut h, "Mais opções da frente");
+        press(&mut h, "Editar os estados");
+        press(&mut h, " km · contra");
+        press(&mut h, "Salvar a frente");
+        let told = h
+            .query_all(by().label_contains("Outra frente perde todos os estados"))
+            .next();
+        told.expect("told before it is saved").scroll_to_me();
+        settle(&mut h);
+        shot(&mut h, THEME, &format!("422-no-line-draft-{name}"));
     }
     rules.set("");
     let _ = std::fs::remove_dir_all(&user);
