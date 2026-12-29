@@ -54,10 +54,11 @@ build-lot-lifts = A work alike is { $share } done: it goes to the front, and the
 build-lot-occupied = Occupied state: the work waits for the territory and cannot be urgent
 build-lot-fits = Transport and electricity still serve { N($n, "level", "levels") }
 build-lot-fits-none = Transport or electricity serve no more of them
+build-lot-local-loss = The balance of the country leaves out what is lost for lack of transport or electricity in this state
 build-warn-missing = With this order, { $good } runs short
 build-warn-missing-queue = With the queue, { $good } already runs short
 build-warn-missing-today = { $good } is already short today
-build-warn-glut = With this order, { $good } is in excess
+build-warn-glut = The queue already covers { $good }: this order goes beyond what is missing
 build-held-workers = The plants that make { $good } have { $share } idle for lack of workers
 build-held-input = The plants that make { $good } have { $share } idle for lack of { $input }
 build-held-buyers = The plants that make { $good } do not sell all they make
@@ -66,6 +67,7 @@ build-place-click = Click: { $n ->
     [one] +1 work
    *[other] +{ $n } works
 }
+build-place-top = Ahead of the other public works
 build-place-fewer = Only { $n } fit
 build-refusal-occupied = Occupied by the enemy
 build-refusal-foreign = Another country's land

@@ -54,10 +54,11 @@ build-lot-lifts = Já há obra igual com { $share } feito: ela sobe para a frent
 build-lot-occupied = Estado ocupado: a obra espera a volta do território e não pode ser urgente
 build-lot-fits = Transporte e eletricidade ainda atendem { N($n, "nível", "níveis") }
 build-lot-fits-none = Transporte ou eletricidade já não atendem mais nenhum
+build-lot-local-loss = O saldo do país não desconta o que se perde por falta de transporte ou eletricidade neste estado
 build-warn-missing = Com este pedido, falta { $good }
 build-warn-missing-queue = Com a fila, já falta { $good }
 build-warn-missing-today = Hoje já falta { $good }
-build-warn-glut = Com este pedido, sobra { $good }
+build-warn-glut = A fila já cobre { $good }: este pedido passa do que falta
 build-held-workers = As fábricas de { $good } que existem têm { $share } parado por falta de trabalhadores
 build-held-input = As fábricas de { $good } que existem têm { $share } parado por falta de { $input }
 build-held-buyers = As fábricas de { $good } que existem não vendem tudo o que fazem
@@ -69,6 +70,7 @@ build-place-click = Clique: { $n ->
     [one] +1 obra
    *[other] +{ $n } obras
 }
+build-place-top = Na frente das outras obras públicas
 build-place-fewer = Cabem só { $n }
 build-refusal-occupied = Ocupado pelo inimigo
 build-refusal-foreign = Terra de outro país

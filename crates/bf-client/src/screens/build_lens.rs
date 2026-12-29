@@ -556,10 +556,11 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     };
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = space::MD;
-        bf_ui_kit::heading(ui, &title);
+        // Before the name, whose length changes: the buttons stay where the hand left them.
         if kind.is_some() {
             controls(ui, lens, out);
         }
+        bf_ui_kit::heading(ui, &title);
     });
     let Some(kind) = kind else {
         bf_ui_kit::small(ui, &i18n.tr("build-choose-help"));
@@ -705,6 +706,10 @@ fn notes(ui: &mut Ui, src: &Sources<'_>, kind: &KindLine, lot: &LotLine) {
     }
     let state = arg(state_name(i18n, Some(src.world), lot.state));
     let n = lot.order.works.len();
+    // The table is of the plants at full output.
+    if n > 0 && lot.order.local.iter().any(|l| l.short(When::Order)) {
+        bf_ui_kit::small(ui, &i18n.tr("build-lot-local-loss"));
+    }
     if n == 0 {
         if let Some(why) = lot.order.refusal {
             bf_ui_kit::small(ui, &refusal(i18n, why));
@@ -818,6 +823,9 @@ fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2
                 }
                 let click = [("n", count(n))];
                 bf_ui_kit::body(ui, &i18n.tr_args("build-place-click", &click));
+                if lot.top && !lot.occupied {
+                    bf_ui_kit::small(ui, &i18n.tr("build-place-top"));
+                }
                 if n < usize::from(lot.lot) {
                     let args = [("n", arg(n.to_string()))];
                     bf_ui_kit::warn(ui, &i18n.tr_args("build-place-fewer", &args));
@@ -877,13 +885,20 @@ struct Group<'a> {
 }
 
 impl Group<'_> {
-    /// The keys an action takes: all of them, or the first alone.
+    /// The keys a move takes: all of them, or the first alone.
     fn keys(&self, whole: bool) -> Vec<WorkKey> {
         let n = if whole { self.rows.len() } else { 1 };
         self.rows.iter().take(n).map(|r| r.key).collect()
     }
 
-    /// The most paid of the works taken, 0–1.
+    /// The keys taken out of the queue: all of them, or the last alone, the least advanced. The
+    /// first may have points paid, and its key be another.
+    fn leaving(&self, whole: bool) -> Vec<WorkKey> {
+        let n = if whole { self.rows.len() } else { 1 };
+        self.rows.iter().rev().take(n).map(|r| r.key).collect()
+    }
+
+    /// The most paid of the works [`Self::leaving`] takes, 0–1.
     fn paid(&self, whole: bool) -> f64 {
         let n = if whole { self.rows.len() } else { 1 };
         let done = self.rows.iter().rev().take(n).map(|r| r.progress);
@@ -1256,10 +1271,56 @@ fn actions(
             lens.drop = Some(g.run);
         } else {
             out.orders.push(BuildOrder::Drop {
-                keys: g.keys(whole),
+                keys: g.leaving(whole),
             });
             lens.drop = None;
             lens.open = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laplace_schelling::Fixed;
+
+    fn row(points: i64, progress: f64) -> WorkRow {
+        WorkRow {
+            key: WorkKey {
+                region: 1,
+                kind: 2,
+                method: 0,
+                points: Fixed::from_int(points),
+            },
+            building: "port".into(),
+            state: 1,
+            category: None,
+            progress,
+            points: (0.0, 0.0),
+            weeks: None,
+            weeks_full: 0,
+            cost_left: 0.0,
+            fixed: false,
+            stopped: false,
+        }
+    }
+
+    /// The cost of a work changes with the months, so works shown together may have other keys:
+    /// one taken out is the last, whose points were asked about, never the first under way.
+    #[test]
+    fn one_work_taken_out_is_the_least_advanced() {
+        let rows = [row(100, 0.6), row(120, 0.0)];
+        let group = Group {
+            run: (1, 2, 0),
+            from: 0,
+            rows: &rows,
+            name: String::new(),
+            state: String::new(),
+        };
+        assert_eq!(group.leaving(false), [rows[1].key]);
+        assert_eq!(group.paid(false), 0.0);
+        assert_eq!(group.leaving(true).len(), 2);
+        assert_eq!(group.paid(true), 0.6);
+        assert_eq!(group.keys(false), [rows[0].key]);
     }
 }
