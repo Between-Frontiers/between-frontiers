@@ -1,4 +1,4 @@
-//! Prints of the methods tab with a method fixed by the government (`SetMethod`, switch
+//! Prints of the methods of a building with one fixed by the government (`SetMethod`, switch
 //! `fixed_methods` on), and of a laissez-faire country, where the choice is off.
 //! `cargo test -p bf-client --release --test shots_fixed_methods -- --ignored`; images in
 //! `target/screenshots/methods/`.
@@ -46,20 +46,14 @@ fn fixed_method() {
         che.sim.step();
     }
     let usa = session("USA", Date::new(1925, 3, 1), switches);
-    for (locale, size, name, tab, building) in [
-        (
-            "pt-BR",
-            egui::vec2(1600.0, 900.0),
-            "pt",
-            "Métodos",
-            "Comércio",
-        ),
+    for (locale, size, name, see, building) in [
+        ("pt-BR", egui::vec2(1600.0, 900.0), "pt", "ver", "comércio"),
         (
             "en",
             egui::vec2(1280.0, 720.0),
             "en-1280",
-            "Methods",
-            "Commerce",
+            "see",
+            "commerce",
         ),
     ] {
         for (s, tag) in [(&che, "CHE"), (&usa, "USA")] {
@@ -70,10 +64,8 @@ fn fixed_method() {
             settle(&mut h);
             h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::E);
             h.run_steps(4);
-            assert!(click_containing(&mut h, tab), "no methods tab");
-            h.run_steps(4);
-            assert!(click_containing(&mut h, building), "no {building} in {tag}");
-            h.run_steps(4);
+            search(&mut h, building);
+            assert!(click_label(&mut h, see), "no {building} in {tag}");
             let label = format!("172-fixed-methods-{}-{name}", tag.to_lowercase());
             shot(&mut h, "methods", &label);
         }
