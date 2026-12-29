@@ -81,6 +81,14 @@ fn leave(st: &mut OrdersUi) {
     st.secret_confirm = false;
 }
 
+/// To the catalogue, from outside "New forces": the sheet seen last does not come back.
+pub(super) fn enter(st: &mut OrdersUi) {
+    leave(st);
+    st.page = super::forces::Page::Strength;
+    st.step = Step::Orders;
+    st.queue_open = false;
+}
+
 fn pick(st: &mut OrdersUi, unit: &str) {
     leave(st);
     st.unit = Some(unit.to_owned());

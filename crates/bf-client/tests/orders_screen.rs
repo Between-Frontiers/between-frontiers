@@ -149,6 +149,12 @@ fn the_orders_screen_says_why() {
                 {
                     failures.push(format!("{locale}: an order button for no maker"));
                 }
+                // Asked again from outside, the catalogue opens, not the sheet seen last.
+                bf_client::screens::forces::open_orders(&h.ctx);
+                h.run_steps(4);
+                if text(&h, why) {
+                    failures.push(format!("{locale}: the last sheet came back"));
+                }
             }
         }
         let _ = std::fs::remove_dir_all(&user);

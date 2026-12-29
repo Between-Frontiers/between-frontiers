@@ -22,6 +22,9 @@ const RULES: &str = "war,crisis,forces,ai_budget,threat_orders,equip_abroad,arms
 const SMALL: egui::Vec2 = egui::vec2(1280.0, 720.0);
 const LARGE: egui::Vec2 = egui::vec2(1920.0, 1080.0);
 
+/// What was not found to press: the prints go on, and the test fails at the end with the list.
+static MISSED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
 type H = egui_kittest::Harness<'static, bf_client::App>;
 
 fn settle(h: &mut H) {
@@ -56,7 +59,10 @@ fn press(h: &mut H, part: &str) {
     };
     button(h, true);
     settle(h);
-    let at = button(h, false).unwrap_or_else(|| panic!("no button {part:?}"));
+    let Some(at) = button(h, false) else {
+        MISSED.lock().unwrap().push(part.to_owned());
+        return;
+    };
     h.hover_at(at);
     h.run_steps(2);
     h.drag_at(at);
@@ -275,4 +281,6 @@ fn the_cases_of_new_forces() {
     print(&mut h, "x-queue-empty");
     let home = std::env::temp_dir().join(format!("bf-new-forces-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(home);
+    let missed = MISSED.lock().unwrap();
+    assert!(missed.is_empty(), "no button: {missed:?}");
 }

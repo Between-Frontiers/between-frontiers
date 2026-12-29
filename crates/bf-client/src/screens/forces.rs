@@ -105,6 +105,9 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     if let Some((page, step, queue)) =
         ui.data_mut(|d| d.remove_temp::<(Page, Step, bool)>(open_page_id()))
     {
+        if step == Step::Orders {
+            super::orders::enter(cx.orders);
+        }
         cx.orders.page = page;
         cx.orders.step = step;
         cx.orders.queue_open = queue;
@@ -474,9 +477,7 @@ fn goods(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
         if f.orders.is_some() {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if bf_ui_kit::link(ui, &i18n.tr("defence-to-orders")).clicked() {
-                    cx.orders.page = Page::Strength;
-                    cx.orders.step = Step::Orders;
-                    cx.orders.queue_open = false;
+                    super::orders::enter(cx.orders);
                 }
                 if let Some(o) = &f.orders {
                     let room = money_short(i18n, o.spare_week.max(0.0));
@@ -665,9 +666,7 @@ fn doctrine(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
     if let Some(a) = &f.army {
         bf_ui_kit::gap(ui, space::MD);
         if army_terms(ui, i18n, a, f.orders.is_some()) {
-            cx.orders.page = Page::Strength;
-            cx.orders.step = Step::Orders;
-            cx.orders.queue_open = false;
+            super::orders::enter(cx.orders);
         }
         if let Some(s) = &a.school {
             school(ui, i18n, s, cx.tag, cx.orders, cx.commands);

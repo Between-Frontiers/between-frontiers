@@ -198,8 +198,7 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
                     .size(ButtonSize::Small)
                     .show(ui);
                 if b.clicked() || keys::single(ui, "forces.order", 'O', b.rect) {
-                    cx.orders.step = Step::Orders;
-                    cx.orders.queue_open = false;
+                    super::orders::enter(cx.orders);
                 }
             }
             if let Some(orders) = &f.orders {
