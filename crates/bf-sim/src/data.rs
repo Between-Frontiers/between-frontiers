@@ -1859,6 +1859,7 @@ impl GameData {
                             near: self.neighbours_km(),
                             seas: self.seas.clone().map(Arc::new),
                             state_ids: self.border_rules.state_ids.clone(),
+                            goals: switches.theatre_goals,
                         })
                     }),
                 centre_km: if switches.fronts || switches.supply_path {
