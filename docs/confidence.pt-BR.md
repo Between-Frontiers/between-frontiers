@@ -1936,6 +1936,37 @@ Um aviso no mês em que a crise abre e a entrada "Crise econômica" nas Agendas:
 regras de sempre já fazem, o que o governo pode fazer (garantir depósitos, sair do ouro, baixar juros, obras, déficit,
 tarifas) com efeito, custo e prazo, e o que falta para fechar. Cada resposta leva à pasta que tem o comando.
 
+### Obra contra o desemprego (chave `crisis_works`, 2026-12-28)
+
+Na crise a obra pública some: a verba do mês é o caixa acima da reserva, menos o já prometido, mais o que o Tesouro pode
+tomar emprestado para obras (`econ::public::market_works`). Com o caixa abaixo da reserva a conta fica negativa e nada
+começa. Com a chave, enquanto a crise está aberta o jogador pode dar duas ordens (`SetCrisisResponse`):
+
+- **Obras além da regra**, até 2 % do PIB por ano (**valor de desenho**). A cada mês um duodécimo vira licença para começar
+  obras, mesmo com a verba da regra em zero (`slump::WorksAccount`, `econ::public::OrderMonth`):
+  - **Licença não é dinheiro.** Juntar licença não mexe em caixa, dívida nem moeda. O Tesouro paga conforme a obra anda e
+    vende títulos para repor o caixa: é assim que ela vira dívida.
+  - **A sobra fica para o mês seguinte**, até doze meses do que os credores financiam hoje. Num país pequeno um nível de
+    escola ou ferrovia custa mais que a verba do mês; sem juntar, nada começava (medido no Chile).
+  - **Os freios dos credores** valem no mês e no que foi juntado: a licença cai com a dívida, até 150 % do PIB, e com o
+    juro, até 15 %. Com o crédito fechado, nada começa e a licença junta some.
+  - **Quem recebe:** a área mais atrasada em relação ao peso que o governo lhe deu, entre as que têm o que construir. Área
+    com peso zero não recebe. Escola e hospital nas colônias continuam na verba colonial.
+  - **Fora da verba de sempre:** a obra da ordem não conta no que a regra já prometeu, senão a ordem encolheria a verba
+    normal. O caixa que ela gasta conta.
+  - **No ouro e abaixo do mínimo legal, nada começa** (`GoldState::short`), e a licença junta some, como com o crédito
+    fechado. Sem isso, uma semana de volta ao mínimo começaria de uma vez tudo o que os meses abaixo dele juntaram. As
+    obras começadas seguem. O jogador que preferir a obra ao ouro sai do padrão na decisão das Agendas.
+  - Com mais de um ano de obra da ordem na fila, a verba espera. Tirar a ordem apaga a licença.
+- **Segurar o imposto:** em janeiro nenhuma alíquota sobe; o que a regra baixar continua valendo.
+
+Medido no `rd1`, de 1926 a 1928, uma rodada por país e sem réplica: no Reino Unido a cobertura fica abaixo do mínimo (30 %)
+durante a ordem, e **ela não começa nada** até a crise fechar, no começo de 1928. O país continua no ouro porque não houve obra, e isso não prova que
+obra com pouco ouro seja segura.
+
+As duas acabam no dia em que a crise fecha, e a obra começada termina. O país sem jogador ainda não as usa. A obra ocupa a
+construção civil: se ela já estiver no limite, a verba sobe o preço da construção em vez de dar emprego.
+
 ### Por que não o primeiro sinal
 
 A primeira regra abria com a corrida sozinha, ou com dois entre lucro, desemprego e ouro, e só fechava de volta ao nível de
