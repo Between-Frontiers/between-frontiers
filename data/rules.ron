@@ -314,6 +314,11 @@
     // most. Needs `confidence`. Off: each weighs by the part of its own debts, and the creditor of
     // many countries falls below all of them.
     contagion_by_loans: false,
+    // A country without states has no fear (`docs/confidence.pt-BR.md`, "O país que perdeu o último
+    // estado"): it pulls no other country, and its confidence rests at neutral until it has a state
+    // again. Needs `confidence`. Off: its empty market stays in panic and goes on frightening the
+    // others.
+    fear_needs_states: false,
     // The share market (`econ::shares`, `docs/confidence.pt-BR.md`, "A bolsa"): one price of the
     // shares per country, pushed by the last year's gains and by loans against shares; its falls
     // are losses for the investors, the banks and the families that hold shares
