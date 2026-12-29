@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 16;
+const PENDING: usize = 14;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -84,10 +84,7 @@ const PAGES: &[Page] = &[
     page(
         "fleet.rs",
         0,
-        &[
-            ("sea zones", Pending("list-tools-3")),
-            ("coastal states", Pending("list-tools-3")),
-        ],
+        &[("fleet-zones", Tools), ("fleet-coast", Tools)],
     ),
     page(
         "fronts.rs",

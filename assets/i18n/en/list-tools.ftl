@@ -61,3 +61,5 @@ list-status-grantable = still to be granted
 list-front-along = along the line
 list-front-uncovered = under no front
 list-front-longest = longest stretch
+list-picked = Picked, out of the search: { $name }
+list-zones-enemy = the enemy’s
