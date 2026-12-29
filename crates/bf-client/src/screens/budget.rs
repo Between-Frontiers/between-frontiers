@@ -639,7 +639,6 @@ pub(super) fn tax_steps(
 }
 
 fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
-    let i18n = cx.i18n;
     super::treasury_folder::show(ui, cx);
     if v.folders {
         super::tax_folder::show(ui, cx, v);

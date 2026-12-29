@@ -106,7 +106,7 @@ pub fn sent(ctx: &egui::Context, tag: &str, snap: &Snapshot) -> Option<usize> {
 }
 
 /// A law whose order went: the tick shown then, and the commands it counted as applied.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Sent {
     law: usize,
     tick: u64,

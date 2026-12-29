@@ -642,7 +642,7 @@ fn stepper_any(
     let mut out = StepOut::None;
     // An id of its own: what comes and goes above it, as the days run, must not part the press of
     // a button from its release.
-    let own = egui::UiBuilder::new().id(ui.id().with(("stepper", tips.id, tips.row)));
+    let own = egui::UiBuilder::new().scope_id(ui.scope_id().with(("stepper", tips.id, tips.row)));
     let row = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
         // Inside a right-aligned row the parts are added from the right.
