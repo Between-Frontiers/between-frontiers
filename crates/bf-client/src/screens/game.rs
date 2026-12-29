@@ -1046,6 +1046,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             MapMode::Interactive
         };
         view.english = i18n.locale() == bf_i18n::Locale::En;
+        front_words(i18n, world, view);
         let on_theatres = view.lens == crate::map::lens::Lens::Theatres;
         if on_theatres && let Some(t) = &world.theatres {
             let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
@@ -1189,6 +1190,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     );
                 }
             }
+        } else if let Some(front) = response.clicked_front {
+            // A front on the map: its row in the war window.
+            let mut window = super::war::Window {
+                tab: super::war::Tab::Fronts,
+                ..Default::default()
+            };
+            if let crate::map::front_lines::Target::Front(id) = front {
+                window.fronts.focus = Some(id);
+            }
+            state.government = None;
+            state.war = Some(window);
         } else if let (Some(id), Some(layer)) = (response.clicked_province, &sea_layer) {
             // On the sea lens a click picks the ends of a route, not a country.
             if let Some(s) = world.provinces[id as usize - 1].state {
@@ -3450,6 +3462,26 @@ fn uncover(
 
 /// How near the map comes to show one line.
 const LINE_CLOSEST: f32 = 4.0;
+
+/// What the counters of the fronts say on the map.
+fn front_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate::map::MapView) {
+    use crate::fronts_view::Arrival;
+    view.fronts.words = (world.live_fronts.iter())
+        .flat_map(|v| v.fronts.iter().map(move |f| (v, f)))
+        .map(|(v, f)| {
+            let coming: u64 = (v.divisions.iter())
+                .filter(|d| d.place == bf_sim::war::contingents::Stand::Front(f.id))
+                .filter(|d| d.moving() && d.arrival != Arrival::NoWay)
+                .map(|d| d.men)
+                .sum();
+            let coming = (coming > 0).then(|| {
+                let men = bf_i18n::Arg::String(i18n.compact(coming as f64));
+                i18n.tr_args("fronts-map-coming", &[("men", men)])
+            });
+            (f.id, (i18n.int(f.men as i64), coming))
+        })
+        .collect();
+}
 
 /// What the marks of the power systems say, written again when the month's figures or the language
 /// change.

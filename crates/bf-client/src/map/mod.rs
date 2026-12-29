@@ -7,6 +7,7 @@ pub mod canals;
 pub mod cities;
 pub mod city;
 pub mod forest;
+pub mod front_lines;
 pub mod gpu;
 pub mod ground;
 pub mod landmark;
@@ -800,6 +801,9 @@ pub struct MapResponse {
     /// systems.
     pub hovered_power: Option<power_lines::Target>,
     pub clicked_power: Option<power_lines::Target>,
+    /// The front under the pointer, and the one clicked, where the fronts are drawn.
+    pub hovered_front: Option<front_lines::Target>,
+    pub clicked_front: Option<front_lines::Target>,
     /// The secondary button pressed and released on the spot; a drag with it moves the map.
     pub still_click: Option<StillClick>,
     /// The pointer over the map while it is drawn on ([`MapMode::Annotate`]).
@@ -867,6 +871,7 @@ pub struct MapView {
     pub wires: power_lines::Wires,
     systems: state_borders::SystemsInk,
     build: build_marks::BuildInk,
+    pub fronts: front_lines::FrontInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -918,6 +923,7 @@ impl MapView {
             wires: power_lines::Wires::default(),
             systems: Default::default(),
             build: Default::default(),
+            fronts: Default::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -1354,6 +1360,9 @@ impl MapView {
         }
         if self.lens == lens::Lens::Build {
             self.paint_build(ui, rect, &camera, world, &out);
+        }
+        if mode == MapMode::Interactive {
+            self.paint_fronts(ui, rect, &camera, (world, map), &mut out);
         }
         out
     }

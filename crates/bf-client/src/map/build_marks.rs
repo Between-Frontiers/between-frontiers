@@ -89,7 +89,7 @@ pub(super) struct BuildInk {
 
 /// The middle of a state, on its own ground: a bay or a neighbour may lie at the middle of its
 /// box, and then the province nearest to it that owns its own middle takes the mark.
-fn middle(world: &World, map: &MapData, id: u16) -> Option<Pos2> {
+pub(super) fn middle(world: &World, map: &MapData, id: u16) -> Option<Pos2> {
     let state = world.states.get(usize::from(id).checked_sub(1)?)?;
     let center = pos2(state.def.center.0, state.def.center.1);
     let mine = |p: Pos2| {

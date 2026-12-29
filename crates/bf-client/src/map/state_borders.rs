@@ -52,6 +52,11 @@ impl StateBorders {
         )
     }
 
+    /// The states on the sides of each stretch (from 1; 0 is none), its points and its box.
+    pub(super) fn stretches(&self) -> impl Iterator<Item = ([u16; 2], &[Pos2], Rect)> {
+        (self.0.iter()).map(|b| (b.states, b.points.as_slice(), b.around))
+    }
+
     /// The outline of the states `lit` (index in `World::states`), coast and all: ink on paper.
     pub fn outline(&self, painter: &egui::Painter, rect: Rect, camera: &Camera, lit: &[usize]) {
         let on = |s: u16| {
