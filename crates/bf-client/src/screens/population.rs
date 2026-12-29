@@ -11,6 +11,7 @@ use bf_ui_kit::figures::{
 use bf_ui_kit::tokens::space;
 use egui::{Rect, Sense, Ui};
 
+use super::list_tools::ListTools;
 use crate::keys;
 use crate::population::{
     ClassTfr, CommunityLine, HouseholdLine, Part, PopulationView, Push, Road, Schooling, WaveEnd,
@@ -324,9 +325,21 @@ impl Sheet<'_> {
         }
         let total: i64 = self.view.pyramid.iter().sum();
         let of = |k: usize| states[k].1.iter().sum::<i64>();
-        let rows: Vec<Row> = (0..states.len())
-            .map(|k| Row {
-                label: state_name(self.i18n, self.world, states[k].0),
+        let name = |k: usize| state_name(self.i18n, self.world, states[k].0);
+        let mut by_people: Vec<usize> = (0..states.len()).collect();
+        by_people.sort_by_key(|&k| std::cmp::Reverse(of(k)));
+        let shown = ListTools::new("population-states", by_people.clone())
+            .own(self.tr("population-sort-people"))
+            .show(ui, self.i18n, |k| name(*k));
+        // What was searched or put in another order is all in sight, with nothing folded.
+        let keep = if shown == by_people {
+            KEEP
+        } else {
+            shown.len()
+        };
+        let rows: Vec<Row> = (shown.iter())
+            .map(|&k| Row {
+                label: name(k),
                 value: self.people(of(k)),
                 amount: Some(of(k) as f64),
                 tip: self.share(of(k) as f64 / total.max(1) as f64),
@@ -335,17 +348,18 @@ impl Sheet<'_> {
             })
             .collect();
         let rest = |left: &[usize]| {
-            let people = left.iter().map(|&k| of(k)).sum();
+            let people = left.iter().map(|&i| of(shown[i])).sum();
             (
                 self.count("population-other-states", left.len()),
                 self.people(people),
             )
         };
-        let list = self.ranked(ui, "population.states.rest", &rows, KEEP, &rest, true);
-        for (k, rect) in list.rects {
-            let id = format!("population.state.{}", states[k].0);
-            if keys::item(ui, 'Z', id, &rows[k].label, rect) || list.pressed == Some(k) {
-                scope.0 = Some(states[k].0);
+        let list = self.ranked(ui, "population.states.rest", &rows, keep, &rest, true);
+        for (i, rect) in list.rects {
+            let state = states[shown[i]].0;
+            let id = format!("population.state.{state}");
+            if keys::item(ui, 'Z', id, &rows[i].label, rect) || list.pressed == Some(i) {
+                scope.0 = Some(state);
             }
         }
     }
@@ -363,7 +377,8 @@ impl Sheet<'_> {
         let bars = bars(rows);
         let mut list = RankedBars::new(path, &bars).rest(keep, rest);
         if clicks {
-            list = list.clicks();
+            // The places to pick come in the order the player asked for.
+            list = list.clicks().as_given();
         }
         let mut out = list.show(ui);
         if let Some(fold) = &mut out.rest
@@ -1019,15 +1034,32 @@ impl Sheet<'_> {
         if view.waves.is_empty() {
             bf_ui_kit::muted(ui, &self.tr("population-no-waves"));
         }
-        for w in &view.waves {
-            bf_ui_kit::small(ui, &wave_line(self.i18n, w));
-        }
+        let open = ListTools::new("waves", view.waves.iter().collect());
+        self.waves(ui, open);
         if !view.ended.is_empty()
             && part(ui, "population.ended", &self.tr("population-waves-ended"))
         {
-            for w in &view.ended {
-                bf_ui_kit::small(ui, &wave_line(self.i18n, w));
-            }
+            let ended = ListTools::new("waves-ended", view.ended.iter().collect());
+            self.waves(ui, ended);
+        }
+    }
+
+    /// Waves of migration, a line each: those that come in, those that leave.
+    fn waves(&self, ui: &mut Ui, list: ListTools<'_, &WaveLine>) {
+        let me = self.view.tag.clone();
+        let mine = me.clone();
+        let list = list
+            .filter(self.tr("population-waves-in"), move |w| w.to == me)
+            .filter(self.tr("population-waves-out"), move |w| w.from == mine)
+            .sort(self.tr("population-sort-people"), |a, b| {
+                b.people.cmp(&a.people)
+            })
+            .sort(self.tr("population-waves-latest"), |a, b| {
+                b.since.cmp(&a.since)
+            })
+            .show(ui, self.i18n, |w| wave_line(self.i18n, w));
+        for w in list {
+            bf_ui_kit::small(ui, &wave_line(self.i18n, w));
         }
     }
 }

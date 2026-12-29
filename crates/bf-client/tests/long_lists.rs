@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 7;
+const PENDING: usize = 3;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -175,14 +175,7 @@ const PAGES: &[Page] = &[
         1,
         &[("countries compared", Short("at most twelve"))],
     ),
-    page(
-        "notices.rs",
-        0,
-        &[(
-            "the session's notices",
-            Pending("up to a hundred, the last first; in a page of journal.rs"),
-        )],
-    ),
+    page("notices.rs", 0, &[("notices", Tools)]),
     page("orders.rs", 1, &[("orders", Tools)]),
     page(
         "outliner.rs",
@@ -204,11 +197,9 @@ const PAGES: &[Page] = &[
         "population.rs",
         1,
         &[
-            (
-                "states",
-                Pending("many in an empire; the smaller ones fold into one line"),
-            ),
-            ("waves of migration", Pending("no limit in the code")),
+            ("population-states", Tools),
+            ("waves", Tools),
+            ("waves-ended", Tools),
         ],
     ),
     page(
@@ -271,7 +262,10 @@ const PAGES: &[Page] = &[
         "war.rs",
         5,
         &[
-            ("wars ended", Pending("no limit in the code")),
+            (
+                "wars ended",
+                Short("the last three (`war_view::ENDED_KEPT`)"),
+            ),
             (
                 "the pages of the window",
                 Short("each page declares its own"),

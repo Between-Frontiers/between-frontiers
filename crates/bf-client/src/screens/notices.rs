@@ -11,11 +11,12 @@ use bf_ui_kit::tokens::space;
 use egui::{Rect, Ui, pos2, vec2};
 use laplace_schelling::calendar::Date;
 
+use super::list_tools::ListTools;
 use crate::characters_view::CharacterRole;
 use crate::history_view::AlertKind;
 use crate::journal;
 use crate::keys::{self, id};
-use crate::notices::{Event, Goto, Kind, Nature, Notice, Reader, What};
+use crate::notices::{Event, Goto, Kind, Nature, Notice, Reader, Told, What};
 use crate::sim::Snapshot;
 use crate::text::{country_article, country_name, date_long, pct_text};
 use crate::world::World;
@@ -527,14 +528,29 @@ fn border(i18n: &I18n, op: &Operation) -> Vec<String> {
 
 /// Everything told since the campaign opened, the last first (a page of the Agendas).
 pub fn show_history(ui: &mut Ui, src: &Source<'_>, reader: &Reader) {
+    /// A notice told, its title and what stands under it.
+    type Line<'a> = (&'a Told, (String, Vec<String>));
     let i18n = src.i18n;
     bf_ui_kit::heading(ui, &i18n.tr("notices-history-title"));
     if reader.log().len() == 0 {
         bf_ui_kit::small(ui, &i18n.tr("notices-history-none"));
     }
-    for told in reader.log() {
+    let of = |n: Nature| move |x: &Line<'_>| x.0.event.nature == n;
+    let all: Vec<Line<'_>> = (reader.log().map(|t| (t, words(src, &t.event)))).collect();
+    let mut list = ListTools::new("notices", all).own(i18n.tr("notices-sort-last"));
+    for n in [Nature::Asks, Nature::Bad, Nature::Own, Nature::Good] {
+        list = list.filter(nature(i18n, n).1, of(n));
+    }
+    let list = list
+        .sort(i18n.tr("notices-sort-first"), |a, b| {
+            a.0.date.cmp(&b.0.date)
+        })
+        // What stands under the title is searched too: it names the countries.
+        .show(ui, i18n, |(_, (title, lines))| {
+            format!("{title} {}", lines.join(" "))
+        });
+    for (told, (title, lines)) in list {
         bf_ui_kit::gap(ui, space::SM);
-        let (title, lines) = words(src, &told.event);
         let (_, nature) = nature(i18n, told.event.nature);
         bf_ui_kit::caption(
             ui,

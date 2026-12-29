@@ -89,3 +89,11 @@ defence-types-modernizing = modernizing
 defence-types-men = most men
 defence-types-equipment = least equipment
 defence-types-training = least training
+
+# The notices of the session, the states and the waves of migration
+notices-sort-last = latest first
+notices-sort-first = oldest first
+population-sort-people = most people
+population-waves-in = into the country
+population-waves-out = out of the country
+population-waves-latest = latest first

@@ -89,3 +89,11 @@ defence-types-modernizing = em modernização
 defence-types-men = mais homens
 defence-types-equipment = menos equipamento
 defence-types-training = menos treino
+
+# The notices of the session, the states and the waves of migration
+notices-sort-last = os últimos primeiro
+notices-sort-first = os mais antigos primeiro
+population-sort-people = mais gente
+population-waves-in = chegam ao país
+population-waves-out = saem do país
+population-waves-latest = as mais recentes

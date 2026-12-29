@@ -546,6 +546,7 @@ pub struct RankedBars<'a> {
     all: Option<&'a str>,
     sides: Option<(f64, Sides<'a>)>,
     clicks: bool,
+    given: bool,
 }
 
 /// The heads over [`RankedBars::sides`].
@@ -572,7 +573,14 @@ impl<'a> RankedBars<'a> {
             all: None,
             sides: None,
             clicks: false,
+            given: false,
         }
+    }
+
+    /// The rows as given, not from the largest: the player chose their order.
+    pub fn as_given(mut self) -> Self {
+        self.given = true;
+        self
     }
 
     /// Shows the first `keep` and gathers the others in one line that opens. `write` gives its name
@@ -614,9 +622,10 @@ impl<'a> RankedBars<'a> {
             stat_row(ui, name, first.value);
             return out;
         }
-        let order = match self.sides {
-            Some(_) => (0..self.bars.len()).collect(),
-            None => ranked(self.bars),
+        let order = if self.given || self.sides.is_some() {
+            (0..self.bars.len()).collect()
+        } else {
+            ranked(self.bars)
         };
         // One more row says more than a line that hides one.
         let cut = if order.len() > self.keep.saturating_add(1) && self.rest.is_some() {
