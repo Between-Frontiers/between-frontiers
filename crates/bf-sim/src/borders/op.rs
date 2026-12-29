@@ -1069,7 +1069,7 @@ fn demography(
 }
 
 /// Runs the debt and technique terms.
-fn apply_terms(world: &mut GameWorld, terms: &Terms) {
+fn apply_terms(world: &mut GameWorld, rules: &BorderRules, terms: &Terms) {
     for d in &terms.debt {
         let (from, to, amount) = match d {
             DebtTerm::Market { from, to, amount } => (from, to, amount),
@@ -1181,7 +1181,7 @@ fn execute(
             if rs.iter().any(|&r| world.econ.regions[r].colony) {
                 colonial_laws(world, rules, f, t);
             }
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
         }
         Operation::Secede {
@@ -1276,7 +1276,7 @@ fn execute(
                     .recognition
                     .on_new_country(c as u16, n, &signed, policy);
             }
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
             born = Some(c as u16);
         }
@@ -1330,7 +1330,7 @@ fn execute(
             // Debts between governments: the annexer owes and is owed what the annexed was; a
             // line between the two disappears from both sides (`treaty::Ledger::on_annex`).
             world.econ.ledger.on_annex(f as u16, t as u16);
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
             world.treaties.recognition.on_annex(f as u16);
             ended = Some(f as u16);
@@ -1357,7 +1357,7 @@ fn execute(
                 }
             });
         }
-        Operation::Terms { terms } => apply_terms(world, terms),
+        Operation::Terms { terms } => apply_terms(world, rules, terms),
         Operation::Dissolve { from, heirs, terms } => {
             let f = ix(world, from);
             let all: Vec<usize> = world
@@ -1434,7 +1434,7 @@ fn execute(
                 }
             }
             world.borders.subjects[f] = None;
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
             world.treaties.recognition.on_annex(f as u16);
             ended = Some(f as u16);
