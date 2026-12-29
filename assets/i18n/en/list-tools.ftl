@@ -70,3 +70,5 @@ list-monuments-done = finished
 list-quickest = quickest first
 list-keys-clash = in conflict
 list-keys-without = without a key
+list-pick-searched = Only what the search finds is lit: “{ $text }”.
+list-pick-clear = Clear search
