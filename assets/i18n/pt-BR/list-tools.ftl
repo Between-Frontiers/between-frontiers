@@ -72,3 +72,4 @@ list-keys-clash = em conflito
 list-keys-without = sem tecla
 list-pick-searched = Só acende o que a busca encontra: “{ $text }”.
 list-pick-clear = Limpar busca
+list-selected-hidden = Na seleção, mas fora da lista: { $n }

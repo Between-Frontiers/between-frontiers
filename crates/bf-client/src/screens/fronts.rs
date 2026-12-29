@@ -1169,6 +1169,13 @@ fn divisions(ui: &mut Ui, i18n: &I18n, v: &FrontsView, state: &mut FrontsUi, out
         .show(ui, i18n, |d| {
             format!("{} {}", division_name(i18n, v, d), stand_name(i18n, v, d))
         });
+    // The order goes to the whole selection: what the list leaves out of it is said.
+    let seen = rows.iter().filter(|d| state.selected.contains(&d.id));
+    let hidden = chosen.len().saturating_sub(seen.count());
+    if hidden > 0 {
+        let n = [("n", Arg::Num(hidden as f64))];
+        bf_ui_kit::small(ui, &i18n.tr_args("list-selected-hidden", &n));
+    }
     let width = ui.available_width();
     let shift = ui.input(|i| i.modifiers.shift);
     let down = ui.input(|i| i.pointer.primary_down());
