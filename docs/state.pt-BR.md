@@ -1100,11 +1100,22 @@ Com a base e o PIB da mesma data, as duas entram. A versão de estudo corrigia s
 PIB que o jogo media no fim de janeiro de 1925 (Áustria 54, Hungria 51, Índia 26 e Lituânia 29); a chave divide
 pelo PIB da abertura.
 
-**Medida (2026-12-29), na versão de estudo, com `gold_exit_settles`, no `rd1`.** Em 101 anos passou nos cinco
-itens do critério escrito antes: nenhuma queda do PIB do mundo acima de 4 % num ano, nenhum fundo de
-investimento acima de três vezes o PIB, um ano de país com deflação acima de 5 % (13 na base) e 6 quedas de
-país acima de 15 % num ano (94 na base). A maior delas, a Bélgica em 1961, é a independência do Congo, que
-deixa de ser contado. As três não criam a depressão de 1929 a 1932.
+**Medida (2026-12-29): as duas com `gold_exit_settles`, no `rd1`, 101 anos, três empurrões.** Passou nos três, pelo
+critério escrito antes. "Sem" é o `rd1` de hoje; a distância à história é |ln(jogo ÷ Maddison)|, com 1925 = 1. As
+contas de fundo e de inflação deixam de fora país com PIB de até 10 bilhões.
+
+| | empurrão 0, sem e com | empurrão 4, sem e com | empurrão −4, sem e com |
+|---|---|---|---|
+| anos em que o PIB do mundo cai mais de 4 %, depois de 1930 (limite: nenhum) | 3 e 0 | 4 e 0 | 4 e 0 |
+| anos-país com fundo acima de três vezes o PIB (limite: nenhum) | 6 e 0 | 7 e 0 | 6 e 0 |
+| anos-país com inflação abaixo de −5 % (limite: 24) | 13 e 1 | 24 e 0 | 4 e 3 |
+| quedas de país acima de 15 % num ano (limite: a base) | 94 e 8 | 78 e 7 | 79 e 8 |
+| distância à história do PIB do mundo, 1950 (limite: 0,29) | 0,18 e 0,04 | 0,29 e 0,04 | 0,08 e 0,04 |
+| idem, 1973 (limite: 0,95) | 0,95 e 0,88 | 0,92 e 0,87 | 0,95 e 0,87 |
+| idem, 2022 (limite: 2,31) | 2,31 e 2,21 | 2,16 e 2,22 | 2,25 e 2,19 |
+
+A queda da Bélgica em 1961, nos empurrões 0 e −4, é a independência do Congo, que deixa de ser contado. As três
+chaves não criam a depressão de 1929 a 1932.
 
 **Controle de capital (PO5).** Bandeira por país, `SetCapitalControls { tag, on }` (só a
 simulação; a tela é a fatia 5; está na lista de exceções de `player_commands.rs`). Sem escolha do
