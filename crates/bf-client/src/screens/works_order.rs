@@ -11,8 +11,7 @@ use crate::journal::{OrdersView, Screen, WORKS_STEPS};
 use crate::keys::{self, Tip};
 use crate::text::{money, pct_read};
 
-/// The cover this close above the one lenders leave at is a warning. With nothing held
-/// back, the largest order took about a twentieth of Great Britain's cover in a year and a half.
+/// The cover this close above the one lenders leave at is a warning.
 const NEAR: f64 = 1.1;
 
 /// The orders given in this window that the reading does not tell yet, with the reading they were
