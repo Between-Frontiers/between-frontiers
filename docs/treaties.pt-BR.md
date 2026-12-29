@@ -573,8 +573,16 @@ fecha.
 ### Feito: a ponte entre cláusula e operação de fronteira
 
 - `treaty_exec::settle(catálogo, proposta, chave)` traduz as cláusulas de um tratado assinado;
-  `treaty_exec::queue(mundo, acerto, ano)` põe em movimento. Quem assina chama os dois: a
+  `treaty_exec::queue(mundo, catálogo, acerto, ano)` põe em movimento. Quem assina chama os dois: a
   negociação dos tratados e a paz da guerra (fatia D).
+- **Assinar é tudo ou nada** (`borders::op::foresee`): antes de pagar, guardar ou enfileirar
+  qualquer coisa, `queue` confere as operações de fronteira em sequência, cada uma sobre o mapa que
+  as anteriores deixam, contando as que já estão na fila do dia. Se uma seria recusada, o acordo
+  fecha como `Outcome::Failed(motivo)`: nenhum dinheiro anda, nenhum acordo é registrado e a guerra
+  segue. Vale também para a exigência aceita numa crise.
+- **Ceder tudo é ser anexado:** a cessão de todos os estados que um país tem vira `Annex`, como a
+  união, também quando duas cláusulas do mesmo tratado somam o país inteiro. A mesa avisa antes de
+  enviar (`treaty_exec::swallowed`).
 - **Território** vira operação de fronteira, na fila do sistema `borders` (fim do dia, cada uma
   conferida antes de mexer em algo), na ordem do tratado: cessão → `Transfer`; país novo →
   `Secede`, independente ou súdito do lado que recebe quando a cláusula nomeia um feixe, com

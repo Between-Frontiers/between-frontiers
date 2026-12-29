@@ -310,6 +310,8 @@ mod tests {
             bar,
             veto: None,
             likely: None,
+            gone: Vec::new(),
+            cannot: None,
             blocked: None,
             notes: Vec::new(),
             members: Vec::new(),

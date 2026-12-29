@@ -1099,6 +1099,12 @@ pub fn show_received(
     let scale = treaty_meter::largest(&w.me, 0.0);
     account(ui, i18n, me, &w.me, 0.0, scale, true, w.me.terms.len() > 1);
     coalition(ui, i18n, w);
+    for gone in &w.gone {
+        bf_ui_kit::warn(ui, &takes_whole(i18n, gone));
+    }
+    if let Some(why) = &w.cannot {
+        bf_ui_kit::warn(ui, &failed_why(i18n, why));
+    }
     bf_ui_kit::small(
         ui,
         &i18n.tr_args(
@@ -1108,9 +1114,10 @@ pub fn show_received(
     );
     // PG1: the cash went since it was sent; it cannot be signed as it is.
     let unpaid = w.unpaid();
+    let barred = unpaid || w.cannot.is_some();
     if let Some((id, accept)) = st
         .confirm
-        .filter(|(id, accept)| *id == line.id && !(*accept && unpaid))
+        .filter(|(id, accept)| *id == line.id && !(*accept && barred))
     {
         bf_ui_kit::body(
             ui,
@@ -1156,9 +1163,9 @@ pub fn show_received(
     ui.horizontal(|ui| {
         let accept = Button::primary(&i18n.tr("table-accept"))
             .size(ButtonSize::Medium)
-            .enabled(!unpaid)
+            .enabled(!barred)
             .show(ui);
-        if !unpaid
+        if !barred
             && (accept.clicked() || keys::single(ui, "treaty.answer.accept", 'A', accept.rect))
         {
             st.confirm = Some((line.id, true));
@@ -1355,6 +1362,38 @@ fn read_only(
     });
 }
 
+/// Why a treaty was not carried out: the simulation keeps the reason as a sentence of its own, with
+/// tags and keys, and this says it with the names of the screen.
+pub fn failed_why(i18n: &I18n, why: &str) -> String {
+    let named = |key: &str, tag: &str| {
+        let country = arg(country_name(i18n, tag.trim()));
+        i18n.tr_args(key, &[("country", country)])
+    };
+    let before = |end: &str| why.strip_suffix(end);
+    if let Some(tag) = before(" cannot pay it at sight") {
+        named("table-why-cash", tag)
+    } else if let Some((_, tag)) = why.split_once(" is not held by ") {
+        named("table-why-not-held", tag)
+    } else if let Some(tag) = before(" holds no state") {
+        named("table-why-gone", tag)
+    } else if let Some(tag) = before(" already holds states") {
+        named("table-why-exists", tag)
+    } else if why == "no state listed" {
+        i18n.tr("table-why-no-state")
+    } else {
+        i18n.tr("table-why-other")
+    }
+}
+
+/// "It takes the whole country: Uruguay ceases to exist and becomes part of Brazil".
+pub(super) fn takes_whole(i18n: &I18n, (gone, into): &(String, String)) -> String {
+    let name = |t: &str| arg(country_name(i18n, t));
+    i18n.tr_args(
+        "table-takes-whole",
+        &[("country", name(gone)), ("into", name(into))],
+    )
+}
+
 /// The line of a proposal of the player's in the journal's list: who, and where it stands.
 pub fn closed_label(i18n: &I18n, me: &str, c: &crate::treaty_view::ClosedLine) -> String {
     let other = if c.from == me { &c.to } else { &c.from };
@@ -1394,9 +1433,13 @@ pub fn closed_label(i18n: &I18n, me: &str, c: &crate::treaty_view::ClosedLine) -
             "table-closed-lapsed",
             &[("country", country), ("date", date)],
         ),
-        Outcome::Failed(_) => i18n.tr_args(
+        Outcome::Failed(why) => i18n.tr_args(
             "table-closed-failed",
-            &[("country", country), ("date", date)],
+            &[
+                ("country", country),
+                ("date", date),
+                ("why", arg(failed_why(i18n, why))),
+            ],
         ),
     }
 }
@@ -1443,6 +1486,34 @@ mod tests {
             .expect("game data")
             .clauses
             .expect("the clause catalogue")
+    }
+
+    /// The sentences are the simulation's (`borders::op`, `treaty_table::settle_answer`): one that
+    /// changes there falls to the general reason, and never shows as it is.
+    #[test]
+    fn a_failure_is_said_in_the_language_of_the_screen() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
+        for (locale, name) in [
+            (bf_i18n::Locale::PtBr, "Uruguai"),
+            (bf_i18n::Locale::En, "Uruguay"),
+        ] {
+            let i18n = I18n::load(&root, locale).expect("the texts");
+            for why in [
+                "URY cannot pay it at sight",
+                "state URY is not held by URY",
+                "URY holds no state",
+            ] {
+                let said = failed_why(&i18n, why);
+                assert!(said.contains(name) && !said.contains("URY"), "{said}");
+            }
+            let other = i18n.tr("table-why-other");
+            for why in ["ZZZ already holds states", "no state listed"] {
+                assert_ne!(failed_why(&i18n, why), other);
+            }
+            assert_eq!(failed_why(&i18n, "bad tag 1"), other);
+            let whole = takes_whole(&i18n, &("URY".into(), "BRA".into()));
+            assert!(whole.contains(name), "{whole}");
+        }
     }
 
     #[test]

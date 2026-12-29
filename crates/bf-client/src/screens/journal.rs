@@ -697,7 +697,14 @@ pub fn show(
                 .show(ui, |ui| {
                     super::scroll_keys(ui);
                     ui.set_max_width(ui.available_width() - space::LG);
-                    super::agreements::show(ui, i18n, view, &mut window.agreements, &mut out);
+                    super::agreements::show(
+                        ui,
+                        i18n,
+                        world,
+                        view,
+                        &mut window.agreements,
+                        &mut out,
+                    );
                 });
             return;
         }
