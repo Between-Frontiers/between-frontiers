@@ -309,6 +309,7 @@ fn politics_report(data: &GameData, s: &Session) -> Option<PoliticsReport> {
                         bf_sim::polity::Enactor::Command => "command".to_owned(),
                         bf_sim::polity::Enactor::Groups => "groups".to_owned(),
                         bf_sim::polity::Enactor::Programme(_) => "programme".to_owned(),
+                        bf_sim::polity::Enactor::Overturned => "overturned".to_owned(),
                         bf_sim::polity::Enactor::Movement(k) => {
                             p.movements[usize::from(k)].key.clone()
                         }
