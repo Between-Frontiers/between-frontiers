@@ -109,6 +109,21 @@ const PLAYER: &[Surface] = &[
         files: &["screens/forces.rs"],
     },
     Surface {
+        variant: "MergeContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/contingents.rs"],
+    },
+    Surface {
+        variant: "SplitContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/contingents.rs"],
+    },
+    Surface {
+        variant: "NameContingent",
+        command: id::TAB_FORCES,
+        files: &["screens/contingents.rs"],
+    },
+    Surface {
         variant: "DisbandForces",
         command: id::TAB_FORCES,
         files: &["screens/defence_table.rs"],
@@ -398,24 +413,12 @@ const PLAYER: &[Surface] = &[
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
-        "MergeContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "SplitContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
         "RegroupContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
     ),
     (
         "DisbandContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "NameContingent",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
     ),
     (
         "MoveContingents",
@@ -431,7 +434,7 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ),
     (
         "SetContingentSize",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
     ),
     (
         "AnswerStrike",

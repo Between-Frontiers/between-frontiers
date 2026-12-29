@@ -174,9 +174,25 @@ fn flat(f: &ForcesView) -> bool {
     uniform(&f.rows, |r| r.training)
 }
 
-/// The filter and the way to the orders, over the table.
+/// The filter and the way to the orders, over the table. Where the army is in contingents, the
+/// choice between the forces by type and by theatre comes first, on a line of its own.
 pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
+    let by_theatre = cx.snap.army.is_some();
+    if by_theatre {
+        ui.horizontal(|ui| {
+            let options = [
+                (Step::Table, i18n.tr("contingents-by-type")),
+                (Step::Theatres, i18n.tr("contingents-by-theatre")),
+            ];
+            let tips = ["1", "2"].map(|n| keys::Tip::Item('V', format!("forces.view.{n}"), n));
+            keys::segmented(ui, &mut cx.orders.step, &options, &tips);
+            buttons(ui, cx);
+        });
+        if cx.orders.step == Step::Theatres {
+            return;
+        }
+    }
     let options = FILTERS.map(|d| {
         let key = match d {
             None => "defence-filter-all",
@@ -188,24 +204,33 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let tips = numbers.map(|n| keys::Tip::Item('F', format!("forces.filter.{n}"), n));
     ui.horizontal(|ui| {
         keys::segmented(ui, &mut cx.orders.table.filter, &options, &tips);
-        let Some(f) = cx.snap.forces.as_deref() else {
-            return;
-        };
-        keep_marks(cx.orders, f);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if f.orders.is_some() {
-                let b = Button::primary(&i18n.tr("defence-order"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if b.clicked() || keys::single(ui, "forces.order", 'O', b.rect) {
-                    super::orders::enter(cx.orders);
-                }
+        if !by_theatre {
+            buttons(ui, cx);
+        }
+    });
+}
+
+/// At the right of the line: the new forces, the queue and, over the types, the disbanding.
+fn buttons(ui: &mut Ui, cx: &mut TabContext<'_>) {
+    let i18n = cx.i18n;
+    let Some(f) = cx.snap.forces.as_deref() else {
+        return;
+    };
+    keep_marks(cx.orders, f);
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let types = cx.orders.step == Step::Table;
+        if let Some(orders) = &f.orders {
+            let b = Button::primary(&i18n.tr("defence-order"))
+                .size(ButtonSize::Small)
+                .show(ui);
+            if b.clicked() || keys::single(ui, "forces.order", 'O', b.rect) {
+                super::orders::enter(cx.orders);
             }
-            if let Some(orders) = &f.orders {
-                super::orders::queue_link(ui, i18n, cx.orders, orders);
-            }
-            disband_marked(ui, cx.i18n, cx.orders, f);
-        });
+            super::orders::queue_link(ui, i18n, cx.orders, orders);
+        }
+        if types {
+            disband_marked(ui, i18n, cx.orders, f);
+        }
     });
 }
 
@@ -602,7 +627,7 @@ fn name(ui: &Ui, rect: Rect, x: f32, to: f32, line: &Line) {
     ui.painter().galley(at, g, muted);
 }
 
-fn under_pointer(ui: &Ui, rect: Rect, response: &egui::Response) {
+pub(super) fn under_pointer(ui: &Ui, rect: Rect, response: &egui::Response) {
     let inks = ink(ui);
     if response.hovered() {
         ui.painter().rect_filled(rect, radius::HAIR, inks.hover);
@@ -721,6 +746,34 @@ pub(super) fn arrow(ui: &Ui, center: Pos2, open: bool) {
         .add(egui::Shape::convex_polygon(points, tint, Stroke::NONE));
 }
 
+/// Side of the box that marks a line.
+pub(super) const TICK: f32 = 13.0;
+
+/// The box that marks a line, ticked or empty.
+pub(super) fn tick(ui: &Ui, center: Pos2, marked: bool) {
+    let inks = ink(ui);
+    let tick = Rect::from_center_size(center, Vec2::splat(TICK));
+    let (fill, edge) = if marked {
+        (inks.accent, inks.accent)
+    } else {
+        (inks.raised, inks.border_strong)
+    };
+    ui.painter().rect(
+        tick,
+        radius::HAIR,
+        fill,
+        Stroke::new(1.0, edge),
+        egui::StrokeKind::Inside,
+    );
+    if marked {
+        let at = |dx: f32, dy: f32| tick.min + Vec2::new(dx, dy) * TICK;
+        ui.painter().line(
+            vec![at(0.22, 0.52), at(0.42, 0.74), at(0.78, 0.28)],
+            Stroke::new(1.6, inks.raised),
+        );
+    }
+}
+
 /// A type of an open origin. The whole line is its mark, where some of it can be disbanded.
 fn type_row(
     ui: &mut Ui,
@@ -794,29 +847,9 @@ fn type_row(
     let y = rect.center().y;
     let mut x = rect.left() + ARROW_W + space::SM;
     if can {
-        let side = 13.0;
-        let tick = Rect::from_center_size(Pos2::new(x + side / 2.0, y), Vec2::splat(side));
-        let (fill, edge) = if marked {
-            (inks.accent, inks.accent)
-        } else {
-            (inks.raised, inks.border_strong)
-        };
-        ui.painter().rect(
-            tick,
-            radius::HAIR,
-            fill,
-            Stroke::new(1.0, edge),
-            egui::StrokeKind::Inside,
-        );
-        if marked {
-            let at = |dx: f32, dy: f32| tick.min + Vec2::new(dx, dy) * side;
-            ui.painter().line(
-                vec![at(0.22, 0.52), at(0.42, 0.74), at(0.78, 0.28)],
-                Stroke::new(1.6, inks.raised),
-            );
-        }
+        tick(ui, Pos2::new(x + TICK / 2.0, y), marked);
     }
-    x += 13.0 + space::SM;
+    x += TICK + space::SM;
     let at = Pos2::new(x + ICON_W / 2.0, y);
     let at = Rect::from_center_size(at, Vec2::splat(ICON_W - space::XS));
     troops::paint(ui, &r.unit, at, inks.text);
@@ -1028,7 +1061,7 @@ fn aside(
 
 /// The way back from a step to the table.
 pub fn back(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    let label = format!("‹ {}", cx.i18n.tr(Page::Strength.label_key()));
+    let label = format!("‹ {}", Page::Strength.name(cx.i18n, cx.snap));
     let b = bf_ui_kit::link(ui, &label);
     if b.clicked() || keys::single(ui, "forces.back", 'B', b.rect) {
         cx.orders.sought = None;
