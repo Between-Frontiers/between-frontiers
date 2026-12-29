@@ -388,6 +388,11 @@ const PLAYER: &[Surface] = &[
         command: id::TAB_MONEY,
         files: &["screens/gold.rs"],
     },
+    Surface {
+        variant: "SetCrisisResponse",
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/works_order.rs"],
+    },
 ];
 
 /// Variants the player does not give from a screen with a key, and why.

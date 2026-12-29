@@ -60,6 +60,7 @@ fn schema() -> String {
         bf_sim::war::sea::FleetMission,
         bf_sim::war::casus_belli::Source,
         bf_sim::econ::mood::MoodCause,
+        bf_sim::slump::Held,
         bf_sim::delegation::Lever,
         bf_sim::delegation::Motive,
         bf_sim::delegation::RareAct,
