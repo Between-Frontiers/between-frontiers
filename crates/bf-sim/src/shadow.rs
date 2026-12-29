@@ -416,9 +416,12 @@ fn month(
             }
             let h = rel.hostility(a, b);
             let (taken, abroad) = rel.stakes.get(&(a, b)).copied().unwrap_or((0, 0));
-            let claim = s.relations.claims.iter().any(|&(x, y, from, until)| {
-                x == a && y == b && from <= year && until.is_none_or(|u| year <= u)
-            }) && (!r.claim_held || s.relations.claim_land.held(world, a, b))
+            // The land's fate waits for a treaty's date: no demand of it, by any motive.
+            if s.relations.waits(a, b, year) {
+                continue;
+            }
+            let claim = s.relations.demandable(a, b, year)
+                && (!r.claim_held || s.relations.claim_land.held(world, a, b))
                 && s.relations.claim_land.weighs(world, a, b);
             let (motive, stake) = if claim {
                 (Motive::Claim, r.claim_share.max(taken).max(abroad))

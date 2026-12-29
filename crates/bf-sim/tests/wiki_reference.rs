@@ -237,6 +237,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com a guerra ligada, quando o movimento por mudança de regime passa da marca num país de legitimidade baixa, os rebeldes se proclamam nos estados onde o governo tem menos soldados por pessoa e a guerra civil é lutada como uma guerra colonial dentro do país: vence o regime do movimento ou o governo.",
     ),
     (
+        "claim_waits_treaty",
+        "Onde um tratado em vigor marca quando se decide o destino de uma terra, quem a reivindica espera esse ano: antes dele não a exige, não tem motivo de guerra por ela nem entra em guerra alheia para tomá-la, a IA dele não propõe comprá-la, e a reivindicação só pesa na hostilidade. Em 1925 só o Sarre tem data, 1935. Desligada, a exigência vale desde o primeiro ano da reivindicação.",
+    ),
+    (
+        "ward_vote",
+        "Quando acaba o prazo de um território que uma organização governa por tratado, a população dele escolhe entre os países que o tratado nomeia e o regime atual: cada pessoa conta pela cultura, um país vence com mais da metade e recebe o território, e sem maioria o regime fica, sem prazo nem nova votação. Em 1925 só o Sarre tem prazo, janeiro de 1935. Desligada, o prazo não é lido.",
+    ),
+    (
         "claim_fades",
         "Quando uma reivindicação deixa de pesar, a parte dela na hostilidade entre os dois países cai aos poucos: metade em cerca de 2 anos se a terra foi entregue, metade em cerca de 17 se ela acabou por tratado ou pela data de fim com a terra ainda nas mãos do alvo. Desligada, a parte some no mês.",
     ),
@@ -443,6 +451,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "fear_keeps_money",
         "Com medo, a família guarda a poupança extra em vez de mandá-la ao fundo de investimento, e o investidor segura o dinheiro do fundo: o pânico derruba a venda e a obra em vez de virar mais obra. O dinheiro volta ao consumo e à obra aos poucos, conforme a confiança volta.",
+    ),
+    (
+        "fear_needs_states",
+        "O país que perdeu o último estado não assusta mais ninguém, e a confiança dele fica no neutro; se voltar a ter estado, recomeça daí. Desligada, o mercado vazio segue em pânico para sempre e puxa para baixo quem lhe emprestou ou lhe deve.",
     ),
     (
         "fixed_methods",
@@ -827,6 +839,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "crisis_works",
         "Obra contra o desemprego: com a crise econômica aberta, quem joga pode mandar fazer obras públicas além da verba de sempre, até 2 % do PIB por ano, pagas com dívida, e segurar o aumento de imposto de janeiro. As duas ordens acabam quando a crise fecha, e a obra começada termina. Precisa da crise econômica. Desligada, as ordens não fazem nada.",
+    ),
+    (
+        "rule_by_decree",
+        "Decreto: numa emergência ligada ao assunto, ou com a lei de poderes de exceção, quem joga pode pôr uma lei em vigor no dia seguinte, sem votação. Custa legitimidade conforme a força dos grupos contrários, enquanto o decreto durar. Onde há eleição, a oposição pode derrubar o decreto dois meses depois; aos doze meses há votação. Derrubado, volta a lei anterior, o assunto descansa dois anos e a perda é cobrada de novo. Um decreto por vez, só no país de quem joga. Precisa da lei que leva tempo. Desligada, a ordem não faz nada.",
     ),
     (
         "generation_choice",

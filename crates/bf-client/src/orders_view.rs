@@ -6,7 +6,7 @@
 //! Read with the forces, once a month and when the queue changes length.
 
 use bf_sim::econ::Catalogue;
-use bf_sim::game::GameWorld;
+use bf_sim::game::{GameCommand, GameWorld};
 use bf_sim::war::{Domain, Military, PeaceRules};
 use laplace_schelling::Fixed;
 
@@ -492,6 +492,8 @@ impl Orderable {
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrdersView {
     pub rows: Vec<OrderRow>,
+    /// Orders in the simulation's queue, those of a type the catalogue lacks with them.
+    pub queue: usize,
     pub orderable: Vec<Orderable>,
     /// The country holds colonies: colonial forces can be ordered.
     pub colonies: bool,
@@ -715,6 +717,7 @@ pub fn read(
         .any(|r| r.market as usize == ci && r.colony);
     Some(OrdersView {
         rows,
+        queue: v.queue.len(),
         orderable,
         colonies,
         military_year: f(v.room) * WEEKS,
@@ -734,39 +737,124 @@ pub fn read(
     })
 }
 
-/// An order large enough to ask twice: its build cost is at least this share of a year of the
-/// military budget, or it takes at least this many weeks (a battleship, a carrier).
-pub const LARGE_SHARE: f64 = 0.10;
-pub const LARGE_WEEKS: u32 = 104;
+/// Equal orders that follow one another in the queue, read as one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Batch {
+    /// The orders together: its `index` is that of the first.
+    pub row: OrderRow,
+    /// The number of each, first to last in the queue.
+    pub ids: Vec<u32>,
+}
 
-/// Whether ordering `elements` of `o` asks for a confirmation.
-pub fn is_large(o: &Orderable, elements: u32, military_year: f64) -> bool {
-    let cost = o.build_cost * f64::from(elements);
-    o.weeks >= LARGE_WEEKS || (military_year > 0.0 && cost >= military_year * LARGE_SHARE)
+impl OrderRow {
+    /// Nothing was paid, built or called up for it yet: taking it back leaves no trace.
+    pub fn untouched(&self) -> bool {
+        let begun = match self.progress {
+            Progress::Raising { reported } => reported,
+            Progress::Building { built } => built,
+        };
+        self.generation.is_none()
+            && self.waiting_weeks == 0
+            && self.delivered <= 0.0
+            && begun <= 0.0
+    }
+
+    /// Whether `next` says the same but for how many: the same type, from the same place, as
+    /// long stopped and for the same month.
+    fn same(&self, next: &Self) -> bool {
+        self.unit == next.unit
+            && self.generation == next.generation
+            && self.colonial == next.colonial
+            && self.abroad == next.abroad
+            && self.no_maker == next.no_maker
+            && self.waiting_weeks == next.waiting_weeks
+            && self.weeks == next.weeks
+            && self.expected == next.expected
+    }
+
+    fn join(&mut self, next: &Self) {
+        let left = [&*self, next].map(|r| (r.ordered - r.delivered).max(0.0));
+        self.ordered += next.ordered;
+        self.delivered += next.delivered;
+        self.progress = match (&self.progress, &next.progress) {
+            (Progress::Building { built: a }, Progress::Building { built: b }) => {
+                let all = left[0] + left[1];
+                let built = if all > 0.0 {
+                    (a * left[0] + b * left[1]) / all
+                } else {
+                    0.0
+                };
+                Progress::Building { built }
+            }
+            _ => Progress::Raising {
+                reported: if self.ordered > 0.0 {
+                    self.delivered / self.ordered
+                } else {
+                    0.0
+                },
+            },
+        };
+    }
+}
+
+/// Orders to cancel, by their numbers and what the screen showed of them: the week may turn between
+/// the click and the command, and one already delivered is left alone.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cancel {
+    tag: String,
+    orders: Vec<Line>,
+}
+
+impl Cancel {
+    /// The orders of `rows`, the queue on show, with the numbers `ids`.
+    pub fn of(tag: &str, rows: &[OrderRow], ids: &[u32]) -> Self {
+        Self {
+            tag: tag.to_owned(),
+            orders: (rows.iter().filter(|r| ids.contains(&r.id)))
+                .map(Line::of)
+                .collect(),
+        }
+    }
+
+    /// The commands that cancel those still in `queue`.
+    pub fn commands(&self, queue: &[bf_sim::war::ForceOrder]) -> Vec<GameCommand> {
+        let there = |l: &&Line| {
+            queue.iter().any(|o| {
+                o.id == l.id
+                    && o.unit == l.unit
+                    && o.colonial == l.colonial
+                    && f(o.ordered) == l.ordered
+            })
+        };
+        let cancel = |l: &Line| GameCommand::CancelOrder {
+            tag: self.tag.clone(),
+            order: l.id,
+        };
+        self.orders.iter().filter(there).map(cancel).collect()
+    }
+}
+
+/// The queue with equal orders in a row added up.
+pub fn batches(rows: &[OrderRow]) -> Vec<Batch> {
+    let mut out: Vec<Batch> = Vec::new();
+    for r in rows {
+        match out.last_mut().filter(|b| b.row.same(r)) {
+            Some(b) => {
+                b.row.join(r);
+                b.ids.push(r.id);
+            }
+            None => out.push(Batch {
+                row: r.clone(),
+                ids: vec![r.id],
+            }),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn battleship() -> Orderable {
-        Orderable {
-            unit: "battleship".into(),
-            domain: Domain::Sea,
-            generation: 1,
-            men: 1200,
-            weeks: 156,
-            training_weeks: None,
-            build_cost: 30.0e6,
-            upkeep_year: 4.0e6,
-            pay_year: 1.0e6,
-            no_maker: false,
-            unknown: false,
-            cap: None,
-            abroad: Vec::new(),
-            ladder: Vec::new(),
-        }
-    }
 
     #[test]
     fn a_line_follows_its_order_and_never_another_one() {
@@ -841,19 +929,106 @@ mod tests {
         );
     }
 
+    fn cruisers(id: u32, ordered: f64, built: f64) -> OrderRow {
+        OrderRow {
+            index: id,
+            id,
+            unit: "cruiser".into(),
+            domain: Domain::Sea,
+            generation: None,
+            colonial: false,
+            ordered,
+            delivered: 0.0,
+            progress: Progress::Building { built },
+            weeks: Some(104),
+            waiting_weeks: 0,
+            abroad: Vec::new(),
+            no_maker: false,
+            expected: Some((1927, 1)),
+        }
+    }
+
     #[test]
-    fn a_battleship_asks_twice_and_a_small_order_does_not() {
-        assert!(is_large(&battleship(), 1, 1.0e12));
-        let infantry = Orderable {
-            unit: "infantry".into(),
-            domain: Domain::Land,
-            weeks: 12,
-            training_weeks: Some(16),
-            build_cost: 1.0e6,
-            ..battleship()
+    fn a_cancel_takes_the_orders_on_show_and_no_other() {
+        let order = |id: u32, unit: &str, ordered: i64| bf_sim::war::ForceOrder {
+            id,
+            unit: unit.into(),
+            generation: None,
+            colonial: false,
+            ordered: Fixed::from_int(ordered),
+            delivered: Fixed::ZERO,
+            built: Vec::new(),
+            buying: Vec::new(),
+            stalled: 0,
+            replaces: false,
         };
-        assert!(!is_large(&infantry, 2, 100.0e6));
-        assert!(is_large(&infantry, 10, 100.0e6));
+        let mut second = cruisers(5, 2.0, 0.0);
+        second.unit = "destroyer".into();
+        let rows = [cruisers(4, 1.0, 0.0), second, cruisers(6, 1.0, 0.0)];
+        let queue = [
+            order(4, "cruiser", 1),
+            order(5, "destroyer", 2),
+            order(6, "cruiser", 1),
+        ];
+        let sent = |c: &Cancel, queue: &[bf_sim::war::ForceOrder]| -> Vec<u32> {
+            (c.commands(queue).iter())
+                .map(|c| match c {
+                    GameCommand::CancelOrder { order, .. } => *order,
+                    other => panic!("{other:?}"),
+                })
+                .collect()
+        };
+        let both = Cancel::of("BRA", &rows, &[4, 5]);
+        assert_eq!(sent(&both, &queue), [4, 5]);
+        // The first was delivered as the week turned: the destroyers moved up, and leave alone.
+        assert_eq!(sent(&both, &queue[1..]), [5]);
+        // Laid down since: it is the same order.
+        let mut laid = queue.clone();
+        laid[1].generation = Some(0);
+        assert_eq!(sent(&both, &laid), [4, 5]);
+        // Another country's queue with the same numbers.
+        for change in [
+            |o: &mut bf_sim::war::ForceOrder| o.unit = "submarine".into(),
+            |o: &mut bf_sim::war::ForceOrder| o.colonial = true,
+            |o: &mut bf_sim::war::ForceOrder| o.ordered = Fixed::from_int(3),
+        ] {
+            let mut now = queue.clone();
+            change(&mut now[1]);
+            assert_eq!(sent(&both, &now), [4], "{:?}", now[1]);
+        }
+    }
+
+    #[test]
+    fn equal_orders_in_a_row_are_read_as_one() {
+        let mut other = cruisers(2, 1.0, 0.0);
+        other.expected = Some((1927, 3));
+        let rows = [
+            cruisers(0, 1.0, 0.4),
+            cruisers(1, 3.0, 0.0),
+            other,
+            cruisers(3, 5.0, 0.0),
+        ];
+        let b = batches(&rows);
+        let ids: Vec<_> = b.iter().map(|b| b.ids.clone()).collect();
+        assert_eq!(ids, [vec![0, 1], vec![2], vec![3]]);
+        assert_eq!(b[0].row.ordered, 4.0);
+        // Four tenths of one of four ships.
+        let Progress::Building { built } = b[0].row.progress else {
+            panic!("ships are built")
+        };
+        assert!((built - 0.1).abs() < 1e-9, "{built}");
+    }
+
+    #[test]
+    fn an_order_is_untouched_until_its_first_week() {
+        assert!(cruisers(0, 1.0, 0.0).untouched());
+        assert!(!cruisers(0, 1.0, 0.1).untouched());
+        let mut laid = cruisers(0, 1.0, 0.0);
+        laid.generation = Some(1);
+        assert!(!laid.untouched());
+        let mut stopped = cruisers(0, 1.0, 0.0);
+        stopped.waiting_weeks = 1;
+        assert!(!stopped.untouched());
     }
 
     fn hungary() -> (bf_sim::data::GameData, bf_sim::game::GameWorld, usize) {

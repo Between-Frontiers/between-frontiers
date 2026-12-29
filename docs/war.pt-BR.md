@@ -5914,7 +5914,7 @@ ficam em `GameWorld::force_ages`.
 ### Gerações como método de produção (chave `generation_choice`, desligada)
 
 Pedido do dono em 2026-12-29. Código em `war::refit`; os ganchos ficam em `war::system`
-(`country_week`, `deliver` e janeiro) e em `war::aging`. Muda o save (versão 129).
+(`country_week`, `deliver` e janeiro) e em `war::aging`. Muda o save (versão 126).
 
 - **Por quê:** `modernize` passa por semana 1/520 do que resta de cada formação à geração seguinte.
   Com dinheiro sobrando, nada nessa regra termina: metade dos homens em 7 anos, 90 % em 23.

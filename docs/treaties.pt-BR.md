@@ -861,7 +861,8 @@ históricos. A proposta chega à mesa como qualquer outra, com 4 semanas de praz
 - **Fora dos casos,** em janeiro, na vez de cada país:
   - quem está em atraso com outro governo oferece terra ao maior credor: a mais barata que cobre o
     atraso, ou a mais cara que tem;
-  - senão, quem tem reivindicação aberta (`claims.ron`) sobre terra à venda propõe comprá-la.
+  - senão, quem tem reivindicação aberta (`claims.ron`) sobre terra à venda propõe comprá-la Com
+    `claim_waits_treaty`, só a partir do ano em que pode exigi-la.
 - **Os freios são valores de desenho.** Um país tem a sua vez a cada 5 anos, e a mesma terra volta no
   máximo a cada 10. O jogador recebe no máximo uma oferta de terra por ano; o caso histórico passa na
   frente. Os freios saem do calendário, e o save não ganha campo.

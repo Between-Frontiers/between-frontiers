@@ -21,7 +21,7 @@
         "banking_law", "blockade_grievance", "builder_from_goods", "capital_brake",
         "capital_by_gap", "capital_follows_rate", "capital_local_payout", "caps_bind_conversions",
         "carry_vital_rest", "central_bank_by_cause", "civil_war", "claim_fades", "claim_held",
-        "claim_land", "claim_treaty", "clause_tests", "coalition_peace", "colonial_cost",
+        "claim_land", "claim_treaty", "claim_waits_treaty", "ward_vote", "clause_tests", "coalition_peace", "colonial_cost",
         "colonial_value", "colony_migration_distance", "colony_one_road", "commission_territory",
         "community_support", "computer_efficiency", "confidence", "confidence_deadband",
         "construction_loop_fix", "contagion_by_loans", "contagion_pull", "conversion_keeps_men",
@@ -35,7 +35,8 @@
         "fallout_deaths", "family_hours_unpaid", "farm_gap_closes", "farm_productivity_seed",
         "basics_by_own_goods", "state_firm_profit_once", "households_spend_spare",
         "cost_by_building", "upkeep_replaces_wear", "mechanized_works_by_technology",
-        "fear_keeps_money", "fertility_before_fall", "fertility_custom", "fertility_start_1925",
+        "fear_keeps_money", "fear_needs_states", "fertility_before_fall", "fertility_custom",
+        "fertility_start_1925",
         "flight_ends_with_reserves",
         "fixed_methods", "fleet_fuel", "fleet_missions", "folder_delegation", "force_aging",
         "forces", "forces_1925_minor", "forces_1925_quality", "training_by_class",
@@ -70,7 +71,7 @@
         "trade_by_pair", "trade_gross", "treaties_in_force", "treaty_terms", "umbrella_direction",
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
-        "economic_crisis", "law_takes_time", "crisis_works",
+        "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
     ],
     left_out: {
         "last_plant_upkeep":

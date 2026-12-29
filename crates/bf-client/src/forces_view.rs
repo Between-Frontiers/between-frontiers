@@ -458,8 +458,14 @@ pub fn week_read(world: &GameWorld, peace: &PeaceRules, ci: usize, date: Date) -
         let mobilized = world.war.countries.get(ci).is_some_and(|c| c.mobilized);
         mobilized || bf_sim::war::budget::at_war(world, ci)
     };
+    (ruled && moving()).then(|| week_of(date))
+}
+
+/// The week of the simulation `date` is in: a number that moves when the forces' week is worked
+/// out.
+pub fn week_of(date: Date) -> i64 {
     // Day 0, 1/1/1970, was a Thursday.
-    (ruled && moving()).then(|| (date.to_days() + 2).div_euclid(7))
+    (date.to_days() + 2).div_euclid(7)
 }
 
 /// Where the men in uniform came from (`GameWorld::called`), in men, not people. The three parts
