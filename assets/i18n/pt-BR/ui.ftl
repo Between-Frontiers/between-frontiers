@@ -677,6 +677,15 @@ desk-telegram = Telegrama
 desk-folder-1 = Dívida
 desk-folder-2 = Guerra
 desk-folder-3 = Tratados
+# O que o clique em cada objeto abre ou faz.
+desk-due = Agendas: prazo em { $date }
+desk-proposal = Proposta { DE($name) }
+desk-call = Chamado { DE($name) }
+desk-demand = Exigência { DE($name) }
+desk-bill = Leis: projeto em andamento
+desk-pen = Desenhar no mapa
+desk-sound-off = Desligar o som
+desk-sound-on = Ligar o som
 
 ## O que mede cada efeito
 

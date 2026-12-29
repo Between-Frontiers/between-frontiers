@@ -1,6 +1,9 @@
 //! The table the map lies on, seen when the camera goes back past the whole map: the objects of
 //! the time around the sheet. The wood, the felt and the sheet's margin are the map's shader's
 //! (`desk` in `map.wgsl`); here are their colours, their measures and what lies on them.
+//!
+//! The objects answer the mouse ([`at`]): the map only says which one was clicked, and
+//! `screens::desk` knows what each opens.
 
 use bf_ui_kit::palette::table as ink;
 use bf_ui_kit::texture::{self, Grain};
@@ -30,6 +33,216 @@ pub struct Desk {
     /// The folders, from the top.
     pub folders: [String; 3],
     pub telegram: String,
+}
+
+/// What on the table answers a click. The ruler does not: nothing in the game measures a distance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Object {
+    Debt,
+    War,
+    Treaties,
+    Calendar,
+    Telegram,
+    Stamp,
+    Pen,
+    /// One of these four lies there at a time ([`age`]).
+    Inkwell,
+    Radio,
+    Calculator,
+    Telephone,
+    /// These two open nothing: they only move.
+    Cup,
+    Clip(u8),
+}
+
+impl Object {
+    /// Whether it opens or turns something, rather than only moving.
+    pub fn leads(self) -> bool {
+        !matches!(self, Object::Cup | Object::Clip(_))
+    }
+}
+
+/// What moves on the table: the object under the pointer, and the last one that was clicked and
+/// plays, with the time of the click.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stir {
+    pub over: Option<Object>,
+    pub played: Option<(Object, f64)>,
+}
+
+/// The least side of a target on the screen, in points.
+const LEAST: f32 = 24.0;
+/// How far an object rises under the pointer, in the table's units.
+const RISE: f32 = 3.0;
+/// Seconds a sip or the turn of a clip lasts.
+const PLAY: f64 = 0.5;
+
+/// Where an object lies: its own axes, and its outline in them as rounded boxes (x, y, width,
+/// height, radius).
+#[derive(Clone, Copy)]
+struct Lie {
+    what: Object,
+    at: (f32, f32),
+    turn: f32,
+    outline: &'static [[f32; 5]],
+}
+
+impl Lie {
+    fn bounds(&self) -> Rect {
+        self.outline
+            .iter()
+            .fold(Rect::NOTHING, |r, &[x, y, w, h, _]| {
+                r.union(Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, h)))
+            })
+    }
+
+    /// A point of the table in the object's own axes.
+    fn own(&self, on: Pos2) -> Pos2 {
+        let (s, c) = self.turn.to_radians().sin_cos();
+        let d = on - Pos2::from(self.at);
+        Pos2::new(d.x * c + d.y * s, d.y * c - d.x * s)
+    }
+
+    /// A point of the object's axes on the table.
+    fn on_table(&self, own: Pos2) -> Pos2 {
+        let (s, c) = self.turn.to_radians().sin_cos();
+        Pos2::from(self.at) + Vec2::new(own.x * c - own.y * s, own.x * s + own.y * c)
+    }
+
+    /// How far a point of the table is from the outline; 0 or less inside it.
+    fn off(&self, on: Pos2) -> f32 {
+        let p = self.own(on);
+        let off = |&[x, y, w, h, round]: &[f32; 5]| {
+            let half = Vec2::new(w, h) / 2.0;
+            let d = (p - Pos2::new(x, y) - half).abs() - half + Vec2::splat(round);
+            d.max(Vec2::ZERO).length() + d.x.max(d.y).min(0.0) - round
+        };
+        self.outline.iter().map(off).fold(f32::INFINITY, f32::min)
+    }
+}
+
+/// What lies on the table of that age, in the order it is painted.
+fn lies(age: usize) -> [Lie; 12] {
+    const FOLDER: &[[f32; 5]] = &[[0.0, 0.0, 78.0, 14.0, 0.0], [0.0, 14.0, 200.0, 150.0, 0.0]];
+    const CLIP: &[[f32; 5]] = &[[-7.5, -1.0, 33.5, 12.0, 5.0]];
+    let lie = |what, x, y, turn, outline| Lie {
+        what,
+        at: (x, y),
+        turn,
+        outline,
+    };
+    [
+        // Each leaves enough of the one behind in sight to be clicked.
+        lie(Object::Debt, 8.0, 360.0, -6.0, FOLDER),
+        lie(Object::War, 2.0, 392.0, 3.0, FOLDER),
+        lie(Object::Treaties, 12.0, 424.0, -2.0, FOLDER),
+        lie(
+            Object::Calendar,
+            1432.0,
+            190.0,
+            3.0,
+            &[[-6.0, -6.0, 136.0, 150.0, 4.0]],
+        ),
+        lie(
+            Object::Stamp,
+            74.0,
+            640.0,
+            0.0,
+            &[
+                [-44.0, 34.0, 112.0, 70.0, 5.0],
+                [-19.0, -52.0, 66.0, 86.0, 12.0],
+            ],
+        ),
+        lie(Object::Clip(0), 150.0, 602.0, 20.0, CLIP),
+        lie(Object::Clip(1), 172.0, 628.0, 75.0, CLIP),
+        lie(Object::Clip(2), 134.0, 650.0, -30.0, CLIP),
+        match age {
+            0 => lie(
+                Object::Inkwell,
+                116.0,
+                180.0,
+                0.0,
+                &[[-58.0, -40.0, 116.0, 86.0, 6.0]],
+            ),
+            1 => lie(
+                Object::Radio,
+                28.0,
+                150.0,
+                0.0,
+                &[[0.0, 0.0, 164.0, 96.0, 14.0]],
+            ),
+            2 => lie(
+                Object::Calculator,
+                34.0,
+                142.0,
+                -3.0,
+                &[[0.0, 0.0, 146.0, 178.0, 9.0]],
+            ),
+            _ => lie(
+                Object::Telephone,
+                58.0,
+                142.0,
+                -5.0,
+                &[[0.0, 0.0, 86.0, 184.0, 16.0]],
+            ),
+        },
+        lie(
+            Object::Cup,
+            1496.0,
+            742.0,
+            0.0,
+            &[[-72.0, -72.0, 144.0, 144.0, 72.0]],
+        ),
+        lie(
+            Object::Pen,
+            1060.0,
+            866.0,
+            -3.0,
+            &[[0.0, -10.0, 333.0, 20.0, 9.0]],
+        ),
+        lie(
+            Object::Telegram,
+            1398.0,
+            392.0,
+            -4.0,
+            &[[0.0, 0.0, 196.0, 150.0, 0.0]],
+        ),
+    ]
+}
+
+/// The object under a point of the screen, the topmost first. A thin one is easier to hit than it
+/// is drawn, up to [`LEAST`] across; one that is shorter than that does not answer.
+pub fn at(camera: &Camera, rect: Rect, map: &MapData, year: i32, screen: Pos2) -> Option<Object> {
+    let unit = unit(map);
+    let on = MAP.min + camera.to_texel(rect, screen).to_vec2() / unit;
+    let least = LEAST / (unit * camera.zoom);
+    let mut near = None;
+    for lie in lies(age(year)).iter().rev() {
+        let size = lie.bounds().size();
+        if size.max_elem() < least {
+            continue;
+        }
+        let off = lie.off(on);
+        if off <= 0.0 {
+            return Some(lie.what);
+        }
+        if off <= (least - size.min_elem()) / 2.0 {
+            near = near.or(Some(lie.what));
+        }
+    }
+    near
+}
+
+/// Where the middle of an object is on the screen, if it lies on the table of that year.
+pub fn place(camera: &Camera, rect: Rect, map: &MapData, year: i32, what: Object) -> Option<Pos2> {
+    let lie = lies(age(year)).into_iter().find(|l| l.what == what)?;
+    // The folders behind show only their upper edge.
+    let own = match what {
+        Object::Debt | Object::War => Pos2::new(130.0, 24.0),
+        _ => lie.bounds().center(),
+    };
+    let texel = (lie.on_table(own) - MAP.min) * unit(map);
+    Some(camera.to_screen(rect, texel.to_pos2()))
 }
 
 /// Texels per unit of the table.
@@ -81,6 +294,8 @@ struct Place<'a> {
     unit: f32,
     at: Vec2,
     angle: f32,
+    /// How far it is off the table, in its units.
+    lift: f32,
 }
 
 impl Place<'_> {
@@ -105,7 +320,8 @@ impl Place<'_> {
     fn to(&self, p: Pos2) -> Pos2 {
         let (s, c) = self.angle.sin_cos();
         let turned = Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c);
-        let texel = (self.at + turned - MAP.min.to_vec2()) * self.unit;
+        let up = Vec2::new(0.0, self.lift);
+        let texel = (self.at + turned - up - MAP.min.to_vec2()) * self.unit;
         self.camera.to_screen(self.rect, texel.to_pos2())
     }
 
@@ -152,6 +368,8 @@ impl Place<'_> {
     /// The soft shadow of a block, falling `drop` below it.
     fn shade(&self, x: f32, y: f32, w: f32, h: f32, round: f32, drop: f32) {
         // It falls down the table, whichever way the object is turned.
+        // An object off the table leaves its shadow behind, and a longer one.
+        let drop = drop + self.lift * 2.5;
         let (s, c) = self.angle.sin_cos();
         let (x, y) = (x + drop * s, y + drop * c);
         for grow in [6.0, 3.0, 0.0] {
@@ -233,7 +451,7 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, round: f32) -> Vec<Pos2> {
 }
 
 /// Paints what lies on the table, where it is in sight.
-pub fn paint(ui: &egui::Ui, rect: Rect, camera: &Camera, map: &MapData, desk: &Desk) {
+pub fn paint(ui: &egui::Ui, rect: Rect, camera: &Camera, map: &MapData, desk: &Desk, stir: &Stir) {
     let painter = ui.painter().with_clip_rect(rect);
     let unit = unit(map);
     let i = age(desk.year);
@@ -245,52 +463,74 @@ pub fn paint(ui: &egui::Ui, rect: Rect, camera: &Camera, map: &MapData, desk: &D
         unit,
         at: Vec2::ZERO,
         angle: 0.0,
+        lift: 0.0,
     };
-    // An object and the circle that holds it, on the table.
-    let object = |x: f32, y: f32, reach: f32, draw: &dyn Fn()| {
-        let at = (Pos2::new(x, y) - MAP.min) * unit;
-        if sight.expand(reach * unit).contains(at.to_pos2()) {
-            draw();
+    // Whether a circle on the table shows.
+    let shows = |at: Pos2, reach: f32| {
+        let texel = (at - MAP.min) * unit;
+        sight.expand(reach * unit).contains(texel.to_pos2())
+    };
+    let now = ui.input(|i| i.time);
+    let lies = lies(i);
+    let (folders, rest) = lies.split_at(3);
+    let object = |lie: &Lie| {
+        let bounds = lie.bounds();
+        // With its shadow.
+        if !shows(
+            lie.on_table(bounds.center()),
+            bounds.size().length() / 2.0 + 20.0,
+        ) {
+            return;
+        }
+        let over = stir.over == Some(lie.what) && lie.what.leads();
+        let id = egui::Id::unique(("desk-object", lie.what));
+        let rise = ui
+            .ctx()
+            .animate_bool_with_time(id, over, bf_ui_kit::tokens::motion::FAST);
+        let turn = match stir.played {
+            Some((what, since)) if what == lie.what => ((now - since) / PLAY) as f32,
+            _ => 1.0,
+        };
+        if turn < 1.0 {
+            ui.ctx().request_repaint();
+        }
+        let turn = turn.clamp(0.0, 1.0);
+        let (x, y) = lie.at;
+        let p = Place {
+            lift: RISE * rise,
+            ..table.on(x, y, lie.turn)
+        };
+        match lie.what {
+            Object::Debt => folder(&p, ink::FOLDERS[0], &desk.folders[0]),
+            Object::War => folder(&p, ink::FOLDERS[1], &desk.folders[1]),
+            Object::Treaties => folder(&p, ink::FOLDERS[2], &desk.folders[2]),
+            Object::Calendar => calendar(&p, i, desk),
+            Object::Telegram => telegram(&p, i, &desk.telegram),
+            Object::Stamp => stamp(&p),
+            Object::Pen => pen(&p, i),
+            Object::Inkwell => inkwell(&p),
+            Object::Radio => radio(&p),
+            Object::Calculator => calculator(&p),
+            Object::Telephone => telephone(&p),
+            Object::Cup => {
+                let sip = (turn * std::f32::consts::PI).sin();
+                let p = Place {
+                    lift: RISE * 2.0 * sip,
+                    ..p
+                };
+                cup(&p, i, sip);
+            }
+            Object::Clip(_) => clip(&table.on(x, y, lie.turn + 360.0 * turn), i),
         }
     };
 
-    for (n, (x, y, turn)) in [(8.0, 372.0, -6.0), (2.0, 398.0, 3.0), (12.0, 424.0, -2.0)]
-        .into_iter()
-        .enumerate()
-    {
-        object(100.0, y + 80.0, 160.0, &|| {
-            folder(&table.on(x, y, turn), ink::FOLDERS[n], &desk.folders[n]);
-        });
-    }
+    folders.iter().for_each(object);
     margin(&table);
     corners(&table, i);
-    object(1494.0, 262.0, 130.0, &|| {
-        calendar(&table.on(1432.0, 190.0, 3.0), i, desk)
-    });
-    object(84.0, 670.0, 120.0, &|| stamp(&table.on(74.0, 640.0, 0.0)));
-    for (x, y, turn) in [
-        (150.0, 602.0, 20.0),
-        (172.0, 628.0, 75.0),
-        (134.0, 650.0, -30.0),
-    ] {
-        object(x, y, 40.0, &|| clip(&table.on(x, y, turn), i));
+    rest.iter().for_each(object);
+    if shows(Pos2::new(610.0, 868.0), 320.0) {
+        ruler(&table.on(330.0, 846.0, 0.8), i);
     }
-    object(110.0, 230.0, 190.0, &|| match i {
-        0 => inkwell(&table.on(116.0, 180.0, 0.0)),
-        1 => radio(&table.on(28.0, 150.0, 0.0)),
-        2 => calculator(&table.on(34.0, 142.0, -3.0)),
-        _ => telephone(&table.on(58.0, 142.0, -5.0)),
-    });
-    object(1496.0, 742.0, 100.0, &|| cup(&table, i));
-    object(1220.0, 860.0, 200.0, &|| {
-        pen(&table.on(1060.0, 866.0, -3.0), i)
-    });
-    object(1496.0, 465.0, 150.0, &|| {
-        telegram(&table.on(1398.0, 392.0, -4.0), i, &desk.telegram);
-    });
-    object(610.0, 868.0, 320.0, &|| {
-        ruler(&table.on(330.0, 846.0, 0.8), i)
-    });
 }
 
 fn folder(p: &Place<'_>, color: Color32, name: &str) {
@@ -495,14 +735,17 @@ fn telephone(p: &Place<'_>) {
 }
 
 /// Seen from above: the handle leaves the edge of the cup, its outer end rounded.
-fn cup(table: &Place<'_>, i: usize) {
+/// `sip`, from 0 to 1, is how much of a sip is gone.
+fn cup(p: &Place<'_>, i: usize, sip: f32) {
     let (china, rim) = ink::CUPS[i];
-    let p = table.on(1496.0, 742.0, 0.0);
     p.shade(-70.0, -70.0, 140.0, 140.0, 70.0, 9.0);
     p.disc(0.0, 0.0, 72.0, china);
     p.disc(0.0, 0.0, 66.5, rim);
     p.disc(0.0, 0.0, 63.5, china);
-    let handle = table.on(1496.0, 742.0, -28.0);
+    let handle = Place {
+        angle: (-28.0f32).to_radians(),
+        ..*p
+    };
     let shape = |grow: f32| {
         let mut out = vec![Pos2::new(38.0, -6.5 - grow)];
         out.extend(arc(64.5, 0.0, 6.5 + grow, 6.5 + grow, -90.0, 90.0, 13));
@@ -515,8 +758,14 @@ fn cup(table: &Place<'_>, i: usize) {
     handle.line(shine, 2.0, ink::SHINE);
     p.disc(0.0, 0.0, 45.0, ink::OUTLINE);
     p.disc(0.0, 0.0, 43.5, china);
-    p.disc(0.0, 0.0, 37.0, ink::COFFEE);
-    p.line(arc(0.0, 0.0, 29.0, 29.0, 206.0, 262.0, 32), 4.0, ink::CREAM);
+    let coffee = 37.0 - 9.0 * sip;
+    p.disc(0.0, 0.0, coffee, ink::COFFEE);
+    let shine = coffee - 8.0;
+    p.line(
+        arc(0.0, 0.0, shine, shine, 206.0, 262.0, 32),
+        4.0,
+        ink::CREAM,
+    );
 }
 
 fn pen(p: &Place<'_>, i: usize) {
@@ -622,5 +871,28 @@ mod tests {
             [1925, 1949, 1950, 1970, 1992, 2026].map(age),
             [0, 0, 1, 2, 3, 3]
         );
+    }
+
+    #[test]
+    fn an_object_is_hit_where_it_is_drawn() {
+        for age in 0..4 {
+            for lie in lies(age) {
+                let middle = lie.bounds().center();
+                assert!(lie.off(lie.on_table(middle)) < 0.0, "{:?}", lie.what);
+                let back = lie.own(lie.on_table(Pos2::new(12.0, -7.0)));
+                assert!((back - Pos2::new(12.0, -7.0)).length() < 0.01);
+                let outside = lie.on_table(lie.bounds().max + Vec2::splat(4.0));
+                assert!(lie.off(outside) >= 4.0, "{:?}", lie.what);
+            }
+        }
+    }
+
+    /// The corner of the box round the cup is no part of the cup.
+    #[test]
+    fn a_round_object_has_round_corners() {
+        let all = lies(0);
+        let cup = all.iter().find(|l| l.what == Object::Cup).expect("the cup");
+        assert!(cup.off(cup.on_table(Pos2::new(68.0, 68.0))) > 20.0);
+        assert!(cup.off(cup.on_table(Pos2::new(68.0, 0.0))) < 0.0);
     }
 }

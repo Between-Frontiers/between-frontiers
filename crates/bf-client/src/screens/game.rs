@@ -1017,6 +1017,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // The choice on the map ended at this frame: by the click on its one place, or by the bar.
     let mut picked = false;
+    let mut from_desk = None;
     if let (Some(map), Some(view), Some(world)) = (&shared.map, &mut shared.map_view, &shared.world)
     {
         view.selected_owner = state.selected;
@@ -1027,6 +1028,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             .and_then(|s| world.states.get(s))
             .map(|s| s.def.id);
         view.desk = crate::text::desk(&shared.i18n, snap.date);
+        view.desk_answers = can_draw && !pen_active;
         let names = |c: usize| country_name(i18n, world.countries[c].tag());
         let mode = if pen_active {
             MapMode::Annotate {
@@ -1084,6 +1086,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.on_systems &= picking;
         }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
+        from_desk = response.clicked_desk;
         let state_at = |id: u16| {
             let s = world
                 .provinces
@@ -1415,7 +1418,16 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             super::pick::paint_tip_clear(ui, pos, [title, detail], extra, clear, step);
         };
         let landmark = response.hovered_landmark.as_ref().filter(|_| !picking);
-        if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
+        if let Some(object) = response.hovered_desk {
+            let muted = shared.settings.muted;
+            if tips
+                && let Some(label) = super::desk::label(i18n, object, &snap, muted)
+                && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+            {
+                paint_tip(ui, pos, &label, "", None);
+            }
+        } else if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos()))
+        {
             let (name, done) = super::lens_panel::landmark_tip(i18n, m);
             paint_tip(ui, pos, &name, &done, None);
         } else if tips
@@ -1524,6 +1536,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 follow_power(state, &mut view.wires, link);
             }
         }
+    }
+    if let Some(go) = from_desk.and_then(|object| super::desk::go(object, &snap)) {
+        open_from_desk(ui.ctx(), shared, state, &snap, go);
     }
     // The rack of folders, before the panels that may repeat their names.
     if let Some(r) = place(PanelId::Folders) {
@@ -2946,6 +2961,42 @@ fn open_folder(state: &mut State, tab: Tab) {
     state.economy = None;
     state.war = None;
     state.government.get_or_insert_with(Default::default).tab = tab;
+}
+
+/// Does what a click on an object of the table asks for.
+fn open_from_desk(
+    ctx: &egui::Context,
+    shared: &mut Shared,
+    state: &mut State,
+    snap: &crate::sim::Snapshot,
+    go: super::desk::Go,
+) {
+    use super::desk::Go;
+    match go {
+        Go::Folder(tab) => open_folder(state, tab),
+        Go::Laws(law) => {
+            if let (Some(law), Some(tag)) = (law, &snap.player)
+                && let Some(view) = crate::laws_view::Catalogue::shared()
+                    .and_then(|c| c.country(tag, snap.laws.as_deref()))
+            {
+                let law = usize::from(law);
+                super::laws::open_law(ctx, tag, view.law_group(law), law);
+            }
+            open_folder(state, Tab::Laws);
+        }
+        Go::Agendas(picked) => {
+            state.journal = None;
+            toggle_journal(state);
+            if let Some(w) = &mut state.journal {
+                w.picked = picked;
+            }
+        }
+        Go::Pen => toggle_pen(state),
+        Go::Sound => {
+            shared.settings.muted = !shared.settings.muted;
+            shared.persist_settings();
+        }
+    }
 }
 
 /// Opens the war window, or closes it; the other windows give way.

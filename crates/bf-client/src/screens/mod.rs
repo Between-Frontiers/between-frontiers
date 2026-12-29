@@ -12,6 +12,7 @@ pub mod defence_folder;
 pub mod defence_strip;
 pub mod defence_table;
 pub mod demand;
+pub mod desk;
 pub mod economic_crisis;
 pub mod economy;
 pub mod embargo;
