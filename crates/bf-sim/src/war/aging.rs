@@ -120,10 +120,11 @@ fn held(rules: &AgingRules, mil: &Military, c: &CountryWar) -> BTreeMap<u16, Fix
 }
 
 /// Takes `n` elements of type `unit` out of `c`'s formations, the oldest generation first; their
-/// equipment is scrapped.
-fn retire(c: &mut CountryWar, unit: u16, mut n: Fixed) {
+/// equipment is scrapped. With `before`, only the generations older than it leave.
+pub(crate) fn retire(c: &mut CountryWar, unit: u16, mut n: Fixed, before: Option<u8>) {
     let mut order: Vec<usize> = (0..c.formations.len())
         .filter(|&i| c.formations[i].unit == unit)
+        .filter(|&i| before.is_none_or(|g| c.formations[i].generation < g))
         .collect();
     order.sort_by_key(|&i| (c.formations[i].generation, i));
     for i in order {
@@ -146,8 +147,9 @@ fn retire(c: &mut CountryWar, unit: u16, mut n: Fixed) {
 }
 
 /// January of `year`: the cohorts of every country follow its formations, those that reached
-/// their life retire, and the countries other than `player` order what retired. `newest(ci, ty)`
-/// gives the newest generation country `ci` can equip of type `ty`. The replacement is one for
+/// their life retire, and the countries other than `player` order what retired, and `player` too
+/// for the types whose generation it chose (`war::refit`). `newest(ci, ty, choices)` gives the
+/// generation country `ci` lays type `ty` down in. The replacement is one for
 /// one, which the treaties allowed (Washington, chapter II, part 3, section I (a)): the caps are
 /// not read, the force does not grow by it.
 pub fn year(
@@ -157,7 +159,7 @@ pub fn year(
     countries: &mut [CountryWar],
     year: i32,
     player: Option<usize>,
-    newest: &dyn Fn(usize, u16) -> Option<u8>,
+    newest: &dyn Fn(usize, u16, &[super::refit::Choice]) -> Option<u8>,
 ) -> ForceAges {
     let first = before.is_empty();
     let mut out = ForceAges::default();
@@ -184,6 +186,19 @@ pub fn year(
                 }
                 None => Vec::new(),
             };
+            let key = &mil.types[unit as usize].key;
+            // What left for its replacement was the oldest; the replacement joined last year.
+            if c.choice(key).is_some_and(|k| k.renewed.is_positive()) {
+                let mut renewed = std::mem::take(&mut c.choice_mut(key).renewed);
+                let mut joined = Fixed::ZERO;
+                for (_, e) in &mut cohorts {
+                    let out = renewed.min(*e);
+                    *e -= out;
+                    renewed -= out;
+                    joined += out;
+                }
+                cohorts.push((year - 1, joined));
+            }
             // The cohorts follow the formations.
             let sum: Fixed = cohorts.iter().map(|(_, e)| *e).sum();
             if elements < sum && sum.is_positive() {
@@ -203,17 +218,20 @@ pub fn year(
                 .sum();
             cohorts.retain(|(y, _)| year - *y < life);
             if retired.is_positive() {
-                retire(c, unit, retired);
+                let on_order = super::refit::beyond_older(c, unit, key);
+                retire(c, unit, retired, None);
+                let on_order = super::refit::beyond_older(c, unit, key) - on_order;
                 // The AI replaces them, in the newest generation it can equip: whole elements,
                 // the fraction carried to the next year.
-                if player != Some(ci)
-                    && let Some(generation) = newest(ci, unit)
+                if (player != Some(ci) || super::refit::renews(c, key))
+                    && let Some(generation) = newest(ci, unit, &c.choices)
                 {
-                    owed += retired;
+                    owed += (retired - on_order).max(Fixed::ZERO);
                     let n = owed.to_int_floor().max(0);
                     if n > 0 {
                         owed -= Fixed::from_int(n);
-                        c.queue.push(ForceOrder {
+                        c.enqueue(ForceOrder {
+                            id: 0,
                             unit: mil.types[unit as usize].key.clone(),
                             generation: Some(generation),
                             colonial: false,
@@ -222,6 +240,7 @@ pub fn year(
                             built: Vec::new(),
                             buying: Vec::new(),
                             stalled: 0,
+                            replaces: false,
                         });
                     }
                 }

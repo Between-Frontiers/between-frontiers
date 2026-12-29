@@ -956,7 +956,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             let rows = f.orders.as_ref().map_or(&[][..], |o| &o.rows);
             let mut of = rows.iter().filter(|o| filter.is_none_or(|d| o.domain == d));
             cx.orders.sought = match (of.next(), of.next()) {
-                (Some(o), None) => Some((o.index, true)),
+                (Some(o), None) => Some((o.id, true)),
                 _ => None,
             };
             super::orders::enter_queue(cx.orders);

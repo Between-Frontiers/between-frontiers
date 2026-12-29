@@ -184,6 +184,10 @@ pub struct PeaceRules {
     /// FN4, the forces age (`war::aging`, switch `force_aging`); `None` off.
     #[serde(default)]
     pub aging: Option<super::aging::AgingRules>,
+    /// The generation as a method of production (`war::refit`, switch `generation_choice`);
+    /// `None` off.
+    #[serde(default)]
+    pub refit: Option<super::refit::RefitRule>,
     /// FN5 (switch `warhead_cap`): the programme stops its warhead order at the cap the player
     /// set (`GameWorld::warhead_caps`). Set at load, never read from the file.
     #[serde(skip)]
@@ -276,6 +280,9 @@ pub struct Formation {
     /// Raised by an order (slice A2): outside the size in peace, which the January rule keeps
     /// to the share of the men of service age.
     pub raised: bool,
+    /// The classes changing to this generation (`war::refit`): a formation with one holds only
+    /// men in the change, apart from the trained ones of the same kind. Empty otherwise.
+    pub refit: Vec<super::refit::Class>,
 }
 
 /// Forces a country ordered (slice A2), paid from the military budget right after the needs.
@@ -284,6 +291,9 @@ pub struct Formation {
 /// built over [`PeaceRules::build_weeks`] and join whole, when their equipment is complete.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ForceOrder {
+    /// The order's number, never used twice in its country: what `CancelOrder` takes, since the
+    /// place in the queue changes when another order leaves it. Not hashed: it moves nothing.
+    pub id: u32,
     /// Unit type key in `units.ron`; an order of a type the catalogue lacks is dropped.
     pub unit: String,
     /// The generation laid down: the newest the country could equip in the first week the order
@@ -299,6 +309,9 @@ pub struct ForceOrder {
     pub buying: Vec<(u16, Fixed)>,
     /// Weeks in a row the order got nothing for want of room in the military budget.
     pub stalled: u32,
+    /// Ordered by `war::refit` in place of older ships or aircraft: as many of the oldest leave
+    /// when these are delivered.
+    pub replaces: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,9 +338,21 @@ pub struct CountryWar {
     pub depot: Vec<(u16, Fixed)>,
     /// Forces ordered and not yet delivered, in the order they were placed (slice A2).
     pub queue: Vec<ForceOrder>,
+    /// The number of the next order; not hashed.
+    pub next_order: u32,
+    /// The generation and the pace the player chose for its types (`war::refit`, switch
+    /// `generation_choice`), sorted by type; empty with the switch off.
+    pub choices: Vec<super::refit::Choice>,
 }
 
 impl CountryWar {
+    /// Puts `order` at the end of the queue with its number: the only way into the queue.
+    pub fn enqueue(&mut self, order: ForceOrder) {
+        let id = self.next_order;
+        self.next_order += 1;
+        self.queue.push(ForceOrder { id, ..order });
+    }
+
     /// No formation, none ordered and no mobilization (AE1 A): nobody to arm. At war it says
     /// nothing: a country whose last formation fell still arms the next.
     pub fn without_forces(&self) -> bool {
@@ -428,6 +453,7 @@ impl WarState {
                             .collect(),
                         training: Fixed::ONE,
                         raised: false,
+                        refit: Vec::new(),
                     });
                 }
                 cw
@@ -501,6 +527,12 @@ impl HashState for Formation {
         if self.raised {
             h.write_u8(1);
         }
+        if !self.refit.is_empty() {
+            h.write_len(self.refit.len());
+            for k in &self.refit {
+                k.hash_state(h);
+            }
+        }
     }
 }
 
@@ -523,6 +555,10 @@ impl HashState for ForceOrder {
         hash_goods(h, &self.built);
         hash_goods(h, &self.buying);
         h.write_u32(self.stalled);
+        // `id` stays out: two worlds that differ only in the numbers are the same.
+        if self.replaces {
+            h.write_u8(1);
+        }
     }
 }
 
@@ -552,6 +588,12 @@ impl HashState for CountryWar {
             h.write_len(self.queue.len());
             for o in &self.queue {
                 o.hash_state(h);
+            }
+        }
+        if !self.choices.is_empty() {
+            h.write_len(self.choices.len());
+            for k in &self.choices {
+                k.hash_state(h);
             }
         }
     }
@@ -630,6 +672,7 @@ impl HashState for WarState {
 /// [`WarState`] as versions 57 to 61 of the world wrote it, before the late deaths (N11).
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeLate {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -676,6 +719,7 @@ impl From<WarStateBeforeLate> for WarState {
 /// [`WarState`] as versions 53 and 54 of the world wrote it, before the fleet missions.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeFleet {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -720,6 +764,7 @@ impl From<WarStateBeforeFleet> for WarState {
 /// [`WarState`] as version 52 of the world wrote it, before the resettlements (GC7).
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeResettle {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -763,6 +808,7 @@ impl From<WarStateBeforeResettle> for WarState {
 /// [`WarState`] as version 51 of the world wrote it, before the record the war screen reads.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeRecord {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -805,6 +851,7 @@ impl From<WarStateBeforeRecord> for WarState {
 /// [`WarState`] as version 50 of the world wrote it, before the fronts drawn by the player.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeFronts {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -846,6 +893,7 @@ impl From<WarStateBeforeFronts> for WarState {
 /// [`WarState`] as version 30 of the world wrote it, before the war at sea.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeSea {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -882,6 +930,7 @@ impl From<WarStateBeforeSea> for WarState {
 /// [`WarState`] as version 33 of the world wrote it, before the colonial war.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeColonial {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -918,6 +967,7 @@ impl From<WarStateBeforeColonial> for WarState {
 /// rung.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeTests {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -956,6 +1006,7 @@ impl From<WarStateBeforeTests> for WarState {
 /// [`WarState`] as version 39 of the world wrote it, before the fallout.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeFallout {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -994,6 +1045,7 @@ impl From<WarStateBeforeFallout> for WarState {
 /// [`WarState`] as version 38 of the world wrote it, before the nuclear use.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeUse {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1032,6 +1084,7 @@ impl From<WarStateBeforeUse> for WarState {
 /// [`WarState`] as version 47 of the world wrote it, before the movement against the war.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeAntiWar {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1072,6 +1125,7 @@ impl From<WarStateBeforeAntiWar> for WarState {
 /// [`WarState`] as version 46 of the world wrote it, before scorched earth.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeScorch {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1111,6 +1165,7 @@ impl From<WarStateBeforeScorch> for WarState {
 /// [`WarState`] as version 45 of the world wrote it, before the reserves by cohort.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeReserve {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1149,6 +1204,7 @@ impl From<WarStateBeforeReserve> for WarState {
 /// [`WarState`] as version 35 of the world wrote it, before the nuclear programmes.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeNuclear {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1186,6 +1242,7 @@ impl From<WarStateBeforeNuclear> for WarState {
 /// [`WarState`] as version 28 of the world wrote it, before the composition of the forces.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeComposition {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1220,6 +1277,7 @@ impl From<WarStateBeforeComposition> for WarState {
 /// [`WarState`] as version 26 of the world wrote it, before the entrenchment.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeStill {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1254,6 +1312,7 @@ impl From<WarStateBeforeStill> for WarState {
 /// [`WarState`] as version 29 of the world wrote it, before the generation of the armies.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeDoctrine {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1289,6 +1348,7 @@ impl From<WarStateBeforeDoctrine> for WarState {
 /// [`WarState`] as version 27 of the world wrote it, before the war support and the occupation.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeSupport {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1323,6 +1383,7 @@ impl From<WarStateBeforeSupport> for WarState {
 /// [`WarState`] as versions 15 to 19 of the world wrote it, before the crises (slice B).
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeCrises {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
 }
@@ -1404,6 +1465,7 @@ impl From<WarStateBeforeOrders> for WarState {
                             equipment: f.equipment,
                             training: f.training,
                             raised: false,
+                            refit: Vec::new(),
                         })
                         .collect(),
                     reserve: c.reserve,
@@ -1415,6 +1477,8 @@ impl From<WarStateBeforeOrders> for WarState {
                     upgrade: c.upgrade,
                     depot: c.depot,
                     queue: Vec::new(),
+                    next_order: 0,
+                    choices: Vec::new(),
                 })
                 .collect(),
             soldiers: w.soldiers,
@@ -1460,6 +1524,7 @@ pub(crate) struct ConflictsBeforeCalls {
 /// [`WarState`] as versions 20 to 22 of the world wrote it, before the calls of third parties.
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeCalls {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: ConflictsBeforeCalls,
@@ -1573,6 +1638,7 @@ pub(crate) fn disband_elements(
 /// [`WarState`] as versions 23 to 25 of the world wrote it, before the war on land (slice C).
 #[derive(Default, Deserialize)]
 pub(crate) struct WarStateBeforeFighting {
+    #[serde(deserialize_with = "countries_v124")]
     countries: Vec<CountryWar>,
     soldiers: Vec<i64>,
     conflicts: super::crisis::Conflicts,
@@ -1600,5 +1666,282 @@ impl From<WarStateBeforeFighting> for WarState {
             late: Default::default(),
             ai_calls: false,
         }
+    }
+}
+
+/// [`Formation`] as versions 15 to 124 of the world wrote it, before the men under refit.
+#[derive(Deserialize)]
+struct FormationV124 {
+    unit: u16,
+    generation: u8,
+    elements: Fixed,
+    colonial: bool,
+    called_up: bool,
+    equipment: Vec<(u16, Fixed)>,
+    training: Fixed,
+    raised: bool,
+}
+
+/// [`ForceOrder`] as versions 15 to 124 of the world wrote it, before its number.
+#[derive(Deserialize)]
+struct ForceOrderV124 {
+    unit: String,
+    generation: Option<u8>,
+    colonial: bool,
+    ordered: Fixed,
+    delivered: Fixed,
+    built: Vec<(u16, Fixed)>,
+    buying: Vec<(u16, Fixed)>,
+    stalled: u32,
+}
+
+/// [`CountryWar`] as versions 15 to 124 of the world wrote it, before the generations chosen.
+#[derive(Deserialize)]
+struct CountryWarV124 {
+    formations: Vec<FormationV124>,
+    reserve: u64,
+    peace_share: Fixed,
+    law_then: i32,
+    mobilized: bool,
+    orders: Vec<(u16, Fixed)>,
+    repair: Vec<(u16, Fixed)>,
+    upgrade: Vec<(u16, Fixed)>,
+    depot: Vec<(u16, Fixed)>,
+    queue: Vec<ForceOrderV124>,
+}
+
+impl From<CountryWarV124> for CountryWar {
+    fn from(c: CountryWarV124) -> Self {
+        let formation = |f: FormationV124| Formation {
+            unit: f.unit,
+            generation: f.generation,
+            elements: f.elements,
+            colonial: f.colonial,
+            called_up: f.called_up,
+            equipment: f.equipment,
+            training: f.training,
+            raised: f.raised,
+            refit: Vec::new(),
+        };
+        let mut out = Self {
+            formations: c.formations.into_iter().map(formation).collect(),
+            reserve: c.reserve,
+            peace_share: c.peace_share,
+            law_then: c.law_then,
+            mobilized: c.mobilized,
+            orders: c.orders,
+            repair: c.repair,
+            upgrade: c.upgrade,
+            depot: c.depot,
+            queue: Vec::new(),
+            next_order: 0,
+            choices: Vec::new(),
+        };
+        // The numbers follow the places, which is what an old `CancelOrder` names.
+        for o in c.queue {
+            out.enqueue(ForceOrder {
+                id: 0,
+                unit: o.unit,
+                generation: o.generation,
+                colonial: o.colonial,
+                ordered: o.ordered,
+                delivered: o.delivered,
+                built: o.built,
+                buying: o.buying,
+                stalled: o.stalled,
+                replaces: false,
+            });
+        }
+        out
+    }
+}
+
+/// [`WarState`] as versions 62 to 124 of the world wrote it.
+#[derive(Deserialize)]
+struct WarStateV124 {
+    countries: Vec<CountryWarV124>,
+    soldiers: Vec<i64>,
+    conflicts: super::crisis::Conflicts,
+    fighting: super::fight::Fighting,
+    composition: super::composition::CompositionState,
+    colonial: Vec<super::colonial::Colonial>,
+    sea: super::sea::SeaWar,
+    nuclear: super::programme::NuclearState,
+    reserve: super::reserve::ReserveState,
+    scorch: super::scorch::ScorchState,
+    antiwar: super::antiwar::AntiWarState,
+    fronts: super::fronts::FrontsState,
+    record: super::record::WarRecord,
+    resettled: Vec<super::resettle::Resettlement>,
+    fleet_missions: Vec<super::sea::TaskForce>,
+    bombard: Vec<(u16, u16, Fixed)>,
+    late: super::late::LateDeaths,
+}
+
+/// Reads the countries' forces as versions 15 to 124 wrote them.
+pub(crate) fn countries_v124<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<CountryWar>, D::Error> {
+    let v = Vec::<CountryWarV124>::deserialize(d)?;
+    Ok(v.into_iter().map(CountryWar::from).collect())
+}
+
+/// Reads the state of the forces as versions 62 to 124 wrote it.
+pub(crate) fn war_v124<'de, D: serde::Deserializer<'de>>(d: D) -> Result<WarState, D::Error> {
+    let w = WarStateV124::deserialize(d)?;
+    Ok(WarState {
+        countries: w.countries.into_iter().map(CountryWar::from).collect(),
+        soldiers: w.soldiers,
+        conflicts: w.conflicts,
+        fighting: w.fighting,
+        composition: w.composition,
+        colonial: w.colonial,
+        sea: w.sea,
+        nuclear: w.nuclear,
+        reserve: w.reserve,
+        scorch: w.scorch,
+        antiwar: w.antiwar,
+        fronts: w.fronts,
+        record: w.record,
+        resettled: w.resettled,
+        fleet_missions: w.fleet_missions,
+        bombard: w.bombard,
+        late: w.late,
+        ai_calls: false,
+    })
+}
+
+/// Writes the forces as versions 15 to 124 did, for the test that reads every version.
+#[cfg(test)]
+pub(crate) mod v124 {
+    use serde::{Serialize, Serializer};
+
+    use super::*;
+
+    #[derive(Serialize)]
+    struct Unit<'a>(
+        u16,
+        u8,
+        Fixed,
+        bool,
+        bool,
+        &'a Vec<(u16, Fixed)>,
+        Fixed,
+        bool,
+    );
+
+    #[derive(Serialize)]
+    struct Order<'a>(
+        &'a String,
+        Option<u8>,
+        bool,
+        Fixed,
+        Fixed,
+        &'a Vec<(u16, Fixed)>,
+        &'a Vec<(u16, Fixed)>,
+        u32,
+    );
+
+    #[derive(Serialize)]
+    struct Forces<'a> {
+        formations: Vec<Unit<'a>>,
+        reserve: u64,
+        peace_share: Fixed,
+        law_then: i32,
+        mobilized: bool,
+        orders: &'a Vec<(u16, Fixed)>,
+        repair: &'a Vec<(u16, Fixed)>,
+        upgrade: &'a Vec<(u16, Fixed)>,
+        depot: &'a Vec<(u16, Fixed)>,
+        queue: Vec<Order<'a>>,
+    }
+
+    #[derive(Serialize)]
+    struct War<'a> {
+        countries: Vec<Forces<'a>>,
+        soldiers: &'a Vec<i64>,
+        conflicts: &'a crate::war::crisis::Conflicts,
+        fighting: &'a crate::war::fight::Fighting,
+        composition: &'a crate::war::composition::CompositionState,
+        colonial: &'a Vec<crate::war::colonial::Colonial>,
+        sea: &'a crate::war::sea::SeaWar,
+        nuclear: &'a crate::war::programme::NuclearState,
+        reserve: &'a crate::war::reserve::ReserveState,
+        scorch: &'a crate::war::scorch::ScorchState,
+        antiwar: &'a crate::war::antiwar::AntiWarState,
+        fronts: &'a crate::war::fronts::FrontsState,
+        record: &'a crate::war::record::WarRecord,
+        resettled: &'a Vec<crate::war::resettle::Resettlement>,
+        fleet_missions: &'a Vec<crate::war::sea::TaskForce>,
+        bombard: &'a Vec<(u16, u16, Fixed)>,
+        late: &'a crate::war::late::LateDeaths,
+    }
+
+    fn forces(c: &CountryWar) -> Forces<'_> {
+        Forces {
+            formations: (c.formations.iter())
+                .map(|f| {
+                    Unit(
+                        f.unit,
+                        f.generation,
+                        f.elements,
+                        f.colonial,
+                        f.called_up,
+                        &f.equipment,
+                        f.training,
+                        f.raised,
+                    )
+                })
+                .collect(),
+            reserve: c.reserve,
+            peace_share: c.peace_share,
+            law_then: c.law_then,
+            mobilized: c.mobilized,
+            orders: &c.orders,
+            repair: &c.repair,
+            upgrade: &c.upgrade,
+            depot: &c.depot,
+            queue: (c.queue.iter())
+                .map(|o| {
+                    Order(
+                        &o.unit,
+                        o.generation,
+                        o.colonial,
+                        o.ordered,
+                        o.delivered,
+                        &o.built,
+                        &o.buying,
+                        o.stalled,
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    pub(crate) fn countries<S: Serializer>(c: &[CountryWar], s: S) -> Result<S::Ok, S::Error> {
+        c.iter().map(forces).collect::<Vec<_>>().serialize(s)
+    }
+
+    pub(crate) fn war<S: Serializer>(w: &WarState, s: S) -> Result<S::Ok, S::Error> {
+        War {
+            countries: w.countries.iter().map(forces).collect(),
+            soldiers: &w.soldiers,
+            conflicts: &w.conflicts,
+            fighting: &w.fighting,
+            composition: &w.composition,
+            colonial: &w.colonial,
+            sea: &w.sea,
+            nuclear: &w.nuclear,
+            reserve: &w.reserve,
+            scorch: &w.scorch,
+            antiwar: &w.antiwar,
+            fronts: &w.fronts,
+            record: &w.record,
+            resettled: &w.resettled,
+            fleet_missions: &w.fleet_missions,
+            bombard: &w.bombard,
+            late: &w.late,
+        }
+        .serialize(s)
     }
 }

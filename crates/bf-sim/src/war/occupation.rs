@@ -137,6 +137,7 @@ pub fn garrison_order(
     let per = u64::from(mil.spec(ty, 0).men.max(1));
     let n = short.div_ceil(per);
     (n > 0).then(|| super::state::ForceOrder {
+        id: 0,
         unit: unit.to_string(),
         generation: None,
         colonial: false,
@@ -145,6 +146,7 @@ pub fn garrison_order(
         built: Vec::new(),
         buying: Vec::new(),
         stalled: 0,
+        replaces: false,
     })
 }
 

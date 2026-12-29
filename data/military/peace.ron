@@ -432,4 +432,21 @@
         ship_years: 20,
         aircraft_years: 8,
     )),
+    // The generation as a method of production (`war::refit`; switch generation_choice, off): the
+    // men of a type enter the new generation by weekly classes, each a share of the type as it
+    // was when the change began.
+    // - normal_years: the British change from Centurion to Chieftain. 29 were ready in 1965-66
+    //   and 124 in 1966-67 (HC Deb 22 January 1968, vol. 757, col. 161), the change was
+    //   "two-thirds complete" in March 1970 (HC Deb 12 March 1970, vol. 797, col. 1579), and the
+    //   last deliveries were expected in 1973-74 (HC Deb 4 February 1970, vol. 795, col. 424):
+    //   about eight years, a forecast at its end.
+    // - fast_years: DESIGN VALUE, without a source.
+    // - least_men: men in the change at once at least, a small battalion. DESIGN VALUE.
+    // - training: what a man keeps of his training when the class begins, per mille. DESIGN VALUE.
+    refit: Some((
+        normal_years: 8,
+        fast_years: 2,
+        least_men: 500,
+        training: 700,
+    )),
 )

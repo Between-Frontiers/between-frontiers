@@ -829,6 +829,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Obra contra o desemprego: com a crise econômica aberta, quem joga pode mandar fazer obras públicas além da verba de sempre, até 2 % do PIB por ano, pagas com dívida, e segurar o aumento de imposto de janeiro. As duas ordens acabam quando a crise fecha, e a obra começada termina. Precisa da crise econômica. Desligada, as ordens não fazem nada.",
     ),
     (
+        "generation_choice",
+        "Geração como método de produção: quem joga escolhe, tipo por tipo, para qual geração as tropas mudam e em que ritmo, e a mudança tem data para acabar. Em terra os homens trocam por turmas semanais: a força inteira em 8 anos no ritmo normal ou em 2 no acelerado, com parte do treino perdida durante a troca. No mar e no ar o que sai por idade é encomendado de novo na geração escolhida, e o ritmo acelerado adianta a troca. Os países sem jogador mudam como antes. Desligada, uma parte do que resta passa à geração seguinte a cada semana, e a mudança nunca termina.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),

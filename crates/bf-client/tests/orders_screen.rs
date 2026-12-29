@@ -34,6 +34,7 @@ fn session() -> bf_sim::game::Session {
         w.levers
             .set(&mut w.econ.markets, ci, |l| l.military = Some(0));
         w.war.countries[ci].queue.push(bf_sim::war::ForceOrder {
+            id: 0,
             unit: "cavalry".into(),
             generation: Some(0),
             colonial: false,
@@ -42,6 +43,7 @@ fn session() -> bf_sim::game::Session {
             built: Vec::new(),
             buying: Vec::new(),
             stalled: 0,
+            replaces: false,
         });
     }
     while s.clock().date < Date::new(1925, 3, 2) {

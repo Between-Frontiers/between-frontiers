@@ -780,6 +780,11 @@
     // order public works beyond the rule, up to 2 % of GDP a year on the debt, and hold January's tax
     // rise; both end with the crisis. Needs `economic_crisis`. Off: the orders do nothing.
     crisis_works: false,
+    // The generation as a method of production (docs/war.pt-BR.md, "Gerações como método de
+    // produção"; `refit` in data/military/peace.ron): the player chooses, type by type, the
+    // generation its forces change to and how fast, and the change ends on a date. The countries
+    // without a player change as before. Off: the command does nothing.
+    generation_choice: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

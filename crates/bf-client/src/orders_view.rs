@@ -30,8 +30,10 @@ pub enum Progress {
 /// One order of the queue, in the order it is paid.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrderRow {
-    /// Position in the queue, as `CancelOrder` takes it.
+    /// Position in the queue: the number of its shortcut.
     pub index: u32,
+    /// The order's number in its country, as `CancelOrder` takes it.
+    pub id: u32,
     pub unit: String,
     pub domain: Domain,
     /// Generation laid down, 1 for that of 1925; `None` until the first week paid.
@@ -411,8 +413,14 @@ pub fn add_caps(
             .iter()
             .filter(|q| {
                 military.unit(&q.unit).is_some_and(|u| {
-                    bf_sim::war::arms::order_category(military, world, ci, u, q.generation)
-                        == Some(cat)
+                    bf_sim::war::arms::order_category(
+                        military,
+                        world,
+                        ci,
+                        &world.war.countries[ci].choices,
+                        u,
+                        q.generation,
+                    ) == Some(cat)
                 })
             })
             .map(|q| {
@@ -558,7 +566,8 @@ pub fn read(
     let rows = v
         .queue
         .iter()
-        .filter_map(|o| {
+        .enumerate()
+        .filter_map(|(at, o)| {
             let ty = o.unit?;
             let t = key(ty);
             let progress = if t.domain == Domain::Land {
@@ -573,7 +582,8 @@ pub fn read(
                 Progress::Building { built: f(o.built) }
             };
             Some(OrderRow {
-                index: o.index as u32,
+                index: at as u32,
+                id: o.id,
                 unit: t.key.clone(),
                 domain: t.domain,
                 generation: o.generation.map(|g| g + 1),
@@ -826,6 +836,7 @@ mod tests {
         let war = d.rules().war.expect("forces on");
         let peace = d.war.as_ref().unwrap().peace.clone().unwrap();
         w.war.countries[ci].queue.push(bf_sim::war::ForceOrder {
+            id: 0,
             unit: "cavalry".into(),
             generation: Some(0),
             colonial: false,
@@ -834,6 +845,7 @@ mod tests {
             built: Vec::new(),
             buying: Vec::new(),
             stalled: 10,
+            replaces: false,
         });
         let date = laplace_schelling::Date::new(1925, 1, 1);
         let v = read(&w, date, ci, &d.catalogue, &war.0, &peace, false).unwrap();

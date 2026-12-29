@@ -3513,6 +3513,7 @@ fn war_window() {
                     .collect(),
                 training: Fixed::ONE,
                 raised: false,
+                refit: Vec::new(),
             });
     }
     let mut s =
@@ -5007,6 +5008,7 @@ fn nuclear_balance() {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     }
     let mut s = bf_sim::game::Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(data.rules()));

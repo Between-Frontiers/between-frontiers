@@ -300,11 +300,12 @@ pub fn cut_orders(
         }
         let mut room =
             rules.cap_elements(cat, max) - super::ai_orders::holdings(mil, c, cat).to_int_floor();
-        for o in &mut c.queue {
+        // A ship in place of an older one of its category takes no room.
+        for o in c.queue.iter_mut().filter(|o| !o.replaces) {
             let Some(ty) = mil.unit(&o.unit) else {
                 continue;
             };
-            if order_category(mil, world, ci, ty, o.generation) != Some(cat) {
+            if order_category(mil, world, ci, &c.choices, ty, o.generation) != Some(cat) {
                 continue;
             }
             let left = (o.ordered - o.delivered).max(Fixed::ZERO);
@@ -315,17 +316,18 @@ pub fn cut_orders(
     }
 }
 
-/// The capped category an order of type `ty` counts in: that of its generation, or of the newest
-/// the country can equip while none is laid down.
+/// The capped category an order of type `ty` counts in: that of its generation, or of the one the
+/// country would lay down today (`refit::laid_down`, with its `choices`) while none is.
 pub fn order_category(
     mil: &Military,
     world: &GameWorld,
     ci: usize,
+    choices: &[super::refit::Choice],
     ty: u16,
     generation: Option<u8>,
 ) -> Option<ArmsCategory> {
     let generation = match mil.armour_good {
-        Some(_) => generation.or_else(|| super::system::newest_generation(mil, world, ci, ty)),
+        Some(_) => generation.or_else(|| super::refit::laid_down(mil, world, ci, choices, ty)),
         None => generation,
     };
     category_at(mil, ty, generation)
@@ -360,9 +362,11 @@ impl CapRoom {
                     .queue
                     .iter()
                     .filter(|o| {
-                        mil.unit(&o.unit).is_some_and(|ty| {
-                            order_category(mil, world, ci, ty, o.generation) == Some(cat)
-                        })
+                        !o.replaces
+                            && mil.unit(&o.unit).is_some_and(|ty| {
+                                order_category(mil, world, ci, &c.choices, ty, o.generation)
+                                    == Some(cat)
+                            })
                     })
                     .map(|o| (o.ordered - o.delivered).max(Fixed::ZERO))
                     .sum();

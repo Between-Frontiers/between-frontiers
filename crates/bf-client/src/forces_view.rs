@@ -2016,6 +2016,7 @@ mod tests {
             equipment: vec![(3, Fixed::from_int(steel))],
             training: Fixed::ONE,
             raised,
+            refit: Vec::new(),
         }
     }
 
@@ -2114,6 +2115,7 @@ mod tests {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised,
+            refit: Vec::new(),
         };
         assert!(in_peace_army(mil, &form(false, false, false)));
         assert!(!in_peace_army(mil, &form(true, false, false)), "colonial");

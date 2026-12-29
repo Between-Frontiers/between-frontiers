@@ -759,7 +759,7 @@ fn sent(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, 
         if see.clicked() || keys::single(ui, "orders.sent", 'Y', see.rect) {
             cx.orders.queue_open = true;
             cx.orders.from_table = false;
-            cx.orders.sought = row.map(|r| (r.index, true));
+            cx.orders.sought = row.map(|r| (r.id, true));
             cx.orders.placed = None;
         }
         let again = Button::secondary(&i18n.tr("orders-sent-again"))
@@ -1387,7 +1387,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
     if !r.abroad.is_empty() {
         tip.push(bought(i18n, &r.abroad));
     }
-    let sought = st.sought.as_ref().is_some_and(|(k, _)| *k == r.index);
+    let sought = st.sought.as_ref().is_some_and(|(k, _)| *k == r.id);
     let shown = Queued {
         troop: &r.unit,
         name: &name,
@@ -1397,7 +1397,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
         alarm,
         expected: &expected,
         cancel: &i18n.tr("orders-cancel"),
-        cancel_on: st.cancel != Some(r.index),
+        cancel_on: st.cancel != Some(r.id),
         picked: sought,
         tip: &tip.join("\n"),
     }
@@ -1407,14 +1407,14 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
     {
         ui.scroll_to_rect(shown.row.rect, Some(egui::Align::Center));
     }
-    let id = format!("orders.cancel.{}", r.index);
+    let id = format!("orders.cancel.{}", r.id);
     let key = (r.index + 1).to_string();
     if shown.cancel.clicked() || keys::item(ui, 'C', id, &key, shown.cancel.rect) {
-        st.cancel = Some(r.index);
+        st.cancel = Some(r.id);
         // The foot has no room for what cancelling does.
         st.queue_open = true;
     }
-    if st.cancel != Some(r.index) || !st.queue_open {
+    if st.cancel != Some(r.id) || !st.queue_open {
         return;
     }
     notice(ui, true, |ui| {
@@ -1426,7 +1426,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, r: &OrderRow, un
             if yes.clicked() || keys::single(ui, "orders.cancel.yes", 'Y', yes.rect) {
                 cx.commands.push(GameCommand::CancelOrder {
                     tag: cx.tag.to_owned(),
-                    index: r.index,
+                    order: r.id,
                 });
                 st.cancel = None;
             }

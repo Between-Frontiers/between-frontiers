@@ -398,6 +398,10 @@ const PLAYER: &[Surface] = &[
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
+        "SetGeneration",
+        "the rule `generation_choice` is off and its screen, in the Defence folder, comes in a PR of its own",
+    ),
+    (
         "MergeContingents",
         "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
     ),

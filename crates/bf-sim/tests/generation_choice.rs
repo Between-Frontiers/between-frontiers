@@ -1,0 +1,169 @@
+//! The generation as a method of production (switch `generation_choice`, `war::refit`) in the
+//! game: the command, the save in the middle of a change, and the countries without a player.
+//! The weeks of the change themselves are in `src/war/refit/tests.rs`. Here too the number of an
+//! order, by which `CancelOrder` finds it.
+
+use std::path::PathBuf;
+
+use bf_sim::data::GameData;
+use bf_sim::game::{GameCommand, GameWorld, Session};
+use bf_sim::research::Stage;
+use bf_sim::war::refit::Pace;
+use laplace_schelling::{Date, Fixed};
+
+fn load(rules: &str) -> GameData {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
+    d.enable_forces();
+    d
+}
+
+fn session(d: &GameData, w: GameWorld) -> Session {
+    Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()))
+}
+
+fn index(w: &GameWorld, tag: &str) -> usize {
+    w.countries.iter().position(|(_, c)| c.tag == tag).unwrap()
+}
+
+/// Brazil with 20,000 infantry of the first generation, the second within reach and its
+/// equipment in the depot.
+fn brazil(d: &GameData, player: bool) -> GameWorld {
+    let mut w = d.new_world();
+    if player {
+        w.player = Some(w.country_by_tag("BRA").unwrap());
+    }
+    let bra = index(&w, "BRA");
+    let mil = &d.war.as_ref().unwrap().military;
+    let infantry = mil.unit("infantry").unwrap();
+    for &t in &mil.spec(infantry, 1).requires {
+        w.research.stage[bra][t as usize] = Stage::Industrial;
+    }
+    let c = &mut w.war.countries[bra];
+    c.formations.retain(|f| f.unit == infantry && !f.colonial);
+    c.formations.truncate(1);
+    c.formations[0].elements = Fixed::from_int(20);
+    for (g, _) in &mil.spec(infantry, 1).equipment {
+        bf_sim::war::add_goods(&mut c.depot, *g, Fixed::from_int(100_000));
+    }
+    w
+}
+
+fn choose(s: &mut Session) {
+    s.submit(GameCommand::SetGeneration {
+        tag: "BRA".into(),
+        unit: "infantry".into(),
+        generation: Some(1),
+        pace: Pace::Fast,
+    });
+}
+
+#[test]
+fn the_command_opens_classes_and_a_save_goes_on_with_them() {
+    let d = load("generation_choice");
+    let mut s = session(&d, brazil(&d, true));
+    choose(&mut s);
+    s.sim.run_until(Date::new(1925, 2, 10));
+    let c = &s.world().war.countries[index(s.world(), "BRA")];
+    let k = c.choice("infantry").expect("the choice is kept");
+    println!("{k:?}");
+    assert!(k.chosen && k.run.is_some());
+    let classes: usize = c.formations.iter().map(|f| f.refit.len()).sum();
+    assert!(classes >= 3, "{classes} classes");
+    let bytes = s.save("test", "").unwrap();
+    let mut back = Session::load(&bytes, 2, Some(d.rules())).unwrap();
+    assert_eq!(back.state_hash(), s.state_hash());
+    s.sim.run_until(Date::new(1925, 4, 10));
+    back.sim.run_until(Date::new(1925, 4, 10));
+    assert_eq!(back.state_hash(), s.state_hash());
+}
+
+#[test]
+fn off_the_command_does_nothing() {
+    let d = load("");
+    let mut s = session(&d, brazil(&d, true));
+    let mut still = session(&d, brazil(&d, true));
+    choose(&mut s);
+    s.sim.run_until(Date::new(1925, 3, 10));
+    still.sim.run_until(Date::new(1925, 3, 10));
+    assert_eq!(s.state_hash(), still.state_hash());
+}
+
+#[test]
+fn the_countries_without_a_player_change_as_before() {
+    let (on, off) = (load("generation_choice"), load(""));
+    let mut hashes = Vec::new();
+    for d in [&on, &off] {
+        let mut s = session(d, brazil(d, false));
+        choose(&mut s);
+        s.sim.run_until(Date::new(1925, 3, 10));
+        assert!(s.world().war.countries.iter().all(|c| c.choices.is_empty()));
+        hashes.push(s.state_hash());
+    }
+    assert_eq!(hashes[0], hashes[1]);
+}
+
+/// The queue moves between the screen and the click: the order named leaves, not the one now in
+/// its place, and one already gone takes nobody with it.
+#[test]
+fn the_order_named_is_the_one_cancelled() {
+    let d = load("");
+    let mut s = session(&d, d.new_world());
+    for unit in ["cruiser", "destroyer", "submarine"] {
+        s.submit(GameCommand::OrderForces {
+            tag: "GBR".into(),
+            unit: unit.into(),
+            elements: 2,
+            colonial: false,
+        });
+    }
+    s.sim.step();
+    let queue = |s: &Session| -> Vec<(u32, String)> {
+        let w = s.world();
+        (w.war.countries[index(w, "GBR")].queue.iter())
+            .map(|o| (o.id, o.unit.clone()))
+            .collect()
+    };
+    let start = queue(&s);
+    assert_eq!(start.len(), 3);
+    let cancel = |s: &mut Session, order| {
+        s.submit(GameCommand::CancelOrder {
+            tag: "GBR".into(),
+            order,
+        });
+        s.sim.step();
+    };
+    cancel(&mut s, start[0].0);
+    assert_eq!(queue(&s), start[1..]);
+    // The first is gone: asking again takes nobody.
+    cancel(&mut s, start[0].0);
+    assert_eq!(queue(&s), start[1..]);
+    cancel(&mut s, start[2].0);
+    assert_eq!(queue(&s), start[1..2]);
+    // A number is never used again.
+    s.submit(GameCommand::OrderForces {
+        tag: "GBR".into(),
+        unit: "cruiser".into(),
+        elements: 1,
+        colonial: false,
+    });
+    s.sim.step();
+    let last = queue(&s).pop().unwrap().0;
+    assert!(start.iter().all(|(id, _)| *id != last));
+    // The numbers move nothing: two worlds that differ only in them have the same hash.
+    let hash = s.state_hash();
+    let mut w = s.world().clone();
+    let gbr = index(&w, "GBR");
+    for o in &mut w.war.countries[gbr].queue {
+        o.id += 40;
+    }
+    w.war.countries[gbr].next_order += 40;
+    use laplace_schelling::hash::{HashState, StateHasher};
+    let of = |w: &GameWorld| {
+        let mut h = StateHasher::new();
+        w.war.countries[gbr].hash_state(&mut h);
+        h.finish()
+    };
+    assert_eq!(of(&w), of(s.world()));
+    assert_eq!(hash, s.state_hash());
+}

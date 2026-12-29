@@ -2128,7 +2128,7 @@ pub struct OrdersUi {
     pub colonial: bool,
     /// A large order waits for its second click.
     pub confirming: bool,
-    /// The queue index whose cancellation waits for its second click.
+    /// The number of the order whose cancellation waits for its second click.
     pub cancel: Option<u32>,
     /// The order the table led to, marked in the queue, and whether it is still to be scrolled to.
     pub sought: Option<(u32, bool)>,
