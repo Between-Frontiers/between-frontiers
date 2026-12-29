@@ -36,6 +36,9 @@ país, com metrópole e colônias separadas, e de cada um dos 870 estados. O mó
 (`crates/bf-bench/src/history.rs`) só lê o mundo depois de cada tick; o hash final é o mesmo com e
 sem ele.
 
+`--levels-out PATH` grava em CSV, a cada 1º de janeiro desde 1925, os níveis de indústria pesada, leve e militar
+por estado e tipo de prédio, e quantos estão em uso (`running`: nível × vagas preenchidas × capacidade usada).
+
 | Série | Como sai da simulação |
 |---|---|
 | População | Média de 1º de janeiro do ano e do seguinte (≈ meio do ano, como nas séries históricas) |
