@@ -1288,7 +1288,10 @@ impl System<GameWorld> for IndependenceSystem {
         }
         world.borders.pending.extend(changes.ops);
         for s in &changes.settlements {
-            crate::treaty_exec::queue(world, s, ctx.date.year);
+            let Some(cat) = self.setup.clauses.as_deref() else {
+                break;
+            };
+            crate::treaty_exec::queue_or_refuse(world, cat, s, ctx.date);
         }
         for (key, v) in changes.goodwill {
             world.influence.goodwill.entry(key).or_default().add(v);

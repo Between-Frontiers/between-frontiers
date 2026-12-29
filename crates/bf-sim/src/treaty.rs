@@ -430,6 +430,11 @@ pub struct ClauseCatalogue {
     /// ([`crate::debt_relief`]). Read from the file and set to `None` with the switch off.
     #[serde(default)]
     pub relief: Option<crate::debt_relief::ReliefRule>,
+    /// What the border operations of a treaty are checked with before it is signed
+    /// ([`crate::treaty_exec::queue`]); without it they are only checked as they run. Set with the
+    /// data, not read from the file.
+    #[serde(skip)]
+    pub borders: Option<std::sync::Arc<crate::borders::BorderRules>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).

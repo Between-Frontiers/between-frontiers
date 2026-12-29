@@ -12,6 +12,9 @@
 //!   owe or be owed (the independence that is born owing).
 //! - A payment moves treasuries and a revision changes the creditor's lines at once.
 //! - Every other clause is kept: it holds while the agreement is in force.
+//!
+//! A treaty is signed whole or not at all: [`queue`] checks its border operations first, and with
+//! one of them refused nothing is paid, kept or queued.
 
 use laplace_schelling::Fixed;
 
@@ -211,12 +214,64 @@ pub fn settle(cat: &ClauseCatalogue, proposal: &Proposal, key: &str) -> Result<S
     Ok(out)
 }
 
-/// Puts a settlement in motion: the operations join the border queue (run at the end of the
-/// day, each checked before anything moves); payments and revisions act now. Money moves
-/// between treasuries only, so the world's sum does not change. The agreement is recorded in
-/// `GameWorld::treaties.agreements`, signed in `year`; returns its id.
-pub fn queue(world: &mut GameWorld, s: &Settlement, year: i32) -> Option<u32> {
-    world.borders.pending.extend(s.ops.iter().cloned());
+/// The countries that cease to exist if `p` is signed today, each with the one that takes it: by
+/// a union, or by ceding every state it holds. Or why `p` could not be carried out.
+pub fn swallowed(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+) -> Result<Vec<(Tag, Tag)>, String> {
+    let ops = foresee(world, cat, &settle(cat, p, "")?)?;
+    Ok(ops
+        .into_iter()
+        .filter_map(|op| match op {
+            Operation::Annex { from, into, .. } => Some((from, into)),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The operations of `s` as they will run ([`crate::borders::op::foresee`]).
+fn foresee(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    s: &Settlement,
+) -> Result<Vec<Operation>, String> {
+    match &cat.borders {
+        Some(rules) if !s.ops.is_empty() => crate::borders::op::foresee(world, rules, &s.ops),
+        _ => Ok(s.ops.clone()),
+    }
+}
+
+/// [`queue`] for a settlement no table waits on: refused, nothing moves and the borders keep why
+/// (`GameWorld::borders.refused`), with its first operation.
+pub fn queue_or_refuse(
+    world: &mut GameWorld,
+    cat: &ClauseCatalogue,
+    s: &Settlement,
+    date: laplace_schelling::Date,
+) {
+    if let Err(reason) = queue(world, cat, s, date.year)
+        && let Some(op) = s.ops.first().cloned()
+    {
+        let refusal = crate::borders::op::Refusal { date, op, reason };
+        world.borders.refused.push(refusal);
+    }
+}
+
+/// Puts a settlement in motion, or gives the reason why one of its border operations cannot run,
+/// and then nothing moves. The operations join the border queue (run at the end of the day), the
+/// cession of every state of a country as its annexation; payments and revisions act now. Money
+/// moves between treasuries only, so the world's sum does not change. The agreement is recorded
+/// in `GameWorld::treaties.agreements`, signed in `year`; returns its id.
+pub fn queue(
+    world: &mut GameWorld,
+    cat: &ClauseCatalogue,
+    s: &Settlement,
+    year: i32,
+) -> Result<Option<u32>, String> {
+    let ops = foresee(world, cat, s)?;
+    world.borders.pending.extend(ops);
     let index = |w: &GameWorld, t: &str| w.countries.iter().position(|(_, c)| c.tag == t);
     for (from, to, amount) in &s.payments {
         let (Some(a), Some(b)) = (index(world, from), index(world, to)) else {
@@ -275,8 +330,8 @@ pub fn queue(world: &mut GameWorld, s: &Settlement, year: i32) -> Option<u32> {
         }
     }
     // The record, with what holds while in force.
-    s.agreement.clone().map(|mut a| {
+    Ok(s.agreement.clone().map(|mut a| {
         a.signed = year;
         world.treaties.sign(a)
-    })
+    }))
 }

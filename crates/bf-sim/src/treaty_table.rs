@@ -1069,6 +1069,29 @@ fn close(world: &mut GameWorld, p: &Pending, outcome: Outcome, date: Date) {
     });
 }
 
+/// Records a treaty accepted away from the table that could not be carried out: `from` asked it of
+/// `to` in a crisis.
+pub fn failed(
+    world: &mut GameWorld,
+    from: Tag,
+    to: Tag,
+    proposal: Proposal,
+    why: String,
+    date: Date,
+) {
+    let t = &mut world.treaties.table;
+    let id = t.next_id;
+    t.next_id += 1;
+    t.closed.push(Closed {
+        id,
+        from,
+        to,
+        proposal,
+        date,
+        outcome: Outcome::Failed(why),
+    });
+}
+
 /// Signs open proposal `id` at once, as if its receiver had accepted it this week (IA16: two AIs
 /// that both weighed it by the honour account).
 pub fn sign_now(world: &mut GameWorld, cat: &ClauseCatalogue, id: u32, date: Date) {
@@ -1097,13 +1120,13 @@ fn settle_answer(
     match answer {
         ProposalAnswer::Accept => {
             let key = format!("agreement-{}", p.id);
-            match crate::treaty_exec::settle(cat, &p.proposal, &key) {
-                Ok(s) => {
-                    let id = crate::treaty_exec::queue(world, &s, date.year);
-                    close(world, &p, Outcome::Signed(id.unwrap_or(u32::MAX)), date);
-                }
-                Err(e) => close(world, &p, Outcome::Failed(e), date),
-            }
+            let signed = crate::treaty_exec::settle(cat, &p.proposal, &key)
+                .and_then(|s| crate::treaty_exec::queue(world, cat, &s, date.year));
+            let outcome = match signed {
+                Ok(id) => Outcome::Signed(id.unwrap_or(u32::MAX)),
+                Err(why) => Outcome::Failed(why),
+            };
+            close(world, &p, outcome, date);
         }
         ProposalAnswer::Refuse => close(world, &p, Outcome::Refused(why), date),
         ProposalAnswer::Counter(mut q) if p.round < MAX_ROUNDS => {

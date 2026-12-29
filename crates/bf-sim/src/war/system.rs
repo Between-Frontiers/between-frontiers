@@ -2554,7 +2554,7 @@ impl System<GameWorld> for Forces {
                             &format!("colonial-{}", w.id),
                         )
                     {
-                        crate::treaty_exec::queue(world, &s, ctx.date.year);
+                        crate::treaty_exec::queue_or_refuse(world, cat, &s, ctx.date);
                     }
                 }
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
@@ -2592,8 +2592,19 @@ impl System<GameWorld> for Forces {
         }
         if let Some(week) = changes.crises {
             world.war.conflicts = week.conflicts;
-            for s in &week.settled {
-                crate::treaty_exec::queue(world, s, ctx.date.year);
+            let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
+            for a in week.settled {
+                let Some(cat) = cat else { break };
+                let signed = a
+                    .settlement
+                    .and_then(|s| crate::treaty_exec::queue(world, cat, &s, ctx.date.year));
+                // Not signed: nothing moves, and the table keeps why.
+                if let Err(why) = signed {
+                    let tag = |c: u16| world.countries.iter().nth(usize::from(c));
+                    let tag = |c: u16| tag(c).map(|(_, c)| c.tag.clone()).unwrap_or_default();
+                    let (by, target) = (tag(a.by), tag(a.target));
+                    crate::treaty_table::failed(world, by, target, a.demand, why, ctx.date);
+                }
             }
             for (call, honour) in &week.lapsed {
                 if *honour {
