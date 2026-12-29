@@ -56,3 +56,5 @@ list-liberate-states = estados avulsos
 list-fewest-deaths = menos mortes
 list-cheapest = mais baratos primeiro
 list-resettle-moving = em andamento
+list-status-strongest = movimento mais forte
+list-status-grantable = a quem conceder
