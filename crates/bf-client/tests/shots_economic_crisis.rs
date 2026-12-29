@@ -316,12 +316,6 @@ fn the_five_moments() {
         settle(&mut h);
         shot(&mut h, THEME, &format!("4-closing-b-over-{tag}"));
         assert!(found, "the crisis closes on the 1st");
-        assert!(
-            click_containing(&mut h, over),
-            "the notice opens the journal"
-        );
-        settle(&mut h);
-        shot(&mut h, THEME, &format!("4-closing-c-journal-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

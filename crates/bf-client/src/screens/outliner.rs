@@ -721,6 +721,25 @@ fn folder_offers(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
 /// with the whole text in the tip.
 fn notice(ui: &mut Ui, title: &str, line: &str, tint: egui::Color32) -> egui::Response {
     let (rect, resp) = row(ui, 40.0, title);
+    paint_notice(ui, rect, resp, [title, line], tint)
+}
+
+/// A notice with nothing behind it: read, not clicked.
+fn told(ui: &mut Ui, title: &str, line: &str, tint: egui::Color32) {
+    let size = Vec2::new(ui.available_width(), 40.0);
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
+    paint_notice(ui, rect, resp, [title, line], tint);
+}
+
+/// Draws a notice in `rect`; the hover gives both texts whole when one had to be cut.
+fn paint_notice(
+    ui: &Ui,
+    rect: Rect,
+    resp: egui::Response,
+    [title, line]: [&str; 2],
+    tint: egui::Color32,
+) -> egui::Response {
     ui.painter().rect_filled(
         Rect::from_min_size(rect.min + Vec2::new(0.0, 3.0), Vec2::new(3.0, 14.0)),
         radius::HAIR,
@@ -1009,12 +1028,8 @@ fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
         let months = [("n", Arg::Num(f64::from(months)))];
         let line = i18n.tr_args("outliner-slump-over-line", &months);
         let tint = tone_color(crate::journal::Tone::Neutral);
-        let title = format!("{} →", i18n.tr("outliner-slump-over"));
-        let resp = notice(ui, &title, &line, tint);
-        let typed = keys::item(ui, 'Z', "outliner.slump-over".into(), "C", resp.rect);
-        if resp.clicked() || typed {
-            out.open_journal = Some(None);
-        }
+        // Nothing keeps a crisis that closed: no arrow and no click.
+        told(ui, &i18n.tr("outliner-slump-over"), &line, tint);
     }
     let Some((e, v)) = j.slump() else {
         return;

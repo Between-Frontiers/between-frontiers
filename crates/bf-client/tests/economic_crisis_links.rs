@@ -1,6 +1,7 @@
 //! The page of the economic crisis leads where its words say: each link opens its folder with the
 //! control in sight, and back from the gold standard's decision the crisis is where it was left. It
-//! fits from 960 × 540 to 4K, whole and scrolled, in both languages.
+//! fits from 960 × 540 to 4K, whole and scrolled, in both languages. The month it closes, the side
+//! panel tells it without a link: nothing keeps a crisis that closed.
 
 mod common;
 #[path = "common/rules_env.rs"]
@@ -13,7 +14,7 @@ use bf_sim::game::{GameCommand, Session};
 use bf_sim::slump::{OpenSlump, Slump};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
@@ -165,4 +166,53 @@ fn the_links_lead_to_the_control_and_gold_leads_back() {
         let _ = std::fs::remove_dir_all(&user);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The same country on the eve of the twelfth month with nothing lit.
+fn eve() -> Session {
+    let mut s = campaign();
+    while s.clock().date < Date::new(1925, 2, 26) {
+        s.sim.step();
+    }
+    let w = s.sim.world_mut();
+    let me = (w.countries.iter().position(|(_, c)| c.tag == TAG)).expect("the country");
+    w.confidence.markets[me].run = false;
+    // Half of what the country makes a week: the month read on the 1st is no fall.
+    let half = w.econ.markets[me].gdp_running / 16;
+    let slump = &mut w.slump.countries[me];
+    slump.output = vec![half; 15];
+    (slump.lit, slump.drop, slump.fall, slump.weak) = ([false; 3], 0, 0, 0);
+    slump.open.as_mut().expect("the crisis").calm = 11;
+    s
+}
+
+#[test]
+fn the_month_it_closes_is_told_without_a_link() {
+    let env = rules_env::rules_env();
+    env.set(RULES);
+    let s = eve();
+    for (locale, title, over) in [
+        ("pt-BR", "Crise econômica", "Crise encerrada"),
+        ("en", "Economic crisis", "Crisis over"),
+    ] {
+        let user = std::env::temp_dir().join(format!("bf-closed-{locale}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let mut h = open(&s, locale, &user, title);
+        h.key_press(egui::Key::Escape);
+        h.run_steps(8);
+        h.key_press(egui::Key::Space);
+        let told = |h: &Shown| h.query_all(by().label_contains(over)).next().is_some();
+        assert!(
+            until(&mut h, told),
+            "{locale}: the crisis closes on the 1st"
+        );
+        h.key_press(egui::Key::Space);
+        h.run_steps(8);
+        let clicked = (h.query_all(by().role(Role::Button).label_contains(over))).count();
+        assert_eq!(clicked, 0, "{locale}: a button that leads nowhere");
+        let arrow = format!("{over} →");
+        assert!(h.query_by_label(&arrow).is_none(), "{locale}: {arrow}");
+        drop(h);
+        let _ = std::fs::remove_dir_all(&user);
+    }
 }
