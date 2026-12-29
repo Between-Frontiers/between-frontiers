@@ -308,10 +308,12 @@ fn the_reading_foretells_what_the_steps_do() {
     assert_eq!(rent.today, effects(&w, c).landowner_rent);
     assert_eq!(rent.end, Fixed::ONE * 6 / 10);
     assert_eq!((rent.on_day, seen.since), (Some(rent.today), Some(TODAY)));
-    // A brake let go never makes it later.
+    // A brake let go never makes it later; one that takes a tenth of the pace is worth a month.
     for d in seen.delays {
         let Reach::In(n) = d.end else { panic!("{d:?}") };
-        assert!(n <= end && (d.pace == Fixed::ONE) == (n == end), "{d:?}");
+        assert!(n <= end, "{d:?}");
+        assert!(d.pace < Fixed::ONE || n == end, "{d:?}");
+        assert!(d.pace > Fixed::ONE * 9 / 10 || n < end, "{d:?}");
     }
 }
 
