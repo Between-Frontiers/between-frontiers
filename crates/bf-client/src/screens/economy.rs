@@ -313,7 +313,7 @@ pub fn show(
             bf_ui_kit::muted(ui, &i18n.tr("economy-waiting"));
             return;
         };
-        out.method = buildings(ui, i18n, world, v, methods, window);
+        out.method = buildings(ui, i18n, world, v, methods, works, window);
     });
     out.place_done |= super::window_grip(ui, "economy", rect, place, MIN_WINDOW);
     out
@@ -325,6 +325,7 @@ fn buildings(
     world: Option<&crate::world::World>,
     v: &BuildingsView,
     methods: Option<&MethodsView>,
+    works: Option<&crate::works_view::WorksView>,
     window: &mut Window,
 ) -> Option<Act> {
     ui.spacing_mut().item_spacing.y = space::XS;
@@ -389,6 +390,7 @@ fn buildings(
         month: v.month,
         queue: v.queue,
         kinds: kinds.clone(),
+        missing: Vec::new(),
     }
     .groups();
     ui.horizontal_wrapped(|ui| {
@@ -541,7 +543,16 @@ fn buildings(
     header(ui, window);
     bf_ui_kit::divider(ui);
 
-    if rows.is_empty() {
+    // The services the country has none of yet, when no filter asks for what only a plant has.
+    let missing: Vec<&KindRow> = (v.missing.iter())
+        .filter(|k| {
+            window.group.is_none_or(|g| g == k.group)
+                && !(window.better || window.other)
+                && window.place != Place::Colonies
+                && (needle.is_empty() || crate::text::folded(&name(k)).contains(&needle))
+        })
+        .collect();
+    if rows.is_empty() && missing.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("economy-none"));
         return None;
     }
@@ -622,8 +633,54 @@ fn buildings(
                     act = a.or(act.take());
                 }
             }
+            if !missing.is_empty() {
+                bf_ui_kit::gap(ui, space::MD);
+                bf_ui_kit::heading(ui, &i18n.tr("economy-missing"));
+                bf_ui_kit::gap(ui, space::XS);
+            }
+            for k in &missing {
+                let offered = works.is_some_and(|w| w.buildable.iter().any(|b| b.kind == k.kind));
+                let (build, a) = none_yet(ui, i18n, k, methods.zip(of(k)), offered);
+                if build {
+                    window.build = Some((k.kind, false));
+                }
+                act = a.or(act.take());
+            }
         });
     act
+}
+
+/// A service the country has none of: said so, with the methods it would open with and the way to
+/// the work that builds the first.
+fn none_yet(
+    ui: &mut Ui,
+    i18n: &I18n,
+    k: &KindRow,
+    symbols: Option<(&MethodsView, &KindMethods)>,
+    offered: bool,
+) -> (bool, Option<Act>) {
+    let mut build = false;
+    let name = i18n.tr(&format!("building-{}", k.key));
+    ui.horizontal_wrapped(|ui| {
+        let said = i18n.tr_args("economy-none-yet", &[("building", Arg::String(name))]);
+        bf_ui_kit::small(ui, &said);
+        if offered {
+            let link = bf_ui_kit::link(ui, &i18n.tr("economy-build-first"));
+            let id = format!("economy.first.{}", k.key);
+            build = link.clicked() || keys::item(ui, 'E', id, &k.key, link.rect);
+        } else {
+            bf_ui_kit::small(ui, &i18n.tr("economy-no-work-offered"));
+        }
+    });
+    let act = symbols.and_then(|(v, m)| {
+        let act = methods::strip(ui, i18n, v, m, Target::Country);
+        if methods::is_open(ui, v, m, Target::Country) {
+            return act.or(methods::opened(ui, i18n, v, m, Target::Country));
+        }
+        act
+    });
+    bf_ui_kit::gap(ui, space::SM);
+    (build, act)
 }
 
 /// The filters and the order that read the methods; `found` counts the buildings of each filter.

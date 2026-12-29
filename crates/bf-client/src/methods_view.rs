@@ -165,7 +165,7 @@ pub struct MethodsView {
     pub may_fix: bool,
     /// The methods the country fixed (kind, method): the view is read again when they change.
     pub fixed: Vec<(u16, u8)>,
-    /// The buildings the country has, most levels first.
+    /// The buildings the country has, most levels first, and the public ones it has none of.
     pub kinds: Vec<KindMethods>,
     /// `gradual_switches`: the country's states whose plants looked at their methods on the
     /// first of this month, those of next month, and all of them (`yearly::switch_month`);
@@ -256,7 +256,8 @@ pub fn read(
     let mut kinds = Vec::new();
     for (k, b) in cat.buildings.iter().enumerate() {
         let total: i64 = levels[k].iter().map(|x| x.0).sum();
-        if total == 0 {
+        // A service the state has none of yet shows the methods it would open with.
+        if total == 0 && !b.public {
             continue;
         }
         let mean_tfp = if tfp[k].1 > 0 {
