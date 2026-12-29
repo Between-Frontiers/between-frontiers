@@ -902,12 +902,30 @@ fn warhead_cap(ui: &mut Ui, cx: &mut TabContext<'_>, p: &crate::forces_view::Pro
     });
 }
 
+/// The programme's chain, step by step.
+pub(super) fn programme_steps(ui: &mut Ui, i18n: &I18n, p: &crate::forces_view::ProgrammeView) {
+    use bf_sim::research::Stage;
+    for (key, stage, progress) in &p.steps {
+        let st = match stage {
+            Stage::Unknown => "programme-stage-unknown",
+            Stage::Science => "programme-stage-science",
+            Stage::Prototype => "programme-stage-prototype",
+            Stage::Industrial => "programme-stage-industrial",
+            Stage::Diffused => "programme-stage-diffused",
+        };
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr(&format!("tech-{key}")),
+            &i18n.tr_args(st, &[("progress", arg(pct(i18n, progress * 100.0, 0)))]),
+        );
+    }
+}
+
 /// The nuclear programme (N1): its share of GDP a year (a stepper of one per mille, or start and
 /// end), what it costs and spent, the chain step by step with the months left at the month's
 /// credit, and the stock: warheads, plants and the fissile material (`GameCommand::
 /// NuclearProgramme`).
 fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    use bf_sim::research::Stage;
     let i18n = cx.i18n;
     let Some(p) = cx.snap.forces.as_deref().and_then(|f| f.programme.as_ref()) else {
         return;
@@ -939,6 +957,16 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 &i18n.tr("programme-order-stopped"),
             );
             bf_ui_kit::small(ui, &held(i18n, o));
+        }
+        // Offered in the Agendas, it is decided there: its cost and what it gives come first.
+        if p.offer.is_some() {
+            let open = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("decide-in-agendas")));
+            if open.clicked()
+                || keys::item(ui, 'U', "forces.programme.agendas".into(), "s", open.rect)
+            {
+                *cx.open_agenda = Some(super::journal::PROGRAMME);
+            }
+            return;
         }
         let b = Button::secondary(&i18n.tr("programme-start"))
             .size(ButtonSize::Small)
@@ -988,20 +1016,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         &money_short(i18n, p.money_year),
     );
     bf_ui_kit::stat_row(ui, &i18n.tr("programme-spent"), &money_short(i18n, p.spent));
-    for (key, stage, progress) in &p.steps {
-        let st = match stage {
-            Stage::Unknown => "programme-stage-unknown",
-            Stage::Science => "programme-stage-science",
-            Stage::Prototype => "programme-stage-prototype",
-            Stage::Industrial => "programme-stage-industrial",
-            Stage::Diffused => "programme-stage-diffused",
-        };
-        bf_ui_kit::stat_row(
-            ui,
-            &i18n.tr(&format!("tech-{key}")),
-            &i18n.tr_args(st, &[("progress", arg(pct(i18n, progress * 100.0, 0)))]),
-        );
-    }
+    programme_steps(ui, i18n, p);
     let months = match p.months_left {
         Some(mo) => i18n.tr_args("programme-months", &[("months", arg(i18n.decimal(mo, 0)))]),
         None => i18n.tr("programme-months-none"),
@@ -1216,7 +1231,18 @@ pub(super) fn confirm_step(
     sure: &str,
     id: &str,
 ) -> Option<bool> {
-    bf_ui_kit::warn(ui, &i18n.tr(explain));
+    confirm_text(ui, i18n, &i18n.tr(explain), sure, id)
+}
+
+/// [`confirm_step`] with what changes already written.
+pub(super) fn confirm_text(
+    ui: &mut Ui,
+    i18n: &I18n,
+    explain: &str,
+    sure: &str,
+    id: &str,
+) -> Option<bool> {
+    bf_ui_kit::warn(ui, explain);
     ui.horizontal(|ui| {
         let yes = Button::danger(&i18n.tr(sure))
             .size(ButtonSize::Small)
@@ -2231,12 +2257,6 @@ pub struct OrdersUi {
     /// FN6: the school's share being set, per mille (`Some(None)`: back to the rule), until the
     /// simulation applies it.
     pub school: Option<Option<u16>>,
-    /// The second step of passing a treaty cap by type (AL3) is open.
-    pub breach_confirm: bool,
-    /// The second step of passing it in secret (AL5) is open.
-    pub secret_confirm: bool,
-    /// AL10: the host just chosen (`None`: at home), until the view shows it.
-    pub abroad_sent: Option<Option<String>>,
 }
 
 pub(super) fn good_name(i18n: &I18n, cat: &bf_sim::econ::Catalogue, g: u16) -> String {
@@ -2536,7 +2556,7 @@ pub fn arms_units(i18n: &I18n, cat: bf_sim::treaty::ArmsCategory, n: i64) -> Str
     )
 }
 
-fn arms_key(cat: bf_sim::treaty::ArmsCategory) -> &'static str {
+pub(super) fn arms_key(cat: bf_sim::treaty::ArmsCategory) -> &'static str {
     use bf_sim::treaty::ArmsCategory as A;
     match cat {
         A::Armor => "armor",
@@ -2595,15 +2615,15 @@ pub(super) fn where_lines(
     i18n: &I18n,
     s: &crate::orders_view::Secret,
     a: &crate::orders_view::Abroad,
-    st: &mut OrdersUi,
+    sent: &mut Option<Option<String>>,
     tag: &str,
     commands: &mut Vec<GameCommand>,
 ) {
     // What the player chose wins over the view until the simulation carries it out.
-    if st.abroad_sent.as_ref() == Some(&a.host) {
-        st.abroad_sent = None;
+    if sent.as_ref() == Some(&a.host) {
+        *sent = None;
     }
-    let now = st.abroad_sent.clone().unwrap_or_else(|| a.host.clone());
+    let now = sent.clone().unwrap_or_else(|| a.host.clone());
     bf_ui_kit::caption(ui, &i18n.tr("orders-arms-where"));
     let month = |x: f64| crate::text::pct_read(i18n, x * 100.0);
     let mut choice: Option<Option<String>> = None;
@@ -2685,7 +2705,7 @@ pub(super) fn where_lines(
             tag: tag.to_owned(),
             host: c.clone(),
         });
-        st.abroad_sent = Some(c);
+        *sent = Some(c);
     }
 }
 

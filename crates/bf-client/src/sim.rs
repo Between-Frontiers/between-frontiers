@@ -317,8 +317,12 @@ fn journal_of(
     trade: Option<crate::works_forecast::Trade>,
 ) -> Option<Arc<Journal>> {
     let date = session.clock().date;
+    let w = session.world();
+    let player = session.player();
+    let ci = player.and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t));
+    let programme = ci.is_some_and(|c| crate::journal::programme_under_way(w, c));
     match last {
-        Some(j) if j.holds(date) => Some(Arc::clone(j)),
+        Some(j) if j.holds(date) && j.programme == programme => Some(Arc::clone(j)),
         _ => {
             let r = rules.as_ref()?;
             let pace = monuments_pace(session, r);
@@ -440,12 +444,17 @@ fn forces_of(
             bf_sim::war::budget::at_war(w, ci),
             crate::forces_view::week_read(w, peace, ci, date),
             level,
+            crate::forces_view::decided(w, ci),
         ))
+    };
+    let read = |f: &crate::forces_view::ForcesView| {
+        let level = f.levels.as_ref().map(|l| l.now);
+        Some((f.stock, f.at_war, f.week, level, f.decided))
     };
     match last {
         Some(f)
             if f.month == (date.year, date.month)
-                && now() == Some((f.stock, f.at_war, f.week, f.levels.as_ref().map(|l| l.now)))
+                && now() == read(f)
                 // The January that sizes the army runs on its first Monday, not on the 1st.
                 && f.by_class
                     .as_ref()

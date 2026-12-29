@@ -157,9 +157,6 @@ pub struct Drafts {
     pub posture: Option<bf_sim::econ::gold::Posture>,
     /// (`Some(None)`: back to the folder).
     pub controls: Option<Option<bool>>,
-    /// The player is at the second step of turning capital controls on or off; survives the
-    /// ticks: a confirmation is not a draft.
-    pub controls_confirm: bool,
     /// Paid propaganda as set this tick (`Some(None)`: back to the rule).
     pub propaganda: Option<Option<u16>>,
     /// The war economy's share as set this tick (`Some(None)`: back to the rule).
@@ -232,8 +229,8 @@ pub struct TabContext<'a> {
     pub open_forces_entry: &'a mut bool,
     /// The link to the monuments, in the Agendas, was pressed.
     pub open_monuments: &'a mut bool,
-    /// The link to the literacy campaign, in the Agendas, was pressed.
-    pub open_campaign: &'a mut bool,
+    /// A link to an entry or a decision of the Agendas was pressed: its id in `Window::picked`.
+    pub open_agenda: &'a mut Option<&'static str>,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
 }
@@ -259,8 +256,8 @@ pub struct GovernmentResponse {
     pub open_forces_entry: bool,
     /// Open the Agendas on the monuments, in place of this window.
     pub open_monuments: bool,
-    /// Open the Agendas on the literacy campaign, in place of this window.
-    pub open_campaign: bool,
+    /// Open the Agendas on this entry or decision, in place of this window.
+    pub open_agenda: Option<&'static str>,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
 }
@@ -369,10 +366,7 @@ pub fn show(
     out.place_done |= moved;
     // A later tick carries what the player changed.
     if snap.tick > window.drafts.tick {
-        window.drafts = Drafts {
-            controls_confirm: window.drafts.controls_confirm,
-            ..Drafts::default()
-        };
+        window.drafts = Drafts::default();
     }
     let Window {
         tab,
@@ -442,7 +436,7 @@ pub fn show(
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
-            open_campaign: &mut out.open_campaign,
+            open_agenda: &mut out.open_agenda,
             open_agreement: &mut out.open_agreement,
         };
         // What stays while the tab scrolls.

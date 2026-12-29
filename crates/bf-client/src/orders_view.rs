@@ -411,7 +411,7 @@ fn capping(
     agreements.find(|a| a.kept.iter().any(caps)).map(|a| a.id)
 }
 
-/// The caps by type (AL1–AL3) on the types the player may order; `arms` only with
+/// The caps by type (AL1–AL3) on the country, and on the types the player may order; `arms` only with
 /// `Switches::arms_by_type`.
 pub fn add_caps(
     v: &mut OrdersView,
@@ -428,20 +428,7 @@ pub fn add_caps(
     ) else {
         return;
     };
-    let caps = bf_sim::war::ai_orders::caps(world, &country.tag);
-    for o in &mut v.orderable {
-        let Some(ty) = military.unit(&o.unit) else {
-            continue;
-        };
-        let Some(cat) =
-            bf_sim::war::ai_orders::category_at(military, ty, Some(o.generation.saturating_sub(1)))
-                .filter(|k| k.by_type())
-        else {
-            continue;
-        };
-        let Some(&(_, max)) = caps.iter().find(|(k, _)| *k == cat) else {
-            continue;
-        };
+    let cap_of = |cat: bf_sim::treaty::ArmsCategory, max: u32| {
         let per = rules.units(cat);
         let ordered: i64 = c
             .queue
@@ -459,7 +446,7 @@ pub fn add_caps(
             })
             .sum::<i64>()
             * per;
-        o.cap = Some(ArmsCap {
+        ArmsCap {
             agreement: capping(world, &country.tag, cat, max),
             category: cat,
             cap: i64::from(max),
@@ -469,7 +456,20 @@ pub fn add_caps(
             allowed: world.arms.allows(ci as u16, cat),
             secret_offered: rules.secret.is_some(),
             secret: secret_of(world, rules, military, ci as u16, &country.tag, cat, date),
-        });
+        }
+    };
+    v.caps = bf_sim::war::ai_orders::caps(world, &country.tag)
+        .iter()
+        .filter(|(cat, _)| cat.by_type())
+        .map(|&(cat, max)| cap_of(cat, max))
+        .collect();
+    for o in &mut v.orderable {
+        let Some(ty) = military.unit(&o.unit) else {
+            continue;
+        };
+        let cat =
+            bf_sim::war::ai_orders::category_at(military, ty, Some(o.generation.saturating_sub(1)));
+        o.cap = v.caps.iter().find(|x| Some(x.category) == cat).copied();
     }
     v.abroad = abroad_of(world, rules, ci as u16, &country.tag);
 }
@@ -495,6 +495,9 @@ pub struct OrdersView {
     pub spare_week: f64,
     /// At war on land: the needs are the ammunition of combat (the waiting line says so).
     pub at_war: bool,
+    /// The treaty caps by type on the country (AL1), whether or not it can order the type: the
+    /// Agendas decide on them.
+    pub caps: Vec<ArmsCap>,
     /// AL10: where the secret breaches are kept, with the switch on.
     pub abroad: Option<Abroad>,
     /// IU2: the orders by the threat, with FN17 (`threat_orders`) on.
@@ -712,6 +715,7 @@ pub fn read(
         military_year: f(v.room) * WEEKS,
         spare_week: f(v.spare),
         at_war: v.combat,
+        caps: Vec::new(),
         abroad: None,
         threat: peace.ai_orders.as_ref().and_then(|rule| {
             let m = world.econ.markets.get(ci)?;

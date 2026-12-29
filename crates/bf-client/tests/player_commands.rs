@@ -330,18 +330,18 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "AllowArmsBreach",
-        command: id::TAB_FORCES,
-        files: &["screens/forces.rs", "screens/game.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "ConcealArmsBreach",
-        command: id::TAB_FORCES,
-        files: &["screens/forces.rs", "screens/game.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "ArmsAbroad",
-        command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        command: id::JOURNAL,
+        files: &["screens/forces.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "DenounceArms",
@@ -405,8 +405,8 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "SetCapitalControls",
-        command: id::TAB_MONEY,
-        files: &["screens/gold.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "SetCrisisResponse",

@@ -214,6 +214,8 @@ pub struct ForcesView {
     /// The queue and the formations when read: a change (an order placed or cancelled, a
     /// formation disbanded or grown) reads the forces again before the month ends.
     pub stock: Stock,
+    /// What the Agendas' decisions move, when it was read ([`decided`]).
+    pub decided: Decided,
     /// Each formation, as the disband step needs it.
     pub formations: Vec<FormationRef>,
     /// The country's forces when read, for the simulation's own account of what a disband sends
@@ -669,6 +671,11 @@ pub struct ProgrammeView {
     /// Share of GDP a year, per mille; 0 without a programme. And the most it may be.
     pub share: u16,
     pub max_share: u16,
+    /// Why the Agendas offer a programme to a country without one; `None` with one under way, or
+    /// before the country understands fission and another tested a bomb.
+    pub offer: Option<ProgrammeOffer>,
+    /// GDP of the last full year, real dollars: the share is of it.
+    pub gdp: f64,
     /// What it costs a year at this share, and what it delivered so far, real dollars.
     pub money_year: f64,
     pub spent: f64,
@@ -702,6 +709,27 @@ pub struct ProgrammeView {
     /// FN5: the switch `warhead_cap` is on (the cap is read), and the cap the player set.
     pub cap_rule: bool,
     pub cap: Option<u32>,
+}
+
+/// Why a nuclear programme is on the Agendas.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProgrammeOffer {
+    /// The country understands fission: the condition of the countries without a player
+    /// (`war::nuclear_ai::understands_fission`).
+    pub fission: bool,
+    /// The other countries that tested a bomb, by tag.
+    pub tested: Vec<String>,
+}
+
+fn programme_offer(world: &GameWorld, ci: usize, fission: Option<usize>) -> Option<ProgrammeOffer> {
+    let offer = ProgrammeOffer {
+        fission: bf_sim::war::nuclear_ai::understands_fission(world, ci, fission),
+        tested: (world.countries.iter().enumerate())
+            .filter(|(c, _)| *c != ci && world.war.nuclear.tested(*c as u16))
+            .map(|(_, (_, c))| c.tag.clone())
+            .collect(),
+    };
+    (offer.fission || !offer.tested.is_empty()).then_some(offer)
 }
 
 /// The weapon core plants of one method.
@@ -964,6 +992,10 @@ pub fn programme_view(
     Some(ProgrammeView {
         share,
         max_share: rule.max_share as u16,
+        offer: (share == 0)
+            .then(|| programme_offer(world, ci, setup.chain.first().copied()))
+            .flatten(),
+        gdp: f(m.gdp_last_year),
         money_year: f(m.gdp_last_year) * f64::from(share) / 1000.0,
         spent: p.map_or(0.0, |p| f(p.spent)),
         steps,
@@ -1045,6 +1077,25 @@ pub fn stock(c: &CountryWar) -> Stock {
         c.queue.len(),
         c.formations.len(),
         c.formations.iter().map(|f| f.elements).sum(),
+    )
+}
+
+/// What the decisions of the Agendas on the forces move: the programme's share, the tests of the
+/// world and those asked for, the caps passed (openly or in secret) and where, and the agreements
+/// in force. The view is read again when one of them does.
+pub type Decided = (Option<u16>, usize, usize, usize, usize, Option<u16>, usize);
+
+pub fn decided(world: &GameWorld, ci: usize) -> Decided {
+    let c = ci as u16;
+    let n = &world.war.nuclear;
+    (
+        n.of(c).map(|p| p.share),
+        n.tested.len(),
+        n.test_requests.len(),
+        world.arms.allowed.iter().filter(|(x, _)| *x == c).count(),
+        world.arms.secret.iter().filter(|(x, _)| *x == c).count(),
+        world.arms_abroad.host_of(c),
+        world.treaties.agreements.len(),
     )
 }
 
@@ -1419,6 +1470,7 @@ pub fn read(
         composition,
         orders,
         stock: stock(c),
+        decided: decided(world, ci),
         formations,
         war: c.clone(),
         prices: m.price.iter().map(|p| f(*p)).collect(),
@@ -2068,6 +2120,7 @@ mod tests {
             standard: None,
             orders: None,
             stock: stock(&war),
+            decided: Decided::default(),
             formations: war
                 .formations
                 .iter()

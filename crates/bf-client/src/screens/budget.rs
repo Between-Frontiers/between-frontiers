@@ -693,7 +693,7 @@ fn campaign(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     };
     let open = i18n.tr("campaign-budget-open");
     if elsewhere(ui, &line, &open, 'L', "gov.link.campaign") {
-        *cx.open_campaign = true;
+        *cx.open_agenda = Some(crate::journal::LITERACY);
     }
 }
 

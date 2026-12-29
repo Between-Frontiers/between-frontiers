@@ -141,7 +141,7 @@ const PAGES: &[Page] = &[
     ),
     page(
         "journal.rs",
-        15,
+        16,
         &[
             ("agendas", Tools),
             (
@@ -321,6 +321,7 @@ const PAGES: &[Page] = &[
 /// Files that draw no list which may pass twenty items: pages of figures, bars, forms, drawings on
 /// the map, and lists cut in the code.
 const NO_LONG_LIST: &[&str] = &[
+    "agenda_decisions.rs",
     "budget.rs",
     "campaign.rs",
     "country_panel.rs",

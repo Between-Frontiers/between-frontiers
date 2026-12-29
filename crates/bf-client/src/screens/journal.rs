@@ -53,6 +53,8 @@ pub struct Window {
     pub gold: super::gold_decision::GoldUi,
     /// The orders against the economic crisis given and not read yet.
     pub orders: super::works_order::OrdersUi,
+    /// The programme, the capital controls and the arms caps: the first click, and what was sent.
+    pub decisions: super::agenda_decisions::DecisionsUi,
     /// Scorched earth: the confirmation waiting.
     pub scorch: super::scorch::ScorchUi,
     /// Resettlement: the state whose order waits for its confirmation.
@@ -80,7 +82,9 @@ impl Window {
         if !std::mem::take(&mut self.inside) {
             return false;
         }
+        self.decisions.leave();
         *self = Self {
+            decisions: std::mem::take(&mut self.decisions),
             service: self.service.take(),
             answer: self.answer,
             crisis_folded: self.crisis_folded,
@@ -137,6 +141,15 @@ fn inside(
     }
     if picked == Some(GOLD) && table.gold.is_some() {
         return Some(i18n.tr("gold-decision-title"));
+    }
+    if picked == Some(CONTROLS) && table.capital().is_some() {
+        return Some(i18n.tr("gold-controls"));
+    }
+    if picked == Some(ARMS) && table.caps().is_some() {
+        return Some(i18n.tr("arms-decision-title"));
+    }
+    if picked == Some(PROGRAMME) && table.programme().is_some() {
+        return Some(i18n.tr("programme-title"));
     }
     if picked == Some(ORDERS) && orders.is_some() {
         return Some(i18n.tr("slump-orders-title"));
@@ -200,6 +213,12 @@ pub const AGREEMENTS: &str = "decision:agreements";
 pub const NOTICES: &str = "decision:notices";
 /// The id the gold standard decision takes in `Window::picked`.
 pub const GOLD: &str = "decision:gold";
+/// The id the decision on the capital controls takes in `Window::picked`.
+pub const CONTROLS: &str = "decision:controls";
+/// The id the decision on the treaties' arms caps takes in `Window::picked`.
+pub const ARMS: &str = "decision:arms";
+/// The id the decision to start a nuclear programme takes in `Window::picked`.
+pub const PROGRAMME: &str = "decision:programme";
 /// The id the orders against the economic crisis take in `Window::picked`.
 pub const ORDERS: &str = "decision:crisis-orders";
 /// The prefix of the scorched earth decision in `Window::picked`, before the enemy's tag.
@@ -282,10 +301,14 @@ pub struct Response {
     pub goto_monument: Option<String>,
     /// The player confirmed a choice of exchange regime (`None` inside: back to the rule).
     pub gold: Option<Option<bf_sim::econ::gold::GoldChoice>>,
+    /// The player confirmed turning the capital controls on (`true`) or off.
+    pub controls: Option<bool>,
+    /// The player confirmed passing an arms cap, or chose where a secret breach is made.
+    pub arms: Vec<bf_sim::game::GameCommand>,
     /// The player ordered against the crisis: works, per mille of GDP a year, and the taxes held.
     pub crisis_orders: Option<(u16, bool)>,
-    /// The player signed the nuclear programme its defence folder proposed, at this share of GDP a
-    /// year, per mille.
+    /// The player started a nuclear programme, of its own or signing what its defence folder
+    /// proposed, at this share of GDP a year, per mille.
     pub programme: Option<u16>,
     /// The player signed the conscription law its defence folder proposed.
     pub law: Option<u16>,
@@ -321,9 +344,42 @@ pub struct TableInput<'a> {
     /// The colonial units by community (grant of the citizen's status); `None` with
     /// `community_support` off.
     pub status: Option<&'a crate::status_view::StatusView>,
+    /// The player's forces: the arms caps on them and the nuclear programme.
+    pub forces: Option<&'a crate::forces_view::ForcesView>,
     /// What the session told the player, and the tree that names its technologies.
     pub notices: Option<&'a crate::notices::Reader>,
     pub tree: Option<&'a bf_sim::research::TechTree>,
+}
+
+impl<'a> TableInput<'a> {
+    /// The exchange and the capital across the border; `None` without the rule of capital.
+    fn capital(
+        &self,
+    ) -> Option<(
+        &'a crate::gold_view::GoldView,
+        &'a crate::gold_view::CapitalView,
+    )> {
+        let g = self.gold?;
+        Some((g, g.capital.as_ref()?))
+    }
+
+    /// The orders, with a treaty's cap by type on the country.
+    fn caps(&self) -> Option<&'a crate::orders_view::OrdersView> {
+        self.forces?.orders.as_ref().filter(|o| !o.caps.is_empty())
+    }
+
+    /// The nuclear programme, offered or under way.
+    fn programme(&self) -> Option<&'a crate::forces_view::ProgrammeView> {
+        let p = self.forces?.programme.as_ref()?;
+        super::agenda_decisions::programme_page(p).then_some(p)
+    }
+
+    /// The offer of a programme by the defence folder, to sign or refuse.
+    fn programme_offer(&self) -> Option<&'a crate::folder_view::OfferLine> {
+        use bf_sim::delegation::RareAct;
+        let mut offers = self.folder?.offers.iter();
+        offers.find(|o| matches!(o.act, RareAct::NuclearProgramme { .. }))
+    }
 }
 
 /// What the journal shows of crises: the player's, the draft's weighing, and the country picked
@@ -623,6 +679,12 @@ pub fn show(
         window.picked = None;
         out.open_war = true;
     }
+    // The folder's own proposal is the page of a programme, while it waits for an answer.
+    if window.picked.as_deref() == Some(PROGRAMME)
+        && let Some(o) = table.programme_offer()
+    {
+        window.picked = Some(format!("{OFFER}{}", o.id()));
+    }
     let orders = journal.and_then(|j| j.slump()?.1.orders.as_ref());
     let mut up = false;
     // The table has the whole window for its sheets.
@@ -749,6 +811,40 @@ pub fn show(
                     super::scroll_keys(ui);
                     out.gold = super::gold_decision::show(ui, i18n, g, &mut window.gold);
                 });
+            return;
+        }
+        // So do the capital controls, the arms caps and the nuclear programme.
+        let page = window.picked.as_deref();
+        let capital = table.capital().filter(|_| page == Some(CONTROLS));
+        let caps = table.caps().filter(|_| page == Some(ARMS)).zip(crises.me);
+        let programme = table.programme().filter(|_| page == Some(PROGRAMME));
+        if capital.is_some() || caps.is_some() || programme.is_some() {
+            let st = &mut window.decisions;
+            let mut agreement = None;
+            egui::ScrollArea::vertical()
+                .id_salt("agenda-decision")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    use super::agenda_decisions as page;
+                    ui.set_max_width(ui.available_width() - space::LG);
+                    super::scroll_keys(ui);
+                    if let Some((g, c)) = capital {
+                        page::controls(ui, i18n, g, c, st, &mut out);
+                    } else if let Some((v, me)) = caps {
+                        agreement = page::caps(ui, i18n, me, v, table.agreements, st, &mut out);
+                    } else if let Some(p) = programme {
+                        page::programme(ui, i18n, p, st, &mut out);
+                    }
+                });
+            if let Some(id) = agreement {
+                window.decisions.leave();
+                window.back = Some(ARMS.to_owned());
+                window.picked = Some(AGREEMENTS.to_owned());
+                window.agreements = super::agreements::AgreementsUi {
+                    sought: Some(id),
+                    ..Default::default()
+                };
+            }
             return;
         }
         // The orders against the economic crisis take the whole window too.
@@ -1115,6 +1211,28 @@ pub fn show(
                     window.agreements = Default::default();
                 }
             }
+            // What the treaties hold the country's arms to, and passing it.
+            if let Some(v) = table.caps() {
+                let n = [("n", I18nArg::Num(v.caps.len() as f64))];
+                let b = Button::secondary(&i18n.tr_args("arms-decision-open", &n))
+                    .size(ButtonSize::Small)
+                    .show(ui);
+                if b.clicked() || keys::single(ui, "journal.decision.arms", 'W', b.rect) {
+                    window.picked = Some(ARMS.to_owned());
+                    window.back = None;
+                }
+            }
+            // A nuclear programme, once the country understands fission or another tested a bomb.
+            let offered = table.programme().filter(|p| p.share == 0);
+            if offered.is_some() && table.programme_offer().is_none() {
+                let b = Button::secondary(&i18n.tr("programme-title"))
+                    .size(ButtonSize::Small)
+                    .show(ui);
+                if b.clicked() || keys::single(ui, "journal.decision.programme", 'Q', b.rect) {
+                    window.picked = Some(PROGRAMME.to_owned());
+                    window.back = None;
+                }
+            }
             // The gold standard: adhere or leave, with what each choice means this week.
             if let Some(g) = table.gold {
                 let b = Button::secondary(&super::gold_decision::open_label(i18n, g))
@@ -1124,6 +1242,15 @@ pub fn show(
                     window.picked = Some(GOLD.to_owned());
                     window.back = None;
                     window.gold = Default::default();
+                }
+            }
+            // The capital controls: on or off, with what it freezes or lets go.
+            if let Some((_, c)) = table.capital() {
+                let label = super::agenda_decisions::controls_label(i18n, c);
+                let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
+                if b.clicked() || keys::single(ui, "journal.decision.controls", 'I', b.rect) {
+                    window.picked = Some(CONTROLS.to_owned());
+                    window.back = None;
                 }
             }
             // The citizen's status for a colonial community, with `community_support` on.

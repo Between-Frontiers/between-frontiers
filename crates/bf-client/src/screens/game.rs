@@ -2000,10 +2000,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
-        if res.open_campaign {
+        if let Some(id) = res.open_agenda {
             state.government = None;
             state.journal = Some(super::journal::Window {
-                picked: Some(crate::journal::LITERACY.to_owned()),
+                picked: Some(id.to_owned()),
                 ..Default::default()
             });
         }
@@ -2071,13 +2071,6 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             // Capital controls freeze every position abroad: a point first.
             if super::money_folder::moves_controls(&c, snap.government.as_deref()) {
                 state.restore_point_before(shared, Reason::Exchange);
-            }
-            // Passing a treaty cap by type (AL3): every month above it is a breach.
-            if matches!(
-                c,
-                GameCommand::AllowArmsBreach { .. } | GameCommand::ConcealArmsBreach { .. }
-            ) {
-                state.restore_point_before(shared, Reason::Treaty);
             }
             // Breaking an agreement's tariff clause on purpose (CT2): a point to go back to.
             if matches!(c, GameCommand::SetPartnerTariff { breach: true, .. }) {
@@ -2276,6 +2269,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             folder: snap.government.as_deref().and_then(|g| g.folder.as_ref()),
             war: snap.war.as_deref(),
             status: snap.status.as_deref(),
+            forces: snap.forces.as_deref(),
             notices: Some(&state.notices.reader),
             tree: state.rules.tree.as_deref(),
         };
@@ -2380,6 +2374,23 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state
                 .sim
                 .send(Command::Issue(GameCommand::SetGoldStandard { tag, choice }));
+        }
+        // Capital controls freeze every position abroad: a point first.
+        if let (Some(on), Some(tag)) = (res.controls, snap.player.clone()) {
+            state.restore_point_before(shared, Reason::Exchange);
+            let c = GameCommand::SetCapitalControls { tag, on };
+            state.sim.send(Command::Issue(c));
+        }
+        // Passing a treaty cap by type (AL3): every month above it is a breach. Where a secret one
+        // is made is changed at will.
+        for c in res.arms {
+            if matches!(
+                c,
+                GameCommand::AllowArmsBreach { .. } | GameCommand::ConcealArmsBreach { .. }
+            ) {
+                state.restore_point_before(shared, Reason::Treaty);
+            }
+            state.sim.send(Command::Issue(c));
         }
         // The orders against the crisis are taken back at will: no point to go back to.
         if let (Some((works, hold_taxes)), Some(tag)) = (res.crisis_orders, snap.player.clone()) {

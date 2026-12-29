@@ -393,6 +393,13 @@ pub struct Journal {
     pub research: Vec<ResearchLine>,
     /// The levels of mobilization the forces' entry was last put to ([`Journal::with_levels`]).
     pub levels: Option<LevelsView>,
+    /// A nuclear programme was under way: beginning or ending one puts its entry in or out at once.
+    pub programme: bool,
+}
+
+/// Whether country `c` has a nuclear programme under way.
+pub fn programme_under_way(world: &GameWorld, c: usize) -> bool {
+    world.war.nuclear.of(c as u16).is_some_and(|p| p.share > 0)
 }
 
 impl Journal {
@@ -558,6 +565,7 @@ pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -
         works,
         research,
         levels: None,
+        programme: programme_under_way(world, c),
     })
 }
 

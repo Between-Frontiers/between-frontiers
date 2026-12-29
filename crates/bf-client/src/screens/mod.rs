@@ -1,5 +1,6 @@
 //! Screens. Each one draws with `bf_ui_kit` components only and returns a transition.
 
+pub mod agenda_decisions;
 pub mod agreements;
 pub mod budget;
 pub mod build_lens;

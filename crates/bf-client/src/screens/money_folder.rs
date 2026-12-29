@@ -258,10 +258,7 @@ pub fn give_back(cx: &mut TabContext<'_>, lever: Lever) {
         Lever::PolicyRate => cx.drafts.rate = Some(None),
         Lever::Issuance => cx.drafts.issuance = Some(None),
         Lever::GoldPosture => cx.drafts.posture = Some(Posture::Rule),
-        Lever::CapitalControls => {
-            cx.drafts.controls = Some(None);
-            cx.drafts.controls_confirm = false;
-        }
+        Lever::CapitalControls => cx.drafts.controls = Some(None),
         // The other tabs' (`trade_folder`, `defence_folder`).
         _ => return,
     }
