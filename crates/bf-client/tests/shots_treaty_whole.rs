@@ -22,6 +22,7 @@ use bf_client::screens::treaty_table::TableUi;
 use bf_sim::game::{GameCommand, Session};
 use bf_sim::treaty::{Clause, ClauseKind, Proposal, Side};
 use bf_sim::treaty_table::Outcome;
+use bf_sim::war::support::{Fall, Support};
 use laplace_schelling::{Date, Fixed};
 use shots::{harness, root, shot};
 use treaty_drag_case::{H, game, until, weighed};
@@ -84,6 +85,24 @@ fn at_war(d: &bf_sim::data::GameData) -> Session {
         }
     }
     assert!(!s.world().war.conflicts.wars.is_empty(), "at war");
+    // Defeated: a country signs its end only then (`Switches::country_not_for_sale`).
+    let w = s.sim.world_mut();
+    let foe = w.countries.iter().position(|(_, c)| c.tag == FOE).unwrap() as u16;
+    w.war.fighting.support.retain(|x| x.country != foe);
+    w.war.fighting.support.push(Support {
+        country: foe,
+        value: 0,
+        groups: Vec::new(),
+        weeks: 1,
+        killed_before: 0,
+        basic_before: Fixed::ZERO,
+        momentum: Fixed::ZERO,
+        terms: Default::default(),
+        countdown: None,
+        fallen: Some(Fall::Cabinet),
+        asked: 0,
+    });
+    w.war.fighting.support.sort_by_key(|x| x.country);
     s
 }
 
