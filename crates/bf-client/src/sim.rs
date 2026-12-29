@@ -400,8 +400,14 @@ fn forces_of(
     last: &Option<Arc<crate::forces_view::ForcesView>>,
 ) -> Option<Arc<crate::forces_view::ForcesView>> {
     let date = session.clock().date;
-    // An order placed or cancelled, a formation disbanded, a war that begins or ends or another
-    // level of mobilization shows at once, not at the turn of the month.
+    // An order placed or cancelled, a formation disbanded, a generation chosen, a war that begins
+    // or ends or another level of mobilization shows at once, not at the turn of the month.
+    let choices = |f: &crate::forces_view::ForcesView| {
+        let w = session.world();
+        let ci = (w.countries.iter()).position(|(_, c)| Some(c.tag.as_str()) == session.player());
+        ci.and_then(|ci| w.war.countries.get(ci))
+            .is_some_and(|c| c.choices == f.war.choices)
+    };
     let now = || {
         let w = session.world();
         let tag = session.player()?;
@@ -420,6 +426,7 @@ fn forces_of(
     match last {
         Some(f)
             if f.month == (date.year, date.month)
+                && choices(f)
                 && now() == Some((f.stock, f.at_war, f.week, f.levels.as_ref().map(|l| l.now)))
                 // The January that sizes the army runs on its first Monday, not on the 1st.
                 && f.by_class
@@ -469,6 +476,20 @@ fn forces_of(
                         format!("{:04}-{:02}-{:02}", d.year, d.month, d.day)
                     },
                 );
+            }
+            // The generation as a method of production (`generation_choice`).
+            if let (Some(o), Some(ci)) = (
+                v.orders.as_mut(),
+                (session.world().countries.iter())
+                    .position(|(_, c)| Some(c.tag.as_str()) == session.player()),
+            ) {
+                let setup = bf_sim::war::refit::Setup {
+                    mil,
+                    peace,
+                    arms: r.arms.as_deref().filter(|_| r.switches.arms_by_type),
+                    date,
+                };
+                crate::orders_view::add_changes(o, session.world(), ci, setup);
             }
             if let (Some(o), Some(tree)) = (v.orders.as_mut(), r.tree.as_deref()) {
                 crate::orders_view::name_techs(o, tree);

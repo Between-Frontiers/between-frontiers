@@ -1282,8 +1282,10 @@ pub fn read(
         let next = usize::from(form.generation) + 1;
         // FN4: what ages is replaced, never converted.
         let ages = (peace.aging.as_ref()).is_some_and(|a| a.life(ty.domain).is_some());
+        // With the generation as a method (`war::refit`) the sheet says when the change ends.
         if !form.called_up
             && !ages
+            && peace.refit.is_none()
             && next < ty.generations.len()
             && bf_sim::war::system::can_equip(military, world, ci, form.unit, next)
         {

@@ -5951,7 +5951,10 @@ Pedido do dono em 2026-12-29. Código em `war::refit`; os ganchos ficam em `war:
 - **Encomendas com número:** cada encomenda tem um número que não se repete no país
   (`ForceOrder::id`), e `CancelOrder` a procura por ele. Pela posição, uma encomenda entregue entre a
   leitura da tela e o clique fazia cancelar a vizinha.
-- **Tela:** ainda não existe; por isso o perfil `play` deixa a chave de fora.
+- **Tela:** pasta Defesa, "Novas forças", folha do tipo (`orders::choose`). Uma tabela com "Sempre a mais
+  nova", cada geração que o país consegue equipar e a próxima que ele não consegue, com a tecnologia que
+  falta: o que falta trocar, o mês da última pronta e o equipamento a pagar. Um clique escolhe; embaixo,
+  o ritmo e o que trava. O perfil `play` liga a chave.
 
 ### O teto de ogivas do jogador (FN5, chave `warhead_cap`, desligada)
 

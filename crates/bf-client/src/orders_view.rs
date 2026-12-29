@@ -7,6 +7,7 @@
 
 use bf_sim::econ::Catalogue;
 use bf_sim::game::{GameCommand, GameWorld};
+use bf_sim::war::refit::{self, Block, Pace};
 use bf_sim::war::{Domain, Military, PeaceRules};
 use laplace_schelling::Fixed;
 
@@ -130,6 +131,150 @@ pub struct Orderable {
     pub abroad: Vec<String>,
     /// Every generation of the type, in order.
     pub ladder: Vec<Rung>,
+    /// The generation as a method of production (switch `generation_choice`, [`add_changes`]).
+    pub change: Option<Change>,
+}
+
+/// The change of generation of a type: what the government chose and what else it could.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    /// The generation it changes to, from 0; `None`: always the newest.
+    pub generation: Option<u8>,
+    /// That is in force. At sea and in the air it is not until the government chooses: nothing
+    /// is ordered in place of what retires.
+    pub ruled: bool,
+    pub pace: Pace,
+    /// Elements in the change now.
+    pub moving: f64,
+    /// What stops it now.
+    pub blocked: Option<Block>,
+    /// Always the newest, the generations it may choose and the first it cannot equip yet.
+    pub ways: Vec<Way>,
+}
+
+/// A choice of [`Change`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Way {
+    /// From 0; `None`: always the newest.
+    pub generation: Option<u8>,
+    /// What it would bring at the normal and at the fast pace; `None` where the country cannot
+    /// equip it.
+    pub brings: Option<[Brings; 2]>,
+}
+
+/// What a choice brings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Brings {
+    /// The generation it means today, from 0.
+    pub target: Option<u8>,
+    /// Elements still to enter the change.
+    pub left: f64,
+    /// Elements that enter it each week on land, or are ordered each January elsewhere.
+    pub class: f64,
+    /// Elements in it at once at the most, on land.
+    pub together: f64,
+    /// Equipment still to pay, real dollars at this week's prices.
+    pub cost: f64,
+    /// Nothing is left to change, and nothing is changing.
+    pub done: bool,
+    /// The year and month the last one is ready; `None` while it cannot end.
+    pub ready: Option<(i32, u8)>,
+}
+
+impl Change {
+    /// What the choice `generation` brings at `pace` (the normal one while it is on hold).
+    pub fn brings(&self, generation: Option<u8>, pace: Pace) -> Option<&Brings> {
+        let way = self.ways.iter().find(|w| w.generation == generation)?;
+        way.brings
+            .as_ref()
+            .map(|b| &b[usize::from(pace == Pace::Fast)])
+    }
+}
+
+/// Fills [`Orderable::change`] with the simulation's own account (`war::refit::plan`).
+pub fn add_changes(v: &mut OrdersView, world: &GameWorld, ci: usize, s: refit::Setup<'_>) {
+    let Some(c) = world
+        .war
+        .countries
+        .get(ci)
+        .filter(|_| s.peace.refit.is_some())
+    else {
+        return;
+    };
+    for o in &mut v.orderable {
+        let Some(ty) = s.mil.unit(&o.unit) else {
+            continue;
+        };
+        // One generation on land: there is nothing to change to.
+        if o.domain == Domain::Land && o.ladder.len() < 2 {
+            continue;
+        }
+        let of = |generation: Option<u8>, pace: Pace| {
+            refit::plan(s, world, ci, ty, Some((generation, pace)))
+        };
+        let brings = |generation: Option<u8>| -> Option<[Brings; 2]> {
+            let one = |pace| {
+                let p = of(generation, pace).ok()?;
+                let done = p.weeks == Some(0) && !p.left.is_positive();
+                Some(Brings {
+                    target: p.target,
+                    left: f(p.left),
+                    class: f(p.class),
+                    together: f(p.together),
+                    cost: f(p.cost),
+                    done,
+                    ready: p.weeks.filter(|_| !done).map(|w| weeks_after(s.date, w)),
+                })
+            };
+            Some([one(Pace::Normal)?, one(Pace::Fast)?])
+        };
+        // Off, or a type that does not change generation.
+        let Ok(newest) = of(None, Pace::Normal) else {
+            continue;
+        };
+        let mut ways = vec![Way {
+            generation: None,
+            brings: brings(None),
+        }];
+        for rung in &newest.rungs {
+            let generation = Some(rung.generation);
+            match rung.may {
+                Ok(()) => ways.push(Way {
+                    generation,
+                    brings: brings(generation),
+                }),
+                Err(refit::Refusal::CannotEquip) => {
+                    ways.push(Way {
+                        generation,
+                        brings: None,
+                    });
+                    break;
+                }
+                // Gone by: nobody goes back to it.
+                Err(_) => {}
+            }
+        }
+        // It can equip none: the sheet says already what is lacking.
+        if !(ways.iter()).any(|w| w.generation.is_some() && w.brings.is_some()) {
+            continue;
+        }
+        let known = c.choice(&o.unit);
+        let (generation, pace) = known.map_or((None, Pace::Normal), |k| {
+            k.ask.unwrap_or((k.generation, k.pace))
+        });
+        let blocked = match refit::plan(s, world, ci, ty, None) {
+            Ok(p) => p.blocked,
+            Err(_) => Some(Block::CannotEquip),
+        };
+        o.change = Some(Change {
+            generation,
+            ruled: o.domain == Domain::Land || known.is_some_and(|k| k.chosen || k.ask.is_some()),
+            pace,
+            moving: newest.rungs.iter().map(|r| f(r.refit)).sum(),
+            blocked,
+            ways,
+        });
+    }
 }
 
 /// A generation of a type, with what one element of it costs at this week's prices.
@@ -706,6 +851,7 @@ pub fn read(
                 no_maker,
                 unknown: no_maker && !made_somewhere(world, military, o.unit),
                 cap: None,
+                change: None,
             }
         })
         .collect();

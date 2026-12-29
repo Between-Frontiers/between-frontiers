@@ -8,6 +8,8 @@
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
 use bf_sim::war::Domain;
+use bf_sim::war::refit::{Block, Pace};
+use bf_ui_kit::figures::{Cell, CompareRow, Head, compare};
 use bf_ui_kit::orders::{
     Entry, Far, Lock, Queued, Rung, catalogue_head, ladder, lock_line, notice, queued_heads,
 };
@@ -23,7 +25,8 @@ use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
 use crate::orders_view::{
-    ArmsCap, Batch, Cancel, Line, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
+    ArmsCap, Batch, Cancel, Change, Line, OrderRow, Orderable, OrdersView, Progress, ThreatOrders,
+    batches,
 };
 use crate::text::{country_name, money_short, month_year};
 
@@ -571,6 +574,10 @@ fn sheet(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView
     }
     bf_ui_kit::gap(ui, space::MD);
     generations(ui, cx, o);
+    if let Some(change) = &o.change {
+        bf_ui_kit::gap(ui, space::MD);
+        choose(ui, cx, o, change);
+    }
     // The old ones that take the new equipment by themselves.
     for r in modernized(&f.rows, &o.unit) {
         if let Some(m) = r.modernizing {
@@ -1188,6 +1195,168 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
         && (b.clicked() || keys::single(ui, "orders.next", 'R', b.rect))
     {
         *cx.open_technology = tech;
+    }
+}
+
+/// The generation as a method of production: always the newest or one of them, by one click, with
+/// what is left to change, when the last one is ready and what it costs; then the pace and what
+/// stops it. What was clicked shows as chosen before the simulation takes it.
+fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
+    let i18n = cx.i18n;
+    let land = o.domain == Domain::Land;
+    let asked = (cx.orders.changing.as_ref())
+        .filter(|(unit, ..)| !cx.orders.settled && *unit == o.unit)
+        .map(|(_, generation, pace)| (*generation, *pace));
+    let (now, pace) = asked.unwrap_or((c.generation, c.pace));
+    let ruled = c.ruled || asked.is_some();
+    let how = if land { "land" } else { "built" };
+    bf_ui_kit::noted(ui, &i18n.tr(&format!("orders-change-tip-{how}")), |ui| {
+        bf_ui_kit::caption(ui, &i18n.tr(&format!("orders-change-{how}")))
+    });
+    let amount = |n: f64| unit_amount(i18n, &o.unit, o.domain, n, o.men);
+    let place = usize::from(pace == Pace::Fast);
+    let labels: Vec<String> = (c.ways.iter())
+        .map(|w| match w.generation {
+            Some(g) if o.ladder.len() > 1 => generation_name(i18n, &o.unit, g + 1),
+            Some(_) => i18n.tr("orders-change-only"),
+            None => match w.brings.and_then(|b| b[place].target) {
+                Some(g) if o.ladder.len() > 1 => {
+                    let of = [("generation", arg(ordinal(i18n, g + 1)))];
+                    i18n.tr_args("orders-change-newest-now", &of)
+                }
+                _ => i18n.tr("orders-change-newest"),
+            },
+        })
+        .collect();
+    let texts: Vec<[String; 3]> = (c.ways.iter())
+        .map(|w| {
+            let Some(b) = w.brings.map(|b| b[place]) else {
+                return Default::default();
+            };
+            let ready = match (b.done, b.ready) {
+                (true, _) => i18n.tr("orders-change-done"),
+                (false, Some(date)) => month_year(i18n, date),
+                (false, None) => i18n.tr("orders-change-never"),
+            };
+            [amount(b.left), ready, money_short(i18n, b.cost)]
+        })
+        .collect();
+    let cells: Vec<Vec<Cell<'_>>> = (texts.iter())
+        .map(|t| t.iter().map(|t| Cell::from(t.as_str())).collect())
+        .collect();
+    let lacks = |w: &crate::orders_view::Way| {
+        let g = w.generation.filter(|_| w.brings.is_none())?;
+        o.ladder.get(usize::from(g)).map(|r| &r.lacks_keys)
+    };
+    let needs: Vec<Option<String>> = (c.ways.iter())
+        .map(|w| {
+            let techs = arg(techs(i18n, lacks(w)?));
+            Some(i18n.tr_args("orders-lacks", &[("techs", techs)]))
+        })
+        .collect();
+    let rows: Vec<CompareRow<'_>> = (0..c.ways.len())
+        .map(|k| CompareRow {
+            label: &labels[k],
+            cells: &cells[k],
+            seal: None,
+            asked: None,
+            needs: needs[k].as_deref(),
+            picked: ruled && c.ways[k].generation == now && c.ways[k].brings.is_some(),
+            tip: "",
+        })
+        .collect();
+    let heads = ["left", "ready", "cost"].map(|h| {
+        let tip = i18n.tr(&format!("orders-change-{h}-tip"));
+        (i18n.tr(&format!("orders-change-{h}")), tip)
+    });
+    let heads = (heads.each_ref()).map(|(text, tip)| Head {
+        over: "",
+        text,
+        tip,
+    });
+    let mut pick = None;
+    let table = compare(ui, &heads, &rows, true);
+    for (k, rect) in table.rects {
+        let way = &c.ways[k];
+        if way.brings.is_none() {
+            continue;
+        }
+        let key = k.to_string();
+        let typed = keys::item(ui, 'X', format!("orders.change.{key}"), &key, rect);
+        if (table.pressed == Some(k) || typed) && !(ruled && way.generation == now) {
+            // Chosen while on hold: it is to go on.
+            let pace = if pace == Pace::Hold {
+                Pace::Normal
+            } else {
+                pace
+            };
+            pick = Some((way.generation, pace));
+        }
+    }
+    if let Some(techs) = table.link.and_then(|k| lacks(&c.ways[k])) {
+        *cx.open_technology = techs.first().cloned();
+    }
+    bf_ui_kit::gap(ui, space::SM);
+    let paces = [Pace::Normal, Pace::Fast, Pace::Hold];
+    let name = |p: Pace| match p {
+        Pace::Normal => "normal",
+        Pace::Fast => "fast",
+        Pace::Hold => "hold",
+    };
+    let options = paces.map(|p| (p, i18n.tr(&format!("orders-change-pace-{}", name(p)))));
+    let tips = ["1", "2", "3"].map(|n| keys::Tip::Item('J', format!("orders.change.pace.{n}"), n));
+    let mut wanted = pace;
+    if keys::segmented(ui, &mut wanted, &options, &tips) {
+        pick = Some((now, wanted));
+    }
+    // What the pace in force does, by the numbers of the choice in force.
+    let brings = c.brings(now, pace).filter(|b| b.left > 0.0 && ruled);
+    let line = match (pace, brings) {
+        (Pace::Hold, _) => Some(i18n.tr("orders-change-held")),
+        (_, Some(b)) if land => {
+            let of = [
+                ("class", arg(amount(b.class))),
+                ("together", arg(amount(b.together))),
+            ];
+            Some(i18n.tr_args("orders-change-classes", &of))
+        }
+        (Pace::Fast, Some(b)) => {
+            let of = [("class", arg(amount(b.class)))];
+            Some(i18n.tr_args("orders-change-january", &of))
+        }
+        (Pace::Normal, Some(_)) => Some(i18n.tr("orders-change-by-age")),
+        _ => None,
+    };
+    if let Some(line) = line {
+        bf_ui_kit::small(ui, &line);
+    }
+    if c.moving > 0.0 {
+        let of = [("amount", arg(amount(c.moving)))];
+        bf_ui_kit::small(ui, &i18n.tr_args("orders-change-moving", &of));
+    }
+    let stops = match c.blocked.filter(|_| asked.is_none()) {
+        _ if asked.is_some() => Some("orders-change-sent"),
+        _ if !ruled => Some("orders-change-none"),
+        Some(Block::Mobilized) => Some("orders-change-mobilized"),
+        Some(Block::CannotEquip) => Some("orders-change-cannot-equip"),
+        Some(Block::TreatyCap) => Some("orders-change-treaty-cap"),
+        Some(Block::Composition) => Some("orders-change-composition"),
+        Some(Block::Money) => Some("orders-change-money"),
+        Some(Block::Held) | None => None,
+    };
+    if let Some(key) = stops {
+        bf_ui_kit::gap(ui, space::SM);
+        notice(ui, false, |ui| bf_ui_kit::body(ui, &i18n.tr(key)));
+    }
+    if let Some((generation, pace)) = pick {
+        cx.commands.push(GameCommand::SetGeneration {
+            tag: cx.tag.to_owned(),
+            unit: o.unit.clone(),
+            generation,
+            pace,
+        });
+        cx.orders.changing = Some((o.unit.clone(), generation, pace));
+        cx.orders.settled = false;
     }
 }
 

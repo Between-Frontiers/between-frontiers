@@ -1,0 +1,197 @@
+//! The generation as a method of production on the sheet of a type (switch `generation_choice`),
+//! in the game the player opens (profile `play`): one click chooses, the pace too, what the
+//! country cannot equip says what it lacks, and at sea nothing is chosen until the player does.
+//! The prints, in both languages: `cargo test -p bf-client --test generation_choice_screen --
+//! --ignored`; images in `target/screenshots/generations/`.
+
+#[path = "common/rules_env.rs"]
+mod rules_env;
+#[path = "common/shots.rs"]
+mod shots;
+
+use bf_client::screens::forces;
+use bf_sim::game::{GameCommand, Session};
+use bf_sim::research::Stage;
+use bf_sim::war::refit::Pace;
+use egui_kittest::kittest::{NodeT, Queryable, by};
+use laplace_schelling::Fixed;
+use laplace_schelling::calendar::Date;
+use shots::*;
+
+type H = egui_kittest::Harness<'static, bf_client::App>;
+
+fn settle(h: &mut H) {
+    for _ in 0..40 {
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        h.run_steps(1);
+    }
+}
+
+/// Britain in 1925 with 60,000 infantry of the first generation and the second within reach;
+/// `chosen`: its government chose it at the fast pace two months ago.
+fn britain(chosen: bool) -> Session {
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    let start = Date::new(1925, 1, 1);
+    let mut s = Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
+    s.submit(GameCommand::ChoosePlayer { tag: "GBR".into() });
+    s.sim.step();
+    let mil = data.rules().war.expect("war rules").0;
+    let infantry = mil.unit("infantry").expect("infantry");
+    let w = s.sim.world_mut();
+    let me = (w.countries.iter()).position(|(_, c)| c.tag == "GBR");
+    let me = me.expect("Britain");
+    for &t in &mil.spec(infantry, 1).requires {
+        w.research.stage[me][usize::from(t)] = Stage::Industrial;
+    }
+    let c = &mut w.war.countries[me];
+    let first = (c.formations.iter_mut()).find(|f| f.unit == infantry && !f.colonial);
+    first.expect("infantry in service").elements = Fixed::from_int(60);
+    if chosen {
+        s.submit(GameCommand::SetGeneration {
+            tag: "GBR".into(),
+            unit: "infantry".into(),
+            generation: Some(1),
+            pace: Pace::Fast,
+        });
+    }
+    s.sim.run_until(Date::new(1925, 3, 4));
+    s
+}
+
+fn folder(name: &str, s: &Session, locale: &str, size: egui::Vec2) -> H {
+    let home = std::env::temp_dir().join(format!("bf-generations-{}/{name}", std::process::id()));
+    let save = write_campaign(&home, s, "Defesa", "GBR");
+    let mut h = harness(home, locale, size);
+    open(&mut h, save);
+    settle(&mut h);
+    for key in [egui::Key::G, egui::Key::T] {
+        h.key_press(key);
+        settle(&mut h);
+    }
+    h
+}
+
+/// Presses the button or the option whose words start with `part`, scrolled into view.
+fn press(h: &mut H, part: &str) {
+    use egui::accesskit::Role;
+    let find = |h: &H, view: bool| {
+        let mut all = h.query_all(by().label_contains(part));
+        let n = all.find(|n| {
+            let node = n.accesskit_node();
+            matches!(node.role(), Role::Button | Role::RadioButton)
+                && node.label().is_some_and(|l| l.starts_with(part))
+        })?;
+        if view {
+            n.scroll_to_me();
+        }
+        Some(n.rect().center())
+    };
+    find(h, true).unwrap_or_else(|| panic!("no button: {part}"));
+    settle(h);
+    let at = find(h, false).unwrap();
+    h.hover_at(at);
+    h.run_steps(2);
+    h.drag_at(at);
+    h.drop_at(at);
+    h.run_steps(4);
+    h.hover_at(egui::pos2(4.0, 4.0));
+    settle(h);
+}
+
+fn sheet(h: &mut H, name: &str) {
+    forces::open_orders(&h.ctx);
+    settle(h);
+    press(h, name);
+}
+
+fn says(h: &H, part: &str) -> bool {
+    h.query_all(by().label_contains(part)).next().is_some()
+        || h.query_all(by().value(part)).next().is_some()
+}
+
+/// The words of the screen in each language: the type, its second generation, the choice made,
+/// the ships, and what is said where nothing was chosen.
+const WORDS: [(&str, [&str; 7]); 2] = [
+    (
+        "pt-BR",
+        [
+            "Infantaria",
+            "2ª · ",
+            "Acelerado",
+            "Escolha feita.",
+            "Contratorpedeiros",
+            "Sem uma escolha sua",
+            "Sempre a mais nova",
+        ],
+    ),
+    (
+        "en",
+        [
+            "Infantry",
+            "2nd · ",
+            "Fast",
+            "Chosen.",
+            "Destroyers",
+            "Without a choice",
+            "Always the newest",
+        ],
+    ),
+];
+
+#[test]
+fn one_click_chooses_the_generation_and_another_the_pace() {
+    let env = rules_env::rules_env();
+    // SAFETY: the lock of `rules_env` is held to the end of the test.
+    unsafe { std::env::set_var("BF_PROFILE", "play") };
+    let s = britain(false);
+    for (locale, [infantry, second, fast, chosen, ships, none, newest]) in WORDS {
+        let mut h = folder(locale, &s, locale, egui::vec2(1600.0, 1000.0));
+        sheet(&mut h, infantry);
+        assert!(says(&h, newest), "{locale}: no choice on the sheet");
+        assert!(!says(&h, chosen), "{locale}: chosen before the click");
+        press(&mut h, second);
+        assert!(says(&h, chosen), "{locale}: the generation was not chosen");
+        press(&mut h, fast);
+        assert!(says(&h, chosen), "{locale}: the pace was not chosen");
+        sheet(&mut h, ships);
+        assert!(
+            says(&h, none),
+            "{locale}: the ships do not say that nothing is chosen"
+        );
+        press(&mut h, newest);
+        assert!(says(&h, chosen), "{locale}: the ships were not chosen");
+    }
+    unsafe { std::env::remove_var("BF_PROFILE") };
+    drop(env);
+}
+
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn prints_of_the_choice() {
+    let env = rules_env::rules_env();
+    // SAFETY: as above.
+    unsafe { std::env::set_var("BF_PROFILE", "play") };
+    let (before, under_way) = (britain(false), britain(true));
+    for (locale, [infantry, second, .., ships, _, newest]) in WORDS {
+        for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
+            let mut print = |h: &mut H, name: &str| {
+                shot(h, "generations", &format!("{name}-{locale}-{}", size.x));
+            };
+            let mut h = folder("before", &before, locale, size);
+            sheet(&mut h, infantry);
+            print(&mut h, "infantry-sheet");
+            press(&mut h, second);
+            print(&mut h, "infantry-chosen");
+            sheet(&mut h, ships);
+            press(&mut h, newest);
+            print(&mut h, "destroyers-chosen");
+            drop(h);
+            let mut h = folder("after", &under_way, locale, size);
+            sheet(&mut h, infantry);
+            press(&mut h, second);
+            print(&mut h, "infantry-under-way");
+        }
+    }
+    unsafe { std::env::remove_var("BF_PROFILE") };
+    drop(env);
+}
