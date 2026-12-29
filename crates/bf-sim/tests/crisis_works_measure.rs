@@ -12,6 +12,10 @@ use laplace_schelling::{Date, Fixed};
 
 const COUNTRIES: [&str; 6] = ["CHL", "BRA", "NLD", "USA", "GER", "GBR"];
 
+/// Covers, per mille: the British legal cover, one and a half times its floor, and the one under
+/// which lenders begin to leave (the floor and `risk_band`).
+const MARKS: [i64; 3] = [300, 225, 187];
+
 /// Two years of one country. Money as a share of the output it had when its crisis opened.
 struct Arm {
     /// On the 1st of each month.
@@ -25,7 +29,15 @@ struct Arm {
     /// The least cover of the money by gold, and the first month off the standard.
     cover: Fixed,
     off_gold: Option<Date>,
+    /// The week the order was taken back (`least`), what was missing of its works by then and what
+    /// was paid for them from then on.
+    ended: Option<Date>,
+    missing: Fixed,
+    after: Fixed,
+    /// The first weeks on gold with the cover under each of [`MARKS`].
+    under: [Option<Date>; MARKS.len()],
     trace: Vec<String>,
+    weeks: Vec<String>,
 }
 
 /// New public works: the old ones keep their order in the queue, less those finished.
@@ -46,17 +58,26 @@ fn new_works(old: &[Project], new: &[Project]) -> Fixed {
     sum
 }
 
-fn arm(w: &GameWorld, d: &GameData, rules: &Rules, from: Date, tag: &str, order: u16) -> Arm {
+/// `least`: the country on gold takes the order back, for good, once its cover is under this.
+fn arm(
+    w: &GameWorld,
+    d: &GameData,
+    rules: &Rules,
+    from: Date,
+    tag: &str,
+    (order, least): (u16, Option<Fixed>),
+) -> Arm {
     let ci = (w.countries.iter().position(|(_, c)| c.tag == tag)).expect("tag");
     let cg = usize::from(d.catalogue.construction.expect("the building trade"));
     let gdp = w.econ.markets[ci].gdp_last_year;
     let mut s = Session::new(w.clone(), 1925, from, 2, Some(rules.clone()));
+    let ask = |works| GameCommand::SetCrisisResponse {
+        tag: tag.into(),
+        works,
+        hold_taxes: false,
+    };
     if order > 0 {
-        s.submit(GameCommand::SetCrisisResponse {
-            tag: tag.into(),
-            works: order,
-            hold_taxes: false,
-        });
+        s.submit(ask(order));
     }
     let mut a = Arm {
         jobless: Vec::new(),
@@ -66,13 +87,33 @@ fn arm(w: &GameWorld, d: &GameData, rules: &Rules, from: Date, tag: &str, order:
         room: Fixed::ZERO,
         cover: Fixed::from_int(9),
         off_gold: None,
+        ended: None,
+        missing: Fixed::ZERO,
+        after: Fixed::ZERO,
+        under: [None; MARKS.len()],
         trace: Vec::new(),
+        weeks: Vec::new(),
     };
     let mut old = w.econ.markets[ci].queue.clone();
     let (mut month, start) = (from.month, from.to_days());
     for week in 1..=104 {
         let day = Date::from_days(start + week * 7);
         s.sim.run_until(day);
+        let g = &s.world().gold.countries[ci];
+        let on = g.regime == bf_sim::econ::gold::Regime::Gold;
+        for (at, mark) in a.under.iter_mut().zip(MARKS) {
+            if on && at.is_none() && g.cover < Fixed::from_ratio(mark, 1000) {
+                *at = Some(day);
+            }
+        }
+        if on && a.ended.is_none() && least.is_some_and(|l| g.cover < l) {
+            a.ended = Some(day);
+            let price = s.world().econ.markets[ci].price[cg];
+            let works = s.world().crisis_orders.account(ci);
+            let left = works.map_or(Fixed::ZERO, |a| a.works.iter().map(|w| w.left).sum());
+            a.missing = left * price * 100 / gdp;
+            s.submit(ask(0));
+        }
         let w = s.world();
         let m = &w.econ.markets[ci];
         if week <= 52 {
@@ -80,6 +121,23 @@ fn arm(w: &GameWorld, d: &GameData, rules: &Rules, from: Date, tag: &str, order:
             a.paid += m.budget.works * 100 / gdp;
         }
         old.clone_from(&m.queue);
+        let (g, l) = (&w.gold.countries[ci], &w.payments.markets[ci].week);
+        let issued = m.money.debt_bank + m.money.credit + g.base_other;
+        a.weeks.push(format!(
+            "{}-{:02}-{:02};{:?};{};{};{};{};{};{};{};{}",
+            day.year,
+            day.month,
+            day.day,
+            g.regime,
+            g.cover,
+            issued * 100 / gdp,
+            m.money.bond_rate,
+            l.goods() + l.services(),
+            l.income(),
+            l.capital_long(),
+            l.capital_short(),
+            l.bonds_sold - l.bonds_bought,
+        ));
         if day.month == month {
             continue;
         }
@@ -97,6 +155,12 @@ fn arm(w: &GameWorld, d: &GameData, rules: &Rules, from: Date, tag: &str, order:
             a.off_gold = Some(day);
         }
         let account = w.crisis_orders.account(ci);
+        // Paid on the 8th of the month before, after the order was over by then.
+        if a.ended.is_some_and(|e| e.to_days() + 24 < day.to_days())
+            && let Some(paid) = account.and_then(|a| a.paid.last())
+        {
+            a.after += *paid * 100 / gdp;
+        }
         a.trace.push(format!(
             "{}-{:02};{};{};{:?};{};{};{:?}",
             day.year,
@@ -117,7 +181,7 @@ fn mean(v: &[Fixed]) -> Fixed {
 }
 
 /// The country's first crisis, by order, one line each.
-fn report(d: &GameData, push: i64, tags: &[&str]) {
+fn report(d: &GameData, push: i64, tags: &[&str], arms: &[(u16, Option<Fixed>)]) {
     let rules = d.rules();
     let mut w = d.new_world();
     for m in &mut w.econ.markets {
@@ -134,10 +198,11 @@ fn report(d: &GameData, push: i64, tags: &[&str]) {
             if !w.slump.open(ci) {
                 return true;
             }
-            for order in [0, 10, 20] {
-                let a = arm(w, d, &rules, day, tag, order);
+            println!("ABRE;{push};{tag};{day:?};{}", w.gold.countries[ci].cover);
+            for &(order, least) in arms {
+                let a = arm(w, d, &rules, day, tag, (order, least));
                 println!(
-                    "LINHA;{push};{tag};{day:?};{order};{};{};{};{};{};{};{};{:?}",
+                    "LINHA;{push};{tag};{day:?};{order};{};{};{};{};{};{};{};{:?};{:?};{};{};{:?};{least:?}",
                     a.begun,
                     a.paid,
                     a.room,
@@ -146,7 +211,14 @@ fn report(d: &GameData, push: i64, tags: &[&str]) {
                     a.debt,
                     a.cover,
                     a.off_gold,
+                    a.ended,
+                    a.missing,
+                    a.after,
+                    a.under,
                 );
+                for t in a.weeks {
+                    println!("SEM;{push};{tag};{order};{least:?};{t}");
+                }
                 for t in a.trace {
                     println!("MES;{push};{tag};{order};{t}");
                 }
@@ -160,19 +232,43 @@ fn report(d: &GameData, push: i64, tags: &[&str]) {
     println!("sem crise até 1930: {left:?}");
 }
 
-/// `bf-cargo test --release -p bf-sim --test crisis_works_measure -- --ignored --nocapture`, in the slot.
-#[test]
-#[ignore = "long: six years and two more by country and order, run in the slot"]
-fn two_years_with_the_order_and_without_it() {
+fn load() -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let rd1 = GameData::profile(&root.join("data"), "rd1").expect("rd1");
     let rules = format!("{rd1},economic_crisis,crisis_works");
     let d = GameData::load_with(&root, &rules).unwrap_or_else(|e| panic!("{e}"));
     println!(
-        "LINHA;empurrão;país;abre;ordem;começada;paga;verba após o freio;desemprego no fundo;médio 12 m;dívida/PIB;cobertura mínima;saiu do ouro"
+        "LINHA;empurrão;país;abre;ordem;começada;paga;verba após o freio;desemprego no fundo;médio 12 m;dívida/PIB;cobertura mínima;saiu do ouro;ordem retirada;falta da obra;paga depois;abaixo de 300, 225 e 187 por mil;linha"
     );
-    report(&d, 0, &COUNTRIES);
+    d
+}
+
+/// `bf-cargo test --release -p bf-sim --test crisis_works_measure -- --ignored --nocapture`, in the slot.
+#[test]
+#[ignore = "long: six years and two more by country and order, run in the slot"]
+fn two_years_with_the_order_and_without_it() {
+    let d = load();
+    let arms = [0, 10, 20].map(|o| (o, None));
+    report(&d, 0, &COUNTRIES, &arms);
     for push in [4, -4] {
-        report(&d, push, &["GBR"]);
+        report(&d, push, &["GBR"], &arms);
+    }
+}
+
+/// Whether a country that sees its gold go and takes the order back keeps the standard, by the cover
+/// at which it does, from the legal one to the one under which lenders begin to leave.
+#[test]
+#[ignore = "long: run in the slot"]
+fn the_order_taken_back_as_the_gold_goes() {
+    let d = load();
+    let mut arms = vec![(0, None)];
+    for order in [10, 20] {
+        arms.push((order, None));
+        for cover in [300, 250, 225, 210, 200, 187] {
+            arms.push((order, Some(Fixed::from_ratio(cover, 1000))));
+        }
+    }
+    for push in [0, 4, -4] {
+        report(&d, push, &["GBR"], &arms);
     }
 }
