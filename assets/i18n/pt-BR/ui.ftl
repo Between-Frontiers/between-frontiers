@@ -328,25 +328,25 @@ legend-node-alone = Estado sem linha
 legend-line-working = Em serviço
 legend-line-working-tip = Leva energia de um estado ao outro, com folga.
 legend-line-full = No limite
-legend-line-full-tip = Levou { $share } ou mais do que pode na semana passada.
+legend-line-full-tip = No país: levou { $share } ou mais do que pode na semana passada.
 legend-line-cut = Cortada
-legend-line-cut-tip = Uma frente de guerra ou uma fronteira separa as pontas: não passa energia.
+legend-line-cut-tip = No país: uma frente de guerra ou uma fronteira separa as pontas, e não passa energia.
 legend-line-going-up = Em obra
 legend-line-going-up-tip = Pedida ou em construção: ainda não leva energia.
 tip-systems = Sistema de { $name }, { $states } estados
 tip-systems-short = Falta energia: menos de { $share } da demanda atendida
 tip-systems-alone = Sem ligação em serviço
-tip-systems-use = Pede { $demand } GWh por semana · recebeu { $got } ({ $met })
+tip-systems-use = O sistema pede { $demand } GWh por semana · recebeu { $got } ({ $met })
 tip-systems-waiting = As fábricas esperam mais { $waiting } GWh por semana para trocar de método
 tip-node-start = Clique: iniciar linha aqui
 tip-node-end = Clique: ver a prévia da linha
 map-line-preview = Prévia
 map-short-system =
-    Sistema de { $name }
-    { $met } atendidos, faltam { $lack } GWh
+    Sistema: { $met } atendidos
+    faltam { $lack } GWh
 map-short-state =
-    { $name }
-    { $met } atendidos, faltam { $lack } GWh
+    { $met } atendidos
+    faltam { $lack } GWh
 legend-trade-zone = Zona comercial, no mapa de perto: quanto mais forte o brilho, mais ela compra e vende.
 tip-trade-zone = Zona comercial: { $city } · { $share } do comércio do mundo · { $states ->
     [one] { $states } estado
@@ -703,7 +703,14 @@ law-effect-base-research_state_share = Parcela do gasto com pesquisa pago pelo t
 law-effect-base-research_priority = Quanto o Estado quer gastar com pesquisa acima do habitual, 1 % da receita. É o tamanho do gasto; quem paga é a parcela do Estado na pesquisa.
 law-effect-base-deposit_insurance = Parcela dos depósitos bancários garantidos pelo Estado.
 tip-node-line = Já há linha entre os dois. Clique: ver a linha
-map-system = Sistema de { $name }
+legend-line-full-abroad = No limite, em outro país
+tip-node-crowded = Clique: aproximar para escolher entre { $a } e { $b }
+tip-systems-own = Este estado pede { $demand } GWh por semana · recebeu { $got } ({ $met })
+tip-systems-own-waiting = As fábricas dele esperam mais { $waiting } GWh por semana
+tip-systems-use-alone = Pede { $demand } GWh por semana · recebeu { $got } ({ $met })
+tip-systems-waiting-all = No sistema, as fábricas esperam mais { $waiting } GWh por semana
+legend-line-full-abroad-tip = Levou { $share } ou mais do que pode na semana passada.
+map-system-name = Sistema de { $name }
 
 ## Abrindo uma campanha
 
