@@ -1846,6 +1846,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
+        if res.open_campaign {
+            state.government = None;
+            state.journal = Some(super::journal::Window {
+                picked: Some(crate::journal::LITERACY.to_owned()),
+                ..Default::default()
+            });
+        }
         if res.open_monuments {
             state.government = None;
             state.journal = Some(super::journal::Window {
@@ -2315,6 +2322,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state
                 .sim
                 .send(Command::Issue(GameCommand::Mobilize { tag, on }));
+        }
+        if let (Some(on), Some(tag)) = (res.literacy, state.save.meta.player.clone()) {
+            state
+                .sim
+                .send(Command::Issue(GameCommand::LiteracyCampaign { tag, on }));
         }
         if let (Some(months), Some(tag)) = (res.service_months, state.save.meta.player.clone()) {
             // A longer service keeps men out of work for years: a point to come back to first.

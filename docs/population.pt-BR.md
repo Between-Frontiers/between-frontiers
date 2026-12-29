@@ -372,8 +372,9 @@ média na parcela com escola dos 15–64, nas 94 unidades: 0,3 ponto
   (`econ::monthly::SCHOOLING_ASKED`). A promoção a elas fica limitada pelos trabalhadores de 15–64
   com o nível que ainda não estão nessas profissões; vagas que esperam por eles aparecem na tela
   como "faltam formados".
-- **Campanha de alfabetização.** Comando `GameCommand::LiteracyCampaign`, decidido na aba de
-  orçamento com confirmação; custa a parcela dos analfabetos alcançada vezes o custo por
+- **Campanha de alfabetização.** Comando `GameCommand::LiteracyCampaign`, decidido nas
+  Agendas (grupo Sociedade) com confirmação e oferecido a partir de 10 % dos adultos de 15 a 49 anos
+  sem ler (corte da tela, `campaign_view::OFFERED_FROM`); custa a parcela dos analfabetos alcançada vezes o custo por
   participante, um doze avos por mês, e ensina no ano letivo seguinte (janeiro).
 - **Estudantes fora da força de trabalho.** Ainda não: a força de trabalho continua 40 % de cada
   pop. A rodada mede o tamanho do efeito para o PR seguinte.

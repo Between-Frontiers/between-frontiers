@@ -48,6 +48,8 @@ pub struct Snapshot {
     pub laws: Option<Arc<crate::laws_view::Live>>,
     /// The economic crisis that closed this month, and how many months it lasted.
     pub slump_over: Option<u32>,
+    /// The literacy campaign that ran its years and ended this month.
+    pub campaign_ended: Option<Arc<crate::campaign_view::Ended>>,
     /// The player's journal, read on the first snapshot and then once a month; `None` without
     /// a player, an economy or the rules.
     pub journal: Option<Arc<crate::journal::Journal>>,
@@ -681,6 +683,7 @@ struct Monthly {
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
     slump: SlumpTrack,
+    campaign: crate::campaign_view::CampaignTrack,
 }
 
 /// The economic crisis of the player's country as this session saw it. The simulation forgets a
@@ -1610,6 +1613,15 @@ fn owners_of(
     }
 }
 
+/// The schooling rules and the base price of a primary pupil-year.
+fn schooling_of(rules: &Rules) -> Option<(&bf_sim::demography::education::EducationRules, f64)> {
+    let r = rules.as_ref()?;
+    let price = (r.catalogue.goods.iter())
+        .find(|g| g.key == "schooling")
+        .map_or(0.0, |g| g.base_price.to_f64_lossy());
+    r.education.as_deref().map(|e| (e, price))
+}
+
 impl Monthly {
     fn read(session: &Session, rules: &Rules, extras: &Extras, last: &Monthly) -> Self {
         let influence = influence_of(session, rules, &last.influence);
@@ -1618,9 +1630,17 @@ impl Monthly {
         let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
         let works = works_of(session, rules, &last.works, last.works_trade);
         let works_trade = works.as_ref().map(|w| w.trade);
-        let journal =
-            journal_of(session, rules, &last.journal, works_trade).map(|j| j.with_levels(levels));
+        let campaign = crate::campaign_view::CampaignTrack::read(
+            session.world(),
+            session.player(),
+            session.clock().date,
+            schooling_of(rules),
+            &last.campaign,
+        );
+        let journal = journal_of(session, rules, &last.journal, works_trade)
+            .map(|j| j.with_levels(levels).with_campaign(campaign.view.as_ref()));
         Self {
+            campaign,
             slump: SlumpTrack::read(session, journal.as_deref(), &last.slump),
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
@@ -1686,6 +1706,7 @@ fn snapshot_of(
         figures: monthly.figures,
         journal: monthly.journal,
         slump_over: monthly.slump.over.map(|(_, months)| months),
+        campaign_ended: monthly.campaign.ended,
         population: monthly.population,
         demands: monthly.demands,
         history: monthly.history,
@@ -1727,15 +1748,7 @@ fn snapshot_of(
             session.player(),
             session.clock().date,
             rules.as_ref().and_then(|r| r.catalogue.research),
-            rules.as_ref().and_then(|r| {
-                let price = r
-                    .catalogue
-                    .goods
-                    .iter()
-                    .find(|g| g.key == "schooling")
-                    .map_or(0.0, |g| g.base_price.to_f64_lossy());
-                r.education.as_deref().map(|e| (e, price))
-            }),
+            schooling_of(rules),
         )
         .map(|mut g| {
             // The purchases' view needs the catalogue, which the government's reading has not.

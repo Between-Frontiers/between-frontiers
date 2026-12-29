@@ -2,6 +2,7 @@
 
 pub mod agreements;
 pub mod budget;
+pub mod campaign;
 pub mod country_find;
 pub mod country_panel;
 pub mod crisis;
