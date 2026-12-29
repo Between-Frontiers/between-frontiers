@@ -107,9 +107,24 @@ impl Table {
             && self.denounce.is_empty()
     }
 
-    /// Puts a proposal on the table; `None` when an identical one was refused in the cooldown.
+    /// Puts a proposal on the table; `None` when an identical one was refused in the cooldown,
+    /// counted from the refusal to `date`.
     pub fn propose(&mut self, from: &str, to: &str, proposal: Proposal, date: Date) -> Option<u32> {
-        if self.refused_recently(from, to, &proposal) {
+        self.propose_by(from, to, proposal, date, true)
+    }
+
+    /// [`Table::propose`] for the AI. `by_date` (`Switches::even_peace`) off: a refusal blocks
+    /// until the table forgets it, which it only does in a week with something on it.
+    pub fn propose_by(
+        &mut self,
+        from: &str,
+        to: &str,
+        proposal: Proposal,
+        date: Date,
+        by_date: bool,
+    ) -> Option<u32> {
+        let refused = self.refusal(from, to, &proposal);
+        if refused.is_some_and(|c| !by_date || date < c.may_return()) {
             return None;
         }
         let id = self.next_id;
@@ -126,13 +141,21 @@ impl Table {
         Some(id)
     }
 
-    fn refused_recently(&self, from: &str, to: &str, p: &Proposal) -> bool {
-        self.closed.iter().any(|c| {
+    /// The last time `p` was refused, or lapsed, among what the table still remembers.
+    fn refusal(&self, from: &str, to: &str, p: &Proposal) -> Option<&Closed> {
+        self.closed.iter().rev().find(|c| {
             c.from == from
                 && c.to == to
                 && c.proposal == *p
                 && matches!(c.outcome, Outcome::Refused(_) | Outcome::Lapsed)
         })
+    }
+}
+
+impl Closed {
+    /// The day an identical proposal may come back, 30 days to the month.
+    fn may_return(&self) -> Date {
+        Date::from_days(self.date.to_days() + i64::from(COOLDOWN_MONTHS) * 30)
     }
 }
 
@@ -479,6 +502,19 @@ pub fn locked(
     })
 }
 
+/// `Switches::even_peace`: whether `p`, signed, ends a war: the leaders of its two sides are the
+/// leaders of the two sides of `p` ([`crate::war::fight::signed_peace`]).
+pub fn ends_war(world: &GameWorld, p: &Proposal) -> bool {
+    let leader = |side: &[Tag]| side.first().and_then(|t| index_of(world, t));
+    let (Some(a), Some(b)) = (leader(&p.side_a), leader(&p.side_b)) else {
+        return false;
+    };
+    world.war.conflicts.wars.iter().any(|w| {
+        let leaders = (w.side_a.first().copied(), w.side_b.first().copied());
+        leaders == (Some(a), Some(b)) || leaders == (Some(b), Some(a))
+    })
+}
+
 /// `Switches::country_not_for_sale`: whether `p` ends `party` (its union with another, or the
 /// cession of the last states it holds) in favour of a country it is at war with, while `party`
 /// is not defeated. Defeated is what makes it ask for peace on the enemy's terms: its government
@@ -775,7 +811,8 @@ pub fn respond_with(
         v
     };
     let v = account(world, cat, p, party);
-    if v.total > Fixed::ZERO {
+    let even = v.total == Fixed::ZERO && cat.even_peace && ends_war(world, p);
+    if v.total > Fixed::ZERO || even {
         return (ProposalAnswer::Accept, None);
     }
     let refuse = (ProposalAnswer::Refuse, worst_term(&v));
@@ -841,25 +878,17 @@ pub fn respond_with(
     }
 }
 
-/// When `from` proposing `p` to `to` is blocked by an identical refusal: the date it was refused
-/// (or lapsed) and the date it may come back. For the table's screen.
-pub fn blocked(world: &GameWorld, from: &str, to: &str, p: &Proposal) -> Option<(Date, Date)> {
-    world
-        .treaties
-        .table
-        .closed
-        .iter()
-        .rev()
-        .find(|c| {
-            c.from == from
-                && c.to == to
-                && c.proposal == *p
-                && matches!(c.outcome, Outcome::Refused(_) | Outcome::Lapsed)
-        })
-        .map(|c| {
-            let back = Date::from_days(c.date.to_days() + i64::from(COOLDOWN_MONTHS) * 30);
-            (c.date, back)
-        })
+/// When `from` proposing `p` to `to` on `today` is blocked by an identical refusal: the date it was
+/// refused (or lapsed) and the date it may come back. For the table's screen.
+pub fn blocked(
+    world: &GameWorld,
+    from: &str,
+    to: &str,
+    p: &Proposal,
+    today: Date,
+) -> Option<(Date, Date)> {
+    let c = world.treaties.table.refusal(from, to, p)?;
+    (today < c.may_return()).then(|| (c.date, c.may_return()))
 }
 
 /// The front a clause of kind `kind` waits for in `world` (`None`: it acts), the same reading
@@ -1289,10 +1318,16 @@ impl System<GameWorld> for TableWeek {
     }
 
     fn access(&self) -> Access {
-        Access::new()
+        let a = Access::new()
             .write(crate::treaty_system::TREATIES)
             .write(crate::econ::week::ECON)
-            .write(crate::borders::op::BORDERS)
+            .write(crate::borders::op::BORDERS);
+        // A peace signed today ends its war.
+        if self.cat.even_peace {
+            a.write(crate::war::state::WAR)
+        } else {
+            a
+        }
     }
 
     fn compute(&self, _ctx: &TickCtx, _world: &GameWorld) {}
@@ -1303,5 +1338,8 @@ impl System<GameWorld> for TableWeek {
             return;
         }
         week_full(world, &self.cat, ctx.date, self.own_victory, self.end_years);
+        if self.cat.even_peace {
+            crate::war::system::end_signed(world, ctx.date);
+        }
     }
 }

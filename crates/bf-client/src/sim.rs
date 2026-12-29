@@ -1484,6 +1484,7 @@ fn peace_rules(rules: &Rules) -> crate::treaty_view::Peace {
             .and_then(|f| f.conduct.as_ref())
             .map_or(0, |c| c.rules.support.end_years),
         own_victory: r.switches.ai_peace,
+        today: None,
     }
 }
 
@@ -1535,7 +1536,10 @@ fn treaty_draft_of(
         other,
         proposal,
         true,
-        peace_rules(rules),
+        crate::treaty_view::Peace {
+            today: Some(session.clock().date),
+            ..peace_rules(rules)
+        },
     );
     if weighed.bar == Some(crate::treaty_view::Bar::Country) {
         let setup = rules.as_ref().and_then(|r| r.fight.as_ref());

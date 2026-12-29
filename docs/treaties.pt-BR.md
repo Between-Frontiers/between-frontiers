@@ -796,6 +796,26 @@ fim da guerra somado ao saldo, qualquer pagamento comprava o país inteiro.
 - **A proposta que parte da própria IA cansada** (apoio baixo ou forças muito menores, sem governo
   caído) segue a regra da guerra (`support::part_of`) e pode oferecer a união que lhe exigiram.
 
+### A paz que não custa (chave `even_peace`, desligada)
+
+A IA só assina com saldo acima de zero, e numa paz sem ganho o saldo é o fim da guerra: o que as
+forças dela compram em um ano. Sem compras na semana ele é zero, e a paz simples era recusada.
+
+- **Regra** (`treaty_table::ends_war`): no acordo entre os líderes dos dois lados de uma guerra, a
+  IA aceita também o saldo exatamente zero. Vale para cada membro do lado que responde.
+- **Não muda:** o saldo negativo, o acordo fora da guerra e as recusas que não olham o saldo (terra em
+  paz, país inteiro, dinheiro à vista).
+- **Ceder parte da terra em guerra** não tem preço na conta. Com o saldo em zero, a IA passa a
+  cedê-la de graça, como já faz quando compra material.
+- **O país caído assina o que pediu:** com o governo caído, a união e a cessão do último estado também
+  passam pelo saldo zero, porque `country_not_for_sale` só barra quem não foi derrotado.
+- **A guerra acaba no dia da assinatura** (`war::system::end_signed`), antes das operações de
+  fronteira. Desligada, ela só acaba na segunda-feira seguinte: na semana, as forças rodam antes da
+  mesa e só veem o acordo na rodada de depois.
+- **A proposta recusada volta em seis meses contados pela data** (`Table::propose`). Desligada, a da
+  IA espera a mesa esquecer a recusa, o que só acontece numa semana com algo sobre ela: a rendição
+  oferecida uma vez podia não voltar nunca. A do jogador segue sempre a data.
+
 ### À vista até onde o caixa vai (PG1, chave `payment_within_cash`, desligada)
 
 Decisão do dono em 2026-12-23: PG1 = B e PG1a.

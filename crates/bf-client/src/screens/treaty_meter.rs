@@ -11,7 +11,7 @@ use egui::{Align2, Color32, Rect, RichText, Sense, Shape, Stroke, Ui, pos2, vec2
 
 use crate::keys;
 use crate::text::{country_name, money, money_short};
-use crate::treaty_view::{Account, Bar, Weighed};
+use crate::treaty_view::{Account, Bar, Likely, Weighed};
 use crate::world::World;
 
 fn arg(s: String) -> Arg<'static> {
@@ -82,7 +82,10 @@ pub fn read(w: &Weighed, half: f64) -> Reading {
         None => {}
     }
     let at = Some((total / half) as f32);
-    if w.other_account.terms.is_empty() && w.war_end == 0.0 {
+    // `Switches::even_peace`: the end of a war at no cost.
+    if total == 0.0 && w.likely == Some(Likely::Accept) {
+        says(Some(0.0), "table-meter-even-accepts", 0.0, true)
+    } else if w.other_account.terms.is_empty() && w.war_end == 0.0 {
         says(None, "table-meter-unpriced", 0.0, false)
     } else if total > 0.0 {
         says(at, "table-meter-accepts", total, true)
@@ -325,6 +328,15 @@ mod tests {
     /// whatever else is on the table, and the sentence says how much is missing or to spare.
     #[test]
     fn the_scale_turns_at_the_line_the_answer_turns() {
+        let mut even = weighed(&[], 0.0, None);
+        assert!(!read(&even, 100.0).signs);
+        even.likely = Some(Likely::Accept);
+        let even = read(&even, 100.0);
+        assert_eq!(
+            (even.at, even.words),
+            (Some(0.0), "table-meter-even-accepts")
+        );
+        assert!(even.signs);
         let short = [(ValueTerm::Money, 30.0), (ValueTerm::Territory, -90.0)];
         let short = read(&weighed(&short, 0.0, None), 100.0);
         assert_eq!((short.words, short.amount), ("table-meter-short", 60.0));

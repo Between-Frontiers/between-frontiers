@@ -11,7 +11,9 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
 use bf_sim::treaty_exec::swallowed;
-use bf_sim::treaty_table::{Outcome, ProposalAnswer, ends_undefeated, respond_with, sign_now};
+use bf_sim::treaty_table::{
+    Outcome, ProposalAnswer, ends_undefeated, ends_war, respond_with, sign_now,
+};
 use bf_sim::war::crisis::War;
 use bf_sim::war::fight::signed_peace;
 use bf_sim::war::support::{Fall, Support};
@@ -301,4 +303,38 @@ fn at_war_a_country_signs_its_end_only_once_defeated() {
         "POL"
     ));
     assert!(!ends_undefeated(&world(), &on, &union, "URY"), "at peace");
+}
+
+/// `even_peace`: between the leaders of a war a treaty that gives and takes nothing is signed with a
+/// balance of zero; a loss is not, nor is the same treaty between countries at peace.
+#[test]
+fn a_peace_at_no_loss_is_signed() {
+    let on = ClauseCatalogue {
+        even_peace: true,
+        ..cat().clone()
+    };
+    let plain = |me: &str| {
+        let mut p = deal(me, "URY", vec![gives(ClauseKind::NonAggression)]);
+        p.clauses.pop();
+        p.clauses[0].giver = Side::All;
+        p.clauses[0].receiver = Side::All;
+        p
+    };
+    let answer = |w: &GameWorld, cat: &ClauseCatalogue, p: &Proposal| {
+        respond_with(w, cat, p, "URY", false, Fixed::ZERO).0
+    };
+    let (w, _) = at_war("URY");
+    let p = plain("BRA");
+    assert!(ends_war(&w, &p));
+    assert_eq!(answer(&w, cat(), &p), ProposalAnswer::Refuse);
+    assert_eq!(answer(&w, &on, &p), ProposalAnswer::Accept);
+
+    let mut asks = p.clone();
+    asks.clauses
+        .push(gives(ClauseKind::Payment { amount: Fixed::ONE }));
+    assert_eq!(answer(&w, &on, &asks), ProposalAnswer::Refuse);
+
+    // Argentina is in no war, and between Brazil and Uruguay at peace there is none to end.
+    assert_eq!(answer(&w, &on, &plain("ARG")), ProposalAnswer::Refuse);
+    assert_eq!(answer(&world(), &on, &p), ProposalAnswer::Refuse);
 }

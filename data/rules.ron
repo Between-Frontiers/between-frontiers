@@ -242,6 +242,13 @@
     // land overrun), whatever it is paid. Off: land has no price in war, and any balance above zero
     // buys the whole country.
     country_not_for_sale: false,
+    // A peace at no loss is a peace (`treaty_table::ends_war`, docs/treaties.pt-BR.md, "A paz que não
+    // custa"), with `negotiation`: the AI accepts a treaty between the two leaders of a war whose balance
+    // is exactly zero, as when its forces buy nothing and the end of the war saves it nothing. The
+    // war ends on the day of the signature, and the AI may repeat a refused proposal six months after the
+    // refusal. Off: only a balance above zero is accepted, the war ends a week later and a refusal
+    // blocks until the table forgets it.
+    even_peace: false,
     // PG1b (`treaty_table::rest_as_debt`, docs/treaties.pt-BR.md, "Exigência de crise"), with
     // `crisis`: a payment demanded in a crisis and accepted goes at sight up to the target's cash plus
     // the year's deficit of PG1, and the rest becomes a debt to the demander of twenty years at 5 %.
