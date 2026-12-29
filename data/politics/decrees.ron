@@ -1,0 +1,22 @@
+// Between Frontiers: ruling by decree. Contract: crates/bf-sim/src/decrees.rs (DecreesFile). Read
+// only with the switch `rule_by_decree` (docs/politics.pt-BR.md, "Decreto").
+//
+// Every number here is a DESIGN VALUE.
+(
+    // How grave an emergency has to be, per mille (`emergencies` in bills.ron), and the law that
+    // opens every subject without one.
+    from: 500,
+    powers: "emergency_powers",
+    // Legitimacy lost, per mille of the strength of the groups against it that count, and how many
+    // times as much, per mille, at full legitimacy and at none.
+    price: 300,
+    low: (1000, 2000),
+    // Months to the confirmation, where there are elections, and to the vote that ends it.
+    confirm: 2,
+    ends: 12,
+    // How fast the movements for another law of the subject grow meanwhile, per mille.
+    movements: 1500,
+    // Overturned: years the subject rests, and months the loss takes to fade.
+    rest_years: 2,
+    fade: 12,
+)

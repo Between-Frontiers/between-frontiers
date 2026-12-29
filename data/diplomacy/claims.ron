@@ -33,7 +33,9 @@
 // A claim counts while it is open, from `from` to `until` (inclusive; None: open past 1945). The
 // hostility of the pair gets the claim term whole while it is open (a DESIGN scale, weight in
 // relations.ron). A claim is a pair in both directions; the claimant comes first. "Before 1925"
-// is coded as 1925, the game's start. Ends marked "end: no source" come from general knowledge.
+// is coded as 1925, the game's start. `demand_from`: the first year the claimant may demand the
+// land (switch claim_waits_treaty, off), only where a treaty in force fixes when its fate is settled; until then the claim weighs
+// in the hostility alone (no demand, no casus belli, no entry in another's war). Ends marked "end: no source" come from general knowledge.
 //
 // FRUS: Foreign Relations of the United States, history.state.gov (volume, document, pages).
 // Hansard: House of Commons (HC) or Lords (HL) (date, volume, column). RIAA: Reports of
@@ -52,8 +54,10 @@
         // Teschen: FRUS 1938 v. I, doc. 690, p. 710; ceded on 1 October 1938.
         (claimant: "POL", holder: "CZE", territory: "Teschen", from: 1938, until: Some(1938), states: []),
         // The Saar under the League's commission, to the plebiscite of January 1935 (HL, 15
-        // November 1934, vol. 94, cc. 500-509; FRUS 1935 v. I, doc. 166).
-        (claimant: "GER", holder: "SAA", territory: "Saar", from: 1925, until: Some(1935), states: ["DEU-SL"]),
+        // November 1934, vol. 94, cc. 500-509; FRUS 1935 v. I, doc. 166). demand_from: the Treaty
+        // of Versailles leaves the choice of sovereignty to a vote fifteen years after its entry
+        // into force of 10 January 1920 (art. 49 and the annex to arts. 45-50, paras. 34-35).
+        (claimant: "GER", holder: "SAA", territory: "Saar", from: 1925, until: Some(1935), demand_from: Some(1935), states: ["DEU-SL"]),
         // Northern Ireland: the 1937 Constitution, arts. 2-3 (the original text).
         (claimant: "IRL", holder: "GBR", territory: "Northern Ireland", from: 1937, until: None, states: ["GBR-NORTHERN-IRELAND"]),
         // Bessarabia: the Soviet Union's "disputed territory", FRUS 1932 v. II, doc. 374,

@@ -218,6 +218,14 @@
     // with the land handed over, in 17 with the claim closed by a treaty or its date. Off: the
     // part vanishes that month.
     claim_fades: false,
+    // SA1 (docs/relations.pt-BR.md, "Data da exigência"): the claimant of a land whose fate a
+    // treaty settles at a date (claims.ron, `demand_from`) waits for that year to demand it
+    // or offer to buy it. Off: it may from the first year of the claim.
+    claim_waits_treaty: false,
+    // SA2 (docs/borders.pt-BR.md, "O fim do prazo de uma tutela"): at the end of the term of a
+    // territory an organization governs (diplomacy.ron, `term_years`), its people vote. Off: the
+    // term is not read.
+    ward_vote: false,
     // RV3, step 1 (docs/treaties.pt-BR.md, "A terra na mesa"), with negotiation: in peace the AI
     // signs no treaty that gives away its land or renounces its claim, whatever it is paid. Off: the
     // account values both at nothing, and any payment buys them.
@@ -306,6 +314,11 @@
     // most. Needs `confidence`. Off: each weighs by the part of its own debts, and the creditor of
     // many countries falls below all of them.
     contagion_by_loans: false,
+    // A country without states has no fear (`docs/confidence.pt-BR.md`, "O país que perdeu o último
+    // estado"): it pulls no other country, and its confidence rests at neutral until it has a state
+    // again. Needs `confidence`. Off: its empty market stays in panic and goes on frightening the
+    // others.
+    fear_needs_states: false,
     // The share market (`econ::shares`, `docs/confidence.pt-BR.md`, "A bolsa"): one price of the
     // shares per country, pushed by the last year's gains and by loans against shares; its falls
     // are losses for the investors, the banks and the families that hold shares
@@ -780,6 +793,11 @@
     // order public works beyond the rule, up to 2 % of GDP a year on the debt, and hold January's tax
     // rise; both end with the crisis. Needs `economic_crisis`. Off: the orders do nothing.
     crisis_works: false,
+    // Ruling by decree (docs/politics.pt-BR.md, "Decreto"; data/politics/decrees.ron): in an emergency
+    // about the subject, or under the law of emergency powers, the player puts a law in force at once.
+    // It costs legitimacy, is confirmed two months later where there are elections and voted after a
+    // year. Needs `law_takes_time`. Off: the command does nothing.
+    rule_by_decree: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

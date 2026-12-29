@@ -90,6 +90,7 @@ pub fn main() -> Result<(), String> {
             fertility_before_fall: None,
             borders: None,
             overlord_defends: None,
+            ward_votes: None,
             influence: None,
             war: None,
             trade: None,
@@ -141,6 +142,7 @@ pub fn main() -> Result<(), String> {
             programmes: None,
             governing: None,
             bills: None,
+            decrees: None,
         }),
     );
     let world_supply = |e: &bf_sim::econ::Economy| -> Vec<f64> {
