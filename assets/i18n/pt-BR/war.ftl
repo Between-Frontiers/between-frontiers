@@ -419,10 +419,6 @@ orders-keep = Manter
 orders-nothing = Nada a pedir ainda.
 orders-count = Elementos
 orders-count-tip = Elementos: mil homens em terra, um navio, um avião, uma arma
-orders-asked = { $n ->
-    [1] 1 solicitado
-   *[other] { $n } solicitados
-}
 orders-amount-men = { $men } homens
 orders-amount-ships = { $count ->
     [one] { $n } navio

@@ -521,7 +521,7 @@ fn locked(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
 fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, asked: &Asked) {
     let i18n = cx.i18n;
     let st = &mut *cx.orders;
-    counter(ui, i18n, st, asked);
+    counter(ui, i18n, st, asked.count);
     if view.colonies {
         let options = [
             (false, i18n.tr("orders-home")),
@@ -541,8 +541,8 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("orders-room-tip")));
     let yearly = money_short(i18n, asked.yearly);
     let label = if view.military_year > 0.0 {
-        let share = asked.yearly / view.military_year * 100.0;
-        let share = [("share", arg(crate::text::pct_read(i18n, share)))];
+        let share = asked.yearly / view.military_year;
+        let share = [("share", arg(crate::text::share_text(i18n, share, 1)))];
         i18n.tr_args("orders-cost-yearly-share", &share)
     } else {
         i18n.tr("orders-cost-yearly")
@@ -607,8 +607,7 @@ fn answers(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
 }
 
 /// How many elements: a step of one, ten or a hundred, or the number typed.
-fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, asked: &Asked) {
-    let count = asked.count;
+fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, count: u32) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
         let label = bf_ui_kit::body(ui, &i18n.tr("orders-count"));
@@ -649,10 +648,6 @@ fn counter(ui: &mut Ui, i18n: &I18n, st: &mut OrdersUi, asked: &Asked) {
         if let Some(to) = step.map(|x| x as u32).or(to) {
             st.count = to;
             st.confirming = false;
-        }
-        if asked.kept < count {
-            let n = [("n", Arg::Num(f64::from(count)))];
-            bf_ui_kit::small(ui, &i18n.tr_args("orders-asked", &n));
         }
     });
 }

@@ -261,8 +261,8 @@ fn the_cases_of_new_forces() {
     print(&mut h, "i-queue-stalled");
     drop(h);
 
-    // E: what is bought abroad, by a country with a treaty's cap on it and by one without.
-    for (tag, unit) in [("HUN", "cavalry"), ("CHL", "fighter")] {
+    // E: what is bought abroad, and a treaty that bans the type (Germany's aircraft).
+    for (tag, unit) in [("HUN", "cavalry"), ("CHL", "fighter"), ("GER", "infantry")] {
         let s = campaign(tag, &[(unit, 4)], Date::new(1925, 3, 2));
         let mut h = folder(tag, &s, tag, "pt-BR", SMALL);
         forces::open_orders(&h.ctx);

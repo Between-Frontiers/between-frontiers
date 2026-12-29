@@ -421,7 +421,6 @@ orders-keep = Keep it
 orders-nothing = Nothing to order yet.
 orders-count = Elements
 orders-count-tip = Elements: 1,000 men on land, one ship, one aircraft, one weapon
-orders-asked = { $n } asked for
 orders-amount-men = { $men } men
 orders-amount-ships = { $count ->
     [one] { $n } ship
