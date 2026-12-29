@@ -1,6 +1,8 @@
 //! Prints of the research screen: what a technology opens, and the way back from a unit.
 //! `cargo test -p bf-client --release --test shots_research -- --ignored`; images in
 //! `target/screenshots/research/`.
+#[path = "common/rules_env.rs"]
+mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
@@ -40,6 +42,8 @@ fn save_shot(h: &mut Harness<'_, App>, name: &str) {
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn research_unlocks() {
+    // The three tests of this binary run at once, and each reads `BF_RULES`.
+    let _env = rules_env::rules_env();
     let user = std::env::temp_dir().join(format!("bf-shots-research-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let save = campaign(&user.join("save"), "GBR", Date::new(1926, 2, 1));
@@ -106,6 +110,8 @@ fn research_unlocks() {
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn research_goal() {
+    // The three tests of this binary run at once, and each reads `BF_RULES`.
+    let env = rules_env::rules_env();
     let user = std::env::temp_dir().join(format!("bf-shots-goal-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
@@ -113,8 +119,7 @@ fn research_goal() {
     let tree = rules.tree.as_ref().expect("the tree");
     // With the war on, for the nuclear programme the warning leads to.
     const RULES: &str = "forces,war";
-    // SAFETY: the client takes its switches from `BF_RULES`; one thread.
-    unsafe { std::env::set_var("BF_RULES", RULES) };
+    env.set(RULES);
     let switches = data.switches.with(RULES).expect("switches");
     let mut s = session("GBR", Date::new(1926, 2, 1), switches);
     let c = s
@@ -287,8 +292,6 @@ fn research_goal() {
             }
         }
     }
-    // SAFETY: as above.
-    unsafe { std::env::remove_var("BF_RULES") };
     let _ = std::fs::remove_dir_all(&user);
 }
 
@@ -298,6 +301,8 @@ fn research_goal() {
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn research_stopped() {
+    // The three tests of this binary run at once, and each reads `BF_RULES`.
+    let env = rules_env::rules_env();
     let user = std::env::temp_dir().join(format!("bf-shots-stopped-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
@@ -311,8 +316,7 @@ fn research_stopped() {
         (693, "forces,war", "liquid_fuel_rocket"),
         (694, "", "thermonuclear_weapon"),
     ] {
-        // SAFETY: the client takes its switches from `BF_RULES`; one thread.
-        unsafe { std::env::set_var("BF_RULES", rules) };
+        env.set(rules);
         let switches = data.switches.with(rules).expect("switches");
         let mut s = session("GBR", Date::new(1926, 2, 1), switches);
         let tree = data.rules().tree.expect("the tree");
@@ -346,8 +350,6 @@ fn research_stopped() {
             save_shot(&mut h, &tag);
         }
     }
-    // SAFETY: as above.
-    unsafe { std::env::remove_var("BF_RULES") };
     let _ = std::fs::remove_dir_all(&user);
 }
 
