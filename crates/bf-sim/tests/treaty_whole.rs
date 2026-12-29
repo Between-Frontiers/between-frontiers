@@ -160,7 +160,7 @@ fn a_country_of_one_state_that_cedes_it_is_annexed() {
         panic!("signed");
     };
     assert!(
-        matches!(&why, Why::NotHeld { state, country } if state == "URY" && country == "URY"),
+        matches!(&why, Why::Gone { country } if country == "URY"),
         "{why}"
     );
     assert_eq!(treasuries(&w), before);
