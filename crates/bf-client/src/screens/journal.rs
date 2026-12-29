@@ -9,6 +9,7 @@ use bf_ui_kit::tokens::{color, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, TitlePath, WindowSize};
 use egui::{Align2, Color32, Rect, Sense, Stroke, Ui, Vec2};
 
+use super::list_tools::ListTools;
 use super::region;
 use crate::journal::{Arg, Cmp, Condition, Entry, Journal, Kind, Label, Tone, Value};
 use crate::text::{date_long, money};
@@ -1305,6 +1306,14 @@ pub fn show(
                         bf_ui_kit::small(ui, &i18n.tr("journal-agendas-none"));
                         bf_ui_kit::gap(ui, space::SM);
                     }
+                    let entries = journal.entries.iter().filter(|e| e.slump.is_none());
+                    let mut tools = ListTools::new("agendas", entries.collect());
+                    for g in AGENDAS.iter().chain(&FOLLOWED) {
+                        tools = tools.filter(i18n.tr(g), move |e| group_key(&e.kind) == *g);
+                    }
+                    let shown: Vec<&Entry> = tools
+                        .filter(i18n.tr("list-agendas-pinned"), |e| pinned.contains(&e.id))
+                        .show(ui, i18n, |e| text(i18n, world, &e.title));
                     for (i, g) in AGENDAS.iter().chain(&FOLLOWED).enumerate() {
                         if i == AGENDAS.len() {
                             bf_ui_kit::gap(ui, space::SM);
@@ -1313,10 +1322,10 @@ pub fn show(
                             bf_ui_kit::gap(ui, space::XS);
                         }
                         let g = *g;
-                        let entries: Vec<&Entry> = journal
-                            .entries
+                        let entries: Vec<&Entry> = shown
                             .iter()
-                            .filter(|e| e.slump.is_none() && group_key(&e.kind) == g)
+                            .copied()
+                            .filter(|e| group_key(&e.kind) == g)
                             .collect();
                         if entries.is_empty() {
                             continue;

@@ -156,6 +156,7 @@ pub fn show(
         .collect();
     // The search by name and the place, shared with the buildings tab.
     let colonies = !country.colonial_states.is_empty();
+    let all = rows.len();
     let needle = crate::text::folded(search.trim());
     rows.retain(|r| {
         (needle.is_empty() || crate::text::folded(&r.name).contains(&needle))
@@ -188,7 +189,10 @@ pub fn show(
         ui,
         &i18n.tr_args(
             "states-basis",
-            &[("n", bf_i18n::Arg::Num(rows.len() as f64))],
+            &[(
+                "n",
+                bf_i18n::Arg::String(super::list_tools::count(i18n, rows.len(), all)),
+            )],
         ),
     );
     bf_ui_kit::gap(ui, space::SM);
@@ -265,6 +269,12 @@ pub fn show(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             super::scroll_keys(ui);
+            let none = i18n.tr("list-tools-none");
+            if rows.is_empty() && super::list_tools::none(ui, i18n, "states", &none) {
+                search.clear();
+                *place = Place::All;
+                ui.ctx().request_repaint();
+            }
             for (j, row) in rows.iter().enumerate() {
                 // "(colony)" only where metropole and colonies are listed together; the line grows
                 // with a name that wraps.

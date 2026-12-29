@@ -187,3 +187,19 @@ These hold over A to J where they disagree.
 | K17 | A10 | a ladder of generations: the one an order gets under a thick band, the next with what changes and its sign, the rest only by name. A type of one generation has no ladder | `orders::ladder` |
 | K18 | F2, K6 | an order under way: type and origin, amount, how far or why it is stopped, month of delivery, each in its column. The head counts the stopped ones, also when closed | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | what limits or delays an order is beside its numbers and never pushes the button: danger ink for what cuts it, common ink for a delay | `orders::notice` |
+
+## L. Long lists
+
+These hold over A to K where they disagree.
+
+| # | When | Then | Component |
+|---|---|---|---|
+| L1 | a list may pass twenty items | it has a search by name that leaves accents aside, a filter where the items differ in kind, an order and the count "12 of 160". No exception: a grouped list keeps its groups and gains the search and at least "the game's order" and "A to Z" | `list::tools`; in a screen, `list_tools::ListTools` |
+| L2 | the list holds twenty items or fewer now | the tools stay out, unless one of them is in use | `ListTools` |
+| L3 | the search or the filter leaves nothing | it says so and offers "Clear"; the order stays | `list::none` |
+| L4 | the items are also picked on the map | the search holds for both | `list_tools::finds` |
+| L5 | a line out of sight is marked or picked | the mark stays and the last button states the whole reach (K12) | |
+| L6 | a list is cut in the code | it says how many are left out, never in silence | |
+
+Ratchet (`crates/bf-client/tests/long_lists.rs`): each file of `screens/` declares the long lists it draws,
+and the ones that still lack the tools only go down.

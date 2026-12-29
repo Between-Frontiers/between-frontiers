@@ -9,6 +9,7 @@ use egui::{Rect, Sense, Ui};
 
 use crate::app::Shared;
 use crate::keys::{self, Category, chord_label, id};
+use crate::text::folded;
 
 /// The open sheet: what the player searched.
 #[derive(Clone, Debug, Default)]
@@ -26,7 +27,7 @@ pub struct Row {
 /// Every command that has a key, by category, in the registry's order; those that `query`
 /// finds in their name or keys (case and accents aside).
 pub fn rows(shared: &Shared, query: &str) -> Vec<Row> {
-    let q = fold(query.trim());
+    let q = folded(query.trim());
     let layout = shared.keys.config().layout;
     let mut out = Vec::new();
     for category in Category::ALL {
@@ -45,8 +46,8 @@ pub fn rows(shared: &Shared, query: &str) -> Vec<Row> {
             }
             let name = shared.i18n.tr(&def.name_key());
             if !q.is_empty()
-                && !fold(&name).contains(&q)
-                && !keys.iter().any(|k| fold(k).contains(&q))
+                && !folded(&name).contains(&q)
+                && !keys.iter().any(|k| folded(k).contains(&q))
             {
                 continue;
             }
@@ -151,20 +152,4 @@ pub fn show(ui: &mut Ui, screen: Rect, shared: &Shared, sheet: &mut Sheet) -> bo
             });
     });
     open
-}
-
-/// Folds a name for search: lower case, accents off.
-fn fold(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            c => c,
-        })
-        .collect()
 }

@@ -11,6 +11,7 @@ pub mod dossier;
 pub mod figures;
 pub mod flow;
 pub mod icons;
+pub mod list;
 pub mod methods;
 pub mod months;
 pub mod orders;

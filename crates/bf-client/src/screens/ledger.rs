@@ -10,6 +10,7 @@ use bf_ui_kit::{dossier, figure, ink, surface::Ink};
 use egui::{Rect, RichText, Sense, Ui, vec2};
 
 use super::government::TabContext;
+use super::list_tools::{self, ListTools};
 use crate::keys;
 use crate::ledger_view::{LedgerView, Line, Standing};
 use crate::text::{country_name, money, money_short};
@@ -107,10 +108,34 @@ fn scrolled(ui: &mut Ui, id: impl std::hash::Hash + std::fmt::Debug, add: impl F
 }
 
 fn tables(ui: &mut Ui, cx: &mut TabContext<'_>, v: &LedgerView) {
+    let i18n = cx.i18n;
+    // One search for both sides.
+    let mut tools = ListTools::new("ledger", v.lines.iter().collect());
+    for s in [Standing::Arrears, Standing::Moratorium, Standing::Broken] {
+        tools = tools.filter(i18n.tr(s.key()), move |l| l.standing == s);
+    }
+    let shown = tools
+        .sort(i18n.tr("ledger-col-balance"), |a, b| {
+            b.principal.total_cmp(&a.principal)
+        })
+        .sort(i18n.tr("ledger-col-annuity"), |a, b| {
+            b.annuity.total_cmp(&a.annuity)
+        })
+        .sort(i18n.tr("ledger-col-years"), |a, b| {
+            a.years_left.cmp(&b.years_left)
+        })
+        .show(ui, i18n, |l| country_name(i18n, &l.other));
     for (by_us, head) in [(true, "ledger-we-owe"), (false, "ledger-owed-to-us")] {
         bf_ui_kit::heading(ui, &cx.i18n.tr(head));
-        let lines: Vec<&Line> = v.owed(by_us).collect();
-        if lines.is_empty() {
+        let all = v.owed(by_us).count();
+        let lines: Vec<&Line> = shown
+            .iter()
+            .copied()
+            .filter(|l| l.owed_by_us == by_us)
+            .collect();
+        if lines.is_empty() && all > 0 {
+            bf_ui_kit::muted(ui, &list_tools::count(i18n, 0, all));
+        } else if lines.is_empty() {
             bf_ui_kit::muted(ui, &cx.i18n.tr("ledger-nothing"));
         } else {
             let w = widths(ui, cx.i18n);
@@ -118,7 +143,7 @@ fn tables(ui: &mut Ui, cx: &mut TabContext<'_>, v: &LedgerView) {
             for l in &lines {
                 row(ui, cx, l, &w);
             }
-            totals(ui, cx.i18n, &lines, &w);
+            totals(ui, cx.i18n, &lines, all, &w);
         }
         bf_ui_kit::gap(ui, space::MD);
     }
@@ -255,8 +280,8 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, l: &Line, w: &Widths) {
 }
 
 /// The totals under the columns they add up, between the lines that close an account; the sums in
-/// full on hover.
-fn totals(ui: &mut Ui, i18n: &I18n, lines: &[&Line], w: &Widths) {
+/// full on hover. Of a list the player narrowed, it says of how many of `all`.
+fn totals(ui: &mut Ui, i18n: &I18n, lines: &[&Line], all: usize, w: &Widths) {
     let sum = |f: fn(&Line) -> f64| lines.iter().map(|l| f(l)).sum::<f64>();
     let arrears = sum(|l| l.arrears);
     let (balance, annuity) = (sum(|l| l.principal), sum(|l| l.annuity));
@@ -270,10 +295,14 @@ fn totals(ui: &mut Ui, i18n: &I18n, lines: &[&Line], w: &Widths) {
             .color(tone)
     };
     let c = columns(r.shrink2(vec2(space::SM, 0.0)), w);
+    let mut label = i18n.tr("gov-debt-total");
+    if lines.len() < all {
+        label = format!("{label} · {}", list_tools::count(i18n, lines.len(), all));
+    }
     cell(
         ui,
         c[0],
-        RichText::new(i18n.tr("gov-debt-total"))
+        RichText::new(label)
             .font(sans_semibold(size::SMALL))
             .color(tone),
         false,

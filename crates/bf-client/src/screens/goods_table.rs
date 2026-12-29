@@ -11,6 +11,7 @@ use bf_ui_kit::tokens::{color, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Ui, vec2};
 
+use super::list_tools;
 use crate::good_situation::{Situation, Trend, Why, limits};
 use crate::goods_view::{GoodRow, GoodsView};
 use crate::keys;
@@ -277,19 +278,12 @@ pub fn show(
                 bf_ui_kit::small(ui, &label);
             },
         );
+        let left = kept(i18n, v, st).len();
+        bf_ui_kit::small(ui, &list_tools::count(i18n, left, v.goods.len()));
     });
     bf_ui_kit::gap(ui, space::XS);
 
-    let name = |g: &GoodRow| i18n.tr(&format!("good-{}", g.key));
-    let q = folded(st.query.trim());
-    let mut rows: Vec<(String, &GoodRow)> = v
-        .goods
-        .iter()
-        .filter(|g| st.situation.is_none_or(|s| s == g.situation))
-        .filter(|g| st.category.as_deref().is_none_or(|c| c == g.category))
-        .map(|g| (name(g), g))
-        .filter(|(n, _)| q.is_empty() || folded(n).contains(&q))
-        .collect();
+    let mut rows = kept(i18n, v, st);
     // By name first, so that equals keep an order that can be followed.
     rows.sort_by_cached_key(|(n, _)| folded(n));
     let most = |f: fn(&GoodRow) -> f64| {
@@ -391,7 +385,13 @@ pub fn show(
         .show(ui, |ui| {
             super::scroll_keys(ui);
             if rows.is_empty() {
-                bf_ui_kit::muted(ui, &i18n.tr("goods-none"));
+                let clear = list_tools::none(ui, i18n, "goods", &i18n.tr("goods-none"));
+                if clear {
+                    st.situation = None;
+                    st.category = None;
+                    st.query.clear();
+                    ui.ctx().request_repaint();
+                }
             }
             for (j, (name, g)) in rows.iter().enumerate() {
                 let open = st.open == Some(g.good);
@@ -439,6 +439,18 @@ pub fn show(
             }
         });
     goto
+}
+
+/// The goods the filters and the search let through, with their names.
+fn kept<'a>(i18n: &I18n, v: &'a GoodsView, st: &GoodsUi) -> Vec<(String, &'a GoodRow)> {
+    let q = folded(st.query.trim());
+    v.goods
+        .iter()
+        .filter(|g| st.situation.is_none_or(|s| s == g.situation))
+        .filter(|g| st.category.as_deref().is_none_or(|c| c == g.category))
+        .map(|g| (i18n.tr(&format!("good-{}", g.key)), g))
+        .filter(|(n, _)| q.is_empty() || folded(n).contains(&q))
+        .collect()
 }
 
 /// A filter of a row of them; whether it was pressed.

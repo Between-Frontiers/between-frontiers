@@ -22,7 +22,7 @@ use crate::build_orders::BuildOrder;
 use crate::good_situation::{Situation, Why};
 use crate::hud::GAP;
 use crate::keys;
-use crate::text::money_short;
+use crate::text::{folded, money_short};
 use crate::works_view::{WorkRow, WorksView};
 use crate::world::World;
 
@@ -380,14 +380,14 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.sector = s;
         }
     });
-    let needle = lens.search.trim().to_lowercase();
+    let needle = folded(lens.search.trim());
     let mut rows: Vec<(&KindLine, String)> = (view.kinds.iter())
         .filter(|k| lens.sector.is_none_or(|s| s == k.group))
         .map(|k| (k, building_name(i18n, &k.building)))
         .filter(|(k, name)| {
-            let good = k.good.as_ref().map(|g| good_name(i18n, g).to_lowercase());
+            let good = k.good.as_ref().map(|g| folded(&good_name(i18n, g)));
             needle.is_empty()
-                || name.to_lowercase().contains(&needle)
+                || folded(name).contains(&needle)
                 || good.is_some_and(|g| g.contains(&needle))
         })
         .collect();
@@ -407,7 +407,8 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     let folds = lens.order == Order::Needed && needle.is_empty();
     let wanted = rows.iter().filter(|(k, _)| k.wanted()).count();
     let hidden = if folds { rows.len() - wanted } else { 0 };
-    bf_ui_kit::small(ui, &i18n.tr("build-heads"));
+    let left = super::list_tools::count(i18n, rows.len(), view.kinds.len());
+    bf_ui_kit::small(ui, &format!("{} · {left}", i18n.tr("build-heads")));
     dossier::scroll(ui, "build-kinds", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         if rows.is_empty() {
@@ -925,13 +926,13 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
     let i18n = src.i18n;
     let rows = src.works.map_or(&[][..], |w| &w.rows);
     let groups = groups(src, rows);
-    let needle = lens.queue_search.trim().to_lowercase();
+    let needle = folded(lens.queue_search.trim());
     let mut shown: Vec<&Group<'_>> = (groups.iter())
         .filter(|g| lens.queue_state.is_none_or(|s| g.rows[0].state == s))
         .filter(|g| {
             needle.is_empty()
-                || g.name.to_lowercase().contains(&needle)
-                || g.state.to_lowercase().contains(&needle)
+                || folded(&g.name).contains(&needle)
+                || folded(&g.state).contains(&needle)
         })
         .collect();
     let end = |g: &Group<'_>| g.rows.last().and_then(|r| r.weeks).unwrap_or(i64::MAX);

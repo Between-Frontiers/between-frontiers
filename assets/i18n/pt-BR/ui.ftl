@@ -651,20 +651,11 @@ laws-army-budget = O orçamento de hoje paga { $men } homens; acima disso, o ex�
 cmd-system-pick-find = Procurar país pelo nome
     .short = Procurar país
 pick-find = Procurar país
-pick-find-count = { $n ->
-    [0] nenhum país
-    [one] um país
-   *[other] { $n } países
-    }
 
 ## Escolher um país pelo nome (teclado)
 find-country = Escolher país pelo nome…
 find-country-cancel = Cancelar
 find-country-change = trocar
-find-country-count = { $n ->
-    [1] 1 país
-   *[other] { $n } países
-}
 cmd-window-scroll-down = Rolar a janela para baixo
     .short = Rolar ↓
 cmd-window-scroll-up = Rolar a janela para cima

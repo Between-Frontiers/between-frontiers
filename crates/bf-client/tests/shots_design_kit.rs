@@ -19,8 +19,8 @@ use bf_ui_kit::polity::{Asking, Level, Person, Standing, block_head, opened, par
 use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
-    Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
-    tree, warn, warn_link, warn_row,
+    Trend, collapse, columns, heading, link, list, noted, page_tabs, segmented, small,
+    stat_row_label, tree, warn, warn_link, warn_row,
 };
 use egui::Ui;
 use egui_kittest::Harness;
@@ -325,6 +325,22 @@ fn lists(ui: &mut Ui) {
         .show(ui, |ui, _| {
             small(ui, "Crédito mais barato para as empresas.");
         });
+    });
+    block(ui, "L1 Ferramentas de lista", |ui| {
+        let words = list::Words {
+            search: "Buscar…",
+            show: "Mostrar",
+            sort: "Ordenar por",
+        };
+        let filters = ["tudo", "só as colônias"].map(String::from);
+        let sorts = ["ordem do jogo", "A a Z"].map(String::from);
+        let mut state = list::State::default();
+        list::tools(ui, "gallery", &mut state, &words, &filters, &sorts, |_| {
+            "160 de 160".to_owned()
+        });
+    });
+    block(ui, "L3 Lista vazia", |ui| {
+        list::none(ui, "Nenhum item com essa busca ou esse filtro.", "Limpar");
     });
     block(ui, "C3 a C5 Recolhido", |ui| {
         collapse(ui, "gallery.fold", "8 grupos indiferentes");
