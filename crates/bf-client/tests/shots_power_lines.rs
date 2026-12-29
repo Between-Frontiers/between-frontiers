@@ -139,7 +139,8 @@ fn hover(h: &mut Game<'_>, part: &str) {
 fn press(h: &mut Game<'_>, part: &str) {
     // A folder has others of the same name over and under what is in sight.
     let sight = h.ctx.content_rect().shrink2(egui::vec2(0.0, 40.0));
-    let sight = sight.with_min_y(180.0);
+    // The page of a folder starts under its title: what is higher is cut off, and takes no click.
+    let sight = sight.with_min_y(240.0);
     let all: Vec<_> = h.query_all_by_label_contains(part).collect();
     let seen = all.iter().find(|n| sight.contains(n.rect().center()));
     seen.or(all.first())
