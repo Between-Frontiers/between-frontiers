@@ -60,6 +60,7 @@ tile-balance-tip = Annual estimate = last week's (revenue − spending) × 52. I
 tile-taxes = Taxes
 tile-taxes-tip = Last week's taxes × 52 ÷ last year's GDP.
 tile-first-week = The first week has not closed yet: the figure shows on Monday.
+tile-expected = Figure expected for the first week, which closes on Monday.
 tile-debt = Public debt
 tile-debt-tip = Bonds and central bank debt ÷ last year's GDP. Excludes intergovernmental debt.
 tile-gdp-with-colonies = Last year's GDP includes colonies.
