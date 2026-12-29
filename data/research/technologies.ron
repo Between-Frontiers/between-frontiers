@@ -41,6 +41,9 @@
 //
 // `practice`: spread by teaching people to use what is already bought or made elsewhere, not by a
 // laboratory or a factory (switch `practice_path`; docs/research.pt-BR.md, "Caminho da prática").
+// `mass_higher_education` would be `HigherEducation`, but the simulated enrolment of the universities
+// passes 15 % in the United States by 1930 (history: after 1945). It stays a product until that is
+// calibrated; then this line comes back.
 //
 // 1925 start: era-0 technologies have a default stage and the countries that differ; later ones
 // are unknown, except those already understood (science) somewhere in 1925.
@@ -1196,7 +1199,6 @@
         (
             key: "mass_higher_education",
             field: "society",
-            practice: Some(HigherEducation),
             era: 2,
             requires: ["mass_schooling", "radio"],
             demonstrated: 1944,
