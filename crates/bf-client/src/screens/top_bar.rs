@@ -31,8 +31,6 @@ const ROW_H: f32 = 26.0;
 const PAD: f32 = 10.0;
 const TIME_H: f32 = 56.0;
 
-/// Rightmost screen x of the country figures on the left.
-const HUD_RIGHT: f32 = MARGIN + BANNER.x - 6.0 + COL_W * COLS as f32 + PAD * 2.0 + 6.0;
 /// Lowest screen y used by the HUD on the right, for panels placed under it.
 pub const RIGHT_BOTTOM: f32 = MARGIN + TIME_H + MARGIN;
 /// Lowest screen y used by the country figures on the left, for windows across the screen.
