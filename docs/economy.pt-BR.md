@@ -426,6 +426,10 @@ não há, nada muda: com nenhum prédio declarando, a rodada de 101 anos dá o h
 nível a carvão; os outros quatro métodos valem 1. A conta é a eletricidade do nível (3,33 vezes) vezes o
 custo por kW, com o mesmo aproveitamento de 65 % nas duas:
 
+A mesma chave faz a obra do Estado pagar o capital do método que ergue (`public::level_points`). Sem ela,
+toda obra do Estado custa um nível do primeiro método, também nos prédios das bombas, que declaram o
+capital com ou sem a chave.
+
 | Lugar e época | Nuclear ÷ carvão, por kW |
 |---|---|
 | Canadá, Pickering A (1971–73) e Lambton (1969–70) | 2,8 (Marczak, McMaster, 1982, p. 148) |

@@ -52,6 +52,29 @@ fn a_switch_and_a_work_cost_the_same() {
     }
 }
 
+/// With the switch off the state pays the first method's capital for every work, also in the bombs'
+/// plants, whose methods declare theirs with or without it.
+#[test]
+fn without_the_switch_the_states_works_cost_the_first_method() {
+    for (switches, follows) in [("", false), ("nuclear_capital", true)] {
+        let data = load(switches);
+        let cat = &data.catalogue;
+        let kind = cat.building("weapon_core_plant").unwrap();
+        let cg = cat.construction.unwrap();
+        let reactor = cat.buildings[kind]
+            .methods
+            .iter()
+            .position(|m| m.key == "production_reactor")
+            .unwrap();
+        assert!(cat.buildings[kind].methods[reactor].capital.unwrap() < Fixed::ONE);
+        let points = |method| level_points(cat, kind, method, cg, Fixed::ONE);
+        assert_eq!(points(reactor) < points(0), follows, "{switches}");
+        if !follows {
+            assert_eq!(points(reactor), points(0));
+        }
+    }
+}
+
 /// The switch is about the power plants: the bombs' plants keep the capital they declare without it.
 #[test]
 fn the_other_buildings_keep_their_capital() {

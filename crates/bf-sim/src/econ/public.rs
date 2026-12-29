@@ -508,7 +508,8 @@ pub fn coverage(cat: &Catalogue, r: &Region, kind: Option<usize>, per_person: Fi
 
 /// Construction points a level of `kind` built with `method` costs, in points at the base price of
 /// construction: a level of the building's first method (`monthly::level_capital`), times the
-/// method's share where the building declares capital by method (`Method::capital`).
+/// method's share where the building declares capital by method (`Method::capital`) and the works
+/// follow it (`Catalogue::works_by_method`).
 pub fn level_points(
     cat: &Catalogue,
     kind: usize,
@@ -518,8 +519,8 @@ pub fn level_points(
 ) -> Fixed {
     let first = super::monthly::level_capital(cat, kind, 0, tfp);
     let level = match cat.buildings[kind].methods[method].capital {
-        Some(share) => first * share,
-        None => first,
+        Some(share) if cat.works_by_method => first * share,
+        _ => first,
     };
     level / cat.goods[construction as usize].base_price
 }

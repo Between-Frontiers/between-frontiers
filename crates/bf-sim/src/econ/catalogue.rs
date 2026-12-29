@@ -217,6 +217,9 @@ pub struct Catalogue {
     /// The plants' wear the fund makes good by month, ten-thousandths a year, in the place of the
     /// upkeep basket (`game::Switches::upkeep_replaces_wear`); `None` off.
     pub replaced_wear: Option<i64>,
+    /// The state's works cost the capital their method declares, as the private builder's do
+    /// (`game::Switches::nuclear_capital`); off, every method costs what the first one does.
+    pub works_by_method: bool,
     /// The lines that carry power between states (`game::Switches::power_lines`,
     /// `econ::power_lines`); `None` off.
     pub power_lines: Option<std::sync::Arc<super::power_lines::PowerLinesRules>>,
@@ -529,6 +532,7 @@ impl Catalogue {
             upkeep_basket: basket(&purchases.upkeep)?,
             spare_ceiling: Fixed::from_int(i64::from(purchases.upkeep_rules.spare_ceiling)),
             replaced_wear: None,
+            works_by_method: false,
             power_lines: None,
             good_group: {
                 let mut group = vec![None; goods.len()];

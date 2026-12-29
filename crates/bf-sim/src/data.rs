@@ -1006,6 +1006,7 @@ impl GameData {
         if switches.upkeep_replaces_wear {
             catalogue.replaced_wear = Some(rules.replaced_wear);
         }
+        catalogue.works_by_method = switches.nuclear_capital;
         let education_1925: Option<crate::demography::education::EducationFile> =
             optional(&scenario.join("education.ron"))?;
         if switches.practice_path && !switches.schooling {
