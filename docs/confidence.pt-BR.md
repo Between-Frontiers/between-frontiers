@@ -1954,6 +1954,9 @@ começa. Com a chave, enquanto a crise está aberta o jogador pode dar duas orde
     com peso zero não recebe. Escola e hospital nas colônias continuam na verba colonial.
   - **Fora da verba de sempre:** a obra da ordem não conta no que a regra já prometeu, senão a ordem encolheria a verba
     normal. O caixa que ela gasta conta.
+  - **No ouro e abaixo do mínimo legal, nada começa** (`GoldState::short`), e a licença junta some, como com o crédito
+    fechado. Sem isso, uma semana de volta ao mínimo começaria de uma vez tudo o que os meses abaixo dele juntaram. As
+    obras começadas seguem. O jogador que preferir a obra ao ouro sai do padrão na decisão das Agendas.
   - Com mais de um ano de obra da ordem na fila, a verba espera. Tirar a ordem apaga a licença.
 - **Segurar o imposto:** em janeiro nenhuma alíquota sobe; o que a regra baixar continua valendo.
 

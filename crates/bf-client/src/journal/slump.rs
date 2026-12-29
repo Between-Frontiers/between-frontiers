@@ -94,17 +94,34 @@ pub struct OrdersView {
     pub debt: f64,
     /// Percent a year, of the bonds.
     pub rate: f64,
-    /// On gold: the reserves over the money, and the cover from which lenders start to leave.
-    pub cover: Option<(f64, f64)>,
+    pub cover: Option<Cover>,
+}
+
+/// Of a country on gold: the reserves over the money.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    pub now: f64,
+    /// What the law asks for.
+    pub legal: f64,
+    /// Lenders start to leave from here.
+    pub leaves: f64,
+    /// Under the legal one by the week's reading: the order begins nothing.
+    pub short: bool,
 }
 
 fn orders(world: &GameWorld, c: usize, m: &Market, rules: &Rules<'_>) -> OrdersView {
     let cover = (rules.gold.zip(world.gold.countries.get(c)))
         .filter(|(_, g)| g.regime == Regime::Gold)
         .and_then(|(r, g)| {
-            let floor = *r.legal_cover.get(c)? * r.floor;
+            let legal = *r.legal_cover.get(c)?;
+            let floor = legal * r.floor;
             let leaves = floor + floor * rules.risk_band.unwrap_or_default();
-            Some((f(g.cover), f(leaves)))
+            Some(Cover {
+                now: f(g.cover),
+                legal: f(legal),
+                leaves: f(leaves),
+                short: world.gold.short(c),
+            })
         });
     let o = world.crisis_orders.of(c);
     let gdp = f(m.gdp_last_year);
@@ -130,7 +147,7 @@ fn orders(world: &GameWorld, c: usize, m: &Market, rules: &Rules<'_>) -> OrdersV
 }
 
 /// The first thing that holds the works ordered back: the lenders, the building trade, then what
-/// the month's account says.
+/// the month's account says. The gold ([`Cover::short`]) is told apart, before any order is given.
 fn held(
     world: &GameWorld,
     c: usize,
@@ -149,7 +166,7 @@ fn held(
         return label("slump-orders-builders").value("met", Value::Share(met));
     }
     label(match account.map_or(Held::Waiting, |a| a.held) {
-        Held::Waiting | Held::Lenders => "slump-orders-waiting",
+        Held::Waiting | Held::Lenders | Held::Gold => "slump-orders-waiting",
         Held::Saving => "slump-orders-saving",
         Held::Queue => "slump-orders-queue",
         Held::Nothing => "slump-orders-nothing",

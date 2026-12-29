@@ -721,6 +721,11 @@ pub fn show(
                     super::scroll_keys(ui);
                     super::works_order::show(ui, i18n, v, &mut window.orders, &mut out);
                 });
+            // The way back stays the crisis the orders were opened from.
+            if let Some(id) = out.decide.take() {
+                window.gold = Default::default();
+                window.picked = Some(id.to_owned());
+            }
             return;
         }
         // An act a folder proposes takes the whole window too.

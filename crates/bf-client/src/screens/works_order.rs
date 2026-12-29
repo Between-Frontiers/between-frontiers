@@ -72,6 +72,17 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &OrdersView, state: &mut OrdersUi, out:
             bf_ui_kit::small(ui, &i18n.tr_args("slump-orders-room", &args));
         }
     }
+    let share = |x: f64| pct_read(i18n, (x * 1000.0).round() / 10.0);
+    let short = v.cover.filter(|c| c.short);
+    if let Some(c) = short {
+        // The way out is the player's: the standard is left in the decision this leads to.
+        let args = [("cover", arg(share(c.now))), ("legal", arg(share(c.legal)))];
+        bf_ui_kit::warn(ui, &i18n.tr_args("slump-orders-gold", &args));
+        let decide = bf_ui_kit::link(ui, &i18n.tr("slump-open-gold"));
+        if decide.clicked() || keys::single(ui, "journal.slump.decide-gold", 'U', decide.rect) {
+            out.decide = Some(super::journal::GOLD);
+        }
+    }
     if v.works > 0 || v.paid > 0.0 || v.owed > 0.0 {
         bf_ui_kit::noted(ui, &i18n.tr("slump-orders-paid-tip"), |ui| {
             let paid = money(i18n, v.paid);
@@ -79,8 +90,9 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &OrdersView, state: &mut OrdersUi, out:
         });
         bf_ui_kit::stat_row(ui, &i18n.tr("slump-orders-owed"), &money(i18n, v.owed));
     }
-    // What the lenders refuse is said above.
-    if let Some(why) = v.held.as_ref().filter(|_| room > 0.0 && works == v.works) {
+    // What the lenders refuse, and the gold that is short, are said above.
+    let told = room <= 0.0 || short.is_some();
+    if let Some(why) = v.held.as_ref().filter(|_| !told && works == v.works) {
         bf_ui_kit::small(ui, &super::journal::text(i18n, None, why));
     }
     bf_ui_kit::stat_row(
@@ -89,13 +101,12 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &OrdersView, state: &mut OrdersUi, out:
         &pct_read(i18n, (v.debt * 100.0).round()),
     );
     bf_ui_kit::stat_row(ui, &i18n.tr("slump-orders-rate"), &pct_read(i18n, v.rate));
-    if let Some((cover, leaves)) = v.cover {
-        let share = |x: f64| pct_read(i18n, (x * 1000.0).round() / 10.0);
+    if let Some(c) = v.cover {
         bf_ui_kit::noted(ui, &i18n.tr("slump-orders-cover-tip"), |ui| {
-            bf_ui_kit::stat_row_label(ui, &i18n.tr("slump-orders-cover"), &share(cover))
+            bf_ui_kit::stat_row_label(ui, &i18n.tr("slump-orders-cover"), &share(c.now))
         });
-        let line = i18n.tr_args("slump-orders-leaves", &[("leaves", arg(share(leaves)))]);
-        if cover <= leaves * NEAR {
+        let line = i18n.tr_args("slump-orders-leaves", &[("leaves", arg(share(c.leaves)))]);
+        if c.now <= c.leaves * NEAR {
             bf_ui_kit::warn(ui, &line);
         } else {
             bf_ui_kit::small(ui, &line);

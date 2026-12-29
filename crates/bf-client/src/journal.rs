@@ -27,7 +27,7 @@ use std::sync::Arc;
 use crate::forces_view::LevelsView;
 
 mod slump;
-pub use slump::{Answer, OrdersView, SlumpView, State, WORKS_STEPS, months_between};
+pub use slump::{Answer, Cover, OrdersView, SlumpView, State, WORKS_STEPS, months_between};
 
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;

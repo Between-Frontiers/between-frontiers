@@ -133,6 +133,7 @@ slump-orders-works-tip = Share of last year's GDP. New works start every month, 
 slump-orders-none = None
 slump-orders-room = Lenders finance today { $room } of the { $asked } a year.
 slump-orders-refused = Lenders finance nothing today: the debt or the interest is too high.
+slump-orders-gold = Gold covers { $cover } of the currency, and the law asks for { $legal }. Under that no new works begin, and the money for these months is lost. Works begun go on. Off the gold standard, that demand ends.
 slump-orders-paid = Works ordered and paid in 12 months
 slump-orders-paid-tip = The Treasury pays works as they advance, six months or more. The account closes on the 8th of each month.
 slump-orders-owed = Works begun and still to pay
