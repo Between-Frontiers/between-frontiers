@@ -174,11 +174,33 @@ pub struct RelationsSetup {
     pub warhead: Option<u16>,
     /// The territorial claims (`data/diplomacy/claims.ron`): (claimant, holder, from, until).
     pub claims: Vec<(u16, u16, i32, Option<i32>)>,
+    /// The same claims with the first year the claimant may demand the land
+    /// ([`Claim::demand_from`], `Switches::claim_waits_treaty`) in the place of `from`: what the demands, the casus belli and the
+    /// entry in another's war read.
+    pub demands: Vec<(u16, u16, i32, Option<i32>)>,
     /// The states of each claim (claimant, holder, states), for the AI's real demands (IA13).
     pub claim_states: Vec<(u16, u16, Vec<String>)>,
     /// What ends a claim: the same states by id (`Switches::claim_land`) and the treaty that
     /// recognises the border (`Switches::claim_treaty`).
     pub claim_land: Arc<ClaimLand>,
+}
+
+impl RelationsSetup {
+    /// Whether `a` may demand what it claims from `b` in `year`.
+    pub fn demandable(&self, a: u16, b: u16, year: i32) -> bool {
+        open_in(&self.demands, a, b, year)
+    }
+
+    /// Whether `a` has an open claim on `b` whose date is still to come: it waits for it.
+    pub fn waits(&self, a: u16, b: u16, year: i32) -> bool {
+        open_in(&self.claims, a, b, year) && !self.demandable(a, b, year)
+    }
+}
+
+fn open_in(claims: &[(u16, u16, i32, Option<i32>)], a: u16, b: u16, year: i32) -> bool {
+    claims.iter().any(|&(x, y, from, until)| {
+        x == a && y == b && from <= year && until.is_none_or(|u| year <= u)
+    })
 }
 
 /// The land behind the claims of `claims.ron`: whether the target still holds any of it. Read by
@@ -241,10 +263,22 @@ pub struct Claim {
     pub territory: String,
     pub from: i32,
     pub until: Option<i32>,
+    /// The first year the claimant may demand the land, where a treaty in force fixes when its
+    /// fate is settled: from `from` until then the claim weighs in the hostility alone. `None`:
+    /// from `from`.
+    #[serde(default)]
+    pub demand_from: Option<i32>,
     /// The map's states the claimant demands in the game (IA13, `Switches::ai_crisis`): only
     /// where the territory is a whole state; empty, the claim is demanded only in the shadow.
     #[serde(default)]
     pub states: Vec<String>,
+}
+
+impl Claim {
+    /// The first year the claimant may demand the land.
+    pub fn demandable(&self) -> i32 {
+        self.demand_from.map_or(self.from, |y| y.max(self.from))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

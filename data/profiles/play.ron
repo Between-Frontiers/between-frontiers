@@ -21,7 +21,7 @@
         "banking_law", "blockade_grievance", "builder_from_goods", "capital_brake",
         "capital_by_gap", "capital_follows_rate", "capital_local_payout", "caps_bind_conversions",
         "carry_vital_rest", "central_bank_by_cause", "civil_war", "claim_fades", "claim_held",
-        "claim_land", "claim_treaty", "clause_tests", "coalition_peace", "colonial_cost",
+        "claim_land", "claim_treaty", "claim_waits_treaty", "ward_vote", "clause_tests", "coalition_peace", "colonial_cost",
         "colonial_value", "colony_migration_distance", "colony_one_road", "commission_territory",
         "community_support", "computer_efficiency", "confidence", "confidence_deadband",
         "construction_loop_fix", "contagion_by_loans", "contagion_pull", "conversion_keeps_men",

@@ -2603,6 +2603,8 @@ pub struct Rules {
     pub borders: Option<Arc<crate::borders::BorderRules>>,
     /// Which subjects their overlord defends (`Switches::overlord_defends`); `None` off.
     pub overlord_defends: Option<Arc<crate::borders::OverlordDefence>>,
+    /// The votes at the end of a ward's term (`Switches::ward_vote`); `None` off.
+    pub ward_votes: Option<Arc<crate::borders::vote::WardVotes>>,
     /// Rules of influence (`data/diplomacy/influence.ron`); without them nobody holds any.
     pub influence: Option<Arc<crate::influence::InfluenceSetup>>,
     /// The unit catalogue and how the forces sit in peace; without them no forces run.
@@ -2980,6 +2982,15 @@ pub struct Switches {
     /// with the land handed over, in 17 with the claim closed by a treaty or its date. Off: the
     /// part vanishes that month.
     pub claim_fades: bool,
+    /// SA1 (`relations::Claim::demand_from`, docs/relations.pt-BR.md, "Data da exigência"): where
+    /// a treaty in force fixes when the fate of the land is settled, its claimant waits for that
+    /// year to demand it, have a casus belli for it or enter another's war for it. Off: it may from
+    /// the first year of the claim.
+    pub claim_waits_treaty: bool,
+    /// SA2 (`borders::vote`, docs/borders.pt-BR.md, "O fim do prazo de uma tutela"): when the term
+    /// of a territory an organization governs ends, its people choose, by culture, between the
+    /// countries the treaty names and the regime they have. Off: the term is not read.
+    pub ward_vote: bool,
     /// RV3, step 1 (`treaty_table::locked`, docs/treaties.pt-BR.md, "A terra na mesa"), with
     /// `negotiation`: in peace the AI signs no treaty that gives away its land or renounces its
     /// claim, whatever it is paid. Off: the account values both at nothing, and any payment buys
@@ -4272,6 +4283,8 @@ impl Switches {
         "officer_school",
         "opening_at_rest",
         "overlord_defends",
+        "claim_waits_treaty",
+        "ward_vote",
         "own_input_fix",
         "own_plot_is_work",
         "payment_within_cash",
@@ -4520,6 +4533,8 @@ impl Switches {
             "law_by_years" => self.law_by_years = true,
             "officer_school" => self.officer_school = true,
             "overlord_defends" => self.overlord_defends = true,
+            "claim_waits_treaty" => self.claim_waits_treaty = true,
+            "ward_vote" => self.ward_vote = true,
             "ledger_record" => self.ledger_record = true,
             "lost_territory" => self.lost_territory = true,
             "market_stock" => self.market_stock = true,
@@ -4692,6 +4707,7 @@ pub fn schedule_with_diag(
     if let Some(Rules {
         // Read by the world itself (`Session::new`), not by a system.
         overlord_defends: _,
+        ward_votes,
         catalogue: cat,
         tree,
         politics,
@@ -5199,6 +5215,9 @@ pub fn schedule_with_diag(
         }
         if let Some(setup) = independence {
             s.add(crate::borders::independence::IndependenceSystem { setup });
+        }
+        if let Some(votes) = ward_votes {
+            s.add(crate::borders::vote::WardVoteMonth { votes });
         }
         if let Some(rules) = borders {
             s.add(crate::borders::op::Borders { rules });

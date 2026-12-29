@@ -88,6 +88,13 @@ De 0 a 1000, termo a termo, cada termo de 0 a 1000 vezes o seu peso (por mil). T
 | inimigo comum | um terceiro com hostilidade de 400 ou mais com os dois | −150 |
 | dissuasão | os dois com ogivas nucleares | −200 |
 
+**Data da exigência** (`demand_from` em `claims.ron`, chave `claim_waits_treaty`, desligada; decisão SA1 do dono, 2026-12-24): onde um
+tratado em vigor fixa quando o destino da terra se resolve, a reivindicação pesa só na hostilidade
+até esse ano. Antes dele o país não exige a terra por motivo nenhum, não tem casus belli por ela nem
+entra em guerra alheia para tomá-la. Só o Sarre tem data: 1935, o voto que o Tratado de Versalhes
+marcou para quinze anos depois de 10 de janeiro de 1920. Sem o campo, ou com a chave desligada, a exigência vale
+desde `from`.
+
 **Reivindicações** (`data/diplomacy/claims.ron`): 26 reivindicações territoriais entre governos,
 codificadas por nós, cada linha com a sua fonte e o localizador (FRUS, por volume, documento e
 páginas; Hansard, por data, volume e coluna; artigos de tratado; RIAA). **A lista não foi escolhida
