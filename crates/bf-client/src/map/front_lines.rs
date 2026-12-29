@@ -1,7 +1,8 @@
 //! The player's fronts on the political map and on the "Fronts" lens: a line of ink along the
 //! border with the enemy, in the front's colour, red where no front covers it, and beside each
-//! line a counter with the men who stand on it and those on their way. The enemy's men are not
-//! drawn.
+//! line a counter with the men who stand on it and those on their way. Across the line, each
+//! enemy's counter says the men the war window reads on its side, and an arrow leads to the
+//! front's objective.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -27,6 +28,9 @@ pub enum Target {
 
 struct Stretch {
     of: Target,
+    /// The enemy across it, and the state it holds there.
+    enemy: String,
+    theirs: u16,
     colour: Rgb,
     points: Vec<Pos2>,
     around: Rect,
@@ -34,10 +38,34 @@ struct Stretch {
 
 struct Counter {
     front: u32,
+    /// The enemy whose men it says; `None` on the front's own.
+    enemy: Option<String>,
     colour: Rgb,
-    /// A point of the line, and the middle of the front's own state beside it, in texels.
+    /// A point of the line, and the middle of the state it stands for beside it, in texels.
     line: Pos2,
     home: Pos2,
+}
+
+struct Arrow {
+    colour: Rgb,
+    from: Pos2,
+    to: Pos2,
+}
+
+/// A counter as last drawn, on the screen.
+struct Drawn {
+    front: u32,
+    enemy: bool,
+    piece: Rect,
+}
+
+/// What the counters of a front say, in the player's language.
+#[derive(Default)]
+pub struct Words {
+    pub men: String,
+    pub coming: Option<String>,
+    /// By enemy tag: its men, and the date they were read.
+    pub enemies: BTreeMap<String, (String, Option<String>)>,
 }
 
 /// What the lines were made from: made again when any of it changes.
@@ -52,10 +80,10 @@ pub struct FrontInk {
     seen: Option<Seen>,
     stretches: Vec<Stretch>,
     counters: Vec<Counter>,
-    /// The counters as last drawn, on the screen.
-    drawn: Vec<(u32, Rect)>,
-    /// What each counter says, in the player's language: the men, and those on their way.
-    pub words: BTreeMap<u32, (String, Option<String>)>,
+    arrows: Vec<Arrow>,
+    drawn: Vec<Drawn>,
+    /// By front.
+    pub words: BTreeMap<u32, Words>,
 }
 
 /// How far from the line, in points, the pointer still means it.
@@ -63,12 +91,20 @@ const REACH: f32 = 6.0;
 /// Text size of the men on a counter, and of those on their way.
 const MEN: f32 = 15.0;
 const COMING: f32 = 13.0;
-/// From the line to the middle of its counter, in points.
+/// From the line to the middle of its counter, in points: the nearest place tried, the step to the
+/// next and how many. Each is tried straight back from the line, then ever more to the sides.
 const APART: f32 = 36.0;
+const FARTHER: f32 = 12.0;
+const PLACES: u8 = 14;
+const TURNS: [f32; 7] = [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2];
+/// What a counter leaves free between itself and any line.
+const CLEAR: f32 = 8.0;
+/// The shortest arrow to an objective, in points: it is still seen from afar.
+const ARROW: f32 = 30.0;
 
 /// Who a border between two states belongs to: the front that holds one side while the enemy
-/// holds the other, or no front though the line is there.
-fn parts(v: &FrontsView, states: [u16; 2], hostile: impl Fn(u16) -> bool) -> Option<Target> {
+/// holds the other, or no front though the line is there. With it, the enemy's side.
+fn parts(v: &FrontsView, states: [u16; 2], hostile: impl Fn(u16) -> bool) -> Option<(Target, u16)> {
     [(states[0], states[1]), (states[1], states[0])]
         .into_iter()
         .find_map(|(ours, theirs)| {
@@ -76,11 +112,11 @@ fn parts(v: &FrontsView, states: [u16; 2], hostile: impl Fn(u16) -> bool) -> Opt
                 return None;
             }
             if let Some(f) = v.fronts.iter().find(|f| f.states.contains(&ours)) {
-                return Some(Target::Front(f.id));
+                return Some((Target::Front(f.id), theirs));
             }
             // As the border stands now: `uncovered` waits for the weekly step.
             let open = (v.line.iter()).any(|l| l.state == ours && l.front.is_none());
-            open.then_some(Target::Uncovered)
+            open.then_some((Target::Uncovered, theirs))
         })
 }
 
@@ -90,10 +126,68 @@ fn distance(p: Pos2, a: Pos2, b: Pos2) -> f32 {
     p.distance(a + ab * t)
 }
 
+fn cross(a: Vec2, b: Vec2) -> f32 {
+    a.x * b.y - a.y * b.x
+}
+
+/// Whether two segments cross.
+fn crosses([a, b]: [Pos2; 2], [c, d]: [Pos2; 2]) -> bool {
+    let side = |p: Pos2, q: Pos2, x: Pos2| cross(q - p, x - p) > 0.0;
+    side(a, b, c) != side(a, b, d) && side(c, d, a) != side(c, d, b)
+}
+
+/// Whether a segment touches a rectangle.
+fn touches(r: Rect, [a, b]: [Pos2; 2]) -> bool {
+    r.contains(a)
+        || r.contains(b)
+        || r.intersects(Rect::from_two_pos(a, b))
+            && (crosses([a, b], [r.left_top(), r.right_bottom()])
+                || crosses([a, b], [r.left_bottom(), r.right_top()]))
+}
+
+/// Where a counter of `size` goes: the nearest place to the line at `at`, on the side `way` leads
+/// to, that covers neither ink nor another counter and that a straight lead reaches without
+/// crossing the line. With no such place, the first that covers no counter.
+fn place(
+    (at, way): (Pos2, Vec2),
+    size: Vec2,
+    screen: Rect,
+    ink: &[[Pos2; 2]],
+    taken: &[Rect],
+) -> Option<Rect> {
+    let reach = APART + FARTHER * f32::from(PLACES) + size.length();
+    let around = Rect::from_center_size(at, Vec2::splat(2.0 * reach));
+    let near: Vec<[Pos2; 2]> = (ink.iter())
+        .filter(|[a, b]| around.intersects(Rect::from_two_pos(*a, *b)))
+        .copied()
+        .collect();
+    let places = (0..PLACES).flat_map(|k| {
+        let far = APART + FARTHER * f32::from(k);
+        TURNS.map(|t| {
+            let (sin, cos) = t.sin_cos();
+            let way = vec2(way.x * cos - way.y * sin, way.x * sin + way.y * cos);
+            (way, Rect::from_center_size(at + way * far, size))
+        })
+    });
+    let mut second = None;
+    for (way, piece) in places {
+        if !screen.contains_rect(piece) || taken.iter().any(|r| r.expand(3.0).intersects(piece)) {
+            continue;
+        }
+        let lead = [at + way * CLEAR, piece.center()];
+        if !(near.iter()).any(|s| touches(piece.expand(CLEAR), *s) || crosses(lead, *s)) {
+            return Some(piece);
+        }
+        second.get_or_insert(piece);
+    }
+    second
+}
+
 impl FrontInk {
-    /// The counters on the screen in the last frame, by front.
-    pub fn counters(&self) -> &[(u32, Rect)] {
-        &self.drawn
+    /// The counters on the screen in the last frame, by front: its own, or the enemies'.
+    pub fn counters(&self, enemy: bool) -> Vec<(u32, Rect)> {
+        let drawn = self.drawn.iter().filter(|d| d.enemy == enemy);
+        drawn.map(|d| (d.front, d.piece)).collect()
     }
 
     /// The points of the lines of `of`, in texels.
@@ -130,13 +224,13 @@ impl FrontInk {
                 owner[s + 1].get_or_insert(o);
             }
         }
-        let hostile = |s: u16| {
+        let enemy = |s: u16| {
             let control = world.live_control.as_deref();
             let tag = control.and_then(|c| c.occupier(s)).or_else(|| {
                 let o = (*owner.get(usize::from(s))?)?;
                 Some(world.countries.get(o)?.def.tag.as_str())
             });
-            tag.is_some_and(|t| v.enemies.iter().any(|e| e == t))
+            tag.filter(|t| v.enemies.iter().any(|e| e == t))
         };
         let colour = |of: Target| match of {
             Target::Front(id) => v
@@ -146,31 +240,70 @@ impl FrontInk {
         };
         self.stretches = (borders.stretches())
             .filter_map(|(states, points, around)| {
-                let of = parts(v, states, hostile)?;
+                let (of, theirs) = parts(v, states, |s| enemy(s).is_some())?;
                 Some(Stretch {
                     of,
+                    enemy: enemy(theirs)?.to_owned(),
+                    theirs,
                     colour: colour(of),
                     points: points.to_vec(),
                     around,
                 })
             })
             .collect();
-        self.counters = (v.fronts.iter())
-            .filter_map(|f| {
-                let line = self.line(Target::Front(f.id));
-                let mean = line.iter().fold(Vec2::ZERO, |a, p| a + p.to_vec2());
-                let mean = (mean / line.len().max(1) as f32).to_pos2();
-                let near = |a: &Pos2, b: &Pos2| a.distance_sq(mean).total_cmp(&b.distance_sq(mean));
-                Some(Counter {
+        let middle = |s: &u16| build_marks::middle(world, map, *s);
+        let nearest = |to: Pos2, all: &mut dyn Iterator<Item = Pos2>| {
+            all.min_by(|a, b| a.distance_sq(to).total_cmp(&b.distance_sq(to)))
+        };
+        // A counter beside the point of `line` nearest its mean, towards the nearest of `states`.
+        let counter = |line: &[Pos2], states: &[u16]| {
+            let mean = line.iter().fold(Vec2::ZERO, |a, p| a + p.to_vec2());
+            let mean = (mean / line.len().max(1) as f32).to_pos2();
+            let line = nearest(mean, &mut line.iter().copied())?;
+            Some((line, nearest(line, &mut states.iter().filter_map(middle))?))
+        };
+        self.counters.clear();
+        self.arrows.clear();
+        for f in &v.fronts {
+            let ink = self.line(Target::Front(f.id));
+            let colour = colors::FRONTS[f.colour];
+            if let Some((line, home)) = counter(&ink, &f.states) {
+                self.counters.push(Counter {
                     front: f.id,
-                    colour: colors::FRONTS[f.colour],
-                    line: line.iter().copied().min_by(near)?,
-                    home: (f.states.iter())
-                        .filter_map(|s| build_marks::middle(world, map, *s))
-                        .min_by(near)?,
-                })
-            })
-            .collect();
+                    enemy: None,
+                    colour,
+                    line,
+                    home,
+                });
+            }
+            let mut across: BTreeMap<&str, (Vec<Pos2>, Vec<u16>)> = BTreeMap::new();
+            for s in (self.stretches.iter()).filter(|s| s.of == Target::Front(f.id)) {
+                let (line, states) = across.entry(&s.enemy).or_default();
+                line.extend(&s.points);
+                states.push(s.theirs);
+            }
+            for (tag, (line, states)) in across {
+                let of = world.countries.iter().find(|c| c.tag() == tag);
+                let Some((c, (line, home))) = of.map(|c| c.def.color).zip(counter(&line, &states))
+                else {
+                    continue;
+                };
+                self.counters.push(Counter {
+                    front: f.id,
+                    enemy: Some(tag.to_owned()),
+                    colour: [c.0, c.1, c.2],
+                    line,
+                    home,
+                });
+            }
+            let to = f.objective.as_ref().and_then(middle);
+            let from = to.and_then(|to| nearest(to, &mut ink.iter().copied()));
+            if let (Some(from), Some(to)) = (from, to) {
+                self.arrows.push(Arrow { colour, from, to });
+            }
+        }
+        // The player's own have the first choice of place.
+        self.counters.sort_by_key(|c| c.enemy.is_some());
     }
 
     fn paint(&mut self, painter: &egui::Painter, rect: Rect, camera: &Camera) {
@@ -195,7 +328,21 @@ impl FrontInk {
                 Shape::line(points.clone(), Stroke::new(wide, ink))
             }));
         }
+        let mut ink: Vec<[Pos2; 2]> = (courses.iter())
+            .flat_map(|(_, points)| points.windows(2).map(|w| [w[0], w[1]]))
+            .collect();
+        for a in &self.arrows {
+            let [from, to] = [a.from, a.to].map(|p| camera.to_screen(rect, p));
+            let way = (to - from).normalized();
+            if way == Vec2::ZERO {
+                continue;
+            }
+            let to = from + way * from.distance(to).max(ARROW);
+            arrow(painter, [from, to], fill(a.colour));
+            ink.push([from + way * CLEAR, to]);
+        }
         self.drawn.clear();
+        let mut taken: Vec<Rect> = Vec::new();
         for c in &self.counters {
             let line = camera.to_screen(rect, c.line);
             let home = camera.to_screen(rect, c.home);
@@ -205,32 +352,39 @@ impl FrontInk {
             } else {
                 way
             };
-            let Some((men, coming)) = self.words.get(&c.front) else {
+            let Some(words) = self.words.get(&c.front) else {
                 continue;
             };
-            let ink = colors::label_ink(255);
-            let font = theme::sans_semibold(MEN);
-            let men = painter.layout_no_wrap(men.clone(), font, ink);
-            let coming = coming
+            let (men, below) = match &c.enemy {
+                None => (&words.men, &words.coming),
+                Some(tag) => match words.enemies.get(tag) {
+                    Some((men, read)) => (men, read),
+                    None => continue,
+                },
+            };
+            let ink_colour = colors::label_ink(255);
+            let men = painter.layout_no_wrap(men.clone(), theme::sans_semibold(MEN), ink_colour);
+            let below = below
                 .as_ref()
-                .map(|t| painter.layout_no_wrap(t.clone(), theme::sans_medium(COMING), ink));
-            let below = coming.as_ref().map_or(Vec2::ZERO, |g| g.size());
+                .map(|t| painter.layout_no_wrap(t.clone(), theme::sans_medium(COMING), ink_colour));
+            let under = below.as_ref().map_or(Vec2::ZERO, |g| g.size());
             let size = vec2(
-                (men.size().x + 40.0).max(below.x + 12.0),
-                26.0 + if below.y > 0.0 { below.y + 1.0 } else { 0.0 },
+                (men.size().x + 40.0).max(under.x + 12.0),
+                26.0 + if under.y > 0.0 { under.y + 1.0 } else { 0.0 },
             );
-            let mut piece = Rect::from_center_size(line + way * (APART + below.y / 2.0), size);
-            // Two fronts side by side: the second goes under the first.
-            while let Some((_, over)) = self.drawn.iter().find(|(_, r)| r.intersects(piece)) {
-                piece = piece.translate(vec2(0.0, over.bottom() + 3.0 - piece.top()));
-            }
-            if !rect.contains_rect(piece) {
+            let Some(piece) = place((line, way), size, rect, &ink, &taken) else {
                 continue;
+            };
+            taken.push(piece);
+            // The lead, from the line to the counter's edge: the counter covers the rest of it.
+            for (wide, ink) in [(4.0, colors::label_paper(210)), (1.5, ink_colour)] {
+                painter.line_segment([line, piece.center()], Stroke::new(wide, ink));
             }
+            painter.circle_filled(line, 3.0, ink_colour);
             let colour = fill(c.colour);
             painter.rect_filled(piece.translate(vec2(1.5, 2.5)), 3.0, colors::label_ink(90));
             painter.rect_filled(piece, 3.0, colors::label_paper(255));
-            let edge = Stroke::new(1.5, colors::label_ink(255));
+            let edge = Stroke::new(1.5, ink_colour);
             painter.rect_stroke(piece, 3.0, edge, egui::StrokeKind::Inside);
             // The sign of troops on a staff map: a crossed box, on the front's colour.
             let sign = Rect::from_min_size(piece.min + vec2(6.0, 6.0), vec2(21.0, 14.0));
@@ -240,18 +394,22 @@ impl FrontInk {
             painter.line_segment([sign.left_bottom(), sign.right_top()], cross);
             painter.rect_stroke(sign, 0.0, edge, egui::StrokeKind::Outside);
             let at = pos2(sign.right() + 6.0, sign.center().y - men.size().y / 2.0);
-            painter.galley(at, men, ink);
-            if let Some(coming) = coming {
-                painter.galley(piece.min + vec2(6.0, 24.0), coming, ink);
+            painter.galley(at, men, ink_colour);
+            if let Some(below) = below {
+                painter.galley(piece.min + vec2(6.0, 24.0), below, ink_colour);
             }
-            self.drawn.push((c.front, piece));
+            self.drawn.push(Drawn {
+                front: c.front,
+                enemy: c.enemy.is_some(),
+                piece,
+            });
         }
     }
 
     /// What is at a point of the screen: a counter first, then the nearest line.
     fn at(&self, rect: Rect, camera: &Camera, pos: Pos2) -> Option<Target> {
-        if let Some((front, _)) = self.drawn.iter().find(|(_, r)| r.contains(pos)) {
-            return Some(Target::Front(*front));
+        if let Some(d) = self.drawn.iter().find(|d| d.piece.contains(pos)) {
+            return Some(Target::Front(d.front));
         }
         let texel = camera.to_texel(rect, pos);
         let far = REACH / camera.zoom;
@@ -266,6 +424,27 @@ impl FrontInk {
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, of)| of)
+    }
+}
+
+/// An arrow of ink filled with the front's colour, from the line to the objective.
+fn arrow(painter: &egui::Painter, [from, to]: [Pos2; 2], colour: egui::Color32) {
+    let way = (to - from).normalized();
+    let side = way.rot90();
+    let neck = to - way * 16.0;
+    for (more, ink) in [(1.5, colors::label_ink(255)), (0.0, colour)] {
+        let (root, tip) = (from - way * more, to + way * (2.0 * more));
+        let (thin, thick, head) = (3.0 + more, 5.0 + more, 11.0 + 1.5 * more);
+        let neck = neck - way * more;
+        let shaft = vec![
+            root - side * thin,
+            neck - side * thick,
+            neck + side * thick,
+            root + side * thin,
+        ];
+        painter.add(Shape::convex_polygon(shaft, ink, Stroke::NONE));
+        let point = vec![neck - side * head, tip, neck + side * head];
+        painter.add(Shape::convex_polygon(point, ink, Stroke::NONE));
     }
 }
 
@@ -315,5 +494,24 @@ mod tests {
         assert_eq!(distance(pos2(5.0, 3.0), a, b), 3.0);
         assert_eq!(distance(pos2(14.0, 3.0), a, b), 5.0);
         assert_eq!(distance(pos2(3.0, 4.0), a, a), 5.0);
+    }
+
+    #[test]
+    fn a_counter_keeps_off_the_line_and_on_its_side() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        // A line that bends back over where the counter would go first.
+        let ink = [
+            [pos2(100.0, 300.0), pos2(400.0, 300.0)],
+            [pos2(400.0, 300.0), pos2(440.0, 230.0)],
+            [pos2(440.0, 230.0), pos2(700.0, 230.0)],
+        ];
+        let at = (pos2(400.0, 300.0), vec2(0.0, -1.0));
+        let size = vec2(90.0, 42.0);
+        let first = place(at, size, screen, &ink, &[]).unwrap();
+        assert!(ink.iter().all(|s| !touches(first, *s)));
+        assert!(first.bottom() < 300.0, "{first:?}");
+        let next = place(at, size, screen, &ink, &[first]).unwrap();
+        assert!(!next.intersects(first));
+        assert!(ink.iter().all(|s| !touches(next, *s)));
     }
 }

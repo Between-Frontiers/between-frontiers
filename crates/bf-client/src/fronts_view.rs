@@ -71,6 +71,19 @@ pub enum Arrival {
     NoWay,
 }
 
+/// The Monday the war was last read, on the morning of `date`: that day's own step is still ahead.
+pub fn week_read(date: Date) -> Date {
+    let day = date.to_days() - 1;
+    Date::from_days(day - i64::from(Date::from_days(day).weekday() as u8))
+}
+
+/// Days from the morning of `date` until who has `weeks` weekly steps to go is there. The step runs
+/// on Mondays, and what it did shows the morning after.
+pub fn days_until(date: Date, weeks: u16) -> i64 {
+    let next = week_read(date).to_days() + 7 * i64::from(weeks.max(1));
+    next + 1 - date.to_days()
+}
+
 /// A division, or a contingent of the player's.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DivisionRow {
@@ -677,5 +690,21 @@ impl Men {
             out += upto(*used) - before;
         }
         out.max(0) as u64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weeks_become_days_by_the_monday_step() {
+        // 20 April 1925 is a Monday; its own step has not run that morning.
+        let april = |day| Date::new(1925, 4, day);
+        assert_eq!(week_read(april(20)), april(13));
+        assert_eq!(week_read(april(21)), april(20));
+        assert_eq!(days_until(april(20), 1), 1);
+        assert_eq!(days_until(april(21), 1), 7);
+        assert_eq!(days_until(april(15), 3), 20);
     }
 }

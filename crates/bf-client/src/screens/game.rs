@@ -1052,7 +1052,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             MapMode::Interactive
         };
         view.english = i18n.locale() == bf_i18n::Locale::En;
-        front_words(i18n, world, view);
+        front_words(i18n, world, &snap, view);
         let on_theatres = view.lens == crate::map::lens::Lens::Theatres;
         if on_theatres && let Some(t) = &world.theatres {
             let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
@@ -3482,21 +3482,71 @@ fn uncover(
 const LINE_CLOSEST: f32 = 4.0;
 
 /// What the counters of the fronts say on the map.
-fn front_words(i18n: &bf_i18n::I18n, world: &crate::world::World, view: &mut crate::map::MapView) {
-    use crate::fronts_view::Arrival;
+fn front_words(
+    i18n: &bf_i18n::I18n,
+    world: &crate::world::World,
+    snap: &crate::sim::Snapshot,
+    view: &mut crate::map::MapView,
+) {
+    use crate::fronts_view::{Arrival, days_until, week_read};
+    use bf_i18n::Arg;
+    let fighting = |tag: &str| {
+        let war = snap.war.as_ref()?;
+        let mut fronts = war.wars.iter().flat_map(|w| &w.fronts);
+        fronts.find(|f| f.enemy == tag)
+    };
+    let read = crate::text::date_short(i18n, week_read(snap.date));
     view.fronts.words = (world.live_fronts.iter())
         .flat_map(|v| v.fronts.iter().map(move |f| (v, f)))
         .map(|(v, f)| {
-            let coming: u64 = (v.divisions.iter())
+            let coming: Vec<_> = (v.divisions.iter())
                 .filter(|d| d.place == bf_sim::war::contingents::Stand::Front(f.id))
                 .filter(|d| d.moving() && d.arrival != Arrival::NoWay)
-                .map(|d| d.men)
-                .sum();
-            let coming = (coming > 0).then(|| {
-                let men = bf_i18n::Arg::String(i18n.compact(coming as f64));
-                i18n.tr_args("fronts-map-coming", &[("men", men)])
+                .collect();
+            let coming = (!coming.is_empty()).then(|| {
+                let men: u64 = coming.iter().map(|d| d.men).sum();
+                let men = ("men", Arg::String(i18n.compact(men as f64)));
+                let weeks = coming.iter().map(|d| match d.arrival {
+                    Arrival::In { weeks, .. } => Some(weeks),
+                    _ => None,
+                });
+                // Without a date for one of them there is none to say for all.
+                let Some(weeks) = weeks.collect::<Option<Vec<u16>>>() else {
+                    return i18n.tr_args("fronts-map-coming", &[men]);
+                };
+                let last = weeks.iter().max().copied().unwrap_or_default();
+                let key = if weeks.iter().all(|w| *w == last) {
+                    "fronts-map-coming-in"
+                } else {
+                    "fronts-map-coming-within"
+                };
+                let days = ("days", Arg::Num(days_until(snap.date, last) as f64));
+                i18n.tr_args(key, &[men, days])
             });
-            (f.id, (i18n.int(f.men as i64), coming))
+            let others = f.others.iter().map(|(_, tag)| tag);
+            let enemies = std::iter::once(&f.enemy).chain(others).map(|tag| {
+                // The war window's men across this front's states; not known until a week is
+                // read there.
+                let mut there = (fighting(tag).into_iter())
+                    .flat_map(|e| &e.segments)
+                    .filter(|s| f.states.contains(&s.ours))
+                    .map(|s| s.men[1])
+                    .peekable();
+                let known = there.peek().is_some();
+                let men: f64 = there.sum();
+                let words = if known {
+                    (i18n.int(men.round() as i64), Some(read.clone()))
+                } else {
+                    ("?".to_owned(), None)
+                };
+                (tag.clone(), words)
+            });
+            let words = crate::map::front_lines::Words {
+                men: i18n.int(f.men as i64),
+                coming,
+                enemies: enemies.collect(),
+            };
+            (f.id, words)
         })
         .collect();
 }
