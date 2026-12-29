@@ -19,6 +19,9 @@ use laplace_schelling::Fixed;
 
 use crate::good_situation::{Figures, Situation, Why, capacity, figures, limits};
 
+/// The local goods shown of every state, by key.
+const INFRASTRUCTURE: [&str; 2] = ["transportation", "electricity"];
+
 /// Units a week that levels to come would make and take, by good.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Change {
@@ -155,8 +158,33 @@ pub struct GoodLine {
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalLine {
     pub good: u16,
+    /// Units a week of one level, + made and − taken; zero of a good the building has no part in.
     pub per_level: f64,
     pub balance: Balance,
+    /// Units a week its buyers ask for in the same three.
+    pub asked: Balance,
+}
+
+impl LocalLine {
+    fn at(b: &Balance, when: When) -> f64 {
+        match when {
+            When::Today => b.today,
+            When::Queue => b.queue,
+            When::Order => b.order,
+        }
+    }
+
+    /// What is asked for and what the state can have of it, in units a week.
+    pub fn use_of(&self, when: When) -> (f64, f64) {
+        let asked = Self::at(&self.asked, when);
+        (asked, (asked + Self::at(&self.balance, when)).max(0.0))
+    }
+
+    /// Whether it is short then, by more than nothing.
+    pub fn short(&self, when: When) -> bool {
+        let slack = Self::at(&self.asked, when) * limits::STATE;
+        Self::at(&self.balance, when) < -slack.max(1e-6)
+    }
 }
 
 /// Why a state takes no work of a building.
@@ -188,7 +216,7 @@ pub struct Order {
     /// Why there are fewer.
     pub refusal: Option<Refusal>,
     /// The goods the building makes, main one first, then those it takes. The local ones are in
-    /// `local`.
+    /// `local`, the transport and the electricity of the state always.
     pub goods: Vec<GoodLine>,
     pub cover: Cover,
     pub local: Vec<LocalLine>,
@@ -347,15 +375,7 @@ impl<'a> Country<'a> {
         for g in listed {
             let per_level = level.net(g);
             if let Some(li) = self.local(g) {
-                local.push(LocalLine {
-                    good: g,
-                    per_level,
-                    balance: Balance::new(
-                        self.state_left_over(region, g, li),
-                        self.by_state.get(&region).map_or(0.0, |c| c.net(g)),
-                        change.net(g),
-                    ),
-                });
+                local.push(self.local_line(region, (g, li), per_level, &change));
                 continue;
             }
             let w = self.figures(g);
@@ -369,6 +389,11 @@ impl<'a> Country<'a> {
                 held: held(self.cat, &w),
             });
         }
+        for (g, li) in self.infrastructure() {
+            if !local.iter().any(|l| l.good == g) {
+                local.push(self.local_line(region, (g, li), 0.0, &change));
+            }
+        }
         let main = m.and_then(|m| m.outputs.first()).map(|(g, _)| *g);
         Order {
             region,
@@ -380,6 +405,71 @@ impl<'a> Country<'a> {
             goods,
             local,
         }
+    }
+
+    /// The transport, and the electricity where no grid joins the states, with their places among
+    /// the local goods.
+    fn infrastructure(&self) -> impl Iterator<Item = (u16, usize)> + '_ {
+        INFRASTRUCTURE.iter().filter_map(|key| {
+            let g = self.cat.goods.iter().position(|d| d.key == *key)? as u16;
+            Some((g, self.local(g)?))
+        })
+    }
+
+    fn local_line(
+        &self,
+        region: u32,
+        (g, li): (u16, usize),
+        per_level: f64,
+        change: &Change,
+    ) -> LocalLine {
+        let queue = self.by_state.get(&region);
+        let demand = (self.world.econ.regions.get(region as usize))
+            .and_then(|r| r.local.get(li))
+            .map_or(0.0, |l| l.demand.to_f64_lossy());
+        LocalLine {
+            good: g,
+            per_level,
+            balance: Balance::new(
+                self.state_left_over(region, g, li),
+                queue.map_or(0.0, |c| c.net(g)),
+                change.net(g),
+            ),
+            asked: Balance::new(demand, queue.map_or(0.0, |c| c.taken(g)), change.taken(g)),
+        }
+    }
+
+    /// The transport or the electricity a state is short of, today or once the queue is built:
+    /// the first of them, the sooner first.
+    pub fn shortage(&self, region: u32) -> Option<(When, u16)> {
+        let none = Change::default();
+        let lines: Vec<LocalLine> = (self.infrastructure())
+            .map(|g| self.local_line(region, g, 0.0, &none))
+            .collect();
+        [When::Today, When::Queue].into_iter().find_map(|when| {
+            let l = lines.iter().find(|l| l.short(when))?;
+            Some((when, l.good))
+        })
+    }
+
+    /// The states of the country where the local good `g` is short today.
+    pub fn states_short(&self, g: u16) -> Option<usize> {
+        self.local(g)?;
+        self.figures(g).local.map(|l| l.short)
+    }
+
+    /// Units a week one level of `kind` makes of its main good at the country's own productivity,
+    /// with the good; `None` when it makes nothing sold.
+    pub fn makes(&self, kind: u16, region: u32) -> Option<(u16, f64)> {
+        let method = (self.cat.buildings.get(usize::from(kind))?.methods)
+            .get(usize::from(self.usual(kind)))?;
+        let (g, q) = method.outputs.first()?;
+        Some((*g, q.to_f64_lossy() * self.tfp(region, kind)))
+    }
+
+    /// What holds the plants that make `g` back, to be said before another is built.
+    pub fn held(&self, g: u16) -> Option<Why> {
+        held(self.cat, &self.figures(g))
     }
 
     /// The first `n` works the simulation would take, each counting those before it.
@@ -421,7 +511,7 @@ impl<'a> Country<'a> {
     }
 
     /// Why the state takes no more than `taken` new works.
-    fn refusal(&self, region: u32, kind: u16, taken: usize) -> Refusal {
+    pub fn refusal(&self, region: u32, kind: u16, taken: usize) -> Refusal {
         let k = usize::from(kind);
         let r = self.world.econ.regions.get(region as usize);
         let Some((r, b)) = r.zip(self.cat.buildings.get(k)) else {
@@ -574,6 +664,7 @@ mod tests {
             good: TRANSPORT,
             per_level,
             balance: Balance::new(today, queue, 0.0),
+            asked: Balance::default(),
         };
         assert_eq!(fits(&[]), None);
         assert_eq!(fits(&[line(3.0, 0.0, 0.0)]), None, "it makes it");

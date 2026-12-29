@@ -85,6 +85,8 @@ pub struct Snapshot {
     /// The player's public works and what could be built, read once a month and when the queue
     /// or its order changes (the government's works tab).
     pub works: Option<Arc<crate::works_view::WorksView>>,
+    /// What the lens of works shows; `None` while it is closed.
+    pub build: Option<Arc<crate::build_lens::LensView>>,
     /// The player's buildings, state by state, read once a month and when the works queue
     /// changes (the economy window).
     pub buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -239,6 +241,10 @@ pub enum Command {
     /// The proposal the player is drafting on the negotiation table, to be weighed: the other
     /// party and the proposal (`None`: no draft).
     TreatyDraft(Option<(String, bf_sim::treaty::Proposal)>),
+    /// What the player looks at in the lens of works (`None`: it is closed).
+    BuildAsk(Option<crate::build_lens::Ask>),
+    /// Orders of the lens of works, by the queue as it is when they run.
+    Build(crate::build_orders::BuildOrder),
     SetSpeed(u8),
     Issue(GameCommand),
     /// Cancels orders of forces, if the queue is still the one the player saw.
@@ -674,6 +680,7 @@ struct Monthly {
     crises: Option<Arc<crate::crisis_view::CrisisView>>,
     crisis_draft: Option<Arc<crate::crisis_view::DraftWeighing>>,
     works: Option<Arc<crate::works_view::WorksView>>,
+    build: Option<Arc<crate::build_lens::LensView>>,
     /// Last week's construction points, kept when the views are read again after a command.
     works_trade: Option<crate::works_forecast::Trade>,
     buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -768,6 +775,34 @@ fn works_of(
             .map(Arc::new)
         }
     }
+}
+
+/// What the lens of works shows of what the player looks at.
+fn build_of(
+    session: &Session,
+    rules: &Rules,
+    extras: &Extras,
+    works: Option<&crate::works_view::WorksView>,
+    last: &Option<Arc<crate::build_lens::LensView>>,
+) -> Option<Arc<crate::build_lens::LensView>> {
+    let ask = extras.build.as_ref()?;
+    let w = session.world();
+    let tag = session.player()?;
+    let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    let r = rules.as_ref()?;
+    let pace = monuments_pace(session, r);
+    let slow = pace.as_ref().map(|(kind, of)| (*kind, of.as_slice()));
+    crate::build_lens::read(
+        w,
+        ci,
+        r,
+        session.clock().date,
+        (works?, slow),
+        ask,
+        extras.built,
+        last.as_deref(),
+    )
+    .map(Arc::new)
 }
 
 /// The player's buildings, read again on a new month or when the works queue changed.
@@ -1148,6 +1183,9 @@ pub struct Extras {
     pub draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal being drafted on the negotiation table: the other party and the proposal.
     pub treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    /// What the player looks at in the lens of works, and the lots that can be taken back.
+    pub build: Option<crate::build_lens::Ask>,
+    pub built: usize,
     /// What the relations' measures need, with the switch `relations`: the setup and the
     /// communities' table.
     pub relations: Option<RelationsInput>,
@@ -1692,6 +1730,7 @@ impl Monthly {
             crises: crises_of(session, rules, &last.crises),
             crisis_draft: draft_of(session, rules, extras, &last.crisis_draft),
             works_trade,
+            build: build_of(session, rules, extras, works.as_deref(), &last.build),
             works,
             buildings: buildings_of(session, rules, &last.buildings),
             goods: goods_of(session, rules, &last.goods),
@@ -1760,6 +1799,7 @@ fn snapshot_of(
         crises: monthly.crises,
         crisis_draft: monthly.crisis_draft,
         works: monthly.works,
+        build: monthly.build,
         buildings: monthly.buildings,
         goods: monthly.goods,
         states: monthly.states,
@@ -2098,6 +2138,10 @@ struct Control {
     draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal on the negotiation table, as the last `TreatyDraft` set it.
     treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    /// What the player looks at in the lens of works, as the last `BuildAsk` set it.
+    build: Option<crate::build_lens::Ask>,
+    /// The lots it put in the queue that can be taken back.
+    built: Vec<crate::build_orders::Lot>,
 }
 
 /// The commands of a cancel, by the player's queue as it is now.
@@ -2132,6 +2176,17 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
                 ctl.treaty_draft = d;
                 ctl.changed = true;
             }
+        }
+        Command::BuildAsk(ask) => {
+            if ctl.build != ask {
+                ctl.build = ask;
+                ctl.changed = true;
+            }
+        }
+        Command::Build(order) => {
+            crate::build_orders::run(session, &mut ctl.built, order);
+            ctl.reread = true;
+            ctl.changed = true;
         }
         Command::LensFocus(tag) => {
             if ctl.focus != tag {
@@ -2197,6 +2252,8 @@ fn run(
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
+        build: extras.build.clone(),
+        built: Vec::new(),
     };
     // The hash shown, and the tick it belongs to: computed only when a snapshot shows a new
     // one (on pause, and on the first of the month).
@@ -2265,6 +2322,8 @@ fn run(
             extras.focus.clone_from(&ctl.focus);
             extras.draft.clone_from(&ctl.draft);
             extras.treaty_draft.clone_from(&ctl.treaty_draft);
+            extras.build.clone_from(&ctl.build);
+            extras.built = ctl.built.len();
             monthly = Monthly::read(&session, &rules, &extras, &monthly);
             let snap = snapshot_of(
                 &session,
