@@ -2,6 +2,7 @@
 //! country labels painted by egui on top.
 
 pub mod banks;
+pub mod build_marks;
 pub mod canals;
 pub mod cities;
 pub mod city;
@@ -861,6 +862,7 @@ pub struct MapView {
     pub rails: rails::Rails,
     pub wires: power_lines::Wires,
     systems: state_borders::SystemsInk,
+    build: build_marks::BuildInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -905,6 +907,7 @@ impl MapView {
             rails: rails::Rails::default(),
             wires: power_lines::Wires::default(),
             systems: Default::default(),
+            build: Default::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -1317,6 +1320,9 @@ impl MapView {
         }
         if on_systems {
             power_lines::paint_marks(ui, rect, &camera, (world, map), &self.wires);
+        }
+        if self.lens == lens::Lens::Build {
+            self.paint_build(ui, rect, &camera, world, &out);
         }
         out
     }
