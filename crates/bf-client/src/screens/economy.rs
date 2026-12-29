@@ -340,13 +340,13 @@ fn buildings(
         ),
     );
     // What the "+85" beside a number of levels is.
-    let works: i64 = v.kinds.iter().map(|k| k.building).sum();
-    if works > 0 {
+    let rising: i64 = v.kinds.iter().map(|k| k.building).sum();
+    if rising > 0 {
         bf_ui_kit::small(
             ui,
             &i18n.tr_args(
                 "economy-building-note",
-                &[("n", Arg::String(i18n.int(works)))],
+                &[("n", Arg::String(i18n.int(rising)))],
             ),
         );
     }
