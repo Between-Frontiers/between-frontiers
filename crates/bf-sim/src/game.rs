@@ -3643,6 +3643,11 @@ pub struct Switches {
     /// homens por teatro"): contingents go where a goal is short, from where there are most to
     /// spare, and those pinned stay. Needs `contingent_moves`. Off: each is sent by hand.
     pub theatre_goals: bool,
+    /// The player's expedition to a colony in revolt is made of contingents (`war::expedition`,
+    /// docs/war.pt-BR.md, "A expedição por contingente"): the men landed are those resting in the
+    /// colony's theatre, and the expedition's order sends contingents there. Needs
+    /// `theatre_goals`. Off: the landed are a number apart, and stand on the fronts too.
+    pub expedition_by_contingent: bool,
     /// The gold standard's regimes and rule (`econ::gold`, docs/state.pt-BR.md, gold standard
     /// slice 3): who is on gold in 1925 and at what parity (`data/economy/gold.ron`), the cover
     /// rule that raises the rate and withdraws money, exits by the floor and by contagion,
@@ -4148,6 +4153,7 @@ impl Switches {
         "exact_front_share",
         "contingent_moves",
         "theatre_goals",
+        "expedition_by_contingent",
         "fiscal_capacity",
         "fallout_by_burst",
         "fallout_deaths",
@@ -4459,6 +4465,7 @@ impl Switches {
             "contingents" => self.contingents = true,
             "contingent_moves" => self.contingent_moves = true,
             "theatre_goals" => self.theatre_goals = true,
+            "expedition_by_contingent" => self.expedition_by_contingent = true,
             "gold_standard" => self.gold_standard = true,
             "guerrilla_garrison" => self.guerrilla_garrison = true,
             "colony_fights_on" => self.colony_fights_on = true,
