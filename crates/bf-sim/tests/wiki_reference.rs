@@ -865,6 +865,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Geração como método de produção: quem joga escolhe, tipo por tipo, para qual geração as tropas mudam e em que ritmo, e a mudança tem data para acabar. Em terra os homens trocam por turmas semanais: a força inteira em 8 anos no ritmo normal ou em 2 no acelerado, com parte do treino perdida durante a troca. No mar e no ar o que sai por idade é encomendado de novo na geração escolhida, e o ritmo acelerado adianta a troca. Os países sem jogador mudam como antes. Desligada, uma parte do que resta passa à geração seguinte a cada semana, e a mudança nunca termina.",
     ),
     (
+        "laws_take_hold",
+        "Lei que entra aos poucos: as leis da terra, da propriedade da indústria e do serviço público valem para uma parte maior do país a cada mês, e a economia lê a média das leis pela parte que vive sob cada uma. Faltar servidor, o Tesouro atrasar salários ou os grupos apoiarem a volta à lei anterior atrasa tudo. Lei revogada no meio só desfaz o que já mudou. Vale para todos os países. Desligada, a lei vale no país inteiro no dia em que entra.",
+    ),
+    (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
     ),

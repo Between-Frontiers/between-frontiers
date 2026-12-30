@@ -1,5 +1,4 @@
-//! The bytes of a save as the versions before 126 wrote it: the war of then, and no record of the
-//! player's decisions, which came with 130.
+//! The bytes of a save as the versions before 126 wrote it.
 
 use bf_sim::game::GameWorld;
 use bf_sim::war::state::CountryWar;
@@ -40,11 +39,19 @@ fn country(c: &CountryWar) -> Vec<u8> {
     b
 }
 
-/// `save`, a save of `w` by this build, as the versions before 126 wrote it.
+/// `save`, a save of `w` by this build, with the war as the versions before 126 wrote it and
+/// without the last two fields: the laws taking hold, of 127, and the player's decisions, of 130.
 pub fn before_126(w: &GameWorld, mut save: Vec<u8>) -> Vec<u8> {
     let record = encode_snapshot(&w.decisions).unwrap();
     assert_eq!(record, [0; 7], "a record has no place in an old save");
     assert_eq!(save.split_off(save.len() - record.len()), record);
+    assert!(
+        w.rollouts.is_empty(),
+        "a law has no old save to take hold in"
+    );
+    let rollouts = encode_snapshot(&w.rollouts).unwrap();
+    assert!(save.ends_with(&rollouts), "the laws taking hold come last");
+    save.truncate(save.len() - rollouts.len());
     let now = encode_snapshot(&w.war.countries).unwrap();
     if w.war.countries.is_empty() {
         return save;

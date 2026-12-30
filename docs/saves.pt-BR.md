@@ -196,7 +196,8 @@ continuam todas no histórico de comandos do save; aqui fica o antes e depois.
   ministro de uma pasta delegada, o teto de uma lei nova), o acordo cujo prazo acabou e a lei que
   volta quando o decreto cai. O decreto em si entra como lei.
 - **Datas:** `date` é a do efeito (na obra, a conclusão; no acordo, o dia 1º que o encontrou) e
-  `ordered` a da ordem, quando houve uma.
+  `ordered` a da ordem, quando houve uma. A lei conta do dia em que entra em vigor: a que vale aos
+  poucos (`laws_take_hold`) pode levar anos para se completar, e os retratos não esperam por isso.
 - **Grupo de comparação:** os 8 países soberanos de PIB por pessoa mais próximo no último ano
   fechado, sem os súditos do jogador, quem está em guerra com ele e o outro lado da decisão. Só a
   função `decisions::group` o escolhe. A lista fica fixa; com menos de 4 países restantes não há

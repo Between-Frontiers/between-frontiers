@@ -1,0 +1,43 @@
+// Between Frontiers: how long a law passed takes to hold in the whole country. Contract:
+// crates/bf-sim/src/rollout.rs (RolloutFile). Read only with the switch `laws_take_hold`
+// (docs/politics.pt-BR.md, "Lei que entra aos poucos").
+//
+// Months for the whole country with nothing in the way. In a group the laws go in the order of
+// data/politics/laws.ron: towards a later law the time is the `enter` of the law in force,
+// towards an earlier one the `leave` of the law that is undone. The terms marked CASE were read
+// off historical cases, the same ones, so they prove nothing about the rule; the others are
+// DESIGN VALUES, every `leave` among them.
+(
+    groups: [
+        (
+            group: "land_tenure",
+            effects: ["landowner_rent", "state_ownership"],
+            // CASE: at their own pace Japan 1945-50 would take 72 months, Italy 1950-56 87,
+            // Taiwan 1948-53 98. Undoing it is design (Chile had given back 29 % by 1978).
+            enter: 84, leave: 120,
+            laws: [
+                // CASE: USSR 38 to 80, China about 40; undone in months in the USSR of 1930 and
+                // the Poland of 1956 (7 to 16).
+                (law: "collective_farming", enter: 48, leave: 12),
+            ],
+        ),
+        (
+            group: "ownership",
+            effects: ["state_ownership", "state_profit_to_treasury"],
+            // CASE: Russia 1918-20 26; British steel, about half sold in 18 months.
+            enter: 24, leave: 36,
+        ),
+        (
+            group: "civil_service",
+            effects: ["tax_collection"],
+            // One post in 160 falls vacant a month: from nothing, 78 % of the service in 20 years,
+            // 95 % in 40. The owner's choice of 2026-12-29 (a servant gives about 30 years, few
+            // come to 50), not a reading of history: the federal posts of the United States went
+            // slower (57 % under the merit system in 1905 and 80 % in 1921, against 82 % and 95 %
+            // at this pace). The rule itself was chosen after seeing that series.
+            vacancies: Some((months: 160, tail: 28)),
+        ),
+    ],
+    // The pace, per mille, while the interest groups back going back to the law undone. Design.
+    opposed: 500,
+)
