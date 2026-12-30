@@ -3098,6 +3098,9 @@ impl GameData {
             peace.fleet_fuel = self.fleet_fuel(self.switches.fleet_fuel);
             let mut military = w.military.clone();
             military.equip_abroad = self.switches.equip_abroad;
+            if self.switches.infantry_cover {
+                military.cover = military.rules.cover.clone();
+            }
             // TC1: the caps by type bind the conversions, and lorries are not armour.
             if self.switches.caps_bind_conversions && self.switches.arms_by_type {
                 military.armour_good = military

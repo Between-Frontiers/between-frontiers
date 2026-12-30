@@ -4234,6 +4234,27 @@ iguais: com 3.500 elementos de um tipo, uma divisão de 15 vale 4 milésimos, 14
 somam primeiro e a conta tem um só arredondamento. Os contingentes já contam assim. Código em
 `war::fronts::forces`.
 
+**A cobertura da infantaria (atrás de `infantry_cover`, desligada).** Decisão do dono (FC2,
+30/12/2026): artilharia e tanque precisam de infantaria. O fogo de um exército era a soma do que cada
+homem tem, e a perda é por homem, igual para todos; com as armas de 1925, mil artilheiros atiram
+1.020 e mil infantes 180, então o melhor exército era só de artilharia. Com a chave, cada mil homens
+de linha (infantaria, ligeira, cavalaria, mecanizada, aerotransportada) cobrem 500 de apoio
+(artilharia, antiaérea, tanque; **valor de desenho**). O apoio além disso luta só com as armas leves.
+Engenharia, guarnição e irregulares nem cobrem nem pedem cobertura. O melhor fogo passa a ser o de
+dois de linha para um de apoio:
+
+| Doze mil homens, armas de 1925 | Fogo sem a chave | Com a chave |
+|---|---|---|
+| só infantaria | 2.160 | 2.160 |
+| 3 de infantaria, 1 de artilharia | 4.680 | 4.680 |
+| 2 de infantaria, 1 de artilharia | 5.520 | 5.520 |
+| só artilharia | 12.240 | 240 |
+
+A conta é a do exército inteiro, para a IA, e a de cada frente, para o jogador. Entra também na força
+que os governos comparam numa crise e na mobilização (`crisis::combat_power`, `levels::power_at`,
+`third`), senão a IA temeria um exército que não luta. Código em `war::calc::ArmyFire`; dado em
+`data/military/rules.ron`, `cover`.
+
 **Reassentamento (GC7, atrás de `resettlement`, desligada).** É decisão rara do jogador, com os
 custos humanos à vista. Código em `war::resettle`; dado em `data/military/war.ron`,
 `colonial.resettle`.
