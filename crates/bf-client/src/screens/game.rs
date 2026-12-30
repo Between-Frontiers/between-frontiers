@@ -2309,10 +2309,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .get_or_insert_with(|| super::research::TreeCamera::new(era))
                 .look_at(t);
         }
-        if res.open_routes || res.open_war {
+        if res.open_routes || res.open_war || res.open_fronts {
             state.open(Folder::War);
             if let Some(w) = &mut state.war {
-                w.tab = Default::default();
+                w.tab = match res.open_fronts {
+                    true => super::war::Tab::Fronts,
+                    false => super::war::Tab::War,
+                };
                 w.to_fronts = res.open_routes;
             }
         }
@@ -2971,6 +2974,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         let calm = shared.settings.reduce_motion;
         let country = place(PanelId::Country);
         (state.notices).keep_to(super::notices::room(rect, dock, country, panel));
+        let bars = country.into_iter().chain([time]).collect();
+        (state.notices).keep_off(bars, super::window_drawn(ui.ctx()));
         if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
             let ctx = ui.ctx().clone();
             follow(state, &ctx, &snap, shared.world.as_ref(), to);

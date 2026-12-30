@@ -76,6 +76,12 @@ impl Notices {
         self.stack.room = room;
     }
 
+    /// Keeps the sheets under the `bars` and beside the open `window`, where there is room.
+    pub fn keep_off(&mut self, bars: Vec<Rect>, window: Option<Rect>) {
+        self.stack.bars = bars;
+        self.stack.window = window;
+    }
+
     /// Whether something with a day to answer was not looked at yet.
     pub fn stands(&self) -> bool {
         self.reader.notices().iter().any(Notice::stands)

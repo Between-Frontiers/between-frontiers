@@ -41,7 +41,7 @@ fn counted(h: &H, start: &str) -> (String, usize) {
 }
 
 fn search(h: &mut H, text: &str) {
-    let id = egui::Id::new("tariff-goods-search");
+    let id = egui::Id::unique("tariff-goods-search");
     h.ctx.memory_mut(|m| m.request_focus(id));
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
