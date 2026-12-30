@@ -2,6 +2,7 @@ hud-series-stats = Mínimo { $low } · máximo { $high } · em { $year }: { $cha
 hud-series-scope = Anos fechados de { $from } a { $to }.
 hud-series-few = A série aparece quando fecharem dois anos de campanha.
 hud-series-soon = A curva mês a mês aparece com dois meses medidos.
+hud-place = Posição
 hud-series-metro = Só a metrópole, como o número do bloco.
 hud-series-pace = Mês a mês, no ritmo anual: a produção do mês vezes o ano.
 hud-series-pace-colonies = Com as colônias; o número no alto é só da metrópole.

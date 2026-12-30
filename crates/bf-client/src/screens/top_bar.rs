@@ -916,6 +916,16 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         tip.chart_first = tip.series.is_some();
         // The parts stand right under the chart: nothing is said before them.
         tip.summary.retain(|l| !tip.chart_first || *l != due);
+        let place = match which {
+            Figure::Gdp => f.rank_gdp,
+            Figure::Population => f.rank_population,
+            _ => return,
+        };
+        if tip.chart_first {
+            let place = rank(i18n, place);
+            tip.footer.retain(|l| *l != place);
+            tip.breakdown.push((i18n.tr("hud-place"), place));
+        }
     };
     chart(&mut row1[1].tip, Figure::Literacy);
     chart(&mut row1[2].tip, Figure::Life);
@@ -1295,7 +1305,11 @@ fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
             series.show(ui);
         }
         tip_parts(ui, tip);
-        small_lines(ui, tip.footer.iter().chain(&tip.summary));
+        let notes: Vec<&str> = (tip.summary.iter().chain(&tip.footer))
+            .map(|l| l.trim_end_matches('.'))
+            .filter(|l| !l.is_empty())
+            .collect();
+        small_lines(ui, std::iter::once(&notes.join(" · ")));
         return;
     }
     for line in tip.summary.iter().filter(|l| !l.is_empty()) {
