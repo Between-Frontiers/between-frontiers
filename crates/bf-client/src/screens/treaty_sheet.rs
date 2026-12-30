@@ -2320,10 +2320,10 @@ fn slip(ui: &mut Ui, rect: Rect, label: &str, under: Option<&str>, how: Slip) ->
     let resp = ui.interact(rect, ui.scope_id().with(("treaty-slip", label)), sense);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, how != Slip::Off, label));
     let (fill, line, ink) = match how {
-        Slip::Off | Slip::Agreed => (color::SURFACE_SUNKEN, color::BORDER, color::TEXT_MUTED),
         Slip::Ready | Slip::More | Slip::Agreed if resp.hovered() || resp.has_focus() => {
             (color::SURFACE_HOVER, color::ACCENT, color::TEXT)
         }
+        Slip::Off | Slip::Agreed => (color::SURFACE_SUNKEN, color::BORDER, color::TEXT_MUTED),
         Slip::Ready | Slip::More => (color::SURFACE_RAISED, color::BORDER_STRONG, color::TEXT),
     };
     ui.painter()
@@ -3227,6 +3227,7 @@ mod tests {
                         other_gdp: 1.0e11,
                         weighed: None,
                         countering: false,
+                        dropped: false,
                         round: 1,
                         deadline_weeks: 4,
                     };
