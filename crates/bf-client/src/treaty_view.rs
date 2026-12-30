@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use bf_sim::empty_clause::{self, Empty};
 use bf_sim::game::GameWorld;
 use bf_sim::treaty::{ClauseCatalogue, ClauseKind, Front, Proposal, Side, Valuation, ValueTerm};
 use bf_sim::treaty_table::{self, Outcome, ProposalAnswer};
@@ -169,6 +170,10 @@ pub struct ClauseNote {
     pub limits: Vec<&'static str>,
     /// Recognition forbids it: the giver and the receiver do not recognise each other.
     pub unrecognised: bool,
+    /// Signed today it would change nothing between the two (`bf_sim::empty_clause`).
+    pub empty: Option<Empty>,
+    /// The tariff agreements in force that this union would leave without effect.
+    pub stills: Vec<u32>,
     /// Who pays it at sight, and how far each can.
     pub at_sight: Vec<AtSightNote>,
     /// What of the payment would have to be a debt for every payer to be within its limit. The
@@ -206,6 +211,10 @@ pub struct Weighed {
     /// (`screens::treaty_table::failed_why` says it on the screen).
     pub cannot: Option<bf_sim::borders::Why>,
     pub notes: Vec<ClauseNote>,
+    /// The clauses that would change nothing whoever gave them, by their keys.
+    pub shut: Vec<(&'static str, Empty)>,
+    /// The year its term counts from.
+    pub year: i32,
     /// FN9 (`Switches::coalition_peace`): the peace of two coalitions, member by member; empty
     /// for a proposal with one country a side or with the switch off.
     pub members: Vec<MemberPart>,
@@ -275,14 +284,16 @@ impl Weighed {
         self.notes.iter().any(over)
     }
 
-    /// Why the draft cannot go: a clause outside its limits or forbidden by recognition, one that
-    /// could not be carried out, or the cooldown of an identical refusal (the key in
+    /// Why the draft cannot go: a clause outside its limits, forbidden by recognition or that
+    /// changes nothing, one that could not be carried out, or the cooldown of an identical refusal (the key in
     /// `treaties.ftl`).
     pub fn refusal(&self) -> Option<&'static str> {
         if self.proposal.clauses.is_empty() {
             Some("table-refusal-empty")
         } else if self.notes.iter().any(|n| n.unrecognised) {
             Some("table-refusal-recognition")
+        } else if self.notes.iter().any(|n| n.empty.is_some()) {
+            Some("table-refusal-nothing")
         } else if self.notes.iter().any(|n| !n.limits.is_empty()) {
             Some("table-refusal-limits")
         } else if self.unpaid() {
@@ -373,6 +384,12 @@ pub fn weigh(
         if let Some(note) = notes.get_mut(ci) {
             note.unrecognised = true;
         }
+    }
+    for (ci, e) in empty_clause::empty(world, cat, proposal) {
+        notes[ci].empty = Some(e);
+    }
+    for (ci, ids) in empty_clause::stilled(world, cat, proposal) {
+        notes[ci].stills = ids;
     }
     if cat.within_cash {
         for t in proposal.side_a.iter().chain(&proposal.side_b) {
@@ -501,6 +518,8 @@ pub fn weigh(
         blocked: (peace.today.filter(|_| sending))
             .and_then(|today| treaty_table::blocked(world, me, other, proposal, today)),
         notes,
+        shut: empty_clause::shut(world, cat, proposal),
+        year: empty_clause::year(world),
         members: Vec::new(),
         war: war_between(world, me, other),
         standing: None,

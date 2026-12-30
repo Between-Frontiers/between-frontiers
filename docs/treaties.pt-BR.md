@@ -1166,6 +1166,32 @@ de `loan` em `clauses.ron` (VALOR DE PROJETO).
 O que fica de fora: a inflação mundial, que corrói a dívida em ouro, não é prevista; o teto de
 transferência e o penhor não mudam o preço. A IA ainda não propõe empréstimo, por isso não há chave.
 
+### Cláusula que não muda nada
+
+Uma cláusula que deixaria tudo como já está entre os dois não entra na mesa, venha do jogador ou da
+IA (`empty_clause.rs`). Ela não muda nada quando:
+
+- é preferência ou teto de tarifa e há **união aduaneira** entre os dois, em vigor ou na mesma
+  proposta: a tarifa já é zero;
+- é preferência ou teto e a **tarifa de hoje** já não passa do que ela deixaria;
+- um **acordo em vigor já diz o mesmo**, com os mesmos números, por prazo igual ou maior. Um prazo
+  mais longo estende o que existe, e aí a cláusula vale;
+- outra cláusula da mesma proposta já a diz.
+
+A cláusula que liga mais de dois países só sai se não mudar nada em par nenhum. O que acontece uma vez
+(pagar, ceder, reconhecer dívida), o tributo e a margem de preferência podem se repetir: dois tributos
+se pagam, duas margens se somam. Entre países em guerra a regra não vale, porque a paz reescreve tudo.
+
+- **O jogador** vê o motivo na linha da cláusula, com as saídas: retirar, estender o prazo ou abrir o
+  acordo que já existe. A lista de cláusulas mostra as que não teriam efeito. Se a proposta ficar
+  vazia de efeito enquanto espera, volta com o motivo e nada é assinado.
+- **A IA** propõe sem a cláusula vazia; se não sobra nada, não propõe.
+- **Preferência anterior à união** continua no acordo, sem efeito enquanto a união durar, e a tela o
+  diz ao propor a união. Acordos já assinados não mudam ao abrir um save.
+
+O que fica de fora: um teto acima da tarifa de hoje, que seria só garantia contra um aumento futuro,
+conta como cláusula sem efeito.
+
 ### O alívio com perda pequena
 
 Decisão do dono de 2026-12-26 (AD4 = B). Atrás de `relief_small_loss` (desligada); precisa de

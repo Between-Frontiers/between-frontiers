@@ -2076,7 +2076,7 @@ impl TreatyState {
     }
 
     /// Whether one of `x` and `y` broke agreement `agreement` against the other (9.2, by pair).
-    fn broken_between(&self, agreement: u32, x: &str, y: &str) -> bool {
+    pub(crate) fn broken_between(&self, agreement: u32, x: &str, y: &str) -> bool {
         self.breaches.iter().any(|b| {
             b.agreement == agreement
                 && ((b.by == x && b.harmed.iter().any(|h| h == y))

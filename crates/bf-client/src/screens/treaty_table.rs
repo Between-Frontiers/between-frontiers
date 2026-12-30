@@ -11,6 +11,7 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::borders::Why;
+use bf_sim::empty_clause::Empty;
 use bf_sim::treaty::{
     Clause, ClauseCatalogue, ClauseKind, Currency, DebtTerms, LimitUnit, Proposal, Side,
 };
@@ -578,6 +579,7 @@ pub fn show_table(
     let before = p.clauses.len();
     let (removed, split) = (edit.remove, edit.to_debt.is_some());
     let added = edit.add.is_some();
+    out.open_agreement = edit.agreement;
     edit.apply(&mut p, cat, gdp(me), gdp(&other));
     if added && p.clauses.len() > before {
         st.flash = Some((before, ui.input(|i| i.time)));
@@ -636,6 +638,10 @@ pub(super) struct Edit {
     pub(super) recognise: Option<usize>,
     /// The player pays this much more at sight, real dollars.
     pub(super) offer: Option<f64>,
+    /// The agreement lasts this long (`None`: with no end).
+    pub(super) term: Option<Option<u16>>,
+    /// The agreement in force to open in its own window.
+    pub(super) agreement: Option<u32>,
 }
 
 /// The payment of the player's on the table, and its amount.
@@ -793,6 +799,9 @@ impl Edit {
         if let Some(c) = self.recognise.and_then(|ci| p.clauses.get_mut(ci)) {
             *c = for_both(ClauseKind::Recognition { border: false });
         }
+        if let Some(term) = self.term {
+            p.term_years = term;
+        }
         if let Some(more) = self.offer {
             pay_more(p, more);
         }
@@ -830,10 +839,32 @@ pub(super) fn named_states(i18n: &I18n, world: Option<&World>, keys: &[String]) 
     i18n.tr_args("table-states-more", &[("first", arg(name)), ("n", n)])
 }
 
+/// Why the clause would change nothing between the two.
+pub(super) fn nothing(i18n: &I18n, e: Empty) -> String {
+    let with = |key: &str, name: &str, value: String| i18n.tr_args(key, &[(name, arg(value))]);
+    match e {
+        Empty::Union { agreement: Some(_) } => i18n.tr("empty-union"),
+        Empty::Union { agreement: None } => i18n.tr("empty-union-here"),
+        Empty::Tariff { today } if today <= Fixed::ZERO => i18n.tr("empty-tariff-none"),
+        Empty::Tariff { today } => with(
+            "empty-tariff",
+            "rate",
+            crate::text::pct_read(i18n, f(today) * 100.0),
+        ),
+        Empty::InForce { ends: Some(y), .. } => with("empty-until", "year", y.to_string()),
+        Empty::InForce { ends: None, .. } => i18n.tr("empty-in-force"),
+        Empty::Twice => i18n.tr("empty-twice"),
+    }
+}
+
 /// A clause that changes nothing says so; one the account does not price, when it is `open`.
 pub(super) fn standing(ui: &mut Ui, i18n: &I18n, n: &ClauseNote, open: bool) {
     if let Some(why) = n.idle {
         bf_ui_kit::warn(ui, &i18n.tr(&format!("idle-{why}")));
+    } else if let Some(e) = n.empty {
+        bf_ui_kit::warn(ui, &nothing(i18n, e));
+    } else if !n.stills.is_empty() {
+        bf_ui_kit::small(ui, &i18n.tr("empty-stills"));
     } else if let Some(front) = n.dormant.filter(|_| open) {
         bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
     }
@@ -1458,6 +1489,9 @@ pub fn failed_why(i18n: &I18n, world: Option<&World>, why: &Why) -> String {
         Why::CedesAll { country } | Why::FreesAll { country } => of("table-why-whole", country),
         Why::NoState => i18n.tr("table-why-no-state"),
         Why::OutsideLimits { .. } => i18n.tr("table-why-limits"),
+        Why::UnionHolds { .. } => i18n.tr("table-why-union"),
+        Why::TariffAsLow { .. } => i18n.tr("table-why-tariff"),
+        Why::AlreadyAgreed { .. } => i18n.tr("table-why-agreed"),
         Why::StateTwice { .. }
         | Why::UnknownState { .. }
         | Why::HeirsMiss { .. }

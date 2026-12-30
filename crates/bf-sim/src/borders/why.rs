@@ -80,6 +80,11 @@ reasons! {
     CannotPay { country: Tag } = "{country} cannot pay it at sight",
     /// `clause` by its place in the proposal, from 0.
     OutsideLimits { clause: usize, param: String } = "clause {clause}: {param} outside its limits",
+    /// A customs union already took the tariff between them to zero.
+    UnionHolds { clause: usize } = "clause {clause} lowers a tariff a customs union took to zero",
+    TariffAsLow { clause: usize } = "clause {clause} does not lower the tariff in force",
+    /// An agreement in force, or another clause, already says it.
+    AlreadyAgreed { clause: usize } = "clause {clause} is already agreed for as long",
 }
 
 impl Why {

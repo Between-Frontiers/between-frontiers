@@ -330,6 +330,8 @@ mod tests {
             cannot: None,
             blocked: None,
             notes: Vec::new(),
+            shut: Vec::new(),
+            year: 1925,
             members: Vec::new(),
             war: None,
             standing: None,

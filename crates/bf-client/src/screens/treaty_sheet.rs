@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use bf_i18n::{Arg, I18n};
+use bf_sim::empty_clause::Empty;
 use bf_sim::loan::Barred;
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, LimitUnit, Proposal, ValueTerm};
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold, stamp, typed, typed_bold};
@@ -27,7 +28,8 @@ use super::map_pick::{Purpose, Request};
 use super::treaty_meter;
 use super::treaty_table::{
     Carried, DRAFTABLE, Drawer, Edit, TERMS, TableUi, a_gives, arg, at_sight_tip, f, may_swap,
-    mutual, named_states, param_name, param_typed, revision_lines, standing, states_of, years,
+    mutual, named_states, nothing, param_name, param_typed, revision_lines, standing, states_of,
+    years,
 };
 use crate::flags::Flags;
 use crate::keys;
@@ -179,6 +181,10 @@ pub(super) enum Act {
     Recognise(usize),
     /// The debt takes this yearly rate, a fraction.
     Rate(usize, Fixed),
+    /// The agreement lasts this long, past the one it extends.
+    Extend(Option<u16>),
+    /// The agreement in force that already does it.
+    Agreement(u32),
 }
 
 /// The answer the other side would give, said, and what undoes what stops it.
@@ -273,6 +279,9 @@ pub(super) fn outcome(
         if let Some(ci) = ci.filter(|_| w.war.is_some()) {
             o.acts = vec![(i18n.tr("out-recognise"), Act::Recognise(ci))];
         }
+        return o;
+    }
+    if let Some(o) = changes_nothing(i18n, w) {
         return o;
     }
     if let Some(o) = wrong(&|n| !n.limits.is_empty(), "table-refusal-limits") {
@@ -608,8 +617,50 @@ fn levers(w: &Weighed, cat: &ClauseCatalogue, my_gdp: f64) -> Levers {
 /// The least a payment offered to turn a refusal is, as a share of the player's GDP.
 const LEAST_OFFER: f64 = 0.0001;
 
-/// What signing does to the war between the two: it ends when both lead their sides.
+/// The first clause that would change nothing: why, and the ways out of it.
+fn changes_nothing(i18n: &I18n, w: &Weighed) -> Option<Outcome> {
+    let mut found = w.notes.iter().enumerate();
+    let (ci, e) = found.find_map(|(ci, n)| Some((ci, n.empty?)))?;
+    let mut acts = vec![(i18n.tr("out-remove"), Act::Remove(ci))];
+    if let Empty::InForce {
+        ends: Some(end), ..
+    } = e
+        && let Some(term) = TERMS
+            .into_iter()
+            .find(|t| t.is_some_and(|t| w.year + i32::from(t) > end))
+    {
+        let last = (w.year + i32::from(term.unwrap_or(0))).to_string();
+        let label = says(i18n, "out-extend", &[("year", last)]);
+        acts.push((label, Act::Extend(term)));
+    }
+    if let Some(id) = e.agreement() {
+        acts.push((i18n.tr("out-agreement"), Act::Agreement(id)));
+    }
+    let key = w.proposal.clauses[ci].kind.key();
+    let clause = i18n.tr(&format!("clause-{key}"));
+    Some(Outcome {
+        mark: Mark::No,
+        title: says(i18n, "out-nothing", &[("clause", clause)]),
+        line: nothing(i18n, e),
+        tip: None,
+        acts,
+    })
+}
+
+/// What signing does besides its clauses: to the war between the two, and to the tariff
+/// agreements a customs union leaves without effect.
 fn stake(i18n: &I18n, me: &str, w: &Weighed) -> Option<String> {
+    let stills = w
+        .notes
+        .iter()
+        .any(|n| !n.stills.is_empty() && n.empty.is_none());
+    let stills = stills.then(|| i18n.tr("empty-stills"));
+    let lines: Vec<String> = war_stake(i18n, me, w).into_iter().chain(stills).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// What signing does to the war between the two: it ends when both lead their sides.
+fn war_stake(i18n: &I18n, me: &str, w: &Weighed) -> Option<String> {
     let war = w.war.as_ref()?;
     let name = |t: &str| country_name(i18n, t);
     if w.ends_war(me)? {
@@ -960,6 +1011,8 @@ fn answer(
                     Act::ToDebt(..) => ("treaty.debt", 'D'),
                     Act::Recognise(_) => ("treaty.recognise", 'I'),
                     Act::Rate(..) => ("treaty.rate", 'J'),
+                    Act::Extend(_) => ("treaty.extend", 'E'),
+                    Act::Agreement(_) => ("treaty.agreement", 'J'),
                 };
                 let asked = b.clicked() || keys::single(ui, id, letter, b.rect);
                 // Until the new account comes the clause numbers are those of the last draft.
@@ -970,6 +1023,8 @@ fn answer(
                         Act::ToDebt(ci, over) => edit.to_debt = Some((ci, over)),
                         Act::Recognise(ci) => edit.recognise = Some(ci),
                         Act::Rate(ci, rate) => edit.param = Some((ci, "rate", rate)),
+                        Act::Extend(term) => edit.term = Some(term),
+                        Act::Agreement(id) => edit.agreement = Some(id),
                     }
                 }
             }
@@ -1786,6 +1841,9 @@ fn trouble(c: &Cast<'_>, w: Option<&Weighed>, p: &Proposal, ci: usize) -> Option
     if note.unrecognised {
         return Some((i18n.tr("sheet-unrecognised"), false));
     }
+    if note.empty.is_some() {
+        return Some((i18n.tr("sheet-nothing"), false));
+    }
     if !note.limits.is_empty() {
         return Some((i18n.tr("sheet-off-limits"), false));
     }
@@ -1906,7 +1964,7 @@ fn clause(
             bf_ui_kit::small(ui, &mark);
         }
         if let Some((n, _)) = note {
-            if n.idle.is_some() {
+            if n.idle.is_some() || n.empty.is_some() || !n.stills.is_empty() {
                 standing(ui, i18n, n, true);
             }
             if let Some(a) = n.at_sight.first() {
@@ -2110,8 +2168,18 @@ fn settings(
     });
     revision_lines(ui, i18n, &cl.kind);
     if let Some((note, _)) = known(c.weighed, p, ci) {
-        if note.idle.is_some() {
+        if note.idle.is_some() || note.empty.is_some() || !note.stills.is_empty() {
             standing(ui, i18n, note, true);
+        }
+        // One link for each agreement: the one that already does it, or those a union stills.
+        let held = note.empty.and_then(Empty::agreement);
+        for id in held.into_iter().chain(note.stills.iter().copied()) {
+            let b = Button::ghost(&i18n.tr("out-agreement"))
+                .size(ButtonSize::Small)
+                .show(ui);
+            if b.clicked() {
+                edit.agreement = Some(id);
+            }
         }
         for param in &note.limits {
             let param = param_name(i18n, key, param);
@@ -2216,20 +2284,40 @@ enum Slip {
     /// Opens the list of those that change nothing.
     More,
     Off,
+    /// Off because an agreement in force already does it: a click opens that agreement.
+    Agreed,
+}
+
+/// Why the tray does not offer a clause.
+#[derive(Clone, Copy)]
+enum Off {
+    /// Signing it changes nothing in the game yet (`ClauseCatalogue::idle`).
+    Idle(&'static str),
+    /// It would change nothing between these two today.
+    Empty(Empty),
+}
+
+impl Off {
+    fn agreement(self) -> Option<u32> {
+        match self {
+            Off::Idle(_) => None,
+            Off::Empty(e) => e.agreement(),
+        }
+    }
 }
 
 /// A clause of the tray in `rect`: its name and, `under` it, why it does nothing.
 fn slip(ui: &mut Ui, rect: Rect, label: &str, under: Option<&str>, how: Slip) -> egui::Response {
     let sense = match how {
         Slip::Off => Sense::hover(),
-        Slip::More => Sense::click(),
+        Slip::More | Slip::Agreed => Sense::click(),
         Slip::Ready => Sense::click_and_drag(),
     };
     let resp = ui.interact(rect, ui.scope_id().with(("treaty-slip", label)), sense);
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, how != Slip::Off, label));
     let (fill, line, ink) = match how {
-        Slip::Off => (color::SURFACE_SUNKEN, color::BORDER, color::TEXT_MUTED),
-        Slip::Ready | Slip::More if resp.hovered() || resp.has_focus() => {
+        Slip::Off | Slip::Agreed => (color::SURFACE_SUNKEN, color::BORDER, color::TEXT_MUTED),
+        Slip::Ready | Slip::More | Slip::Agreed if resp.hovered() || resp.has_focus() => {
             (color::SURFACE_HOVER, color::ACCENT, color::TEXT)
         }
         Slip::Ready | Slip::More => (color::SURFACE_RAISED, color::BORDER_STRONG, color::TEXT),
@@ -2319,9 +2407,14 @@ fn tray(ui: &mut Ui, rect: Rect, dim: Dim, c: &Cast<'_>, st: &mut TableUi, edit:
         if !DRAFTABLE.contains(&def.key.as_str()) || Drawer::of(&def.key) != st.drawer {
             continue;
         }
-        match c.cat.idle(&def.key) {
-            Some(why) => off.push((def, why)),
-            None => ready.push(def),
+        let shut = c.weighed.and_then(|w| {
+            let found = w.shut.iter().find(|(key, _)| *key == def.key);
+            Some(found?.1)
+        });
+        match (c.cat.idle(&def.key), shut) {
+            (Some(why), _) => off.push((def, Off::Idle(why))),
+            (None, Some(e)) => off.push((def, Off::Empty(e))),
+            (None, None) => ready.push(def),
         }
     }
     let top = if dim.beside {
@@ -2331,7 +2424,12 @@ fn tray(ui: &mut Ui, rect: Rect, dim: Dim, c: &Cast<'_>, st: &mut TableUi, edit:
     };
     let gap = space::XS + 2.0;
     let name = |key: &str| i18n.tr(&format!("clause-{key}"));
-    let reason = |why: &str| i18n.tr(&format!("sheet-idle-{why}"));
+    let reason = |why: Off| match why {
+        Off::Idle(why) => i18n.tr(&format!("sheet-idle-{why}")),
+        Off::Empty(Empty::Union { .. }) => i18n.tr("sheet-shut-union"),
+        Off::Empty(Empty::Tariff { .. }) => i18n.tr("sheet-shut-tariff"),
+        Off::Empty(_) => i18n.tr("sheet-shut-agreed"),
+    };
     // Where the slips lie: a column beside the sheets, or a row, of one width while every name fits
     // in it and otherwise each as wide as its own.
     let slots = |needs: &[f32]| -> Vec<Rect> {
@@ -2371,7 +2469,7 @@ fn tray(ui: &mut Ui, rect: Rect, dim: Dim, c: &Cast<'_>, st: &mut TableUi, edit:
         let of_off = off.iter().map(|(d, why)| {
             width_of(ui, &name(&d.key), sans_medium(size::BODY)).max(width_of(
                 ui,
-                &reason(why),
+                &reason(*why),
                 sans(size::SMALL),
             )) + around
         });
@@ -2414,14 +2512,34 @@ fn tray(ui: &mut Ui, rect: Rect, dim: Dim, c: &Cast<'_>, st: &mut TableUi, edit:
         ui.data_mut(|d| d.insert_temp(egui::Id::unique(OVER_BOTH), pointed));
         ui.ctx().request_repaint();
     }
-    let effect = |ui: &mut Ui, key: &str, why: &str| {
+    let effect = |ui: &mut Ui, key: &str, why: Off| {
         bf_ui_kit::body(ui, &i18n.tr(&format!("clause-{key}-effect")));
-        bf_ui_kit::small(ui, &i18n.tr(&format!("idle-{why}")));
+        bf_ui_kit::small(
+            ui,
+            &match why {
+                Off::Idle(why) => i18n.tr(&format!("idle-{why}")),
+                Off::Empty(e) => nothing(i18n, e),
+            },
+        );
+        if why.agreement().is_some() {
+            bf_ui_kit::small(ui, &i18n.tr("sheet-shut-open"));
+        }
     };
     if fits {
-        for ((def, why), at) in off.iter().zip(&places[ready.len()..]) {
-            slip(ui, *at, &name(&def.key), Some(&reason(why)), Slip::Off)
-                .on_hover_ui(|ui| effect(ui, &def.key, why));
+        for (k, ((def, why), at)) in off.iter().zip(&places[ready.len()..]).enumerate() {
+            let how = if why.agreement().is_some() {
+                Slip::Agreed
+            } else {
+                Slip::Off
+            };
+            let b = slip(ui, *at, &name(&def.key), Some(&reason(*why)), how)
+                .on_hover_ui(|ui| effect(ui, &def.key, *why));
+            let Some(id) = why.agreement() else { continue };
+            let n = (ready.len() + k + 1).to_string();
+            let key = keys::item(ui, 'K', format!("treaty.agreed.{}", def.key), &n, b.rect);
+            if b.clicked() || key {
+                edit.agreement = Some(id);
+            }
         }
     } else if let Some(at) = places.last().filter(|_| !off.is_empty()) {
         cell(ui, "tray-off", *at, Layout::default(), |ui| {
@@ -2437,11 +2555,20 @@ fn tray(ui: &mut Ui, rect: Rect, dim: Dim, c: &Cast<'_>, st: &mut TableUi, edit:
                 .show(|ui| {
                     for (def, why) in &off {
                         line_of(ui, &name(&def.key), sans_medium(size::BODY), color::TEXT)
-                            .on_hover_ui(|ui| effect(ui, &def.key, why));
+                            .on_hover_ui(|ui| effect(ui, &def.key, *why));
                         // The slip that opened the list already says "no effect".
-                        let why = reason(why);
-                        let why = why.split_once(": ").map_or(&*why, |(_, why)| why);
-                        line_of(ui, why, sans(size::SMALL), color::TEXT_MUTED);
+                        let said = reason(*why);
+                        let said = said.split_once(": ").map_or(&*said, |(_, why)| why);
+                        line_of(ui, said, sans(size::SMALL), color::TEXT_MUTED);
+                        if let Some(id) = why.agreement() {
+                            let b = Button::ghost(&i18n.tr("out-agreement"))
+                                .size(ButtonSize::Small)
+                                .show(ui);
+                            if b.clicked() {
+                                edit.agreement = Some(id);
+                                ui.close();
+                            }
+                        }
                     }
                 });
         });
@@ -2838,6 +2965,8 @@ mod tests {
             gone: Vec::new(),
             cannot: None,
             notes: vec![ClauseNote::default(); clauses.len()],
+            shut: Vec::new(),
+            year: 1930,
             members: Vec::new(),
             war: None,
             standing: None,
@@ -2865,6 +2994,28 @@ mod tests {
 
     fn read(w: &Weighed, round: u8, countering: bool) -> Outcome {
         outcome(&i18n(), None, w, "GBR", round, countering)
+    }
+
+    #[test]
+    fn a_clause_that_changes_nothing_says_why_and_the_ways_out() {
+        let clauses = vec![(payment(), true), (ClauseKind::Defence, false)];
+        let mut w = weighed(clauses, 1.0e9, Likely::Accept);
+        let mut acts_of = |e: Empty| {
+            w.notes[1].empty = Some(e);
+            let o = read(&w, 1, false);
+            assert_eq!(o.mark, Mark::No);
+            assert_eq!(o.line, nothing(&i18n(), e));
+            o.acts.into_iter().map(|(_, a)| a).collect::<Vec<_>>()
+        };
+        let until = |ends| Empty::InForce { agreement: 7, ends };
+        // From 1930, five years do not pass 1935; ten do.
+        assert_eq!(
+            acts_of(until(Some(1935))),
+            [Act::Remove(1), Act::Extend(Some(10)), Act::Agreement(7)]
+        );
+        assert_eq!(acts_of(until(None)), [Act::Remove(1), Act::Agreement(7)]);
+        assert_eq!(acts_of(Empty::Twice), [Act::Remove(1)]);
+        assert_eq!(w.refusal(), Some("table-refusal-nothing"));
     }
 
     #[test]

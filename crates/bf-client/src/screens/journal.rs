@@ -117,12 +117,13 @@ impl Window {
 
     /// The table shows, with an agreement being drafted.
     fn drafting(&self) -> bool {
-        self.picked.as_deref() == Some(TABLE) || self.table.counter.is_some()
+        let picked = self.picked.as_deref();
+        picked == Some(TABLE) || (self.table.counter.is_some() && picked != Some(AGREEMENTS))
     }
 
     /// The table of an agreement: its two sides ask for the widest window.
     pub fn two_sides(&self) -> bool {
-        self.table.counter.is_some()
+        self.drafting()
             || self
                 .picked
                 .as_deref()
@@ -335,6 +336,8 @@ pub struct Response {
     pub refuse_offer: Option<bf_sim::delegation::RareAct>,
     /// The proposal on the negotiation table, to weigh (`None` off the table).
     pub treaty_draft: Option<crate::treaty_view::Draft>,
+    /// Open this agreement in the list of agreements; the draft on the table stays.
+    pub open_agreement: Option<u32>,
     /// Show this state (index into the map's states) on the map: the window closes.
     pub goto_state: Option<usize>,
 }
@@ -1014,6 +1017,10 @@ pub fn show(
                         &mut window.table,
                         &mut out,
                     );
+                    if let Some(id) = out.open_agreement.take() {
+                        window.picked = Some(AGREEMENTS.to_owned());
+                        window.agreements.sought = Some(id);
+                    }
                 }
             } else if let Some(l) = picked_received {
                 egui::ScrollArea::vertical()

@@ -1251,7 +1251,8 @@ pub fn own_victory(world: &GameWorld, p: &Pending) -> bool {
 }
 
 /// Puts the AI's proposal on the table ([`Table::propose_by`]). With
-/// `Switches::gone_countries_leave`, none from, to or about a country without land.
+/// `Switches::gone_countries_leave`, none from, to or about a country without land. It goes without
+/// the clauses that would change nothing ([`crate::empty_clause`]), or not at all.
 pub fn put(
     world: &mut GameWorld,
     cat: &ClauseCatalogue,
@@ -1263,6 +1264,7 @@ pub fn put(
     if cat.gone_leave && proposal_gone(world, from, to, &p).is_some() {
         return None;
     }
+    let p = crate::empty_clause::strip(world, cat, p).ok()?;
     let table = &mut world.treaties.table;
     table.propose_by(from, to, p, date, cat.even_peace)
 }
@@ -1425,7 +1427,22 @@ pub fn week_full(
     let open = std::mem::take(&mut world.treaties.table.open);
     let mut keep = Vec::new();
     let gdp = Inputs::of(world).gdp;
-    for p in open {
+    for mut p in open {
+        // What changes nothing leaves a proposal of the AI's, and refuses one of a player's.
+        let left = if is_player(world, &p.from) {
+            let empty = crate::empty_clause::empty(world, cat, &p.proposal);
+            let first = empty.first().map(|(ci, e)| e.why(*ci));
+            first.map_or_else(|| Ok(p.proposal.clone()), Err)
+        } else {
+            crate::empty_clause::strip(world, cat, p.proposal.clone())
+        };
+        match left {
+            Ok(q) => p.proposal = q,
+            Err(why) => {
+                close(world, &p, Outcome::Failed(why), date);
+                continue;
+            }
+        }
         let out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
         if let Some((ci, param)) = out.first() {
             close(
