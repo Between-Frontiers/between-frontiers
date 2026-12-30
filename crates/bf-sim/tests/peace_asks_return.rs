@@ -100,3 +100,32 @@ fn a_request_refused_or_lapsed_comes_back() {
         assert!((180..180 + 9 * 7).contains(&days), "{outcome:?}: {days}");
     }
 }
+
+/// Whoever puts proposals on the table reads its switches: the war, the pacts, the breaking
+/// of pacts and the tariff offers, each with its own copy of the clauses.
+#[test]
+fn every_proposer_reads_the_switches_of_the_table() {
+    let base = "war,crisis,forces,negotiation,ai_alliance,ai_agreements,ai_denounce,tariff_offers";
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for on in [false, true] {
+        let more = if on {
+            ",even_peace,gone_countries_leave"
+        } else {
+            ""
+        };
+        let d = GameData::load_with(&root, &format!("{base}{more}"));
+        let r = d.unwrap_or_else(|e| panic!("{e}")).rules();
+        let war = r.crisis.expect("the crises");
+        let pacts = r.ai_alliance.expect("the pacts");
+        let breaks = r.ai_denounce.expect("the breaking of pacts");
+        let offers = r.tariff_offers.expect("the tariff offers");
+        for (who, cat) in [
+            ("war", war.clauses.as_ref().expect("the clauses")),
+            ("pacts", &*pacts.clauses),
+            ("breaks", &*breaks.clauses),
+            ("offers", &*offers.clauses),
+        ] {
+            assert_eq!((cat.even_peace, cat.gone_leave), (on, on), "{who}");
+        }
+    }
+}

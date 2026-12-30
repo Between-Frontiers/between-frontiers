@@ -1819,12 +1819,7 @@ impl GameData {
                 }
                 Arc::new(crate::war::CrisisSetup {
                     rules,
-                    // The peace asked for in the war reads the table's switches too.
-                    clauses: self.clauses.clone().map(|mut c| {
-                        c.even_peace = switches.even_peace;
-                        c.gone_leave = switches.gone_countries_leave;
-                        c
-                    }),
+                    clauses: self.clauses_at_table(&switches),
                     state_ids: self.border_rules.state_ids.clone(),
                     neighbours: Arc::new(self.border_rules.neighbours.clone()),
                     // IA13 needs the table: the loser's peace is signed there.
@@ -2226,7 +2221,7 @@ impl GameData {
                             _ => Vec::new(),
                         },
                         // The clauses that need the war count with it (`ClauseCatalogue::war_live`).
-                        clauses: self.clauses.clone().map(|mut c| {
+                        clauses: self.clauses_at_table(&switches).map(|mut c| {
                             c.war_live = switches.war;
                             c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
                             c.trade_worth = self.trade_worth(&switches);
@@ -2236,8 +2231,6 @@ impl GameData {
                                 && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
                             c.keeps_country = switches.country_not_for_sale;
-                            c.even_peace = switches.even_peace;
-                            c.gone_leave = switches.gone_countries_leave;
                             c.war_will = (self.war.as_ref())
                                 .filter(|_| switches.war_will)
                                 .and_then(|w| {
@@ -2488,7 +2481,7 @@ impl GameData {
             ai_alliance: self.ai_alliance_setup(&switches),
             // FN16: the AI denounces or breaks a defence it would not honour.
             ai_denounce: if switches.ai_denounce && switches.ai_alliance && switches.war {
-                self.alliance_setup(switches.ai_agreements, switches.negotiation, None)
+                self.alliance_setup(&switches, None)
             } else {
                 None
             },
@@ -2712,12 +2705,25 @@ impl GameData {
         })
     }
 
+    /// The clause catalogue for whoever puts proposals on the table
+    /// (`treaty_table::put`): how long a refusal bars the same request, and who has no
+    /// land left to speak for. Every setup that proposes starts from this copy.
+    fn clauses_at_table(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<crate::treaty::ClauseCatalogue> {
+        let mut clauses = self.clauses.clone()?;
+        clauses.even_peace = switches.even_peace;
+        clauses.gone_leave = switches.gone_countries_leave;
+        Some(clauses)
+    }
+
     /// The January step of the tariff preferences (`Switches::tariff_offers`).
     fn offer_setup(
         &self,
         switches: &crate::game::Switches,
     ) -> Option<Arc<crate::preference::OfferSetup>> {
-        let mut clauses = self.clauses.clone()?;
+        let mut clauses = self.clauses_at_table(switches)?;
         clauses.trade_worth = Some(self.trade_worth(switches)?);
         clauses.tariffs_live = true;
         Some(Arc::new(crate::preference::OfferSetup {
@@ -2776,23 +2782,22 @@ impl GameData {
                 g
             }
         });
-        self.alliance_setup(switches.ai_agreements, switches.negotiation, agendas)
+        self.alliance_setup(switches, agendas)
     }
 
     /// What the AI's alliances need (`alliance::AllianceSetup`).
     fn alliance_setup(
         &self,
-        more: bool,
-        ask_player: bool,
+        switches: &crate::game::Switches,
         agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     ) -> Option<Arc<crate::alliance::AllianceSetup>> {
         let shadow = self.shadow_setup()?;
         Some(Arc::new(crate::alliance::AllianceSetup {
-            more,
-            ask_player,
+            more: switches.ai_agreements,
+            ask_player: switches.negotiation,
             rules: shadow.rules.alliance.clone()?,
             honour: self.war.as_ref()?.crisis.as_ref()?.ai_honour?,
-            clauses: Arc::new(self.clauses.clone()?),
+            clauses: Arc::new(self.clauses_at_table(switches)?),
             shadow,
             agendas,
         }))
