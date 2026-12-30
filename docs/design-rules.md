@@ -188,6 +188,7 @@ These hold over A to J where they disagree.
 | K17 | A10 | a ladder of generations: the one an order gets under a thick band, the next with what changes and its sign, the rest only by name. A type of one generation has no ladder | `orders::ladder` |
 | K18 | F2, K6 | an order under way: type and origin, amount, how far or why it is stopped, month of delivery, each in its column. The head counts the stopped ones, also when closed | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | what limits or delays an order is beside its numbers and never pushes the button: danger ink for what cuts it, common ink for a delay | `orders::notice` |
+| K20 | new | a folder of the rack that is empty for most countries has no place of its own: it becomes a section of the folder on its subject, the last one, and when empty shows one line and what can be done. A section that starts out of sight needs a reason to be in that folder; a small one in constant use moves up within its folder | `screens::debt`, `measure_folders` |
 
 ## L. Long lists
 

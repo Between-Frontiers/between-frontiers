@@ -384,7 +384,7 @@ impostos.
   vence, e a obra muda de lugar na fila mas não se constrói mais rápido.
 - **Tela.** O Orçamento ganha uma linha por alavanca, com "Regra histórica" e "Fixado", o valor da
   regra ao lado do fixado e o efeito estimado. Tudo pelo teclado, como os impostos. D6 fica nas
-  Agendas, e D9 em Moeda e dívida.
+  Agendas, e D9 em Dívida.
 - **CPU.** Uma conta escalar por país por semana em D1 a D5 e D9. D8 ordena até 200 obras por país
   por mês. Nada mensurável no tick. O PR mede 10 anos contra o `main`.
 
@@ -603,7 +603,7 @@ de renda e no de consumo, e o `view` diz a fração perdida (`uncollected`) e o 
 no caixa (`week_effect`).
 
 1. D1, D2, D4 e D5: escalares do orçamento, comando e tela no Orçamento.
-2. D3 com `military_room`, junto com a guerra, e D9 em Moeda e dívida.
+2. D3 com `military_room`, junto com a guerra, e D9 em Dívida.
 3. D8, a fila com a lista do jogador.
 4. D6 nas Agendas, com ponto de restauração.
 
@@ -1248,7 +1248,7 @@ estar medida contra a faixa.
 
 ### Fatias seguintes (aprovadas, por fazer)
 
-5. **Telas e decisões.** Agendas: aderir, sair, defender ou desvalorizar. Governo → Moeda e dívida:
+5. **Telas e decisões.** Agendas: aderir, sair, defender ou desvalorizar. Governo → Moeda:
    a linha do câmbio ("Regra histórica" ou "Fixado"), a reserva, a cobertura, o balanço do ano e o
    controle de capital.
 6. **Conferências.** O Reino Unido de 1925 a 1931 (volta a US$ 4,86, taxa do banco de 4 a 5 %,

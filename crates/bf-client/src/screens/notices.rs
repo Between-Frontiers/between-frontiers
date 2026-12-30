@@ -256,6 +256,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::Supplies => "notices-go-supplies",
         Goto::Mobilize => "notices-go-mobilize",
         Goto::Money => "notices-go-money",
+        Goto::Debt => "notices-go-debt",
         Goto::Budget => "notices-go-budget",
         Goto::History => "notices-go-history",
         Goto::Research => "notices-go-research",

@@ -217,6 +217,7 @@ pub enum Goto {
     Supplies,
     Mobilize,
     Money,
+    Debt,
     Budget,
     /// The historical track.
     History,
@@ -826,6 +827,7 @@ fn entries(snap: &Snapshot, out: &mut Vec<Event>) {
             journal::Kind::Fiscal(f) => {
                 let goto = match e.screen {
                     journal::Screen::Money => Goto::Money,
+                    journal::Screen::Debt => Goto::Debt,
                     _ => Goto::Budget,
                 };
                 let line = Event {

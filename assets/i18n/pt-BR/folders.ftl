@@ -1,6 +1,7 @@
 # As pastas do governo: quem decide cada alavanca (chave folder_delegation)
 
 folder-money = Pasta da Moeda
+folder-money-bonds = Onde emitir a dívida está em Dívida
 folder-all-delegated = A pasta decide todas as alavancas dela.
 folder-all-yours = Todas as alavancas da pasta são suas.
 folder-yours-count = { $n ->

@@ -154,6 +154,7 @@ bundle-satellite = Satellite
 
 ## The negotiation table (Agendas): propose, answer, counter
 table-title = Propose an agreement…
+table-loan-title = Loan between governments
 table-propose-to = Propose an agreement to { ART($country) }…
 table-counter-title = Counterproposal
 table-off = The negotiation table is off in this game.

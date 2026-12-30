@@ -81,9 +81,56 @@ pub struct LedgerView {
     pub tag: String,
     /// Owed by the player, then owed to it; largest principal first.
     pub lines: Vec<Line>,
+    /// The treasuries, for who lends and who asks for a loan; in the order of the countries.
+    pub purses: Vec<Purse>,
+}
+
+/// A treasury as the lender and the borrower read it, in the unit the treaties pay in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Purse {
+    pub tag: String,
+    pub cash: f64,
+    /// Weeks of revenue the cash is worth.
+    pub weeks: f64,
+    /// What it lacks to keep [`Purse::SAFE_WEEKS`]; zero with enough.
+    pub lacks: f64,
+    /// What it can pay at sight: the cash and the credit the treaties count (PG1).
+    pub at_sight: f64,
+    /// Public debt over last year's GDP.
+    pub debt: f64,
+    pub defaults: u16,
+}
+
+impl Purse {
+    /// Below this many weeks of revenue in cash the state pays its servants late
+    /// (`econ::public`).
+    pub const SAFE_WEEKS: f64 = bf_sim::econ::public::PAY_RESERVE_WEEKS as f64;
+
+    fn read(world: &GameWorld, tag: &str, ci: usize) -> Option<Purse> {
+        let m = world.econ.markets.get(ci)?;
+        let f = |x: laplace_schelling::Fixed| x.to_f64_lossy();
+        let (gdp, revenue) = (f(m.gdp_last_year), f(m.budget.revenue_avg));
+        if gdp <= 0.0 || revenue <= 0.0 {
+            return None;
+        }
+        let cash = f(m.treasury);
+        Some(Purse {
+            tag: tag.to_owned(),
+            cash,
+            weeks: cash / revenue,
+            lacks: (revenue * Self::SAFE_WEEKS - cash).max(0.0),
+            at_sight: f(bf_sim::treaty_table::at_sight(world, tag).total()),
+            debt: f(m.money.total_debt()) / gdp,
+            defaults: u16::try_from(m.money.defaults).unwrap_or(u16::MAX),
+        })
+    }
 }
 
 impl LedgerView {
+    pub fn purse(&self, tag: &str) -> Option<&Purse> {
+        self.purses.iter().find(|p| p.tag == tag)
+    }
+
     pub fn owed(&self, by_us: bool) -> impl Iterator<Item = &Line> {
         self.lines.iter().filter(move |l| l.owed_by_us == by_us)
     }
@@ -160,7 +207,11 @@ pub fn read(world: &GameWorld, tag: Option<&str>, date: Date) -> Option<LedgerVi
             .then(b.principal.total_cmp(&a.principal))
             .then(a.id.cmp(&b.id))
     });
+    let purses = (world.countries.iter().enumerate())
+        .filter_map(|(ci, (_, x))| Purse::read(world, &x.tag, ci))
+        .collect();
     Some(LedgerView {
+        purses,
         month: (date.year, date.month),
         tag: tag.to_owned(),
         lines,

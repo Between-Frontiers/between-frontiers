@@ -250,7 +250,7 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "SetIssuance",
-        command: id::TAB_MONEY,
+        command: id::TAB_LEDGER,
         files: &["screens/issuance.rs"],
     },
     Surface {

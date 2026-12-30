@@ -298,6 +298,7 @@ pub enum Tone {
 pub enum Screen {
     Budget,
     Money,
+    Debt,
     Laws,
     Research,
     Forces,
@@ -1746,7 +1747,7 @@ fn fiscal_entries(m: &Market, works: Option<WorksBudget>, date: Date, out: &mut 
             Tone::Danger,
             label("journal-unfunded-title"),
             label("journal-unfunded-cause"),
-            Screen::Money,
+            Screen::Debt,
         );
         e.enter.push(
             Condition::new(label("journal-cond-cash"))
@@ -1832,7 +1833,7 @@ fn fiscal_entries(m: &Market, works: Option<WorksBudget>, date: Date, out: &mut 
             },
             label("journal-debt-title"),
             label("journal-debt-cause"),
-            Screen::Money,
+            Screen::Debt,
         );
         e.enter.push(
             Condition::new(label("journal-cond-room"))
@@ -1879,7 +1880,7 @@ fn fiscal_entries(m: &Market, works: Option<WorksBudget>, date: Date, out: &mut 
             label("journal-shutout-title"),
             label("journal-shutout-cause")
                 .value("defaults", Value::Count(i64::from(m.money.defaults))),
-            Screen::Money,
+            Screen::Debt,
         );
         e.enter.push(
             Condition::new(label("journal-cond-defaults"))

@@ -1,4 +1,4 @@
-# C3: the confidence, in the Money and debt tab, with the month's reading (C1).
+# C3: the confidence, in the Money folder, with the month's reading (C1).
 conf-heading = Confidence
 conf-mood-panic = panic
 conf-mood-fear = fear
@@ -75,7 +75,7 @@ conf-tip-price-level = The consumer price index, 1925 = 100.
 conf-reserves = Reserves
 conf-tip-reserves = Gold and currency in reserve. Zero while the settlement of external payments is off.
 
-# The mood of the share market (switch market_mood), folded in the Money and debt tab.
+# The mood of the share market (switch market_mood), folded in the Money folder.
 mood-heading = Mood of the share market
 mood-tip = How many buyers of shares are hopeful and how many afraid: from −100 (all afraid) to +100 (all hopeful). The mood pushes the price of the shares; the investors' confidence feels the loss when the price falls. Click to see the chart.
 mood-point = { $date }: mood { $mood }; shares at { $price } of their value

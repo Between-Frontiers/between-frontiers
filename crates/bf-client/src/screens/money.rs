@@ -1,5 +1,6 @@
-//! Government tab: money and debt. Prices, exchange rate and the central bank on the left with
-//! its controls; the public debt by holder, the interest it costs and the defaults on the right.
+//! Government tab: the money. The central bank with its controls, the prices and the exchange on
+//! the left, the exchange regime and the gold on the right; the confidence and the shares below.
+//! What the state owes is in the folder of the debt ([`super::debt`]).
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::econ::bank::Door;
@@ -9,14 +10,13 @@ use bf_ui_kit::ink;
 use bf_ui_kit::tokens::space;
 use egui::Ui;
 
-use super::budget::{WEEKS, of_gdp, pct, pending_note};
+use super::budget::{of_gdp, pct, pending_note};
 use super::gov_ui::{Account, Drawing, StepTips, control_row};
 use super::government::TabContext;
 use crate::confidence_view::{ConfidenceView, ReadingView};
 use crate::foreign_capital_view::ForeignCapitalView;
-use crate::government::{Accounts, GovernmentView};
+use crate::government::GovernmentView;
 use crate::keys::{self, Tip};
-use crate::private_debt_view::PrivateDebtView;
 use crate::text::money;
 
 /// Step of the policy rate, in thousandths a year (half a point).
@@ -47,23 +47,21 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         for c in cols.iter_mut() {
             c.spacing_mut().item_spacing = egui::vec2(space::SM, space::XS);
         }
-        // With the folders on the levers open both columns: what each stands at, whose it is, why
+        // With the folders on the levers open the column: what each stands at, whose it is, why
         // and its control come before the readings.
         if v.folders {
-            levers(&mut cols[0], cx, v);
+            super::money_folder::bank(&mut cols[0], cx, v);
+            pending_note(&mut cols[0], cx);
             bf_ui_kit::gap(&mut cols[0], space::MD);
-            if let Some(g) = &v.gold {
-                super::gold::show(&mut cols[1], cx, g);
-                bf_ui_kit::gap(&mut cols[1], space::MD);
-            }
+        }
+        // Without the gold standard the prices take the right column.
+        if let Some(g) = &v.gold {
+            prices(&mut cols[0], cx.i18n, v);
+            super::gold::show(&mut cols[1], cx, g);
+        } else {
+            prices(&mut cols[1], cx.i18n, v);
         }
         bank(&mut cols[0], cx, v);
-        debt(&mut cols[1], cx.i18n, v);
-        // Exchange and reserves, with the gold standard on.
-        if let Some(g) = v.gold.as_ref().filter(|_| !v.folders) {
-            bf_ui_kit::gap(&mut cols[1], space::MD);
-            super::gold::show(&mut cols[1], cx, g);
-        }
     });
     // The confidence, at the full width: under the bank it made one column twice the other.
     if let Some(c) = &v.confidence {
@@ -151,19 +149,8 @@ fn rate_and_regime(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     Account::new(&i18n.tr("gov-regime"), &value, &tip).show(ui);
 }
 
-/// The levers of the left column, with the folders on: who the bank answers to, its rate, and
-/// where the new bonds are sold.
-fn levers(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
-    super::money_folder::bank(ui, cx, v);
-    pending_note(ui, cx);
-    if let Some(issue) = v.issuance {
-        bf_ui_kit::gap(ui, space::MD);
-        super::issuance::show(ui, cx, &issue);
-    }
-}
-
-fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
-    let i18n = cx.i18n;
+/// The prices, the exchange rate and the accounts with abroad.
+fn prices(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     let m = &v.money;
     let p = |x: f64, d: usize| pct(i18n, x, d);
 
@@ -215,6 +202,13 @@ fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         foreign_capital(ui, i18n, f);
     }
     bf_ui_kit::gap(ui, space::MD);
+}
+
+/// The central bank, with its controls where the folders are off.
+fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+    let i18n = cx.i18n;
+    let m = &v.money;
+    let p = |x: f64, d: usize| pct(i18n, x, d);
 
     bf_ui_kit::heading(ui, &i18n.tr("gov-central-bank"));
     let rate = fx(m.policy_rate);
@@ -243,7 +237,7 @@ fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         .show(ui);
     bf_ui_kit::gap(ui, space::MD);
 
-    // Controls: who the bank answers to, and its rate ([`levers`] with the folders on).
+    // Controls: who the bank answers to, and its rate (`money_folder::bank` with the folders on).
     if v.folders {
         return;
     }
@@ -332,212 +326,6 @@ fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         cx.drafts.rate = Some(Some(new));
     }
     pending_note(ui, cx);
-    if let Some(issue) = v.issuance {
-        bf_ui_kit::gap(ui, space::MD);
-        super::issuance::show(ui, cx, &issue);
-    }
-}
-
-fn debt(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
-    let m = &v.money;
-    let b = &v.budget;
-    let gdp = v.gdp_last_year;
-    let p = |x: f64, d: usize| pct(i18n, x, d);
-
-    bf_ui_kit::heading(ui, &i18n.tr("gov-debt"));
-    let total = fx(m.total_debt());
-    let holders = [
-        (fx(m.debt_home), "gov-debt-home", "gov-tip-debt-home"),
-        (fx(m.debt_bank), "gov-debt-bank", "gov-tip-debt-bank"),
-        (fx(m.debt_abroad), "gov-debt-abroad", "gov-tip-debt-abroad"),
-        (fx(m.debt_fx_local()), "gov-debt-fx", "gov-tip-debt-fx"),
-    ];
-    for (amount, label, tip) in holders {
-        let tip = i18n.tr_args(
-            tip,
-            &[
-                ("amount", arg(money(i18n, amount))),
-                ("gdp", arg(of_gdp(i18n, amount, gdp))),
-                (
-                    "share",
-                    arg(p(
-                        if total > 0.0 {
-                            amount / total * 100.0
-                        } else {
-                            0.0
-                        },
-                        0,
-                    )),
-                ),
-                ("fx", arg(money(i18n, fx(m.debt_fx)))),
-                ("real", arg(i18n.decimal(fx(m.real_exchange()), 1))),
-            ],
-        );
-        let value = money(i18n, amount);
-        Account::new(&i18n.tr(label), &value, &tip)
-            .share(if total > 0.0 { amount / total } else { 0.0 })
-            .show(ui);
-    }
-    let tip = i18n.tr_args(
-        "gov-tip-debt-total",
-        &[
-            ("gdp", arg(of_gdp(i18n, total, gdp))),
-            ("gdp_value", arg(money(i18n, gdp))),
-        ],
-    );
-    let value = i18n.tr_args(
-        "gov-debt-total-value",
-        &[
-            ("amount", arg(money(i18n, total))),
-            ("gdp", arg(of_gdp(i18n, total, gdp))),
-        ],
-    );
-    Account::new(&i18n.tr("gov-debt-total"), &value, &tip)
-        .total()
-        .show(ui);
-    if v.owed_governments > 0.0 {
-        let owed = v.owed_governments;
-        let value = i18n.tr_args(
-            "gov-debt-total-value",
-            &[
-                ("amount", arg(money(i18n, owed))),
-                ("gdp", arg(of_gdp(i18n, owed, gdp))),
-            ],
-        );
-        let tip = i18n.tr("gov-debt-governments-tip");
-        Account::new(&i18n.tr("gov-debt-governments"), &value, &tip).show(ui);
-    }
-    bf_ui_kit::gap(ui, space::MD);
-
-    bf_ui_kit::heading(ui, &i18n.tr("gov-interest"));
-    let interest = v.debt_interest() * WEEKS;
-    let revenue = fx(b.revenue) * WEEKS;
-    let tip = i18n.tr_args(
-        "gov-tip-interest-paid",
-        &[
-            ("week", arg(money(i18n, v.debt_interest()))),
-            (
-                "revenue",
-                arg(if revenue > 0.0 {
-                    p(interest / revenue * 100.0, 1)
-                } else {
-                    "—".into()
-                }),
-            ),
-            ("gdp", arg(of_gdp(i18n, interest, gdp))),
-        ],
-    );
-    let (value, tip) = match v.accounts {
-        Accounts::Settled | Accounts::Foreseen => (money(i18n, interest), tip),
-        Accounts::Expected => (
-            money(i18n, interest),
-            v.first_week(i18n, "gov-expected-tip"),
-        ),
-        Accounts::Empty => ("—".into(), v.first_week(i18n, "gov-first-week")),
-    };
-    Account::new(&i18n.tr("gov-interest-paid"), &value, &tip).show(ui);
-    let rows = [
-        ("gov-bond-rate", fx(m.bond_rate), "gov-tip-bond-rate"),
-        ("gov-fx-rate", fx(m.fx_rate), "gov-tip-fx-rate"),
-        ("gov-cost-local", fx(m.cost_local), "gov-tip-cost"),
-        ("gov-cost-fx", fx(m.cost_fx), "gov-tip-cost"),
-    ];
-    for (label, rate, tip) in rows {
-        let value = p(rate, 2);
-        Account::new(&i18n.tr(label), &value, &i18n.tr(tip)).show(ui);
-    }
-    bf_ui_kit::gap(ui, space::MD);
-
-    bf_ui_kit::heading(ui, &i18n.tr("gov-defaults"));
-    let year = v.date.year;
-    let tip = i18n.tr_args(
-        "gov-tip-defaults",
-        &[("history", arg(i18n.decimal(fx(m.default_history), 2)))],
-    );
-    let value = i18n.int(i64::from(m.defaults));
-    Account::new(&i18n.tr("gov-defaults-count"), &value, &tip)
-        .tone(if m.defaults > 0 {
-            ink(ui).danger
-        } else {
-            ink(ui).text
-        })
-        .show(ui);
-    let (value, tip) = if m.excluded_until > year {
-        (
-            i18n.tr_args(
-                "gov-excluded-until",
-                &[("year", arg(m.excluded_until.to_string()))],
-            ),
-            i18n.tr("gov-tip-excluded"),
-        )
-    } else {
-        (i18n.tr("gov-credit-open"), i18n.tr("gov-tip-credit-open"))
-    };
-    Account::new(&i18n.tr("gov-foreign-credit"), &value, &tip).show(ui);
-    let value = money(i18n, fx(m.foreign_assets));
-    Account::new(
-        &i18n.tr("gov-foreign-assets"),
-        &value,
-        &i18n.tr("gov-tip-foreign-assets"),
-    )
-    .show(ui);
-    if let Some(d) = &v.private_debt {
-        bf_ui_kit::gap(ui, space::MD);
-        private_debt(ui, i18n, d, gdp);
-    }
-}
-
-/// C2: what the investment fund owes the savers, and its last week of service.
-fn private_debt(ui: &mut Ui, i18n: &I18n, d: &PrivateDebtView, gdp: f64) {
-    let p = |x: f64, d: usize| pct(i18n, x, d);
-    bf_ui_kit::heading(ui, &i18n.tr("gov-private-debt"));
-    let tip = i18n.tr_args(
-        "gov-tip-private-debt-stock",
-        &[("gdp_value", arg(money(i18n, gdp)))],
-    );
-    let value = i18n.tr_args(
-        "gov-debt-total-value",
-        &[
-            ("amount", arg(money(i18n, d.stock))),
-            ("gdp", arg(of_gdp(i18n, d.stock, gdp))),
-        ],
-    );
-    Account::new(&i18n.tr("gov-private-debt-stock"), &value, &tip)
-        .strong()
-        .show(ui);
-    let tip = i18n.tr_args(
-        "gov-tip-private-debt-rate",
-        &[
-            ("premium", arg(p(d.premium, 1))),
-            ("weeks", arg(i18n.int(d.term_weeks))),
-        ],
-    );
-    let value = p(d.rate, 2);
-    Account::new(&i18n.tr("gov-private-debt-rate"), &value, &tip).show(ui);
-    let rows = [
-        (
-            d.interest,
-            "gov-private-debt-interest",
-            "gov-tip-private-debt-interest",
-        ),
-        (
-            d.principal,
-            "gov-private-debt-principal",
-            "gov-tip-private-debt-principal",
-        ),
-        (
-            d.arrears,
-            "gov-private-debt-arrears",
-            "gov-tip-private-debt-arrears",
-        ),
-    ];
-    for (amount, label, tip) in rows {
-        let (value, label_text, tip) = (money(i18n, amount), i18n.tr(label), i18n.tr(tip));
-        let late = label == "gov-private-debt-arrears" && amount > 0.0;
-        Account::new(&label_text, &value, &tip)
-            .tone(if late { ink(ui).danger } else { ink(ui).text })
-            .show(ui);
-    }
 }
 
 /// The balance of payments of the last full year (`econ::payments::view`): the current account

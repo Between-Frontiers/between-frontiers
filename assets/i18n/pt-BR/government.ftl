@@ -67,9 +67,9 @@ gov-tip-interest =
     Juros da dívida em mãos privadas e no exterior ({ $cost } ao ano sobre { $debt } de dívida).
     Os juros do banco central voltam ao Tesouro e não entram aqui.
 gov-to-governments = A outros governos
-gov-to-governments-tip = Juros e principal que o Tesouro pagou das dívidas entre governos (reparações e dívidas de guerra). Os credores e os prazos estão em Dívidas entre governos. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda e dívida, nas contas externas.
+gov-to-governments-tip = Juros e principal que o Tesouro pagou das dívidas entre governos (reparações e dívidas de guerra). Os credores e os prazos estão na pasta Dívida. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda, nas contas externas.
 gov-from-governments = De outros governos
-gov-from-governments-tip = Juros e principal que outros governos pagaram ao Tesouro pelas dívidas entre governos (reparações e dívidas de guerra). Os devedores e os prazos estão em Dívidas entre governos. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda e dívida, nas contas externas.
+gov-from-governments-tip = Juros e principal que outros governos pagaram ao Tesouro pelas dívidas entre governos (reparações e dívidas de guerra). Os devedores e os prazos estão na pasta Dívida. Pagamentos por tratado ou ocupação não entram aqui: estão em Moeda, nas contas externas.
 gov-tip-yearly = Última semana: { $week }; × 52 = { $year } ({ $gdp } do PIB).
 gov-tip-spending = { $gdp } do PIB.
 gov-balance = Saldo
@@ -195,7 +195,7 @@ gov-debt-total = Total
 gov-debt-total-value = { $amount } · { $gdp } do PIB
 gov-tip-debt-total = Soma dos quatro credores contra o PIB do último ano ({ $gdp_value }) = { $gdp }.
 gov-debt-governments = À parte: a outros governos
-gov-debt-governments-tip = Reparações e dívidas de guerra, feitas por tratado, fora do total acima. O valor é pelo câmbio de hoje; em Dívidas entre governos, onde estão os credores, ele aparece sem o câmbio. O que se paga por ano está no Orçamento, em "A outros governos".
+gov-debt-governments-tip = Reparações e dívidas de guerra, feitas por tratado, fora do total acima. O valor é pelo câmbio de hoje; em "Com outros governos", mais abaixo, onde estão os credores, ele aparece sem o câmbio. O que se paga por ano está no Orçamento, em "A outros governos".
 gov-interest = Juros
 gov-interest-paid = Juros pagos por ano
 gov-tip-interest-paid =
@@ -208,7 +208,6 @@ gov-tip-fx-rate = Taxa mundial + prêmio de risco.
 gov-cost-local = Custo médio do estoque, moeda local
 gov-cost-fx = Custo médio do estoque, dólar
 gov-tip-cost = O custo da dívida antiga segue a taxa de mercado em cerca de cinco anos.
-gov-defaults = Calotes
 gov-defaults-count = Calotes na história
 gov-tip-defaults = Histórico que o prêmio de risco lê: { $history } (perde 10 % ao ano; cada calote soma 1).
 gov-foreign-credit = Crédito estrangeiro

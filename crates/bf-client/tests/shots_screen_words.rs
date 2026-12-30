@@ -72,10 +72,7 @@ fn the_words_and_the_figures() {
         press(&mut h, egui::Key::G);
         click(&mut h, say("Orçamento", "Budget"));
         print(&mut h, "budget");
-        click(
-            &mut h,
-            say("Dívidas entre governos", "Debts between governments"),
-        );
+        click(&mut h, say("Dívida", "Debt"));
         wheel(&mut h, egui::pos2(size.x * 0.65, size.y * 0.65));
         print(&mut h, "debt");
         click(&mut h, say("Leis", "Laws"));
