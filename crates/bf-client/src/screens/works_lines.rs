@@ -5,6 +5,7 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
+use bf_sim::order_dates::Dated;
 use bf_ui_kit::figures::{self, Cell, CompareRow, Head, NONE};
 use bf_ui_kit::tokens::{size, space};
 use bf_ui_kit::{Button, ButtonSize, ink};
@@ -15,6 +16,7 @@ use super::government::TabContext;
 use super::works::{BAR, Columns, ROW, cell, name_cell, progress_bar, ready, share, state_name};
 use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
+use crate::waiting;
 use crate::works_view::{BuildKind, WorksView};
 
 /// Lines offered before the rest is folded.
@@ -342,6 +344,14 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
     let note = bf_ui_kit::small(ui, &i18n.tr("lines-note"));
     crate::forecast::noted(note, i18n, crate::forecast::Closes::Week);
     going_up(ui, cx, &view.going_up);
+    for d in waiting::given(ui.ctx(), waiting::Order::Line) {
+        let o = view.all.iter().find(|o| is_for(&d, o.border));
+        let what = match o {
+            Some(o) => way(i18n, cx, o.from, o.to),
+            None => i18n.tr("lines-title"),
+        };
+        waiting::row(ui, i18n, "works", &d, &what);
+    }
     bf_ui_kit::gap(ui, space::SM);
     if let Some(why) = view.nothing {
         nothing(ui, cx, why, &view.tech);
@@ -395,6 +405,17 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
             table(ui, cx, &rest, (&form, ""), top);
         }
     }
+}
+
+fn is_for(d: &Dated, border: Border) -> bool {
+    matches!(d.command, GameCommand::BuildLine { a, b, .. }
+        if (a.min(b), a.max(b)) == (border.0.min(border.1), border.0.max(border.1)))
+}
+
+/// The order for the line of `border` that waits for its day.
+pub(super) fn ordered(ctx: &egui::Context, border: Border) -> Option<Dated> {
+    let mut all = waiting::given(ctx, waiting::Order::Line).into_iter();
+    all.find(|d| is_for(d, border))
 }
 
 /// The line costs less than plants at the other end.
@@ -729,14 +750,16 @@ fn table(
     if say_verdict(ui, i18n, (o, to), works, "works.lines.plant") {
         cx.works.order_plant(works, o.to);
     }
-    if let Some(from) = crate::forecast::orders_from(cx.snap, i18n) {
-        let from = bf_ui_kit::small(ui, &from);
+    if let Some(d) = ordered(ui.ctx(), o.border) {
+        // The way to take it back is over the offers, with the others given.
+        let given = bf_ui_kit::small(ui, &waiting::given_text(i18n, &d, &texts[k].1[0]));
         if let Some(row) = row {
-            let ends = [said, from.rect.bottom() + space::SM];
+            let ends = [said, given.rect.bottom() + space::SM];
             cx.works.lines.found_offer(ui, o.border, row, ends);
         }
         return;
     }
+    waiting::from_line(ui, i18n, waiting::Order::Line);
     let build = build_button(ui, i18n, o);
     if let Some(row) = row {
         let ends = [said, build.rect.bottom() + space::SM];

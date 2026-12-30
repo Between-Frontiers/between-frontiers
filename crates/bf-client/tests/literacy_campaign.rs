@@ -53,7 +53,15 @@ fn the_offer_of_1925_goes_to_the_countries_that_cannot_read() {
     let w = s.world();
     let mut all: Vec<(f64, String, bool)> = (w.countries.iter().enumerate())
         .filter_map(|(ci, (_, c))| {
-            let v = campaign_view::read(w, &rules, price, ci).filter(|v| v.adults > 0)?;
+            let v = campaign_view::read(w, &rules, price, ci).filter(|v| v.all().all > 0)?;
+            if v.colonies.all > 0 {
+                let [home, colonies] = [v.home, v.colonies].map(|a| a.cannot_read() * 100.0);
+                println!("COLONIAS {} home {home:.1} colonies {colonies:.1}", c.tag);
+                assert_eq!(
+                    v.home.illiterate + v.colonies.illiterate,
+                    v.all().illiterate
+                );
+            }
             Some((v.cannot_read(), c.tag.clone(), v.listed()))
         })
         .collect();
@@ -65,7 +73,7 @@ fn the_offer_of_1925_goes_to_the_countries_that_cannot_read() {
     for tag in ["BRA", "MEX"] {
         assert!(listed(tag), "{tag} is not offered a campaign");
     }
-    for tag in ["DEU", "SWE"] {
+    for tag in ["GER", "SWE"] {
         assert!(!listed(tag), "{tag} is offered a campaign");
     }
 }
@@ -153,6 +161,12 @@ fn sizes(h: &mut Shown, case: &str, failures: &mut Vec<String>) {
     h.run_steps(8);
 }
 
+/// The first with this label: a row of the list may have its name on the page beside it too.
+fn first<'a>(h: &'a Shown, label: &'a str) -> egui_kittest::Node<'a> {
+    let found = h.query_all_by_label(label).next();
+    found.unwrap_or_else(|| panic!("{label:?} is not on the screen"))
+}
+
 fn shows(h: &Shown, part: &str) -> bool {
     nodes(h).iter().any(|n| n.label.contains(part))
 }
@@ -194,7 +208,7 @@ fn it_is_decided_in_two_steps_and_the_budget_leads_to_it() {
             std::env::temp_dir().join(format!("bf-literacy-{locale}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&user);
         let mut h = open(&s, locale, &user);
-        h.key_press(egui::Key::F5);
+        h.key_press(egui::Key::B);
         h.run_steps(8);
         if shows(&h, budget) {
             failures.push(format!(
@@ -206,15 +220,15 @@ fn it_is_decided_in_two_steps_and_the_budget_leads_to_it() {
         h.key_press(egui::Key::J);
         h.run_steps(8);
         settle(&mut h);
-        h.get_by_label(title).scroll_to_me();
+        first(&h, title).scroll_to_me();
         h.run_steps(8);
-        h.get_by_label(title).click();
+        first(&h, title).click();
         h.run_steps(8);
         sizes(&mut h, &format!("{locale} offer"), &mut failures);
-        h.get_by_label(start).click();
+        first(&h, start).click();
         h.run_steps(8);
         sizes(&mut h, &format!("{locale} confirmation"), &mut failures);
-        h.get_by_label(yes).click();
+        first(&h, yes).click();
         h.run_steps(8);
         if !shows(&h, sent) {
             failures.push(format!(
@@ -231,15 +245,15 @@ fn it_is_decided_in_two_steps_and_the_budget_leads_to_it() {
             .expect("Brazil");
         w.education.campaigns[ci] = 5;
         let mut h = open(&s, locale, &user);
-        h.key_press(egui::Key::F5);
+        h.key_press(egui::Key::B);
         h.run_steps(8);
         settle(&mut h);
         if !shows(&h, budget) {
             failures.push(format!("{locale}: the budget does not show the campaign"));
         }
-        h.get_by_label(link).scroll_to_me();
+        first(&h, link).scroll_to_me();
         h.run_steps(8);
-        h.get_by_label(link).click();
+        first(&h, link).click();
         h.run_steps(8);
         settle(&mut h);
         for part in [stop, year, taught] {

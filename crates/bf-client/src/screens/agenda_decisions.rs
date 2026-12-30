@@ -182,6 +182,11 @@ pub fn controls(
     super::gold::capital(ui, i18n, c);
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &i18n.tr("journal-decision"));
+    if super::gold::controls_given(ui, i18n) {
+        (st.controls_sent, st.ask) = (None, None);
+        folder(ui, i18n, Screen::Money, out);
+        return;
+    }
     if let Some(on) = st.controls_sent {
         let key = if on {
             "controls-sent-on"
@@ -210,6 +215,8 @@ pub fn controls(
     if st.ask != Some(Ask::Controls(!on)) {
         bf_ui_kit::small(ui, &means);
         note(ui);
+        let order = crate::waiting::Order::CapitalControls;
+        crate::waiting::from_line(ui, i18n, order);
         let b = first(ui, &controls_label(i18n, c));
         if b.clicked() || keys::single(ui, "journal.controls", 'D', b.rect) {
             st.ask = Some(Ask::Controls(!on));

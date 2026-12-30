@@ -7,9 +7,10 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::Ui;
 
 use super::budget::{pct, with_gdp};
-use crate::campaign_view::{CampaignView, Ended};
+use crate::campaign_view::{Adults, CampaignView, Ended};
 use crate::keys;
 use crate::text::money;
+use crate::waiting;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -36,6 +37,15 @@ pub fn show(
     figures(ui, i18n, v);
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &i18n.tr("journal-decision"));
+    let given = waiting::given(ui.ctx(), waiting::Order::Literacy);
+    if !given.is_empty() {
+        (*sent, *confirm) = (None, None);
+        for d in &given {
+            waiting::row(ui, i18n, "literacy", d, &i18n.tr("campaign-title"));
+        }
+        return;
+    }
+    waiting::from_line(ui, i18n, waiting::Order::Literacy);
     if let Some(on) = *sent {
         let key = if on {
             "campaign-sent-start"
@@ -89,18 +99,22 @@ fn figures(ui: &mut Ui, i18n: &I18n, v: &CampaignView) {
     let people = |n: f64| i18n.compact(n);
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::caption(ui, &i18n.tr("campaign-now"));
-    let share = pct(i18n, v.cannot_read() * 100.0, 1);
-    bf_ui_kit::stat_row(
-        ui,
-        &i18n.tr("campaign-cannot-read"),
-        &i18n.tr_args(
-            "campaign-people-share",
-            &[
-                ("people", arg(people(o.illiterate as f64))),
-                ("share", arg(share)),
-            ],
-        ),
-    );
+    let row = |ui: &mut Ui, key: &str, who: Adults| {
+        let share = pct(i18n, who.cannot_read() * 100.0, 1);
+        let args = [
+            ("people", arg(people(who.illiterate as f64))),
+            ("share", arg(share)),
+        ];
+        let value = i18n.tr_args("campaign-people-share", &args);
+        bf_ui_kit::stat_row(ui, &i18n.tr(key), &value);
+    };
+    row(ui, "campaign-cannot-read", v.all());
+    // With colonies the country's share is mostly theirs: each part says its own.
+    if v.colonies.all > 0 {
+        row(ui, "campaign-cannot-read-home", v.home);
+        row(ui, "campaign-cannot-read-colonies", v.colonies);
+        bf_ui_kit::small(ui, &i18n.tr("campaign-colonies-too"));
+    }
     let kept = if o.enrolled_per_year > 0 {
         o.readers_per_year as f64 / o.enrolled_per_year as f64
     } else {

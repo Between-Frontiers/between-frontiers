@@ -8,9 +8,10 @@ use bf_client::notices::{Deadline, Event, Goto, Kind, Nature, Reading, What};
 use bf_client::screens::notices::{Notices, Source, dock, room};
 use bf_client::treaty_view::EnemyOffer;
 use bf_i18n::{I18n, Locale};
+use egui::accesskit::Role;
 use egui::{Rect, pos2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{Queryable, by};
+use egui_kittest::kittest::{NodeT, Queryable, by};
 use laplace_schelling::calendar::Date;
 
 /// The bars and the public queue of the lens of works at 1280 × 720.
@@ -170,7 +171,13 @@ fn what_is_due_stays_open_until_looked_at() {
 fn the_sheet_keeps_off_the_public_queue() {
     let mut h = harness(false, true);
     let mut seen = Rect::NOTHING;
-    for label in ["O Paraguai se rende", "Ver a rendição", "Recolher ao ícone"] {
+    // Its disc has the sheet's title for a name: the sheet's is the one that is no button.
+    let title = h.query_all(by().label("O Paraguai se rende"));
+    for n in title.filter(|n| n.accesskit_node().role() != Role::Button) {
+        seen = seen.union(n.rect());
+    }
+    assert!(seen.is_positive(), "the sheet has no title");
+    for label in ["Ver a rendição", "Recolher ao ícone"] {
         seen = seen.union(h.get_by_label(label).rect());
     }
     for panel in [BAR, CLOCK, QUEUE] {

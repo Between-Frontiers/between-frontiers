@@ -200,6 +200,16 @@ pub struct Window {
     pub tariffs: super::tariffs::TariffUi,
 }
 
+impl TabContext<'_> {
+    /// The posture as just ordered; one that waits for its day changes nothing yet.
+    pub fn draft_posture(&mut self, posture: bf_sim::econ::gold::Posture) {
+        let order = crate::waiting::Order::GoldPosture;
+        if self.snap.waiting.counts_from(order).is_none() {
+            self.drafts.posture = Some(posture);
+        }
+    }
+}
+
 /// What a tab gets to draw with.
 pub struct TabContext<'a> {
     pub i18n: &'a I18n,

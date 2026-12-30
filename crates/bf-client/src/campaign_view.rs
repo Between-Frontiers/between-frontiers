@@ -15,11 +15,32 @@ use serde::{Deserialize, Serialize};
 /// share: at a tenth, five years of campaign lift literacy by 2.3 points; at a twentieth, by 1.1.
 pub const OFFERED_FROM: f64 = 0.10;
 
+/// Adults aged 15 to 49.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Adults {
+    /// Those who read and those who do not.
+    pub all: i64,
+    pub illiterate: i64,
+}
+
+impl Adults {
+    /// Share of them who cannot read.
+    pub fn cannot_read(self) -> f64 {
+        if self.all > 0 {
+            self.illiterate as f64 / self.all as f64
+        } else {
+            0.0
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CampaignView {
     pub outlook: CampaignOutlook,
-    /// Adults aged 15 to 49, those who read and those who do not.
-    pub adults: i64,
+    /// Those of the country itself and those of its colonies: a campaign, and its cost, is for
+    /// both.
+    pub home: Adults,
+    pub colonies: Adults,
     /// Years a campaign lasts by the rule.
     pub years: u8,
     /// Share of those who cannot read taught for good each year, 0–1.
@@ -40,19 +61,26 @@ pub fn read(
     ci: usize,
 ) -> Option<CampaignView> {
     let outlook = education::campaign_outlook(world, rules, price_of_schooling, ci)?;
-    let (mut adults, mut people, mut literate) = (0, 0i64, 0.0);
-    for (r, ages) in world.econ.regions.iter().zip(&world.demography.ages) {
+    let (mut home, mut colonies) = (Adults::default(), Adults::default());
+    let (mut people, mut literate) = (0i64, 0.0);
+    let schools = world.education.regions.iter();
+    let regions = world.econ.regions.iter().zip(&world.demography.ages);
+    for ((r, ages), s) in regions.zip(schools) {
         if usize::from(r.market) != ci {
             continue;
         }
-        adults += ages[TAUGHT].iter().map(|n| (*n).max(0)).sum::<i64>();
+        let part = if r.colony { &mut colonies } else { &mut home };
+        part.all += ages[TAUGHT].iter().map(|n| (*n).max(0)).sum::<i64>();
+        let by_age = &s.people(ages)[TAUGHT];
+        part.illiterate += by_age.iter().map(|row| row[0]).sum::<i64>();
         let n = r.population();
         people += n;
         literate += r.literacy.to_f64_lossy() * n as f64;
     }
     Some(CampaignView {
         outlook,
-        adults,
+        home,
+        colonies,
         years: rules.campaign.years.min(200) as u8,
         yearly: f64::from(rules.campaign.reach * rules.campaign.durable),
         gdp: world.econ.markets.get(ci)?.gdp_last_year.to_f64_lossy(),
@@ -69,13 +97,17 @@ impl CampaignView {
         self.outlook.years_left > 0
     }
 
-    /// Share of the adults aged 15 to 49 who cannot read.
-    pub fn cannot_read(&self) -> f64 {
-        if self.adults > 0 {
-            self.outlook.illiterate as f64 / self.adults as f64
-        } else {
-            0.0
+    /// The country's and the colonies' together, whom the campaign is for.
+    pub fn all(&self) -> Adults {
+        Adults {
+            all: self.home.all + self.colonies.all,
+            illiterate: self.outlook.illiterate,
         }
+    }
+
+    /// Share of the adults aged 15 to 49 who cannot read, the colonies too.
+    pub fn cannot_read(&self) -> f64 {
+        self.all().cannot_read()
     }
 
     /// Whether the Agendas list it: always under way, else where enough adults cannot read.
@@ -224,7 +256,11 @@ mod tests {
                 cost_per_year: 100.0,
                 ..Default::default()
             },
-            adults: 1_000,
+            home: Adults {
+                all: 1_000,
+                illiterate,
+            },
+            colonies: Adults::default(),
             years: 5,
             yearly: 0.05,
             gdp: 0.0,

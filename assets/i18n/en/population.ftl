@@ -100,6 +100,7 @@ population-level-secondary = secondary
 population-level-tertiary = tertiary
 population-schooling = Schooling: { $literate } can read
 population-schooling-note = Schooling by cohort: each year's enrolment becomes schooling when the cohort passes 15 (primary), 20 (secondary) and 25 (tertiary). Building schools raises enrolment within the year, the schooling of the young in a few years and adult literacy slowly. The adult literacy campaign is in the Agendas.
+population-schooling-start = The schooling of the start, read from the data of 1925: the schools begin to count on { $day }.
 population-pupils-primary = Primary (5–14)
 population-pupils-secondary = Secondary (15–19)
 population-pupils-tertiary = Higher (20–24)

@@ -20,6 +20,7 @@ use crate::forecast::{self, Closes};
 use crate::gold_view::GoldView;
 use crate::keys::{self, Tip};
 use crate::text::{country_name, money};
+use crate::waiting::{self, Order};
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -66,10 +67,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     let p = |x: f64| pct(i18n, x * 100.0, 0);
     bf_ui_kit::heading(ui, &i18n.tr("gold-title"));
     bf_ui_kit::small(ui, &i18n.tr("gold-basis"));
-    let waits = forecast::orders_from(cx.snap, i18n);
-    if let Some(from) = &waits {
-        bf_ui_kit::small(ui, from);
-    }
+    waiting::from_line(ui, i18n, Order::GoldPosture);
 
     // The regime, and who chose it.
     let by = i18n.tr(by_key(g.chosen, g.folders));
@@ -90,10 +88,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     if g.folders {
         if g.regime == Regime::Gold {
             floor_warning(ui, i18n, g);
-            if waits.is_none() {
+            if !posture_given(ui, i18n, g) {
                 posture_lever(ui, cx, g);
-            } else {
-                posture_line(ui, i18n, g);
             }
         }
         if let Some(c) = &g.capital {
@@ -116,10 +112,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     cover_bar(ui, i18n, g);
     if g.regime == Regime::Gold && !g.folders {
         floor_warning(ui, i18n, g);
-        if waits.is_none() {
+        if !posture_given(ui, i18n, g) {
             posture(ui, cx, g);
-        } else {
-            posture_line(ui, i18n, g);
         }
     }
     if g.premium > 0.0 {
@@ -373,18 +367,67 @@ fn posture(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
             posture,
         });
         cx.drafts.touch(cx.snap.tick);
-        cx.drafts.posture = Some(posture);
+        cx.draft_posture(posture);
     }
 }
 
 /// The posture as it stands, while no order about it counts yet.
-fn posture_line(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
-    let value = i18n.tr(match (g.posture, g.folders) {
+fn posture_text(i18n: &I18n, posture: Posture, folders: bool) -> String {
+    i18n.tr(match (posture, folders) {
         (Posture::Rule, true) => "folder-posture-leave",
         (Posture::Rule, false) => "gold-posture-rule",
         (Posture::Defend, _) => "gold-posture-defend",
         (Posture::Devalue, _) => "gold-posture-devalue",
-    });
+    })
+}
+
+/// The posture in force and, in place of its lever, the one ordered that waits for its day; `false`
+/// without one.
+fn posture_given(ui: &mut Ui, i18n: &I18n, g: &GoldView) -> bool {
+    let given = waiting::given(ui.ctx(), Order::GoldPosture);
+    if given.is_empty() {
+        return false;
+    }
+    posture_line(ui, i18n, g);
+    for d in &given {
+        if let GameCommand::SetGoldPosture { posture, .. } = d.command {
+            let to = posture_text(i18n, posture, g.folders);
+            waiting::row(
+                ui,
+                i18n,
+                "posture",
+                d,
+                &format!("{}: {to}", i18n.tr("gold-posture")),
+            );
+        }
+    }
+    true
+}
+
+/// The capital controls ordered that wait for their day; `false` without one.
+pub(super) fn controls_given(ui: &mut Ui, i18n: &I18n) -> bool {
+    let given = waiting::given(ui.ctx(), Order::CapitalControls);
+    for d in &given {
+        if let GameCommand::SetCapitalControls { on, .. } = d.command {
+            let to = i18n.tr(if on {
+                "gold-controls-on"
+            } else {
+                "gold-controls-off"
+            });
+            waiting::row(
+                ui,
+                i18n,
+                "controls",
+                d,
+                &format!("{}: {to}", i18n.tr("gold-controls")),
+            );
+        }
+    }
+    !given.is_empty()
+}
+
+fn posture_line(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
+    let value = posture_text(i18n, g.posture, g.folders);
     let by = i18n.tr(by_key(g.posture != Posture::Rule, g.folders));
     let tip = i18n.tr("folder-posture-tip");
     Account::new(&i18n.tr("gold-posture"), &format!("{value} · {by}"), &tip).show(ui);
@@ -443,7 +486,7 @@ fn posture_lever(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
                 posture: which,
             });
             cx.drafts.touch(cx.snap.tick);
-            cx.drafts.posture = Some(which);
+            cx.draft_posture(which);
         }
     }
     money_folder::act(cx, v, Lever::GoldPosture, asked);
@@ -484,7 +527,7 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
     });
     let name = i18n.tr("gold-controls");
     let tip = i18n.tr("gold-controls-tip");
-    let waits = forecast::orders_from(cx.snap, i18n).is_some();
+    let waits = cx.snap.waiting.of(Order::CapitalControls).next().is_some();
     let folder_view = cx.view.filter(|_| g.folders && !waits);
     if let Some(v) = folder_view {
         let (holder, why) = if chosen.is_some() {
@@ -506,7 +549,7 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
         let by = i18n.tr(by_key(c.chosen.is_some(), g.folders));
         Account::new(&name, &format!("{state} · {by}"), &tip).show(ui);
     }
-    if waits {
+    if controls_given(ui, i18n) {
         return;
     }
     let open = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("decide-in-agendas")));

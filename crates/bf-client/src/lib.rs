@@ -67,6 +67,7 @@ pub mod trade_view;
 pub mod treaty_view;
 pub mod ui_scale;
 pub mod urgent;
+pub mod waiting;
 pub mod war_economy_view;
 pub mod war_view;
 pub mod watched;

@@ -100,6 +100,7 @@ population-level-secondary = médio
 population-level-tertiary = superior
 population-schooling = Educação: { $literate } alfabetizados
 population-schooling-note = Escolaridade por coorte: a matrícula de cada ano vira escolaridade quando a coorte passa dos 15 (fundamental), dos 20 (médio) e dos 25 anos (superior). Construir escola sobe a matrícula no ano, a escolaridade dos jovens em poucos anos e a alfabetização adulta devagar. A campanha de alfabetização de adultos fica nas Agendas.
+population-schooling-start = Escolaridade de partida, lida dos dados de 1925: as escolas passam a contar em { $day }.
 population-pupils-primary = Fundamental (5–14)
 population-pupils-secondary = Médio (15–19)
 population-pupils-tertiary = Superior (20–24)

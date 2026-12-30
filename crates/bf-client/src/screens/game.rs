@@ -715,6 +715,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     let snap = state.sim.snapshot();
     crate::forecast::Foreseen::keep(snap.foreseen, ui.ctx());
+    snap.waiting.keep(ui.ctx());
+    for seq in crate::waiting::taken_back(ui.ctx()) {
+        state.sim.send(Command::Undo(seq));
+    }
 
     // Automatic restore point on the interval's calendar boundary: the simulation writes it
     // (and the current state with it) while the interface keeps drawing.
@@ -1364,7 +1368,6 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 lines: snap.works.as_deref().and_then(|w| w.lines.as_ref()),
                 tag: state.save.meta.player.as_deref(),
                 date: snap.date,
-                waits: crate::forecast::orders_from(&snap, i18n),
             };
             let waiting = &mut state.line_cancel;
             let res = super::lines_map::panel(ui, rect, &taken, &src, &mut view.wires, waiting);

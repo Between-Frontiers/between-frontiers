@@ -11,7 +11,7 @@
 //! the laws in force do is laid with the rest, so that no two screens tell two rates.
 
 use bf_sim::demography::DemographyState;
-use bf_sim::demography::education::EducationState;
+use bf_sim::demography::education::{Schooling, at_the_start};
 use bf_sim::econ::Economy;
 use bf_sim::econ::capital::CapitalState;
 use bf_sim::econ::confidence::ConfidenceState;
@@ -50,7 +50,6 @@ struct Accounts {
 #[derive(Clone)]
 struct People {
     demography: DemographyState,
-    education: EducationState,
 }
 
 /// What the month's investment day writes down of the confidence and of the share market.
@@ -70,6 +69,9 @@ pub struct Forecast {
     accounts: Option<Accounts>,
     people: Option<People>,
     readings: Option<Readings>,
+    /// The schooling of each region at the start, which the simulation writes only at the second
+    /// count of the people.
+    schools: Option<Vec<Schooling>>,
     /// The treasury's weeks of the month, for the player's country.
     pub(crate) weeks: Vec<Week>,
 }
@@ -86,6 +88,16 @@ pub struct Foreseen {
     pub people: bool,
     /// The month's reading of the confidence and of the share market.
     pub readings: bool,
+    /// The schooling at the start, until the simulation's own is born.
+    pub schools: bool,
+}
+
+/// The schooling the campaign starts with, read from the data and the ages of `world`; `None`
+/// where it has its own, or no ages yet.
+fn schools(world: &GameWorld, rules: &Rules, day: Date) -> Option<Vec<Schooling>> {
+    let rules = rules.education.as_deref()?;
+    let own = !world.education.regions.is_empty();
+    (!own).then(|| at_the_start(world, rules, day.month))?
 }
 
 /// Whether a week was run: the scenario opens with no demand anywhere.
@@ -120,7 +132,12 @@ impl Forecast {
         let world = session.world();
         let (week, people) = (week_closed(world), people_counted(world));
         if week && people {
-            return Ok(None);
+            // A save from between the two first counts: only the schooling is not there.
+            let day = session.clock().date;
+            return Ok(schools(world, rules, day).map(|s| Self {
+                schools: Some(s),
+                ..Self::empty(day)
+            }));
         }
         let bytes = session
             .save(crate::saves::GAME_VERSION, "")
@@ -130,17 +147,22 @@ impl Forecast {
         Ok(Some(Self::run(copy, !week, !people, rules)))
     }
 
-    fn run(mut copy: Session, week: bool, people: bool, rules: &Rules) -> Self {
-        let first = copy.clock().date;
-        let laws = !laws_read(copy.world());
-        let mut out = Self {
-            month: (first.year, first.month),
+    fn empty(day: Date) -> Self {
+        Self {
+            month: (day.year, day.month),
             laws: None,
             accounts: None,
             people: None,
             readings: None,
+            schools: None,
             weeks: Vec::new(),
-        };
+        }
+    }
+
+    fn run(mut copy: Session, week: bool, people: bool, rules: &Rules) -> Self {
+        let first = copy.clock().date;
+        let laws = !laws_read(copy.world());
+        let mut out = Self::empty(first);
         for _ in 0..MOST_DAYS {
             let day = copy.clock().date;
             let waits = (week && out.accounts.is_none()) || (people && out.people.is_none());
@@ -159,8 +181,8 @@ impl Forecast {
             if people && out.people.is_none() && people_counted(w) {
                 out.people = Some(People {
                     demography: w.demography.clone(),
-                    education: w.education.clone(),
                 });
+                out.schools = schools(w, rules, day);
             }
             if people && out.readings.is_none() && month_read(w) {
                 out.readings = Some(Readings {
@@ -184,13 +206,14 @@ impl Forecast {
             accounts: self.accounts.is_some() && !week_closed(world),
             people: self.people.is_some() && !people_counted(world),
             readings: self.readings.is_some() && !month_read(world),
+            schools: self.schools.is_some() && world.education.regions.is_empty(),
         }
     }
 
     /// `world` with the figures it has not closed yet; `None` when it has them all.
     pub fn over(&self, world: &GameWorld) -> Option<GameWorld> {
         let on = self.stands(world);
-        if !on.laws && !on.accounts && !on.people && !on.readings {
+        if !on.any() {
             return None;
         }
         let mut out = world.clone();
@@ -215,6 +238,9 @@ impl Forecast {
             }
             out.confidence_series.clone_from(&r.series);
             out.mood.clone_from(&r.mood);
+        }
+        if let Some(s) = self.schools.as_ref().filter(|_| on.schools) {
+            out.education.regions.clone_from(s);
         }
         Some(out)
     }
@@ -363,29 +389,7 @@ impl People {
         if to.diaspora.is_empty() {
             to.diaspora.clone_from(&d.diaspora);
         }
-        if w.education.regions.is_empty() {
-            w.education.regions.clone_from(&self.education.regions);
-        }
     }
-}
-
-/// Until the first week closes the simulation has nowhere to write an order about the exchange, the
-/// capital or the power lines, and drops it: the screens show these foreseen and say, in place of
-/// the order, from when it counts. `None` once they take orders.
-pub fn orders_from(snap: &crate::sim::Snapshot, i18n: &bf_i18n::I18n) -> Option<String> {
-    snap.foreseen.filter(|f| f.accounts)?;
-    let day = snap.weeks.ahead().first().map_or(snap.date, |w| w.day);
-    let day = bf_i18n::Arg::String(crate::text::date_long(i18n, day));
-    Some(i18n.tr_args("forecast-orders-from", &[("day", day)]))
-}
-
-/// In place of an order that needs the laws read by the economy, on the first day (what the
-/// government may decide in industry), the day it counts from. `None` once the simulation takes it.
-pub fn laws_order_from(ctx: &egui::Context, i18n: &bf_i18n::I18n) -> Option<String> {
-    let on = ctx.data(|d| d.get_temp::<Foreseen>(note()))?;
-    let day = on.laws.then(|| Date::new(on.month.0, on.month.1, 2))?;
-    let day = bf_i18n::Arg::String(crate::text::date_long(i18n, day));
-    Some(i18n.tr_args("forecast-order-from", &[("day", day)]))
 }
 
 /// What closes the figures of a screen.
@@ -398,6 +402,11 @@ pub enum Closes {
 }
 
 impl Foreseen {
+    /// Whether anything of the forecast still stands.
+    pub fn any(self) -> bool {
+        self.laws || self.accounts || self.people || self.readings || self.schools
+    }
+
     /// "Previsto para a primeira semana de janeiro de 1925, sem contar ordens novas." `None` once
     /// the campaign's own figures closed.
     pub fn tip(self, i18n: &bf_i18n::I18n, closes: Closes) -> Option<String> {

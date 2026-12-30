@@ -24,9 +24,12 @@ fn settle(h: &mut Shown) {
 }
 
 fn press(h: &mut Shown, label: &str) {
-    h.get_by_label(label).scroll_to_me();
+    h.query_all_by_label(label)
+        .next()
+        .expect(label)
+        .scroll_to_me();
     settle(h);
-    h.get_by_label(label).click();
+    h.query_all_by_label(label).next().expect(label).click();
     settle(h);
 }
 
@@ -90,9 +93,10 @@ fn the_campaign() {
             } else {
                 h.key_press(egui::Key::Escape);
                 settle(&mut h);
-                h.key_press(egui::Key::F5);
+                h.key_press(egui::Key::B);
                 settle(&mut h);
-                h.get_by_label("Abrir nas Agendas").scroll_to_me();
+                let link = h.query_all_by_label("Abrir nas Agendas").next();
+                link.expect("the way to the Agendas").scroll_to_me();
                 settle(&mut h);
                 shot(&mut h, THEME, &format!("442-budget-{state}-{tag}"));
             }

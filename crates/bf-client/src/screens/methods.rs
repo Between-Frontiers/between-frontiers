@@ -8,16 +8,17 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
+use bf_sim::order_dates::Dated;
 use bf_ui_kit::figures::{Cell, CompareRow, Head, compare};
 use bf_ui_kit::methods::{Gate, Sign, card, strip as symbols};
 use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Id, RichText, Ui};
 
-use crate::forecast::laws_order_from;
 use crate::keys;
 use crate::methods_view::{KindMethods, MethodRow, MethodsView, StateRun};
 use crate::text::money_short;
+use crate::waiting::{self, Order};
 
 /// Widths of the table: the lines' names, and the least and the most of a method's column.
 const NAMES: f32 = 150.0;
@@ -115,23 +116,14 @@ fn reference<'a>(k: &'a KindMethods, target: Target<'_>) -> Option<&'a MethodRow
     }
 }
 
-/// Before the first day runs the economy has not read the laws, and the simulation drops the order to
-/// fix a method: the day it counts from.
-fn waiting(ui: &Ui, i18n: &I18n) -> Option<String> {
-    laws_order_from(ui.ctx(), i18n)
-}
-
-/// What a click on `m` does; `None` where there is nothing to choose, or while the simulation would
-/// drop the choice (`waits`, [`waiting`]).
-fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow, waits: bool) -> Option<Act> {
+/// What a click on `m` does; `None` where there is nothing to choose.
+fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
     let set = |method| {
-        (!waits).then(|| {
-            Act::Command(GameCommand::SetMethod {
-                tag: v.tag.clone(),
-                kind: k.kind,
-                method,
-            })
-        })
+        Some(Act::Command(GameCommand::SetMethod {
+            tag: v.tag.clone(),
+            kind: k.kind,
+            method,
+        }))
     };
     if k.fixed == Some(m.index) {
         return set(None);
@@ -146,17 +138,29 @@ fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow, waits: bool) -> Option<A
 }
 
 /// Remembers a choice the ownership law refuses, to say so under the strip: the command goes to
-/// the simulation all the same, and the refusal is its own.
-fn sent(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>, act: &Act) {
+/// the simulation all the same, and the refusal is its own; unless the order would wait for its
+/// day, only to be refused then: `false`, it does not go.
+fn sent(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>, act: &Act) -> bool {
+    let mut goes = true;
     if let Act::Command(GameCommand::SetMethod { method, .. }) = act {
+        let refused = method.is_some() && !v.may_fix;
+        goes = !refused || waiting::counts_from(ui.ctx(), Order::Method).is_none();
         ui.data_mut(|d| {
-            if method.is_some() && !v.may_fix {
+            if refused {
                 d.insert_temp(refused_id(), (k.kind, target.region()));
             } else {
                 d.remove_temp::<Refused>(refused_id());
             }
         });
     }
+    goes
+}
+
+/// The orders on the method of `k` that wait for their day.
+fn given(ui: &Ui, k: &KindMethods) -> Vec<Dated> {
+    let mut all = waiting::given(ui.ctx(), Order::Method);
+    all.retain(|d| matches!(d.command, GameCommand::SetMethod { kind, .. } if kind == k.kind));
+    all
 }
 
 /// The symbols of `k` and the word that opens the card in place ([`opened`]).
@@ -193,7 +197,6 @@ pub fn strip(
             said,
         })
         .collect();
-    let waits = waiting(ui, i18n).is_some();
     ui.push_id(("methods", k.kind, target.region()), |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -207,13 +210,14 @@ pub fn strip(
             for (m, r) in k.methods.iter().zip(symbols(ui, &signs)) {
                 card(&r, |ui| {
                     figures(ui, i18n, v, k, m, target);
-                    bf_ui_kit::small(ui, &invitation(i18n, act(v, k, m, waits), k, m));
+                    bf_ui_kit::small(ui, &invitation(i18n, act(v, k, m), k, m));
                 });
                 if r.clicked() {
-                    match act(v, k, m, waits) {
+                    match act(v, k, m) {
                         Some(a) => {
-                            sent(ui, v, k, target, &a);
-                            out = Some(a);
+                            if sent(ui, v, k, target, &a) {
+                                out = Some(a);
+                            }
                         }
                         // Nothing to choose: the click opens the card.
                         None => seen = Some(here(m.index)),
@@ -260,6 +264,7 @@ pub fn is_open(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>) ->
     let seen = ui.data(|d| d.get_temp::<Seen>(seen_id()));
     seen.is_some_and(|s| s.kind == k.kind && s.region == target.region())
         || refused(ui, v, k, target)
+        || !given(ui, k).is_empty()
 }
 
 /// Under a strip: the refusal of the law, and the card where "see" opened it, with the choice in
@@ -274,12 +279,21 @@ pub fn opened(
     if refused(ui, v, k, target) {
         bf_ui_kit::warn(ui, &i18n.tr("methods-fixed-laissez"));
     }
+    for d in given(ui, k) {
+        if let GameCommand::SetMethod { method, .. } = d.command {
+            let m = method.and_then(|m| k.methods.get(usize::from(m)));
+            let what = match m {
+                Some(m) => method_name(i18n, m),
+                None => i18n.tr("methods-do-release"),
+            };
+            waiting::row(ui, i18n, &format!("{}.{}", k.key, target.id()), &d, &what);
+        }
+    }
     let mut seen = ui.data(|d| d.get_temp::<Seen>(seen_id()))?;
     if seen.kind != k.kind || seen.region != target.region() {
         return None;
     }
     let mut out = None;
-    let waits = waiting(ui, i18n).is_some();
     ui.push_id(("methods-open", k.kind, target.region()), |ui| {
         ui.spacing_mut().item_spacing.y = space::XS;
         if k.methods.len() > 1 {
@@ -309,7 +323,7 @@ pub fn opened(
             ui.set_max_width(ui.available_width().min(560.0));
             figures(ui, i18n, v, k, m, target);
         });
-        if let Some(a) = act(v, k, m, waits) {
+        if let Some(a) = act(v, k, m) {
             let label = i18n.tr(match &a {
                 Act::Research(_) => "methods-do-research",
                 Act::Command(_) if k.fixed != Some(m.index) => "methods-do-fix",
@@ -318,8 +332,9 @@ pub fn opened(
             });
             let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
             if b.clicked() || keys::single(ui, "methods.do", 'D', b.rect) {
-                sent(ui, v, k, target, &a);
-                out = Some(a);
+                if sent(ui, v, k, target, &a) {
+                    out = Some(a);
+                }
             }
         }
         if k.methods.len() > 1 {
@@ -647,9 +662,7 @@ fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow
     } else {
         let states = Arg::Num(k.states as f64);
         bf_ui_kit::small(ui, &i18n.tr_args("methods-reach", &[("states", states)]));
-        if let Some(from) = waiting(ui, i18n) {
-            bf_ui_kit::small(ui, &from);
-        }
+        waiting::from_line(ui, i18n, Order::Method);
         if k.fixed == Some(m.index) {
             bf_ui_kit::small(
                 ui,

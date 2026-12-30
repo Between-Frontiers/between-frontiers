@@ -18,6 +18,7 @@ use super::government::TabContext;
 use super::money::RATE_STEP;
 use crate::government::GovernmentView;
 use crate::keys::{self, Tip};
+use crate::waiting::Order;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -200,11 +201,6 @@ fn now(cx: &TabContext<'_>, v: &GovernmentView) -> Now {
 
 /// Who holds `lever`; `None` where the country has no such lever now.
 fn holder(cx: &TabContext<'_>, v: &GovernmentView, lever: Lever) -> Option<Holder> {
-    // The two of the exchange take no order before the first week closes.
-    let exchange = matches!(lever, Lever::GoldPosture | Lever::CapitalControls);
-    if exchange && crate::forecast::orders_from(cx.snap, cx.i18n).is_some() {
-        return None;
-    }
     let n = now(cx, v);
     let own = match lever {
         Lever::CentralBank => n.bank.fixed(),
@@ -271,7 +267,7 @@ pub fn take(cx: &mut TabContext<'_>, v: &GovernmentView, lever: Lever) {
         // The folder leaves gold; a government that takes the lever starts by holding on.
         Lever::GoldPosture => {
             let posture = Posture::Defend;
-            cx.drafts.posture = Some(posture);
+            cx.draft_posture(posture);
             GameCommand::SetGoldPosture { tag, posture }
         }
         Lever::CapitalControls => {
@@ -280,7 +276,15 @@ pub fn take(cx: &mut TabContext<'_>, v: &GovernmentView, lever: Lever) {
                 .as_ref()
                 .and_then(|g| g.capital.as_ref())
                 .is_some_and(|c| c.controls);
-            cx.drafts.controls = Some(Some(on));
+            // One that waits for its day changes nothing yet: the page says it was given.
+            if cx
+                .snap
+                .waiting
+                .counts_from(Order::CapitalControls)
+                .is_none()
+            {
+                cx.drafts.controls = Some(Some(on));
+            }
             GameCommand::SetCapitalControls { tag, on }
         }
         // The other tabs' (`trade_folder`, `defence_folder`).

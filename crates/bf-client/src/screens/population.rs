@@ -18,6 +18,7 @@ use crate::population::{
     WaveLine,
 };
 use crate::text::{country_name, share_text};
+use crate::waiting;
 use crate::world::World;
 
 /// Width the panel asks for.
@@ -740,6 +741,14 @@ impl Sheet<'_> {
             &self.tr("population-schooling-short"),
             &self.tr("population-schooling-note"),
         );
+        // Read from the data until the simulation's own is born, when a campaign can start.
+        if let Some(day) = waiting::counts_from(ui.ctx(), waiting::Order::Literacy) {
+            let day = crate::text::date_long(self.i18n, day);
+            bf_ui_kit::small(
+                ui,
+                &self.with("population-schooling-start", &[("day", day)]),
+            );
+        }
         let levels: [i64; 5] =
             std::array::from_fn(|k| s.by_age[WORKING..].iter().map(|g| g[k]).sum());
         let adults = levels.iter().sum::<i64>().max(1) as f64;

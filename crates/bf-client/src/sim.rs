@@ -37,6 +37,8 @@ pub struct Snapshot {
     pub hash: String,
     /// Which figures are still a forecast of the campaign's first month.
     pub foreseen: Option<crate::forecast::Foreseen>,
+    /// The orders of the first weeks that wait for their day, and from when one given now counts.
+    pub waiting: Arc<crate::waiting::Waiting>,
     /// Tag the world says the player controls.
     pub player: Option<String>,
     /// Where the player's country stands in research; `None` without research data.
@@ -281,6 +283,8 @@ pub enum Command {
     Issue(GameCommand),
     /// Cancels orders of forces, if the queue is still the one the player saw.
     CancelOrders(crate::orders_view::Cancel),
+    /// Takes back an order that waits for its day (`waiting`), by its number.
+    Undo(u64),
     /// Writes the engine save to `path`; replies with the error text on failure.
     Save {
         path: PathBuf,
@@ -1940,6 +1944,7 @@ fn snapshot_of(
         speed,
         hash,
         foreseen,
+        waiting: Arc::default(),
         player: session.player().map(str::to_owned),
         research: research_view(session, rules),
         local: Arc::new(local_view(session)),
@@ -2230,7 +2235,8 @@ impl SimHandle {
         };
         let monthly = Monthly::read(&seen, &rules, &extras, weeks, &last);
         let hash = short(&session.state_hash());
-        let first = snapshot_of(&seen, on, (true, 2), hash, monthly.clone(), &rules);
+        let mut first = snapshot_of(&seen, on, (true, 2), hash, monthly.clone(), &rules);
+        first.waiting = Arc::new(crate::waiting::Waiting::read(&session));
         drop(foreseen);
         let snapshot = Arc::new(Mutex::new(first));
         let (tx, rx) = channel();
@@ -2477,6 +2483,11 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
             ctl.reread = true;
             ctl.changed = true;
         }
+        // One whose day came meanwhile holds already: nothing to take back.
+        Command::Undo(seq) => {
+            ctl.reread |= session.undo(seq);
+            ctl.changed = true;
+        }
         Command::Save {
             path,
             copies,
@@ -2544,6 +2555,7 @@ fn run(
     let mut watch = crate::urgent::Watch::default();
     watch.look(session.player(), &urgent_now(&session));
     let mut standing = (extras.forecast.as_ref()).map(|f| f.stands(session.world()));
+    let mut waited = session.waiting().len();
     let mut debt = 0.0f64;
     let mut last = Instant::now();
     loop {
@@ -2603,9 +2615,16 @@ fn run(
                 }
                 standing = Some(now);
             }
-            if !now.accounts && !now.people {
+            if !now.any() {
                 extras.forecast = None;
             }
+        }
+        // An order whose day came changed the world without a command: the views are read again.
+        let waits = session.waiting().len();
+        if waits != waited {
+            waited = waits;
+            ctl.reread = true;
+            ctl.changed = true;
         }
         let past = |at: Option<Instant>, most| at.is_some_and(|at| at.elapsed() >= most);
         if (past(ctl.late, ORDERS_REST) && (ctl.paused || ctl.speed <= REST_READS_TO))
@@ -2658,6 +2677,7 @@ fn run(
                 &rules,
             );
             snap.stopped.clone_from(&ctl.stopped);
+            snap.waiting = Arc::new(crate::waiting::Waiting::read(&session));
             snap.applied = ctl.applied;
             if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
                 g.tax_asked = ctl.tax_asked.filter(|r| g.charges(*r));

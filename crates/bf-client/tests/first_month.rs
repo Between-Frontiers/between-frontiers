@@ -178,7 +178,9 @@ fn the_week_closes_as_foreseen() {
     assert!(first.goods == now.goods, "the goods of the first week");
     sim.send(Command::SetSpeed(5));
     let later = wait(&sim, |s| s.date >= Date::new(1925, 2, 1));
-    assert_eq!(later.foreseen, None);
+    // Only the schooling is not the campaign's own yet: it is born on 15 February.
+    let on = later.foreseen.expect("the schooling of the start");
+    assert!(on.schools && !on.laws && !on.accounts && !on.people && !on.readings);
     assert!(later.weeks.ahead().is_empty());
     // The snapshot may come after the first Monday of February.
     let closed = later.weeks.shown().iter();
@@ -450,40 +452,77 @@ fn no_screen_opens_empty() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// The exchange, the capital and the power lines are shown on the first day, but the simulation has
-/// nowhere to write an order about them before the first week closes: the screen says from when it
-/// counts in place of the buttons, and brings them once the week closed.
+/// The exchange and the capital are shown on the first day, but the simulation has nowhere to write
+/// an order about them before the first week closes: one given before waits for its day in the
+/// session, the screen says which and takes it back.
 #[test]
-fn no_order_is_offered_that_would_be_lost() {
+fn an_order_of_the_first_days_waits_and_can_be_undone() {
     let data = data();
     for days in [0, 5] {
-        let mut s = new(&data, "USA");
-        for _ in 0..days {
-            s.sim.step();
-        }
-        let user = std::env::temp_dir().join(format!("bf-lost-{days}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&user);
-        let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
-        pick_case::open(&mut h, &user, &s, "USA");
+        let (mut h, _) = after(&data, "USA", days);
         let gold = |h: &H| {
             let g = game(h).snapshot().government.clone().expect("the budget");
             g.gold.clone().expect("the exchange")
         };
         assert!(gold(&h).gold > 0.0 && gold(&h).capital.is_some());
         go(&mut h, Place::Folder(Tab::Money));
-        let said = |h: &H, text: &str| nodes(h).iter().any(|n| n.label.contains(text));
-        let i18n = &h.state().shared.i18n;
-        let from = i18n.tr("forecast-orders-from");
-        let from = from.split('{').next().unwrap_or_default().trim().to_owned();
-        assert!(from.len() > 6, "{from:?}");
-        let levers = ["gold-posture", "gold-controls"]
-            .map(|name| format!("{}: {}", i18n.tr("folder-take"), i18n.tr(name)));
-        assert_eq!(said(&h, &from), days == 0, "day {days}");
-        for lever in levers {
-            assert_eq!(said(&h, &lever), days > 0, "day {days}: {lever}");
+        let from = "Ordem dada agora vale a partir de 6 de janeiro de 1925";
+        assert_eq!(said(&h, from), days == 0, "day {days}");
+        for name in ["gold-posture", "gold-controls"] {
+            let lever = lever_case::button(&h, name, true);
+            assert!(said(&h, &lever), "day {days}: {lever}");
+            if days > 0 {
+                continue;
+            }
+            let given = "Ordem dada, vale a partir de 6 de janeiro de 1925";
+            lever_case::press(&mut h, &lever);
+            assert!(said(&h, given), "{lever}: the order is not told");
+            assert!(!said(&h, &lever), "{lever}: it can be given twice");
+            assert_eq!(game(&h).snapshot().waiting.given.len(), 1);
+            let row = |n: &common::layout::Node| n.label.contains(given);
+            assert!(nodes(&h).iter().any(row));
+            lever_case::press(&mut h, "Desfazer");
+            assert!(!said(&h, given), "{lever}: it was not taken back");
+            assert!(said(&h, &lever), "{lever}: the lever did not come back");
+            assert!(game(&h).snapshot().waiting.given.is_empty());
         }
-        let _ = std::fs::remove_dir_all(&user);
     }
+}
+
+/// An order given on the first day is in force on its day, once, and leaves the list.
+#[test]
+fn an_order_given_early_comes_into_force() {
+    let data = data();
+    let s = new(&data, "USA");
+    let f = foresee(&data, &s);
+    let sim = sim(&data, s, Some(f));
+    wait(&sim, |_| true);
+    sim.send(Command::Issue(GameCommand::SetCapitalControls {
+        tag: "USA".into(),
+        on: true,
+    }));
+    let on = |s: &Snapshot| {
+        let g = s.government.as_ref().and_then(|g| g.gold.as_ref());
+        g.and_then(|g| g.capital.as_ref())
+            .is_some_and(|c| c.controls)
+    };
+    let given = wait(&sim, |s| !s.waiting.given.is_empty());
+    assert_eq!(given.waiting.given[0].from, Date::new(1925, 1, 6));
+    assert!(!on(&given), "in force before its day");
+    sim.send(Command::PauseUrgent(false));
+    sim.send(Command::SetSpeed(1));
+    sim.send(Command::SetPaused(false));
+    let then = wait(&sim, |s| {
+        let early = s.date < Date::new(1925, 1, 6);
+        assert!(
+            !early || !s.waiting.given.is_empty(),
+            "lost on {:?}",
+            s.date
+        );
+        s.waiting.given.is_empty()
+    });
+    assert!(then.date >= Date::new(1925, 1, 6));
+    wait(&sim, on);
 }
 
 fn after(data: &GameData, tag: &str, days: u32) -> (H, Session) {
@@ -503,51 +542,65 @@ fn said(h: &H, text: &str) -> bool {
     nodes(h).iter().any(|n| n.label.contains(text))
 }
 
-/// The schools are born at the second count of the people, on 15 February: until then the
-/// simulation has nobody to teach and drops the order, and the Agendas do not offer the campaign.
+/// The schools are born at the second count of the people, on 15 February. The schooling of the
+/// start is read from the data until then: the Agendas offer the campaign from the first day, and
+/// an order given before waits for the schools.
 #[test]
-fn the_literacy_campaign_is_offered_from_the_day_it_counts() {
+fn the_literacy_campaign_is_offered_from_the_first_day() {
     const TITLE: &str = "Campanha de alfabetização de adultos";
     let data = data();
     // 1 January, 16 January (after the first count), 15 and 16 February.
     for days in [0, 15, 45, 46] {
-        let (mut h, mut s) = after(&data, "BRA", days);
+        let (mut h, s) = after(&data, "BRA", days);
         h.key_press(egui::Key::J);
         settle(&mut h);
-        assert!(
-            said(&h, &tr(&h, "liberate-title")),
-            "day {days}: the Agendas did not open"
-        );
-        let counts = days == 46;
-        assert_eq!(said(&h, TITLE), counts, "day {days}");
-        if counts {
-            let row = h.query_all_by_label(TITLE).next().expect("the entry");
-            row.scroll_to_me();
-            settle(&mut h);
-            let row = h.query_all_by_label(TITLE).next().expect("the entry");
-            row.click();
-            settle(&mut h);
-            assert!(said(&h, "Começar campanha…"), "day {days}");
-        }
+        assert!(said(&h, TITLE), "day {days}: no campaign in the Agendas");
+        lever_case::press(&mut h, TITLE);
+        let from = "Ordem dada agora vale a partir de 16 de fevereiro de 1925";
+        assert_eq!(said(&h, from), days < 46, "day {days}");
+        lever_case::press(&mut h, "Começar campanha…");
+        lever_case::press(&mut h, "Começar");
+        let given = "Ordem dada, vale a partir de 16 de fevereiro de 1925";
+        assert_eq!(said(&h, given), days < 46, "day {days}");
         // The screen and the simulation agree on the day.
-        s.submit(GameCommand::LiteracyCampaign {
+        let order = GameCommand::LiteracyCampaign {
             tag: "BRA".into(),
             on: true,
-        });
-        let ci = (s.world().countries.iter()).position(|(_, c)| c.tag == "BRA");
-        let runs = s.world().education.campaigns.get(ci.expect("Brazil"));
-        assert_eq!(runs.is_some_and(|c| *c != 0), counts, "day {days}");
+        };
+        let day = (days < 46).then_some(Date::new(1925, 2, 16));
+        assert_eq!(s.counts_from(&order), day, "day {days}");
+    }
+}
+
+/// The population tells its schooling from the first day, and says from when it is counted.
+#[test]
+fn the_schooling_is_told_from_the_first_day() {
+    let data = data();
+    for days in [0, 20, 46] {
+        let (mut h, _) = after(&data, "BRA", days);
+        h.key_press(egui::Key::Y);
+        settle(&mut h);
+        let title = nodes(&h).into_iter().map(|n| n.label);
+        let title = (title.filter(|l| l.starts_with("Educação: "))).next();
+        let title = title.unwrap_or_else(|| panic!("day {days}: no schooling"));
+        let reached = tr(&h, "population-schooling-short");
+        if !said(&h, &reached) {
+            lever_case::press(&mut h, &title);
+        }
+        assert!(said(&h, &reached), "day {days}: the board stayed closed");
+        let start = "Escolaridade de partida";
+        assert_eq!(said(&h, start), days < 46, "day {days}");
     }
 }
 
 /// A method fixed by the government waits for the laws, read on the first day: the card says the
-/// day while the simulation would drop the order, and offers it from that day on.
+/// day the order counts from while it would have to wait.
 #[test]
 fn a_fixed_method_waits_for_its_day() {
     let data = data();
     // Switzerland's market is regulated: its government may fix a method.
     for days in [0, 1] {
-        let (mut h, mut s) = after(&data, "CHE", days);
+        let (mut h, s) = after(&data, "CHE", days);
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::E);
         settle(&mut h);
         let search = |h: &H| h.query_all(by().role(Role::TextInput)).next().is_some();
@@ -567,13 +620,13 @@ fn a_fixed_method_waits_for_its_day() {
         );
         let shops = (data.catalogue.buildings.iter()).position(|b| b.key == "trade_center");
         let kind = shops.expect("trade_center") as u16;
-        s.submit(GameCommand::SetMethod {
+        let order = GameCommand::SetMethod {
             tag: "CHE".into(),
             kind,
             method: Some(0),
-        });
-        let fixed = bf_client::methods_view::fixed_now(s.world(), "CHE");
-        assert_eq!(fixed.is_empty(), days == 0, "day {days}");
+        };
+        let day = (days == 0).then_some(Date::new(1925, 1, 2));
+        assert_eq!(s.counts_from(&order), day, "day {days}");
     }
 }
 
@@ -622,39 +675,34 @@ const RUNNING: [&str; 3] = ["O QUE A PASTA MUDOU", "DESDE ", "SEMANA FECHADA EM 
 const CURRENCIES: [&str; 2] = ["Em divisas: ", "Em  outras moedas"];
 
 /// A board that hides while it has no figure leaves no blank behind: the first day shows every
-/// board the same tabs have once a week and a month of the campaign's own have closed. What waits
+/// board the same tabs have once a month of the campaign's own and the second count of the people,
+/// which bears the schools, have closed. What waits
 /// for a year (the external accounts, the curves by year) keeps its board and says when it comes.
 #[test]
 fn no_board_is_missing_on_the_first_day() {
     let data = data();
     let mut missing = Vec::new();
     for tag in ["BRA", "USA"] {
-        let [first, then] = [0, 32].map(|days| {
-            let mut s = new(&data, tag);
-            for _ in 0..days {
-                s.sim.step();
-            }
-            let user = std::env::temp_dir().join(format!("bf-boards-{tag}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&user);
-            let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
-            pick_case::open(&mut h, &user, &s, tag);
-            assert_eq!(game(&h).snapshot().foreseen.is_some(), days == 0);
-            let all = boards(&mut h);
-            let _ = std::fs::remove_dir_all(&user);
-            all
+        // A month closed, and the second count of the people.
+        let [first, month, count] = [0, 32, 46].map(|days| {
+            let (mut h, _) = after(&data, tag, days);
+            assert_eq!(game(&h).snapshot().foreseen.is_some(), days < 46);
+            boards(&mut h)
         });
-        assert!(then.values().any(|b| !b.is_empty()), "no board was read");
-        for (tab, names) in then {
-            let gone = names.difference(&first[&tab]);
-            let gone = gone.filter(|name| {
-                let passing: &[&str] = match tab.as_str() {
-                    "Trade" | "Budget" => &RUNNING,
-                    "Money" => &CURRENCIES,
-                    _ => &[],
-                };
-                !passing.iter().any(|r| name.starts_with(r))
-            });
-            missing.extend(gone.map(|name| format!("{tag} {tab}: {name:?}")));
+        for (days, then) in [(32, month), (46, count)] {
+            assert!(then.values().any(|b| !b.is_empty()), "no board was read");
+            for (tab, names) in then {
+                let gone = names.difference(&first[&tab]);
+                let gone = gone.filter(|name| {
+                    let passing: &[&str] = match tab.as_str() {
+                        "Trade" | "Budget" => &RUNNING,
+                        "Money" => &CURRENCIES,
+                        _ => &[],
+                    };
+                    !passing.iter().any(|r| name.starts_with(r))
+                });
+                missing.extend(gone.map(|name| format!("{tag} {tab} day {days}: {name:?}")));
+            }
         }
     }
     assert!(missing.is_empty(), "{}", missing.join("\n"));
