@@ -3022,6 +3022,9 @@ impl GameData {
             if !self.switches.force_aging {
                 peace.aging = None;
             }
+            if !self.switches.generation_choice {
+                peace.refit = None;
+            }
             peace.warhead_cap = self.switches.warhead_cap;
             // The standard of 1925 (IA10): with the quality's data and switch.
             if self.switches.forces_1925_standard

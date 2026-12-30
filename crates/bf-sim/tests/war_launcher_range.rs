@@ -52,6 +52,7 @@ fn give(m: &bf_sim::war::Military, w: &mut GameWorld, tag: &str, key: &str, g: u
         equipment: Vec::new(),
         training: Fixed::ONE,
         raised: true,
+        refit: Vec::new(),
     });
 }
 

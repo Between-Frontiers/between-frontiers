@@ -91,3 +91,4 @@
 90 WithdrawBill
 91 SetCrisisResponse
 92 DecreeLaw
+93 SetGeneration

@@ -3,6 +3,9 @@
 //! the folder's, an embargo and a devaluation wait for the player, and nothing is kept without a
 //! player or with the switch off.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -13,6 +16,7 @@ use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
 use bf_sim::pressure::{Move, moves, moves_of};
 use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
 use laplace_schelling::{Command, Date, Fixed, System, TickCtx};
+use old_war::before_126;
 
 const TAG: &str = "FRA";
 const RULES: &str = "payments_settle,gold_standard,ai_currency,trade_by_pair,ai_economic_pressure";
@@ -338,7 +342,7 @@ fn the_folders_survive_a_save() {
     // Nor does it have what is kept only to be shown (110).
     w.records = Default::default();
     let new = encode_world(&w, None).unwrap();
-    let mut old = new.clone();
+    let mut old = before_126(&w, new.clone());
     assert_eq!(old[old.len() - 5..], [0; 5]);
     old.truncate(old.len() - 5);
     let at = WORLD_MAGIC.len();

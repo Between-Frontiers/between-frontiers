@@ -2,6 +2,9 @@
 //! `Switches::folder_delegation`): the military focus of `ai_mobilise` moves while the lever is the
 //! folder's, and the weights and the order of the works go back to the rule when handed back.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -14,6 +17,7 @@ use bf_sim::treaty::Proposal;
 use bf_sim::war::crisis::War;
 use bf_sim::war::mobilise::{AiMobilise, MobiliseSetup};
 use laplace_schelling::{Command, Date, System, TickCtx};
+use old_war::before_126;
 
 const RULES: &str = "war,crisis,forces,ai_budget,ai_mobilise,reserve_cohorts";
 const TAG: &str = "FRA";
@@ -284,7 +288,7 @@ fn what_was_set_before_these_folders_is_the_players() {
     let ci = index(&w, TAG);
     assert!(w.delegation.country.is_some(), "the folders are open");
     let old = |w: &GameWorld| {
-        let mut b = encode_world(w, None).unwrap();
+        let mut b = before_126(w, encode_world(w, None).unwrap());
         let at = WORLD_MAGIC.len();
         b[at..at + 4].copy_from_slice(&105u32.to_le_bytes());
         decode_world(&b).unwrap()
