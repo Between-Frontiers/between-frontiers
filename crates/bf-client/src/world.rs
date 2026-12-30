@@ -355,6 +355,7 @@ fn new_country_def(tag: &str, candidates: &[bf_sim::borders::Candidate]) -> Coun
             .and_then(|c| c.government.clone())
             .unwrap_or_else(|| "presidential_republic".into()),
         capital_lon_lat: c.map_or((0.0, 0.0), |c| c.capital_lon_lat),
+        capital_state: None,
         population: 0,
         gdp_per_capita: 0,
         source: String::new(),

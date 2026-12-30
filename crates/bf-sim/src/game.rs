@@ -11742,6 +11742,7 @@ mod tests {
             status: Status::Sovereign,
             government: "presidential_republic".into(),
             capital_lon_lat: (0.0, 0.0),
+            capital_state: None,
             population,
             gdp_per_capita: 1_000,
             source: String::new(),
