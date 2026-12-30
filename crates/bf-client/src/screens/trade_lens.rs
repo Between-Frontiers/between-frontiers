@@ -17,7 +17,9 @@ use egui::{Pos2, Rect, Ui, pos2, vec2};
 use laplace_schelling::Fixed;
 
 use super::build_lens::{choice, column, hint, name_of, titled};
-use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
+use super::gov_ui::{
+    StepOut, StepTips, Typed, step_width, stepper_typed, stepper_wide, typed_range,
+};
 use super::list_tools;
 use super::tariffs::{POINT_MAX, POINT_STEP, points, rate};
 use crate::hud::GAP;
@@ -169,6 +171,8 @@ pub struct Shut {
     pub embargo: Option<(String, bool)>,
     /// An adjustment that breaks a clause, to be confirmed in the trade tab.
     pub breach: Option<(String, i16)>,
+    /// An agreement in force to be read in the Agendas.
+    pub agreement: Option<u32>,
 }
 
 /// Where the parts of the lens stand on `screen`, under the HUD's `panels`.
@@ -600,7 +604,9 @@ fn fact(ui: &mut Ui, what: &str, says: &str, tip: &str) {
 /// The agreements in force that move the tariff on `ours` goods, short.
 fn terms(i18n: &I18n, c: &CountryLine) -> String {
     let of = |v: &[bf_sim::treaty::TariffTerm]| -> Vec<String> {
-        v.iter().map(|t| super::trade::term(i18n, *t)).collect()
+        let (counts, _) = crate::tariff_view::weighing(v);
+        let counts = counts.into_iter();
+        counts.map(|t| super::trade::term(i18n, t)).collect()
     };
     let (theirs, ours) = (of(&c.terms_to_us), of(&c.terms_to_it));
     match (theirs.is_empty(), ours.is_empty()) {
@@ -651,7 +657,13 @@ fn among(i18n: &I18n, c: &CountryLine) -> Option<String> {
 /// the trade of last year and at this year's pace, the customs forgone.
 fn deal(ui: &mut Ui, i18n: &I18n, all: &Deals, d: &Deal) {
     dossier::section(ui, &i18n.tr("trade-lens-deal"));
-    let what = d.to_us.iter().chain(&d.to_it).next();
+    let mut all_terms = d.to_us.iter().chain(&d.to_it);
+    let union = bf_sim::treaty::TariffTerm::Union;
+    let what = if d.union() {
+        Some(&union)
+    } else {
+        all_terms.next()
+    };
     if let Some(t) = what {
         let term = ("term", arg(super::trade::term(i18n, *t)));
         let line = match d.since {
@@ -800,10 +812,15 @@ fn sheet(
     dossier::stamped_title_within(ui, &name);
     dossier::scroll(ui, ("trade-sheet", &c.tag), |ui| {
         figures(ui, src, view, c, lens);
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args("trade-lens-agreement", &[("terms", arg(terms(i18n, c)))]),
-        );
+        let line = i18n.tr_args("trade-lens-agreement", &[("terms", arg(terms(i18n, c)))]);
+        bf_ui_kit::small(ui, &line);
+        // What the union covers is said once, each way it was granted.
+        let covered = |v: &[bf_sim::treaty::TariffTerm]| super::trade::said(i18n, v).covered;
+        let (theirs, ours) = (covered(&c.terms_to_us), covered(&c.terms_to_it));
+        let ours_too = ours.filter(|o| theirs.as_ref() != Some(o));
+        for line in theirs.into_iter().chain(ours_too) {
+            bf_ui_kit::small(ui, &line);
+        }
         if let Some(line) = among(i18n, c) {
             let line = bf_ui_kit::small(ui, &line);
             line.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("trade-lens-among-tip")));
@@ -946,6 +963,27 @@ fn ours(ui: &mut Ui, src: &Sources<'_>, c: &CountryLine, lens: &mut Lens, out: &
         return;
     };
     let held = i32::from(v.table.points(place));
+    // One customs territory: nothing to adjust while the agreement holds.
+    if let Some(id) = p.union {
+        (lens.points, lens.applied, lens.undo) = (None, None, None);
+        let tips = StepTips {
+            family: 'J',
+            id: "trade.points",
+            row: 0,
+        };
+        let width = step_width(ui, &[points(i18n, -POINT_MAX), points(i18n, 0)]);
+        let why = i18n.tr("tariff-union-no-points");
+        stepper_wide(ui, &points(i18n, held), width, &why, false, false, tips);
+        bf_ui_kit::small(ui, &why);
+        if held != 0 {
+            bf_ui_kit::small(ui, &i18n.tr("tariff-union-kept"));
+        }
+        let to = bf_ui_kit::link(ui, &i18n.tr("trade-lens-see-agreement"));
+        if to.clicked() || keys::single(ui, "trade.agreement", 'V', to.rect) {
+            out.agreement = Some(id);
+        }
+        return;
+    }
     // What was ordered shows until the simulation tells it.
     if (lens.applied.as_ref()).is_some_and(|(t, to)| *t != c.tag || *to == held) {
         lens.applied = None;

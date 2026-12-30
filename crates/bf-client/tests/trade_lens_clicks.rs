@@ -13,6 +13,7 @@ mod union_case;
 use std::sync::Arc;
 
 use bf_client::screens::government::Tab;
+use bf_client::screens::journal::AGREEMENTS;
 use bf_client::trade_lens::LensView;
 use bf_sim::data::GameData;
 use common::layout::{app, root};
@@ -189,6 +190,32 @@ fn trade_is_a_map_mode_and_tells_what_the_union_changed() {
     assert!(d.forgone() > 0.0);
     let since = "União aduaneira desde 7 set. 1925";
     assert!(h.query_all(by().label_contains(since)).next().is_some());
+
+    // The preference it had is covered, the adjustment is kept and off, and the way to the
+    // agreement is there, here and in the table of partners.
+    let says = |h: &H, t: &str| h.query_all(by().label_contains(t)).next().is_some();
+    assert!(says(&h, "preferência de 10,0 pontos, sem efeito"));
+    assert!(says(&h, "Ajuste guardado"));
+    let off = |h: &H| {
+        let mut all = h.query_all(by().label("+"));
+        all.any(|n| n.accesskit_node().is_disabled())
+    };
+    assert!(off(&h), "the adjustment is off");
+    h.get_by_label("Ver o acordo").scroll_to_me();
+    h.run_steps(8);
+    tap(&mut h, "Ver o acordo");
+    let agendas = |h: &H| {
+        let w = game(h).journal_window();
+        w.is_some_and(|w| w.picked.as_deref() == Some(AGREEMENTS))
+    };
+    assert!(agendas(&h), "the agreement in the Agendas");
+    game_mut(&mut h).start_trade();
+    h.run_steps(4);
+    tap(&mut h, "Por parceiro");
+    h.run_steps(6);
+    assert_eq!(game(&h).government_tab(), Some(Tab::Trade));
+    assert!(says(&h, "Ajuste guardado") && off(&h));
+    assert!(!says(&h, "pontos · União"), "the union stands alone");
 
     // The later notice leads to the same sheet. What was there at the opening is told in silence.
     let told: Vec<_> = game(&h).notices_told();

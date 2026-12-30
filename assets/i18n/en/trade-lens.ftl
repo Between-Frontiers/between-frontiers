@@ -87,6 +87,7 @@ trade-lens-answer-refuse = Today it should refuse.
 trade-lens-answer-blocked = It refused lately: it does not hear another like it yet.
 trade-lens-answer-cannot = It cannot sign this now.
 trade-lens-our-tariff = Our tariff on it
+trade-lens-see-agreement = See the agreement
 trade-lens-rate-change = Mean tariff { $from } → { $to }
 trade-lens-customs-change = Customs revenue ≈ { $from } → { $to } per year
 trade-lens-customs-up = With the same purchases as last year. A higher tariff cuts imports, and revenue rises less than this.

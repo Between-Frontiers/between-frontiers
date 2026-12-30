@@ -87,6 +87,7 @@ trade-lens-answer-refuse = Hoje deve recusar.
 trade-lens-answer-blocked = Recusou há pouco: ainda não ouve outra igual.
 trade-lens-answer-cannot = Não pode assinar isto agora.
 trade-lens-our-tariff = Nossa tarifa sobre ele
+trade-lens-see-agreement = Ver o acordo
 trade-lens-rate-change = Tarifa média { $from } → { $to }
 trade-lens-customs-change = Receita da alfândega ≈ { $from } → { $to } por ano
 trade-lens-customs-up = Conta com as mesmas compras do último ano. Com tarifa maior a importação cai, e a receita sobe menos que isso.

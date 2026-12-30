@@ -33,6 +33,27 @@ pub fn term(i18n: &I18n, t: TariffTerm) -> String {
     }
 }
 
+/// What the terms of a pair say.
+pub struct Said {
+    /// Those that count.
+    pub text: String,
+    /// Those a customs union covers, for the tip; `None` without any.
+    pub covered: Option<String>,
+}
+
+pub fn said(i18n: &I18n, terms: &[TariffTerm]) -> Said {
+    let join = |v: &[TariffTerm]| -> String {
+        let v: Vec<String> = v.iter().map(|t| term(i18n, *t)).collect();
+        v.join(" · ")
+    };
+    let (counts, covered) = crate::tariff_view::weighing(terms);
+    Said {
+        text: join(&counts),
+        covered: (!covered.is_empty())
+            .then(|| i18n.tr_args("trade-covered", &[("terms", arg(join(&covered)))])),
+    }
+}
+
 pub fn show(ui: &mut Ui, i18n: &I18n, world: &World, view: &TradeView, country: usize) {
     let Some(c) = view.countries.get(country) else {
         return;

@@ -2287,14 +2287,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             });
         }
         if let Some(id) = res.open_agreement {
-            state.show_journal(super::journal::Window {
-                picked: Some(super::journal::AGREEMENTS.to_owned()),
-                agreements: super::agreements::AgreementsUi {
-                    sought: Some(id),
-                    ..Default::default()
-                },
-                ..Default::default()
-            });
+            state.show_journal(agreement(id));
         }
         // "Renegotiate" in the debts tab: the negotiation table, in the Agendas, with the
         // revision on it.
@@ -3313,9 +3306,25 @@ fn trade_over(
     super::trade_lens::show(ui, places, &src, lens)
 }
 
+/// The Agendas on the agreements in force, at the one of this id.
+fn agreement(id: u32) -> super::journal::Window {
+    super::journal::Window {
+        picked: Some(super::journal::AGREEMENTS.to_owned()),
+        agreements: super::agreements::AgreementsUi {
+            sought: Some(id),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
 /// What the lens of trade asked for outside it: the table of partners, the negotiation table with
 /// the agreement on it, the embargo decision, the clause to break.
 fn trade_done(state: &mut State, asked: super::trade_lens::Shut) {
+    if let Some(id) = asked.agreement {
+        state.show_journal(agreement(id));
+        return;
+    }
     for c in asked.commands {
         state.sim.send(Command::Issue(c));
     }

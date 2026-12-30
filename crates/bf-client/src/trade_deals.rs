@@ -43,7 +43,8 @@ pub struct Moved {
     pub with: Fixed,
 }
 
-/// The latest agreement on tariffs in force with a country.
+/// The agreement on tariffs in force with a country: the union if there is one, which covers the
+/// others, or else the latest.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Deal {
     pub agreement: u32,
@@ -190,10 +191,10 @@ pub fn read(world: &GameWorld, tag: &str, date: Date, rules: &Rules) -> Option<D
         if c == ci {
             continue;
         }
-        // The latest signed: the ids are handed out in order.
+        // The union, or else the latest signed: the ids are handed out in order.
         let latest = (mine.iter())
             .filter(|(_, l)| !terms(l, c, ci).is_empty() || !terms(l, ci, c).is_empty())
-            .max_by_key(|(a, _)| a.id);
+            .max_by_key(|(a, l)| (terms(l, c, ci).contains(&TariffTerm::Union), a.id));
         let Some((a, own)) = latest else { continue };
         let rest = TreatyState {
             agreements: (world.treaties.agreements.iter())

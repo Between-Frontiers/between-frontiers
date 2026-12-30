@@ -742,7 +742,9 @@ fn stepper_any(
                     if on_paper(ui) && two.is_none() {
                         button = button.width(control::HEIGHT_SM);
                     }
-                    let response = button.show(ui);
+                    let response = button
+                        .show(ui)
+                        .on_disabled_hover_text(bf_ui_kit::tooltip_text(tip));
                     if steps_now(ui, &response, enabled) {
                         out = StepOut::Step(d);
                     }

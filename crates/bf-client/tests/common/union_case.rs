@@ -7,6 +7,7 @@ use std::path::Path;
 use bf_sim::game::Session;
 use bf_sim::treaty::{Agreement, AgreementStatus, Clause, ClauseKind, Proposal, Side};
 use bf_sim::treaty_table::{Closed, Outcome};
+use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
 pub const SIGNED: Date = Date {
@@ -50,10 +51,41 @@ pub fn sign(s: &mut Session, me: &str, other: &str) -> u32 {
     id
 }
 
+/// A preference of ten points each way, older than the union.
+fn prefer(s: &mut Session, me: &str, other: &str) {
+    let signed = s.clock().date.year;
+    s.sim.world_mut().treaties.sign(Agreement {
+        id: 0,
+        key: "test_preference".into(),
+        side_a: vec![me.into()],
+        side_b: vec![other.into()],
+        signed,
+        term_years: None,
+        notice_years: 1,
+        kept: vec![Clause {
+            kind: ClauseKind::TariffPreference {
+                margin: Fixed::from_ratio(1, 10),
+            },
+            giver: Side::All,
+            receiver: Side::All,
+            until: None,
+            note: None,
+        }],
+        status: AgreementStatus::InForce,
+    });
+}
+
+/// The union covers a preference and an adjustment of two points, both older.
 pub fn played(root: &Path) -> Session {
     let mut s = super::build_case::played(root, "BRA", 0);
+    prefer(&mut s, "BRA", "USA");
     s.sim.run_until(SIGNED);
     sign(&mut s, "BRA", "USA");
     s.sim.run_until(Date::new(1926, 3, 2));
+    let w = s.sim.world_mut();
+    let place = |tag: &str| w.countries.iter().position(|(_, c)| c.tag == tag);
+    let (me, other) = (place("BRA").unwrap(), place("USA").unwrap());
+    let table = w.tariffs.countries.get_mut(me).expect("the table");
+    table.set_partner(other as u16, Some(20));
     s
 }
