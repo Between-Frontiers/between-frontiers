@@ -96,6 +96,11 @@ versão (`bf_sim::save_format`):
 | "BFWD" | versão: u32 LE | postcard(GameWorld) |
 ```
 
+O contêiner guarda também o número do próximo comando (`SaveFile::next_seq`, desde o formato 3 do
+contêiner). O número é único na partida, escolhe a ordem a desfazer e entra nos sorteios dela, e o
+registro sozinho não o diz: uma ordem desfeita antes do dia dela não deixa rastro. Um save anterior
+continua do maior número do registro.
+
 O cabeçalho do contêiner guarda a versão do jogo que gravou (`GAME_VERSION`, versão do pacote e
 commit, como `0.0.1+92093bd4e`), para a mensagem de erro.
 
