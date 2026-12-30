@@ -5,7 +5,7 @@
 //! what the snapshot means. No I/O happens here: the container is encoded to and decoded from
 //! bytes, and the caller decides where they go.
 //!
-//! # Layout (format version 1)
+//! # Layout (format version 3)
 //!
 //! All integers little-endian.
 //!
@@ -16,6 +16,8 @@
 //! | header length, header ([`SaveHeader`], postcard) | `u32` + n |
 //! | snapshot length, snapshot bytes | `u64` + n |
 //! | log length, command log (postcard) | `u64` + n |
+//! | applied length, applied sequence numbers (postcard; since version 2) | `u64` + n |
+//! | next sequence number (since version 3) | `u64` |
 //! | BLAKE3 of every preceding byte | 32 |
 //!
 //! The magic follows PNG's: a high byte catches 7-bit transfers, `\r\n` and `\n` catch newline
@@ -37,7 +39,7 @@ use crate::schedule::Clock;
 pub const MAGIC: [u8; 8] = *b"\x89LSV\r\n\x1a\n";
 
 /// Container format version written by this engine.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 const CHECKSUM_LEN: usize = 32;
 
@@ -95,6 +97,12 @@ pub struct SaveFile<C> {
     /// ([`Simulation::apply_due`](crate::simulation::Simulation::apply_due)). A load logs them
     /// without applying them again. Empty in format 1, where every command waited for its tick.
     pub applied: Vec<u64>,
+    /// Number the next command takes ([`Simulation::next_seq`]). The log alone does not tell it:
+    /// a command taken back before its tick leaves no trace there. A save of before format 3
+    /// reads as one past the highest number of its log.
+    ///
+    /// [`Simulation::next_seq`]: crate::simulation::Simulation::next_seq
+    pub next_seq: u64,
 }
 
 /// Why bytes are not a usable save.
@@ -203,7 +211,14 @@ impl<C: Serialize + DeserializeOwned> SaveFile<C> {
         let header_len = u32::try_from(header.len())
             .map_err(|_| SaveError::Encode("header too large".into()))?;
         let mut out = Vec::with_capacity(
-            8 + 4 + 4 + header.len() + 16 + self.snapshot.len() + log.len() + CHECKSUM_LEN,
+            8 + 4
+                + 4
+                + header.len()
+                + 32
+                + self.snapshot.len()
+                + log.len()
+                + applied.len()
+                + CHECKSUM_LEN,
         );
         out.extend_from_slice(&MAGIC);
         out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
@@ -215,6 +230,7 @@ impl<C: Serialize + DeserializeOwned> SaveFile<C> {
         out.extend_from_slice(&log);
         out.extend_from_slice(&(applied.len() as u64).to_le_bytes());
         out.extend_from_slice(&applied);
+        out.extend_from_slice(&self.next_seq.to_le_bytes());
         let checksum = blake3::hash(&out);
         out.extend_from_slice(checksum.as_bytes());
         Ok(out)
@@ -255,13 +271,19 @@ impl<C: Serialize + DeserializeOwned> SaveFile<C> {
             });
         }
         let snapshot = reader.section_u64()?.to_vec();
-        let log = postcard::from_bytes(reader.section_u64()?)
+        let log: CommandLog<C> = postcard::from_bytes(reader.section_u64()?)
             .map_err(|e| SaveError::Malformed(format!("command log: {e}")))?;
         let applied = if version >= 2 {
             postcard::from_bytes(reader.section_u64()?)
                 .map_err(|e| SaveError::Malformed(format!("applied commands: {e}")))?
         } else {
             Vec::new()
+        };
+        let next_seq = if version >= 3 {
+            reader.u64()?
+        } else {
+            let numbers = log.entries().iter().map(|e| e.seq + 1);
+            numbers.max().unwrap_or(0)
         };
         if !reader.bytes.is_empty() {
             return Err(SaveError::Malformed(
@@ -273,6 +295,7 @@ impl<C: Serialize + DeserializeOwned> SaveFile<C> {
             snapshot,
             log,
             applied,
+            next_seq,
         })
     }
 }
@@ -309,6 +332,7 @@ mod tests {
             snapshot: vec![1, 2, 3, 4, 5],
             log,
             applied: vec![0],
+            next_seq: 4,
         }
     }
 
@@ -387,20 +411,23 @@ mod tests {
         ));
     }
 
-    /// A format 1 save (before the commands applied as issued) reads with none applied.
+    /// Saves of before the commands applied as issued (format 1) and of before the numbering
+    /// (format 2) still read: nothing applied, and the numbers go on from the log's.
     #[test]
-    fn format_one_reads_with_nothing_applied() {
+    fn older_formats_read() {
+        let old = |file: &SaveFile<String>, version: u32, cut: usize| {
+            let mut bytes = file.encode().unwrap();
+            bytes.truncate(bytes.len() - 32 - cut);
+            bytes[8..12].copy_from_slice(&version.to_le_bytes());
+            bytes.extend_from_slice(&[0; 32]);
+            SaveFile::<String>::decode(&reseal(bytes), "between-frontiers").unwrap()
+        };
         let mut file = sample();
+        file.next_seq = 1;
+        // Format 2 is format 3 without the next number.
+        assert_eq!(old(&file, 2, 8), file);
+        // Format 1 lacks the section of the applied ones too, empty here: its length and a byte.
         file.applied.clear();
-        let mut bytes = file.encode().unwrap();
-        // Format 1 is format 2 without the last section.
-        bytes.truncate(bytes.len() - 32 - 8 - 1);
-        bytes[8..12].copy_from_slice(&1u32.to_le_bytes());
-        bytes.extend_from_slice(&[0; 32]);
-        let read = SaveFile::<String>::decode(&reseal(bytes), "between-frontiers").unwrap();
-        assert_eq!(read, file);
-        let two = sample();
-        let back = SaveFile::<String>::decode(&two.encode().unwrap(), "between-frontiers").unwrap();
-        assert_eq!(back.applied, vec![0]);
+        assert_eq!(old(&file, 1, 8 + 8 + 1), file);
     }
 }
