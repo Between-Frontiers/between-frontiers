@@ -753,7 +753,7 @@ Arquivo: `target/history/events.json`, gravado por `bf-bench --game --events-out
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "events": [
     {
       "id": "GBR-women-suffrage-equal",
@@ -815,6 +815,10 @@ A versão 2 do arquivo troca a lista `summary` da versão 1 por esses dois campo
 - Um estado cedido na crise, sem guerra, aparece na lista geral, com a crise fechada e `war: null`.
 - Um motivo da exigência (reivindicação, terra perdida, minoria) não fica guardado no mundo; o
   arquivo dá as cláusulas pedidas.
+
+**Recusas (versão 4).** A lista `refused`, também fora da nota, dá o que foi pedido ou aceito e não se
+cumpriu: `date`, `kind` (`border`, uma operação de fronteira; `treaty`, um tratado aceito), `what` (a
+operação, ou quem pediu, a quem e as cláusulas) e `reason`, a frase do motivo (`borders::Why`).
 
 O que aconteceu na rodada sem linha de referência vai numa segunda lista, `unreferenced` (`id`,
 `country`, `question`, `simulated_date`), fora da conta de acertos: as crises (`<tag>-crisis-<alvo>-<n>`),
