@@ -14,13 +14,21 @@
 //! Portuguese, for "os Estados Unidos".
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentResource, FluentValue};
 
 /// The article of each name, by the name as it is shown.
 type Articles = HashMap<String, String>;
+
+/// The articles as the functions share them with the bundle's owner, which adds the names of the
+/// countries born in a campaign.
+pub(crate) type Shared = Arc<RwLock<Articles>>;
+
+fn read(names: &Shared) -> RwLockReadGuard<'_, Articles> {
+    names.read().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A function's name in the messages, the bare word, and the word joined to "o", "a", "os", "as".
 type Joined = (&'static str, &'static str, [&'static str; 4]);
@@ -35,9 +43,8 @@ const FUNCTIONS: [Joined; 5] = [
 
 const ARTICLES: [&str; 4] = ["o", "a", "os", "as"];
 
-pub(crate) fn add_portuguese(bundle: &mut FluentBundle<FluentResource>, names: Articles) {
-    let names = Arc::new(names);
-    let verbs = Arc::clone(&names);
+pub(crate) fn add_portuguese(bundle: &mut FluentBundle<FluentResource>, names: &Shared) {
+    let verbs = Arc::clone(names);
     bundle
         .add_function("V", move |args, _| {
             let [
@@ -48,6 +55,7 @@ pub(crate) fn add_portuguese(bundle: &mut FluentBundle<FluentResource>, names: A
             else {
                 return FluentValue::Error;
             };
+            let verbs = read(&verbs);
             let plural = verbs.get(name.as_ref()).is_some_and(|a| a.ends_with('s'))
                 || name.starts_with("os ")
                 || name.starts_with("as ")
@@ -56,13 +64,13 @@ pub(crate) fn add_portuguese(bundle: &mut FluentBundle<FluentResource>, names: A
         })
         .expect("each function is added once");
     for (id, bare, joined) in FUNCTIONS {
-        let names = Arc::clone(&names);
+        let names = Arc::clone(names);
         bundle
             .add_function(id, move |args, named| {
                 let Some(FluentValue::String(name)) = args.first() else {
                     return FluentValue::Error;
                 };
-                let text = join(&names, bare, joined, name);
+                let text = join(&read(&names), bare, joined, name);
                 FluentValue::from(if named.get("caps").is_some() {
                     capitalised(&text)
                 } else {
@@ -75,9 +83,8 @@ pub(crate) fn add_portuguese(bundle: &mut FluentBundle<FluentResource>, names: A
 
 /// "the Soviet Union", "France and the Soviet Union": the definite article of the names in English,
 /// and their verb, plural only for a list ("the United States refuses").
-pub(crate) fn add_english(bundle: &mut FluentBundle<FluentResource>, names: Articles) {
-    let names = Arc::new(names);
-    let verbs = Arc::clone(&names);
+pub(crate) fn add_english(bundle: &mut FluentBundle<FluentResource>, names: &Shared) {
+    let verbs = Arc::clone(names);
     bundle
         .add_function("V", move |args, _| {
             let [
@@ -88,16 +95,19 @@ pub(crate) fn add_english(bundle: &mut FluentBundle<FluentResource>, names: Arti
             else {
                 return FluentValue::Error;
             };
+            let verbs = read(&verbs);
             let bare = name.strip_prefix("the ").unwrap_or(name);
             let list = !verbs.contains_key(bare) && name.contains(" and ");
             FluentValue::from(if list { many } else { one }.to_string())
         })
         .expect("each function is added once");
+    let names = Arc::clone(names);
     bundle
         .add_function("ART", move |args, named| {
             let Some(FluentValue::String(text)) = args.first() else {
                 return FluentValue::Error;
             };
+            let names = read(&names);
             let one = |name: &str| match names.get(name) {
                 Some(article) => before(article, name),
                 None => name.to_owned(),

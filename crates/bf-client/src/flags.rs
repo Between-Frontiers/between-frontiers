@@ -26,12 +26,17 @@ impl Flags {
                 .clone()
                 .unwrap_or_else(|| format!("{}.png", c.tag()));
             let path = dir.join(&file);
-            let Ok(img) = image::open(&path) else {
-                continue;
+            let image = match image::open(&path) {
+                Ok(img) => {
+                    let rgba = img.to_rgba8();
+                    let size = [rgba.width() as usize, rgba.height() as usize];
+                    egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw())
+                }
+                Err(_) => match world.newborn_flag(c.tag()) {
+                    Some(image) => image,
+                    None => continue,
+                },
             };
-            let rgba = img.to_rgba8();
-            let size = [rgba.width() as usize, rgba.height() as usize];
-            let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
             let handle = ctx.load_texture(
                 format!("flag-{}", c.tag()),
                 image,
