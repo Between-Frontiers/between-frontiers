@@ -112,19 +112,26 @@ fn units_are_whole_and_the_grown_start_meets_lee_and_lee() {
     assert!(mean < 1.0, "{mean}");
 }
 
-/// A country without a line starts its schooling from nothing, whatever its literacy: Ireland did,
-/// whose population series begins in 1950.
+/// A unit without a line starts its schooling from nothing, whatever its literacy: Ireland and
+/// Greenland did, whose population the series does not give for 1925.
 #[test]
-fn every_country_has_a_line_for_its_metropole() {
+fn every_unit_with_people_has_a_line() {
     let data = GameData::load(&root()).unwrap();
     let file = data.education_1925.as_ref().expect("education.ron");
-    let missing: Vec<&str> = data
-        .countries
-        .countries
-        .iter()
-        .map(|c| c.tag.as_str())
-        .filter(|t| !file.units.iter().any(|u| !u.colonies && u.tag == *t))
-        .collect();
+    let has = |tag: &str, colonies: bool| {
+        file.units
+            .iter()
+            .any(|u| u.colonies == colonies && u.tag == tag)
+    };
+    let mut missing = Vec::new();
+    for c in &data.countries.countries {
+        if !has(&c.tag, false) {
+            missing.push(format!("{} metropole", c.tag));
+        }
+        if c.colonies.as_ref().is_some_and(|k| k.population > 0) && !has(&c.tag, true) {
+            missing.push(format!("{} colonies", c.tag));
+        }
+    }
     assert!(missing.is_empty(), "no schooling of 1925 for {missing:?}");
 }
 

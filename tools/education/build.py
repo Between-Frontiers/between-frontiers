@@ -14,8 +14,8 @@ Outputs:
 - data/scenario/1925/education.ron: by unit of 1925 (tag, metropole or colonies), the enrolment
   of each level every five years from 1865 to 1925 and the attainment of those 15-64 in 1925,
   averaged over the modern countries the unit held (tools/history/mapping.csv), weighted by
-  their population of 1925 (data/history/population.csv; where that has none for any country of a
-  metropole, as for Ireland, the scenario's, data/scenario/1925/countries.ron). The simulation
+  their population of 1925 (data/history/population.csv; where that has none for a unit of one
+  country, as for Ireland and Greenland, the scenario's, data/scenario/1925/countries.ron). The simulation
   grows each state's schooling of 1925 from this.
 """
 
@@ -56,12 +56,17 @@ def find(name):
 
 
 def scenario_population():
-    """Population of each country's metropole in the scenario of 1925, by tag."""
+    """Population of each unit in the scenario of 1925, by tag and part."""
     path = os.path.join(ROOT, "data", "scenario", "1925", "countries.ron")
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    return {t: float(p) for t, p in
-            re.findall(r'\btag: "(\w+)",.*?\bpopulation: (\d+),', text, re.S)}
+    out = {}
+    for c in re.split(r'(?=\btag: ")', text)[1:]:
+        tag = re.match(r'tag: "(\w+)"', c).group(1)
+        # The colonies' own block comes after the metropole's numbers.
+        for part, block in zip(("metropole", "colonies"), c.split("colonies: Some((")):
+            out[tag, part] = float(re.search(r"\bpopulation: (\d+),", block).group(1))
+    return out
 
 
 def build():
@@ -120,11 +125,11 @@ def build():
             region_members.setdefault(region_of[i], []).append(i)
     series = pop
     for (tag, part), members in sorted(units.items()):
-        # A metropole of one country the series starts later for weighs by the scenario. Kept out
-        # of the regions' means, which are the series' own.
+        # A unit of one country the series has no 1925 for weighs by the scenario. Kept out of the
+        # regions' means, which are the series' own.
         pop = series
-        if part == "metropole" and len(members) == 1 and members[0] not in series:
-            pop = {**series, members[0]: scenario[tag]}
+        if len(members) == 1 and members[0] not in series:
+            pop = {**series, members[0]: scenario[tag, part]}
         total = sum(pop.get(i, 0.0) for i in members)
         have = [i for i in members if (i, 1925) in by and pop.get(i)]
         covered = sum(pop[i] for i in have)
