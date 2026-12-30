@@ -217,6 +217,9 @@ pub struct Catalogue {
     /// The plants' wear the fund makes good by month, ten-thousandths a year, in the place of the
     /// upkeep basket (`game::Switches::upkeep_replaces_wear`); `None` off.
     pub replaced_wear: Option<i64>,
+    /// The state's works cost the capital their method declares, as the private builder's do
+    /// (`game::Switches::nuclear_capital`); off, every method costs what the first one does.
+    pub works_by_method: bool,
     /// The share of its free money the investment fund still opens to new works when the
     /// investors' confidence is at its lowest (`game::Switches::fear_leaves_some_works`,
     /// `econ::confidence::ConfidenceRule::works_in_fear`); zero off.
@@ -533,6 +536,7 @@ impl Catalogue {
             upkeep_basket: basket(&purchases.upkeep)?,
             spare_ceiling: Fixed::from_int(i64::from(purchases.upkeep_rules.spare_ceiling)),
             replaced_wear: None,
+            works_by_method: false,
             works_in_fear: Fixed::ZERO,
             power_lines: None,
             good_group: {

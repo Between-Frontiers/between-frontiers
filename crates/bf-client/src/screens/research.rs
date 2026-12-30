@@ -126,6 +126,12 @@ pub struct ResearchResponse {
     pub take: bool,
     /// To the nuclear programme, in the defence folder.
     pub programme: bool,
+    /// To the budget, which pays for the state's orders.
+    pub budget: bool,
+    /// To the lens of works with this building picked: what trains the people an order lacks.
+    pub build: Option<&'static str>,
+    /// The state orders a technology, changes the terms or gives it up.
+    pub order: Option<super::research_order::Ask>,
 }
 
 pub fn stage_color(stage: Stage) -> Color32 {
@@ -333,6 +339,10 @@ pub struct TreeCamera {
     pub(super) swapped: Option<Swapped>,
     /// A known technology clicked: its links stay lit until another click.
     pinned: Option<usize>,
+    /// The one the sheet of the state's orders was last open on.
+    beside: Option<usize>,
+    /// The terms on that sheet, not yet signed.
+    order: Option<super::research_order::Draft>,
     /// What the player searched: a technology, or a building, method, good or unit it opens.
     pub query: String,
     /// The technologies the search found, for `found_for`.
@@ -356,6 +366,8 @@ impl TreeCamera {
             cleared: None,
             swapped: None,
             pinned: None,
+            beside: None,
+            order: None,
             query: String::new(),
             found: BTreeSet::new(),
             found_for: String::new(),
@@ -367,6 +379,12 @@ impl TreeCamera {
         self.center = Some(t);
         self.pinned = Some(t);
         self.query.clear();
+    }
+
+    /// Moves the tree by as little as brings the card of `t` out from under what stands at its right.
+    fn reveal(&mut self, area: Rect, l: &TreeLayout, t: usize) {
+        let card = Rect::from_min_size(self.to_screen(area, l.pos[t]), NODE * self.zoom);
+        self.pan.x += (area.right() - space::LG - card.right()).min(0.0);
     }
 
     /// Brings the card of `t` to the middle, from the line of the goal.
@@ -497,6 +515,21 @@ pub fn show(
         Pos2::new(ui.max_rect().left(), ui.cursor().top() + space::XS),
         ui.max_rect().max,
     );
+    // The state's order for the technology clicked, beside the tree.
+    let sheet = (view.orders.as_deref()).and_then(|orders| Some((orders, camera.pinned?)));
+    let (canvas, beside) = match sheet {
+        Some(_) => {
+            let (canvas, beside) = super::research_order::split(canvas);
+            (canvas, Some(beside))
+        }
+        None => (canvas, None),
+    };
+    let on = sheet.map(|(_, t)| t);
+    if std::mem::replace(&mut camera.beside, on) != on
+        && let Some(t) = on
+    {
+        camera.reveal(canvas, &layout, t);
+    }
     graph(
         ui,
         canvas,
@@ -510,6 +543,12 @@ pub fn show(
         &layout,
         &mut out,
     );
+    if let (Some((orders, t)), Some(rect)) = (sheet, beside) {
+        let draft = &mut camera.order;
+        if super::research_order::show(ui, rect, i18n, tree, view, orders, t, draft, &mut out) {
+            camera.pinned = None;
+        }
+    }
     camera.layout = Some(layout);
     out
 }
@@ -1316,9 +1355,9 @@ fn card(
     } else if unknown && !can_focus {
         (i18n.tr("research-locked-short"), color::TEXT_FAINT)
     } else {
-        shorter = Some(i18n.tr(&format!("tech-card-{}-short", stage.key())));
+        shorter = Some(i18n.tr(&format!("tech-card-{}-short", tree.card_key(t, stage))));
         (
-            i18n.tr(&format!("tech-card-{}", stage.key())),
+            i18n.tr(&format!("tech-card-{}", tree.card_key(t, stage))),
             stage_color(stage),
         )
     };
@@ -1346,7 +1385,8 @@ fn card(
     if closed {
         return;
     }
-    // The four-step track.
+    // The track, a mark by stage: four for a product, three for a practice, which has no
+    // prototype.
     // Under a name of two lines it goes lower, off the letters of the status.
     let (down, height) = if two { (-1.0, 5.0) } else { (6.0, 6.0) };
     let track = Rect::from_min_size(
@@ -1354,8 +1394,12 @@ fn card(
         Vec2::new(inner.width(), height * z),
     );
     let gap = 3.0 * z;
-    let step_w = (track.width() - 3.0 * gap) / 4.0;
-    for (i, s) in Stage::ALL.iter().skip(1).enumerate() {
+    let practice = tree.is_taught(t);
+    let marks: Vec<Stage> = (Stage::ALL.into_iter().skip(1))
+        .filter(|&s| !(practice && s == Stage::Prototype))
+        .collect();
+    let step_w = (track.width() - (marks.len() - 1) as f32 * gap) / marks.len() as f32;
+    for (i, s) in marks.iter().enumerate() {
         let seg = Rect::from_min_size(
             Pos2::new(track.left() + i as f32 * (step_w + gap), track.top()),
             Vec2::new(step_w, track.height()),
@@ -1363,7 +1407,7 @@ fn card(
         painter.rect_filled(seg, radius::XS, dim(color::SURFACE_SUNKEN, t));
         let filled = if stage >= *s {
             1.0
-        } else if stage.next() == Some(*s) {
+        } else if stage.next(practice) == Some(*s) {
             view.progress[t].clamp(0.0, 1.0)
         } else {
             0.0
@@ -1704,6 +1748,9 @@ fn tooltip(
             note(ui, i18n.tr_args("research-as-goal", &args), color::ACCENT);
         }
     }
+    if let Some(orders) = view.orders.as_deref() {
+        super::research_order::hint(i18n, orders, t, ui);
+    }
     if unknown && !closed_by_programme(tree, view, t) {
         let missing = tu::missing(tree, &view.stages, t);
         if missing.is_empty() {
@@ -1722,9 +1769,14 @@ fn tooltip(
     if brief {
         return;
     }
+    let practice = tech.taught;
     ui.label(
         egui::RichText::new(i18n.tr_args(
-            "research-history",
+            if practice {
+                "research-history-practice"
+            } else {
+                "research-history"
+            },
             &[
                 ("demonstrated", Arg::String(tech.demonstrated.to_string())),
                 (
@@ -1740,7 +1792,11 @@ fn tooltip(
     if first > 0 {
         ui.label(
             egui::RichText::new(i18n.tr_args(
-                "research-first-industrial",
+                if practice {
+                    "research-first-innovation"
+                } else {
+                    "research-first-industrial"
+                },
                 &[("year", Arg::String(first.to_string()))],
             ))
             .font(sans(size::NOTE))
@@ -1785,6 +1841,7 @@ mod tests {
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
+            orders: None,
         };
         view.stages[t] = Stage::Unknown;
         assert!(closed_by_programme(tree, &view, t));
@@ -1839,6 +1896,7 @@ mod tests {
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
+            orders: None,
         };
         for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
             let screen = Rect::from_min_size(Pos2::ZERO, size);

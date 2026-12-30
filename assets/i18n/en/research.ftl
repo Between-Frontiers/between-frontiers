@@ -31,6 +31,7 @@ tech-stage-unknown = Unknown
 tech-stage-science = Science
 tech-stage-prototype = Prototype
 tech-stage-industrial = Industrial
+tech-stage-innovation = Innovation
 tech-stage-diffused = Diffused
 
 ## Before 1925

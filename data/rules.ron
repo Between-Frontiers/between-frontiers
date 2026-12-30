@@ -845,6 +845,20 @@
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.
     law_needs_tech: false,
+    // The path of the practices (docs/research.pt-BR.md, "Caminho da prática"; `practice` in
+    // data/research/technologies.ron): what spreads by teaching people has no prototype and goes at
+    // the pace of the school, the hospital or the trade that applies it. Needs `schooling`. Off:
+    // every technology takes the four stages of a product.
+    practice_path: false,
+    // Technologies the state orders (docs/research.pt-BR.md, "Encomenda tecnológica";
+    // data/research/orders.ron): a share of GDP and part of the country's researchers take one
+    // technology to the prototype and to industry, and a public programme spreads a practice. Only
+    // by command. Off: the command does nothing.
+    tech_orders: false,
+    // The price of a nuclear plant (docs/economy.pt-BR.md, "Capital por método"; `capital` in
+    // data/economy/buildings.ron): 6.5 times a coal plant's level, which makes less than a third of
+    // its power. Off: a level costs the same whatever its method.
+    nuclear_capital: false,
     // Tariff preference inside a bond (docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem
     // vínculo"; data/diplomacy/preference.ron): the table prices the clauses that cut a tariff, and
     // each January a subject and its overlord, one of them with a high tariff, sign the same margin

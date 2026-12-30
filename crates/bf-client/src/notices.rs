@@ -80,6 +80,8 @@ pub enum Kind {
     SlumpOver,
     StateTaken,
     Technology,
+    /// What the state ordered reached another stage.
+    TechOrder,
     LargeWork,
     CampaignEnded,
 }
@@ -123,6 +125,7 @@ impl Kind {
             Kind::SlumpOver => "slump-over",
             Kind::StateTaken => "state-taken",
             Kind::Technology => "technology",
+            Kind::TechOrder => "tech-order",
             Kind::LargeWork => "large-work",
             Kind::CampaignEnded => "campaign-ended",
         }
@@ -222,6 +225,12 @@ pub enum What {
     },
     /// Index in the technology tree.
     Technology(u16),
+    /// The technology the state ordered and the stage it reached.
+    Ordered {
+        tech: u16,
+        stage: Stage,
+        form: bf_sim::tech_orders::Form,
+    },
     LargeWork {
         building: String,
         state: u16,
@@ -259,6 +268,8 @@ pub enum Goto {
     /// The historical track.
     History,
     Research,
+    /// The research, on this technology.
+    Tech(u16),
     Works,
     /// The line between two regions, among the works.
     Line(u32, u32),
@@ -1243,9 +1254,27 @@ fn research(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
     let Some(r) = &snap.research else {
         return;
     };
+    let moved = r.orders.as_deref().and_then(|v| v.moved.as_ref());
+    if let Some(m) = moved {
+        let on = Date::new(m.month.0, m.month.1, 1);
+        out.push(news(
+            format!("tech-order.{}.{}", m.tech, m.stage.key()),
+            Kind::TechOrder,
+            Nature::Good,
+            What::Ordered {
+                tech: m.tech,
+                stage: m.stage,
+                form: m.form,
+            },
+            Goto::Tech(m.tech),
+            on,
+        ));
+    }
     if let Some(was) = &memory.stages {
         for (t, (now, was)) in r.stages.iter().zip(was).enumerate() {
-            if *now >= Stage::Industrial && *was < Stage::Industrial {
+            // The notice of the order already says it.
+            let told = moved.is_some_and(|m| usize::from(m.tech) == t);
+            if *now >= Stage::Industrial && *was < Stage::Industrial && !told {
                 out.push(news(
                     format!("tech.{t}"),
                     Kind::Technology,

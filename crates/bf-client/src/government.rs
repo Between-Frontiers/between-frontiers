@@ -129,6 +129,10 @@ pub struct GoodsRule {
     pub deficit_room: f64,
     /// What comes off: payroll, public services, public works, interest.
     pub committed: f64,
+    /// The technology the state ordered, bought apart (0 without an order), and what it takes off
+    /// the other purchases: more than it costs, since the state spends only part of its room.
+    pub ordered: f64,
+    pub ordered_off: f64,
     /// The floor: a share of the payroll.
     pub floor: f64,
     /// Share of the plan kept (cash the treasury could not borrow, interest above a tenth of
@@ -461,6 +465,12 @@ pub fn read(
                 revenue: f(b.revenue_avg),
                 deficit_room: f(bf_sim::econ::money::deficit_room(m)),
                 committed: f(b.payroll + b.services + b.works + b.interest),
+                ordered: f(m.ordered),
+                ordered_off: {
+                    let mut free = m.clone();
+                    free.ordered_line = Fixed::ZERO;
+                    f(goods_budget(&free) - goods_budget(m))
+                },
                 floor: f(b.payroll * GOODS_PER_PAYROLL),
                 austerity: f(austerity(m)),
                 total: f(goods_budget(m)),

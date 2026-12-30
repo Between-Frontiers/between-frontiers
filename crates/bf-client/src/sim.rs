@@ -237,21 +237,30 @@ pub struct ResearchView {
     pub date: Date,
     /// Who holds the focus; `None` with the folders off.
     pub folder: Option<crate::folder_view::FocusFolder>,
+    /// The technologies the state may order; `None` with the rule off.
+    pub orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
 }
 
-fn research_view(session: &Seen<'_>, rules: &Rules) -> Option<ResearchView> {
+fn research_view(
+    session: &Seen<'_>,
+    rules: &Rules,
+    orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
+) -> Option<ResearchView> {
     let w = session.world();
     let tag = session.player()?;
     let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let r = &w.research;
+    let progress = r.progress.get(c)?;
+    let tree = rules.as_ref()?.tree.as_deref()?;
+    let (stages, progress) = (r.stage.get(c)?.iter().zip(progress).zip(&tree.techs))
+        .map(|((&stage, &done), tech)| {
+            let (stage, done) = tech.shown(stage, done);
+            (stage, done.to_f64_lossy() as f32)
+        })
+        .unzip();
     Some(ResearchView {
-        stages: r.stage.get(c)?.clone(),
-        progress: r
-            .progress
-            .get(c)?
-            .iter()
-            .map(|p| p.to_f64_lossy() as f32)
-            .collect(),
+        stages,
+        progress,
         focus: r.focus.get(c).copied().flatten(),
         points: r.points.get(c).map_or(0.0, |p| p.to_f64_lossy() as f32),
         firsts: r.firsts.clone(),
@@ -270,6 +279,7 @@ fn research_view(session: &Seen<'_>, rules: &Rules) -> Option<ResearchView> {
             .as_ref()
             .filter(|r| r.switches.folder_delegation)
             .map(|r| crate::folder_view::focus(w, c, r.ai_mobilise.is_some())),
+        orders,
     })
 }
 
@@ -833,6 +843,7 @@ struct Monthly {
     power: Option<Arc<crate::power_view::PowerView>>,
     monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
     methods: Option<Arc<crate::methods_view::MethodsView>>,
+    tech_orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
     agreements: Option<Arc<crate::agreements_view::AgreementsView>>,
     trade: Option<Arc<crate::trade_view::TradeView>>,
     closed_trade: Arc<Vec<(u16, u16)>>,
@@ -1092,6 +1103,18 @@ fn power_of(
         }
         _ => crate::power_view::read(w, &rules.as_ref()?.catalogue, date, player).map(Arc::new),
     }
+}
+
+/// The technologies the player's state may order and those it did.
+fn tech_orders_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::tech_orders_view::OrdersView>>,
+) -> Option<Arc<crate::tech_orders_view::OrdersView>> {
+    let w = session.world();
+    let tag = session.player()?;
+    let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    crate::tech_orders_view::read(w, rules.as_ref()?, session.clock().date, c, last)
 }
 
 /// The player's production methods, read again when a week closed or on a new month.
@@ -1994,6 +2017,7 @@ impl Monthly {
             power: power_of(session, rules, &last.power),
             monuments: monuments_of(session, rules, &last.monuments),
             methods: methods_of(session, rules, &last.methods, week_closed),
+            tech_orders: tech_orders_of(session, rules, &last.tech_orders),
             agreements: agreements_of(session, rules, &last.agreements),
             trade: trade_of(session, rules, &last.trade),
             closed_trade: closed_trade_of(session, rules, &last.closed_trade),
@@ -2077,7 +2101,7 @@ fn snapshot_of(
         foreseen,
         waiting: Arc::default(),
         player: session.player().map(str::to_owned),
-        research: research_view(session, rules),
+        research: research_view(session, rules, monthly.tech_orders),
         local: Arc::new(local_view(session)),
         figures: monthly.figures,
         journal: monthly.journal,

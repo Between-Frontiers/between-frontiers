@@ -156,6 +156,9 @@ pub struct GameData {
     /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
     /// with `Switches::laws_take_hold`.
     pub rollout: Option<crate::rollout::RolloutFile>,
+    /// The technologies the state orders (`data/research/orders.ron`); read only with
+    /// `Switches::tech_orders`.
+    pub tech_orders: Option<crate::tech_orders::OrdersFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -386,6 +389,12 @@ fn switched_methods(
     let mut off: Vec<String> = Vec::new();
     let mut on: Vec<String> = Vec::new();
     for b in &mut buildings.buildings {
+        // Without `nuclear_capital` every way of making power costs what the first one does.
+        if !switches.nuclear_capital && b.key == "power_plant" {
+            for m in &mut b.methods {
+                m.capital = None;
+            }
+        }
         let mut kept = Vec::with_capacity(b.methods.len());
         for mut m in b.methods.drain(..) {
             let key = format!("{}.{}", b.key, m.key);
@@ -998,6 +1007,15 @@ impl GameData {
         if switches.upkeep_replaces_wear {
             catalogue.replaced_wear = Some(rules.replaced_wear);
         }
+        catalogue.works_by_method = switches.nuclear_capital;
+        let education_1925: Option<crate::demography::education::EducationFile> =
+            optional(&scenario.join("education.ron"))?;
+        if switches.practice_path && !switches.schooling {
+            return Err("practice_path reads the enrolment: it needs schooling".into());
+        }
+        let enrolment_1925 = (education_1925.as_ref())
+            .map(crate::demography::education::EducationFile::enrolment_1925)
+            .unwrap_or_default();
         let tree = technologies
             .map(|mut file| {
                 // Without radium the tree is main's: the technology its use fades with leaves.
@@ -1011,7 +1029,16 @@ impl GameData {
                 }
                 file
             })
-            .map(|file| TechTree::build(&file, &catalogue).map(Arc::new))
+            .map(|file| {
+                TechTree::build(&file, &catalogue).map(|tree| {
+                    let tree = if switches.practice_path {
+                        tree
+                    } else {
+                        tree.products_only()
+                    };
+                    Arc::new(tree.with_enrolment(&enrolment_1925))
+                })
+            })
             .transpose()
             .map_err(|e| format!("research/technologies.ron: {e}"))?;
         let map: MapFile = read(&root.join("assets/map/provinces.ron"))?;
@@ -1060,7 +1087,6 @@ impl GameData {
                 .transpose()
                 .map_err(|e| format!("map/theatres.ron: {e}"))?
                 .map(Arc::new);
-        let education_1925 = optional(&scenario.join("education.ron"))?;
         let fertility_1925 = optional(&scenario.join("fertility.ron"))?.map(Arc::new);
         let fertility_before_fall = optional(&scenario.join("fertility_before_fall.ron"))?;
         let literacy_campaign = optional(&data.join("economy/literacy_campaign.ron"))?;
@@ -1158,6 +1184,7 @@ impl GameData {
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
         let rollout = optional(&data.join("politics/rollout.ron"))?;
+        let tech_orders = optional(&data.join("research/orders.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1358,6 +1385,7 @@ impl GameData {
             bills,
             decrees,
             rollout,
+            tech_orders,
             preference,
             history_pressure,
             agendas,
@@ -2515,6 +2543,7 @@ impl GameData {
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
             rollout: self.rollout_setup(&switches),
+            tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2686,6 +2715,21 @@ impl GameData {
         let setup = self.rollout.as_ref()?.resolve(self.politics.as_deref()?);
         Some(Arc::new(
             setup.unwrap_or_else(|e| panic!("rollout.ron: {e}")),
+        ))
+    }
+
+    /// The technologies the state orders (`Switches::tech_orders`). An error of the file is caught by
+    /// `tests/tech_orders.rs`.
+    fn tech_orders_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::tech_orders::OrdersSetup>> {
+        if !switches.tech_orders {
+            return None;
+        }
+        let setup = (self.tech_orders.as_ref()?).resolve(self.tree.as_deref()?, &self.catalogue);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("orders.ron: {e}")),
         ))
     }
 

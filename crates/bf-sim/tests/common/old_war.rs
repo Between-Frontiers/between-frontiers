@@ -44,11 +44,11 @@ fn country(c: &CountryWar) -> Vec<u8> {
 /// fixed by state, which version 128 did.
 pub fn before_126(w: &GameWorld, mut save: Vec<u8>) -> Vec<u8> {
     assert!(
-        w.rollouts.is_empty() && w.state_methods.is_empty(),
-        "neither has a place in an old save"
+        w.rollouts.is_empty() && w.state_methods.is_empty() && w.tech_orders.is_empty(),
+        "none has a place in an old save"
     );
-    let last = encode_snapshot(&(&w.rollouts, &w.state_methods)).unwrap();
-    assert!(save.ends_with(&last), "the two come last");
+    let last = encode_snapshot(&(&w.rollouts, &w.state_methods, &w.tech_orders)).unwrap();
+    assert!(save.ends_with(&last), "the three come last");
     save.truncate(save.len() - last.len());
     let now = encode_snapshot(&w.war.countries).unwrap();
     if w.war.countries.is_empty() {

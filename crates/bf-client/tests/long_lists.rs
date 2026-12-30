@@ -208,6 +208,14 @@ const PAGES: &[Page] = &[
         &[("truces", Tools), ("causes-of-war", Tools)],
     ),
     page(
+        "research_order.rs",
+        1,
+        &[(
+            "the order",
+            Short("one technology and the terms of its order"),
+        )],
+    ),
+    page(
         "resettle.rs",
         0,
         &[("resettle", Tools), ("resettle-orders", Tools)],

@@ -49,7 +49,7 @@ impl Locked {
             .expect("the law");
         Arc::make_mut(live)
             .locked
-            .push((law as u16, TECH.into(), STAGE));
+            .push((law as u16, TECH.into(), STAGE.key()));
         Self {
             snap,
             tag: tag.into(),

@@ -2217,6 +2217,21 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             super::forces::open_programme_from_research(ui.ctx());
             state.open(Folder::Government(Tab::Forces));
         }
+        if res.budget {
+            state.open(Folder::Government(Tab::Budget));
+        }
+        if let Some(kind) = (res.build).and_then(|key| state.rules.catalogue.building(key)) {
+            state.start_build(Some(kind as u16));
+        }
+        if let (Some(ask), Some(tag)) = (res.order, &state.save.meta.player) {
+            state.sim.send(Command::Issue(GameCommand::OrderTechnology {
+                tag: tag.clone(),
+                tech: ask.tech,
+                share: ask.terms.map(|t| t.0),
+                priority: ask.terms.is_some_and(|t| t.1),
+                site: None,
+            }));
+        }
         if let (true, Some(tag)) = (res.take, &state.save.meta.player) {
             focus_sent = Some((view.focus, true));
             state.sim.send(Command::Issue(GameCommand::TakeLever {
@@ -4113,8 +4128,11 @@ fn overview(
         // The side panel's works open the works tab; the full queue is there.
         state.open(Folder::Government(Tab::Works));
     }
-    if res.open_research {
+    if res.open_research || res.open_technology.is_some() {
         state.open(Folder::Research);
+    }
+    if let Some(t) = res.open_technology {
+        look_at_tech(state, snap.date.year, t);
     }
     if let Some(picked) = res.open_journal {
         state.show_journal(super::journal::Window {
@@ -4224,8 +4242,20 @@ fn follow(
         Goto::Research => {
             state.open(Folder::Research);
         }
+        Goto::Tech(t) => {
+            state.open(Folder::Research);
+            look_at_tech(state, snap.date.year, t);
+        }
         Goto::Nowhere => {}
     }
+}
+
+/// The research opens on technology `t`.
+fn look_at_tech(state: &mut State, year: i32, t: u16) {
+    let era = super::research::current_era(year);
+    (state.research_camera)
+        .get_or_insert_with(|| super::research::TreeCamera::new(era))
+        .look_at(usize::from(t));
 }
 
 /// Reads the sea lens' layer and uploads its overlay; why not, when it cannot.

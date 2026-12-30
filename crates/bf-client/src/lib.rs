@@ -65,6 +65,7 @@ pub mod state_view;
 pub mod status_view;
 pub mod tariff_view;
 pub mod tax_view;
+pub mod tech_orders_view;
 pub mod text;
 pub mod trade_deals;
 pub mod trade_lens;

@@ -117,7 +117,7 @@ pub const PAY_RESERVE_WEEKS: i64 = 8;
 /// deficit the debt rule allows (`money::deficit_room`), minus payroll, public services,
 /// public works and interest; at least a share of its payroll, cut when the treasury could
 /// not borrow or interest weighs. On top, a tenth of whatever the treasury holds beyond twice
-/// its reserve.
+/// its reserve. Off the result comes the technology it ordered (`tech_orders`), bought apart.
 pub fn goods_budget(m: &Market) -> Fixed {
     goods_budget_with(m, &m.levers)
 }
@@ -141,10 +141,17 @@ pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
     let rule =
         (b.payroll * GOODS_PER_PAYROLL).max(planned) * austerity(m) + surplus * SURPLUS_SPENDING;
     // The level of purchases the government fixed over the rule's (D3).
-    match l.purchases {
+    let level = match l.purchases {
         Some(v) => rule.mul_ratio(i64::from(v), 1000),
         None => rule,
+    };
+    if m.ordered_line == Fixed::ZERO {
+        return level;
     }
+    // Last, so that neither austerity nor the fixed level scales what the order costs. The
+    // payroll's floor holds: what does not fit above it comes out of the cash.
+    let floor = b.payroll * GOODS_PER_PAYROLL * austerity(m);
+    (level - m.ordered_line).max(floor.min(level))
 }
 
 /// For the screen, before the first week closes: the week's accounts as the budget's rule would
@@ -163,7 +170,8 @@ pub fn opening_accounts(m: &Market) -> Option<super::state::Budget> {
     shown.budget.revenue = b.revenue_avg;
     shown.budget.interest = super::money::weekly(m.money.debt_home, m.money.cost_local);
     shown.budget.debt = m.money.total_debt();
-    shown.budget.goods = goods_budget(&shown);
+    // The week's purchases count the ordered technology's, which the rule buys apart.
+    shown.budget.goods = goods_budget(&shown) + m.ordered;
     Some(shown.budget)
 }
 
@@ -415,7 +423,7 @@ pub fn buildable_in(
         if level_output(cat, r, kind, method) <= Fixed::ZERO {
             continue;
         }
-        let points = level_points(cat, kind, cg, super::plant_tfp(r, m, b));
+        let points = level_points(cat, kind, method, cg, super::plant_tfp(r, m, b));
         if points > Fixed::ZERO {
             out.push((kind, method as u8, points));
         }
@@ -467,7 +475,13 @@ pub fn state_plant_in(
     let method = (0..b.methods.len())
         .rev()
         .find(|&me| unlocks.method(cat, mi, kind, me))?;
-    let points = level_points(cat, kind, cg, super::plant_tfp(r, &econ.markets[mi], b));
+    let points = level_points(
+        cat,
+        kind,
+        method,
+        cg,
+        super::plant_tfp(r, &econ.markets[mi], b),
+    );
     (points > Fixed::ZERO).then_some((kind, method as u8, points))
 }
 
@@ -500,10 +514,23 @@ pub fn coverage(cat: &Catalogue, r: &Region, kind: Option<usize>, per_person: Fi
     )
 }
 
-/// Construction points a level of `kind` costs (`monthly::level_capital`), in points at the
-/// base price of construction.
-pub fn level_points(cat: &Catalogue, kind: usize, construction: u16, tfp: Fixed) -> Fixed {
-    super::monthly::level_capital(cat, kind, 0, tfp) / cat.goods[construction as usize].base_price
+/// Construction points a level of `kind` built with `method` costs, in points at the base price of
+/// construction: a level of the building's first method (`monthly::level_capital`), times the
+/// method's share where the building declares capital by method (`Method::capital`) and the works
+/// follow it (`Catalogue::works_by_method`).
+pub fn level_points(
+    cat: &Catalogue,
+    kind: usize,
+    method: usize,
+    construction: u16,
+    tfp: Fixed,
+) -> Fixed {
+    let first = super::monthly::level_capital(cat, kind, 0, tfp);
+    let level = match cat.buildings[kind].methods[method].capital {
+        Some(share) if cat.works_by_method => first * share,
+        _ => first,
+    };
+    level / cat.goods[construction as usize].base_price
 }
 
 /// Most public works a country starts in a month.
@@ -869,7 +896,7 @@ fn market_works(
             }
             let r = &econ.regions[ri];
             let tfp = super::plant_tfp(r, &econ.markets[r.market as usize], &cat.buildings[kind]);
-            let points = level_points(cat, kind, cg, tfp);
+            let points = level_points(cat, kind, usize::from(method), cg, tfp);
             let cost = points * price;
             let purse = if services && r.colony {
                 &mut colony_money
@@ -1046,11 +1073,11 @@ impl OrderMonth<'_> {
         (new, a)
     }
 
-    fn points(&self, &(_, ri, kind, ..): &Candidate) -> Fixed {
+    fn points(&self, &(_, ri, kind, method, _): &Candidate) -> Fixed {
         let r = &self.econ.regions[ri];
         let market = &self.econ.markets[r.market as usize];
         let tfp = super::plant_tfp(r, market, &self.cat.buildings[kind]);
-        level_points(self.cat, kind, self.cg, tfp)
+        level_points(self.cat, kind, usize::from(method), self.cg, tfp)
     }
 }
 
@@ -1612,6 +1639,42 @@ mod tests {
         m.treasury = Fixed::ZERO;
         m.budget.interest = Fixed::from_int(30);
         assert_eq!(goods_budget(&m), Fixed::from_int(48));
+    }
+
+    /// The rule as it was before the orders, to the last digit, without one; with one, the line
+    /// comes off whole whatever the level the government fixed, down to the payroll's floor.
+    #[test]
+    fn an_ordered_technology_comes_off_the_purchases_last() {
+        let int = Fixed::from_int;
+        for cash in [-1300, 0, 777, 9000] {
+            for (payroll, interest) in [(0, 0), (37, 3), (100, 30)] {
+                for fixed in [None, Some(500), Some(1500)] {
+                    let mut m = Market::empty(0);
+                    m.budget.revenue_avg = int(100);
+                    m.budget.payroll = int(payroll);
+                    m.budget.interest = int(interest);
+                    m.treasury = int(cash);
+                    m.levers.purchases = fixed;
+                    let l = &m.levers;
+                    let b = &m.budget;
+                    let planned = b.revenue_avg + crate::econ::money::deficit_room_with(&m, l)
+                        - b.payroll
+                        - b.services
+                        - b.works
+                        - b.interest;
+                    let over = (m.treasury - b.revenue_avg * (2 * l.reserve_weeks())).max(int(0));
+                    let floor = b.payroll * GOODS_PER_PAYROLL;
+                    let old = floor.max(planned) * austerity(&m) + over * SURPLUS_SPENDING;
+                    let old = fixed.map_or(old, |v| old.mul_ratio(i64::from(v), 1000));
+                    assert_eq!(goods_budget(&m), old);
+
+                    m.ordered = int(4);
+                    m.ordered_line = int(5);
+                    let least = (floor * austerity(&m)).min(old);
+                    assert_eq!(goods_budget(&m), (old - int(5)).max(least));
+                }
+            }
+        }
     }
 
     #[test]

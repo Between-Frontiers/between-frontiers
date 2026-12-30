@@ -46,6 +46,8 @@ impl Default for Fold {
 pub struct Response {
     pub open_budget: bool,
     pub open_research: bool,
+    /// Opens the research on this technology, with the state's order beside it.
+    pub open_technology: Option<u16>,
     /// Opens the journal, on this entry when given.
     pub open_journal: Option<Option<String>>,
     pub unpin: Option<String>,
@@ -409,11 +411,7 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
         Some(r) if r.focus.is_some() => {
             let t = r.focus.unwrap_or(0);
             let stage = r.stages.get(usize::from(t)).copied().unwrap_or_default();
-            let next = bf_sim::research::Stage::ALL
-                .iter()
-                .skip_while(|s| **s != stage)
-                .nth(1)
-                .copied();
+            let next = stage.next(tree.is_taught(usize::from(t)));
             next.map(|n| {
                 (
                     t,
@@ -479,7 +477,10 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
             .get(usize::from(t))
             .map(|t| i18n.tr(&format!("tech-{}", t.key)))
             .unwrap_or_default();
-        let stage = i18n.tr(&format!("tech-stage-{}", toward.key()));
+        let stage = i18n.tr(&format!(
+            "tech-stage-{}",
+            tree.stage_key(usize::from(t), toward)
+        ));
         let right = format!(
             "{} · {}",
             stage,
@@ -495,6 +496,41 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
         let typed = keys::item(ui, 'Z', format!("outliner.research.{name}"), "R", resp.rect);
         if resp.clicked() || typed {
             out.open_research = true;
+        }
+    }
+    ordered(ui, src, tree, out);
+}
+
+/// The technologies the state pays for: an order and a public programme, each as far as it is.
+fn ordered(ui: &mut Ui, src: &Sources<'_>, tree: &TechTree, out: &mut Response) {
+    let i18n = src.i18n;
+    let Some(v) = (src.snap.research.as_ref()).and_then(|r| r.orders.as_deref()) else {
+        return;
+    };
+    let both = [
+        ("order", "outliner-order-tip", &v.order),
+        ("programme", "outliner-programme-tip", &v.programme),
+    ];
+    for (id, tip, o) in both {
+        let Some(o) = o else { continue };
+        let t = usize::from(o.tech);
+        let (at, done) = v.shown(tree, t);
+        let Some(next) = at.next(tree.is_taught(t)) else {
+            continue;
+        };
+        let name = i18n.tr(&format!("tech-{}", tree.techs[t].key));
+        let stage = i18n.tr(&format!("tech-stage-{}", tree.stage_key(t, next)));
+        let done = done.to_f64_lossy();
+        let right = format!("{stage} · {}", value(i18n, Value::Share(done)));
+        let left = i18n.tr_args("outliner-order", &[("tech", Arg::String(name.clone()))]);
+        let (rect, resp) = row(ui, 24.0, &left);
+        paint_line(ui, rect, &left, &right, Some(done as f32), color::ACCENT);
+        let spent = crate::text::money_short(i18n, o.spent.to_f64_lossy());
+        let args = [("tech", Arg::String(name)), ("spent", Arg::String(spent))];
+        let resp = resp.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(tip, &args)));
+        let typed = keys::item(ui, 'Z', format!("outliner.{id}"), "O", resp.rect);
+        if resp.clicked() || typed {
+            out.open_technology = Some(o.tech);
         }
     }
 }

@@ -1393,21 +1393,22 @@ fn building_key(cat: &Catalogue, kind: u16) -> &str {
 // ---------------------------------------------------------------------------------------------
 // Research
 
-fn next_stage(s: Stage) -> Option<Stage> {
-    let i = Stage::ALL.iter().position(|x| *x == s)?;
-    Stage::ALL.get(i + 1).copied()
-}
-
 fn research(world: &GameWorld, c: usize, tree: Option<&TechTree>) -> Vec<ResearchLine> {
     let r = &world.research;
     let (Some(stages), Some(progress)) = (r.stage.get(c), r.progress.get(c)) else {
         return Vec::new();
     };
     let line = |t: usize, chosen: bool| {
+        let (stage, done) = (
+            *stages.get(t)?,
+            progress.get(t).copied().unwrap_or_default(),
+        );
+        let tech = tree.and_then(|tree| tree.techs.get(t));
+        let (stage, done) = tech.map_or((stage, done), |tech| tech.shown(stage, done));
         Some(ResearchLine {
             tech: t as u16,
-            toward: next_stage(*stages.get(t)?)?,
-            progress: progress.get(t).map_or(0.0, |p| f(*p) as f32),
+            toward: stage.next(tech.is_some_and(|tech| tech.taught))?,
+            progress: f(done) as f32,
             chosen,
             goal: None,
         })
@@ -1438,6 +1439,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     let (Some(first), Some(tree)) = (lines.first(), tree) else {
         return;
     };
+    let stage = |l: &ResearchLine| tree.stage_key(usize::from(l.tech), l.toward);
     let tech = |t: u16| {
         format!(
             "tech-{}",
@@ -1474,7 +1476,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
         e.milestones.push(Milestone {
             label: label("journal-research-milestone")
                 .arg("tech", Arg::Key(tech(l.tech)))
-                .key("stage", format!("tech-stage-{}", l.toward.key())),
+                .key("stage", format!("tech-stage-{}", stage(l))),
             reached: false,
             date: None,
             progress: Some(l.progress),
@@ -1482,8 +1484,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     }
     e.exit.push(
         Condition::new(
-            label("journal-research-exit")
-                .key("stage", format!("tech-stage-{}", first.toward.key())),
+            label("journal-research-exit").key("stage", format!("tech-stage-{}", stage(first))),
         )
         .measured(Value::Share(f64::from(first.progress)))
         .limit(Cmp::AtLeast, Value::Share(1.0))
@@ -1491,12 +1492,10 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     );
     e.progress = Some((
         first.progress,
-        label("journal-research-progress")
-            .key("stage", format!("tech-stage-{}", first.toward.key())),
+        label("journal-research-progress").key("stage", format!("tech-stage-{}", stage(first))),
     ));
     e.completes = Some(
-        label("journal-research-completes")
-            .key("stage", format!("tech-stage-{}", first.toward.key())),
+        label("journal-research-completes").key("stage", format!("tech-stage-{}", stage(first))),
     );
     out.push(e);
 }

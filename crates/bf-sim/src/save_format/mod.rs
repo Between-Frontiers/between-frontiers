@@ -172,10 +172,12 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 ///      `CountryWar::next_order`).
 /// 127. the laws taking hold little by little (`GameWorld::rollouts`).
 /// 128. the methods fixed state by state (`GameWorld::state_methods`).
+/// 132. the technologies the states ordered (`GameWorld::tech_orders`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-pub const WORLD_VERSION: u32 = 128;
+/// 129, 130 and 131 are held for the PRs in between.
+pub const WORLD_VERSION: u32 = 132;
 
 /// Why a snapshot does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,6 +273,7 @@ pub fn decode(bytes: &[u8]) -> Result<(GameWorld, Option<CatalogKeys>), WorldErr
         // The markets carry a copy of the levers, not saved.
         w.levers.sync(&mut w.econ.markets);
         w.confidence.sync(&mut w.econ.markets);
+        w.tech_orders.sync(&mut w.econ.markets);
         // So do the regions of their farms' productivity.
         w.farms.sync(&mut w.econ.regions);
         w.farm_land.sync(&mut w.econ.regions);
@@ -427,6 +430,7 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         125 => return Ok(v125_to_v126(decode_snapshot(body)?)),
         126 => return Ok(v126_to_v127(decode_snapshot(body)?)),
         127 => return Ok(v127_to_v128(decode_snapshot(body)?)),
+        128 => return Ok(v128_to_v132(decode_snapshot(body)?)),
         WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };

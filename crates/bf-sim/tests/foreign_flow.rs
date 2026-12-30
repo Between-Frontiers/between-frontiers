@@ -168,6 +168,7 @@ fn the_foreign_share_of_profit_leaves_for_the_owners_fund() {
     let rules = data.rules();
     let week = Week {
         raise_years: 0,
+        tech_orders: false,
         paid_is_got: false,
         by_level: false,
         tractor: false,
