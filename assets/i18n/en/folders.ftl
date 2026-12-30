@@ -52,9 +52,7 @@ gold-below-floor-folder = Below the floor for { $weeks } { $weeks ->
     [one] week
    *[other] weeks
 }.
-gold-choice-folder-title = Hand the exchange back to the money folder
 gold-choice-folder-means = The folder decides again: it leaves gold below the floor and returns with low inflation and enough cover.
-gold-choice-folder-confirm = Handing the exchange back to the money folder takes effect next week. A restore point is saved first.
 
 folder-trade = Trade folder
 folder-goods = Tariff by good

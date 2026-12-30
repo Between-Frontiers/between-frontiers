@@ -68,6 +68,14 @@ pub struct GoldView {
     /// Each choice of regime, as `gold::preview` reads it, in the order of [`CHOICES`].
     pub choices: Vec<Result<Preview, Refusal>>,
     pub capital: Option<CapitalView>,
+    /// The central bank lends the treasury what nobody else does.
+    pub lends: bool,
+    /// Of the floor, how far above it the capital starts to leave (`CapitalRules::risk_band`);
+    /// `None` where capital does not follow the rate.
+    pub risk_band: Option<f64>,
+    /// The debt in foreign money, as a share of the GDP, from which a country that leaves gold
+    /// goes behind exchange control instead of floating.
+    pub control_debt: f64,
 }
 
 /// The choices of regime the Agendas offer, in order.
@@ -96,6 +104,7 @@ pub fn read(
     ci: usize,
     rules: Option<&GoldRules>,
     capital: Option<&bf_sim::econ::capital::CapitalRules>,
+    year: i32,
 ) -> Option<GoldView> {
     let rules = rules?;
     let s = world.gold.countries.get(ci)?;
@@ -127,6 +136,7 @@ pub fn read(
             })
         })
         .collect();
+    let risk_band = capital.map(|c| f(c.risk_band));
     let capital = capital.and_then(|c| {
         let cs = &world.capital;
         if cs.is_empty() {
@@ -168,10 +178,25 @@ pub fn read(
         folders: false,
         choices,
         capital,
+        lends: m.money.subordinate(year),
+        risk_band,
+        control_debt: f(rules.control_debt),
     })
 }
 
 impl GoldView {
+    /// What the currency is worth at `rate`, 1 in 1925. The rate counts what the reference unit
+    /// costs in it, so the currency is worth its inverse.
+    pub fn worth(rate: f64) -> f64 {
+        if rate > 0.0 { 100.0 / rate } else { 0.0 }
+    }
+
+    /// Whether, on gold with this cover, capital is leaving for fear of a devaluation.
+    pub fn flees(&self, cover: f64) -> bool {
+        self.risk_band
+            .is_some_and(|b| cover < self.floor * (1.0 + b))
+    }
+
     /// The policy rate a choice would leave this week: today's, with the points the cover asks for
     /// under it in place of today's.
     pub fn rate_with(&self, p: &Preview) -> f64 {

@@ -52,9 +52,7 @@ gold-below-floor-folder = Abaixo do piso há { $weeks } { $weeks ->
     [one] semana
    *[other] semanas
 }.
-gold-choice-folder-title = Devolver o câmbio à pasta da Moeda
 gold-choice-folder-means = A pasta volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.
-gold-choice-folder-confirm = Devolver o câmbio à pasta da Moeda vale na semana que vem. Um ponto de restauração é gravado antes.
 
 folder-trade = Pasta do Comércio
 folder-goods = Tarifa por bem

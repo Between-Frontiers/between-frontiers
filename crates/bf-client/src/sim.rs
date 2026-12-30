@@ -2046,7 +2046,13 @@ fn snapshot_of(
                 .and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t))
                 .and_then(|ci| {
                     let r = rules.as_ref()?;
-                    crate::gold_view::read(w, ci, r.gold.as_deref(), r.capital.as_deref())
+                    crate::gold_view::read(
+                        w,
+                        ci,
+                        r.gold.as_deref(),
+                        r.capital.as_deref(),
+                        session.clock().date.year,
+                    )
                 });
             g.folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
             g.tax = session
