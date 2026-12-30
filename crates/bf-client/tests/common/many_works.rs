@@ -42,7 +42,7 @@ pub fn campaign(n: usize) -> Session {
         )
         .expect("the works");
         let left = n - queued(&s);
-        let sites: Vec<(u32, u16)> = (v.buildable.iter().chain(&v.factories))
+        let sites: Vec<(u32, u16)> = (v.buildable.iter().chain(v.factories.iter()))
             .flat_map(|b| b.regions.iter().map(move |r| (r.region, b.kind)))
             .collect();
         assert!(!sites.is_empty(), "no room after {round} rounds");
