@@ -386,12 +386,12 @@ mod tests {
     fn the_logarithm_and_the_logistic_agree_with_the_floats() {
         for x in [0.0004, 0.03, 0.5, 0.999, 1.0, 1.7, 2.0, 15.0, 4321.0] {
             let got = ln((x * B) as i128) as f64 / B;
-            assert!((got - f64::ln(x)).abs() < 1e-5, "ln {x}: {got}");
+            assert!((got - libm::log(x)).abs() < 1e-5, "ln {x}: {got}");
         }
         for z in [-9.0, -2.526_809, -0.3, 0.0, 0.7, 6.0] {
             let got = logistic((z * B) as i128) as f64 / B;
             assert!(
-                (got - 1.0 / (1.0 + f64::exp(-z))).abs() < 1e-7,
+                (got - 1.0 / (1.0 + libm::exp(-z))).abs() < 1e-7,
                 "{z}: {got}"
             );
         }
@@ -409,7 +409,7 @@ mod tests {
             with += quota.open();
             quota.spend(quota.open());
         }
-        let logit = |s: f64| (s / (1.0 - s)).ln();
+        let logit = |s: f64| libm::log(s / (1.0 - s));
         logit(with as f64 / 6000.0) - logit(0.074)
     }
 

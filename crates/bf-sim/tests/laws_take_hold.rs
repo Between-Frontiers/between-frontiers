@@ -130,7 +130,7 @@ fn left(n: i32) -> f64 {
     let file = data().rollout.as_ref().unwrap();
     let g = (file.groups.iter()).find(|g| g.group == "civil_service");
     let months = f64::from(g.unwrap().vacancies.unwrap().months);
-    (1.0 - 1.0 / months).powi(n)
+    libm::pow(1.0 - 1.0 / months, n.into())
 }
 
 fn tax_collection(r: &Rollout, w: &GameWorld) -> Fixed {

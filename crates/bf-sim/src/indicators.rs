@@ -29,12 +29,12 @@ pub const LIFE_CEILING: f64 = 85.0;
 pub fn quality_of_life(gdp_per_capita: f64, life_expectancy: f64, literacy: f64) -> QualityOfLife {
     let clamp = |v: f64| v.clamp(0.001, 1.0);
     let income = clamp(
-        (gdp_per_capita.max(1.0).ln() - INCOME_FLOOR.ln())
-            / (INCOME_CEILING.ln() - INCOME_FLOOR.ln()),
+        (libm::log(gdp_per_capita.max(1.0)) - libm::log(INCOME_FLOOR))
+            / (libm::log(INCOME_CEILING) - libm::log(INCOME_FLOOR)),
     );
     let health = clamp((life_expectancy - LIFE_FLOOR) / (LIFE_CEILING - LIFE_FLOOR));
     let education = clamp(literacy);
-    let index = 100.0 * (income * health * education).cbrt();
+    let index = 100.0 * libm::cbrt(income * health * education);
     QualityOfLife {
         income,
         health,
