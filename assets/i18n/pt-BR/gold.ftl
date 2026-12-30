@@ -97,7 +97,8 @@ gold-decision-open-join = Aderir ao padrão-ouro…
 gold-decision-open-leave = Sair do padrão-ouro…
 gold-decision-title = Padrão-ouro
 gold-decision-now = Hoje: { $regime }, { $by }. A escolha vale na semana seguinte.
-gold-decision-parity = Paridade { $parity } (1925 = 100), em vez da de hoje: a moeda fica { $gap } acima do valor de mercado
+gold-decision-parity-above = Paridade { $parity } (1925 = 100), em vez da de hoje: a moeda fica { $gap } acima do valor de mercado
+gold-decision-parity-below = Paridade { $parity } (1925 = 100), em vez da de hoje: a moeda fica { $gap } abaixo do valor de mercado
 gold-decision-cover = Cobertura que teria { $cover } · legal { $legal } · piso { $floor } · { $margin }
 gold-margin-over = folga de { $value }
 gold-margin-short = faltam { $value } para a legal
@@ -114,8 +115,8 @@ gold-choice-market-title = Aderir no câmbio do dia
 gold-choice-float-title = Sair do ouro e flutuar
 gold-choice-control-title = Segurar a paridade sob controle cambial
 gold-choice-rule-title = Devolver o câmbio ao banco central
-gold-choice-prewar-means = A moeda volta ao valor de antes da guerra: prestígio e crédito, mas a paridade fica acima do mercado e as exportações perdem preço.
-gold-choice-market-means = O câmbio fica onde está: sem perda de competitividade, e a cobertura é a de hoje.
+gold-choice-prewar-means = A moeda volta ao valor de antes da guerra. Acima do mercado, as mesmas reservas cobrem menos da nossa moeda, e a dívida em moeda estrangeira pesa menos.
+gold-choice-market-means = O câmbio fica onde está, e a cobertura é a de hoje.
 gold-choice-float-means = O câmbio passa a seguir a diferença entre os preços daqui e os de fora, e os juros voltam a seguir a inflação e o emprego; quem tem a nossa moeda perde se ela cair, e o prêmio de risco sobe por alguns anos.
 gold-choice-control-means = A paridade fica atrás do controle cambial: sem a regra da cobertura, e o que o país não consegue pagar fica bloqueado lá fora.
 gold-choice-rule-means = O banco central volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.

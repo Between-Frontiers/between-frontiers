@@ -63,6 +63,29 @@ fn rate_line(i18n: &I18n, g: &GoldView, p: &Preview) -> String {
     i18n.tr_args(id, &[("now", arg(now)), ("next", arg(next))])
 }
 
+/// The parity of a choice and how far it sets the currency from the market; `None` where it is
+/// the rate of today. The rate counts what the reference unit costs, so the currency is worth
+/// its inverse: a third of the rate is three times the value. `gold::Preview::gap` is the fall of
+/// the rate, another number.
+fn parity_line(i18n: &I18n, today: f64, parity: f64) -> Option<String> {
+    if parity <= 0.0 || (parity - today).abs() < 0.05 {
+        return None;
+    }
+    let above = today / parity - 1.0;
+    let id = if above >= 0.0 {
+        "gold-decision-parity-above"
+    } else {
+        "gold-decision-parity-below"
+    };
+    Some(i18n.tr_args(
+        id,
+        &[
+            ("parity", arg(i18n.decimal(parity, 1))),
+            ("gap", arg(pct(i18n, above.abs() * 100.0, 0))),
+        ],
+    ))
+}
+
 /// What a choice would give; `rate`: with its own interest rate, not the same in all of them.
 fn preview_lines(
     i18n: &I18n,
@@ -77,17 +100,8 @@ fn preview_lines(
         out.push((rate_line(i18n, g, p), color::TEXT));
     }
     // The one of today is written once, above the choices.
-    if (p.parity - g.today).abs() >= 0.05 {
-        out.push((
-            i18n.tr_args(
-                "gold-decision-parity",
-                &[
-                    ("parity", arg(i18n.decimal(p.parity, 1))),
-                    ("gap", arg(pct(i18n, p.gap * 100.0, 1))),
-                ],
-            ),
-            color::TEXT_MUTED,
-        ));
+    if let Some(line) = parity_line(i18n, g.today, p.parity) {
+        out.push((line, color::TEXT_MUTED));
     }
     if matches!(c, GoldChoice::Prewar | GoldChoice::Market) {
         let slack = (p.cover - p.legal) * 100.0;
@@ -273,4 +287,31 @@ pub fn show(
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Brazil's prewar parity, 33.7 against 100 today: the currency would be worth 2.97 times
+    /// what it is, 197 % above the market. The fall of the rate, 66.3 %, is not that number.
+    #[test]
+    fn a_parity_says_how_much_more_the_currency_is_worth() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
+        for locale in [bf_i18n::Locale::En, bf_i18n::Locale::PtBr] {
+            let i18n = I18n::load(&root, locale).expect("texts");
+            let line = |today, parity| parity_line(&i18n, today, parity);
+            let (strong, weak) = match locale {
+                bf_i18n::Locale::PtBr => ("acima", "abaixo"),
+                _ => ("above", "below"),
+            };
+            let up = line(100.0, 33.7).expect("not the rate of today");
+            assert!(up.contains("197") && up.contains(strong), "{up}");
+            assert!(!up.contains("66"), "{up}");
+            let down = line(100.0, 125.0).expect("not the rate of today");
+            assert!(down.contains("20") && down.contains(weak), "{down}");
+            assert_eq!(line(100.0, 100.0), None);
+            assert_eq!(line(100.0, 0.0), None);
+        }
+    }
 }
