@@ -1,0 +1,129 @@
+name: War branch queue
+on:
+  push:
+    branches: [diag/war-fila]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.branch }} / ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - branch: front-follows
+            sha: 'f9c4c8558ba09362e28495b3a96257cdbcf18a2e'
+            part: sim
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test contingents --test war_fronts --test war_support --test war_colonial --test trade_by_pair'
+          - branch: front-follows
+            sha: 'f9c4c8558ba09362e28495b3a96257cdbcf18a2e'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: loan-worth
+            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
+            part: check
+            args: 'check -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
+          - branch: loan-worth
+            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
+            part: client
+            args: 'test -j 1 -p bf-client --no-fail-fast --test loan_on_table --test empty_clause_on_table --test counter_own_offer --test treaty_drag --test i18n_keys --test one_panel --test drawing_ratchet'
+          - branch: loan-worth
+            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
+            part: lib
+            args: 'test -j 1 -p bf-client --lib treat'
+          - branch: loan-worth
+            sha: 'b3f1a56f4576cc70c128e11f613e86a899a81da7'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: ships-by-number
+            sha: '96693366b2890fca2bd965e2e9caa9e71b05ef63'
+            part: sim
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test fleet_missions --test ai_fleet --test war_sea --test sea_zones --test fleet_fuel --test wiki_reference'
+          - branch: ships-by-number
+            sha: '96693366b2890fca2bd965e2e9caa9e71b05ef63'
+            part: client
+            args: 'test -j 1 -p bf-client --no-fail-fast --test fleet_layout --test map_menu --test map_pick_places --test i18n_keys --test player_commands --test drawing_ratchet --test one_panel'
+          - branch: ships-by-number
+            sha: '96693366b2890fca2bd965e2e9caa9e71b05ef63'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: exact-air-share
+            sha: '6ccfd0620be893f05e2fbee5f0e67d04a5ee64c6'
+            part: sim
+            args: 'test -j 1 -p bf-sim --no-fail-fast --lib --test exact_air_share --test war_sea --test wiki_reference --test command_order --test trade_by_pair --test war_fronts'
+          - branch: exact-air-share
+            sha: '6ccfd0620be893f05e2fbee5f0e67d04a5ee64c6'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: 'false'
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      REV: ${{ matrix.sha }}
+      ARGS: ${{ matrix.args }}
+      EXPECTED: ${{ matrix.expected || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - name: Verify revision
+        run: test "$(git rev-parse HEAD)" = "$REV"
+      - name: Install client libraries
+        if: contains(matrix.args, 'bf-client') || contains(matrix.args, '--workspace')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: 'false'
+      - name: Run queue command
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -ra args <<< "$ARGS"
+          echo "cargo $ARGS"
+          rc=0
+          cargo "${args[@]}" > "$RUNNER_TEMP/full.log" 2>&1 || rc=$?
+          tail -n 120 "$RUNNER_TEMP/full.log"
+          if ((rc != 0)); then
+            grep -A 12 '^error' "$RUNNER_TEMP/full.log" || true
+            exit "$rc"
+          fi
+          if [[ -n "$EXPECTED" ]]; then
+            grep -Fx "final hash $EXPECTED" "$RUNNER_TEMP/full.log" || {
+              echo "::error::Expected final hash $EXPECTED"
+              exit 1
+            }
+          fi
+      - name: Keep a short diagnostic
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "$REV"
+            echo "cargo $ARGS"
+            echo "status: ${{ job.status }}"
+            if [[ -f "$RUNNER_TEMP/full.log" ]]; then
+              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
+              tail -n 100 "$RUNNER_TEMP/full.log"
+            fi
+          } > "$RUNNER_TEMP/result.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.branch }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/result.log
+          retention-days: 7
+          if-no-files-found: error
