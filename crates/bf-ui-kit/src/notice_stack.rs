@@ -106,6 +106,9 @@ pub struct Words {
 /// What the stack remembers between frames.
 #[derive(Clone, Debug, Default)]
 pub struct Stack {
+    /// Where the sheets must lie, when a panel beside the stack is not to be covered; without it,
+    /// anywhere on the screen.
+    pub room: Option<Rect>,
     open: bool,
     /// Escape closed it: it stays closed until the pointer leaves.
     shut: bool,
@@ -268,6 +271,9 @@ pub fn show(
     if screen.width() < SHEET_W {
         return Shown::default();
     }
+    let room = (state.room)
+        .filter(|r| r.width() >= SHEET_W + space::XL)
+        .unwrap_or(screen);
     let top = dock.top();
     let (now, dt) = ui.input(|i| (i.time, i.stable_dt.min(0.1)));
     let least = screen.left() + space::MD;
@@ -460,8 +466,8 @@ pub fn show(
         state.tag = None;
         let around = Around {
             middle: places[k].base,
-            top: top + SHEET_TOP,
-            screen,
+            top: (top + SHEET_TOP).max(room.top()),
+            screen: room,
         };
         let (rect, act) = match discs.get(k) {
             Some(d) => {
@@ -503,8 +509,8 @@ pub fn show(
         state.tag = None;
         let around = Around {
             middle: place.base,
-            top: top + SHEET_TOP,
-            screen,
+            top: (top + SHEET_TOP).max(room.top()),
+            screen: room,
         };
         let (rect, act) = sheet(ui, &around, d, words, true);
         state.sheet = Some(rect);

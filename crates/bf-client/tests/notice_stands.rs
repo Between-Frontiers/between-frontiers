@@ -5,7 +5,7 @@
 mod common;
 
 use bf_client::notices::{Deadline, Event, Goto, Kind, Nature, Reading, What};
-use bf_client::screens::notices::{Notices, Source};
+use bf_client::screens::notices::{Notices, Source, dock, room};
 use bf_client::treaty_view::EnemyOffer;
 use bf_i18n::{I18n, Locale};
 use egui::{Rect, pos2, vec2};
@@ -13,9 +13,16 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::calendar::Date;
 
+/// The bars and the public queue of the lens of works at 1280 × 720.
+const BAR: Rect = Rect::from_min_max(pos2(12.0, 12.0), pos2(806.0, 130.0));
+const CLOCK: Rect = Rect::from_min_max(pos2(934.0, 12.0), pos2(1268.0, 68.0));
+const QUEUE: Rect = Rect::from_min_max(pos2(964.0, 80.0), pos2(1268.0, 708.0));
+
 struct Stage {
     notices: Notices,
     busy: bool,
+    /// The public queue of the lens of works is out.
+    queue: bool,
     went: Option<Goto>,
 }
 
@@ -34,7 +41,7 @@ fn event(kind: Kind, nature: Nature, what: What, goto: Goto, left: Option<u32>) 
 }
 
 /// A surrender of one day, a demand of three weeks and an enemy that mobilized.
-fn stage(busy: bool) -> Stage {
+fn stage(busy: bool, queue: bool) -> Stage {
     let events = vec![
         event(
             Kind::RivalMobilized,
@@ -80,11 +87,12 @@ fn stage(busy: bool) -> Stage {
     Stage {
         notices,
         busy,
+        queue,
         went: None,
     }
 }
 
-fn harness(busy: bool) -> Harness<'static, Stage> {
+fn harness(busy: bool, queue: bool) -> Harness<'static, Stage> {
     let texts = common::layout::root().join("assets/i18n");
     let i18n = I18n::load(&texts, Locale::PtBr).expect("the texts");
     let mut h = Harness::builder()
@@ -97,12 +105,22 @@ fn harness(busy: bool) -> Harness<'static, Stage> {
                     world: None,
                     tree: None,
                 };
-                let dock = Rect::from_min_size(pos2(850.0, 80.0), vec2(420.0, 40.0));
+                let dock = match s.queue {
+                    false => Rect::from_min_size(pos2(850.0, 80.0), vec2(420.0, 40.0)),
+                    true => dock(Some(BAR), CLOCK, Some(QUEUE)),
+                };
+                let screen = ui.ctx().content_rect();
+                (s.notices).keep_to(room(screen, dock, Some(BAR), s.queue.then_some(QUEUE)));
+                if s.queue {
+                    for r in [BAR, CLOCK, QUEUE] {
+                        ui.painter().rect_filled(r, 0.0, egui::Color32::GRAY);
+                    }
+                }
                 if let Some(to) = s.notices.show(ui, dock, &src, true, s.busy) {
                     s.went = Some(to);
                 }
             },
-            stage(busy),
+            stage(busy, queue),
         );
     h.run_steps(6);
     h
@@ -125,7 +143,7 @@ fn print(h: &mut Harness<'_, Stage>, name: &str) {
 #[test]
 fn what_is_due_stays_open_until_looked_at() {
     for busy in [false, true] {
-        let mut h = harness(busy);
+        let mut h = harness(busy, false);
         // The soonest first, on its own, with the way to it.
         assert!(has(&h, "Ver a rendição"), "busy {busy}");
         assert!(!has(&h, "Ver a exigência"));
@@ -144,4 +162,22 @@ fn what_is_due_stays_open_until_looked_at() {
         assert!(!has(&h, "Recolher ao ícone"));
         print(&mut h, if busy { "folded-busy" } else { "folded" });
     }
+}
+
+/// Beside the public queue the sheet leaves its title, its search and its filters in sight, and the
+/// country's bar too.
+#[test]
+fn the_sheet_keeps_off_the_public_queue() {
+    let mut h = harness(false, true);
+    let mut seen = Rect::NOTHING;
+    for label in ["O Paraguai se rende", "Ver a rendição", "Recolher ao ícone"] {
+        seen = seen.union(h.get_by_label(label).rect());
+    }
+    for panel in [BAR, CLOCK, QUEUE] {
+        assert!(
+            !seen.expand(8.0).intersects(panel),
+            "{seen:?} over {panel:?}"
+        );
+    }
+    print(&mut h, "surrender-queue");
 }

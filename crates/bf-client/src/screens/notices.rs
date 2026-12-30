@@ -71,6 +71,11 @@ impl Notices {
         self.stack.close();
     }
 
+    /// Keeps the sheets in `room` ([`room`]).
+    pub fn keep_to(&mut self, room: Option<Rect>) {
+        self.stack.room = room;
+    }
+
     /// Whether something with a day to answer was not looked at yet.
     pub fn stands(&self) -> bool {
         self.reader.notices().iter().any(Notice::stands)
@@ -183,6 +188,19 @@ pub fn dock(country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
         Some(p) => under(p.left() - space::MD),
         None => at,
     }
+}
+
+/// Where the sheets of the stack lie with `panel` out: on its left and under the country's bar, so
+/// that neither is covered. `None`, with no panel on the right of `dock`, leaves them the whole
+/// screen.
+pub fn room(screen: Rect, dock: Rect, country: Option<Rect>, panel: Option<Rect>) -> Option<Rect> {
+    let panel = panel.filter(|p| dock.center().x < p.left())?;
+    let top = country.map_or(screen.top(), |c| c.bottom() + space::MD);
+    let room = Rect::from_min_max(
+        pos2(screen.left(), top),
+        pos2(panel.left(), screen.bottom()),
+    );
+    room.is_positive().then_some(room)
 }
 
 fn arg(s: String) -> Arg<'static> {
@@ -692,5 +710,21 @@ mod tests {
         }
         let panel = rect(850.0, 75.0, 350.0, 600.0);
         assert!(!dock(None, time, Some(panel)).intersects(panel));
+    }
+
+    #[test]
+    fn the_sheets_keep_off_the_panel_and_the_bar() {
+        // The lens of works at 1280 × 720: the public queue under the clock.
+        let screen = rect(0.0, 0.0, 1280.0, 720.0);
+        let (bar, queue) = (
+            rect(12.0, 12.0, 794.0, 118.0),
+            rect(964.0, 80.0, 304.0, 628.0),
+        );
+        let at = dock(Some(bar), rect(934.0, 12.0, 334.0, 56.0), Some(queue));
+        assert_eq!(room(screen, at, Some(bar), None), None);
+        let left = rect(12.0, 140.0, 380.0, 500.0);
+        assert_eq!(room(screen, at, Some(bar), Some(left)), None);
+        let r = room(screen, at, Some(bar), Some(queue)).expect("a room");
+        assert!(r.top() > bar.bottom() && r.right() <= queue.left() && r.width() > 400.0);
     }
 }

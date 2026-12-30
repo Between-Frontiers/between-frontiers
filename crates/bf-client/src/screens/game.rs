@@ -2694,6 +2694,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             tree: state.rules.tree.as_deref(),
         };
         let calm = shared.settings.reduce_motion;
+        let country = place(PanelId::Country);
+        (state.notices).keep_to(super::notices::room(rect, dock, country, panel));
         if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
             let ctx = ui.ctx().clone();
             follow(state, &ctx, &snap, to);
