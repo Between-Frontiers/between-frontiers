@@ -41,7 +41,11 @@ pub fn show(
     maximized: bool,
     words: &Words<'_>,
 ) -> Option<Act> {
-    let bar = ui.interact(rect, ui.id().with("window-bar"), Sense::click_and_drag());
+    let bar = ui.interact(
+        rect,
+        ui.scope_id().with("window-bar"),
+        Sense::click_and_drag(),
+    );
     let p = ui.painter();
     p.rect_filled(rect, 0.0, d::FOLDER);
     let edge = Stroke::new(1.0, d::FOLDER_EDGE);
@@ -81,7 +85,7 @@ pub fn show(
 fn button(ui: &mut Ui, rect: Rect, act: Act, label: &str, maximized: bool) -> Response {
     let r = ui.interact(
         rect,
-        ui.id().with(("window-bar", act as u8)),
+        ui.scope_id().with(("window-bar", act as u8)),
         Sense::click(),
     );
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));

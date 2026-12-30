@@ -1741,12 +1741,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     .or_else(|| super::lens_panel::zone_tip(i18n, world, view, s))
             });
             // Who holds it, with what garrison, on the maps that show the occupation.
-            let held = matches!(view.lens, Lens::Political | Lens::Fronts | Lens::War)
-                .then_some(world.live_occupation.as_deref())
-                .flatten()
-                .zip(world.provinces[id as usize - 1].state)
-                .and_then(|(v, s)| v.state(world.states[s].def.id))
-                .map(|s| super::occupation::tip(i18n, s, snap.date));
+            let held = matches!(
+                view.lens,
+                crate::map::lens::Lens::Political
+                    | crate::map::lens::Lens::Fronts
+                    | crate::map::lens::Lens::War
+            )
+            .then_some(world.live_occupation.as_deref())
+            .flatten()
+            .zip(world.provinces[id as usize - 1].state)
+            .and_then(|(v, s)| v.state(world.states[s].def.id))
+            .map(|s| super::occupation::tip(i18n, s, snap.date));
             let extra = match (extra, held) {
                 (Some(e), Some(held)) => Some(format!("{e}\n{held}")),
                 (extra, held) => extra.or(held),

@@ -70,7 +70,7 @@ fn resize(ui: &mut Ui, whole: Rect) -> bool {
     let mut taken = false;
     for (i, (rect, way, cursor)) in edges(whole).into_iter().enumerate() {
         let pressed = layer(ui, i + 1, rect, |ui| {
-            ui.interact(rect, ui.id().with("edge"), Sense::drag())
+            ui.interact(rect, ui.scope_id().with("edge"), Sense::drag())
                 .on_hover_cursor(cursor)
                 .is_pointer_button_down_on()
                 && ui.input(|i| i.pointer.primary_pressed())
