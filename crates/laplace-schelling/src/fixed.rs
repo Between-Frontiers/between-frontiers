@@ -722,6 +722,13 @@ impl Visitor<'_> for RawVisitor {
             Ok(Fixed(v))
         }
     }
+
+    /// Formats that mark each value with its type hand a positive integer as unsigned.
+    fn visit_u64<E: de::Error>(self, v: u64) -> Result<Fixed, E> {
+        i64::try_from(v)
+            .map(Fixed)
+            .map_err(|_| E::custom(ParseFixedError::Overflow))
+    }
 }
 
 impl<'de> Deserialize<'de> for Fixed {
