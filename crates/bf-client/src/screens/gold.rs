@@ -16,6 +16,7 @@ use super::budget::pct;
 use super::gov_ui::Account;
 use super::government::TabContext;
 use super::money_folder::{self, Holder};
+use crate::forecast::{self, Closes};
 use crate::gold_view::GoldView;
 use crate::keys::{self, Tip};
 use crate::text::{country_name, money};
@@ -64,7 +65,12 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     let i18n = cx.i18n;
     let p = |x: f64| pct(i18n, x * 100.0, 0);
     bf_ui_kit::heading(ui, &i18n.tr("gold-title"));
-    bf_ui_kit::small(ui, &i18n.tr("gold-basis"));
+    let basis = bf_ui_kit::small(ui, &i18n.tr("gold-basis"));
+    forecast::noted(basis, i18n, Closes::Week);
+    let waits = forecast::orders_from(cx.snap, i18n);
+    if let Some(from) = &waits {
+        bf_ui_kit::small(ui, from);
+    }
 
     // The regime, and who chose it.
     let by = i18n.tr(by_key(g.chosen, g.folders));
@@ -85,7 +91,11 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     if g.folders {
         if g.regime == Regime::Gold {
             floor_warning(ui, i18n, g);
-            posture_lever(ui, cx, g);
+            if waits.is_none() {
+                posture_lever(ui, cx, g);
+            } else {
+                posture_line(ui, i18n, g);
+            }
         }
         if let Some(c) = &g.capital {
             controls(ui, cx, c, g);
@@ -107,7 +117,11 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     cover_bar(ui, i18n, g);
     if g.regime == Regime::Gold && !g.folders {
         floor_warning(ui, i18n, g);
-        posture(ui, cx, g);
+        if waits.is_none() {
+            posture(ui, cx, g);
+        } else {
+            posture_line(ui, i18n, g);
+        }
     }
     if g.premium > 0.0 {
         Account::new(
@@ -362,6 +376,19 @@ fn posture(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     }
 }
 
+/// The posture as it stands, while no order about it counts yet.
+fn posture_line(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
+    let value = i18n.tr(match (g.posture, g.folders) {
+        (Posture::Rule, true) => "folder-posture-leave",
+        (Posture::Rule, false) => "gold-posture-rule",
+        (Posture::Defend, _) => "gold-posture-defend",
+        (Posture::Devalue, _) => "gold-posture-devalue",
+    });
+    let by = i18n.tr(by_key(g.posture != Posture::Rule, g.folders));
+    let tip = i18n.tr("folder-posture-tip");
+    Account::new(&i18n.tr("gold-posture"), &format!("{value} · {by}"), &tip).show(ui);
+}
+
 /// [`posture`] with the folders on: whose the lever is and, once the government's, what it does.
 fn posture_lever(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     let (i18n, Some(v)) = (cx.i18n, cx.view) else {
@@ -456,7 +483,8 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
     });
     let name = i18n.tr("gold-controls");
     let tip = i18n.tr("gold-controls-tip");
-    let folder_view = cx.view.filter(|_| g.folders);
+    let waits = forecast::orders_from(cx.snap, i18n).is_some();
+    let folder_view = cx.view.filter(|_| g.folders && !waits);
     if let Some(v) = folder_view {
         let (holder, why) = if chosen.is_some() {
             (Holder::Player, "folder-controls-means")
@@ -474,8 +502,11 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
         );
         money_folder::act(cx, v, Lever::CapitalControls, asked);
     } else {
-        let by = i18n.tr(by_key(c.chosen.is_some(), false));
+        let by = i18n.tr(by_key(c.chosen.is_some(), g.folders));
         Account::new(&name, &format!("{state} · {by}"), &tip).show(ui);
+    }
+    if waits {
+        return;
     }
     let open = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("decide-in-agendas")));
     // With the folders on the lever's own button shares the letter.

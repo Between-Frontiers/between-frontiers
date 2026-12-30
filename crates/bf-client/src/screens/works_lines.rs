@@ -339,7 +339,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
     if std::mem::take(&mut cx.works.lines.to_section) {
         ui.scroll_to_rect(title.rect, Some(Align::Min));
     }
-    bf_ui_kit::small(ui, &i18n.tr("lines-note"));
+    let note = bf_ui_kit::small(ui, &i18n.tr("lines-note"));
+    crate::forecast::noted(note, i18n, crate::forecast::Closes::Week);
     going_up(ui, cx, &view.going_up);
     bf_ui_kit::gap(ui, space::SM);
     if let Some(why) = view.nothing {
@@ -727,6 +728,14 @@ fn table(
     let works = cx.snap.works.as_deref();
     if say_verdict(ui, i18n, (o, to), works, "works.lines.plant") {
         cx.works.order_plant(works, o.to);
+    }
+    if let Some(from) = crate::forecast::orders_from(cx.snap, i18n) {
+        let from = bf_ui_kit::small(ui, &from);
+        if let Some(row) = row {
+            let ends = [said, from.rect.bottom() + space::SM];
+            cx.works.lines.found_offer(ui, o.border, row, ends);
+        }
+        return;
     }
     let build = build_button(ui, i18n, o);
     if let Some(row) = row {

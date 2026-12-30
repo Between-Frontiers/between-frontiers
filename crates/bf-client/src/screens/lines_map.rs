@@ -40,6 +40,8 @@ pub struct Sources<'a> {
     pub lines: Option<&'a LinesView>,
     pub tag: Option<&'a str>,
     pub date: Date,
+    /// Why no line can be ordered yet (`forecast::orders_from`).
+    pub waits: Option<String>,
     /// The works of the government, to know whether a plant can be ordered.
     pub works: Option<&'a WorksView>,
     /// How many of the ends the line could have are out of the picture or under a panel, and where
@@ -741,6 +743,11 @@ fn order(
     let i18n = src.i18n;
     if say_verdict(ui, i18n, (o, to), src.works, "line.map.plant") {
         out.order_plant = Some(o.to);
+    }
+    if let Some(from) = &src.waits {
+        bf_ui_kit::small(ui, from);
+        works_link(ui, i18n, o.border, out);
+        return;
     }
     let card = ui.max_rect().expand(space::LG);
     ui.horizontal_wrapped(|ui| {

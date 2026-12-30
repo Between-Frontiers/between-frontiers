@@ -1355,6 +1355,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 lines: snap.works.as_deref().and_then(|w| w.lines.as_ref()),
                 tag: state.save.meta.player.as_deref(),
                 date: snap.date,
+                waits: crate::forecast::orders_from(&snap, i18n),
             };
             let waiting = &mut state.line_cancel;
             let res = super::lines_map::panel(ui, rect, &taken, &src, &mut view.wires, waiting);
@@ -2321,7 +2322,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             agreements: snap.agreements.as_deref(),
             trade: snap.tariffs.as_deref(),
             monuments: snap.monuments.as_deref(),
-            gold: snap.government.as_deref().and_then(|g| g.gold.as_ref()),
+            // No choice of regime counts before the first week closes.
+            gold: (snap.government.as_deref())
+                .filter(|_| !snap.foreseen.is_some_and(|f| f.accounts))
+                .and_then(|g| g.gold.as_ref()),
             folder: snap.government.as_deref().and_then(|g| g.folder.as_ref()),
             war: snap.war.as_deref(),
             status: snap.status.as_deref(),

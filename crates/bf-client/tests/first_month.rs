@@ -88,12 +88,23 @@ fn the_copy_leaves_the_campaign_where_it_was() {
     rest.tariffs.revenue.clone_from(&own.tariffs.revenue);
     rest.payments.clone_from(&own.payments);
     rest.sales.received.clone_from(&own.sales.received);
-    rest.power_lines.sent.clone_from(&own.power_lines.sent);
+    rest.gold.clone_from(&own.gold);
+    rest.reserves.clone_from(&own.reserves);
+    rest.capital.clone_from(&own.capital);
+    rest.power_lines.clone_from(&own.power_lines);
     rest.confidence.clone_from(&own.confidence);
     rest.confidence_series.clone_from(&own.confidence_series);
     rest.mood.clone_from(&own.mood);
     assert!(rest == *own, "the copy tells more than accounts");
     assert!(over.demography.waves == own.demography.waves);
+    // The regimes are those the campaign opens with, and none of the week's news of them.
+    let start = &rules.gold.as_ref().expect("the gold standard").start;
+    let regimes = over.gold.countries.iter().map(|s| (s.regime, s.parity));
+    assert!(regimes.eq(start.iter().copied()) && over.gold.events.is_empty());
+    assert!(!over.reserves.is_empty() && !over.capital.is_empty() && over.power_lines.opened);
+    let going =
+        |w: &bf_sim::game::GameWorld| (w.power_lines.works.clone(), w.power_lines.requests.clone());
+    assert_eq!(going(&over), going(own));
     for (o, w) in over.econ.markets.iter().zip(&own.econ.markets) {
         assert_eq!((o.treasury, &o.queue), (w.treasury, &w.queue));
     }
@@ -426,6 +437,42 @@ fn no_screen_opens_empty() {
         let _ = std::fs::remove_dir_all(&user);
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// The exchange, the capital and the power lines are shown on the first day, but the simulation has
+/// nowhere to write an order about them before the first week closes: the screen says from when it
+/// counts in place of the buttons, and brings them once the week closed.
+#[test]
+fn no_order_is_offered_that_would_be_lost() {
+    let data = data();
+    for days in [0, 5] {
+        let mut s = new(&data, "USA");
+        for _ in 0..days {
+            s.sim.step();
+        }
+        let user = std::env::temp_dir().join(format!("bf-lost-{days}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+        pick_case::open(&mut h, &user, &s, "USA");
+        let gold = |h: &H| {
+            let g = game(h).snapshot().government.clone().expect("the budget");
+            g.gold.clone().expect("the exchange")
+        };
+        assert!(gold(&h).gold > 0.0 && gold(&h).capital.is_some());
+        go(&mut h, Place::Folder(Tab::Money));
+        let said = |h: &H, text: &str| nodes(h).iter().any(|n| n.label.contains(text));
+        let i18n = &h.state().shared.i18n;
+        let from = i18n.tr("forecast-orders-from");
+        let from = from.split('{').next().unwrap_or_default().trim().to_owned();
+        assert!(from.len() > 6, "{from:?}");
+        let levers = ["gold-posture", "gold-controls"]
+            .map(|name| format!("{}: {}", i18n.tr("folder-take"), i18n.tr(name)));
+        assert_eq!(said(&h, &from), days == 0, "day {days}");
+        for lever in levers {
+            assert_eq!(said(&h, &lever), days > 0, "day {days}: {lever}");
+        }
+        let _ = std::fs::remove_dir_all(&user);
+    }
 }
 
 /// The names of the boards of each tab of figures, their numbers left out.

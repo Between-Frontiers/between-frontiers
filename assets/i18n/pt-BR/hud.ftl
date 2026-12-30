@@ -81,6 +81,7 @@ tile-first-week = As contas da primeira semana fecham em { $date }.
 tile-expected = Valor previsto para a primeira semana, que fecha em { $date }.
 forecast-tip = Previsto para { $month }, sem contar ordens novas.
 forecast-tip-week = Previsto para a primeira semana de { $month }, sem contar ordens novas.
+forecast-orders-from = As ordens desta parte valem depois de { $day }, quando fecha a primeira semana.
 tile-debt = Dívida pública
 tile-debt-tip = Títulos e dívida com o banco central ÷ PIB do ano passado. Exclui dívidas entre governos.
 tile-gdp-with-colonies = O PIB do ano passado inclui as colônias.

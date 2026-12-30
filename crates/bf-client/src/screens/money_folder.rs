@@ -200,6 +200,11 @@ fn now(cx: &TabContext<'_>, v: &GovernmentView) -> Now {
 
 /// Who holds `lever`; `None` where the country has no such lever now.
 fn holder(cx: &TabContext<'_>, v: &GovernmentView, lever: Lever) -> Option<Holder> {
+    // The two of the exchange take no order before the first week closes.
+    let exchange = matches!(lever, Lever::GoldPosture | Lever::CapitalControls);
+    if exchange && crate::forecast::orders_from(cx.snap, cx.i18n).is_some() {
+        return None;
+    }
     let n = now(cx, v);
     let own = match lever {
         Lever::CentralBank => n.bank.fixed(),
@@ -500,7 +505,9 @@ pub fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             ],
         ),
     };
+    // The rate of the opening has no points of the cover in it yet.
     if who != Holder::Player
+        && v.accounts != crate::government::Accounts::Foreseen
         && let Some(g) = v.gold.as_ref().filter(|g| g.defense > 0.0)
     {
         why.push(' ');

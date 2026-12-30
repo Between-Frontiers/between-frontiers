@@ -13,10 +13,13 @@
 use bf_sim::demography::DemographyState;
 use bf_sim::demography::education::EducationState;
 use bf_sim::econ::Economy;
+use bf_sim::econ::capital::CapitalState;
 use bf_sim::econ::confidence::ConfidenceState;
 use bf_sim::econ::confidence_series::ConfidenceSeries;
+use bf_sim::econ::gold::{GoldRules, GoldState};
 use bf_sim::econ::mood::MoodState;
-use bf_sim::econ::payments::PaymentsState;
+use bf_sim::econ::payments::{PaymentsState, ReservesState};
+use bf_sim::econ::power_lines::PowerLinesState;
 use bf_sim::econ::public::cap_taxes;
 use bf_sim::econ::state::{LawEffects, Market, Region};
 use bf_sim::game::{GameWorld, Rules, Session};
@@ -34,7 +37,12 @@ struct Accounts {
     duties: Vec<Fixed>,
     payments: PaymentsState,
     received: Vec<Vec<Fixed>>,
-    sent: Vec<Fixed>,
+    /// The exchange regimes, the reserves, the capital across the borders and the power lines: the
+    /// world has none of them before the first week lays out those of 1925.
+    gold: GoldState,
+    reserves: ReservesState,
+    capital: CapitalState,
+    lines: PowerLinesState,
 }
 
 /// What the month's count of the people leaves in the world.
@@ -118,10 +126,10 @@ impl Forecast {
             .map_err(|e| e.to_string())?;
         let copy = Session::load(&bytes, 0, Some(rules.clone())).map_err(|e| e.to_string())?;
         drop(bytes);
-        Ok(Some(Self::run(copy, !week, !people)))
+        Ok(Some(Self::run(copy, !week, !people, rules.gold.as_deref())))
     }
 
-    fn run(mut copy: Session, week: bool, people: bool) -> Self {
+    fn run(mut copy: Session, week: bool, people: bool, gold: Option<&GoldRules>) -> Self {
         let first = copy.clock().date;
         let laws = !laws_read(copy.world());
         let mut out = Self {
@@ -145,7 +153,7 @@ impl Forecast {
                 out.laws = Some(all.collect());
             }
             if week && out.accounts.is_none() && week_closed(w) {
-                out.accounts = Some(Accounts::of(w));
+                out.accounts = Some(Accounts::of(w, gold));
             }
             if people && out.people.is_none() && people_counted(w) {
                 out.people = Some(People {
@@ -212,13 +220,16 @@ impl Forecast {
 }
 
 impl Accounts {
-    fn of(w: &GameWorld) -> Self {
+    fn of(w: &GameWorld, rules: Option<&GoldRules>) -> Self {
         Self {
             econ: w.econ.clone(),
             duties: w.tariffs.revenue.clone(),
             payments: w.payments.clone(),
             received: w.sales.received.clone(),
-            sent: w.power_lines.sent.clone(),
+            gold: opening(&w.gold, rules),
+            reserves: w.reserves.clone(),
+            capital: w.capital.clone(),
+            lines: w.power_lines.clone(),
         }
     }
 
@@ -237,8 +248,41 @@ impl Accounts {
         w.tariffs.revenue.clone_from(&self.duties);
         w.payments.clone_from(&self.payments);
         w.sales.received.clone_from(&self.received);
-        w.power_lines.sent.clone_from(&self.sent);
+        if w.gold.is_empty() {
+            w.gold.clone_from(&self.gold);
+        }
+        if w.reserves.is_empty() {
+            w.reserves.clone_from(&self.reserves);
+        }
+        if w.capital.is_empty() {
+            w.capital.clone_from(&self.capital);
+        }
+        // What is going up and what was asked for are the campaign's.
+        let (to, from) = (&mut w.power_lines, &self.lines);
+        if !to.opened {
+            to.opened = from.opened;
+            to.lines.clone_from(&from.lines);
+            to.asked.clone_from(&from.asked);
+            to.due.clone_from(&from.due);
+        }
+        to.sent.clone_from(&from.sent);
     }
+}
+
+/// The exchange regimes of `gold` as the campaign opens: with the regime and the parity of the
+/// data where the copy's first week already changed them, and without the news of that week.
+fn opening(gold: &GoldState, rules: Option<&GoldRules>) -> GoldState {
+    let mut out = gold.clone();
+    out.events.clear();
+    let start = rules.map_or(&[][..], |r| &r.start);
+    for (s, &(regime, parity)) in out.countries.iter_mut().zip(start) {
+        if (s.regime, s.parity) != (regime, parity) {
+            (s.regime, s.parity) = (regime, parity);
+            (s.premium, s.defense) = (Fixed::ZERO, Fixed::ZERO);
+            (s.weeks_short, s.weeks_floor) = (0, 0);
+        }
+    }
+    out
 }
 
 fn market(m: &mut Market, from: &Market) {
@@ -309,6 +353,16 @@ impl People {
             w.education.regions.clone_from(&self.education.regions);
         }
     }
+}
+
+/// Until the first week closes the simulation has nowhere to write an order about the exchange, the
+/// capital or the power lines, and drops it: the screens show these foreseen and say, in place of
+/// the order, from when it counts. `None` once they take orders.
+pub fn orders_from(snap: &crate::sim::Snapshot, i18n: &bf_i18n::I18n) -> Option<String> {
+    snap.foreseen.filter(|f| f.accounts)?;
+    let day = snap.weeks.ahead().first().map_or(snap.date, |w| w.day);
+    let day = bf_i18n::Arg::String(crate::text::date_long(i18n, day));
+    Some(i18n.tr_args("forecast-orders-from", &[("day", day)]))
 }
 
 /// What closes the figures of a screen.
