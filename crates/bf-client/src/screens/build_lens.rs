@@ -1002,8 +1002,9 @@ fn rivals(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
     ui.scope(|ui| table(ui, &title, heads, &rows))
         .response
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-rival-tip")));
+    let picked = lens.kind;
     let others = (view.rivals.iter())
-        .filter(|l| Some(l.order.kind) != lens.kind)
+        .filter(|l| Some(l.order.kind) != picked)
         .filter_map(line);
     choose(ui, i18n, lens, others);
 }
@@ -1227,7 +1228,9 @@ fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2
                     let (line, works) = lack_lines(i18n, l);
                     bf_ui_kit::warn(ui, &line);
                     match (place.refusal, works) {
-                        (None, Some(works)) => bf_ui_kit::body(ui, &works),
+                        (None, Some(works)) => {
+                            bf_ui_kit::body(ui, &works);
+                        }
                         (Some(_), _) => elsewhere(ui, src, l),
                         _ => {}
                     }

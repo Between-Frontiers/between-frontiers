@@ -388,7 +388,7 @@ fn places(
         (works.buildable.iter().chain(works.factories.iter())).find(|o| o.kind == kind)
     });
     // The states each building that makes transport or electricity goes up in.
-    let makers: Vec<(u16, &str, Vec<u32>)> = (works.buildable.iter().chain(&works.factories))
+    let makers: Vec<(u16, &str, Vec<u32>)> = (works.buildable.iter().chain(works.factories.iter()))
         .filter_map(|o| {
             let (g, _) = country.makes(o.kind, o.regions.first()?.region)?;
             let key = &rules.catalogue.goods[usize::from(g)].key;
