@@ -1,0 +1,156 @@
+name: Calibration queue
+on:
+  push:
+    branches: [diag/cal-fila]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.branch }} / ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - branch: civil-war-any
+            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            part: check-850
+            args: 'check -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
+          - branch: civil-war-any
+            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            part: sim
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test civil_war_any --test civil_war --test call_up_from_all --test legitimacy_at_home --test agenda_tension --test independence --test war_colonial --test who_governs --test profiles --test wiki_reference --test world_schema --test command_order --test trade_by_pair -- --test-threads 2'
+          - branch: civil-war-any
+            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib -- --test-threads 2'
+          - branch: civil-war-any
+            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            part: client
+            args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --lib --test civil_war_layout --test governing_layout --test i18n_keys --test drawing_ratchet --test one_panel -- --test-threads 2'
+          - branch: civil-war-any
+            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: civil-war-any
+            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            part: hash
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: state-tension
+            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            part: check-857
+            args: 'check -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
+          - branch: state-tension
+            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            part: sim
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test state_tension --test civil_war_any --test civil_war --test profiles --test wiki_reference --test world_schema --test who_governs -- --test-threads 2'
+          - branch: state-tension
+            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib tension -- --test-threads 2'
+          - branch: state-tension
+            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: state-tension
+            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            part: hash
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: colony-pace
+            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
+            part: lib-1204
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib borders::independence -- --test-threads 2'
+          - branch: colony-pace
+            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
+            part: sim-1205
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test independence --test war_colonial --test profiles --test wiki_reference -- --test-threads 2'
+          - branch: colony-pace
+            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: colony-pace
+            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
+            part: hash
+            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+          - branch: plant-scale-start
+            sha: 'e92c54917f4e40a0599d37b0e2765f27b9c92560'
+            part: sim-94
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test plant_scale --test wiki_reference --test profiles -- --test-threads 2'
+          - branch: plant-scale-start
+            sha: 'e92c54917f4e40a0599d37b0e2765f27b9c92560'
+            part: check-95
+            args: 'check --release --locked -j 1 -p bf-bench'
+
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: 'false'
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      REV: ${{ matrix.sha }}
+      ARGS: ${{ matrix.args }}
+      EXPECTED: ${{ matrix.expected || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - name: Verify revision
+        run: test "$(git rev-parse HEAD)" = "$REV"
+      - name: Install client libraries
+        if: contains(matrix.args, 'bf-client') || contains(matrix.args, '--workspace')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: 'false'
+      - name: Run queue command
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -ra args <<< "$ARGS"
+          echo "cargo $ARGS"
+          rc=0
+          cargo "${args[@]}" > "$RUNNER_TEMP/full.log" 2>&1 || rc=$?
+          tail -n 120 "$RUNNER_TEMP/full.log"
+          if ((rc != 0)); then
+            grep -A 12 '^error' "$RUNNER_TEMP/full.log" || true
+            exit "$rc"
+          fi
+          if [[ -n "$EXPECTED" ]]; then
+            grep -Fx "final hash $EXPECTED" "$RUNNER_TEMP/full.log" || {
+              echo "::error::Expected final hash $EXPECTED"
+              exit 1
+            }
+          fi
+      - name: Keep a short diagnostic
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "$REV"
+            echo "cargo $ARGS"
+            echo "status: ${{ job.status }}"
+            if [[ -f "$RUNNER_TEMP/full.log" ]]; then
+              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
+              tail -n 100 "$RUNNER_TEMP/full.log"
+            fi
+          } > "$RUNNER_TEMP/result.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.branch }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/result.log
+          retention-days: 7
+          if-no-files-found: error
