@@ -93,7 +93,7 @@ payroll-months = { $n ->
 }
 payroll-years = in about { $n } years
 payroll-long = in more than 20 years
-payroll-pace-tip = Each month a tenth of what is missing joins, and at most a fortieth of the staff leaves.
+payroll-pace-tip = Each month a tenth of what is missing joins, and a fortieth of what is over the target leaves.
 payroll-turns = Too few people from { $date }; from { $loses } on, it loses more tax than it saves.
 payroll-turns-lacks = Too few people to collect the taxes from { $date }.
 payroll-basis = Assumes constant population, private pay and cash.

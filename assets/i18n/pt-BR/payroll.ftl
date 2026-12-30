@@ -93,7 +93,7 @@ payroll-months = { $n ->
 }
 payroll-years = em cerca de { $n } anos
 payroll-long = em mais de 20 anos
-payroll-pace-tip = Por mês, entra um décimo do que falta e sai no máximo um quadragésimo do pessoal.
+payroll-pace-tip = Por mês, entra um décimo do que falta e sai um quadragésimo do que sobra.
 payroll-turns = Falta gente a partir de { $date }; de { $loses } em diante, perde mais imposto do que poupa.
 payroll-turns-lacks = Falta gente para cobrar o imposto a partir de { $date }.
 payroll-basis = Supõe população, salário privado e caixa constantes.
