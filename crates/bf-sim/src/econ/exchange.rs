@@ -86,11 +86,13 @@ pub struct ExchangeState {
     pub real: Vec<Fixed>,
     /// The week's external balance, local real units, smoothed.
     pub balance: Vec<Fixed>,
+    /// The price of arrival (`Switches::arrival_price`).
+    pub arrival: super::arrival::ArrivalState,
 }
 
 impl ExchangeState {
     pub fn is_empty(&self) -> bool {
-        self.real.is_empty() && self.balance.is_empty()
+        self.real.is_empty() && self.balance.is_empty() && self.arrival.is_empty()
     }
 
     /// What the rate does to each market's trade this week. A market with no history yet trades
@@ -149,6 +151,9 @@ impl HashState for ExchangeState {
     fn hash_state(&self, h: &mut StateHasher) {
         self.real.hash_state(h);
         self.balance.hash_state(h);
+        if !self.arrival.is_empty() {
+            self.arrival.hash_state(h);
+        }
     }
 }
 

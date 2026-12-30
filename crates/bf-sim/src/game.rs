@@ -3615,6 +3615,12 @@ pub struct Switches {
     /// cheaper to its buyers, a dear one the other way, over about a year. Off: the
     /// exchange rate changes no trade.
     pub exchange_moves_trade: bool,
+    /// The price of arrival (`econ::arrival`, docs/trade.pt-BR.md, "O preço de chegada"; with
+    /// `trade_by_pair`): the duty of `customs_duties` and, with `exchange_moves_trade`, the
+    /// exchange rate enter the price of the goods that cross the border, and a tariff fixed on a
+    /// good moves the choice of seller of that good alone. Off: the importers' fund pays the duty
+    /// and no price reads it.
+    pub arrival_price: bool,
     /// The external balance moves a floating currency (`econ::exchange`; with `payments_settle`
     /// and `gold_standard`): a deficit weakens it, a surplus strengthens it, and it returns to its
     /// parity in years instead of months. Off: a floating currency reads only the risk premium.
@@ -4541,6 +4547,7 @@ impl Switches {
         "peace_refill_by_class",
         "private_debt",
         "exchange_moves_trade",
+        "arrival_price",
         "balance_moves_exchange",
         "radium",
         "rail_by_line",
@@ -4835,6 +4842,7 @@ impl Switches {
             "peace_ask_wait" => self.peace_ask_wait = true,
             "private_debt" => self.private_debt = true,
             "exchange_moves_trade" => self.exchange_moves_trade = true,
+            "arrival_price" => self.arrival_price = true,
             "balance_moves_exchange" => self.balance_moves_exchange = true,
             "radium" => self.radium = true,
             "rail_by_line" => self.rail_by_line = true,
@@ -5246,6 +5254,7 @@ pub fn schedule_with_diag(
             army_transport: switches.army_transport && switches.supply_path && switches.war,
             private_debt,
             exchange,
+            arrival: switches.arrival_price && switches.trade_by_pair,
             split: switches.split_nontradeables,
             split_buyers: switches.split_state_buyers && switches.split_nontradeables,
             conscripts,

@@ -6,6 +6,7 @@ use laplace_schelling::schedule::{Access, Cadence, ResourceId, System, TickCtx};
 use laplace_schelling::{Fixed, Weekday};
 use rayon::prelude::*;
 
+use super::arrival::{Crossed, Leanings};
 use super::catalogue::{Building, Catalogue, GoodIx, Method};
 use super::local::View;
 use super::prof::{self, P};
@@ -211,6 +212,9 @@ pub struct Week {
     /// The exchange rate and foreign trade (`game::Switches::exchange_moves_trade` and
     /// `balance_moves_exchange`, `econ::exchange`); `None` with both off.
     pub exchange: Option<super::exchange::ExchangeRules>,
+    /// The tariff and the exchange rate enter the price of the goods that cross the border
+    /// (`game::Switches::arrival_price` with `trade_by_pair`, `econ::arrival`).
+    pub arrival: bool,
     /// NLD1 (`game::Switches::split_nontradeables`, `econ::split`): the goods that do not travel
     /// settle apart in the metropole and in the colonies of a market.
     pub split: bool,
@@ -305,6 +309,8 @@ pub struct WeekChanges {
     services_value: Option<Vec<Fixed>>,
     /// The preferences of trade after a month of inertia, in the first week of a month.
     trade_pref: Option<Vec<Vec<(u16, u16)>>>,
+    /// The tariffs felt after the week (`arrival::feel`); `None` with the switch off.
+    felt: Option<Vec<Vec<(u16, u16)>>>,
     /// The week's customs duties by market, by good and pair (`customs::Charge`).
     duties: Option<Vec<Fixed>>,
     /// Each market's new stocks (`econ::stock`); `None` with the switch off.
@@ -1026,10 +1032,12 @@ fn clear_market(
         let traded = s.min(d);
         m.buy_ratio[gi] = fill(traded, d);
         m.sell_ratio[gi] = fill(traded, s);
-        m.price[gi] = PRICES.next(m.price[gi], cat.goods[gi].base_price, s, d, || {
+        m.price[gi] = PRICES.next(m.clearing_price(gi), cat.goods[gi].base_price, s, d, || {
             (d - s) / s.min(d).max(Fixed::EPSILON)
         });
     }
+    // One price until the week's trade parts it (`arrival::part`).
+    m.arrival = Default::default();
     (m, extra.orders, extra.propaganda)
 }
 
@@ -1136,9 +1144,9 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     let mut gdp = Fixed::ZERO;
     let mut remit: Vec<(u16, Fixed, Fixed)> = Vec::new();
     // The book of the week's sales, only where the sellers get what was paid (`econ::sales`).
-    let mut sales = match v.got.is_empty() {
-        true => Vec::new(),
-        false => vec![super::sales::Sale::default(); cat.goods.len()],
+    let mut sales = match v.book {
+        false => Vec::new(),
+        true => vec![super::sales::Sale::default(); cat.goods.len()],
     };
     let mut plants = Vec::with_capacity(r.plants.len());
     for (i, p) in r.plants.iter().enumerate() {
@@ -1514,13 +1522,15 @@ fn world_pool(cat: &Catalogue, supply: &[Vec<Fixed>], demand: &[Vec<Fixed>]) -> 
 /// at base prices (seller × markets + buyer) and the month's preferences in its first week.
 /// Trade by good, the pairs' values, the month's preferences (first week), the week's customs
 /// duties by market (with `customs_duties` and its revenue) and the part of the pairs' values
-/// that is services across a customs union (with `union_services` and a union in force).
+/// that is services across a customs union (with `union_services` and a union in force); last,
+/// what crossed the borders by good and the tariffs felt (with `arrival_price`).
 type PairTrade = (
     Vec<Vec<Fixed>>,
     Vec<Fixed>,
     Option<Vec<Vec<(u16, u16)>>>,
     Option<Vec<Fixed>>,
     Option<Vec<Fixed>>,
+    Option<(Vec<Crossed>, Vec<Vec<(u16, u16)>>)>,
 );
 
 impl Week {
@@ -1610,6 +1620,7 @@ impl Week {
                     Some(&world.tariffs),
                     closed.as_deref(),
                     terms.as_deref(),
+                    self.arrival,
                 ),
             );
             // NLD2: (old owner, country born of its secession, weight of the preference).
@@ -1659,6 +1670,21 @@ impl Week {
                     pairs: super::trade::PairRules::new(geo, &date, links.as_deref(), nm),
                 }
             });
+        // The tariffs felt move with the preferences, and lean each fixed good's buyers.
+        let mut felt = match self.arrival {
+            true => world.exchange.arrival.felt.clone(),
+            false => Vec::new(),
+        };
+        let leanings = match charge.as_ref().filter(|_| self.arrival) {
+            Some(c) => {
+                if trade_pref.is_some() {
+                    let step = Fixed::from_f64_lossy(f64::from(cat.trade.monthly_step));
+                    super::arrival::feel(&mut felt, c, step, econ.trade.pref.is_empty());
+                }
+                Leanings::of(cat, &felt, c)
+            }
+            None => Leanings::default(),
+        };
         let mut duties = charge.as_ref().map(|_| vec![Fixed::ZERO; nm]);
         // Each tradable good clears on its own, in parallel: the flows are merged after, and the
         // sums are the same integers as one good after the other.
@@ -1717,7 +1743,15 @@ impl Week {
                     let rows = (&pref_table[..], pref_rows, sparse);
                     let at = (gi, cat.goods[gi].base_price, k.map(|k| (k, groups)));
                     let scratch = (&mut buf.want, &mut buf.touched, &mut buf.weights);
-                    swap(at, (supply, demand), rows, &is_closed, scratch, &mut value);
+                    let lean = |b: usize| leanings.get(gi, b);
+                    swap(
+                        at,
+                        (supply, demand),
+                        rows,
+                        (&is_closed, &lean),
+                        scratch,
+                        &mut value,
+                    );
                 }
                 if buf.sellers.is_empty() || buf.buyers.is_empty() {
                     return (!value.is_empty()).then(|| {
@@ -1742,6 +1776,7 @@ impl Week {
                 for (b, &bm) in buf.buyers.iter().enumerate() {
                     let row = &mut buf.pref[b * ns..(b + 1) * ns];
                     let table = table_of(bm).map(|(_, t)| t);
+                    let lean = leanings.get(gi, bm);
                     let mut any = false;
                     for (s, &sm) in buf.sellers.iter().enumerate() {
                         // A closed pair trades nothing from the week it closes.
@@ -1749,6 +1784,7 @@ impl Week {
                             continue;
                         }
                         let v = table.map_or(Fixed::ONE, |t| t[sm]);
+                        let v = lean.map_or(v, |l| v * l[sm]);
                         row[s] = v;
                         any |= v > Fixed::ZERO;
                     }
@@ -1831,6 +1867,16 @@ impl Week {
                 trade[mi][f.gi] += f.imports[k];
             }
         }
+        let arrival = self.arrival.then(|| {
+            let crossed = goods
+                .into_par_iter()
+                .map(|f| {
+                    let duty = f.duty.unwrap_or_else(|| vec![Fixed::ZERO; nm]);
+                    Crossed::of(f.gi, cat.goods[f.gi].base_price, &f.value, duty)
+                })
+                .collect();
+            (crossed, felt)
+        });
         let mut services_value = None;
         if self.union_services {
             let tags: Vec<String> = world.countries.iter().map(|(_, c)| c.tag.clone()).collect();
@@ -1850,7 +1896,14 @@ impl Week {
                 services_value = Some(services);
             }
         }
-        (trade, trade_value, trade_pref, duties, services_value)
+        (
+            trade,
+            trade_value,
+            trade_pref,
+            duties,
+            services_value,
+            arrival,
+        )
     }
 }
 
@@ -1961,6 +2014,19 @@ fn union_services(
     }
 }
 
+/// What goes back to market `m`'s fund for good `g` in the week: its net trade at the clearing
+/// price, and what its buyers paid over that price less what its sellers got over it
+/// (`arrival::surplus`; the duty leaves the fund from there, `customs::pay`).
+pub fn trade_back(m: &Market, g: usize) -> Fixed {
+    let n = m.net_import[g];
+    let share = if n > Fixed::ZERO {
+        m.sell_ratio[g]
+    } else {
+        m.buy_ratio[g]
+    };
+    n * share * m.clearing_price(g) + super::arrival::surplus(m, g)
+}
+
 /// Each market's own balance of its net trade in the week, at its prices (what its buyers paid
 /// for the goods that came in, less what its sellers were paid for the goods that left), and
 /// its volume of trade.
@@ -1969,14 +2035,8 @@ pub fn trade_balances(cat: &Catalogue, markets: &[Market]) -> (Vec<Fixed>, Vec<F
     let mut volume = vec![Fixed::ZERO; markets.len()];
     for (mi, m) in markets.iter().enumerate() {
         for gi in 0..cat.goods.len() {
-            let n = m.net_import[gi];
-            if n > Fixed::ZERO {
-                balance[mi] += n * m.sell_ratio[gi] * m.price[gi];
-                volume[mi] += n * m.price[gi];
-            } else if n < Fixed::ZERO {
-                balance[mi] += n * m.buy_ratio[gi] * m.price[gi];
-                volume[mi] -= n * m.price[gi];
-            }
+            balance[mi] += trade_back(m, gi);
+            volume[mi] += m.net_import[gi].abs() * m.clearing_price(gi);
         }
     }
     (balance, volume)
@@ -2303,12 +2363,13 @@ impl System<GameWorld> for Week {
         });
         let trade_demand = sought.as_ref().unwrap_or(&demand);
         // Trade between markets: by pair when switched on, else the world pool.
-        let (trade, trade_value, trade_pref, duties, services_value) = if self.by_pair {
+        let (trade, trade_value, trade_pref, duties, services_value, arrival) = if self.by_pair {
             self.trade_by_pair(ctx, world, &supply, trade_demand)
         } else {
             (
                 world_pool(cat, &supply, trade_demand),
                 Vec::new(),
+                None,
                 None,
                 None,
                 None,
@@ -2333,6 +2394,20 @@ impl System<GameWorld> for Week {
                 (m, orders)
             })
             .unzip();
+        // The tariff and the exchange rate enter the prices (`econ::arrival`).
+        let felt = arrival.map(|(crossed, felt)| {
+            let real = |mi: usize| {
+                (self.exchange.as_ref())
+                    .filter(|x| x.trade)
+                    .and_then(|_| world.exchange.real.get(mi).copied())
+                    .unwrap_or(super::money::INDEX_BASE)
+            };
+            markets
+                .par_iter_mut()
+                .enumerate()
+                .for_each(|(mi, m)| super::arrival::part(cat, m, mi, &crossed, real(mi)));
+            felt
+        });
         super::local::finish(
             cat,
             econ,
@@ -2483,7 +2558,7 @@ impl System<GameWorld> for Week {
                 let mut den = Fixed::ZERO;
                 for m in &markets {
                     let v = m.supply[gi].min(m.demand[gi]);
-                    num += m.price[gi] * v;
+                    num += m.clearing_price(gi) * v;
                     den += v;
                 }
                 if den > Fixed::ZERO {
@@ -2504,6 +2579,7 @@ impl System<GameWorld> for Week {
             trade_value,
             services_value,
             trade_pref,
+            felt,
             duties,
             stocks,
             army_cost,
@@ -2861,6 +2937,9 @@ impl System<GameWorld> for Week {
             let b = &mut m.budget;
             b.revenue_avg += (b.revenue - b.revenue_avg).mul_ratio(1, public::REVENUE_SMOOTHING);
         }
+        let arrival = &mut world.exchange.arrival;
+        arrival.keep(&markets);
+        arrival.felt = changes.felt.unwrap_or_default();
         econ.markets = markets;
         econ.world_price = changes.world_price;
         // The yearly series' running sums (`econ::series`): a record, out of the hash.
@@ -3630,6 +3709,9 @@ struct GoodFlows {
 /// The month's preferences as a dense table (`trade::dense_flat`), its rows, and as kept.
 type PrefRows<'a> = (&'a [Fixed], usize, &'a [Vec<(u16, u16)>]);
 
+/// How each buyer leans toward the sellers of the good (`arrival::Leanings`), by seller.
+type Lean<'a> = &'a dyn Fn(usize) -> Option<&'a [Fixed]>;
+
 /// Gross trade's exchange of varieties (`game::Switches::trade_gross`, docs/trade.pt-BR.md,
 /// section 14), into `value` (`seller × markets + buyer`, at base prices). Of what a market both
 /// makes and uses, it buys abroad the share its preferences give the foreign sellers against its
@@ -3644,7 +3726,7 @@ fn swap(
     (gi, base, group): (usize, Fixed, Option<(usize, usize)>),
     (supply, demand): (&[Vec<Fixed>], &[Vec<Fixed>]),
     (table, rows, sparse): PrefRows<'_>,
-    closed: &dyn Fn(usize, usize) -> bool,
+    (closed, lean): (&dyn Fn(usize, usize) -> bool, Lean<'_>),
     (want, touched, weights): (&mut Vec<Fixed>, &mut Vec<usize>, &mut Vec<(usize, Fixed)>),
     value: &mut Vec<(usize, Fixed)>,
 ) {
@@ -3667,6 +3749,7 @@ fn swap(
         }
         let t = &table[r * nm..(r + 1) * nm];
         weights.clear();
+        let more = lean(b);
         let mut foreign = Fixed::ZERO;
         for &(sm, _) in &sparse[r] {
             let sm = usize::from(sm);
@@ -3674,6 +3757,7 @@ fn swap(
                 continue;
             }
             let w = supply[sm][gi] * t[sm];
+            let w = more.map_or(w, |l| w * l[sm]);
             if w > Fixed::ZERO {
                 weights.push((sm, w));
                 foreign += w;
@@ -3747,7 +3831,7 @@ mod swap_tests {
             (0, Fixed::ONE, Some((0, 1))),
             (&supply, &demand),
             (&table, n, &sparse),
-            &|_, _| false,
+            (&|_, _| false, &|_| None),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             &mut value,
         );
@@ -3774,7 +3858,7 @@ mod swap_tests {
             (0, Fixed::ONE, Some((0, 1))),
             (&supply, &demand),
             (&table, n, &sparse),
-            &|s, b| (s, b) == (0, 2) || (s, b) == (2, 0),
+            (&|s, b| (s, b) == (0, 2) || (s, b) == (2, 0), &|_| None),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             &mut closed,
         );

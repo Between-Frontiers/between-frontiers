@@ -448,6 +448,9 @@ o dono a ligou no perfil `rd1` com o defeito conhecido (`rules-together.pt-BR.md
 
 ### Lacuna: o preço de chegada
 
+A tarifa e o câmbio têm regra própria desde a seção 18 (chave `arrival_price`, desligada). O frete, o nível de preços
+entre países e a falta de moeda continuam de fora.
+
 Frete e tarifa escolhem o fornecedor, mas não encarecem o bem para quem compra: cada mercado tem um só preço
 por bem, que mistura o nacional e o importado, e a tarifa sai do fundo do mercado. Três coisas da vida real ficam de fora:
 
@@ -758,6 +761,34 @@ comerciar como se o câmbio real dele estivesse parado em 110.
 
 **Save.** `GameWorld::exchange` (o câmbio que o comércio segue e o saldo médio, por mercado); vazio com as duas
 chaves desligadas.
+
+## 18. O preço de chegada (chave `arrival_price`, desligada)
+
+Sem a chave, o fundo de investimento do país importador paga a tarifa e nenhum preço muda: baixar a tarifa do
+carvão não barateia o carvão. Com ela (`econ::arrival`, só com `trade_by_pair`), cada bem tem três preços no país:
+
+| preço | quem usa |
+|---|---|
+| de mercado | sobe e desce com a oferta e a procura; é o do índice de preços, da paridade do câmbio e da comparação entre vendedores |
+| pago | famílias, governo, obras e fábricas que compram; é o que a tela mostra |
+| recebido | as fábricas que vendem, na receita e no plano |
+
+O preço pago é o de mercado mais a tarifa devida na semana, dividida por tudo o que o país comprou do bem. Com
+tarifa `t` e parte importada `s`, dá cerca de `s × t` a mais. O nacional e o importado continuam com um preço só.
+
+O câmbio só entra com `exchange_moves_trade`. Moeda barata: a parte importada custa mais a quem compra e a parte
+exportada rende mais a quem vende. Moeda cara: o contrário. Um lado cobre o outro, e o que faltar sai do fundo do
+país. Se o fundo não alcança, quem recebe ganha menos; a regra nunca cria dinheiro.
+
+**Por que o índice não lê o preço pago.** A paridade do câmbio vem do índice. Se ele subisse com a moeda barata, a
+moeda enfraqueceria por isso e subiria de novo, sem fim. O salário pedido e a greve leem o custo de vida com o preço pago.
+
+**Tarifa fixada num bem.** Ela muda só a escolha de quem vende aquele bem, por `((1 + tarifa da regra) ÷ (1 + tarifa
+sentida))^σ`; o resto do grupo fica na regra. A tarifa sentida anda um passo por mês, como as preferências.
+
+**O que fica de fora.** O frete; e os bens que fecham preço por estado ou por parte do país (`local`, `split`).
+
+**Save.** `GameWorld::exchange.arrival`: as margens da semana e as tarifas sentidas; vazio com a chave desligada.
 
 ## Fontes
 

@@ -858,6 +858,8 @@ fn new_market(parent: &Market) -> Market {
     m.queue.clear();
     // A new government starts on the budget's rule.
     m.levers = Default::default();
+    // Its first week of trade sets what the tariff and the exchange rate add to its prices.
+    m.drop_wedge();
     let b = &mut m.budget;
     for v in [
         &mut b.revenue,

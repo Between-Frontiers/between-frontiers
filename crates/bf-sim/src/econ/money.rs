@@ -456,7 +456,9 @@ pub fn activity(cat: &Catalogue, regions: &[Region], markets: &[Market]) -> Vec<
             for gi in 0..cat.goods.len() {
                 let q = m.supply[gi].min(m.demand[gi]);
                 base += q * cat.goods[gi].base_price;
-                now += q * m.price[gi];
+                // Before the tariff and the exchange rate: a dearer import is no inflation that goes
+                // on, and read here a weak currency would weaken itself (`econ::arrival`).
+                now += q * m.clearing_price(gi);
             }
             Activity {
                 utilization: if capacity[mi] > Fixed::ZERO {

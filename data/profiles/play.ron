@@ -85,6 +85,8 @@
             "alternative of `lost_living`, which takes its place in what the movements read",
         "exchange_moves_trade":
             "waits for the measure of docs/trade.pt-BR.md (\"O câmbio e o comércio\") and the tariffs others raise against a devaluation",
+        "arrival_price":
+            "waits for its measure (docs/trade.pt-BR.md, \"O preço de chegada\")",
         "balance_moves_exchange":
             "waits for the measure of docs/trade.pt-BR.md (\"O câmbio e o comércio\"), with `exchange_moves_trade`",
         "shadow_ai":

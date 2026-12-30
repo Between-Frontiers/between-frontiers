@@ -99,8 +99,17 @@ fn a_cheaper_hand_never_buys_a_machine() {
     let buy = vec![Fixed::ONE; cat.goods.len()];
     let hands = |k: usize, wage: i64| {
         let wage = Fixed::from_int(wage);
-        best_method(cat, k, &unlocks, 0, &m.price, &buy, Fixed::ONE, wage)
-            .map(|(me, _)| cat.buildings[k].methods[usize::from(me)].workers)
+        best_method(
+            cat,
+            k,
+            &unlocks,
+            0,
+            &m.plan_prices(),
+            &buy,
+            Fixed::ONE,
+            wage,
+        )
+        .map(|(me, _)| cat.buildings[k].methods[usize::from(me)].workers)
     };
     for (k, b) in cat.buildings.iter().enumerate() {
         if b.farm.is_none() {

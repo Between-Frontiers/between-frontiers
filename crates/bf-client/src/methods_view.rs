@@ -171,7 +171,11 @@ pub fn read(
                     })
                     .collect(),
                 profit: me
-                    .profit(&m.price, mean_tfp, world.farm_pay.wage_for(b, ci, wage))
+                    .profit(
+                        &m.plan_prices(),
+                        mean_tfp,
+                        world.farm_pay.wage_for(b, ci, wage),
+                    )
                     .to_f64_lossy()
                     * 52.0,
                 levels: levels[k][mi].0,
@@ -183,7 +187,7 @@ pub fn read(
             k,
             &unlocks,
             ci,
-            &m.price,
+            &m.plan_prices(),
             &buy,
             mean_tfp,
             world.farm_pay.wage_for(b, ci, wage),

@@ -33,13 +33,15 @@ const PREF_FLOOR: u16 = 66;
 
 /// What [`equilibrium`] charges a pair: the home bias, the duties' rule, the governments'
 /// tables, the pairs closed (embargoes, war), and what each market's exchange rate does to its
-/// prices abroad (`Switches::exchange_moves_trade`).
+/// prices abroad (`Switches::exchange_moves_trade`), and whether a good with a tariff of its own
+/// leaves its group on the rule's (`arrival::Leanings` then moves that good alone).
 pub type Charges<'a> = (
     Option<Fixed>,
     Option<&'a super::customs::Duties>,
     Option<&'a super::customs::TariffState>,
     Option<&'a [bool]>,
     Option<&'a [super::exchange::Terms]>,
+    bool,
 );
 
 /// NLD2 (`Switches::secession_trade`): months the trade preference between a country born of a
@@ -118,7 +120,7 @@ pub fn secession_preferences(
         }
         let sum: Fixed = gs
             .iter()
-            .map(|&g| m.price[g] / cat.goods[g].base_price)
+            .map(|&g| m.clearing_price(g) / cat.goods[g].base_price)
             .sum();
         let own = sum / gs.len() as i64;
         terms.map_or(own, |t| t[mi].seen(own))
@@ -176,7 +178,7 @@ pub fn equilibrium(
     factors: &FreightFactors,
     date: &str,
     links: Option<&[crate::treaty::TariffLink]>,
-    (home, duties, tables, closed, terms): Charges<'_>,
+    (home, duties, tables, closed, terms, by_good): Charges<'_>,
 ) -> Vec<Vec<Fixed>> {
     let groups = crate::economy::BUILDING_GROUPS.len();
     let n = markets.len();
@@ -204,7 +206,7 @@ pub fn equilibrium(
                     }
                     let sum: Fixed = gs
                         .iter()
-                        .map(|&g| m.price[g] / cat.goods[g].base_price)
+                        .map(|&g| m.clearing_price(g) / cat.goods[g].base_price)
                         .sum();
                     let own = sum / gs.len() as i64;
                     terms.map_or(own, |t| t[mi].seen(own))
@@ -251,7 +253,7 @@ pub fn equilibrium(
                 members
                     .iter()
                     .map(|gs| {
-                        if gs.is_empty() {
+                        if gs.is_empty() || by_good {
                             return own;
                         }
                         let sum: Fixed = gs.iter().map(|&g| t.good(g).unwrap_or(own)).sum();

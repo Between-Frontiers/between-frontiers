@@ -126,6 +126,7 @@ pub fn main() -> Result<(), String> {
             lost_territory: None,
             private_debt: None,
             exchange: None,
+            arrival: false,
             confidence: None,
             shares: None,
             mood: None,

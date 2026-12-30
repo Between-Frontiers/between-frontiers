@@ -151,11 +151,11 @@ pub fn plant_figures(
 ) -> (f64, f64) {
     let tfp = bf_sim::econ::plant_tfp(r, m, b);
     let scale = Fixed::from_int(p.levels) * p.staffing * tfp * p.utilization * p.input_ratio;
-    let price = |g: u16| m.price.get(usize::from(g)).copied().unwrap_or(Fixed::ZERO);
+    let prices = m.plan_prices();
     let output: Fixed = method
         .outputs
         .iter()
-        .map(|(g, q)| *q * scale * price(*g))
+        .map(|(g, q)| *q * scale * prices.got(usize::from(*g)))
         .sum();
     let workers = method.workers as f64 * p.levels as f64 * f(p.staffing);
     (workers, f(output) * 52.0)

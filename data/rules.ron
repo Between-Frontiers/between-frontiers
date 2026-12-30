@@ -879,6 +879,10 @@
     // The exchange rate moves trade, with trade_by_pair (docs/trade.pt-BR.md, "O câmbio e o
     // comércio"; data/economy/exchange.ron): a cheap currency sells more abroad. Off: the exchange rate changes no trade.
     exchange_moves_trade: false,
+    // The tariff and the exchange rate enter the price of what crosses the border, with
+    // trade_by_pair (docs/trade.pt-BR.md, "O preço de chegada"). Off: the importers' fund pays the
+    // duty and no price reads it.
+    arrival_price: false,
     // The external balance moves a floating currency, with payments_settle and gold_standard
     // (same section). Off: a floating currency reads only the risk premium.
     balance_moves_exchange: false,

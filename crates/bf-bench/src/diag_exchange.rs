@@ -1,7 +1,7 @@
 //! `BF_DIAG_EXCHANGE=TAG,TAG[:years]` of `--diag-1925`: the exchange rate and foreign trade
 //! (`econ::exchange`, docs/trade.pt-BR.md, "O câmbio e o comércio"), as CSV. One `country` line by
 //! year and country, one `world` line by year, then one `change` line for every change of regime.
-//! Goods and output are at base prices; the shares are of the year's GDP, in per cent.
+//! Goods, output and the works delivered (`invested_pct`) are at base prices; the shares are of the year's GDP, in per cent.
 
 use bf_sim::data::GameData;
 use bf_sim::econ::Market;
@@ -16,6 +16,7 @@ struct Year {
     served: f64,
     made: f64,
     balance: f64,
+    invested: f64,
 }
 
 fn f(v: Fixed) -> f64 {
@@ -49,7 +50,7 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
         idx.push((t.to_string(), i));
     }
     println!(
-        "country,year,tag,regime,real,trade_real,exports,imports,goods_pct,balance_pct,served_pct,made,gdp,inflation,net_reserves_pct,defaults"
+        "country,year,tag,regime,real,trade_real,exports,imports,goods_pct,balance_pct,served_pct,made,gdp,inflation,net_reserves_pct,defaults,invested_pct"
     );
     println!(
         "world,year,gdp,net_reserves,mismatch,defaults,outside_50_200,longest_at_limit,at_limit_tag"
@@ -78,7 +79,7 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                     .map_or_else(|| "-".into(), |c| format!("{:?}", c.regime));
                 let net = w.reserves.net().get(*i).copied().unwrap_or(Fixed::ZERO);
                 println!(
-                    "country,{year},{tag},{regime},{:.3},{:.3},{:.6e},{:.6e},{:.3},{:.3},{:.3},{:.6e},{:.6e},{:.2},{:.3},{}",
+                    "country,{year},{tag},{regime},{:.3},{:.3},{:.6e},{:.6e},{:.3},{:.3},{:.3},{:.6e},{:.6e},{:.2},{:.3},{},{:.3}",
                     y.real / n,
                     w.exchange.real.get(*i).map_or(100.0, |r| f(*r)),
                     f(l.exports),
@@ -91,6 +92,7 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                     f(m.money.inflation_last_year),
                     f(net) / gdp * 100.0,
                     m.money.defaults,
+                    y.invested / gdp * 100.0,
                 );
             }
             let outside = (ms.iter().filter(|m| m.gdp_last_year > Fixed::ZERO))
@@ -127,6 +129,10 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
             y.sought += sought;
             y.served += served;
             y.made += made;
+            y.invested += data.catalogue.construction.map_or(0.0, |g| {
+                let g = usize::from(g);
+                f(m.demand[g] * m.buy_ratio[g] * data.catalogue.goods[g].base_price)
+            });
             y.balance += (w.reserves.record.get(*i)).map_or(0.0, |r| f(r.week.balance));
         }
     }

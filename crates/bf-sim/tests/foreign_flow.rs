@@ -213,6 +213,7 @@ fn the_foreign_share_of_profit_leaves_for_the_owners_fund() {
         army_transport: false,
         private_debt: None,
         exchange: None,
+        arrival: false,
         split: false,
         split_buyers: false,
     };

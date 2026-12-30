@@ -948,7 +948,7 @@ fn probe_invest(data: &GameData, w: &bf_sim::game::GameWorld, d: Date) {
                     kind,
                     &unlocks,
                     mi,
-                    &view.plan_price(b),
+                    &view.plan_price(),
                     &view.buy,
                     tfp,
                     w.farm_pay.wage_for(b, mi, wage),

@@ -11,6 +11,7 @@ mod data_root;
 mod diag;
 mod diag1925;
 mod diag_exchange;
+mod diag_ports;
 mod events;
 mod game;
 mod history;

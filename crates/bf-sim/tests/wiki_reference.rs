@@ -890,7 +890,11 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "exchange_moves_trade",
-        "O câmbio mexe no comércio: com a moeda barata o país vende mais lá fora e compra menos; com a moeda cara, o contrário. O efeito leva cerca de um ano. Só age com `trade_by_pair`.",
+        "O câmbio mexe no comércio: com a moeda barata o país vende mais lá fora; com a moeda cara, menos. O efeito leva cerca de um ano. Só age com `trade_by_pair`.",
+    ),
+    (
+        "arrival_price",
+        "A tarifa e o câmbio entram no preço de quem compra: o importado encarece com a tarifa e com a moeda barata, e quem exporta com a moeda barata recebe mais. A tarifa fixada num bem mexe só na escolha de quem vende esse bem. Desligada, o fundo de investimento do país paga a tarifa e nenhum preço muda. Só age com `trade_by_pair`.",
     ),
     (
         "balance_moves_exchange",
