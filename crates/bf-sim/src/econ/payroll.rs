@@ -67,7 +67,11 @@ pub struct Payroll {
     worth: Fixed,
     /// Share of the pay the treasury meets with the cash it has (`public::pay_share`).
     pub paid: Fixed,
-    pub soldiers: i64,
+    /// In the metropole and in the colonies.
+    pub soldiers: [i64; 2],
+    /// The pay of those in the metropole over the soldier's wage (`war::conscript::soldier_pay`).
+    /// Whoever reads the payroll fills it; 1 without the rule of the conscripts' pay.
+    pub soldier_pay: Fixed,
 }
 
 /// A region's people, its servants and clergy, and the peasants and labourers to hire.
@@ -116,7 +120,11 @@ impl Payroll {
             wage,
             worth,
             paid,
-            soldiers: here().map(|r| r.pops[prof::SOLDIER].size).sum(),
+            soldiers: [false, true].map(|colony| {
+                let there = here().filter(|r| r.colony == colony);
+                there.map(|r| r.pops[prof::SOLDIER].size).sum()
+            }),
+            soldier_pay: Fixed::ONE,
         })
     }
 
@@ -145,6 +153,12 @@ impl Payroll {
     /// A week's pay in full of `size` people of profession `pi` at the pay of `levers`.
     pub fn pay(&self, pi: usize, size: i64, levers: &Levers) -> Fixed {
         week_pay(self.wage, pi, levers.public_pay(), size, Fixed::ONE)
+    }
+
+    /// A week's pay in full of the soldiers at the pay of `levers`.
+    pub fn soldiers_pay(&self, levers: &Levers) -> Fixed {
+        let [home, colonies] = self.soldiers.map(|n| self.pay(prof::SOLDIER, n, levers));
+        home * self.soldier_pay + colonies
     }
 
     /// The payroll at each of `months` (ascending; 0 is today) were the levers `levers`.

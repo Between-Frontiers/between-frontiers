@@ -156,7 +156,7 @@ fn the_kept_payroll_answers_alone() {
     assert_eq!(told, read(&s, ci, &levers, &months));
     let here = econ.regions.iter().filter(|r| usize::from(r.market) == ci);
     let soldiers: i64 = here.map(|r| r.pops[prof::SOLDIER].size).sum();
-    assert_eq!(kept.soldiers, soldiers);
+    assert_eq!(kept.soldiers.iter().sum::<i64>(), soldiers);
     let last = told.last().unwrap();
     assert!(last.missing > 0 && last.collects < Fixed::ONE, "{last:?}");
     assert!(kept.target(5) < kept.needed() && last.servants >= kept.target(5));
