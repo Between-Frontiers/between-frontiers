@@ -2077,7 +2077,13 @@ fn snapshot_of(
                 .and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t))
                 .and_then(|ci| {
                     let r = rules.as_ref()?;
-                    crate::gold_view::read(w, ci, r.gold.as_deref(), r.capital.as_deref())
+                    crate::gold_view::read(
+                        w,
+                        ci,
+                        r.gold.as_deref(),
+                        r.capital.as_deref(),
+                        session.clock().date.year,
+                    )
                 });
             g.folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
             g.tax = session
@@ -2430,6 +2436,8 @@ struct Control {
     // TODO: once `Budget::tax_rates` keeps what the player asked for and the ceiling is applied
     // where it is read, drop this field and read `GovernmentView::tax_asked` from the world.
     tax_asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>,
+    /// The currency and the reserves as the weeks went by.
+    gold_weeks: crate::gold_weeks::GoldWeeks,
     /// The influence lens's country, as the last `LensFocus` set it.
     focus: Option<String>,
     /// The demand being drafted, as the last `CrisisDraft` set it.
@@ -2631,6 +2639,7 @@ fn run(
         late: None,
         late_since: None,
         tax_asked: None,
+        gold_weeks: crate::gold_weeks::GoldWeeks::default(),
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
@@ -2655,6 +2664,7 @@ fn run(
     watch.look(session.player(), &urgent_now(&session));
     let mut standing = (extras.forecast.as_ref()).map(|f| f.stands(session.world()));
     let mut waited = session.waiting().len();
+    ctl.gold_weeks.look(&session);
     let mut debt = 0.0f64;
     let mut last = Instant::now();
     loop {
@@ -2688,6 +2698,7 @@ fn run(
                 session.sim.step();
                 // Several days go by between two snapshots: each week is kept as it closes.
                 crate::budget_weeks::day_went_by(&session, &mut monthly.weeks, day);
+                ctl.gold_weeks.look(&session);
                 debt -= 1.0;
                 ctl.changed = true;
                 month_turned |= session.clock().date.day == 1;
@@ -2782,6 +2793,12 @@ fn run(
             snap.dropped = ctl.refusals.told();
             snap.applied = ctl.applied;
             tell_tax(&mut snap, ctl.tax_asked);
+            if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
+                ctl.gold_weeks.look(&session);
+                if let Some(gold) = &mut g.gold {
+                    gold.weeks = Arc::clone(&ctl.gold_weeks.weeks);
+                }
+            }
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
         }

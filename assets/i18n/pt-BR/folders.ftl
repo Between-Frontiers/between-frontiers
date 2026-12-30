@@ -52,9 +52,7 @@ gold-below-floor-folder = Abaixo do piso há { $weeks } { $weeks ->
     [one] semana
    *[other] semanas
 }.
-gold-choice-folder-title = Devolver o câmbio à pasta da Moeda
 gold-choice-folder-means = A pasta volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.
-gold-choice-folder-confirm = Devolver o câmbio à pasta da Moeda vale na semana que vem. Um ponto de restauração é gravado antes.
 
 folder-trade = Pasta do Comércio
 folder-goods = Tarifa por bem
@@ -91,7 +89,7 @@ folder-offers-hint = Atos raros que uma pasta do governo só faz com a sua assin
 folder-offer-embargo = Embargo { A($country) }
 folder-offer-lift = Levantar o embargo { A($country) }
 folder-offer-devalue = Desvalorizar a moeda e ficar no ouro
-folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora e as exportações ficam mais baratas lá fora. O país continua no padrão-ouro.
+folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora. O país continua no padrão-ouro.
 folder-offer-by = Proposta da { $folder }, desde { $when }.
 folder-offer-why = Por quê
 folder-offer-changes = O que muda

@@ -9,6 +9,8 @@ const PLOT_H: f32 = 82.0;
 /// Height of the row of years under the plot.
 const AXIS_H: f32 = 16.0;
 const INNER: f32 = 6.0;
+/// Room a written day takes under the plot.
+const DAY_W: f32 = 110.0;
 
 /// A figure year by year, and the lines under its chart, written.
 pub struct Trend {
@@ -23,6 +25,8 @@ pub struct Trend {
     pub texts: Vec<String>,
     /// A level the figure goes to, dashed across the chart and always inside it.
     pub goal: Option<f64>,
+    /// The name of each point where the axis is not of years: its first number is then a day.
+    pub names: Option<Vec<String>>,
 }
 
 impl Trend {
@@ -45,6 +49,18 @@ impl Trend {
         write: impl Fn(f64) -> String,
     ) -> Self {
         Self::build(points, Some(goal), lines, floor, write)
+    }
+
+    /// The figure day by day: `points` start with a day's number, `names` write each day.
+    pub fn dated(
+        points: Vec<(i32, f64)>,
+        names: Vec<String>,
+        floor: f64,
+        write: impl Fn(f64) -> String,
+    ) -> Self {
+        let mut t = Self::build(points, None, Vec::new(), floor, write);
+        t.names = Some(names);
+        t
     }
 
     fn build(
@@ -72,7 +88,23 @@ impl Trend {
             marks,
             texts,
             goal,
+            names: None,
         }
+    }
+
+    /// What stands under the plot: a point's place on the axis and its name.
+    fn axis(&self, width: f32) -> Vec<(i32, String)> {
+        let (first, last) = (self.points[0].0, self.points[self.points.len() - 1].0);
+        let Some(names) = &self.names else {
+            let years = year_marks(first, last, width);
+            return years.into_iter().map(|y| (y, y.to_string())).collect();
+        };
+        let end = self.points.len() - 1;
+        let gaps = ((width / DAY_W) as usize).clamp(1, 4).min(end);
+        (0..=gaps)
+            .map(|k| k * end / gaps)
+            .filter_map(|k| Some((self.points[k].0, names.get(k)?.clone())))
+            .collect()
     }
 
     pub fn show(&self, ui: &mut Ui) {
@@ -119,10 +151,10 @@ impl Trend {
             let corner = pos2(plot.left() - space::XS - g.size().x, at - g.size().y / 2.0);
             p.galley(corner, g, color::TEXT_MUTED);
         }
-        for year in year_marks(first, last, inner.width()) {
+        for (year, name) in self.axis(inner.width()) {
             let at = x(year);
             p.vline(at, plot.y_range(), hair);
-            let g = p.layout_no_wrap(year.to_string(), font.clone(), color::TEXT_MUTED);
+            let g = p.layout_no_wrap(name, font.clone(), color::TEXT_MUTED);
             // The first and the last stay under the plot.
             let left = (at - g.size().x / 2.0).clamp(plot.left(), plot.right() - g.size().x);
             p.galley(pos2(left, plot.bottom() + 2.0), g, color::TEXT_MUTED);
@@ -147,7 +179,9 @@ impl Trend {
                 let (year, v) = self.points[k];
                 p.vline(x(year), plot.y_range(), Stroke::new(1.0, color::TEXT_MUTED));
                 p.circle_filled(pos2(x(year), y(v)), 4.0, color::ACCENT);
-                let text = format!("{year} · {}", self.texts[k]);
+                let name = (self.names.as_ref().and_then(|n| n.get(k)).cloned())
+                    .unwrap_or_else(|| year.to_string());
+                let text = format!("{name} · {}", self.texts[k]);
                 response.on_hover_text_at_pointer(crate::tooltip_text(&text));
             }
         }
