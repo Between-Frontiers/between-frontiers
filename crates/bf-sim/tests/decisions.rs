@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use bf_sim::bills::WHOLE;
 use bf_sim::data::GameData;
 use bf_sim::decisions::{Decision, DecisionsMonth, Entry};
 use bf_sim::econ::levers::WorkKey;
@@ -106,19 +107,29 @@ fn campaign(record: bool) -> Session {
     s.sim.run_until(Date::new(1925, 3, 20));
     s.submit(embargo("ARG", false));
 
-    // A law of the vote or of the taxes, whatever is open, and the works of the first kinds.
-    let politics = d.rules().politics.unwrap();
+    // The law with the most support among those that take time, and the works of the first kinds.
+    let rules = d.rules();
+    let politics = rules.politics.unwrap();
+    let (bills, governing) = (rules.bills.unwrap(), rules.governing.unwrap());
     let w = s.world();
-    let law = (0..politics.laws.len()).find(|&l| {
-        let group = usize::from(politics.laws[l].group);
-        politics.groups[group].key == "taxation"
-            && w.politics.law_in_force(ci, group) != Some(l as u16)
-            && politics.law_open(&w.research, ci, l)
-    });
-    s.submit(GameCommand::SetLaw {
+    let law = (0..politics.laws.len())
+        .filter(|&l| {
+            let group = usize::from(politics.laws[l].group);
+            w.politics.law_in_force(ci, group) != Some(l as u16)
+                && politics.law_open(&w.research, ci, l)
+        })
+        .filter_map(|l| {
+            let r = bills.read(&governing, &politics, w, ci, l, Date::new(1925, 3, 20))?;
+            Some((r.support + r.street, std::cmp::Reverse(l)))
+        })
+        .max()
+        .expect("a law that takes time");
+    assert!(law.0 > 0, "{law:?}");
+    let law = GameCommand::SetLaw {
         tag: tag(),
-        law: law.expect("another law of taxation") as u16,
-    });
+        law: law.1.0 as u16,
+    };
+    s.submit(law.clone());
     let home: Vec<u32> = (0..w_regions(&s))
         .filter(|r| usize::from(s.world().econ.regions[*r as usize].market) == ci)
         .collect();
@@ -135,6 +146,16 @@ fn campaign(record: bool) -> Session {
             kind: rail,
         });
     }
+
+    // Asked for again on its way, the law keeps the day of the first order; its vote is brought to
+    // the first of April.
+    s.sim.run_until(Date::new(1925, 3, 25));
+    s.submit(law);
+    s.sim.run_until(Date::new(1925, 3, 28));
+    let [bill] = &mut s.sim.world_mut().bills.bills[..] else {
+        panic!("one bill")
+    };
+    bill.done = WHOLE - 1;
 
     // Three points more in each of two months: under the threshold one by one, over it together.
     for month in [6, 7] {
@@ -251,6 +272,7 @@ fn a_campaign_with_the_record_runs_as_one_without_it() {
     let laws = of(|d| matches!(d, Decision::Law { .. }));
     assert_eq!(laws.len(), 1);
     assert_eq!(laws[0].ordered, Some(Date::new(1925, 3, 20)));
+    assert_eq!(laws[0].date, Date::new(1925, 4, 1));
     assert_eq!(of(|d| matches!(d, Decision::Method { .. })).len(), 1);
     let works = of(|d| matches!(d, Decision::Works { .. }));
     assert!(!works.is_empty());
