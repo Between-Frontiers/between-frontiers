@@ -118,6 +118,8 @@ fn tip_place(card: Rect, size: Vec2, limit: Rect, keep_off: &[Rect]) -> Pos2 {
 #[derive(Default)]
 pub struct ResearchResponse {
     pub close: bool,
+    /// A move of the window just ended.
+    pub place_done: bool,
     /// The player picked a focus (`Some(None)` hands the choice back to the country).
     pub focus: Option<Option<u16>>,
     /// The player takes the focus from its folder as it is.
@@ -411,7 +413,7 @@ const ONE_LINE: f32 = 900.0;
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    (room, place): (crate::hud::FolderRoom, crate::hud::WindowPlace),
+    (room, place): (crate::hud::FolderRoom, &mut crate::hud::WindowPlace),
     i18n: &I18n,
     tree: &TechTree,
     cat: &Catalogue,
@@ -426,14 +428,11 @@ pub fn show(
         TreeLayout::new(tree)
     });
     // It takes all the screen leaves, from the corner of the other folders on.
-    let panel = room.rest(&place, LEAST);
+    let panel = room.rest(place, LEAST);
     keys::cover(ui, panel);
     super::sheet(ui, panel, "research-panel");
-    ui.interact(
-        panel,
-        ui.make_persistent_id("research-block"),
-        Sense::click_and_drag(),
-    );
+    let off = panel.min - room.corner;
+    out.place_done = super::window_hold(ui, i18n, "research", (panel, None), off, place);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::LG)));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = space::SM;
@@ -1843,7 +1842,6 @@ mod tests {
         };
         for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
             let screen = Rect::from_min_size(Pos2::ZERO, size);
-            let place = crate::hud::WindowPlace::default();
             let room = crate::hud::FolderRoom::new(screen, 0.0, None);
             // Another era in view and a search under way: neither holds the tree back.
             let mut camera = TreeCamera::new(ERAS.len() as u8 - 1);
@@ -1863,7 +1861,7 @@ mod tests {
                         }
                         show(
                             ui,
-                            (room, place),
+                            (room, &mut crate::hud::WindowPlace::default()),
                             &i18n,
                             tree,
                             &data.catalogue,

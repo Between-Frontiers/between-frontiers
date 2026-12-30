@@ -82,7 +82,7 @@ pub fn show(
     to: &mut Option<Section>,
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
-    let (rect, moved) = super::window_frame(ui, "population", room, place, FolderRoom::SIZE);
+    let (rect, moved) = super::window_frame(ui, i18n, "population", room, place, FolderRoom::SIZE);
     let mut close = false;
     super::region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {

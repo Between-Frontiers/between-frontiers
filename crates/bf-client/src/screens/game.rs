@@ -2092,10 +2092,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             v
         });
         let view = ordered.as_ref().unwrap_or(view);
-        let at = shared.hud.layout.folder(crate::hud::FOLDER);
+        let mut at = shared.hud.layout.folder(crate::hud::FOLDER);
         let res = super::research::show(
             ui,
-            (folder_room, at),
+            (folder_room, &mut at),
             &shared.i18n,
             tree,
             &state.rules.catalogue,
@@ -2103,6 +2103,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             view,
             camera,
         );
+        keep_folder_place(shared, crate::hud::FOLDER, at, res.place_done);
         if res.close {
             state.research_open = false;
         }
