@@ -698,9 +698,12 @@ fn a_campaign_saved_without_the_rule_opens_with_its_laws_whole() {
         .collect();
     let (with, without) = (load(&play), load(&before.join(",")));
 
-    let (w, c) = brazil();
+    // From the first day under `play`: it opens with a world of its own (more markets).
+    let w = run(&without, &without.new_world(), START, TODAY, &[]);
+    let c = (w.countries.iter()).position(|(_, c)| c.tag == "BRA");
+    let c = c.unwrap();
     let asked = ["land_reform", "planned_economy", "merit_service"];
-    let saved = run(off(), &w, TODAY, LATER, &asked);
+    let saved = run(&without, &w, TODAY, LATER, &asked);
     for key in asked {
         let g = usize::from(politics().laws[usize::from(law(key))].group);
         assert_eq!(saved.politics.law_in_force(c, g), Some(law(key)));
@@ -718,7 +721,7 @@ fn a_campaign_saved_without_the_rule_opens_with_its_laws_whole() {
 
     // Past New Year's Day, when every country's laws and taxes are read again.
     let new_year = |d: &GameData| run(d, &open, LATER, Date::new(1926, 1, 3), &[]);
-    let (a, b) = (new_year(off()), new_year(data()));
+    let (a, b) = (new_year(&without), new_year(&with));
     assert_eq!(effects(&b, c), effects(&saved, c));
     assert_eq!(effects(&b, c), effects(&a, c));
     assert_eq!(b.politics.taxes[c], a.politics.taxes[c]);
@@ -728,7 +731,7 @@ fn a_campaign_saved_without_the_rule_opens_with_its_laws_whole() {
     }
 
     let undone = run(
-        data(),
+        &with,
         &open,
         LATER,
         Date::new(1925, 1, 7),
