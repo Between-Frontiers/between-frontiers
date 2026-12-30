@@ -273,7 +273,7 @@ fn the_buildings_compared_are_read_whole() {
         let railway = (view.kinds.iter().find(|k| k.building == "railway")).expect("a railway");
         let railway = railway.kind;
         choose(&mut h, Some(railway));
-        let world = h.state().shared.world.clone().unwrap();
+        let world = h.state().shared.world.as_ref().expect("the world");
         let place = world.states.iter().position(|s| s.def.key == "BRA-CE");
         let ceara = u16::try_from(place.expect("Ceará") + 1).unwrap();
         let texel = inside(&h, ceara);
