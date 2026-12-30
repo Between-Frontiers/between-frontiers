@@ -609,6 +609,19 @@ impl TechOrders {
         self.tidy();
     }
 
+    /// Follows the technologies to where `to` says they are in another tree; an order for one that is
+    /// not there ends.
+    pub fn realign(&mut self, to: impl Fn(u16) -> Option<u16>) {
+        self.rows.retain_mut(|o| match to(o.tech) {
+            Some(t) => {
+                o.tech = t;
+                true
+            }
+            None => false,
+        });
+        self.tidy();
+    }
+
     /// Drops the reading of the purchases of who has no order.
     fn tidy(&mut self) {
         if self.rows.is_empty() {

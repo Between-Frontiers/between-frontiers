@@ -413,6 +413,37 @@ fn an_annexed_country_orders_nothing() {
     assert!(s.world().tech_orders.is_empty());
 }
 
+/// Reopened with a tree that lost a technology, an order goes with its own and the one for what is
+/// gone ends.
+#[test]
+fn an_order_follows_its_technology_to_another_tree() {
+    let with = load("schooling,practice_path,tech_orders,helicopter");
+    let old = with.tree.as_deref().unwrap();
+    let gone = old.tech("helicopter").unwrap();
+    let last = old.techs.len() - 1;
+    let mut w = with.new_world();
+    for (country, tech) in [(0, last), (1, gone), (2, 0)] {
+        w.tech_orders.give(TechOrder {
+            country,
+            tech: tech as u16,
+            share: 100,
+            week: Fixed::ONE,
+            ..Default::default()
+        });
+    }
+    w.tech_orders.line_share = vec![Fixed::from_int(1000); w.econ.markets.len()];
+    w.tech_orders.sync(&mut w.econ.markets);
+    let bytes = session(&with, &w).save("test", "tree").unwrap();
+    let s = Session::load(&bytes, 2, Some(on().rules())).unwrap();
+    let rows: Vec<(u16, &str)> = (s.world().tech_orders.rows.iter())
+        .map(|o| (o.country, tree().techs[usize::from(o.tech)].key.as_str()))
+        .collect();
+    let key = |t: usize| old.techs[t].key.as_str();
+    assert_eq!(rows, [(0, key(last)), (2, key(0))]);
+    let line = |c: usize| s.world().econ.markets[c].ordered_line;
+    assert_eq!((line(0), line(1)), (Fixed::ONE, Fixed::ZERO));
+}
+
 /// What the order holds comes off the others: its technology never moves slower than without it.
 #[test]
 fn an_order_never_slows_its_own_technology() {
