@@ -856,6 +856,7 @@ impl Chosen<'_> {
 
     fn show(&self, ui: &mut Ui) {
         let (i18n, view, law) = (self.i18n, self.view, self.law);
+        super::law_hold::show(ui, i18n, view, law, self.date);
         super::law_term::show(ui, i18n, view, law, self.date);
         super::law_decree::show(ui, i18n, view, law, self.date);
         // What the law in force does is in the table.

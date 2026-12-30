@@ -38,6 +38,7 @@ pub mod journal;
 pub mod keys_editor;
 pub mod keys_sheet;
 pub mod law_decree;
+pub mod law_hold;
 pub mod law_term;
 pub mod laws;
 pub mod ledger;

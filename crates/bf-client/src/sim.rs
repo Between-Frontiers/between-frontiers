@@ -779,6 +779,7 @@ fn foreseen_of(
 /// What a snapshot carries that is read once a month, or when it changed.
 #[derive(Clone, Default)]
 struct Monthly {
+    holding: Option<Arc<crate::laws_view::Holding>>,
     figures: Option<Arc<LiveFigures>>,
     journal: Option<Arc<Journal>>,
     population: Option<Arc<crate::population::PopulationView>>,
@@ -1865,6 +1866,13 @@ impl Monthly {
         Self {
             campaign,
             weeks,
+            holding: crate::laws_view::Holding::read(
+                session.world(),
+                rules.as_ref(),
+                session.player(),
+                session.clock().date,
+                last.holding.as_ref(),
+            ),
             slump: SlumpTrack::read(session, journal.as_deref(), &last.slump),
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
@@ -2167,6 +2175,7 @@ fn snapshot_of(
         .map(Arc::new),
         laws: crate::laws_view::Live::read(session.world(), session.player())
             .map(|l| l.on(session.world(), session.clock().date))
+            .map(|l| l.held(monthly.holding))
             .map(|l| {
                 let r = rules.as_ref();
                 match r.and_then(|r| Some((r.politics.as_deref()?, r.tree.as_deref()?))) {
