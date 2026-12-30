@@ -71,7 +71,8 @@ const OLD: usize = 13;
 /// Rows a list shows before it gathers the rest (C4).
 const KEEP: usize = 8;
 
-/// Draws the folder; `view` is `None` until the first day has passed. `to` is the section to scroll to, over once shown.
+/// Draws the folder; `view` is `None` until the first day has passed. `to` is the section to scroll
+/// to, over once shown.
 pub fn show(
     ui: &mut Ui,
     room: FolderRoom,

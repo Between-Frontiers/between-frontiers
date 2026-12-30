@@ -346,7 +346,6 @@ fn default_place(p: PanelId) -> Placement {
         PanelId::Folders | PanelId::Outliner => Placement::at(Anchor::TopLeft, GAP, LEFT_BOTTOM),
         PanelId::MapModes => Placement::at(Anchor::BottomLeft, GAP, -GAP),
         PanelId::CountryPanel => Placement::at(Anchor::TopRight, -16.0, RIGHT_BOTTOM),
-        // Beside the overview, hidden until the player opens it.
         PanelId::Shortcuts => Placement::at(Anchor::BottomRight, -GAP, -GAP),
     }
 }

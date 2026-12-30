@@ -7,7 +7,7 @@
 use bf_i18n::I18n;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::{Icon, dossier, tokens::space};
-use egui::{Rect, Ui, Vec2};
+use egui::{Ui, Vec2};
 
 use super::region;
 use crate::government::GovernmentView;

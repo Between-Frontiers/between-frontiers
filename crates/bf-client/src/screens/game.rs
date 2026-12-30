@@ -425,6 +425,10 @@ impl State {
         self.build = None;
         self.research_open = false;
         self.population_open = false;
+        // The orders of the government went before this: what it shows of them ends with them.
+        if let Some(w) = &mut self.government {
+            w.drafts.went(self.sim.sent());
+        }
         self.shelf.keep(Shelf {
             government: self.government.take(),
             journal: self.journal.take(),
@@ -526,6 +530,9 @@ impl State {
 
     /// The journal window, opened when it is not (tests).
     pub fn journal_window_mut(&mut self) -> &mut super::journal::Window {
+        if self.journal.is_none() {
+            self.open(Folder::Agendas);
+        }
         self.journal.get_or_insert_with(Default::default)
     }
 

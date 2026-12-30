@@ -14,7 +14,7 @@ use bf_sim::treaty::{Proposal, Side};
 use bf_ui_kit::theme::sans;
 use bf_ui_kit::tokens::{color, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize};
-use egui::{Rect, RichText, Ui, vec2};
+use egui::{RichText, Ui, vec2};
 
 use super::money_folder::{self, Act};
 use super::region;

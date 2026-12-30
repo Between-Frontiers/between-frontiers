@@ -211,7 +211,8 @@ fn every_folder_has_the_same_size() {
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
                 assert!(!fades_at_the_foot(&h, now), "{label} cut at {screen:?}");
             } else if ["Laws", "Government"].contains(&label) {
-                // Wider, over the same middle, with the same top and foot.
+                // Wider, from the same corner, with the same top and foot.
+                assert_eq!(now.left(), first.left(), "{label} at {screen:?}");
                 assert_eq!(now.y_range(), first.y_range(), "{label} at {screen:?}");
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
             } else {
@@ -266,10 +267,7 @@ fn the_rack_stands_beside_the_open_folder() {
 #[test]
 fn the_folders_of_the_other_windows_open_them() {
     let (mut h, user) = opened_at("others", egui::vec2(1600.0, 900.0));
-    let population = |h: &Harness<'_, App>| {
-        let hud = &h.state().shared.hud.layout;
-        hud.place(bf_client::hud::PanelId::Population).visible
-    };
+    let population = |h: &Harness<'_, App>| game(h).open_windows() == ["population"];
     h.key_press(egui::Key::G);
     steps(&mut h);
     assert!(game(&h).open_windows().is_empty(), "the government closed");
@@ -355,9 +353,9 @@ fn the_rack_covers_nothing() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// A folder moved keeps its place, and the others keep theirs.
+/// A folder moved takes the others with it: the next one opens where it was left.
 #[test]
-fn each_folder_keeps_its_own_place() {
+fn the_folders_share_the_place_the_player_gave() {
     let (mut h, user) = opened_at("places", egui::vec2(1600.0, 900.0));
     let budget = frame(&h, "government");
     let from = budget.min + egui::vec2(300.0, d_head());
@@ -375,8 +373,10 @@ fn each_folder_keeps_its_own_place() {
     h.key_press(egui::Key::L);
     steps(&mut h);
     let laws = frame(&h, "government");
-    // Wider than the budget's, over the same middle.
-    assert_eq!(laws.center().x, budget.center().x, "the laws did not move");
+    assert_eq!(
+        laws.min, moved.min,
+        "the laws open where the budget was left"
+    );
     h.key_press(egui::Key::B);
     steps(&mut h);
     assert_eq!(frame(&h, "government").left(), moved.left());
