@@ -449,7 +449,8 @@ impl TechOrder {
 pub struct TechOrders {
     pub rows: Vec<TechOrder>,
     /// By market, the part of its room for purchases the state spends, smoothed over a quarter:
-    /// what it asks for and the market does not have costs nothing. Zero before the first week.
+    /// what it asks for and the market does not have costs nothing. Kept while the country has an
+    /// order; zero for the others, empty while nobody has one.
     pub spent_share: Vec<Fixed>,
 }
 
@@ -585,9 +586,24 @@ impl System<GameWorld> for OrdersWeek {
 
     fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> TechOrders {
         let mut out = world.tech_orders.clone();
-        out.spent_share
-            .resize(world.econ.markets.len(), Fixed::ZERO);
-        for (c, m) in world.econ.markets.iter().enumerate() {
+        // Done, or taken over by a nuclear programme, or not understood after a change of owner.
+        out.rows.retain(|o| {
+            let (c, t) = (usize::from(o.country), usize::from(o.tech));
+            self.setup.may(world, &self.tree, c, t) == Ok(o.form())
+        });
+        // The reading of who has an order, from its first week; nobody else keeps one.
+        if out.rows.is_empty() {
+            out.spent_share.clear();
+        } else {
+            out.spent_share
+                .resize(world.econ.markets.len(), Fixed::ZERO);
+        }
+        for c in 0..out.spent_share.len() {
+            if !out.rows.iter().any(|o| usize::from(o.country) == c) {
+                out.spent_share[c] = Fixed::ZERO;
+                continue;
+            }
+            let m = &world.econ.markets[c];
             // Last week's purchases, but for those on top of the room: this and the bomb's.
             let paid = |goods: &[(u16, Fixed)]| -> Fixed {
                 (goods.iter())
@@ -607,11 +623,6 @@ impl System<GameWorld> for OrdersWeek {
                 }
             }
         }
-        // Done, or taken over by a nuclear programme, or not understood after a change of owner.
-        out.rows.retain(|o| {
-            let (c, t) = (usize::from(o.country), usize::from(o.tech));
-            self.setup.may(world, &self.tree, c, t) == Ok(o.form())
-        });
         for o in out.rows.iter_mut().filter(|o| o.form() == Form::Programme) {
             let gdp = (world.econ.markets.get(usize::from(o.country)))
                 .map_or(Fixed::ZERO, |m| m.gdp_last_year);

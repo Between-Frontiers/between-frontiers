@@ -165,6 +165,10 @@ fn an_order_spends_holds_people_and_stops() {
     asked.sim.run_until(LATER);
     let row = asked.world().tech_orders.of(c, Form::Order).unwrap();
     assert!(row.spent.is_positive() && !row.buying.is_empty(), "{row:?}");
+    // Only who has an order keeps the reading of its purchases; without one, nothing is kept.
+    let kept = &asked.world().tech_orders.spent_share;
+    assert!((kept.iter().enumerate()).all(|(k, s)| s.is_positive() == (k == c)));
+    assert!(plain.world().tech_orders.is_empty());
     let progress = |s: &Session, t: usize| s.world().research.progress[c][t];
     assert!(progress(&asked, t) > progress(&plain, t));
     // The others at the same stage, which share what is left of the research.
