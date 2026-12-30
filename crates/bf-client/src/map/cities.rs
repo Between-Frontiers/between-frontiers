@@ -1212,6 +1212,11 @@ mod tests {
 
     /// The map of the repo with its cities and landmarks, and the figures of January 1925.
     fn of_1925() -> (Cities, MapData, World) {
+        of_1925_with("")
+    }
+
+    /// The same with a profile of `data/profiles` on as well.
+    fn of_1925_with(profile: &str) -> (Cities, MapData, World) {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let text = |path: &str| std::fs::read_to_string(root.join(path)).expect(path);
         let mut world = World::load(
@@ -1227,9 +1232,9 @@ mod tests {
         let arcs = bf_map::Arcs::from_bytes(&bytes).expect("the borders");
         map.vector = Some(super::super::vector::build(&arcs).expect("the borders").0);
         let bytes = std::fs::read(root.join("assets/map/rivers.arcs")).expect("the rivers");
-        let mut arcs = bf_map::Arcs::from_bytes(&bytes).expect("the rivers");
         let canals: Vec<Canal> = ron::from_str(&text("data/map/canals.ron")).expect("the canals");
-        crate::map::canals::add(&mut arcs, &canals, &world.map.meta);
+        let arcs = crate::map::canals::with_rivers(&bytes, &canals, &world.map.meta);
+        let arcs = arcs.expect("the rivers");
         let rivers = Rivers::new(&arcs);
         let (models, _) = Models::load(&root.join("assets/map/models"));
         let defs = ron::from_str(&text("data/map/cities.ron")).expect("the cities");
@@ -1237,7 +1242,11 @@ mod tests {
         let list: crate::map::landmark::MonumentsFile =
             ron::from_str(&text("data/history/monuments.ron")).expect("the monuments");
         cities.add_all(list.monuments, &world);
-        let data = bf_sim::data::GameData::load(&root).expect("game data");
+        let rules = match profile {
+            "" => String::new(),
+            name => bf_sim::data::GameData::profile(&root.join("data"), name).expect("a profile"),
+        };
+        let data = bf_sim::data::GameData::load_with(&root, &rules).expect("game data");
         let date = laplace_schelling::calendar::Date::new(1925, 1, 1);
         let figures =
             crate::state_view::read(&data.new_world(), &data.catalogue, date, &data.switches);
@@ -1284,32 +1293,63 @@ mod tests {
         super::super::rails::list_1925(&world, &cities, &map);
     }
 
+    /// How near its rivers a city of `plan` comes when laid by those of `laid`; a bridge does stand
+    /// in one, and is left out.
+    fn to_water(mut plan: Plan, laid: &Around<'_>, site: &Around<'_>, models: &Models) -> f32 {
+        plan.landmarks.retain(|l| {
+            super::super::landmark::look(&l.model).bridge == super::super::landmark::Bridge::None
+        });
+        let shape = city::build(&plan, laid, models);
+        city::least_to_water(&plan, site, &shape)
+    }
+
+    /// By the rivers as the game draws them, with the rules of the files and with those the
+    /// player's game opens with.
     #[test]
     fn no_city_of_the_map_stands_in_its_river() {
-        let (cities, map, world) = of_1925();
-        let site = Around {
-            map: &map,
-            rivers: &cities.rivers,
-        };
-        let (mut by_a_river, mut wet) = (0, Vec::new());
-        for c in &cities.list {
-            let Some(mut plan) = cities.plan(c, &world, 1925) else {
-                continue;
+        for profile in ["", "play"] {
+            let (cities, map, world) = of_1925_with(profile);
+            let site = Around {
+                map: &map,
+                rivers: &cities.rivers,
             };
-            // A bridge does stand in it.
-            plan.landmarks.retain(|l| {
-                super::super::landmark::look(&l.model).bridge
-                    == super::super::landmark::Bridge::None
-            });
-            let shape = city::build(&plan, &site, &cities.models);
-            let least = city::least_to_water(&plan, &site, &shape);
-            by_a_river += usize::from(least < 1.0);
-            if least < 0.0 {
-                wet.push((c.name.en.clone(), least));
+            let (mut by_a_river, mut wet) = (0, Vec::new());
+            for c in &cities.list {
+                let Some(plan) = cities.plan(c, &world, 1925) else {
+                    continue;
+                };
+                let least = to_water(plan, &site, &site, &cities.models);
+                by_a_river += usize::from(least < 1.0);
+                if least < 0.0 {
+                    wet.push((c.name.en.clone(), least));
+                }
             }
+            assert!(by_a_river > 100);
+            assert!(wet.is_empty(), "profile {profile:?}: {wet:?}");
         }
-        assert!(by_a_river > 100);
-        assert!(wet.is_empty(), "{wet:?}");
+    }
+
+    /// The measure of the test above does find a city in the water: one laid as if its river were
+    /// not there.
+    #[test]
+    fn a_city_laid_over_its_river_is_found_in_it() {
+        let (cities, map, world) = of_1925();
+        let dry = Rivers::default();
+        let [laid, site] = [&dry, &cities.rivers].map(|rivers| Around { map: &map, rivers });
+        for name in ["Cairo", "Perm", "Seoul"] {
+            let c = cities.list.iter().find(|c| c.name.en == name);
+            let plan = c
+                .and_then(|c| cities.plan(c, &world, 1925))
+                .unwrap_or_else(|| panic!("no city {name}"));
+            assert!(
+                to_water(plan.clone(), &laid, &site, &cities.models) < 0.0,
+                "{name}"
+            );
+            assert!(
+                to_water(plan, &site, &site, &cities.models) >= 0.0,
+                "{name}"
+            );
+        }
     }
 
     /// With `--nocapture` it lists the states by what they trade, from which `FLEETS` was set.
