@@ -125,7 +125,7 @@ fn no_country_outruns_its_quota() {
     // The quota counts the whole market, colonies included, so the US start below the 7.4 % of
     // their own states. They may reach it in the first year; from there the logit moves 0.28 a
     // year at most.
-    let logit = |s: f64| (s / (1.0 - s)).ln();
+    let logit = |s: f64| libm::log(s / (1.0 - s));
     let share = |(levels, with): (i64, i64)| with as f64 / levels as f64;
     let top = logit(US_1925) + 4.0 * 0.28;
     let seen = format!("{:?} to {:?}", start[us], now[us]);

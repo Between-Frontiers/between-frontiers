@@ -266,7 +266,7 @@ mod tests {
     #[test]
     fn the_table_is_the_exponential() {
         for u in (-2 * ONE..=2 * ONE).step_by(7_919) {
-            let real = (u as f64 / 1e6).exp();
+            let real = libm::exp(u as f64 / 1e6);
             assert!((exp(u) as f64 / 1e6 / real - 1.0).abs() < 0.003, "{u}");
         }
         assert_eq!(exp(5 * ONE), EXP[32]);

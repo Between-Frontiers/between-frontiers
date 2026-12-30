@@ -44,12 +44,16 @@ pub struct LauncherRange {
 
 fn unit(lon: f64, lat: f64) -> [f64; 3] {
     let (lo, la) = (lon.to_radians(), lat.to_radians());
-    [la.cos() * lo.cos(), la.cos() * lo.sin(), la.sin()]
+    [
+        libm::cos(la) * libm::cos(lo),
+        libm::cos(la) * libm::sin(lo),
+        libm::sin(la),
+    ]
 }
 
 fn great_circle_km(a: [f64; 3], b: [f64; 3]) -> f64 {
     let dot = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0);
-    dot.acos() * EARTH_KM
+    libm::acos(dot) * EARTH_KM
 }
 
 impl LauncherRange {
@@ -98,7 +102,7 @@ impl LauncherRange {
                 let cos = if angle >= std::f64::consts::PI {
                     i64::MIN
                 } else {
-                    (angle.cos() * UNIT * UNIT).round() as i64
+                    (libm::cos(angle) * UNIT * UNIT).round() as i64
                 };
                 ranges.insert((ty, g as u8), (km, cos));
             }
