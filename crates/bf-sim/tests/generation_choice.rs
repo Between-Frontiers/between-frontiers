@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::research::Stage;
-use bf_sim::war::refit::Pace;
+use bf_sim::war::refit::{Block, Pace, Setup, plan};
 use laplace_schelling::{Date, Fixed};
 
 fn load(rules: &str) -> GameData {
@@ -76,6 +76,95 @@ fn the_command_opens_classes_and_a_save_goes_on_with_them() {
     s.sim.run_until(Date::new(1925, 4, 10));
     back.sim.run_until(Date::new(1925, 4, 10));
     assert_eq!(back.state_hash(), s.state_hash());
+}
+
+/// Brazil's infantry, but for the men called up: the elements still in the first generation and
+/// those in a class.
+fn infantry(d: &GameData, w: &GameWorld) -> (Fixed, Fixed) {
+    let infantry = d.war.as_ref().unwrap().military.unit("infantry").unwrap();
+    let of = |refit: bool| -> Fixed {
+        (w.war.countries[index(w, "BRA")].formations.iter())
+            .filter(|f| f.unit == infantry && !f.called_up)
+            .filter(|f| f.refit.is_empty() != refit && (refit || f.generation == 0))
+            .map(|f| f.elements)
+            .sum()
+    };
+    (of(false), of(true))
+}
+
+/// The whole game around it (purchases, losses, the size in peace), a change ends on the date
+/// the screen gave when it was chosen.
+#[test]
+fn the_last_man_is_ready_on_the_date_of_the_preview() {
+    let d = load("generation_choice");
+    let mut w = brazil(&d, true);
+    let bra = index(&w, "BRA");
+    w.war.countries[bra].formations[0].elements = Fixed::ONE;
+    let rules = d.war.as_ref().unwrap();
+    let setup = Setup {
+        mil: &rules.military,
+        peace: rules.peace.as_ref().unwrap(),
+        arms: None,
+        date: Date::new(1925, 1, 1),
+    };
+    let ty = rules.military.unit("infantry").unwrap();
+    let promised = plan(setup, &w, bra, ty, Some((Some(1), Pace::Fast)))
+        .unwrap()
+        .weeks
+        .expect("the change has a date");
+    let mut s = session(&d, w);
+    choose(&mut s);
+    let start = Date::new(1925, 1, 1);
+    let mut ready = 0;
+    loop {
+        ready += 1;
+        assert!(ready <= promised + 4, "not over after {ready} weeks");
+        s.sim
+            .run_until(Date::from_days(start.to_days() + 7 * i64::from(ready)));
+        let (older, changing) = infantry(&d, s.world());
+        if !older.is_positive() && !changing.is_positive() {
+            break;
+        }
+    }
+    println!("ready after {ready} weeks, promised {promised}");
+    assert!(ready.abs_diff(promised) <= 2, "{ready} against {promised}");
+}
+
+/// A mobilization opens no new class, and those under way end; in peace again the change goes on.
+#[test]
+fn a_mobilization_stops_the_change_and_peace_takes_it_up_again() {
+    let d = load("generation_choice");
+    let mut s = session(&d, brazil(&d, true));
+    let blocked = |s: &Session| {
+        let c = &s.world().war.countries[index(s.world(), "BRA")];
+        c.choice("infantry").expect("the choice is kept").blocked
+    };
+    let mobilize = |s: &mut Session, on| {
+        s.submit(GameCommand::Mobilize {
+            tag: "BRA".into(),
+            on,
+        });
+    };
+    choose(&mut s);
+    s.sim.run_until(Date::new(1925, 2, 10));
+    let (older, changing) = infantry(&d, s.world());
+    assert!(changing.is_positive() && blocked(&s).is_none());
+    mobilize(&mut s, true);
+    s.sim.run_until(Date::new(1925, 2, 24));
+    let (stopped, _) = infantry(&d, s.world());
+    assert_eq!(blocked(&s), Some(Block::Mobilized));
+    // The training of a class takes 16 weeks: by then every one of them is over.
+    s.sim.run_until(Date::new(1925, 7, 1));
+    let (later, changing) = infantry(&d, s.world());
+    println!("older: {older} chosen, {stopped} mobilized, {later} in July");
+    assert!(later >= stopped, "nobody entered a class");
+    assert!(!changing.is_positive(), "the classes under way ended");
+    assert_eq!(blocked(&s), Some(Block::Mobilized));
+    mobilize(&mut s, false);
+    s.sim.run_until(Date::new(1925, 7, 22));
+    let (_, changing) = infantry(&d, s.world());
+    assert_eq!(blocked(&s), None);
+    assert!(changing.is_positive(), "the change goes on");
 }
 
 #[test]
