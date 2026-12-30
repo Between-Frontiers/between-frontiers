@@ -124,6 +124,9 @@ pub struct PoliticsSystem {
     own_plot: bool,
     /// The movements read who lost a living (`Switches::lost_living`).
     lost_living: bool,
+    /// The legitimacy counts only the movements of the metropole's own people
+    /// (`Switches::legitimacy_at_home`).
+    at_home: bool,
     /// H7b, the characters' effects (`Switches::characters`); `None` off.
     characters: Option<Arc<crate::characters::CharactersSetup>>,
     /// What the answer to a strike costs in legitimacy (`Switches::peace_strikes`); `None` off.
@@ -191,6 +194,7 @@ impl PoliticsSystem {
             lost: None,
             own_plot: false,
             lost_living: false,
+            at_home: false,
             characters: None,
             strikes: None,
             programmes: None,
@@ -211,6 +215,13 @@ impl PoliticsSystem {
     /// The same system with the movements reading who lost a living (`Switches::lost_living`).
     pub fn with_lost_living(mut self, on: bool) -> Self {
         self.lost_living = on;
+        self
+    }
+
+    /// The same system with the legitimacy of the metropole's own people
+    /// (`Switches::legitimacy_at_home`).
+    pub fn with_legitimacy_at_home(mut self, on: bool) -> Self {
+        self.at_home = on;
         self
     }
 
@@ -526,7 +537,9 @@ impl PoliticsSystem {
             st.weakest = weakest;
             if people > 0 && !satisfied && !closed {
                 let mob = (i64::from(st.support) * recruits / people).clamp(0, 1000) as i32;
-                mobilized_total += mob;
+                if !(self.at_home && kind.among == Among::Colonies) {
+                    mobilized_total += mob;
+                }
                 if let GoalRef::Law(l) = kind.goal {
                     unanswered.push((k, l, mob));
                 }
