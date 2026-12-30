@@ -175,6 +175,7 @@ fn the_foreign_share_of_profit_leaves_for_the_owners_fund() {
         peace_dividend: false,
         annual_compound: false,
         rate_by_law: false,
+        default_needs_debt: false,
         cat: rules.catalogue.clone(),
         tree: rules.tree.clone(),
         geo: None,

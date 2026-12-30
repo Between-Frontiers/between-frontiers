@@ -182,6 +182,9 @@ const BOND_FLOOR: Fixed = pct(1);
 /// loses a tenth a year.
 pub(crate) const AMORTIZATION: Fixed = pct(100);
 pub const DEFAULT_LIMIT: Fixed = pct(300);
+/// Least debt abroad, as a share of a year's revenue, that a treasury in arrears defaults on
+/// (`Switches::default_needs_debt`; design value).
+const WORTH_DEFAULTING: Fixed = Fixed::from_raw(100);
 pub(crate) const HAIRCUT: Fixed = milli(500);
 /// When interest takes this share of revenue the state restructures all its debt outside the
 /// central bank, writing off this share.
@@ -713,8 +716,9 @@ pub struct CapitalWeek<'a> {
 /// market. Runs after taxes and spending are in the treasuries. `pegs`, by market, is what the
 /// gold standard asks of each bank (`econ::gold::step`); `None` with it off. `capital`: private
 /// capital that follows the returns, `None` with it off. `rate_by_law`
-/// (`Switches::folder_delegation`): an autonomous bank sets its own rate. Returns what crossed
-/// borders.
+/// (`Switches::folder_delegation`): an autonomous bank sets its own rate. `needs_debt`
+/// (`Switches::default_needs_debt`): see [`settle_week`]. Returns what crossed borders.
+#[allow(clippy::too_many_arguments)]
 pub fn week(
     econ: &mut Economy,
     activity: &[Activity],
@@ -723,6 +727,7 @@ pub fn week(
     mut capital: Option<CapitalWeek<'_>>,
     compound: bool,
     rate_by_law: bool,
+    needs_debt: bool,
 ) -> AbroadFlows {
     let nm = econ.markets.len();
     let mut flows = AbroadFlows {
@@ -857,7 +862,8 @@ pub fn week(
             i.unsold_abroad = plan.need;
             i.local_limit = Fixed::ONE - plan.fx_share;
         }
-        let (interest, principal, lost, cut) = settle_week(m, plan, year, treaty_debt[mi]);
+        let (interest, principal, lost, cut) =
+            settle_week(m, plan, year, treaty_debt[mi], needs_debt);
         cuts[mi] = cut;
         flows.sold[mi] = sold;
         flows.interest_paid[mi] = interest;
@@ -1285,11 +1291,14 @@ fn home_step(
 /// `treaty`: what the country owes other governments and its yearly service, local units. Returns
 /// what was paid to foreign holders (interest, principal), what they lost, and the share of the
 /// treaty debts a default writes off (zero without a default).
+/// `needs_debt` (`Switches::default_needs_debt`): arrears default only with at least
+/// [`WORTH_DEFAULTING`] of a year's revenue owed abroad; without it, with any debt abroad.
 fn settle_week(
     m: &mut Market,
     plan: &Plan,
     year: i32,
     treaty: (Fixed, Fixed),
+    needs_debt: bool,
 ) -> (Fixed, Fixed, Fixed, Fixed) {
     let (treaty_owed, treaty_service) = treaty;
     let gdp_week = m.gdp_last_year / 52;
@@ -1357,10 +1366,15 @@ fn settle_week(
         + treaty_service;
     let unpayable =
         yearly_revenue > Fixed::ZERO && percent_of(service, yearly_revenue) > DEFAULT_LIMIT;
-    let arrears = m.treasury < -yearly_revenue.mul_ratio(1, 4)
-        && (m.money.debt_fx > Fixed::ZERO
+    let owes_abroad = if needs_debt {
+        let owed = m.money.debt_fx_local() + m.money.debt_abroad + treaty_owed;
+        owed > Fixed::ZERO && owed >= yearly_revenue * WORTH_DEFAULTING
+    } else {
+        m.money.debt_fx > Fixed::ZERO
             || m.money.debt_abroad > Fixed::ZERO
-            || treaty_owed > Fixed::ZERO);
+            || treaty_owed > Fixed::ZERO
+    };
+    let arrears = m.treasury < -yearly_revenue.mul_ratio(1, 4) && owes_abroad;
     let crushing = m.budget.interest + treaty_service / 52 > m.budget.revenue_avg * INTEREST_LIMIT;
     let mut cut = Fixed::ZERO;
     if crushing && m.money.excluded_until - EXCLUSION_YEARS < year {
@@ -1507,12 +1521,18 @@ mod tests {
         };
         let mut free = market(1_000_000);
         let p = plan(&mut free);
-        let (_, _, _, cut) = settle_week(&mut free, &p, 1950, (Fixed::ZERO, Fixed::ZERO));
+        let (_, _, _, cut) = settle_week(&mut free, &p, 1950, (Fixed::ZERO, Fixed::ZERO), false);
         assert_eq!(cut, Fixed::ZERO);
         let mut bound = market(1_000_000);
         let p = plan(&mut bound);
         let yearly_revenue = bound.budget.revenue_avg * 52;
-        let (_, _, _, cut) = settle_week(&mut bound, &p, 1950, (yearly_revenue, yearly_revenue));
+        let (_, _, _, cut) = settle_week(
+            &mut bound,
+            &p,
+            1950,
+            (yearly_revenue, yearly_revenue),
+            false,
+        );
         assert!(cut > Fixed::ZERO);
         assert_eq!(bound.money.defaults, 1);
     }
@@ -1600,7 +1620,7 @@ mod tests {
             Peg::default(),
             false,
         );
-        settle_week(&mut m, &plan, 1950, (Fixed::ZERO, Fixed::ZERO));
+        settle_week(&mut m, &plan, 1950, (Fixed::ZERO, Fixed::ZERO), false);
         assert!(m.money.debt_bank > bank + Fixed::from_int(4000));
         assert!(m.money.monetized > Fixed::ZERO);
     }
@@ -1649,16 +1669,93 @@ mod tests {
             closed: false,
             outlook: Default::default(),
         };
-        let (_, _, lost, _) = settle_week(&mut m, &plan, 1950, (Fixed::ZERO, Fixed::ZERO));
+        let (_, _, lost, _) = settle_week(&mut m, &plan, 1950, (Fixed::ZERO, Fixed::ZERO), false);
         assert_eq!(lost, Fixed::from_int(20_000));
         assert_eq!(m.money.defaults, 1);
         assert_eq!(m.money.excluded_until, 1953);
         // The same debt in the country's own currency, held at home, does not default.
         let mut japan = market(52_000);
         japan.money.debt_home = Fixed::from_int(100_000);
-        let (_, _, lost, _) = settle_week(&mut japan, &plan, 1950, (Fixed::ZERO, Fixed::ZERO));
+        let (_, _, lost, _) =
+            settle_week(&mut japan, &plan, 1950, (Fixed::ZERO, Fixed::ZERO), false);
         assert_eq!(lost, Fixed::ZERO);
         assert_eq!(japan.money.defaults, 0);
+    }
+
+    /// Arrears of 14 weeks of revenue: what is owed abroad decides, and with `needs_debt` a
+    /// crumb of it is not a debt to default on.
+    #[test]
+    fn arrears_default_only_on_a_debt_worth_cutting() {
+        let plan = Plan {
+            need: Fixed::ZERO,
+            from_households: Fixed::ZERO,
+            idle: Fixed::ZERO,
+            lendable: Fixed::ZERO,
+            fx_share: Fixed::ZERO,
+            abroad_interest: Fixed::ZERO,
+            local_abroad: None,
+            bound: false,
+            closed: false,
+            outlook: Default::default(),
+        };
+        let defaults = |share: i64, treaty: i64, needs_debt: bool| {
+            let mut m = market(520_000);
+            let yearly = m.budget.revenue_avg * 52;
+            m.treasury = -(m.budget.revenue_avg * 14);
+            m.money.debt_abroad = yearly.mul_ratio(share, 100);
+            let owed = yearly.mul_ratio(treaty, 100);
+            settle_week(&mut m, &plan, 1939, (owed, Fixed::ZERO), needs_debt);
+            m.money.defaults
+        };
+        assert_eq!(defaults(1, 0, false), 1, "today any debt abroad is enough");
+        assert_eq!(defaults(1, 0, true), 0);
+        assert_eq!(defaults(0, 0, true), 0);
+        assert_eq!(defaults(11, 0, true), 1);
+        assert_eq!(defaults(6, 6, true), 1, "bonds and treaty debts add up");
+    }
+
+    /// The cut of `needs_debt` is a tenth of a year's revenue, that tenth included, and the
+    /// debt in foreign currency counts at the real exchange rate.
+    #[test]
+    fn the_worth_of_a_default_starts_at_a_tenth_of_revenue() {
+        let plan = Plan {
+            need: Fixed::ZERO,
+            from_households: Fixed::ZERO,
+            idle: Fixed::ZERO,
+            lendable: Fixed::ZERO,
+            fx_share: Fixed::ZERO,
+            abroad_interest: Fixed::ZERO,
+            local_abroad: None,
+            bound: false,
+            closed: false,
+            outlook: Default::default(),
+        };
+        let thousandth = Fixed::from_raw(1);
+        // A year's revenue of 52,000: the cut is at 5,200.
+        let defaults = |abroad: Fixed, fx: Fixed, real_exchange: i64| {
+            let mut m = market(520_000);
+            assert_eq!(m.budget.revenue_avg * 52, Fixed::from_int(52_000));
+            m.treasury = -(m.budget.revenue_avg * 14);
+            m.money.debt_abroad = abroad;
+            m.money.debt_fx = fx;
+            m.money.parity = INDEX_BASE;
+            m.money.exchange_rate = Fixed::from_int(real_exchange);
+            assert_eq!(m.money.real_exchange(), Fixed::from_int(real_exchange));
+            settle_week(&mut m, &plan, 1939, (Fixed::ZERO, Fixed::ZERO), true);
+            m.money.defaults
+        };
+        let cut = Fixed::from_int(5_200);
+        assert_eq!(defaults(cut, Fixed::ZERO, 100), 1, "exactly a tenth");
+        assert_eq!(defaults(cut - thousandth, Fixed::ZERO, 100), 0);
+        // 2,000 in foreign currency are 2,500 at home with the currency a quarter cheaper.
+        let (abroad, fx) = (Fixed::from_int(2_700), Fixed::from_int(2_000));
+        assert_eq!(defaults(abroad, fx, 125), 1, "2,700 + 2,500");
+        assert_eq!(defaults(abroad - thousandth, fx, 125), 0);
+        assert_eq!(defaults(abroad, fx, 100), 0, "at parity it is 4,700");
+        // A dear currency makes the same debt smaller: 3,000 are 2,400.
+        let fx = Fixed::from_int(3_000);
+        assert_eq!(defaults(abroad, fx, 100), 1, "at parity it is 5,700");
+        assert_eq!(defaults(abroad, fx, 80), 0, "2,700 + 2,400");
     }
 
     #[test]
@@ -1758,8 +1855,14 @@ mod tests {
             closed: false,
             outlook: Default::default(),
         };
-        settle_week(&mut japan, &plan, 1990, (Fixed::ZERO, Fixed::ZERO));
-        settle_week(&mut argentina, &plan, 1990, (Fixed::ZERO, Fixed::ZERO));
+        settle_week(&mut japan, &plan, 1990, (Fixed::ZERO, Fixed::ZERO), false);
+        settle_week(
+            &mut argentina,
+            &plan,
+            1990,
+            (Fixed::ZERO, Fixed::ZERO),
+            false,
+        );
         assert_eq!(japan.money.defaults, 0);
         assert_eq!(argentina.money.defaults, 1);
         // The default raises the premium for years.
@@ -1822,7 +1925,7 @@ mod tests {
                 peg,
                 false,
             );
-            settle_week(m, &plan, 1926, (Fixed::ZERO, Fixed::ZERO));
+            settle_week(m, &plan, 1926, (Fixed::ZERO, Fixed::ZERO), false);
         };
         let mut start = market(52_000);
         start.treasury = Fixed::from_int(-500);
