@@ -22,6 +22,8 @@ pub struct GoodRow {
     pub good: u16,
     pub key: String,
     pub category: String,
+    /// Whether it is sold across borders, and so may pay a tariff.
+    pub tradable: bool,
     /// The market's price over the base price, and the world's.
     pub price: f64,
     pub world: f64,
@@ -143,6 +145,7 @@ pub fn read(
             good: gi,
             key: d.key.clone(),
             category: d.category.clone(),
+            tradable: d.tradable,
             price: now,
             world: price(world.econ.world_price.get(g)),
             made: year(w.made),

@@ -523,6 +523,35 @@ struct Editing {
 /// Passes a field may go undrawn and still be the one being typed into.
 const FIELD_GAP: u64 = 30;
 
+/// Opens the field of the stepper `id` of this `ui` with `value` in it, to be typed over: for a
+/// search that leads to it. Call it where the stepper is drawn, before it.
+pub fn open_typed(ui: &Ui, id: &str, value: &str) {
+    let key = ui.make_persistent_id(("stepper-typed", id));
+    let text = typed_text(value);
+    let field = key.with("field");
+    // All of it marked: the first digit typed takes its place.
+    let mut state = egui::text_edit::TextEditState::default();
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(text.chars().count()),
+        )));
+    state.store(ui.ctx(), field);
+    let drawn = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        d.insert_temp(
+            key,
+            Editing {
+                text,
+                refused: false,
+                drawn,
+            },
+        )
+    });
+    ui.memory_mut(|m| m.request_focus(field));
+}
+
 /// The value's cell of a typed stepper.
 fn typed_cell(
     ui: &mut Ui,
@@ -713,7 +742,9 @@ fn stepper_any(
                     if on_paper(ui) && two.is_none() {
                         button = button.width(control::HEIGHT_SM);
                     }
-                    let response = button.show(ui);
+                    let response = button
+                        .show(ui)
+                        .on_disabled_hover_text(bf_ui_kit::tooltip_text(tip));
                     if steps_now(ui, &response, enabled) {
                         out = StepOut::Step(d);
                     }

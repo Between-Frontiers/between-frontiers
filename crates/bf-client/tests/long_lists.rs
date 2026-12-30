@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 3;
+const PENDING: usize = 2;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -237,10 +237,19 @@ const PAGES: &[Page] = &[
         3,
         &[("status-units", Tools), ("status-lines", Tools)],
     ),
+    page("tariff_goods.rs", 0, &[("tariff by good", Own)]),
+    page("tariffs.rs", 0, &[("tariff-partners", Tools)]),
     page(
-        "tariffs.rs",
-        0,
-        &[("tariff-goods", Tools), ("tariff-partners", Tools)],
+        "trade_lens.rs",
+        3,
+        &[
+            ("goods", Own),
+            ("countries", Own),
+            (
+                "the sheet of a country",
+                Short("figures and a handful of actions"),
+            ),
+        ],
     ),
     page(
         "treaty_sheet.rs",
@@ -277,10 +286,6 @@ const PAGES: &[Page] = &[
         0,
         &[
             (
-                "works under way",
-                Pending("redone with the lens of construction"),
-            ),
-            (
                 "building to raise",
                 Pending("redone with the lens of construction"),
             ),
@@ -290,6 +295,7 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
+    page("works_queue.rs", 0, &[("works under way", Own)]),
 ];
 
 /// Files that draw no list which may pass twenty items: pages of figures, bars, forms, drawings on
@@ -315,6 +321,7 @@ const NO_LONG_LIST: &[&str] = &[
     "hud_edit.rs",
     "issuance.rs",
     "law_decree.rs",
+    "law_hold.rs",
     "law_term.rs",
     "levers.rs",
     "lines_map.rs",
@@ -340,6 +347,7 @@ const NO_LONG_LIST: &[&str] = &[
     "seek.rs",
     "shortcuts_chip.rs",
     "state_panel.rs",
+    "tax_folder.rs",
     "tech_unlocks.rs",
     "tiles.rs",
     "top_bar.rs",

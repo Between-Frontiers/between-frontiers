@@ -125,6 +125,8 @@ pub struct Window {
     /// A local good to see on the map (`Catalogue::local` index; the game sets the lens and
     /// closes the window).
     pub lens: Option<usize>,
+    /// A good whose tariff to see (catalogue index; the game opens the government's trade tab).
+    pub tariff: Option<u16>,
 }
 
 /// The states a table counts.
@@ -294,6 +296,7 @@ pub fn show(
                             window.build = Some((kind, factories));
                         }
                         Some(Goto::Lens(i)) => window.lens = Some(i),
+                        Some(Goto::Tariff(good)) => window.tariff = Some(good),
                         None => {}
                     }
                 }
@@ -502,24 +505,19 @@ fn buildings(
             } else {
                 Layout::left_to_right(Align::Center)
             };
-            let r = ui
-                .scope_builder(
-                    egui::UiBuilder::new().max_rect(cell_rect).layout(layout),
-                    |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(text)
-                                    .font(bf_ui_kit::theme::sans_semibold(size::SMALL))
-                                    .color(color::TEXT_MUTED),
-                            )
-                            .sense(Sense::click())
-                            .selectable(false)
-                            .wrap_mode(egui::TextWrapMode::Extend),
-                        )
-                    },
+            let r = super::works::aside(ui, cell_rect, layout, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(text)
+                            .font(bf_ui_kit::theme::sans_semibold(size::SMALL))
+                            .color(color::TEXT_MUTED),
+                    )
+                    .sense(Sense::click())
+                    .selectable(false)
+                    .wrap_mode(egui::TextWrapMode::Extend),
                 )
-                .inner
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            })
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
             let typed = keys::item(
                 ui,
                 'O',
@@ -538,10 +536,15 @@ fn buildings(
             x += w;
         }
     };
+    let place = window
+        .open
+        .and_then(|open| rows.iter().position(|k| k.kind == open));
+    let shown = list_tools::paged(ui, i18n, "economy-buildings", rows.len(), place);
     header(ui, window);
     bf_ui_kit::divider(ui);
 
-    // The services the country has none of yet, when no filter asks for what only a plant has.
+    // The services the country has none of yet, when no filter asks for what only a plant has: they
+    // close the last page.
     let missing: Vec<&KindRow> = (v.missing.iter())
         .filter(|k| {
             window.group.is_none_or(|g| g == k.group)
@@ -550,6 +553,11 @@ fn buildings(
                 && (needle.is_empty() || crate::text::folded(&name(k)).contains(&needle))
         })
         .collect();
+    let missing = if shown.end == rows.len() {
+        missing
+    } else {
+        Vec::new()
+    };
     if rows.is_empty() && missing.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("economy-none"));
         return None;
@@ -561,8 +569,9 @@ fn buildings(
         .show(ui, |ui| {
             super::scroll_keys(ui);
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (i, k) in rows.iter().enumerate() {
-                if k.public && (i == 0 || !rows[i - 1].public) {
+            let first = shown.start;
+            for (i, k) in rows.iter().enumerate().take(shown.end).skip(first) {
+                if k.public && (i == first || !rows[i - 1].public) {
                     bf_ui_kit::gap(ui, space::MD);
                     bf_ui_kit::heading(ui, &i18n.tr("economy-public"));
                     bf_ui_kit::small(ui, &i18n.tr("economy-public-note"));
@@ -855,7 +864,7 @@ fn cell(ui: &mut Ui, r: Rect, s: &str, c: egui::Color32, right: bool) -> egui::R
     } else {
         Layout::left_to_right(Align::Center)
     };
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(layout), |ui| {
+    super::works::aside(ui, r, layout, |ui| {
         let font = bf_ui_kit::theme::sans(size::SMALL);
         let font = if right { figure(ui, font) } else { font };
         let label = egui::Label::new(RichText::new(s).font(font).color(c)).selectable(false);
@@ -871,7 +880,6 @@ fn cell(ui: &mut Ui, r: Rect, s: &str, c: egui::Color32, right: bool) -> egui::R
             )
         }
     })
-    .inner
 }
 
 /// The kind's states, under its line: the state and the method its plant runs, then the same

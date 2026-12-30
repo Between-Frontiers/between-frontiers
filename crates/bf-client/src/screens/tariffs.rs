@@ -11,27 +11,27 @@ use bf_sim::game::GameCommand;
 use bf_ui_kit::theme::{sans, sans_medium};
 use bf_ui_kit::tokens::{control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, figure, ink};
-use egui::{Align, Layout, RichText, Sense, Ui, vec2};
+use egui::{Align, Layout, RichText, Ui, vec2};
 use laplace_schelling::Fixed;
 
 use super::budget::{WEEKS, pct, with_gdp};
 use super::country_find::{self, FindUi};
-use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
+use super::gov_ui::{
+    StepOut, StepTips, Typed, step_width, stepper_typed, stepper_wide, typed_range,
+};
 use super::government::TabContext;
 use super::list_tools::ListTools;
 use super::map_pick::{CountryFor, Purpose, Request};
 use super::trade_folder;
-use crate::keys::{self, Tip};
-use crate::tariff_view::{Category, PartnerLine, TOP_PARTNERS, TariffView, good_rate};
+use crate::keys;
+use crate::tariff_view::{PartnerLine, TOP_PARTNERS, TariffView};
 use crate::text::{country_name, money, money_short};
 
 /// The trade tab's state.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TariffUi {
-    /// The category open, by key: one at a time, so the page stays short.
-    pub open: Option<String>,
-    /// The rate "Apply to the group" sets, per mille; the open category's mean until moved.
-    pub group: Option<u16>,
+    /// The goods: what is searched, filtered and open.
+    pub goods: super::tariff_goods::GoodsUi,
     pub find: FindUi,
     /// Partners picked by name, listed after the largest.
     pub picked: Vec<String>,
@@ -40,17 +40,16 @@ pub struct TariffUi {
     pub confirm: Option<(String, i16)>,
     /// A partner asked for on the map.
     pub pick: Option<Request>,
+    /// The lens of trade asked for.
+    pub map: bool,
 }
 
-/// A good's rate: steps of one percentage point, from zero to 200 %.
-const RATE_STEP: i32 = 10;
-const RATE_MAX: i32 = 2000;
 /// A partner's points: steps of one point, from −100 to +100.
-const POINT_STEP: i32 = 10;
-const POINT_MAX: i32 = 1000;
+pub(super) const POINT_STEP: i32 = 10;
+pub(super) const POINT_MAX: i32 = 1000;
 
-const ROW_H: f32 = 28.0;
-const GAP: f32 = 8.0;
+pub(super) const ROW_H: f32 = 28.0;
+pub(super) const GAP: f32 = 8.0;
 /// Under this width, beside the rack on the smallest screen, the columns close up and the names
 /// give way.
 const NARROW: f32 = 800.0;
@@ -64,7 +63,7 @@ fn least_name(ui: &Ui) -> f32 {
     if narrow(ui) { 64.0 } else { 96.0 }
 }
 
-fn arg(s: String) -> Arg<'static> {
+pub(super) fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
 }
 
@@ -73,29 +72,7 @@ pub(super) fn rate(i18n: &I18n, r: Fixed) -> String {
     pct(i18n, r.to_f64_lossy() * 100.0, 1)
 }
 
-/// A per-mille rate rounded to the step, inside the limits.
-fn to_step(r: Fixed) -> u16 {
-    let v = (r.to_f64_lossy() * 1000.0 / f64::from(RATE_STEP)).round() as i32 * RATE_STEP;
-    v.clamp(0, RATE_MAX) as u16
-}
-
 /// "+10 pontos", "−5 pontos", "sem ajuste".
-/// A rate typed in a stepper: whole percentage points from 0 to 200 %.
-fn rate_typed(i18n: &I18n, per_mille: i32) -> Typed {
-    Typed {
-        current: f64::from(per_mille) / 10.0,
-        min: 0.0,
-        max: f64::from(RATE_MAX) / 10.0,
-        decimals: 0,
-        range: typed_range(
-            i18n,
-            &pct(i18n, 0.0, 0),
-            &pct(i18n, f64::from(RATE_MAX) / 10.0, 0),
-        ),
-        hint: i18n.tr("step-typed-hint"),
-    }
-}
-
 pub(super) fn points(i18n: &I18n, per_mille: i32) -> String {
     if per_mille == 0 {
         return i18n.tr("tariff-points-none");
@@ -108,12 +85,8 @@ pub(super) fn points(i18n: &I18n, per_mille: i32) -> String {
     )
 }
 
-fn good_name(i18n: &I18n, key: &str) -> String {
-    i18n.tr(&format!("good-{key}"))
-}
-
 /// A cell of a row: `width` wide, its content aligned left or right.
-fn cell<R>(ui: &mut Ui, width: f32, right: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn cell<R>(ui: &mut Ui, width: f32, right: bool, add: impl FnOnce(&mut Ui) -> R) -> R {
     let layout = if right {
         Layout::right_to_left(Align::Center)
     } else {
@@ -127,45 +100,32 @@ fn cell<R>(ui: &mut Ui, width: f32, right: bool, add: impl FnOnce(&mut Ui) -> R)
     .inner
 }
 
-fn text_cell(ui: &mut Ui, width: f32, right: bool, text: RichText) {
+pub(super) fn text_cell(ui: &mut Ui, width: f32, right: bool, text: RichText) {
     cell(ui, width, right, |ui| {
         ui.add(egui::Label::new(text).truncate());
     });
 }
 
-fn faint(ui: &Ui, text: String) -> RichText {
+pub(super) fn faint(ui: &Ui, text: String) -> RichText {
     RichText::new(text)
         .font(sans(size::CAPTION))
         .color(ink(ui).text_faint)
 }
 
-fn body(ui: &Ui, text: String) -> RichText {
+pub(super) fn body(ui: &Ui, text: String) -> RichText {
     RichText::new(text)
         .font(sans(size::BODY))
         .color(ink(ui).text)
 }
 
 /// A number of a row.
-fn number(ui: &Ui, text: String) -> RichText {
+pub(super) fn number(ui: &Ui, text: String) -> RichText {
     RichText::new(text)
         .font(figure(ui, sans(size::BODY)))
         .color(ink(ui).text)
 }
 
-/// Widths of the goods' columns, from the right: imports, rate, the stepper, the rule's
-/// choice; the name takes what is left. The two sums keep a margin, so that "US$ 3,3 bi" and
-/// "US$ 65,7 mi" read as two columns.
-struct GoodCols {
-    revenue: f32,
-    imports: f32,
-    rate: f32,
-    step_value: f32,
-    stepper: f32,
-    choice: f32,
-    name: f32,
-}
-
-fn text_w(ui: &Ui, t: &str, font: egui::FontId) -> f32 {
+pub(super) fn text_w(ui: &Ui, t: &str, font: egui::FontId) -> f32 {
     ui.painter()
         .layout_no_wrap(t.to_owned(), font, ink(ui).text)
         .size()
@@ -174,7 +134,7 @@ fn text_w(ui: &Ui, t: &str, font: egui::FontId) -> f32 {
 
 /// The width of a column of sums under the heading `head`: the longest short sum of every
 /// size, since "US$ 58,7 mil" is longer than "US$ 999 bi", and a margin.
-fn money_col(ui: &Ui, i18n: &I18n, head: &str) -> f32 {
+pub(super) fn money_col(ui: &Ui, i18n: &I18n, head: &str) -> f32 {
     let font = figure(ui, sans(size::BODY));
     [88_800.0, 888_000.0, 88.8e6, 888e6, 88.8e9, 888e9]
         .into_iter()
@@ -182,44 +142,6 @@ fn money_col(ui: &Ui, i18n: &I18n, head: &str) -> f32 {
         .fold(text_w(ui, &i18n.tr(head), sans(size::CAPTION)), f32::max)
         .ceil()
         + if narrow(ui) { space::XS } else { space::MD }
-}
-
-/// Whose a good's rate is while the government fixes none: its folder's, or the rule's.
-fn rule_key(folders: bool) -> &'static str {
-    if folders {
-        "folder-goods-rule"
-    } else {
-        "lever-rule"
-    }
-}
-
-fn good_cols(ui: &Ui, i18n: &I18n, folders: bool) -> GoodCols {
-    let small = |t: &str| text_w(ui, t, figure(ui, sans(size::BODY)));
-    let imports = money_col(ui, i18n, "tariff-col-net-imports");
-    let revenue = money_col(ui, i18n, "tariff-col-revenue");
-    let rate = [
-        small(&pct(i18n, 200.0, 1)),
-        text_w(ui, &i18n.tr("tariff-col-rate"), sans(size::CAPTION)),
-    ]
-    .into_iter()
-    .fold(0.0, f32::max)
-    .ceil()
-        + 4.0;
-    let step_value = step_width(ui, &[pct(i18n, 200.0, 0)]);
-    // − and + are small buttons beside the value.
-    let stepper = step_value + 2.0 * (control::HEIGHT_SM + space::XS) + 4.0;
-    let seg = |t: String| text_w(ui, &t, sans_medium(size::LABEL)) + space::LG * 2.0;
-    let choice = seg(i18n.tr(rule_key(folders))) + seg(i18n.tr("lever-fixed")) + 12.0;
-    let used = revenue + imports + rate + stepper + choice + 5.0 * ui.spacing().item_spacing.x;
-    GoodCols {
-        revenue,
-        imports,
-        rate,
-        step_value,
-        stepper,
-        choice,
-        name: (ui.available_width() - used).max(least_name(ui)),
-    }
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
@@ -264,11 +186,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
             per_mille,
         });
     };
-    let cols = good_cols(ui, i18n, folders);
-    goods_header(ui, i18n, &cols);
-    for c in &v.categories {
-        category(ui, cx, &v, c, &cols, folders, &mut table, &mut set);
-    }
+    super::tariff_goods::show(ui, cx, &v, folders, &mut table, &mut set);
 
     bf_ui_kit::gap(ui, space::MD);
     let mut partner_out = partners(ui, cx, &v, &mut table);
@@ -363,311 +281,10 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
     }
 }
 
-fn goods_header(ui: &mut Ui, i18n: &I18n, c: &GoodCols) {
-    ui.horizontal(|ui| {
-        text_cell(ui, c.name, false, faint(ui, i18n.tr("tariff-col-good")));
-        text_cell(ui, c.choice, false, faint(ui, i18n.tr("tariff-col-rule")));
-        cell(ui, c.stepper, false, |_| {});
-        text_cell(ui, c.rate, true, faint(ui, i18n.tr("tariff-col-rate")));
-        cell(ui, c.imports, true, |ui| {
-            ui.add(egui::Label::new(faint(ui, i18n.tr("tariff-col-net-imports"))).truncate())
-                .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("tariff-imports-tip")));
-        });
-        cell(ui, c.revenue, true, |ui| {
-            ui.add(egui::Label::new(faint(ui, i18n.tr("tariff-col-revenue"))).truncate())
-                .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("tariff-revenue-col-tip")));
-        });
-    });
-}
-
-/// A year of a good's imports and of what its rate would collect on them.
-fn good_year(v: &TariffView, table: &TariffTable, g: &crate::tariff_view::GoodLine) -> (f64, f64) {
-    let (imports, revenue) = v.week_of(table, g);
-    (imports * WEEKS, revenue * WEEKS)
-}
-
-fn money_or_dash(i18n: &I18n, v: f64) -> String {
-    if v > 0.0 {
-        money_short(i18n, v)
-    } else {
-        "—".into()
-    }
-}
-
-/// "26,0 %" or "26,0 % a 40,0 %", and how many goods are fixed.
-fn category_summary(i18n: &I18n, v: &TariffView, c: &Category, table: &TariffTable) -> String {
-    let rates: Vec<Fixed> = c
-        .goods
-        .iter()
-        .map(|g| good_rate(table, v.rule, usize::from(g.good)))
-        .collect();
-    let lo = rates.iter().copied().min().unwrap_or(v.rule);
-    let hi = rates.iter().copied().max().unwrap_or(v.rule);
-    let mut s = if lo == hi {
-        rate(i18n, lo)
-    } else {
-        i18n.tr_args(
-            "tariff-range",
-            &[("low", arg(rate(i18n, lo))), ("high", arg(rate(i18n, hi)))],
-        )
-    };
-    let fixed = c
-        .goods
-        .iter()
-        .filter(|g| table.good(usize::from(g.good)).is_some())
-        .count();
-    if fixed > 0 {
-        s.push_str(" · ");
-        s.push_str(&i18n.tr_args(
-            "tariff-fixed-count",
-            &[
-                ("n", Arg::Num(fixed as f64)),
-                ("of", Arg::Num(c.goods.len() as f64)),
-            ],
-        ));
-    }
-    s
-}
-
-/// A category: its head (click or key to open it), and when open the group's controls and its
-/// goods.
-#[allow(clippy::too_many_arguments)]
-fn category(
-    ui: &mut Ui,
-    cx: &mut TabContext<'_>,
-    v: &TariffView,
-    c: &Category,
-    cols: &GoodCols,
-    folders: bool,
-    table: &mut TariffTable,
-    set: &mut impl FnMut(&mut TariffTable, Vec<u16>, Option<u16>),
-) {
-    let i18n = cx.i18n;
-    let open = cx.tariffs.open.as_deref() == Some(c.key.as_str());
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), ROW_H), Sense::click());
-    let name = i18n.tr(&format!("good-category-{}", c.key));
-    let head = format!("{name} ({})", c.goods.len());
-    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, open, &head));
-    let painter = ui.painter();
-    if resp.hovered() {
-        painter.rect_filled(rect, radius::SM, ink(ui).hover);
-    }
-    // The disclosure triangle: down when open, right when closed.
-    let at = rect.left_center() + vec2(space::XS + 5.0, 0.0);
-    bf_ui_kit::fold_mark(painter, at, open, ink(ui).text_muted);
-    let left = painter.text(
-        rect.left_center() + vec2(space::XS + 16.0, 0.0),
-        egui::Align2::LEFT_CENTER,
-        &head,
-        sans_medium(size::BODY),
-        ink(ui).text,
-    );
-    // The range of rates and the goods fixed end at the rate column; the year's imports and
-    // revenue sit in their columns, as in the goods' rows.
-    let summary = category_summary(i18n, v, c, table);
-    let rate_right = rect.left() + cols.name + cols.choice + cols.stepper + cols.rate + 3.0 * GAP;
-    let imports_right = rate_right + GAP + cols.imports;
-    let revenue_right = imports_right + GAP + cols.revenue;
-    if rate_right - left.right() > 2.0 * GAP {
-        painter.text(
-            egui::pos2(rate_right, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            &summary,
-            sans(size::SMALL),
-            ink(ui).text_muted,
-        );
-    }
-    let (imports, revenue) = c
-        .goods
-        .iter()
-        .map(|g| good_year(v, table, g))
-        .fold((0.0, 0.0), |(a, b), (x, y)| (a + x, b + y));
-    for (x, value, tip) in [
-        (imports_right, imports, "tariff-imports-tip"),
-        (revenue_right, revenue, "tariff-revenue-col-tip"),
-    ] {
-        let at = painter.text(
-            egui::pos2(x, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            money_or_dash(i18n, value),
-            figure(ui, sans(size::BODY)),
-            ink(ui).text,
-        );
-        // Under the pointer the number tells its sum; the click stays with the row.
-        ui.interact(at, resp.id.with(tip), Sense::hover())
-            .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr(tip)));
-    }
-    let typed = keys::item(ui, 'K', format!("gov.tariff.cat.{}", c.key), &c.key, rect);
-    if resp.clicked() || typed {
-        cx.tariffs.open = if open { None } else { Some(c.key.clone()) };
-        cx.tariffs.group = None;
-    }
-    if !open {
-        return;
-    }
-    let goods: Vec<u16> = c.goods.iter().map(|g| g.good).collect();
-    // Apply to the group, back to the rule.
-    let mean = {
-        let sum: Fixed = goods
-            .iter()
-            .map(|&g| good_rate(table, v.rule, usize::from(g)))
-            .sum();
-        sum / goods.len().max(1) as i64
-    };
-    let mut group = cx.tariffs.group.unwrap_or_else(|| to_step(mean));
-    ui.horizontal(|ui| {
-        ui.add_space(space::LG);
-        ui.label(
-            RichText::new(i18n.tr("tariff-group-apply"))
-                .font(sans(size::BODY))
-                .color(ink(ui).text_muted),
-        );
-        match stepper_typed(
-            ui,
-            &pct(i18n, f64::from(group) / 10.0, 0),
-            cols.step_value,
-            &i18n.tr("tariff-rate-limits"),
-            group > 0,
-            i32::from(group) < RATE_MAX,
-            StepTips {
-                family: 'G',
-                id: "gov.tariff.group",
-                row: 0,
-            },
-            rate_typed(i18n, group.into()),
-        ) {
-            StepOut::Step(d) => {
-                group = (i32::from(group) + d * RATE_STEP).clamp(0, RATE_MAX) as u16;
-                cx.tariffs.group = Some(group);
-            }
-            StepOut::Set(v) => {
-                group = (v * 10.0).round() as u16;
-                cx.tariffs.group = Some(group);
-            }
-            StepOut::None => {}
-        }
-        let apply = Button::secondary(&i18n.tr("tariff-apply"))
-            .size(ButtonSize::Small)
-            .show(ui);
-        if apply.clicked() || keys::item(ui, 'G', "gov.tariff.group.apply".into(), "a", apply.rect)
-        {
-            set(table, goods.clone(), Some(group));
-        }
-        let any_fixed = goods.iter().any(|&g| table.good(usize::from(g)).is_some());
-        let back = Button::ghost(&i18n.tr(if folders {
-            "folder-give-back"
-        } else {
-            "tariff-back-to-rule"
-        }))
-        .size(ButtonSize::Small)
-        .enabled(any_fixed)
-        .show(ui);
-        let typed =
-            any_fixed && keys::item(ui, 'G', "gov.tariff.group.rule".into(), "r", back.rect);
-        if back.clicked() || typed {
-            let fixed: Vec<u16> = goods
-                .iter()
-                .copied()
-                .filter(|&g| table.good(usize::from(g)).is_some())
-                .collect();
-            set(table, fixed, None);
-        }
-    });
-    let shown = ListTools::new("tariff-goods", c.goods.iter().enumerate().collect())
-        .filter(i18n.tr("list-tariff-fixed"), |(_, g)| {
-            table.good(usize::from(g.good)).is_some()
-        })
-        .sort(i18n.tr("tariff-col-imports"), |(_, a), (_, b)| {
-            let bought = |g| good_year(v, table, g).0;
-            bought(*b).total_cmp(&bought(*a))
-        })
-        .sort(i18n.tr("tariff-col-revenue"), |(_, a), (_, b)| {
-            let raised = |g| good_year(v, table, g).1;
-            raised(*b).total_cmp(&raised(*a))
-        })
-        .show(ui, i18n, |(_, g)| {
-            good_name(i18n, &cx.catalogue.goods[usize::from(g.good)].key)
-        });
-    for (row, g) in shown {
-        let gi = usize::from(g.good);
-        let key = &cx.catalogue.goods[gi].key;
-        ui.horizontal(|ui| {
-            cell(ui, cols.name, false, |ui| {
-                ui.add_space(space::LG);
-                ui.add(egui::Label::new(body(ui, good_name(i18n, key))).truncate());
-            });
-            let now = table.good(gi);
-            let mut fixed = now.is_some();
-            cell(ui, cols.choice, false, |ui| {
-                let options = [
-                    (false, i18n.tr(rule_key(folders))),
-                    (true, i18n.tr("lever-fixed")),
-                ];
-                let tips = [
-                    Tip::Item('F', format!("gov.tariff.good.{key}.rule"), key),
-                    Tip::Item('F', format!("gov.tariff.good.{key}.fixed"), key),
-                ];
-                if keys::segmented(ui, &mut fixed, &options, &tips) {
-                    set(
-                        table,
-                        vec![g.good],
-                        fixed.then(|| to_step(good_rate(table, v.rule, gi))),
-                    );
-                }
-            });
-            cell(ui, cols.stepper, false, |ui| {
-                if let Some(r) = table.good(gi) {
-                    let pm = (r.to_f64_lossy() * 1000.0).round() as i32;
-                    let to = match stepper_typed(
-                        ui,
-                        &pct(i18n, f64::from(pm) / 10.0, 0),
-                        cols.step_value,
-                        &i18n.tr("tariff-rate-limits"),
-                        pm > 0,
-                        pm < RATE_MAX,
-                        StepTips {
-                            family: 'S',
-                            id: &format!("gov.tariff.good.{key}"),
-                            row,
-                        },
-                        rate_typed(i18n, pm),
-                    ) {
-                        StepOut::Step(d) => Some((pm + d * RATE_STEP).clamp(0, RATE_MAX) as u16),
-                        StepOut::Set(v) => Some((v * 10.0).round() as u16),
-                        StepOut::None => None,
-                    };
-                    if let Some(to) = to {
-                        set(table, vec![g.good], Some(to));
-                    }
-                }
-            });
-            text_cell(
-                ui,
-                cols.rate,
-                true,
-                number(ui, rate(i18n, good_rate(table, v.rule, gi))),
-            );
-            let (imports, revenue) = good_year(v, table, g);
-            text_cell(
-                ui,
-                cols.imports,
-                true,
-                number(ui, money_or_dash(i18n, imports)),
-            );
-            text_cell(
-                ui,
-                cols.revenue,
-                true,
-                number(ui, money_or_dash(i18n, revenue)),
-            );
-        });
-    }
-    bf_ui_kit::gap(ui, space::XS);
-}
-
 /// Widths of the partners' columns, from the right: the effective rate, the stepper, the
-/// agreement, imports; the name takes what is left.
+/// agreement, imports, exports; the name takes what is left.
 struct PartnerCols {
+    exports: f32,
     imports: f32,
     terms: f32,
     step_value: f32,
@@ -679,6 +296,7 @@ struct PartnerCols {
 fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
     let body_w = |t: &str| text_w(ui, t, figure(ui, sans(size::BODY)));
     let cap_w = |k: &str| text_w(ui, &i18n.tr(k), sans(size::CAPTION));
+    let exports = money_col(ui, i18n, "tariff-col-exports");
     let imports = money_col(ui, i18n, "tariff-col-imports");
     let rate = body_w(&pct(i18n, 200.0, 1))
         .max(cap_w("tariff-col-effective"))
@@ -686,9 +304,10 @@ fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
         + 4.0;
     let step_value = step_width(ui, &[points(i18n, -1000), points(i18n, 0)]);
     let stepper = step_value + 2.0 * (control::HEIGHT_SM + space::XS) + 4.0;
-    let terms = if narrow(ui) { 140.0 } else { 200.0 };
-    let used = imports + rate + stepper + terms + 4.0 * ui.spacing().item_spacing.x;
+    let terms = if narrow(ui) { 130.0 } else { 160.0 };
+    let used = exports + imports + rate + stepper + terms + 5.0 * GAP;
     PartnerCols {
+        exports,
         imports,
         terms,
         step_value,
@@ -723,6 +342,11 @@ fn partners(
     let i18n = cx.i18n;
     let mut out = Vec::new();
     bf_ui_kit::heading(ui, &i18n.tr("tariff-partners"));
+    let b = Button::secondary(&i18n.tr("trade-lens-open"))
+        .size(ButtonSize::Small)
+        .show(ui);
+    let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("trade-lens-open-tip")));
+    cx.tariffs.map |= b.clicked() || keys::single(ui, "gov.tariff.map", 'M', b.rect);
     if let Some(f) = cx.view.and_then(|g| g.folder.as_ref()) {
         trade_folder::partners(ui, cx, f, table, &mut out);
     }
@@ -740,12 +364,16 @@ fn partners(
             ],
         ),
     );
+    let mut sales: Vec<f64> = v.partners.iter().map(|p| p.exports).collect();
+    sales.sort_by(|a, b| b.total_cmp(a));
+    let least = sales.get(TOP_PARTNERS - 1).copied().unwrap_or(0.0);
     let shown: Vec<&PartnerLine> = v
         .partners
         .iter()
         .enumerate()
         .filter(|(k, p)| {
             (*k < TOP_PARTNERS && p.imports > 0.0)
+                || (p.exports > 0.0 && p.exports >= least)
                 || table.partner(p.country) != Fixed::ZERO
                 || cx.tariffs.picked.contains(&p.tag)
         })
@@ -760,10 +388,20 @@ fn partners(
         .sort(i18n.tr("tariff-col-imports"), |a, b| {
             b.imports.total_cmp(&a.imports)
         })
+        .sort(i18n.tr("tariff-col-exports"), |a, b| {
+            b.exports.total_cmp(&a.exports)
+        })
         .show(ui, i18n, |p| country_name(i18n, &p.tag));
+    let page = super::list_tools::paged(ui, i18n, "tariff-partners", shown.len(), None);
     let c = partner_cols(ui, i18n);
     ui.horizontal(|ui| {
         text_cell(ui, c.name, false, faint(ui, i18n.tr("tariff-col-partner")));
+        text_cell(
+            ui,
+            c.exports,
+            true,
+            faint(ui, i18n.tr("tariff-col-exports")),
+        );
         text_cell(
             ui,
             c.imports,
@@ -784,36 +422,69 @@ fn partners(
         );
         text_cell(ui, c.rate, true, faint(ui, i18n.tr("tariff-col-effective")));
     });
-    for (row, p) in shown.iter().enumerate() {
+    for (row, p) in shown[page].iter().enumerate() {
         let pm = (table.partner(p.country).to_f64_lossy() * 1000.0).round() as i32;
         ui.horizontal(|ui| {
             text_cell(ui, c.name, false, body(ui, partner_name(cx, &p.tag)));
-            let imports = if p.imports > 0.0 {
-                money_short(i18n, p.imports)
-            } else {
-                "—".into()
-            };
-            text_cell(ui, c.imports, true, number(ui, imports));
-            let terms = if p.terms.is_empty() {
-                i18n.tr("tariff-agreement-none")
-            } else {
-                p.terms
-                    .iter()
-                    .map(|t| super::trade::term(i18n, *t))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            };
+            for (sum, width) in [(p.exports, c.exports), (p.imports, c.imports)] {
+                let sum = if sum > 0.0 {
+                    money_short(i18n, sum)
+                } else {
+                    "—".into()
+                };
+                text_cell(ui, width, true, number(ui, sum));
+            }
+            let said = super::trade::said(i18n, &p.terms);
             cell(ui, c.terms, false, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(terms)
-                            .font(sans(size::SMALL))
-                            .color(ink(ui).text_muted),
-                    )
-                    .truncate(),
-                );
+                if let Some(id) = p.union {
+                    let mut tip = said.covered.clone().unwrap_or_default();
+                    if !tip.is_empty() {
+                        tip.push('\n');
+                    }
+                    tip.push_str(&i18n.tr("tariff-union-open"));
+                    let to = bf_ui_kit::link(ui, &said.text);
+                    let to = to.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+                    let key = format!("gov.tariff.union.{}", p.tag);
+                    if to.clicked() || keys::item(ui, 'P', key, &format!("u{row}"), to.rect) {
+                        *cx.open_agreement = Some(id);
+                    }
+                    return;
+                }
+                let text = if p.terms.is_empty() {
+                    i18n.tr("tariff-agreement-none")
+                } else {
+                    said.text
+                };
+                let label = RichText::new(&text)
+                    .font(sans(size::SMALL))
+                    .color(ink(ui).text_muted);
+                let label = egui::Label::new(label)
+                    .truncate()
+                    .show_tooltip_when_elided(false);
+                let label = ui.add(label);
+                if !p.terms.is_empty() {
+                    label.on_hover_text(bf_ui_kit::tooltip_text(&text));
+                }
             });
             cell(ui, c.stepper, false, |ui| {
+                if p.union.is_some() {
+                    let tips = StepTips {
+                        family: 'P',
+                        id: &format!("gov.tariff.partner.{}", p.tag),
+                        row,
+                    };
+                    let tip = i18n.tr("tariff-union-no-points");
+                    stepper_wide(
+                        ui,
+                        &points(i18n, pm),
+                        c.step_value,
+                        &tip,
+                        false,
+                        false,
+                        tips,
+                    );
+                    return;
+                }
                 let step = stepper_typed(
                     ui,
                     &points(i18n, pm),
@@ -882,17 +553,20 @@ fn partners(
                 number(ui, rate(i18n, v.effective(table, p))),
             );
         });
-        if let Some((who, to)) = cx.tariffs.confirm.clone()
+        if p.union.is_some() {
+            if pm != 0 {
+                ui.horizontal(|ui| {
+                    ui.add_space(space::LG);
+                    bf_ui_kit::small(ui, &i18n.tr("tariff-union-kept"));
+                });
+            }
+        } else if let Some((who, to)) = cx.tariffs.confirm.clone()
             && who == p.tag
         {
             let name = country_name(i18n, &p.tag);
             let cap = v.limit(table, p).unwrap_or(Fixed::ZERO);
             let text = i18n.tr_args(
-                if cap == Fixed::ZERO {
-                    "tariff-breach-union"
-                } else {
-                    "tariff-breach-cap"
-                },
+                "tariff-breach-cap",
                 &[
                     ("partner", arg(name)),
                     ("rate", arg(rate(i18n, cap))),
@@ -943,11 +617,7 @@ fn partners(
                 }
             });
         } else if let Some(cap) = v.limit(table, p) {
-            let note = if cap == Fixed::ZERO {
-                i18n.tr("tariff-limit-union")
-            } else {
-                i18n.tr_args("tariff-limit-cap", &[("rate", arg(rate(i18n, cap)))])
-            };
+            let note = i18n.tr_args("tariff-limit-cap", &[("rate", arg(rate(i18n, cap)))]);
             ui.horizontal(|ui| {
                 ui.add_space(space::LG);
                 ui.label(

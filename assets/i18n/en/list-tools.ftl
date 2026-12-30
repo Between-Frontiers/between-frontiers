@@ -24,7 +24,6 @@ list-agreements-left = a party left
 list-breaches-ours = by us
 list-breaches-others = by others
 list-reputation-stained = broke a promise
-list-tariff-fixed = with a rate of their own
 list-partners-points = with points added or taken
 list-partners-agreement = with an agreement
 list-countries-sovereign = sovereign

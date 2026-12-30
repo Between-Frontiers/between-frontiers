@@ -21,7 +21,7 @@ pub struct BuildMarks {
     pub states: BTreeMap<u16, StateMark>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StateMark {
     /// Buildings of the kind chosen that stand.
     pub has: u32,
@@ -32,6 +32,8 @@ pub struct StateMark {
     /// The building cannot go up here.
     pub blocked: bool,
     pub short: Option<Short>,
+    /// How large the shortage is, in a word or two beside its sign.
+    pub lack: Option<String>,
 }
 
 /// A local good the state is short of.
@@ -185,8 +187,8 @@ impl MapView {
     }
 }
 
-/// The count on its strip of paper and, to its right, the shortage. One that would lie over a
-/// mark already there is left out: closer, both fit.
+/// The count on its strip of paper and, to its right, the shortage and its size. Where that would
+/// lie over a mark already there the size goes first, then the mark: closer, all fit.
 fn paint_mark(painter: &egui::Painter, at: Pos2, mark: &StateMark, taken: &mut Vec<Rect>) {
     let ink = colors::label_ink(255);
     let text = (mark.text()).map(|t| painter.layout_no_wrap(t, theme::sans_semibold(SIZE), ink));
@@ -200,10 +202,16 @@ fn paint_mark(painter: &egui::Painter, at: Pos2, mark: &StateMark, taken: &mut V
     };
     let words = text.as_ref().map_or(0.0, |g| g.size().x + 8.0 + flag);
     let sign = mark.short.map_or(0.0, |_| HALF * 2.0 + 3.0);
-    let all = Rect::from_center_size(at, vec2(words + sign, HALF * 2.0 + 2.0));
-    if taken.iter().any(|t| t.intersects(all)) {
+    let lack = (mark.lack.as_ref()).map(|t| {
+        painter.layout_no_wrap(t.clone(), theme::sans_semibold(SIGN), colors::power_short())
+    });
+    let size = |lack: f32| Rect::from_center_size(at, vec2(words + sign + lack, HALF * 2.0 + 2.0));
+    let clear = |r: &Rect| !taken.iter().any(|t| t.intersects(*r));
+    let whole = lack.map(|g| (size(g.size().x + 6.0), Some(g)));
+    let bare = (size(0.0), None);
+    let Some((all, lack)) = (whole.into_iter().chain([bare])).find(|(r, _)| clear(r)) else {
         return;
-    }
+    };
     taken.push(all.expand(2.0));
     if let Some(galley) = text {
         let strip = Rect::from_min_size(all.min, vec2(words, all.height()));
@@ -224,7 +232,14 @@ fn paint_mark(painter: &egui::Painter, at: Pos2, mark: &StateMark, taken: &mut V
         painter.galley(pos2(strip.left() + 4.0 + flag, y), galley, ink);
     }
     if let Some(short) = mark.short {
-        paint_short(painter, all.right_center() - vec2(HALF, 0.0), short);
+        let x = all.left() + words + sign - HALF;
+        if let Some(galley) = lack {
+            let strip = Rect::from_min_max(pos2(x, all.top() + 1.0), all.max - vec2(0.0, 1.0));
+            painter.rect_filled(strip, 2.0, colors::label_paper(240));
+            let at = pos2(x + HALF + 2.0, all.center().y - galley.size().y / 2.0);
+            painter.galley(at, galley, colors::power_short());
+        }
+        paint_short(painter, pos2(x, all.center().y), short);
     }
 }
 

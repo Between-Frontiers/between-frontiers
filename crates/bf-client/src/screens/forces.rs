@@ -2514,19 +2514,22 @@ fn school(
             Some(x) => pc(x),
             None => i18n.tr("folder-school-value"),
         };
-        let why = if fixed {
-            i18n.tr("school-fixed-note")
+        let (why, does) = if fixed {
+            (i18n.tr("school-fixed-note"), String::new())
         } else {
             // The folder's class is free: whoever takes the school pays for it.
             let cost = s.room_week * f64::from(s.reference) / 1000.0;
-            let [years] = years;
-            let cost = ("cost", arg(money_short(i18n, cost)));
-            i18n.tr_args("folder-school-why", &[years, cost])
+            let cost = [("cost", arg(money_short(i18n, cost)))];
+            (
+                i18n.tr_args("folder-school-why", &years),
+                i18n.tr_args("folder-school-take", &cost),
+            )
         };
         let (name, tip) = (i18n.tr("school-lever"), i18n.tr("school-note"));
         let who = money_folder::by_value(fixed);
         let texts = (&*name, &*value, &*tip);
-        let asked = money_folder::head_of(ui, i18n, money_folder::SCHOOL, texts, who, &why);
+        let mark = money_folder::SCHOOL;
+        let asked = money_folder::head_does(ui, i18n, mark, texts, who, &why, &does);
         if let Some(a) = asked {
             fixed = a == Act::Take;
         }

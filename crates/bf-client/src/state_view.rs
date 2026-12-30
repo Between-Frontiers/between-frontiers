@@ -1,6 +1,6 @@
 //! The figures of every state the simulation runs, for the state panel and the state lens: its
 //! people, jobs, household income, schooling and towns, the buildings it has and the works
-//! under way there. Read once a month, for every state at once (some hundreds, a few microseconds
+//! under way there. Read once a week, for every state at once (some hundreds, a few microseconds
 //! each), so a click on the map needs no round trip to the simulation.
 
 use bf_sim::econ::{Catalogue, Region, scarcity};

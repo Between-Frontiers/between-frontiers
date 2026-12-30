@@ -197,10 +197,10 @@ pub fn landing(ui: &Ui, x: Rangef, y: f32) {
 }
 
 /// A line of [`table`].
-pub struct TableRow<'a> {
+pub struct TableRow<'a, const N: usize = 3> {
     pub name: &'a str,
     /// Each figure, and whether it is a shortage.
-    pub cells: [(&'a str, bool); 3],
+    pub cells: [(&'a str, bool); N],
 }
 
 /// Between two columns of [`table`].
@@ -208,20 +208,22 @@ const BETWEEN: f32 = space::SM;
 
 /// The width of a column of figures: its share of the table, or the widest figure where that is
 /// more.
-fn column(width: f32, widest: f32) -> f32 {
-    (width * 0.22).clamp(56.0, 120.0).max(widest + BETWEEN)
+fn column(width: f32, widest: f32, n: usize) -> f32 {
+    (width * 0.66 / n as f32)
+        .clamp(56.0, 120.0)
+        .max(widest + BETWEEN)
 }
 
-/// A name and three figures: today, with the queue, with the order. A head that does not fit goes
-/// on under itself, and a figure is never cut.
-pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
+/// A name and its figures, such as today, with the queue and with the order; `name` heads the
+/// names. A head that does not fit goes on under itself, and a figure is never cut.
+pub fn table<const N: usize>(ui: &mut Ui, name: &str, heads: [&str; N], rows: &[TableRow<'_, N>]) {
     const ROW: f32 = 20.0;
     let width = ui.available_width();
     let inks = ink(ui);
     let painter = ui.painter().clone();
     let (small, strong) = (sans(size::SMALL), sans_semibold(size::SMALL));
     let typed = figure(ui, strong.clone());
-    let figures: Vec<[Arc<Galley>; 3]> = (rows.iter())
+    let figures: Vec<[Arc<Galley>; N]> = (rows.iter())
         .map(|r| {
             r.cells.map(|(text, short)| {
                 let tint = if short { inks.danger } else { inks.text };
@@ -233,9 +235,9 @@ pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
         })
         .collect();
     let widest = (figures.iter().flatten()).fold(0.0f32, |w, g| w.max(g.size().x));
-    let col = column(width, widest);
-    let first = width - col * 3.0;
-    let line = |ui: &mut Ui, name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; 3]| {
+    let col = column(width, widest, N);
+    let first = width - col * N as f32;
+    let line = |ui: &mut Ui, name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; N]| {
         let tall = cells
             .iter()
             .fold(name_shown.size().y, |h, g| h.max(g.size().y));
@@ -262,8 +264,7 @@ pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
         painter.layout_job(job)
     };
     let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-    let [name, a, b, c] = heads;
-    let cells = [a, b, c].map(|t| head(t, col - BETWEEN, Align::RIGHT));
+    let cells = heads.map(|t| head(t, col - BETWEEN, Align::RIGHT));
     line(ui, name, head(name, first - BETWEEN, Align::LEFT), &cells);
     for (r, cells) in rows.iter().zip(&figures) {
         let name = one_line(ui, r.name, small.clone(), inks.text, first - BETWEEN);
@@ -298,7 +299,8 @@ mod tests {
     use super::*;
     use crate::figures::tests::{context, drawn, sound, written};
 
-    const HEADS: [&str; 4] = ["Uso no estado", "Hoje", "Com a fila", "Com o pedido"];
+    const NAME: &str = "Uso no estado";
+    const HEADS: [&str; 3] = ["Hoje", "Com a fila", "Com o pedido"];
 
     fn shortages(ui: &mut Ui) {
         let none = ("sem oferta", true);
@@ -312,7 +314,7 @@ mod tests {
                 cells: [none, none, none],
             },
         ];
-        table(ui, HEADS, &rows);
+        table(ui, NAME, HEADS, &rows);
     }
 
     /// The texts cut with an ellipsis.
@@ -333,7 +335,7 @@ mod tests {
             assert!(area.width() <= width + 0.5, "{width}: {area:?}");
             for text in HEADS
                 .iter()
-                .chain(&["Transporte", "Eletricidade", "1.250%"])
+                .chain(&[NAME, "Transporte", "Eletricidade", "1.250%"])
             {
                 assert_eq!(written(&texts, text), 1, "{width}, {text}: {texts:?}");
             }
