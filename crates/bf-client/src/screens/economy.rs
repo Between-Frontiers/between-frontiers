@@ -679,7 +679,7 @@ fn none_yet(
     });
     let act = symbols.and_then(|(v, m)| {
         let act = methods::strip(ui, i18n, v, m, Target::Country);
-        if methods::is_open(ui, v, m, Target::Country) {
+        if methods::is_open(ui, m, Target::Country) {
             return act.or(methods::opened(ui, i18n, v, m, Target::Country));
         }
         act
@@ -751,7 +751,7 @@ fn strip(
             .layout(Layout::top_down(Align::Min)),
     );
     let act = methods::strip(&mut over, i18n, v, k, target);
-    if !methods::is_open(ui, v, k, target) {
+    if !methods::is_open(ui, k, target) {
         return act;
     }
     let under = ui.horizontal_top(|ui| {

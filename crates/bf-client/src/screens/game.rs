@@ -1792,7 +1792,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         state.selected_state = None;
     }
     if let Some(act) = method {
-        method_act(state, act, snap.date.year);
+        method_act(ui.ctx(), state, act, snap.date.year);
     }
     if open_history {
         open_track(state);
@@ -2204,7 +2204,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         );
         keep_window_place(shared, "economy", place, res.place_done);
         if let Some(act) = res.method {
-            method_act(state, act, snap.date.year);
+            method_act(ui.ctx(), state, act, snap.date.year);
         }
         if res.close {
             state.economy = None;
@@ -3409,10 +3409,15 @@ fn open_from_tile(
 }
 
 /// What a click on the symbol of a production method asks for.
-fn method_act(state: &mut State, act: super::methods::Act, year: i32) {
+fn method_act(ctx: &egui::Context, state: &mut State, act: super::methods::Act, year: i32) {
     let key = match act {
         super::methods::Act::Command(c) => {
             state.sim.send(Command::Issue(c));
+            return;
+        }
+        super::methods::Act::Ownership => {
+            super::laws::ask_group(ctx, "ownership");
+            open_folder(state, Tab::Laws);
             return;
         }
         super::methods::Act::Research(key) => key,

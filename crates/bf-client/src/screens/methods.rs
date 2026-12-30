@@ -56,6 +56,8 @@ pub enum Act {
     Command(GameCommand),
     /// Open the research on a technology.
     Research(String),
+    /// Open the ownership laws: the one in force does not let the government fix a method.
+    Ownership,
 }
 
 /// The card opened in place: one at a time.
@@ -68,13 +70,6 @@ struct Seen {
 
 fn seen_id() -> Id {
     Id::unique("methods.seen")
-}
-
-/// The strip where the government tried to fix a method under a law that refuses it.
-type Refused = (u16, Option<u32>);
-
-fn refused_id() -> Id {
-    Id::unique("methods.refused")
 }
 
 /// Width of the strip of `k`, with the word that opens the card.
@@ -134,26 +129,10 @@ fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
     if !v.rule_on || k.methods.len() < 2 {
         return None;
     }
-    set(Some(m.index))
-}
-
-/// Remembers a choice the ownership law refuses, to say so under the strip: the command goes to
-/// the simulation all the same, and the refusal is its own; unless the order would wait for its
-/// day, only to be refused then: `false`, it does not go.
-fn sent(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>, act: &Act) -> bool {
-    let mut goes = true;
-    if let Act::Command(GameCommand::SetMethod { method, .. }) = act {
-        let refused = method.is_some() && !v.may_fix;
-        goes = !refused || waiting::counts_from(ui.ctx(), Order::Method).is_none();
-        ui.data_mut(|d| {
-            if refused {
-                d.insert_temp(refused_id(), (k.kind, target.region()));
-            } else {
-                d.remove_temp::<Refused>(refused_id());
-            }
-        });
+    if !v.may_fix {
+        return Some(Act::Ownership);
     }
-    goes
+    set(Some(m.index))
 }
 
 /// The orders on the method of `k` that wait for their day.
@@ -214,11 +193,7 @@ pub fn strip(
                 });
                 if r.clicked() {
                     match act(v, k, m) {
-                        Some(a) => {
-                            if sent(ui, v, k, target, &a) {
-                                out = Some(a);
-                            }
-                        }
+                        Some(a) => out = Some(a),
                         // Nothing to choose: the click opens the card.
                         None => seen = Some(here(m.index)),
                     }
@@ -254,20 +229,14 @@ pub fn strip(
     out
 }
 
-fn refused(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>) -> bool {
-    let at = ui.data(|d| d.get_temp::<Refused>(refused_id()));
-    at == Some((k.kind, target.region())) && !v.may_fix
-}
-
 /// [`opened`] has something to show under the strip.
-pub fn is_open(ui: &Ui, v: &MethodsView, k: &KindMethods, target: Target<'_>) -> bool {
+pub fn is_open(ui: &Ui, k: &KindMethods, target: Target<'_>) -> bool {
     let seen = ui.data(|d| d.get_temp::<Seen>(seen_id()));
     seen.is_some_and(|s| s.kind == k.kind && s.region == target.region())
-        || refused(ui, v, k, target)
         || !given(ui, k).is_empty()
 }
 
-/// Under a strip: the refusal of the law, and the card where "see" opened it, with the choice in
+/// Under a strip: the orders that wait, and the card where "see" opened it, with the choice in
 /// words for the keyboard and the methods side by side.
 pub fn opened(
     ui: &mut Ui,
@@ -276,9 +245,6 @@ pub fn opened(
     k: &KindMethods,
     target: Target<'_>,
 ) -> Option<Act> {
-    if refused(ui, v, k, target) {
-        bf_ui_kit::warn(ui, &i18n.tr("methods-fixed-laissez"));
-    }
     for d in given(ui, k) {
         if let GameCommand::SetMethod { method, .. } = d.command {
             let m = method.and_then(|m| k.methods.get(usize::from(m)));
@@ -326,13 +292,14 @@ pub fn opened(
         if let Some(a) = act(v, k, m) {
             let label = i18n.tr(match &a {
                 Act::Research(_) => "methods-do-research",
+                Act::Ownership => "methods-do-law",
                 Act::Command(_) if k.fixed != Some(m.index) => "methods-do-fix",
                 Act::Command(_) if k.public => "methods-do-release-public",
                 Act::Command(_) => "methods-do-release",
             });
             let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
             let asked = b.clicked() || keys::single(ui, "methods.do", 'D', b.rect);
-            if asked && sent(ui, v, k, target, &a) {
+            if asked {
                 out = Some(a);
             }
         }
@@ -401,6 +368,7 @@ fn invitation(i18n: &I18n, act: Option<Act>, k: &KindMethods, m: &MethodRow) -> 
     i18n.tr(match act {
         None => "methods-click-see",
         Some(Act::Research(_)) => "methods-click-research",
+        Some(Act::Ownership) => "methods-click-law",
         Some(_) if k.fixed != Some(m.index) => "methods-click-fix",
         Some(_) if k.public => "methods-click-release-public",
         Some(_) => "methods-click-release",
