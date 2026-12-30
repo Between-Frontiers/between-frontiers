@@ -258,3 +258,40 @@ pub fn read(
         occupiers: list,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_garrison_is_whole_short_or_very_short() {
+        use Garrisoned::*;
+        for (kept, need, is) in [
+            (0, 0, Whole),
+            (1000, 1000, Whole),
+            (950, 1000, Whole),
+            (949, 1000, Short),
+            (500, 1000, Short),
+            (499, 1000, VeryShort),
+        ] {
+            assert_eq!(Garrisoned::of(kept, need), is, "{kept} of {need}");
+        }
+    }
+
+    #[test]
+    fn the_order_counts_the_formations_and_what_is_on_order() {
+        let of = |need, posts, ordered| Occupier {
+            by: "BRA".into(),
+            need,
+            kept: need,
+            posts,
+            unit: Some("garrison".into()),
+            per_element: 1000,
+            ordered,
+        };
+        assert_eq!(of(4200, 0, 0.0).missing(), 5);
+        assert_eq!(of(4200, 3000, 0.0).missing(), 2);
+        assert_eq!(of(4200, 3000, 1.0).missing(), 1);
+        assert_eq!(of(4200, 0, 9.0).missing(), 0);
+    }
+}
