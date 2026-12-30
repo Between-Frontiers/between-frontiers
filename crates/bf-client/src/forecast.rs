@@ -13,6 +13,7 @@
 use bf_sim::demography::DemographyState;
 use bf_sim::demography::education::EducationState;
 use bf_sim::econ::Economy;
+use bf_sim::econ::confidence::ConfidenceState;
 use bf_sim::econ::confidence_series::ConfidenceSeries;
 use bf_sim::econ::mood::MoodState;
 use bf_sim::econ::payments::PaymentsState;
@@ -46,7 +47,8 @@ struct People {
 /// What the month's investment day writes down of the confidence and of the share market.
 #[derive(Clone)]
 struct Readings {
-    confidence: ConfidenceSeries,
+    confidence: ConfidenceState,
+    series: ConfidenceSeries,
     mood: MoodState,
 }
 
@@ -153,7 +155,8 @@ impl Forecast {
             }
             if people && out.readings.is_none() && month_read(w) {
                 out.readings = Some(Readings {
-                    confidence: w.confidence_series.clone(),
+                    confidence: w.confidence.clone(),
+                    series: w.confidence_series.clone(),
                     mood: w.mood.clone(),
                 });
             }
@@ -197,7 +200,11 @@ impl Forecast {
             p.lay(&mut out);
         }
         if let Some(r) = self.readings.as_ref().filter(|_| on.readings) {
-            out.confidence_series.clone_from(&r.confidence);
+            if out.confidence.is_empty() {
+                out.confidence.clone_from(&r.confidence);
+                out.confidence.sync(&mut out.econ.markets);
+            }
+            out.confidence_series.clone_from(&r.series);
             out.mood.clone_from(&r.mood);
         }
         Some(out)

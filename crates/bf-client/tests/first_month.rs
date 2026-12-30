@@ -78,7 +78,8 @@ fn the_copy_leaves_the_campaign_where_it_was() {
     let over = f.over(s.world()).expect("nothing is closed");
     println!("over the world: {} us", at.elapsed().as_micros());
 
-    // Whatever is not an account of the week or of the people is the campaign's own.
+    // Whatever is not an account of the week, of the people or of the confidence is the
+    // campaign's own.
     let mut rest = over.clone();
     let own = s.world();
     rest.econ.clone_from(&own.econ);
@@ -88,6 +89,9 @@ fn the_copy_leaves_the_campaign_where_it_was() {
     rest.payments.clone_from(&own.payments);
     rest.sales.received.clone_from(&own.sales.received);
     rest.power_lines.sent.clone_from(&own.power_lines.sent);
+    rest.confidence.clone_from(&own.confidence);
+    rest.confidence_series.clone_from(&own.confidence_series);
+    rest.mood.clone_from(&own.mood);
     assert!(rest == *own, "the copy tells more than accounts");
     assert!(over.demography.waves == own.demography.waves);
     for (o, w) in over.econ.markets.iter().zip(&own.econ.markets) {
