@@ -300,6 +300,15 @@ impl FolderRoom {
         pos2(at.x.min(high).max(low), at.y.clamp(b.top(), foot))
     }
 
+    /// Where a folder of `size` stands, moved as `place` says. One that was not moved is whole on
+    /// the screen: with no room under the corner it goes up from it.
+    fn stand(&self, place: &WindowPlace, size: Vec2) -> Pos2 {
+        if place.offset == [0.0; 2] {
+            return clamp_into(Rect::from_min_size(self.corner, size), self.bounds).min;
+        }
+        self.reachable(self.corner + Vec2::from(place.offset), size)
+    }
+
     /// The rectangle of a folder that asks for `want`: at the corner, or where the player left the
     /// last one, always within reach. One that asks for more than [`Self::SIZE`] grows only as far
     /// as there is room from the corner on.
@@ -316,7 +325,7 @@ impl FolderRoom {
             let room = vec2(left.x.max(sure.x), sure.y);
             want.max(Self::MIN).min(room)
         };
-        let at = self.reachable(self.corner + Vec2::from(place.offset), size);
+        let at = self.stand(place, size);
         Rect::from_min_size(at, size)
     }
 
@@ -324,7 +333,7 @@ impl FolderRoom {
     /// `least`.
     pub fn rest(&self, place: &WindowPlace, least: Vec2) -> Rect {
         let least = least.min(self.bounds.size());
-        let at = self.reachable(self.corner + Vec2::from(place.offset), least);
+        let at = self.stand(place, least);
         Rect::from_min_size(at, (self.bounds.max - at).max(least))
     }
 }
