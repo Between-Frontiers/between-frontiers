@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::demography::AGE_GROUPS;
 use bf_sim::demography::education::initial;
+use bf_sim::game::Session;
+use laplace_schelling::calendar::Date;
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -108,4 +110,73 @@ fn units_are_whole_and_the_grown_start_meets_lee_and_lee() {
     let mean = sum / f64::from(n);
     println!("mean absolute gap in the schooled share of 15–64: {mean:.1} points over {n} units");
     assert!(mean < 1.0, "{mean}");
+}
+
+/// A country without a line starts its schooling from nothing, whatever its literacy: Ireland did,
+/// whose population series begins in 1950.
+#[test]
+fn every_country_has_a_line_for_its_metropole() {
+    let data = GameData::load(&root()).unwrap();
+    let file = data.education_1925.as_ref().expect("education.ron");
+    let missing: Vec<&str> = data
+        .countries
+        .countries
+        .iter()
+        .map(|c| c.tag.as_str())
+        .filter(|t| !file.units.iter().any(|u| !u.colonies && u.tag == *t))
+        .collect();
+    assert!(missing.is_empty(), "no schooling of 1925 for {missing:?}");
+}
+
+/// Share of the adults who read, per cent, by country: metropole and colonies.
+fn literacy_by_country(s: &Session) -> Vec<[Option<f64>; 2]> {
+    let w = s.sim.world();
+    let mut sums = vec![[(0.0, 0.0); 2]; w.econ.markets.len()];
+    for (r, ages) in w.econ.regions.iter().zip(&w.demography.ages) {
+        let adults = ages[3..].iter().sum::<i64>() as f64;
+        let (n, reads) = &mut sums[usize::from(r.market)][usize::from(r.colony)];
+        *n += adults;
+        *reads += adults * r.literacy.raw() as f64 / 10.0;
+    }
+    sums.iter()
+        .map(|c| c.map(|(n, reads)| (n > 0.0).then(|| reads / n)))
+        .collect()
+}
+
+/// The schooling is grown to the literacy the economy starts with, so the day it is born no
+/// country should learn or forget to read.
+#[test]
+fn the_start_keeps_each_country_s_literacy() {
+    let play = GameData::profile(&root().join("data"), "play").unwrap();
+    let data = GameData::load_with(&root(), &play).unwrap();
+    let mut s = Session::new(
+        data.new_world(),
+        1925,
+        Date::new(1925, 1, 1),
+        2,
+        Some(data.rules()),
+    );
+    let mut before = literacy_by_country(&s);
+    while s.sim.world().education.regions.is_empty() {
+        assert!(s.clock().date < Date::new(1925, 3, 1), "never born");
+        before = literacy_by_country(&s);
+        s.sim.step();
+    }
+    let born = s.clock().date;
+    while s.clock().date < Date::new(1925, 2, 16) {
+        s.sim.step();
+    }
+    let after = literacy_by_country(&s);
+    println!("born {born:?}; literacy of the adults, eve -> 16 February 1925");
+    let mut far = Vec::new();
+    for (((_, c), b), a) in s.sim.world().countries.iter().zip(&before).zip(&after) {
+        for (part, (b, a)) in ["metropole", "colonies"].iter().zip(b.iter().zip(a)) {
+            let (Some(b), Some(a)) = (b, a) else { continue };
+            if (a - b).abs() > 5.0 {
+                far.push(format!("{} {part} {b:.1} -> {a:.1}", c.tag));
+            }
+        }
+    }
+    println!("{}", far.join("\n"));
+    assert!(far.is_empty(), "{far:?}");
 }
