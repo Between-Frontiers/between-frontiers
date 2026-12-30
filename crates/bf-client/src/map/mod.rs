@@ -799,6 +799,8 @@ pub struct MapResponse {
     /// The front under the pointer, and the one clicked, where the fronts are drawn.
     pub hovered_front: Option<front_lines::Target>,
     pub clicked_front: Option<front_lines::Target>,
+    /// The enemy across the line under the pointer or clicked (tag).
+    pub front_enemy: Option<String>,
     /// The secondary button pressed and released on the spot; a drag with it moves the map.
     pub still_click: Option<StillClick>,
     /// The pointer over the map while it is drawn on ([`MapMode::Annotate`]).
@@ -1420,6 +1422,22 @@ impl MapView {
         }
     }
 
+    /// Where a country's name goes when an arrow or a counter of the fronts lies over its place:
+    /// down or up, still inside the `tall` of the country; where it was if nothing is free.
+    fn clear_of_fronts(&self, rect: Rect, camera: &Camera, r: Rect, tall: f32) -> Rect {
+        let shown = matches!(self.lens, lens::Lens::Political | lens::Lens::Fronts);
+        if !shown || !self.fronts.covers(rect, camera, r) {
+            return r;
+        }
+        let step = r.height() * 0.5;
+        let far = ((tall - r.height()) * 0.4 / step).max(0.0) as u8;
+        (1..=far)
+            .flat_map(|k| [f32::from(k), -f32::from(k)])
+            .map(|k| r.translate(Vec2::new(0.0, k * step)))
+            .find(|r| !self.fronts.covers(rect, camera, *r))
+            .unwrap_or(r)
+    }
+
     fn paint_labels(
         &self,
         ui: &Ui,
@@ -1459,6 +1477,7 @@ impl MapView {
             );
             let galley = painter.layout_job(job);
             let r = Align2::CENTER_CENTER.anchor_size(pos, galley.size());
+            let r = self.clear_of_fronts(rect, camera, r, label.extent.y * camera.zoom);
             if taken.iter().any(|t| t.intersects(r)) || clear.iter().any(|p| r.contains(*p)) {
                 continue;
             }

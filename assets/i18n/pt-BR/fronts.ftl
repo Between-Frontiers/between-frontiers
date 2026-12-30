@@ -186,3 +186,7 @@ fronts-map-coming-within = +{ $men } em até { $days ->
     [1] 1 dia
    *[other] { $days } dias
 }
+tip-fronts-click = Clique para abrir esta frente na janela Guerra.
+tip-fronts-line = Linha sem frente
+tip-fronts-line-click = Ninguém defende aqui: o inimigo entra sem combate onde atacar.
+    Clique para criar uma frente.

@@ -1060,8 +1060,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 tab: super::war::Tab::Fronts,
                 ..Default::default()
             };
-            if let crate::map::front_lines::Target::Front(id) = front {
-                window.fronts.focus = Some(id);
+            match front {
+                crate::map::front_lines::Target::Front(id) => window.fronts.focus = Some(id),
+                // No front there: choosing the states of a new one, the open ones already in.
+                crate::map::front_lines::Target::Uncovered => {
+                    window.fronts.pick = response.front_enemy.clone().map(|enemy| {
+                        let open: Vec<u16> = view.fronts.open_states(&enemy).collect();
+                        let front = None;
+                        let purpose = super::map_pick::Purpose::FrontStates { front, enemy };
+                        super::map_pick::Request::states(purpose, open)
+                    });
+                }
             }
             state.government = None;
             state.war = Some(window);
@@ -1305,6 +1314,23 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
             let (name, done) = super::lens_panel::landmark_tip(i18n, m);
             paint_tip(ui, pos, &name, &done, None);
+        } else if tips
+            && let Some(front) = response.hovered_front
+            && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+        {
+            let (title, does) = match front {
+                crate::map::front_lines::Target::Front(id) => {
+                    let row = world.live_fronts.as_ref().and_then(|v| v.front(id));
+                    let enemy = row.map_or("", |f| &f.enemy);
+                    let enemy = bf_i18n::Arg::String(crate::text::with_article(i18n, enemy));
+                    let title = i18n.tr_args("legend-fronts-front", &[("enemy", enemy)]);
+                    (title, "tip-fronts-click")
+                }
+                crate::map::front_lines::Target::Uncovered => {
+                    (i18n.tr("tip-fronts-line"), "tip-fronts-line-click")
+                }
+            };
+            paint_tip(ui, pos, &title, "", Some(&i18n.tr(does)));
         } else if tips
             && let Some(crate::map::power_lines::Target::Line(states)) = response.hovered_power
             && let Some(power) = &world.live_power
