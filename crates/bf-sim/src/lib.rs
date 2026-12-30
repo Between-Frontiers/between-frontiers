@@ -18,6 +18,7 @@ pub mod denounce;
 pub mod diplomacy;
 pub mod econ;
 pub mod economy;
+pub mod extinct;
 pub mod foreign_capital;
 pub mod foreign_stakes;
 pub mod game;

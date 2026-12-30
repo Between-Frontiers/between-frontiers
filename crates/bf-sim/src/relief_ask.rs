@@ -224,9 +224,7 @@ impl System<GameWorld> for ReliefAsks {
 
     fn apply(&self, ctx: &TickCtx, changes: Self::Changes, world: &mut GameWorld) {
         for (from, to, p) in changes {
-            let by_date = self.clauses.even_peace;
-            let table = &mut world.treaties.table;
-            table.propose_by(&from, &to, p, ctx.date, by_date);
+            crate::treaty_table::put(world, &self.clauses, &from, &to, p, ctx.date);
         }
     }
 }

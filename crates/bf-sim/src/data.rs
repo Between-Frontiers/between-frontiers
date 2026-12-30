@@ -2153,22 +2153,28 @@ impl GameData {
             communities: self.community_table.clone(),
             // NLD3: the debt at a secession follows the income of every state that leaves.
             // LM1: a country born of a secession starts with a volunteer army.
-            borders: Some(if switches.secession_debt || switches.born_volunteers {
-                Arc::new(crate::borders::BorderRules {
-                    secession_debt: switches.secession_debt,
-                    born_volunteers: self
-                        .politics
-                        .as_ref()
-                        .filter(|_| switches.born_volunteers)
-                        .and_then(|p| {
-                            let law = p.law("volunteer_army")?;
-                            Some((usize::from(p.laws[law].group), law as u16))
-                        }),
-                    ..(*self.border_rules).clone()
-                })
-            } else {
-                Arc::clone(&self.border_rules)
-            }),
+            borders: Some(
+                if switches.secession_debt
+                    || switches.born_volunteers
+                    || switches.gone_countries_leave
+                {
+                    Arc::new(crate::borders::BorderRules {
+                        secession_debt: switches.secession_debt,
+                        gone_leave: switches.gone_countries_leave,
+                        born_volunteers: self
+                            .politics
+                            .as_ref()
+                            .filter(|_| switches.born_volunteers)
+                            .and_then(|p| {
+                                let law = p.law("volunteer_army")?;
+                                Some((usize::from(p.laws[law].group), law as u16))
+                            }),
+                        ..(*self.border_rules).clone()
+                    })
+                } else {
+                    Arc::clone(&self.border_rules)
+                },
+            ),
             influence,
             war,
             ai_budget,
@@ -2226,6 +2232,7 @@ impl GameData {
                             c.within_cash = switches.payment_within_cash;
                             c.keeps_country = switches.country_not_for_sale;
                             c.even_peace = switches.even_peace;
+                            c.gone_leave = switches.gone_countries_leave;
                             c.war_will = (self.war.as_ref())
                                 .filter(|_| switches.war_will)
                                 .and_then(|w| {
@@ -2249,6 +2256,10 @@ impl GameData {
                                     _ => Vec::new(),
                                 });
                             c.relief = c.relief.filter(|_| switches.relief_small_loss);
+                            // The pacts the AI proposes to the player, in the account of them.
+                            c.security = (switches.ai_agreements && switches.negotiation)
+                                .then(|| self.ai_alliance_setup(&switches))
+                                .flatten();
                             // RV3: the claims the AI does not renounce at the table in peace.
                             c.land_lock =
                                 switches.land_not_for_sale.then(|| crate::treaty::LandLock {
@@ -2469,21 +2480,7 @@ impl GameData {
             },
             // IA16: the AI's alliances, by the honour account of IA4.
             // GV1: the hostility already holds the weight of the agendas that make tension.
-            ai_alliance: if switches.ai_alliance && switches.war {
-                self.alliance_setup(
-                    switches.ai_agreements,
-                    switches.negotiation,
-                    self.agendas_on(&switches).map(|g| {
-                        if self.agenda_tension_setup(&switches).is_some() {
-                            Arc::new(g.without_tension())
-                        } else {
-                            g
-                        }
-                    }),
-                )
-            } else {
-                None
-            },
+            ai_alliance: self.ai_alliance_setup(&switches),
             // FN16: the AI denounces or breaks a defence it would not honour.
             ai_denounce: if switches.ai_denounce && switches.ai_alliance && switches.war {
                 self.alliance_setup(switches.ai_agreements, switches.negotiation, None)
@@ -2757,6 +2754,24 @@ impl GameData {
             mil: Arc::new(war.military.clone()),
             irregular: war.military.unit("irregular")?,
         }))
+    }
+
+    /// The January step of the AI's alliances (`Switches::ai_alliance`).
+    fn ai_alliance_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::alliance::AllianceSetup>> {
+        if !switches.ai_alliance || !switches.war {
+            return None;
+        }
+        let agendas = self.agendas_on(switches).map(|g| {
+            if self.agenda_tension_setup(switches).is_some() {
+                Arc::new(g.without_tension())
+            } else {
+                g
+            }
+        });
+        self.alliance_setup(switches.ai_agreements, switches.negotiation, agendas)
     }
 
     /// What the AI's alliances need (`alliance::AllianceSetup`).
@@ -3227,6 +3242,7 @@ impl GameData {
         let cat = &self.catalogue;
         Some(crate::relations::RelationsSetup {
             rules,
+            gone_leave: self.switches.gone_countries_leave,
             owner_1925: start.econ.regions.iter().map(|r| r.market).collect(),
             state_borders: self.state_borders(),
             goods: [

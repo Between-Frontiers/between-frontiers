@@ -97,6 +97,7 @@ fn weigh(s: &Session, p: &Proposal) -> Weighed {
         end_years: conduct.unwrap_or(0),
         own_victory: true,
         today: Some(s.clock().date),
+        answers: None,
     };
     treaty_view::weigh(s.world(), catalogue(), ME, FOE, p, true, peace)
 }
