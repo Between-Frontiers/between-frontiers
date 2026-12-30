@@ -1720,7 +1720,15 @@ ensina: a experiência de combate segue na doutrina (`war::doctrine`).
   | República Dominicana (polícia nacional) | 3.000 | Costa Rica | 325 | | |
 
   - Islândia e Panamá não tinham exército, segundo a mesma fonte.
-  - Venezuela e Libéria aparecem na fonte sem um total do exército, e ficam sem linha.
+  - Venezuela e Libéria aparecem na fonte sem um total do exército, e ficam sem linha. O Sião também: a fonte dá dez
+    divisões e nenhum total (1928, pp. 1290–1291), e ele começa só com os três contratorpedeiros do `forces.ron`.
+  - **Uruguai (chave própria, `forces_1925_join`, desligada; ligada no perfil `play`).** O `forces.ron` só tinha os três
+    navios dele, e uma linha neste arquivo para um país que já está no outro era ignorada na carga: invadido, ele não
+    punha ninguém na linha. Com a chave, as linhas dos dois arquivos somam, e ele começa com 8.252 homens, o efetivo de
+    paz de 1926 (1928, p. 1364: 788 oficiais e 7.464 praças). Não são os 10.400 da edição de 1922, que descreve um
+    exército mais antigo e maior (21 batalhões de linha contra 19, 10 regimentos de cavalaria contra 9). A Guarda
+    Nacional, "nominalmente cerca de 100.000", fica de fora como as outras milícias. Número lido no texto do OCR, e não
+    na imagem da página: um 5 lido como 6 mudaria o total em algumas dezenas de homens. Só vale em campanha nova.
   - **Sem fonte, que não é o mesmo que sem exército:** San Marino, Mônaco, Liechtenstein, Andorra, Danzig, Tibete, Butão,
     Hejaz, Nejd, Iêmen, Omã, Kuwait, Transjordânia, Terra Nova, Sarre, Mongólia e Tuva.
   - Reserva, milícia e irregulares ficam de fora. Medida em 60 anos com cinco sementes: a regra não passou no
