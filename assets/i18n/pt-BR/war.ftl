@@ -550,6 +550,10 @@ orders-weeks = { $weeks } sem.
 orders-modernizing = Da { $from } geração, até { $most } por ano passam sozinhos à { $to } enquanto sobrar verba.
 
 # A geração como método de produção (`generation_choice`)
+orders-ladder-order = Geração do pedido
+orders-change-to = Trocar para a { $generation } ›
+orders-change-replace = Repor pela { $generation } ›
+orders-change-see = Ver a troca para a { $generation } ›
 orders-change-land = Geração da tropa
 orders-change-built = Geração da reposição
 orders-change-tip-land = As tropas mudam por turmas semanais, as mais antigas primeiro. Cada turma perde parte do treino, entrega o que a geração nova não usa e só volta ao serviço quando acaba o treino dela.

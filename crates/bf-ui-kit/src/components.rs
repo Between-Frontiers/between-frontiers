@@ -113,6 +113,12 @@ pub fn picked_row(ui: &Ui, row: egui::Rect) {
     ui.painter().rect_filled(bar, 0.0, ink(ui).accent);
 }
 
+/// The ring around what a link led to, inside `rect`.
+pub fn ring(ui: &Ui, rect: egui::Rect) {
+    let line = Stroke::new(2.0, ink(ui).accent);
+    (ui.painter()).rect_stroke(rect, 2.0, line, egui::StrokeKind::Inside);
+}
+
 pub fn body(ui: &mut Ui, text: &str) -> Response {
     ui.add(
         egui::Label::new(

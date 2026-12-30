@@ -2765,6 +2765,28 @@ mod tests {
         assert_eq!(read(&w, 1, false).mark, Mark::Good);
     }
 
+    /// A refusal decided by the balance is turned by a payment that covers it, or by dropping what
+    /// weighs most; one decided by something else is not.
+    #[test]
+    fn what_would_turn_a_refusal() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/diplomacy/clauses.ron");
+        let text = std::fs::read_to_string(file).expect("the catalogue");
+        let catalogue: ClauseCatalogue = ron::from_str(&text).expect("the catalogue");
+        let clauses = || vec![(payment(), false), (cession(), true)];
+        let mut w = weighed(clauses(), -2.0e9, Likely::Refuse(None));
+        w.other_account.clauses = vec![-3.0e9, 1.0e9];
+        let by = levers(&w, &catalogue, 1.0e12);
+        assert_eq!(by.drop, Some(0));
+        assert!(by.pay.is_some_and(|p| p > 2.0e9 && p < 2.3e9), "{by:?}");
+        w.likely = Some(Likely::Accept);
+        assert_eq!(levers(&w, &catalogue, 1.0e12), Levers::default());
+        // The only clause is not offered to be dropped: nothing would be left to send.
+        let mut w = weighed(vec![(payment(), false)], -1.0e9, Likely::Refuse(None));
+        w.other_account.clauses = vec![-1.0e9];
+        assert_eq!(levers(&w, &catalogue, 1.0e12).drop, None);
+    }
+
     #[test]
     fn the_answer_is_the_one_of_the_simulation_and_not_the_sign_of_the_balance() {
         let w = weighed(vec![(payment(), false)], 5.0e9, Likely::Refuse(None));

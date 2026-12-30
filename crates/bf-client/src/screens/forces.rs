@@ -2268,6 +2268,10 @@ pub struct OrdersUi {
     pub settled: bool,
     /// The last generation and pace chosen for a type, shown as chosen until the views have it.
     pub changing: Option<(String, Option<u8>, bf_sim::war::refit::Pace)>,
+    /// The generation the sheet's link led to in the table of the change, from 0, ringed there
+    /// until something is chosen (the pace, where that one is on hold), and whether it is still
+    /// to be scrolled to.
+    pub change_led: Option<(u8, bool)>,
     /// The queue was opened from the table, and closing it goes back there.
     pub from_table: bool,
     /// Elements to order (0 reads as 1).

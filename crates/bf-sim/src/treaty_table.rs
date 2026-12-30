@@ -24,6 +24,7 @@ use crate::treaty::{
     ClauseCatalogue, ClauseKind, Currency, DebtTerms, EvalInputs, Front, Proposal, Side, Valuation,
     ValueLine, ValueTerm, evaluate,
 };
+use crate::war::will::Stance;
 
 /// Weeks the other side has to answer (design choice, as the demands of independence).
 pub const DEADLINE_WEEKS: u16 = 4;
@@ -326,7 +327,8 @@ pub fn land_worth(
 }
 
 /// The states clause `i` of `p` cedes, with what they are worth together; `None` for another
-/// clause, a cession with several givers or receivers, land not for sale, or two countries at war.
+/// clause, a cession with several givers or receivers, land not for sale, or two countries at war,
+/// unless the giver does not want out of it (`Switches::war_will`): it asks the price of peace.
 pub(crate) fn land_sold(
     world: &GameWorld,
     cat: &ClauseCatalogue,
@@ -342,7 +344,14 @@ pub(crate) fn land_sold(
         _ => None,
     };
     let (giver, receiver) = (one(&c.giver)?, one(&c.receiver)?);
-    if giver == receiver || states.is_empty() || world.war.conflicts.at_war(giver, receiver) {
+    if giver == receiver || states.is_empty() {
+        return None;
+    }
+    if world.war.conflicts.at_war(giver, receiver)
+        && !crate::treaty::side_members(&c.giver, p)
+            .iter()
+            .any(|t| crate::war::will::fights_on(world, cat, p, t))
+    {
         return None;
     }
     states
@@ -532,6 +541,17 @@ pub fn ends_undefeated(
     if !cat.keeps_country || !p.clauses.iter().any(gives_land) {
         return false;
     }
+    gives_itself_up(world, cat, p, party)
+}
+
+/// Whether `p` ends `party` in favour of a country it is at war with, while its government has not
+/// fallen: what [`ends_undefeated`] refuses, and with `Switches::war_will` it does not offer.
+pub fn gives_itself_up(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+) -> bool {
     let Some(me) = index_of(world, party) else {
         return false;
     };
@@ -769,6 +789,31 @@ pub fn respond(
     respond_with(world, cat, p, party, may_counter, Fixed::ZERO)
 }
 
+/// Whether `party` signs the end of its war at a balance of exactly zero: `Switches::even_peace`,
+/// and with `Switches::war_will` by how it stands in the war ([`crate::war::will`]).
+fn at_zero(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &str) -> bool {
+    match crate::war::will::reading(world, cat, p, party).map(|r| r.stance) {
+        Some(Stance::Fights) => crate::war::will::gains_land(p, party),
+        Some(Stance::Holds | Stance::Stalled) => true,
+        Some(Stance::WantsOut) | None => cat.even_peace,
+    }
+}
+
+/// What the end of the war weighs in `party`'s answer to `p`: [`war_end`], and with
+/// `Switches::war_will` nothing to a government that does not want out of the war.
+pub fn end_worth(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+    end_years: u32,
+) -> Fixed {
+    match crate::war::will::reading(world, cat, p, party).map(|r| r.stance) {
+        Some(Stance::Holds | Stance::Fights | Stance::Stalled) => Fixed::ZERO,
+        Some(Stance::WantsOut) | None => war_end(world, p, party, end_years),
+    }
+}
+
 /// [`respond`] with `bonus` added to every balance: FN9's end of the war ([`war_end`]). The loss a
 /// creditor takes to ease a debtor joins it (AD4, [`crate::debt_relief::tolerated`]).
 pub fn respond_with(
@@ -784,6 +829,9 @@ pub fn respond_with(
     }
     if ends_undefeated(world, cat, p, party) {
         return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
+    }
+    if crate::war::will::keeps_land(world, cat, p, party) {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
     }
     // PG1: more at sight than the treasury can pay is not signed. It offers what it can pay, if
     // the rest of the treaty still suits it.
@@ -811,7 +859,7 @@ pub fn respond_with(
         v
     };
     let v = account(world, cat, p, party);
-    let even = v.total == Fixed::ZERO && cat.even_peace && ends_war(world, p);
+    let even = v.total == Fixed::ZERO && at_zero(world, cat, p, party) && ends_war(world, p);
     if v.total > Fixed::ZERO || even {
         return (ProposalAnswer::Accept, None);
     }
@@ -993,7 +1041,7 @@ fn members_refuse(
         &p.proposal.side_b
     };
     for m in side.iter().filter(|m| **m != p.to && !is_player(world, m)) {
-        let bonus = war_end(world, &p.proposal, m, end_years);
+        let bonus = end_worth(world, cat, &p.proposal, m, end_years);
         let (answer, why) = respond_with(world, cat, &p.proposal, m, false, bonus);
         if answer != ProposalAnswer::Accept {
             return Some(why);
@@ -1014,7 +1062,7 @@ pub fn ai_answer(
     let (answer, why) = if own_victory_accepted && own_victory(world, p) {
         (ProposalAnswer::Accept, None)
     } else {
-        let bonus = war_end(world, &p.proposal, &p.to, end_years);
+        let bonus = end_worth(world, cat, &p.proposal, &p.to, end_years);
         respond_with(world, cat, &p.proposal, &p.to, p.round < MAX_ROUNDS, bonus)
     };
     // RV3d: between two AIs, the full price is not enough to sell land.

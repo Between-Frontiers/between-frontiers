@@ -587,6 +587,7 @@ fn orders(ui: &mut Ui) {
             name,
             note: "",
             locked,
+            link: None,
         };
         ladder(
             ui,
