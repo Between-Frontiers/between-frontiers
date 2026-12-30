@@ -1,0 +1,19 @@
+// The orders of the campaign the CI plays on both systems with the profile the game opens with
+// (`bf-bench --orders`). It saves and reloads on 20 January and 2 March: there are orders before,
+// between and on the day of a reload.
+[
+    ((year: 1925, month: 1, day: 1), ChoosePlayer(tag: "BRA")),
+    ((year: 1925, month: 1, day: 8), SetGoodsTariff(tag: "BRA", goods: [0, 1, 2], per_mille: Some(400))),
+    ((year: 1925, month: 1, day: 8), SetTreasury(tag: "BRA", reserve_weeks: Some(26), surplus: Some(Repay))),
+    ((year: 1925, month: 1, day: 12), Liberate(by: "BRA", states: ["BRA-RS"], tag: None, subject: false)),
+    ((year: 1925, month: 1, day: 20), OrderForces(tag: "BRA", unit: "infantry", elements: 5, colonial: false)),
+    ((year: 1925, month: 2, day: 3), ProposeTreaty(tag: "BRA", to: "X00", proposal: (
+        side_a: ["BRA"],
+        side_b: ["X00"],
+        clauses: [(kind: NonAggression, giver: All, receiver: All)],
+        term_years: Some(10),
+        notice_years: 1,
+    ))),
+    ((year: 1925, month: 3, day: 2), SetPayroll(tag: "BRA", per_mille: Some((900, 1100)))),
+    ((year: 1925, month: 3, day: 9), SetPartnerTariff(tag: "BRA", partner: "ARG", per_mille: Some(50), breach: false)),
+]
