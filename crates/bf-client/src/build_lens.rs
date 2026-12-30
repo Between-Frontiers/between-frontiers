@@ -236,7 +236,7 @@ fn kinds(
                 if public.category_of(k).is_none() && !rules.switches.state_industry {
                     continue;
                 }
-                let why = |r: &u32| country.refusal(*r, kind, 0);
+                let why = |r: &u32| country.refusal(*r, kind);
                 let mut whys = mine.iter().map(why).peekable();
                 if whys.peek().is_none() {
                     continue;
@@ -327,9 +327,7 @@ fn places(
                 queued,
                 first: works.ordered
                     && first.is_some_and(|k| k.region == region && of_kind(k.kind)),
-                refusal: kind
-                    .filter(|_| !open)
-                    .map(|k| country.refusal(region, k, 0)),
+                refusal: kind.filter(|_| !open).map(|k| country.refusal(region, k)),
                 short: country.shortage(region).map(|(when, g)| {
                     let key = &rules.catalogue.goods[usize::from(g)].key;
                     (when, key.clone())

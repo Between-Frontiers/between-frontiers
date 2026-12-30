@@ -232,7 +232,7 @@ fn icon(kind: Kind) -> Icon {
         Kind::BorderRefused => Icon::Map,
         Kind::Law => Icon::Scales,
         Kind::Technology => Icon::Flask,
-        Kind::LargeWork => Icon::Works,
+        Kind::LargeWork | Kind::OrderRefused => Icon::Works,
         Kind::CampaignEnded => Icon::Book,
     }
 }
@@ -259,6 +259,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::History => "notices-go-history",
         Goto::Research => "notices-go-research",
         Goto::Works => "notices-go-works",
+        Goto::Line(..) => "notices-go-line",
         Goto::Laws => "notices-go-laws",
         Goto::Nowhere => return None,
     }))
@@ -293,6 +294,7 @@ fn many(kind: Kind) -> Option<&'static str> {
         Kind::AgendaAgainst => "notices-many-agenda-against",
         Kind::PushAgainst => "notices-many-push-against",
         Kind::BorderRefused => "notices-many-border-refused",
+        Kind::OrderRefused => "notices-many-order-refused",
         Kind::PartnerLeft => "notices-many-partner-left",
         Kind::TableAnswer => "notices-many-table-answer",
         Kind::Law => "notices-many-law",
@@ -497,6 +499,10 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                     i18n.tr_args("notices-crowd-cause", &cause),
                 ],
             )
+        }
+        What::OrderRefused(what) => {
+            let (title, why) = what.words(i18n, src.world);
+            (title, vec![why])
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
         What::TableAnswer(l) => table_answer(i18n, src.world, l),

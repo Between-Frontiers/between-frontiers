@@ -16,6 +16,7 @@ use super::government::TabContext;
 use super::works::{BAR, Columns, ROW, cell, name_cell, progress_bar, ready, share, state_name};
 use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
+use crate::refusals;
 use crate::waiting;
 use crate::works_view::{BuildKind, WorksView};
 
@@ -760,6 +761,7 @@ fn table(
         return;
     }
     waiting::from_line(ui, i18n, waiting::Order::Line);
+    not_taken(ui, i18n, cx.world, o.border);
     let build = build_button(ui, i18n, o);
     if let Some(row) = row {
         let ends = [said, build.rect.bottom() + space::SM];
@@ -775,6 +777,16 @@ fn table(
         });
         cx.works.lines.picked = None;
     }
+}
+
+/// Today's refusal of a line on `border`.
+pub fn not_taken(ui: &mut Ui, i18n: &I18n, world: &World, border: (u32, u32)) {
+    refusals::here(
+        ui,
+        i18n,
+        world,
+        |r| matches!(r, refusals::Dropped::Line { border: b, .. } if *b == border),
+    );
 }
 
 /// Which line was picked, what it is, what it loses and when it would be ready.

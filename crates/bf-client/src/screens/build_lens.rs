@@ -16,12 +16,13 @@ use egui::{Popup, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use laplace_schelling::calendar::Date;
 
 use super::works::{ready, share, state_name};
-use crate::build_balance::{Cover, Refusal, When};
+use crate::build_balance::{Cover, When};
 use crate::build_lens::{Ask, Closed, GoodCell, KindLine, LensView, LotLine, PlaceLine};
 use crate::build_orders::BuildOrder;
 use crate::good_situation::{Situation, Why};
 use crate::hud::GAP;
 use crate::keys;
+use crate::refusals::work_text;
 use crate::text::{folded, money_short, month_year};
 use crate::works_view::{WorkRow, WorksView};
 use crate::world::World;
@@ -916,7 +917,7 @@ fn notes(ui: &mut Ui, src: &Sources<'_>, kind: &KindLine, lot: &LotLine) {
     }
     if n == 0 {
         if let Some(why) = lot.order.refusal {
-            bf_ui_kit::small(ui, &refusal(i18n, why));
+            bf_ui_kit::small(ui, &work_text(i18n, why));
         }
         return;
     }
@@ -967,18 +968,6 @@ fn legend(ui: &mut Ui, i18n: &I18n) {
     });
 }
 
-fn refusal(i18n: &I18n, why: Refusal) -> String {
-    match why {
-        Refusal::Occupied => i18n.tr("build-refusal-occupied"),
-        Refusal::Foreign => i18n.tr("build-refusal-foreign"),
-        Refusal::NoCoast => i18n.tr("build-refusal-coast"),
-        Refusal::Full(0) => i18n.tr("build-refusal-none"),
-        Refusal::Full(n) => i18n.tr_args("build-refusal-full", &[("n", arg(n.to_string()))]),
-        Refusal::Unknown => i18n.tr("build-refusal-unknown"),
-        Refusal::NotTheirs => i18n.tr("build-refusal-private"),
-    }
-}
-
 /// What the state under the pointer says, beside the pointer.
 fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2, room: Rect) {
     const WIDTH: f32 = 340.0;
@@ -1014,7 +1003,7 @@ fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2
                 ];
                 bf_ui_kit::small(ui, &i18n.tr_args("build-place-count", &args));
                 if let Some(why) = place.refusal {
-                    bf_ui_kit::warn(ui, &refusal(i18n, why));
+                    bf_ui_kit::warn(ui, &work_text(i18n, why));
                 }
                 let lot = lot_of(src, lens).filter(|l| l.state == state);
                 let Some(lot) = lot else {

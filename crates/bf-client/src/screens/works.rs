@@ -25,6 +25,7 @@ use laplace_schelling::calendar::Date;
 
 use super::government::TabContext;
 use crate::keys::{self, Tip};
+use crate::refusals;
 use crate::text::money;
 use crate::works_view::{WorkRow, WorksView};
 
@@ -734,6 +735,10 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     } else {
         &view.buildable
     };
+    // A building with no room left leaves the list: the refusal stands over it.
+    refusals::here(ui, i18n, cx.world, |r| {
+        matches!(r, refusals::Dropped::Work { .. })
+    });
     if list.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("works-nothing-buildable"));
         return;

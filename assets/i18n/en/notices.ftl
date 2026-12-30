@@ -55,12 +55,14 @@ notices-go-budget = See the Budget
 notices-go-history = See the historical track
 notices-go-research = Open Research
 notices-go-works = See the Works
+notices-go-line = Open the border
 notices-go-laws = See the Laws
 
 ## Several of one kind
 notices-many-agenda-against = { $n } agendas against us
 notices-many-push-against = { $n } peoples press for war against us
 notices-many-border-refused = { $n } border changes did not happen
+notices-many-order-refused = { $n } works did not begin
 notices-many-partner-left = { $n } pacts broken
 notices-many-table-answer = { $n } answers to our proposals
 notices-many-law = { $n } new laws

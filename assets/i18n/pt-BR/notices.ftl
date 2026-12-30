@@ -55,12 +55,14 @@ notices-go-budget = Ver o Orçamento
 notices-go-history = Ver o trilho histórico
 notices-go-research = Abrir a Pesquisa
 notices-go-works = Ver as Obras
+notices-go-line = Abrir a divisa
 notices-go-laws = Ver as Leis
 
 ## Vários do mesmo tipo
 notices-many-agenda-against = { $n } agendas contra nós
 notices-many-push-against = { $n } povos cobram guerra contra nós
 notices-many-border-refused = { $n } mudanças de fronteira não aconteceram
+notices-many-order-refused = { $n } obras não começaram
 notices-many-partner-left = { $n } pactos rompidos
 notices-many-table-answer = { $n } respostas às nossas propostas
 notices-many-law = { $n } leis novas

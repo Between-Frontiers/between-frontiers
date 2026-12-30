@@ -85,6 +85,7 @@ build-place-top = Na frente das outras obras públicas
 build-place-fewer = Cabem só { $n }
 build-refusal-occupied = Ocupado pelo inimigo
 build-refusal-foreign = Terra de outro país
+build-refusal-held = Em terra ocupada só cabem ferrovia e estrada
 build-refusal-coast = Sem litoral
 build-refusal-none = Não tem o recurso ou a terra que este prédio usa
 build-refusal-full = Todo o recurso ou a terra já está em uso ({ $n })

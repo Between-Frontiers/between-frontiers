@@ -65,6 +65,7 @@ pub enum Kind {
     PushAgainst,
     Crowd,
     BorderRefused,
+    OrderRefused,
     PartnerLeft,
     TableAnswer,
     Law,
@@ -102,6 +103,7 @@ impl Kind {
             Kind::PushAgainst => "push-against",
             Kind::Crowd => "crowd",
             Kind::BorderRefused => "border-refused",
+            Kind::OrderRefused => "order-refused",
             Kind::PartnerLeft => "partner-left",
             Kind::TableAnswer => "table-answer",
             Kind::Law => "law",
@@ -166,6 +168,8 @@ pub enum What {
     },
     /// The operation; the simulation keeps the reason in its own words, which are not shown.
     BorderRefused(Box<Operation>),
+    /// A work or a line the simulation did not take.
+    OrderRefused(crate::refusals::Dropped),
     PartnerLeft {
         agreement: String,
         by: String,
@@ -206,6 +210,8 @@ pub enum Goto {
     History,
     Research,
     Works,
+    /// The line between two regions, among the works.
+    Line(u32, u32),
     Laws,
     /// Told and nothing else.
     Nowhere,
@@ -644,6 +650,7 @@ fn read(snap: &Snapshot, proposals: bool, memory: &mut Memory) -> Reading {
         offers(snap, proposals, &mut out);
         money(snap, &mut out);
         borders(snap, &mut out);
+        orders(snap, &mut out);
         laws(snap, &mut out);
         research(snap, memory, &mut out);
         works(snap, memory, &mut out);
@@ -1004,6 +1011,25 @@ fn borders(snap: &Snapshot, out: &mut Vec<Event>) {
             What::BorderRefused(Box::new(op.clone())),
             Goto::Entry(crate::screens::journal::AGREEMENTS.to_owned()),
             *date,
+        ));
+    }
+}
+
+/// The works and the lines the player asked for that did not begin.
+fn orders(snap: &Snapshot, out: &mut Vec<Event>) {
+    use crate::refusals::Dropped;
+    for r in snap.dropped.iter() {
+        let to = match &r.what {
+            Dropped::Work { .. } => Goto::Works,
+            Dropped::Line { border, .. } => Goto::Line(border.0, border.1),
+        };
+        out.push(news(
+            format!("order.{}", r.n),
+            Kind::OrderRefused,
+            Nature::Bad,
+            What::OrderRefused(r.what.clone()),
+            to,
+            r.date,
         ));
     }
 }

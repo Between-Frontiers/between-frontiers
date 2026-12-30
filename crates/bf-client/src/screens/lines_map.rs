@@ -434,10 +434,17 @@ fn card(
         });
     });
     match (wires.picked, wires.from) {
-        (Some(states), _) => match work {
-            Some(row) => going_up(ui, src, view, (states, row), waiting, &mut out),
-            None => chosen(ui, src, view, states, &mut out),
-        },
+        (Some(states), _) => {
+            let ids = states.map(|s| (s + 1) as u16);
+            crate::refusals::here(ui, i18n, src.world, |r| {
+                matches!(r, crate::refusals::Dropped::Line { states, .. }
+                    if *states == ids || [states[1], states[0]] == ids)
+            });
+            match work {
+                Some(row) => going_up(ui, src, view, (states, row), waiting, &mut out),
+                None => chosen(ui, src, view, states, &mut out),
+            }
+        }
         (None, Some(from)) => {
             let under = src.seen.iter().filter(|p| rect.expand(NODE).contains(**p));
             let outside = src.outside + under.count();

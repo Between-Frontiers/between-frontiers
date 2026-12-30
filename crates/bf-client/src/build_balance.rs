@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use bf_sim::econ::levers::WorkRequest;
 use bf_sim::econ::monthly::{StateRule, accept_one};
 use bf_sim::econ::public::level_ceiling;
+use bf_sim::econ::refusal::of_work;
 use bf_sim::econ::{Catalogue, Market, Project, Region, Unlocks};
 use bf_sim::game::{GameWorld, Switches};
 use bf_sim::research::TechTree;
@@ -187,23 +188,8 @@ impl LocalLine {
     }
 }
 
-/// Why a state takes no work of a building.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Refusal {
-    /// An enemy holds it.
-    Occupied,
-    /// Another country's land.
-    Foreign,
-    /// A port without a coast.
-    NoCoast,
-    /// All the deposits or the land it has are taken, by levels built and in the queue; zero when
-    /// it has none.
-    Full(i64),
-    /// No method of it is known.
-    Unknown,
-    /// Not the state's to build.
-    NotTheirs,
-}
+/// Why a state takes no work of a building, as the simulation says.
+pub use bf_sim::econ::refusal::WorkRefusal as Refusal;
 
 /// An order of `kind`, read against the country and one of its states.
 #[derive(Clone, Debug, PartialEq)]
@@ -348,8 +334,7 @@ impl<'a> Country<'a> {
 
     /// An order of `n` levels of `kind` in `region`.
     pub fn order(&self, region: u32, kind: u16, n: usize) -> Order {
-        let works = self.accepted(region, kind, n);
-        let refusal = (works.len() < n).then(|| self.refusal(region, kind, works.len()));
+        let (works, refusal) = self.accepted(region, kind, n);
         let mut change = Change::default();
         for p in &works {
             let tfp = self.tfp(region, kind);
@@ -472,8 +457,9 @@ impl<'a> Country<'a> {
         held(self.cat, &self.figures(g))
     }
 
-    /// The first `n` works the simulation would take, each counting those before it.
-    fn accepted(&self, region: u32, kind: u16, n: usize) -> Vec<Project> {
+    /// The first `n` works the simulation would take, each counting those before it, and why there
+    /// are fewer.
+    fn accepted(&self, region: u32, kind: u16, n: usize) -> (Vec<Project>, Option<Refusal>) {
         let state = self.switches.state_industry.then_some(StateRule {
             fixed_methods: self.switches.fixed_methods,
             wage_floor: self.switches.small_market_wage_floor,
@@ -502,41 +488,25 @@ impl<'a> Country<'a> {
                 state.as_ref(),
                 self.switches.occupied_works && self.switches.occupier_works,
             );
-            let Some((p, _)) = next else {
-                break;
-            };
-            works.push(p);
+            match next {
+                Ok((p, _)) => works.push(p),
+                Err(why) => return (works, Some(why)),
+            }
         }
-        works
+        (works, None)
     }
 
-    /// Why the state takes no more than `taken` new works.
-    pub fn refusal(&self, region: u32, kind: u16, taken: usize) -> Refusal {
-        let k = usize::from(kind);
-        let r = self.world.econ.regions.get(region as usize);
-        let Some((r, b)) = r.zip(self.cat.buildings.get(k)) else {
-            return Refusal::Unknown;
-        };
-        if usize::from(r.market) != self.index {
-            return Refusal::Foreign;
-        }
+    /// Why the state takes no work of `kind`, where the simulation offers none.
+    pub fn refusal(&self, region: u32, kind: u16) -> Refusal {
         let stopped = self.stopped.as_ref().and_then(|s| s.get(region as usize));
-        if stopped.copied().unwrap_or(false) {
-            return Refusal::Occupied;
-        }
-        if self.cat.lacks_coast(k, r.state) {
-            return Refusal::NoCoast;
-        }
-        let ceiling = level_ceiling(self.cat, k, r, self.year);
-        let queued = |p: &&Project| p.region == region && p.kind == kind;
-        let queued = self.market.queue.iter().filter(queued).count() + taken;
-        if r.levels_of(kind) + queued as i64 >= ceiling {
-            return Refusal::Full(ceiling);
-        }
-        if !(0..b.methods.len()).any(|me| self.unlocks.method(self.cat, self.index, k, me)) {
-            return Refusal::Unknown;
-        }
-        Refusal::NotTheirs
+        let ask = WorkRequest {
+            market: self.index as u16,
+            region,
+            kind,
+        };
+        let stopped = stopped.copied().unwrap_or(false);
+        let econ = &self.world.econ;
+        of_work(self.cat, econ, &self.unlocks, self.year, stopped, &ask, 0)
     }
 
     /// The method most of the country's levels of `kind` run, else the first.

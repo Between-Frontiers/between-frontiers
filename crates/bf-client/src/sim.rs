@@ -148,6 +148,8 @@ pub struct Snapshot {
     /// The changes of the borders that named the player's country and were refused in the last
     /// month: which it was among all of the campaign's, the day and the change.
     pub refused: Arc<Vec<(usize, Date, bf_sim::borders::op::Operation)>>,
+    /// The works and the lines the player asked for that the simulation did not take.
+    pub dropped: Arc<Vec<crate::refusals::Refusal>>,
 }
 
 /// What the decision to free land shows.
@@ -1988,6 +1990,7 @@ fn snapshot_of(
         treaty_table: monthly.treaty_table,
         treaty_draft: monthly.treaty_draft,
         refused: Arc::new(refused_of(session)),
+        dropped: Arc::default(),
         gold_map: crate::gold_view::map(
             session.world(),
             rules.as_ref().and_then(|r| r.gold.as_deref()),
@@ -2375,6 +2378,10 @@ struct Control {
     build: Option<crate::build_lens::Ask>,
     /// The lots it put in the queue that can be taken back.
     built: Vec<crate::build_orders::Lot>,
+    /// The orders of works and of lines not taken.
+    refusals: crate::refusals::Watch,
+    /// The keys of the buildings, by index in the catalogue.
+    buildings: Vec<String>,
 }
 
 /// The commands of a cancel, by the player's queue as it is now.
@@ -2446,6 +2453,7 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
         }
         Command::Build(order) => {
             crate::build_orders::run(session, &mut ctl.built, order);
+            ctl.refusals.after(session, None, &ctl.buildings);
             ctl.reread = true;
             ctl.changed = true;
         }
@@ -2472,7 +2480,10 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
             } else {
                 ctl.reread = true;
             }
+            let line = crate::refusals::line_of(&c);
+            ctl.refusals.before(&c);
             session.submit(c);
+            ctl.refusals.after(session, line, &ctl.buildings);
             ctl.changed = true;
         }
         // Checked here, between two ticks: nothing moves the queue before the commands hold.
@@ -2485,6 +2496,9 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
         }
         // One whose day came meanwhile holds already: nothing to take back.
         Command::Undo(seq) => {
+            if let Some(d) = session.waiting().iter().find(|d| d.seq == seq) {
+                ctl.refusals.before(&d.command);
+            }
             ctl.reread |= session.undo(seq);
             ctl.changed = true;
         }
@@ -2543,6 +2557,11 @@ fn run(
         treaty_draft: extras.treaty_draft.clone(),
         build: extras.build.clone(),
         built: Vec::new(),
+        refusals: crate::refusals::Watch::default(),
+        buildings: (rules.as_ref()).map_or_else(Vec::new, |r| {
+            let all = r.catalogue.buildings.iter();
+            all.map(|b| b.key.clone()).collect()
+        }),
     };
     // The hash shown, and the tick it belongs to: computed only when a snapshot shows a new
     // one (on pause, and on the first of the month).
@@ -2626,6 +2645,7 @@ fn run(
             ctl.reread = true;
             ctl.changed = true;
         }
+        ctl.changed |= ctl.refusals.days(&session);
         let past = |at: Option<Instant>, most| at.is_some_and(|at| at.elapsed() >= most);
         if (past(ctl.late, ORDERS_REST) && (ctl.paused || ctl.speed <= REST_READS_TO))
             || (past(ctl.late_since, ORDERS_WAIT) && ctl.paused)
@@ -2678,6 +2698,7 @@ fn run(
             );
             snap.stopped.clone_from(&ctl.stopped);
             snap.waiting = Arc::new(crate::waiting::Waiting::read(&session));
+            snap.dropped = ctl.refusals.told();
             snap.applied = ctl.applied;
             if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
                 g.tax_asked = ctl.tax_asked.filter(|r| g.charges(*r));

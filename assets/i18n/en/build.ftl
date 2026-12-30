@@ -81,6 +81,7 @@ build-place-top = Ahead of the other public works
 build-place-fewer = Only { $n } fit
 build-refusal-occupied = Occupied by the enemy
 build-refusal-foreign = Another country's land
+build-refusal-held = Occupied land takes only railways and roads
 build-refusal-coast = No coast
 build-refusal-none = It lacks the resource or the land this building uses
 build-refusal-full = All the resource or the land is in use ({ $n })

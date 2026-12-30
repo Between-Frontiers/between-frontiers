@@ -716,6 +716,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let snap = state.sim.snapshot();
     crate::forecast::Foreseen::keep(snap.foreseen, ui.ctx());
     snap.waiting.keep(ui.ctx());
+    crate::refusals::keep(ui.ctx(), &snap.dropped, snap.date);
     for seq in crate::waiting::taken_back(ui.ctx()) {
         state.sim.send(Command::Undo(seq));
     }
@@ -3917,6 +3918,12 @@ fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, t
         Goto::Money => folder(state, Tab::Money),
         Goto::Budget => folder(state, Tab::Budget),
         Goto::Works => folder(state, Tab::Works),
+        Goto::Line(a, b) => {
+            folder(state, Tab::Works);
+            if let Some(w) = &mut state.government {
+                w.works.lines.open_at((a, b), None);
+            }
+        }
         Goto::Laws => folder(state, Tab::Laws),
         Goto::History => {
             state.research_open = false;
