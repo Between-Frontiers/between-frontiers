@@ -66,7 +66,10 @@ fn switzerland_and_brazil_have_nothing_to_promise_each_other() {
     let mut w = d.new_world();
     play(&mut w, "BRA");
     let rel = measured(&s, &w, 1925);
-    let v = View::new(reach(&s), &w, &s.shadow.military, &rel);
+    // The reach alone is enough: Switzerland is read as if it were not neutral.
+    let mut r = reach(&s).clone();
+    r.neutrals.clear();
+    let v = View::new(&r, &w, &s.shadow.military, &rel);
     let (bra, che) = (ix(&w, "BRA"), ix(&w, "CHE"));
     assert_eq!(v.arrival(bra, che).way, Way::None);
     assert_eq!(v.arrival(che, bra).way, Way::None);
@@ -227,6 +230,25 @@ fn a_neutral_signs_no_defence_until_it_is_at_war() {
         since: (1925, 1, 1),
     });
     assert!(!neutral.neutral(&w, "BEL"));
+}
+
+/// The treaties of 1815: Switzerland takes no guarantee even from a neighbour that arrives.
+#[test]
+fn switzerland_is_neutral_by_treaty() {
+    let (d, s) = load(ON);
+    let w = d.new_world();
+    let r = reach(&s);
+    assert!(r.neutral(&w, "CHE"));
+    assert!(!r.neutral(&w, "FRA"));
+    let rel = measured(&s, &w, 1925);
+    let (fra, che, ger) = (ix(&w, "FRA"), ix(&w, "CHE"), ix(&w, "GER"));
+    let v = View::new(r, &w, &s.shadow.military, &rel);
+    assert_eq!(
+        v.judge(DealKind::Guarantee, fra, che, Some(ger)),
+        Err(No::Neutral(che))
+    );
+    let p = deal_proposal(&s.rules, DealKind::Guarantee, "FRA", "CHE");
+    assert!(r.refuses(&w, &p, "CHE"));
 }
 
 #[test]
