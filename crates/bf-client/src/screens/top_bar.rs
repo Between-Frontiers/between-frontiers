@@ -146,14 +146,14 @@ struct Tip {
     /// The figure's closed years, for a chart under the summary.
     series: Option<Trend>,
     /// How the figure moved, written beside its value.
-    change: Option<Change>,
+    change: Option<Moved>,
     /// The chart and the parts come first; the summary and the sources are small lines at the end.
     chart_first: bool,
 }
 
 /// How a figure moved lately, written, and whether that is good news; `None` where it is neither.
 #[derive(Clone, Debug, PartialEq)]
-struct Change {
+struct Moved {
     text: String,
     good: Option<bool>,
 }
@@ -916,6 +916,16 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         tip.chart_first = tip.series.is_some();
         // The parts stand right under the chart: nothing is said before them.
         tip.summary.retain(|l| !tip.chart_first || *l != due);
+        let place = match which {
+            Figure::Gdp => f.rank_gdp,
+            Figure::Population => f.rank_population,
+            _ => return,
+        };
+        if tip.chart_first {
+            let place = rank(i18n, place);
+            tip.footer.retain(|l| *l != place);
+            tip.breakdown.push((i18n.tr("hud-place"), place));
+        }
     };
     chart(&mut row1[1].tip, Figure::Literacy);
     chart(&mut row1[2].tip, Figure::Life);
@@ -1295,7 +1305,11 @@ fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
             series.show(ui);
         }
         tip_parts(ui, tip);
-        small_lines(ui, tip.footer.iter().chain(&tip.summary));
+        let notes: Vec<&str> = (tip.summary.iter().chain(&tip.footer))
+            .map(|l| l.trim_end_matches('.'))
+            .filter(|l| !l.is_empty())
+            .collect();
+        small_lines(ui, std::iter::once(&notes.join(" · ")));
         return;
     }
     for line in tip.summary.iter().filter(|l| !l.is_empty()) {
@@ -1865,7 +1879,7 @@ fn figure_change(
     table: &crate::world::FigureTable,
     p: usize,
     which: Figure,
-) -> Option<Change> {
+) -> Option<Moved> {
     let (kind, points, _) = figure_points(table, p, which)?;
     let mean = |v: &[((i32, u8), f64)]| v.iter().map(|x| x.1).sum::<f64>() / v.len() as f64;
     let pace = match which {
@@ -1897,7 +1911,7 @@ fn figure_change(
         _ => up,
     };
     let args = [("value", Arg::String(value)), ("when", Arg::String(when))];
-    Some(Change {
+    Some(Moved {
         text: i18n.tr_args(id, &args),
         good,
     })

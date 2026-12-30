@@ -377,6 +377,7 @@ fn partners(
             b.exports.total_cmp(&a.exports)
         })
         .show(ui, i18n, |p| country_name(i18n, &p.tag));
+    let page = super::list_tools::paged(ui, i18n, "tariff-partners", shown.len(), None);
     let c = partner_cols(ui, i18n);
     ui.horizontal(|ui| {
         text_cell(ui, c.name, false, faint(ui, i18n.tr("tariff-col-partner")));
@@ -406,7 +407,7 @@ fn partners(
         );
         text_cell(ui, c.rate, true, faint(ui, i18n.tr("tariff-col-effective")));
     });
-    for (row, p) in shown.iter().enumerate() {
+    for (row, p) in shown[page].iter().enumerate() {
         let pm = (table.partner(p.country).to_f64_lossy() * 1000.0).round() as i32;
         ui.horizontal(|ui| {
             text_cell(ui, c.name, false, body(ui, partner_name(cx, &p.tag)));

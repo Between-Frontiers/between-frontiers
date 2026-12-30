@@ -250,7 +250,7 @@ pub fn pages(
                 .font(font.clone())
                 .desired_width(36.0)
                 .min_size(egui::vec2(0.0, tall))
-                .vertical_align(egui::Align::Center)
+                .align(egui::Align2::LEFT_CENTER)
                 .event_filter(crate::ESCAPE_KEPT),
         );
         crate::leave_on_escape(ui, &edit);

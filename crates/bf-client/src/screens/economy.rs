@@ -596,10 +596,15 @@ fn buildings(
             x += w;
         }
     };
+    let place = window
+        .open
+        .and_then(|open| rows.iter().position(|k| k.kind == open));
+    let shown = list_tools::paged(ui, i18n, "economy-buildings", rows.len(), place);
     header(ui, window);
     bf_ui_kit::divider(ui);
 
-    // The services the country has none of yet, when no filter asks for what only a plant has.
+    // The services the country has none of yet, when no filter asks for what only a plant has: they
+    // close the last page.
     let missing: Vec<&KindRow> = (v.missing.iter())
         .filter(|k| {
             window.group.is_none_or(|g| g == k.group)
@@ -608,6 +613,11 @@ fn buildings(
                 && (needle.is_empty() || crate::text::folded(&name(k)).contains(&needle))
         })
         .collect();
+    let missing = if shown.end == rows.len() {
+        missing
+    } else {
+        Vec::new()
+    };
     if rows.is_empty() && missing.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("economy-none"));
         return None;
@@ -619,8 +629,9 @@ fn buildings(
         .show(ui, |ui| {
             super::scroll_keys(ui);
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (i, k) in rows.iter().enumerate() {
-                if k.public && (i == 0 || !rows[i - 1].public) {
+            let first = shown.start;
+            for (i, k) in rows.iter().enumerate().take(shown.end).skip(first) {
+                if k.public && (i == first || !rows[i - 1].public) {
                     bf_ui_kit::gap(ui, space::MD);
                     bf_ui_kit::heading(ui, &i18n.tr("economy-public"));
                     bf_ui_kit::small(ui, &i18n.tr("economy-public-note"));
