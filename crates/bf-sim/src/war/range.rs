@@ -158,16 +158,37 @@ impl LauncherRange {
         out.into_iter().collect()
     }
 
+    /// The range of generation `g` of `ty`, km, and the cosine of its angle. `None` for a type
+    /// without a listed range; a generation past the listed ones takes the last.
+    fn range_of(&self, ty: TypeIx, g: u8) -> Option<(u32, i64)> {
+        (self.ranges.range((ty, 0)..=(ty, g)).next_back()).map(|(_, v)| *v)
+    }
+
+    /// The range of generation `g` of `ty`, km; `None` when it reaches anywhere.
+    pub fn km(&self, ty: TypeIx, g: u8) -> Option<u32> {
+        let (km, cos) = self.range_of(ty, g)?;
+        (cos != i64::MIN).then_some(km)
+    }
+
+    /// How far `target` lies from where `ty` launches, km: the nearest of the launch states
+    /// `from`, or the nearest coast for the submarine. To be read, not for a rule: what reaches is
+    /// [`Self::reaches`].
+    pub fn km_to(&self, ty: TypeIx, from: &[u16], target: u16) -> Option<u32> {
+        if Some(ty) == self.submarine {
+            return self.coast_km.get(&target).copied();
+        }
+        let unit = |s: &u16| Some(self.centre.get(s)?.map(|x| x as f64 / UNIT));
+        let to = unit(&target)?;
+        (from.iter().filter_map(unit))
+            .map(|x| great_circle_km(x, to).round() as u32)
+            .min()
+    }
+
     /// Whether a launcher of type `ty` and generation `g` reaches `target` from `from` (the
     /// launch states). A type without a listed range reaches anywhere; a generation past the
     /// listed ones takes the last.
     pub fn reaches(&self, ty: TypeIx, g: u8, from: &[u16], target: u16) -> bool {
-        let Some(&(km, cos)) = self
-            .ranges
-            .range((ty, 0)..=(ty, g))
-            .next_back()
-            .map(|(_, v)| v)
-        else {
+        let Some((km, cos)) = self.range_of(ty, g) else {
             return true;
         };
         if Some(ty) == self.submarine {

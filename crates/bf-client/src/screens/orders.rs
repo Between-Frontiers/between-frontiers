@@ -161,7 +161,7 @@ fn coming(st: &OrdersUi) -> u32 {
     placed.map_or(0, |p| p.sent[p.seen..].iter().map(|s| s.elements).sum())
 }
 
-fn pick(st: &mut OrdersUi, unit: &str) {
+pub(super) fn pick(st: &mut OrdersUi, unit: &str) {
     leave(st);
     st.unit = Some(unit.to_owned());
     st.count = 1;

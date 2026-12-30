@@ -621,7 +621,11 @@ a conferir:
 - **No equilíbrio** (`war::balance`), as ogivas vão primeiro aos lançadores que alcançam. `reach`
   é a parte dos lançadores armados que chega.
 - **No uso** (`nuclear_use::deliverable_on`), lança-se só o que alcança. O painel continua
-  mostrando tudo o que o país tem.
+  mostrando tudo o que o país tem, e a seção "Uso nuclear" separa as ogivas prontas das que
+  alcançam (`nuclear_view::strike_view`; `tests/strike_reach.rs`):
+  - sem nenhuma que alcance, o botão "Lançar…" fica bloqueado. A tela diz o alcance de cada
+    lançador e a distância do alvo, e leva à ficha dos lançadores que chegariam;
+  - com parte delas, a confirmação diz quantas saem do total.
 - **A conta**, para o resultado não depender de máquina:
   - na carga, em ponto flutuante como as outras distâncias do mapa, saem o vetor unitário de
     cada estado e o cosseno do ângulo de cada alcance;
