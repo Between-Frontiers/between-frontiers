@@ -334,7 +334,7 @@ pub struct Response {
     /// The player refused an act a folder of the government proposed.
     pub refuse_offer: Option<bf_sim::delegation::RareAct>,
     /// The proposal on the negotiation table, to weigh (`None` off the table).
-    pub treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    pub treaty_draft: Option<crate::treaty_view::Draft>,
     /// Show this state (index into the map's states) on the map: the window closes.
     pub goto_state: Option<usize>,
 }

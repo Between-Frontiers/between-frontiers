@@ -20,7 +20,9 @@
 //!   1932; the German-Soviet pact of 1939): each keeps its hands free against its main enemy.
 //! - **The player:** a pair with the player is proposed to the player at the table (an
 //!   alliance the AI would honour, a guarantee the AI gives or asks for, a non-aggression), who
-//!   answers there; the AI side's account alone decides it proposes.
+//!   answers there; the AI side's account alone decides it proposes. The same reasons are a line
+//!   of the account ([`security`]), so that the pact the AI would propose is also one it accepts
+//!   from the player, and it takes a cost to have it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -397,6 +399,115 @@ pub fn deals(
         });
     }
     out
+}
+
+impl std::fmt::Debug for AllianceSetup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AllianceSetup")
+            .field("rules", &self.rules)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the security of a pact between the player and another country is worth to the party of
+/// account `v`, with the clause that gives it: the sovereignty the same clause costs it, and a
+/// margin it would pay to have the pact. Only for a pact [`deals`] would propose between the two,
+/// so what the AI proposes to the player it also accepts from it:
+/// - the other's defence, with the same main enemy, when `party` would honour its own part;
+/// - the other's guarantee of its borders, with the same main enemy, when the other is stronger;
+/// - the other's non-aggression, when they are hostile and each has its main enemy elsewhere.
+///
+/// The margin is a point of sovereignty (`Weights::sovereignty_point` of its GDP) times its
+/// hostility to its main enemy over 1000, less in proportion for a term shorter than the one the
+/// AI proposes: DESIGN VALUE, between `hostility_min` (15 %) and the cap of one whole point.
+///
+/// Between two countries without a player there is no line: they sign by [`deals`] alone.
+pub fn security(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    v: &crate::treaty::Valuation,
+) -> Option<(usize, Fixed)> {
+    let setup = cat.security.as_deref()?;
+    let (Some(player), [a], [b]) = (player_ix(world), &p.side_a[..], &p.side_b[..]) else {
+        return None;
+    };
+    let (own, other) = if *a == v.party { (a, b) } else { (b, a) };
+    let index = |t: &str| {
+        let i = world.countries.iter().position(|(_, c)| c.tag == t)?;
+        u16::try_from(i).ok()
+    };
+    let (me, them) = (index(own)?, index(other)?);
+    if *own != v.party || me == them || (me != player && them != player) {
+        return None;
+    }
+    let members = crate::treaty::side_members;
+    let promised = |kind: &ClauseKind| {
+        p.clauses.iter().position(|c| {
+            c.kind == *kind
+                && members(&c.giver, p).contains(&other.as_str())
+                && members(&c.receiver, p).contains(&own.as_str())
+        })
+    };
+    let (ci, kind) = [
+        ClauseKind::Defence,
+        ClauseKind::BorderGuarantee,
+        ClauseKind::NonAggression,
+    ]
+    .into_iter()
+    .find_map(|k| Some((promised(&k)?, k)))?;
+    let has = match kind {
+        ClauseKind::Defence => bound(world, own, other),
+        ClauseKind::BorderGuarantee => guarantees(world, other, own),
+        _ => bound(world, own, other) || non_aggression(world, own, other),
+    };
+    if has || at_war_with(world, me, them) || subject(world, own) || subject(world, other) {
+        return None;
+    }
+    let s = &*setup.shadow;
+    let year = world.econ.history.last().map_or(1925, |h| h.year + 1);
+    let rel = crate::relations::measure(&s.relations, &s.cat, world, s.table.as_deref(), year);
+    let min = setup.rules.hostility_min;
+    let hostility = |x: u16, y: u16| rel.pair(x, y).map_or(0, |q| q.hostility);
+    let enemies = main_enemies(
+        &rel,
+        world.countries.len(),
+        min,
+        &agenda_terms(setup, world),
+    );
+    let (mine, theirs) = (enemies[usize::from(me)]?, enemies[usize::from(them)]?);
+    let power = |i: u16| crate::war::crisis::combat_power(&s.military, &world.war, usize::from(i));
+    let wanted = match kind {
+        ClauseKind::NonAggression => hostility(me, them) >= min && mine != them && theirs != me,
+        _ if mine != theirs || power(mine) <= Fixed::ZERO => false,
+        ClauseKind::Defence => {
+            let both = power(me) + power(them);
+            !members(&p.clauses[ci].giver, p).contains(&own.as_str())
+                || crate::war::third::would_honour(
+                    &setup.honour,
+                    &s.military,
+                    world,
+                    me,
+                    both,
+                    power(mine),
+                )
+        }
+        _ => power(them) > power(me),
+    };
+    if !wanted {
+        return None;
+    }
+    let cost: Fixed = (v.lines.iter())
+        .filter(|l| l.clause == ci && l.term == crate::treaty::ValueTerm::Sovereignty)
+        .map(|l| l.value)
+        .sum();
+    let gdp = crate::treaty_table::Inputs::of(world).gdp;
+    let point = gdp.get(own.as_str()).copied()? * cat.weights.sovereignty_point;
+    let full = i64::from(setup.rules.term_years.max(1));
+    let term = p.term_years.map_or(full, |t| i64::from(t).min(full));
+    let threat = i64::from(hostility(me, mine).clamp(min, 1000));
+    let margin = point.mul_ratio(threat * term, 1000 * full);
+    Some((ci, margin - cost))
 }
 
 /// FN15: the agreement of a deal between `a` and `b`.

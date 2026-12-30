@@ -50,7 +50,8 @@ pub fn half(other_gdp: f64) -> f64 {
 
 /// Reads the scale from the weighed draft; `half` is what each side of it stands for.
 pub fn read(w: &Weighed, half: f64) -> Reading {
-    let total = w.other_account.total + w.war_end;
+    // Zero is the line where it accepts, which its own proposal sets when the draft counters it.
+    let total = w.margin();
     let says = |at, words, amount, signs| Reading {
         at,
         words,
@@ -82,6 +83,13 @@ pub fn read(w: &Weighed, half: f64) -> Reading {
         None => {}
     }
     let at = Some((total / half) as f32);
+    if w.unchanged() {
+        return says(at, "table-meter-own", 0.0, true);
+    }
+    // As good to it as its own proposal, which had nothing to spare.
+    if w.own.is_some() && total == 0.0 && w.likely == Some(Likely::Accept) {
+        return says(at, "table-meter-own-even", 0.0, true);
+    }
     // `Switches::even_peace`: the end of a war at no cost.
     if total == 0.0 && w.likely == Some(Likely::Accept) {
         says(Some(0.0), "table-meter-even-accepts", 0.0, true)
@@ -311,6 +319,8 @@ mod tests {
                 clauses: vec![0.0],
             },
             war_end,
+            answers: None,
+            own: None,
             bar,
             veto: None,
             likely: None,

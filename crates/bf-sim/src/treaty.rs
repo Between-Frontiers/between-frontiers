@@ -447,6 +447,10 @@ pub struct ClauseCatalogue {
     /// data, not read from the file.
     #[serde(skip)]
     pub borders: Option<std::sync::Arc<crate::borders::BorderRules>>,
+    /// `Switches::ai_agreements`: what a pact with the player against a common enemy is worth
+    /// ([`crate::alliance::security`]). `None` off. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub security: Option<std::sync::Arc<crate::alliance::AllianceSetup>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).

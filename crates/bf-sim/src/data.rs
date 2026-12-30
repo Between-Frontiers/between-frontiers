@@ -2249,6 +2249,10 @@ impl GameData {
                                     _ => Vec::new(),
                                 });
                             c.relief = c.relief.filter(|_| switches.relief_small_loss);
+                            // The pacts the AI proposes to the player, in the account of them.
+                            c.security = (switches.ai_agreements && switches.negotiation)
+                                .then(|| self.ai_alliance_setup(&switches))
+                                .flatten();
                             // RV3: the claims the AI does not renounce at the table in peace.
                             c.land_lock =
                                 switches.land_not_for_sale.then(|| crate::treaty::LandLock {
@@ -2469,21 +2473,7 @@ impl GameData {
             },
             // IA16: the AI's alliances, by the honour account of IA4.
             // GV1: the hostility already holds the weight of the agendas that make tension.
-            ai_alliance: if switches.ai_alliance && switches.war {
-                self.alliance_setup(
-                    switches.ai_agreements,
-                    switches.negotiation,
-                    self.agendas_on(&switches).map(|g| {
-                        if self.agenda_tension_setup(&switches).is_some() {
-                            Arc::new(g.without_tension())
-                        } else {
-                            g
-                        }
-                    }),
-                )
-            } else {
-                None
-            },
+            ai_alliance: self.ai_alliance_setup(&switches),
             // FN16: the AI denounces or breaks a defence it would not honour.
             ai_denounce: if switches.ai_denounce && switches.ai_alliance && switches.war {
                 self.alliance_setup(switches.ai_agreements, switches.negotiation, None)
@@ -2757,6 +2747,24 @@ impl GameData {
             mil: Arc::new(war.military.clone()),
             irregular: war.military.unit("irregular")?,
         }))
+    }
+
+    /// The January step of the AI's alliances (`Switches::ai_alliance`).
+    fn ai_alliance_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::alliance::AllianceSetup>> {
+        if !switches.ai_alliance || !switches.war {
+            return None;
+        }
+        let agendas = self.agendas_on(switches).map(|g| {
+            if self.agenda_tension_setup(switches).is_some() {
+                Arc::new(g.without_tension())
+            } else {
+                g
+            }
+        });
+        self.alliance_setup(switches.ai_agreements, switches.negotiation, agendas)
     }
 
     /// What the AI's alliances need (`alliance::AllianceSetup`).

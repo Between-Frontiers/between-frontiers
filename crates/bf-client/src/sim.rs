@@ -276,7 +276,7 @@ pub enum Command {
     CrisisDraft(Option<(String, bf_sim::treaty::Proposal)>),
     /// The proposal the player is drafting on the negotiation table, to be weighed: the other
     /// party and the proposal (`None`: no draft).
-    TreatyDraft(Option<(String, bf_sim::treaty::Proposal)>),
+    TreatyDraft(Option<crate::treaty_view::Draft>),
     /// What the player looks at in the lens of works (`None`: it is closed).
     BuildAsk(Option<crate::build_lens::Ask>),
     /// Orders of the lens of works, by the queue as it is when they run.
@@ -1305,7 +1305,7 @@ pub struct Extras {
     /// The demand being drafted: target and proposal.
     pub draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal being drafted on the negotiation table: the other party and the proposal.
-    pub treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    pub treaty_draft: Option<crate::treaty_view::Draft>,
     /// What the player looks at in the lens of works, and the lots that can be taken back.
     pub build: Option<crate::build_lens::Ask>,
     pub built: usize,
@@ -1601,6 +1601,7 @@ fn peace_rules(rules: &Rules) -> crate::treaty_view::Peace {
             .map_or(0, |c| c.rules.support.end_years),
         own_victory: r.switches.ai_peace,
         today: None,
+        answers: None,
     }
 }
 
@@ -1635,11 +1636,12 @@ fn treaty_draft_of(
     table: &Option<Arc<crate::treaty_view::TableView>>,
     last: &Monthly,
 ) -> Option<Arc<crate::treaty_view::Weighed>> {
-    let (other, proposal) = extras.treaty_draft.as_ref()?;
+    let (other, proposal, answers) = extras.treaty_draft.as_ref()?;
     let cat = table_catalogue(rules)?;
     if let (Some(v), Some(t), Some(lt)) = (&last.treaty_draft, table, &last.treaty_table)
         && v.other == *other
         && v.proposal == *proposal
+        && v.answers == *answers
         && t.signature == lt.signature
     {
         return Some(Arc::clone(v));
@@ -1654,6 +1656,7 @@ fn treaty_draft_of(
         true,
         crate::treaty_view::Peace {
             today: Some(session.clock().date),
+            answers: *answers,
             ..peace_rules(rules)
         },
     );
@@ -2404,7 +2407,7 @@ struct Control {
     /// The demand being drafted, as the last `CrisisDraft` set it.
     draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal on the negotiation table, as the last `TreatyDraft` set it.
-    treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    treaty_draft: Option<crate::treaty_view::Draft>,
     /// What the player looks at in the lens of works, as the last `BuildAsk` set it.
     build: Option<crate::build_lens::Ask>,
     /// The lots it put in the queue that can be taken back.

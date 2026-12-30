@@ -292,6 +292,16 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         });
         v.total += value;
     }
+    // What a pact with the player against a common enemy is worth ([`crate::alliance::security`]).
+    if let Some((clause, value)) = crate::alliance::security(world, cat, p, &v) {
+        v.lines.push(ValueLine {
+            clause,
+            term: ValueTerm::Security,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
     v
 }
 
@@ -824,14 +834,190 @@ pub fn respond_with(
     may_counter: bool,
     bonus: Fixed,
 ) -> (ProposalAnswer, Option<ValueTerm>) {
-    if locked(world, cat, p, party).is_some() {
-        return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
+    respond_from(world, cat, p, party, may_counter, bonus, None)
+}
+
+/// The proposal of `p.to` that `p` counters, while the table remembers it; `None` when `p` is not
+/// a counterproposal of the player's: between two AIs the answer is the account's alone.
+pub fn own_offer<'a>(world: &'a GameWorld, p: &Pending) -> Option<&'a Proposal> {
+    if !is_player(world, &p.from) {
+        return None;
     }
-    if ends_undefeated(world, cat, p, party) {
-        return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
+    let closed = &world.treaties.table.closed;
+    closed
+        .iter()
+        .rev()
+        .find(|c| c.outcome == Outcome::Countered(p.id) && c.from == p.to)
+        .map(|c| &c.proposal)
+}
+
+/// `p` written from the other side: the sides swapped, the clauses with them.
+pub fn swapped(p: &Proposal) -> Proposal {
+    let mut q = p.clone();
+    std::mem::swap(&mut q.side_a, &mut q.side_b);
+    for c in &mut q.clauses {
+        swap_side(&mut c.giver);
+        swap_side(&mut c.receiver);
     }
-    if crate::war::will::keeps_land(world, cat, p, party) {
-        return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
+    q
+}
+
+/// `own` with its sides in the order of `p`.
+pub fn as_in(own: &Proposal, p: &Proposal) -> Proposal {
+    if own.side_a.first() == p.side_a.first() {
+        own.clone()
+    } else {
+        swapped(own)
+    }
+}
+
+/// Whether `a` and `b` say the same, whoever is side A of each and in whatever order.
+pub fn same_terms(a: &Proposal, b: &Proposal) -> bool {
+    let a = as_in(a, b);
+    let mut left = b.clauses.clone();
+    let all = a.clauses.iter().all(|c| {
+        left.iter()
+            .position(|x| x == c)
+            .map(|i| left.remove(i))
+            .is_some()
+    });
+    all && left.is_empty()
+        && (&a.side_a, &a.side_b) == (&b.side_a, &b.side_b)
+        && (a.term_years, a.notice_years) == (b.term_years, b.notice_years)
+}
+
+/// How `party` answers `p`, with the end of its war in the account ([`end_worth`]). `own`: what it
+/// had itself proposed, when `p` is the player's counter to it. It stands by its own proposal: the
+/// same terms are accepted, and other terms when they are worth to it at least as much, even
+/// where the account of what it proposed is below zero (it had reasons the account does not price).
+pub fn respond_to(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+    may_counter: bool,
+    end_years: u32,
+    own: Option<&Proposal>,
+) -> (ProposalAnswer, Option<ValueTerm>) {
+    let bonus = end_worth(world, cat, p, party, end_years);
+    let Some(own) = own else {
+        return respond_with(world, cat, p, party, may_counter, bonus);
+    };
+    if same_terms(own, p) {
+        return (ProposalAnswer::Accept, None);
+    }
+    let own = as_in(own, p);
+    let own_account = account(world, cat, &own, party);
+    let worth = own_account.total
+        + end_worth(world, cat, &own, party, end_years)
+        + crate::debt_relief::tolerated(world, cat, &own, party);
+    let prices = by_clause(&own_account, own.clauses.len());
+    let credit = if worth > Fixed::ZERO || !keeps_unpriced(&own, &prices, p, party) {
+        // Its proposal passes the account by itself, or what it asked for and the account does not
+        // price is gone: the account decides, as for any proposal.
+        Fixed::ZERO
+    } else if gives_more_unpriced(world, cat, &own, p, party) {
+        // It gives something more that has no price: the rest has to be worth more.
+        -worth
+    } else {
+        // The account accepts above zero: a hair more, so that the same worth passes.
+        Fixed::EPSILON - worth
+    };
+    respond_from(
+        world,
+        cat,
+        p,
+        party,
+        may_counter,
+        bonus + credit,
+        Some(&own),
+    )
+}
+
+/// Whether `p` still gives `party` what it asked for in `own` and its account puts no price on
+/// (`prices`, by clause): land in a war, a promise.
+fn keeps_unpriced(own: &Proposal, prices: &[Fixed], p: &Proposal, party: &str) -> bool {
+    own.clauses.iter().zip(prices).all(|(o, price)| {
+        *price != Fixed::ZERO
+            || !crate::treaty::side_members(&o.receiver, own).contains(&party)
+            || p.clauses.iter().any(|c| {
+                (&o.giver, &o.receiver) == (&c.giver, &c.receiver)
+                    && match (&o.kind, &c.kind) {
+                        (
+                            ClauseKind::CedeStates { states: asked },
+                            ClauseKind::CedeStates { states: given },
+                        ) => asked.iter().all(|s| given.contains(s)),
+                        (a, b) => a == b,
+                    }
+            })
+    })
+}
+
+/// Whether `party` gives in `p` a clause that was not in `own` and that its account puts no price
+/// on.
+fn gives_more_unpriced(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    own: &Proposal,
+    p: &Proposal,
+    party: &str,
+) -> bool {
+    let prices = by_clause(&account(world, cat, p, party), p.clauses.len());
+    p.clauses.iter().zip(&prices).any(|(c, price)| {
+        *price == Fixed::ZERO
+            && crate::treaty::side_members(&c.giver, p).contains(&party)
+            && !own.clauses.contains(c)
+    })
+}
+
+/// Whether every state, country or border `party` gives in `p` it already gave in `own`.
+fn no_more_land(own: &Proposal, p: &Proposal, party: &str) -> bool {
+    let land = |c: &&crate::treaty::Clause| {
+        matches!(
+            c.kind,
+            ClauseKind::CedeStates { .. }
+                | ClauseKind::ReleaseCountry { .. }
+                | ClauseKind::Union
+                | ClauseKind::Recognition { .. }
+        )
+    };
+    let gives =
+        |c: &&crate::treaty::Clause| crate::treaty::side_members(&c.giver, p).contains(&party);
+    p.clauses.iter().filter(land).filter(gives).all(|c| {
+        own.clauses.iter().any(|o| {
+            (&o.giver, &o.receiver) == (&c.giver, &c.receiver)
+                && match (&o.kind, &c.kind) {
+                    (
+                        ClauseKind::CedeStates { states: had },
+                        ClauseKind::CedeStates { states: asked },
+                    ) => asked.iter().all(|s| had.contains(s)),
+                    (a, b) => a == b,
+                }
+        })
+    })
+}
+
+/// [`respond_with`]; `own`: what `party` had proposed, its sides in the order of `p`. The land it
+/// offered is not held back, and its counter keeps the clauses that were its own.
+fn respond_from(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+    may_counter: bool,
+    bonus: Fixed,
+    own: Option<&Proposal>,
+) -> (ProposalAnswer, Option<ValueTerm>) {
+    if !own.is_some_and(|own| no_more_land(own, p, party)) {
+        if locked(world, cat, p, party).is_some() {
+            return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
+        }
+        if ends_undefeated(world, cat, p, party) {
+            return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
+        }
+        if crate::war::will::keeps_land(world, cat, p, party) {
+            return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
+        }
     }
     // PG1: more at sight than the treasury can pay is not signed. It offers what it can pay, if
     // the rest of the treaty still suits it.
@@ -840,7 +1026,7 @@ pub fn respond_with(
         if !may_counter || q.clauses.is_empty() {
             return refuse;
         }
-        return match respond_with(world, cat, &q, party, true, bonus) {
+        return match respond_from(world, cat, &q, party, true, bonus, own) {
             (ProposalAnswer::Accept, _) => (ProposalAnswer::Counter(q), None),
             (ProposalAnswer::Refuse, _)
                 if account(world, cat, p, party).total
@@ -878,6 +1064,7 @@ pub fn respond_with(
             None => refuse,
         };
     }
+    let was_its_own = |c: &crate::treaty::Clause| own.is_some_and(|o| o.clauses.contains(c));
     let mut q = p.clone();
     for _ in 0..MAX_CHANGES {
         let v = account(world, cat, &q, party);
@@ -888,7 +1075,7 @@ pub fn respond_with(
         let Some((worst, &value)) = values
             .iter()
             .enumerate()
-            .filter(|(_, x)| **x < Fixed::ZERO)
+            .filter(|(i, x)| **x < Fixed::ZERO && !was_its_own(&q.clauses[*i]))
             .min_by(|a, b| a.1.cmp(b.1).then(a.0.cmp(&b.0)))
         else {
             break;
@@ -916,13 +1103,16 @@ pub fn respond_with(
             }
         }
         if q.clauses.is_empty() {
-            return refuse;
+            break;
         }
     }
-    if account(world, cat, &q, party).total > Fixed::ZERO && q != *p {
-        (ProposalAnswer::Counter(q), None)
-    } else {
-        refuse
+    if !q.clauses.is_empty() && account(world, cat, &q, party).total > Fixed::ZERO && q != *p {
+        return (ProposalAnswer::Counter(q), None);
+    }
+    match own {
+        // Nothing the player added closes it: its own proposal goes back on the table.
+        Some(own) => (ProposalAnswer::Counter(own.clone()), None),
+        None => refuse,
     }
 }
 
@@ -1034,6 +1224,7 @@ fn members_refuse(
     cat: &ClauseCatalogue,
     p: &Pending,
     end_years: u32,
+    own: Option<&Proposal>,
 ) -> Option<Option<ValueTerm>> {
     let side = if p.proposal.side_a.contains(&p.to) {
         &p.proposal.side_a
@@ -1041,8 +1232,7 @@ fn members_refuse(
         &p.proposal.side_b
     };
     for m in side.iter().filter(|m| **m != p.to && !is_player(world, m)) {
-        let bonus = end_worth(world, cat, &p.proposal, m, end_years);
-        let (answer, why) = respond_with(world, cat, &p.proposal, m, false, bonus);
+        let (answer, why) = respond_to(world, cat, &p.proposal, m, false, end_years, own);
         if answer != ProposalAnswer::Accept {
             return Some(why);
         }
@@ -1059,11 +1249,24 @@ pub fn ai_answer(
     own_victory_accepted: bool,
     end_years: u32,
 ) -> (ProposalAnswer, Option<ValueTerm>) {
+    let own = own_offer(world, p);
+    ai_answer_to(world, cat, p, own, own_victory_accepted, end_years)
+}
+
+/// [`ai_answer`] to `p` as a counter to `own`, for a counter not sent yet.
+pub fn ai_answer_to(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Pending,
+    own: Option<&Proposal>,
+    own_victory_accepted: bool,
+    end_years: u32,
+) -> (ProposalAnswer, Option<ValueTerm>) {
     let (answer, why) = if own_victory_accepted && own_victory(world, p) {
         (ProposalAnswer::Accept, None)
     } else {
-        let bonus = end_worth(world, cat, &p.proposal, &p.to, end_years);
-        respond_with(world, cat, &p.proposal, &p.to, p.round < MAX_ROUNDS, bonus)
+        let may_counter = p.round < MAX_ROUNDS;
+        respond_to(world, cat, &p.proposal, &p.to, may_counter, end_years, own)
     };
     // RV3d: between two AIs, the full price is not enough to sell land.
     let (answer, why) = if answer != ProposalAnswer::Refuse
@@ -1076,7 +1279,7 @@ pub fn ai_answer(
     } else {
         (answer, why)
     };
-    coalition_answer(world, cat, p, answer, why, end_years)
+    coalition_answer(world, cat, p, answer, why, end_years, own)
 }
 
 /// [`week`]; with `own_victory_accepted` (IA14, `Switches::ai_peace`), the AI accepts the peace
@@ -1111,7 +1314,7 @@ pub fn week_full(
             .position(|p| p.id == id && p.to == tag)
         {
             let p = world.treaties.table.open.remove(i);
-            let (answer, why) = coalition_answer(world, cat, &p, answer, None, end_years);
+            let (answer, why) = coalition_answer(world, cat, &p, answer, None, end_years, None);
             settle_answer(world, cat, p, answer, why, date);
         }
     }
@@ -1162,11 +1365,12 @@ fn coalition_answer(
     answer: ProposalAnswer,
     why: Option<ValueTerm>,
     end_years: u32,
+    own: Option<&Proposal>,
 ) -> (ProposalAnswer, Option<ValueTerm>) {
     if end_years == 0 || answer != ProposalAnswer::Accept {
         return (answer, why);
     }
-    match members_refuse(world, cat, p, end_years) {
+    match members_refuse(world, cat, p, end_years, own) {
         Some(w) => (ProposalAnswer::Refuse, w),
         None => (answer, why),
     }
@@ -1236,13 +1440,9 @@ fn settle_answer(
             close(world, &p, outcome, date);
         }
         ProposalAnswer::Refuse => close(world, &p, Outcome::Refused(why), date),
-        ProposalAnswer::Counter(mut q) if p.round < MAX_ROUNDS => {
+        ProposalAnswer::Counter(q) if p.round < MAX_ROUNDS => {
             // The counterproposal goes back with the sides swapped: `to` now proposes.
-            std::mem::swap(&mut q.side_a, &mut q.side_b);
-            for c in &mut q.clauses {
-                swap_side(&mut c.giver);
-                swap_side(&mut c.receiver);
-            }
+            let q = swapped(&q);
             let id = world.treaties.table.next_id;
             world.treaties.table.next_id += 1;
             close(world, &p, Outcome::Countered(id), date);

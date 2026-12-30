@@ -425,7 +425,7 @@ Cada cláusula vale, para cada parte, uma soma de termos com nome:
 | Dinheiro | valor presente dos fluxos (dívida, tributo, pagamento, renda de base) à taxa mundial | unidades de referência |
 | Comércio | variação da receita de tarifa e do excedente do comércio no ano, vezes anos do prazo | unidades de referência |
 | Território | valor adicionado e população dos estados que mudam | unidades de referência + gente |
-| Segurança | força de quem promete defender sobre a ameaça medida, e vice-versa | pontos (fase 5; zero antes) |
+| Segurança | o que vale um pacto com o jogador contra o maior inimigo (abaixo); zero nos outros | unidades de referência |
 | Soberania | cláusulas que o lado cede (política externa, intervenção, base estrangeira) | pontos por cláusula, de `clauses.ron` |
 | Política interna | oposição dos grupos de interesse ponderada pelo peso (abaixo) | legitimidade |
 | Confiança | reputação de quem promete: desconta o que é entregue no futuro | multiplicador |
@@ -747,6 +747,27 @@ fecha.
   2. faz no máximo 3 mudanças, até a terceira rodada;
   3. se não fecha, recusa com o termo que mais pesou.
 - **Contraproposta:** volta com os lados trocados (quem respondeu passa a propor).
+- **Quem propôs sustenta o que propôs** (`treaty_table::respond_to`): quando o jogador contrapropõe
+  ao que a IA lhe ofereceu, a régua é o saldo da proposta dela, não o zero. A proposta original é a
+  fechada como `Countered` em `closed`, então nada novo vai ao save.
+  - Devolvida sem mudança, ela aceita, também na terceira rodada.
+  - Mudada, aceita o que lhe vale ao menos o mesmo. Se a oferta dela já tinha saldo positivo, ela
+    cede até o zero, como em qualquer proposta.
+  - A folga não vale se sumiu do texto algo que ela pedia e a conta não preça, nem se apareceu mais
+    terra dela do que ofereceu.
+  - Quando nada do que o jogador pôs fecha, ela põe de volta a proposta original.
+  - Entre duas IAs nada disso existe: a resposta é só a conta.
+- **Segurança de um pacto com o jogador** (`alliance::security`, com `ai_agreements`): o pacto que
+  a IA proporia ao jogador (`alliance::deals`) tem na conta dela a linha "Segurança". Ela cobre a
+  soberania que a cláusula custa e deixa uma margem, que é o que a IA aceita pagar pelo pacto:
+
+  `margem = 1 ponto de soberania × hostilidade do maior inimigo / 1000 × prazo / 10 anos`
+
+  - O ponto de soberania é 1 % do PIB. A hostilidade entra entre `hostility_min` (150) e 1000, e o
+    prazo conta até os 10 anos que a IA propõe. A margem vai de 0,15 % a 1 % do PIB. **É valor de
+    desenho, sem fonte.**
+  - Vale para quem quer que proponha: o jogador que pede o mesmo pacto encontra a mesma linha.
+  - Quem dá uma garantia sem receber nada não tem a linha: só sustenta a própria oferta.
 - **Aceita:** vira acordo pela ponte (`treaty_exec::settle` e `queue`).
 - **Proposta recusada ou vencida:** fica bloqueada por 6 meses; a mesma proposta não volta antes.
 - **Denúncia:**
@@ -1328,8 +1349,11 @@ cláusulas contínuas e o teste de cada uma), propostos (com o prazo) e encerrad
   um travessão para a que existe e não pesa.
 - **O desfecho** (`treaty_sheet::outcome`) lê a resposta de `ai_answer`, nunca o sinal do saldo, nesta
   ordem: caixa de quem paga, cláusula inválida, proposta igual já recusada, veto, resposta. Aceite em
-  que o jogador só dá não aparece em verde. A previsão é a da primeira rodada, e nas seguintes a tela
-  diz isso.
+  que o jogador só dá não aparece em verde. A previsão é a da rodada em que o texto vai.
+- **Contrapropor ao que o outro ofereceu:** a mesa abre na resposta dele à própria proposta ("É a
+  proposta da Bolívia: a Bolívia aceita"). O zero do medidor é o saldo que ele tinha nela, e cada
+  cláusula mostra quanto move a partir dali. Sem mudança, o botão é "Aceitar como está" e volta à
+  página que assina.
 - **Arrastar (feito, 2026-12-26):** as cláusulas ficam em cinco gavetas por assunto (dinheiro,
   território, segurança, comércio e moeda, política). Clicar numa põe na folha ativa ("Põe em: …");
   arrastar escolhe a folha, e a resposta mostrada é a que o soltar traria. Arrastar uma linha para a

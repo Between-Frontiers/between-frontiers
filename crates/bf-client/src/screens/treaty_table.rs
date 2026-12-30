@@ -245,29 +245,7 @@ impl TableUi {
     }
 }
 
-/// The proposal with the sides swapped: the orientation the other party sent it in, or the
-/// draft's from a proposal received.
-pub fn swapped(p: &Proposal) -> Proposal {
-    let flip = |s: &Side| match s {
-        Side::Senior => Side::Junior,
-        Side::Junior => Side::Senior,
-        other => other.clone(),
-    };
-    Proposal {
-        side_a: p.side_b.clone(),
-        side_b: p.side_a.clone(),
-        clauses: p
-            .clauses
-            .iter()
-            .map(|c| Clause {
-                giver: flip(&c.giver),
-                receiver: flip(&c.receiver),
-                ..c.clone()
-            })
-            .collect(),
-        ..p.clone()
-    }
-}
+pub use bf_sim::treaty_table::swapped;
 
 fn empty(me: &str, other: &str) -> Proposal {
     Proposal {
@@ -525,7 +503,7 @@ pub fn show_table(
     flags: Option<&Flags>,
     st: &mut TableUi,
     out: &mut Response,
-) -> Option<(String, Proposal)> {
+) -> Option<crate::treaty_view::Draft> {
     let countering = st.counter.is_some();
     let Some(cat) = cat else {
         bf_ui_kit::muted(ui, &i18n.tr("table-off"));
@@ -570,7 +548,7 @@ pub fn show_table(
     }
     let (other, mut p) = st.draft.clone()?;
     if st.find.open && may_change(st) {
-        return Some((other, p));
+        return Some((other, p, st.counter));
     }
     let gdp = |t: &str| table.gdp.get(t).copied().unwrap_or(0.0);
     let last = weighed.filter(|w| w.other == other);
@@ -621,6 +599,13 @@ pub fn show_table(
             });
             *st = TableUi::default();
         }
+        // Back to the proposal received, which asks for the second click that signs.
+        Some(Ask::AcceptAsIs) => {
+            *st = TableUi {
+                confirm: st.counter.map(|id| (id, true)),
+                ..TableUi::default()
+            };
+        }
         Some(Ask::DropCounter) => *st = TableUi::default(),
         Some(Ask::TakeCounter) => {
             if let Some(Likely::Counter(q)) = last.and_then(|w| w.likely.as_ref()) {
@@ -632,7 +617,7 @@ pub fn show_table(
     }
     let (_, draft) = st.draft.as_mut()?;
     draft.clone_from(&p);
-    Some((other, st.preview.clone().unwrap_or(p)))
+    Some((other, st.preview.clone().unwrap_or(p), st.counter))
 }
 
 /// What the sheets asked to change, applied after both are drawn.
