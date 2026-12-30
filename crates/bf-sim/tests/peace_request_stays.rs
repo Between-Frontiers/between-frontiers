@@ -17,7 +17,8 @@ fn data(on: bool) -> &'static GameData {
     static DATA: [OnceLock<GameData>; 2] = [OnceLock::new(), OnceLock::new()];
     DATA[usize::from(on)].get_or_init(|| {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let mut rules = "war,crisis,forces,negotiation,ai_peace,even_peace".to_owned();
+        // Without `ai_peace` the war support alone says who wants out.
+        let mut rules = "war,crisis,forces,negotiation,even_peace".to_owned();
         if on {
             rules.push_str(",peace_request_stays");
         }
@@ -47,8 +48,8 @@ fn demand() -> Proposal {
     deal("FRA", "BEL", kind, Side::Junior, Side::Senior)
 }
 
-/// Belgium at war with France, played, since 1 January 1925. The clock is on a Tuesday, the
-/// first Monday of the war run and Belgium's request open.
+/// Belgium at war with France, played, since 1 January 1925. France's posture is
+/// to hold, a player's default; the clock is on a Tuesday, and Belgium's request open.
 fn asked(on: bool) -> Session {
     asked_in(data(on))
 }
@@ -68,7 +69,8 @@ fn asked_in(d: &GameData) -> Session {
     let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));
     s.submit(GameCommand::ChoosePlayer { tag: "FRA".into() });
     s.sim.run_until(Date::new(1925, 1, 6));
-    assert_eq!(open(&s).len(), 1, "Belgium wants out from its first week");
+    week(&mut s, true);
+    assert_eq!(open(&s).len(), 1, "Belgium wants out");
     s
 }
 
@@ -82,33 +84,22 @@ fn closed(s: &Session) -> Vec<Closed> {
     closed.filter(|p| p.from == "BEL").cloned().collect()
 }
 
-fn belgium(s: &mut Session, change: impl Fn(&mut Support)) {
+fn support(s: &mut Session, tag: &str, change: impl Fn(&mut Support)) {
     let w = s.sim.world_mut();
-    let c = w
-        .countries
-        .iter()
-        .position(|(_, c)| c.tag == "BEL")
-        .unwrap() as u16;
+    let of = |(_, c): (_, &bf_sim::game::CountryState)| c.tag == tag;
+    let c = w.countries.iter().position(of).unwrap() as u16;
     let list = &mut w.war.fighting.support;
-    change(list.iter_mut().find(|s| s.country == c).unwrap());
+    let war = list.iter_mut().find(|s| s.country == c);
+    change(war.unwrap_or_else(|| panic!("{tag} is no longer at war")));
 }
 
-/// One week in which Belgium wants out, or not: by its support alone, France left without an army
-/// for the ratio of the two not to tell.
+/// One week in which Belgium wants out, or not. France's people stand by the war.
 fn week(s: &mut Session, wants_out: bool) {
-    let value = if wants_out { 200 } else { 800 };
-    belgium(s, |x| {
-        x.value = value;
-        x.groups.fill(value);
-    });
-    let w = s.sim.world_mut();
-    let fra = w
-        .countries
-        .iter()
-        .position(|(_, c)| c.tag == "FRA")
-        .unwrap();
-    for f in &mut w.war.countries[fra].formations {
-        f.elements = f.elements / 1000;
+    for (tag, value) in [("BEL", if wants_out { 200 } else { 800 }), ("FRA", 800)] {
+        support(s, tag, |x| {
+            x.value = value;
+            x.groups.fill(value);
+        });
     }
     for _ in 0..7 {
         s.sim.step();
@@ -148,7 +139,7 @@ fn other_terms_replace_it() {
     let mut s = asked(true);
     let first = open(&s);
     assert_ne!(first[0].proposal, demand(), "a part of it");
-    belgium(&mut s, |x| x.fallen = Some(Fall::Cabinet));
+    support(&mut s, "BEL", |x| x.fallen = Some(Fall::Cabinet));
     week(&mut s, true);
     let now = open(&s);
     assert_eq!(now.len(), 1);
@@ -261,7 +252,7 @@ fn it_goes_with_the_war() {
 fn it_goes_with_a_war_that_ends_in_the_week_of_the_forces() {
     // Without `even_peace` the war ends the week after the signature, by the other path.
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let rules = "war,crisis,forces,negotiation,ai_peace";
+    let rules = "war,crisis,forces,negotiation";
     let d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
     let mut s = asked_in(&d);
     france_offers(&mut s);
