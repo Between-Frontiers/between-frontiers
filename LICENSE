@@ -65,7 +65,10 @@ PORTUGUÊS
 5. O que entra no Jogo
 
    Os Criadores decidem se um Mod é integrado, por interesse próprio ou a pedido
-   da comunidade. Nenhum Mod tem de ser aceito.
+   da comunidade. Nenhum Mod tem de ser aceito. Os candidatos naturais são os
+   Mods de qualidade de vida, que os Criadores convidam a enviar também como pull
+   request a este repositório. Conversões totais dificilmente serão integradas,
+   pelo custo de mantê-las.
 
 6. Materiais sob outras licenças
 
@@ -166,7 +169,10 @@ ENGLISH (translation)
 5. What enters the Game
 
    The Creators decide whether a Mod is integrated, for their own interest or at
-   the community's request. No Mod has to be accepted.
+   the community's request. No Mod has to be accepted. The natural candidates are
+   quality-of-life Mods, which the Creators invite their authors to send as a pull
+   request to this repository as well. Total conversions are unlikely ever to be
+   integrated, because of the cost of maintaining them.
 
 6. Material under other licences
 

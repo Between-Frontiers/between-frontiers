@@ -40,6 +40,11 @@ A wiki do jogo explica as decisões de desenho do autor e o que elas mudam para 
 Laplace, pelo demônio: dado o estado e as regras, o futuro é calculável. Thomas Schelling, pelos
 micromotivos que viram macrocomportamento.
 
+## Mods e contribuições
+
+Fez um mod de qualidade de vida? Mande também como pull request: ele pode virar parte do jogo.
+[CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) diz como.
+
 ## Licença
 
 O jogo tem [licença própria](LICENSE): qualquer pessoa pode jogar, ler e mudar o código para uso

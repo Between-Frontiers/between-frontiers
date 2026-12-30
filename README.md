@@ -40,6 +40,11 @@ change for the player: [docs/wiki](docs/wiki/README.md).
 Laplace, for the demon: given the state and the rules, the future can be computed. Thomas
 Schelling, for micromotives that turn into macrobehavior.
 
+## Mods and contributions
+
+Made a quality-of-life mod? Send it as a pull request as well: it may become part of the game.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
 ## License
 
 The game is under its [own licence](LICENSE): anyone may play it, read and change the code for their
