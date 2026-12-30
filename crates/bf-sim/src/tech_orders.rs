@@ -550,6 +550,11 @@ impl TechOrders {
         (self.rows.iter()).find(|o| usize::from(o.country) == country && o.form() == form)
     }
 
+    /// Whether `country` has an order or a programme under way.
+    pub fn of_country(&self, country: u16) -> bool {
+        self.rows.iter().any(|o| o.country == country)
+    }
+
     /// The goods the order of `country` buys this week.
     pub fn buying(&self, country: usize) -> Option<&[(u16, Fixed)]> {
         let order = self.of(country, Form::Order)?;

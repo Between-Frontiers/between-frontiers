@@ -363,6 +363,30 @@ fn a_purchase_is_in_the_account_the_day_it_is_paid() {
     }
 }
 
+/// Who leaves a country leaves no order spending there; choosing the same country changes nothing.
+#[test]
+fn leaving_a_country_ends_its_orders() {
+    let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut s = session(on(), &w);
+    s.submit(GameCommand::ChoosePlayer { tag: "USA".into() });
+    s.submit(order("USA", t, Some(400), true));
+    s.sim.run_until(Date::new(1955, 2, 9));
+    s.submit(GameCommand::SwitchCountry { tag: "USA".into() });
+    s.sim.run_until(Date::new(1955, 2, 10));
+    assert!(s.world().tech_orders.of(c, Form::Order).is_some());
+    assert!(s.world().econ.markets[c].ordered.is_positive());
+    let done = s.world().research.progress[c][t];
+    s.submit(GameCommand::SwitchCountry { tag: "FRA".into() });
+    s.sim.run_until(Date::new(1955, 2, 11));
+    assert!(s.world().tech_orders.is_empty());
+    let market = &s.world().econ.markets[c];
+    assert_eq!(
+        (market.ordered, market.ordered_line),
+        (Fixed::ZERO, Fixed::ZERO)
+    );
+    assert_eq!(s.world().research.progress[c][t], done);
+}
+
 /// What the order holds comes off the others: its technology never moves slower than without it.
 #[test]
 fn an_order_never_slows_its_own_technology() {

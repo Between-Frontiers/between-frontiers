@@ -2365,6 +2365,11 @@ impl Command<GameWorld> for GameCommand {
                     for c in world.war.colonial.iter_mut().filter(|c| c.owner == old) {
                         c.wanted = None;
                     }
+                    // Nobody there answers for what the player ordered.
+                    if world.tech_orders.of_country(old) {
+                        world.tech_orders.forget(usize::from(old));
+                        world.tech_orders.sync(&mut world.econ.markets);
+                    }
                 }
             }
             GameCommand::SetPayroll { tag, per_mille } => {
