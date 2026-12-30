@@ -475,7 +475,8 @@ fn changes(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> V
         let profit = change(&|m, tfp| m.profit_at(tfp));
         add(i18n.tr("methods-profit"), profit, true, Some(true));
     }
-    let sides: [(&str, fn(&MethodRow) -> &[(String, f64)]); 2] = [
+    type Goods = fn(&MethodRow) -> &[(String, f64)];
+    let sides: [(&str, Goods); 2] = [
         ("methods-makes-good", |m| &m.outputs),
         ("methods-uses-good", |m| &m.inputs),
     ];
