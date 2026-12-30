@@ -13,7 +13,7 @@ use egui::Ui;
 use super::defence_folder::levers;
 use super::government::TabContext;
 use super::levers::{pct_of_milli, per_mille_people, put, send, start};
-use super::money_folder::{Act, Holder, strip_of};
+use super::money_folder::{Act, Holder, strip_does};
 use crate::folder_view::{FolderView, TreasuryChange};
 use crate::government::GovernmentView;
 use crate::text::month_year;
@@ -90,8 +90,10 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     let tax = super::tax_folder::held(cx, v);
     // Handing the folder back moves the tax at once: said before the click.
-    let back = super::tax_folder::back(cx, v);
-    match strip_of(ui, i18n, "folder-treasury", yours, folders) {
+    let back = super::tax_folder::back(cx, v)
+        .map(|tax| i18n.tr_args("folder-treasury-back", &[("tax", arg(tax))]))
+        .unwrap_or_default();
+    match strip_does(ui, i18n, "folder-treasury", (yours, folders), &back) {
         Some(Act::Take) => {
             all(cx, v, &delegated, true);
             if !tax {
@@ -105,10 +107,6 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
             }
         }
         None => {}
-    }
-    if let Some(back) = back {
-        let line = i18n.tr_args("folder-treasury-back", &[("tax", arg(back))]);
-        bf_ui_kit::small(ui, &line);
     }
     if v.war_economy.is_some() {
         bf_ui_kit::small(ui, &i18n.tr("folder-treasury-war-economy"));

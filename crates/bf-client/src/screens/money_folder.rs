@@ -125,10 +125,23 @@ pub type Mark = (char, &'static str, &'static str);
 pub fn head_of(
     ui: &mut Ui,
     i18n: &I18n,
+    mark: Mark,
+    texts: (&str, &str, &str),
+    holder: Holder,
+    why: &str,
+) -> Option<Act> {
+    head_does(ui, i18n, mark, texts, holder, why, "")
+}
+
+/// [`head_of`] a lever whose button `does` more than change hands: said by its tip.
+pub fn head_does(
+    ui: &mut Ui,
+    i18n: &I18n,
     (family, id, folder): Mark,
     (name, value, tip): (&str, &str, &str),
     holder: Holder,
     why: &str,
+    does: &str,
 ) -> Option<Act> {
     Account::new(name, value, tip).strong().show(ui);
     let mut act = None;
@@ -148,6 +161,9 @@ pub fn head_of(
             let button = Button::secondary(&i18n.tr(label))
                 .size(ButtonSize::Small)
                 .show(ui);
+            if !does.is_empty() {
+                button.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
+            }
             // What the button is for, to who hears the page instead of seeing it.
             let said = format!("{}: {name}", i18n.tr(label));
             button
@@ -369,6 +385,17 @@ pub fn strip(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
 /// The strip of the folder named `name`, with `own` levers the player's and `delegated` its own;
 /// what was asked of all of them.
 pub fn strip_of(ui: &mut Ui, i18n: &I18n, name: &str, own: usize, delegated: usize) -> Option<Act> {
+    strip_does(ui, i18n, name, (own, delegated), "")
+}
+
+/// [`strip_of`] a folder that `does` something at once when handed back: said by the button's tip.
+pub fn strip_does(
+    ui: &mut Ui,
+    i18n: &I18n,
+    name: &str,
+    (own, delegated): (usize, usize),
+    does: &str,
+) -> Option<Act> {
     let mut asked = None;
     bf_ui_kit::heading(ui, &i18n.tr(name));
     let line = if own == 0 {
@@ -408,6 +435,9 @@ pub fn strip_of(ui: &mut Ui, i18n: &I18n, name: &str, own: usize, delegated: usi
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(label) = &back {
                 let b = Button::secondary(label).size(ButtonSize::Small).show(ui);
+                if !does.is_empty() {
+                    b.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
+                }
                 if b.clicked() || keys::item(ui, 'Z', "gov.folder.back".into(), "back", b.rect) {
                     asked = Some(Act::GiveBack);
                 }

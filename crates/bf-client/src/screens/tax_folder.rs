@@ -140,11 +140,17 @@ pub fn back(cx: &TabContext<'_>, v: &GovernmentView) -> Option<String> {
         if rates == to {
             return cx.i18n.tr("folder-tax-back-same");
         }
-        let args = [
-            ("from", arg(list(cx.i18n, rates))),
-            ("to", arg(list(cx.i18n, to))),
-        ];
-        cx.i18n.tr_args("folder-tax-back", &args)
+        let rate = |r: u16| arg(pct(cx.i18n, f64::from(r) / 10.0, 1));
+        let mut lines = vec![cx.i18n.tr("folder-tax-back")];
+        lines.extend((0..TAX_CLASSES).map(|c| {
+            let args = [
+                ("class", arg(cx.i18n.tr(&format!("gov-class-{c}")))),
+                ("from", rate(rates[c])),
+                ("to", rate(to[c])),
+            ];
+            cx.i18n.tr_args("folder-tax-back-class", &args)
+        }));
+        lines.join("\n")
     })
 }
 
@@ -177,11 +183,15 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     let i18n = cx.i18n;
     let (own, rates) = now(cx, v);
     let value = list(i18n, rates);
-    let why = back(cx, v).unwrap_or_else(|| why(i18n, v));
+    // What the click does is the button's tip; the line is for what the folder will do.
+    let (does, why) = match back(cx, v) {
+        Some(does) => (does, String::new()),
+        None => (String::new(), why(i18n, v)),
+    };
     let (name, tip) = (i18n.tr("gov-taxes"), i18n.tr("folder-tax-tip"));
     let texts = (&*name, &*value, &*tip);
     let who = money_folder::by_value(own);
-    match money_folder::head_of(ui, i18n, money_folder::INCOME_TAX, texts, who, &why) {
+    match money_folder::head_does(ui, i18n, money_folder::INCOME_TAX, texts, who, &why, &does) {
         Some(a) => set(cx, v, a == Act::Take),
         None => {
             let adjust = i18n.decimal(v.budget.adjust.to_f64_lossy(), 2);
