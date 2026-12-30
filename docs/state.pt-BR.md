@@ -306,6 +306,12 @@ o valor real da dívida, os juros e o crédito.
   sobe 1 (perde 10 % ao ano: o prêmio fica alto por anos). Quando os juros passam de metade da
   receita, o Estado reestrutura 40 % de toda a dívida fora do banco central. No máximo um calote
   por ano.
+  - **Só com dívida que pese** (chave `default_needs_debt`, desligada; ligada no perfil do jogo): o
+    calote por caixa negativo exige dívida externa de pelo menos 10 % da receita anual, somando a
+    em moeda estrangeira, a em moeda própria na mão de estrangeiros e a devida a outros governos.
+    O caixa arma o gatilho devendo 13 semanas de receita; perdoar metade de menos de 5 semanas não
+    resolve o caixa e custa três anos de crédito. O número é valor de desenho. Desligada, qualquer
+    dívida externa basta.
 - **O caso japonês** sai das regras: dívida alta em moeda própria, comprada em casa, com poupança
   sobrando, tem prêmio negativo e juro no piso, e não há calote porque não há serviço em moeda
   estrangeira; dois quintos do PIB em dólar com pouca poupança passam do limite e dão calote (teste

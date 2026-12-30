@@ -116,6 +116,8 @@ pub struct Week {
     pub annual_compound: bool,
     /// `game::Switches::folder_delegation`: an autonomous central bank sets its own rate.
     pub rate_by_law: bool,
+    /// `game::Switches::default_needs_debt`: arrears default only on a debt abroad worth cutting.
+    pub default_needs_debt: bool,
     pub cat: Arc<Catalogue>,
     pub tree: Option<Arc<crate::research::TechTree>>,
     /// Distances for the freight of trade (`econ::trade::Geography`).
@@ -2980,6 +2982,7 @@ impl System<GameWorld> for Week {
                 }),
             self.annual_compound,
             self.rate_by_law,
+            self.default_needs_debt,
         );
         payments.record_money(year, &abroad);
         if let Some(rule) = &self.private_debt {

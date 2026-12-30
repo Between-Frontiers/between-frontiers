@@ -4234,6 +4234,10 @@ pub struct Switches {
     /// payments already fixed for later years and the default the limit foresees. Off: the
     /// yearly payment of today times the years left, whatever the principal.
     pub debt_worth_by_flow: bool,
+    /// A treasury in arrears defaults only when it owes abroad at least a tenth of a year's
+    /// revenue (`econ::money::settle_week`, docs/state.pt-BR.md). Off: any debt abroad is
+    /// enough, however small.
+    pub default_needs_debt: bool,
     /// AD4, a creditor takes a small loss (`debt_relief`, docs/treaties.pt-BR.md, "O alívio com
     /// perda pequena"): up to a tenth of what the debt is worth, from a debtor whose service is
     /// high or who is in panic, once every five years but for a panic. Needs
@@ -4387,6 +4391,7 @@ impl Switches {
         "career_cadre",
         "customs_duties",
         "debt_worth_by_flow",
+        "default_needs_debt",
         "debtor_asks_relief",
         "demand_rest_as_debt",
         "demob_follows_war",
@@ -4642,6 +4647,7 @@ impl Switches {
             "gone_countries_leave" => self.gone_countries_leave = true,
             "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
+            "default_needs_debt" => self.default_needs_debt = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
@@ -5190,6 +5196,7 @@ pub fn schedule_with_diag(
             peace_dividend: switches.peace_dividend,
             annual_compound: switches.annual_rate_compound,
             rate_by_law: switches.folder_delegation,
+            default_needs_debt: switches.default_needs_debt,
             cat: Arc::clone(&cat),
             tree: tree.clone(),
             geo: trade.filter(|_| switches.trade_by_pair),
