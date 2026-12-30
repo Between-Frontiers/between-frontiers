@@ -394,27 +394,7 @@ pub(crate) fn new_session(data: &GameData, seed: u64, threads: usize) -> Session
             m.pool += laplace_schelling::Fixed::from_int(k);
         }
     }
-    // `BF_PERTURB_PERMILLE=N`: every pool N per mille larger (or smaller), a nudge the size of
-    // a real change of rule or data: the reshuffling band.
-    if let Some(n) = std::env::var("BF_PERTURB_PERMILLE")
-        .ok()
-        .and_then(|v| v.parse::<i64>().ok())
-    {
-        for m in &mut world.econ.markets {
-            m.pool = m.pool.mul_ratio(1000 + n, 1000);
-        }
-    }
-    // `BF_PERTURB_SIGNED=S`: every pool 3 per mille larger or smaller, the sign drawn for each
-    // country from the seed S: a nudge that does not move every country the same way.
-    if let Some(seed) = std::env::var("BF_PERTURB_SIGNED")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-    {
-        for (mi, m) in world.econ.markets.iter_mut().enumerate() {
-            let n = if draw(seed, mi as u64) { 3 } else { -3 };
-            m.pool = m.pool.mul_ratio(1000 + n, 1000);
-        }
-    }
+    nudge_pools(&mut world);
     let rules = perturbed_rules(data);
     let mut s = Session::new_with_diag(
         world,
@@ -452,6 +432,31 @@ pub(crate) fn new_session(data: &GameData, seed: u64, threads: usize) -> Session
         }
     }
     s
+}
+
+/// The nudges of the pools that repeat a run (`docs/history.pt-BR.md`, "Faixa de ruído").
+pub fn nudge_pools(world: &mut bf_sim::game::GameWorld) {
+    // `BF_PERTURB_PERMILLE=N`: every pool N per mille larger (or smaller), a nudge the size of
+    // a real change of rule or data: the reshuffling band.
+    if let Some(n) = std::env::var("BF_PERTURB_PERMILLE")
+        .ok()
+        .and_then(|v| v.parse::<i64>().ok())
+    {
+        for m in &mut world.econ.markets {
+            m.pool = m.pool.mul_ratio(1000 + n, 1000);
+        }
+    }
+    // `BF_PERTURB_SIGNED=S`: every pool 3 per mille larger or smaller, the sign drawn for each
+    // country from the seed S: a nudge that does not move every country the same way.
+    if let Some(seed) = std::env::var("BF_PERTURB_SIGNED")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        for (mi, m) in world.econ.markets.iter_mut().enumerate() {
+            let n = if draw(seed, mi as u64) { 3 } else { -3 };
+            m.pool = m.pool.mul_ratio(1000 + n, 1000);
+        }
+    }
 }
 
 fn snapshot(data: &GameData, s: &Session, ms: f64, log: &mut InflationLog) -> Decade {

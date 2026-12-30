@@ -1098,8 +1098,22 @@ fn home_step(
         Some(p) => money.exchange_rate = p,
         None => {
             let target_rate = exchange_target(money, premium);
-            money.exchange_rate += (target_rate - money.exchange_rate) / EXCHANGE_WEEKS;
-            drift = percent_of(target_rate - money.exchange_rate, money.exchange_rate) * milli(870);
+            let mut weeks = EXCHANGE_WEEKS;
+            let mut closed = milli(870);
+            // The external balance pushes the rate, which returns to its target more slowly.
+            if let Some(f) = peg.float {
+                weeks = f.return_weeks.max(1);
+                closed = f.closed_in_a_year();
+                money.exchange_rate = f.pushed(money.exchange_rate);
+            }
+            money.exchange_rate += (target_rate - money.exchange_rate) / weeks;
+            if peg.float.is_some() && money.parity > Fixed::ZERO {
+                money.exchange_rate = money.exchange_rate.clamp(
+                    money.parity.mul_div(REAL_EXCHANGE_FLOOR, INDEX_BASE),
+                    money.parity.mul_div(REAL_EXCHANGE_CEILING, INDEX_BASE),
+                );
+            }
+            drift = percent_of(target_rate - money.exchange_rate, money.exchange_rate) * closed;
         }
     }
     // The central bank: Taylor rule, or the government's rate where it decides; floored at zero.

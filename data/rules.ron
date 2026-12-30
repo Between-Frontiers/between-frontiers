@@ -876,6 +876,12 @@
     // Private debt as a stock (C2, `data/economy/private_debt.ron`): what the banks lend the
     // investment fund is a loan with interest and a term, paid back to the savers. Off: a flow.
     private_debt: false,
+    // The exchange rate moves trade, with trade_by_pair (docs/trade.pt-BR.md, "O câmbio e o
+    // comércio"; data/economy/exchange.ron): a cheap currency sells more abroad. Off: the exchange rate changes no trade.
+    exchange_moves_trade: false,
+    // The external balance moves a floating currency, with payments_settle and gold_standard
+    // (same section). Off: a floating currency reads only the risk premium.
+    balance_moves_exchange: false,
     // Radium (U4, the owner, 2026-11-19; `docs/war.pt-BR.md`, "Passo 3"): before the bomb the
     // uranium mines work for radium, which the hospitals take, and the uranium is a by-product
     // (with `market_stock` it piles up). Off: the good and its place in the methods are left out

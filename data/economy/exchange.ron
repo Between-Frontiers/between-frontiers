@@ -1,0 +1,30 @@
+// The exchange rate and foreign trade (`econ::exchange`, docs/trade.pt-BR.md, "O câmbio e o
+// comércio"). Read with the switches `exchange_moves_trade` and `balance_moves_exchange`, both off.
+(
+    // `exchange_moves_trade`: what a currency 1 % cheaper adds to the exports offered, in
+    // thousandths of a per cent. DESIGN VALUE: the plain mean over the G-7 of the long-run price
+    // elasticities of exports (0.2 to 1.6) in Hooper, Johnson and Marquez, "Trade Elasticities for
+    // G-7 Countries", Federal Reserve International Finance Discussion Paper 609 (April 1998),
+    // Table 1, p. 7. They are post-war data, not 1925's.
+    exports: 900,
+    // What it takes from the imports sought, by cutting the quantity. Zero: the same cut for the
+    // tariff left demand unmet and cost 4 % of world GDP by 2022 (docs/trade.pt-BR.md, section
+    // 13). The same table gives 0.06 to 0.9, mean 0.4; it should come from the price buyers pay.
+    imports: 0,
+    // Weeks over which trade follows the real exchange rate. DESIGN VALUE: the short-run
+    // elasticities of the same paper (Table 2, p. 8) are a small part of the long-run ones.
+    trade_weeks: 52,
+
+    // `balance_moves_exchange`: per cent a floating currency loses for an external deficit of 1 %
+    // of a year's GDP, in thousandths. Adler, Lisack and Mano, "Unveiling the Effects of Foreign
+    // Exchange Intervention", IMF Working Paper 15/130 (2015), abstract: 1.4 to 1.7 % of the real
+    // rate for a purchase of 1 % of GDP.
+    push: 1500,
+    // Weeks of the mean of the balance the push reads. DESIGN VALUE: a quarter.
+    balance_weeks: 13,
+    // The most the balance moves the rate in a week, in thousandths. DESIGN VALUE.
+    most_a_week: 10,
+    // The floating rate closes one part in this many of its gap to the target each week, in place of
+    // 26. DESIGN VALUE: with 26 a lasting deficit of 3 % of GDP would stop 2.3 % above parity.
+    return_weeks: 104,
+)

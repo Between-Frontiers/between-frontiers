@@ -10,6 +10,7 @@ mod borders;
 mod data_root;
 mod diag;
 mod diag1925;
+mod diag_exchange;
 mod events;
 mod game;
 mod history;

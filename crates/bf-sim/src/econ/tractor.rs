@@ -193,7 +193,7 @@ pub fn count(cat: &Catalogue, world: &GameWorld) -> Vec<(i64, i64)> {
 }
 
 /// ln of `x` (parts per billion, above zero), in parts per billion.
-fn ln(x: i128) -> i128 {
+pub(super) fn ln(x: i128) -> i128 {
     let (mut x, mut k) = (x.max(1), 0);
     while x >= 2 * PPB {
         x /= 2;

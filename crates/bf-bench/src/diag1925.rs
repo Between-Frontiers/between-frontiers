@@ -47,7 +47,8 @@ pub fn main() -> Result<(), String> {
     let root = crate::data_root::root();
     let data = GameData::load(&root)?;
     let cat = data.catalogue.clone();
-    let world = data.new_world();
+    let mut world = data.new_world();
+    crate::game::nudge_pools(&mut world);
     let nm = world.econ.markets.len();
     let target: Vec<f64> = world
         .econ
@@ -89,13 +90,22 @@ pub fn main() -> Result<(), String> {
         .iter()
         .map(|(k, _, _)| cat.good(k).map(usize::from))
         .collect();
-    let mut s = Session::new(
-        world,
-        1,
-        Date::new(1925, 1, 1),
-        0,
-        Some(crate::game::rules(&data)),
-    );
+    let mut rules = crate::game::rules(&data);
+    // `BF_HOLD_EXCHANGE=TAG:110`: the country trades as if its real exchange rate were held there
+    // from the first week, with `exchange_moves_trade` on; its money and debts keep the real one.
+    if let Ok(spec) = std::env::var("BF_HOLD_EXCHANGE") {
+        let bad = || format!("BF_HOLD_EXCHANGE: {spec} is not TAG:number");
+        let (tag, at) = spec.split_once(':').ok_or_else(bad)?;
+        let at: i64 = at.trim().parse().map_err(|_| bad())?;
+        let mi = (data.countries.countries.iter())
+            .position(|c| c.tag == tag)
+            .ok_or_else(bad)?;
+        (rules.exchange.as_mut())
+            .filter(|x| x.trade)
+            .ok_or("BF_HOLD_EXCHANGE: exchange_moves_trade is off")?
+            .hold = Some((mi, laplace_schelling::Fixed::from_int(at)));
+    }
+    let mut s = Session::new(world, 1, Date::new(1925, 1, 1), 0, Some(rules));
     // Counterfactual laws held all century: `BF_LAWS="CHN=planned_economy+closed_capital+autarky"`
     // (several entries separated by `;`); `CHN@1980=...` holds them from that year on, over the
     // earlier ones of the same group. Applied on the first day and every 1 January after, so
@@ -332,6 +342,10 @@ pub fn main() -> Result<(), String> {
             year = p.year;
         }
         return Ok(());
+    }
+    // The exchange rate and trade (`BF_DIAG_EXCHANGE=TAG,TAG[:years]`, `econ::exchange`).
+    if let Ok(spec) = std::env::var("BF_DIAG_EXCHANGE") {
+        return crate::diag_exchange::run(&data, &mut s, &spec);
     }
     // The gold standard (`BF_DIAG_GOLD=TAG,TAG[:years]`, `econ::gold`, with `gold_standard` and
     // `payments_settle` on): by year and country, the regime and parity at the end of the year,

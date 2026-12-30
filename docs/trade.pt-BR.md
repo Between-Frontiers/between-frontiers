@@ -720,8 +720,52 @@ mundial +0,4 a +1,5 % (até +3,1σ em 2025; +1,6σ em 1935); população +0,1 a 
 faixa da população tem desvio de poucos milhões). Desligada: hash de 10 anos e série de 101 anos
 idênticos aos do `main`.
 
+## 17. O câmbio e o comércio (chaves `exchange_moves_trade` e `balance_moves_exchange`, desligadas)
+
+Sem estas chaves, a cotação não muda o que um país vende ou compra, e o saldo com o exterior não muda a cotação
+de quem flutua. São duas regras (`econ::exchange`, `data/economy/exchange.ron`), cada uma com a sua chave.
+
+**O câmbio mexe no comércio** (`exchange_moves_trade`, só com `trade_by_pair`). O câmbio real é 100 na paridade;
+acima, a moeda está barata. O comércio segue esse câmbio por uma média de um ano, que começa em 100, e ele entra
+em três lugares:
+
+| onde | conta |
+|---|---|
+| preferência entre vendedores (seção 4) | o índice de preço do vendedor, inclusive o do próprio país, é dividido pelo câmbio real |
+| o que o vendedor oferece da sobra | sobra × câmbio^0,9, nunca mais do que ele produz |
+| o que o comprador procura da falta | falta × câmbio^0: nada, de propósito |
+
+O terceiro lugar existe no dado (`imports`) e fica em zero: cortar a quantidade deixa procura sem atender, como o
+corte da tarifa medido na seção 13. Quem deve reduzir a compra é o preço pago.
+
+Só quantidades mudam. O par continua pagando a preço-base, e o que sai de um fundo entra no outro, então a regra
+não cria nem destrói dinheiro. A troca de variedades (seção 14) vale o mesmo nos dois sentidos e não muda o
+saldo. Fica de fora a perda de termos de troca, que é a lacuna do preço de chegada (seção 13).
+
+**O saldo mexe no câmbio** (`balance_moves_exchange`, só com `payments_settle` e `gold_standard`). Um déficit
+externo de 1 % do PIB de um ano enfraquece em 1,5 % a moeda que flutua, e um superávit a fortalece na mesma
+medida. A conta usa a média de 13 semanas do saldo e anda no máximo 1 % por semana. Com a chave, a cotação fecha
+1/104 da distância até a paridade por semana, e não 1/26: com 1/26, um déficit constante de 3 % do PIB pararia
+2,3 % acima da paridade; com 1/104, para em 9 %. Quem está no ouro ou no controle de câmbio mantém a cotação.
+
+**O que falta para ligar.** A medida até 1933; e a tarifa que os outros levantam contra quem desvaloriza, sem a
+qual desvalorizar sai barato demais. O saldo do comércio de alguns países ainda tem o sinal errado (seções 15 e
+16), e a segunda regra levaria a moeda deles para o lado errado.
+
+**Medir.** `BF_DIAG_EXCHANGE=TAG,TAG[:anos]` no `bf-bench --diag-1925` escreve, por ano e país, câmbio, comércio,
+procura atendida, produção e reservas, e no fim as trocas de regime. `BF_HOLD_EXCHANGE=TAG:110` faz um país
+comerciar como se o câmbio real dele estivesse parado em 110.
+
+**Save.** `GameWorld::exchange` (o câmbio que o comércio segue e o saldo médio, por mercado); vazio com as duas
+chaves desligadas.
+
 ## Fontes
 
+- Hooper, P., Johnson, K. e Marquez, J., "Trade Elasticities for G-7 Countries", Federal Reserve, International
+  Finance Discussion Paper 609, abril de 1998, tab. 1, p. 7 (longo prazo) e tab. 2, p. 8 (curto prazo). A força
+  0,9 é a média simples da exportação dos sete países; a da importação é 0,4. São dados do pós-guerra, não de 1925.
+- Adler, G., Lisack, N. e Mano, R., "Unveiling the Effects of Foreign Exchange Intervention: A Panel Approach",
+  FMI, Working Paper 15/130, 2015, resumo: de 1,4 a 1,7 % do câmbio real por 1 % do PIB.
 - Clemens, M. A.; Williamson, J. G. "Why did the tariff–growth correlation change after 1950?".
   *Journal of Economic Growth* 9 (1), 2004, pp. 5–46.
 - Gallaway, M. P.; McDaniel, C. A.; Rivera, S. A. "Short-run and long-run industry-level estimates

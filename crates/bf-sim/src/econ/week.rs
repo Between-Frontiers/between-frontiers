@@ -208,6 +208,9 @@ pub struct Week {
     /// C2: private debt as a stock (`game::Switches::private_debt`, `econ::private_debt`);
     /// `None` off.
     pub private_debt: Option<Arc<super::private_debt::PrivateDebtRule>>,
+    /// The exchange rate and foreign trade (`game::Switches::exchange_moves_trade` and
+    /// `balance_moves_exchange`, `econ::exchange`); `None` with both off.
+    pub exchange: Option<super::exchange::ExchangeRules>,
     /// NLD1 (`game::Switches::split_nontradeables`, `econ::split`): the goods that do not travel
     /// settle apart in the metropole and in the colonies of a market.
     pub split: bool,
@@ -1554,6 +1557,9 @@ impl Week {
             }
             g.closed_with(&date, nm, &extra)
         });
+        // What each market's exchange rate does to its trade (`econ::exchange`).
+        let terms =
+            (self.exchange.as_ref().filter(|x| x.trade)).map(|x| world.exchange.terms(&x.def, nm));
         let trade_pref = (ctx.date.day <= 7 || econ.trade.pref.is_empty()).then(|| {
             let trade_ix = crate::research::EFFECTS
                 .iter()
@@ -1603,12 +1609,14 @@ impl Week {
                     self.duties.as_deref(),
                     Some(&world.tariffs),
                     closed.as_deref(),
+                    terms.as_deref(),
                 ),
             );
             // NLD2: (old owner, country born of its secession, weight of the preference).
             if let Some(h) = home.filter(|_| self.secession_trade) {
                 let pairs = super::trade::secession_pairs(world, &ctx.date);
-                super::trade::secession_preferences(cat, &econ.markets, &pairs, h, &mut eq);
+                let terms = terms.as_deref();
+                super::trade::secession_preferences(cat, &econ.markets, &pairs, h, terms, &mut eq);
             }
             let lambda = Fixed::from_f64_lossy(f64::from(cat.trade.monthly_step));
             super::trade::step(&econ.trade.pref, &eq, lambda)
@@ -1688,11 +1696,16 @@ impl Week {
                     let gap = supply[mi][gi] - demand[mi][gi];
                     if gap > Fixed::ZERO {
                         buf.sellers.push(mi);
-                        buf.offered.push(gap * reach);
+                        let offer = gap * reach;
+                        buf.offered.push(match &terms {
+                            Some(t) => t[mi].offer(offer, supply[mi][gi]),
+                            None => offer,
+                        });
                     } else if gap < Fixed::ZERO {
                         buf.buyers.push(mi);
                         // A tariff makes imports dearer: the country seeks less abroad.
                         let want = -gap * reach;
+                        let want = terms.as_ref().map_or(want, |t| t[mi].seek(want));
                         buf.sought.push(match &import_factor {
                             Some(f) => want * f[mi],
                             None => want,
@@ -2891,7 +2904,7 @@ impl System<GameWorld> for Week {
                 }
                 let before = world.gold.events.len();
                 let mem = &world.ai_currency;
-                let pegs = super::gold::step(
+                let mut pegs = super::gold::step(
                     rules,
                     &mut world.gold,
                     &world.reserves,
@@ -2905,6 +2918,16 @@ impl System<GameWorld> for Week {
                 );
                 if rules.ai.is_some() {
                     world.ai_currency.after(&world.gold, before, player);
+                }
+                // The balance settled this week pushes the currencies that float.
+                if let Some(x) = self.exchange.as_ref().filter(|x| x.balance) {
+                    let settled: Vec<Fixed> = (world.reserves.record.iter())
+                        .map(|r| r.week.balance)
+                        .collect();
+                    let floats = world.exchange.push(&x.def, &settled, &econ.markets);
+                    for (peg, f) in pegs.iter_mut().zip(floats) {
+                        peg.float = peg.parity.is_none().then_some(f);
+                    }
                 }
                 pegs
             });
@@ -2962,6 +2985,10 @@ impl System<GameWorld> for Week {
         payments.record_money(year, &abroad);
         if let Some(rule) = &self.private_debt {
             super::private_debt::week(rule, &mut world.private_debt, econ, &abroad.bank_lending);
+        }
+        // The rates of the week: trade follows them little by little.
+        if let Some(x) = self.exchange.as_ref().filter(|x| x.trade) {
+            world.exchange.follow(x, &econ.markets);
         }
         if pegs.is_some() {
             // Foreign exchange is worth what its currency's exchange rate moved (PO7).

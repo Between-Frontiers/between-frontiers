@@ -117,6 +117,9 @@ pub struct GameData {
     /// Private debt as a stock (`data/economy/private_debt.ron`); read only with
     /// `Switches::private_debt`.
     pub private_debt: Option<Arc<crate::econ::private_debt::PrivateDebtRule>>,
+    /// The exchange rate and foreign trade (`data/economy/exchange.ron`); read only with
+    /// `Switches::exchange_moves_trade` or `balance_moves_exchange`.
+    pub exchange: Option<Arc<crate::econ::exchange::ExchangeDef>>,
     /// The confidence (`data/economy/confidence.ron`); read only with `Switches::confidence`.
     pub confidence: Option<Arc<crate::econ::confidence::ConfidenceRule>>,
     /// The share market (`data/economy/shares.ron`); read only with `Switches::share_market`.
@@ -1314,6 +1317,9 @@ impl GameData {
             &data.join("economy/private_debt.ron"),
         )?
         .map(Arc::new);
+        let exchange =
+            optional::<crate::econ::exchange::ExchangeDef>(&data.join("economy/exchange.ron"))?
+                .map(Arc::new);
         let confidence = optional::<crate::econ::confidence::ConfidenceRule>(
             &data.join("economy/confidence.ron"),
         )?
@@ -1344,6 +1350,7 @@ impl GameData {
             media,
             dividend,
             private_debt,
+            exchange,
             confidence,
             shares,
             mood,
@@ -1685,6 +1692,22 @@ impl GameData {
             })
             .collect();
         crate::econ::customs::Duties::new(&rates, &law)
+    }
+
+    /// The exchange rate and foreign trade, `None` while neither switch acts.
+    fn exchange_rules(
+        &self,
+        s: &crate::game::Switches,
+    ) -> Option<crate::econ::exchange::ExchangeRules> {
+        let trade = s.exchange_moves_trade && s.trade_by_pair;
+        let balance = s.balance_moves_exchange && s.payments_settle && s.gold_standard;
+        let def = self.exchange.clone().filter(|_| trade || balance)?;
+        Some(crate::econ::exchange::ExchangeRules {
+            def,
+            trade,
+            balance,
+            hold: None,
+        })
     }
 
     /// The rules the schedule runs with, with the switches of `data/rules.ron` (and `BF_RULES`).
@@ -2569,6 +2592,7 @@ impl GameData {
                 None
             },
             private_debt: self.private_debt.clone().filter(|_| switches.private_debt),
+            exchange: self.exchange_rules(&switches),
             confidence: self.confidence.clone().filter(|_| switches.confidence),
             shares: self.shares.clone().filter(|_| switches.share_market),
             mood: self.mood.clone().filter(|_| switches.market_mood),
