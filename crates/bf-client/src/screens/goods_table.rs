@@ -611,12 +611,12 @@ fn who(
                 let label = named("goods-build");
                 // What the country lacks asks to be built; what is left over may be, no more.
                 let lacks = matches!(g.situation, Situation::Short | Situation::Abroad);
-                let b = if lacks {
+                let button = if lacks {
                     Button::primary(&label)
                 } else {
                     Button::secondary(&label)
                 };
-                let b_resp = b.size(ButtonSize::Small).show(ui);
+                let b_resp = button.size(ButtonSize::Small).show(ui);
                 let id = format!("goods.build.{b}");
                 if b_resp.clicked() || keys::item(ui, 'B', id, &(k + 1).to_string(), b_resp.rect) {
                     goto = Some(Goto::Works {
