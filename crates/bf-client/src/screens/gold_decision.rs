@@ -333,7 +333,8 @@ fn head(ui: &mut Ui, i18n: &I18n, g: &GoldView, regime: Regime, state: &mut Gold
     if ordered {
         return;
     }
-    let on = |c| state.confirm == Some(Some(c));
+    let confirmed = state.confirm;
+    let on = |c| confirmed == Some(Some(c));
     match regime {
         Regime::Gold => {
             for (k, c, name) in [

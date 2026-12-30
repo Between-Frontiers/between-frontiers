@@ -126,7 +126,7 @@ pub fn sides(
         let of_name = line.with_max_x(full.left() + names);
         let h = name.size().y;
         ui.painter().galley(at(full.left(), h), name, i.text_muted);
-        let id = ui.id().with(("sides", r));
+        let id = ui.scope_id().with(("sides", r));
         told(
             ui.interact(of_name, id, Sense::hover()),
             false,
