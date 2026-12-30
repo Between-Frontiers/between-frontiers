@@ -160,6 +160,35 @@ anterior lê o comando errado ou não carrega. Foi o que fizeram as cinco varian
 - Mudar os campos de uma variante que já existe também muda o save. Nesse caso, a variante antiga
   fica, e a nova forma entra no fim com outro nome.
 
+### Unidade, estado ou país novo vai no fim da lista
+
+O save guarda unidades, estados e países pela **posição** na lista dos dados, sem a chave. As chaves
+que ele leva são só as de tecnologias, bens e prédios (`save_format::CatalogKeys`). Uma entrada
+inserida no meio faz um save anterior ler outra, sem aviso.
+
+| lista | o que o save guarda | novo no fim |
+|---|---|---|
+| `data/military/units.ron` | formações, idade de navios e aviões, divisões nas frentes | o save anterior segue lendo certo |
+| estados de `assets/map/provinces.ron` | o número do estado em cada região, e a ordem das regiões | o save anterior não tem a região: falta uma regra que diga de que estado ela fazia parte |
+| `data/scenario/1925/countries.ron` | todas as tabelas por país | o lugar pode já ser de um país nascido na partida: falta migração |
+
+- O `bf-mapgen` numera os estados em ordem de chave: um estado novo entra no **meio** se nada mudar.
+- O teste `catalogue_order` compara a ordem com `tests/schema/units.txt`, `states.txt` e
+  `countries.txt`, e diz o que saiu do lugar.
+- Entrada nova no fim pede `BF_BLESS=1 cargo test -p bf-sim --test catalogue_order`, que só
+  acrescenta linhas no fim do arquivo.
+- Tirar uma entrada ou mudar a ordem só depois de uma migração por chave.
+
+A migração por chave ainda não existe. Ela terá de cobrir as três listas, e um caso de teste é
+**obrigatório**: o do país nascido na partida.
+
+- `borders::op::ensure_country` põe esse país no fim das tabelas do mundo, na posição que o próximo
+  país novo de `countries.ron` ocuparia.
+- O teste salva uma partida em que um país nasceu, acrescenta outro país ao fim de `countries.ron` e
+  carrega o save.
+- O país nascido tem de continuar com a sigla, a terra, as tropas e as contas dele, e o país novo
+  não pode herdar nada disso.
+
 ### Registros para a tela
 
 `GameWorld::records` (`crates/bf-sim/src/records.rs`, desde a versão 110) guarda o que a tela precisa
