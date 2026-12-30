@@ -526,13 +526,23 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             };
             (title, vec![i18n.tr("notices-tech-line")])
         }
-        What::LargeWork { building, state } => {
+        What::LargeWork {
+            building,
+            state,
+            country,
+        } => {
             let title = journal::label("journal-large-title")
                 .arg("building", journal::Arg::Work(building.clone(), *state))
                 .arg("state", journal::Arg::State(*state));
+            let stays = src
+                .world
+                .filter(|_| building == "monument")
+                .and_then(|w| super::monuments::done_line(i18n, w, country, *state));
             (
                 super::journal::text(i18n, src.world, &title),
-                vec![i18n.tr("notices-work-line")],
+                std::iter::once(i18n.tr("notices-work-line"))
+                    .chain(stays)
+                    .collect(),
             )
         }
         What::Law { to, by } => law(i18n, *to, *by),
