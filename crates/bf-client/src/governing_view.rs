@@ -134,7 +134,7 @@ impl Board {
             return None;
         }
         let year = date.year;
-        let mobilized = mobilized(world, p, c);
+        let mobilized = mobilized(world, p, c, rules.switches.legitimacy_at_home);
         // Nothing to say in a country whose heads of government the game does not know.
         let known = crate::characters_view::heads_of(tag).next().is_some();
         let head_adds = (rules.characters.is_some() && known).then(|| {
@@ -363,7 +363,9 @@ fn unrest(world: &GameWorld, p: &Politics, c: usize) -> Option<Unrest> {
     })
 }
 
-fn mobilized(world: &GameWorld, p: &Politics, c: usize) -> Vec<Mobilized> {
+/// `at_home`: the movements of the colonies cost the metropole's legitimacy nothing
+/// (`Switches::legitimacy_at_home`).
+fn mobilized(world: &GameWorld, p: &Politics, c: usize, at_home: bool) -> Vec<Mobilized> {
     let s = &world.politics;
     let laws = s.laws_in_force(c);
     let mut size = [[0i64; P]; 2];
@@ -406,7 +408,11 @@ fn mobilized(world: &GameWorld, p: &Politics, c: usize) -> Vec<Mobilized> {
         .map(|(kind, share, weekly)| Mobilized {
             kind,
             share,
-            cost: share * LEGITIMACY_LOSS,
+            cost: if at_home && p.movements[usize::from(kind)].among == Among::Colonies {
+                0
+            } else {
+                share * LEGITIMACY_LOSS
+            },
             weekly,
         })
         .collect()
@@ -512,7 +518,18 @@ mod tests {
     /// half a year after the last measure.
     #[test]
     fn the_board_agrees_with_the_simulation() {
+        agrees(false);
+    }
+
+    /// The same with the legitimacy of the metropole's own people.
+    #[test]
+    fn the_board_agrees_with_the_legitimacy_at_home() {
+        agrees(true);
+    }
+
+    fn agrees(at_home: bool) {
         let mut data = bf_sim::data::GameData::load(&root()).expect("game data");
+        data.switches.legitimacy_at_home = at_home;
         data.switches.who_governs = true;
         data.switches.characters = true;
         let rules = data.rules();
