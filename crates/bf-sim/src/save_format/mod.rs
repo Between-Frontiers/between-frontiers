@@ -167,11 +167,14 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 /// 123. the laws on their way (`GameWorld::bills`).
 /// 124. what the player ordered against an economic crisis (`GameWorld::crisis_orders`).
 /// 125. the decrees (`GameWorld::decrees`) and `Enactor::Overturned`, a variant at the end.
+/// 126. the generations the player chooses and the men under refit (`CountryWar::choices`,
+///      `Formation::refit`), and the numbers of the orders (`ForceOrder::id`,
+///      `CountryWar::next_order`).
 /// 130. the record of the player's decisions (`GameWorld::decisions`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
-/// 126 to 129 are held for the changes under way.
+/// 127 to 129 are held for the changes under way.
 pub const WORLD_VERSION: u32 = 130;
 
 /// Why a snapshot does not read.
@@ -421,7 +424,8 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         122 => return Ok(v122_to_v123(decode_snapshot(body)?)),
         123 => return Ok(v123_to_v124(decode_snapshot(body)?)),
         124 => return Ok(v124_to_v125(decode_snapshot(body)?)),
-        125 => return Ok(v125_to_v130(decode_snapshot(body)?)),
+        125 => return Ok(v125_to_v126(decode_snapshot(body)?)),
+        126 => return Ok(v126_to_v130(decode_snapshot(body)?)),
         WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };

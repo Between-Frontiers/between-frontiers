@@ -71,6 +71,8 @@ fn schema() -> String {
         bf_sim::econ::confidence::ContagionSource,
         bf_sim::strikes::StrikeAnswer,
         bf_sim::war::contingents::Stand,
+        bf_sim::war::refit::Pace,
+        bf_sim::war::refit::Block,
     );
     let registry = tracer
         .registry()

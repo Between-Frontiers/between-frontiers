@@ -492,7 +492,7 @@ fn a_work_cancelled_is_forgotten() {
     assert!(s.world().decisions.orders.is_empty());
 }
 
-/// A version 125 body ends before the record, empty without a player: seven empty parts.
+/// A version 126 body ends before the record, empty without a player: seven empty parts.
 #[test]
 fn a_save_from_before_the_record_opens_with_it_empty() {
     let mut w = data().new_world();
@@ -502,7 +502,7 @@ fn a_save_from_before_the_record_opens_with_it_empty() {
     assert_eq!(bytes.split_off(bytes.len() - 7), [0; 7]);
     let at = WORLD_MAGIC.len();
     assert_eq!(bytes[at..at + 4], WORLD_VERSION.to_le_bytes());
-    bytes[at..at + 4].copy_from_slice(&125u32.to_le_bytes());
+    bytes[at..at + 4].copy_from_slice(&126u32.to_le_bytes());
     assert_eq!(decode_world(&bytes).unwrap(), w);
 }
 

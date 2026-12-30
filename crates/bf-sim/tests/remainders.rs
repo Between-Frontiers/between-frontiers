@@ -1,6 +1,9 @@
 //! The fractions of births and deaths, kept for the next month (switch `carry_vital_rest`, off;
 //! docs/rounding.pt-BR.md).
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
@@ -8,6 +11,7 @@ use bf_sim::game::Session;
 use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
 use laplace_schelling::Date;
 use laplace_schelling::hash::hash_of;
+use old_war::before_126;
 
 fn data(rules: &str) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -58,7 +62,7 @@ fn a_save_keeps_the_remainders() {
 #[test]
 fn a_save_of_89_opens() {
     let w = data("").new_world();
-    let mut b = encode_world(&w, None).unwrap();
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     // The empty pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95), land's pay (94), rearmament (93), tension (92), claim memory (91) and remainders (90).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 11]);
     let at = WORLD_MAGIC.len();

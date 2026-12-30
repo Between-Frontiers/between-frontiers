@@ -1125,7 +1125,7 @@ impl GameData {
                     &countries,
                 )
                 .map_err(|e| format!("scenario/1925/forces_minor.ron: {}", e.join("; ")))?;
-            f.countries.extend(minor.countries);
+            f.join(minor, switches.forces_1925_join);
         }
         let candidates: Option<crate::borders::CandidatesFile> =
             optional(&data.join("borders/candidates.ron"))?;
@@ -3026,6 +3026,9 @@ impl GameData {
             // FN4 and FN5: the forces age, the warhead cap; off, as before.
             if !self.switches.force_aging {
                 peace.aging = None;
+            }
+            if !self.switches.generation_choice {
+                peace.refit = None;
             }
             peace.warhead_cap = self.switches.warhead_cap;
             // The standard of 1925 (IA10): with the quality's data and switch.

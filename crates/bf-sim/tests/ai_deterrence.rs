@@ -36,6 +36,7 @@ fn give(d: &GameData, w: &mut GameWorld, tag: &str, key: &str, n: i64) {
         equipment: Vec::new(),
         training: Fixed::ONE,
         raised: true,
+        refit: Vec::new(),
     });
 }
 
