@@ -182,6 +182,6 @@ Valem sobre A a J onde contradizem.
 | K14 | F1 | os medidores vão a duas filas quando uma cortaria nome ou número; nome cortado não é nome |
 | K15 | A2, C4 | lista de bens: a barra é de uma medida só, e a outra é número ao lado, com o cabeçalho dizendo qual é qual |
 | K16 | C3, I9 | um catálogo do que se pode pedir: todos os tipos à vista, por domínio, com o nome inteiro (quebra em duas linhas, nunca se corta). O que não se pode ter diz por quê e leva ao que o abre; "comprado fora" é uma marca numa coluna própria | `orders::Entry`, `orders::catalogue_head` |
-| K17 | A10 | uma escada de gerações: a que o pedido recebe sob uma faixa grossa, a seguinte com o que muda e o sinal, as outras só pelo nome. Tipo de uma geração só não tem escada | `orders::ladder` |
+| K17 | A10 | uma escada de gerações: a que o pedido recebe sob uma faixa grossa, a seguinte com o que muda e o sinal, as outras só pelo nome. A antiga que ainda está em serviço leva um link com verbo ao quadro da troca. Tipo de uma geração só não tem escada | `orders::ladder` |
 | K18 | F2, K6 | um pedido em preparo: tipo e origem, quantidade, andamento ou motivo da parada, mês da entrega, cada um na sua coluna. O título conta os parados, também com a fila fechada | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | o que limita ou atrasa um pedido fica ao lado dos números e nunca empurra o botão: tinta de perigo para o que corta, tinta comum para o atraso | `orders::notice` |
