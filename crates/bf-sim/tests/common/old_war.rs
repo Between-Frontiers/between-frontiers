@@ -40,15 +40,16 @@ fn country(c: &CountryWar) -> Vec<u8> {
 }
 
 /// `save`, a save of `w` by this build, with the war as the versions before 126 wrote it and
-/// without the laws taking hold, the last field, which version 127 added.
+/// without the last two fields: the laws taking hold, which version 127 added, and the methods
+/// fixed by state, which version 128 did.
 pub fn before_126(w: &GameWorld, mut save: Vec<u8>) -> Vec<u8> {
     assert!(
-        w.rollouts.is_empty(),
-        "a law has no old save to take hold in"
+        w.rollouts.is_empty() && w.state_methods.is_empty(),
+        "neither has a place in an old save"
     );
-    let rollouts = encode_snapshot(&w.rollouts).unwrap();
-    assert!(save.ends_with(&rollouts), "the laws taking hold come last");
-    save.truncate(save.len() - rollouts.len());
+    let last = encode_snapshot(&(&w.rollouts, &w.state_methods)).unwrap();
+    assert!(save.ends_with(&last), "the two come last");
+    save.truncate(save.len() - last.len());
     let now = encode_snapshot(&w.war.countries).unwrap();
     if w.war.countries.is_empty() {
         return save;
