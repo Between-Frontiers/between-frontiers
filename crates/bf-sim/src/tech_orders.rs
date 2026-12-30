@@ -133,6 +133,7 @@ pub enum Form {
 pub enum Refusal {
     /// It, or one it requires, is still unknown there: that is science. All that is left to
     /// understand, itself included, each after what it requires: the way a research goal takes.
+    /// Empty for who is not a country: it holds no land.
     Unknown(Vec<u16>),
     /// Only a nuclear programme makes it.
     Bomb,
@@ -257,6 +258,9 @@ impl OrdersSetup {
         let (Some(stages), Some(tech)) = (world.research.stage.get(c), tree.techs.get(t)) else {
             return Err(Refusal::Unknown(Vec::new()));
         };
+        if !crate::extinct::exists(world, c as u16) {
+            return Err(Refusal::Unknown(Vec::new()));
+        }
         if tech.practice.and_then(Practice::cuts).is_some() {
             return Err(Refusal::School);
         }

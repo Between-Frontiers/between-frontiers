@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use bf_sim::borders::op::{Operation, Terms};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::research::{Stage, TechTree};
@@ -385,6 +386,31 @@ fn leaving_a_country_ends_its_orders() {
         (Fixed::ZERO, Fixed::ZERO)
     );
     assert_eq!(s.world().research.progress[c][t], done);
+}
+
+/// A country annexed keeps its row in the tables, not its orders, and gives no other.
+#[test]
+fn an_annexed_country_orders_nothing() {
+    let (w, c, t) = world("BOL", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut s = session(on(), &w);
+    s.submit(order("BOL", t, Some(400), true));
+    s.sim.run_until(Date::new(1955, 2, 9));
+    assert!(s.world().tech_orders.of(c, Form::Order).is_some());
+    s.submit(GameCommand::Borders {
+        op: Operation::Annex {
+            from: "BOL".into(),
+            into: "BRA".into(),
+            colony: false,
+            terms: Terms::default(),
+        },
+    });
+    s.sim.run_until(Date::new(1955, 2, 12));
+    assert!(!bf_sim::extinct::exists(s.world(), c as u16));
+    assert!(s.world().tech_orders.is_empty());
+    assert_eq!(s.world().econ.markets[c].ordered, Fixed::ZERO);
+    s.submit(order("BOL", t, Some(400), true));
+    s.sim.run_until(Date::new(1955, 2, 13));
+    assert!(s.world().tech_orders.is_empty());
 }
 
 /// What the order holds comes off the others: its technology never moves slower than without it.

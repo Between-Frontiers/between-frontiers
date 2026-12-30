@@ -1636,6 +1636,11 @@ pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
                 let (born, ended, repatriated) = execute(world, rules, &op, date);
                 world.slump.moved(&world.econ, &before);
                 any_ended |= ended.is_some();
+                // Who is no longer a country orders nothing.
+                if let Some(c) = ended.filter(|&c| world.tech_orders.of_country(c)) {
+                    world.tech_orders.forget(usize::from(c));
+                    world.tech_orders.sync(&mut world.econ.markets);
+                }
                 world.borders.changes.push(ChangeRecord {
                     date,
                     op,
