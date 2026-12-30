@@ -492,6 +492,51 @@ fn a_work_cancelled_is_forgotten() {
     assert!(s.world().decisions.orders.is_empty());
 }
 
+/// Works too small for the threshold are left out, but for the kinds of `landmarks`: a port once a
+/// year, a monument every time.
+#[test]
+fn small_works_enter_when_their_kind_is_a_landmark() {
+    let d = data();
+    let mut w = d.new_world();
+    w.player = w.country_by_tag(PLAYER);
+    let reader = reader();
+    let kind = |key: &str| {
+        let at = d.catalogue.buildings.iter().position(|b| b.key == key);
+        at.unwrap_or_else(|| panic!("{key}")) as u16
+    };
+    let [port, school, monument] = ["port", "school", "monument"].map(kind);
+    reader.read(Date::new(1925, 1, 1), &mut w);
+    let mut month = |year, m: u8, of: &[(u16, i64)]| {
+        let before = w.decisions.entries.len();
+        w.decisions.spending = Fixed::from_int(100_000);
+        let done = Date::new(year, m, 10);
+        for (kind, cost) in of {
+            w.decisions.built.push(bf_sim::decisions::Built {
+                kind: *kind,
+                works: 1,
+                cost: Fixed::from_int(*cost),
+                done,
+                ordered: Date::new(1925, 1, 5),
+            });
+        }
+        reader.read(Date::new(year, m + 1, 1), &mut w);
+        (w.decisions.entries[before..].iter())
+            .map(|e| match e.what {
+                Decision::Works { kind, .. } => kind,
+                _ => panic!("{e:?}"),
+            })
+            .collect::<Vec<u16>>()
+    };
+    let small = [(port, 1), (school, 1), (monument, 1)];
+    assert_eq!(month(1925, 1, &small), [port, monument]);
+    assert_eq!(month(1925, 2, &small), [monument]);
+    // Large works enter whatever the kind and whatever came before.
+    let large = [(port, 1_000_000), (school, 1_000_000)];
+    assert_eq!(month(1925, 3, &large), [port, school]);
+    assert_eq!(month(1926, 2, &small), [monument]);
+    assert_eq!(month(1926, 3, &small), [port, monument]);
+}
+
 /// A version 127 body ends before the record, empty without a player: seven empty parts.
 #[test]
 fn a_save_from_before_the_record_opens_with_it_empty() {
@@ -518,8 +563,17 @@ fn a_scripted_campaign_counted() {
     let (tag, years) = of.split_once(',').expect("TAG,YEARS");
     let years: i32 = years.parse().unwrap();
     let d = data();
-    let rules = d.rules();
+    let mut rules = d.rules();
     let politics = rules.politics.clone().unwrap();
+    // `WORKS=1` records every work and prints it with what the government spent in the year, to
+    // read any threshold off one run.
+    let every = std::env::var_os("WORKS").is_some();
+    if every {
+        let mut all = (*rules.decisions.unwrap()).clone();
+        (all.works_share, all.kept) = (0, usize::MAX);
+        rules.decisions = Some(all.into());
+    }
+    let mut looked = 0;
     let mut s = Session::new(d.new_world(), 1925, START, 2, Some(rules));
     s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
     let own = || tag.to_string();
@@ -532,7 +586,27 @@ fn a_scripted_campaign_counted() {
     let begun = std::time::Instant::now();
     for quarter in 0..years * 4 {
         let (year, q) = (1925 + quarter / 4, quarter % 4);
-        s.sim.run_until(Date::new(year, (q * 3 + 1) as u8, 10));
+        for back in [2, 1, 0] {
+            let month = year * 12 + q * 3 - back;
+            if month < 1925 * 12 {
+                continue;
+            }
+            s.sim
+                .run_until(Date::new(month / 12, (month % 12 + 1) as u8, 10));
+            let state = &s.world().decisions;
+            let spent: Fixed = state.spent.iter().copied().sum();
+            let spent = spent.to_f64_lossy() * 12.0 / state.spent.len().max(1) as f64;
+            for e in state.entries.iter().skip(looked) {
+                if let Decision::Works { kind, works, cost } = e.what
+                    && every
+                {
+                    let key = &d.catalogue.buildings[usize::from(kind)].key;
+                    let share = cost.to_f64_lossy() / spent;
+                    println!("WORK {tag} {} {key} {works} {share:.4}", e.date);
+                }
+            }
+            looked = state.entries.len();
+        }
         let n = quarter as usize;
         // Works: ten a quarter, of one kind, over the country's states.
         let regions = &s.world().econ.regions;

@@ -13,6 +13,13 @@
     import_share: 50,
     // The works of a kind done in a month, over what the government spends in a year.
     works_share: 75,
+    // The kinds a player remembers, recorded under that share too: once in so many months, and every
+    // time with 0.
+    landmarks: [
+        (kind: "power_plant", months: 12),
+        (kind: "port", months: 12),
+        (kind: "monument", months: 0),
+    ],
     // The jobs of the kind of building whose method was fixed, over all the jobs of the country.
     method_jobs: 50,
     // The countries each decision is compared with: how many, the fewest that still make a

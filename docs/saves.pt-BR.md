@@ -192,7 +192,8 @@ continuam todas no histórico de comandos do save; aqui fica o antes e depois.
   por mês entra quando a soma passa do limiar.
 - **O que entra:** lei pedida pelo jogador, imposto, tarifa por bem e por parceiro, embargo, obras
   ordenadas e prontas no mês, acordo assinado ou rompido, guerra e paz, método fixado. Os limiares
-  estão em `data/politics/decisions.ron`. Fica de fora o que mudou sem ordem do jogador (a regra, o
+  estão em `data/politics/decisions.ron`. Usina, porto e monumento entram também abaixo do limiar
+  das obras (`landmarks`): os dois primeiros, uma vez a cada 12 meses. Fica de fora o que mudou sem ordem do jogador (a regra, o
   ministro de uma pasta delegada, o teto de uma lei nova), o acordo cujo prazo acabou e a lei que
   volta quando o decreto cai. O decreto em si entra como lei.
 - **Datas:** `date` é a do efeito (na obra, a conclusão; no acordo, o dia 1º que o encontrou) e

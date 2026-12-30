@@ -36,9 +36,19 @@ pub struct DecisionRules {
     pub tariff_points: u16,
     pub import_share: u16,
     pub works_share: u16,
+    pub landmarks: Vec<Landmark>,
     pub method_jobs: u16,
     pub group: GroupRules,
     pub kept: usize,
+}
+
+/// A kind of building whose works are recorded under `works_share` too, unless the record has works
+/// of the kind from the last `months`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Landmark {
+    pub kind: String,
+    pub months: i32,
 }
 
 /// The countries a decision is compared with.
@@ -675,6 +685,19 @@ impl DecisionsMonth {
         seen.embargoes = now;
     }
 
+    /// Whether small works are of a kind recorded all the same, and not recorded of late.
+    fn landmark(&self, state: &DecisionsState, ci: usize, b: &Built) -> bool {
+        let key = &self.catalogue.buildings[usize::from(b.kind)].key;
+        let Some(l) = self.rules.landmarks.iter().find(|l| l.kind == *key) else {
+            return false;
+        };
+        !(state.entries.iter()).any(|e| {
+            usize::from(e.country) == ci
+                && matches!(e.what, Decision::Works { kind, .. } if kind == b.kind)
+                && months(e.date, b.done) < l.months
+        })
+    }
+
     /// The works done in the month, and the orders of works that are no longer in the queue.
     fn works(
         &self,
@@ -692,7 +715,7 @@ impl DecisionsMonth {
             .mul_ratio(YEAR as i64, months);
         let least = year.mul_ratio(self.rules.works_share.into(), 1000);
         for b in std::mem::take(&mut state.built) {
-            if b.cost > Fixed::ZERO && b.cost >= least {
+            if b.cost > Fixed::ZERO && (b.cost >= least || self.landmark(state, ci, &b)) {
                 let (kind, works, cost) = (b.kind, b.works, b.cost);
                 found.push((
                     Decision::Works { kind, works, cost },

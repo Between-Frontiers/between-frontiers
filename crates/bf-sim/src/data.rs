@@ -1158,7 +1158,16 @@ impl GameData {
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
-        let decisions = optional(&data.join("politics/decisions.ron"))?.map(Arc::new);
+        let decisions =
+            optional::<crate::decisions::DecisionRules>(&data.join("politics/decisions.ron"))?;
+        for l in decisions.iter().flat_map(|d| &d.landmarks) {
+            // The monuments' building is out of the catalogue without `Switches::monuments`.
+            let known = l.kind == crate::monuments::BUILDING
+                || catalogue.buildings.iter().any(|b| b.key == l.kind);
+            if !known {
+                return Err(format!("politics/decisions.ron: no building {:?}", l.kind));
+            }
+        }
         let rollout = optional(&data.join("politics/rollout.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
@@ -1359,7 +1368,7 @@ impl GameData {
             governing,
             bills,
             decrees,
-            decisions,
+            decisions: decisions.map(Arc::new),
             rollout,
             preference,
             history_pressure,
