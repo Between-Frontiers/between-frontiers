@@ -5,7 +5,7 @@
 //! what the snapshot means. No I/O happens here: the container is encoded to and decoded from
 //! bytes, and the caller decides where they go.
 //!
-//! # Layout (format version 3)
+//! # Layout (format version 4)
 //!
 //! All integers little-endian.
 //!
@@ -13,19 +13,30 @@
 //! |---|---|
 //! | magic `\x89LSV\r\n\x1a\n` | 8 |
 //! | format version | `u32` |
-//! | header length, header ([`SaveHeader`], postcard) | `u32` + n |
-//! | snapshot length, snapshot bytes | `u64` + n |
-//! | log length, command log (postcard) | `u64` + n |
-//! | applied length, applied sequence numbers (postcard; since version 2) | `u64` + n |
-//! | next sequence number (since version 3) | `u64` |
+//! | header length, header ([`SaveHeader`], [`named`]) | `u32` + n |
+//! | length of the content once expanded | `u64` |
+//! | content, compressed (zstd) | the rest |
 //! | BLAKE3 of every preceding byte | 32 |
+//!
+//! The content is three sections, each a `u64` length and its bytes, and a number: the snapshot,
+//! the command log ([`named`]), the applied sequence numbers ([`named`]) and the next sequence
+//! number (`u64`).
+//!
+//! The header stays out of the compression so that a list of saves reads it alone
+//! ([`read_header`]). Two systems write the same content for the same world; the compressed bytes
+//! may differ with the version of zstd, so nothing compares them.
+//!
+//! Formats 1 to 3 had no compression and used postcard for the header, the log and the numbers.
+//! They still read.
 //!
 //! The magic follows PNG's: a high byte catches 7-bit transfers, `\r\n` and `\n` catch newline
 //! conversion, `\x1a` stops `type` on Windows. Decoding checks magic, then version, then the
 //! checksum, and only then parses, so a foreign, newer or damaged file is rejected with a
-//! typed [`SaveError`] before any of its bytes are trusted.
+//! typed [`SaveError`] before any of its bytes are trusted. No length written in the file sizes
+//! an allocation, and the content expands to [`MAX_CONTENT`] at most.
 
 use core::fmt;
+use std::io::Read;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -33,13 +44,23 @@ use serde::{Deserialize, Serialize as SerializeDerive};
 
 use crate::command::CommandLog;
 use crate::hash::StateHash;
+use crate::named::{self, Changes};
 use crate::schedule::Clock;
 
 /// File signature.
 pub const MAGIC: [u8; 8] = *b"\x89LSV\r\n\x1a\n";
 
 /// Container format version written by this engine.
-pub const FORMAT_VERSION: u32 = 3;
+pub const FORMAT_VERSION: u32 = 4;
+
+/// Bytes a save's content may expand to: some fifty times a campaign of a century.
+pub const MAX_CONTENT: usize = 512 << 20;
+
+/// The fastest level: the next ones take longer for a few per cent less.
+const COMPRESSION: i32 = 1;
+
+/// Memory zstd may take for its window when reading, as a power of two. Ours need 2^19.
+const WINDOW_LOG_MAX: u32 = 23;
 
 const CHECKSUM_LEN: usize = 32;
 
@@ -129,7 +150,8 @@ pub enum SaveError {
         /// Game in the file.
         found: String,
     },
-    /// The checksum matched but a section does not decode (a bug in the writer).
+    /// The checksum matched but a section does not decode: a bug in the writer, or a save whose
+    /// types differ from this build's in a way it does not know.
     Malformed(String),
     /// A value could not be encoded.
     Encode(String),
@@ -200,76 +222,176 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// The parts of a container whose magic, version and checksum hold.
+struct Container<'a> {
+    version: u32,
+    header: SaveHeader,
+    rest: Reader<'a>,
+}
+
+fn open<'a>(bytes: &'a [u8], expected_game: &str) -> Result<Container<'a>, SaveError> {
+    if bytes.len() < MAGIC.len() || bytes[..MAGIC.len()] != MAGIC {
+        return Err(SaveError::NotASave);
+    }
+    let mut reader = Reader {
+        bytes: &bytes[MAGIC.len()..],
+    };
+    let version = reader.u32()?;
+    if version == 0 || version > FORMAT_VERSION {
+        return Err(SaveError::UnsupportedVersion {
+            found: version,
+            supported: FORMAT_VERSION,
+        });
+    }
+    if bytes.len() < MAGIC.len() + 4 + CHECKSUM_LEN {
+        return Err(SaveError::Truncated);
+    }
+    let (body, checksum) = bytes.split_at(bytes.len() - CHECKSUM_LEN);
+    if blake3::hash(body).as_bytes() != checksum {
+        return Err(SaveError::ChecksumMismatch);
+    }
+    let mut rest = Reader {
+        bytes: &body[MAGIC.len() + 4..],
+    };
+    let header_len = rest.u32()? as usize;
+    let header = rest.take(header_len)?;
+    let header: SaveHeader = if version >= 4 {
+        named::from_slice(header, &Changes::NONE)
+            .map(|(header, _)| header)
+            .map_err(|e| SaveError::Malformed(format!("header: {e}")))?
+    } else {
+        postcard::from_bytes(header).map_err(|e| SaveError::Malformed(format!("header: {e}")))?
+    };
+    if header.game != expected_game {
+        return Err(SaveError::WrongGame {
+            expected: expected_game.to_owned(),
+            found: header.game,
+        });
+    }
+    Ok(Container {
+        version,
+        header,
+        rest,
+    })
+}
+
+/// Checks a save and reads its container's version and its header, without its content.
+pub fn read_header(bytes: &[u8], expected_game: &str) -> Result<(u32, SaveHeader), SaveError> {
+    open(bytes, expected_game).map(|c| (c.version, c.header))
+}
+
+/// Expands a save's content, `len` bytes of it by the save's own word.
+fn expand(packed: &[u8], len: u64) -> Result<Vec<u8>, SaveError> {
+    let malformed = |why: String| SaveError::Malformed(format!("content: {why}"));
+    let len = usize::try_from(len)
+        .ok()
+        .filter(|&n| n <= MAX_CONTENT)
+        .ok_or_else(|| malformed(format!("{len} bytes, more than a save may hold")))?;
+    let mut decoder =
+        zstd::stream::read::Decoder::with_buffer(packed).map_err(|e| malformed(e.to_string()))?;
+    decoder
+        .window_log_max(WINDOW_LOG_MAX)
+        .map_err(|e| malformed(e.to_string()))?;
+    // The buffer grows with what comes out, not with what the save says will.
+    let mut out = Vec::new();
+    let limit = len as u64 + 1;
+    decoder
+        .take(limit)
+        .read_to_end(&mut out)
+        .map_err(|e| malformed(e.to_string()))?;
+    if out.len() != len {
+        let more = if out.len() > len { "more" } else { "less" };
+        return Err(malformed(format!(
+            "it expands to {more} than its {len} bytes"
+        )));
+    }
+    Ok(out)
+}
+
 impl<C: Serialize + DeserializeOwned> SaveFile<C> {
+    /// The content before its compression: the same bytes for the same save on every system.
+    pub fn content(&self) -> Result<Vec<u8>, SaveError> {
+        let encode = |e: named::NamedError| SaveError::Encode(e.to_string());
+        let log = named::to_vec(&self.log).map_err(encode)?;
+        let applied = named::to_vec(&self.applied).map_err(encode)?;
+        let len = self.snapshot.len() + log.len() + applied.len() + 4 * 8;
+        let mut out = Vec::with_capacity(len);
+        for section in [&self.snapshot, &log, &applied] {
+            out.extend_from_slice(&(section.len() as u64).to_le_bytes());
+            out.extend_from_slice(section);
+        }
+        out.extend_from_slice(&self.next_seq.to_le_bytes());
+        Ok(out)
+    }
+
     /// Encodes the container.
     pub fn encode(&self) -> Result<Vec<u8>, SaveError> {
-        let header =
-            postcard::to_allocvec(&self.header).map_err(|e| SaveError::Encode(e.to_string()))?;
-        let log = postcard::to_allocvec(&self.log).map_err(|e| SaveError::Encode(e.to_string()))?;
-        let applied =
-            postcard::to_allocvec(&self.applied).map_err(|e| SaveError::Encode(e.to_string()))?;
+        let header = named::to_vec(&self.header).map_err(|e| SaveError::Encode(e.to_string()))?;
         let header_len = u32::try_from(header.len())
             .map_err(|_| SaveError::Encode("header too large".into()))?;
-        let mut out = Vec::with_capacity(
-            8 + 4
-                + 4
-                + header.len()
-                + 32
-                + self.snapshot.len()
-                + log.len()
-                + applied.len()
-                + CHECKSUM_LEN,
-        );
+        let content = self.content()?;
+        if content.len() > MAX_CONTENT {
+            return Err(SaveError::Encode("the world is too large to save".into()));
+        }
+        let packed = zstd::bulk::compress(&content, COMPRESSION)
+            .map_err(|e| SaveError::Encode(e.to_string()))?;
+        let mut out =
+            Vec::with_capacity(8 + 4 + 4 + header.len() + 8 + packed.len() + CHECKSUM_LEN);
         out.extend_from_slice(&MAGIC);
         out.extend_from_slice(&FORMAT_VERSION.to_le_bytes());
         out.extend_from_slice(&header_len.to_le_bytes());
         out.extend_from_slice(&header);
-        out.extend_from_slice(&(self.snapshot.len() as u64).to_le_bytes());
-        out.extend_from_slice(&self.snapshot);
-        out.extend_from_slice(&(log.len() as u64).to_le_bytes());
-        out.extend_from_slice(&log);
-        out.extend_from_slice(&(applied.len() as u64).to_le_bytes());
-        out.extend_from_slice(&applied);
-        out.extend_from_slice(&self.next_seq.to_le_bytes());
+        out.extend_from_slice(&(content.len() as u64).to_le_bytes());
+        out.extend_from_slice(&packed);
         let checksum = blake3::hash(&out);
         out.extend_from_slice(checksum.as_bytes());
         Ok(out)
     }
 
-    /// Decodes and verifies a container written for `expected_game`.
-    pub fn decode(bytes: &[u8], expected_game: &str) -> Result<Self, SaveError> {
-        if bytes.len() < MAGIC.len() || bytes[..MAGIC.len()] != MAGIC {
-            return Err(SaveError::NotASave);
+    /// Decodes and verifies a container written for `expected_game`. `changes` are the accepted
+    /// differences between the game's types and those of earlier saves.
+    pub fn decode(bytes: &[u8], expected_game: &str, changes: &Changes) -> Result<Self, SaveError> {
+        let Container {
+            version,
+            header,
+            mut rest,
+        } = open(bytes, expected_game)?;
+        if version < 4 {
+            return Self::decode_postcard(version, header, rest);
         }
-        let mut reader = Reader {
-            bytes: &bytes[MAGIC.len()..],
+        let len = rest.u64()?;
+        let content = expand(rest.bytes, len)?;
+        let mut reader = Reader { bytes: &content };
+        let snapshot = reader.section_u64()?.to_vec();
+        let written_by = |what: &str, e: named::NamedError| {
+            SaveError::Malformed(format!(
+                "{what} written by version {}: {e}",
+                header.game_version
+            ))
         };
-        let version = reader.u32()?;
-        if version == 0 || version > FORMAT_VERSION {
-            return Err(SaveError::UnsupportedVersion {
-                found: version,
-                supported: FORMAT_VERSION,
-            });
+        let (log, _) = named::from_slice(reader.section_u64()?, changes)
+            .map_err(|e| written_by("command log", e))?;
+        let (applied, _) = named::from_slice(reader.section_u64()?, changes)
+            .map_err(|e| written_by("applied commands", e))?;
+        let next_seq = reader.u64()?;
+        if !reader.bytes.is_empty() {
+            return Err(SaveError::Malformed("trailing bytes in the content".into()));
         }
-        if bytes.len() < MAGIC.len() + 4 + CHECKSUM_LEN {
-            return Err(SaveError::Truncated);
-        }
-        let (body, checksum) = bytes.split_at(bytes.len() - CHECKSUM_LEN);
-        if blake3::hash(body).as_bytes() != checksum {
-            return Err(SaveError::ChecksumMismatch);
-        }
-        let mut reader = Reader {
-            bytes: &body[MAGIC.len() + 4..],
-        };
-        let header_len = reader.u32()? as usize;
-        let header: SaveHeader = postcard::from_bytes(reader.take(header_len)?)
-            .map_err(|e| SaveError::Malformed(format!("header: {e}")))?;
-        if header.game != expected_game {
-            return Err(SaveError::WrongGame {
-                expected: expected_game.to_owned(),
-                found: header.game,
-            });
-        }
+        Ok(Self {
+            header,
+            snapshot,
+            log,
+            applied,
+            next_seq,
+        })
+    }
+
+    /// The sections of formats 1 to 3.
+    fn decode_postcard(
+        version: u32,
+        header: SaveHeader,
+        mut reader: Reader<'_>,
+    ) -> Result<Self, SaveError> {
         let snapshot = reader.section_u64()?.to_vec();
         let log: CommandLog<C> = postcard::from_bytes(reader.section_u64()?)
             .map_err(|e| SaveError::Malformed(format!("command log: {e}")))?;
@@ -298,14 +420,40 @@ impl<C: Serialize + DeserializeOwned> SaveFile<C> {
             next_seq,
         })
     }
+
+    /// Encodes in format 3, as builds before the named format wrote it. For the tests that read
+    /// their saves; it goes when those saves no longer read.
+    #[doc(hidden)]
+    pub fn encode_postcard(&self) -> Result<Vec<u8>, SaveError> {
+        let encode = |e: postcard::Error| SaveError::Encode(e.to_string());
+        let header = postcard::to_allocvec(&self.header).map_err(encode)?;
+        let log = postcard::to_allocvec(&self.log).map_err(encode)?;
+        let applied = postcard::to_allocvec(&self.applied).map_err(encode)?;
+        let mut out = MAGIC.to_vec();
+        out.extend_from_slice(&3u32.to_le_bytes());
+        out.extend_from_slice(&(header.len() as u32).to_le_bytes());
+        out.extend_from_slice(&header);
+        for section in [&self.snapshot, &log, &applied] {
+            out.extend_from_slice(&(section.len() as u64).to_le_bytes());
+            out.extend_from_slice(section);
+        }
+        out.extend_from_slice(&self.next_seq.to_le_bytes());
+        let checksum = blake3::hash(&out);
+        out.extend_from_slice(checksum.as_bytes());
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FORMAT_VERSION, MAGIC, SaveError, SaveFile, SaveHeader};
+    use super::{
+        CHECKSUM_LEN, FORMAT_VERSION, MAGIC, MAX_CONTENT, SaveError, SaveFile, SaveHeader,
+        read_header,
+    };
     use crate::calendar::Date;
     use crate::command::{CommandLog, Stamped};
     use crate::hash::hash_of;
+    use crate::named::Changes;
     use crate::schedule::Clock;
 
     fn sample() -> SaveFile<String> {
@@ -343,19 +491,28 @@ mod tests {
         bytes
     }
 
+    fn decode(bytes: &[u8]) -> Result<SaveFile<String>, SaveError> {
+        SaveFile::decode(bytes, "between-frontiers", &Changes::NONE)
+    }
+
     #[test]
     fn round_trips() {
         let save = sample();
         let bytes = save.encode().unwrap();
         assert_eq!(&bytes[..8], &MAGIC);
-        assert_eq!(SaveFile::decode(&bytes, "between-frontiers"), Ok(save));
+        assert_eq!(decode(&bytes), Ok(save.clone()));
+        let read = read_header(&bytes, "between-frontiers");
+        assert_eq!(read, Ok((FORMAT_VERSION, save.header.clone())));
+        // Format 3, of the builds before.
+        let before = save.encode_postcard().unwrap();
+        assert_eq!(decode(&before), Ok(save.clone()));
+        let read = read_header(&before, "between-frontiers");
+        assert_eq!(read, Ok((3, save.header)));
     }
 
     #[test]
     fn rejects_foreign_corrupted_and_newer_files() {
         let bytes = sample().encode().unwrap();
-        let decode = |b: &[u8]| SaveFile::<String>::decode(b, "between-frontiers");
-
         assert_eq!(decode(b""), Err(SaveError::NotASave));
         assert_eq!(decode(b"PK\x03\x04 a zip file"), Err(SaveError::NotASave));
         let mut text_mangled = bytes.clone();
@@ -388,7 +545,7 @@ mod tests {
         assert_eq!(decode(&bytes[..13]), Err(SaveError::Truncated));
 
         assert_eq!(
-            SaveFile::<String>::decode(&bytes, "another-game"),
+            SaveFile::<String>::decode(&bytes, "another-game", &Changes::NONE),
             Err(SaveError::WrongGame {
                 expected: "another-game".into(),
                 found: "between-frontiers".into()
@@ -402,13 +559,72 @@ mod tests {
             decode(&reseal(lying)),
             Err(SaveError::Truncated | SaveError::Malformed(_))
         ));
-        let mut trailing = bytes[..bytes.len() - 32].to_vec();
-        trailing.push(0);
-        trailing.extend_from_slice(&[0; 32]);
-        assert!(matches!(
-            decode(&reseal(trailing)),
-            Err(SaveError::Malformed(_))
-        ));
+        for bytes in [bytes, sample().encode_postcard().unwrap()] {
+            let mut trailing = bytes[..bytes.len() - 32].to_vec();
+            trailing.push(0);
+            trailing.extend_from_slice(&[0; 32]);
+            assert!(matches!(
+                decode(&reseal(trailing)),
+                Err(SaveError::Malformed(_))
+            ));
+        }
+    }
+
+    /// A container around `content` as it is, saying it expands to `len`.
+    fn container(packed: &[u8], len: u64) -> Vec<u8> {
+        let mut bytes = sample().encode().unwrap();
+        let header_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+        bytes.truncate(16 + header_len);
+        bytes.extend_from_slice(&len.to_le_bytes());
+        bytes.extend_from_slice(packed);
+        bytes.extend_from_slice(&[0; CHECKSUM_LEN]);
+        reseal(bytes)
+    }
+
+    /// Bytes whose checksum holds and whose content lies: an error with its reason, and never
+    /// the memory they ask for.
+    #[test]
+    fn a_content_that_lies_is_refused() {
+        let why = |packed: &[u8], len: u64| match decode(&container(packed, len)) {
+            Err(SaveError::Malformed(why)) => why,
+            other => panic!("{other:?}"),
+        };
+        let content = sample().content().unwrap();
+        let len = content.len() as u64;
+        let packed = zstd::bulk::compress(&content, 1).unwrap();
+        assert_eq!(decode(&container(&packed, len)), Ok(sample()));
+
+        assert!(why(&packed, u64::MAX).contains("more than a save may hold"));
+        assert!(why(&packed, MAX_CONTENT as u64 + 1).contains("more than a save may hold"));
+        // Within the ceiling and still absurd: nothing is set aside for it.
+        assert!(why(&packed, MAX_CONTENT as u64).contains("expands to less"));
+        assert!(why(&packed, len + 1).contains("expands to less"));
+        assert!(why(&packed, len - 1).contains("expands to more"));
+        // 64 MB of zeros in a few kB: the reading stops one byte past what was declared.
+        let bomb = zstd::bulk::compress(&vec![0; 64 << 20], 1).unwrap();
+        assert!(bomb.len() < 100_000);
+        assert!(why(&bomb, 1000).contains("expands to more than its 1000 bytes"));
+        // Cut, not compressed at all, and empty.
+        assert!(why(&packed[..packed.len() / 2], len).starts_with("content: "));
+        assert!(why(&content, len).starts_with("content: "));
+        assert!(why(&[], len).starts_with("content: "));
+        // The content's own lengths.
+        let mut short = content.clone();
+        short[0] = 0xff;
+        let packed = zstd::bulk::compress(&short, 1).unwrap();
+        assert_eq!(decode(&container(&packed, len)), Err(SaveError::Truncated));
+    }
+
+    #[test]
+    fn a_log_that_does_not_read_says_who_wrote_it() {
+        let bytes = sample().encode().unwrap();
+        let read = SaveFile::<u8>::decode(&bytes, "between-frontiers", &Changes::NONE);
+        let why = read.unwrap_err().to_string();
+        assert!(
+            why.contains("command log written by version 0.0.1"),
+            "{why}"
+        );
+        assert!(why.contains("[0].command: invalid type"), "{why}");
     }
 
     /// Saves of before the commands applied as issued (format 1) and of before the numbering
@@ -416,11 +632,11 @@ mod tests {
     #[test]
     fn older_formats_read() {
         let old = |file: &SaveFile<String>, version: u32, cut: usize| {
-            let mut bytes = file.encode().unwrap();
+            let mut bytes = file.encode_postcard().unwrap();
             bytes.truncate(bytes.len() - 32 - cut);
             bytes[8..12].copy_from_slice(&version.to_le_bytes());
             bytes.extend_from_slice(&[0; 32]);
-            SaveFile::<String>::decode(&reseal(bytes), "between-frontiers").unwrap()
+            decode(&reseal(bytes)).unwrap()
         };
         let mut file = sample();
         file.next_seq = 1;
