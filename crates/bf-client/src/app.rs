@@ -320,6 +320,8 @@ impl App {
                 view.vector = shared.settings.map_vector;
                 view.table = shared.settings.map_table;
                 view.tilt = shared.settings.map_tilt;
+                view.quality = shared.settings.map_quality;
+                view.water = shared.settings.water_moves();
                 view.cities = cities;
                 shared.map_view = Some(view);
                 shared.flags = crate::flags::Flags::load(
