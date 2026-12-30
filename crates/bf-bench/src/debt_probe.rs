@@ -149,15 +149,24 @@ pub fn main(path: &str, tag: &str) -> Result<(), String> {
         println!("owed past the reserves  {:.2}", gdp(w.reserves.owed(mi)));
     }
 
+    accounts(w, mi, data.catalogue.construction);
+
     let years: i32 = std::env::var("BF_PROBE_YEARS")
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
     let end = date.year + years;
     let mut before = (read(s.world(), mi, date.year), money_count(&s, mi));
+    let mut quarter = Quarter::open(s.world(), mi);
     while years > 0 && s.clock().date.year < end {
+        let month = s.clock().date.month;
         s.sim.step();
         let now = s.clock().date;
+        quarter.add(s.world(), mi);
+        if now.month != month && (now.month - 1) % 3 == 0 {
+            quarter.print(s.world(), mi, &format!("{now:?}"));
+            quarter = Quarter::open(s.world(), mi);
+        }
         let count = money_count(&s, mi);
         if count != before.1 {
             println!(
@@ -171,6 +180,108 @@ pub fn main(path: &str, tag: &str) -> Result<(), String> {
         before = (read(s.world(), mi, now.year), count);
     }
     Ok(())
+}
+
+/// Last week's accounts over the smoothed revenue, and what the public works in the queue still
+/// ask of the treasury: this shows which line keeps the cash falling once the pay is cut.
+fn accounts(w: &GameWorld, mi: usize, building: Option<u16>) {
+    let m = &w.econ.markets[mi];
+    let b = &m.budget;
+    let over = |x: Fixed| {
+        if b.revenue_avg > Fixed::ZERO {
+            f(percent_of(x, b.revenue_avg))
+        } else {
+            0.0
+        }
+    };
+    println!("last week, % of the smoothed revenue:");
+    println!("  revenue               {:.1}", over(b.revenue));
+    println!("  payroll               {:.1}", over(b.payroll));
+    println!("  goods and army        {:.1}", over(b.goods));
+    println!("  public services       {:.1}", over(b.services));
+    println!("  public works          {:.1}", over(b.works));
+    println!("  interest              {:.1}", over(b.interest));
+    println!(
+        "  pay met, per mille    {}",
+        bf_sim::econ::public::pay_share(m).raw()
+    );
+    let price = building.map_or(Fixed::ZERO, |g| m.price[usize::from(g)]);
+    let (mut works, mut left) = (0, Fixed::ZERO);
+    for p in m.queue.iter().filter(|p| p.public) {
+        works += 1;
+        left += p.left;
+    }
+    println!(
+        "public works queued     {works}, {:.1} weeks of revenue to pay",
+        over(left * price) / 100.0
+    );
+    println!("issue split             {:?}", m.levers.issuance_shares());
+    println!("purchases, per mille    {:?}", m.levers.purchases);
+    println!("private fund            {:.2} weeks", over(m.pool) / 100.0);
+}
+
+fn lines(b: &bf_sim::econ::state::Budget) -> [Fixed; 6] {
+    [
+        b.revenue, b.payroll, b.goods, b.services, b.works, b.interest,
+    ]
+}
+
+/// A quarter's accounts, week by week. `other` is the change in cash that no line explains: the
+/// bonds sold come in there, and so do the payments that are in no line of the budget.
+struct Quarter {
+    cash: Fixed,
+    last: [Fixed; 6],
+    /// Revenue, payroll, goods and army, public services, public works, interest.
+    sum: [Fixed; 6],
+}
+
+impl Quarter {
+    fn open(w: &GameWorld, mi: usize) -> Self {
+        let m = &w.econ.markets[mi];
+        Self {
+            cash: m.treasury,
+            last: lines(&m.budget),
+            sum: [Fixed::ZERO; 6],
+        }
+    }
+
+    fn add(&mut self, w: &GameWorld, mi: usize) {
+        let week = lines(&w.econ.markets[mi].budget);
+        // A day without the economy's week leaves the accounts as they were.
+        if week == self.last {
+            return;
+        }
+        for (s, x) in self.sum.iter_mut().zip(week) {
+            *s += x;
+        }
+        self.last = week;
+    }
+
+    fn print(&self, w: &GameWorld, mi: usize, when: &str) {
+        let m = &w.econ.markets[mi];
+        let weeks = |x: Fixed| {
+            if m.budget.revenue_avg > Fixed::ZERO {
+                f(x / m.budget.revenue_avg)
+            } else {
+                0.0
+            }
+        };
+        let [revenue, payroll, goods, services, works, interest] = self.sum;
+        let change = m.treasury - self.cash;
+        let other = change - (revenue - payroll - goods - services - works - interest);
+        println!(
+            "quarter to {when}, weeks of revenue: cash {:.1} ({:+.1}); revenue {:.1}, payroll {:.1}, goods and army {:.1}, services {:.1}, works {:.1}, interest {:.1}, other {:+.1}",
+            weeks(m.treasury),
+            weeks(change),
+            weeks(revenue),
+            weeks(payroll),
+            weeks(goods),
+            weeks(services),
+            weeks(works),
+            weeks(interest),
+            weeks(other),
+        );
+    }
 }
 
 fn money_count(s: &Session, mi: usize) -> u16 {
