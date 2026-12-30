@@ -26,6 +26,46 @@ pub struct TradeState {
     /// month part of the way toward the cost of arrival (`step`).
     #[serde(default)]
     pub pref: Vec<Vec<(u16, u16)>>,
+    /// What the player's country bought and sold last week, by good and partner; `None` without a
+    /// player, and until the first week after a load. An output for the screen: not saved, not
+    /// hashed.
+    #[serde(skip)]
+    pub of_player: Option<Box<PartnerWeek>>,
+}
+
+/// One country's trade of a week by good and partner, at base prices, in the order of the goods.
+/// It holds what the pairs traded, goods the country both buys and sells included; the services
+/// across a customs union (`union_services`) are not goods of a partner and stay out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PartnerWeek {
+    /// Market index of the country.
+    pub market: u16,
+    /// `(good, seller, value)`.
+    pub bought: Vec<(u16, u16, Fixed)>,
+    /// `(good, buyer, value)`.
+    pub sold: Vec<(u16, u16, Fixed)>,
+}
+
+impl PartnerWeek {
+    pub fn new(market: usize) -> Self {
+        Self {
+            market: market as u16,
+            ..Self::default()
+        }
+    }
+
+    /// Takes from the flows of `good`, by pair (seller × `n` + buyer), those of the country.
+    pub fn take(&mut self, good: usize, n: usize, flows: &[(usize, Fixed)]) {
+        let me = usize::from(self.market);
+        for &(pair, v) in flows {
+            let (s, b) = (pair / n, pair % n);
+            if b == me {
+                self.bought.push((good as u16, s as u16, v));
+            } else if s == me {
+                self.sold.push((good as u16, b as u16, v));
+            }
+        }
+    }
 }
 
 /// Smallest preference kept, in 65,535ths of the buyer's favourite.
