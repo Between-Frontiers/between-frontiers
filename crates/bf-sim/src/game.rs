@@ -11,6 +11,7 @@
 
 use laplace_schelling::command::{CommandLog, Issuer, Stamped};
 use laplace_schelling::hash::{HashState, StateHash, StateHasher, hash_of};
+use laplace_schelling::named::Differences;
 use laplace_schelling::save::{SaveError, SaveFile, SaveHeader};
 use laplace_schelling::schedule::{Access, Cadence, Clock, ResourceId, Schedule, System, TickCtx};
 use laplace_schelling::{Command, Date, Fixed, Id, Simulation, Table};
@@ -5469,6 +5470,7 @@ pub struct Session {
     players: std::collections::BTreeMap<Issuer, String>,
     /// Keys of the catalogues the rules index by position, written with every save.
     catalog: Option<crate::save_format::CatalogKeys>,
+    adapted: Differences,
     /// What checks a work the player asks for (`AddWork` → `QueueWork`); without rules the
     /// request waits for the daily `WorkRequests`.
     works: Option<WorkRules>,
@@ -5782,6 +5784,7 @@ impl Session {
             earlier: Vec::new(),
             players: Default::default(),
             catalog,
+            adapted: Differences::default(),
             works,
             monuments,
             fronts,
@@ -6070,6 +6073,16 @@ impl Session {
 
     /// Encodes a save: snapshot of the world now, plus the full command history.
     pub fn save(&self, game_version: &str, label: &str) -> Result<Vec<u8>, SaveError> {
+        self.save_file(game_version, label)?.encode()
+    }
+
+    /// [`Self::save`] before the container is compressed: a whole copy of the campaign, which
+    /// another thread can encode while this one goes on.
+    pub fn save_file(
+        &self,
+        game_version: &str,
+        label: &str,
+    ) -> Result<SaveFile<GameCommand>, SaveError> {
         let mut header = SaveHeader::new(
             GAME_ID,
             game_version,
@@ -6078,14 +6091,19 @@ impl Session {
             self.state_hash(),
         );
         header.label = label.to_owned();
-        SaveFile {
+        Ok(SaveFile {
             header,
             snapshot: crate::save_format::encode_world(self.sim.world(), self.catalog.as_ref())?,
             log: self.history(),
             applied: self.sim.applied_now(),
             next_seq: self.sim.next_seq(),
-        }
-        .encode()
+        })
+    }
+
+    /// The changes of the types ([`crate::save_format::CHANGES`]) that the save this session was
+    /// loaded from went through. With none, it goes on exactly where the campaign stopped.
+    pub fn adapted(&self) -> &Differences {
+        &self.adapted
     }
 
     /// Restores a campaign and checks the snapshot against its recorded hash.
@@ -6101,18 +6119,30 @@ impl Session {
         diag: CapitalDiag,
     ) -> Result<Self, LoadError> {
         let mut file: SaveFile<GameCommand> =
-            SaveFile::decode(bytes, GAME_ID).map_err(LoadError::Save)?;
-        let (mut world, saved) =
-            crate::save_format::decode(&file.snapshot).map_err(|e| match e {
-                crate::save_format::WorldError::Newer { found, supported } => LoadError::Newer {
-                    found,
-                    supported,
-                    written_by: file.header.game_version.clone(),
-                },
-                crate::save_format::WorldError::Malformed(e) => LoadError::Save(e),
-            })?;
+            SaveFile::decode(bytes, GAME_ID, &crate::save_format::CHANGES)
+                .map_err(LoadError::Save)?;
+        let crate::save_format::Decoded {
+            mut world,
+            catalog: saved,
+            differences: adapted,
+        } = crate::save_format::decode(&file.snapshot).map_err(|e| match e {
+            crate::save_format::WorldError::Newer { found, supported } => LoadError::Newer {
+                found,
+                supported,
+                written_by: file.header.game_version.clone(),
+            },
+            crate::save_format::WorldError::Malformed(SaveError::Malformed(why)) => {
+                LoadError::Save(SaveError::Malformed(format!(
+                    "{why} (written by version {})",
+                    file.header.game_version
+                )))
+            }
+            crate::save_format::WorldError::Malformed(e) => LoadError::Save(e),
+        })?;
         let actual = hash_of(&world);
-        if actual != file.header.state_hash {
+        // A field that came or went may count in the hash: the recorded one is of the world with
+        // the types of then, and only checks a world that is still the same.
+        if adapted.is_exact() && actual != file.header.state_hash {
             return Err(LoadError::HashMismatch {
                 recorded: file.header.state_hash,
                 actual,
@@ -6165,6 +6195,7 @@ impl Session {
             earlier,
             players,
             catalog,
+            adapted,
             works,
             monuments,
             fronts,
@@ -6180,7 +6211,11 @@ impl Session {
 /// [`SaveFile::applied`]) take here the number of the order they would have found: each reads the
 /// queue as the commands before it leave it. A place with no order gets a number no order has.
 fn number_old_cancels(file: &mut SaveFile<GameCommand>, world: &GameWorld) {
-    let version = crate::save_format::split(&file.snapshot).map_or(0, |s| s.version);
+    let version = if file.snapshot.starts_with(&crate::save_format::NAMED_MAGIC) {
+        u32::MAX
+    } else {
+        crate::save_format::split(&file.snapshot).map_or(0, |s| s.version)
+    };
     let clock = file.header.clock;
     let waits = |e: &Stamped<GameCommand>| {
         e.tick > clock.tick || (e.tick == clock.tick && !file.applied.contains(&e.seq))
@@ -6308,7 +6343,7 @@ mod tests {
             applied,
             next_seq,
         }
-        .encode()
+        .encode_postcard()
         .unwrap();
         let mut back = Session::load(&bytes, 1, Some(data.rules())).unwrap();
         assert_eq!(queue(&back), queue(&s), "nothing applied by the load");

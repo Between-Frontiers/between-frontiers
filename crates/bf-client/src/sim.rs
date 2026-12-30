@@ -13,6 +13,7 @@ use laplace_schelling::calendar::Date;
 
 use crate::journal::Journal;
 use crate::live::LiveFigures;
+use crate::save_writer::SaveWriter;
 
 /// Days per second at each speed, 1 to 5.
 const DAYS_PER_SECOND: [f64; 5] = [1.0, 3.0, 8.0, 20.0, 60.0];
@@ -2023,14 +2024,14 @@ impl SimHandle {
         let _ = self.commands.send(command);
     }
 
-    /// Asks the simulation thread to write a save and waits for it.
+    /// Asks the simulation thread for a save and waits until it is on the disk.
     pub fn save(&self, path: PathBuf, label: String) -> Result<(), String> {
         self.save_later(path, label)
             .recv_timeout(Duration::from_secs(30))
             .map_err(|e| e.to_string())?
     }
 
-    /// Asks the simulation thread to write a save; the answer comes on the returned channel, so
+    /// Asks the simulation thread for a save; the answer comes on the returned channel, so
     /// the interface keeps drawing meanwhile.
     pub fn save_later(&self, path: PathBuf, label: String) -> Receiver<Result<(), String>> {
         self.save_to(path, Vec::new(), label)
@@ -2055,21 +2056,6 @@ impl SimHandle {
     }
 }
 
-fn write_save(session: &Session, paths: &[&std::path::Path], label: &str) -> Result<(), String> {
-    let bytes = session
-        .save(crate::saves::GAME_VERSION, label)
-        .map_err(|e| e.to_string())?;
-    for path in paths {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(tmp, path).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 /// The loop's state that commands change.
 struct Control {
     /// Commands applied since the start.
@@ -2086,6 +2072,7 @@ struct Control {
     draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal on the negotiation table, as the last `TreatyDraft` set it.
     treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    writer: SaveWriter,
 }
 
 /// The commands of a cancel, by the player's queue as it is now.
@@ -2148,10 +2135,8 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
             label,
             reply,
         } => {
-            let paths: Vec<&std::path::Path> = std::iter::once(path.as_path())
-                .chain(copies.iter().map(PathBuf::as_path))
-                .collect();
-            let _ = reply.send(write_save(session, &paths, &label));
+            let paths = std::iter::once(path).chain(copies).collect();
+            ctl.writer.save(session, paths, &label, reply);
         }
     }
 }
@@ -2185,6 +2170,7 @@ fn run(
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
+        writer: SaveWriter::start(),
     };
     // The hash shown, and the tick it belongs to: computed only when a snapshot shows a new
     // one (on pause, and on the first of the month).

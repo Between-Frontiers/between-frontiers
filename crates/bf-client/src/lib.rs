@@ -44,6 +44,7 @@ pub mod power_view;
 pub mod private_debt_view;
 pub mod propaganda_view;
 pub mod research_pace;
+pub mod save_writer;
 pub mod saves;
 pub mod screens;
 pub mod settings;

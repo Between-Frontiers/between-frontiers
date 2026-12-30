@@ -114,6 +114,7 @@ pub fn prepare(
         at(Stage::Save);
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let mut session = Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
+        crate::save_writer::read_back(&path, &session);
         // Another country chosen on the campaigns screen ("⋯ → Jogar com outro país").
         if let Some(tag) = &save.meta.player
             && session.player() != Some(tag.as_str())
