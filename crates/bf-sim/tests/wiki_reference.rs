@@ -501,6 +501,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Dezoito países sem exército no dado de 1925, como Cuba, Peru, Egito e Afeganistão, começam com a sua força permanente; os que não têm fonte seguem sem.",
     ),
     (
+        "forces_1925_join",
+        "Com `forces_1925_minor`, o Uruguai começa com o seu exército de 8.252 homens (efetivo de paz de 1926), além dos três navios. Vale para campanha nova; desligada, ele tem navios e nenhum exército.",
+    ),
+    (
         "forces_1925_quality",
         "Cada exército de 1925 começa com o equipamento que o seu orçamento de defesa por soldado comprava (Armaments Year-Book da Liga) e o treino que a alfabetização dos homens dá; os desarmados pelos tratados de paz começam sem material pesado.",
     ),
@@ -855,6 +859,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "rule_by_decree",
         "Decreto: numa emergência ligada ao assunto, ou com a lei de poderes de exceção, quem joga pode pôr uma lei em vigor no dia seguinte, sem votação. Custa legitimidade conforme a força dos grupos contrários, enquanto o decreto durar. Onde há eleição, a oposição pode derrubar o decreto dois meses depois; aos doze meses há votação. Derrubado, volta a lei anterior, o assunto descansa dois anos e a perda é cobrada de novo. Um decreto por vez, só no país de quem joga. Precisa da lei que leva tempo. Desligada, a ordem não faz nada.",
+    ),
+    (
+        "generation_choice",
+        "Geração como método de produção: quem joga escolhe, tipo por tipo, para qual geração as tropas mudam e em que ritmo, e a mudança tem data para acabar. Em terra os homens trocam por turmas semanais: a força inteira em 8 anos no ritmo normal ou em 2 no acelerado, com parte do treino perdida durante a troca. No mar e no ar o que sai por idade é encomendado de novo na geração escolhida, e o ritmo acelerado adianta a troca. Os países sem jogador mudam como antes. Desligada, uma parte do que resta passa à geração seguinte a cada semana, e a mudança nunca termina.",
     ),
     (
         "law_needs_tech",

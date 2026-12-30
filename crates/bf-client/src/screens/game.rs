@@ -796,7 +796,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // Border changes: owners, new countries, the map's colours and borders, the flags.
     if let (Some(owners), Some(world)) = (&snap.owners, &mut shared.world)
-        && world.apply_owners(owners)
+        && world.apply_borders(owners, &snap.newborn)
     {
         world.live = state
             .live_figures

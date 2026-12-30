@@ -66,7 +66,8 @@ impl State {
         if let (Ok(bytes), Some(world)) = (std::fs::read(&path), shared.world.as_mut())
             && let Ok(session) = bf_sim::game::Session::load(&bytes, 1, None)
         {
-            world.apply_owners(&owners_of(session.world(), world));
+            let born = crate::newborn::births(&session.world().borders.changes);
+            world.apply_borders(&owners_of(session.world(), world), &born);
             // The save's own figures, not 1925's: a country born in the campaign has people.
             world.live = crate::live::read(session.world(), session.clock().date)
                 .map(|f| crate::world::FigureTable::live(&world.countries, &f));

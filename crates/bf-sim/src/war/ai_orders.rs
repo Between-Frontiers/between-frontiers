@@ -248,6 +248,7 @@ pub fn orders(
             }
             if n >= 1 {
                 out.push(ForceOrder {
+                    id: 0,
                     unit: key.clone(),
                     generation: Some(generation),
                     colonial: false,
@@ -256,6 +257,7 @@ pub fn orders(
                     built: Vec::new(),
                     buying: Vec::new(),
                     stalled: 0,
+                    replaces: false,
                 });
             }
         }

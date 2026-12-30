@@ -5,8 +5,9 @@
 use laplace_schelling::Fixed;
 
 use super::catalogue::{Domain, Military};
+use super::refit::laid_down;
 use super::state::PeaceRules;
-use super::system::{needs_of, newest_generation};
+use super::system::needs_of;
 use crate::econ::Catalogue;
 use crate::game::GameWorld;
 
@@ -34,8 +35,9 @@ pub struct UnitOffer {
 /// An order in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrderLine {
-    /// Position in [`super::CountryWar::queue`] (what `CancelOrder` takes).
-    pub index: usize,
+    /// The order's number in its country (what `CancelOrder` takes): it stays the order's when
+    /// another one leaves the queue.
+    pub id: u32,
     /// `None` when the catalogue lacks the type (the order is dropped).
     pub unit: Option<u16>,
     pub generation: Option<u8>,
@@ -104,7 +106,7 @@ pub fn orders_view(
         * crate::econ::public::PUBLIC_PAY;
     let offers = (0..mil.types.len() as u16)
         .map(|ty| {
-            let generation = newest_generation(mil, world, country, ty);
+            let generation = laid_down(mil, world, country, &c.choices, ty);
             let spec = mil.spec(ty, generation.unwrap_or(0) as usize);
             let equipment = price(&spec.equipment);
             let consumed = price(&spec.upkeep) * peace.upkeep_scale;
@@ -126,8 +128,7 @@ pub fn orders_view(
     let queue = c
         .queue
         .iter()
-        .enumerate()
-        .map(|(index, o)| {
+        .map(|o| {
             let unit = mil.unit(&o.unit);
             let built = match (unit, o.generation) {
                 (Some(ty), Some(g)) if mil.types[ty as usize].domain != Domain::Land => {
@@ -168,7 +169,7 @@ pub fn orders_view(
                 _ => Vec::new(),
             };
             OrderLine {
-                index,
+                id: o.id,
                 unit,
                 generation: o.generation,
                 colonial: o.colonial,

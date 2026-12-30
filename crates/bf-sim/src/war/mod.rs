@@ -57,6 +57,7 @@ pub mod programme;
 pub mod range;
 pub mod rearm;
 pub mod record;
+pub mod refit;
 pub mod reserve;
 pub mod resettle;
 pub mod resistance;

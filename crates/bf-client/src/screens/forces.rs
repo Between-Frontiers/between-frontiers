@@ -2121,6 +2121,8 @@ pub struct OrdersUi {
     pub placed: Option<super::orders::Placed>,
     /// The views show every command sent so far.
     pub settled: bool,
+    /// The last generation and pace chosen for a type, shown as chosen until the views have it.
+    pub changing: Option<(String, Option<u8>, bf_sim::war::refit::Pace)>,
     /// The queue was opened from the table, and closing it goes back there.
     pub from_table: bool,
     /// Elements to order (0 reads as 1).

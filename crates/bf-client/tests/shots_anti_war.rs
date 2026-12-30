@@ -93,6 +93,7 @@ fn run(fall: bool) {
                     .collect(),
                 training: Fixed::ONE,
                 raised: false,
+                refit: Vec::new(),
             });
     }
     let mut s =
