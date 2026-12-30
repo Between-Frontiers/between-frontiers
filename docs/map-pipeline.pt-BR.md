@@ -999,6 +999,21 @@ não são corrigidos. As fronteiras do mapa já são simplificadas, e os degraus
 para perto do comprimento real: Hungria–Romênia dá 443 km contra 432, França–Alemanha 305
 contra cerca de 290 em 1925.
 
+### A frente do jogador no mapa
+
+No modo político e na lente das Frentes, a linha da frente do jogador corre pela fronteira com o inimigo, na cor da
+frente; onde nenhuma frente cobre, ela é vermelha. O código está em `map/front_lines.rs`, só no cliente.
+
+- **Contadores:** um de cada lado da linha. O do jogador traz os homens na frente e os que estão a caminho, com os
+  dias que faltam; o do inimigo, um por país, traz o que a janela Guerra lê e a data da leitura.
+- **Onde o contador fica:** no lugar livre mais próximo da linha, no chão do seu lado, sem cobrir a linha nem outro
+  contador. O nome do país sobe ou desce para sair de baixo da seta e dos contadores.
+- **Objetivo:** uma seta sai da linha para o estado escolhido.
+- **Mouse:** o clique na linha ou no contador abre a guerra na aba Frentes. Na linha vermelha, abre já com a escolha
+  dos estados da frente nova.
+- **Custo:** a linha só leva os pontos que a tela distingue e o trecho à vista. `front_lines.rs`, em `tests/`, mede o
+  quadro com e sem a frente (`long_front`).
+
 ## Terreno
 
 `bf-mapgen terrain` grava o terreno de cada estado para o passo de combate em terra. Ele lê a
