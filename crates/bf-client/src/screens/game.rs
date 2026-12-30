@@ -79,6 +79,7 @@ pub struct State {
     line_cancel: Option<crate::lines_view::Border>,
     /// The power lines the map was last coloured with.
     power_seen: Option<std::sync::Arc<crate::power_view::PowerView>>,
+    states_seen: Option<std::sync::Arc<crate::state_view::StatesView>>,
     /// The control of the wars the map was last coloured with.
     control_seen: Option<std::sync::Arc<crate::war_view::ControlView>>,
     /// What is being chosen on the map for a window, which waits for it (`map_pick`), and the
@@ -201,6 +202,7 @@ impl State {
             lens_seen: (None, None),
             line_cancel: None,
             power_seen: None,
+            states_seen: None,
             control_seen: None,
             pick: None,
             build: None,
@@ -858,11 +860,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if let Some(view) = &mut shared.map_view {
             use crate::map::lens::Lens;
             let live = match view.lens {
-                // Read once a month, as the local goods: the regimes change at most once a week,
-                // the states' figures are the month's.
-                Lens::Local(_) | Lens::Gold | Lens::State(_) => state.live_month != Some(month),
+                // Read once a month, as the local goods: the regimes change at most once a week.
+                Lens::Local(_) | Lens::Gold => state.live_month != Some(month),
                 Lens::Influence { .. } | Lens::Blocs(_) | Lens::War => lens_data_new,
                 Lens::Systems => !same(&snap.power, &state.power_seen),
+                Lens::State(_) => !same(&snap.states, &state.states_seen),
                 Lens::Fronts => fronts_new,
                 Lens::Pick => pick_new,
                 _ => false,
@@ -887,6 +889,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         state.lens_seen = (snap.lens_influence.clone(), snap.blocs.clone());
         state.control_seen = snap.control.clone();
         state.power_seen = snap.power.clone();
+        state.states_seen = snap.states.clone();
         state.fronts_seen = (snap.fronts.clone(), world.live_front_draft.clone());
         state.live_month = Some(month);
     }

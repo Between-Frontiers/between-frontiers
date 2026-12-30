@@ -4,7 +4,7 @@ cmd-window-economy = Economy: buildings and works
 economy-title = Economy
 economy-tab-buildings = Buildings
 economy-waiting = The figures arrive at the end of the first week.
-economy-basis = Annual output and profit at this month's prices. Use = capacity in operation.
+economy-basis = Annual output and profit at last week's prices. Use = capacity in operation.
 economy-group-all = All
 economy-group-chip = { $group } · { $levels }
 economy-col-building = Building
@@ -18,7 +18,7 @@ economy-levels-building = { $levels } +{ $building }
 economy-building-note = The “+” after the levels counts those under construction ({ $n } in the country).
 economy-none = No buildings match the filters.
 economy-goto-state = Open the state panel
-methods-basis = Figures of one level over a year, at this month's prices, with the country's wage and mean productivity.
+methods-basis = Figures of one level over a year, at last week's prices, with the country's wage and mean productivity.
 economy-missing = Public services the country does not have yet
 economy-none-yet = { $building }: none yet.
 economy-build-first = Build

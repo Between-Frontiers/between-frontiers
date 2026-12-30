@@ -1,7 +1,7 @@
 //! Read-only view of the scenario for the client: countries, provinces and derived figures.
 //!
 //! Built from the scenario files; during a campaign the simulation's figures are laid over the
-//! scenario's (`World::live`), refreshed once a month.
+//! scenario's (`World::live`), refreshed once a week.
 
 use std::path::Path;
 
@@ -63,7 +63,7 @@ impl Country {
 pub enum Source {
     /// The 1925 scenario: GDP in 2011 international dollars (Maddison Project).
     Scenario,
-    /// The simulation, read once a month: GDP in dollars at the simulation's base prices, of the
+    /// The simulation, read once a week: GDP in dollars at the simulation's base prices, of the
     /// year `gdp_year` (`None` while the first year runs on the 1925 calibration).
     Live { gdp_year: Option<i32> },
 }
@@ -292,7 +292,7 @@ pub struct World {
     pub land: Vec<Option<bf_sim::resources::StateLand>>,
     /// Figures on the start date.
     pub scenario: FigureTable,
-    /// Figures from the simulation during a campaign, refreshed once a month; `None` outside
+    /// Figures from the simulation during a campaign, refreshed once a week; `None` outside
     /// one, where the scenario's stand.
     pub live: Option<FigureTable>,
     pub countries: Vec<Country>,

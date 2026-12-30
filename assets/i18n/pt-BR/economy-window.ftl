@@ -4,7 +4,7 @@ cmd-window-economy = Economia: prédios e obras
 economy-title = Economia
 economy-tab-buildings = Prédios
 economy-waiting = Os números chegam no fim da primeira semana.
-economy-basis = Produção e lucro anuais a preços deste mês. Uso = capacidade utilizada.
+economy-basis = Produção e lucro anuais aos preços da última semana. Uso = capacidade utilizada.
 economy-group-all = Todos
 economy-group-chip = { $group } · { $levels }
 economy-col-building = Prédio
@@ -18,7 +18,7 @@ economy-levels-building = { $levels } +{ $building }
 economy-building-note = O “+” depois dos níveis conta os que estão em obras ({ $n } no país).
 economy-none = Nenhum prédio com estes filtros.
 economy-goto-state = Abrir o painel do estado
-methods-basis = Valores de um nível num ano, aos preços deste mês, com o salário e a produtividade média do país.
+methods-basis = Valores de um nível num ano, aos preços da última semana, com o salário e a produtividade média do país.
 economy-missing = Serviços públicos que o país ainda não tem
 economy-none-yet = { $building }: nenhum prédio ainda.
 economy-build-first = Construir
