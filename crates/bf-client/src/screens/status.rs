@@ -307,29 +307,63 @@ fn unit(
             b.organization.cmp(&a.organization)
         })
         .show(ui, i18n, |l| community_name(i18n, l));
+    const HEADS: [&str; 6] = [
+        "status-col-community",
+        "status-col-people",
+        "status-col-support",
+        "status-col-organization",
+        "status-col-rival",
+        "status-col-status",
+    ];
+    let figures = |l: &StatusLine| {
+        [
+            i18n.compact(l.people as f64),
+            per_mille(i18n, l.support),
+            per_mille(i18n, l.organization),
+            per_mille(i18n, l.rival),
+        ]
+    };
+    // Beside the list of the Agendas on a small screen, the names of the communities wrap.
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    let word = |ui: &Ui, t: &str| bf_ui_kit::tables::word_widths(ui, t, &body);
+    let mut asks = HEADS.map(|h| {
+        let small = bf_ui_kit::tables::word_widths(ui, &i18n.tr(h), &sans(size::SMALL));
+        (small.0, small.0)
+    });
+    let mut ask = |i: usize, (line, least): (f32, f32)| {
+        asks[i] = (asks[i].0.max(line), asks[i].1.max(least));
+    };
+    for l in &lines {
+        ask(0, word(ui, &community_name(i18n, l)));
+        for (i, f) in figures(l).iter().enumerate() {
+            let w = word(ui, f).0;
+            ask(i + 1, (w, w));
+        }
+        let state = word(
+            ui,
+            &i18n.tr(match (l.citizen, l.granted) {
+                (true, _) => "status-citizen",
+                (_, true) => "status-granted",
+                _ => "status-grant",
+            }),
+        );
+        // The button's own padding.
+        let w = state.0 + space::MD * 2.0;
+        ask(5, (w, w));
+    }
+    let (gap, widths) = bf_ui_kit::tables::fit_columns(&asks, ui.available_width());
     egui::Grid::new(("status-lines", &u.unit))
         .num_columns(6)
         .striped(true)
-        .spacing([space::LG, space::XS])
+        .spacing([gap, space::XS])
         .show(ui, |ui| {
-            header(
-                ui,
-                i18n,
-                &[
-                    "status-col-community",
-                    "status-col-people",
-                    "status-col-support",
-                    "status-col-organization",
-                    "status-col-rival",
-                    "status-col-status",
-                ],
-            );
+            header(ui, i18n, &HEADS);
             for l in lines {
-                ui.label(community_name(i18n, l));
-                ui.label(i18n.compact(l.people as f64));
-                ui.label(per_mille(i18n, l.support));
-                ui.label(per_mille(i18n, l.organization));
-                ui.label(per_mille(i18n, l.rival));
+                let name = egui::Label::new(community_name(i18n, l));
+                super::war::in_column(ui, (asks[0].0, widths[0]), name);
+                for f in figures(l) {
+                    ui.label(f);
+                }
                 if l.citizen {
                     ui.label(RichText::new(i18n.tr("status-citizen")).color(color::TEXT_MUTED));
                 } else if l.granted {

@@ -523,16 +523,50 @@ struct Editing {
 /// Passes a field may go undrawn and still be the one being typed into.
 const FIELD_GAP: u64 = 30;
 
+/// The id of the stepper `id` drawn in `ui`. An id of its own: what comes and goes above it, as the
+/// days run, must not part the press of a button from its release.
+fn stepper_id(ui: &Ui, id: &str, row: usize) -> egui::Id {
+    ui.scope_id().with(("stepper", id, row))
+}
+
+/// Opens the field of the stepper `id` of this `ui` with `value` in it, to be typed over: for a
+/// search that leads to it. Call it where the stepper is drawn, before it.
+pub fn open_typed(ui: &Ui, id: &str, row: usize, value: &str) {
+    let key = stepper_id(ui, id, row).with("typed");
+    let text = typed_text(value);
+    let field = key.with("field");
+    // All of it marked: the first digit typed takes its place.
+    let mut state = egui::text_edit::TextEditState::default();
+    state
+        .cursor
+        .set_char_range(Some(egui::text::CCursorRange::two(
+            egui::text::CCursor::new(0),
+            egui::text::CCursor::new(text.chars().count()),
+        )));
+    state.store(ui.ctx(), field);
+    let drawn = ui.ctx().cumulative_pass_nr();
+    ui.data_mut(|d| {
+        d.insert_temp(
+            key,
+            Editing {
+                text,
+                refused: false,
+                drawn,
+            },
+        )
+    });
+    ui.memory_mut(|m| m.request_focus(field));
+}
+
 /// The value's cell of a typed stepper.
 fn typed_cell(
     ui: &mut Ui,
     value: &str,
     width: f32,
     tip: &str,
-    id: &str,
+    key: egui::Id,
     typed: &Typed,
 ) -> Option<f64> {
-    let key = ui.make_persistent_id(("stepper-typed", id));
     let pass = ui.ctx().cumulative_pass_nr();
     let editing: Option<Editing> = ui
         .data(|d| d.get_temp(key))
@@ -666,9 +700,9 @@ fn stepper_any(
     two: Option<&TwoSteps>,
 ) -> StepOut {
     let mut out = StepOut::None;
-    // An id of its own: what comes and goes above it, as the days run, must not part the press of
-    // a button from its release.
-    let own = egui::UiBuilder::new().scope_id(ui.scope_id().with(("stepper", tips.id, tips.row)));
+    let id = stepper_id(ui, tips.id, tips.row);
+    let own = egui::UiBuilder::new().scope_id(id);
+    let field = id.with("typed");
     let row = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
         // Inside a right-aligned row the parts are added from the right.
@@ -684,7 +718,7 @@ fn stepper_any(
             match part {
                 0 if typed.is_some() => {
                     if let Some(t) = &typed
-                        && let Some(v) = typed_cell(ui, value, width, tip, tips.id, t)
+                        && let Some(v) = typed_cell(ui, value, width, tip, field, t)
                     {
                         out = StepOut::Set(v);
                     }
@@ -713,7 +747,9 @@ fn stepper_any(
                     if on_paper(ui) && two.is_none() {
                         button = button.width(control::HEIGHT_SM);
                     }
-                    let response = button.show(ui);
+                    let response = button
+                        .show(ui)
+                        .on_disabled_hover_text(bf_ui_kit::tooltip_text(tip));
                     if steps_now(ui, &response, enabled) {
                         out = StepOut::Step(d);
                     }

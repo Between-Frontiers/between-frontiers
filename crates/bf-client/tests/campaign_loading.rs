@@ -11,6 +11,7 @@ use bf_client::app::Transition;
 use bf_client::government::Accounts;
 use bf_client::saves::{self, Save};
 use bf_client::screens::Screen;
+use bf_client::screens::government::Tab;
 use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{Queryable, by};
@@ -212,11 +213,15 @@ fn a_campaign_whose_world_is_gone_is_not_started_over() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// The tab of the budget. Another part of the page has the same name.
-fn open_budget(h: &H) {
-    let name = by().role(Role::Button).label("Orçamento");
-    let tab = h.query_all(name).next();
-    tab.expect("the tab of the budget").click();
+/// The key of the government opens its first folder, the budget. The icon of the rack with that
+/// name would close it again.
+fn open_budget(h: &mut H) {
+    h.key_press(Key::G);
+    h.run_steps(10);
+    let Screen::Game(g) = &h.state().screen else {
+        panic!("no game");
+    };
+    assert_eq!(g.government_tab(), Some(Tab::Budget));
 }
 
 /// On the day a campaign opens the budget shows what the rule expects of the first week, and says
@@ -231,10 +236,7 @@ fn the_first_week_is_expected_and_then_settled() {
     h.state_mut().apply(Transition::Game(save), &ctx);
     h.run_steps(4);
     settle(&mut h);
-    h.key_press(Key::G);
-    h.run_steps(4);
-    open_budget(&h);
-    h.run_steps(6);
+    open_budget(&mut h);
     let note = "Previsão para a primeira semana";
     assert!(
         says(&h, note),
@@ -257,10 +259,7 @@ fn the_first_week_is_expected_and_then_settled() {
     assert!(until(&mut h, settled), "no week closed");
     h.key_press(Key::Space);
     h.run_steps(4);
-    h.key_press(Key::G);
-    h.run_steps(4);
-    open_budget(&h);
-    h.run_steps(6);
+    open_budget(&mut h);
     assert!(!says(&h, note), "the note stays after the week closed");
     assert!(says(&h, "Imposto de renda"));
     let _ = std::fs::remove_dir_all(&home);

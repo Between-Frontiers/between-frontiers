@@ -16,12 +16,12 @@ use super::list_tools;
 use super::methods::{self, Act, Target};
 use super::region;
 use crate::buildings_view::{BuildingsView, KindRow, StateRow};
+use crate::hud::FolderRoom;
 use crate::keys::{self, Tip, id};
 use crate::methods_view::{KindMethods, MethodsView};
 use crate::text::money_short;
 
-const WINDOW: egui::Vec2 = egui::vec2(1100.0, 700.0);
-const MIN_WINDOW: egui::Vec2 = egui::vec2(760.0, 380.0);
+const MIN_WINDOW: egui::Vec2 = FolderRoom::MIN;
 const ROW: f32 = 26.0;
 /// Width of each figure column, between these; the name takes what is left.
 const COL_MIN: f32 = 84.0;
@@ -125,6 +125,8 @@ pub struct Window {
     /// A local good to see on the map (`Catalogue::local` index; the game sets the lens and
     /// closes the window).
     pub lens: Option<usize>,
+    /// A good whose tariff to see (catalogue index; the game opens the government's trade tab).
+    pub tariff: Option<u16>,
 }
 
 /// The states a table counts.
@@ -221,7 +223,7 @@ fn sort_value(k: &KindRow, c: Column, methods: Option<&MethodsView>) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     world: Option<&crate::world::World>,
     view: Option<&BuildingsView>,
@@ -233,13 +235,7 @@ pub fn show(
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(vec2(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
-    let (rect, moved) = super::window_frame(ui, "economy", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, i18n, "economy", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
@@ -300,6 +296,7 @@ pub fn show(
                             window.build = Some((kind, factories));
                         }
                         Some(Goto::Lens(i)) => window.lens = Some(i),
+                        Some(Goto::Tariff(good)) => window.tariff = Some(good),
                         None => {}
                     }
                 }
@@ -489,7 +486,10 @@ fn buildings(
             .chain(Column::FIGURES)
             .enumerate()
         {
-            let w = if c == Column::Name { name_w } else { col };
+            let w = match i {
+                0 => name_w,
+                _ => figure_w(col, i - 1),
+            };
             let arrow = if window.sort == c {
                 if window.ascending { " ↑" } else { " ↓" }
             } else {
@@ -508,24 +508,19 @@ fn buildings(
             } else {
                 Layout::left_to_right(Align::Center)
             };
-            let r = ui
-                .scope_builder(
-                    egui::UiBuilder::new().max_rect(cell_rect).layout(layout),
-                    |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(text)
-                                    .font(bf_ui_kit::theme::sans_semibold(size::SMALL))
-                                    .color(color::TEXT_MUTED),
-                            )
-                            .sense(Sense::click())
-                            .selectable(false)
-                            .wrap_mode(egui::TextWrapMode::Extend),
-                        )
-                    },
+            let r = super::works::aside(ui, cell_rect, layout, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(text)
+                            .font(bf_ui_kit::theme::sans_semibold(size::SMALL))
+                            .color(color::TEXT_MUTED),
+                    )
+                    .sense(Sense::click())
+                    .selectable(false)
+                    .wrap_mode(egui::TextWrapMode::Extend),
                 )
-                .inner
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            })
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
             let typed = keys::item(
                 ui,
                 'O',
@@ -544,10 +539,15 @@ fn buildings(
             x += w;
         }
     };
+    let place = window
+        .open
+        .and_then(|open| rows.iter().position(|k| k.kind == open));
+    let shown = list_tools::paged(ui, i18n, "economy-buildings", rows.len(), place);
     header(ui, window);
     bf_ui_kit::divider(ui);
 
-    // The services the country has none of yet, when no filter asks for what only a plant has.
+    // The services the country has none of yet, when no filter asks for what only a plant has: they
+    // close the last page.
     let missing: Vec<&KindRow> = (v.missing.iter())
         .filter(|k| {
             window.group.is_none_or(|g| g == k.group)
@@ -556,6 +556,11 @@ fn buildings(
                 && (needle.is_empty() || crate::text::folded(&name(k)).contains(&needle))
         })
         .collect();
+    let missing = if shown.end == rows.len() {
+        missing
+    } else {
+        Vec::new()
+    };
     if rows.is_empty() && missing.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("economy-none"));
         return None;
@@ -567,8 +572,9 @@ fn buildings(
         .show(ui, |ui| {
             super::scroll_keys(ui);
             ui.spacing_mut().item_spacing.y = 0.0;
-            for (i, k) in rows.iter().enumerate() {
-                if k.public && (i == 0 || !rows[i - 1].public) {
+            let first = shown.start;
+            for (i, k) in rows.iter().enumerate().take(shown.end).skip(first) {
+                if k.public && (i == first || !rows[i - 1].public) {
                     bf_ui_kit::gap(ui, space::MD);
                     bf_ui_kit::heading(ui, &i18n.tr("economy-public"));
                     bf_ui_kit::small(ui, &i18n.tr("economy-public-note"));
@@ -593,25 +599,25 @@ fn buildings(
                     },
                     k.states.len().to_string(),
                 ];
-                let marker = if open { "− " } else { "+ " };
                 let (r, room) = line(
                     ui,
                     (name_w, col),
+                    Some(open),
                     &if k.state_firm {
                         i18n.tr_args(
                             "economy-state-firm-name",
-                            &[("building", Arg::String(format!("{marker}{}", name(k))))],
+                            &[("building", Arg::String(name(k)))],
                         )
                     } else if k.owned > 0 {
                         i18n.tr_args(
                             "economy-state-owned-name",
                             &[
-                                ("building", Arg::String(format!("{marker}{}", name(k)))),
+                                ("building", Arg::String(name(k))),
                                 ("levels", Arg::Num(k.owned as f64)),
                             ],
                         )
                     } else {
-                        format!("{marker}{}", name(k))
+                        name(k)
                     },
                     &figures,
                     k.profit < 0.0 && !k.public,
@@ -762,6 +768,15 @@ fn strip(
     act.or(under.inner)
 }
 
+/// What each figure takes of the common width `col`: the money more, the counts less.
+fn figure_w(col: f32, i: usize) -> f32 {
+    const SHARE: [f32; 6] = [0.9, 1.0, 1.15, 0.8, 1.2, 0.95];
+    col * SHARE.get(i).copied().unwrap_or(1.0)
+}
+
+/// Width of the mark of a line that folds, before its name.
+const FOLD_W: f32 = 14.0;
+
 /// One line of the table: the name, then the figures right-aligned in their columns; a click
 /// anywhere on it is the response's. The symbols that need `room` stand at the end of the name's
 /// column, or under the name where both do not fit side by side: the rectangle is theirs.
@@ -769,6 +784,8 @@ fn strip(
 fn line(
     ui: &mut Ui,
     (name_w, col): (f32, f32),
+    // What folds under the line, open or not.
+    folds: Option<bool>,
     name: &str,
     figures: &[String],
     loss: bool,
@@ -783,7 +800,8 @@ fn line(
         .layout_no_wrap(name.to_owned(), font, text)
         .size()
         .x;
-    let beside = room.filter(|r| written + r.x + space::XL <= name_w);
+    let mark = folds.map_or(0.0, |_| FOLD_W);
+    let beside = room.filter(|r| mark + written + r.x + space::XL <= name_w);
     let below = room.filter(|_| beside.is_none());
     // The height of the words, and of the whole line.
     let words = beside.map_or(ROW, |r| ROW.max(r.y + space::XS));
@@ -796,29 +814,37 @@ fn line(
         bf_ui_kit::band(ui, rect);
     }
     let mut x = rect.left();
-    let name_room = name_w - space::SM - beside.map_or(0.0, |r| r.x + space::SM);
+    let name_room = name_w - mark - space::SM - beside.map_or(0.0, |r| r.x + space::SM);
     let name_cell = cell(
         ui,
         Rect::from_min_size(
-            egui::pos2(x + space::XS, rect.top()),
+            egui::pos2(x + space::XS + mark, rect.top()),
             vec2(name_room, words),
         ),
         name,
         text,
         false,
     );
+    if let Some(open) = folds {
+        let at = egui::pos2(x + space::XS + 4.0, rect.top() + words / 2.0);
+        bf_ui_kit::fold_mark(ui.painter(), at, open, text);
+        // A screen reader is told by a sign what the eye reads in the mark.
+        let read = format!("{} {name}", if open { "−" } else { "+" });
+        name_cell.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &read));
+    }
     x += name_w;
     for (j, s) in figures.iter().enumerate() {
         // The profit column (fifth) shows a loss in red.
         let c = if j == 4 && loss { color::DANGER } else { text };
+        let w = figure_w(col, j);
         cell(
             ui,
-            Rect::from_min_size(egui::pos2(x, rect.top()), vec2(col - space::SM, words)),
+            Rect::from_min_size(egui::pos2(x, rect.top()), vec2(w - space::SM, words)),
             s,
             c,
             true,
         );
-        x += col;
+        x += w;
     }
     // The next line goes under the whole of this one, not under its last cell.
     ui.advance_cursor_after_rect(rect);
@@ -848,7 +874,7 @@ fn cell(ui: &mut Ui, r: Rect, s: &str, c: egui::Color32, right: bool) -> egui::R
     } else {
         Layout::left_to_right(Align::Center)
     };
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(layout), |ui| {
+    super::works::aside(ui, r, layout, |ui| {
         let font = bf_ui_kit::theme::sans(size::SMALL);
         let font = if right { figure(ui, font) } else { font };
         let label = egui::Label::new(RichText::new(s).font(font).color(c)).selectable(false);
@@ -864,7 +890,6 @@ fn cell(ui: &mut Ui, r: Rect, s: &str, c: egui::Color32, right: bool) -> egui::R
             )
         }
     })
-    .inner
 }
 
 /// The kind's states, under its line: the state and the method its plant runs, then the same
@@ -891,6 +916,7 @@ fn states(
         let (r, room) = line(
             ui,
             widths,
+            None,
             &label,
             &state_figures(i18n, k, s),
             s.profit < 0.0 && !k.public,

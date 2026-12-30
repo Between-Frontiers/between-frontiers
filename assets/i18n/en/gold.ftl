@@ -5,21 +5,21 @@ gold-points = { $value } { $n ->
    *[other] percentage points
 }
 gold-title = Exchange and reserves
-gold-basis = The central bank holds the parity while its reserves cover the money it issued. Changing the regime is a decision of the Agendas.
-gold-regime = Exchange regime
 gold-regime-float = Floating exchange rate
 gold-regime-gold = Gold standard
-gold-regime-control = Parity behind exchange control
+gold-regime-control = Fixed rate with controls
 gold-regime-float-tip = The exchange rate drifts to purchasing-power parity; the interest rate follows inflation and employment.
 gold-regime-gold-tip = The exchange rate holds the parity; the reserves' cover sets the interest rate: below the legal cover, it rises beyond what inflation and employment ask for and the bank creates no money.
 gold-regime-control-tip = The parity holds, behind exchange control: no cover rule and no exit by it; what the country cannot pay stays blocked abroad in its own currency.
 gold-by-rule = decided by the central bank
 gold-by-government = set by the government
 gold-pending = Asked of the government: { $choice }. Takes effect next week.
-gold-parity = Parity
-gold-parity-value = { $parity } (today's exchange rate { $today })
-gold-parity-tip = Exchange rate index, 1925 = 100. The parity is the rate the central bank holds.
-gold-cover-line = Cover { $cover } · legal { $legal } · floor { $floor }
+gold-regime-by = Regime { $by }.
+gold-worth-value = { $share } of its 1925 worth
+gold-chart-worth = The currency's worth since this game was opened, % of its 1925 worth. Upward, a stronger currency.
+gold-chart-reserves = Reserves since this game was opened
+gold-cover-line = The reserves cover { $cover } of the money issued · legal minimum { $legal } · limit for leaving gold { $floor }
+gold-cover-line-off = The reserves cover { $cover } of the money issued · legal minimum { $legal } · limit for leaving gold { $floor } · it only weighs on gold
 gold-cover-tip = Cover: the central bank's gold and foreign exchange, at the real exchange rate, over the monetary base (the bank's notes and deposits: what the game issued, bonds and credit, plus the rest of the 1925 base). It runs from −1000% to +1000%. The white mark is the legal cover; the red one, the floor.
 gold-below-legal = Below the legal cover for { $weeks } { $weeks ->
     [one] week
@@ -92,39 +92,89 @@ gold-below-legal-withdrawing = the bank is withdrawing money: { $share } of GDP 
 gold-reserves-net = Net reserves
 gold-reserves-net-tip = Reserves less our currency in other reserves: what is left if others exchanged the currency of ours they hold. The cover counts the gross reserves, without this.
 
-# The gold standard decision (Agendas)
-gold-decision-open-join = Adhere to the gold standard…
-gold-decision-open-leave = Leave the gold standard…
-gold-decision-title = Gold standard
-gold-decision-now = Today: { $regime }, { $by }. The choice takes effect the week after.
-gold-decision-parity-above = Parity { $parity } (1925 = 100), instead of today's: the currency sits { $gap } above its market value
-gold-decision-parity-below = Parity { $parity } (1925 = 100), instead of today's: the currency sits { $gap } below its market value
-gold-decision-cover = Cover it would give { $cover } · legal { $legal } · floor { $floor } · { $margin }
-gold-margin-over = { $value } to spare
-gold-margin-short = { $value } short of the legal cover
-gold-decision-defense = Below the legal cover: { $points } more on the interest rate from the first week.
-gold-decision-parity-today = Today's parity: { $parity } (1925 = 100)
-gold-decision-float-today = Today's exchange rate: { $parity } (1925 = 100), with no parity
-gold-decision-rate = Interest a year: { $now } today → goes to ≈ { $next }
-gold-decision-rate-same = Interest a year: { $now }, unchanged
-gold-decision-rate-fixed = Interest a year: { $now }, fixed by the government
-gold-decision-no-prewar = No prewar parity in this country's data: it can only adhere at today's exchange rate.
+# The exchange regime decision (Agendas)
+gold-decision-open = Exchange regime…
+gold-decision-title = Exchange regime
+gold-decision-no-prewar = The data has no prewar price for this country: it can only join at today's price.
 gold-decision-confirm = Confirm
-gold-choice-prewar-title = Adhere at the prewar parity
-gold-choice-market-title = Adhere at today's exchange rate
-gold-choice-float-title = Leave gold and float
-gold-choice-control-title = Hold the parity behind exchange control
-gold-choice-rule-title = Hand the exchange rate back to the central bank
-gold-choice-prewar-means = The currency goes back to its prewar value. Above the market, the same reserves cover less of our money, and the debt in foreign currency weighs less.
-gold-choice-market-means = The exchange rate stays where it is, and the cover is today's.
-gold-choice-float-means = The exchange rate comes to follow the gap between prices here and abroad, and the interest rate goes back to following inflation and employment; holders of our currency lose if it falls, and the risk premium rises for some years.
-gold-choice-control-means = The parity holds behind exchange control: no cover rule, and what the country cannot pay stays blocked abroad.
-gold-choice-rule-means = The central bank decides again: it leaves gold below the floor and returns with low inflation and enough cover.
-gold-choice-prewar-confirm = Adhering at the prewar parity takes effect next week. If the cover falls below the legal one, the interest rate rises and the bank stops creating money. A restore point is saved first.
-gold-choice-market-confirm = Adhering at today's exchange rate takes effect next week. From then on, the cover sets the interest rate. A restore point is saved first.
-gold-choice-float-confirm = Leaving gold takes effect next week: the exchange rate floats, the risk premium rises, and holders of our currency lose if it falls. A restore point is saved first.
-gold-choice-control-confirm = Exchange control takes effect next week: capital freezes, and what the country cannot pay stays blocked abroad. A restore point is saved first.
-gold-choice-rule-confirm = Handing the exchange rate back to the central bank takes effect next week. A restore point is saved first.
+gold-regime-float-is = The government does not choose the rate. It follows the difference between prices here and abroad, and the reserves pay the external deficit.
+gold-regime-gold-is = The currency's price is tied to gold. The reserves must cover the share of the money issued that the law asks for.
+gold-regime-control-is = The government holds the currency's price and blocks capital from coming in and going out.
+regime-as-today = { $regime }, as it is today
+regime-today = { $regime } · today
+regime-by-folder = The Ministry of Finance decides today. Choosing a regime hands the decision to the government.
+regime-by-bank = The central bank decides today. Choosing a regime hands the decision to the government.
+regime-by-government = The government decides today.
+regime-back-folder = Let the Ministry of Finance decide
+regime-back-bank = Let the central bank decide
+regime-choose = Choose
+regime-cancel = Cancel the choice
+regime-pick-prewar = Gold, at the prewar price
+regime-pick-market = Gold, at today's price
+regime-price-market = Today's price
+regime-price-prewar = Prewar price
+regime-price-rate = interest rate { $rate }
+regime-rate = { $now } → ≈ { $next }
+regime-ends = leaves gold in { $weeks } { $weeks ->
+    [one] week
+   *[other] weeks
+} if it stays so
+regime-ends-defend = below the limit: held until the reserves run out
+regime-ends-devalue = the currency's price falls in { $weeks } { $weeks ->
+    [one] week
+   *[other] weeks
+} if it stays so
+regime-row-gain = Gains
+regime-row-cost = Loses
+regime-row-worth = Currency's worth
+regime-row-worth-tip = What the currency is worth today against what it was worth in 1925. Above 100%, it is stronger.
+regime-row-rate = Interest a year
+regime-row-rate-tip = A forecast with today's reserves and prices. Off gold, the rate follows inflation and employment. On gold, it rises when the reserves cover less than the legal minimum. If the government fixed the rate, it stays where it was put.
+regime-row-cover = Reserves, % of money issued
+regime-row-cover-tip = How much of the money issued the central bank's gold and foreign exchange cover. It only weighs on gold.
+regime-row-money = Money for the treasury
+regime-row-money-tip = Whether the central bank may create money to cover the government's deficit.
+regime-row-capital = Capital
+regime-row-capital-tip = What the regime does to the money that enters and leaves the country looking for a return.
+regime-gain-float = The reserves oblige nothing
+regime-gain-gold = A fixed price, with no discount for floating
+regime-gain-control = A fixed price that does not rest on the reserves
+regime-cost-float = Borrowing abroad costs more
+regime-cost-gold = The reserves limit the money issued
+regime-cost-gold-short = Higher interest and no new money
+regime-cost-gold-stopped = No new money
+regime-cost-control = Frozen capital and a higher risk
+regime-worth-float = Market · { $worth }
+regime-worth-gold = Fixed in gold · { $worth }
+regime-worth-control = Held by the government at { $worth }
+regime-worth-times = { $times } times today's value
+regime-cover-float = { $cover } · oblige nothing. They fall when the country pays abroad more than it receives.
+regime-cover-control = { $cover } · oblige nothing
+regime-cover-floor = { $cover } · below the limit
+regime-cover-legal = { $cover } · below the minimum
+regime-cover-room = { $cover } · above the minimum
+regime-money-lends = May receive: the central bank obeys the government
+regime-money-apart = Does not receive: independent central bank
+regime-money-stopped = Suspended
+regime-capital-float = Moves, at the risk of the float
+regime-capital-gold = Moves, without the risk of the float
+regime-capital-leaves = Near the limit, capital draws back
+regime-capital-flees = Below the limit, capital flees
+regime-capital-control = Blocked both ways
+regime-limits = On gold: legal minimum { $legal } · limit for leaving gold { $floor }. A forecast with today's reserves and prices.
+regime-result-none = The currency's price may move with the market or stay fixed. On gold, the reserves hold it. Under control, the government holds today's price and blocks capital.
+regime-result-dearer = If it joins gold with the currency at { $times } times today's value, the same reserves cover { $cover } of the money issued. Debt in foreign currency weighs less.
+regime-result-cheaper = If it joins gold with the currency at { $times } of today's value, the same reserves cover { $cover } of the money issued. Debt in foreign currency weighs more.
+regime-result-falls = The reserves would cover { $cover }, and the limit for staying on gold is { $floor }. If it stays so for { $weeks } weeks, the country leaves gold: the rate floats, or is held under control if the debt in foreign currency passes { $debt } of GDP.
+regime-result-falls-defend = The reserves would cover { $cover }, below the limit of { $floor }. The government ordered the price defended: the country leaves gold only when the reserves run out.
+regime-result-falls-devalue = The reserves would cover { $cover }, below the limit of { $floor }. The government ordered a devaluation: if it stays so for { $weeks } weeks, the price in gold moves { $share } and the country stays on gold.
+regime-result-short = The reserves would cover { $cover }, and the legal minimum is { $legal }. While they fall short, the central bank creates no money. After { $weeks } weeks it starts withdrawing money, and prices fall.
+regime-result-room = The reserves would cover { $cover }, above the legal minimum of { $legal }. If they fall below it, the interest rate rises and no new money is issued.
+regime-to-confirm = { $choice } · to be confirmed
+regime-when = Takes effect the week after. The game saves a restore point before the change.
+gold-choice-float-means = The rate starts following the difference between prices here and abroad, and interest follows inflation and employment again. Coming off gold, holders of our currency lose if it falls, and the risk premium rises for some years.
+gold-choice-control-means = The government holds today's price. The reserves oblige nothing, capital is frozen both ways, and what the country cannot pay stays blocked abroad.
+gold-choice-rule-means = The central bank decides again: it leaves gold below the limit and returns with low inflation and enough reserves.
 
 # The gold standard's lens and the journal's notice
 lens-ties-gold = Gold standard: who is on gold

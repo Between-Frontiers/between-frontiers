@@ -8,6 +8,7 @@ goods-abroad = Vem de fora
 goods-plenty = Sobra
 goods-even = Em dia
 goods-search = Buscar bem:
+goods-see-tariff = Tarifa de importação deste bem
 goods-sort = Ordenar por:
 goods-sort-made = Produção
 goods-sort-used = Consumo

@@ -16,6 +16,9 @@ pub enum Folder {
     Economy,
     Research,
     Population,
+    /// The war and the influence have no folder in the rack, and open as the others do.
+    War,
+    Influence,
 }
 
 /// The rack from top to bottom: who governs, the money, what is produced, the people and the
@@ -40,6 +43,24 @@ pub const GROUPS: [&[Folder]; 4] = [
     &[Folder::Population, Folder::Government(Tab::Forces)],
 ];
 
+/// Every folder, those the rack does not hold last.
+pub const ALL: [Folder; 14] = [
+    Folder::Government(Tab::Governing),
+    Folder::Government(Tab::Laws),
+    Folder::Agendas,
+    Folder::Government(Tab::Budget),
+    Folder::Government(Tab::Money),
+    Folder::Government(Tab::Ledger),
+    Folder::Economy,
+    Folder::Government(Tab::Works),
+    Folder::Government(Tab::Trade),
+    Folder::Research,
+    Folder::Population,
+    Folder::Government(Tab::Forces),
+    Folder::War,
+    Folder::Influence,
+];
+
 impl Folder {
     /// The command that opens it.
     pub fn command(self) -> &'static str {
@@ -49,6 +70,8 @@ impl Folder {
             Folder::Economy => id::ECONOMY,
             Folder::Research => id::RESEARCH,
             Folder::Population => id::POPULATION,
+            Folder::War => id::WAR,
+            Folder::Influence => id::INFLUENCE,
         }
     }
 
@@ -59,6 +82,8 @@ impl Folder {
             Folder::Economy => Icon::Factory,
             Folder::Research => Icon::Flask,
             Folder::Population => Icon::People,
+            Folder::War => Icon::Shield,
+            Folder::Influence => Icon::Globe,
         }
     }
 
@@ -69,6 +94,8 @@ impl Folder {
             Folder::Economy => "bar-economy",
             Folder::Research => "bar-research",
             Folder::Population => "bar-population-panel",
+            Folder::War => "war-title",
+            Folder::Influence => "influence-title",
         }
     }
 
@@ -80,6 +107,8 @@ impl Folder {
             Folder::Economy => "folder-economy",
             Folder::Research => "folder-research-tip",
             Folder::Population => "folder-population",
+            Folder::War => "war-title",
+            Folder::Influence => "influence-title",
         }
     }
 }

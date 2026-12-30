@@ -4,7 +4,7 @@
 
 mod common;
 
-use bf_client::hud::WindowPlace;
+use bf_client::hud::{FolderRoom, WindowPlace};
 use bf_client::influence_view::{ISSUES, InfluenceView, IssueRow, Pair};
 use bf_client::screens::crisis::{self, DemandUi};
 use bf_client::screens::influence;
@@ -81,7 +81,8 @@ fn the_influence_list_is_searched_and_cleared() {
             .build_ui(|ui| {
                 bf_ui_kit::theme::install(ui.ctx());
                 let screen = ui.ctx().content_rect();
-                influence::show(ui, screen, &i18n, Some(&view), &mut window, &mut place);
+                let room = FolderRoom::new(screen, 0.0, None);
+                influence::show(ui, room, &i18n, Some(&view), &mut window, &mut place);
             });
         h.run_steps(4);
         let fields = h.query_all(by().role(Role::TextInput)).count();

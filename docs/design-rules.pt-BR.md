@@ -43,6 +43,7 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | B5 | o texto diz onde fazer uma ação | vira link ou botão, nunca frase | `link`, `warn_link`, `Button` |
 | B6 | o texto só repete o rótulo | sai | |
 | B7 | qualquer texto | existe nas duas línguas com o mesmo sentido | |
+| B8 | o texto explica o que um botão vai fazer | é a dica do botão; texto fixo só para o estado de agora ou para um bloqueio, com a ação que resolve | `on_hover_text`, `tooltip_text` |
 
 **Pendente em B3:** a dica abre com o mouse. Abrir pelo foco do teclado e pelo toque ainda não funciona em
 toda tela.
@@ -157,7 +158,7 @@ Valem sobre A a I onde contradizem.
 | J10 | I9 | o motivo do desligado é o mesmo texto em toda resolução |
 | J11 | I11 | os prints incluem o pior caso combinado: cheio, com erro e com linha aberta ao mesmo tempo |
 | J12 | C3 | o que "ver números" abre não repete o que já está à vista |
-| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. As pastas do Governo abrem todas com 1040 de largura, centradas, e a altura que a tela deixa, até 900; só a de Leis tem até 1440 de largura, no mesmo centro. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel. Uma exceção: em tela alta (900 px ou mais) a pasta Governo tem a altura do que contém, até 900: o que se abre e se fecha nela move só o pé |
+| J13 | nova | trocar de aba, de pasta ou abrir detalhe não muda o tamanho nem o lugar da janela, nem a altura da área fixa: o controle continua sob o cursor. O que expande na área fixa abre por cima. Uma pasta aberta por vez: outra pasta, pela estante, pelo atalho ou por um link, toma o lugar da aberta; o ícone ou a tecla da aberta a fecha, e Esc também. O que se fazia na que saiu continua lá quando ela volta. Todas abrem no mesmo canto, ao lado da estante, que fica sempre à vista e clicável, ou onde o jogador deixou a última que arrastou. A janela se move por tudo o que não é controle: o papel, a borda, as abas de página e a marca no alto, que com dois cliques a devolve ao lugar; pode sair em parte da tela, nunca do alcance nem por cima da estante; com 1040 de largura e a altura que a tela deixa, até 900. Leis e a mesa do acordo crescem do mesmo canto até 1440, e a Pesquisa, até a borda da tela. Abrir uma pasta encerra a escolha no mapa e a lente de construção. Teste: `one_folder`. Na folha grande a letra e a linha crescem (`surface::roomy`) em vez de sobrar papel. Uma exceção: em tela alta (900 px ou mais) a pasta Governo tem a altura do que contém, até 900: o que se abre e se fecha nela move só o pé |
 | J14 | nova | seleção e escala de desfecho não dividem cor: a escolha é tinta comum (F2b) |
 | J15 | nova | texto de no mínimo 13 px em 1280 × 720. **Pendente**: nenhum teste mede |
 | J16 | nova | o botão principal perde o destaque quando a previsão é recusa |

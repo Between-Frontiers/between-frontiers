@@ -140,7 +140,7 @@ slump-answer-deficit-costs = Custo: a dívida cresce. Numa corrida aos bancos, a
 slump-answer-tariff = Subir tarifas
 slump-answer-tariff-pace = 1 semana
 slump-answer-tariff-does = Efeito: protege a venda das empresas do país e rende receita.
-slump-answer-tariff-costs = Custo: o produto importado encarece, e os parceiros podem responder.
+slump-answer-tariff-costs = Custo: os parceiros podem responder.
 
 slump-orders-title = Obras e imposto na crise
 slump-orders-end = As duas ordens mudam quando você quiser e acabam no dia em que a crise fecha.

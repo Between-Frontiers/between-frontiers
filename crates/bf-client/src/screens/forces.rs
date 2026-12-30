@@ -103,12 +103,14 @@ fn open_page_id() -> egui::Id {
 }
 
 /// Where a link of another window leads the folder.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct Opening {
     page: Page,
     step: Step,
     /// The whole queue open over the catalogue.
     queue: bool,
+    /// The sheet of a type, with the elements to order filled in.
+    order: Option<(String, u32)>,
     /// The page keeps the way back to the technology tree.
     from_research: bool,
 }
@@ -151,6 +153,18 @@ pub fn open_orders(ctx: &egui::Context) {
     );
 }
 
+/// [`open_orders`] on the sheet of `unit`, with `count` elements asked for and nothing ordered.
+pub fn open_order(ctx: &egui::Context, unit: String, count: u32) {
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            order: Some((unit, count)),
+            ..Default::default()
+        },
+    );
+}
+
 /// [`open_orders`] with the whole queue open over the catalogue.
 pub fn open_queue(ctx: &egui::Context) {
     open(
@@ -169,6 +183,9 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     if let Some(to) = ui.data_mut(|d| d.remove_temp::<Opening>(open_page_id())) {
         if to.step == Step::Orders {
             super::orders::enter(cx.orders);
+            if let Some((unit, count)) = &to.order {
+                super::orders::draft(cx.orders, unit, *count);
+            }
         }
         cx.orders.page = to.page;
         cx.orders.step = to.step;
@@ -2501,19 +2518,22 @@ fn school(
             Some(x) => pc(x),
             None => i18n.tr("folder-school-value"),
         };
-        let why = if fixed {
-            i18n.tr("school-fixed-note")
+        let (why, does) = if fixed {
+            (i18n.tr("school-fixed-note"), String::new())
         } else {
             // The folder's class is free: whoever takes the school pays for it.
             let cost = s.room_week * f64::from(s.reference) / 1000.0;
-            let [years] = years;
-            let cost = ("cost", arg(money_short(i18n, cost)));
-            i18n.tr_args("folder-school-why", &[years, cost])
+            let cost = [("cost", arg(money_short(i18n, cost)))];
+            (
+                i18n.tr_args("folder-school-why", &years),
+                i18n.tr_args("folder-school-take", &cost),
+            )
         };
         let (name, tip) = (i18n.tr("school-lever"), i18n.tr("school-note"));
         let who = money_folder::by_value(fixed);
         let texts = (&*name, &*value, &*tip);
-        let asked = money_folder::head_of(ui, i18n, money_folder::SCHOOL, texts, who, &why);
+        let mark = money_folder::SCHOOL;
+        let asked = money_folder::head_does(ui, i18n, mark, texts, who, &why, &does);
         if let Some(a) = asked {
             fixed = a == Act::Take;
         }

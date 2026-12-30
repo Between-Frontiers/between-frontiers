@@ -107,7 +107,7 @@ fn sure(
 ) -> (bool, f32) {
     let mut sure = false;
     let layout = Layout::right_to_left(Align::Center);
-    let drawn = ui.scope_builder(egui::UiBuilder::new().max_rect(line).layout(layout), |ui| {
+    let left = aside(ui, line, layout, |ui| {
         ui.spacing_mut().item_spacing.x = space::SM;
         let no = Button::ghost(&i18n.tr("works-keep"))
             .size(ButtonSize::Small)
@@ -135,7 +135,7 @@ fn sure(
             .color(tint);
         ui.add(egui::Label::new(says).selectable(false)).rect.left()
     });
-    (sure, drawn.inner)
+    (sure, left)
 }
 
 /// What giving a line up throws away.

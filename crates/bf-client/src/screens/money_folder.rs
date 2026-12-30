@@ -105,7 +105,14 @@ pub fn head(
     why: &str,
 ) -> Option<Act> {
     let (family, id) = letter(lever);
-    head_of(ui, i18n, (family, id, folder_of(lever)), texts, holder, why)
+    // The levers that do not start from the value of today, or whose value is not plain to see.
+    let does = match (holder, lever) {
+        (Holder::Folder, Lever::GoldPosture) => i18n.tr("folder-posture-take"),
+        (Holder::Folder, Lever::Issuance) => i18n.tr("folder-issue-take"),
+        _ => String::new(),
+    };
+    let mark = (family, id, folder_of(lever));
+    head_does(ui, i18n, mark, texts, holder, why, &does)
 }
 
 /// The seal and the key tips of the defence levers whose value tells whose they are: only the
@@ -133,7 +140,8 @@ pub fn head_of(
     head_does(ui, i18n, mark, texts, holder, why, "")
 }
 
-/// [`head_of`] a lever whose button `does` more than change hands: said by its tip.
+/// [`head_of`] a lever whose button `does` more than change hands: said by its tip, in the place
+/// of what every such button does.
 pub fn head_does(
     ui: &mut Ui,
     i18n: &I18n,
@@ -161,9 +169,9 @@ pub fn head_does(
             let button = Button::secondary(&i18n.tr(label))
                 .size(ButtonSize::Small)
                 .show(ui);
-            if !does.is_empty() {
-                button.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
-            }
+            let every = i18n.tr(&format!("{label}-tip"));
+            let does = if does.is_empty() { &*every } else { does };
+            button.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
             // What the button is for, to who hears the page instead of seeing it.
             let said = format!("{}: {name}", i18n.tr(label));
             button
@@ -435,15 +443,17 @@ pub fn strip_does(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(label) = &back {
                 let b = Button::secondary(label).size(ButtonSize::Small).show(ui);
-                if !does.is_empty() {
-                    b.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
-                }
+                let every = i18n.tr("folder-give-back-all-tip");
+                let does = if does.is_empty() { &*every } else { does };
+                b.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
                 if b.clicked() || keys::item(ui, 'Z', "gov.folder.back".into(), "back", b.rect) {
                     asked = Some(Act::GiveBack);
                 }
             }
             if let Some(label) = &take {
                 let b = Button::secondary(label).size(ButtonSize::Small).show(ui);
+                let does = i18n.tr("folder-take-all-tip");
+                b.clone().on_hover_text(bf_ui_kit::tooltip_text(&does));
                 if b.clicked() || keys::item(ui, 'Z', "gov.folder.take".into(), "take", b.rect) {
                     asked = Some(Act::Take);
                 }

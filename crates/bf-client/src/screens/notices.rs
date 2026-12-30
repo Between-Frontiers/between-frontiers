@@ -76,6 +76,12 @@ impl Notices {
         self.stack.room = room;
     }
 
+    /// Keeps the sheets under the `bars` and beside the open `window`, where there is room.
+    pub fn keep_off(&mut self, bars: Vec<Rect>, window: Option<Rect>) {
+        self.stack.bars = bars;
+        self.stack.window = window;
+    }
+
     /// Whether something with a day to answer was not looked at yet.
     pub fn stands(&self) -> bool {
         self.reader.notices().iter().any(Notice::stands)
@@ -164,8 +170,9 @@ impl Notices {
 }
 
 /// Where the stack lies: between the country's bar and the clock, or under the clock when they
-/// leave no room or do not share a line. `panel` is the sheet it must not cover there.
-pub fn dock(country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
+/// leave no room or do not share a line; over it, with the clock at the foot of `screen`. `panel` is
+/// the sheet it must not cover there.
+pub fn dock(screen: Rect, country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
     let height = notice_stack::DISC;
     if let Some(c) = country {
         let (left, right) = (c.right() + space::MD, time.left() - space::MD);
@@ -177,12 +184,13 @@ pub fn dock(country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
         }
     }
     let width = time.width().clamp(LEAST, 420.0);
-    let under = |right: f32| {
-        Rect::from_min_size(
-            pos2(right - width, time.bottom() + space::SM),
-            vec2(width, height),
-        )
+    let below = time.bottom() + space::SM;
+    let top = if below + height <= screen.bottom() {
+        below
+    } else {
+        time.top() - space::SM - height
     };
+    let under = |right: f32| Rect::from_min_size(pos2(right - width, top), vec2(width, height));
     let at = under(time.right());
     match panel.filter(|p| p.intersects(at)) {
         Some(p) => under(p.left() - space::MD),
@@ -221,12 +229,16 @@ fn icon(kind: Kind) -> Icon {
         Kind::Answer | Kind::Call | Kind::Proposal => Icon::Letter,
         Kind::Refused | Kind::PartnerLeft => Icon::Forbid,
         Kind::TableAnswer => Icon::Letter,
+        Kind::TradeDeal => Icon::Coins,
         Kind::FolderOffer => Icon::Pen,
         Kind::War | Kind::CivilWar | Kind::RivalMobilized => Icon::Helmet,
         Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
         Kind::Slump | Kind::SlumpOver => Icon::Chart,
         Kind::Fiscal => Icon::Coins,
         Kind::Ammunition => Icon::Shield,
+        Kind::StateTaken | Kind::StateLost => Icon::Map,
+        Kind::GarrisonShort => Icon::Helmet,
+        Kind::ResistanceGrowing => Icon::People,
         Kind::AgendaAgainst => Icon::Globe,
         Kind::Crowd => Icon::City,
         Kind::BorderRefused => Icon::Map,
@@ -252,6 +264,8 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::Entry(id) if id.starts_with(super::journal::RECEIVED) => "notices-go-proposal",
         Goto::Entry(_) => "notices-go-entry",
         Goto::War => "notices-go-war",
+        Goto::State(_) => "notices-go-state",
+        Goto::Garrison => "notices-go-garrison",
         Goto::Supplies => "notices-go-supplies",
         Goto::Mobilize => "notices-go-mobilize",
         Goto::Money => "notices-go-money",
@@ -261,6 +275,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::Works => "notices-go-works",
         Goto::Line(..) => "notices-go-line",
         Goto::Laws => "notices-go-laws",
+        Goto::Trade(_) => "notices-go-trade",
         Goto::Nowhere => return None,
     }))
 }
@@ -297,9 +312,12 @@ fn many(kind: Kind) -> Option<&'static str> {
         Kind::OrderRefused => "notices-many-order-refused",
         Kind::PartnerLeft => "notices-many-partner-left",
         Kind::TableAnswer => "notices-many-table-answer",
+        Kind::TradeDeal => "notices-many-trade-deal",
         Kind::Law => "notices-many-law",
         Kind::Character => "notices-many-character",
         Kind::Technology => "notices-many-technology",
+        Kind::StateTaken => "notices-many-state-taken",
+        Kind::StateLost => "notices-many-state-lost",
         Kind::LargeWork => "notices-many-large-work",
         _ => return None,
     })
@@ -456,6 +474,49 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 vec![i18n.tr_args("outliner-ammo-line", &[("share", arg(share))])],
             )
         }
+        What::StateTaken { state, owner } => (
+            i18n.tr_args("notices-taken", &[("state", arg(state_of(src, *state)))]),
+            vec![i18n.tr_args("notices-taken-line", &named(i18n, "country", owner))],
+        ),
+        What::StateLost { state, by } => (
+            i18n.tr_args("notices-lost", &[("state", arg(state_of(src, *state)))]),
+            vec![i18n.tr_args("notices-lost-line", &named(i18n, "country", by))],
+        ),
+        What::GarrisonShort { states, kept, need } => {
+            let men = [
+                ("kept", arg(super::occupation::men(i18n, *kept))),
+                ("need", arg(super::occupation::men(i18n, *need))),
+            ];
+            (
+                i18n.tr_args("notices-garrison", &places(src, states)),
+                vec![
+                    i18n.tr_args("notices-garrison-men", &men),
+                    i18n.tr("notices-garrison-line"),
+                ],
+            )
+        }
+        What::ResistanceGrowing {
+            states,
+            level,
+            trend,
+        } => {
+            let tenth = |x: i32, digits| i18n.decimal(f64::from(x) / 10.0, digits);
+            let line = [
+                (
+                    "state",
+                    arg(state_of(src, states.first().copied().unwrap_or(0))),
+                ),
+                ("level", arg(pct_text(i18n, tenth(*level, 0)))),
+                ("step", arg(tenth(*trend, 1))),
+            ];
+            (
+                i18n.tr_args("notices-resistance", &places(src, states)),
+                vec![
+                    i18n.tr_args("notices-resistance-line", &line),
+                    i18n.tr("notices-resistance-why"),
+                ],
+            )
+        }
         What::RivalMobilized { rival, can } => (
             i18n.tr_args("outliner-rival-mobilized", &named(i18n, "rival", rival)),
             vec![i18n.tr(if *can {
@@ -506,6 +567,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
         What::TableAnswer(l) => table_answer(i18n, src.world, l),
+        What::TradeDeal { deal, year, later } => trade_deal(i18n, deal, *year, *later),
         What::PartnerLeft { agreement, by } => {
             let treaty = arg(super::ledger::treaty_name(i18n, agreement));
             (
@@ -524,13 +586,23 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             };
             (title, vec![i18n.tr("notices-tech-line")])
         }
-        What::LargeWork { building, state } => {
+        What::LargeWork {
+            building,
+            state,
+            country,
+        } => {
             let title = journal::label("journal-large-title")
                 .arg("building", journal::Arg::Work(building.clone(), *state))
                 .arg("state", journal::Arg::State(*state));
+            let stays = src
+                .world
+                .filter(|_| building == "monument")
+                .and_then(|w| super::monuments::done_line(i18n, w, country, *state));
             (
                 super::journal::text(i18n, src.world, &title),
-                vec![i18n.tr("notices-work-line")],
+                std::iter::once(i18n.tr("notices-work-line"))
+                    .chain(stays)
+                    .collect(),
             )
         }
         What::Law { to, by } => law(i18n, *to, *by),
@@ -570,6 +642,20 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
     }
 }
 
+fn state_of(src: &Source<'_>, state: u16) -> String {
+    let at = usize::from(state).checked_sub(1);
+    let s = at.and_then(|i| src.world?.states.get(i));
+    s.map_or_else(String::new, |s| crate::text::state_name(src.i18n, &s.def))
+}
+
+/// The first of the states by its name, and how many there are.
+fn places(src: &Source<'_>, states: &[u16]) -> [(&'static str, Arg<'static>); 2] {
+    let first = states
+        .first()
+        .map_or_else(String::new, |s| state_of(src, *s));
+    [("state", arg(first)), ("n", Arg::Num(states.len() as f64))]
+}
+
 fn law(i18n: &I18n, to: u16, by: Enactor) -> (String, Vec<String>) {
     let catalogue = crate::laws_view::Catalogue::shared();
     let title = match catalogue.and_then(|c| c.law_name_key(to)) {
@@ -605,6 +691,48 @@ fn table_answer(
     let country = [("country", arg(country_name(i18n, &l.to)))];
     let line = super::treaty_table::closed_said(i18n, world, &l.from, l);
     (i18n.tr_args(key, &country), vec![line])
+}
+
+/// An agreement on tariffs: the rates it moved, or the trade of last year against this one's pace.
+fn trade_deal(
+    i18n: &I18n,
+    d: &crate::trade_deals::Deal,
+    year: i32,
+    later: bool,
+) -> (String, Vec<String>) {
+    use super::trade_lens::{flow_line, moved_line};
+    let country = ("country", arg(country_name(i18n, &d.tag)));
+    if later {
+        let line = |key: &str, f| {
+            let args = [
+                ("last", arg((year - 1).to_string())),
+                ("year", arg(year.to_string())),
+                ("change", arg(flow_line(i18n, f))),
+            ];
+            i18n.tr_args(key, &args)
+        };
+        return (
+            i18n.tr_args("notices-deal-later", &[country]),
+            vec![
+                line("notices-deal-exports", d.exports),
+                line("notices-deal-imports", d.imports),
+            ],
+        );
+    }
+    let key = if d.union() {
+        "notices-deal-union"
+    } else {
+        "notices-deal-tariffs"
+    };
+    let line = |key: &str, m| i18n.tr_args(key, &[("change", arg(moved_line(i18n, m)))]);
+    let mut lines = Vec::new();
+    if !d.to_us.is_empty() {
+        lines.push(line("notices-deal-theirs", d.charges_us));
+    }
+    if !d.to_it.is_empty() {
+        lines.push(line("notices-deal-ours", d.we_charge));
+    }
+    (i18n.tr_args(key, &[country]), lines)
 }
 
 /// What the change of the borders would have done.
@@ -698,10 +826,12 @@ mod tests {
         Rect::from_min_size(pos2(x, y), vec2(w, h))
     }
 
+    const SCREEN: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0));
+
     #[test]
     fn between_the_bars_when_they_leave_room() {
         let time = rect(1500.0, 10.0, 300.0, 60.0);
-        let d = dock(Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
+        let d = dock(SCREEN, Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
         assert_eq!(d.top(), 10.0);
         assert!(d.left() > 910.0 && d.right() < 1500.0);
     }
@@ -710,12 +840,19 @@ mod tests {
     fn under_the_clock_otherwise_and_clear_of_the_sheet() {
         let time = rect(900.0, 10.0, 300.0, 60.0);
         for country in [None, Some(rect(10.0, 10.0, 860.0, 60.0))] {
-            let d = dock(country, time, None);
+            let d = dock(SCREEN, country, time, None);
             assert!(d.top() > time.bottom());
             assert_eq!(d.right(), time.right());
         }
         let panel = rect(850.0, 75.0, 350.0, 600.0);
-        assert!(!dock(None, time, Some(panel)).intersects(panel));
+        assert!(!dock(SCREEN, None, time, Some(panel)).intersects(panel));
+    }
+
+    #[test]
+    fn over_the_clock_at_the_foot_of_the_screen() {
+        let time = rect(1500.0, 1008.0, 300.0, 60.0);
+        let d = dock(SCREEN, Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
+        assert!(SCREEN.contains_rect(d) && d.bottom() < time.top());
     }
 
     #[test]
@@ -726,7 +863,12 @@ mod tests {
             rect(12.0, 12.0, 794.0, 118.0),
             rect(964.0, 80.0, 304.0, 628.0),
         );
-        let at = dock(Some(bar), rect(934.0, 12.0, 334.0, 56.0), Some(queue));
+        let at = dock(
+            screen,
+            Some(bar),
+            rect(934.0, 12.0, 334.0, 56.0),
+            Some(queue),
+        );
         assert_eq!(room(screen, at, Some(bar), None), None);
         let left = rect(12.0, 140.0, 380.0, 500.0);
         assert_eq!(room(screen, at, Some(bar), Some(left)), None);

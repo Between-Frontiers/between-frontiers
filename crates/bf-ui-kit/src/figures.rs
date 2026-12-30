@@ -1682,17 +1682,7 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
     let (clicked, rect) = ui
         .horizontal(|ui| {
             let (rect, arrow) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::click());
-            let c = rect.center();
-            let tip = if open {
-                [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-            } else {
-                [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-            };
-            ui.painter().add(egui::Shape::convex_polygon(
-                tip.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
-                tint,
-                Stroke::NONE,
-            ));
+            crate::icons::fold_mark(ui.painter(), rect.center(), open, tint);
             let label = ui
                 .add(
                     egui::Label::new(

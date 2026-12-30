@@ -3884,10 +3884,8 @@ fn trade_tab() {
         shot(&mut h, &name);
         keep(&name);
     }
-    // Belgium, in a customs union with Luxembourg: a surcharge on Luxembourg asks first, the
-    // breach of the union and the general reputation in words, a restore point on confirming.
-    // A point of preference for Luxembourg lists it among Belgium's partners; two steps up pass
-    // the union.
+    // Belgium, in a customs union with Luxembourg: the union alone in the column of agreements,
+    // the adjustment off, and the point of preference it had kept without effect.
     let mut bel = advanced_session_with("BEL", Date::new(1926, 1, 25), data_switches());
     bel.submit(GameCommand::SetPartnerTariff {
         tag: "BEL".into(),
@@ -3910,17 +3908,10 @@ fn trade_tab() {
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
         h.run_steps(8);
         for _ in 0..2 {
-            assert!(
-                act_by_tip(&mut h, "gov.tariff.partner.LUX.up"),
-                "Luxembourg's surcharge"
-            );
-        }
-        h.run_steps(8);
-        for _ in 0..2 {
             h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
             h.run_steps(4);
         }
-        let name = format!("213-trade-tab-breach-{tag}");
+        let name = format!("213-trade-tab-union-{tag}");
         shot(&mut h, &name);
         keep(&name);
     }
@@ -4983,8 +4974,6 @@ fn budget_and_works_at_the_floor() {
             h.run_steps(1);
         }
         h.key_press(egui::Key::G);
-        h.run_steps(4);
-        h.key_press(egui::Key::B);
         h.run_steps(8);
         keep(&mut h, &format!("250-budget-top-{tag}"));
         for lever in [

@@ -38,9 +38,6 @@ pub enum PanelId {
     MapModes,
     /// The panel of the country clicked on the map.
     CountryPanel,
-    /// The player's population: pyramid, rates, why so many or so few are born, migration.
-    /// Hidden until opened.
-    Population,
     /// "Alt: shortcuts · F1: list", from the first campaign until the player has used them a
     /// few times, or for good once pinned.
     Shortcuts,
@@ -48,14 +45,13 @@ pub enum PanelId {
 
 impl PanelId {
     /// Placement order: fixed panels first, the ones that shrink to fit last.
-    pub const ALL: [PanelId; 8] = [
+    pub const ALL: [PanelId; 7] = [
         PanelId::Country,
         PanelId::Time,
         PanelId::Folders,
         PanelId::MapModes,
         PanelId::CountryPanel,
         PanelId::Outliner,
-        PanelId::Population,
         PanelId::Shortcuts,
     ];
 
@@ -68,7 +64,6 @@ impl PanelId {
             PanelId::Outliner => "overview",
             PanelId::MapModes => "map-modes",
             PanelId::CountryPanel => "country-panel",
-            PanelId::Population => "population",
             PanelId::Shortcuts => "shortcuts",
         }
     }
@@ -86,7 +81,6 @@ impl PanelId {
             PanelId::Outliner => "hud-panel-overview",
             PanelId::MapModes => "hud-panel-map-modes",
             PanelId::CountryPanel => "hud-panel-country-panel",
-            PanelId::Population => "hud-panel-population",
             PanelId::Shortcuts => "hud-panel-shortcuts",
         }
     }
@@ -110,7 +104,6 @@ impl PanelId {
         match self {
             PanelId::Outliner => Some(72.0),
             PanelId::CountryPanel => Some(240.0),
-            PanelId::Population => Some(240.0),
             _ => None,
         }
     }
@@ -241,16 +234,107 @@ pub struct WindowPlace {
     pub size: Option<[f32; 2]>,
 }
 
-impl WindowPlace {
-    /// The window's rectangle: its default one moved and resized, kept on `screen`.
-    pub fn rect(&self, default: Rect, screen: Rect, min: Vec2) -> Rect {
-        let size = self
-            .size
-            .map_or(default.size(), Vec2::from)
-            .max(min)
-            .min(screen.size());
-        let r = Rect::from_min_size(default.min + Vec2::from(self.offset), size);
-        clamp_into(r, screen)
+/// The key in [`Layout::windows`] of the corner every folder opens at, and of the size the player
+/// gave them.
+pub const FOLDER: &str = "folder";
+/// The size the player gave the folders that open wider: the laws and the table of an agreement.
+pub const FOLDER_WIDE: &str = "folder-wide";
+
+/// Where the folders open: one corner for all, beside their rack.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FolderRoom {
+    /// What a folder may be moved over: all the screen but the rack.
+    pub bounds: Rect,
+    /// The top left corner of every folder, until the player moves one.
+    pub corner: Pos2,
+    /// The rack stands at the left of `bounds`, or at the right: no folder goes over it.
+    rack_left: bool,
+    rack_right: bool,
+}
+
+/// What stays in sight of a folder moved partly off the screen, to pull it back by: this much of
+/// its width, and of its height from the top.
+const REACH: Vec2 = vec2(160.0, 64.0);
+
+impl FolderRoom {
+    /// The size a folder has on a screen that leaves room for it.
+    pub const SIZE: Vec2 = vec2(1040.0, 900.0);
+    /// The size of one that asks for more width.
+    pub const WIDE: Vec2 = vec2(1440.0, 900.0);
+    /// The smallest the player may make one.
+    pub const MIN: Vec2 = vec2(760.0, 420.0);
+
+    /// Under the country's figures, whose lowest y is `top`, and beside `rack`, when it shows.
+    pub fn new(screen: Rect, top: f32, rack: Option<Rect>) -> Self {
+        let margin = bf_ui_kit::tokens::space::LG;
+        let mut bounds = Rect::from_min_max(
+            pos2(screen.left() + margin, screen.top()),
+            screen.max - Vec2::splat(margin),
+        );
+        match rack {
+            Some(r) if r.center().x < screen.center().x => bounds.min.x = r.right() + margin,
+            Some(r) => bounds.max.x = r.left() - margin,
+            None => {}
+        }
+        Self {
+            bounds,
+            corner: pos2(bounds.left(), screen.top() + top),
+            rack_left: rack.is_some_and(|r| r.center().x < screen.center().x),
+            rack_right: rack.is_some_and(|r| r.center().x >= screen.center().x),
+        }
+    }
+
+    /// Where a folder of `size` moved to `at` stands: it may leave the screen in part, but for
+    /// its top, and never lies over the rack.
+    fn reachable(&self, at: Pos2, size: Vec2) -> Pos2 {
+        let b = self.bounds;
+        let low = match self.rack_left {
+            true => b.left(),
+            false => b.left() + REACH.x - size.x,
+        };
+        let high = match self.rack_right {
+            true => b.right() - size.x,
+            false => b.right() - REACH.x,
+        };
+        let foot = (b.bottom() - REACH.y).max(b.top());
+        pos2(at.x.min(high).max(low), at.y.clamp(b.top(), foot))
+    }
+
+    /// Where a folder of `size` stands, moved as `place` says. One that was not moved is whole on
+    /// the screen: with no room under the corner it goes up from it.
+    fn stand(&self, place: &WindowPlace, size: Vec2) -> Pos2 {
+        if place.offset == [0.0; 2] {
+            return clamp_into(Rect::from_min_size(self.corner, size), self.bounds).min;
+        }
+        self.reachable(self.corner + Vec2::from(place.offset), size)
+    }
+
+    /// The rectangle of a folder that asks for `want`: at the corner, or where the player left the
+    /// last one, always within reach. One that asks for more than [`Self::SIZE`] grows only as far
+    /// as there is room from the corner on.
+    pub fn rect(&self, place: &WindowPlace, want: Vec2) -> Rect {
+        let left = self.bounds.max - self.corner;
+        let size = place.size.map(Vec2::from);
+        let sure = size
+            .unwrap_or(Self::SIZE.min(left))
+            .max(Self::MIN)
+            .min(self.bounds.size());
+        let size = if size.is_some() {
+            sure
+        } else {
+            let room = vec2(left.x.max(sure.x), sure.y);
+            want.max(Self::MIN).min(room)
+        };
+        let at = self.stand(place, size);
+        Rect::from_min_size(at, size)
+    }
+
+    /// The rectangle of a folder that takes all there is from the corner on, and no less than
+    /// `least`.
+    pub fn rest(&self, place: &WindowPlace, least: Vec2) -> Rect {
+        let least = least.min(self.bounds.size());
+        let at = self.stand(place, least);
+        Rect::from_min_size(at, (self.bounds.max - at).max(least))
     }
 }
 
@@ -288,11 +372,6 @@ fn default_place(p: PanelId) -> Placement {
         PanelId::Folders | PanelId::Outliner => Placement::at(Anchor::TopLeft, GAP, LEFT_BOTTOM),
         PanelId::MapModes => Placement::at(Anchor::BottomLeft, GAP, -GAP),
         PanelId::CountryPanel => Placement::at(Anchor::TopRight, -16.0, RIGHT_BOTTOM),
-        // Beside the overview, hidden until the player opens it.
-        PanelId::Population => Placement {
-            visible: false,
-            ..Placement::at(Anchor::TopLeft, GAP * 2.0 + 300.0, LEFT_BOTTOM)
-        },
         PanelId::Shortcuts => Placement::at(Anchor::BottomRight, -GAP, -GAP),
     }
 }
@@ -451,13 +530,27 @@ impl Layout {
         self.preset = Preset::Custom;
     }
 
-    pub fn window(&self, key: &str) -> WindowPlace {
-        self.windows.get(key).copied().unwrap_or_default()
+    /// Where the folders are, one place for all, and the size kept under `size` ([`FOLDER`] or
+    /// [`FOLDER_WIDE`]).
+    pub fn folder(&self, size: &str) -> WindowPlace {
+        let of = |key: &str| self.windows.get(key).copied().unwrap_or_default();
+        WindowPlace {
+            offset: of(FOLDER).offset,
+            size: of(size).size,
+        }
+    }
+
+    pub fn set_folder(&mut self, size: &str, place: WindowPlace) {
+        self.windows.entry(size.to_owned()).or_default().size = place.size;
+        self.windows.entry(FOLDER.to_owned()).or_default().offset = place.offset;
     }
 
     /// Fills what an older file lacks; drops panels this version does not know.
     pub fn migrate(mut self) -> Self {
         self.panels.retain(|k, _| PanelId::from_key(k).is_some());
+        // Each window had a place of its own; the folders share one.
+        self.windows
+            .retain(|k, _| [FOLDER, FOLDER_WIDE].contains(&k.as_str()));
         // Blocks this version does not know drop out; an empty list is the standard set.
         if let Some(list) = &mut self.tiles {
             list.retain(|k| crate::screens::tiles::def(k).is_some());

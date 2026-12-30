@@ -7,12 +7,16 @@ folder-yours-count = { $n ->
     [1] 1 of { $total } levers is yours
    *[other] { $n } of { $total } levers are yours
 }; the folder decides the others.
-folder-directive = Directive: stay the course. A lever you take starts from today's value, and the folder goes on with the rest.
+folder-directive = Directive: stay the course.
 folder-directive-all-yours = The folder decides none of these levers until you hand one back.
 folder-count-bank = The policy rate is not in the count: the central bank is autonomous and decides it.
 folder-take-all = Take the folder
 folder-give-back-all = Hand the folder back
 folder-take = Take over
+folder-take-tip = You decide from now on. The lever starts from today's value.
+folder-give-back-tip = The folder decides this lever again, by its own rule.
+folder-take-all-tip = You decide those the folder holds today. Each starts from today's value.
+folder-give-back-all-tip = The folder decides them all again, by its own rules.
 folder-give-back = Hand back
 folder-seal-yours = Yours
 folder-seal-bank = Central bank
@@ -36,10 +40,12 @@ folder-rate-step = Half a point per click.
 folder-issue-order = At home first
 folder-issue-home = { $share } at home
 folder-issue-tip = The market where the treasury sells its new bonds.
-folder-issue-why = The treasury turns first to savings at home, then to the central bank, if it answers to the treasury, and last to lenders abroad. Foreign lenders set the share in dollars. Once you take it over, the split starts from the one the debt has today.
+folder-issue-why = The treasury turns first to savings at home, then to the central bank, if it answers to the treasury, and last to lenders abroad. Foreign lenders set the share in dollars.
+folder-issue-take = You decide from now on. The split starts from the one the debt has today.
 
 folder-posture-leave = Leave gold
-folder-posture-tip = What the country does when the reserves' cover spends weeks below the floor. Once taken over, the government starts by defending the parity.
+folder-posture-tip = What the country does when the reserves' cover spends weeks below the floor.
+folder-posture-take = You decide from now on. The government starts by defending the parity.
 
 folder-controls-why = The folder closes the border to capital only when it holds the parity behind exchange control.
 folder-controls-means = The government decides when capital may come and go.
@@ -52,16 +58,13 @@ gold-below-floor-folder = Below the floor for { $weeks } { $weeks ->
     [one] week
    *[other] weeks
 }.
-gold-choice-folder-title = Hand the exchange back to the money folder
 gold-choice-folder-means = The folder decides again: it leaves gold below the floor and returns with low inflation and enough cover.
-gold-choice-folder-confirm = Handing the exchange back to the money folder takes effect next week. A restore point is saved first.
 
 folder-trade = Trade folder
 folder-goods = Tariff by good
 folder-goods-tip = The tariff each imported good pays. The points by partner add to it, and the agreements in force cap the result.
 folder-goods-why = The folder charges every good the same tariff, the one of the trade law in force.
 folder-goods-means = The goods the government has not fixed keep the tariff of the trade law.
-folder-goods-rule = The folder's
 folder-goods-basis = Each good pays the tariff of the trade law in force, which the folder follows, or the rate the government fixed. A partner's points add to every good's tariff, and the agreements in force hold the result.
 folder-partners = Points by partner
 folder-partners-count = { $n ->
@@ -92,7 +95,7 @@ folder-offers-hint = Rare acts a government folder carries out only with your si
 folder-offer-embargo = Embargo on { ART($country) }
 folder-offer-lift = Lift the embargo on { ART($country) }
 folder-offer-devalue = Devalue and stay on gold
-folder-offer-devalue-means = The parity goes from { $from } to { $to } (1925 = 100), { $share } at once, next week: the reserves cover more of the money and exports get cheaper abroad. The country stays on the gold standard.
+folder-offer-devalue-means = The parity goes from { $from } to { $to } (1925 = 100), { $share } at once, next week: the reserves cover more of the money. The country stays on the gold standard.
 folder-offer-by = Proposed by the { $folder }, since { $when }.
 folder-offer-why = Why
 folder-offer-changes = What changes
@@ -106,7 +109,8 @@ folder-defence-apart = Composition, school, freight, expedition and war economy 
 folder-composition-value = { $wheels } on wheels · { $tracks } on tracks
 folder-composition-why = The folder follows what the country already knows how to make: the target rises with the equipment its plants master.
 folder-school-value = Usual class, free
-folder-school-why = Each year the schools turn out a class of 1/{ $years } of the officer corps, at no cost. If you take it over, the same pace costs { $cost } a week from the military budget.
+folder-school-why = Each year the schools turn out a class of 1/{ $years } of the officer corps, at no cost.
+folder-school-take = You decide from now on. The same pace costs { $cost } a week from the military budget.
 folder-requisition-why = The army takes up to this share of the freight of every state its routes cross.
 folder-expedition-value = { $men } men
 folder-expedition-why = The folder sends men to cover 20 per thousand of the population you hold in the unit (population hostile to the occupation). On the bar, the mark is the goal.
@@ -240,3 +244,7 @@ folder-move-cap-up = { $when }, deficit cap: from { $from } to { $to } of GDP a 
 folder-move-cap-down = { $when }, deficit cap: from { $from } to { $to } of GDP a year. { $why }
 folder-move-purchases = { $when }, state purchases: from { $from } to { $to } of the budget. { $why }
 folder-motive-war-over = The country is no longer at war.
+
+## The mark at the top of the folders
+window-move = Move the folder
+window-move-tip = Drag to move; two clicks put it back in its place.

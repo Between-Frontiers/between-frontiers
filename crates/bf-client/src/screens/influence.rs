@@ -9,12 +9,12 @@ use egui::{Rect, RichText, Sense, Ui, vec2};
 
 use super::list_tools::ListTools;
 use super::region;
+use crate::hud::FolderRoom;
 use crate::influence_view::{ISSUES, InfluenceView, Pair};
 use crate::keys::{self, Tip, id};
 use crate::text::country_name;
 
-const WINDOW: egui::Vec2 = egui::vec2(1040.0, 660.0);
-const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 360.0);
+const MIN_WINDOW: egui::Vec2 = FolderRoom::MIN;
 const ROW: f32 = 30.0;
 
 /// Which side the window shows.
@@ -62,20 +62,14 @@ fn pct(i18n: &I18n, x: f64) -> String {
 
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     view: Option<&InfluenceView>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(vec2(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
-    let (rect, moved) = super::window_frame(ui, "influence", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, i18n, "influence", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
@@ -274,21 +268,11 @@ fn row(ui: &mut Ui, i18n: &I18n, p: &Pair, window: &mut Window) {
             color::ACCENT,
         );
     }
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(value_rect)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        |ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(value)
-                        .font(sans(size::SMALL))
-                        .color(color::TEXT),
-                )
-                .extend(),
-            );
-        },
-    );
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    super::works::aside(ui, value_rect, layout, |ui| {
+        let text = RichText::new(value).font(sans(size::SMALL));
+        ui.add(egui::Label::new(text.color(color::TEXT)).extend());
+    });
     let typed = keys::item(
         ui,
         'W',
