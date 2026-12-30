@@ -85,64 +85,44 @@ depois disso fica abaixo de 1 ms. O que pausa é a simulação, pelo tempo de gr
 na interface é ao voltar a um ponto (salvar rápido, F9, ou "Voltar a este ponto"): ela espera os
 saves na fila e grava o ponto de onde o jogador estava, o que é a troca de tela de qualquer jeito.
 
-## Formato do mundo e migração
+## Formato do save
 
-O contêiner do save (`laplace_schelling::save`) já tem versão e checksum. O snapshot do mundo,
-dentro dele, é postcard, que não se descreve: um campo novo no `GameWorld`, ou em qualquer parte
-dele, não lê como padrão, e o save antigo deixa de abrir. Por isso o snapshot tem cabeçalho e
-versão (`bf_sim::save_format`):
+Dois níveis, os dois escritos **por nome** (`laplace_schelling::named`): cada struct leva os nomes
+dos campos, cada variante o seu nome, e os nomes repetidos entram uma vez só, numa tabela.
 
 ```
-| "BFWD" | versão: u32 LE | postcard(GameWorld) |
+arquivo | 89 "LSV" 0D 0A 1A 0A | 4: u32 LE | cabeçalho | tamanho: u64 LE | zstd 1 (mundo, comandos, aplicados, próximo número) | BLAKE3 |
+mundo   | "BFWN" | Snapshot { catalog, world: GameWorld } |
 ```
 
-O contêiner guarda também o número do próximo comando (`SaveFile::next_seq`, desde o formato 3 do
-contêiner). O número é único na partida, escolhe a ordem a desfazer e entra nos sorteios dela, e o
-registro sozinho não o diz: uma ordem desfeita antes do dia dela não deixa rastro. Um save anterior
-continua do maior número do registro.
+- **O mundo não tem versão.** O leitor compara os nomes do arquivo com os dos tipos de hoje. Bateu:
+  lê. Não bateu: recusa e diz o caminho do campo (`GameWorld.war.sea: …`) e a versão do jogo que
+  gravou, salvo se a diferença estiver declarada em `save_format::CHANGES`.
+- **Nada passa calado.** Campo desconhecido, ausente, repetido ou variante que não existe recusa o
+  save. Arquivo cortado, byte trocado e tamanho absurdo também, sem reservar memória pelo tamanho
+  que o arquivo declara.
+- **Exato ou adaptado.** Sem diferença declarada, o hash do mundo lido tem de ser o do cabeçalho, e
+  a partida segue exatamente de onde parou. Com diferença, o save abre como partida com outra regra:
+  `Session::adapted` diz o que mudou, e o hash gravado não se aplica.
+- **O conteúdo antes do zstd** (`SaveFile::content`) é o mesmo com qualquer número de threads. É ele
+  que se compara entre sistemas, nunca o comprimido.
 
-O cabeçalho do contêiner guarda a versão do jogo que gravou (`GAME_VERSION`, versão do pacote e
-commit, como `0.0.1+92093bd4e`), para a mensagem de erro.
+O contêiner guarda também o número do próximo comando (`SaveFile::next_seq`). O número é único na
+partida, escolhe a ordem a desfazer e entra nos sorteios dela, e o registro sozinho não o diz: uma
+ordem desfeita antes do dia dela não deixa rastro.
 
-| Versão | O que entrou | Struct congelada |
-|---|---|---|
-| 0 | antes das comunidades na população | `compat::V0` |
-| 1 | comunidades | `compat::V1` |
-| 2 | estado das fronteiras (`borders`) | `compat::V2` |
-| 3 | livro de dívidas entre Estados (`Economy::ledger`) | lê como a 4 |
-| 4 | dívida acordada em tratado (`DebtTerm::Agreement`) e dissolução de país (`Operation::Dissolve`) | `compat::V4` (vale para a 3) |
-| 5 | pesquisa que custa (obra pública de pesquisa, prioridade de pesquisa nas leis) | `compat::V5` |
-| 6 | capital estrangeiro (`GameWorld::foreign`, #109); a primeira gravada com cabeçalho | `compat::V6` (economia `EconomyBeforeTrade`) |
-| 7 | influência (`GameWorld::influence`, #110) | `compat::V7` (economia `EconomyBeforeTrade`) |
-| 8 | estado dos tratados (`GameWorld::treaties`: reconhecimento entre Estados, #145) | `compat::V8` (economia `EconomyBeforeTrade`) |
-| 9 | forças armadas (`GameWorld::war`, #115), vazias com as forças desligadas | `compat::V9` (economia `EconomyBeforeTrade`) |
-| 10 | comércio com parceiro: `Economy::trade` (`econ::trade::TradeState`: número de países, valor exportado por par no ano corrente e no último ano, preferências por comprador e grupo), último campo do `Economy`, #113. Vazio e fora do hash enquanto a chave `trade_by_pair` estiver desligada | `compat::V10` |
-| 11 | ensino por coorte e nível (`GameWorld::education`); vazio na migração. Com a regra `schooling` desligada continua vazio; ligada, a demografia monta no mês seguinte | `compat::V11` |
-| 12 e 13 | nunca gravadas | — |
-| 14 | capital que cruza fronteira: obras pagas de fora e lucro reinvestido (`ForeignState::building`, `retained`, #117). Vazios enquanto a chave `foreign_flow` estiver desligada | `compat::V14` |
-| 15 | encomendas das forças (`CountryWar::queue`, `Formation::raised`, #151) | `compat::V15` |
-| 16 | registro de cada linha do livro de dívidas (`paid`, `written_off`, `status`; a linha encerrada vai para `Ledger::closed`) e os acordos assinados em jogo (`TreatyState::agreements`). Sem registro enquanto a chave `ledger_record` estiver desligada | `compat::V16` |
-| 17 | independência por movimento (`GameWorld::independence`, #136); vazia com a chave `independence` desligada | `compat::V17` |
-| 18 | alavancas do orçamento (`GameWorld::levers`); vazias na migração: todos na regra, mesmo hash | `compat::V18` |
-| 19 | reservada, nunca gravada | — |
-| 20 | crises e guerras (`WarState::conflicts`, #157); vazias em paz | `compat::V20` |
-| 21 | fila de obras públicas: a ordem que o governo fixou e as obras pedidas (`LeversState::works_order`, `requests`); vazias na migração | `compat::V21` |
-| 22 | quebras de cláusulas em vigor e as causas que dão (`TreatyState::breaches`, `causes`); vazias na migração, e com elas vazias o hash é o de antes | `compat::V22` |
-| 23 | chamadas de terceiros à guerra (`Conflicts::calls`, #184); vazias na migração | `compat::V23` |
-| 24 | reputação das quebras (`TreatyState::reputation`, `reputation_on`); vazia e desligada na migração | `compat::V24` |
-| 25 | mesa de negociação (`TreatyState::table`: propostas abertas e fechadas, respostas e denúncias pendentes); vazia na migração | `GameWorld` |
+**Regravar um save à mão:** `bf-bench --resave ENTRADA SAÍDA` lê `ENTRADA` sem tocá-la, grava no
+formato de hoje, reabre e compara, e mostra tamanhos, tempos e o que foi adaptado.
 
-`decode_world` lê a versão e aplica a cadeia até a atual: `v0_to_v1 → v1_to_v2 → v2_to_now`
-(a economia da 2 converte direto para a da 5: `v2_to_v5`), `v4_to_v5` (a 3 lê direto como a 4) e
-`v5_to_v6`, `v6_to_v7`, `v7_to_v8`, `v8_to_v9`, `v9_to_v10`, `v10_to_v11`, `v11_to_v14`, `v14_to_v15`, `v15_to_v16`, `v16_to_v17` `v17_to_v18`, `v18_to_v20` e `v20_to_v21`, `v21_to_v22`, `v22_to_v23`, `v23_to_v24`, `v24_to_v25` (o comércio por par começa vazio; com a chave
-ligada, se preenche na primeira semana; o ensino também começa vazio). Da 5 à 15 o livro de
-dívidas é lido no formato de antes do registro das linhas (`treaty::LedgerBeforeObligations`,
-por `deserialize_with`), com toda linha aberta e nada pago, e o estado dos tratados da 8 à 15
-só com o reconhecimento
-(`save_format::migrate`). Os saves sem cabeçalho, de antes deste formato, continuam abrindo pelas
-tentativas de antes (da versão mais nova para a mais velha, com a cauda de listas vazias
-completada). Um save de versão mais nova que o jogo não abre: a tela de Campanhas diz qual
-versão gravou e qual o jogo lê. Um save danificado também aparece com explicação.
+### Os saves de antes
+
+Até a versão 128 o mundo era postcard, que não se descreve. A 128 é lida pelo esquema dela
+(`tests/schema/world-v128.txt`), que dá nome aos valores antes de passá-los ao mesmo leitor; as
+anteriores passam pelos formatos congelados de `save_format::compat`. Isso só lê, e sai do código
+antes do lançamento.
+
+O primeiro save novo sobre um arquivo antigo deixa o antigo ao lado, em `world.lss.old`. A cópia
+some quando o arquivo novo é reaberto com o mesmo hash.
 
 **Mundo que sumiu.** Só campanha nunca jogada ganha um mundo novo ao abrir (`saves::world`). Se ela
 já foi jogada e o `world.lss` não está na pasta, o jogo não abre, não grava nada e diz que falta o
@@ -150,26 +130,39 @@ arquivo; dá para devolvê-lo à pasta ou voltar a um ponto. "Já jogada" é a m
 `campaign.ron`, escrita com o primeiro save; nas campanhas de antes da marca, é a data diferente de
 1/1/1925 ou haver ponto de restauração.
 
-### A regra, em três linhas
+### Como mudar o que o save guarda
 
-1. Todo PR que muda o que o `GameWorld` grava sobe `save_format::WORLD_VERSION`.
-2. E acrescenta um degrau: a struct da versão anterior congelada em `compat` e a função `vN → vN+1`.
-3. O teste `world_schema` falha enquanto isso não for feito.
+Campo novo, retirado, renomeado ou de outro tipo, no `GameWorld`, em qualquer parte dele ou num
+comando:
 
-### Comando novo vai no fim do `GameCommand`
+1. Mude o tipo.
+2. Escreva a linha em `crates/bf-sim/src/save_format/changes.rs`, com o motivo:
 
-O save guarda o histórico de comandos em postcard, que grava cada variante pelo seu índice. Uma
-variante inserida no meio do `GameCommand` muda o índice de todas as que vêm depois. Assim, um save
-anterior lê o comando errado ou não carrega. Foi o que fizeram as cinco variantes das frentes
-(#394) e o `SetMethod` (#391), consertados depois.
+   | mudança | lista | no tipo |
+   |---|---|---|
+   | campo novo | `ADDED` | `#[serde(default)]` ou `default = "…"` |
+   | campo retirado | `RETIRED` | — |
+   | campo ou variante com outro nome | `RENAMED` | — |
 
-- Variante nova vai sempre no **fim** do enum, na ordem em que entra no main.
-- O teste `command_order` compara a ordem com `tests/schema/commands.txt`. Ele falha com "a new
-  variant goes at the end of the enum" se uma variante sai do lugar.
-- Uma variante nova no fim pede `BF_BLESS=1 cargo test -p bf-sim --test command_order`, que só
-  acrescenta linhas no fim do arquivo.
-- Mudar os campos de uma variante que já existe também muda o save. Nesse caso, a variante antiga
-  fica, e a nova forma entra no fim com outro nome.
+3. `BF_BLESS=1 cargo test -p bf-sim --test world_schema` grava `tests/schema/world.txt`.
+
+O teste `world_schema` falha enquanto a linha faltar, e diz qual. Não há número de versão a subir.
+
+- **O padrão tem de ser o que o mundo de antes era**, não o valor inicial de uma campanha nova:
+  lista vazia para o que ninguém tinha. Se não há valor neutro, não declare: o save de antes deixa
+  de abrir, e isso vai escrito no PR. Até o lançamento é aceitável.
+- **Sem linha nenhuma:** campo em outra ordem, variante nova em qualquer lugar do enum, tipo com
+  outro nome, inteiro mais largo (`u8` para `u16`).
+- **Conflito em `world.txt`:** fique com o do main e grave de novo. As linhas de `CHANGES` de dois
+  PRs convivem.
+- Um enum novo aparece no teste como variantes faltando: acrescente-o à lista `trace!`.
+
+### Comando novo
+
+O registro de comandos também é por nome: a variante nova pode entrar em qualquer lugar. Enquanto os
+saves em postcard forem lidos, porém, ela vai no **fim** do `GameCommand`, porque eles guardam o
+índice. O teste `command_order` cobra isso (`BF_BLESS=1 cargo test -p bf-sim --test command_order`
+acrescenta a linha).
 
 ### Unidade, estado ou país novo vai no fim da lista
 
@@ -219,28 +212,3 @@ nascimentos, mortes, migração e filhos por mulher de cada ano, e a pirâmide e
   Medido em 1925 (`tests/records.rs`): um ano de nascimentos, mortes, migração e filhos por mulher
   pesa 1,2 kB e uma pirâmide do mundo, 6,2 kB. Em 101 anos dá cerca de 0,12 MB e 0,13 MB; com uma
   pirâmide por ano seriam 0,62 MB, um terço do save de 2025.
-
-### Como acrescentar um campo ao mundo
-
-Qualquer mudança no que o `GameWorld` grava (campo novo, removido, reordenado ou de outro tipo,
-no mundo ou em qualquer parte dele) é uma versão nova:
-
-1. Suba `save_format::WORLD_VERSION`.
-2. Congele o formato que sai em `save_format::compat` como `V<antiga>`. Se a mudança foi numa
-   parte (economia, demografia), congele o formato antigo da parte ao lado dela, como
-   `econ::state::EconomyBeforeLedger`, e use-o na struct congelada.
-3. Escreva `v<antiga>_to_v<nova>` em `compat` e o degrau em `save_format::migrate`.
-4. Acrescente o formato antigo ao teste `game::tests::every_version_loads_with_its_hash`: um
-   mundo de 1925 gravado nele abre com o mesmo hash, com e sem cabeçalho.
-5. Grave o esquema novo: `BF_BLESS=1 cargo test -p bf-sim --test world_schema` escreve
-   `crates/bf-sim/tests/schema/world-v<nova>.txt`. O teste falha enquanto o `GameWorld` não
-   bater com o esquema da versão atual: mudar o mundo sem subir a versão não passa. O esquema de
-   uma versão que já existe nunca é reescrito.
-6. Variante nova **no fim** de um enum não muda os bytes do que já existe: suba a versão e leia a
-   anterior como a nova (`3 | 4 => …` em `migrate`), sem struct congelada. Variante no meio,
-   reordenada ou removida muda os índices: aí é struct congelada e migração.
-7. Um enum novo no mundo aparece no teste do esquema como variantes faltando: acrescente-o à
-   lista `trace!` de `tests/world_schema.rs`.
-
-Dois PRs que sobem a versão ao mesmo tempo colidem no número e no esquema: quem entra depois faz
-rebase, sobe para o número seguinte e regrava o esquema.

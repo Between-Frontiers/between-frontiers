@@ -665,4 +665,18 @@ mod tests {
             assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
         }
     }
+
+    /// Unlike the test above, this one goes on when the types change: the world it reads is of
+    /// 2025, with lists cut short, and not one to simulate.
+    #[test]
+    fn a_world_written_by_version_128_reads() {
+        let bytes = include_bytes!("../../tests/schema/world-v128.postcard");
+        let (w, _) = migrate(WORLD_VERSION, bytes).unwrap();
+        assert!(w.player.is_some());
+        assert!(!w.countries.is_empty());
+        let named = named::to_vec(&w).unwrap();
+        let (back, differences) = named::from_slice::<GameWorld>(&named, &CHANGES).unwrap();
+        assert!(differences.is_exact());
+        assert!(named::to_vec(&back).unwrap() == named);
+    }
 }

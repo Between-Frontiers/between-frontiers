@@ -13,6 +13,7 @@ mod diag1925;
 mod events;
 mod game;
 mod history;
+mod resave;
 mod sales;
 mod wars;
 mod world;
@@ -62,6 +63,8 @@ Usage: bf-bench [options]
   --probe TAGS@FROM-TO  with --game: a monthly line per country of the confidence's chain
                         (profit, idle, losses, confidences, private debt, prices, rates),
                         e.g. USA,GBR,GER@1927-1932
+  --resave IN OUT       write the campaign's save IN again as this build writes it, into OUT (a
+                        new file), read it back and print sizes and times; runs nothing
   --borders-history     with --game: apply data/history/borders.ron on its dates, only to
                         exercise the border operations (off by default; not the reference run)
 
@@ -84,6 +87,7 @@ struct Options {
     confidence_out: Option<String>,
     events_out: Option<String>,
     sales_out: Option<String>,
+    resave: Option<(String, String)>,
 }
 
 /// `YYYY-MM-DD`.
@@ -118,6 +122,7 @@ fn parse_args() -> Result<Options, String> {
         confidence_out: None,
         events_out: None,
         sales_out: None,
+        resave: None,
     };
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
@@ -181,6 +186,7 @@ fn parse_args() -> Result<Options, String> {
             "--confidence-out" => options.confidence_out = Some(value("--confidence-out")?),
             "--events-out" => options.events_out = Some(value("--events-out")?),
             "--sales-out" => options.sales_out = Some(value("--sales-out")?),
+            "--resave" => options.resave = Some((value("--resave")?, value("--resave")?)),
             "--save-at" => {
                 options.save_at = value("--save-at")?
                     .split(',')
@@ -467,6 +473,15 @@ fn main() -> ExitCode {
             return ExitCode::from(if message.is_empty() { 0 } else { 64 });
         }
     };
+    if let Some((from, to)) = &options.resave {
+        return match resave::main(from.as_ref(), to.as_ref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("bf-bench --resave: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if std::env::args().any(|a| a == "--diag-1925") {
         return match diag1925::main() {
             Ok(()) => ExitCode::SUCCESS,
