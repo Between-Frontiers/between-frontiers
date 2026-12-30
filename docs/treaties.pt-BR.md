@@ -816,6 +816,39 @@ forças dela compram em um ano. Sem compras na semana ele é zero, e a paz simpl
   IA espera a mesa esquecer a recusa, o que só acontece numa semana com algo sobre ela: a rendição
   oferecida uma vez podia não voltar nunca. A do jogador segue sempre a data.
 
+### Quem ainda quer a guerra (chave `war_will`, ligada só no `play`)
+
+Sem a chave, o fim da guerra vale para toda IA o que as forças dela compram em um ano, ganhando ou perdendo. A que
+acabou de declarar guerra assinava a paz simples no dia seguinte, e pagava por ela.
+
+Com a chave (`war::will`), a resposta depende de como o país está na guerra:
+
+| como está | o que assina |
+|---|---|
+| quer sair: governo caído, apoio à guerra abaixo de 300 ou poder de combate abaixo de um terço do inimigo | como sem a chave: o fim da guerra entra na conta |
+| foi atacado e não ocupa terra do inimigo | a paz sem perda; o fim da guerra não paga concessão |
+| atacou, ou ocupa terra do inimigo | só o que lhe dá algo, ou a exigência da guerra (inteira ou a parte) |
+| atacou ou ocupa, e nenhum lado toma terra há 52 semanas | a paz sem perda |
+
+- **Terra:** quem não quer sair não a entrega de graça. A terra que está à venda em paz (as colônias, com
+  `land_price`) tem o mesmo preço em guerra, e a IA assina se a troca pagar por ela. A que não está à venda ela
+  recusa pelo termo "Território", que a mesa mostra. Quem já quer sair cede como antes, sem preço.
+- **Terra recebida** é ganho para quem atacou ou ocupa, mesmo fora da exigência, se nada mais no tratado lhe custar.
+- **O país inteiro:** a IA cansada de um só pedido, a união, oferecia a si mesma. Com a chave, só o governo caído a
+  oferece; o que ainda está de pé luta até cair.
+- **Sem terra tomada há 52 semanas:** os líderes dos dois lados estão em guerra há pelo menos isso, e as regiões que um
+  tomou do outro nesse prazo, e ainda ocupa, têm menos de 1 % da população de cada dono (`still_weeks` e
+  `still_share`, em `data/military/war.ron`). **Os dois números são valores de projeto, sem fonte.** A terra retomada
+  pelo dono não deixa registro e não conta. O prazo só muda a resposta a uma proposta: não faz ninguém pedir a paz.
+- **Fora da regra:** guerras coloniais e civis, que têm as suas (`war::colonial`).
+- **Medida (30/12/2026):** 40 anos do `play` sem jogador, sem e com a chave, têm as mesmas três guerras não coloniais.
+  China × Japão de 1952 e 1957 terminam nos mesmos dias. China × Tibete, de 1941, passa de 50 para 134 dias: o Tibete
+  só cede depois que o governo dele cai. Nenhuma acaba pelo prazo de 52 semanas. Três guerras servem para não haver
+  estrago, não para calibrar.
+- **Brasil × Uruguai, no `play`:** invadido, o Uruguai aceita a paz sem perda a qualquer momento e recusa pagar por ela
+  enquanto o governo está de pé. Ocupado e com o gabinete caído, assina o que assinava sem a chave.
+- **Para a tela:** `war::will::reading` diz como o país está, de que lado, e o apoio à guerra que a regra leu.
+
 ### À vista até onde o caixa vai (PG1, chave `payment_within_cash`, desligada)
 
 Decisão do dono em 2026-12-23: PG1 = B e PG1a.

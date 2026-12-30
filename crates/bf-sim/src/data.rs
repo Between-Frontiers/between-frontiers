@@ -1932,6 +1932,8 @@ impl GameData {
                         if !switches.coalition_peace {
                             c.support.end_years = 0;
                         }
+                        // `Switches::war_will`: off, every government answers alike.
+                        c.support.will = c.support.will.filter(|_| switches.war_will);
                         // 2a (`Switches::peace_ask_wait`): the first proposal of peace waits.
                         c.support.first_ask_wait = switches.peace_ask_wait;
                         if let (Some(a), Some(p)) = (c.anti_war.as_mut(), self.politics.as_ref()) {
@@ -2224,6 +2226,21 @@ impl GameData {
                             c.within_cash = switches.payment_within_cash;
                             c.keeps_country = switches.country_not_for_sale;
                             c.even_peace = switches.even_peace;
+                            c.war_will = (self.war.as_ref())
+                                .filter(|_| switches.war_will)
+                                .and_then(|w| {
+                                    let s = &w.conduct.as_ref()?.support;
+                                    Some(crate::war::will::WarWill {
+                                        rule: s.will?,
+                                        peace: s.peace,
+                                        peace_ratio: if switches.ai_peace {
+                                            s.peace_ratio
+                                        } else {
+                                            0
+                                        },
+                                        military: Arc::new(w.military.clone()),
+                                    })
+                                });
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {
