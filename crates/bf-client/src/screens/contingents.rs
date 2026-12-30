@@ -308,7 +308,7 @@ fn theatre_row(
     }
 }
 
-fn contingent<'a>(v: &'a FrontsView, id: u32) -> Option<&'a Contingent> {
+fn contingent(v: &FrontsView, id: u32) -> Option<&Contingent> {
     v.contingents.as_ref()?.get(id)
 }
 
