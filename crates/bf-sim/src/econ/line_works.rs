@@ -518,7 +518,7 @@ impl System<GameWorld> for LineWorks {
                 - super::monthly::committed(cat, m, self.loop_fix)
                 - state.owed(cat, econ, mi);
             let mut fund = if self.fear_keeps {
-                super::confidence::open_to_works(m.confidence.as_ref(), free)
+                super::confidence::open_to_works(m.confidence.as_ref(), free, cat.works_in_fear)
             } else {
                 free
             };

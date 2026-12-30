@@ -1345,6 +1345,12 @@ impl GameData {
             &data.join("economy/confidence.ron"),
         )?
         .map(Arc::new);
+        if let Some(c) = confidence
+            .as_ref()
+            .filter(|_| switches.fear_leaves_some_works)
+        {
+            catalogue.works_in_fear = Fixed::from_ratio(c.works_in_fear, 1000);
+        }
         let mood =
             optional::<crate::econ::mood::MoodRule>(&data.join("economy/mood.ron"))?.map(Arc::new);
         let shares = optional::<crate::econ::shares::ShareRule>(&data.join("economy/shares.ron"))?

@@ -1923,7 +1923,11 @@ impl System<GameWorld> for Investment {
                 - world.power_lines.owed(cat, econ, mi)
                 - mended.cost(mi);
             if self.fear_keeps {
-                budget = super::confidence::open_to_works(m.confidence.as_ref(), budget);
+                budget = super::confidence::open_to_works(
+                    m.confidence.as_ref(),
+                    budget,
+                    cat.works_in_fear,
+                );
             }
             free.push(budget.max(Fixed::ZERO));
             // Highest return first; ties by region then kind, so the order never depends on threads.

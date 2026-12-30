@@ -220,6 +220,10 @@ pub struct Catalogue {
     /// The state's works cost the capital their method declares, as the private builder's do
     /// (`game::Switches::nuclear_capital`); off, every method costs what the first one does.
     pub works_by_method: bool,
+    /// The share of its free money the investment fund still opens to new works when the
+    /// investors' confidence is at its lowest (`game::Switches::fear_leaves_some_works`,
+    /// `econ::confidence::ConfidenceRule::works_in_fear`); zero off.
+    pub works_in_fear: Fixed,
     /// The lines that carry power between states (`game::Switches::power_lines`,
     /// `econ::power_lines`); `None` off.
     pub power_lines: Option<std::sync::Arc<super::power_lines::PowerLinesRules>>,
@@ -533,6 +537,7 @@ impl Catalogue {
             spare_ceiling: Fixed::from_int(i64::from(purchases.upkeep_rules.spare_ceiling)),
             replaced_wear: None,
             works_by_method: false,
+            works_in_fear: Fixed::ZERO,
             power_lines: None,
             good_group: {
                 let mut group = vec![None; goods.len()];
