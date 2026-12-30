@@ -353,6 +353,11 @@ primeiro, `Method::output_value`).
 
 ## Caminho da prática (chave `practice_path`, desligada)
 
+**Fica desligada também no `play`.** Nos 101 anos, um par de rodadas do `play` com e sem a chave: o erro
+da mortalidade contra a história, pesado pela população, sobe 8,4 % com ela; o da alfabetização sobe 1,5 %
+e o da fecundidade cai 0,6 %. China e Índia têm 1,7 morte a mais por mil em 1950. Liga quando isso for
+corrigido. Sem ela, as práticas seguem como produtos, e a encomenda as trata assim.
+
 Prática é o que um país adota **ensinando gente** (na escola, no posto, na loja, na fazenda, no
 escritório) a usar coisa que já se compra ou que outra tecnologia da árvore fabrica. O que pede objeto,
 substância, semente, programa, arma ou instalação nova é produto. São 15 práticas, marcadas por
@@ -418,6 +423,12 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
 - **A gente presa sai do resto da pesquisa** enquanto durar.
 - **Não soma com o que já andaria.** O mês vale o maior entre a encomenda e o caminho comum
   (laboratório, comprador e imitação).
+- **Nem sempre adianta.** Onde o caminho comum já anda mais que os três limites, a ordem só gasta. É o
+  caso da penicilina nos Estados Unidos: o Estado já a compra sem ordem, a 1,5 vez o ritmo da história, e o
+  prazo do trabalho deixa a encomenda no máximo no ritmo da história. `OrdersSetup::forecast` diz quando a
+  etapa em curso acaba com a ordem (`next`) e sem ela (`without`), se a ordem adianta (`helps`) e o que a
+  segura (`limit`); o ritmo sem a ordem vem de `Rules::research` e `Research::alone`, a conta da própria
+  simulação. As etapas seguintes ele supõe só da encomenda.
 - **Parar** guarda o avanço, perde o dinheiro e devolve a gente no mês seguinte.
 - **Não se encomenda** o que o país ainda não entende, a bomba (só pelo programa nuclear), a cadeia do
   programa nuclear enquanto ele durar, nem o que o país já faz em escala.

@@ -57,7 +57,7 @@
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
         "payment_within_cash", "country_not_for_sale", "even_peace", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
-        "law_needs_tech", "practice_path", "tech_orders", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
+        "law_needs_tech", "tech_orders", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
@@ -82,6 +82,8 @@
             "on once the 101-year runs pass (docs/politics.pt-BR.md, \"Lei que entra aos poucos\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "practice_path":
+            "breaks the match with history: with it, deaths of 1950 to 2020 miss the record by 8 % more (docs/research.pt-BR.md, \"Caminho da prática\"); on once that is mended",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
     },

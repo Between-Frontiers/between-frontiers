@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use laplace_schelling::Fixed;
 use laplace_schelling::schedule::{Access, Cadence, ResourceId, System, TickCtx};
+use laplace_schelling::{Date, Fixed};
 
 use crate::demography::education::{ENROLS, SCHOOL_LEVELS, WHOLE};
 use crate::econ::public::{CARE_PER_PERSON, coverage};
@@ -131,217 +131,37 @@ fn foreign_shares(
     Some(shares)
 }
 
-pub struct ResearchChanges {
-    state: ResearchState,
-    tech_tfp: Vec<Vec<Fixed>>,
-    /// The orders after the month, and what each treasury pays for its public programme; `None`
-    /// with `Switches::tech_orders` off.
-    orders: Option<(TechOrders, Vec<Fixed>)>,
-}
-
-/// Share of today's imitation rate a country keeps through its trade and foreign capital laws
-/// (`foreign_capital::imitation_channel`, `docs/late-industrialization.pt-BR.md`). A market
-/// without politics keeps all of it.
-fn imitation_channel(m: Option<&crate::econ::Market>) -> Fixed {
-    m.map_or(Fixed::ONE, |m| {
-        let laws = &m.laws.effects[0];
-        crate::foreign_capital::imitation_channel(laws.tariff, laws.foreign_investment)
-    })
-}
-
-/// Cost multiplier for being ahead of history: five years early doubles the cost.
-pub(crate) fn ahead(year: i32, history: i32) -> Fixed {
-    if year >= history {
-        return Fixed::ONE;
-    }
-    let d = Fixed::from_ratio(i64::from(history - year), 5);
-    Fixed::ONE + d * d
-}
-
-struct CountryFacts {
-    /// Researchers at the country's laboratories, as they are staffed.
-    research: i64,
-    literacy: Fixed,
-    population: i64,
-    gdp: Fixed,
-}
-
-/// What spreads the practices of a country (`Switches::practice_path`), over the regions that are
-/// not colonies.
-#[derive(Clone, Copy, Default)]
-struct Service {
-    literacy: Fixed,
-    /// Share of the people the hospitals reach.
-    care: Fixed,
-    /// Pupils over the children of the age, per ten thousand, by school level: the country's sum,
-    /// not the mean of its regions.
-    enrolment: [u16; SCHOOL_LEVELS],
-}
-
-fn services(cat: &Catalogue, world: &GameWorld) -> Vec<Service> {
-    #[derive(Clone, Copy, Default)]
-    struct Sum {
-        people: i64,
-        literacy: Fixed,
-        care: Fixed,
-        pupils: [i64; SCHOOL_LEVELS],
-        children: [i64; SCHOOL_LEVELS],
-    }
-    let econ = &world.econ;
-    let hospital = cat.building("hospital");
-    let mut sums = vec![Sum::default(); econ.markets.len()];
-    for (ri, r) in econ.regions.iter().enumerate().filter(|(_, r)| !r.colony) {
-        let s = &mut sums[usize::from(r.market)];
-        let people = r.population();
-        s.people += people;
-        s.literacy += r.literacy * people;
-        s.care += coverage(cat, r, hospital, CARE_PER_PERSON) * people;
-        let (Some(school), Some(ages)) = (
-            world.education.regions.get(ri),
-            world.demography.ages.get(ri),
+impl Research {
+    /// What this month's research would make of technology `t` in country `c` with no order for it:
+    /// the laboratories, the buyer and imitation. The screen of the orders asks it, for a country
+    /// with an order and for one that is only thinking of it ([`crate::tech_orders::Means::alone`]).
+    pub fn alone(&self, date: Date, world: &GameWorld, c: usize, t: usize) -> Fixed {
+        let (Some(stage), Some(progress)) = (
+            world.research.stage.get(c).and_then(|s| s.get(t)),
+            world.research.progress.get(c).and_then(|p| p.get(t)),
         ) else {
-            continue;
+            return Fixed::ZERO;
         };
-        for (l, pupils) in school.pupils(ages).into_iter().enumerate() {
-            s.pupils[l] += pupils;
-            s.children[l] += ENROLS[l].clone().map(|g| ages[g].max(0)).sum::<i64>();
-        }
-    }
-    sums.iter()
-        .map(|s| {
-            let people = s.people.max(1);
-            Service {
-                literacy: s.literacy / people,
-                care: s.care / people,
-                enrolment: std::array::from_fn(|l| {
-                    let e = s.pupils[l] * i64::from(WHOLE) / s.children[l].max(1);
-                    e.clamp(0, i64::from(WHOLE)) as u16
-                }),
-            }
-        })
-        .collect()
-}
-
-impl Service {
-    /// How far the service that applies technology `t` goes in a country at `stages`, a quarter to
-    /// one. Shops, firms and farms: how far what the practice needs has arrived.
-    fn reach(&self, tree: &TechTree, t: usize, practice: Practice, stages: &[Stage]) -> Fixed {
-        let reach = match practice {
-            Practice::PrimarySchool => Fixed::from_ratio(i64::from(self.enrolment[0]), 10_000),
-            Practice::DistanceLearning => Fixed::from_ratio(i64::from(self.enrolment[1]), 10_000),
-            Practice::HigherEducation => Fixed::from_ratio(i64::from(self.enrolment[2]), 10_000),
-            Practice::Health => self.care,
-            Practice::Business => {
-                let needs = &tree.techs[t].requires;
-                let arrived: Fixed = (needs.iter())
-                    .map(|&r| match stages[usize::from(r)] {
-                        Stage::Industrial => milli(500),
-                        Stage::Diffused => Fixed::ONE,
-                        _ => Fixed::ZERO,
-                    })
-                    .sum();
-                arrived / (needs.len().max(1) as i64)
-            }
-        };
-        reach.clamp(LEAST_REACH, Fixed::ONE)
-    }
-}
-
-fn facts(cat: &Catalogue, world: &GameWorld) -> Vec<CountryFacts> {
-    let econ = &world.econ;
-    let mut out: Vec<CountryFacts> = econ
-        .markets
-        .iter()
-        .map(|m| CountryFacts {
-            research: 0,
-            literacy: Fixed::ZERO,
-            population: 0,
-            gdp: m.gdp_last_year.max(Fixed::ZERO),
-        })
-        .collect();
-    for r in &econ.regions {
-        let c = &mut out[r.market as usize];
-        let people = r.population();
-        // Only the metropole's laboratories count: a colony does not research.
-        if let Some(lab) = cat.laboratory.filter(|_| !r.colony) {
-            let b = &cat.buildings[usize::from(lab)];
-            let workers = b.methods[0].workers;
-            // A researcher counts for what his method makes against the first one: with a
-            // computer, more (`Switches::computer_efficiency`; with it off the first method is the
-            // only one, and the factor is one).
-            let first = b.methods[0].output_value;
-            c.research += r
-                .plants
-                .iter()
-                .filter(|p| p.kind == lab)
-                .map(|p| {
-                    let made = b
-                        .methods
-                        .get(usize::from(p.method))
-                        .map_or(first, |m| m.output_value);
-                    let gain = if first > Fixed::ZERO && made > first {
-                        made / first
-                    } else {
-                        Fixed::ONE
-                    };
-                    // A researcher without instruments researches less, by the share of R&D
-                    // that is not pay; never nothing (`INSTRUMENT_SHARE`).
-                    let missing = Fixed::ONE - p.input_ratio.clamp(Fixed::ZERO, Fixed::ONE);
-                    (Fixed::from_int(p.levels * workers)
-                        * p.staffing
-                        * gain
-                        * (Fixed::ONE - INSTRUMENT_SHARE * missing))
-                        .to_int_floor()
-                })
-                .sum::<i64>();
-        }
-        c.literacy += r.literacy * people;
-        c.population += people;
-    }
-    for c in &mut out {
-        if c.population > 0 {
-            c.literacy = c.literacy / c.population;
-        }
-    }
-    out
-}
-
-impl System<GameWorld> for Research {
-    type Changes = ResearchChanges;
-
-    fn name(&self) -> &'static str {
-        "research"
-    }
-
-    fn cadence(&self) -> Cadence {
-        Cadence::Monthly { day: 22 }
-    }
-
-    fn access(&self) -> Access {
-        let a = Access::new()
-            .read(ECON)
-            .write(ECON)
-            .read(RESEARCH)
-            .write(RESEARCH);
-        // The schools and the ages they enrol (only with the practices, for the same reason as
-        // below).
-        let a = if self.tree.has_practices() {
-            a.read(crate::demography::DEMOGRAPHY)
+        let mut orders = world.tech_orders.clone();
+        (orders.rows).retain(|o| usize::from(o.country) != c || o.form() != Form::Order);
+        let after = self.month(date, world, Some(orders)).state;
+        if after.stage[c][t] == *stage {
+            after.progress[c][t] - *progress
         } else {
-            a
-        };
-        // The programmes' money (only with the programme, so the schedule is the same without).
-        if self.programme.is_some() {
-            a.read(crate::war::WAR)
-        } else {
-            a
+            Fixed::ONE - *progress
         }
     }
 
-    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> ResearchChanges {
+    /// A month of research, under `orders`.
+    fn month(
+        &self,
+        date: Date,
+        world: &GameWorld,
+        mut orders: Option<TechOrders>,
+    ) -> ResearchChanges {
         let tree = &*self.tree;
         let cat = &*self.cat;
-        let year = ctx.date.year;
+        let year = date.year;
         let mut state = world.research.clone();
         let n = state.stage.len().min(world.econ.markets.len());
         let nt = tree.techs.len();
@@ -438,7 +258,6 @@ impl System<GameWorld> for Research {
             })
         };
 
-        let mut orders = (self.orders.as_deref()).map(|_| world.tech_orders.clone());
         let mut paid = vec![Fixed::ZERO; n];
         for c in 0..n {
             let f = &facts[c];
@@ -802,6 +621,219 @@ impl System<GameWorld> for Research {
             tech_tfp,
             orders: orders.map(|o| (o, paid)),
         }
+    }
+}
+
+pub struct ResearchChanges {
+    state: ResearchState,
+    tech_tfp: Vec<Vec<Fixed>>,
+    /// The orders after the month, and what each treasury pays for its public programme; `None`
+    /// with `Switches::tech_orders` off.
+    orders: Option<(TechOrders, Vec<Fixed>)>,
+}
+
+/// Share of today's imitation rate a country keeps through its trade and foreign capital laws
+/// (`foreign_capital::imitation_channel`, `docs/late-industrialization.pt-BR.md`). A market
+/// without politics keeps all of it.
+fn imitation_channel(m: Option<&crate::econ::Market>) -> Fixed {
+    m.map_or(Fixed::ONE, |m| {
+        let laws = &m.laws.effects[0];
+        crate::foreign_capital::imitation_channel(laws.tariff, laws.foreign_investment)
+    })
+}
+
+/// Cost multiplier for being ahead of history: five years early doubles the cost.
+pub(crate) fn ahead(year: i32, history: i32) -> Fixed {
+    if year >= history {
+        return Fixed::ONE;
+    }
+    let d = Fixed::from_ratio(i64::from(history - year), 5);
+    Fixed::ONE + d * d
+}
+
+struct CountryFacts {
+    /// Researchers at the country's laboratories, as they are staffed.
+    research: i64,
+    literacy: Fixed,
+    population: i64,
+    gdp: Fixed,
+}
+
+/// What spreads the practices of a country (`Switches::practice_path`), over the regions that are
+/// not colonies.
+#[derive(Clone, Copy, Default)]
+struct Service {
+    literacy: Fixed,
+    /// Share of the people the hospitals reach.
+    care: Fixed,
+    /// Pupils over the children of the age, per ten thousand, by school level: the country's sum,
+    /// not the mean of its regions.
+    enrolment: [u16; SCHOOL_LEVELS],
+}
+
+fn services(cat: &Catalogue, world: &GameWorld) -> Vec<Service> {
+    #[derive(Clone, Copy, Default)]
+    struct Sum {
+        people: i64,
+        literacy: Fixed,
+        care: Fixed,
+        pupils: [i64; SCHOOL_LEVELS],
+        children: [i64; SCHOOL_LEVELS],
+    }
+    let econ = &world.econ;
+    let hospital = cat.building("hospital");
+    let mut sums = vec![Sum::default(); econ.markets.len()];
+    for (ri, r) in econ.regions.iter().enumerate().filter(|(_, r)| !r.colony) {
+        let s = &mut sums[usize::from(r.market)];
+        let people = r.population();
+        s.people += people;
+        s.literacy += r.literacy * people;
+        s.care += coverage(cat, r, hospital, CARE_PER_PERSON) * people;
+        let (Some(school), Some(ages)) = (
+            world.education.regions.get(ri),
+            world.demography.ages.get(ri),
+        ) else {
+            continue;
+        };
+        for (l, pupils) in school.pupils(ages).into_iter().enumerate() {
+            s.pupils[l] += pupils;
+            s.children[l] += ENROLS[l].clone().map(|g| ages[g].max(0)).sum::<i64>();
+        }
+    }
+    sums.iter()
+        .map(|s| {
+            let people = s.people.max(1);
+            Service {
+                literacy: s.literacy / people,
+                care: s.care / people,
+                enrolment: std::array::from_fn(|l| {
+                    let e = s.pupils[l] * i64::from(WHOLE) / s.children[l].max(1);
+                    e.clamp(0, i64::from(WHOLE)) as u16
+                }),
+            }
+        })
+        .collect()
+}
+
+impl Service {
+    /// How far the service that applies technology `t` goes in a country at `stages`, a quarter to
+    /// one. Shops, firms and farms: how far what the practice needs has arrived.
+    fn reach(&self, tree: &TechTree, t: usize, practice: Practice, stages: &[Stage]) -> Fixed {
+        let reach = match practice {
+            Practice::PrimarySchool => Fixed::from_ratio(i64::from(self.enrolment[0]), 10_000),
+            Practice::DistanceLearning => Fixed::from_ratio(i64::from(self.enrolment[1]), 10_000),
+            Practice::HigherEducation => Fixed::from_ratio(i64::from(self.enrolment[2]), 10_000),
+            Practice::Health => self.care,
+            Practice::Business => {
+                let needs = &tree.techs[t].requires;
+                let arrived: Fixed = (needs.iter())
+                    .map(|&r| match stages[usize::from(r)] {
+                        Stage::Industrial => milli(500),
+                        Stage::Diffused => Fixed::ONE,
+                        _ => Fixed::ZERO,
+                    })
+                    .sum();
+                arrived / (needs.len().max(1) as i64)
+            }
+        };
+        reach.clamp(LEAST_REACH, Fixed::ONE)
+    }
+}
+
+fn facts(cat: &Catalogue, world: &GameWorld) -> Vec<CountryFacts> {
+    let econ = &world.econ;
+    let mut out: Vec<CountryFacts> = econ
+        .markets
+        .iter()
+        .map(|m| CountryFacts {
+            research: 0,
+            literacy: Fixed::ZERO,
+            population: 0,
+            gdp: m.gdp_last_year.max(Fixed::ZERO),
+        })
+        .collect();
+    for r in &econ.regions {
+        let c = &mut out[r.market as usize];
+        let people = r.population();
+        // Only the metropole's laboratories count: a colony does not research.
+        if let Some(lab) = cat.laboratory.filter(|_| !r.colony) {
+            let b = &cat.buildings[usize::from(lab)];
+            let workers = b.methods[0].workers;
+            // A researcher counts for what his method makes against the first one: with a
+            // computer, more (`Switches::computer_efficiency`; with it off the first method is the
+            // only one, and the factor is one).
+            let first = b.methods[0].output_value;
+            c.research += r
+                .plants
+                .iter()
+                .filter(|p| p.kind == lab)
+                .map(|p| {
+                    let made = b
+                        .methods
+                        .get(usize::from(p.method))
+                        .map_or(first, |m| m.output_value);
+                    let gain = if first > Fixed::ZERO && made > first {
+                        made / first
+                    } else {
+                        Fixed::ONE
+                    };
+                    // A researcher without instruments researches less, by the share of R&D
+                    // that is not pay; never nothing (`INSTRUMENT_SHARE`).
+                    let missing = Fixed::ONE - p.input_ratio.clamp(Fixed::ZERO, Fixed::ONE);
+                    (Fixed::from_int(p.levels * workers)
+                        * p.staffing
+                        * gain
+                        * (Fixed::ONE - INSTRUMENT_SHARE * missing))
+                        .to_int_floor()
+                })
+                .sum::<i64>();
+        }
+        c.literacy += r.literacy * people;
+        c.population += people;
+    }
+    for c in &mut out {
+        if c.population > 0 {
+            c.literacy = c.literacy / c.population;
+        }
+    }
+    out
+}
+
+impl System<GameWorld> for Research {
+    type Changes = ResearchChanges;
+
+    fn name(&self) -> &'static str {
+        "research"
+    }
+
+    fn cadence(&self) -> Cadence {
+        Cadence::Monthly { day: 22 }
+    }
+
+    fn access(&self) -> Access {
+        let a = Access::new()
+            .read(ECON)
+            .write(ECON)
+            .read(RESEARCH)
+            .write(RESEARCH);
+        // The schools and the ages they enrol (only with the practices, for the same reason as
+        // below).
+        let a = if self.tree.has_practices() {
+            a.read(crate::demography::DEMOGRAPHY)
+        } else {
+            a
+        };
+        // The programmes' money (only with the programme, so the schedule is the same without).
+        if self.programme.is_some() {
+            a.read(crate::war::WAR)
+        } else {
+            a
+        }
+    }
+
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> ResearchChanges {
+        let orders = (self.orders.as_deref()).map(|_| world.tech_orders.clone());
+        self.month(ctx.date, world, orders)
     }
 
     fn apply(&self, _ctx: &TickCtx, changes: ResearchChanges, world: &mut GameWorld) {

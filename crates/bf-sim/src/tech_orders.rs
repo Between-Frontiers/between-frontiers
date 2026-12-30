@@ -194,6 +194,20 @@ pub struct Forecast {
     pub held: Fixed,
     /// What holds the stage under way.
     pub limit: Option<Limit>,
+    /// (year, month) the stage under way ends with the order, and without it.
+    pub next: Option<(i32, u8)>,
+    pub without: Option<(i32, u8)>,
+}
+
+impl Forecast {
+    /// Whether the order brings the stage under way any sooner. Where it does not, `limit` says what
+    /// holds the order.
+    pub fn helps(&self) -> bool {
+        match (self.next, self.without) {
+            (Some(with), Some(without)) => with < without,
+            (with, _) => with.is_some(),
+        }
+    }
 }
 
 /// What a country has for an order, today.
@@ -205,6 +219,9 @@ pub struct Means {
     /// Of GDP a year (see [`OrdersFile::max_share`]).
     pub share: u16,
     pub priority: bool,
+    /// What a month makes of the stage under way without the order
+    /// (`research_system::Research::alone`).
+    pub alone: Fixed,
 }
 
 impl OrdersSetup {
@@ -321,7 +338,8 @@ impl OrdersSetup {
     }
 
     /// How an order of product `t` would go from `stage` and `progress` at (year, month), with
-    /// `means` as they are today and nobody else making the technology.
+    /// `means` as they are today. What the technology makes without the order counts in the stage
+    /// under way, the only one it is known of; the later ones are the order's alone.
     pub fn forecast(
         &self,
         tree: &TechTree,
@@ -338,6 +356,21 @@ impl OrdersSetup {
             / 12;
         let mut saved = Fixed::ZERO;
         let first = year * 12 + i32::from(month) - 1;
+        let date = |m: i32| Some((m.div_euclid(12), (m.rem_euclid(12) + 1) as u8));
+        // The penalty for being ahead of history falls with the years, for the order and without it.
+        let history = match stage {
+            Stage::Science => tree.techs[t].demonstrated,
+            _ => tree.techs[t].industrialized,
+        };
+        let alone = |y: i32| means.alone * ahead(year, history) / ahead(y, history);
+        let mut by_itself = progress;
+        for m in first..first + HORIZON * 12 {
+            by_itself += alone(m.div_euclid(12));
+            if by_itself >= Fixed::ONE {
+                out.without = date(m);
+                break;
+            }
+        }
         for m in first..first + HORIZON * 12 {
             let y = m.div_euclid(12);
             let Some(step) = self.step(tree, t, stage, y) else {
@@ -352,10 +385,16 @@ impl OrdersSetup {
             out.held = out.held.max(self.held(step, rate));
             // What cannot be used is not bought.
             saved = (saved - used).clamp(Fixed::ZERO, money);
-            progress += rate;
+            // As in the simulation, the month is the larger of the two and the order pays for its own.
+            progress += if out.next.is_none() {
+                rate.max(alone(y))
+            } else {
+                rate
+            };
             if progress >= Fixed::ONE {
                 progress = Fixed::ZERO;
-                let when = Some((y, (m.rem_euclid(12) + 1) as u8));
+                let when = date(m);
+                out.next = out.next.or(when);
                 if stage == Stage::Science {
                     stage = Stage::Prototype;
                     out.prototype = when;

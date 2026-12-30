@@ -2904,6 +2904,21 @@ pub struct Rules {
     pub characters: Option<Arc<crate::characters::CharactersSetup>>,
 }
 
+impl Rules {
+    /// The month of the research, as the simulation runs it; the screen of the state's orders asks it
+    /// what comes without one (`research_system::Research::alone`).
+    pub fn research(&self) -> Option<crate::research_system::Research> {
+        Some(crate::research_system::Research {
+            cat: Arc::clone(&self.catalogue),
+            tree: Arc::clone(self.tree.as_ref()?),
+            wage_floor: self.switches.small_market_wage_floor,
+            foreign_technique: self.switches.foreign_technique,
+            programme: self.fight.as_ref().and_then(|f| f.programme.clone()),
+            orders: self.tech_orders.clone(),
+        })
+    }
+}
+
 /// Rules that can be switched on, all off by default: a rule enters the main switched off, with
 /// the world's hash unchanged, and a later PR switches it on and is judged on its own. The
 /// values the game starts with are in `data/rules.ron` (`GameData::switches`); a field missing
@@ -4940,6 +4955,7 @@ pub fn schedule_with_diag(
 ) -> Schedule<GameWorld> {
     let mut s = Schedule::new(threads);
     s.add(Census);
+    let research = rules.as_ref().and_then(Rules::research);
     if let Some(Rules {
         // Read by the world itself (`Session::new`), not by a system.
         overlord_defends: _,
@@ -5354,15 +5370,8 @@ pub fn schedule_with_diag(
                 cat: Arc::clone(&cat),
             });
         }
-        if let Some(tree) = &tree {
-            s.add(crate::research_system::Research {
-                cat: Arc::clone(&cat),
-                tree: Arc::clone(tree),
-                wage_floor: switches.small_market_wage_floor,
-                foreign_technique: switches.foreign_technique,
-                programme: programme.clone(),
-                orders: tech_orders,
-            });
+        if let Some(research) = research {
+            s.add(research);
         }
         let borders = borders.map(|b| {
             if switches.foreign_contract {

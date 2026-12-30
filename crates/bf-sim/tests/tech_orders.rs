@@ -79,6 +79,7 @@ fn means(points_a_year: i64, gdp: i64, share: u16, priority: bool) -> Means {
         gdp: Fixed::from_int(gdp),
         share,
         priority,
+        alone: Fixed::ZERO,
     }
 }
 
@@ -244,4 +245,53 @@ fn the_forecast_says_when_how_much_and_what_holds_it() {
     let (made, _) = f.industry.unwrap();
     assert!((1943..=1946).contains(&made), "{f:?}");
     assert!(f.spent * 10_000 <= us_1941.gdp * 3, "{f:?}");
+    assert!(f.helps() && f.without.is_none(), "{f:?}");
+}
+
+/// The state already buys penicillin at half again the pace of history: the order, held by the time
+/// of the work, brings nothing, and the forecast says both.
+#[test]
+fn a_forecast_says_when_the_order_brings_nothing() {
+    let (rule, t) = (setup(), tech("penicillin"));
+    let start = (Stage::Prototype, Fixed::ZERO);
+    let mut usa = means(1200, 1_900_000_000_000, 30, false);
+    usa.alone = Fixed::from_ratio(3, 2) / (tree().techs[t].interval() * 12);
+    let f = rule.forecast(tree(), t, start, (1941, 6), usa);
+    assert!(
+        !f.helps() && f.next == f.without && f.next.is_some(),
+        "{f:?}"
+    );
+    assert_eq!(f.limit, Some(Limit::Time));
+    // A buyer slower than the work: the order brings it sooner.
+    usa.alone = usa.alone / 3;
+    let f = rule.forecast(tree(), t, start, (1941, 6), usa);
+    assert!(f.helps() && f.without.is_some(), "{f:?}");
+}
+
+/// What a month makes without the order is what the simulation makes of it, before the order and
+/// while it runs.
+#[test]
+fn the_month_without_the_order_is_the_simulation_s() {
+    let day = Date::new(1955, 1, 22);
+    let eve = Date::new(1955, 1, 21);
+    let research = on().rules().research().unwrap();
+    for (key, stage) in [
+        ("nuclear_power", Stage::Science),
+        ("penicillin", Stage::Prototype),
+    ] {
+        let (w, c, t) = world("USA", key, stage, Stage::Industrial);
+        let mut plain = session(on(), &w);
+        let mut asked = session(on(), &w);
+        asked.submit(order("USA", t, Some(400), true));
+        plain.sim.run_until(eve);
+        asked.sim.run_until(eve);
+        let before = plain.world().research.progress[c][t];
+        let alone = research.alone(day, plain.world(), c, t);
+        // With the order the economy already moved a little: close, not the same.
+        let beside = research.alone(day, asked.world(), c, t);
+        plain.sim.run_until(Date::new(1955, 1, 23));
+        assert_eq!(plain.world().research.progress[c][t] - before, alone);
+        assert!(alone.is_positive());
+        assert!((beside - alone).abs() * 20 <= alone.max(Fixed::from_ratio(20, 1000)));
+    }
 }
