@@ -202,10 +202,8 @@ pub fn centered(outer: Rect, size: egui::Vec2) -> Rect {
 }
 
 const WINDOW_GRIP: f32 = 18.0;
-/// The mark a window is taken by, at the middle of the top of its sheet: where it answers, and the
-/// width of its lines.
+/// Where the mark a window is taken by answers, at the middle of the top of its sheet.
 const WINDOW_HANDLE: egui::Vec2 = egui::vec2(88.0, 13.0);
-const HANDLE_LINE: f32 = 44.0;
 
 /// A window the player moves by any part that is not a control: paints its background, blocks the
 /// map under it and returns its rectangle. Call [`window_grip`] after the window's content.
@@ -287,16 +285,7 @@ pub(crate) fn window_hold(
         ui.data_mut(|d| d.remove::<egui::Vec2>(id));
     }
 
-    let ink = &bf_ui_kit::surface::PAPER;
-    let tint = match handle.hovered() || dragged {
-        true => ink.accent,
-        false => ink.border_strong,
-    };
-    let across = egui::Rangef::point(middle).expand(HANDLE_LINE / 2.0);
-    for y in [5.0, 9.0] {
-        ui.painter()
-            .hline(across, body.top() + y, egui::Stroke::new(1.5, tint));
-    }
+    bf_ui_kit::window_mark(ui, handle.rect, handle.hovered() || dragged);
     let name = i18n.tr("window-move");
     handle.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TitleBar, true, name.clone()));
     if !dragged {

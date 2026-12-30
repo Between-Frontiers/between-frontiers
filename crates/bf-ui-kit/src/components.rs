@@ -884,6 +884,18 @@ pub fn page_tabs<T: PartialEq + Clone>(
     choice(ui, value, options, crate::dossier::Mark::Ring)
 }
 
+/// The mark of where a window is taken to be moved: two short lines on the paper, in the middle of
+/// `rect`; `lit` under the pointer.
+pub fn window_mark(ui: &Ui, rect: egui::Rect, lit: bool) {
+    let ink = &crate::surface::PAPER;
+    let tint = if lit { ink.accent } else { ink.border_strong };
+    let across = egui::Rangef::point(rect.center().x).expand(rect.width() / 4.0);
+    for y in [5.0, 9.0] {
+        ui.painter()
+            .hline(across, rect.top() + y, egui::Stroke::new(1.5, tint));
+    }
+}
+
 /// Marks a widget that only takes clicks as a place to drag its window by.
 fn lets_window_go(response: &Response) {
     let (ctx, id) = (&response.ctx, response.id.with("moves-window"));
