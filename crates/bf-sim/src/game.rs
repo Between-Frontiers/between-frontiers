@@ -3101,6 +3101,14 @@ pub struct Switches {
     /// proposal six months after the refusal (`treaty_table::Table::propose_by`). Off: only a balance
     /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
     pub even_peace: bool,
+    /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
+    /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
+    /// government that wants out (fallen, its support spent, its forces far below the enemy's).
+    /// Declared on and holding none of the enemy's land, it signs a peace at no loss, and gives no land; attacking or
+    /// occupying, only one that gives it something, until a year passes without land taken. And a
+    /// government that has not fallen does not offer its whole country. Off: the end of the war is
+    /// worth a year of the forces' cost to every AI.
+    pub war_will: bool,
     /// PG1b (docs/treaties.pt-BR.md, "Exigência de crise"), with `crisis`: a payment demanded in a
     /// crisis and accepted goes at sight up to the target's cash plus the year's deficit of PG1, and
     /// the rest becomes a debt to the demander of twenty years at 5 %. Off: the whole amount leaves
@@ -4338,6 +4346,7 @@ impl Switches {
         "cost_by_building",
         "country_not_for_sale",
         "even_peace",
+        "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
@@ -4558,6 +4567,7 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
+            "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,
