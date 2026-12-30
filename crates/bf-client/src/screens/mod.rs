@@ -201,14 +201,17 @@ pub fn centered(outer: Rect, size: egui::Vec2) -> Rect {
     )
 }
 
-/// Height of a window's title strip, the part it is moved by.
-const WINDOW_TITLE_H: f32 = 64.0;
 const WINDOW_GRIP: f32 = 18.0;
+/// The mark a window is taken by, at the middle of the top of its sheet: where it answers, and the
+/// width of its lines.
+const WINDOW_HANDLE: egui::Vec2 = egui::vec2(88.0, 13.0);
+const HANDLE_LINE: f32 = 44.0;
 
-/// A window the player moves by its title strip: paints its background, blocks the map under
-/// it and returns its rectangle. Call [`window_grip`] after the window's content.
+/// A window the player moves by any part that is not a control: paints its background, blocks the
+/// map under it and returns its rectangle. Call [`window_grip`] after the window's content.
 pub fn window_frame(
     ui: &mut Ui,
+    i18n: &bf_i18n::I18n,
     key: &str,
     room: FolderRoom,
     place: &mut crate::hud::WindowPlace,
@@ -217,14 +220,15 @@ pub fn window_frame(
     let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
     sheet(ui, rect, key);
-    let moved = window_hold(ui, key, rect, rect.min, rect.min - room.corner, place);
+    let moved = window_hold(ui, i18n, key, (rect, None), rect.min - room.corner, place);
     (rect, moved)
 }
 
-/// [`window_frame`] drawn as a paper folder: the tabs go over its card, and the window is moved by
-/// the head of its sheet. The map shows, and takes the pointer, beside the tabs.
+/// [`window_frame`] drawn as a paper folder: the tabs go over its card. The map shows, and takes
+/// the pointer, beside the tabs.
 pub fn window_folder(
     ui: &mut Ui,
+    i18n: &bf_i18n::I18n,
     key: &str,
     room: FolderRoom,
     place: &mut crate::hud::WindowPlace,
@@ -235,44 +239,72 @@ pub fn window_folder(
     let folder = bf_ui_kit::dossier::Folder::of(rect);
     folder.paint(ui);
     mark_frame(ui, rect, key);
-    let moved = window_hold(
-        ui,
-        key,
-        folder.card,
-        folder.card.min,
-        rect.min - room.corner,
-        place,
-    );
+    let tab = bf_ui_kit::dossier::blank_tab(ui, folder.tabs);
+    let body = (folder.card, Some(tab));
+    let moved = window_hold(ui, i18n, key, body, rect.min - room.corner, place);
     (rect, folder, moved)
 }
 
-/// Blocks the map under `body`, and moves the window, now `off` its corner, by the title strip at
-/// `title`; true when a move just ended.
-fn window_hold(
+/// Blocks the map under a window, its `body` and the tab over it, and moves the window, now `off`
+/// its corner, by whatever in it is not a control: its paper, its edge, its page tabs and the mark
+/// at its top, which puts it back with two clicks. True when a move just ended. Called before the
+/// window's content.
+pub(crate) fn window_hold(
     ui: &mut Ui,
+    i18n: &bf_i18n::I18n,
     key: &str,
-    body: Rect,
-    title: egui::Pos2,
+    (body, tab): (Rect, Option<Rect>),
     off: egui::Vec2,
     place: &mut crate::hud::WindowPlace,
 ) -> bool {
-    ui.interact(
-        body,
-        ui.make_persistent_id((key, "block")),
-        egui::Sense::click_and_drag(),
-    );
-    let title = Rect::from_min_size(title, egui::vec2(body.width(), WINDOW_TITLE_H));
-    let moved = ui
-        .interact(
-            title,
-            ui.make_persistent_id((key, "move")),
-            egui::Sense::drag(),
-        )
-        .on_hover_cursor(egui::CursorIcon::Grab);
-    if moved.dragged() {
-        place.offset = (off + moved.drag_delta()).into();
+    let both = egui::Sense::click_and_drag();
+    let id = ui.make_persistent_id((key, "block"));
+    let block = ui.interact(body, id, both);
+    let tab = tab.map(|t| ui.interact(t, id.with("tab"), both));
+    // In the middle of what shows of a window partly off the screen.
+    let middle = body.intersect(ui.ctx().content_rect()).center().x;
+    let top = egui::pos2(middle - WINDOW_HANDLE.x / 2.0, body.top());
+    let handle = Rect::from_min_size(top, WINDOW_HANDLE);
+    let handle = ui.interact(handle, id.with("handle"), both);
+    let parts: Vec<&egui::Response> = [&block, &handle].into_iter().chain(&tab).collect();
+    if bf_ui_kit::window_pressed(ui, &parts) {
+        ui.data_mut(|d| d.insert_temp(id, off));
     }
-    moved.drag_stopped()
+    let held: Option<egui::Vec2> = ui.data(|d| d.get_temp(id));
+    let dragged = held.is_some() && parts.iter().any(|p| p.dragged());
+    if let (true, Some(from)) = (dragged, held)
+        && let Some(by) = ui.input(|i| i.pointer.total_drag_delta())
+    {
+        place.offset = (from + by).into();
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
+    let mut done = held.is_some() && parts.iter().any(|p| p.drag_stopped());
+    if handle.double_clicked() {
+        place.offset = [0.0; 2];
+        done = true;
+    }
+    if held.is_some() && !ui.input(|i| i.pointer.any_down()) {
+        ui.data_mut(|d| d.remove::<egui::Vec2>(id));
+    }
+
+    let ink = &bf_ui_kit::surface::PAPER;
+    let tint = match handle.hovered() || dragged {
+        true => ink.accent,
+        false => ink.border_strong,
+    };
+    let across = egui::Rangef::point(middle).expand(HANDLE_LINE / 2.0);
+    for y in [5.0, 9.0] {
+        ui.painter()
+            .hline(across, body.top() + y, egui::Stroke::new(1.5, tint));
+    }
+    let name = i18n.tr("window-move");
+    handle.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TitleBar, true, name.clone()));
+    if !dragged {
+        handle
+            .on_hover_cursor(egui::CursorIcon::Grab)
+            .on_hover_text(i18n.tr("window-move-tip"));
+    }
+    done
 }
 
 /// The corner a window is resized from; true when a resize just ended.

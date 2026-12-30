@@ -884,6 +884,31 @@ pub fn page_tabs<T: PartialEq + Clone>(
     choice(ui, value, options, crate::dossier::Mark::Ring)
 }
 
+/// Marks a widget that only takes clicks as a place to drag its window by.
+fn lets_window_go(response: &Response) {
+    let (ctx, id) = (&response.ctx, response.id.with("moves-window"));
+    ctx.data_mut(|d| d.insert_temp(id, true));
+}
+
+/// Whether the button of the pointer went down, this frame, on what a window is moved by: `parts`
+/// of its own, its page tabs, and what takes neither clicks nor drags. Not on a control.
+pub fn window_pressed(ui: &Ui, parts: &[&Response]) -> bool {
+    let ctx = ui.ctx();
+    if !ctx.input(|i| i.pointer.primary_pressed()) {
+        return false;
+    }
+    let under: Vec<egui::Id> = ctx.interaction_snapshot(|s| s.hovered.iter().copied().collect());
+    let own = |id: &egui::Id| parts.iter().any(|p| p.id == *id);
+    under.iter().any(own)
+        && under.iter().all(|id| {
+            own(id)
+                || ctx.data(|d| d.get_temp::<bool>(id.with("moves-window")).is_some())
+                || ctx
+                    .read_response(*id)
+                    .is_none_or(|r| !r.sense.interactive())
+        })
+}
+
 fn choice<T: PartialEq + Clone>(
     ui: &mut Ui,
     value: &mut T,
@@ -917,6 +942,9 @@ fn choice<T: PartialEq + Clone>(
                 let size = Vec2::new(galley.size().x + space::LG * 2.0, control::HEIGHT_SM);
                 let (rect, response) = ui.allocate_exact_size(size, Sense::click());
                 rects.push(rect);
+                if mark == crate::dossier::Mark::Ring {
+                    lets_window_go(&response);
+                }
                 let text = label.clone();
                 response.widget_info(|| {
                     egui::WidgetInfo::selected(

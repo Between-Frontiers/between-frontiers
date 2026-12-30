@@ -231,7 +231,7 @@ pub fn show(
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let (rect, moved) = super::window_frame(ui, "war", room, place, FolderRoom::SIZE);
+    let (rect, moved) = super::window_frame(ui, i18n, "war", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
