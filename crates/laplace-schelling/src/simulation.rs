@@ -165,6 +165,18 @@ impl<W: Send + Sync + 'static, C: Command<W>> Simulation<W, C> {
             .collect()
     }
 
+    /// The number the next command takes.
+    pub fn next_seq(&self) -> u64 {
+        self.next_seq
+    }
+
+    /// Numbers the commands to come from `next` on, as the save recorded it
+    /// ([`SaveFile::next_seq`](crate::save::SaveFile::next_seq)): a number is never used twice in
+    /// a game, before and after a load alike.
+    pub fn number_from(&mut self, next: u64) {
+        self.next_seq = self.next_seq.max(next);
+    }
+
     /// [`replay`](Simulation::replay) for a snapshot that already holds the commands `applied`
     /// of its tick: those are logged, not applied again.
     pub fn replay_applied(&mut self, log: &CommandLog<C>, applied: &[u64]) {
@@ -339,6 +351,7 @@ mod tests {
             snapshot,
             log: log_since_snapshot,
             applied: Vec::new(),
+            next_seq: original.next_seq(),
         };
         let bytes = save.encode().unwrap();
 
