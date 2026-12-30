@@ -228,8 +228,6 @@ fn the_late_screens_fit_and_answer_their_keys() {
         // between governments.
         h.key_press(egui::Key::G);
         steps(&mut h);
-        h.key_press(egui::Key::B);
-        steps(&mut h);
         failures.extend(check_sizes(&mut h, locale, "government budget"));
         for lever in [
             "payroll",

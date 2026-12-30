@@ -353,7 +353,13 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
             let selected = state.selected.and_then(|i| shared.saves.get(i)).cloned();
             match selected {
                 Some(save) if !state.creating => {
-                    points_panel(state, shared, ui, side_rect, save, &mut out)
+                    // On a short screen the panel itself scrolls: its buttons stay within reach.
+                    egui::ScrollArea::vertical()
+                        .id_salt("campaign-side")
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            points_panel(state, shared, ui, side_rect, save, &mut out);
+                        });
                 }
                 // The rules come after the buttons, and may not fit a low window.
                 _ => {

@@ -186,16 +186,16 @@ fn the_table_is_the_rack() {
 fn pairs(name: &str, ask: impl Fn(&mut Harness<'_, App>, usize)) {
     let (mut h, user) = opened(name, vec2(1280.0, 720.0));
     let mut out = Vec::new();
-    for a in 0..RACK.len() {
-        for b in 0..RACK.len() {
+    for (a, first) in RACK.iter().enumerate() {
+        for (b, second) in RACK.iter().enumerate() {
             if a == b {
                 continue;
             }
             ask(&mut h, a);
-            alone(&h, RACK[a].2, RACK[a].3, RACK[a].0, &mut out);
+            alone(&h, first.2, first.3, first.0, &mut out);
             ask(&mut h, b);
-            let case = format!("{} then {}", RACK[a].0, RACK[b].0);
-            alone(&h, RACK[b].2, RACK[b].3, &case, &mut out);
+            let case = format!("{} then {}", first.0, second.0);
+            alone(&h, second.2, second.3, &case, &mut out);
             ask(&mut h, b);
             let (open, left) = (game(&h).open_folder(), drawn(&h));
             if open.is_some() || !left.is_empty() {
@@ -247,12 +247,12 @@ fn every_folder_opens_at_the_same_corner() {
             if moved {
                 let layout = &mut h.state_mut().shared.hud.layout;
                 let place = WindowPlace {
-                    offset: [40.0, 30.0],
+                    offset: [40.0, 20.0],
                     size: None,
                 };
                 layout.set_folder(FOLDER, place);
                 h.run_steps(2);
-                corner = corner.map(|c: egui::Pos2| c + vec2(40.0, 30.0));
+                corner = corner.map(|c: egui::Pos2| c + vec2(40.0, 20.0));
             }
             for (icon, ..) in RACK {
                 click(&mut h, icon);
