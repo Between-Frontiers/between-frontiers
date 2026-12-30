@@ -43,6 +43,7 @@ pub mod mood_view;
 pub mod newborn;
 pub mod notices;
 pub mod nuclear_view;
+pub mod occupation_view;
 pub mod orders_view;
 pub mod paths;
 pub mod pen;

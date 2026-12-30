@@ -464,7 +464,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let rim = 1.0 - smoothstep(0.0, 0.10, field.g);
         col = mix(col, col * 0.72, rim * 0.55);
         col *= 0.95 + grain * 0.07;
-        if (textureLoad(palette, table_coord(id), 0).a < 0.75) {
+        let mark = textureLoad(palette, table_coord(id), 0).a;
+        if (mark < 0.45) {
+            // Occupied land: the owner's colour under broad stripes of the occupier's, which the
+            // last row of the palette holds by the number in the alpha.
+            let row = i32(textureDimensions(palette).y) - 1;
+            let by = textureLoad(palette, vec2<i32>(i32(mark * 255.0 + 0.5) - 1, row), 0).rgb;
+            let stripe = fract((in.pos.x - in.pos.y) / 11.0);
+            let ink = smoothstep(0.22, 0.30, stripe) * (1.0 - smoothstep(0.70, 0.78, stripe));
+            col = mix(col, by * (0.95 + grain * 0.07), ink * 0.88);
+        } else if (mark < 0.75) {
             // A lens asks for hatching (customs ties in the blocs lens): stripes the other way
             // from the colonies', so both read where they meet.
             let stripe = fract((in.pos.x - in.pos.y) / 7.0);

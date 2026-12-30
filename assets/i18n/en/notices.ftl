@@ -131,3 +131,25 @@ bar-stopped-tip-peace-offer = { $days ->
 bar-stopped-tip-answer = Time stopped: the demand of { ART($country) } lapses this week. Without an answer, it counts as a refusal.
 bar-stopped-tip-call = Time stopped: the call to war of { ART($country) } lapses this week.
 bar-stopped-resume = When you resume, the speed is what it was. This pause can be turned off in Settings.
+
+## Occupied land
+notices-go-state = See the state
+notices-go-garrison = Order a garrison
+notices-many-state-taken = We took { $n } states
+notices-many-state-lost = We lost { $n } states
+notices-taken = We took { $state }
+notices-taken-line = A state of { ART($country) }, occupied until the peace.
+notices-lost = We lost { $state }
+notices-lost-line = Occupied by { ART($country) }.
+notices-garrison = { $n ->
+    [1] Garrison short in { $state }
+   *[other] Garrison short in { $n } states
+}
+notices-garrison-men = { $kept } of { $need } men needed.
+notices-garrison-line = Without a garrison, the resistance grows.
+notices-resistance = { $n ->
+    [1] Resistance growing in { $state }
+   *[other] Resistance growing in { $n } states
+}
+notices-resistance-line = { $state }: { $level }, rising { $step } points a week.
+notices-resistance-why = It grows with what is taken from the land and with a short garrison.

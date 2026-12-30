@@ -66,7 +66,8 @@ impl Shared {
         if let Some(map) = &mut self.map {
             map.rebuild_owners(world);
             if let Some(view) = &mut self.map_view {
-                view.set_palette(map.palette.clone());
+                let lens = crate::map::lens::Lens::Political;
+                view.set_palette(crate::map::lens::palette(world, lens, 0));
             }
         }
         self.flags = crate::flags::Flags::load(ctx, &self.paths.assets.join("flags"), world);

@@ -916,6 +916,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         world.live_influence = snap.lens_influence.clone();
         world.live_blocs = snap.blocs.clone();
         world.live_control = snap.control.clone();
+        world.live_occupation = snap.occupation.clone();
         world.live_fronts = snap.fronts.clone();
         world.live_front_draft = state
             .war
@@ -941,6 +942,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 // the states' figures are the month's.
                 Lens::Local(_) | Lens::Gold | Lens::State(_) => state.live_month != Some(month),
                 Lens::Influence { .. } | Lens::Blocs(_) | Lens::War => lens_data_new,
+                // The occupied land is striped on it.
+                Lens::Political => !same(&snap.control, &state.control_seen),
                 Lens::Systems => !same(&snap.power, &state.power_seen),
                 Lens::Fronts => fronts_new,
                 Lens::Pick => pick_new,
@@ -1182,6 +1185,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         };
         view.english = i18n.locale() == bf_i18n::Locale::En;
         front_words(i18n, world, &snap, view);
+        garrison_words(i18n, world, view);
         let on_theatres = view.lens == crate::map::lens::Lens::Theatres;
         if on_theatres && let Some(t) = &world.theatres {
             let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
@@ -1605,10 +1609,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let (title, does) = match front {
                 crate::map::front_lines::Target::Front(id) => {
                     let row = world.live_fronts.as_ref().and_then(|v| v.front(id));
+                    let over = row.is_some_and(|f| f.states.is_empty());
                     let enemy = row.map_or("", |f| &f.enemy);
                     let enemy = bf_i18n::Arg::String(crate::text::with_article(i18n, enemy));
                     let title = i18n.tr_args("legend-fronts-front", &[("enemy", enemy)]);
-                    (title, "tip-fronts-click")
+                    (
+                        title,
+                        if over {
+                            "tip-fronts-over"
+                        } else {
+                            "tip-fronts-click"
+                        },
+                    )
                 }
                 crate::map::front_lines::Target::Uncovered => {
                     (i18n.tr("tip-fronts-line"), "tip-fronts-line-click")
@@ -1635,6 +1647,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 super::lens_panel::tooltip_line(i18n, world, s, view.lens, snap.date.year)
                     .or_else(|| super::lens_panel::zone_tip(i18n, world, view, s))
             });
+            // Who holds it, with what garrison, on the maps that show the occupation.
+            let held = matches!(view.lens, Lens::Political | Lens::Fronts | Lens::War)
+                .then_some(world.live_occupation.as_deref())
+                .flatten()
+                .zip(world.provinces[id as usize - 1].state)
+                .and_then(|(v, s)| v.state(world.states[s].def.id))
+                .map(|s| super::occupation::tip(i18n, s, snap.date));
+            let extra = match (extra, held) {
+                (Some(e), Some(held)) => Some(format!("{e}\n{held}")),
+                (extra, held) => extra.or(held),
+            };
             // On a node, what the click does: with two under it, it only comes closer.
             let node = matches!(
                 response.hovered_power,
@@ -1803,6 +1826,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let mut open_history = false;
     let mut close_state: Option<(u32, u16, u16)> = None;
     let mut method = None;
+    let mut occupation = None;
     if let (Some(country), Some(side)) = (
         state.selected.or(player.filter(|_| state.edit.on)),
         place(PanelId::CountryPanel),
@@ -1835,6 +1859,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                         (Some(s), Some(world)) if !state.edit.on => {
                             let figures = snap.states.as_ref().and_then(|v| v.states.get(s));
                             let mine = world.states.get(s).and_then(|st| st.owner) == player;
+                            let here = snap.occupation.as_deref().and_then(|v| {
+                                Some(super::occupation::Here {
+                                    view: v,
+                                    at: v.state(world.states.get(s)?.def.id)?,
+                                    date: snap.date,
+                                    me: snap.player.as_deref(),
+                                    war: snap.war.as_deref(),
+                                    table: snap.treaty_table.as_deref(),
+                                    orders: (snap.forces.as_deref())
+                                        .is_some_and(|f| f.orders.is_some()),
+                                })
+                            });
                             let res = super::state_panel::show(
                                 ui,
                                 &shared.i18n,
@@ -1844,9 +1880,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                                 snap.date.year,
                                 mine,
                                 snap.methods.as_deref().filter(|_| mine),
+                                here.as_ref(),
                             );
                             close_state = res.close_state;
                             method = res.method;
+                            occupation = res.occupation;
                             true
                         }
                         _ => false,
@@ -1885,6 +1923,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     if let Some(act) = method {
         method_act(state, act, snap.date.year);
+    }
+    if let Some(act) = occupation {
+        occupation_act(state, ui.ctx(), &snap, act);
     }
     if open_history {
         open_track(state);
@@ -2803,7 +2844,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         (state.notices).keep_to(super::notices::room(rect, dock, country, panel));
         if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
             let ctx = ui.ctx().clone();
-            follow(state, &ctx, &snap, to);
+            follow(state, &ctx, &snap, shared.world.as_ref(), to);
         }
     }
 
@@ -3529,14 +3570,69 @@ fn front_words(
                 };
                 (tag.clone(), words)
             });
+            // With no line left, all its men stand on the land they took.
+            let over = f.states.is_empty();
+            let there = if over {
+                v.men_at(bf_sim::war::contingents::Stand::Front(f.id))
+            } else {
+                f.men
+            };
             let words = crate::map::front_lines::Words {
-                men: i18n.int(f.men as i64),
-                coming,
+                men: i18n.int(there as i64),
+                coming: if over {
+                    Some(i18n.tr("fronts-map-over"))
+                } else {
+                    coming
+                },
                 enemies: enemies.collect(),
             };
             (f.id, words)
         })
         .collect();
+}
+
+/// The marks of the garrisons: one for each occupied state, the worst kept first, and from afar one
+/// for each country's land held by another.
+fn garrison_words(
+    i18n: &bf_i18n::I18n,
+    world: &crate::world::World,
+    view: &mut crate::map::MapView,
+) {
+    use crate::map::garrison_marks::Mark;
+    use crate::occupation_view::{Garrisoned, StateOccupation};
+    let ink = &mut view.garrisons;
+    let Some(v) = world.live_occupation.as_deref() else {
+        (ink.near, ink.far) = Default::default();
+        return;
+    };
+    let mark = |of: &[&StateOccupation]| {
+        // Those taken this week have no garrison posted yet: they do not make the rest look short.
+        let posted = of.iter().filter(|s| s.garrisoned() != Garrisoned::Coming);
+        let (kept, need) = posted.fold((0, 0), |a, s| (a.0 + s.kept, a.1 + s.need));
+        let coming = of.iter().all(|s| s.garrisoned() == Garrisoned::Coming);
+        Mark {
+            states: of.iter().map(|s| s.state).collect(),
+            garrisoned: if coming {
+                Garrisoned::Coming
+            } else {
+                Garrisoned::of(kept, need)
+            },
+            men: if coming {
+                String::new()
+            } else {
+                super::occupation::men(i18n, kept)
+            },
+        }
+    };
+    let mut near: Vec<&StateOccupation> = v.states.iter().collect();
+    near.sort_by_key(|s| (std::cmp::Reverse(s.garrisoned()), std::cmp::Reverse(s.need)));
+    ink.near = near.iter().map(|s| mark(&[*s])).collect();
+    let mut lands: std::collections::BTreeMap<(&str, &str), Vec<&StateOccupation>> =
+        Default::default();
+    for s in &v.states {
+        lands.entry((&s.owner, &s.by)).or_default().push(s);
+    }
+    ink.far = lands.values().map(|l| mark(l)).collect();
 }
 
 /// What the marks of the power systems say, written again when the month's figures or the language
@@ -3774,8 +3870,41 @@ fn overview(
     }
 }
 
+/// Opens what the panel of an occupied state leads to. Nothing is ordered here.
+fn occupation_act(
+    state: &mut State,
+    ctx: &egui::Context,
+    snap: &crate::sim::Snapshot,
+    act: super::occupation::Act,
+) {
+    use super::occupation::Act;
+    match act {
+        Act::Order(unit, count) => {
+            super::forces::open_order(ctx, unit, count);
+            state.open(Folder::Government(Tab::Forces));
+        }
+        Act::Queue => {
+            super::forces::open_queue(ctx);
+            state.open(Folder::Government(Tab::Forces));
+        }
+        Act::War => state.show_war(super::war::Window::default()),
+        Act::Peace(enemy) => {
+            if let Some(me) = &snap.player {
+                let table = snap.treaty_table.as_deref();
+                state.show_journal(super::journal::Window::peace(table, me, &enemy));
+            }
+        }
+    }
+}
+
 /// Opens what a notice leads to. Windows only: nothing is ordered or answered here.
-fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, to: Goto) {
+fn follow(
+    state: &mut State,
+    ctx: &egui::Context,
+    snap: &crate::sim::Snapshot,
+    world: Option<&crate::world::World>,
+    to: Goto,
+) {
     let entry = |state: &mut State, picked: String, confirm: Option<String>| {
         state.show_journal(super::journal::Window {
             picked: Some(picked),
@@ -3791,6 +3920,23 @@ fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, t
         Goto::Entry(id) => entry(state, id, None),
         Goto::War => {
             state.open(Folder::War);
+        }
+        // The panel of the state, with it in sight: the windows give way.
+        Goto::State(id) => {
+            if let Some(world) = world {
+                state.put_away();
+                state.select_state(world, usize::from(id).saturating_sub(1));
+                state.frame_states = Some(vec![id]);
+            }
+        }
+        Goto::Garrison => {
+            let v = snap.occupation.as_deref().zip(snap.player.as_deref());
+            let o = v.and_then(|(v, me)| v.occupier(me));
+            let act = match o.and_then(|o| Some((o.unit.clone()?, o.missing()))) {
+                Some((unit, n)) if n > 0 => super::occupation::Act::Order(unit, n),
+                _ => super::occupation::Act::Queue,
+            };
+            occupation_act(state, ctx, snap, act);
         }
         Goto::Supplies => {
             super::forces::open_page(ctx, super::forces::Page::Supplies);

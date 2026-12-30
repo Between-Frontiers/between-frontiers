@@ -59,6 +59,7 @@ pub mod monuments;
 pub mod mood_chart;
 pub mod notices;
 pub mod nuclear;
+pub mod occupation;
 pub mod orders;
 pub mod outliner;
 pub mod pen;

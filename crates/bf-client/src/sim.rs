@@ -138,6 +138,8 @@ pub struct Snapshot {
     pub army: Option<Arc<crate::fronts_view::FrontsView>>,
     /// Who holds what in every war, for the map's war lens; `None` with no war.
     pub control: Option<Arc<crate::war_view::ControlView>>,
+    /// The occupied states of every war, read weekly and when they change hands.
+    pub occupation: Option<Arc<crate::occupation_view::OccupationView>>,
     /// Every country's exchange regime, for the gold standard's lens.
     pub gold_map: Option<Arc<Vec<crate::gold_view::MapCountry>>>,
     /// The negotiation table of the player's country, read when the table changes and weekly;
@@ -816,6 +818,7 @@ struct Monthly {
     fronts: Option<Arc<crate::fronts_view::FrontsView>>,
     army: Option<Arc<crate::fronts_view::FrontsView>>,
     control: Option<Arc<crate::war_view::ControlView>>,
+    occupation: Option<Arc<crate::occupation_view::OccupationView>>,
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
     slump: SlumpTrack,
@@ -1179,6 +1182,22 @@ fn control_of(
     match last {
         Some(v) if **v == now => Some(Arc::clone(v)),
         _ => Some(Arc::new(now)),
+    }
+}
+
+/// The occupied states, read again when a week went by or they changed hands.
+fn occupation_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::occupation_view::OccupationView>>,
+) -> Option<Arc<crate::occupation_view::OccupationView>> {
+    let r = rules.as_ref()?;
+    let (setup, (military, _)) = (r.fight.as_deref()?, r.war.as_ref()?);
+    let days = session.clock().date.to_days();
+    let w = session.world();
+    match last {
+        Some(v) if crate::occupation_view::fresh(v, w, setup, days) => Some(Arc::clone(v)),
+        _ => crate::occupation_view::read(w, setup, military, days).map(Arc::new),
     }
 }
 
@@ -1905,6 +1924,7 @@ impl Monthly {
             army: army_of(session, rules, &fronts, &last.army),
             fronts,
             control: control_of(session, &last.control),
+            occupation: occupation_of(session, rules, &last.occupation),
             figures: figures_of(session, rules, &last.figures),
             journal,
             population: population_of(session, rules, &last.population),
@@ -2016,6 +2036,7 @@ fn snapshot_of(
         fronts: monthly.fronts,
         army: monthly.army,
         control: monthly.control,
+        occupation: monthly.occupation,
         treaty_table: monthly.treaty_table,
         treaty_draft: monthly.treaty_draft,
         refused: Arc::new(refused_of(session)),

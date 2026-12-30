@@ -292,6 +292,7 @@ pub fn show(
                         out.commands.extend(o.commands);
                         out.gap |= o.gap;
                         out.frame = o.frame;
+                        out.peace = o.peace;
                     });
                 return;
             }
