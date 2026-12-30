@@ -14700,6 +14700,7 @@ pub fn v125_to_v126(w: V125) -> GameWorld {
         decrees: w.decrees,
         rollouts: Default::default(),
         state_methods: Default::default(),
+        plant_scale: Default::default(),
     }
 }
 
