@@ -107,6 +107,14 @@ pub fn fresh(
         && rule_of(world, ci, src.duties) == Some(last.rule)
         && world.tariffs.countries.get(ci).cloned().unwrap_or_default() == last.table
         && embargoes_of(world, ci) == last.embargoes
+        // The budget tells the same revenue, and turns with the week.
+        && collected(world, ci) == last.revenue
+}
+
+/// Last week's customs revenue.
+fn collected(world: &GameWorld, ci: usize) -> f64 {
+    let all = &world.tariffs.revenue;
+    all.get(ci).map_or(0.0, |r| r.to_f64_lossy())
 }
 
 /// The embargoes in force with country `ci` on one side, as `(by, on)` tags.
@@ -215,11 +223,7 @@ pub fn read(world: &GameWorld, tag: &str, date: Date, src: &Sources<'_>) -> Opti
         partners,
         year,
         so_far,
-        revenue: world
-            .tariffs
-            .revenue
-            .get(ci)
-            .map_or(0.0, |r| r.to_f64_lossy()),
+        revenue: collected(world, ci),
         gdp: m.gdp_last_year.to_f64_lossy(),
         on: src.duties.is_some(),
         embargoes: embargoes_of(world, ci),
@@ -268,8 +272,8 @@ impl TariffView {
         (g.imports, g.imports * r)
     }
 
-    /// A week of customs revenue on every good of the table: the sum of its rows, which the
-    /// screen's head shows.
+    /// A week of customs revenue on every good of the table: the sum of its rows, on the net
+    /// imports. What the customs took in ([`Self::revenue`]) is on all that came in.
     pub fn week_total(&self, table: &TariffTable) -> f64 {
         self.goods().map(|g| self.week_of(table, g).1).sum()
     }
@@ -368,7 +372,7 @@ mod tests {
         assert!((v.by_partner(&t) - 0.26).abs() < 1e-9);
     }
 
-    /// The head of the table is the sum of its rows, whatever the partners sold.
+    /// The total of the table is the sum of its rows, whatever the partners sold.
     #[test]
     fn the_total_is_the_sum_of_the_rows() {
         let mut v = view(Vec::new());

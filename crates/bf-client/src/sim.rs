@@ -1154,7 +1154,7 @@ fn control_of(
     }
 }
 
-/// Every country's trade by partner, read again on a new month.
+/// Every country's trade by partner, read again on a new month or with another tariff in force.
 fn trade_of(
     session: &Seen<'_>,
     rules: &Rules,
@@ -1162,11 +1162,18 @@ fn trade_of(
 ) -> Option<Arc<crate::trade_view::TradeView>> {
     let date = session.clock().date;
     let secession = rules.as_ref().is_some_and(|r| r.switches.secession_trade);
+    let duties = rules.as_ref().and_then(|r| r.duties.as_deref());
+    let w = session.world();
     match last {
-        Some(t) if t.month == (date.year, date.month) => Some(Arc::clone(t)),
+        Some(t)
+            if t.month == (date.year, date.month)
+                && crate::trade_view::same_tariffs(t, w, duties) =>
+        {
+            Some(Arc::clone(t))
+        }
         _ => {
             let geography = rules.as_ref().and_then(|r| r.trade.as_deref());
-            crate::trade_view::read(session.world(), date, secession, geography).map(Arc::new)
+            crate::trade_view::read(w, date, secession, geography, duties).map(Arc::new)
         }
     }
 }

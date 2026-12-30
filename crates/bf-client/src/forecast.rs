@@ -5,6 +5,10 @@
 //! a death or a war of that month is not in what [`Forecast`] holds.
 //!
 //! Each part gives way to the campaign's own figures on the day they close.
+//!
+//! The economy reads the laws once a month, and first when the first day runs: until then the world
+//! has no ceiling on the taxes, no tariff of the trade law and no share of the services paid. What
+//! the laws in force do is laid with the rest, so that no two screens tell two rates.
 
 use bf_sim::demography::DemographyState;
 use bf_sim::demography::education::EducationState;
@@ -12,7 +16,8 @@ use bf_sim::econ::Economy;
 use bf_sim::econ::confidence_series::ConfidenceSeries;
 use bf_sim::econ::mood::MoodState;
 use bf_sim::econ::payments::PaymentsState;
-use bf_sim::econ::state::{Market, Region};
+use bf_sim::econ::public::cap_taxes;
+use bf_sim::econ::state::{LawEffects, Market, Region};
 use bf_sim::game::{GameWorld, Rules, Session};
 use laplace_schelling::Fixed;
 
@@ -49,6 +54,8 @@ struct Readings {
 pub struct Forecast {
     /// The month foreseen.
     pub month: (i32, u8),
+    /// What the laws in force do to each market, as its first day reads them.
+    laws: Option<Vec<[LawEffects; 2]>>,
     accounts: Option<Accounts>,
     people: Option<People>,
     readings: Option<Readings>,
@@ -60,6 +67,8 @@ pub struct Forecast {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Foreseen {
     pub month: (i32, u8),
+    /// What the laws do to the economy: the ceilings of the taxes, the tariff.
+    pub laws: bool,
     /// The week's accounts: production, prices, trade, jobs, income, budget.
     pub accounts: bool,
     /// Births, deaths, migration and the communities.
@@ -76,6 +85,12 @@ pub fn week_closed(world: &GameWorld) -> bool {
 
 pub fn week_closed_in(m: &Market) -> bool {
     m.demand.iter().any(|d| *d > Fixed::ZERO)
+}
+
+/// Whether the economy read the laws once.
+pub fn laws_read(world: &GameWorld) -> bool {
+    let markets = &world.econ.markets;
+    markets.is_empty() || (markets.iter()).any(|m| m.laws.effects.iter().any(|e| !e.is_neutral()))
 }
 
 /// Whether the people were counted once.
@@ -106,8 +121,10 @@ impl Forecast {
 
     fn run(mut copy: Session, week: bool, people: bool) -> Self {
         let first = copy.clock().date;
+        let laws = !laws_read(copy.world());
         let mut out = Self {
             month: (first.year, first.month),
+            laws: None,
             accounts: None,
             people: None,
             readings: None,
@@ -121,6 +138,10 @@ impl Forecast {
             }
             copy.sim.step();
             let w = copy.world();
+            if laws && out.laws.is_none() && laws_read(w) {
+                let all = w.econ.markets.iter().map(|m| m.laws.effects.clone());
+                out.laws = Some(all.collect());
+            }
             if week && out.accounts.is_none() && week_closed(w) {
                 out.accounts = Some(Accounts::of(w));
             }
@@ -147,6 +168,7 @@ impl Forecast {
     pub fn stands(&self, world: &GameWorld) -> Foreseen {
         Foreseen {
             month: self.month,
+            laws: self.laws.is_some() && !laws_read(world),
             accounts: self.accounts.is_some() && !week_closed(world),
             people: self.people.is_some() && !people_counted(world),
             readings: self.readings.is_some() && !month_read(world),
@@ -156,10 +178,18 @@ impl Forecast {
     /// `world` with the figures it has not closed yet; `None` when it has them all.
     pub fn over(&self, world: &GameWorld) -> Option<GameWorld> {
         let on = self.stands(world);
-        if !on.accounts && !on.people && !on.readings {
+        if !on.laws && !on.accounts && !on.people && !on.readings {
             return None;
         }
         let mut out = world.clone();
+        if let Some(laws) = self.laws.as_ref().filter(|_| on.laws) {
+            for (m, effects) in out.econ.markets.iter_mut().zip(laws) {
+                m.laws.effects.clone_from(effects);
+                // As the first day does: the rates in force, the player's too, go under the
+                // ceilings, and what they cut goes to consumption.
+                cap_taxes(m);
+            }
+        }
         if let Some(a) = self.accounts.as_ref().filter(|_| on.accounts) {
             a.lay(&mut out);
         }
@@ -288,7 +318,7 @@ impl Foreseen {
     /// the campaign's own figures closed.
     pub fn tip(self, i18n: &bf_i18n::I18n, closes: Closes) -> Option<String> {
         let (on, key) = match closes {
-            Closes::Week => (self.accounts, "forecast-tip-week"),
+            Closes::Week => (self.laws || self.accounts, "forecast-tip-week"),
             Closes::Month => (self.people || self.readings, "forecast-tip"),
         };
         let month = crate::text::month_year(i18n, self.month);

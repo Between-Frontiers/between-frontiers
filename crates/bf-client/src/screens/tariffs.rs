@@ -288,16 +288,15 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
         i18n,
         crate::forecast::Closes::Week,
     );
-    // The sum of the rows below. What the customs took in, and what the year's purchases by
-    // partner would give, are other sums: they go under the pointer, each by its name.
-    let yearly = v.week_total(table) * WEEKS;
+    // What the customs took in, as the budget tells it, and beside it the sum of the rows below,
+    // which is on the net imports and follows the table as it is changed. What the year's purchases
+    // by partner would give goes under the pointer.
+    let rows = v.week_total(table) * WEEKS;
+    let yearly = if v.on { v.revenue * WEEKS } else { rows };
     let mut tip = i18n.tr("tariff-total-tip");
     if v.on {
         tip.push_str("\n\n");
-        tip.push_str(&i18n.tr_args(
-            "tariff-total-collected",
-            &[("amount", arg(money(i18n, v.revenue * WEEKS)))],
-        ));
+        tip.push_str(&i18n.tr("tariff-total-collected"));
     }
     tip.push_str("\n\n");
     tip.push_str(&i18n.tr_args(
@@ -327,6 +326,10 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
             )],
         ),
     ];
+    if v.on {
+        let sum = [("amount", arg(money(i18n, rows)))];
+        parts.push(i18n.tr_args("tariff-rows", &sum));
+    }
     if let Some(law) = &v.law {
         parts.push(i18n.tr_args(
             "tariff-law",

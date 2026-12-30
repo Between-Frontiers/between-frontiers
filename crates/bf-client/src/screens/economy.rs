@@ -583,10 +583,11 @@ fn buildings(
                     if k.levels > 0 {
                         pct(i18n, k.utilization)
                     } else {
-                        "—".into()
+                        String::new()
                     },
+                    // No owners and no profit, as the note over the group says: no figure is due.
                     if k.public {
-                        "—".into()
+                        String::new()
                     } else {
                         money_short(i18n, k.profit)
                     },
@@ -924,10 +925,10 @@ fn state_figures(i18n: &I18n, k: &KindRow, s: &StateRow) -> [String; 6] {
         if s.levels > 0 {
             pct(i18n, s.utilization)
         } else {
-            "—".into()
+            String::new()
         },
         if k.public {
-            "—".into()
+            String::new()
         } else {
             money_short(i18n, s.profit)
         },

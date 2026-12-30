@@ -90,7 +90,6 @@ fn the_copy_leaves_the_campaign_where_it_was() {
     assert!(over.demography.waves == own.demography.waves);
     for (o, w) in over.econ.markets.iter().zip(&own.econ.markets) {
         assert_eq!((o.treasury, &o.queue), (w.treasury, &w.queue));
-        assert_eq!(o.budget.tax_rates, w.budget.tax_rates);
     }
     for (o, w) in over.econ.regions.iter().zip(&own.econ.regions) {
         assert_eq!(o.population(), w.population());
@@ -118,7 +117,7 @@ fn the_week_closes_as_foreseen() {
     let sim = sim(&data, s, Some(f));
     let first = wait(&sim, |_| true);
     let on = first.foreseen.expect("a forecast");
-    assert!(on.accounts && on.people && on.readings);
+    assert!(on.laws && on.accounts && on.people && on.readings);
     let board = first.government.as_ref().expect("the budget");
     let confidence = board.confidence.as_ref().expect("the confidence");
     assert!(confidence.reading.is_some() && board.mood.is_some());
@@ -157,6 +156,76 @@ fn the_week_closes_as_foreseen() {
     assert_eq!(later.foreseen, None);
     assert!(later.weeks.ahead().is_empty());
     assert_eq!(later.weeks.shown(), first.weeks.ahead());
+}
+
+/// The rates and the customs revenue as each screen tells them: the budget's taxes and duties, the
+/// tariff screen's mean and revenue, the country panel's own tariff.
+fn told(s: &Snapshot, ci: usize) -> ([i64; 4], [f64; 2], [f64; 2]) {
+    let g = s.government.as_ref().expect("the budget");
+    let t = s.tariffs.as_ref().expect("the tariffs");
+    let trade = s.trade.as_ref().expect("the trade");
+    let [a, b, c] = g.budget.tax_rates.map(|r| r.raw());
+    let taxes = [a, b, c, g.budget.indirect_rate.raw()];
+    let rule = t.rule.to_f64_lossy();
+    (
+        taxes,
+        [rule, trade.countries[ci].tariff],
+        [g.customs, t.revenue],
+    )
+}
+
+/// The laws reach the economy when the first day runs. Before it every screen tells the rates that
+/// day charges, and the budget and the trade folder never tell two rates or two revenues: on the
+/// first day, after it, and after each week that closes.
+#[test]
+fn no_two_screens_tell_two_rates() {
+    let data = data();
+    for tag in TAGS {
+        let s = new(&data, tag);
+        let own = s.world();
+        assert!(!bf_client::forecast::laws_read(own), "the laws were read");
+        let mut run = new(&data, tag);
+        run.sim.run_until(Date::new(1925, 1, 2));
+        let ci = (own.countries.iter())
+            .position(|(_, c)| c.tag == tag)
+            .unwrap();
+        let ran = &run.world().econ.markets[ci];
+        let f = foresee(&data, &s);
+        let over = f.over(own).expect("nothing is closed");
+        let shown = &over.econ.markets[ci];
+        assert_eq!(shown.laws.effects, ran.laws.effects, "{tag}");
+        let taxes = |m: &bf_sim::econ::state::Market| (m.budget.tax_rates, m.budget.indirect_rate);
+        assert_eq!(
+            taxes(shown),
+            taxes(ran),
+            "{tag}: the rates of the first day"
+        );
+
+        let sim = sim(&data, s, Some(f));
+        let first = wait(&sim, |_| true);
+        sim.send(Command::PauseUrgent(false));
+        sim.send(Command::SetSpeed(1));
+        sim.send(Command::SetPaused(false));
+        let mut seen = std::collections::BTreeSet::new();
+        wait(&sim, |s| {
+            let (taxes, [rule, own], [budget, customs]) = told(s, ci);
+            assert_eq!(rule, own, "{tag} {:?}: two tariffs", s.date);
+            assert_eq!(budget, customs, "{tag} {:?}: two revenues", s.date);
+            if s.date < Date::new(1925, 1, 12) {
+                let was = told(&first, ci);
+                assert_eq!(
+                    (taxes, rule, budget),
+                    (was.0, was.1[0], was.2[0]),
+                    "{tag} {:?}",
+                    s.date
+                );
+            }
+            seen.insert(s.date);
+            s.date >= Date::new(1925, 1, 20)
+        });
+        assert!(seen.len() > 5, "{tag}: the days went by unseen");
+        assert!(told(&first, ci).2[0] > 0.0, "{tag}: no customs revenue");
+    }
 }
 
 /// The campaign that opened with the forecast is, a year on, the one that opened without it.
