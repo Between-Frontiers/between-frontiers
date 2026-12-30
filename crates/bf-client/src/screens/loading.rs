@@ -156,6 +156,7 @@ pub fn prepare(
         treaty_draft: None,
         build: None,
         built: 0,
+        troops: None,
         forecast,
         watched,
         relations: rules
