@@ -4,7 +4,8 @@
 //! table, whoever proposes: the player's proposal is refused with the reason, the AI's goes
 //! without them. Agreements already signed stay as they are.
 //!
-//! Between two countries at war nothing here counts: the peace writes its terms anew.
+//! Between two countries at war only what the proposal says twice counts: the peace writes its
+//! terms anew.
 
 use laplace_schelling::Fixed;
 
@@ -75,6 +76,93 @@ fn mutual(kind: &ClauseKind) -> bool {
     matches!(kind, ClauseKind::CustomsUnion | ClauseKind::MonetaryUnion)
 }
 
+/// Whether `p` makes a customs union of the two.
+fn union_in(p: &Proposal, (a, b): (&str, &str)) -> bool {
+    p.clauses.iter().any(|c| {
+        let covers = |x: &str, y: &str| {
+            side_members(&c.giver, p).contains(&x) && side_members(&c.receiver, p).contains(&y)
+        };
+        c.kind == ClauseKind::CustomsUnion && (covers(a, b) || covers(b, a))
+    })
+}
+
+/// Whether a clause of these only lowers a tariff, which a union takes to zero.
+fn lowers(kind: &ClauseKind) -> bool {
+    term_of(kind).is_some_and(|t| t != TariffTerm::Union)
+}
+
+/// The customs union between `a` and `b` that leaves a clause `kind` between them without effect:
+/// that of an agreement in force, or the one proposal `with` would make ([`Empty::Union`]).
+/// `None`: no union covers it. A union is covered only by one in force. The table, the account
+/// and the screens all ask here. Nothing is written in the agreements: when the union ends, what
+/// it covered counts again.
+pub fn covered_by_union(
+    world: &GameWorld,
+    with: Option<&Proposal>,
+    kind: &ClauseKind,
+    (a, b): (&str, &str),
+) -> Option<Empty> {
+    let lowers = lowers(kind);
+    if !lowers && *kind != ClauseKind::CustomsUnion {
+        return None;
+    }
+    if let Some((id, _)) = held(world, &this_year(world), (a, b), is_union).next() {
+        let agreement = Some(id);
+        return Some(Empty::Union { agreement });
+    }
+    let here = lowers && with.is_some_and(|p| union_in(p, (a, b)));
+    here.then_some(Empty::Union { agreement: None })
+}
+
+fn is_union(kind: &ClauseKind) -> bool {
+    *kind == ClauseKind::CustomsUnion
+}
+
+/// Takes out of `p` the tariff clauses that a customs union of `p` itself covers between every two
+/// they bind, and says how many went.
+pub fn drop_covered(p: &mut Proposal) -> usize {
+    let covered = |c: &Clause| {
+        lowers(&c.kind)
+            && side_members(&c.giver, p).into_iter().all(|g| {
+                let mut to = side_members(&c.receiver, p).into_iter();
+                to.all(|r| g == r || union_in(p, (g, r)))
+            })
+    };
+    let out: Vec<usize> = (0..p.clauses.len())
+        .filter(|&ci| covered(&p.clauses[ci]))
+        .collect();
+    for ci in out.iter().rev() {
+        p.clauses.remove(*ci);
+    }
+    out.len()
+}
+
+/// The agreements in force on `today` with a clause `like` that `g` gives `r`, each with its end.
+fn held<'b>(
+    world: &'b GameWorld,
+    today: &'b str,
+    (g, r): (&'b str, &'b str),
+    like: impl Fn(&ClauseKind) -> bool + 'b,
+) -> impl Iterator<Item = (u32, Option<i32>)> + 'b {
+    let treaties = &world.treaties;
+    treaties.agreements.iter().flat_map(move |a| {
+        let found: Vec<_> = a
+            .kept
+            .iter()
+            .filter(|c| like(&c.kind) && c.until.as_deref().is_none_or(|u| u > today))
+            .filter(|c| {
+                let gives = |x: &str, y: &str| {
+                    a.side(&c.giver).contains(&x) && a.side(&c.receiver).contains(&y)
+                };
+                gives(g, r) || (mutual(&c.kind) && gives(r, g))
+            })
+            .filter(|_| !treaties.broken_between(a.id, g, r))
+            .map(|c| (a.id, ends(a, c)))
+            .collect();
+        found
+    })
+}
+
 struct Reader<'a> {
     world: &'a GameWorld,
     cat: &'a ClauseCatalogue,
@@ -106,29 +194,12 @@ impl<'a> Reader<'a> {
         self.world.war.conflicts.at_war(a as u16, b as u16)
     }
 
-    /// The agreements in force with a clause `like` that `g` gives `r`, each with its end.
     fn held<'b>(
         &'b self,
-        (g, r): (&'b str, &'b str),
+        pair: (&'b str, &'b str),
         like: impl Fn(&ClauseKind) -> bool + 'b,
     ) -> impl Iterator<Item = (u32, Option<i32>)> + 'b {
-        let treaties = &self.world.treaties;
-        treaties.agreements.iter().flat_map(move |a| {
-            let found: Vec<_> = a
-                .kept
-                .iter()
-                .filter(|c| like(&c.kind) && c.until.as_deref().is_none_or(|u| u > &*self.today))
-                .filter(|c| {
-                    let gives = |x: &str, y: &str| {
-                        a.side(&c.giver).contains(&x) && a.side(&c.receiver).contains(&y)
-                    };
-                    gives(g, r) || (mutual(&c.kind) && gives(r, g))
-                })
-                .filter(|_| !treaties.broken_between(a.id, g, r))
-                .map(|c| (a.id, ends(a, c)))
-                .collect();
-            found
-        })
+        held(self.world, &self.today, pair, like)
     }
 
     /// The longest agreement in force that already makes `kind` between `pair`, and whether a
@@ -146,22 +217,13 @@ impl<'a> Reader<'a> {
         Some((Empty::InForce { agreement, ends }, outlasts))
     }
 
-    /// Whether a clause of `p` other than `ci` makes a customs union of the two.
-    fn union_here(&self, p: &Proposal, ci: usize, (g, r): (&str, &str)) -> bool {
-        p.clauses.iter().enumerate().any(|(k, c)| {
-            let covers = |x: &str, y: &str| {
-                side_members(&c.giver, p).contains(&x) && side_members(&c.receiver, p).contains(&y)
-            };
-            k != ci && c.kind == ClauseKind::CustomsUnion && (covers(g, r) || covers(r, g))
-        })
-    }
-
     /// Why clause `ci` of `p` changes nothing in what `g` gives `r`; `None`: it changes something.
     fn between(&self, p: &Proposal, ci: usize, (g, r): (&str, &str)) -> Option<Empty> {
-        if self.at_war(g, r) {
-            return None;
-        }
         let c = &p.clauses[ci];
+        if self.at_war(g, r) {
+            let here = self.cat.tariffs_live && lowers(&c.kind) && union_in(p, (g, r));
+            return here.then_some(Empty::Union { agreement: None });
+        }
         let own = c.until.as_deref().and_then(|u| u.get(..4)?.parse().ok());
         let term = p.term_years.map(|t| self.year + i32::from(t));
         let until = match (own, term) {
@@ -171,17 +233,12 @@ impl<'a> Reader<'a> {
         let repeats = repeats(&c.kind, self.cat);
         let held = repeats.then(|| self.in_force((g, r), &c.kind, until));
         let held = held.flatten();
-        let tariff = term_of(&c.kind).filter(|t| *t != TariffTerm::Union);
+        let tariff = term_of(&c.kind).filter(|_| lowers(&c.kind));
         let tariff = tariff.filter(|_| self.cat.tariffs_live);
-        if tariff.is_some() {
-            let union = |k: &ClauseKind| *k == ClauseKind::CustomsUnion;
-            if let Some((id, _)) = self.held((g, r), union).next() {
-                let agreement = Some(id);
-                return Some(Empty::Union { agreement });
-            }
-            if self.union_here(p, ci, (g, r)) {
-                return Some(Empty::Union { agreement: None });
-            }
+        if tariff.is_some()
+            && let Some(union) = covered_by_union(self.world, Some(p), &c.kind, (g, r))
+        {
+            return Some(union);
         }
         match held {
             Some((e, false)) => return Some(e),
@@ -267,7 +324,6 @@ pub fn strip(world: &GameWorld, cat: &ClauseCatalogue, mut p: Proposal) -> Resul
 /// effect while it lasts, by their ids.
 pub fn stilled(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal) -> Vec<(usize, Vec<u32>)> {
     let read = Reader::new(world, cat);
-    let tariff = |k: &ClauseKind| term_of(k).is_some_and(|t| t != TariffTerm::Union);
     let mut out = Vec::new();
     for (ci, c) in p.clauses.iter().enumerate() {
         if c.kind != ClauseKind::CustomsUnion || !cat.tariffs_live {
@@ -277,7 +333,7 @@ pub fn stilled(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal) -> Vec<(u
         for g in side_members(&c.giver, p) {
             for r in side_members(&c.receiver, p) {
                 for pair in [(g, r), (r, g)] {
-                    ids.extend(read.held(pair, tariff).map(|(id, _)| id));
+                    ids.extend(read.held(pair, lowers).map(|(id, _)| id));
                 }
             }
         }

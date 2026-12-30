@@ -186,6 +186,8 @@ pub struct TableUi {
     pub flash: Option<(usize, f64)>,
     /// The draft a clause being dragged would make, while it is over a place that takes it.
     pub preview: Option<Proposal>,
+    /// The customs union of the draft took a tariff clause out of it when it came in.
+    pub dropped: bool,
 }
 
 /// How long the promise the peace opens with lasts, in years.
@@ -568,6 +570,7 @@ pub fn show_table(
         other_gdp: gdp(&other),
         weighed: last,
         countering,
+        dropped: st.dropped,
         round: answered.map_or(1, |l| l.round + 1),
         deadline_weeks: table.deadline_weeks,
     };
@@ -576,12 +579,16 @@ pub fn show_table(
     if edit.remove.is_some() || edit.swap.is_some() {
         st.states_of = None;
     }
-    let before = p.clauses.len();
     let (removed, split) = (edit.remove, edit.to_debt.is_some());
     let added = edit.add.is_some();
     out.open_agreement = edit.agreement;
-    edit.apply(&mut p, cat, gdp(me), gdp(&other));
-    if added && p.clauses.len() > before {
+    let count = p.clauses.len();
+    let dropped = edit.apply(&mut p, cat, gdp(me), gdp(&other));
+    let union = |c: &Clause| c.kind == ClauseKind::CustomsUnion;
+    st.dropped = dropped > 0 || (st.dropped && p.clauses.iter().any(union));
+    // The clause that came in is the last, after what a union took out.
+    if added && p.clauses.len() + dropped > count {
+        let before = p.clauses.len() - 1;
         st.flash = Some((before, ui.input(|i| i.time)));
         // A clause comes in as one line; one of states asks which.
         st.open = states_of(&p.clauses[before].kind).map(|_| before);
@@ -748,13 +755,15 @@ fn swap_side(c: &mut Clause, cat: &ClauseCatalogue, my_gdp: f64, other_gdp: f64)
 }
 
 impl Edit {
+    /// Changes the draft, and says how many tariff clauses a customs union that came in took out.
     pub(super) fn apply(
         self,
         p: &mut Proposal,
         cat: &ClauseCatalogue,
         my_gdp: f64,
         other_gdp: f64,
-    ) {
+    ) -> usize {
+        let mut dropped = 0;
         if let Some((mine, key)) = self.add {
             let gdp = if mine { my_gdp } else { other_gdp };
             if let Some(kind) = default_kind(cat, &key, gdp) {
@@ -770,6 +779,10 @@ impl Edit {
                     until: None,
                     note: None,
                 });
+                // The union takes the tariff to zero: what lowered it leaves the draft.
+                if key == "customs_union" {
+                    dropped = bf_sim::empty_clause::drop_covered(p);
+                }
             }
         }
         if let Some((ci, name, v)) = self.param
@@ -813,6 +826,7 @@ impl Edit {
         {
             p.clauses.remove(ci);
         }
+        dropped
     }
 }
 
@@ -1825,6 +1839,24 @@ mod tests {
             crate::treaty_view::weigh(&world, &cat, "GBR", "FRA", &p, false, Default::default());
         assert!(!w.unpaid(), "{:?}", w.notes);
         assert_eq!(w.notes[0].to_debt, Fixed::ZERO);
+    }
+
+    #[test]
+    fn a_union_added_takes_the_preference_out_of_the_draft() {
+        let cat = catalogue();
+        let mut p = empty("GBR", "FRA");
+        let add = |p: &mut Proposal, mine, key: &str| {
+            let edit = Edit {
+                add: Some((mine, key.to_owned())),
+                ..Edit::default()
+            };
+            edit.apply(p, &cat, 1.0e9, 1.0e9)
+        };
+        assert_eq!(add(&mut p, true, "tariff_preference"), 0);
+        assert_eq!(add(&mut p, false, "non_aggression"), 0);
+        assert_eq!(add(&mut p, false, "customs_union"), 1);
+        let keys: Vec<_> = p.clauses.iter().map(|c| c.kind.key()).collect();
+        assert_eq!(keys, ["non_aggression", "customs_union"]);
     }
 
     /// Every clause the editor drafts has its place on the shelf, and no drawer is empty.

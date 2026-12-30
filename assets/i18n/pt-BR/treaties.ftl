@@ -143,6 +143,7 @@ empty-until = Um acordo em vigor já diz o mesmo até { $year }. Um prazo que pa
 empty-in-force = Um acordo em vigor já diz o mesmo, sem prazo.
 empty-twice = Outra cláusula desta proposta já diz o mesmo.
 empty-stills = Enquanto a união durar, a preferência ou o teto de tarifa que já existe entre os dois fica sem efeito.
+empty-dropped = A preferência ou o teto de tarifa saiu da proposta: a união aduaneira já zera a tarifa.
 
 ## Termos da conta de cada lado
 term-money = Dinheiro (valor presente)

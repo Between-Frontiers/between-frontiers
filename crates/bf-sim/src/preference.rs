@@ -200,7 +200,8 @@ pub(crate) fn tags_of(world: &GameWorld) -> Vec<Tag> {
 }
 
 /// The trade lines of `party`'s account of `p`: (clause, present value over the term). Each clause
-/// is priced alone, on the tariffs in force. Empty with the switch off.
+/// is priced alone, on the tariffs in force; what a customs union of `p` covers is worth nothing
+/// besides it. Empty with the switch off.
 pub fn lines(
     world: &GameWorld,
     cat: &ClauseCatalogue,
@@ -248,6 +249,10 @@ pub fn lines(
                 continue;
             };
             in_it = true;
+            // The union's own line already counts the tariff at zero.
+            if crate::empty_clause::covered_by_union(world, Some(p), &c.kind, (g, r)).is_some() {
+                continue;
+            }
             let (gives, gets) = worth.yearly(&worth.shift(world, &links, (gi, ri), rule));
             yearly += if g == party { gives } else { gets };
         }

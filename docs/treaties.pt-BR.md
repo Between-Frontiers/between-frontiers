@@ -1180,14 +1180,20 @@ IA (`empty_clause.rs`). Ela não muda nada quando:
 
 A cláusula que liga mais de dois países só sai se não mudar nada em par nenhum. O que acontece uma vez
 (pagar, ceder, reconhecer dívida), o tributo e a margem de preferência podem se repetir: dois tributos
-se pagam, duas margens se somam. Entre países em guerra a regra não vale, porque a paz reescreve tudo.
+se pagam, duas margens se somam. Entre países em guerra, os acordos de antes não contam, porque a paz reescreve tudo.
+
+Se a união cobre uma cláusula entre dois países é uma pergunta só, `empty_clause::covered_by_union`:
+a mesa, a conta (`preference.rs`) e as telas a usam. Na conta, a preferência coberta vale zero, e a
+união sozinha conta a tarifa inteira.
 
 - **O jogador** vê o motivo na linha da cláusula, com as saídas: retirar, estender o prazo ou abrir o
   acordo que já existe. A lista de cláusulas mostra as que não teriam efeito. Se a proposta ficar
   vazia de efeito enquanto espera, volta com o motivo e nada é assinado.
 - **A IA** propõe sem a cláusula vazia; se não sobra nada, não propõe.
-- **Preferência anterior à união** continua no acordo, sem efeito enquanto a união durar, e a tela o
-  diz ao propor a união. Acordos já assinados não mudam ao abrir um save.
+- **A união que entra no rascunho** tira dele a preferência e o teto que cobre, e a tela diz por quê.
+- **Preferência anterior à união** continua no acordo, sem efeito enquanto a união durar, e volta a
+  valer se a união acabar. A tela o diz ao propor a união. Nada disso é gravado: sai dos acordos em
+  vigor. Acordos já assinados não mudam ao abrir um save.
 
 O que fica de fora: um teto acima da tarifa de hoje, que seria só garantia contra um aumento futuro,
 conta como cláusula sem efeito.

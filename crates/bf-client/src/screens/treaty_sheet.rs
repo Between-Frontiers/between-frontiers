@@ -51,6 +51,8 @@ pub(super) struct Cast<'a> {
     pub weighed: Option<&'a Weighed>,
     /// The draft answers a proposal received.
     pub countering: bool,
+    /// The customs union of the draft took a tariff clause out of it.
+    pub dropped: bool,
     /// Of the negotiation, from 1; the third is the last.
     pub round: u8,
     pub deadline_weeks: u16,
@@ -649,13 +651,15 @@ fn changes_nothing(i18n: &I18n, w: &Weighed) -> Option<Outcome> {
 
 /// What signing does besides its clauses: to the war between the two, and to the tariff
 /// agreements a customs union leaves without effect.
-fn stake(i18n: &I18n, me: &str, w: &Weighed) -> Option<String> {
+fn stake(i18n: &I18n, me: &str, w: &Weighed, dropped: bool) -> Option<String> {
     let stills = w
         .notes
         .iter()
         .any(|n| !n.stills.is_empty() && n.empty.is_none());
     let stills = stills.then(|| i18n.tr("empty-stills"));
-    let lines: Vec<String> = war_stake(i18n, me, w).into_iter().chain(stills).collect();
+    let dropped = dropped.then(|| i18n.tr("empty-dropped"));
+    let notes = dropped.into_iter().chain(stills);
+    let lines: Vec<String> = war_stake(i18n, me, w).into_iter().chain(notes).collect();
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
@@ -784,7 +788,7 @@ struct Stake {
 
 impl Stake {
     fn of(ui: &Ui, c: &Cast<'_>, width: f32) -> Self {
-        let text = c.weighed.and_then(|w| stake(c.i18n, c.me, w));
+        let text = c.weighed.and_then(|w| stake(c.i18n, c.me, w, c.dropped));
         let height = text.as_ref().map_or(0.0, |t| {
             let galley =
                 ui.painter()

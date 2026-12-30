@@ -143,6 +143,7 @@ empty-until = An agreement in force already says the same until { $year }. A ter
 empty-in-force = An agreement in force already says the same, with no end.
 empty-twice = Another clause of this proposal already says the same.
 empty-stills = While the union lasts, the tariff preference or cap already in force between the two has no effect.
+empty-dropped = The tariff preference or cap left the proposal: the customs union already takes the tariff to zero.
 
 ## Terms of each side's account
 term-money = Money (present value)

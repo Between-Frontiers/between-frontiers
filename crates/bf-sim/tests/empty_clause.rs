@@ -7,10 +7,10 @@ use std::sync::OnceLock;
 
 use bf_sim::borders::Why;
 use bf_sim::data::GameData;
-use bf_sim::empty_clause::{Empty, empty, shut, stilled};
+use bf_sim::empty_clause::{Empty, covered_by_union, drop_covered, empty, shut, stilled};
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::treaty::{
-    Agreement, AgreementStatus, Clause, ClauseCatalogue, ClauseKind, Proposal, Side,
+    Agreement, AgreementStatus, Clause, ClauseCatalogue, ClauseKind, Proposal, Side, ValueTerm,
 };
 use bf_sim::treaty_table::{Outcome, put, week};
 use laplace_schelling::{Date, Fixed};
@@ -211,6 +211,79 @@ fn a_union_tells_which_preference_it_stills() {
     assert_eq!(stilled(&w, &cat(), &p), [(0, vec![id])]);
     // The old agreement stays as it was.
     assert_eq!(w.treaties.agreements.len(), 1);
+}
+
+/// The union prices the whole tariff: a preference or a cap beside it adds nothing.
+#[test]
+fn the_account_does_not_count_the_tariff_twice() {
+    let mut w = world();
+    let n = w.countries.len();
+    let at = |w: &GameWorld, t: &str| w.countries.iter().position(|(_, c)| c.tag == t).unwrap();
+    let (bra, arg, usa) = (at(&w, "BRA"), at(&w, "ARG"), at(&w, "USA"));
+    w.econ.trade.fit(n);
+    for (s, b) in [(bra, arg), (arg, bra), (usa, arg), (usa, bra)] {
+        w.econ.trade.last_year[s * n + b] = Fixed::from_int(100_000_000);
+    }
+    let trade = |w: &GameWorld, kinds: &[ClauseKind], party: &str| -> Fixed {
+        let v = bf_sim::treaty_table::account(w, &cat(), &offer(kinds, None), party);
+        let lines = v.lines.iter().filter(|l| l.term == ValueTerm::Trade);
+        lines.map(|l| l.value).sum()
+    };
+    let union = ClauseKind::CustomsUnion;
+    for party in ["BRA", "ARG"] {
+        assert_ne!(trade(&w, &[cut(100)], party), Fixed::ZERO);
+        let alone = trade(&w, std::slice::from_ref(&union), party);
+        assert_ne!(alone, Fixed::ZERO);
+        let together = [union.clone(), cut(100), cap(50)];
+        assert_eq!(trade(&w, &together, party), alone, "{party}");
+    }
+    // Under a union in force neither a preference nor another union moves the trade.
+    agreed(&mut w, std::slice::from_ref(&union), None);
+    for kind in [cut(100), cap(50), union] {
+        assert_eq!(trade(&w, &[kind], "BRA"), Fixed::ZERO);
+    }
+}
+
+/// The preference signed before the union has no effect while it lasts, and comes back after.
+#[test]
+fn the_preference_counts_again_when_the_union_ends() {
+    let mut w = world();
+    agreed(&mut w, &[cut(100)], None);
+    let worth = cat().trade_worth.expect("the switch is on");
+    let tags: Vec<_> = w.countries.iter().map(|(_, c)| c.tag.clone()).collect();
+    let at = |t: &str| tags.iter().position(|x| x == t).unwrap();
+    let tariff = |w: &GameWorld| {
+        let links = w.treaties.tariff_relations(&tags, "1925-01-05");
+        worth.tariff(w, &links, at("BRA"), at("ARG"))
+    };
+    let covered = |w: &GameWorld| covered_by_union(w, None, &cut(100), ("BRA", "ARG"));
+    let before = tariff(&w);
+    assert!(before > Fixed::ZERO);
+    assert_eq!(covered(&w), None);
+    let id = agreed(&mut w, &[ClauseKind::CustomsUnion], None);
+    assert_eq!(tariff(&w), Fixed::ZERO);
+    let held = Some(Empty::Union {
+        agreement: Some(id),
+    });
+    assert_eq!(covered(&w), held);
+    let union = covered_by_union(&w, None, &ClauseKind::CustomsUnion, ("ARG", "BRA"));
+    assert_eq!(union, held);
+    let defence = covered_by_union(&w, None, &ClauseKind::Defence, ("BRA", "ARG"));
+    assert_eq!(defence, None);
+    w.treaties.agreements.retain(|a| a.id != id);
+    assert_eq!(tariff(&w), before);
+    assert_eq!(covered(&w), None);
+}
+
+/// The union that comes in takes out of the draft what it covers, and only that.
+#[test]
+fn a_union_takes_the_tariff_clauses_out_of_the_draft() {
+    let mut p = offer(&[cut(100), ClauseKind::Defence, cap(50)], None);
+    assert_eq!(drop_covered(&mut p), 0);
+    p.clauses.push(both(ClauseKind::CustomsUnion));
+    assert_eq!(drop_covered(&mut p), 2);
+    let left: Vec<_> = p.clauses.iter().map(|c| c.kind.clone()).collect();
+    assert_eq!(left, [ClauseKind::Defence, ClauseKind::CustomsUnion]);
 }
 
 /// Of a mixed proposal of the AI's, only the clause that changes nothing goes.
