@@ -1,6 +1,7 @@
 //! A campaign opens behind the loading screen: the frames go on while it loads, the stages show and
 //! fit from 960 × 540 to 1920 × 1080 in both languages, a damaged campaign goes back to the
-//! campaigns; and before the first week closes the budget shows no figure as zero.
+//! campaigns; and before the first week closes the budget shows no figure as zero. One left while it
+//! could not be saved stays open, and one left with a save in flight opens after it.
 
 mod common;
 use common::layout::*;
@@ -9,6 +10,7 @@ use std::time::Duration;
 
 use bf_client::app::Transition;
 use bf_client::government::Accounts;
+use bf_client::save_writer::InFlight;
 use bf_client::saves::{self, Save};
 use bf_client::screens::Screen;
 use egui::Key;
@@ -264,4 +266,123 @@ fn the_first_week_is_expected_and_then_settled() {
     assert!(!says(&h, note), "the note stays after the week closed");
     assert!(says(&h, "Imposto de renda"));
     let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Presses the button of this name.
+fn press(h: &mut H, name: &str) {
+    let button = by().role(Role::Button).label(name);
+    h.query_all(button).next().expect(name).click();
+    h.run_steps(4);
+}
+
+/// A campaign left with a save still on its way to the disk opens after it, on the world it wrote.
+#[test]
+fn a_campaign_opens_after_the_save_of_before() {
+    let home = user("in-flight");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(960.0, 540.0));
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    let save = campaign(&home, "BRA");
+    h.state_mut().apply(Transition::Game(save), &ctx);
+    let save = saves::list(&home.join("saves")).remove(0);
+    let world = save.dir.join(saves::WORLD_FILE);
+    let good = std::fs::read(&world).unwrap();
+    std::fs::write(&world, b"half").unwrap();
+    let flight = InFlight::to(vec![world.clone()]);
+    load(&mut h, save);
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(50));
+        h.run_steps(1);
+        assert!(loading(&h), "it did not wait for the save");
+    }
+    std::fs::write(&world, good).unwrap();
+    drop(flight);
+    assert!(until(&mut h, |h| !loading(h)), "never loaded");
+    assert!(matches!(h.state().screen, Screen::Game(_)));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// A save that fails on the way out keeps the campaign open and asks; leaving without it, or once
+/// it works, is the player's choice.
+#[test]
+fn a_campaign_that_does_not_save_is_not_dropped() {
+    for (locale, exit, title, again, go, stay) in [
+        (
+            "pt-BR",
+            "Sair para o menu principal",
+            "A campanha não foi salva",
+            "Tentar de novo",
+            "Sair sem salvar",
+            "Ficar no jogo",
+        ),
+        (
+            "en",
+            "Exit to main menu",
+            "The campaign was not saved",
+            "Try again",
+            "Leave without saving",
+            "Stay in the game",
+        ),
+    ] {
+        let home = user(&format!("unsaved-{locale}"));
+        let mut h = app(home.clone(), locale, egui::vec2(1280.0, 720.0));
+        h.run_steps(4);
+        let ctx = h.ctx.clone();
+        let save = campaign(&home, "BRA");
+        h.state_mut().apply(Transition::Game(save), &ctx);
+        h.run_steps(4);
+        let world = saves::list(&home.join("saves"))[0]
+            .dir
+            .join(saves::WORLD_FILE);
+        let playing = |h: &H| matches!(h.state().screen, Screen::Game(_));
+        // Nothing can be written over a folder.
+        let kept = home.join("kept.lss");
+        std::fs::rename(&world, &kept).unwrap();
+        std::fs::create_dir(&world).unwrap();
+        let leave = |h: &mut H| {
+            h.key_press(Key::Escape);
+            h.run_steps(4);
+            press(h, exit);
+        };
+        leave(&mut h);
+        assert!(playing(&h), "{locale}: dropped");
+        let mut failures = Vec::new();
+        for size in [(960.0, 540.0), (1280.0, 720.0), (1920.0, 1080.0)] {
+            h.set_size(size.into());
+            h.run_steps(4);
+            assert!(says(&h, title), "{locale}: no word of it");
+            let case = format!("{locale} {size:?}");
+            failures.extend(check(&h, &case));
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        press(&mut h, again);
+        assert!(playing(&h) && says(&h, title), "{locale}: still failing");
+        // Escape stays, and opens nothing else.
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+        assert!(
+            playing(&h) && !says(&h, title) && !says(&h, exit),
+            "{locale}"
+        );
+        leave(&mut h);
+        press(&mut h, stay);
+        assert!(playing(&h) && !says(&h, title), "{locale}");
+        leave(&mut h);
+        std::fs::remove_dir(&world).unwrap();
+        press(&mut h, again);
+        assert!(matches!(h.state().screen, Screen::Menu), "{locale}: saved");
+        assert!(world.is_file(), "{locale}");
+
+        // Without saving: what was there stays.
+        let save = saves::list(&home.join("saves")).remove(0);
+        h.state_mut().apply(Transition::Game(save), &ctx);
+        h.run_steps(4);
+        std::fs::remove_file(&world).unwrap();
+        std::fs::create_dir(&world).unwrap();
+        leave(&mut h);
+        press(&mut h, go);
+        assert!(matches!(h.state().screen, Screen::Menu), "{locale}: left");
+        assert!(world.is_dir(), "{locale}");
+        let _ = std::fs::remove_dir_all(&home);
+    }
 }

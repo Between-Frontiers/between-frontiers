@@ -85,6 +85,8 @@ pub fn prepare(
         since = Instant::now();
     };
     at(Stage::Data);
+    // The campaign may have been left with a save still on its way to the disk.
+    crate::save_writer::settle(&save.dir).map_err(|e| e.to_string())?;
     let path = save.dir.join(saves::WORLD_FILE);
     let new = match saves::world(&save) {
         saves::World::New => true,
@@ -114,6 +116,7 @@ pub fn prepare(
         at(Stage::Save);
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let mut session = Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
+        crate::save_writer::read_back(&path, &session);
         // Another country chosen on the campaigns screen ("⋯ → Jogar com outro país").
         if let Some(tag) = &save.meta.player
             && session.player() != Some(tag.as_str())
@@ -143,7 +146,8 @@ pub fn prepare(
 
     if new {
         at(Stage::File);
-        sim.save(path, save.meta.name.clone())?;
+        sim.save(path, save.meta.name.clone())
+            .map_err(|e| e.to_string())?;
         save.meta.started = true;
         saves::write(&save).map_err(|e| e.to_string())?;
         done(Stage::File);

@@ -11,7 +11,7 @@ use bf_sim::econ::farm_pay::{FarmPay, pay};
 use bf_sim::econ::monthly::{WAGE_READING_HANDS, best_method, market_wages};
 use bf_sim::econ::{Unlocks, prof};
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
 use old_war::before_126;
@@ -126,7 +126,7 @@ fn a_save_keeps_the_reading() {
     let mut w = run("", Date::new(1925, 1, 9));
     // What is kept only to be shown (110) is not empty: the armies of January.
     w.records = Default::default();
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     // The empty pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95)
     // and reading (94).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 7]);

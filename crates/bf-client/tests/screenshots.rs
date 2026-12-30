@@ -2367,7 +2367,6 @@ fn campaign_cards() {
 fn unreadable_campaigns() {
     let _rules = rules_env::rules_env();
     use laplace_schelling::calendar::Date;
-    use laplace_schelling::save::SaveFile;
     let user = std::env::temp_dir().join(format!("bf-shots-unreadable-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let session = advanced_session(Date::new(1925, 2, 1));
@@ -2377,15 +2376,14 @@ fn unreadable_campaigns() {
     ] {
         let home = user.join(tag);
         write_campaign(&home, &session, "Brasil", "BRA", &[]);
-        // A newer world format: the same save with the next version in the world's header.
+        // A newer world format, as the saves in postcard told it: a version past the last one.
         let newer = write_campaign(&home, &session, "Do futuro", "BRA", &[]);
         let path = newer.dir.join(saves::WORLD_FILE);
-        let mut file: SaveFile<bf_sim::game::GameCommand> =
-            SaveFile::decode(&std::fs::read(&path).unwrap(), bf_sim::game::GAME_ID).unwrap();
-        file.header.game_version = "0.2.0+f00dcafe1".into();
+        let mut file = session.save_file("0.2.0+f00dcafe1", "Do futuro").unwrap();
+        file.snapshot = bf_sim::save_format::encode_world_postcard(session.world(), None).unwrap();
         let next = bf_sim::save_format::WORLD_VERSION + 1;
         file.snapshot[4..8].copy_from_slice(&next.to_le_bytes());
-        std::fs::write(&path, file.encode().unwrap()).unwrap();
+        std::fs::write(&path, file.encode_postcard().unwrap()).unwrap();
         // A damaged file: one byte flipped; its restore point is whole.
         let damaged = write_campaign(&home, &session, "Danificada", "BRA", &[]);
         let path = damaged.dir.join(saves::WORLD_FILE);

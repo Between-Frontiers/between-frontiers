@@ -14,7 +14,7 @@ use crate::keys::{self, id};
 use crate::map::MapMode;
 use crate::points::{self, Kind, Point, Reason};
 use crate::saves::{self, Save};
-use crate::sim::{Command, SimHandle};
+use crate::sim::{Command, NotSaved, SimHandle};
 use crate::text::country_name;
 use bf_sim::game::GameCommand;
 
@@ -120,10 +120,27 @@ pub struct State {
     writing: Vec<Writing>,
     /// The name of a point being saved with a name, while its dialog is open.
     naming: Option<String>,
+    /// The player was leaving and the campaign could not be saved, while the dialog that says so
+    /// is open.
+    unsaved: Option<Unsaved>,
     /// The campaign folder was found past the size that warns, this session.
     warned_size: bool,
     /// What was on the desk the frame before, for the sounds.
     sound: crate::sound::Watch,
+}
+
+/// Where the player was going, and why the campaign was not saved first.
+struct Unsaved {
+    to: Leave,
+    why: String,
+}
+
+/// The ways out of a campaign that save it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Leave {
+    Menu,
+    /// The country is gone: another has to be chosen.
+    SwitchCountry,
 }
 
 /// A save the simulation is writing: its answer, and what to record once it is on disk.
@@ -152,6 +169,7 @@ impl State {
             last_autosave: ready.save.meta.date,
             writing: Vec::new(),
             naming: None,
+            unsaved: None,
             warned_size: false,
             sound: Default::default(),
             save: ready.save,
@@ -441,6 +459,11 @@ impl State {
         self.sim.snapshot()
     }
 
+    /// Whether a small dialog waits for an answer.
+    fn dialog_open(&self) -> bool {
+        self.naming.is_some() || self.unsaved.is_some()
+    }
+
     /// Whether the snapshot shows every order given so far ([`SimHandle::settled`]).
     pub fn settled(&self) -> bool {
         self.sim.settled()
@@ -601,30 +624,62 @@ impl State {
         }
     }
 
-    fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) {
-        // Saves in flight were queued first: this one's world lands after theirs and wins.
+    /// Leaves the campaign once it is saved. When it could not be, it stays open and a dialog asks
+    /// ([`unsaved_dialog`]).
+    fn leave(&mut self, shared: &Shared, to: Leave) -> Option<Transition> {
+        match self.write_world() {
+            Ok(()) => Some(self.gone(to)),
+            Err(e) => {
+                self.sim.send(Command::SetPaused(true));
+                let why = why_unsaved(shared, e);
+                self.unsaved = Some(Unsaved { to, why });
+                None
+            }
+        }
+    }
+
+    fn gone(&self, to: Leave) -> Transition {
+        match to {
+            Leave::Menu => Transition::Menu,
+            Leave::SwitchCountry => Transition::SwitchCountry(self.save.clone()),
+        }
+    }
+
+    /// Saves the campaign's current state and waits for it. The campaign file takes the new date
+    /// only with the world of that date in place.
+    fn write_world(&mut self) -> Result<(), NotSaved> {
+        let date = self.sim.snapshot().date;
+        self.sim.save(
+            self.save.dir.join(saves::WORLD_FILE),
+            self.save.meta.name.clone(),
+        )?;
+        // Saves in flight were queued first: this one's world landed after theirs and won.
         for w in &mut self.writing {
             w.world = None;
         }
-        self.save.meta.date = self.sim.snapshot().date;
+        self.save.meta.date = date;
         self.save.meta.last_played = saves::now();
-        let result = self
-            .sim
-            .save(
-                self.save.dir.join(saves::WORLD_FILE),
-                self.save.meta.name.clone(),
-            )
-            .and_then(|()| saves::write(&self.save).map_err(|e| e.to_string()));
-        match result {
-            Ok(()) if announce => shared.toast(shared.tr("game-menu-saved"), now),
-            Ok(()) => {}
+        saves::write(&self.save).map_err(|e| NotSaved::Failed(e.to_string()))
+    }
+
+    /// Saves the campaign and says how it went.
+    fn write(&mut self, shared: &mut Shared, now: f64) {
+        match self.write_world() {
+            Ok(()) => shared.toast(shared.tr("game-menu-saved"), now),
             Err(e) => {
-                let msg = shared
-                    .i18n
-                    .tr_args("saves-error-io", &[("error", bf_i18n::Arg::String(e))]);
+                let why = bf_i18n::Arg::String(why_unsaved(shared, e));
+                let msg = shared.i18n.tr_args("saves-error-io", &[("error", why)]);
                 shared.toast(msg, now);
             }
         }
+    }
+}
+
+/// The cause in the player's language, when it is the game's and not the system's.
+fn why_unsaved(shared: &Shared, e: NotSaved) -> String {
+    match e {
+        NotSaved::Late => shared.tr("game-unsaved-late"),
+        NotSaved::Failed(why) => why,
     }
 }
 
@@ -816,10 +871,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     .is_some_and(|c| c.states.is_empty() && c.colonial_states.is_empty())
             })
         });
-        if gone {
-            state.write(shared, now, false);
+        if gone && state.unsaved.is_none() {
             shared.toast(shared.tr("game-country-gone"), now);
-            return Some(Transition::SwitchCountry(state.save.clone()));
+            if let Some(out) = state.leave(shared, Leave::SwitchCountry) {
+                return Some(out);
+            }
         }
     }
     // Where the HUD's panels go: the player's layout resolved for this screen and the sizes the
@@ -928,7 +984,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         && !state.menu_open
         && !state.edit.on
         && state.keys_sheet.is_none()
-        && state.naming.is_none();
+        && !state.dialog_open();
     let pen_active = state.pen.on && can_draw;
     // So does the menu of the right click, which closes with anything else open.
     if !can_draw || pen_active || state.lens_open {
@@ -1801,7 +1857,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // Choosing on the map: the bar in the window's place. The window comes back at the next frame,
     // so the key that ended the choice is not read by it too.
     let over_all =
-        state.menu_open || state.edit.on || state.keys_sheet.is_some() || state.naming.is_some();
+        state.menu_open || state.edit.on || state.keys_sheet.is_some() || state.dialog_open();
     if let Some((pick, _)) = &state.pick
         && !over_all
     {
@@ -2499,7 +2555,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         };
     }
     let fired = |cmd: &str| keys::fired(&ctx, cmd) && !(sheet_back && cmd == id::BACK);
-    if !state.menu_open {
+    if state.unsaved.is_some() {
+        // The dialog waits for its answer.
+    } else if !state.menu_open {
         if fired(id::RESEARCH) {
             state.research_open = !state.research_open;
             state.government = None;
@@ -2602,10 +2660,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     } else if fired(id::BACK) || fired(id::MENU) {
         state.menu_open = false;
     }
-    if fired(id::SAVE) {
-        state.write(shared, now, true);
+    if fired(id::SAVE) && state.unsaved.is_none() {
+        state.write(shared, now);
     }
-    if state.naming.is_none() {
+    if !state.dialog_open() {
         if fired(id::QUICK_SAVE) {
             quick_save(state, shared);
         }
@@ -2650,7 +2708,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .width(f32::INFINITY)
                 .show(ui);
             if keys::pressed(ui, id::SAVE, &save) {
-                state.write(shared, now, true);
+                state.write(shared, now);
             }
             bf_ui_kit::columns(ui, 2, |cols| {
                 let quick = Button::secondary(&shared.tr("game-menu-quick-save"))
@@ -2703,25 +2761,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .width(f32::INFINITY)
                 .show(ui);
             if exit.clicked() || keys::single(ui, "menu.exit", 'Q', exit.rect) {
-                state.write(shared, now, false);
-                out = Some(Transition::Menu);
+                state.menu_open = false;
+                out = state.leave(shared, Leave::Menu);
             }
         });
     }
     // Saving with a name: a small dialog over the map.
     if let Some(mut name) = state.naming.take() {
-        ui.painter().rect_filled(rect, 0, color::SCRIM);
-        let panel = Rect::from_center_size(rect.center(), egui::vec2(420.0, 200.0));
-        keys::cover(ui, rect);
-        super::frame(ui, panel, "save-named");
-        ui.interact(
-            rect,
-            ui.make_persistent_id("naming-block"),
-            Sense::click_and_drag(),
-        );
         let mut keep = true;
-        region(ui, panel.shrink(space::XL), |ui| {
-            ui.spacing_mut().item_spacing.y = space::MD;
+        dialog(ui, rect, "save-named", egui::vec2(420.0, 200.0), |ui| {
             bf_ui_kit::heading(ui, &shared.tr("points-name-title"));
             let field = bf_ui_kit::text_field(ui, &mut name, ui.available_width());
             if !field.has_focus() && !field.lost_focus() {
@@ -2748,6 +2796,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.naming = Some(name);
         }
     }
+    if let Some(unsaved) = state.unsaved.take() {
+        out = unsaved_dialog(state, shared, ui, rect, unsaved).or(out);
+    }
     if state.tips_banner && shared.keys.hint_mode() {
         super::shortcuts_chip::banner(ui, rect, shared);
     }
@@ -2757,6 +2808,59 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         state.keys_sheet = Some(sheet);
     }
     out
+}
+
+/// A small sheet over the map that takes the clicks, and its content.
+fn dialog(ui: &mut Ui, rect: Rect, name: &str, size: egui::Vec2, add: impl FnOnce(&mut Ui)) {
+    ui.painter().rect_filled(rect, 0, color::SCRIM);
+    let panel = Rect::from_center_size(rect.center(), size);
+    keys::cover(ui, rect);
+    super::frame(ui, panel, name);
+    let block = ui.make_persistent_id((name, "block"));
+    ui.interact(rect, block, Sense::click_and_drag());
+    region(ui, panel.shrink(space::XL), |ui| {
+        ui.spacing_mut().item_spacing.y = space::MD;
+        add(ui);
+    });
+}
+
+/// The campaign could not be saved on the way out: try again, go without it, or stay.
+fn unsaved_dialog(
+    state: &mut State,
+    shared: &Shared,
+    ui: &mut Ui,
+    rect: Rect,
+    unsaved: Unsaved,
+) -> Option<Transition> {
+    let (mut again, mut go, mut stay) = (false, false, false);
+    dialog(ui, rect, "unsaved", egui::vec2(520.0, 240.0), |ui| {
+        bf_ui_kit::heading(ui, &shared.tr("game-unsaved-title"));
+        let why = bf_i18n::Arg::String(unsaved.why.clone());
+        let text = shared.i18n.tr_args("game-unsaved-text", &[("error", why)]);
+        bf_ui_kit::small_in(ui, &text, 5);
+        ui.horizontal(|ui| {
+            again = Button::primary(&shared.tr("game-unsaved-again"))
+                .show(ui)
+                .clicked();
+            go = Button::secondary(&shared.tr("game-unsaved-go"))
+                .show(ui)
+                .clicked();
+            stay = Button::ghost(&shared.tr("game-unsaved-stay"))
+                .show(ui)
+                .clicked();
+        });
+        stay |= ui.input(|i| i.key_pressed(egui::Key::Escape));
+    });
+    if again {
+        return state.leave(shared, unsaved.to);
+    }
+    if go {
+        return Some(state.gone(unsaved.to));
+    }
+    if !stay {
+        state.unsaved = Some(unsaved);
+    }
+    None
 }
 
 /// The player used the shortcuts (the key tips turned on, the sheet opened): counted from the

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::research::Stage;
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use bf_sim::war::refit::{Block, Pace, Setup, plan};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
@@ -90,7 +90,7 @@ fn a_save_of_126_opens_with_its_classes() {
     s.sim.run_until(Date::new(1925, 2, 10));
     let w = s.world();
     let now = encode_world(w, None).unwrap();
-    let mut old = now.clone();
+    let mut old = encode_world_postcard(w, None).unwrap();
     assert_eq!(old.pop(), Some(0), "the empty laws taking hold");
     let at = WORLD_MAGIC.len();
     old[at..at + 4].copy_from_slice(&126u32.to_le_bytes());

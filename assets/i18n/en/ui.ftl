@@ -174,6 +174,12 @@ game-menu-save = Save
 game-menu-saved = Campaign saved
 game-menu-resume = Resume
 game-menu-exit = Exit to main menu
+game-unsaved-title = The campaign was not saved
+game-unsaved-text = { $error }. Leaving now goes back to the last save that worked.
+game-unsaved-late = The save is still being written
+game-unsaved-again = Try again
+game-unsaved-go = Leave without saving
+game-unsaved-stay = Stay in the game
 
 ## Top bar
 

@@ -44,6 +44,7 @@ pub mod power_view;
 pub mod private_debt_view;
 pub mod propaganda_view;
 pub mod research_pace;
+pub mod save_writer;
 pub mod saves;
 pub mod screens;
 pub mod settings;
@@ -59,6 +60,7 @@ pub mod treaty_view;
 pub mod ui_scale;
 pub mod war_economy_view;
 pub mod war_view;
+pub mod whole_file;
 pub mod works_view;
 pub mod world;
 

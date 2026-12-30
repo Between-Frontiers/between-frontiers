@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::econ::gold::Regime;
 use bf_sim::game::{GameCommand, GameWorld, Rules, Session};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{
+    WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world, encode_world_postcard,
+};
 use bf_sim::slump::{Held, OpenSlump, WORKS_MILLE, WorksAccount};
 use laplace_schelling::{Date, Fixed};
 use old_war::before_126;
@@ -30,7 +32,7 @@ fn off_nothing_is_read_and_a_save_of_118_opens() {
     assert!(w.slump.is_empty());
     // A version 118 body is this one without its last three fields: the crisis, the men disbanded
     // and the orders against a crisis, an empty list each.
-    let mut bytes = before_126(w, encode_world(w, None).unwrap());
+    let mut bytes = before_126(w, encode_world_postcard(w, None).unwrap());
     assert_eq!(bytes.split_off(bytes.len() - 3), [0; 3]);
     let v = WORLD_MAGIC.len();
     assert_eq!(bytes[v..v + 4], WORLD_VERSION.to_le_bytes());
