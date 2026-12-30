@@ -47,7 +47,8 @@ este arquivo diz o que cada fonte é, a licença e como foi lida.
 ## Fora por falta de fonte aberta
 
 Exército: SAF, EGY, PER, COL, VEN, URY, BOL, PRY, ECU, CUB, SIA, AFG, ETH. Destes, SAF, EGY, PER, COL, BOL,
-PRY, ECU, CUB, AFG e ETH têm linha no `forces_minor.ron`, atrás da chave `forces_1925_minor`; a Venezuela segue de
+PRY, ECU, CUB, AFG e ETH têm linha no `forces_minor.ron`, atrás da chave `forces_1925_minor`, e o URY também, com a
+chave `forces_1925_join` (número lido no OCR, não na imagem); o Sião aparece na fonte com divisões e sem total, e a Venezuela segue de
 fora, porque a fonte dá as unidades e não o total. Aviação: SOV,
 POL, ROM, BEL, TUR, BRA, ARG, AUS, SAF, GRE, PRS, MEX. Marinha: os destróieres alemães (a lista
 consultada é incompleta) e a Marinha Real Indiana (só embarcações auxiliares).

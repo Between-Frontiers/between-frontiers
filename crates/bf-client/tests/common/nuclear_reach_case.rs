@@ -57,6 +57,7 @@ pub fn world(d: &bf_sim::data::GameData) -> bf_sim::game::GameWorld {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     }
     let usa = ix(&w, "USA");

@@ -62,6 +62,7 @@ fn world(on: bool, offence: bool) -> GameWorld {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     }
     let usa = index(&w, "USA");

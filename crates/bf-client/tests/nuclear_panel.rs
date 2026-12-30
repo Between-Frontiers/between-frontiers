@@ -40,6 +40,7 @@ fn the_panel_reads_the_balance_as_the_player_does() {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     }
     let p = nuclear_view::read(&w, &mil, usa, sov, usa).expect("a balance");

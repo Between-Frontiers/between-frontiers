@@ -63,6 +63,7 @@ fn give(w: &mut GameWorld, tag: &str, key: &str, n: i64) {
         equipment: Vec::new(),
         training: Fixed::ONE,
         raised: true,
+        refit: Vec::new(),
     });
 }
 
@@ -486,6 +487,7 @@ fn fallout_gdp_measure() {
                 equipment: Vec::new(),
                 training: Fixed::ONE,
                 raised: true,
+                refit: Vec::new(),
             });
         }
         let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));

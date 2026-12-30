@@ -2,6 +2,9 @@
 //! 1925: where the list comes from, what changes it, the satisfaction and its weight in the laws
 //! a country without a player chooses.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -11,6 +14,7 @@ use bf_sim::politics::Politics;
 use bf_sim::polity::{Enactor, LawChangeRecord};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::Date;
+use old_war::before_126;
 
 const START: Date = Date::new(1925, 1, 1);
 
@@ -312,11 +316,11 @@ fn a_save_keeps_who_governs_and_one_of_115_opens() {
     let mut old = w.clone();
     old.governing = Default::default();
     // Every version up to 118 ends before the economic crisis, the men disbanded, the laws on
-    // their way (three lists), the orders against a crisis, the decrees (four) and the laws
-    // taking hold: eleven empty lists.
+    // their way (three lists), the orders against a crisis and the decrees (four): ten empty
+    // lists.
     let of_118 = |w: &GameWorld| {
-        let mut bytes = encode_world(w, None).unwrap();
-        assert_eq!(bytes.split_off(bytes.len() - 11), [0; 11]);
+        let mut bytes = before_126(w, encode_world(w, None).unwrap());
+        assert_eq!(bytes.split_off(bytes.len() - 10), [0; 10]);
         bytes
     };
     let mut bytes = of_118(&old);

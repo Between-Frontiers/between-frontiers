@@ -236,6 +236,19 @@
     // nothing at a debt of 150 % of GDP); between countries at war with each other there is no limit
     // (PG1a). Off: the whole amount leaves the treasury, whatever is in it.
     payment_within_cash: false,
+    // A country is not for sale (`treaty_table::ends_undefeated`, docs/treaties.pt-BR.md, "O país
+    // não se vende"), with `negotiation` and `war_support`: at war, the AI signs its union with the enemy,
+    // or the cession of its last state, only once defeated (its government fell: support spent or the
+    // land overrun), whatever it is paid. Off: land has no price in war, and any balance above zero
+    // buys the whole country.
+    country_not_for_sale: false,
+    // A peace at no loss is a peace (`treaty_table::ends_war`, docs/treaties.pt-BR.md, "A paz que não
+    // custa"), with `negotiation`: the AI accepts a treaty between the two leaders of a war whose balance
+    // is exactly zero, as when its forces buy nothing and the end of the war saves it nothing. The
+    // war ends on the day of the signature, and the AI may repeat a refused proposal six months after the
+    // refusal. Off: only a balance above zero is accepted, the war ends a week later and a refusal
+    // blocks until the table forgets it.
+    even_peace: false,
     // PG1b (`treaty_table::rest_as_debt`, docs/treaties.pt-BR.md, "Exigência de crise"), with
     // `crisis`: a payment demanded in a crisis and accepted goes at sight up to the target's cash plus
     // the year's deficit of PG1, and the rest becomes a debt to the demander of twenty years at 5 %.
@@ -334,6 +347,11 @@
     // and the investors' fear holds back the fund's money for new works and methods. Needs
     // `confidence`. Off: a panic builds more.
     fear_keeps_money: false,
+    // Fear leaves some works (`docs/confidence.pt-BR.md`, "O pânico deixa parte da obra"): in full
+    // panic the fund still opens a part of its free money to new works, new methods and power
+    // lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`. Off: at
+    // −1000 the fund opens nothing.
+    fear_leaves_some_works: false,
     // Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     // (`econ::week`, docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found
     // of the whole basket, so that a shortage of banking or of services kills as hunger does.
@@ -536,6 +554,9 @@
     // of 18 countries, from The Statesman's Year-Book and, for Ethiopia, its own sources. Read at
     // load. Off, and for the countries still without a source: no army.
     forces_1925_minor: false,
+    // With forces_1925_minor: a country in both files gets the rows of both. Uruguay: its three
+    // ships from forces.ron and its army of 8,252 from forces_minor.ron. Off: no army for Uruguay.
+    forces_1925_join: false,
     // The quality of the armies of 1925 (`docs/war.pt-BR.md`, "Qualidade dos exércitos de 1925";
     // the owner's IA8): equipment by defence budget per soldier (the League's Armaments Year-Book
     // 1924, in dollars at the League's rates), training by the men's literacy. Off: every army of 1925 fully equipped and trained.
@@ -798,6 +819,11 @@
     // It costs legitimacy, is confirmed two months later where there are elections and voted after a
     // year. Needs `law_takes_time`. Off: the command does nothing.
     rule_by_decree: false,
+    // The generation as a method of production (docs/war.pt-BR.md, "Gerações como método de
+    // produção"; `refit` in data/military/peace.ron): the player chooses, type by type, the
+    // generation its forces change to and how fast, and the change ends on a date. The countries
+    // without a player change as before. Off: the command does nothing.
+    generation_choice: false,
     // Laws that take hold little by little (docs/politics.pt-BR.md, "Lei que entra aos poucos";
     // data/politics/rollout.ron): land tenure, ownership of industry and civil service. The country
     // keeps the part of it under each law; servants, the treasury's pay and the interest groups set

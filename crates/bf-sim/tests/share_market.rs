@@ -1,5 +1,8 @@
 //! The share market (switch `share_market`, off; docs/confidence.pt-BR.md, "A bolsa").
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
@@ -7,6 +10,7 @@ use bf_sim::econ::shares::{ONE, start};
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
 use laplace_schelling::Date;
+use old_war::before_126;
 
 fn data(rules: &str) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -61,7 +65,7 @@ fn a_save_keeps_the_shares() {
     let mut w = run("", Date::new(1925, 1, 9));
     // What is kept only to be shown (110) is not empty: the armies of January.
     w.records = Default::default();
-    let mut b = encode_world(&w, None).unwrap();
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     // The empty pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95), land's pay (94), rearmament (93), tension (92), claim memory (91), remainders (90), mood (89) and shares (88).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 13]);
     let at = WORLD_MAGIC.len();
@@ -96,7 +100,7 @@ fn the_mood_only_under_its_switch() {
     let mut w = run("confidence,share_market", Date::new(1925, 3, 2));
     // What is kept only to be shown (110) is not empty with the confidence on.
     w.records = Default::default();
-    let mut b = encode_world(&w, None).unwrap();
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     // The empty pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95), land's pay (94), rearmament (93), tension (92), claim memory (91), remainders (90) and mood (89).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 12]);
     let at = WORLD_MAGIC.len();

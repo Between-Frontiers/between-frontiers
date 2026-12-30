@@ -57,6 +57,7 @@ fn give(w: &mut GameWorld, tag: &str, key: &str, n: i64, generation: u8) {
         equipment: Vec::new(),
         training: Fixed::ONE,
         raised: true,
+        refit: Vec::new(),
     });
 }
 

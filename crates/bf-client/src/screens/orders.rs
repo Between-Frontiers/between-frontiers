@@ -8,6 +8,8 @@
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
 use bf_sim::war::Domain;
+use bf_sim::war::refit::{Block, Pace};
+use bf_ui_kit::figures::{Cell, CompareRow, Head, compare};
 use bf_ui_kit::orders::{
     Entry, Far, Lock, Queued, Rung, catalogue_head, ladder, lock_line, notice, queued_heads,
 };
@@ -23,7 +25,8 @@ use super::government::TabContext;
 use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
 use crate::orders_view::{
-    ArmsCap, Batch, Cancel, Line, OrderRow, Orderable, OrdersView, Progress, ThreatOrders, batches,
+    ArmsCap, Batch, Cancel, Change, Line, OrderRow, Orderable, OrdersView, Progress, ThreatOrders,
+    batches,
 };
 use crate::text::{country_name, money_short, month_year};
 
@@ -571,6 +574,10 @@ fn sheet(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView
     }
     bf_ui_kit::gap(ui, space::MD);
     generations(ui, cx, o);
+    if let Some(change) = &o.change {
+        bf_ui_kit::gap(ui, space::MD);
+        choose(ui, cx, o, change);
+    }
     // The old ones that take the new equipment by themselves.
     for r in modernized(&f.rows, &o.unit) {
         if let Some(m) = r.modernizing {
@@ -813,7 +820,7 @@ fn placed(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable
     let said = i18n.tr_args("orders-sent", &args);
     let undoes = p.undoes(view, settled, week_of(cx.snap.date));
     let undoes = (p.sent.last().copied()).filter(|_| undoes);
-    let index = row.map(|r| r.index);
+    let id = row.map(|r| r.id);
     let line = row.map(Line::of);
     beside_button(ui, |ui| {
         bf_ui_kit::body(ui, &said);
@@ -834,9 +841,9 @@ fn placed(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable
             let tip = i18n.tr_args("orders-undo-tip", &of);
             let undo = undo.on_hover_text(bf_ui_kit::tooltip_text(&tip));
             let pressed = undo.clicked() || keys::single(ui, "orders.undo", 'N', undo.rect);
-            // Its place in the queue is known once the view shows it.
-            if let (true, Some(index)) = (pressed, index) {
-                let gone = Cancel::of(cx.tag, &view.rows, view.queue, &[index]);
+            // Its number is known once the view shows it.
+            if let (true, Some(id)) = (pressed, id) {
+                let gone = Cancel::of(cx.tag, &view.rows, &[id]);
                 let st = &mut *cx.orders;
                 st.cancelled.push(gone);
                 st.settled = false;
@@ -1191,6 +1198,168 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
     }
 }
 
+/// The generation as a method of production: always the newest or one of them, by one click, with
+/// what is left to change, when the last one is ready and what it costs; then the pace and what
+/// stops it. What was clicked shows as chosen before the simulation takes it.
+fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
+    let i18n = cx.i18n;
+    let land = o.domain == Domain::Land;
+    let asked = (cx.orders.changing.as_ref())
+        .filter(|(unit, ..)| !cx.orders.settled && *unit == o.unit)
+        .map(|(_, generation, pace)| (*generation, *pace));
+    let (now, pace) = asked.unwrap_or((c.generation, c.pace));
+    let ruled = c.ruled || asked.is_some();
+    let how = if land { "land" } else { "built" };
+    bf_ui_kit::noted(ui, &i18n.tr(&format!("orders-change-tip-{how}")), |ui| {
+        bf_ui_kit::caption(ui, &i18n.tr(&format!("orders-change-{how}")))
+    });
+    let amount = |n: f64| unit_amount(i18n, &o.unit, o.domain, n, o.men);
+    let place = usize::from(pace == Pace::Fast);
+    let labels: Vec<String> = (c.ways.iter())
+        .map(|w| match w.generation {
+            Some(g) if o.ladder.len() > 1 => generation_name(i18n, &o.unit, g + 1),
+            Some(_) => i18n.tr("orders-change-only"),
+            None => match w.brings.and_then(|b| b[place].target) {
+                Some(g) if o.ladder.len() > 1 => {
+                    let of = [("generation", arg(ordinal(i18n, g + 1)))];
+                    i18n.tr_args("orders-change-newest-now", &of)
+                }
+                _ => i18n.tr("orders-change-newest"),
+            },
+        })
+        .collect();
+    let texts: Vec<[String; 3]> = (c.ways.iter())
+        .map(|w| {
+            let Some(b) = w.brings.map(|b| b[place]) else {
+                return Default::default();
+            };
+            let ready = match (b.done, b.ready) {
+                (true, _) => i18n.tr("orders-change-done"),
+                (false, Some(date)) => month_year(i18n, date),
+                (false, None) => i18n.tr("orders-change-never"),
+            };
+            [amount(b.left), ready, money_short(i18n, b.cost)]
+        })
+        .collect();
+    let cells: Vec<Vec<Cell<'_>>> = (texts.iter())
+        .map(|t| t.iter().map(|t| Cell::from(t.as_str())).collect())
+        .collect();
+    let lacks = |w: &crate::orders_view::Way| {
+        let g = w.generation.filter(|_| w.brings.is_none())?;
+        o.ladder.get(usize::from(g)).map(|r| &r.lacks_keys)
+    };
+    let needs: Vec<Option<String>> = (c.ways.iter())
+        .map(|w| {
+            let techs = arg(techs(i18n, lacks(w)?));
+            Some(i18n.tr_args("orders-lacks", &[("techs", techs)]))
+        })
+        .collect();
+    let rows: Vec<CompareRow<'_>> = (0..c.ways.len())
+        .map(|k| CompareRow {
+            label: &labels[k],
+            cells: &cells[k],
+            seal: None,
+            asked: None,
+            needs: needs[k].as_deref(),
+            picked: ruled && c.ways[k].generation == now && c.ways[k].brings.is_some(),
+            tip: "",
+        })
+        .collect();
+    let heads = ["left", "ready", "cost"].map(|h| {
+        let tip = i18n.tr(&format!("orders-change-{h}-tip"));
+        (i18n.tr(&format!("orders-change-{h}")), tip)
+    });
+    let heads = (heads.each_ref()).map(|(text, tip)| Head {
+        over: "",
+        text,
+        tip,
+    });
+    let mut pick = None;
+    let table = compare(ui, &heads, &rows, true);
+    for (k, rect) in table.rects {
+        let way = &c.ways[k];
+        if way.brings.is_none() {
+            continue;
+        }
+        let key = k.to_string();
+        let typed = keys::item(ui, 'X', format!("orders.change.{key}"), &key, rect);
+        if (table.pressed == Some(k) || typed) && !(ruled && way.generation == now) {
+            // Chosen while on hold: it is to go on.
+            let pace = if pace == Pace::Hold {
+                Pace::Normal
+            } else {
+                pace
+            };
+            pick = Some((way.generation, pace));
+        }
+    }
+    if let Some(techs) = table.link.and_then(|k| lacks(&c.ways[k])) {
+        *cx.open_technology = techs.first().cloned();
+    }
+    bf_ui_kit::gap(ui, space::SM);
+    let paces = [Pace::Normal, Pace::Fast, Pace::Hold];
+    let name = |p: Pace| match p {
+        Pace::Normal => "normal",
+        Pace::Fast => "fast",
+        Pace::Hold => "hold",
+    };
+    let options = paces.map(|p| (p, i18n.tr(&format!("orders-change-pace-{}", name(p)))));
+    let tips = ["1", "2", "3"].map(|n| keys::Tip::Item('J', format!("orders.change.pace.{n}"), n));
+    let mut wanted = pace;
+    if keys::segmented(ui, &mut wanted, &options, &tips) {
+        pick = Some((now, wanted));
+    }
+    // What the pace in force does, by the numbers of the choice in force.
+    let brings = c.brings(now, pace).filter(|b| b.left > 0.0 && ruled);
+    let line = match (pace, brings) {
+        (Pace::Hold, _) => Some(i18n.tr("orders-change-held")),
+        (_, Some(b)) if land => {
+            let of = [
+                ("class", arg(amount(b.class))),
+                ("together", arg(amount(b.together))),
+            ];
+            Some(i18n.tr_args("orders-change-classes", &of))
+        }
+        (Pace::Fast, Some(b)) => {
+            let of = [("class", arg(amount(b.class)))];
+            Some(i18n.tr_args("orders-change-january", &of))
+        }
+        (Pace::Normal, Some(_)) => Some(i18n.tr("orders-change-by-age")),
+        _ => None,
+    };
+    if let Some(line) = line {
+        bf_ui_kit::small(ui, &line);
+    }
+    if c.moving > 0.0 {
+        let of = [("amount", arg(amount(c.moving)))];
+        bf_ui_kit::small(ui, &i18n.tr_args("orders-change-moving", &of));
+    }
+    let stops = match c.blocked {
+        _ if asked.is_some() || c.asked => Some("orders-change-sent"),
+        _ if !ruled => Some("orders-change-none"),
+        Some(Block::Mobilized) => Some("orders-change-mobilized"),
+        Some(Block::CannotEquip) => Some("orders-change-cannot-equip"),
+        Some(Block::TreatyCap) => Some("orders-change-treaty-cap"),
+        Some(Block::Composition) => Some("orders-change-composition"),
+        Some(Block::Money) => Some("orders-change-money"),
+        Some(Block::Held) | None => None,
+    };
+    if let Some(key) = stops {
+        bf_ui_kit::gap(ui, space::SM);
+        notice(ui, false, |ui| bf_ui_kit::body(ui, &i18n.tr(key)));
+    }
+    if let Some((generation, pace)) = pick {
+        cx.commands.push(GameCommand::SetGeneration {
+            tag: cx.tag.to_owned(),
+            unit: o.unit.clone(),
+            generation,
+            pace,
+        });
+        cx.orders.changing = Some((o.unit.clone(), generation, pace));
+        cx.orders.settled = false;
+    }
+}
+
 /// A difference with its sign, or that there is none.
 fn signed(i18n: &I18n, d: f64, write: impl Fn(f64) -> String) -> String {
     let text = write(d.abs());
@@ -1346,8 +1515,7 @@ fn under_way_line(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     });
 }
 
-/// `CancelOrder` takes a position: when the order the player pointed at leaves the queue, another
-/// one takes its place, and what was said of it closes.
+/// What was said of an order closes when it leaves the queue.
 fn follow(st: &mut OrdersUi, view: &OrdersView) {
     st.cancel = st.cancel.take().and_then(|l| l.still(&view.rows));
     st.sought = (st.sought.take()).and_then(|(l, scroll)| Some((l.still(&view.rows)?, scroll)));
@@ -1433,7 +1601,7 @@ fn cancelling(d: Domain) -> &'static str {
 fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, undated: bool) {
     let i18n = cx.i18n;
     let r = &batch.row;
-    let orders = batch.indexes.len();
+    let orders = batch.ids.len();
     let many = [("n", Arg::Num(orders as f64))];
     let st = &mut *cx.orders;
     let several = (view.orderable.iter()).any(|o| o.unit == r.unit && o.ladder.len() > 1);
@@ -1476,8 +1644,8 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
     if !r.abroad.is_empty() {
         tip.push(bought(i18n, &r.abroad));
     }
-    let sought = (st.sought.as_ref()).is_some_and(|(l, _)| batch.indexes.contains(&l.index()));
-    let cancelled = |st: &OrdersUi| st.cancel.as_ref().is_some_and(|l| l.index() == r.index);
+    let sought = (st.sought.as_ref()).is_some_and(|(l, _)| batch.ids.contains(&l.id()));
+    let cancelled = |st: &OrdersUi| st.cancel.as_ref().is_some_and(|l| l.id() == r.id);
     let shown = Queued {
         troop: &r.unit,
         name: &name,
@@ -1497,11 +1665,11 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
     {
         ui.scroll_to_rect(shown.row.rect, Some(egui::Align::Center));
     }
-    let id = format!("orders.cancel.{}", r.index);
+    let id = format!("orders.cancel.{}", r.id);
     let key = (r.index + 1).to_string();
     if shown.cancel.clicked() || keys::item(ui, 'C', id, &key, shown.cancel.rect) {
         // The order itself, not the sum of the equal ones: `follow` looks for it in the queue.
-        st.cancel = (view.rows.iter().find(|x| x.index == r.index)).map(Line::of);
+        st.cancel = (view.rows.iter().find(|x| x.id == r.id)).map(Line::of);
         // The foot has no room for what cancelling does.
         st.queue_open = true;
     }
@@ -1511,7 +1679,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
     notice(ui, true, |ui| {
         bf_ui_kit::small(ui, &i18n.tr(cancelling(r.domain)));
         ui.horizontal(|ui| {
-            // While a command is on its way the places in the queue may be others.
+            // While a command is on its way the queue may be another.
             let on = st.settled;
             let all = match orders {
                 1 => i18n.tr("orders-cancel-yes"),
@@ -1523,7 +1691,7 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
                 .show(ui);
             let mut gone: &[u32] = &[];
             if on && (yes.clicked() || keys::single(ui, "orders.cancel.yes", 'Y', yes.rect)) {
-                gone = &batch.indexes;
+                gone = &batch.ids;
             }
             if orders > 1 {
                 let last = Button::secondary(&i18n.tr("orders-cancel-last"))
@@ -1532,11 +1700,11 @@ fn row(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, batch: &Batch, u
                     .show(ui);
                 if on && (last.clicked() || keys::single(ui, "orders.cancel.last", 'U', last.rect))
                 {
-                    gone = &batch.indexes[orders - 1..];
+                    gone = &batch.ids[orders - 1..];
                 }
             }
             if !gone.is_empty() {
-                let gone = Cancel::of(cx.tag, &view.rows, view.queue, gone);
+                let gone = Cancel::of(cx.tag, &view.rows, gone);
                 st.cancelled.push(gone);
                 st.cancel = None;
                 // What was ordered on this visit is no longer what the sheet said.

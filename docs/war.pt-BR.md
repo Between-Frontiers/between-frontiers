@@ -1720,7 +1720,15 @@ ensina: a experiência de combate segue na doutrina (`war::doctrine`).
   | República Dominicana (polícia nacional) | 3.000 | Costa Rica | 325 | | |
 
   - Islândia e Panamá não tinham exército, segundo a mesma fonte.
-  - Venezuela e Libéria aparecem na fonte sem um total do exército, e ficam sem linha.
+  - Venezuela e Libéria aparecem na fonte sem um total do exército, e ficam sem linha. O Sião também: a fonte dá dez
+    divisões e nenhum total (1928, pp. 1290–1291), e ele começa só com os três contratorpedeiros do `forces.ron`.
+  - **Uruguai (chave própria, `forces_1925_join`, desligada; ligada no perfil `play`).** O `forces.ron` só tinha os três
+    navios dele, e uma linha neste arquivo para um país que já está no outro era ignorada na carga: invadido, ele não
+    punha ninguém na linha. Com a chave, as linhas dos dois arquivos somam, e ele começa com 8.252 homens, o efetivo de
+    paz de 1926 (1928, p. 1364: 788 oficiais e 7.464 praças). Não são os 10.400 da edição de 1922, que descreve um
+    exército mais antigo e maior (21 batalhões de linha contra 19, 10 regimentos de cavalaria contra 9). A Guarda
+    Nacional, "nominalmente cerca de 100.000", fica de fora como as outras milícias. Número lido no texto do OCR, e não
+    na imagem da página: um 5 lido como 6 mudaria o total em algumas dezenas de homens. Só vale em campanha nova.
   - **Sem fonte, que não é o mesmo que sem exército:** San Marino, Mônaco, Liechtenstein, Andorra, Danzig, Tibete, Butão,
     Hejaz, Nejd, Iêmen, Omã, Kuwait, Transjordânia, Terra Nova, Sarre, Mongólia e Tuva.
   - Reserva, milícia e irregulares ficam de fora. Medida em 60 anos com cinco sementes: a regra não passou no
@@ -5910,6 +5918,51 @@ ficam em `GameWorld::force_ages`.
   - A janela de três meses é VALOR DE DESENHO: sempre ligada, a entrada nunca sairia, porque
     todo ano alguma coorte sai.
   - Teste `bf-client` `aging_warheads` e `aging_warheads_layout`; print 425.
+
+### Gerações como método de produção (chave `generation_choice`, desligada)
+
+Pedido do dono em 2026-12-29. Código em `war::refit`; os ganchos ficam em `war::system`
+(`country_week`, `deliver` e janeiro) e em `war::aging`. Muda o save (versão 126).
+
+- **Por quê:** `modernize` passa por semana 1/520 do que resta de cada formação à geração seguinte.
+  Com dinheiro sobrando, nada nessa regra termina: metade dos homens em 7 anos, 90 % em 23.
+- **O comando:** `SetGeneration` escolhe, por tipo, a geração (ou "sempre a mais nova") e o ritmo:
+  segurar, normal ou acelerado. Só vale para o país do jogador; os outros seguem `modernize`. O tipo
+  que o jogador nunca escolheu vai para a mais nova no ritmo normal.
+- **Em terra**, por turmas semanais:
+  - A turma é uma parcela do efetivo **do tipo no começo da troca**, então a última tem data. No
+    ritmo normal a força inteira entra em 8 anos; no acelerado, em 2.
+  - No mínimo 500 homens ficam em troca ao mesmo tempo, por menor que seja o tipo.
+  - A geração mais velha sai primeiro e vai direto à escolhida, sem passar pela do meio.
+  - A turma dura as semanas de treino do tipo. Quem entra fica com no máximo 70 % do treino e
+    combate assim até acabar. Os homens em troca são uma formação à parte (`Formation::refit`).
+  - Paga-se a diferença de equipamento entre as duas gerações; o depósito cobre primeiro. O que a
+    geração nova não usa vai ao depósito.
+- **No mar e no ar** nada muda no lugar (FN4, `force_aging`): com a escolha, o que sai por idade é
+  encomendado de novo na geração escolhida. O acelerado encomenda também, a cada janeiro, metade dos
+  que havia no começo, e o mais velho sai quando o substituto chega. Sem `force_aging`, o comando é
+  recusado para navios e aviões.
+- **Mudar no meio:** a turma aberta termina na geração para a qual entrou; a escolha nova vale para as
+  seguintes, com o efetivo recontado nesse dia. Segurar só deixa de abrir turmas.
+- **O que trava**, com o motivo guardado (`Block`): a mobilização, a técnica perdida, o teto de um
+  tratado, a composição que o jogador fixou (a automática não barra uma escolha dele) e a verba.
+- **O que é recusado** (`Refusal`): voltar a uma geração mais velha que a de quem já trocou, a geração
+  que o país não consegue equipar e os tipos estratégicos.
+- **Uma consulta só** (`refit::plan`) dá à prévia e à tela os homens por geração, os que estão em
+  troca, a data do fim, o custo e o que trava.
+- **De onde vêm os prazos** (`refit` em `data/military/peace.ron`):
+  - 8 anos: a troca britânica do Centurion pelo Chieftain. Prontos: 29 em 1965–66 e 124 em 1966–67
+    (HC Deb 22/1/1968, vol. 757, col. 161). Em março de 1970, "two-thirds complete" (HC Deb
+    12/3/1970, vol. 797, col. 1579). Últimas entregas previstas para 1973–74 (HC Deb 4/2/1970, vol.
+    795, col. 424). O fim é previsão; a confirmação não foi lida.
+  - 2 anos, 500 homens e 70 %: VALORES DE DESENHO, sem fonte.
+- **Encomendas com número:** cada encomenda tem um número que não se repete no país
+  (`ForceOrder::id`), e `CancelOrder` a procura por ele. Pela posição, uma encomenda entregue entre a
+  leitura da tela e o clique fazia cancelar a vizinha.
+- **Tela:** pasta Defesa, "Novas forças", folha do tipo (`orders::choose`). Uma tabela com "Sempre a mais
+  nova", cada geração que o país consegue equipar e a próxima que ele não consegue, com a tecnologia que
+  falta: o que falta trocar, o mês da última pronta e o equipamento a pagar. Um clique escolhe; embaixo,
+  o ritmo e o que trava. O perfil `play` liga a chave.
 
 ### O teto de ogivas do jogador (FN5, chave `warhead_cap`, desligada)
 

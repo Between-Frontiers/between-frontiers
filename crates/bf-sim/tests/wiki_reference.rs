@@ -37,6 +37,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "As famílias gastam tudo o que não poupam, por mais que passe das necessidades delas. Desligada, o que passa de 120 vezes o custo do conforto e do luxo vai para o fundo de investimento do país.",
     ),
     (
+        "country_not_for_sale",
+        "Em guerra, a IA só assina a união com o inimigo, ou a cessão do último estado que tem, depois de derrotada: o governo caiu, por falta de apoio ou com a terra tomada. Dinheiro não muda a resposta. Precisa de `negotiation` e `war_support`. Desligada, a terra não tem preço em guerra, e qualquer saldo positivo compra o país inteiro.",
+    ),
+    (
+        "even_peace",
+        "Em guerra, a IA aceita o acordo entre os líderes dos dois lados que não lhe dá nem lhe tira nada, como quando as forças dela não compram nada e o fim da guerra não lhe poupa gasto. A guerra acaba no dia da assinatura, e a IA pode repetir uma proposta seis meses depois da recusa. Precisa de `negotiation`. Desligada, a IA só aceita acordo com saldo acima de zero, a guerra acaba uma semana depois e a recusa vale até a mesa esquecê-la.",
+    ),
+    (
         "cost_by_building",
         "Cada prédio novo custa o capital que o ramo dele prende: a loja e a confecção ficam baratas, a ferrovia, a usina e a moradia ficam caras. Desligada, todo prédio custa três anos do valor que adiciona.",
     ),
@@ -453,6 +461,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com medo, a família guarda a poupança extra em vez de mandá-la ao fundo de investimento, e o investidor segura o dinheiro do fundo: o pânico derruba a venda e a obra em vez de virar mais obra. O dinheiro volta ao consumo e à obra aos poucos, conforme a confiança volta.",
     ),
     (
+        "fear_leaves_some_works",
+        "Mesmo em pânico, o investidor ainda libera para obra nova cerca de um terço do dinheiro parado do fundo a cada mês. Desligada, no fundo da confiança o fundo não abre obra nenhuma. Só age com `fear_keeps_money`.",
+    ),
+    (
         "fear_needs_states",
         "O país que perdeu o último estado não assusta mais ninguém, e a confiança dele fica no neutro; se voltar a ter estado, recomeça daí. Desligada, o mercado vazio segue em pânico para sempre e puxa para baixo quem lhe emprestou ou lhe deve.",
     ),
@@ -487,6 +499,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "forces_1925_minor",
         "Dezoito países sem exército no dado de 1925, como Cuba, Peru, Egito e Afeganistão, começam com a sua força permanente; os que não têm fonte seguem sem.",
+    ),
+    (
+        "forces_1925_join",
+        "Com `forces_1925_minor`, o Uruguai começa com o seu exército de 8.252 homens (efetivo de paz de 1926), além dos três navios. Vale para campanha nova; desligada, ele tem navios e nenhum exército.",
     ),
     (
         "forces_1925_quality",
@@ -843,6 +859,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "rule_by_decree",
         "Decreto: numa emergência ligada ao assunto, ou com a lei de poderes de exceção, quem joga pode pôr uma lei em vigor no dia seguinte, sem votação. Custa legitimidade conforme a força dos grupos contrários, enquanto o decreto durar. Onde há eleição, a oposição pode derrubar o decreto dois meses depois; aos doze meses há votação. Derrubado, volta a lei anterior, o assunto descansa dois anos e a perda é cobrada de novo. Um decreto por vez, só no país de quem joga. Precisa da lei que leva tempo. Desligada, a ordem não faz nada.",
+    ),
+    (
+        "generation_choice",
+        "Geração como método de produção: quem joga escolhe, tipo por tipo, para qual geração as tropas mudam e em que ritmo, e a mudança tem data para acabar. Em terra os homens trocam por turmas semanais: a força inteira em 8 anos no ritmo normal ou em 2 no acelerado, com parte do treino perdida durante a troca. No mar e no ar o que sai por idade é encomendado de novo na geração escolhida, e o ritmo acelerado adianta a troca. Os países sem jogador mudam como antes. Desligada, uma parte do que resta passa à geração seguinte a cada semana, e a mudança nunca termina.",
     ),
     (
         "laws_take_hold",
