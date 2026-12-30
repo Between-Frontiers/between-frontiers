@@ -476,7 +476,8 @@ fn an_order_of_the_first_days_waits_and_can_be_undone() {
             }
             let given = "Ordem dada, vale a partir de 6 de janeiro de 1925";
             lever_case::press(&mut h, &lever);
-            assert!(said(&h, given), "{lever}: the order is not told");
+            let kept = &game(&h).snapshot().waiting.given;
+            assert!(said(&h, given), "{lever}: the order is not told: {kept:?}");
             assert!(!said(&h, &lever), "{lever}: it can be given twice");
             assert_eq!(game(&h).snapshot().waiting.given.len(), 1);
             let row = |n: &common::layout::Node| n.label.contains(given);
@@ -530,10 +531,15 @@ fn after(data: &GameData, tag: &str, days: u32) -> (H, Session) {
     for _ in 0..days {
         s.sim.step();
     }
-    let user = std::env::temp_dir().join(format!("bf-wait-{tag}-{days}-{}", std::process::id()));
+    // Its own folder: the tests run side by side, and a campaign whose world another one took away
+    // opens anew on the first day.
+    static OPENED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let nth = OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let user = std::env::temp_dir().join(format!("bf-wait-{}-{nth}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
     pick_case::open(&mut h, &user, &s, tag);
+    assert_eq!(game(&h).snapshot().date, s.clock().date);
     let _ = std::fs::remove_dir_all(&user);
     (h, s)
 }
