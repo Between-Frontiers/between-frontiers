@@ -74,13 +74,18 @@ fn a_work_refused_says_why_and_changes_nothing() {
 fn a_line_refused_says_why_and_is_not_asked_for() {
     let (_data, mut s) = session(Date::new(1925, 1, 7));
     let (mine, abroad) = regions(&s);
-    let line = {
-        let lines = &s.world().power_lines.lines;
-        let own = lines
-            .iter()
-            .find(|l| mine.contains(&l.a) && mine.contains(&l.b));
-        own.expect("a line of the country").clone()
-    };
+    // Two states of the country that touch and have no line between them, the lower index first.
+    let w = s.world();
+    assert!(w.power_lines.opened, "the first week opens the lines");
+    let all = &w.power_lines.lines;
+    let ours = all.iter().filter(|l| mine.contains(&l.a)).count();
+    println!("lines: {} in the world, {ours} of the country", all.len());
+    let bare = |a: u32, b: u32| !all.iter().any(|l| (l.a, l.b) == (a, b));
+    let near = |a: u32| w.econ.regions[a as usize].neighbours.iter().copied();
+    let (a, b) = (mine.iter())
+        .flat_map(|&a| near(a).map(move |b| (a, b)))
+        .find(|&(a, b)| a < b && mine.contains(&b) && bare(a, b))
+        .expect("two states that touch");
     let build = |a, b, class| GameCommand::BuildLine {
         tag: "USA".into(),
         a,
@@ -97,16 +102,16 @@ fn a_line_refused_says_why_and_is_not_asked_for() {
         .collect()
     };
     // The strongest class, which nobody knows how to string in 1925; and a state far away.
-    s.submit(build(line.a, line.b, 2));
-    s.submit(build(line.a, abroad, 0));
+    s.submit(build(a, b, 2));
+    s.submit(build(a, abroad, 0));
     assert_eq!(whys(&mut s), [LineRefusal::Unknown, LineRefusal::Apart]);
     assert!(s.world().power_lines.requests.is_empty());
 
-    s.submit(build(line.a, line.b, line.class));
+    s.submit(build(a, b, 0));
     assert!(whys(&mut s).is_empty());
     s.sim.step();
     let works = &s.world().power_lines.works;
-    assert!(works.iter().any(|w| (w.a, w.b) == (line.a, line.b)));
-    s.submit(build(line.a, line.b, line.class));
+    assert!(works.iter().any(|w| (w.a, w.b) == (a, b)));
+    s.submit(build(a, b, 0));
     assert_eq!(whys(&mut s), [LineRefusal::Underway]);
 }
