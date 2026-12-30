@@ -23,6 +23,7 @@ pub mod forecast;
 pub mod foreign_capital_view;
 pub mod fronts_view;
 pub mod gold_view;
+pub mod gold_weeks;
 pub mod good_situation;
 pub mod goods_view;
 pub mod governing_view;

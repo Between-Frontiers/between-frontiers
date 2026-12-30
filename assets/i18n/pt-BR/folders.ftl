@@ -90,7 +90,7 @@ folder-offers-hint = Atos raros que uma pasta do governo só faz com a sua assin
 folder-offer-embargo = Embargo { A($country) }
 folder-offer-lift = Levantar o embargo { A($country) }
 folder-offer-devalue = Desvalorizar a moeda e ficar no ouro
-folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora e as exportações ficam mais baratas lá fora. O país continua no padrão-ouro.
+folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora. O país continua no padrão-ouro.
 folder-offer-by = Proposta da { $folder }, desde { $when }.
 folder-offer-why = Por quê
 folder-offer-changes = O que muda

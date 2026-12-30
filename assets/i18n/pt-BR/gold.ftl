@@ -5,8 +5,6 @@ gold-points = { $value } { $n ->
    *[other] pontos percentuais
 }
 gold-title = Câmbio e reservas
-gold-basis = O banco central segura a paridade enquanto as reservas cobrem a moeda que emitiu. Mudar de regime é decisão das Agendas.
-gold-regime = Regime de câmbio
 gold-regime-float = Câmbio flutuante
 gold-regime-gold = Padrão-ouro
 gold-regime-control = Câmbio fixo com controle
@@ -16,10 +14,12 @@ gold-regime-control-tip = A paridade fica, mas atrás do controle cambial: sem a
 gold-by-rule = decidido pelo banco central
 gold-by-government = fixado pelo governo
 gold-pending = Pedido ao governo: { $choice }. Vale na próxima semana.
-gold-parity = Paridade
-gold-parity-value = { $parity } (câmbio de hoje { $today })
-gold-parity-tip = Índice do câmbio, 1925 = 100. A paridade é o câmbio que o banco central segura.
-gold-cover-line = Cobertura { $cover } · legal { $legal } · piso { $floor }
+gold-regime-by = Regime { $by }.
+gold-worth-value = { $share } do valor de 1925
+gold-chart-worth = Valor da moeda desde a abertura desta partida, % do valor de 1925. Para cima, moeda mais forte.
+gold-chart-reserves = Reservas desde a abertura desta partida
+gold-cover-line = As reservas cobrem { $cover } da moeda emitida · mínimo por lei { $legal } · limite para sair do ouro { $floor }
+gold-cover-line-off = As reservas cobrem { $cover } da moeda emitida · mínimo por lei { $legal } · limite para sair do ouro { $floor } · só pesa no ouro
 gold-cover-tip = Cobertura: ouro e divisas do banco central, à taxa de câmbio real, sobre a base monetária (as notas e os depósitos do banco: o que o jogo emitiu, títulos e crédito, mais o resto da base de 1925). Vai de −1000 % a +1000 %. A marca branca é a cobertura legal; a vermelha, o piso.
 gold-below-legal = Abaixo da cobertura legal há { $weeks } { $weeks ->
     [one] semana

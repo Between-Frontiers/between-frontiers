@@ -76,6 +76,8 @@ pub struct GoldView {
     /// The debt in foreign money, as a share of the GDP, from which a country that leaves gold
     /// goes behind exchange control instead of floating.
     pub control_debt: f64,
+    /// Worth and reserves week by week since this session opened (`crate::gold_weeks`).
+    pub weeks: std::sync::Arc<Vec<crate::gold_weeks::GoldWeek>>,
 }
 
 /// The choices of regime the Agendas offer, in order.
@@ -181,6 +183,7 @@ pub fn read(
         lends: m.money.subordinate(year),
         risk_band,
         control_debt: f(rules.control_debt),
+        weeks: std::sync::Arc::default(),
     })
 }
 

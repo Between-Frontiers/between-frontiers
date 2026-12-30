@@ -90,7 +90,7 @@ folder-offers-hint = Rare acts a government folder carries out only with your si
 folder-offer-embargo = Embargo on { ART($country) }
 folder-offer-lift = Lift the embargo on { ART($country) }
 folder-offer-devalue = Devalue and stay on gold
-folder-offer-devalue-means = The parity goes from { $from } to { $to } (1925 = 100), { $share } at once, next week: the reserves cover more of the money and exports get cheaper abroad. The country stays on the gold standard.
+folder-offer-devalue-means = The parity goes from { $from } to { $to } (1925 = 100), { $share } at once, next week: the reserves cover more of the money. The country stays on the gold standard.
 folder-offer-by = Proposed by the { $folder }, since { $when }.
 folder-offer-why = Why
 folder-offer-changes = What changes

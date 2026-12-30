@@ -5,8 +5,6 @@ gold-points = { $value } { $n ->
    *[other] percentage points
 }
 gold-title = Exchange and reserves
-gold-basis = The central bank holds the parity while its reserves cover the money it issued. Changing the regime is a decision of the Agendas.
-gold-regime = Exchange regime
 gold-regime-float = Floating exchange rate
 gold-regime-gold = Gold standard
 gold-regime-control = Fixed rate with controls
@@ -16,10 +14,12 @@ gold-regime-control-tip = The parity holds, behind exchange control: no cover ru
 gold-by-rule = decided by the central bank
 gold-by-government = set by the government
 gold-pending = Asked of the government: { $choice }. Takes effect next week.
-gold-parity = Parity
-gold-parity-value = { $parity } (today's exchange rate { $today })
-gold-parity-tip = Exchange rate index, 1925 = 100. The parity is the rate the central bank holds.
-gold-cover-line = Cover { $cover } · legal { $legal } · floor { $floor }
+gold-regime-by = Regime { $by }.
+gold-worth-value = { $share } of its 1925 worth
+gold-chart-worth = The currency's worth since this game was opened, % of its 1925 worth. Upward, a stronger currency.
+gold-chart-reserves = Reserves since this game was opened
+gold-cover-line = The reserves cover { $cover } of the money issued · legal minimum { $legal } · limit for leaving gold { $floor }
+gold-cover-line-off = The reserves cover { $cover } of the money issued · legal minimum { $legal } · limit for leaving gold { $floor } · it only weighs on gold
 gold-cover-tip = Cover: the central bank's gold and foreign exchange, at the real exchange rate, over the monetary base (the bank's notes and deposits: what the game issued, bonds and credit, plus the rest of the 1925 base). It runs from −1000% to +1000%. The white mark is the legal cover; the red one, the floor.
 gold-below-legal = Below the legal cover for { $weeks } { $weeks ->
     [one] week
