@@ -331,10 +331,9 @@ pub fn opened(
                 Act::Command(_) => "methods-do-release",
             });
             let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
-            if b.clicked() || keys::single(ui, "methods.do", 'D', b.rect) {
-                if sent(ui, v, k, target, &a) {
-                    out = Some(a);
-                }
+            let asked = b.clicked() || keys::single(ui, "methods.do", 'D', b.rect);
+            if asked && sent(ui, v, k, target, &a) {
+                out = Some(a);
             }
         }
         if k.methods.len() > 1 {

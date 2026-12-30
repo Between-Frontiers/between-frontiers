@@ -580,8 +580,8 @@ fn the_schooling_is_told_from_the_first_day() {
         let (mut h, _) = after(&data, "BRA", days);
         h.key_press(egui::Key::Y);
         settle(&mut h);
-        let title = nodes(&h).into_iter().map(|n| n.label);
-        let title = (title.filter(|l| l.starts_with("Educação: "))).next();
+        let mut titles = nodes(&h).into_iter().map(|n| n.label);
+        let title = titles.find(|l| l.starts_with("Educação: "));
         let title = title.unwrap_or_else(|| panic!("day {days}: no schooling"));
         let reached = tr(&h, "population-schooling-short");
         if !said(&h, &reached) {
