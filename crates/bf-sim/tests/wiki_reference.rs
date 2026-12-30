@@ -249,6 +249,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Guerra civil em qualquer país: por forma de governo, como na regra comum, ou por terra, onde o camponês paga renda alta e passa fome, medido estado por estado. O governo recusa a lei que faz os seus grupos perderem, e a recusa acelera o movimento. Os rebeldes se levantam onde a causa é forte e há pouca tropa, nunca na capital, com um teto de homens em armas e de baixas. Precisa de `civil_war`. Desligada, só a China e a Espanha podem se dividir, e só por forma de governo.",
     ),
     (
+        "state_tension",
+        "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.",
+    ),
+    (
         "claim_waits_treaty",
         "Onde um tratado em vigor marca quando se decide o destino de uma terra, quem a reivindica espera esse ano: antes dele não a exige, não tem motivo de guerra por ela nem entra em guerra alheia para tomá-la, a IA dele não propõe comprá-la, e a reivindicação só pesa na hostilidade. Em 1925 só o Sarre tem data, 1935. Desligada, a exigência vale desde o primeiro ano da reivindicação.",
     ),
