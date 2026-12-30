@@ -139,6 +139,12 @@ tentativas de antes (da versão mais nova para a mais velha, com a cauda de list
 completada). Um save de versão mais nova que o jogo não abre: a tela de Campanhas diz qual
 versão gravou e qual o jogo lê. Um save danificado também aparece com explicação.
 
+**Mundo que sumiu.** Só campanha nunca jogada ganha um mundo novo ao abrir (`saves::world`). Se ela
+já foi jogada e o `world.lss` não está na pasta, o jogo não abre, não grava nada e diz que falta o
+arquivo; dá para devolvê-lo à pasta ou voltar a um ponto. "Já jogada" é a marca `started` do
+`campaign.ron`, escrita com o primeiro save; nas campanhas de antes da marca, é a data diferente de
+1/1/1925 ou haver ponto de restauração.
+
 ### A regra, em três linhas
 
 1. Todo PR que muda o que o `GameWorld` grava sobe `save_format::WORLD_VERSION`.

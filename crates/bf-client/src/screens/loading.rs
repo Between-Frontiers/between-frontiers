@@ -49,10 +49,9 @@ impl Stage {
     }
 
     fn of(save: &Save) -> &'static [Self] {
-        if save.dir.join(saves::WORLD_FILE).is_file() {
-            Self::SAVED
-        } else {
-            Self::NEW
+        match saves::world(save) {
+            saves::World::New => Self::NEW,
+            _ => Self::SAVED,
         }
     }
 }
@@ -71,10 +70,11 @@ pub struct Ready {
 }
 
 /// Opens the campaign's engine save, or starts the simulation when the campaign has none yet (a
-/// country was just chosen). `at` hears each stage as it begins.
+/// country was just chosen). One already played whose world is gone does not open: a new world
+/// would take the lost one's place. `at` hears each stage as it begins.
 pub fn prepare(
     data_dir: &Path,
-    save: Save,
+    mut save: Save,
     ctx: &egui::Context,
     at: impl Fn(Stage),
 ) -> Result<Ready, String> {
@@ -86,12 +86,16 @@ pub fn prepare(
     };
     at(Stage::Data);
     let path = save.dir.join(saves::WORLD_FILE);
+    let new = match saves::world(&save) {
+        saves::World::New => true,
+        saves::World::Saved => false,
+        saves::World::Missing => return Err(format!("{} is missing", path.display())),
+    };
     let root = data_dir.parent().ok_or("data folder has no parent")?;
     let data = saves::game_data(root, &save.meta)?;
     let rules = Some(data.rules());
     done(Stage::Data);
 
-    let new = !path.is_file();
     let session = if new {
         at(Stage::World);
         let mut session = Session::new(
@@ -140,7 +144,13 @@ pub fn prepare(
     if new {
         at(Stage::File);
         sim.save(path, save.meta.name.clone())?;
+        save.meta.started = true;
+        saves::write(&save).map_err(|e| e.to_string())?;
         done(Stage::File);
+    } else if !save.meta.started {
+        // A campaign of before the mark. Should this fail, its next save writes it.
+        save.meta.started = true;
+        let _ = saves::write(&save);
     }
     Ok(Ready {
         save,
@@ -280,10 +290,12 @@ fn asked(i18n: &bf_i18n::I18n, state: &State) -> String {
 pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
     let mut out = state.hear(|| shared.tr("loading-stopped"));
     // The engine tells a damaged file in English; the campaigns have the same cause in words.
-    if let Some(Transition::Opened(Err(why))) = &mut out
-        && let saves::Readable::Damaged(cause) = saves::readable(&state.save)
-    {
-        *why = shared.tr(cause);
+    if let Some(Transition::Opened(Err(why))) = &mut out {
+        match saves::readable(&state.save) {
+            saves::Readable::Damaged(cause) => *why = shared.tr(cause),
+            saves::Readable::Missing => *why = shared.tr("saves-cause-missing"),
+            _ => {}
+        }
     }
     super::backdrop_map(shared, ui, rect, 0.2);
     ui.ctx().request_repaint();
