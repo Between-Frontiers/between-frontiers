@@ -145,6 +145,17 @@ struct Tip {
     footer: Vec<String>,
     /// The figure's closed years, for a chart under the summary.
     series: Option<Trend>,
+    /// How the figure moved, written beside its value.
+    change: Option<Change>,
+    /// The chart and the parts come first; the summary and the sources are small lines at the end.
+    chart_first: bool,
+}
+
+/// How a figure moved lately, written, and whether that is good news; `None` where it is neither.
+#[derive(Clone, Debug, PartialEq)]
+struct Change {
+    text: String,
+    good: Option<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -236,6 +247,8 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
                     breakdown: Vec::new(),
                     footer: Vec::new(),
                     series: None,
+                    change: None,
+                    chart_first: false,
                 },
                 value,
             },
@@ -518,6 +531,8 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         breakdown,
         footer,
         series: None,
+        change: None,
+        chart_first: false,
     };
 
     // Row 1: headline indicators with bars.
@@ -895,13 +910,19 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
     ];
     // The figures the simulation keeps year by year get their chart.
     let (mut row1, mut row2, row3) = (row1, row2, row3);
-    let chart_of = |which: Figure| figure_series(i18n, table, p, which);
-    row1[1].tip.series = chart_of(Figure::Literacy);
-    row1[2].tip.series = chart_of(Figure::Life);
-    row1[3].tip.series = chart_of(Figure::Urban);
-    row1[4].tip.series = chart_of(Figure::GdpPerCapita);
-    row2[0].tip.series = chart_of(Figure::Gdp);
-    row2[1].tip.series = chart_of(Figure::Population);
+    let chart = |tip: &mut Tip, which: Figure| {
+        tip.series = figure_series(i18n, table, p, which);
+        tip.change = figure_change(i18n, table, p, which);
+        tip.chart_first = tip.series.is_some();
+        // The parts stand right under the chart: nothing is said before them.
+        tip.summary.retain(|l| !tip.chart_first || *l != due);
+    };
+    chart(&mut row1[1].tip, Figure::Literacy);
+    chart(&mut row1[2].tip, Figure::Life);
+    chart(&mut row1[3].tip, Figure::Urban);
+    chart(&mut row1[4].tip, Figure::GdpPerCapita);
+    chart(&mut row2[0].tip, Figure::Gdp);
+    chart(&mut row2[1].tip, Figure::Population);
     (row1, row2, row3)
 }
 
@@ -935,6 +956,7 @@ fn corner_panel(
             _ => continue,
         };
         item.tip.series = figure_series(i18n, table, p, which);
+        item.tip.change = figure_change(i18n, table, p, which);
     }
     all.extend(extra_all);
     let mut chosen: Vec<(&'static str, Item)> = Vec::new();
@@ -1253,7 +1275,29 @@ fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
             );
         });
     });
+    if let Some(c) = &tip.change {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let ink = match c.good {
+                Some(true) => color::POSITIVE,
+                Some(false) => color::DANGER,
+                None => color::TEXT_MUTED,
+            };
+            ui.label(
+                egui::RichText::new(&c.text)
+                    .font(sans_semibold(size::SMALL))
+                    .color(ink),
+            );
+        });
+    }
     bf_ui_kit::divider(ui);
+    if tip.chart_first {
+        if let Some(series) = &tip.series {
+            series.show(ui);
+        }
+        tip_parts(ui, tip);
+        small_lines(ui, tip.footer.iter().chain(&tip.summary));
+        return;
+    }
     for line in tip.summary.iter().filter(|l| !l.is_empty()) {
         ui.label(
             egui::RichText::new(line)
@@ -1261,6 +1305,19 @@ fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
                 .color(color::TEXT),
         );
     }
+    tip_parts(ui, tip);
+    if let Some(series) = &tip.series {
+        series.show(ui);
+    }
+    if let Some(f) = &item.flow {
+        ui.add_space(space::XS);
+        super::primary::chart(ui, i18n, &f.weeks, 48.0, false);
+    }
+    small_lines(ui, tip.footer.iter());
+}
+
+/// The parts the value comes from, a row each.
+fn tip_parts(ui: &mut Ui, tip: &Tip) {
     for (label, value) in &tip.breakdown {
         ui.horizontal(|ui| {
             ui.add_space(space::MD);
@@ -1278,23 +1335,20 @@ fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
             });
         });
     }
-    if let Some(series) = &tip.series {
-        series.show(ui);
-    }
-    if let Some(f) = &item.flow {
+}
+
+/// The place in the world, the sources and what else is only for who asks, at a tip's end.
+fn small_lines<'a>(ui: &mut Ui, lines: impl Iterator<Item = &'a String>) {
+    let mut lines = lines.filter(|l| !l.is_empty()).peekable();
+    if lines.peek().is_some() {
         ui.add_space(space::XS);
-        super::primary::chart(ui, i18n, &f.weeks, 48.0, false);
     }
-    let footer: Vec<&String> = tip.footer.iter().filter(|l| !l.is_empty()).collect();
-    if !footer.is_empty() {
-        ui.add_space(space::XS);
-        for line in footer {
-            ui.label(
-                egui::RichText::new(line)
-                    .font(sans(size::CAPTION))
-                    .color(color::TEXT_FAINT),
-            );
-        }
+    for line in lines {
+        ui.label(
+            egui::RichText::new(line)
+                .font(sans(size::CAPTION))
+                .color(color::TEXT_FAINT),
+        );
     }
 }
 
@@ -1671,41 +1725,37 @@ fn figure_series(
     p: usize,
     which: Figure,
 ) -> Option<Trend> {
-    let (kind, points, colonies) = figure_points(table, p, which)?;
+    let (kind, mut points, colonies) = figure_points(table, p, which)?;
     let write = |v: f64| write_value(i18n, kind, v);
-    let in_points = |d: f64| {
-        let value = format!("{}{}", change_sign(d), i18n.decimal(d.abs(), 1));
-        i18n.tr_args("hud-series-points", &[("value", Arg::String(value))])
+    // The scale has no room for the units in words.
+    let mark = |v: f64| match kind {
+        SeriesKind::Count => i18n.compact_short(v),
+        SeriesKind::Percent => crate::text::pct_text(i18n, i18n.decimal(v, 0)),
+        SeriesKind::Years => i18n.decimal(v, 0),
+        _ => write(v),
     };
+    let pace = match which {
+        Figure::Gdp => paces(table, p),
+        _ => Vec::new(),
+    };
+    if points.len() < YEARS_FOR_A_LINE && pace.len() >= 2 {
+        let names = pace.iter().map(|x| crate::text::month_year(i18n, x.0));
+        let dated = pace.iter().map(|&((y, m), v)| (y * 12 + i32::from(m), v));
+        let top = pace.iter().map(|x| x.1.abs()).fold(0.0, f64::max);
+        let mut t = Trend::dated(dated.collect(), names.collect(), top * 0.1, mark);
+        t.texts = pace.iter().map(|x| write(x.1)).collect();
+        t.lines.push(i18n.tr("hud-series-pace"));
+        if colonies {
+            t.lines.push(i18n.tr("hud-series-pace-colonies"));
+        }
+        return Some(t);
+    }
     let mut lines = Vec::new();
     if points.len() >= 2 {
         let lo = points.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
         let hi = points.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max);
         let (last, before) = (points[points.len() - 1].1, points[points.len() - 2].1);
-        let change = match kind {
-            // A share moves in points; a count or a sum in percent.
-            SeriesKind::Share => {
-                let d = (last - before) * 100.0;
-                in_points(d)
-            }
-            SeriesKind::Percent => {
-                let d = last - before;
-                in_points(d)
-            }
-            SeriesKind::Years => {
-                let d = last - before;
-                format!("{}{}", change_sign(d), i18n.decimal(d.abs(), 1))
-            }
-            _ if before > 0.0 => {
-                let d = (last / before - 1.0) * 100.0;
-                format!(
-                    "{}{}",
-                    change_sign(d),
-                    crate::text::pct_text(i18n, i18n.decimal(d.abs(), 1))
-                )
-            }
-            _ => "—".into(),
-        };
+        let change = write_change(i18n, kind, before, last);
         lines.push(i18n.tr_args(
             "hud-series-stats",
             &[
@@ -1723,7 +1773,11 @@ fn figure_series(
             ],
         ));
     } else {
-        lines.push(i18n.tr("hud-series-few"));
+        // The months come first where the simulation reads them.
+        lines.push(i18n.tr(match which {
+            Figure::Gdp if table.paced => "hud-series-soon",
+            _ => "hud-series-few",
+        }));
     }
     if colonies
         && matches!(
@@ -1746,14 +1800,107 @@ fn figure_series(
         SeriesKind::Years => 5.0,
         _ => top * 0.1,
     };
-    // The scale has no room for the units in words.
-    let mark = |v: f64| match kind {
-        SeriesKind::Count => i18n.compact_short(v),
-        SeriesKind::Percent => crate::text::pct_text(i18n, i18n.decimal(v, 0)),
-        SeriesKind::Years => i18n.decimal(v, 0),
-        _ => write(v),
+    // The year under way ends the line, at the pace of its last month; a metropole has none alone.
+    let now = (pace.last().copied()).filter(|&((y, _), _)| {
+        !colonies && points.len() >= 2 && points.last().is_some_and(|last| last.0 < y)
+    });
+    if let Some((month, v)) = now {
+        points.push((month.0, v));
+        let month = Arg::String(crate::text::month_year(i18n, month));
+        lines.push(i18n.tr_args("hud-series-now", &[("month", month)]));
+    }
+    let mut t = Trend::new(points, lines, floor, mark);
+    t.texts = t.points.iter().map(|q| write(q.1)).collect();
+    if let (Some((month, _)), Some(text)) = (now, t.texts.last_mut()) {
+        text.push_str(&format!(" · {}", crate::text::month_year(i18n, month)));
+    }
+    Some(t)
+}
+
+/// The closed years a line of years asks for; the months tell the story before that.
+const YEARS_FOR_A_LINE: usize = 3;
+/// The months a pace is averaged over to compare it with the same months of the year before.
+const QUARTER: usize = 3;
+
+/// The months the pace of the country's GDP was read in, the oldest first.
+fn paces(table: &crate::world::FigureTable, p: usize) -> Vec<((i32, u8), f64)> {
+    let v = table.pace.get(p).map(Vec::as_slice).unwrap_or(&[]);
+    let (year, month) = table.month;
+    let next = year * 12 + i32::from(month) - 1;
+    let of = |k: usize| next - (v.len() - k) as i32;
+    (v.iter().enumerate())
+        .map(|(k, v)| {
+            let at = of(k);
+            ((at.div_euclid(12), at.rem_euclid(12) as u8 + 1), *v)
+        })
+        .collect()
+}
+
+/// How a value moved, as its kind is told: a share in points, a count or a sum in percent.
+fn write_change(i18n: &I18n, kind: SeriesKind, before: f64, now: f64) -> String {
+    let in_points = |d: f64| {
+        let value = format!("{}{}", change_sign(d), i18n.decimal(d.abs(), 1));
+        i18n.tr_args("hud-series-points", &[("value", Arg::String(value))])
     };
-    Some(Trend::new(points, lines, floor, mark))
+    match kind {
+        SeriesKind::Share => in_points((now - before) * 100.0),
+        SeriesKind::Percent => in_points(now - before),
+        SeriesKind::Years => {
+            let d = now - before;
+            format!("{}{}", change_sign(d), i18n.decimal(d.abs(), 1))
+        }
+        _ if before > 0.0 => {
+            let d = (now / before - 1.0) * 100.0;
+            let d = (change_sign(d), i18n.decimal(d.abs(), 1));
+            format!("{}{}", d.0, crate::text::pct_text(i18n, d.1))
+        }
+        _ => "—".into(),
+    }
+}
+
+/// How a figure moved: the GDP over twelve months, or since the first one read before there are as
+/// many; the others over the last closed year.
+fn figure_change(
+    i18n: &I18n,
+    table: &crate::world::FigureTable,
+    p: usize,
+    which: Figure,
+) -> Option<Change> {
+    let (kind, points, _) = figure_points(table, p, which)?;
+    let mean = |v: &[((i32, u8), f64)]| v.iter().map(|x| x.1).sum::<f64>() / v.len() as f64;
+    let pace = match which {
+        Figure::Gdp => paces(table, p),
+        _ => Vec::new(),
+    };
+    let (id, when, before, now) = if pace.len() >= 12 + QUARTER {
+        let (a, b) = (pace.len() - 12 - QUARTER, pace.len() - QUARTER);
+        let (a, b) = (mean(&pace[a..a + QUARTER]), mean(&pace[b..]));
+        ("hud-change-year", String::new(), a, b)
+    } else if pace.len() >= 2 {
+        let first = crate::text::month_year(i18n, pace[0].0);
+        ("hud-change-since", first, pace[0].1, pace[pace.len() - 1].1)
+    } else if let [.., before, last] = points[..] {
+        ("hud-change-in", last.0.to_string(), before.1, last.1)
+    } else {
+        return None;
+    };
+    let value = write_change(i18n, kind, before, now);
+    let up = match value.chars().next() {
+        Some('+') => Some(true),
+        Some('−') => Some(false),
+        _ => None,
+    };
+    let good = match which {
+        Figure::Debt => up.map(|u| !u),
+        // Neither is good by itself.
+        Figure::Inflation | Figure::Rate | Figure::Population | Figure::Urban => None,
+        _ => up,
+    };
+    let args = [("value", Arg::String(value)), ("when", Arg::String(when))];
+    Some(Change {
+        text: i18n.tr_args(id, &args),
+        good,
+    })
 }
 
 /// The chart of a figure, as the HUD's tips draw it, for another panel's hover (the country
@@ -1768,6 +1915,61 @@ pub fn figure_chart(ui: &mut Ui, i18n: &I18n, world: &World, p: usize, which: Fi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A table of one country, in May 1926, with the pace of its last months.
+    fn paced(pace: Vec<f64>) -> crate::world::FigureTable {
+        let mut t = crate::world::FigureTable::scenario(&[]);
+        t.source = Source::Live {
+            gdp_year: Some(1925),
+        };
+        t.pace = vec![pace];
+        t.paced = true;
+        t.month = (1926, 5);
+        t
+    }
+
+    fn english() -> I18n {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/i18n");
+        I18n::load(&dir, bf_i18n::Locale::En).expect("texts")
+    }
+
+    #[test]
+    fn the_months_of_the_pace_end_with_the_one_before_today() {
+        let t = paced((0..15).map(f64::from).collect());
+        let months = paces(&t, 0);
+        assert_eq!(months[0], ((1925, 2), 0.0));
+        assert_eq!(months[10], ((1925, 12), 10.0));
+        assert_eq!(months[11], ((1926, 1), 11.0));
+        assert_eq!(months[14], ((1926, 4), 14.0));
+    }
+
+    #[test]
+    fn the_gdp_moves_since_the_first_month_and_then_over_a_year() {
+        let i18n = english();
+        let change = |v: Vec<f64>| figure_change(&i18n, &paced(v), 0, Figure::Gdp);
+        assert_eq!(change(vec![100.0]), None);
+        let c = change(vec![100.0, 90.0, 95.0]).expect("three months");
+        assert_eq!(c.good, Some(false));
+        assert!(c.text.contains("5.0") && c.text.contains("since"), "{c:?}");
+        // The months between do not count, only the same three of the year before.
+        let mut year = vec![100.0; 3];
+        year.extend([10.0; 9]);
+        year.extend([110.0; 3]);
+        let c = change(year).expect("a year");
+        assert_eq!(c.good, Some(true));
+        assert!(c.text.contains("10.0") && c.text.contains("12"), "{c:?}");
+    }
+
+    #[test]
+    fn two_months_already_draw_the_gdp() {
+        let i18n = english();
+        let few = figure_series(&i18n, &paced(vec![1.0e9]), 0, Figure::Gdp).expect("a chart");
+        assert!(few.points.is_empty());
+        assert_eq!(few.lines, [i18n.tr("hud-series-soon")]);
+        let t = figure_series(&i18n, &paced(vec![1.0e9, 1.1e9]), 0, Figure::Gdp).expect("a chart");
+        assert_eq!(t.points.len(), 2);
+        assert_eq!(t.points[1].0 - t.points[0].0, 1);
+    }
 
     #[test]
     fn a_change_that_rounds_to_zero_has_no_sign() {

@@ -339,6 +339,8 @@ fn figures_of(
         Some(f) if !week_closed => Some(Arc::clone(f)),
         _ => crate::live::read(session.world(), date, last.map(|f| &**f))
             .map(|mut l| {
+                // Before its first reading too: the tip says the line is coming.
+                l.paced |= rules.as_ref().is_some_and(|r| r.switches.economic_crisis);
                 if let Some(f) = month {
                     l.media.clone_from(&f.media);
                     l.traded = Arc::clone(&f.traded);
