@@ -2270,6 +2270,7 @@ impl SimHandle {
         let hash = short(&session.state_hash());
         let mut first = snapshot_of(&seen, on, (true, 2), hash, monthly.clone(), &rules);
         first.waiting = Arc::new(crate::waiting::Waiting::read(&session));
+        tell_tax(&mut first, None);
         drop(foreseen);
         let snapshot = Arc::new(Mutex::new(first));
         let (tx, rx) = channel();
@@ -2562,6 +2563,15 @@ fn drain(
     }
 }
 
+/// The income tax a step of the player's starts from: as last `asked` for, or what stands for it
+/// in a campaign just opened.
+fn tell_tax(snap: &mut Snapshot, asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>) {
+    if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
+        g.tax_asked =
+            (asked.filter(|r| g.charges(*r))).or_else(|| g.whole_rates().filter(|r| g.charges(*r)));
+    }
+}
+
 fn run(
     mut session: Session,
     rules: Rules,
@@ -2730,10 +2740,7 @@ fn run(
             snap.waiting = Arc::new(crate::waiting::Waiting::read(&session));
             snap.dropped = ctl.refusals.told();
             snap.applied = ctl.applied;
-            if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
-                g.tax_asked = (ctl.tax_asked.filter(|r| g.charges(*r)))
-                    .or_else(|| g.whole_rates().filter(|r| g.charges(*r)));
-            }
+            tell_tax(&mut snap, ctl.tax_asked);
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
         }
