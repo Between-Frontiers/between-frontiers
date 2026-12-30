@@ -339,16 +339,7 @@ impl Choices<'_> {
 }
 
 fn arrow(ui: &Ui, c: egui::Pos2, open: bool) {
-    let tip = if open {
-        [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-    } else {
-        [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-    };
-    ui.painter().add(egui::Shape::convex_polygon(
-        tip.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
-        ink(ui).text_muted,
-        Stroke::NONE,
-    ));
+    crate::icons::fold_mark(ui.painter(), c, open, ink(ui).text_muted);
 }
 
 fn draw_link(ui: &Ui, to: &Response, area: Rect, words: Arc<Galley>, r: &Choice<'_>) {

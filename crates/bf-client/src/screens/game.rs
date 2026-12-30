@@ -751,7 +751,8 @@ impl State {
         }
     }
 
-    fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) {
+    /// Writes the campaign and waits for it. False when it could not, which the notice explains.
+    pub fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) -> bool {
         // Saves in flight were queued first: this one's world lands after theirs and wins.
         for w in &mut self.writing {
             w.world = None;
@@ -765,6 +766,7 @@ impl State {
                 self.save.meta.name.clone(),
             )
             .and_then(|()| saves::write(&self.save).map_err(|e| e.to_string()));
+        let written = result.is_ok();
         match result {
             Ok(()) if announce => shared.toast(shared.tr("game-menu-saved"), now),
             Ok(()) => {}
@@ -775,6 +777,7 @@ impl State {
                 shared.toast(msg, now);
             }
         }
+        written
     }
 }
 

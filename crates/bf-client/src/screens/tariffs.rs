@@ -454,24 +454,7 @@ fn category(
     }
     // The disclosure triangle: down when open, right when closed.
     let at = rect.left_center() + vec2(space::XS + 5.0, 0.0);
-    let tri = if open {
-        vec![
-            at + vec2(-5.0, -3.0),
-            at + vec2(5.0, -3.0),
-            at + vec2(0.0, 4.0),
-        ]
-    } else {
-        vec![
-            at + vec2(-3.0, -5.0),
-            at + vec2(4.0, 0.0),
-            at + vec2(-3.0, 5.0),
-        ]
-    };
-    painter.add(egui::Shape::convex_polygon(
-        tri,
-        ink(ui).text_muted,
-        egui::Stroke::NONE,
-    ));
+    bf_ui_kit::fold_mark(painter, at, open, ink(ui).text_muted);
     let left = painter.text(
         rect.left_center() + vec2(space::XS + 16.0, 0.0),
         egui::Align2::LEFT_CENTER,

@@ -261,6 +261,10 @@ pub struct App {
     pub shared: Shared,
     pub screen: Screen,
     pub sound: crate::sound::Mixer,
+    /// The system leaves the window's bar to the game ([`crate::window_bar`]).
+    pub own_bar: bool,
+    /// The system took the pointer to move or resize the window, and will not say it was let go.
+    let_go: bool,
 }
 
 impl App {
@@ -341,6 +345,8 @@ impl App {
             shared,
             screen: Screen::Menu,
             sound,
+            own_bar: crate::window_bar::left_to_us(),
+            let_go: false,
         }
     }
 
@@ -633,11 +639,34 @@ fn opened_screen(
     }
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+impl App {
+    /// The window has the game's own bar: not in full screen, nor without a border.
+    pub fn bar_shown(&self) -> bool {
+        self.own_bar && self.shared.settings.display.mode == crate::display::Mode::Windowed
+    }
+
+    /// The window was asked to close, by its button or by the system: the campaign is written
+    /// first, as by the game menu's exit. When it could not be, the window stays and says why.
+    fn close_requested(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        let mut screen = &mut self.screen;
+        while let Screen::Settings(back) = screen {
+            screen = back;
+        }
+        if let Screen::Game(state) = screen
+            && !state.write(&mut self.shared, now, false)
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        }
+    }
+
+    fn frame(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         apply_scale(ui.ctx(), self.shared.scale_choice());
         if std::mem::take(&mut self.shared.display_dirty) {
-            crate::display::apply(ui.ctx(), self.shared.settings.display);
+            crate::display::apply(ui.ctx(), self.shared.settings.display, self.own_bar);
         }
         if std::mem::take(&mut self.shared.map_gpu_dirty)
             && let (Some(rs), Some(map)) = (frame.wgpu_render_state(), &self.shared.map)
@@ -672,6 +701,39 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.play_sounds(ui.ctx());
+    }
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if !self.own_bar {
+            return;
+        }
+        raw.safe_area_insets = Some(crate::window_bar::insets(self.bar_shown()));
+        if std::mem::take(&mut self.let_go)
+            && let Some(pos) = ctx.pointer_latest_pos()
+        {
+            raw.events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: raw.modifiers,
+            });
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        self.close_requested(ui.ctx());
+        if !self.bar_shown() {
+            self.frame(ui, frame);
+            return;
+        }
+        let body = ui.ctx().content_rect();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+            ui.set_clip_rect(body);
+            self.frame(ui, frame);
+        });
+        self.let_go = crate::window_bar::show(ui, &self.shared.i18n);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

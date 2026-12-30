@@ -73,6 +73,7 @@ pub mod waiting;
 pub mod war_economy_view;
 pub mod war_view;
 pub mod watched;
+pub mod window_bar;
 pub mod works_forecast;
 pub mod works_view;
 pub mod world;

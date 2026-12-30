@@ -30,3 +30,9 @@ settings-display-monitor = Este monitor: { $w } × { $h }. Para jogar em outro m
 settings-display-keep-ask = Manter esta tela? Volta à anterior em { $seconds } s.
 cmd-system-fullscreen = Tela cheia (liga e desliga)
     .short = Tela cheia
+
+# The bar of the window, where the game draws it (GNOME on Wayland).
+window-minimize = Minimizar
+window-maximize = Maximizar
+window-restore = Voltar ao tamanho
+window-close = Fechar o jogo

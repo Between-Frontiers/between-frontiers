@@ -62,7 +62,7 @@ works-new-factories = State factories
 works-new-factories-note = The treasury pays the work, and the levels are the state's: their profit or loss goes to the budget, and they do not close for losses (only you close them, in the state's panel). The factory runs the method of the country's other plants of the kind, or the one the government fixed.
 works-search = Search a building
 works-search-none = No building by that name.
-works-sector = { $marker } { $sector } · { $n }
+works-sector = { $sector } · { $n }
 works-fits = { $states ->
     [one] fits 1 state
    *[other] fits { $states } states

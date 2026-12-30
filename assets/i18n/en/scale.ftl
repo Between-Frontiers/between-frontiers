@@ -30,3 +30,9 @@ settings-display-monitor = This monitor: { $w } × { $h }. To play on another mo
 settings-display-keep-ask = Keep this display? It goes back to the previous one in { $seconds } s.
 cmd-system-fullscreen = Full screen (on and off)
     .short = Full screen
+
+# The bar of the window, where the game draws it (GNOME on Wayland).
+window-minimize = Minimize
+window-maximize = Maximize
+window-restore = Restore the size
+window-close = Close the game
