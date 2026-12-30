@@ -508,24 +508,19 @@ fn buildings(
             } else {
                 Layout::left_to_right(Align::Center)
             };
-            let r = ui
-                .scope_builder(
-                    egui::UiBuilder::new().max_rect(cell_rect).layout(layout),
-                    |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(text)
-                                    .font(bf_ui_kit::theme::sans_semibold(size::SMALL))
-                                    .color(color::TEXT_MUTED),
-                            )
-                            .sense(Sense::click())
-                            .selectable(false)
-                            .wrap_mode(egui::TextWrapMode::Extend),
-                        )
-                    },
+            let r = super::works::aside(ui, cell_rect, layout, |ui| {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(text)
+                            .font(bf_ui_kit::theme::sans_semibold(size::SMALL))
+                            .color(color::TEXT_MUTED),
+                    )
+                    .sense(Sense::click())
+                    .selectable(false)
+                    .wrap_mode(egui::TextWrapMode::Extend),
                 )
-                .inner
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            })
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
             let typed = keys::item(
                 ui,
                 'O',
@@ -848,7 +843,7 @@ fn cell(ui: &mut Ui, r: Rect, s: &str, c: egui::Color32, right: bool) -> egui::R
     } else {
         Layout::left_to_right(Align::Center)
     };
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(layout), |ui| {
+    super::works::aside(ui, r, layout, |ui| {
         let font = bf_ui_kit::theme::sans(size::SMALL);
         let font = if right { figure(ui, font) } else { font };
         let label = egui::Label::new(RichText::new(s).font(font).color(c)).selectable(false);
@@ -864,7 +859,6 @@ fn cell(ui: &mut Ui, r: Rect, s: &str, c: egui::Color32, right: bool) -> egui::R
             )
         }
     })
-    .inner
 }
 
 /// The kind's states, under its line: the state and the method its plant runs, then the same
