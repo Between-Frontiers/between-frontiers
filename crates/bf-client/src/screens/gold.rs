@@ -1,24 +1,26 @@
 //! The money tab's "Exchange and reserves" (gold standard slice 5): the regime and its parity,
 //! the cover against the legal cover and the floor, what the rule does below them, the posture
 //! on gold (the historical rule or one the government fixes), the reserves by currency, and
-//! capital controls in two steps. Shown only with the gold standard on; changing the regime is
-//! a decision of the Agendas.
+//! the state of the capital controls. Shown only with the gold standard on; changing the regime
+//! and turning the controls on or off are decisions of the Agendas.
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::delegation::Lever;
 use bf_sim::econ::gold::{GoldChoice, Posture, Regime};
 use bf_sim::game::GameCommand;
+use bf_ui_kit::ink;
 use bf_ui_kit::tokens::space;
-use bf_ui_kit::{Button, ButtonSize, ink};
 use egui::{Rect, Stroke, Ui, Vec2};
 
 use super::budget::pct;
 use super::gov_ui::Account;
 use super::government::TabContext;
 use super::money_folder::{self, Holder};
+use crate::forecast::{self, Closes};
 use crate::gold_view::GoldView;
 use crate::keys::{self, Tip};
 use crate::text::{country_name, money};
+use crate::waiting::{self, Order};
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -65,6 +67,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     let p = |x: f64| pct(i18n, x * 100.0, 0);
     bf_ui_kit::heading(ui, &i18n.tr("gold-title"));
     bf_ui_kit::small(ui, &i18n.tr("gold-basis"));
+    waiting::from_line(ui, i18n, Order::GoldPosture);
 
     // The regime, and who chose it.
     let by = i18n.tr(by_key(g.chosen, g.folders));
@@ -85,7 +88,9 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     if g.folders {
         if g.regime == Regime::Gold {
             floor_warning(ui, i18n, g);
-            posture_lever(ui, cx, g);
+            if !posture_given(ui, i18n, g) {
+                posture_lever(ui, cx, g);
+            }
         }
         if let Some(c) = &g.capital {
             controls(ui, cx, c, g);
@@ -107,7 +112,9 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     cover_bar(ui, i18n, g);
     if g.regime == Regime::Gold && !g.folders {
         floor_warning(ui, i18n, g);
-        posture(ui, cx, g);
+        if !posture_given(ui, i18n, g) {
+            posture(ui, cx, g);
+        }
     }
     if g.premium > 0.0 {
         Account::new(
@@ -228,7 +235,8 @@ fn cover_bar(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
         );
     }
     response.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("gold-cover-tip")));
-    ui.label(
+    // The regime, the reserves and the capital are those of the opening; the cover is the week's.
+    let line = ui.label(
         egui::RichText::new(i18n.tr_args(
             "gold-cover-line",
             &[
@@ -240,6 +248,7 @@ fn cover_bar(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
         .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
         .color(tone),
     );
+    forecast::noted(line, i18n, Closes::Week);
 }
 
 /// What the cover below the floor, or below the legal cover, brings on.
@@ -358,8 +367,70 @@ fn posture(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
             posture,
         });
         cx.drafts.touch(cx.snap.tick);
-        cx.drafts.posture = Some(posture);
+        cx.draft_posture(posture);
     }
+}
+
+/// The posture as it stands, while no order about it counts yet.
+fn posture_text(i18n: &I18n, posture: Posture, folders: bool) -> String {
+    i18n.tr(match (posture, folders) {
+        (Posture::Rule, true) => "folder-posture-leave",
+        (Posture::Rule, false) => "gold-posture-rule",
+        (Posture::Defend, _) => "gold-posture-defend",
+        (Posture::Devalue, _) => "gold-posture-devalue",
+    })
+}
+
+/// The posture in force and, in place of its lever, the one ordered that waits for its day; `false`
+/// without one.
+fn posture_given(ui: &mut Ui, i18n: &I18n, g: &GoldView) -> bool {
+    let given = waiting::given(ui.ctx(), Order::GoldPosture);
+    if given.is_empty() {
+        return false;
+    }
+    posture_line(ui, i18n, g);
+    for d in &given {
+        if let GameCommand::SetGoldPosture { posture, .. } = d.command {
+            let to = posture_text(i18n, posture, g.folders);
+            waiting::row(
+                ui,
+                i18n,
+                "posture",
+                d,
+                &format!("{}: {to}", i18n.tr("gold-posture")),
+            );
+        }
+    }
+    true
+}
+
+/// The capital controls ordered that wait for their day; `false` without one.
+pub(super) fn controls_given(ui: &mut Ui, i18n: &I18n) -> bool {
+    let given = waiting::given(ui.ctx(), Order::CapitalControls);
+    for d in &given {
+        if let GameCommand::SetCapitalControls { on, .. } = d.command {
+            let to = i18n.tr(if on {
+                "gold-controls-on"
+            } else {
+                "gold-controls-off"
+            });
+            waiting::row(
+                ui,
+                i18n,
+                "controls",
+                d,
+                &format!("{}: {to}", i18n.tr("gold-controls")),
+            );
+        }
+    }
+    !given.is_empty()
+}
+
+fn posture_line(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
+    let value = posture_text(i18n, g.posture, g.folders);
+    let by = i18n.tr(by_key(g.posture != Posture::Rule, g.folders));
+    let tip = i18n.tr("folder-posture-tip");
+    Account::new(&i18n.tr("gold-posture"), &format!("{value} · {by}"), &tip).show(ui);
 }
 
 /// [`posture`] with the folders on: whose the lever is and, once the government's, what it does.
@@ -415,7 +486,7 @@ fn posture_lever(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
                 posture: which,
             });
             cx.drafts.touch(cx.snap.tick);
-            cx.drafts.posture = Some(which);
+            cx.draft_posture(which);
         }
     }
     money_folder::act(cx, v, Lever::GoldPosture, asked);
@@ -423,7 +494,7 @@ fn posture_lever(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
 }
 
 /// Private capital across the border.
-fn capital(ui: &mut Ui, i18n: &I18n, c: &crate::gold_view::CapitalView) {
+pub(super) fn capital(ui: &mut Ui, i18n: &I18n, c: &crate::gold_view::CapitalView) {
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::caption(ui, &i18n.tr("gold-capital"));
     let tip = i18n.tr("gold-capital-tip");
@@ -438,7 +509,8 @@ fn capital(ui: &mut Ui, i18n: &I18n, c: &crate::gold_view::CapitalView) {
     }
 }
 
-/// Capital controls: on and off in two steps, each saying what changes.
+/// Capital controls: their state and whose they are; turning them on or off is a decision of the
+/// Agendas.
 fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalView, g: &GoldView) {
     let i18n = cx.i18n;
     let chosen = cx.drafts.controls.unwrap_or(c.chosen);
@@ -455,7 +527,8 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
     });
     let name = i18n.tr("gold-controls");
     let tip = i18n.tr("gold-controls-tip");
-    let folder_view = cx.view.filter(|_| g.folders);
+    let waits = cx.snap.waiting.of(Order::CapitalControls).next().is_some();
+    let folder_view = cx.view.filter(|_| g.folders && !waits);
     if let Some(v) = folder_view {
         let (holder, why) = if chosen.is_some() {
             (Holder::Player, "folder-controls-means")
@@ -472,64 +545,21 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, c: &crate::gold_view::CapitalV
             &i18n.tr(why),
         );
         money_folder::act(cx, v, Lever::CapitalControls, asked);
-        // What follows turns them on and off: the government's only.
-        if holder == Holder::Folder || asked.is_some() {
-            return;
-        }
     } else {
-        let by = i18n.tr(by_key(c.chosen.is_some(), false));
+        let by = i18n.tr(by_key(c.chosen.is_some(), g.folders));
         Account::new(&name, &format!("{state} · {by}"), &tip).show(ui);
     }
-    if cx.drafts.controls_confirm {
-        let explain = i18n.tr_args(
-            if on {
-                "gold-controls-off-means"
-            } else {
-                "gold-controls-on-means"
-            },
-            &[("points", arg(points_text(i18n, c.control_premium)))],
-        );
-        bf_ui_kit::warn(ui, &explain);
-        ui.horizontal(|ui| {
-            let yes = Button::danger(&i18n.tr(if on {
-                "gold-controls-turn-off"
-            } else {
-                "gold-controls-turn-on"
-            }))
-            .size(ButtonSize::Small)
-            .show(ui);
-            if yes.clicked() || keys::single(ui, "gov.gold.controls.yes", 'Y', yes.rect) {
-                cx.commands.push(GameCommand::SetCapitalControls {
-                    tag: cx.tag.to_owned(),
-                    on: !on,
-                });
-                cx.drafts.touch(cx.snap.tick);
-                cx.drafts.controls = Some(Some(!on));
-                cx.drafts.controls_confirm = false;
-            }
-            let no = Button::ghost(&i18n.tr("forces-keep"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if no.clicked() || keys::single(ui, "gov.gold.controls.no", 'N', no.rect) {
-                cx.drafts.controls_confirm = false;
-            }
-        });
+    if controls_given(ui, i18n) {
+        return;
+    }
+    let open = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("decide-in-agendas")));
+    // With the folders on the lever's own button shares the letter.
+    let typed = if folder_view.is_some() {
+        keys::item(ui, 'K', "gov.gold.controls".into(), "turn", open.rect)
     } else {
-        let ask = Button::secondary(&i18n.tr(if on {
-            "gold-controls-ask-off"
-        } else {
-            "gold-controls-ask-on"
-        }))
-        .size(ButtonSize::Small)
-        .show(ui);
-        // With the folders on the lever's own button shares the letter.
-        let typed = if folder_view.is_some() {
-            keys::item(ui, 'K', "gov.gold.controls".into(), "turn", ask.rect)
-        } else {
-            keys::single(ui, "gov.gold.controls", 'K', ask.rect)
-        };
-        if ask.clicked() || typed {
-            cx.drafts.controls_confirm = true;
-        }
+        keys::single(ui, "gov.gold.controls", 'K', open.rect)
+    };
+    if open.clicked() || typed {
+        *cx.open_agenda = Some(super::journal::CONTROLS);
     }
 }

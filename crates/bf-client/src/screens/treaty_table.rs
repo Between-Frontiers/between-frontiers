@@ -29,7 +29,7 @@ use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money};
 use crate::treaty_view::{
-    Account, AtSightNote, ClauseNote, LandSold, Likely, OpenLine, TableView, Weighed,
+    Account, AtSightNote, ClauseNote, EnemyOffer, LandSold, Likely, OpenLine, TableView, Weighed,
 };
 use crate::world::World;
 
@@ -455,13 +455,13 @@ pub fn title(i18n: &I18n, st: &TableUi) -> String {
 
 /// The title of the window while a proposal received shows.
 pub fn received_title(i18n: &I18n, world: Option<&World>, line: &OpenLine) -> String {
-    match &line.land {
-        Some(l) => land_title(i18n, world, &line.from, l),
-        None => i18n.tr_args(
-            "table-received-title",
-            &[("country", arg(country_name(i18n, &line.from)))],
-        ),
-    }
+    let key = match (&line.land, line.peace(&line.to)) {
+        (Some(l), _) => return land_title(i18n, world, &line.from, l),
+        (None, Some(EnemyOffer::Annexed)) => "table-surrender-title",
+        (None, Some(_)) => "table-peace-received-title",
+        (None, None) => "table-received-title",
+    };
+    i18n.tr_args(key, &[("country", arg(country_name(i18n, &line.from)))])
 }
 
 /// Whether the other party of `st` can still be changed from the table.
@@ -1099,6 +1099,31 @@ pub fn show_received(
     if let Some(l) = &line.land {
         land_card(ui, i18n, world, other, l, out);
     }
+    let peace = line.peace(me);
+    if let Some(offer) = peace {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender-what",
+            EnemyOffer::Yields => "table-yields-what",
+            EnemyOffer::Peace => "table-peace-what",
+        };
+        let country = [("country", arg(country_name(i18n, other)))];
+        bf_ui_kit::body(ui, &i18n.tr_args(key, &country));
+    }
+    // What refusing the enemy's peace costs, told before the click and again at the confirmation.
+    let refusing = peace.map(|offer| {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender-refuse",
+            _ => "table-peace-refuse",
+        };
+        let months = bf_sim::treaty_table::COOLDOWN_MONTHS;
+        i18n.tr_args(
+            key,
+            &[
+                ("country", arg(country_name(i18n, other))),
+                ("months", Arg::Num(f64::from(months))),
+            ],
+        )
+    });
     if line.round > 1 {
         bf_ui_kit::small(
             ui,
@@ -1183,14 +1208,12 @@ pub fn show_received(
         .confirm
         .filter(|(id, accept)| *id == line.id && !(*accept && barred))
     {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr(if accept {
-                "table-accept-confirm"
-            } else {
-                "table-refuse-confirm"
-            }),
-        );
+        let text = match refusing {
+            _ if accept => i18n.tr("table-accept-confirm"),
+            Some(cost) => cost,
+            None => i18n.tr("table-refuse-confirm"),
+        };
+        bf_ui_kit::body(ui, &text);
         ui.horizontal(|ui| {
             let yes_label = i18n.tr(if accept {
                 "table-accept-yes"
@@ -1266,6 +1289,9 @@ pub fn show_received(
             );
         }
     });
+    if let Some(cost) = &refusing {
+        bf_ui_kit::small(ui, cost);
+    }
     if line.round >= bf_sim::treaty_table::MAX_ROUNDS {
         bf_ui_kit::small(ui, &i18n.tr("table-last-round"));
     }
@@ -1479,7 +1505,7 @@ pub fn closed_label(
 }
 
 /// How a proposal ended, without when it may come back.
-fn closed_said(
+pub(super) fn closed_said(
     i18n: &I18n,
     world: Option<&World>,
     me: &str,
@@ -1506,7 +1532,7 @@ fn closed_said(
                     )
                 }
                 // No term against it: it gained nothing.
-                None => i18n.tr_args("table-closed-refused-even", &args),
+                None => i18n.tr_args("table-closed-refused-nothing", &args),
             }
         }
         Outcome::Countered(_) => i18n.tr_args(
@@ -1545,6 +1571,16 @@ pub fn received_label(
     l: &OpenLine,
     today: laplace_schelling::calendar::Date,
 ) -> String {
+    if let Some(offer) = l.peace(&l.to) {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender",
+            EnemyOffer::Yields => "table-yields",
+            EnemyOffer::Peace => "table-peace-received",
+        };
+        let country = arg(country_name(i18n, &l.from));
+        let date = arg(date_long(i18n, l.deadline));
+        return i18n.tr_args(key, &[("country", country), ("date", date)]);
+    }
     let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
     i18n.tr_args(
         match &l.land {

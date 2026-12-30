@@ -627,6 +627,15 @@ impl TechTree {
         }
     }
 
+    /// The stage reached by technology `tech` and the one it is on the way to, for the i18n key on
+    /// its card.
+    pub fn card_key(&self, tech: usize, stage: Stage) -> &'static str {
+        match self.stage_key(tech, stage) {
+            "science" if self.is_taught(tech) => "practice-science",
+            key => key,
+        }
+    }
+
     /// Whether the screens give technology `tech` three stages, whatever the switch.
     pub fn is_taught(&self, tech: usize) -> bool {
         self.techs.get(tech).is_some_and(|t| t.taught)

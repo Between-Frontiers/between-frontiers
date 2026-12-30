@@ -1,0 +1,377 @@
+//! Pieces of the lens of works: the rows of its catalogue and of its queue, the mark of where a row
+//! being dragged will land, the table that compares today, the queue and the order, and the samples
+//! of its legend.
+
+use std::sync::Arc;
+
+use egui::text::LayoutJob;
+use egui::{
+    Align, Color32, FontId, Galley, Rangef, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2,
+    pos2, vec2,
+};
+
+use crate::theme::{sans, sans_semibold};
+use crate::tokens::{radius, size, space};
+use crate::{Icon, figure, ink, one_line, paint_icon, paint_row_rule, picked_row};
+
+/// Side of the mark of a warning before a line.
+const MARK: f32 = 14.0;
+
+/// A building of the catalogue: its name and cost, and under them how the country stands of what it
+/// makes.
+pub struct KindRow<'a> {
+    pub name: &'a str,
+    pub cost: &'a str,
+    pub line: &'a str,
+    /// The line is a warning: a mark and the ink of what goes wrong.
+    pub alarm: bool,
+    /// It cannot be ordered now.
+    pub closed: bool,
+    pub picked: bool,
+}
+
+impl KindRow<'_> {
+    pub const HEIGHT: f32 = 48.0;
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let size_of = vec2(ui.available_width(), Self::HEIGHT);
+        let (row, response) = ui.allocate_exact_size(size_of, Sense::click());
+        if !ui.is_rect_visible(row) {
+            return response;
+        }
+        let words = format!("{}, {}, {}", self.name, self.cost, self.line);
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, true, self.picked, &words)
+        });
+        ground(ui, row, &response, self.picked);
+        let inks = ink(ui);
+        let tint = if self.closed {
+            inks.text_muted
+        } else {
+            inks.text
+        };
+        let (left, right) = (row.left() + space::MD, row.right() - space::MD);
+        let font = figure(ui, sans_semibold(size::BODY));
+        // A figure is never cut: the name gives way.
+        let cost = whole(ui, self.cost, font, tint);
+        let end = right - cost.size().x;
+        let top = row.top() + 6.0;
+        ui.painter().galley(pos2(end, top), cost, tint);
+        let font = sans_semibold(size::BODY);
+        let name = one_line(ui, self.name, font, tint, end - left - space::SM);
+        let mut cut = name.elided;
+        ui.painter().galley(pos2(left, top), name, tint);
+        let at = pos2(left, top + 19.0);
+        cut |= under(ui, at, right, self.line, self.alarm);
+        whole_words(response, cut, self.name, self.line)
+    }
+}
+
+/// A figure or a date on one line, as wide as it is.
+fn whole(ui: &Ui, text: &str, font: FontId, tint: Color32) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(text.to_owned(), font, tint)
+}
+
+/// The row under the pointer: where its words were cut, they are read whole.
+fn whole_words(row: Response, cut: bool, name: &str, line: &str) -> Response {
+    let row = row.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if cut {
+        row.on_hover_text(crate::tooltip_text(&format!("{name}\n{line}")))
+    } else {
+        row
+    }
+}
+
+/// The second line of a row, with the mark where it is a warning; whether it was cut.
+fn under(ui: &Ui, at: egui::Pos2, right: f32, line: &str, alarm: bool) -> bool {
+    let inks = ink(ui);
+    let (mut x, mut tint) = (at.x, inks.text_muted);
+    if alarm {
+        tint = inks.danger;
+        let mark = Rect::from_min_size(at + vec2(0.0, 1.0), Vec2::splat(MARK));
+        paint_icon(ui, Icon::Alert, mark, tint);
+        x += MARK + space::XS;
+    }
+    let text = one_line(ui, line, sans(size::SMALL), tint, right - x);
+    let cut = text.elided;
+    ui.painter().galley(pos2(x, at.y), text, tint);
+    cut
+}
+
+/// What lies under a row: the one picked, the one under the pointer, the one with the keyboard.
+fn ground(ui: &Ui, row: Rect, response: &Response, picked: bool) {
+    if picked {
+        picked_row(ui, row);
+    } else if response.hovered() {
+        ui.painter().rect_filled(row, 0.0, ink(ui).hover);
+    }
+    if response.has_focus() {
+        let line = Stroke::new(1.5, ink(ui).accent);
+        ui.painter().rect_stroke(row, 0.0, line, StrokeKind::Inside);
+    }
+    paint_row_rule(ui, row);
+}
+
+/// Works that follow one another in the queue, of the same building in the same state.
+pub struct QueueRow<'a> {
+    /// Its place among the public works.
+    pub place: &'a str,
+    pub name: &'a str,
+    pub detail: &'a str,
+    /// When the last of them is ready.
+    pub end: &'a str,
+    pub open: bool,
+    /// It can be dragged to another place.
+    pub grip: bool,
+}
+
+/// A row of the queue as drawn.
+pub struct QueueShown {
+    pub row: Response,
+    /// The grip, where the row has one.
+    pub grip: Option<Response>,
+}
+
+/// Width of the grip and of the place.
+const GRIP: f32 = 20.0;
+const PLACE: f32 = 32.0;
+
+impl QueueRow<'_> {
+    pub const HEIGHT: f32 = 44.0;
+
+    pub fn show(self, ui: &mut Ui, tip: &str) -> QueueShown {
+        let size_of = vec2(ui.available_width(), Self::HEIGHT);
+        let (rect, row) = ui.allocate_exact_size(size_of, Sense::click());
+        let handle = Rect::from_min_size(rect.min, vec2(GRIP, rect.height()));
+        let grip = self.grip.then(|| {
+            let id = row.id.with("grip");
+            ui.interact(handle, id, Sense::drag())
+                .on_hover_cursor(egui::CursorIcon::Grab)
+                .on_hover_text(crate::tooltip_text(tip))
+        });
+        if !ui.is_rect_visible(rect) {
+            return QueueShown { row, grip };
+        }
+        let words = format!(
+            "{}, {}, {}, {}",
+            self.place, self.name, self.detail, self.end
+        );
+        row.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, self.open, &words));
+        ground(ui, rect, &row, self.open);
+        let inks = ink(ui);
+        if self.grip {
+            for (i, j) in [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)] {
+                let off = vec2(i as f32 * 5.0 - 2.5, j as f32 * 5.0 - 5.0);
+                ui.painter()
+                    .circle_filled(handle.center() + off, 1.2, inks.text_muted);
+            }
+        }
+        let top = rect.top() + 5.0;
+        let left = rect.left() + GRIP;
+        let font = figure(ui, sans_semibold(size::SMALL));
+        let place = one_line(ui, self.place, font, inks.text, PLACE);
+        let x = left + (PLACE - space::XS - place.size().x).max(0.0) / 2.0;
+        ui.painter().galley(pos2(x, top), place, inks.text);
+        let right = rect.right() - space::MD;
+        let end = whole(ui, self.end, sans(size::SMALL), inks.text);
+        let limit = right - end.size().x;
+        ui.painter().galley(pos2(limit, top), end, inks.text);
+        let left = left + PLACE;
+        let font = sans_semibold(size::BODY);
+        let name = one_line(ui, self.name, font, inks.text, limit - left - space::SM);
+        let mut cut = name.elided;
+        ui.painter().galley(pos2(left, top), name, inks.text);
+        cut |= under(ui, pos2(left, top + 18.0), right, self.detail, false);
+        QueueShown {
+            row: whole_words(row, cut, self.name, self.detail),
+            grip,
+        }
+    }
+}
+
+/// Where the row being dragged will land.
+pub fn landing(ui: &Ui, x: Rangef, y: f32) {
+    let tint = ink(ui).accent;
+    ui.painter().hline(x, y, Stroke::new(3.0, tint));
+    ui.painter().circle_filled(pos2(x.min + 3.0, y), 5.0, tint);
+}
+
+/// A line of [`table`].
+pub struct TableRow<'a> {
+    pub name: &'a str,
+    /// Each figure, and whether it is a shortage.
+    pub cells: [(&'a str, bool); 3],
+}
+
+/// Between two columns of [`table`].
+const BETWEEN: f32 = space::SM;
+
+/// The width of a column of figures: its share of the table, or the widest figure where that is
+/// more.
+fn column(width: f32, widest: f32) -> f32 {
+    (width * 0.22).clamp(56.0, 120.0).max(widest + BETWEEN)
+}
+
+/// A name and three figures: today, with the queue, with the order. A head that does not fit goes
+/// on under itself, and a figure is never cut.
+pub fn table(ui: &mut Ui, heads: [&str; 4], rows: &[TableRow<'_>]) {
+    const ROW: f32 = 20.0;
+    let width = ui.available_width();
+    let inks = ink(ui);
+    let painter = ui.painter().clone();
+    let (small, strong) = (sans(size::SMALL), sans_semibold(size::SMALL));
+    let typed = figure(ui, strong.clone());
+    let figures: Vec<[Arc<Galley>; 3]> = (rows.iter())
+        .map(|r| {
+            r.cells.map(|(text, short)| {
+                let tint = if short { inks.danger } else { inks.text };
+                // Words where there is no figure: not in the letter of figures, which is wide.
+                let is_figure = text.contains(|c: char| c.is_ascii_digit());
+                let font = if is_figure { &typed } else { &strong };
+                whole(ui, text, font.clone(), tint)
+            })
+        })
+        .collect();
+    let widest = (figures.iter().flatten()).fold(0.0f32, |w, g| w.max(g.size().x));
+    let col = column(width, widest);
+    let first = width - col * 3.0;
+    let line = |ui: &mut Ui, name: &str, name_shown: Arc<Galley>, cells: &[Arc<Galley>; 3]| {
+        let tall = cells
+            .iter()
+            .fold(name_shown.size().y, |h, g| h.max(g.size().y));
+        let (rect, response) = ui.allocate_exact_size(vec2(width, ROW.max(tall)), Sense::hover());
+        let words = cells
+            .iter()
+            .fold(name.to_owned(), |w, g| w + ", " + g.text());
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &words));
+        let put = |g: &Arc<Galley>, x: f32| {
+            let at = pos2(x, rect.center().y - g.size().y / 2.0);
+            ui.painter().galley(at, Arc::clone(g), inks.text);
+        };
+        put(&name_shown, rect.left());
+        for (i, g) in cells.iter().enumerate() {
+            // Its own left edge is at zero, or left of it where its rows end together.
+            let right = rect.left() + first + col * (i + 1) as f32;
+            put(g, right - g.rect.right());
+        }
+        paint_row_rule(ui, rect);
+    };
+    let head = |text: &str, room: f32, side: Align| {
+        let mut job = LayoutJob::simple(text.to_owned(), small.clone(), inks.text_muted, room);
+        job.halign = side;
+        painter.layout_job(job)
+    };
+    let gap = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
+    let [name, a, b, c] = heads;
+    let cells = [a, b, c].map(|t| head(t, col - BETWEEN, Align::RIGHT));
+    line(ui, name, head(name, first - BETWEEN, Align::LEFT), &cells);
+    for (r, cells) in rows.iter().zip(&figures) {
+        let name = one_line(ui, r.name, small.clone(), inks.text, first - BETWEEN);
+        line(ui, r.name, name, cells);
+    }
+    ui.spacing_mut().item_spacing.y = gap;
+}
+
+/// A colour of the map in the legend; `hatched` as on the map.
+pub fn sample(ui: &Ui, rect: Rect, [r, g, b]: crate::palette::Rgb, hatched: bool) {
+    let fill = Color32::from_rgb(r, g, b);
+    if hatched {
+        crate::dossier::hatched_bar(ui, rect, fill);
+    } else {
+        ui.painter().rect_filled(rect, radius::XS, fill);
+    }
+    let edge = Stroke::new(1.0, ink(ui).border_strong);
+    ui.painter()
+        .rect_stroke(rect, radius::XS, edge, StrokeKind::Inside);
+}
+
+/// The words of an empty field, in the ink of what is not written yet.
+pub fn field_hint(ui: &Ui, field: Rect, words: &str) {
+    let tint = ink(ui).text_muted;
+    let g = one_line(ui, words, sans(size::BODY), tint, field.width());
+    let at = pos2(field.left(), field.center().y - g.size().y / 2.0);
+    ui.painter().galley(at, g, tint);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::figures::tests::{context, drawn, sound, written};
+
+    const HEADS: [&str; 4] = ["Uso no estado", "Hoje", "Com a fila", "Com o pedido"];
+
+    fn shortages(ui: &mut Ui) {
+        let none = ("sem oferta", true);
+        let rows = [
+            TableRow {
+                name: "Transporte",
+                cells: [("48%", false), ("103%", true), ("1.250%", true)],
+            },
+            TableRow {
+                name: "Eletricidade",
+                cells: [none, none, none],
+            },
+        ];
+        table(ui, HEADS, &rows);
+    }
+
+    /// The texts cut with an ellipsis.
+    fn cut(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+        let texts = shapes.iter().filter_map(|c| match &c.shape {
+            egui::Shape::Text(t) if t.galley.elided => Some(t.galley.text().to_owned()),
+            _ => None,
+        });
+        texts.collect()
+    }
+
+    /// The card of a state is the narrowest place: heads, names and figures are whole in it.
+    #[test]
+    fn a_narrow_table_cuts_nothing() {
+        let ctx = context();
+        for width in [308.0, 480.0, 640.0] {
+            let (area, texts, shapes) = drawn(&ctx, width, shortages);
+            assert!(area.width() <= width + 0.5, "{width}: {area:?}");
+            for text in HEADS
+                .iter()
+                .chain(&["Transporte", "Eletricidade", "1.250%"])
+            {
+                assert_eq!(written(&texts, text), 1, "{width}, {text}: {texts:?}");
+            }
+            assert_eq!(written(&texts, "sem oferta"), 3, "{width}: {texts:?}");
+            assert_eq!(cut(&shapes), [""; 0], "{width}");
+        }
+    }
+
+    /// The name of a row gives way, never its cost or its date.
+    #[test]
+    fn a_cost_and_a_date_are_never_cut() {
+        let ctx = context();
+        let (_, texts, shapes) = drawn(&ctx, 268.0, |ui| {
+            let kind = KindRow {
+                name: "Fábrica de equipamentos elétricos",
+                cost: "US$ 84,2 mi",
+                line: "Falta",
+                alarm: true,
+                closed: false,
+                picked: false,
+            };
+            kind.show(ui);
+            let run = QueueRow {
+                place: "100º",
+                name: "Fábrica de equipamentos elétricos",
+                detail: "3 estados · ×5",
+                end: "mais de 10 anos",
+                open: false,
+                grip: true,
+            };
+            run.show(ui, "");
+        });
+        for text in ["US$ 84,2 mi", "mais de 10 anos", "100º"] {
+            assert_eq!(written(&texts, text), 1, "{text}: {texts:?}");
+            assert!(!cut(&shapes).iter().any(|t| t == text), "{text} is cut");
+        }
+        sound("title", |ui| {
+            crate::dossier::stamped_title_within(ui, "Construção");
+        });
+    }
+}

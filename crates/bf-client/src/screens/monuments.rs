@@ -11,6 +11,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui};
 
 use super::journal::{Mark, Response, mark};
+use super::list_tools::ListTools;
 use crate::keys;
 use crate::map::landmark::{MonumentDef, Origin};
 use crate::monuments_view::{MonumentRow, MonumentsView, Need, Standing};
@@ -176,7 +177,30 @@ pub fn show(
     if view.rows.is_empty() {
         bf_ui_kit::small(ui, &i18n.tr("monuments-none"));
     }
-    for (k, row) in view.rows.iter().enumerate() {
+    let shown = ListTools::new("monuments", view.rows.iter().enumerate().collect())
+        .filter(i18n.tr("list-monuments-open"), |(_, r)| {
+            r.standing == Standing::Open
+        })
+        .filter(i18n.tr("list-monuments-needs"), |(_, r)| {
+            r.standing == Standing::Needs
+        })
+        .filter(i18n.tr("list-monuments-works"), |(_, r)| {
+            matches!(r.standing, Standing::Works(_))
+        })
+        .filter(i18n.tr("list-monuments-done"), |(_, r)| {
+            matches!(r.standing, Standing::Done(_))
+        })
+        .sort(i18n.tr("list-cheapest"), |(_, a), (_, b)| {
+            a.cost.total_cmp(&b.cost)
+        })
+        .sort(i18n.tr("list-quickest"), |(_, a), (_, b)| {
+            a.weeks.cmp(&b.weeks)
+        })
+        .show(ui, i18n, |(_, r)| {
+            let state = super::war::state_name(i18n, world, r.state);
+            format!("{} {state}", name(i18n, world, &r.key))
+        });
+    for (k, row) in shown {
         bf_ui_kit::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = space::XS;

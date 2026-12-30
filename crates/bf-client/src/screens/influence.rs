@@ -7,6 +7,7 @@ use bf_ui_kit::theme::{sans, sans_semibold};
 use bf_ui_kit::tokens::{color, radius, size, space};
 use egui::{Rect, RichText, Sense, Ui, vec2};
 
+use super::list_tools::ListTools;
 use super::region;
 use crate::influence_view::{ISSUES, InfluenceView, Pair};
 use crate::keys::{self, Tip, id};
@@ -128,13 +129,14 @@ pub fn show(
         {
             window.selected = pairs.first().map(|p| p.other.clone());
         }
+        let shown = tools(ui, i18n, pairs);
         let wide = ui.available_width() > 760.0;
         let list = |ui: &mut Ui, window: &mut Window| {
             egui::ScrollArea::vertical()
                 .id_salt("influence-list")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for p in pairs {
+                    for p in &shown {
                         row(ui, i18n, p, window);
                     }
                 });
@@ -159,7 +161,7 @@ pub fn show(
                 .id_salt("influence-narrow")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for p in pairs {
+                    for p in &shown {
                         row(ui, i18n, p, window);
                     }
                     bf_ui_kit::divider(ui);
@@ -175,6 +177,29 @@ pub fn show(
     });
     out.place_done |= super::window_grip(ui, "influence", rect, place, MIN_WINDOW);
     out
+}
+
+/// The countries the search, the filter and the order leave: by the issue where the influence is
+/// largest, or by how much there is on one of them.
+fn tools<'a>(ui: &mut Ui, i18n: &I18n, pairs: &'a [Pair]) -> Vec<&'a Pair> {
+    let on = |p: &Pair, k: usize| p.issues.get(k).map_or(0.0, |i| i.influence);
+    let mut tools =
+        ListTools::new("influence", pairs.iter().collect()).own(i18n.tr("list-influence-largest"));
+    for (k, key) in ISSUE_KEYS.iter().enumerate() {
+        let issue = i18n.tr(key);
+        tools = tools
+            .filter(
+                i18n.tr_args(
+                    "list-influence-mostly",
+                    &[("issue", Arg::String(issue.clone()))],
+                ),
+                move |p| (0..ISSUES).all(|j| on(p, j) <= on(p, k)),
+            )
+            .sort(issue, move |a, b| on(b, k).total_cmp(&on(a, k)));
+    }
+    let shown = tools.show(ui, i18n, |p| country_name(i18n, &p.other));
+    bf_ui_kit::gap(ui, space::XS);
+    shown
 }
 
 /// One country: its name, five small bars (one per issue) and the largest share, whole.

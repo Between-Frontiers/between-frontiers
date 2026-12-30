@@ -1,5 +1,5 @@
 //! Arms made abroad on screen (AL10): Germany passing the ban on aircraft in secret, with the
-//! Soviet Union giving it a military cooperation clause, reads on an order of fighters where it
+//! Soviet Union giving it a military cooperation clause, reads in the Agendas where it
 //! makes them, at home or on Soviet territory, with the evidence a month in each, and moves the
 //! breach with a click; the negotiation table offers the clause. Both languages, 960 × 540 to 4K.
 
@@ -164,10 +164,10 @@ fn arms_abroad_reads_and_moves() {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let s = arms_abroad_case::abroad(&data, false);
     let mut failures = Vec::new();
-    for (locale, fighters, home, sov, add, drawer, clause) in [
+    for (locale, caps, home, sov, add, drawer, clause) in [
         (
             "pt-BR",
-            "Caças",
+            "Tetos de armas dos tratados (",
             "Em casa:",
             "No território da União Soviética",
             "União Soviética dá",
@@ -176,7 +176,7 @@ fn arms_abroad_reads_and_moves() {
         ),
         (
             "en",
-            "Fighters",
+            "Treaty arms caps (",
             "At home:",
             "On the territory of the Soviet Union",
             "Soviet Union gives",
@@ -185,13 +185,9 @@ fn arms_abroad_reads_and_moves() {
         ),
     ] {
         let (mut h, user) = open(&s, locale, "GER", "ger");
-        h.key_press(egui::Key::G);
+        h.key_press(egui::Key::J);
         h.run_steps(4);
-        h.key_press(egui::Key::T);
-        h.run_steps(4);
-        bf_client::screens::forces::open_orders(&h.ctx);
-        h.run_steps(4);
-        if !reach(&mut h, fighters, home) {
+        if !reach(&mut h, caps, home) {
             failures.push(format!("{locale}: no choice of the place"));
         }
         if !chosen(&h, home) {
@@ -307,16 +303,16 @@ fn the_commission_does_not_see_abroad() {
         let data = bf_sim::data::GameData::load(&root()).expect("game data");
         let s = arms_abroad_case::abroad(&data, true);
         let mut failures = Vec::new();
-        for (locale, fighters, seen, unseen) in [
+        for (locale, caps, seen, unseen) in [
             (
                 "pt-BR",
-                "Caças",
+                "Tetos de armas dos tratados (",
                 "com a comissão de controle do acordo trabalhando",
                 "a quebra guardada fora escapa dela",
             ),
             (
                 "en",
-                "Fighters",
+                "Treaty arms caps (",
                 "with the agreement's control commission at work",
                 "the breach kept abroad escapes it",
             ),
@@ -327,13 +323,9 @@ fn the_commission_does_not_see_abroad() {
                 (seen, unseen)
             };
             let (mut h, user) = open(&s, locale, "GER", &format!("commission-{blind}"));
-            h.key_press(egui::Key::G);
+            h.key_press(egui::Key::J);
             h.run_steps(4);
-            h.key_press(egui::Key::T);
-            h.run_steps(4);
-            bf_client::screens::forces::open_orders(&h.ctx);
-            h.run_steps(4);
-            if !reach(&mut h, fighters, want) {
+            if !reach(&mut h, caps, want) {
                 failures.push(format!("{locale} blind {blind}: no \"{want}\""));
             }
             if has(&h, not) {

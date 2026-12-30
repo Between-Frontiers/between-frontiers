@@ -208,7 +208,8 @@ pub fn rename(save: &Save, id: &str, name: &str) -> std::io::Result<()> {
 }
 
 pub fn delete(save: &Save, id: &str) -> std::io::Result<()> {
-    for path in [save_path(save, id), meta_path(save, id)] {
+    let world = save_path(save, id);
+    for path in [crate::watched::beside(&world), world, meta_path(save, id)] {
         match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -248,8 +249,10 @@ pub fn restore(save: &mut Save, id: &str) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, id.to_owned()))?;
     let world = save.dir.join(WORLD_FILE);
     let tmp = world.with_extension("tmp");
-    std::fs::copy(save_path(save, id), &tmp)?;
-    std::fs::rename(tmp, world)?;
+    let from = save_path(save, id);
+    std::fs::copy(&from, &tmp)?;
+    std::fs::rename(tmp, &world)?;
+    crate::watched::carry(&from, &world);
     save.meta.date = p.date;
     save.meta.last_played = crate::saves::now();
     crate::saves::write(save)

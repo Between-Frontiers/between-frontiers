@@ -127,3 +127,31 @@ fn the_buildings_are_found_by_name_and_place() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// A country starts with no university: the view says so and still has the methods it would open
+/// with, so that the window can lead to the work instead of leaving the building out.
+#[test]
+fn a_service_the_country_has_none_of_is_not_left_out() {
+    let play = bf_sim::data::GameData::profile(&root().join("data"), "play").expect("play");
+    let data = bf_sim::data::GameData::load_with(&root(), &play).expect("game data");
+    let rules = data.rules();
+    let world = data.new_world();
+    let date = Date::new(1925, 1, 1);
+    let view = bf_client::buildings_view::read(&world, "BRA", &rules.catalogue, date).unwrap();
+    let methods = bf_client::methods_view::read(
+        &world,
+        "BRA",
+        &rules.catalogue,
+        rules.tree.as_deref(),
+        date,
+        &rules.switches,
+    )
+    .unwrap();
+    let k = (view.missing.iter())
+        .find(|k| k.key == "university")
+        .expect("no university in 1925");
+    assert!(view.kinds.iter().all(|k| k.key != "university"));
+    let m = methods.kind(k.kind).expect("its methods");
+    assert_eq!((m.levels, m.has_better(), m.has_other()), (0, false, false));
+    assert!(!m.methods.is_empty());
+}

@@ -35,56 +35,16 @@ pub struct Desk {
     pub sheet: (Option<usize>, Option<usize>),
 }
 
-/// What stands against the player, by a name that tells one from another. `None` in a part not
-/// read yet: what it brings when it is first read is no news.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Notices {
-    /// The country played: another one starts from what it finds.
-    pub me: Option<String>,
-    pub parts: [Option<Vec<String>>; 3],
-}
-
-impl Notices {
-    /// The demands on the player's country and the wars declared on it, what its people are told
-    /// of the others' intentions, and the crowd at the exchange.
-    pub fn read(snap: &crate::sim::Snapshot) -> Self {
-        let conflicts = snap.crises.as_deref().map(|v| {
-            let demands = v.crises.iter().filter(|c| c.target == v.me);
-            // The side that declared is the first.
-            let wars = v.wars.iter().filter(|w| w.side_b.contains(&v.me));
-            demands
-                .map(|c| format!("demand {}", c.id))
-                .chain(wars.map(|w| format!("war {}", w.id)))
-                .collect()
-        });
-        let told = snap.history.as_deref().map(|h| {
-            h.alerts
-                .iter()
-                .map(|a| format!("{} {:?} {:?}", a.by, a.what, a.since))
-                .collect()
-        });
-        let mood = snap.government.as_deref().and_then(|g| g.mood.as_ref());
-        Self {
-            me: snap.player.clone(),
-            parts: [
-                conflicts,
-                told,
-                mood.map(|m| m.crowd.iter().cloned().collect()),
-            ],
-        }
-    }
-}
-
 /// Compares each frame with the one before. One for each campaign on screen: what is already
 /// there when it opens makes no sound.
 #[derive(Clone, Debug, Default)]
 pub struct Watch {
     desk: Option<Desk>,
-    notices: Notices,
 }
 
 impl Watch {
-    pub fn look(&mut self, desk: Desk, notices: Notices) -> Vec<Cue> {
+    /// `arrived`: a notice came in sight of the player (`screens::notices`).
+    pub fn look(&mut self, desk: Desk, arrived: bool) -> Vec<Cue> {
         let mut out = Vec::new();
         if let Some(was) = &self.desk {
             let (before, now) = (&was.windows, &desk.windows);
@@ -99,15 +59,9 @@ impl Watch {
             }
         }
         self.desk = Some(desk);
-        if notices.me == self.notices.me {
-            let news = notices.parts.iter().zip(&self.notices.parts).any(|pair| {
-                matches!(pair, (Some(now), Some(was)) if now.iter().any(|n| !was.contains(n)))
-            });
-            if news {
-                out.push(Cue::Alert);
-            }
+        if arrived {
+            out.push(Cue::Alert);
         }
-        self.notices = notices;
         out
     }
 }
@@ -316,49 +270,31 @@ mod tests {
         }
     }
 
-    fn against(me: &str, part: Option<&[&str]>) -> Notices {
-        Notices {
-            me: Some(me.into()),
-            parts: [
-                part.map(|p| p.iter().map(|s| (*s).to_owned()).collect()),
-                None,
-                None,
-            ],
-        }
-    }
-
     #[test]
     fn a_folder_opens_turns_and_closes() {
         let mut w = Watch::default();
-        let none = Notices::default;
         // What a campaign opens with is silent.
-        assert_eq!(w.look(desk(&[("war", 0)], Some(3)), none()), []);
-        assert_eq!(w.look(desk(&[("war", 0)], Some(3)), none()), []);
-        assert_eq!(w.look(desk(&[("war", 1)], Some(3)), none()), [Cue::Tab]);
-        assert_eq!(w.look(desk(&[("economy", 1)], Some(3)), none()), [Cue::Tab]);
-        assert_eq!(w.look(desk(&[], Some(3)), none()), [Cue::FolderClose]);
+        assert_eq!(w.look(desk(&[("war", 0)], Some(3)), false), []);
+        assert_eq!(w.look(desk(&[("war", 0)], Some(3)), false), []);
+        assert_eq!(w.look(desk(&[("war", 1)], Some(3)), false), [Cue::Tab]);
+        assert_eq!(w.look(desk(&[("economy", 1)], Some(3)), false), [Cue::Tab]);
+        assert_eq!(w.look(desk(&[], Some(3)), false), [Cue::FolderClose]);
         assert_eq!(
-            w.look(desk(&[("war", 0)], Some(3)), none()),
+            w.look(desk(&[("war", 0)], Some(3)), false),
             [Cue::FolderOpen]
         );
-        assert_eq!(w.look(desk(&[], None), none()), [Cue::FolderClose]);
-        assert_eq!(w.look(desk(&[], Some(4)), none()), [Cue::Sheet]);
+        assert_eq!(w.look(desk(&[], None), false), [Cue::FolderClose]);
+        assert_eq!(w.look(desk(&[], Some(4)), false), [Cue::Sheet]);
         // Put away: nothing.
-        assert_eq!(w.look(desk(&[], None), none()), []);
+        assert_eq!(w.look(desk(&[], None), false), []);
     }
 
     #[test]
-    fn only_what_comes_after_the_first_reading_alerts() {
+    fn a_notice_that_arrives_alerts_once() {
         let mut w = Watch::default();
-        let mut see = |n: Notices| w.look(Desk::default(), n);
-        assert_eq!(see(against("SWE", None)), []);
-        assert_eq!(see(against("SWE", Some(&["war 1"]))), []);
-        assert_eq!(see(against("SWE", Some(&["war 1", "war 2"]))), [Cue::Alert]);
-        assert_eq!(see(against("SWE", Some(&["war 1", "war 2"]))), []);
-        // One that ends is no alert, nor is what another country finds.
-        assert_eq!(see(against("SWE", Some(&["war 2"]))), []);
-        assert_eq!(see(against("NOR", Some(&["war 3"]))), []);
-        assert_eq!(see(against("NOR", Some(&["war 3", "war 4"]))), [Cue::Alert]);
+        assert_eq!(w.look(Desk::default(), false), []);
+        assert_eq!(w.look(Desk::default(), true), [Cue::Alert]);
+        assert_eq!(w.look(Desk::default(), false), []);
     }
 
     #[test]

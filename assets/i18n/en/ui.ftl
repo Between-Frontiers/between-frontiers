@@ -7,6 +7,8 @@ game-version = Version { $version } · foundation phase
 number-thousands = { $value } thousand
 number-millions = { $value } million
 number-billions = { $value } billion
+number-millions-of = { $value } million
+number-billions-of = { $value } billion
 money-intl-dollars = ${ $value }
 date-long = { $month } { $day }, { $year }
 month-1 = January
@@ -364,6 +366,8 @@ research-set-goal = Set goal
 research-swap-goal = Change goal
 research-unset-goal = Clear goal
 research-queued = Queued
+research-after-block = After the block
+research-stops-here = The queue stops here
 research-now = Now
 research-no-goal = No goal: research goes to the cheapest open science today. Click a technology to set it.
 research-goal-reached = Goal reached: { $goal }. Research goes to the cheapest open science today.
@@ -373,7 +377,7 @@ research-queue-count = { $n ->
     [one] 1 technology
    *[other] { $n } technologies
 }
-research-queue-until = { $span } to the block
+research-queue-until = blocked ≈ { $year }
 research-queue-all = See the whole queue
 research-span-months = ≈ { $m ->
     [one] 1 month
@@ -392,25 +396,47 @@ research-span = ≈ { $y ->
 }
 research-span-century = over 100 years
 research-queue-rule = Research follows the order of the numbers. What is copied from abroad can shorten the time.
-research-queue-rule-stopped = At the block it goes to the cheapest open science.
+research-queue-rule-stopped = When blocked, research switches to the cheapest open science.
 research-queue-step = { $n } · { $name } · { $points } points · { $span }
 research-queue-sum = Total: { $points } points · { $span }
 research-queue-pace = { $science } of { $points } points a month go to new science.
-research-queue-early = Research ahead of its time costs more: { $list }.
-research-queue-early-one = { $name } before { $year }
+research-queue-early = The points already include the extra cost of research ahead of its time. It falls every year and ends three years before the prototype: { $list }.
+research-queue-early-one = { $name } in { $year }
 research-queue-by = by ≈ { $year }
 research-queue-year = ≈ { $year }
 research-points-to-science = { $points } points to reach science
 research-points-until-block = { $points } points to the block
 research-before = before: { $goal }
+research-undo-tip = Back to { $goal }. Lasts until the month turns.
 research-undo = undo
 research-needs-programme = Needs nuclear programme
 research-needs-programme-short = Needs programme
+research-programme-off = Nuclear programme off in this campaign
+research-programme-off-short = Programme off
 research-queue-blocked = Only a nuclear programme opens: { $list }. The click leads to it, in Government → Defence.
+research-queue-blocked-off = This campaign has no nuclear programme, and only one opens: { $list }.
 research-locked = Needs other technologies
+# The card of the tree: the stage reached and the one under way; "-short" where width is scarce.
+tech-card-unknown = Unknown, toward Science
+tech-card-unknown-short = Toward Science
+tech-card-science = Science, toward Prototype
+tech-card-science-short = At Science
+tech-card-practice-science = Science, toward Innovation
+tech-card-practice-science-short = At Science
+tech-card-prototype = Prototype, toward Industrial
+tech-card-prototype-short = At Prototype
+tech-card-industrial = Industrial, toward Diffused
+tech-card-industrial-short = At Industrial
+tech-card-innovation = Innovation, toward Diffused
+tech-card-innovation-short = At Innovation
+tech-card-diffused = Diffused
+tech-card-diffused-short = Diffused
+tech-card-year = hist. { $year }
 research-locked-short = Locked
 research-requires = Requires: { $list }
 research-unlocks = Unlocks: { $list }
+research-unlocks-mines = { $method } in { $n } mines
+research-unlocks-many = { $method } in { $n } buildings
 research-history = In history: prototype in { $demonstrated } (the year on the card), industry in { $industrialized }
 research-history-practice = In history: applied widely from { $industrialized }
 research-first-innovation = First applied in this game in { $year }
@@ -420,7 +446,9 @@ research-level = Level { $n } · base ≈ { $cost } points
 research-level-short = Level { $n }
 research-cost = Level { $n } · base cost of { $cost } points to reach science
 research-cost-today = Level { $n } · costs { $cost } points today to reach science
-research-cost-early = Costs more before { $year }; without that, { $cost } points
+research-cost-turn = In its turn ({ $years }): { $points } points · { $span }
+research-as-goal = As the goal: { $takes }
+research-cost-early = Costs more before { $year }, { $ahead } years before the prototype ({ $prototype }); without the extra, { $cost } points
 research-zoom-in = Zoom in
 research-zoom-out = Zoom out
 research-fit = Fit
@@ -503,15 +531,9 @@ outliner-order-tip =
 outliner-programme-tip =
     Public programme: { $tech }. Spent so far: { $spent }.
     Click to change or end it.
-outliner-order-moved = { $tech }: { $stage }
-outliner-order-prototype = The prototype ordered is ready; the order goes on to industry
-outliner-order-industry = Industry can use it now; the order is over
-outliner-order-innovation = The practice works; the programme goes on to the whole country
-outliner-order-everywhere = The whole country applies it; the programme is over
 
 ## Government window
-bar-government = Government
-bar-economy = Economy: buildings and works
+bar-economy = Economy
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
@@ -526,6 +548,10 @@ gov-folder-trade = Tariffs by good and by partner.
 gov-folder-laws = Laws in force and proposals.
 gov-folder-governing = Legitimacy, interest groups and movements.
 gov-folder-forces = Troops, orders and military service.
+folder-agendas = Entries open to a decision, treaties and monuments.
+folder-economy = Buildings, their methods, states and goods.
+folder-research-tip = The technology tree and the goal.
+folder-population = Who lives in the country, and how.
 gov-close = Close
 gov-coming = Not built yet.
 
@@ -709,20 +735,11 @@ laws-army-budget = Today's budget pays for { $men } men; the army does not grow 
 cmd-system-pick-find = Find a country by name
     .short = Find country
 pick-find = Find a country
-pick-find-count = { $n ->
-    [0] no country
-    [one] one country
-   *[other] { $n } countries
-    }
 
 ## Choosing a country by name (keyboard)
 find-country = Choose a country by name…
 find-country-cancel = Cancel
 find-country-change = change
-find-country-count = { $n ->
-    [one] 1 country
-   *[other] { $n } countries
-}
 cmd-window-scroll-down = Scroll the window down
     .short = Scroll ↓
 cmd-window-scroll-up = Scroll the window up
@@ -735,6 +752,15 @@ desk-telegram = Telegram
 desk-folder-1 = Debt
 desk-folder-2 = War
 desk-folder-3 = Treaties
+# What a click on each object opens or does.
+desk-due = Agendas: due { $date }
+desk-proposal = Proposal from { ART($name) }
+desk-call = Call from { ART($name) }
+desk-demand = Demand from { ART($name) }
+desk-bill = Laws: bill under way
+desk-pen = Draw on the map
+desk-sound-off = Turn the sound off
+desk-sound-on = Turn the sound on
 
 ## What each effect measures
 
@@ -799,6 +825,9 @@ loading-data-next = Read the data
 loading-world = Building the world
 loading-world-done = World built
 loading-world-next = Build the world
+loading-month = Working out the first month
+loading-month-done = First month worked out
+loading-month-next = Work out the first month
 loading-save = Opening the saved world
 loading-save-done = Saved world opened
 loading-save-next = Open the saved world

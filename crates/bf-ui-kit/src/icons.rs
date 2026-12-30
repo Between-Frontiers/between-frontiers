@@ -39,7 +39,7 @@ pub enum Icon {
     Redo,
     Trash,
     /// The government's folders: a sheet of accounts, a crane, a bond, a steamer, scales, a helmet,
-    /// a seat of government.
+    /// a seat of government, a factory.
     Budget,
     Works,
     Bond,
@@ -47,6 +47,7 @@ pub enum Icon {
     Scales,
     Helmet,
     Government,
+    Factory,
     Swap,
     Check,
     /// Asks for attention.
@@ -105,6 +106,7 @@ impl Icon {
             Icon::Ship => include_image!("../../../assets/icons/ship.svg"),
             Icon::Scales => include_image!("../../../assets/icons/scales.svg"),
             Icon::Government => include_image!("../../../assets/icons/government.svg"),
+            Icon::Factory => include_image!("../../../assets/icons/factory.svg"),
             Icon::Helmet => include_image!("../../../assets/icons/helmet.svg"),
             Icon::Swap => include_image!("../../../assets/icons/swap.svg"),
         }

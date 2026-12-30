@@ -20,6 +20,8 @@ fn read(world: &bf_sim::game::GameWorld, r: &bf_sim::game::Rules) -> Option<Entr
         civil: None,
         conduct: None,
         slow: None,
+        switches: &r.switches,
+        trade: None,
         crisis_works: r.switches.crisis_works,
         risk_band: None,
     };

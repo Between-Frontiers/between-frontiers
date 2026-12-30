@@ -22,6 +22,7 @@ pub fn rules_env() -> RulesEnv {
 
 impl RulesEnv {
     /// Sets `BF_RULES` to `rules` from here on (unset when empty).
+    #[allow(dead_code)] // not every binary that holds the lock sets rules
     pub fn set(&self, rules: &str) {
         // SAFETY: as above; this guard holds the lock.
         unsafe {

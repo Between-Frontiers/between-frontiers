@@ -6,12 +6,14 @@ use bf_ui_kit::{
 };
 use egui::{Rect, Sense, Ui};
 
+use super::folders_rail::{self, Folder};
 use super::government::Tab;
 use super::{country_panel, pick::paint_tip, region, top_bar};
 use crate::app::{Shared, Transition};
 use crate::hud::PanelId;
 use crate::keys::{self, id};
 use crate::map::MapMode;
+use crate::notices::Goto;
 use crate::points::{self, Kind, Point, Reason};
 use crate::saves::{self, Save};
 use crate::sim::{Command, SimHandle};
@@ -82,6 +84,12 @@ pub struct State {
     /// What is being chosen on the map for a window, which waits for it (`map_pick`), and the
     /// windows that were open when it began: opening or closing one drops the choice.
     pick: Option<(super::map_pick::Pick, WindowsOpen)>,
+    /// The lens of works, open over the map; and whether the simulation is reading for it.
+    build: Option<super::build_lens::Lens>,
+    /// The goal of the research just ordered, and whether it is the player's: shown until the
+    /// simulation answers.
+    focus_sent: Option<(Option<u16>, bool)>,
+    build_asked: bool,
     /// The lens and the camera before a choice on the map, given back when it ends.
     lens_before_pick: Option<crate::map::lens::Lens>,
     camera_before_pick: Option<Option<crate::map::Camera>>,
@@ -124,6 +132,10 @@ pub struct State {
     warned_size: bool,
     /// What was on the desk the frame before, for the sounds.
     sound: crate::sound::Watch,
+    /// What the country was told, and the stack that shows it.
+    notices: super::notices::Notices,
+    /// `Settings::pause_urgent` as the simulation has it.
+    pause_urgent: bool,
 }
 
 /// A save the simulation is writing: its answer, and what to record once it is on disk.
@@ -154,6 +166,8 @@ impl State {
             naming: None,
             warned_size: false,
             sound: Default::default(),
+            notices: Default::default(),
+            pause_urgent: true,
             save: ready.save,
             sim: ready.sim,
             selected: None,
@@ -186,6 +200,9 @@ impl State {
             power_seen: None,
             control_seen: None,
             pick: None,
+            build: None,
+            focus_sent: None,
+            build_asked: false,
             place_menu: None,
             lens_before_pick: None,
             camera_before_pick: None,
@@ -285,8 +302,8 @@ impl State {
             windows,
             sheet: (self.selected, self.selected_state),
         };
-        let notices = self.sim.peek(crate::sound::Notices::read);
-        self.sound.look(desk, notices)
+        let arrived = self.notices.take_arrived();
+        self.sound.look(desk, arrived)
     }
 
     /// The drawings over the map (tests).
@@ -347,6 +364,31 @@ impl State {
                 self.selected_state = state;
             }
         }
+    }
+
+    /// Opens the lens of works over the map, with `kind` chosen; the windows give way.
+    pub fn start_build(&mut self, kind: Option<u16>) {
+        self.close_windows();
+        self.pick = None;
+        self.selected = None;
+        self.selected_state = None;
+        self.place_menu = None;
+        self.pen.leave();
+        self.build = Some(super::build_lens::Lens::new(kind));
+    }
+
+    /// The lens of works, while it is open (tests).
+    pub fn build_lens(&self) -> Option<&super::build_lens::Lens> {
+        self.build.as_ref()
+    }
+
+    fn close_windows(&mut self) {
+        self.research_open = false;
+        self.government = None;
+        self.journal = None;
+        self.influence = None;
+        self.economy = None;
+        self.war = None;
     }
 
     /// Starts a choice on the map, as the button of a window does (tests start one here too). It
@@ -658,12 +700,26 @@ fn end_pick(state: &mut State, shared: &mut Shared, year: i32) {
 fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
     let mut out = None;
     let now = ui.input(|i| i.time);
+    if state.pause_urgent != shared.settings.pause_urgent {
+        state.pause_urgent = shared.settings.pause_urgent;
+        state.sim.send(Command::PauseUrgent(state.pause_urgent));
+    }
     // Asked before the snapshot is taken: true, then, of the snapshot itself.
     let settled = state.sim.settled();
+    let answered = state.sim.answered();
     if let Some(w) = &mut state.government {
         w.orders.settled = settled;
     }
+    if settled {
+        state.focus_sent = None;
+    }
     let snap = state.sim.snapshot();
+    crate::forecast::Foreseen::keep(snap.foreseen, ui.ctx());
+    snap.waiting.keep(ui.ctx());
+    crate::refusals::keep(ui.ctx(), &snap.dropped, snap.date);
+    for seq in crate::waiting::taken_back(ui.ctx()) {
+        state.sim.send(Command::Undo(seq));
+    }
 
     // Automatic restore point on the interval's calendar boundary: the simulation writes it
     // (and the current state with it) while the interface keeps drawing.
@@ -710,11 +766,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if let Some((pick, windows)) = &mut state.pick {
         let kept = *windows == windows_now;
         match &shared.world {
-            Some(world) if kept => pick.refresh(&snap, world),
+            Some(world) if kept => {
+                pick.refresh(&snap, world);
+                pick.search(ui.ctx(), &shared.i18n, &snap, world);
+            }
             _ => state.pick = None,
         }
     }
     let picking = state.pick.is_some();
+    // The lens of works gives way to a window, to a choice on the map and to the HUD's arranging.
+    if state.windows_open().contains(&true) || picking || state.edit.on {
+        state.build = None;
+    }
+    if state.build.is_none() && state.build_asked {
+        state.build_asked = false;
+        state.sim.send(Command::BuildAsk(None));
+    }
 
     // Live map lenses: the world takes the simulation's figures; the map recolours once a
     // month, or at once when the lens opens. The HUD's country figures change with the month too.
@@ -804,7 +871,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             .map(|f| crate::world::FigureTable::live(&world.countries, f))
             .or(world.live.take());
         // The map was painted political again: a choice on it is painted at the next frame.
-        world.live_pick = None;
+        (world.live_pick, world.live_build) = (None, None);
         shared.rebuild_map(ui.ctx());
         // Annexed, or beaten by a revolt: the choice of another country is needed now, not
         // offered (decision 4 of `docs/borders.pt-BR.md`).
@@ -866,6 +933,46 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     } else if !picking {
         end_pick(state, shared, snap.date.year);
     }
+    // The lens of works: its marks on the map, and the country in the room its panels leave.
+    let build_places = (state.build.as_ref())
+        .map(|lens| super::build_lens::places(rect, &taken, lens.strip_height(), lens.folded()));
+    let build_queue = build_places.map(|p| p.queue);
+    if let (Some(map), Some(view), Some(world)) =
+        (&shared.map, &mut shared.map_view, &mut shared.world)
+    {
+        let marks = state.build.as_ref().map(|lens| {
+            (snap.build.as_deref())
+                .map_or_else(Default::default, |v| super::build_lens::marks(v, lens.kind))
+        });
+        view.show_build(world, map, marks, snap.date.year);
+        if let (Some(lens), Some(cam)) = (&mut state.build, view.camera.as_mut())
+            && lens.strip_height().is_some()
+            && std::mem::take(&mut lens.to_frame)
+            && let Some(c) = player.and_then(|p| world.countries.get(p))
+        {
+            let ids = c
+                .states
+                .iter()
+                .filter_map(|&s| Some(world.states.get(s)?.def.id));
+            if let Some(bounds) = map.states_bounds(&ids.collect()) {
+                let room =
+                    |folded| super::build_lens::places(rect, &taken, lens.strip_height(), folded);
+                let whole = zoom_in(room(true).map, bounds, GROUND_ROUND);
+                lens.measure(bounds.size() * whole, c.states.len());
+                // A large country takes the room the list will leave.
+                let clear =
+                    super::build_lens::places(rect, &taken, lens.strip_height(), lens.large());
+                frame_in(
+                    cam,
+                    map,
+                    map_rect,
+                    clear.map,
+                    (bounds, LINE_CLOSEST),
+                    GROUND_ROUND,
+                );
+            }
+        }
+    }
     let i18n = &shared.i18n;
     if let (Some(map), Some(view), Some(states)) =
         (&shared.map, &mut shared.map_view, state.frame_states.take())
@@ -924,6 +1031,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // Drawing over the map waits while something else has it: a window, a choice on it, the menu,
     // the arranging of the HUD. The drawings stay in sight.
     let can_draw = !picking
+        && state.build.is_none()
         && !state.map_covered()
         && !state.menu_open
         && !state.edit.on
@@ -944,6 +1052,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // The choice on the map ended at this frame: by the click on its one place, or by the bar.
     let mut picked = false;
+    let mut from_desk = None;
     if let (Some(map), Some(view), Some(world)) = (&shared.map, &mut shared.map_view, &shared.world)
     {
         view.selected_owner = state.selected;
@@ -954,6 +1063,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             .and_then(|s| world.states.get(s))
             .map(|s| s.def.id);
         view.desk = crate::text::desk(&shared.i18n, snap.date);
+        view.desk_answers = can_draw && !pen_active;
         let names = |c: usize| country_name(i18n, world.countries[c].tag());
         let mode = if pen_active {
             MapMode::Annotate {
@@ -1012,7 +1122,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.on_systems &= picking;
         }
         let response = view.show_sheet(ui, map_rect, map, world, &names, mode);
-        if picking {
+        from_desk = response.clicked_desk;
+        let state_at = |id: u16| {
+            let s = world
+                .provinces
+                .get(usize::from(id).checked_sub(1)?)?
+                .state?;
+            Some(world.states.get(s)?.def.id)
+        };
+        let building = state.build.is_some();
+        if building {
+            // Its clicks are read below, and select nothing.
+        } else if picking {
             // Choosing on the map: a click puts a lit place in or takes it out, and with one
             // place to choose it goes back to the window. It selects nothing else.
             if let (Some((pick, _)), Some(id)) = (&mut state.pick, response.clicked_province)
@@ -1153,6 +1274,49 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             });
         // Over all that is laid on the map, and under the player's own drawings.
         view.paint_table(ui, map_rect, map);
+        // The lens of works: its panels lie on the table, over what is on it.
+        if let (Some(lens), Some(places)) = (&mut state.build, &build_places) {
+            let read = snap.build.as_deref();
+            let hovered = response.hovered_province.and_then(state_at);
+            let ask = lens.ask(hovered, read);
+            if lens.sent.as_ref() != Some(&ask) {
+                lens.sent = Some(ask.clone());
+                state.build_asked = true;
+                state.sim.send(Command::BuildAsk(Some(ask)));
+            }
+            // A click puts the lot in the queue; a still right click takes as many out of it.
+            let put = response.clicked_province.and_then(state_at);
+            let out = (response.still_click.as_ref())
+                .and_then(|c| c.province)
+                .and_then(state_at);
+            for (at, takes) in [(put, false), (out, true)] {
+                if let Some(order) = at.zip(read).and_then(|(at, v)| lens.click(v, at, takes)) {
+                    state.sim.send(Command::Build(order));
+                }
+            }
+            let src = super::build_lens::Sources {
+                i18n,
+                world,
+                view: read,
+                works: snap.works.as_deref(),
+                date: snap.date,
+                hovered: hovered.zip(ui.input(|i| i.pointer.hover_pos())),
+            };
+            let res = super::build_lens::show(ui, places, &src, lens);
+            for order in res.orders {
+                state.sim.send(Command::Build(order));
+            }
+            if res.arrival
+                && let Some(tag) = snap.player.clone()
+            {
+                let order = GameCommand::SetWorksOrder { tag, order: None };
+                state.sim.send(Command::Issue(order));
+            }
+            state.research_open |= res.research;
+            if res.close {
+                state.build = None;
+            }
+        }
         if let Some(camera) = view.camera
             && !state.research_open
         {
@@ -1272,7 +1436,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.place_menu = super::map_menu::Menu::at(click, world);
             ui.ctx().request_repaint();
         }
-        if response.clicked_sea && !picking {
+        if response.clicked_sea && !picking && !building {
             if on_theatres {
                 view.selected_theatre = None;
             }
@@ -1281,7 +1445,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.selected_state = None;
         }
         // Nothing of the map shows through the research screen, and the menu of a place names it.
-        let tips = !state.research_open && state.place_menu.is_none();
+        let tips = !state.research_open && state.place_menu.is_none() && !building;
         // The card, the ends of the line and its course stay clear of the tips.
         let course = (view.wires.picked.filter(|_| on_systems))
             .map(|ends| ends.map(|s| view.wires.place(s)))
@@ -1311,7 +1475,16 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             super::pick::paint_tip_clear(ui, pos, [title, detail], extra, clear, step);
         };
         let landmark = response.hovered_landmark.as_ref().filter(|_| !picking);
-        if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
+        if let Some(object) = response.hovered_desk {
+            let muted = shared.settings.muted;
+            if tips
+                && let Some(label) = super::desk::label(i18n, object, &snap, muted)
+                && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+            {
+                paint_tip(ui, pos, &label, "", None);
+            }
+        } else if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos()))
+        {
             let (name, done) = super::lens_panel::landmark_tip(i18n, m);
             paint_tip(ui, pos, &name, &done, None);
         } else if tips
@@ -1438,13 +1611,31 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }
         }
     }
-    // The government's folders, before the panels that may repeat their names.
+    if let Some(go) = from_desk.and_then(|object| super::desk::go(object, &snap)) {
+        open_from_desk(ui.ctx(), shared, state, &snap, go);
+    }
+    // The rack of folders, before the panels that may repeat their names.
     if let Some(r) = place(PanelId::Folders) {
-        let open = state.government.as_ref().map(|w| w.tab);
-        if let Some(tab) = super::folders_rail::show(ui, r, &shared.i18n, open)
-            && !state.edit.on
-        {
-            open_folder(state, tab);
+        let population = shared.hud.layout.place(PanelId::Population).visible;
+        let open = |f: Folder| match f {
+            Folder::Government(tab) => state.government.as_ref().is_some_and(|w| w.tab == tab),
+            Folder::Agendas => state.journal.is_some(),
+            Folder::Economy => state.economy.is_some(),
+            Folder::Research => state.research_open,
+            Folder::Population => population,
+        };
+        let rack = folders_rail::rack(rack_room(shared, ui.ctx(), rect));
+        let asked = folders_rail::show(ui, r, &shared.i18n, &rack, open);
+        match asked.filter(|_| !state.edit.on) {
+            Some(Folder::Government(tab)) => open_folder(state, tab),
+            Some(Folder::Agendas) => toggle_journal(state),
+            Some(Folder::Economy) => toggle_economy(state),
+            Some(Folder::Research) => toggle_research(state),
+            Some(Folder::Population) => {
+                toggle_population(state, shared, rect);
+                shared.persist_hud();
+            }
+            None => {}
         }
     }
     if fold_lens {
@@ -1507,27 +1698,6 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if let Some(speed) = bar_out.speed {
         state.sim.send(Command::SetSpeed(speed));
     }
-    if bar_out.open_research {
-        state.research_open = !state.research_open;
-        state.government = None;
-        state.journal = None;
-        state.influence = None;
-        state.economy = None;
-        state.war = None;
-    }
-    if bar_out.open_government {
-        toggle_government(state);
-    }
-    if bar_out.open_journal {
-        toggle_journal(state);
-    }
-    if bar_out.open_economy {
-        toggle_economy(state);
-    }
-    if bar_out.open_population && !state.edit.on {
-        toggle_population(state, shared, rect);
-        shared.persist_hud();
-    }
     if let Some(screen) = bar_out.open {
         open_from_tile(state, shared, player, screen);
     }
@@ -1540,6 +1710,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let mut go_up = false;
     let mut open_history = false;
     let mut close_state: Option<(u32, u16, u16)> = None;
+    let mut method = None;
     if let (Some(country), Some(side)) = (
         state.selected.or(player.filter(|_| state.edit.on)),
         place(PanelId::CountryPanel),
@@ -1571,6 +1742,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     let state_shown = match (state.selected_state, &shared.world) {
                         (Some(s), Some(world)) if !state.edit.on => {
                             let figures = snap.states.as_ref().and_then(|v| v.states.get(s));
+                            let mine = world.states.get(s).and_then(|st| st.owner) == player;
                             let res = super::state_panel::show(
                                 ui,
                                 &shared.i18n,
@@ -1578,9 +1750,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                                 s,
                                 figures,
                                 snap.date.year,
-                                world.states.get(s).and_then(|st| st.owner) == player,
+                                mine,
+                                snap.methods.as_deref().filter(|_| mine),
                             );
                             close_state = res.close_state;
+                            method = res.method;
                             true
                         }
                         _ => false,
@@ -1616,6 +1790,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
 
     if go_up {
         state.selected_state = None;
+    }
+    if let Some(act) = method {
+        method_act(state, act, snap.date.year);
     }
     if open_history {
         open_track(state);
@@ -1760,12 +1937,22 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
 
     // Research screen.
+    let mut focus_sent = state.focus_sent;
     if state.research_open
         && let (Some(tree), Some(view)) = (&state.rules.tree, &snap.research)
     {
         let camera = state.research_camera.get_or_insert_with(|| {
             super::research::TreeCamera::new(super::research::current_era(snap.date.year))
         });
+        let ordered = focus_sent.map(|(focus, taken)| {
+            let mut v = view.clone();
+            v.focus = focus;
+            if let Some(f) = &mut v.folder {
+                f.taken = taken;
+            }
+            v
+        });
+        let view = ordered.as_ref().unwrap_or(view);
         let res = super::research::show(
             ui,
             rect,
@@ -1781,7 +1968,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
         if res.programme {
             state.research_open = false;
-            super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
+            super::forces::open_programme_from_research(ui.ctx());
             open_forces(state);
         }
         if res.budget {
@@ -1798,18 +1985,21 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }));
         }
         if let (true, Some(tag)) = (res.take, &state.save.meta.player) {
+            focus_sent = Some((view.focus, true));
             state.sim.send(Command::Issue(GameCommand::TakeLever {
                 tag: tag.clone(),
                 lever: bf_sim::delegation::Lever::ResearchFocus,
             }));
         }
         if let (Some(focus), Some(tag)) = (res.focus, &state.save.meta.player) {
+            focus_sent = Some((focus, focus.is_some()));
             state.sim.send(Command::Issue(GameCommand::SetResearch {
                 tag: tag.clone(),
                 tech: focus,
             }));
         }
     }
+    state.focus_sent = focus_sent;
 
     // Choosing on the map: the bar in the window's place. The window comes back at the next frame,
     // so the key that ended the choice is not read by it too.
@@ -1902,6 +2092,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
+        if let Some(id) = res.open_agenda {
+            state.government = None;
+            state.journal = Some(super::journal::Window {
+                picked: Some(id.to_owned()),
+                ..Default::default()
+            });
+        }
         if res.open_monuments {
             state.government = None;
             state.journal = Some(super::journal::Window {
@@ -1967,21 +2164,20 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if super::money_folder::moves_controls(&c, snap.government.as_deref()) {
                 state.restore_point_before(shared, Reason::Exchange);
             }
-            // Passing a treaty cap by type (AL3): every month above it is a breach.
-            if matches!(
-                c,
-                GameCommand::AllowArmsBreach { .. } | GameCommand::ConcealArmsBreach { .. }
-            ) {
-                state.restore_point_before(shared, Reason::Treaty);
-            }
             // Breaking an agreement's tariff clause on purpose (CT2): a point to go back to.
             if matches!(c, GameCommand::SetPartnerTariff { breach: true, .. }) {
                 state.restore_point_before(shared, Reason::Treaty);
             }
             state.sim.send(Command::Issue(c));
         }
+        if let Some(w) = &mut state.government {
+            w.drafts.went(state.sim.sent());
+        }
         if res.close {
             state.government = None;
+        }
+        if (state.government.as_mut()).is_some_and(|w| std::mem::take(&mut w.works.build)) {
+            state.start_build(None);
         }
         // A power line of the works, seen on the map: its lens, with the line chosen.
         if let Some(shown) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
@@ -2014,13 +2210,14 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             snap.buildings.as_deref(),
             snap.methods.as_deref(),
             snap.goods.as_deref(),
+            snap.works.as_deref(),
             player,
             state.economy.as_mut().expect("economy open"),
             &mut place,
         );
         keep_window_place(shared, "economy", place, res.place_done);
-        if let Some(c) = res.command {
-            state.sim.send(Command::Issue(c));
+        if let Some(act) = res.method {
+            method_act(state, act, snap.date.year);
         }
         if res.close {
             state.economy = None;
@@ -2032,6 +2229,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             let s = usize::from(id).saturating_sub(1);
             state.selected = world.states.get(s).and_then(|st| st.owner);
             state.selected_state = state.selected.is_some().then_some(s);
+            state.economy = None;
+        }
+        // What the goods tab leads to: the lens of works with the building picked, or the map of a local
+        // good, the window closed so it shows.
+        if let Some((kind, _)) = state.economy.as_mut().and_then(|w| w.build.take()) {
+            state.start_build(Some(kind));
+        }
+        if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
+            && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
+        {
+            let lens = crate::map::lens::Lens::Local(good);
+            super::lens_panel::choose(view, world, lens, snap.date.year);
             state.economy = None;
         }
     }
@@ -2068,6 +2277,14 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         && state.journal.is_none()
     {
         let mut place = shared.hud.layout.window("war");
+        if let Some(w) = &mut state.war {
+            let table = snap.treaty_table.as_deref();
+            let offers = table.iter().flat_map(|t| {
+                (t.incoming.iter()).filter_map(|l| Some((l.from.clone(), l.peace(&t.me)?)))
+            });
+            w.offers = offers.collect();
+            w.folders = snap.government.as_deref().is_some_and(|g| g.folders);
+        }
         let res = super::war::show(
             ui,
             rect,
@@ -2110,11 +2327,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // Peace goes through the negotiation table, in the Agendas, with the enemy fixed.
         if let (Some(enemy), Some(me)) = (res.peace, snap.player.clone()) {
             state.war = None;
-            state.journal = Some(super::journal::Window {
-                picked: Some(super::journal::TABLE.to_owned()),
-                table: super::treaty_table::TableUi::peace(&me, &enemy),
-                ..Default::default()
-            });
+            let table = snap.treaty_table.as_deref();
+            state.journal = Some(super::journal::Window::peace(table, &me, &enemy));
         } else if res.close {
             state.war = None;
         }
@@ -2151,10 +2365,16 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             agreements: snap.agreements.as_deref(),
             trade: snap.tariffs.as_deref(),
             monuments: snap.monuments.as_deref(),
-            gold: snap.government.as_deref().and_then(|g| g.gold.as_ref()),
+            // No choice of regime counts before the first week closes.
+            gold: (snap.government.as_deref())
+                .filter(|_| !snap.foreseen.is_some_and(|f| f.accounts))
+                .and_then(|g| g.gold.as_ref()),
             folder: snap.government.as_deref().and_then(|g| g.folder.as_ref()),
             war: snap.war.as_deref(),
             status: snap.status.as_deref(),
+            forces: snap.forces.as_deref(),
+            notices: Some(&state.notices.reader),
+            tree: state.rules.tree.as_deref(),
         };
         let res = super::journal::show(
             ui,
@@ -2257,6 +2477,23 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state
                 .sim
                 .send(Command::Issue(GameCommand::SetGoldStandard { tag, choice }));
+        }
+        // Capital controls freeze every position abroad: a point first.
+        if let (Some(on), Some(tag)) = (res.controls, snap.player.clone()) {
+            state.restore_point_before(shared, Reason::Exchange);
+            let c = GameCommand::SetCapitalControls { tag, on };
+            state.sim.send(Command::Issue(c));
+        }
+        // Passing a treaty cap by type (AL3): every month above it is a breach. Where a secret one
+        // is made is changed at will.
+        for c in res.arms {
+            if matches!(
+                c,
+                GameCommand::AllowArmsBreach { .. } | GameCommand::ConcealArmsBreach { .. }
+            ) {
+                state.restore_point_before(shared, Reason::Treaty);
+            }
+            state.sim.send(Command::Issue(c));
         }
         // The orders against the crisis are taken back at will: no point to go back to.
         if let (Some((works, hold_taxes)), Some(tag)) = (res.crisis_orders, snap.player.clone()) {
@@ -2372,6 +2609,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .sim
                 .send(Command::Issue(GameCommand::Mobilize { tag, on }));
         }
+        if let (Some(on), Some(tag)) = (res.literacy, state.save.meta.player.clone()) {
+            state
+                .sim
+                .send(Command::Issue(GameCommand::LiteracyCampaign { tag, on }));
+        }
         if let (Some(months), Some(tag)) = (res.service_months, state.save.meta.player.clone()) {
             // A longer service keeps men out of work for years: a point to come back to first.
             state.restore_point_before(shared, Reason::Service);
@@ -2470,6 +2712,39 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
     }
 
+    // The notices, over the windows: what they tell of does not wait for one to close.
+    let proposals = state.rules.switches.ai_agreements;
+    state.notices.look(&snap, answered, proposals);
+    let asking = state.keys_sheet.is_some() || state.naming.is_some();
+    let away = state.research_open || state.build.is_some();
+    // These have no place for the stack, but an answer that is due does not wait for them.
+    let busy = picking || away;
+    if !busy
+        && state.government.is_none()
+        && let Some(entry) = state.journal.as_ref().and_then(|w| w.picked.as_deref())
+    {
+        state.notices.reader.see_entry(entry);
+    }
+    let hidden = state.menu_open || state.edit.on || asking || (busy && !state.notices.stands());
+    if let Some(time) = place(PanelId::Time).filter(|_| !hidden && player.is_some()) {
+        // Nor the public queue, with the lens of works open.
+        let panel = build_queue
+            .or_else(|| place(PanelId::CountryPanel).filter(|_| state.selected.is_some()));
+        let dock = super::notices::dock(place(PanelId::Country), time, panel);
+        let src = super::notices::Source {
+            i18n: &shared.i18n,
+            world: shared.world.as_ref(),
+            tree: state.rules.tree.as_deref(),
+        };
+        let calm = shared.settings.reduce_motion;
+        let country = place(PanelId::Country);
+        (state.notices).keep_to(super::notices::room(rect, dock, country, panel));
+        if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
+            let ctx = ui.ctx().clone();
+            follow(state, &ctx, &snap, to);
+        }
+    }
+
     // Arranging the HUD: over everything but the in-game menu; the other keys wait.
     if keys::fired(ui.ctx(), id::HUD_EDIT) && !state.menu_open {
         toggle_hud_edit(state);
@@ -2514,12 +2789,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let fired = |cmd: &str| keys::fired(&ctx, cmd) && !(sheet_back && cmd == id::BACK);
     if !state.menu_open {
         if fired(id::RESEARCH) {
-            state.research_open = !state.research_open;
-            state.government = None;
-            state.journal = None;
-            state.influence = None;
-            state.economy = None;
-            state.war = None;
+            toggle_research(state);
         }
         if fired(id::GOVERNMENT) {
             toggle_government(state);
@@ -2566,10 +2836,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.menu_open = true;
             state.sim.send(Command::SetPaused(true));
         } else if fired(id::BACK) {
-            if state.lens_open {
+            if state.notices.is_open() {
+                state.notices.close();
+            } else if state.lens_open {
                 state.lens_open = false;
             } else if state.place_menu.is_some() {
                 state.place_menu = None;
+            } else if state.build.is_some() {
+                // A list open over it closes itself first.
+                if !egui::Popup::is_any_open(ui.ctx()) {
+                    state.build = None;
+                }
             } else if picking {
                 // The bar over the map reads Escape itself.
             } else if pen_active {
@@ -2825,6 +3102,16 @@ fn toggle_government(state: &mut State) {
     state.war = None;
 }
 
+/// Opens the research screen, or closes it; the windows give way.
+fn toggle_research(state: &mut State) {
+    state.research_open = !state.research_open;
+    state.government = None;
+    state.journal = None;
+    state.influence = None;
+    state.economy = None;
+    state.war = None;
+}
+
 /// Opens one of the government's folders in place of any other window.
 fn open_folder(state: &mut State, tab: Tab) {
     state.research_open = false;
@@ -2833,6 +3120,42 @@ fn open_folder(state: &mut State, tab: Tab) {
     state.economy = None;
     state.war = None;
     state.government.get_or_insert_with(Default::default).tab = tab;
+}
+
+/// Does what a click on an object of the table asks for.
+fn open_from_desk(
+    ctx: &egui::Context,
+    shared: &mut Shared,
+    state: &mut State,
+    snap: &crate::sim::Snapshot,
+    go: super::desk::Go,
+) {
+    use super::desk::Go;
+    match go {
+        Go::Folder(tab) => open_folder(state, tab),
+        Go::Laws(law) => {
+            if let (Some(law), Some(tag)) = (law, &snap.player)
+                && let Some(view) = crate::laws_view::Catalogue::shared()
+                    .and_then(|c| c.country(tag, snap.laws.as_deref()))
+            {
+                let law = usize::from(law);
+                super::laws::open_law(ctx, tag, view.law_group(law), law);
+            }
+            open_folder(state, Tab::Laws);
+        }
+        Go::Agendas(picked) => {
+            state.journal = None;
+            toggle_journal(state);
+            if let Some(w) = &mut state.journal {
+                w.picked = picked;
+            }
+        }
+        Go::Pen => toggle_pen(state),
+        Go::Sound => {
+            shared.settings.muted = !shared.settings.muted;
+            shared.persist_settings();
+        }
+    }
 }
 
 /// Opens the war window, or closes it; the other windows give way.
@@ -2921,8 +3244,21 @@ const SIDE_GUTTER: f32 = 12.0;
 /// How near the map comes to show the place of a monument.
 const SITE_ZOOM: f32 = 40.0;
 
-/// The narrowest screen with room for the rack of folders beside the widest window.
-const RACK_BESIDE: f32 = 1100.0 + 2.0 * (super::folders_rail::SIZE.x + crate::hud::GAP * 2.0);
+/// The widest window the rack of folders stands beside.
+const WIDEST: f32 = 1100.0;
+
+/// The height the rack of folders has between the country's figures and the folded map modes: the
+/// same with a window open, which hides those, so that the folders keep their size.
+fn rack_room(shared: &Shared, ctx: &egui::Context, screen: Rect) -> f32 {
+    let figures = top_bar::corner_size(shared.hud.layout.tiles().len()).y + crate::hud::GAP * 2.0;
+    let modes = super::lens_panel::folded_size(
+        (shared.map_view.as_ref())
+            .map_or(crate::map::lens::Lens::Political, |v| strip_lens(v, screen)),
+        (true, super::large(ctx)),
+        folded_picker(),
+    );
+    screen.height() - figures.max(top_bar::LEFT_BOTTOM) - modes.y - crate::hud::GAP * 2.0
+}
 
 /// The size each panel of the HUD asks for now; a panel not on screen asks for none.
 fn hud_sizes(
@@ -2934,7 +3270,8 @@ fn hud_sizes(
 ) -> std::collections::BTreeMap<PanelId, egui::Vec2> {
     let mut out = std::collections::BTreeMap::new();
     let editing = state.edit.on;
-    let window = state.map_covered();
+    // The lens of works takes the room of the panels, as a window does.
+    let window = state.map_covered() || state.build.is_some();
     if player.is_some() {
         out.insert(
             PanelId::Country,
@@ -2943,10 +3280,13 @@ fn hud_sizes(
     }
     out.insert(PanelId::Time, top_bar::time_size(screen));
     // The rack of folders stays beside a window, but for one that takes nearly all the screen.
-    let beside = !window || state.government.is_some() || screen.width() >= RACK_BESIDE;
-    let folders = beside && !state.research_open && state.pick.is_none();
+    let rack = folders_rail::rack(rack_room(shared, ctx, screen)).size;
+    let beside = !window
+        || state.government.is_some()
+        || screen.width() >= WIDEST + 2.0 * (rack.x + crate::hud::GAP * 2.0);
+    let folders = beside && !state.research_open && state.pick.is_none() && state.build.is_none();
     if editing || (player.is_some() && folders) {
-        out.insert(PanelId::Folders, super::folders_rail::SIZE);
+        out.insert(PanelId::Folders, rack);
     }
     // The windows cover the map; the mode picker and the overview would show through.
     if let Some(view) = &shared.map_view
@@ -3078,6 +3418,25 @@ fn open_from_tile(
                 ..Default::default()
             });
         }
+    }
+}
+
+/// What a click on the symbol of a production method asks for.
+fn method_act(state: &mut State, act: super::methods::Act, year: i32) {
+    let key = match act {
+        super::methods::Act::Command(c) => {
+            state.sim.send(Command::Issue(c));
+            return;
+        }
+        super::methods::Act::Research(key) => key,
+    };
+    state.research_open = true;
+    if let Some(t) = state.rules.tree.as_ref().and_then(|tree| tree.tech(&key)) {
+        let era = super::research::current_era(year);
+        state
+            .research_camera
+            .get_or_insert_with(|| super::research::TreeCamera::new(era))
+            .look_at(t);
     }
 }
 
@@ -3500,12 +3859,11 @@ fn overview(
             snap,
             pinned: &state.save.meta.pinned,
             sections: &sections,
-            proposals: state.rules.switches.ai_agreements,
         },
         &mut state.fold,
     );
     // The window opens afresh: a choice on the map asked from the old one is over.
-    if res.open_budget || res.open_journal.is_some() || res.ask_mobilize || res.open_forces {
+    if res.open_budget || res.open_journal.is_some() {
         state.pick = None;
     }
     if res.open_budget {
@@ -3519,10 +3877,7 @@ fn overview(
         state.research_open = true;
     }
     if let Some(t) = res.open_technology {
-        let era = super::research::current_era(snap.date.year);
-        (state.research_camera)
-            .get_or_insert_with(|| super::research::TreeCamera::new(era))
-            .look_at(usize::from(t));
+        look_at_tech(state, snap.date.year, t);
     }
     if let Some(picked) = res.open_journal {
         state.journal = Some(super::journal::Window {
@@ -3533,35 +3888,86 @@ fn overview(
     if let Some(id) = res.unpin {
         state.toggle_pin(shared, &id, now);
     }
-    if res.open_war && state.war.is_none() {
-        toggle_war(state);
-    }
-    // With the levels of mobilization, the forces tab decides what the journal did.
-    let levels = snap.forces.as_deref().is_some_and(|f| f.levels.is_some());
-    if res.ask_mobilize && levels {
-        super::forces::open_page(ui.ctx(), super::forces::Page::People);
-    }
-    if res.open_forces || (res.ask_mobilize && levels) {
-        open_forces(state);
-    }
-    if res.open_money {
+}
+
+/// Opens what a notice leads to. Windows only: nothing is ordered or answered here.
+fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, to: Goto) {
+    let entry = |state: &mut State, picked: String, confirm: Option<String>| {
         state.pick = None;
-        state.government = Some(super::government::Window {
-            tab: super::government::Tab::Money,
-            ..Default::default()
-        });
-    }
-    if res.open_history {
-        open_track(state);
-    }
-    if res.ask_mobilize && !levels {
-        // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
+        state.research_open = false;
+        state.government = None;
+        state.war = None;
+        state.economy = None;
+        state.influence = None;
         state.journal = Some(super::journal::Window {
-            picked: Some("forces".into()),
-            confirm: Some("forces".into()),
+            picked: Some(picked),
+            confirm,
             ..Default::default()
         });
+    };
+    let folder = |state: &mut State, tab: Tab| {
+        state.pick = None;
+        open_folder(state, tab);
+    };
+    if to != Goto::Nowhere {
+        state.build = None;
     }
+    match to {
+        Goto::Entry(id) => entry(state, id, None),
+        Goto::War => {
+            state.pick = None;
+            if state.war.is_none() {
+                toggle_war(state);
+            }
+        }
+        Goto::Supplies => {
+            super::forces::open_page(ctx, super::forces::Page::Supplies);
+            folder(state, Tab::Forces);
+        }
+        // With the levels of mobilization, the forces tab decides what the journal did.
+        Goto::Mobilize if snap.forces.as_deref().is_some_and(|f| f.levels.is_some()) => {
+            super::forces::open_page(ctx, super::forces::Page::People);
+            folder(state, Tab::Forces);
+        }
+        // IU3: the forces' agenda with the mobilization asked; the click there confirms it.
+        Goto::Mobilize => entry(state, "forces".into(), Some("forces".into())),
+        Goto::Money => folder(state, Tab::Money),
+        Goto::Budget => folder(state, Tab::Budget),
+        Goto::Works => folder(state, Tab::Works),
+        Goto::Line(a, b) => {
+            folder(state, Tab::Works);
+            if let Some(w) = &mut state.government {
+                w.works.lines.open_at((a, b), None);
+            }
+        }
+        Goto::Laws => folder(state, Tab::Laws),
+        Goto::History => {
+            state.research_open = false;
+            state.government = None;
+            state.war = None;
+            state.economy = None;
+            state.influence = None;
+            open_track(state);
+        }
+        Goto::Research => {
+            state.pick = None;
+            state.research_open = true;
+        }
+        Goto::Tech(t) => {
+            state.pick = None;
+            state.research_open = true;
+            look_at_tech(state, snap.date.year, t);
+        }
+        Goto::Nowhere => {}
+    }
+}
+
+/// The research opens on technology `t`.
+fn look_at_tech(state: &mut State, year: i32, t: u16) {
+    let era = super::research::current_era(year);
+    (state.research_camera)
+        .get_or_insert_with(|| super::research::TreeCamera::new(era))
+        .look_at(usize::from(t));
 }
 
 /// Reads the sea lens' layer and uploads its overlay; why not, when it cannot.

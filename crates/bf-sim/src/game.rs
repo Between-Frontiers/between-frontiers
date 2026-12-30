@@ -6066,6 +6066,20 @@ impl Session {
         }
     }
 
+    fn refuse(&mut self, issuer: Issuer, what: Refused) {
+        if issuer == PLAYER {
+            if self.refused.len() >= REFUSED_KEPT {
+                self.refused.remove(0);
+            }
+            self.refused.push(what);
+        }
+    }
+
+    /// The orders of the local player refused as they were given, since the last call.
+    pub fn take_refused(&mut self) -> Vec<Refused> {
+        std::mem::take(&mut self.refused)
+    }
+
     /// An order about a method as the session takes it: whether the building is public is the
     /// catalogue's to say, not the sender's, and a `SetMethod` of a public one becomes a
     /// `FixMethod`. `None` for a method the building does not have. Other commands pass as they are.
@@ -6103,20 +6117,6 @@ impl Session {
             }
             command => Some(command),
         }
-    }
-
-    fn refuse(&mut self, issuer: Issuer, what: Refused) {
-        if issuer == PLAYER {
-            if self.refused.len() >= REFUSED_KEPT {
-                self.refused.remove(0);
-            }
-            self.refused.push(what);
-        }
-    }
-
-    /// The orders of the local player refused as they were given, since the last call.
-    pub fn take_refused(&mut self) -> Vec<Refused> {
-        std::mem::take(&mut self.refused)
     }
 
     /// The day an order given now counts from; `None` when it counts at once. The one place that

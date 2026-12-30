@@ -22,6 +22,8 @@ pub struct Response {
     /// The player closes the state's levels of a plant here (region, kind, levels), the
     /// second step confirmed (`CloseStateLevels`, owner's decision E2).
     pub close_state: Option<(u32, u16, u16)>,
+    /// A production method fixed or handed back, or its technology to look at.
+    pub method: Option<super::methods::Act>,
 }
 
 fn pct(i18n: &I18n, x: f64) -> String {
@@ -54,7 +56,8 @@ pub fn head(ui: &mut Ui, i18n: &I18n, world: &World, flags: &Flags, state: usize
     up
 }
 
-/// The state's figures and buildings, under its [`head`].
+/// The state's figures and buildings, under its [`head`]; `methods` for a state of the player's.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     i18n: &I18n,
@@ -63,6 +66,7 @@ pub fn show(
     figures: Option<&StateFigures>,
     year: i32,
     mine: bool,
+    methods: Option<&crate::methods_view::MethodsView>,
 ) -> Response {
     let mut out = Response::default();
     ui.spacing_mut().item_spacing.y = space::MD;
@@ -283,6 +287,15 @@ pub fn show(
                     close_state(ui, i18n, p, &mut out);
                 }
             }
+            // Its production methods, fixed from here for the whole country.
+            if let Some((v, m)) = methods.and_then(|v| Some((v, v.kind(p.kind)?)))
+                && let Some(run) = m.run_in(p.region)
+            {
+                let target = super::methods::Target::State(run);
+                let act = super::methods::strip(ui, i18n, v, m, target);
+                let under = super::methods::opened(ui, i18n, v, m, target);
+                out.method = act.or(under).or(out.method.take());
+            }
         });
     }
     if needle.is_empty() && f.plants.len() > PLANTS_SHOWN {
@@ -489,7 +502,7 @@ fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
         "state-panel-scarcity-manual-note",
         &[
             ("empty", Arg::String(i18n.compact(short as f64))),
-            ("places", Arg::String(i18n.compact(s.places as f64))),
+            ("places", Arg::String(i18n.compact_of(s.places as f64))),
         ],
     );
     let noted = |ui: &mut Ui, name: &str, value: &str, note: &str| {

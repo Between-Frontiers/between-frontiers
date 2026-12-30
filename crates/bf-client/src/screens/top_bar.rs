@@ -31,8 +31,6 @@ const ROW_H: f32 = 26.0;
 const PAD: f32 = 10.0;
 const TIME_H: f32 = 56.0;
 
-/// Rightmost screen x of the country figures on the left.
-const HUD_RIGHT: f32 = MARGIN + BANNER.x - 6.0 + COL_W * COLS as f32 + PAD * 2.0 + 6.0;
 /// Lowest screen y used by the HUD on the right, for panels placed under it.
 pub const RIGHT_BOTTOM: f32 = MARGIN + TIME_H + MARGIN;
 /// Lowest screen y used by the country figures on the left, for windows across the screen.
@@ -44,11 +42,6 @@ pub struct BarResponse {
     pub toggle_pause: bool,
     pub speed: Option<u8>,
     pub open_menu: bool,
-    pub open_research: bool,
-    pub open_government: bool,
-    pub open_journal: bool,
-    pub open_economy: bool,
-    pub open_population: bool,
     /// A block was clicked: the screen its figure comes from.
     pub open: Option<super::tiles::Open>,
 }
@@ -76,20 +69,23 @@ pub fn corner_size(tiles: usize) -> Vec2 {
     )
 }
 
-/// Width of the date: what the country figures leave on the top row, up to its full width. At
-/// 1280 px the long date has no room beside the figures; the short one ("2 mar. 1925") fits in
-/// what is left, so the panel stays on the top row instead of dropping under the figures.
+/// Width of the date: whole on a screen with room to spare beside the country figures, smaller on
+/// a narrow one, where the room between them and this panel is for the notices.
 fn date_width(screen: Rect) -> f32 {
-    let room = screen.width() - HUD_RIGHT - MARGIN * 2.0 - PAD * 2.0 - TIME_FIXED;
-    room.clamp(DATE_MIN, 210.0)
+    if screen.width() < NARROW {
+        return DATE_NARROW;
+    }
+    210.0
 }
 
-/// The narrowest date: the short form at the smallest size.
-const DATE_MIN: f32 = 76.0;
+/// Under this width of screen the date takes [`DATE_NARROW`], enough for the longest one, whole,
+/// at the smallest letter ("28 de fevereiro de 1959").
+const NARROW: f32 = 1500.0;
+const DATE_NARROW: f32 = 162.0;
 
 const TIME_BUTTON: f32 = 32.0;
 const TIME_SMALL: f32 = 28.0;
-const TIME_FIXED: f32 = TIME_SMALL * 2.0 + TIME_BUTTON * 7.0 + space::SM * 9.0;
+const TIME_FIXED: f32 = TIME_SMALL * 2.0 + TIME_BUTTON * 2.0 + space::SM * 4.0;
 
 /// Size of the date and speed panel on `screen`.
 pub fn time_size(screen: Rect) -> Vec2 {
@@ -167,6 +163,16 @@ struct Item {
     /// 0–1, for the headline row.
     bar: Option<f32>,
     tip: Tip,
+    /// A figure of a week that comes in or goes out: its bars and its mark.
+    flow: Option<WeekFlow>,
+}
+
+/// The block of the week's primary result, on a slip of its own.
+struct WeekFlow {
+    weeks: std::sync::Arc<crate::budget_weeks::BudgetWeeks>,
+    negative: bool,
+    /// The surplus the interest eats, written: the alert beside the number says it.
+    short: Option<String>,
 }
 
 /// What the blocks read besides the map's figures.
@@ -222,6 +228,7 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
             Item {
                 icon: def.icon,
                 bar,
+                flow: None,
                 tip: Tip {
                     title: i18n.tr(def.name),
                     value: value.clone(),
@@ -271,10 +278,42 @@ fn extra_items(i18n: &I18n, x: &Extra<'_>, colonies: bool) -> Vec<(&'static str,
         match g.map(|g| (g, g.accounts)) {
             Some((g, Accounts::Expected)) => tips.push(g.first_week(i18n, "tile-expected")),
             Some((g, Accounts::Empty)) => tips.push(g.first_week(i18n, "tile-first-week")),
+            Some((_, Accounts::Foreseen)) => {
+                tips.extend(
+                    x.snap
+                        .foreseen
+                        .and_then(|f| f.tip(i18n, crate::forecast::Closes::Week)),
+                );
+            }
             Some((_, Accounts::Settled)) | None => {}
         }
         tips
     };
+    // The week itself, not a year of it: what the player's last decisions did.
+    let weeks = &x.snap.weeks;
+    let result = known.map(|g| crate::government::primary(&g.budget));
+    let mut primary = simple(
+        "primary",
+        result.map_or(unknown.clone(), |v| super::primary::signed_short(i18n, v)),
+        None,
+        of_week("tile-primary-tip"),
+    );
+    if let Some(v) = result {
+        let short = (weeks.last()).and_then(|w| super::primary::short_after_interest(i18n, w));
+        primary.1.tip.summary.extend(short.clone());
+        primary.1.tip.breakdown = super::primary::breakdown(i18n, weeks);
+        primary
+            .1
+            .tip
+            .footer
+            .extend(super::primary::short_record(i18n, weeks));
+        primary.1.flow = Some(WeekFlow {
+            weeks: std::sync::Arc::clone(weeks),
+            negative: v < 0.0,
+            short,
+        });
+    }
+    out.push(primary);
     out.push(simple(
         "balance",
         known.map_or(unknown.clone(), |g| signed_money(i18n, g.balance() * WEEKS)),
@@ -529,6 +568,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             icon: Icon::Heart,
             value: quality_value.clone(),
             bar: f.quality.map(|q| (q.index / 100.0) as f32),
+            flow: None,
             tip: tip(
                 "bar-quality",
                 &quality_value,
@@ -545,6 +585,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::Book,
                 bar: f.literacy.map(|l| l as f32),
+                flow: None,
                 tip: tip(
                     "bar-literacy",
                     &v,
@@ -562,6 +603,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::Hourglass,
                 bar: None,
+                flow: None,
                 tip: tip(
                     "bar-life",
                     &v,
@@ -577,6 +619,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::City,
                 bar: f.urbanization.map(|u| u as f32),
+                flow: None,
                 tip: tip(
                     "bar-urban",
                     &v,
@@ -592,6 +635,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
             Item {
                 icon: Icon::Coin,
                 bar: None,
+                flow: None,
                 tip: tip(
                     "hud-per-capita",
                     &v,
@@ -641,6 +685,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Chart,
             bar: None,
+            flow: None,
             tip: tip(
                 "bar-gdp",
                 &gdp,
@@ -676,6 +721,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::People,
             bar: None,
+            flow: None,
             tip: tip(
                 "bar-population",
                 &population,
@@ -692,6 +738,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Density,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-density",
                 &density,
@@ -704,6 +751,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Map,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-area",
                 &area,
@@ -726,6 +774,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Grid,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-states",
                 &states,
@@ -761,6 +810,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Pie,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-gdp-share",
                 &gdp_share,
@@ -783,6 +833,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Globe,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-pop-share",
                 &pop_share,
@@ -801,6 +852,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Heart,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-rank-quality",
                 &quality_rank,
@@ -813,6 +865,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::People,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-rank-population",
                 &population_rank,
@@ -825,6 +878,7 @@ fn items(i18n: &I18n, world: &World, p: usize) -> (Vec<Item>, Vec<Item>, Vec<Ite
         Item {
             icon: Icon::Crown,
             bar: None,
+            flow: None,
             tip: tip(
                 "hud-subjects",
                 &subjects_value,
@@ -935,7 +989,8 @@ fn corner_panel(
         // A bar only where the figure has a known ceiling; its track stays when the data lacks.
         let track = super::tiles::SHARES.contains(key);
         let open = super::tiles::def(key).and_then(|d| d.open);
-        if cell_ui(ui, i18n, cell, item, row == 0, track, open, key) {
+        let change = change_of(i18n, table, p, key);
+        if cell_ui(ui, i18n, cell, item, row == 0, track, open, key, change) {
             out.open = open;
         }
     }
@@ -944,6 +999,67 @@ fn corner_panel(
     }
 
     banner_ui(ui, banner, i18n, world, flags, p, out);
+}
+
+/// Side of the alert beside a surplus the interest eats.
+const ALERT: f32 = 13.0;
+
+/// Side of the arrow that says whether a figure rose or fell.
+const CHANGE: f32 = 8.0;
+
+/// What the last closed year of a figure did against the year before.
+struct Change {
+    up: bool,
+    /// Whether that is good for the country; `None` where it is neither.
+    good: Option<bool>,
+    /// Both years with their values.
+    line: String,
+}
+
+/// The change of the block `key`; `None` for a block the simulation does not keep by year,
+/// without two years in a row, and where both years read the same.
+fn change_of(
+    i18n: &I18n,
+    table: &crate::world::FigureTable,
+    p: usize,
+    key: &str,
+) -> Option<Change> {
+    // Whether a rise is good: a debt and an inflation are not to grow, and a population or a
+    // city is only larger.
+    let (which, rise) = match key {
+        "population" => (Figure::Population, None),
+        "gdp" => (Figure::Gdp, Some(true)),
+        "per-capita" => (Figure::GdpPerCapita, Some(true)),
+        "literacy" => (Figure::Literacy, Some(true)),
+        "urban" => (Figure::Urban, None),
+        "life" => (Figure::Life, Some(true)),
+        "debt" => (Figure::Debt, Some(false)),
+        "inflation" => (Figure::Inflation, Some(false)),
+        _ => return None,
+    };
+    let (kind, points, _) = figure_points(table, p, which)?;
+    let [.., (before, was), (year, now)] = points[..] else {
+        return None;
+    };
+    let (old, new) = (write_value(i18n, kind, was), write_value(i18n, kind, now));
+    if year != before + 1 || old == new {
+        return None;
+    }
+    let up = now > was;
+    let line = i18n.tr_args(
+        "hud-change-line",
+        &[
+            ("year", Arg::String(year.to_string())),
+            ("now", Arg::String(new)),
+            ("before", Arg::String(before.to_string())),
+            ("was", Arg::String(old)),
+        ],
+    );
+    Some(Change {
+        up,
+        good: rise.map(|r| r == up),
+        line,
+    })
 }
 
 /// Draws a block; true when it was clicked and it opens a screen.
@@ -957,6 +1073,7 @@ fn cell_ui(
     track: bool,
     open: Option<super::tiles::Open>,
     key: &str,
+    change: Option<Change>,
 ) -> bool {
     let opens = open.is_some();
     let response = ui.interact(
@@ -968,7 +1085,11 @@ fn cell_ui(
             Sense::hover()
         },
     );
-    let a11y = format!("{}: {}", item.tip.title, item.value);
+    let short = item.flow.as_ref().and_then(|f| f.short.as_deref());
+    let a11y = match short {
+        Some(short) => format!("{}: {}. {short}", item.tip.title, item.value),
+        None => format!("{}: {}", item.tip.title, item.value),
+    };
     response.widget_info(|| {
         let role = if opens {
             egui::Role::Button
@@ -978,16 +1099,27 @@ fn cell_ui(
         egui::WidgetInfo::labeled(role, true, a11y.clone())
     });
     let painter = ui.painter();
-    // Only what a click opens lights up.
-    if opens && response.hovered() {
-        painter.rect_filled(cell.expand(2.0), radius::SM, d::FOLDER_HOVER);
+    // Only what a click opens lights up. The red of a deficit is an ink for paper, not for the
+    // card: the week's result has a slip under it.
+    let under = match (item.flow.is_some(), opens && response.hovered()) {
+        (true, true) => Some(d::PAPER_HOVER),
+        (true, false) => Some(d::PAPER),
+        (false, true) => Some(d::FOLDER_HOVER),
+        (false, false) => None,
+    };
+    if let Some(under) = under {
+        painter.rect_filled(cell.expand(2.0), radius::SM, under);
     }
-    let icon_size = if headline { 22.0 } else { 16.0 };
+    // The bars under the number take the height the large icon would.
+    let bars = headline && item.flow.is_some();
+    let icon_size = if headline && !bars { 22.0 } else { 16.0 };
     let icon_rect = Rect::from_min_size(
         Pos2::new(
             cell.left() + 2.0,
             cell.top()
-                + if headline {
+                + if bars {
+                    1.0
+                } else if headline {
                     4.0
                 } else {
                     (cell.height() - 16.0) / 2.0
@@ -1007,7 +1139,14 @@ fn cell_ui(
     );
     let tx = icon_rect.right() + if headline { 8.0 } else { 6.0 };
     // The value at its size when it fits; smaller, then cut, when it does not.
-    let room = cell.right() - tx - 2.0;
+    let alert = if short.is_some() { ALERT + 4.0 } else { 0.0 };
+    let arrow = if change.is_some() { CHANGE + 3.0 } else { 0.0 };
+    let room = cell.right() - tx - 2.0 - alert - arrow;
+    let tone = match &item.flow {
+        Some(f) if f.negative => d::STAMP,
+        Some(_) => d::INK_POSITIVE,
+        None => d::INK,
+    };
     let (mut size, floor) = if headline { (16.0, 12.0) } else { (13.0, 11.0) };
     let painter = ui.painter();
     while size > floor
@@ -1019,13 +1158,34 @@ fn cell_ui(
     {
         size -= 1.0;
     }
-    let (galley, _) =
-        super::journal::one_line(painter, &item.value, typed_bold(size), d::INK, room);
+    let (galley, _) = super::journal::one_line(painter, &item.value, typed_bold(size), tone, room);
+    let written = galley.size().x;
     painter.galley(
         Pos2::new(tx, icon_rect.center().y - galley.size().y / 2.0),
         galley,
-        d::INK,
+        tone,
     );
+    if let Some(c) = &change {
+        let at = Pos2::new(tx + written + 3.0 + CHANGE / 2.0, icon_rect.center().y);
+        let mark = Rect::from_center_size(at, Vec2::splat(CHANGE));
+        bf_ui_kit::figures::paint_change(ui, mark, c.up, c.good);
+    }
+    if short.is_some() {
+        let at = Pos2::new(cell.right() - 1.0 - ALERT / 2.0, icon_rect.center().y);
+        let mark = Rect::from_center_size(at, Vec2::splat(ALERT));
+        paint_icon(ui, Icon::Alert, mark, d::STAMP);
+    }
+    if let Some(f) = item.flow.as_ref().filter(|_| bars) {
+        let plot = Rect::from_min_max(
+            Pos2::new(cell.left() + 2.0, icon_rect.bottom() + 3.0),
+            Pos2::new(cell.right() - 2.0, cell.bottom() - 1.0),
+        );
+        let ahead = f.weeks.ahead();
+        let weeks = f.weeks.shown().iter().chain(ahead);
+        let values: Vec<f64> = weeks.map(|w| w.primary).collect();
+        let slots = crate::budget_weeks::SHOWN;
+        bf_ui_kit::paint_flow(ui, plot, &values, ahead.len(), slots);
+    }
     if headline && track {
         let track = Rect::from_min_size(
             Pos2::new(tx, cell.bottom() - 10.0),
@@ -1045,7 +1205,11 @@ fn cell_ui(
     };
     response
         .on_hover_ui(|ui| {
-            tooltip(ui, item.icon, &item.tip);
+            tooltip(ui, i18n, item);
+            if let Some(c) = &change {
+                ui.add_space(space::XS);
+                bf_ui_kit::small(ui, &c.line);
+            }
             if let Some(open) = open {
                 ui.add_space(space::XS);
                 ui.label(
@@ -1069,7 +1233,8 @@ fn bar_color(f: f32) -> Color32 {
     }
 }
 
-fn tooltip(ui: &mut Ui, icon: Icon, tip: &Tip) {
+fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
+    let (icon, tip) = (item.icon, &item.tip);
     ui.set_max_width(340.0);
     ui.spacing_mut().item_spacing.y = space::XS + 1.0;
     ui.spacing_mut().interact_size.y = 16.0;
@@ -1115,6 +1280,10 @@ fn tooltip(ui: &mut Ui, icon: Icon, tip: &Tip) {
     }
     if let Some(series) = &tip.series {
         series.show(ui);
+    }
+    if let Some(f) = &item.flow {
+        ui.add_space(space::XS);
+        super::primary::chart(ui, i18n, &f.weeks, 48.0, false);
     }
     let footer: Vec<&String> = tip.footer.iter().filter(|l| !l.is_empty()).collect();
     if !footer.is_empty() {
@@ -1198,6 +1367,17 @@ fn banner_ui(
     }
 }
 
+/// What stopped the clock: `id` with the kind of the answer that is due.
+fn stopped_words(i18n: &I18n, id: &str, u: &crate::urgent::Urgent) -> String {
+    i18n.tr_args(
+        &format!("{id}-{}", u.kind.key()),
+        &[
+            ("country", Arg::String(country_name(i18n, &u.from))),
+            ("days", Arg::Num(u.days.unwrap_or_default() as f64)),
+        ],
+    )
+}
+
 /// Date and speed, in a panel at the top right.
 fn time_panel(
     ui: &mut Ui,
@@ -1229,11 +1409,6 @@ fn time_panel(
     let date_rect = next(date_w, TIME_H - 14.0);
     let plus_rect = next(small, small);
     let pause_rect = next(button, button);
-    let government_rect = next(button, button);
-    let economy_rect = next(button, button);
-    let journal_rect = next(button, button);
-    let population_rect = next(button, button);
-    let research_rect = next(button, button);
     let menu_rect = next(button, button);
 
     let mut at = |r: Rect, f: &mut dyn FnMut(&mut Ui)| {
@@ -1280,48 +1455,6 @@ fn time_panel(
             out.toggle_pause = true;
         }
     });
-    at(government_rect, &mut |ui| {
-        let text = i18n.tr("bar-government");
-        if command(ui, Icon::Shield, button, &text, id::GOVERNMENT, false) {
-            out.open_government = true;
-        }
-    });
-    at(economy_rect, &mut |ui| {
-        let text = i18n.tr("bar-economy");
-        if command(ui, Icon::Coins, button, &text, id::ECONOMY, false) {
-            out.open_economy = true;
-        }
-    });
-    at(journal_rect, &mut |ui| {
-        if command(
-            ui,
-            Icon::Book,
-            button,
-            &i18n.tr("bar-journal"),
-            id::JOURNAL,
-            false,
-        ) {
-            out.open_journal = true;
-        }
-    });
-    at(population_rect, &mut |ui| {
-        if command(
-            ui,
-            Icon::People,
-            button,
-            &i18n.tr("bar-population-panel"),
-            id::POPULATION,
-            false,
-        ) {
-            out.open_population = true;
-        }
-    });
-    at(research_rect, &mut |ui| {
-        let text = i18n.tr("bar-research");
-        if command(ui, Icon::Flask, button, &text, id::RESEARCH, false) {
-            out.open_research = true;
-        }
-    });
     at(menu_rect, &mut |ui| {
         if command(
             ui,
@@ -1347,7 +1480,7 @@ fn time_panel(
             .layout_no_wrap(text.to_owned(), stamp(font), d::STAMP)
             .size()
             .x
-            <= date_w - 12.0
+            <= date_w - 4.0
     };
     let mut date = date_long(i18n, snap.date);
     if !fits(&date, 13.0) {
@@ -1364,13 +1497,19 @@ fn time_panel(
         stamp(font),
         d::STAMP,
     );
+    let stopped = snap.stopped.first().filter(|_| snap.paused);
     if snap.paused {
+        // Stopped by itself: what for, in red.
+        let (text, ink) = stopped.map_or_else(
+            || (i18n.tr("game-paused"), d::INK),
+            |u| (stopped_words(i18n, "bar-stopped", u), d::STAMP),
+        );
         painter.text(
             Pos2::new(date_rect.center().x, date_rect.bottom() - 9.0),
             Align2::CENTER_CENTER,
-            i18n.tr("game-paused"),
+            text,
             typed_bold(size::TIP),
-            d::INK,
+            ink,
         );
     } else {
         let pip = Vec2::new(16.0, 4.0);
@@ -1384,8 +1523,17 @@ fn time_panel(
             painter.rect_filled(Rect::from_min_size(min, pip), radius::XS, fill);
         }
     }
+    let mut why = String::new();
+    if stopped.is_some() {
+        for u in &snap.stopped {
+            why += &stopped_words(i18n, "bar-stopped-tip", u);
+            why.push('\n');
+        }
+        why += &i18n.tr("bar-stopped-resume");
+        why.push('\n');
+    }
     let tip = format!(
-        "{}\n{}",
+        "{why}{}\n{}",
         i18n.tr_args("bar-date-tip", &[("speed", Arg::Num(snap.speed as f64))]),
         i18n.tr_args(
             "hud-engine",
@@ -1428,21 +1576,21 @@ fn change_sign(d: f64) -> &'static str {
     }
 }
 
-/// The chart of a figure of country `p`, built from its closed years; `None` outside a
-/// campaign. The yearly record counts the whole market: with colonies it is not the metropole
-/// the blocks show, and a chart of it would mislead, so a country with colonies gets a line
-/// saying so instead (until the simulation records the metropole apart).
-fn figure_series(
-    i18n: &I18n,
+/// The series of a figure, its points by year, and whether the country has colonies.
+type FigurePoints = (SeriesKind, Vec<(i32, f64)>, bool);
+
+/// The closed years of a figure of country `p`, the oldest first, how its values read and
+/// whether they are the metropole's own; `None` outside a campaign. The yearly record counts the
+/// whole market: with colonies it is not the metropole the blocks show, so a country with colonies
+/// has the metropole's own numbers, from the year the simulation began to keep them apart.
+fn figure_points(
     table: &crate::world::FigureTable,
     p: usize,
     which: Figure,
-) -> Option<Trend> {
+) -> Option<FigurePoints> {
     if !matches!(table.source, Source::Live { .. }) {
         return None;
     }
-    // A country with colonies: the metropole's own numbers, which the blocks show, from the
-    // year the simulation began to keep them apart; before that its years are left out.
     let colonies = table
         .countries
         .get(p)
@@ -1494,7 +1642,16 @@ fn figure_series(
         Figure::Inflation => (SeriesKind::Percent, |h, _| h.series.map(|s| s.inflation)),
         Figure::Rate => (SeriesKind::Percent, |h, _| h.series.map(|s| s.rate)),
     };
-    let write = |v: f64| match kind {
+    let points = history
+        .iter()
+        .filter_map(|h| Some((h.year, value(h, colonies)?)))
+        .collect();
+    Some((kind, points, colonies))
+}
+
+/// A value of a figure as its block writes it.
+fn write_value(i18n: &I18n, kind: SeriesKind, v: f64) -> String {
+    match kind {
         SeriesKind::Count => i18n.compact(v),
         SeriesKind::Money => crate::text::money_short(i18n, v),
         SeriesKind::Share => pct(i18n, v),
@@ -1503,11 +1660,19 @@ fn figure_series(
             "hud-series-years",
             &[("n", Arg::String(i18n.decimal(v, 1)))],
         ),
-    };
-    let points: Vec<(i32, f64)> = history
-        .iter()
-        .filter_map(|h| Some((h.year, value(h, colonies)?)))
-        .collect();
+    }
+}
+
+/// The chart of a figure of country `p`, built from its closed years; `None` outside a
+/// campaign. With colonies the years are the metropole's, and a line says so.
+fn figure_series(
+    i18n: &I18n,
+    table: &crate::world::FigureTable,
+    p: usize,
+    which: Figure,
+) -> Option<Trend> {
+    let (kind, points, colonies) = figure_points(table, p, which)?;
+    let write = |v: f64| write_value(i18n, kind, v);
     let in_points = |d: f64| {
         let value = format!("{}{}", change_sign(d), i18n.decimal(d.abs(), 1));
         i18n.tr_args("hud-series-points", &[("value", Arg::String(value))])

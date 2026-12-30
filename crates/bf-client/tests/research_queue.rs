@@ -183,6 +183,17 @@ fn a_far_technology_becomes_the_goal_with_its_queue() {
         if says(&h, &ours) || !says(&h, &page) {
             failures.push(format!("{locale}: the programme did not open"));
         }
+        // And back to the research, from the top of the page.
+        let back = format!("‹ {}", i18n.tr("research-title"));
+        h.query_all(egui_kittest::kittest::by().label(back.as_str()))
+            .next()
+            .expect("the way back to the research")
+            .click();
+        h.run_steps(4);
+        settle(&mut h);
+        if !says(&h, &ours) {
+            failures.push(format!("{locale}: the research did not come back"));
+        }
         drop(h);
         let _ = std::fs::remove_dir_all(&user);
     }

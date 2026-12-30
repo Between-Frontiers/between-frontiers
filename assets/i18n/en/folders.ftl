@@ -102,6 +102,15 @@ folder-offer-refuse = Refuse
 outliner-folder-offer = A government folder asks for your signature. Click to see.
 
 folder-defence = Defence folder
+folder-defence-apart = Composition, school, freight, expedition and war economy also belong to the folder. You take each one where it appears, and they are not in the count.
+folder-composition-value = { $wheels } on wheels · { $tracks } on tracks
+folder-composition-why = The folder follows what the country already knows how to make: the target rises with the equipment its plants master.
+folder-school-value = Usual class, free
+folder-school-why = Each year the schools turn out a class of 1/{ $years } of the officer corps, at no cost. If you take it over, the same pace costs { $cost } a week from the military budget.
+folder-requisition-why = The army takes up to this share of the freight of every state its routes cross.
+folder-expedition-value = { $men } men
+folder-expedition-why = The folder sends men to cover 20 per thousand of the population you hold in the unit (population hostile to the occupation). On the bar, the mark is the goal.
+folder-war-economy-tip = Share of the levels of the civilian source plants converted, or being converted, to military industry.
 folder-military-tip = How much of the state's goods budget buys military goods. The rest buys civilian goods. The military ceiling pays for the forces' upkeep, the orders and the depot.
 folder-military-room = Military ceiling this week: { $room }.
 folder-military-why = Each quarter the folder takes a step towards what the threat of hostile countries asks for. At war it takes a step a month, by the support for the war.
@@ -174,9 +183,34 @@ folder-overview-some = { $n } of { $total } levers are yours
 folder-overview-open = Open
 
 folder-treasury = Treasury folder
-folder-treasury-tax = Income tax is not in the count: without rates of yours, it still follows the calendar.
-folder-treasury-war-economy = The war economy is not in the count either.
+folder-treasury-back = Income tax. { $tax }
+folder-treasury-war-economy = The war economy, further down, belongs to the Defence folder and is not in this count.
 folder-treasury-basis = A decree holds from the next month and the effect moves at the real pace: hiring and firing take months.
+
+folder-tax-tip = How much of each class's income goes to the treasury: lower, middle and upper class.
+folder-tax-class = { $base } × { $adjust } = { $now }
+folder-tax-class-cut = { $base } × { $adjust } → { $now }
+folder-tax-class-tip =
+    The folder's sum: base for { $year }, { $base }, × correction { $adjust } = { $rule }. In force: { $now }.
+    At most { $max } per class.
+folder-tax-base = The base rate grows a little each year until 1975, the same in every country.
+folder-tax-why = In January the folder multiplies the base rate by a correction, which depends on the cash, the interest and the debt.
+folder-tax-empty = With today's accounts, the correction rises from { $from } to { $to } in January: the treasury's cash is negative.
+folder-tax-dear = With today's accounts, the correction rises from { $from } to { $to } in January: interest takes { $interest } of the revenue.
+folder-tax-climb = With today's accounts, the correction rises from { $from } to { $to } in January: it is below 1, and the cash is no higher than the reserve.
+folder-tax-surplus = With today's accounts, the correction falls from { $from } to { $to } in January: there is cash to spare, and the interest and the debt are light.
+folder-tax-down = With today's accounts, the correction falls from { $from } to { $to } in January: it is above 1, the reserve is full, and the interest and the debt are light.
+folder-tax-held = With today's accounts, the correction would rise in January, but the order against the crisis holds it at { $to }.
+folder-tax-still = With today's accounts, the correction stays at { $to } in January.
+folder-tax-back = Changes the rates at once:
+folder-tax-back-class = { $class }: { $from } → { $to }
+folder-tax-back-same = Handing it back does not change today's rates. In January the folder reviews them again.
+folder-tax-below = Some rate in force is below the sum: in January, the fall in military spending or the order against the crisis held it down.
+folder-tax-over = Asked: { $asked }. Charged: { $now }, the ceiling of the law “{ $law }”.
+folder-tax-at = At the ceiling of the law “{ $law }”: what goes over { $now } becomes a tax on consumption.
+folder-tax-over-lost = What is over the ceiling is not charged today: in January it stopped becoming a tax on consumption.
+folder-tax-ceiling = The tax law limits the rates ({ $caps }). What the ceiling cuts becomes a tax on consumption, { $rate } today.
+folder-tax-ceiling-own = With rates of yours, that tax on consumption ends in January, or when none of them is over its ceiling.
 
 folder-payroll-tip = Servants and clergy paid by the treasury, per thousand people.
 folder-payroll-why = Servants: { $servants }. Clergy: { $clergy }. Each month the folder hires a tenth of what is missing, and it never fires.

@@ -63,10 +63,10 @@ pub(super) fn route(from: Pos2, to: Pos2, crossed: &[Column<'_>], height: f32) -
     out
 }
 
-/// How far the tree moves so that no card of `way` is under `covers` or cut by the top of `area`,
-/// with `focus`, the card just centred, still whole: the shortest move that does best. All in
-/// screen pixels.
-pub(super) fn nudge(area: Rect, covers: &[Rect], way: &[Rect], focus: Option<Rect>) -> Vec2 {
+/// How far the tree moves so that no card of `way` is under `covers` or cut by an edge of `area`,
+/// with the cards of `focus` still whole, the first before the others: the shortest move that does
+/// best. All in screen pixels.
+pub(super) fn nudge(area: Rect, covers: &[Rect], way: &[Rect], focus: &[Rect]) -> Vec2 {
     let cost = |by: Vec2| {
         let hidden = |r: Rect| covers.iter().any(|c| c.expand(CLEAR).intersects(r));
         let mut cost = by.length() * 0.1;
@@ -77,14 +77,14 @@ pub(super) fn nudge(area: Rect, covers: &[Rect], way: &[Rect], focus: Option<Rec
             if hidden(r) {
                 cost += 1_000.0;
             }
-            if r.top() < area.top() {
+            if !area.contains_rect(r) {
                 cost += 200.0;
             }
         }
-        if let Some(f) = focus.map(|f| f.translate(by))
-            && (hidden(f) || !area.contains_rect(f))
-        {
-            cost += 100_000.0;
+        for (k, f) in focus.iter().map(|f| f.translate(by)).enumerate() {
+            if hidden(f) || !area.contains_rect(f) {
+                cost += 100_000.0 / (k + 1) as f32;
+            }
         }
         cost
     };
@@ -147,10 +147,10 @@ mod tests {
         let card = |x, y| Rect::from_min_size(Pos2::new(x, y), Vec2::new(212.0, 66.0));
         let focus = card(100.0, 150.0);
         let under = card(700.0, 300.0);
-        let by = nudge(area, &[map], &[focus, under], Some(focus));
+        let by = nudge(area, &[map], &[focus, under], &[focus]);
         assert!(!under.translate(by).intersects(map));
         assert!(area.contains_rect(focus.translate(by)));
         let free = card(500.0, 40.0);
-        assert_eq!(nudge(area, &[map], &[focus, free], Some(focus)), Vec2::ZERO);
+        assert_eq!(nudge(area, &[map], &[focus, free], &[focus]), Vec2::ZERO);
     }
 }
