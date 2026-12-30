@@ -50,6 +50,9 @@ pub struct TradeWorth {
     pub goods: Arc<Catalogue>,
     /// The 1925 gaps, when the duties are collected (`Switches::customs_duties`).
     pub duties: Option<Arc<Duties>>,
+    /// `Switches::first_year_trade`: while no year has closed, the year so far at a year's pace
+    /// (`Economy::exports_so_far`) is what the clause is priced by.
+    pub first_year: bool,
 }
 
 fn milli(v: u16) -> Fixed {
@@ -148,16 +151,23 @@ impl TradeWorth {
         (giver, receiver): (usize, usize),
         rule: TariffTerm,
     ) -> Shift {
-        let trade = &world.econ.trade;
-        let n = usize::from(trade.n);
+        let n = usize::from(world.econ.trade.n);
+        let so_far = self.first_year && world.econ.trade.first_year();
+        let sells = |from: usize, to: usize| {
+            if so_far {
+                world.econ.exports_so_far(from, to)
+            } else {
+                world.econ.trade.exports(from, to)
+            }
+        };
         let others =
             |f: &dyn Fn(usize) -> Fixed| -> Fixed { (0..n).filter(|&i| i != giver).map(f).sum() };
-        let imports = others(&|s| trade.exports(s, giver));
-        let exports = others(&|b| trade.exports(giver, b));
+        let imports = others(&|s| sells(s, giver));
+        let exports = others(&|b| sells(giver, b));
         let home = (self.makes(world, giver) - exports).max(Fixed::ZERO);
         let before = self.tariff(world, links, giver, receiver);
         shift(
-            trade.exports(receiver, giver),
+            sells(receiver, giver),
             imports,
             home,
             (before, rule.apply(before)),

@@ -469,6 +469,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Mesmo em pânico, o investidor ainda libera para obra nova cerca de um terço do dinheiro parado do fundo a cada mês. Desligada, no fundo da confiança o fundo não abre obra nenhuma. Só age com `fear_keeps_money`.",
     ),
     (
+        "first_year_trade",
+        "No primeiro ano da partida, a diplomacia lê o comércio das semanas já corridas: de quem o país depende antes de sobretaxar, quanto o comércio acalma a relação, a influência pelo comércio, o agravo do neutro e o preço de uma cláusula de tarifa. Desligada, até janeiro de 1926 a IA acha que não depende de ninguém e pode sobretaxar o maior fornecedor.",
+    ),
+    (
         "fear_needs_states",
         "O país que perdeu o último estado não assusta mais ninguém, e a confiança dele fica no neutro; se voltar a ter estado, recomeça daí. Desligada, o mercado vazio segue em pânico para sempre e puxa para baixo quem lhe emprestou ou lhe deve.",
     ),

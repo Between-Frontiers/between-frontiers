@@ -183,6 +183,9 @@ pub struct RelationsSetup {
     /// What ends a claim: the same states by id (`Switches::claim_land`) and the treaty that
     /// recognises the border (`Switches::claim_treaty`).
     pub claim_land: Arc<ClaimLand>,
+    /// `Switches::first_year_trade`: while no year has closed, the trade of the year so far is
+    /// weighed against the output of the same weeks, not of a whole year.
+    pub first_year: bool,
 }
 
 impl RelationsSetup {
@@ -1149,9 +1152,15 @@ pub fn measure(
                 );
                 t.arms_race = race * conflict / 1000;
             }
-            let smaller = world.econ.markets[usize::from(a)]
-                .gdp_last_year
-                .min(world.econ.markets[usize::from(b)].gdp_last_year);
+            let output = |c: u16| {
+                let m = &world.econ.markets[usize::from(c)];
+                if s.first_year && ties.running {
+                    m.gdp_running
+                } else {
+                    m.gdp_last_year
+                }
+            };
+            let smaller = output(a).min(output(b));
             t.grievance = i32::from(world.grievance.of(a, b).max(world.grievance.of(b, a)));
             t.memory = world.war_memory.term(a, b);
             t.pretext = i32::from(world.casus_belli.grudge(a).max(world.casus_belli.grudge(b)));

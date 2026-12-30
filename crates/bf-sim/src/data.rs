@@ -1708,6 +1708,7 @@ impl GameData {
                     .unwrap_or_default(),
                 catalogue: Some(Arc::clone(&self.catalogue)),
                 borders: Some(Arc::clone(&self.border_rules)),
+                first_year: switches.first_year_trade,
             })
         });
         // The colonial war (G6), with the war switched on and its rules in `war.ron`.
@@ -2430,7 +2431,10 @@ impl GameData {
             pressure: if switches.ai_economic_pressure {
                 self.relations.as_ref().and_then(|r| {
                     Some(Arc::new(crate::pressure::PressureSetup {
-                        rules: r.pressure.clone()?,
+                        rules: crate::pressure::PressureRules {
+                            first_year: switches.first_year_trade,
+                            ..r.pressure.clone()?
+                        },
                         relations: self.relations_setup()?,
                         cat: Arc::clone(&self.catalogue),
                         table: self.community_table.clone(),
@@ -2455,6 +2459,10 @@ impl GameData {
                     .map(|mut g| {
                         if !switches.merchant_grievance {
                             g.sunk = None;
+                        }
+                        g.first_year = switches.first_year_trade;
+                        if let Some(s) = &mut g.sunk {
+                            s.first_year = switches.first_year_trade;
                         }
                         g
                     })
@@ -2707,6 +2715,7 @@ impl GameData {
             rules: self.preference.clone()?,
             goods: Arc::clone(&self.catalogue),
             duties: switches.customs_duties.then(|| Arc::new(self.duties())),
+            first_year: switches.first_year_trade,
         })
     }
 
@@ -3229,6 +3238,7 @@ impl GameData {
             rules,
             owner_1925: start.econ.regions.iter().map(|r| r.market).collect(),
             state_borders: self.state_borders(),
+            first_year: self.switches.first_year_trade,
             goods: [
                 cat.good("coal"),
                 cat.good("crude_oil"),

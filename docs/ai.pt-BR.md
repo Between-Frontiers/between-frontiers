@@ -652,7 +652,7 @@ em `crates/bf-sim/src/pressure.rs`; valores em `data/diplomacy/relations.ron`, `
   sobretaxa sobre todos os bens dele (CT2) vai em direção ao degrau que a hostilidade alcança, um
   degrau por trimestre, para cima e para baixo: 10 pontos desde 150, 25 desde 400, 50 desde 600.
   Só contra parceiro que lhe vende no máximo 10 % das importações (`dependence_max`, fluxos do
-  ano anterior). Preferência (valor negativo) fica como está, e os acordos em vigor seguem
+  ano anterior; em 1925, com `first_year_trade`, os das semanas já corridas). Preferência (valor negativo) fica como está, e os acordos em vigor seguem
   limitando a tarifa: a IA não quebra cláusula por ela.
 - **O embargo** (CT6): só em guerra com o parceiro ou com crise aberta entre os dois; suspenso
   quando nenhuma das duas vale.

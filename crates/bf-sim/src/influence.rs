@@ -175,6 +175,9 @@ pub struct Ties {
     /// Read the year so far, not the last full year: the first year of a game, before any
     /// January 1st closed one.
     pub running: bool,
+    /// `Switches::first_year_trade`: with `running`, the flows are weighed against the output of
+    /// the same weeks, not of a whole year.
+    pub first_year: bool,
     /// Each country's exports to every other, in the year read, base prices.
     pub exports: Vec<Fixed>,
     /// Foreign capital by pair; `None` without the economy catalogue (investment dormant).
@@ -203,6 +206,7 @@ impl Ties {
         Self {
             trade_live: !t.is_empty(),
             running,
+            first_year: false,
             exports,
             owned: cat.map(|c| crate::foreign_stakes::owned_shares(world, c, year)),
         }
@@ -211,7 +215,10 @@ impl Ties {
     /// The ties the rules let the channels read: the world's with `live_ties`, none without.
     pub fn under(setup: &InfluenceSetup, world: &GameWorld, year: i32) -> Self {
         if setup.rules.live_ties {
-            Self::of(world, setup.catalogue.as_deref(), year)
+            Self {
+                first_year: setup.first_year,
+                ..Self::of(world, setup.catalogue.as_deref(), year)
+            }
         } else {
             Self::default()
         }
@@ -255,8 +262,15 @@ pub fn trade_dependence(world: &GameWorld, ties: &Ties, a: usize, b: usize) -> F
     let exp = |c: usize| ties.exports.get(c).copied().unwrap_or(Fixed::ZERO);
     let x_ba = ties.flow(world, b, a);
     let x_ab = ties.flow(world, a, b);
-    let of_b = share(x_ba, gdp(world, b)) * share(x_ba, exp(b));
-    let of_a = share(x_ab, gdp(world, a)) * share(x_ab, exp(a));
+    let output = |c: usize| {
+        if ties.first_year && ties.running {
+            (world.econ.markets.get(c)).map_or(Fixed::ZERO, |m| m.gdp_running)
+        } else {
+            gdp(world, c)
+        }
+    };
+    let of_b = share(x_ba, output(b)) * share(x_ba, exp(b));
+    let of_a = share(x_ab, output(a)) * share(x_ab, exp(a));
     (of_b - of_a).max(Fixed::ZERO)
 }
 
@@ -1349,6 +1363,8 @@ pub struct InfluenceSetup {
     /// The overlords of the start date (`BorderRules::subjects`), read by the lenses while the
     /// world has not changed a border yet.
     pub borders: Option<std::sync::Arc<crate::borders::BorderRules>>,
+    /// `Switches::first_year_trade` ([`Ties::first_year`]).
+    pub first_year: bool,
 }
 
 /// A dependence channel by name, for the influence window.
