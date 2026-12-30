@@ -8,6 +8,7 @@ use rayon::prelude::*;
 
 use super::catalogue::Catalogue;
 use super::prof::{self, P};
+use super::refusal::WorkRefusal;
 use super::state::Region;
 use super::week::ECON;
 use super::{Unlocks, WORKER_SHARE, fill, livelihood, milli, plant_tfp, workers};
@@ -2864,7 +2865,7 @@ pub fn accept_requests(
     let mut public: Vec<(super::state::Project, bool, u16)> = Vec::new();
     for q in &world.levers.requests {
         let earlier: Vec<super::state::Project> = public.iter().map(|e| e.0.clone()).collect();
-        if let Some((p, own)) = accept_one(
+        if let Ok((p, own)) = accept_one(
             cat, world, unlocks, year, is_stopped, rule, &earlier, q, state, occupier,
         ) {
             public.push((p, own, q.market));
@@ -2875,7 +2876,7 @@ pub fn accept_requests(
 
 /// One public work asked for (`accept_requests`): the work that joins the queue, and whether it
 /// is a factory of the state's own (`state` on and a kind the state may own, `econ::industry`),
-/// or `None` when the state may not build it there. `rule` and `earlier` are works not in the
+/// or why the state may not build it there. `rule` and `earlier` are works not in the
 /// queue yet that count against the state's ceiling.
 #[allow(clippy::too_many_arguments)]
 pub fn accept_one(
@@ -2889,7 +2890,7 @@ pub fn accept_one(
     q: &super::levers::WorkRequest,
     state: Option<&StateRule>,
     occupier: bool,
-) -> Option<(super::state::Project, bool)> {
+) -> Result<(super::state::Project, bool), WorkRefusal> {
     let econ = &world.econ;
     // A work on land the country does not own: only a railway or a road on land it holds, with
     // the occupier's works (`Switches::occupier_works`, OC1).
@@ -2898,8 +2899,9 @@ pub fn accept_one(
         .get(q.region as usize)
         .is_some_and(|r| r.market != q.market)
     {
-        if !occupier {
-            return None;
+        let market = usize::from(q.market);
+        if !occupier || !super::occupier::occupies(world, market, q.region) {
+            return Err(WorkRefusal::Foreign);
         }
         return super::occupier::work(
             cat,
@@ -2909,10 +2911,14 @@ pub fn accept_one(
             q.region,
             usize::from(q.kind),
         )
-        .map(|p| (p, false));
+        .map(|p| (p, false))
+        .ok_or(match super::occupier::is_kind(cat, usize::from(q.kind)) {
+            true => WorkRefusal::Unknown,
+            false => WorkRefusal::Held,
+        });
     }
     if is_stopped(q.region as usize) {
-        return None;
+        return Err(WorkRefusal::Occupied);
     }
     let (_, method, points) =
         super::public::buildable_in(cat, econ, unlocks, usize::from(q.market), q.region as usize)
@@ -2949,6 +2955,11 @@ pub fn accept_one(
                     q.region as usize,
                     usize::from(q.kind),
                 )
+            })
+            .ok_or_else(|| {
+                let like = |p: &&super::state::Project| p.region == q.region && p.kind == q.kind;
+                let taken = rule.iter().chain(earlier).filter(like).count();
+                super::refusal::of_work(cat, econ, unlocks, year, false, q, taken)
             })?;
     // A factory of the state's own runs what the country's plants of the kind run (E1).
     let own = state.filter(|_| {
@@ -2974,7 +2985,7 @@ pub fn accept_one(
                 .and_then(|_| ordered_for_work(cat, world, unlocks, q.region as usize, q.kind))
         })
         .unwrap_or(method);
-    Some((
+    Ok((
         super::state::Project {
             region: q.region,
             kind: q.kind,

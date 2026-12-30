@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::econ::Catalogue;
+use crate::econ::refusal::{LineRefusal, Refused, WorkRefusal};
 use crate::scenario::CountryDef;
 
 /// Identifier written in every save; a save of another game is refused.
@@ -2476,10 +2477,11 @@ impl Command<GameWorld> for GameCommand {
                 let Some(m) = world.econ.markets.get_mut(ci) else {
                     return;
                 };
+                // Of works alike, the last: the first is the furthest on.
                 if let Some(i) = m
                     .queue
                     .iter()
-                    .position(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
+                    .rposition(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
                 {
                     m.queue.remove(i);
                     world.monuments.cancel(work.region, work.kind);
@@ -5480,7 +5482,12 @@ pub struct Session {
     folders: bool,
     /// What an order may wait for in the first weeks ([`Session::counts_from`]).
     waits: crate::order_dates::Waits,
+    /// The player's orders the last checks refused, for the screen; never the world's.
+    refused: Vec<Refused>,
 }
+
+/// The most refusals kept for a screen that never asks for them.
+const REFUSED_KEPT: usize = 64;
 
 /// The rules and map the weeks of transit of a division sent read (`war::fronts::transit_weeks`).
 struct FrontsTransit {
@@ -5605,7 +5612,8 @@ impl WorkRules {
         (self.cat.buildings.get(usize::from(kind))).is_some_and(|b| b.public)
     }
 
-    /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now.
+    /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now, or why
+    /// it would not.
     fn check(
         &self,
         world: &GameWorld,
@@ -5613,16 +5621,9 @@ impl WorkRules {
         tag: &str,
         region: u32,
         kind: u16,
-    ) -> Option<(crate::econ::state::Project, bool)> {
-        let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
-        let theirs = world
-            .econ
-            .regions
-            .get(region as usize)
-            .is_some_and(|r| usize::from(r.market) == ci);
-        if !theirs {
-            return None;
-        }
+    ) -> Result<(crate::econ::state::Project, bool), WorkRefusal> {
+        let ci = world.countries.iter().position(|(_, c)| c.tag == tag);
+        let ci = ci.ok_or(WorkRefusal::Foreign)?;
         let stopped = self
             .occupied_works
             .then(|| crate::econ::construction::stopped(world))
@@ -5644,8 +5645,36 @@ impl WorkRules {
                 kind,
             },
             self.state.as_ref(),
-            false,
+            self.occupied_works && self.occupier_works,
         )
+    }
+
+    /// Why the line `command` asks for would not begin; `None` when it would, by what is known now.
+    fn line_refused(&self, world: &GameWorld, command: &GameCommand) -> Option<Refused> {
+        let GameCommand::BuildLine {
+            tag,
+            a,
+            b,
+            class,
+            circuits,
+        } = command
+        else {
+            return None;
+        };
+        let ci = world.countries.iter().position(|(_, c)| c.tag == *tag)?;
+        let (a, b) = (*a.min(b), *a.max(b));
+        let ask = crate::econ::power_lines::LineRequest {
+            market: ci as u16,
+            a,
+            b,
+            class: *class,
+            circuits: *circuits,
+        };
+        match crate::econ::line_works::order(&self.cat, self.tree.as_deref(), world, &ask) {
+            // Before the lines open the order waits for its day.
+            Ok(_) | Err(LineRefusal::NotYet) => None,
+            Err(why) => Some(Refused::Line { a, b, why }),
+        }
     }
 
     /// Whether `tag` asks for a work on foreign land it holds, with the occupier's works on
@@ -5758,6 +5787,7 @@ impl Session {
             fronts,
             folders,
             waits,
+            refused: Vec::new(),
         }
     }
 
@@ -5783,25 +5813,34 @@ impl Session {
     /// Issues `command` for `issuer` (a player slot of a multiplayer server).
     pub fn submit_as(&mut self, issuer: Issuer, command: GameCommand) {
         // A work asked for is checked now and joins the queue at once, as a line the player can
-        // move or cancel; one the state may not build there is dropped, as the daily check would.
+        // move or cancel; one the state may not build there is dropped, as the daily check would,
+        // and so is a line, with the reason kept for the screen (`Session::take_refused`).
         let command = match (&command, &self.works) {
-            (GameCommand::AddWork { tag, region, .. }, Some(w))
-                if w.abroad(self.sim.world(), tag, *region) =>
-            {
+            (GameCommand::BuildLine { .. }, Some(w)) => {
+                if let Some(why) = w.line_refused(self.sim.world(), &command) {
+                    self.refuse(issuer, why);
+                    return;
+                }
                 command
             }
             (GameCommand::AddWork { tag, region, kind }, Some(w)) => {
                 let year = self.sim.clock().date.year;
                 match w.check(self.sim.world(), year, tag, *region, *kind) {
-                    Some((work, false)) => GameCommand::QueueWork {
+                    // The day's check queues it with the occupier's.
+                    Ok(_) if w.abroad(self.sim.world(), tag, *region) => command,
+                    Ok((work, false)) => GameCommand::QueueWork {
                         tag: tag.clone(),
                         work,
                     },
-                    Some((work, true)) => GameCommand::QueueStateWork {
+                    Ok((work, true)) => GameCommand::QueueStateWork {
                         tag: tag.clone(),
                         work,
                     },
-                    None => return,
+                    Err(why) => {
+                        let (region, kind) = (*region, *kind);
+                        self.refuse(issuer, Refused::Work { region, kind, why });
+                        return;
+                    }
                 }
             }
             _ => command,
@@ -5936,6 +5975,20 @@ impl Session {
             }
             command => Some(command),
         }
+    }
+
+    fn refuse(&mut self, issuer: Issuer, what: Refused) {
+        if issuer == PLAYER {
+            if self.refused.len() >= REFUSED_KEPT {
+                self.refused.remove(0);
+            }
+            self.refused.push(what);
+        }
+    }
+
+    /// The orders of the local player refused as they were given, since the last call.
+    pub fn take_refused(&mut self) -> Vec<Refused> {
+        std::mem::take(&mut self.refused)
     }
 
     /// The day an order given now counts from; `None` when it counts at once. The one place that
@@ -6115,6 +6168,7 @@ impl Session {
             fronts,
             folders,
             waits,
+            refused: Vec::new(),
         })
     }
 }
