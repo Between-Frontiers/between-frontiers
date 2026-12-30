@@ -160,5 +160,8 @@ notices-resistance = { $n ->
     [1] Resistência crescendo em { $state }
    *[other] Resistência crescendo em { $n } estados
 }
-notices-resistance-line = { $state }: { $level }, subindo { $step } ponto por semana.
+notices-resistance-line = { $state }: { $level }, subindo { $step } { $many ->
+    [yes] pontos
+   *[no] ponto
+} por semana.
 notices-resistance-why = Cresce com o que se tira da terra e com a falta de guarnição.
