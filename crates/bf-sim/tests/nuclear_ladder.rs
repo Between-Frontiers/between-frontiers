@@ -87,6 +87,7 @@ fn warhead(w: &mut GameWorld, s: &NuclearAiSetup, tag: &str) {
         equipment: Vec::new(),
         training: Fixed::ONE,
         raised: true,
+        refit: Vec::new(),
     });
 }
 

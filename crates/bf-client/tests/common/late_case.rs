@@ -36,6 +36,7 @@ pub fn struck(d: &mut bf_sim::data::GameData, until: Date) -> Session {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     }
     let mut s = Session::new(w, 1925, Date::new(1925, 1, 1), 2, Some(d.rules()));

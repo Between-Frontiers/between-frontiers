@@ -816,6 +816,11 @@
     // It costs legitimacy, is confirmed two months later where there are elections and voted after a
     // year. Needs `law_takes_time`. Off: the command does nothing.
     rule_by_decree: false,
+    // The generation as a method of production (docs/war.pt-BR.md, "Gerações como método de
+    // produção"; `refit` in data/military/peace.ron): the player chooses, type by type, the
+    // generation its forces change to and how fast, and the change ends on a date. The countries
+    // without a player change as before. Off: the command does nothing.
+    generation_choice: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

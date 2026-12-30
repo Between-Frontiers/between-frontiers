@@ -433,6 +433,7 @@ fn the_fronts_add_up_to_the_army() {
             .collect(),
         training: Fixed::ONE,
         raised: false,
+        refit: Vec::new(),
     };
     let kind = Kind::of(&f);
     let army = bf_sim::war::men(mil, &f);
