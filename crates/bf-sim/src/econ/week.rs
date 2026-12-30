@@ -2028,6 +2028,12 @@ impl System<GameWorld> for Week {
             .read(crate::research_system::RESEARCH)
             .read(crate::foreign_stakes::FOREIGN)
             .write(crate::foreign_stakes::FOREIGN);
+        // What the state ordered takes the credit of what came (`tech_orders`).
+        let access = if self.tech_orders {
+            access.write(crate::research_system::RESEARCH)
+        } else {
+            access
+        };
         match self.conscripts {
             // The law of each class under arms and the men of its age.
             Some(_) => access
@@ -2657,6 +2663,9 @@ impl System<GameWorld> for Week {
                 .iter()
                 .map(|(g, q)| *q * m.buy_ratio[*g as usize] * m.price[*g as usize])
                 .sum();
+            if self.tech_orders {
+                world.tech_orders.credit(mi, m);
+            }
             // The health and education laws say how much of it the treasury pays; the users pay
             // the rest out of their savings.
             let shares = &m.laws.effects[0];

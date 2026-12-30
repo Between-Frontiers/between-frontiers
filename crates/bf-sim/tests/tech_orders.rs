@@ -340,6 +340,29 @@ fn the_month_without_the_order_is_the_simulation_s() {
     }
 }
 
+/// The account has what the treasury paid the very week it paid it: an order that ends before the
+/// next Monday loses none of it.
+#[test]
+fn a_purchase_is_in_the_account_the_day_it_is_paid() {
+    let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut s = session(on(), &w);
+    s.submit(order("USA", t, Some(400), true));
+    // Tuesday after the first purchase: the research of January 22 gave the country its points.
+    let mut before = Fixed::ZERO;
+    for tuesday in [Date::new(1955, 1, 25), Date::new(1955, 2, 1)] {
+        s.sim.run_until(tuesday);
+        let m = &s.world().econ.markets[c];
+        let o = s.world().tech_orders.of(c, Form::Order).unwrap();
+        let paid: Fixed = (o.buying.iter())
+            .map(|&(g, q)| q * m.buy_ratio[usize::from(g)] * m.price[usize::from(g)])
+            .sum();
+        assert!(paid.is_positive(), "{o:?}");
+        assert_eq!(o.spent - before, paid, "{o:?}");
+        assert_eq!(o.month, o.spent);
+        before = o.spent;
+    }
+}
+
 /// What the order holds comes off the others: its technology never moves slower than without it.
 #[test]
 fn an_order_never_slows_its_own_technology() {

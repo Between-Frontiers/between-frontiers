@@ -556,6 +556,21 @@ impl TechOrders {
         (!order.buying.is_empty()).then_some(&order.buying)
     }
 
+    /// Credits the order of `country` with what its market `m` has just delivered of the week's
+    /// purchases and the treasury paid: once, in the settlement, so that an order that ends before
+    /// the next Monday has it in its account too.
+    pub fn credit(&mut self, country: usize, m: &Market) {
+        let order = (self.rows.iter_mut())
+            .find(|o| usize::from(o.country) == country && o.form() == Form::Order);
+        if let Some(o) = order {
+            let got: Fixed = (o.buying.iter())
+                .map(|&(g, q)| q * m.buy_ratio[usize::from(g)] * m.price[usize::from(g)])
+                .sum();
+            o.month += got;
+            o.spent += got;
+        }
+    }
+
     /// Gives an order (`share` above 0) or opens a programme (0). A change of money or priority
     /// goes on with the same one; another technology takes its place.
     pub fn give(&mut self, new: TechOrder) {
@@ -643,8 +658,8 @@ impl HashState for TechOrders {
     }
 }
 
-/// Credits what the market delivered to each order and buys for the week, before the market
-/// clears (`econ::week::Week` adds `buying` to the state's purchases, paid by the treasury).
+/// Buys for the week for each order, before the market clears (`econ::week::Week` adds `buying` to
+/// the state's purchases, paid by the treasury, and credits what came: [`TechOrders::credit`]).
 pub struct OrdersWeek {
     pub setup: Arc<OrdersSetup>,
     pub tree: Arc<TechTree>,
@@ -719,14 +734,6 @@ impl System<GameWorld> for OrdersWeek {
             let Some(m) = world.econ.markets.get(c) else {
                 continue;
             };
-            let got: Fixed = (o.buying.iter())
-                .map(|(g, q)| {
-                    let g = usize::from(*g);
-                    *q * m.price[g] * m.buy_ratio.get(g).copied().unwrap_or(Fixed::ZERO)
-                })
-                .sum();
-            o.month += got;
-            o.spent += got;
             let points = world.research.points.get(c).copied().unwrap_or(Fixed::ZERO);
             let stage = world.research.stage[c][t];
             o.buying = match self.setup.step(&self.tree, t, stage, ctx.date.year) {
