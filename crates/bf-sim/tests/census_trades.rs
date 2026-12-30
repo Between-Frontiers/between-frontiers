@@ -84,7 +84,7 @@ fn the_two_productivities_are_held_around_one() {
             if usize::from(r.market) != mi || r.colony != c.colonies {
                 continue;
             }
-            let ln = r.trade_tfp.map(|x| x.to_f64_lossy().ln());
+            let ln = r.trade_tfp.map(|x| libm::log(x.to_f64_lossy()));
             let mean = (hands[0] * ln[0] + hands[1] * ln[1]) / (hands[0] + hands[1]);
             let at_bound = !(0.21..11.9).contains(&r.tfp.to_f64_lossy());
             assert!(at_bound || mean.abs() < 0.002, "{}: {ln:?}", c.country);

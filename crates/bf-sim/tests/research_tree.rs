@@ -390,7 +390,7 @@ fn productivity_adds_up_to_a_century_of_growth() {
     let mut sums: BTreeMap<&str, f64> = BUILDING_GROUPS.iter().map(|g| (*g, 0.0)).collect();
     for t in tree.techs.iter().filter(|t| t.era > 0) {
         for (group, per_mille) in &t.productivity {
-            *sums.get_mut(group.as_str()).unwrap() += (f64::from(*per_mille) / 1000.0).ln_1p();
+            *sums.get_mut(group.as_str()).unwrap() += libm::log1p(f64::from(*per_mille) / 1000.0);
         }
     }
     for (group, sum) in sums {
@@ -402,7 +402,7 @@ fn productivity_adds_up_to_a_century_of_growth() {
         assert!(
             range.contains(&sum),
             "{group}: sum ln(1+g) = {sum:.3} (x{:.2}) outside {range:?}",
-            sum.exp()
+            libm::exp(sum)
         );
     }
 }
