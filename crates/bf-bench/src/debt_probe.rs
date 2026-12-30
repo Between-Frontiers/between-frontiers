@@ -1,9 +1,12 @@
 //! `--debt-probe SAVE [TAG]`: the public debt of one country in a saved campaign, and which
 //! rule of default is armed. Reads the file and writes nothing. `BF_PROBE_YEARS=N` goes on N
 //! years in memory, with nobody giving orders, and prints a line for every default.
+//! Reads the save twice, with `Switches::default_needs_debt` off and on: the two runs are the
+//! same campaign and differ only in that rule.
 
+use bf_sim::data::GameData;
 use bf_sim::econ::money::percent_of;
-use bf_sim::game::{GameWorld, Session};
+use bf_sim::game::{GameWorld, Session, Switches};
 use laplace_schelling::Fixed;
 
 fn f(x: Fixed) -> f64 {
@@ -19,6 +22,9 @@ struct Reading {
     /// Interest over the revenue, %: the limit is 50.
     interest: Fixed,
     owes_abroad: bool,
+    /// Everything owed abroad over a year's revenue, %: the least a treasury in arrears defaults
+    /// on is 10 with `default_needs_debt`.
+    owed: Fixed,
     treaty: Fixed,
     treaty_service: Fixed,
 }
@@ -56,12 +62,14 @@ fn read(w: &GameWorld, mi: usize, year: i32) -> Reading {
         owes_abroad: m.money.debt_fx > Fixed::ZERO
             || m.money.debt_abroad > Fixed::ZERO
             || treaty > Fixed::ZERO,
+        owed: over(m.money.debt_fx_local() + m.money.debt_abroad + treaty),
         treaty,
         treaty_service,
     }
 }
 
-fn armed(r: &Reading) -> String {
+fn armed(r: &Reading, needs_debt: bool) -> String {
+    let worth = !needs_debt || r.owed >= Fixed::from_int(10);
     let mut out = Vec::new();
     if r.interest > Fixed::from_int(50) {
         out.push("(c) interest over half the revenue");
@@ -69,7 +77,7 @@ fn armed(r: &Reading) -> String {
     if r.foreign > Fixed::from_int(30) {
         out.push("(a) foreign service over 30 % of the revenue");
     }
-    if r.weeks < Fixed::from_int(-13) && r.owes_abroad {
+    if r.weeks < Fixed::from_int(-13) && r.owes_abroad && worth {
         out.push("(b) arrears of a quarter");
     }
     if out.is_empty() {
@@ -80,10 +88,22 @@ fn armed(r: &Reading) -> String {
 }
 
 pub fn main(path: &str, tag: &str) -> Result<(), String> {
-    let data = bf_sim::data::GameData::load(&crate::data_root::root())?;
+    let data = GameData::load(&crate::data_root::root())?;
     let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-    let mut s = Session::load(&bytes, 0, Some(data.rules())).map_err(|e| e.to_string())?;
-    drop(bytes);
+    for needs_debt in [false, true] {
+        println!("=== default_needs_debt {needs_debt} ===");
+        probe(&data, &bytes, tag, needs_debt)?;
+    }
+    Ok(())
+}
+
+fn probe(data: &GameData, bytes: &[u8], tag: &str, needs_debt: bool) -> Result<(), String> {
+    let switches = Switches {
+        default_needs_debt: needs_debt,
+        ..data.switches
+    };
+    let rules = data.rules_with(switches);
+    let mut s = Session::load(bytes, 0, Some(rules)).map_err(|e| e.to_string())?;
     let mi = (s.world().countries.iter())
         .position(|c| c.1.tag == tag)
         .ok_or_else(|| format!("no country {tag}"))?;
@@ -95,7 +115,7 @@ pub fn main(path: &str, tag: &str) -> Result<(), String> {
     let gdp = |x: Fixed| f(percent_of(x, m.gdp_last_year));
     println!("country                 {tag}");
     println!("date                    {date:?}");
-    println!("armed today             {}", armed(&r));
+    println!("armed today             {}", armed(&r, needs_debt));
     println!("defaults so far         {}", money.defaults);
     println!("history                 {:.3}", f(money.default_history));
     println!("excluded until          {}", money.excluded_until);
@@ -122,8 +142,9 @@ pub fn main(path: &str, tag: &str) -> Result<(), String> {
     println!("inflation now           {:.2}", f(money.inflation));
     println!("(a) foreign service, %  {:.1} of 30", f(r.foreign));
     println!("(b) treasury, weeks     {:.1} of -13", f(r.weeks));
+    println!("    owed abroad, % rev. {:.1} of 10", f(r.owed));
     println!("(c) interest, % revenue {:.1} of 50", f(r.interest));
-    println!("issued this week, % rev {:.1}", {
+    println!("central bank lent, % rev {:.1}", {
         if m.budget.revenue_avg > Fixed::ZERO {
             f(percent_of(m.budget.issued, m.budget.revenue_avg))
         } else {
@@ -171,7 +192,7 @@ pub fn main(path: &str, tag: &str) -> Result<(), String> {
         if count != before.1 {
             println!(
                 "default {count} on {now:?}: {}; foreign {:.1} %, treasury {:.1} weeks, interest {:.1} %",
-                armed(&before.0),
+                armed(&before.0, needs_debt),
                 f(before.0.foreign),
                 f(before.0.weeks),
                 f(before.0.interest),
@@ -315,7 +336,15 @@ mod tests {
         let mi = w.countries.iter().position(|c| c.1.tag == "BRA").unwrap();
         let r = read(&w, mi, 1925);
         assert!(r.revenue > Fixed::ZERO);
+        let m = &mut w.econ.markets[mi];
+        m.treasury = -r.revenue;
+        m.money.debt_abroad = r.revenue.mul_ratio(1, 20);
+        m.money.debt_fx = Fixed::ZERO;
+        w.econ.ledger = Default::default();
+        let small = read(&w, mi, 1925);
+        assert!(armed(&small, false).contains("(b)"));
+        assert!(!armed(&small, true).contains("(b)"));
         w.econ.markets[mi].money.debt_fx = r.revenue * 3;
-        assert!(armed(&read(&w, mi, 1925)).contains("(a)"));
+        assert!(armed(&read(&w, mi, 1925), true).contains("(a)"));
     }
 }
