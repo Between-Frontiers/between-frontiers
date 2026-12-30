@@ -12,6 +12,7 @@
 //! `tests/long_lists.rs` asks every screen for the long lists it draws.
 
 use std::cmp::Ordering;
+use std::ops::Range;
 
 use bf_i18n::{Arg, I18n};
 use bf_ui_kit::list::{self, LONG, Order, State, Words, folded};
@@ -207,6 +208,80 @@ impl<'a, T> ListTools<'a, T> {
         state.store(ui.ctx(), id);
         (left, Some(placed.search))
     }
+}
+
+/// Lines on a page of a list that goes in pages.
+pub const PAGE: usize = 25;
+
+/// The page where line `i` is.
+pub fn page_of(i: usize) -> usize {
+    i / PAGE
+}
+
+/// The bar of pages over a list of `total` lines, where one page does not hold them, and the lines
+/// of the page in sight. A page the list no longer has gives way to its last.
+pub fn pages(ui: &mut Ui, i18n: &I18n, id: &str, total: usize, page: &mut usize) -> Range<usize> {
+    *page = (*page).min(page_of(total.saturating_sub(1)));
+    // Before the bar: what it changes is drawn whole on the next frame.
+    let shown = lines_of(*page, total);
+    if total > PAGE {
+        let placed = page_bar(ui, i18n, (id, "over"), total, page);
+        let pages = page_of(total - 1);
+        for (k, (rect, to)) in placed
+            .into_iter()
+            .zip([0, page.saturating_sub(1), *page + 1, pages])
+            .enumerate()
+        {
+            let key = (k + 1).to_string();
+            if keys::item(ui, 'D', format!("list.{id}.page.{key}"), &key, rect) {
+                *page = to.min(pages);
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+    shown
+}
+
+/// The same bar under the list, so as not to go back up; true when it changed the page.
+pub fn pages_below(ui: &mut Ui, i18n: &I18n, id: &str, total: usize, page: &mut usize) -> bool {
+    let before = *page;
+    if total > PAGE {
+        page_bar(ui, i18n, (id, "under"), total, page);
+    }
+    *page != before
+}
+
+fn lines_of(page: usize, total: usize) -> Range<usize> {
+    (page * PAGE).min(total)..((page + 1) * PAGE).min(total)
+}
+
+fn page_bar(
+    ui: &mut Ui,
+    i18n: &I18n,
+    id: (&str, &str),
+    total: usize,
+    page: &mut usize,
+) -> [egui::Rect; 4] {
+    let before = *page;
+    let shown = lines_of(*page, total);
+    let pages = page_of(total - 1) + 1;
+    let text = |n: usize| Arg::String(n.to_string());
+    let range = [
+        ("from", text(shown.start + 1)),
+        ("to", text(shown.end)),
+        ("total", text(total)),
+    ];
+    let words = list::PageWords {
+        range: &i18n.tr_args("list-pages-range", &range),
+        tips: ["first", "previous", "next", "last"].map(|k| i18n.tr(&format!("list-pages-{k}"))),
+        page: &i18n.tr("list-pages-page"),
+        of: &i18n.tr_args("list-pages-of", &[("n", text(pages))]),
+    };
+    let placed = list::pages(ui, id, page, pages, &words);
+    if *page != before {
+        ui.ctx().request_repaint();
+    }
+    placed
 }
 
 /// How many of the `marked` the search or the filter leaves out of the list drawn (`shown` of them

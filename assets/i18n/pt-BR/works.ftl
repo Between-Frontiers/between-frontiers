@@ -68,3 +68,7 @@ works-fits = { $states ->
    *[other] cabe em { $states } estados
 }
 works-from = desde { $cost }
+works-up = Subir uma posição. Com Shift, vai para o topo.
+works-down = Descer uma posição. Com Shift, vai para o fim.
+works-to-top = Para o topo da lista
+works-to-end = Para o fim da lista

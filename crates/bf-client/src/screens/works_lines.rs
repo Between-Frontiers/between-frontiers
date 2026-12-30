@@ -13,7 +13,9 @@ use egui::{Align, Layout, Rect, Response, Sense, Ui, pos2, vec2};
 use laplace_schelling::calendar::Date;
 
 use super::government::TabContext;
-use super::works::{BAR, Columns, ROW, cell, name_cell, progress_bar, ready, share, state_name};
+use super::works::{
+    BAR, Columns, ROW, aside, cell, name_cell, progress_bar, ready, share, state_name,
+};
 use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
 use crate::refusals;
@@ -579,7 +581,7 @@ fn going_up(ui: &mut Ui, cx: &mut TabContext<'_>, rows: &[LineRow]) {
             line.right_bottom(),
         );
         let layout = Layout::right_to_left(Align::Center);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(ends).layout(layout), |ui| {
+        aside(ui, ends, layout, |ui| {
             ui.spacing_mut().item_spacing.x = space::SM;
             if row.public {
                 let label = cancel_label(i18n, row);

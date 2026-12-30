@@ -186,6 +186,90 @@ pub fn tools(
     .inner
 }
 
+/// The words of the bar of pages.
+pub struct PageWords<'a> {
+    /// "26–50 of 424".
+    pub range: &'a str,
+    /// What the buttons do: first, previous, next, last.
+    pub tips: [String; 4],
+    /// Before the field of the page's number: "Page".
+    pub page: &'a str,
+    /// After it: "of 17".
+    pub of: &'a str,
+}
+
+/// The bar of a list in pages: the lines in sight, first, previous, the page's number to type,
+/// next and last. `page` counts from zero. Gives where the four buttons are, for their keys.
+pub fn pages(
+    ui: &mut Ui,
+    id: (&str, &str),
+    page: &mut usize,
+    pages: usize,
+    words: &PageWords<'_>,
+) -> [Rect; 4] {
+    let last = pages.saturating_sub(1);
+    let mut typed_page = None;
+    let placed = ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(space::SM, space::XS);
+        let font = sans(sized(ui, size::SMALL));
+        let muted = crate::surface::ink(ui).text_muted;
+        let say = |ui: &mut Ui, text: &str| {
+            ui.add(
+                egui::Label::new(RichText::new(text).font(font.clone()).color(muted))
+                    .wrap_mode(TextWrapMode::Extend),
+            );
+        };
+        say(ui, words.range);
+        let now = *page;
+        let mut turn = |ui: &mut Ui, k: usize, sign: &str, to: usize| {
+            let b = Button::ghost(sign)
+                .size(ButtonSize::Small)
+                .enabled(to != now)
+                .show(ui)
+                .on_hover_text(&words.tips[k]);
+            if b.clicked() {
+                *page = to;
+            }
+            b.rect
+        };
+        let first = turn(ui, 0, "«", 0);
+        let previous = turn(ui, 1, "‹", now.saturating_sub(1));
+        say(ui, words.page);
+        // What is being typed is kept apart: the page turns when it is done.
+        let field = Id::unique(("list-pages", id));
+        let mut typed = ui
+            .data(|d| d.get_temp::<String>(field))
+            .unwrap_or_else(|| (now + 1).to_string());
+        let edit = ui.add(
+            TextEdit::singleline(&mut typed)
+                .id(field.with("field"))
+                .font(font.clone())
+                .horizontal_align(egui::Align::Center)
+                .desired_width(36.0)
+                .event_filter(crate::ESCAPE_KEPT),
+        );
+        crate::leave_on_escape(ui, &edit);
+        if edit.has_focus() {
+            ui.data_mut(|d| d.insert_temp(field, typed));
+        } else {
+            ui.data_mut(|d| d.remove::<String>(field));
+            if edit.lost_focus()
+                && let Ok(n) = typed.trim().parse::<usize>()
+            {
+                typed_page = Some(n.clamp(1, pages.max(1)) - 1);
+            }
+        }
+        say(ui, words.of);
+        let next = turn(ui, 2, "›", (now + 1).min(last));
+        let end = turn(ui, 3, "»", last);
+        [first, previous, next, end]
+    });
+    if let Some(n) = typed_page {
+        *page = n;
+    }
+    placed.inner
+}
+
 /// What an empty list says, and the button that shows everything again.
 pub fn none(ui: &mut Ui, text: &str, clear: &str) -> Response {
     crate::muted(ui, text);
@@ -349,6 +433,27 @@ mod tests {
         assert_eq!(written(&texts, "2 de 5"), 1, "{texts:?}");
         assert_eq!(written(&texts, "Mostrar: só as colônias"), 1);
         assert_eq!(written(&texts, "Ordenar por: ordem do jogo"), 1);
+    }
+
+    #[test]
+    fn the_bar_of_pages_fits_and_says_where_it_is() {
+        let bar = |ui: &mut Ui| {
+            let tips = ["Primeira", "Anterior", "Próxima", "Última"].map(String::from);
+            let words = PageWords {
+                range: "26–50 de 424",
+                tips,
+                page: "Página",
+                of: "de 17",
+            };
+            let mut page = 1;
+            pages(ui, ("test", "over"), &mut page, 17, &words);
+            assert_eq!(page, 1, "nothing was asked");
+        };
+        sound("pages", bar);
+        let ctx = context();
+        let (_, texts, _) = drawn(&ctx, 900.0, bar);
+        assert_eq!(written(&texts, "26–50 de 424"), 1, "{texts:?}");
+        assert_eq!(written(&texts, "de 17"), 1);
     }
 
     #[test]

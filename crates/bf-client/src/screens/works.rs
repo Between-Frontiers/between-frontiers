@@ -24,6 +24,7 @@ use egui::{Align, Layout, Rect, RichText, Sense, Ui, vec2};
 use laplace_schelling::calendar::Date;
 
 use super::government::TabContext;
+use super::list_tools;
 use crate::keys::{self, Tip};
 use crate::refusals;
 use crate::text::money;
@@ -67,6 +68,9 @@ pub struct WorksUi {
     pub build: bool,
     /// "Mandar construir" is to come into view.
     to_new: bool,
+    /// The pages in sight of the public and of the private works.
+    page: usize,
+    private_page: usize,
 }
 
 impl WorksUi {
@@ -170,6 +174,17 @@ fn cell_font(ui: &Ui, text: &str, w: f32) -> egui::FontId {
     if wide.size().x <= w { typed } else { sans }
 }
 
+/// Draws in `rect`, over a line already allocated, without moving where the next one begins: what
+/// does not fit would push every line after it to the side.
+pub(super) fn aside<R>(
+    ui: &mut Ui,
+    rect: Rect,
+    layout: Layout,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    add(&mut ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout)))
+}
+
 /// A text cell of a line, its left edge at `x` and `w` wide; never shortened.
 pub(super) fn cell(
     ui: &mut Ui,
@@ -186,7 +201,7 @@ pub(super) fn cell(
     } else {
         Layout::left_to_right(Align::Center)
     };
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(layout), |ui| {
+    aside(ui, r, layout, |ui| {
         ui.add(
             egui::Label::new(RichText::new(text).font(cell_font(ui, text, w)).color(tint))
                 .selectable(false)
@@ -199,18 +214,13 @@ pub(super) fn cell(
 pub(super) fn name_cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32) {
     let r = Rect::from_min_size(egui::pos2(x, top), vec2(w, ROW));
     let font = bf_ui_kit::theme::sans(bf_ui_kit::lettered(ui, size::SMALL));
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(r)
-            .layout(Layout::left_to_right(Align::Center)),
-        |ui| {
-            ui.add(
-                egui::Label::new(RichText::new(text).font(font).color(tint))
-                    .selectable(false)
-                    .truncate(),
-            );
-        },
-    );
+    aside(ui, r, Layout::left_to_right(Align::Center), |ui| {
+        ui.add(
+            egui::Label::new(RichText::new(text).font(font).color(tint))
+                .selectable(false)
+                .truncate(),
+        );
+    });
 }
 
 /// How far a work is, as a bar.
@@ -234,6 +244,9 @@ pub(super) struct Columns {
     state: f32,
     pub progress: f32,
     pub ready: f32,
+    /// Room of the buttons, and whether those to the top and to the end fit among them.
+    buttons: f32,
+    ends: bool,
 }
 
 impl Columns {
@@ -256,7 +269,29 @@ impl Columns {
             state: rest * 0.5,
             progress,
             ready,
+            buttons: Self::BUTTONS,
+            ends: false,
         }
+    }
+
+    /// With room for the numbers of `n` lines and, where the names can spare it, for the buttons
+    /// that take a work to the top and to the end.
+    fn of_queue(ui: &Ui, width: f32, n: usize) -> Self {
+        const ENDS: f32 = 104.0;
+        const NAMES: f32 = 300.0;
+        let mut cols = Self::new(width);
+        let sans = bf_ui_kit::theme::sans(bf_ui_kit::lettered(ui, size::SMALL));
+        let last = ui
+            .painter()
+            .layout_no_wrap(n.to_string(), figure(ui, sans), ink(ui).text);
+        let more = (last.size().x + 2.0 * space::SM - cols.num).max(0.0);
+        cols.num += more;
+        cols.ends = cols.names() - more >= NAMES + ENDS;
+        let less = more + if cols.ends { ENDS } else { 0.0 };
+        cols.buttons += less - more;
+        cols.building -= less / 2.0;
+        cols.state -= less / 2.0;
+        cols
     }
 }
 
@@ -398,7 +433,10 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     }
     bf_ui_kit::gap(ui, space::XS);
 
-    let cols = Columns::new(width);
+    let cols = Columns::of_queue(ui, width, rows.len());
+    let page_before = cx.works.page;
+    let shown = list_tools::pages(ui, i18n, "works", rows.len(), &mut cx.works.page);
+    let list_top = ui.cursor().top();
     if rows.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("works-none"));
     } else {
@@ -445,7 +483,8 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
         );
     }
     let mut cancel: Option<WorkKey> = None;
-    for (i, r) in rows.iter().enumerate() {
+    let mut moved_to: Option<usize> = None;
+    for (i, r) in rows.iter().enumerate().take(shown.end).skip(shown.start) {
         let (line, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
         if i % 2 == 0 {
             bf_ui_kit::band(ui, line);
@@ -527,50 +566,58 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
         .on_hover_text(tip);
         // Up, down, cancel.
         let buttons = Rect::from_min_max(
-            egui::pos2(line.right() - Columns::BUTTONS, top),
+            egui::pos2(line.right() - cols.buttons, top),
             line.right_bottom(),
         );
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(buttons)
-                .layout(Layout::right_to_left(Align::Center)),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = space::XS;
-                let id = |d: &str| format!("works.{d}.{i}");
-                let n = (i + 1).to_string();
-                let label = i18n.tr("works-cancel");
-                let x_btn = bf_ui_kit::close_button(ui, &label, &label);
-                if x_btn.clicked() || keys::item(ui, 'C', id("cancel"), &n, x_btn.rect) {
-                    cx.works.cancel = Some(r.key);
-                }
-                let down = Button::ghost("↓")
+        aside(ui, buttons, Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = space::XS;
+            let id = |d: &str| format!("works.{d}.{i}");
+            let n = (i + 1).to_string();
+            let label = i18n.tr("works-cancel");
+            let x_btn = bf_ui_kit::close_button(ui, &label, &label);
+            if x_btn.clicked() || keys::item(ui, 'C', id("cancel"), &n, x_btn.rect) {
+                cx.works.cancel = Some(r.key);
+            }
+            let last = rows.len() - 1;
+            let step = |ui: &mut Ui, sign: &str, on: bool, tip: &str| {
+                Button::ghost(sign)
                     .size(ButtonSize::Small)
-                    .enabled(i + 1 < rows.len())
-                    .show(ui);
-                let up = Button::ghost("↑")
-                    .size(ButtonSize::Small)
-                    .enabled(i > 0)
-                    .show(ui);
-                let moved = if i > 0 && (up.clicked() || keys::item(ui, 'U', id("up"), &n, up.rect))
-                {
-                    Some(i - 1)
-                } else if i + 1 < rows.len()
-                    && (down.clicked() || keys::item(ui, 'J', id("down"), &n, down.rect))
-                {
-                    Some(i + 1)
-                } else {
-                    None
-                };
-                if let Some(j) = moved {
-                    let mut order = keys_now.clone();
-                    order.swap(i, j);
-                    new_order = Some(Some(order));
-                }
-            },
-        );
-        // Of works alike the last leaves the queue: it is asked under that one.
-        if cx.works.cancel == Some(r.key) && !keys_now[i + 1..].contains(&r.key) {
-            let alike = keys_now[..i].contains(&r.key);
+                    .enabled(on)
+                    .show(ui)
+                    .on_hover_text(i18n.tr(tip))
+            };
+            let to_end = cols.ends && step(ui, "↓↓", i < last, "works-to-end").clicked();
+            let down = step(ui, "↓", i < last, "works-down");
+            let up = step(ui, "↑", i > 0, "works-up");
+            let to_top = cols.ends && step(ui, "↑↑", i > 0, "works-to-top").clicked();
+            // With Shift an arrow goes all the way: narrow windows have no other button for it.
+            let far = ui.input(|input| input.modifiers.shift);
+            let moved = if i > 0 && to_top {
+                Some(0)
+            } else if i < last && to_end {
+                Some(last)
+            } else if i > 0 && up.clicked() {
+                Some(if far { 0 } else { i - 1 })
+            } else if i < last && down.clicked() {
+                Some(if far { last } else { i + 1 })
+            } else if i > 0 && keys::item(ui, 'U', id("up"), &n, up.rect) {
+                Some(i - 1)
+            } else if i < last && keys::item(ui, 'J', id("down"), &n, down.rect) {
+                Some(i + 1)
+            } else {
+                None
+            };
+            if let Some(j) = moved {
+                let mut order = keys_now.clone();
+                let key = order.remove(i);
+                order.insert(j, key);
+                new_order = Some(Some(order));
+                moved_to = Some(j);
+            }
+        });
+        // Of works alike the last leaves the queue: it is asked under the last in sight.
+        if cx.works.cancel == Some(r.key) && !keys_now[i + 1..shown.end].contains(&r.key) {
+            let alike = keys_now.iter().filter(|k| **k == r.key).count() > 1;
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(cols.num);
                 bf_ui_kit::warn(
@@ -595,6 +642,18 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 }
             });
         }
+    }
+    if list_tools::pages_below(ui, i18n, "works", rows.len(), &mut cx.works.page) {
+        let top = Rect::from_min_size(egui::pos2(ui.min_rect().left(), list_top), vec2(1.0, 1.0));
+        ui.scroll_to_rect(top, Some(Align::Min));
+    }
+    // The page goes with the work moved.
+    if let Some(j) = moved_to {
+        cx.works.page = list_tools::page_of(j);
+    }
+    if cx.works.page != page_before {
+        cx.works.cancel = None;
+        ui.ctx().request_repaint();
     }
     if let Some(work) = cancel {
         cx.commands.push(GameCommand::CancelWork {
@@ -629,7 +688,14 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
         if cx.works.private_open {
             bf_ui_kit::small(ui, &i18n.tr("works-private-note"));
-            for p in &view.private {
+            let shown = list_tools::pages(
+                ui,
+                i18n,
+                "works-private",
+                view.private.len(),
+                &mut cx.works.private_page,
+            );
+            for p in &view.private[shown] {
                 let (line, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
                 let top = line.top();
                 let mut x = line.left() + cols.num;
@@ -863,39 +929,34 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
             false,
         );
         let button = Rect::from_min_max(egui::pos2(line.right() - 160.0, top), line.right_bottom());
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(button)
-                .layout(Layout::right_to_left(Align::Center)),
-            |ui| {
-                let btn = Button::secondary(&i18n.tr("works-order"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if btn.clicked()
-                    || keys::item(
-                        ui,
-                        'A',
-                        format!("works.add.{}", o.region),
-                        &(k + 1).to_string(),
-                        btn.rect,
-                    )
-                {
-                    // The order without the works that left it: a new work like one of them
-                    // would take its place, not the end.
-                    if draft.as_ref().map_or(view.ordered, Option::is_some) {
-                        cx.commands.push(GameCommand::SetWorksOrder {
-                            tag: cx.tag.to_owned(),
-                            order: Some(keys_now.clone()),
-                        });
-                    }
-                    cx.commands.push(GameCommand::AddWork {
+        aside(ui, button, Layout::right_to_left(Align::Center), |ui| {
+            let btn = Button::secondary(&i18n.tr("works-order"))
+                .size(ButtonSize::Small)
+                .show(ui);
+            if btn.clicked()
+                || keys::item(
+                    ui,
+                    'A',
+                    format!("works.add.{}", o.region),
+                    &(k + 1).to_string(),
+                    btn.rect,
+                )
+            {
+                // The order without the works that left it: a new work like one of them
+                // would take its place, not the end.
+                if draft.as_ref().map_or(view.ordered, Option::is_some) {
+                    cx.commands.push(GameCommand::SetWorksOrder {
                         tag: cx.tag.to_owned(),
-                        region: o.region,
-                        kind: b.kind,
+                        order: Some(keys_now.clone()),
                     });
                 }
-            },
-        );
+                cx.commands.push(GameCommand::AddWork {
+                    tag: cx.tag.to_owned(),
+                    region: o.region,
+                    kind: b.kind,
+                });
+            }
+        });
     }
 }
 
