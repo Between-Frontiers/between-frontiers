@@ -26,7 +26,7 @@ fn factors(w: &GameWorld) -> Vec<Vec<Fixed>> {
         .collect()
 }
 
-/// Off, nothing is kept. On, no factor in the first month; then, by the levels at work, each
+/// Off, nothing is kept. On, no factor until the count begins; then, by the levels at work, each
 /// country's factories make what they made, a cluster more than a plant alone, and nothing but
 /// factories changes.
 #[test]
@@ -37,11 +37,13 @@ fn the_start_keeps_each_countrys_output() {
     assert_eq!(off.econ, on.econ);
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(on, 1925, start, 2, Some(d.rules()));
-    // The rule runs on 1 January too, before anybody is hired: it still waits.
-    s.sim.run_until(Date::new(1925, 2, 1));
+    let from = d.plant_scale.count_from;
+    assert!(from > start && from.day == 1, "{from:?}");
+    // The rule runs every month before it too: it still waits.
+    s.sim.run_until(from);
     assert!(s.world().plant_scale.levels.is_empty());
     assert!(factors(s.world()).iter().all(Vec::is_empty));
-    // The levels at work the count begins with: those of the morning of 1 February.
+    // The levels at work the count begins with: those of that morning.
     let work = |r: &bf_sim::econ::state::Region| -> BTreeMap<u16, f64> {
         let mut by = BTreeMap::new();
         for p in &r.plants {
@@ -51,7 +53,7 @@ fn the_start_keeps_each_countrys_output() {
         by
     };
     let before: Vec<_> = s.world().econ.regions.iter().map(work).collect();
-    s.sim.run_until(Date::new(1925, 2, 2));
+    s.sim.run_until(Date::new(from.year, from.month, 2));
     let w = s.world();
     let mut sums: BTreeMap<(u16, bool, u16), (f64, f64)> = BTreeMap::new();
     let (mut least, mut most, mut idle) = (f64::MAX, 0.0f64, 0.0);
@@ -90,16 +92,18 @@ fn the_start_keeps_each_countrys_output() {
     assert!(least < 0.98 && most > 1.02, "{least} {most}");
 }
 
-/// A campaign saved in its first month goes on as it would have.
+/// A campaign saved before the count begins goes on as it would have.
 #[test]
-fn a_save_of_the_first_month_still_waits() {
+fn a_save_from_before_the_count_still_waits() {
     let d = data("plant_scale");
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
     s.sim.run_until(Date::new(1925, 1, 20));
     let mut back = Session::load(&s.save("test", "").unwrap(), 2, Some(d.rules())).unwrap();
+    assert!(back.world().plant_scale.levels.is_empty());
+    let from = d.plant_scale.count_from;
     for x in [&mut s, &mut back] {
-        x.sim.run_until(Date::new(1925, 2, 3));
+        x.sim.run_until(Date::new(from.year, from.month, 3));
     }
     assert!(!s.world().plant_scale.levels.is_empty());
     assert_eq!(hash_of(back.world()), hash_of(s.world()));
@@ -165,7 +169,7 @@ fn a_save_keeps_the_factories_that_count() {
     let d = data("plant_scale");
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
-    s.sim.run_until(Date::new(1925, 3, 2));
+    s.sim.run_until(Date::new(1925, 9, 2));
     let w = s.world();
     let back = decode_world(&encode_world(w, None).unwrap()).unwrap();
     assert_eq!(back.plant_scale, w.plant_scale);

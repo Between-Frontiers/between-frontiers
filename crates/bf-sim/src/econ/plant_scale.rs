@@ -2,8 +2,8 @@
 //! polo industrial"): the more levels of a factory a state has at work, the more each of them
 //! makes, up to [`FULL`] levels. The gain comes over years, and goes the same way.
 //!
-//! What counts is the change since the start. At the end of the first month, with the people hired
-//! and the use the game worked out, each state's gain is divided by the mean of its country (the
+//! What counts is the change since the day the count begins ([`PlantScaleRule::count_from`]). That
+//! day, by the levels at work, each state's gain is divided by the mean of its country (the
 //! metropole and the colonies apart): the country makes what it made and only the split between the
 //! states moves. Until then every factor is one. A campaign that begins to count later divides each
 //! state's gain by itself: no factory makes more or less on that day.
@@ -13,9 +13,9 @@
 
 use std::sync::Arc;
 
-use laplace_schelling::Fixed;
 use laplace_schelling::hash::{HashState, StateHasher};
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
+use laplace_schelling::{Date, Fixed};
 use serde::{Deserialize, Serialize};
 
 use super::Economy;
@@ -23,6 +23,14 @@ use super::catalogue::{Building, Catalogue};
 use super::state::Region;
 use super::week::ECON;
 use crate::game::GameWorld;
+
+/// `data/economy/plant_scale.ron`.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlantScaleRule {
+    /// The levels at work begin to count on the first of the month on or after this day.
+    pub count_from: Date,
+}
 
 /// Levels past which one more adds nothing.
 pub const FULL: i64 = 20;
@@ -90,7 +98,7 @@ pub struct PlantScale {
     /// it is not listed.
     pub levels: Vec<Vec<(u16, i64)>>,
     /// By region: its place in `base`. Kept when the state changes hands. Alone, without `levels`,
-    /// in the first month of a campaign.
+    /// until the count begins.
     pub unit: Vec<u16>,
     /// By unit: the building and the gain that makes no difference, in millionths, by building;
     /// one where it is not listed.
@@ -120,8 +128,8 @@ impl PlantScale {
         self.unit.is_empty()
     }
 
-    /// The start of a campaign: who is measured with whom. The levels wait for the first month
-    /// ([`Self::first_month`]), when the factories have people and a use of their own.
+    /// The start of a campaign: who is measured with whom. The levels wait for
+    /// the day the count begins ([`Self::first_count`]).
     pub fn at_start(econ: &Economy) -> Self {
         Self {
             unit: (econ.regions.iter())
@@ -133,7 +141,7 @@ impl PlantScale {
 
     /// The count begins with the levels at work, and each country's industry makes what it made. A
     /// kind that nobody in the country works starts at one level, with no gain to divide by.
-    fn first_month(&self, cat: &Catalogue, regions: &[Region]) -> Self {
+    fn first_count(&self, cat: &Catalogue, regions: &[Region]) -> Self {
         let units = self.unit.iter().max().map_or(0, |u| usize::from(*u) + 1);
         let mut out = Self {
             levels: levels_by(cat, regions, sought),
@@ -278,6 +286,7 @@ impl HashState for PlantScale {
 /// The first of each month: the levels that count move toward those at work.
 pub struct PlantScaleMonth {
     pub cat: Arc<Catalogue>,
+    pub rule: PlantScaleRule,
 }
 
 impl System<GameWorld> for PlantScaleMonth {
@@ -298,9 +307,10 @@ impl System<GameWorld> for PlantScaleMonth {
         }
         if now.levels.is_empty() {
             // On the first day nobody is hired yet and every factory counts as in full use.
-            return match ctx.tick {
-                0 => now.clone(),
-                _ => now.first_month(&self.cat, &world.econ.regions),
+            return if ctx.tick == 0 || ctx.date < self.rule.count_from {
+                now.clone()
+            } else {
+                now.first_count(&self.cat, &world.econ.regions)
             };
         }
         PlantScale {

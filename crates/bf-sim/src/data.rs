@@ -121,6 +121,9 @@ pub struct GameData {
     pub confidence: Option<Arc<crate::econ::confidence::ConfidenceRule>>,
     /// The share market (`data/economy/shares.ron`); read only with `Switches::share_market`.
     pub shares: Option<Arc<crate::econ::shares::ShareRule>>,
+    /// When the factories side by side begin to count (`data/economy/plant_scale.ron`); read only
+    /// with `Switches::plant_scale`.
+    pub plant_scale: crate::econ::plant_scale::PlantScaleRule,
     /// The mood of the share market (`data/economy/mood.ron`); read only with
     /// `Switches::market_mood`.
     pub mood: Option<Arc<crate::econ::mood::MoodRule>>,
@@ -1328,6 +1331,7 @@ impl GameData {
             optional::<crate::econ::mood::MoodRule>(&data.join("economy/mood.ron"))?.map(Arc::new);
         let shares = optional::<crate::econ::shares::ShareRule>(&data.join("economy/shares.ron"))?
             .map(Arc::new);
+        let plant_scale = read(&data.join("economy/plant_scale.ron"))?;
         let arms =
             optional::<crate::war::arms::ArmsRules>(&data.join("military/arms.ron"))?.map(Arc::new);
         let fleet = optional::<crate::war::sea::FleetRules>(&data.join("military/fleet.ron"))?;
@@ -1346,6 +1350,7 @@ impl GameData {
             private_debt,
             confidence,
             shares,
+            plant_scale,
             mood,
             history_entries,
             history_entries_interwar,
@@ -2554,6 +2559,7 @@ impl GameData {
             private_debt: self.private_debt.clone().filter(|_| switches.private_debt),
             confidence: self.confidence.clone().filter(|_| switches.confidence),
             shares: self.shares.clone().filter(|_| switches.share_market),
+            plant_scale: switches.plant_scale.then_some(self.plant_scale),
             mood: self.mood.clone().filter(|_| switches.market_mood),
         }
     }

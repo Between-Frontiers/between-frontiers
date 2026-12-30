@@ -2855,6 +2855,8 @@ pub struct Rules {
     pub confidence: Option<Arc<crate::econ::confidence::ConfidenceRule>>,
     /// The share market (`Switches::share_market`).
     pub shares: Option<Arc<crate::econ::shares::ShareRule>>,
+    /// The factories side by side (`Switches::plant_scale`).
+    pub plant_scale: Option<crate::econ::plant_scale::PlantScaleRule>,
     /// The mood of the share market (`Switches::market_mood`).
     pub mood: Option<Arc<crate::econ::mood::MoodRule>>,
     /// H2: the historical entries that measure (`Switches::history_entries`).
@@ -4984,6 +4986,7 @@ pub fn schedule_with_diag(
         private_debt,
         confidence,
         shares,
+        plant_scale,
         mood,
         history_entries,
         monuments,
@@ -5372,9 +5375,10 @@ pub fn schedule_with_diag(
                 ),
             });
         }
-        if switches.plant_scale {
+        if let Some(rule) = plant_scale {
             s.add(crate::econ::plant_scale::PlantScaleMonth {
                 cat: Arc::clone(&cat),
+                rule,
             });
         }
         if switches.power_lines {

@@ -1,0 +1,11 @@
+// Factories side by side (switch `plant_scale`, off; docs/economy.pt-BR.md, "O polo industrial").
+//
+// The levels at work begin to count on the first of the month on or after this day; until then
+// every factor is one. Not in the save: another day needs no new save version.
+//
+// A DESIGN VALUE of ours, provisional. No day tried kept what the world's factories make within
+// 0.1 % for five years in both profiles, and the best day changed with the version of the game: the
+// switch goes on in no profile until that is settled.
+(
+    count_from: (year: 1925, month: 7, day: 1),
+)

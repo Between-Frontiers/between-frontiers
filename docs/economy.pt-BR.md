@@ -953,11 +953,16 @@ fábrica produz **N^0,04** do que produziria sozinho, com teto em 20 níveis (`e
 - **O ganho demora.** O número que vale anda um quinto da diferença por ano, para cima e para baixo:
   metade em três anos, dois terços em cinco. Ele para em 20, então um estado com 200 níveis que cai
   para 10 começa a perder logo.
-- **1925 não muda.** No primeiro mês o fator é um. Em 1.º de fevereiro, com a gente contratada e o uso
-  que o próprio jogo calculou, o ganho de cada estado é dividido pela média do país, com a metrópole e
+- **O começo não muda.** Até 1.º de julho de 1925 o fator é um. Nesse dia, com a gente contratada e o
+  uso que o próprio jogo calculou, o ganho de cada estado é dividido pela média do país, com a metrópole e
   as colônias à parte. A indústria de cada país produz o mesmo; só a divisão entre os estados muda.
   Contar todos os níveis, sem olhar o uso, tiraria produção nos anos seguintes sem ninguém fechar
   fábrica. Fábrica sem uso nesse dia conta como um nível, e ganha quando voltar a trabalhar.
+- **A data é provisória.** Fica em `data/economy/plant_scale.ron`, fora do save, e pode mudar sem versão
+  nova. O critério era a produção do mundo ficar a ±0,1 % da de sem a regra por cinco anos, no `play` e no
+  `rd1`, e nenhuma das seis datas medidas passou. A de julho foi a que menos errou: 0,107 % no `rd1`, em
+  janeiro de 1928, em uma partida por perfil. A melhor data também muda com a versão do jogo. Até isso
+  se resolver, a chave não liga em perfil nenhum.
 - **Campanha já começada.** No primeiro mês com a chave, cada estado é dividido pelo próprio ganho.
   Nada salta nesse dia, e daí em diante conta o que crescer ou encolher.
 - **Chave desligada no meio.** Os fatores param no valor do dia e continuam valendo, como os outros

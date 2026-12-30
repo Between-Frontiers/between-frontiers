@@ -127,6 +127,7 @@ pub fn main() -> Result<(), String> {
             private_debt: None,
             confidence: None,
             shares: None,
+            plant_scale: None,
             mood: None,
             history_entries: None,
             monuments: None,
