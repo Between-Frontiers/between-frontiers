@@ -18,6 +18,7 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, Session};
 use bf_sim::war::contingents::{Contingent, Stand};
 use bf_sim::war::fronts::Place;
+use bf_sim::war::third::{CallSide, join};
 use common::layout::{app, root};
 use egui::{PointerButton, Pos2, Rect};
 use pick_case::*;
@@ -246,14 +247,75 @@ fn line_without_a_front_shows_too() {
     let at = bring(&mut h, ink[ink.len() / 2]);
     click(&mut h, at);
     assert_eq!(game(&h).war_window().map(|w| w.tab), Some(Tab::Fronts));
+    // Already choosing the states of the new front, with those of the line in.
+    let pick = game(&h).map_pick().expect("no choice of states");
+    assert!(!pick.states().is_empty(), "{pick:?}");
     let _ = std::fs::remove_dir_all(&user);
 }
 
+/// A frame of the map with the fronts and without them, in turns: the tenth fastest of each.
+fn cost(h: &mut egui_kittest::Harness<'_, bf_client::App>, what: &str) {
+    let mut times = [Vec::new(), Vec::new()];
+    for round in 0..22 {
+        let off = round % 2;
+        for frame in 0..7 {
+            let view = h.state_mut().shared.map_view.as_mut().unwrap();
+            view.fronts.off = off == 1;
+            let t = std::time::Instant::now();
+            h.run_steps(1);
+            h.render().expect("render");
+            if round > 1 && frame >= 2 {
+                times[off].push(t.elapsed().as_secs_f64() * 1e3);
+            }
+        }
+    }
+    h.state_mut().shared.map_view.as_mut().unwrap().fronts.off = false;
+    let [with, without] = times.map(|mut t| {
+        t.sort_by(f64::total_cmp);
+        t[t.len() / 10]
+    });
+    let more = with - without;
+    println!("{what}: {with:.3} ms, {without:.3} without, {more:+.3}");
+}
+
+/// No counter of the player's stands on an enemy's ground, nor an enemy's on the player's.
+fn sides(h: &egui_kittest::Harness<'_, bf_client::App>, tag: &str) {
+    let shared = &h.state().shared;
+    let (view, map) = (
+        shared.map_view.as_ref().unwrap(),
+        shared.map.as_ref().unwrap(),
+    );
+    let world = shared.world.as_ref().unwrap();
+    let camera = view.camera.unwrap();
+    for enemy in [false, true] {
+        for (front, piece) in view.fronts.counters(enemy) {
+            let at = camera.to_texel(h.ctx.content_rect(), piece.center());
+            let id = map.id_at(at);
+            let there = world.provinces.iter().find(|p| p.def.id == id);
+            let Some(owner) = there.and_then(|p| p.owner) else {
+                continue;
+            };
+            let owner = world.countries[owner].tag();
+            let wrong = if enemy {
+                owner == tag
+            } else {
+                view.fronts.words[&front].enemies.contains_key(owner)
+            };
+            assert!(!wrong, "a counter of front {front} stands on {owner}");
+        }
+    }
+}
+
 /// Prints `name` for the campaign, by lens and zoom, looking at the line of `of`.
-fn print_case(s: &Session, of: Target, name: &str, looks: &[(Lens, &str, f32, &str)]) {
+fn print_case(
+    (s, tag): (&Session, &str),
+    of: Target,
+    name: &str,
+    looks: &[(Lens, &str, f32, &str)],
+) {
     let user = std::env::temp_dir().join(format!("bf-front-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    let save = shots::write_campaign(&user, s, "Frente", "BRA");
+    let save = shots::write_campaign(&user, s, "Frente", tag);
     let mut h = shots::harness(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
     shots::open(&mut h, save);
     for _ in 0..40 {
@@ -275,13 +337,31 @@ fn print_case(s: &Session, of: Target, name: &str, looks: &[(Lens, &str, f32, &s
         camera.look_at(around.center(), *zoom);
         h.run_steps(20);
         shots::shot(&mut h, "front-lines", &format!("{name}-{sheet}-{what}"));
+        if *zoom >= 2.0 {
+            sides(&h, tag);
+        }
+        if name == "long" {
+            cost(&mut h, &format!("{sheet} {what}"));
+        }
     }
+    // What the pointer on the line says.
+    let (_, _, zoom, _) = looks[looks.len() - 1];
+    let shared = &mut h.state_mut().shared;
+    let camera = shared.map_view.as_mut().unwrap().camera.as_mut().unwrap();
+    let on = ink[ink.len() / 5];
+    camera.look_at(on, zoom);
+    h.run_steps(2);
+    let rect = h.ctx.content_rect();
+    let camera = h.state().shared.map_view.as_ref().unwrap().camera.unwrap();
+    h.event(egui::Event::PointerMoved(camera.to_screen(rect, on)));
+    h.run_steps(10);
+    shots::shot(&mut h, "front-lines", &format!("{name}-tip"));
     let _ = std::fs::remove_dir_all(&user);
 }
 
 /// `cargo test -p bf-client --release --test front_lines -- --ignored`; images in
 /// `target/screenshots/front-lines/`: the front with nobody on the way, then with a contingent sent
-/// and an objective, then the line with its fronts deleted.
+/// and an objective, then the line with its fronts deleted. `two_enemies` is one front across from two.
 #[test]
 #[ignore = "needs a GPU and the generated map; run with --ignored"]
 fn prints() {
@@ -289,7 +369,7 @@ fn prints() {
     let (front, spare) = front_and_spare(&mut s);
     let of = Target::Front(front);
     let political = |zoom, what| (Lens::Political, "political", zoom, what);
-    print_case(&s, of, "held", &[political(2.0, "country")]);
+    print_case((&s, "BRA"), of, "held", &[political(2.0, "country")]);
     order(&mut s, spare, Place::Front(front));
     aim(&mut s, front);
     let looks = [
@@ -300,7 +380,7 @@ fn prints() {
         (Lens::Fronts, "fronts", 2.0, "country"),
         (Lens::Fronts, "fronts", 5.0, "close"),
     ];
-    print_case(&s, of, "sent", &looks);
+    print_case((&s, "BRA"), of, "sent", &looks);
     s.submit(GameCommand::DeleteFront {
         tag: "BRA".into(),
         front,
@@ -311,5 +391,77 @@ fn prints() {
         political(2.0, "country"),
         (Lens::Fronts, "fronts", 2.0, "country"),
     ];
-    print_case(&s, Target::Uncovered, "open", &looks);
+    print_case((&s, "BRA"), Target::Uncovered, "open", &looks);
+}
+
+/// Argentina beside Uruguay, and one front of Brazil's against both: a counter for each.
+#[test]
+#[ignore = "needs a GPU and the generated map; run with --ignored"]
+fn two_enemies() {
+    let mut s = session();
+    let index = |s: &Session, t: &str| {
+        let mut all = s.world().countries.iter();
+        all.position(|(_, c)| c.tag == t).expect("the country") as u16
+    };
+    let (bra, ury, arg) = (index(&s, "BRA"), index(&s, "URY"), index(&s, "ARG"));
+    let wars = &s.world().war.conflicts.wars;
+    let war = (wars.iter()).find(|w| w.side_a.contains(&bra) && w.side_b.contains(&ury));
+    let war = war.expect("the war").id;
+    join(s.sim.world_mut(), war, arg, CallSide::Defender);
+    let fronts = |s: &Session| {
+        let of = s.world().war.fronts.of(bra).expect("fronts");
+        of.fronts.clone()
+    };
+    for _ in 0..14 {
+        s.sim.step();
+    }
+    let front = fronts(&s)[0].id;
+    let mut states: Vec<u16> = fronts(&s).iter().flat_map(|f| f.states.clone()).collect();
+    states.sort_unstable();
+    states.dedup();
+    s.submit(GameCommand::DrawFront {
+        tag: "BRA".into(),
+        front: Some(front),
+        enemy: "URY".into(),
+        states,
+    });
+    for _ in 0..14 {
+        s.sim.step();
+    }
+    for f in fronts(&s) {
+        println!("front {} against {}: {:?}", f.id, f.enemy, f.states);
+    }
+    let looks = [
+        (Lens::Political, "political", 0.6, "far"),
+        (Lens::Political, "political", 2.0, "country"),
+        (Lens::Fronts, "fronts", 2.0, "country"),
+    ];
+    print_case((&s, "BRA"), Target::Front(front), "two", &looks);
+}
+
+/// The Soviet Union against Poland and who stands with it: the longest line of 1925, and what it
+/// weighs on a frame.
+#[test]
+#[ignore = "needs a GPU and the generated map; run with --ignored"]
+fn long_front() {
+    let names = GameData::profile(&root().join("data"), "play").expect("the play profile");
+    // SAFETY: as in `session`.
+    unsafe { std::env::set_var("BF_RULES", &names) };
+    let s = war_case::at_war(&war_case::played(&root()));
+    let front = {
+        let w = s.world();
+        let sov = w.countries.iter().position(|(_, c)| c.tag == "SOV");
+        let fronts = w.war.fronts.of(sov.expect("the Union") as u16);
+        let fronts = &fronts.expect("fronts").fronts;
+        for f in fronts {
+            println!("front {} against {}: {:?}", f.id, f.enemy, f.states);
+        }
+        fronts[0].id
+    };
+    let looks = [
+        (Lens::Political, "political", 0.6, "far"),
+        (Lens::Political, "political", 2.0, "country"),
+        (Lens::Political, "political", 5.0, "close"),
+    ];
+    print_case((&s, "SOV"), Target::Front(front), "long", &looks);
 }

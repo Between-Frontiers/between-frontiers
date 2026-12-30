@@ -13,7 +13,7 @@ use egui::{Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 
 use super::lens::Lens;
 use super::state_borders::StateBorders;
-use super::theatres::{STEPS, level, thinned};
+use super::theatres::thinned;
 use super::{Camera, MapData, MapResponse, MapView, build_marks};
 use crate::fronts_view::FrontsView;
 use crate::war_view::ControlView;
@@ -28,7 +28,8 @@ pub enum Target {
 
 struct Stretch {
     of: Target,
-    /// The enemy across it, and the state it holds there.
+    /// The player's side's state, the enemy across it, and the state that one holds there.
+    ours: u16,
     enemy: String,
     theirs: u16,
     colour: Rgb,
@@ -41,7 +42,7 @@ struct Counter {
     /// The enemy whose men it says; `None` on the front's own.
     enemy: Option<String>,
     colour: Rgb,
-    /// A point of the line, and the middle of the state it stands for beside it, in texels.
+    /// A point of the line, and one on the ground of its side just off it, in texels.
     line: Pos2,
     home: Pos2,
 }
@@ -50,6 +51,15 @@ struct Arrow {
     colour: Rgb,
     from: Pos2,
     to: Pos2,
+}
+
+impl Arrow {
+    /// Its ends on the screen.
+    fn course(&self, rect: Rect, camera: &Camera) -> [Pos2; 2] {
+        let [from, to] = [self.from, self.to].map(|p| camera.to_screen(rect, p));
+        let way = (to - from).normalized();
+        [from, from + way * from.distance(to).max(ARROW)]
+    }
 }
 
 /// A counter as last drawn, on the screen.
@@ -82,6 +92,8 @@ pub struct FrontInk {
     counters: Vec<Counter>,
     arrows: Vec<Arrow>,
     drawn: Vec<Drawn>,
+    /// Draws nothing: a frame without the fronts, to weigh them against (tests).
+    pub off: bool,
     /// By front.
     pub words: BTreeMap<u32, Words>,
 }
@@ -99,12 +111,20 @@ const PLACES: u8 = 14;
 const TURNS: [f32; 7] = [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2];
 /// What a counter leaves free between itself and any line.
 const CLEAR: f32 = 8.0;
+/// The points of a line drawn, in points of the screen one from the next: closer ones look the same.
+const POINTS: f32 = 2.0;
+/// How far out of the screen a line is still drawn, more than half its width.
+const EDGE: f32 = 12.0;
 /// The shortest arrow to an objective, in points: it is still seen from afar.
 const ARROW: f32 = 30.0;
 
 /// Who a border between two states belongs to: the front that holds one side while the enemy
-/// holds the other, or no front though the line is there. With it, the enemy's side.
-fn parts(v: &FrontsView, states: [u16; 2], hostile: impl Fn(u16) -> bool) -> Option<(Target, u16)> {
+/// holds the other, or no front though the line is there. With it, the two sides, ours first.
+fn parts(
+    v: &FrontsView,
+    states: [u16; 2],
+    hostile: impl Fn(u16) -> bool,
+) -> Option<(Target, [u16; 2])> {
     [(states[0], states[1]), (states[1], states[0])]
         .into_iter()
         .find_map(|(ours, theirs)| {
@@ -112,11 +132,11 @@ fn parts(v: &FrontsView, states: [u16; 2], hostile: impl Fn(u16) -> bool) -> Opt
                 return None;
             }
             if let Some(f) = v.fronts.iter().find(|f| f.states.contains(&ours)) {
-                return Some((Target::Front(f.id), theirs));
+                return Some((Target::Front(f.id), [ours, theirs]));
             }
             // As the border stands now: `uncovered` waits for the weekly step.
             let open = (v.line.iter()).any(|l| l.state == ours && l.front.is_none());
-            open.then_some((Target::Uncovered, theirs))
+            open.then_some((Target::Uncovered, [ours, theirs]))
         })
 }
 
@@ -143,6 +163,37 @@ fn touches(r: Rect, [a, b]: [Pos2; 2]) -> bool {
         || r.intersects(Rect::from_two_pos(a, b))
             && (crosses([a, b], [r.left_top(), r.right_bottom()])
                 || crosses([a, b], [r.left_bottom(), r.right_top()]))
+}
+
+/// A point just off `line` on the side where `ground` says yes. The middle of a state may lie
+/// across a bend of its own border; the ground next to the line does not.
+fn beside(line: Pos2, ground: impl Fn(Pos2) -> bool) -> Option<Pos2> {
+    let mut way = Vec2::ZERO;
+    for far in [3.0, 6.0, 9.0] {
+        for k in 0..24u8 {
+            let to = Vec2::angled(std::f32::consts::TAU * f32::from(k) / 24.0);
+            if ground(line + to * far) {
+                way += to;
+            }
+        }
+    }
+    (way.length() > 0.5).then(|| line + way.normalized() * 9.0)
+}
+
+/// The runs of a line whose segments touch `screen`.
+fn in_sight(line: &[Pos2], screen: Rect) -> Vec<Vec<Pos2>> {
+    let mut runs: Vec<Vec<Pos2>> = Vec::new();
+    let mut open = false;
+    for w in line.windows(2) {
+        let seen = screen.intersects(Rect::from_two_pos(w[0], w[1]));
+        match runs.last_mut().filter(|_| open && seen) {
+            Some(run) => run.push(w[1]),
+            None if seen => runs.push(w.to_vec()),
+            None => {}
+        }
+        open = seen;
+    }
+    runs
 }
 
 /// Where a counter of `size` goes: the nearest place to the line at `at`, on the side `way` leads
@@ -196,6 +247,18 @@ impl FrontInk {
         mine.flat_map(|s| s.points.iter().copied()).collect()
     }
 
+    /// The player's side's states on the line that no front covers against `enemy`.
+    pub fn open_states(&self, enemy: &str) -> impl Iterator<Item = u16> {
+        let open = self.stretches.iter().filter(|s| s.of == Target::Uncovered);
+        open.filter(move |s| s.enemy == enemy).map(|s| s.ours)
+    }
+
+    /// Whether the name of a country at `r` would lie under an arrow or a counter as last drawn.
+    pub(super) fn covers(&self, rect: Rect, camera: &Camera, r: Rect) -> bool {
+        self.drawn.iter().any(|d| d.piece.intersects(r))
+            || (self.arrows.iter()).any(|a| touches(r.expand(CLEAR), a.course(rect, camera)))
+    }
+
     fn follow(&mut self, world: &World, map: &MapData, borders: &StateBorders) {
         let Some(v) = &world.live_fronts else {
             *self = Self::default();
@@ -240,9 +303,10 @@ impl FrontInk {
         };
         self.stretches = (borders.stretches())
             .filter_map(|(states, points, around)| {
-                let (of, theirs) = parts(v, states, |s| enemy(s).is_some())?;
+                let (of, [ours, theirs]) = parts(v, states, |s| enemy(s).is_some())?;
                 Some(Stretch {
                     of,
+                    ours,
                     enemy: enemy(theirs)?.to_owned(),
                     theirs,
                     colour: colour(of),
@@ -255,12 +319,18 @@ impl FrontInk {
         let nearest = |to: Pos2, all: &mut dyn Iterator<Item = Pos2>| {
             all.min_by(|a, b| a.distance_sq(to).total_cmp(&b.distance_sq(to)))
         };
-        // A counter beside the point of `line` nearest its mean, towards the nearest of `states`.
+        // A counter beside the point of `line` nearest its mean, on the ground of `states`.
         let counter = |line: &[Pos2], states: &[u16]| {
             let mean = line.iter().fold(Vec2::ZERO, |a, p| a + p.to_vec2());
             let mean = (mean / line.len().max(1) as f32).to_pos2();
             let line = nearest(mean, &mut line.iter().copied())?;
-            Some((line, nearest(line, &mut states.iter().filter_map(middle))?))
+            let ground = |p: Pos2| {
+                let state = map.state_of.get(usize::from(map.id_at(p)));
+                state.is_some_and(|s| states.contains(s))
+            };
+            let home = beside(line, ground);
+            let home = home.or_else(|| nearest(line, &mut states.iter().filter_map(middle)));
+            Some((line, home?))
         };
         self.counters.clear();
         self.arrows.clear();
@@ -308,13 +378,16 @@ impl FrontInk {
 
     fn paint(&mut self, painter: &egui::Painter, rect: Rect, camera: &Camera) {
         let sight = camera.sight(rect);
-        let step = STEPS[level(camera.zoom)];
+        let step = POINTS / camera.zoom;
         let courses: Vec<(Rgb, Vec<Pos2>)> = (self.stretches.iter())
             .filter(|s| sight.intersects(s.around))
-            .map(|s| {
+            .flat_map(|s| {
                 let course = thinned(&s.points, step);
-                let on = course.iter().map(|p| camera.to_screen(rect, *p));
-                (s.colour, on.collect())
+                let on: Vec<Pos2> = (course.iter())
+                    .map(|p| camera.to_screen(rect, *p))
+                    .collect();
+                let seen = in_sight(&on, rect.expand(EDGE));
+                seen.into_iter().map(|run| (s.colour, run))
             })
             .collect();
         // Paper, ink and colour, each over the whole line, so that no stretch cuts the next.
@@ -332,12 +405,11 @@ impl FrontInk {
             .flat_map(|(_, points)| points.windows(2).map(|w| [w[0], w[1]]))
             .collect();
         for a in &self.arrows {
-            let [from, to] = [a.from, a.to].map(|p| camera.to_screen(rect, p));
+            let [from, to] = a.course(rect, camera);
             let way = (to - from).normalized();
             if way == Vec2::ZERO {
                 continue;
             }
-            let to = from + way * from.distance(to).max(ARROW);
             arrow(painter, [from, to], fill(a.colour));
             ink.push([from + way * CLEAR, to]);
         }
@@ -406,10 +478,11 @@ impl FrontInk {
         }
     }
 
-    /// What is at a point of the screen: a counter first, then the nearest line.
-    fn at(&self, rect: Rect, camera: &Camera, pos: Pos2) -> Option<Target> {
+    /// What is at a point of the screen: a counter first, then the nearest line, with the enemy
+    /// across it.
+    fn at(&self, rect: Rect, camera: &Camera, pos: Pos2) -> Option<(Target, Option<&str>)> {
         if let Some(d) = self.drawn.iter().find(|d| d.piece.contains(pos)) {
-            return Some(Target::Front(d.front));
+            return Some((Target::Front(d.front), None));
         }
         let texel = camera.to_texel(rect, pos);
         let far = REACH / camera.zoom;
@@ -420,10 +493,11 @@ impl FrontInk {
                     let [a, b] = [w[0], w[1]].map(|p| camera.to_screen(rect, p));
                     distance(pos, a, b)
                 });
-                Some((on.min_by(f32::total_cmp).filter(|d| *d <= REACH)?, s.of))
+                let near = on.min_by(f32::total_cmp).filter(|d| *d <= REACH)?;
+                Some((near, (s.of, Some(s.enemy.as_str()))))
             })
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, of)| of)
+            .map(|(_, what)| what)
     }
 }
 
@@ -463,7 +537,7 @@ impl MapView {
             return;
         };
         self.fronts.follow(world, map, borders);
-        if self.fronts.stretches.is_empty() {
+        if self.fronts.stretches.is_empty() || self.fronts.off {
             self.fronts.drawn.clear();
             return;
         }
@@ -473,7 +547,9 @@ impl MapView {
             let pos = camera.to_screen(rect, texel?);
             self.fronts.at(rect, camera, pos)
         };
-        (out.hovered_front, out.clicked_front) = (on(out.hovered_at), on(out.clicked_at));
+        let [hovered, clicked] = [on(out.hovered_at), on(out.clicked_at)];
+        out.front_enemy = (clicked.or(hovered)).and_then(|(_, enemy)| enemy.map(str::to_owned));
+        [out.hovered_front, out.clicked_front] = [hovered, clicked].map(|t| t.map(|t| t.0));
         if out.hovered_front.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -494,6 +570,28 @@ mod tests {
         assert_eq!(distance(pos2(5.0, 3.0), a, b), 3.0);
         assert_eq!(distance(pos2(14.0, 3.0), a, b), 5.0);
         assert_eq!(distance(pos2(3.0, 4.0), a, a), 5.0);
+    }
+
+    #[test]
+    fn only_what_the_screen_shows_is_drawn() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(100.0, 100.0));
+        let line: Vec<Pos2> = [-50.0, -20.0, 20.0, 60.0, 130.0, 160.0]
+            .map(|x| pos2(x, 50.0))
+            .to_vec();
+        assert_eq!(in_sight(&line, screen), [line[1..5].to_vec()]);
+        // Out and back in: two runs.
+        let back = [10.0, 120.0, 150.0, 120.0, 90.0].map(|x| pos2(x, 50.0));
+        let runs = in_sight(&back, screen);
+        assert_eq!(runs, [back[..2].to_vec(), back[3..].to_vec()]);
+        assert!(in_sight(&line[..1], screen).is_empty());
+    }
+
+    #[test]
+    fn a_counter_starts_from_its_own_ground() {
+        // The ground lies above the line at y = 0.
+        let home = beside(Pos2::ZERO, |p| p.y < 0.0).unwrap();
+        assert!(home.y < -8.0 && home.x.abs() < 1.0, "{home:?}");
+        assert_eq!(beside(Pos2::ZERO, |_| false), None);
     }
 
     #[test]
