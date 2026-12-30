@@ -1017,6 +1017,10 @@
     // payment times the years (`docs/treaties.pt-BR.md`, "Quanto vale a dívida"). Off: the
     // principal does not count in the account.
     debt_worth_by_flow: false,
+    // A treasury more than a quarter of a year's revenue in arrears defaults only when it owes
+    // abroad at least a tenth of that revenue (`docs/state.pt-BR.md`). Off: any debt abroad is
+    // enough, however small.
+    default_needs_debt: false,
     // AD4: the creditor of a debtor whose service is high or who is in panic takes a loss of up to
     // a tenth of what the debt is worth, once every five years but for a panic
     // (`docs/treaties.pt-BR.md`, "O alívio com perda pequena"; numbers in
