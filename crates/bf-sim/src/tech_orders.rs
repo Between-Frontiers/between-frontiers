@@ -501,12 +501,24 @@ impl TechOrders {
     /// Ends what `country` asked of `tech`: the progress stays, the money is lost.
     pub fn stop(&mut self, country: usize, tech: u16) {
         (self.rows).retain(|o| usize::from(o.country) != country || o.tech != tech);
+        self.tidy();
     }
 
     pub fn forget(&mut self, country: usize) {
         (self.rows).retain(|o| usize::from(o.country) != country);
-        if let Some(s) = self.spent_share.get_mut(country) {
-            *s = Fixed::ZERO;
+        self.tidy();
+    }
+
+    /// Drops the reading of the purchases of who has no order.
+    fn tidy(&mut self) {
+        if self.rows.is_empty() {
+            self.spent_share.clear();
+        }
+        let rows = &self.rows;
+        for (c, s) in self.spent_share.iter_mut().enumerate() {
+            if !rows.iter().any(|o| usize::from(o.country) == c) {
+                *s = Fixed::ZERO;
+            }
         }
     }
 
@@ -592,15 +604,11 @@ impl System<GameWorld> for OrdersWeek {
             self.setup.may(world, &self.tree, c, t) == Ok(o.form())
         });
         // The reading of who has an order, from its first week; nobody else keeps one.
-        if out.rows.is_empty() {
-            out.spent_share.clear();
-        } else {
-            out.spent_share
-                .resize(world.econ.markets.len(), Fixed::ZERO);
-        }
+        out.spent_share
+            .resize(world.econ.markets.len(), Fixed::ZERO);
+        out.tidy();
         for c in 0..out.spent_share.len() {
             if !out.rows.iter().any(|o| usize::from(o.country) == c) {
-                out.spent_share[c] = Fixed::ZERO;
                 continue;
             }
             let m = &world.econ.markets[c];

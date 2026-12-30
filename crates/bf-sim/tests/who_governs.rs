@@ -313,10 +313,10 @@ fn a_save_keeps_who_governs_and_one_of_115_opens() {
     old.governing = Default::default();
     // Every version up to 118 ends before the economic crisis, the men disbanded, the laws on
     // their way (three lists), the orders against a crisis, the decrees (four), the laws
-    // taking hold, the methods fixed by state and the technologies ordered: thirteen empty lists.
+    // taking hold, the methods fixed by state and the technologies ordered (two): fourteen empty lists.
     let of_118 = |w: &GameWorld| {
         let mut bytes = encode_world(w, None).unwrap();
-        assert_eq!(bytes.split_off(bytes.len() - 13), [0; 13]);
+        assert_eq!(bytes.split_off(bytes.len() - 14), [0; 14]);
         bytes
     };
     let mut bytes = of_118(&old);
