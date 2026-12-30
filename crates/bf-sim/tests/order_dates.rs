@@ -181,7 +181,7 @@ fn the_schooling_read_on_the_first_day_is_the_one_born() {
         (read as f64 / adults as f64 * 100.0, gap)
     };
     for tag in [
-        "BRA", "USA", "GBR", "FRA", "DEU", "SOV", "CHN", "MEX", "JPN", "URY",
+        "BRA", "USA", "GBR", "FRA", "GER", "SOV", "CHN", "MEX", "JAP", "URY",
     ] {
         let (a, gap_a) = figures(&first, &read, tag);
         let (b, gap_b) = figures(copy.world(), born, tag);
