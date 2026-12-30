@@ -244,7 +244,6 @@ pub fn pages(
             TextEdit::singleline(&mut typed)
                 .id(field.with("field"))
                 .font(font.clone())
-                .horizontal_align(egui::Align::Center)
                 .desired_width(36.0)
                 .event_filter(crate::ESCAPE_KEPT),
         );
