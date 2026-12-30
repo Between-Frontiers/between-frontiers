@@ -45,6 +45,72 @@ fn wait(h: &mut H, part: &str) -> bool {
     until(h, |h| has(h, part))
 }
 
+/// The sheet of the notice with the folder moved `right`: on the `side` of it that has room, whole
+/// on the screen; with room on neither it lies over the folder and Escape folds it. It ends out in
+/// the first two cases and folded in the last.
+fn beside_the_folder(h: &mut H, warning: &str, right: f32, side: &str) -> Result<(), String> {
+    use bf_client::hud::FOLDER;
+    use egui::accesskit::Role;
+    let layout = &mut h.state_mut().shared.hud.layout;
+    let mut place = layout.folder(FOLDER);
+    place.offset = [right, 0.0];
+    layout.set_folder(FOLDER, place);
+    h.event(egui::Event::PointerGone);
+    h.run_steps(8);
+    let find = |h: &H, ok: &dyn Fn(&Node) -> bool| nodes(h).into_iter().find(ok).map(|n| n.rect);
+    let sheet = |h: &H| find(h, &|n| n.role == Role::Window && n.label == "notice");
+    if let Some(s) = sheet(h) {
+        return Err(format!("a sheet with the pointer away: {s:?}"));
+    }
+    let disc =
+        |n: &Node| n.role == Role::Button && n.label.contains(warning) && n.rect.top() < 80.0;
+    let disc = find(h, &disc).ok_or("no disc")?;
+    let folder = |n: &Node| {
+        matches!(n.role, Role::Window | Role::Pane) && (n.rect.width() - 1040.0).abs() < 1.0
+    };
+    let folder = find(h, &folder).ok_or("no folder")?;
+    h.event(egui::Event::PointerMoved(disc.center()));
+    h.run_steps(4);
+    let out = sheet(h).ok_or("the disc shows no sheet")?;
+    if !h.ctx.content_rect().contains_rect(out) {
+        return Err(format!("{out:?} off the screen"));
+    }
+    let lies = if out.left() >= folder.right() {
+        "right"
+    } else if out.right() <= folder.left() {
+        "left"
+    } else {
+        "over"
+    };
+    if lies != side {
+        return Err(format!("{out:?} lies {lies}, folder {folder:?}"));
+    }
+    if side == "over" {
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+        if let Some(s) = sheet(h) {
+            return Err(format!("Escape does not fold {s:?}"));
+        }
+        if find(h, &|n| n.rect == folder).is_none() {
+            return Err("Escape closed the folder too".into());
+        }
+        return Ok(());
+    }
+    // The way from the disc to a sheet that lies aside does not fold it.
+    let to = out.center_top() + egui::vec2(0.0, 12.0);
+    for k in 1..=4 {
+        let at = disc.center().lerp(to, k as f32 / 4.0);
+        h.event(egui::Event::PointerMoved(at));
+        h.run_steps(2);
+        if sheet(h).is_none() {
+            return Err(format!(
+                "the sheet folds with the pointer on its way, at {at:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The view: with the switch, Yugoslavia's exit, the player's among the partners; seen from
 /// Poland, the same exit not its own; off, nothing read.
 #[test]
@@ -129,6 +195,16 @@ fn the_exit_reads_in_the_overview_and_the_agreements() {
             h.set_size(egui::vec2(w, hh));
             h.run_steps(4);
             let c = format!("{locale} {w}×{hh} agreements exits");
+            failures.extend(check(&h, &c));
+            failures.extend(no_overlapping_text(&h, &c));
+        }
+        h.set_size(egui::vec2(1600.0, 900.0));
+        h.run_steps(4);
+        for (right, side) in [(0.0, "right"), (466.0, "left"), (200.0, "over")] {
+            if let Err(e) = beside_the_folder(&mut h, warning, right, side) {
+                failures.push(format!("{locale} folder moved {right} right: {e}"));
+            }
+            let c = format!("{locale} folder moved {right} right");
             failures.extend(check(&h, &c));
             failures.extend(no_overlapping_text(&h, &c));
         }

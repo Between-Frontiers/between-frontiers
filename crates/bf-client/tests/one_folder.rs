@@ -363,6 +363,10 @@ fn a_folder_moves_by_all_but_its_controls() {
     let by = vec2(60.0, 40.0);
     for size in [vec2(1280.0, 720.0), vec2(1920.0, 1080.0)] {
         let (mut h, user) = opened(&format!("move-{}", size.x), size);
+        // A step of the harness takes a quarter of a second: two clicks are a second and a half
+        // apart.
+        h.ctx
+            .options_mut(|o| o.input_options.max_double_click_delay = 2.0);
         let mut out = Vec::new();
         let mut tabs = 0;
         for (icon, ..) in RACK {

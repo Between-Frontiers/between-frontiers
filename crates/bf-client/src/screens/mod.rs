@@ -81,6 +81,7 @@ pub mod shortcuts_chip;
 pub mod state_panel;
 pub mod states_table;
 pub mod status;
+pub mod tariff_goods;
 pub mod tariffs;
 pub mod tax_folder;
 pub mod tech_unlocks;
@@ -88,6 +89,7 @@ pub mod tiles;
 pub mod top_bar;
 pub mod trade;
 pub mod trade_folder;
+pub mod trade_lens;
 pub mod treasury_folder;
 pub mod treaty_meter;
 mod treaty_sheet;
@@ -99,6 +101,7 @@ pub mod works;
 pub mod works_folder;
 pub mod works_lines;
 pub mod works_order;
+pub mod works_queue;
 pub mod works_weights;
 
 use egui::{Rect, Ui, UiBuilder};
@@ -206,6 +209,22 @@ const WINDOW_GRIP: f32 = 18.0;
 /// Where the mark a window is taken by answers, at the middle of the top of its sheet.
 const WINDOW_HANDLE: egui::Vec2 = egui::vec2(88.0, 13.0);
 
+fn window_id() -> egui::Id {
+    egui::Id::unique("bf-window-drawn")
+}
+
+/// Keeps where the window of this frame lies, for [`window_drawn`].
+fn keep_window(ctx: &egui::Context, rect: Rect) {
+    let now = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(window_id(), (now, rect)));
+}
+
+/// Where the folder or the window drawn earlier in this frame lies.
+pub(crate) fn window_drawn(ctx: &egui::Context) -> Option<Rect> {
+    let (frame, rect): (u64, Rect) = ctx.data(|d| d.get_temp(window_id()))?;
+    (frame == ctx.cumulative_frame_nr()).then_some(rect)
+}
+
 /// A window the player moves by any part that is not a control: paints its background, blocks the
 /// map under it and returns its rectangle. Call [`window_grip`] after the window's content.
 pub fn window_frame(
@@ -218,6 +237,7 @@ pub fn window_frame(
 ) -> (Rect, bool) {
     let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
+    keep_window(ui.ctx(), rect);
     sheet(ui, rect, key);
     let moved = window_hold(ui, i18n, key, (rect, None), rect.min - room.corner, place);
     (rect, moved)
@@ -235,6 +255,7 @@ pub fn window_folder(
 ) -> (Rect, bf_ui_kit::dossier::Folder, bool) {
     let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
+    keep_window(ui.ctx(), rect);
     let folder = bf_ui_kit::dossier::Folder::of(rect);
     folder.paint(ui);
     mark_frame(ui, rect, key);

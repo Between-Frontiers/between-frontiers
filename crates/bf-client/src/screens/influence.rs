@@ -268,21 +268,11 @@ fn row(ui: &mut Ui, i18n: &I18n, p: &Pair, window: &mut Window) {
             color::ACCENT,
         );
     }
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(value_rect)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        |ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(value)
-                        .font(sans(size::SMALL))
-                        .color(color::TEXT),
-                )
-                .extend(),
-            );
-        },
-    );
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    super::works::aside(ui, value_rect, layout, |ui| {
+        let text = RichText::new(value).font(sans(size::SMALL));
+        ui.add(egui::Label::new(text.color(color::TEXT)).extend());
+    });
     let typed = keys::item(
         ui,
         'W',

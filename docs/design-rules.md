@@ -43,6 +43,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | B5 | the text says where to do something | it becomes a link or a button, never a sentence | `link`, `warn_link`, `Button` |
 | B6 | the text only repeats the label | it goes away | |
 | B7 | any text | exists in both languages with the same meaning | |
+| B8 | the text explains what a button will do | it is the button's tip; fixed text only for how things stand now or for a block, with the action that solves it | `on_hover_text`, `tooltip_text` |
 
 **Pending in B3:** the tip opens under the mouse. Opening it from the keyboard focus and by touch does not
 work on every screen yet.

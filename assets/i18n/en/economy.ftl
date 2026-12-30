@@ -366,6 +366,7 @@ trade-flows = Sells { $sold } · buys { $bought }
 trade-union = Customs union
 trade-preference = preference of { $points } points
 trade-cap = cap of { $rate }
+trade-covered = Also in force: { $terms }, with no effect while the union holds.
 trade-we-charge = On its tariff on them: { $terms }
 trade-they-charge = On their tariff on this country: { $terms }
 trade-secession = Separation preference: { $weight } of the way to home trade

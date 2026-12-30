@@ -82,8 +82,9 @@ pub fn wayland() -> bool {
         && std::env::var("WINIT_UNIX_BACKEND").map_or(true, |b| b != "x11")
 }
 
-/// Sends the commands that put the window in `d`.
-pub fn apply(ctx: &egui::Context, d: Display) {
+/// Sends the commands that put the window in `d`; `ours`: the game draws the window's bar, which
+/// comes on top of the size the player chose.
+pub fn apply(ctx: &egui::Context, d: Display, ours: bool) {
     use egui::ViewportCommand as C;
     match d.mode {
         Mode::Fullscreen => {
@@ -96,12 +97,17 @@ pub fn apply(ctx: &egui::Context, d: Display) {
         }
         Mode::Windowed => {
             ctx.send_viewport_cmd(C::Fullscreen(false));
-            ctx.send_viewport_cmd(C::Decorations(true));
+            ctx.send_viewport_cmd(C::Decorations(!ours));
             match d.size {
                 None => ctx.send_viewport_cmd(C::Maximized(true)),
                 Some([w, h]) => {
+                    let bar = if ours {
+                        bf_ui_kit::window_bar::HEIGHT
+                    } else {
+                        0.0
+                    };
                     ctx.send_viewport_cmd(C::Maximized(false));
-                    ctx.send_viewport_cmd(C::InnerSize(egui::vec2(w as f32, h as f32)));
+                    ctx.send_viewport_cmd(C::InnerSize(egui::vec2(w as f32, h as f32 + bar)));
                 }
             }
         }

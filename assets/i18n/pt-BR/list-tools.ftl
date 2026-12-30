@@ -24,7 +24,6 @@ list-agreements-left = alguém saiu
 list-breaches-ours = nossas
 list-breaches-others = de outros
 list-reputation-stained = quebrou promessa
-list-tariff-fixed = com alíquota própria
 list-partners-points = com pontos a mais ou a menos
 list-partners-agreement = com acordo
 list-countries-sovereign = soberanos

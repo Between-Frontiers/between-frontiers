@@ -16,7 +16,7 @@ use crate::map::MapMode;
 use crate::notices::Goto;
 use crate::points::{self, Kind, Point, Reason};
 use crate::saves::{self, Save};
-use crate::sim::{Command, SimHandle};
+use crate::sim::{Command, SimHandle, Snapshot};
 use crate::text::country_name;
 use bf_sim::game::GameCommand;
 
@@ -83,6 +83,7 @@ pub struct State {
     line_cancel: Option<crate::lines_view::Border>,
     /// The power lines the map was last coloured with.
     power_seen: Option<std::sync::Arc<crate::power_view::PowerView>>,
+    states_seen: Option<std::sync::Arc<crate::state_view::StatesView>>,
     /// The control of the wars the map was last coloured with.
     control_seen: Option<std::sync::Arc<crate::war_view::ControlView>>,
     /// What is being chosen on the map for a window, which waits for it (`map_pick`), and the
@@ -93,6 +94,9 @@ pub struct State {
     /// The troops' screen, open over the map; and whether the simulation is reading for it.
     troops: Option<super::troops::Lens>,
     troops_asked: bool,
+    /// The lens of trade, the same.
+    trade: Option<super::trade_lens::Lens>,
+    trade_asked: bool,
     /// The goal of the research just ordered, and whether it is the player's: shown until the
     /// simulation answers.
     focus_sent: Option<(Option<u16>, bool)>,
@@ -207,11 +211,14 @@ impl State {
             lens_seen: (None, None),
             line_cancel: None,
             power_seen: None,
+            states_seen: None,
             control_seen: None,
             pick: None,
             build: None,
             troops: None,
             troops_asked: false,
+            trade: None,
+            trade_asked: false,
             focus_sent: None,
             build_asked: false,
             place_menu: None,
@@ -396,7 +403,43 @@ impl State {
         self.selected_state = None;
         self.place_menu = None;
         self.pen.leave();
+        self.trade = None;
         self.build = Some(super::build_lens::Lens::new(kind));
+    }
+
+    /// Opens the lens of trade over the map; the windows give way.
+    pub fn start_trade(&mut self) {
+        self.start_build(None);
+        self.build = None;
+        self.trade = Some(super::trade_lens::Lens::default());
+    }
+
+    /// Everything the notices told in this session, the newest first (tests).
+    pub fn notices_told(&self) -> Vec<crate::notices::Event> {
+        let log = self.notices.reader.log();
+        log.map(|t| t.event.clone()).collect()
+    }
+
+    /// Opens the lens of trade on the sheet of a country.
+    pub fn start_trade_with(&mut self, tag: String) {
+        self.start_trade();
+        if let Some(lens) = &mut self.trade {
+            lens.way = crate::trade_lens::Way::Deals;
+            lens.country = Some(tag);
+        }
+    }
+
+    /// The map mode of trade: opens its lens, or closes it.
+    fn toggle_trade(&mut self) {
+        if self.trade.take().is_none() {
+            self.start_trade();
+        }
+        self.lens_open = false;
+    }
+
+    /// The lens of trade, while it is open (tests).
+    pub fn trade_lens(&mut self) -> Option<&mut super::trade_lens::Lens> {
+        self.trade.as_mut()
     }
 
     /// The lens of works, while it is open (tests).
@@ -421,9 +464,10 @@ impl State {
         self.troops.as_ref()
     }
 
-    /// A screen lies over the map and keeps it in sight: the lens of works or the troops'.
+    /// A screen lies over the map and keeps it in sight: the lens of works, of trade or the
+    /// troops'.
     fn over_map(&self) -> bool {
-        self.build.is_some() || self.troops.is_some()
+        self.build.is_some() || self.trade.is_some() || self.troops.is_some()
     }
 
     /// The folder that is open: never more than one.
@@ -452,6 +496,7 @@ impl State {
     fn put_away(&mut self) {
         self.pick = None;
         self.build = None;
+        self.trade = None;
         self.research_open = false;
         self.population_open = false;
         // The orders of the government went before this: what it shows of them ends with them.
@@ -474,6 +519,7 @@ impl State {
         self.pick = None;
         self.build = None;
         self.shelf.troops = self.troops.take().or(self.shelf.troops.take());
+        self.trade = None;
         if self.open_folder() == Some(folder) {
             return;
         }
@@ -782,7 +828,18 @@ impl State {
         }
     }
 
-    fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) {
+    /// Writes the campaign and waits for it and for every save in flight, with what each records,
+    /// so that nothing is cut halfway when the game ends. False when the campaign could not be.
+    pub fn leave(&mut self, shared: &mut Shared, now: f64) -> bool {
+        let written = self.write(shared, now, false);
+        if written {
+            self.wait_writes(shared, now);
+        }
+        written
+    }
+
+    /// Writes the campaign and waits for it. False when it could not, which the notice explains.
+    fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) -> bool {
         // Saves in flight were queued first: this one's world lands after theirs and wins.
         for w in &mut self.writing {
             w.world = None;
@@ -796,6 +853,7 @@ impl State {
                 self.save.meta.name.clone(),
             )
             .and_then(|()| saves::write(&self.save).map_err(|e| e.to_string()));
+        let written = result.is_ok();
         match result {
             Ok(()) if announce => shared.toast(shared.tr("game-menu-saved"), now),
             Ok(()) => {}
@@ -806,6 +864,7 @@ impl State {
                 shared.toast(msg, now);
             }
         }
+        written
     }
 }
 
@@ -913,9 +972,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         }
     }
     let picking = state.pick.is_some();
-    // The lens of works gives way to a window, to a choice on the map and to the HUD's arranging.
+    // The lenses of works and of trade give way to a window, to a choice on the map and to the
+    // HUD's arranging.
     if state.windows_open().contains(&true) || picking || state.edit.on {
         state.build = None;
+        state.trade = None;
+    }
+    if state.trade.is_none() && state.trade_asked {
+        state.trade_asked = false;
+        state.sim.send(Command::TradeAsk(None));
     }
     // The troops' screen waits for the choice on the map it asked for, and is there after it.
     if state.windows_open().contains(&true) || state.edit.on {
@@ -978,13 +1043,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if let Some(view) = &mut shared.map_view {
             use crate::map::lens::Lens;
             let live = match view.lens {
-                // Read once a month, as the local goods: the regimes change at most once a week,
-                // the states' figures are the month's.
-                Lens::Local(_) | Lens::Gold | Lens::State(_) => state.live_month != Some(month),
+                // Read once a month, as the local goods: the regimes change at most once a week.
+                Lens::Local(_) | Lens::Gold => state.live_month != Some(month),
                 Lens::Influence { .. } | Lens::Blocs(_) | Lens::War => lens_data_new,
                 // The occupied land is striped on it.
                 Lens::Political => !same(&snap.control, &state.control_seen),
                 Lens::Systems => !same(&snap.power, &state.power_seen),
+                Lens::State(_) => !same(&snap.states, &state.states_seen),
                 Lens::Fronts => fronts_new,
                 Lens::Pick => pick_new,
                 _ => false,
@@ -1009,6 +1074,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         state.lens_seen = (snap.lens_influence.clone(), snap.blocs.clone());
         state.control_seen = snap.control.clone();
         state.power_seen = snap.power.clone();
+        state.states_seen = snap.states.clone();
         state.fronts_seen = (snap.fronts.clone(), world.live_front_draft.clone());
         state.live_month = Some(month);
     }
@@ -1054,6 +1120,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
 
     let map_rect = rect;
     let mut fold_lens = false;
+    let mut to_trade = false;
     // The sea lens reads its layer the first time it opens.
     let sea_lens = shared
         .map_view
@@ -1088,14 +1155,23 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let build_places = (state.build.as_ref())
         .map(|lens| super::build_lens::places(rect, &taken, lens.strip_height(), lens.folded()));
     let build_queue = build_places.map(|p| p.queue);
+    let trade_places = (state.trade.as_ref())
+        .map(|lens| super::trade_lens::places(rect, &taken, lens.strip_height()));
     if let (Some(map), Some(view), Some(world)) =
         (&shared.map, &mut shared.map_view, &mut shared.world)
     {
         let marks = state.build.as_ref().map(|lens| {
-            (snap.build.as_deref())
-                .map_or_else(Default::default, |v| super::build_lens::marks(v, lens.kind))
+            (snap.build.as_deref()).map_or_else(Default::default, |v| {
+                super::build_lens::marks(&shared.i18n, v, lens.kind)
+            })
         });
         view.show_build(world, map, marks, snap.date.year);
+        let marks = state.trade.as_ref().zip(player).map(|(lens, home)| {
+            (snap.trade_lens.as_deref()).map_or_else(Default::default, |v| {
+                super::trade_lens::marks(&shared.i18n, v, lens, home)
+            })
+        });
+        view.show_trade(world, marks, snap.date.year);
         if let (Some(lens), Some(cam)) = (&mut state.build, view.camera.as_mut())
             && lens.strip_height().is_some()
             && std::mem::take(&mut lens.to_frame)
@@ -1233,6 +1309,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let mut picked = false;
     let mut troops_out = super::troops::Shut::default();
     let mut from_desk = None;
+    let mut trade = super::trade_lens::Shut::default();
     if let (Some(map), Some(view), Some(world)) = (&shared.map, &mut shared.map_view, &shared.world)
     {
         view.selected_owner = state.selected;
@@ -1313,7 +1390,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .state?;
             Some(world.states.get(s)?.def.id)
         };
-        let building = state.build.is_some() || troops_places.is_some();
+        // The troops' screen stays open under a choice on the map, which then has the clicks.
+        let building = state.over_map() && !picking;
         if building {
             // Its clicks are read below, and select nothing.
         } else if picking {
@@ -1381,9 +1459,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if let Some(s) = world.provinces[id as usize - 1].state {
                 state.sea.pick(layer, world.states[s].def.id);
             }
-        } else if let Some(key) = response.clicked_monument
+        } else if let Some(key) = &response.clicked_monument
             && let Some(v) = snap.monuments.as_deref()
-            && v.rows.iter().any(|r| r.key == key)
+            && v.rows.iter().any(|r| r.key == *key)
         {
             // A monument of the player's: the same decision the Agendas open.
             state.show_journal(super::journal::Window {
@@ -1524,6 +1602,18 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 over: response.hovered_front,
             };
             troops_out = super::troops::show(ui, places, &src, lens);
+        }
+        if let (Some(lens), Some(places)) = (&mut state.trade, &trade_places) {
+            state.trade_asked = true;
+            trade = trade_over(
+                ui,
+                places,
+                &snap,
+                (i18n, world),
+                lens,
+                &state.sim,
+                &response,
+            );
         }
         if let Some(camera) = view.camera
             && !state.research_open
@@ -1743,12 +1833,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     .or_else(|| super::lens_panel::zone_tip(i18n, world, view, s))
             });
             // Who holds it, with what garrison, on the maps that show the occupation.
-            let held = matches!(view.lens, Lens::Political | Lens::Fronts | Lens::War)
-                .then_some(world.live_occupation.as_deref())
-                .flatten()
-                .zip(world.provinces[id as usize - 1].state)
-                .and_then(|(v, s)| v.state(world.states[s].def.id))
-                .map(|s| super::occupation::tip(i18n, s, snap.date));
+            let held = matches!(
+                view.lens,
+                crate::map::lens::Lens::Political
+                    | crate::map::lens::Lens::Fronts
+                    | crate::map::lens::Lens::War
+            )
+            .then_some(world.live_occupation.as_deref())
+            .flatten()
+            .zip(world.provinces[id as usize - 1].state)
+            .and_then(|(v, s)| v.state(world.states[s].def.id))
+            .map(|s| super::occupation::tip(i18n, s, snap.date));
             let extra = match (extra, held) {
                 (Some(e), Some(held)) => Some(format!("{e}\n{held}")),
                 (extra, held) => extra.or(held),
@@ -1825,6 +1920,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 let year = snap.date.year;
                 let res = super::lens_panel::show(ui, r, i18n, world, view, year, Some(true));
                 fold_lens |= res.toggle_pin;
+                to_trade |= res.trade && !state.edit.on;
                 power = res.power;
             } else {
                 // Folded into a button; open, it shows the panel over the rest of the HUD,
@@ -1839,6 +1935,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 follow_power(state, &mut view.wires, link);
             }
         }
+    }
+    trade_done(state, trade);
+    if to_trade {
+        state.start_trade();
     }
     if let Some(go) = from_desk.and_then(|object| super::desk::go(object, &snap)) {
         open_from_desk(ui.ctx(), shared, state, &snap, go);
@@ -2139,6 +2239,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if let Some(link) = res.power.clone() {
             follow_power(state, &mut view.wires, link);
         }
+        if res.trade {
+            state.start_trade();
+        }
         if res.toggle_pin {
             state.lens_open = false;
             shared.hud.layout.map_modes_open = true;
@@ -2345,15 +2448,19 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
-        if let Some(id) = res.open_agreement {
-            state.show_journal(super::journal::Window {
-                picked: Some(super::journal::AGREEMENTS.to_owned()),
-                agreements: super::agreements::AgreementsUi {
-                    sought: Some(id),
+        if let Some(good) = res.open_good {
+            state.put_away();
+            state.economy = Some(super::economy::Window {
+                tab: super::economy::Tab::Goods,
+                goods: super::goods_table::GoodsUi {
+                    open: Some(good),
                     ..Default::default()
                 },
                 ..Default::default()
             });
+        }
+        if let Some(id) = res.open_agreement {
+            state.show_journal(agreement(id));
         }
         // "Renegotiate" in the debts tab: the negotiation table, in the Agendas, with the
         // revision on it.
@@ -2416,6 +2523,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if (state.government.as_mut()).is_some_and(|w| std::mem::take(&mut w.works.build)) {
             state.start_build(None);
         }
+        if (state.government.as_mut()).is_some_and(|w| std::mem::take(&mut w.tariffs.map)) {
+            state.start_trade();
+        }
         // A power line of the works, seen on the map: its lens, with the line chosen.
         if let Some(shown) = (state.government.as_mut()).and_then(|w| w.works.lines.show.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
@@ -2472,6 +2582,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // good, the window closed so it shows.
         if let Some((kind, _)) = state.economy.as_mut().and_then(|w| w.build.take()) {
             state.start_build(Some(kind));
+        }
+        if let Some(good) = state.economy.as_mut().and_then(|w| w.tariff.take()) {
+            state.economy = None;
+            state.government = Some(super::government::Window {
+                tab: super::government::Tab::Trade,
+                tariffs: super::tariffs::TariffUi {
+                    goods: super::tariff_goods::GoodsUi::on(good),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
         }
         if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
@@ -2905,9 +3026,13 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.lens_open = false;
             changed = true;
         }
-        if let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
+        if keys::fired(&ctx, id::MODE_TRADE) {
+            state.toggle_trade();
+        } else if let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)
             && let Some(mode) = id::MODES.iter().position(|c| keys::fired(&ctx, c))
         {
+            // Another mode takes the place of the lens of trade.
+            state.trade = None;
             let lens = super::lens_panel::mode_lens(mode, view.lens);
             super::lens_panel::choose(view, world, lens, snap.date.year);
         }
@@ -2955,6 +3080,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         let calm = shared.settings.reduce_motion;
         let country = place(PanelId::Country);
         (state.notices).keep_to(super::notices::room(rect, dock, country, panel));
+        let bars = country.into_iter().chain([time]).collect();
+        (state.notices).keep_off(bars, super::window_drawn(ui.ctx()));
         if let Some(to) = state.notices.show(ui, dock, &src, calm, busy) {
             let ctx = ui.ctx().clone();
             follow(state, &ctx, &snap, shared.world.as_ref(), to);
@@ -3045,6 +3172,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 state.lens_open = false;
             } else if state.place_menu.is_some() {
                 state.place_menu = None;
+            } else if let Some(lens) = &mut state.trade {
+                // A list open over it, then the sheet of a country, close first.
+                if !egui::Popup::is_any_open(ui.ctx()) && !lens.back() {
+                    state.trade = None;
+                }
             } else if state.build.is_some() {
                 // A list open over it closes itself first.
                 if !egui::Popup::is_any_open(ui.ctx()) {
@@ -3297,6 +3429,124 @@ fn default_point_name(shared: &Shared, save: &Save, snap: &crate::sim::Snapshot)
 /// Megabytes, one decimal, in the player's language.
 pub fn mb(i18n: &bf_i18n::I18n, bytes: u64) -> String {
     i18n.decimal(bytes as f64 / 1e6, 1)
+}
+
+/// The lens of trade over the map: its clicks, its panels, and the orders it gives.
+fn trade_over(
+    ui: &mut Ui,
+    places: &super::trade_lens::Places,
+    snap: &Snapshot,
+    (i18n, world): (&bf_i18n::I18n, &crate::world::World),
+    lens: &mut super::trade_lens::Lens,
+    sim: &SimHandle,
+    response: &crate::map::MapResponse,
+) -> super::trade_lens::Shut {
+    let read = snap.trade_lens.as_deref();
+    let owner_at = |id: u16| world.provinces.get(usize::from(id).checked_sub(1)?)?.owner;
+    let hovered = response.hovered_province.and_then(owner_at);
+    if let Some(c) = response.clicked_province.and_then(owner_at)
+        && let Some(line) = read.and_then(|v| v.countries.iter().find(|l| l.country == c))
+    {
+        lens.pick(&line.tag);
+    }
+    let ask = lens.ask();
+    if lens.sent.as_ref() != Some(&ask) {
+        lens.sent = Some(ask.clone());
+        sim.send(Command::TradeAsk(Some(ask)));
+    }
+    let home = read.and_then(|v| world.countries.iter().position(|c| c.tag() == v.tag));
+    let hostility = |c: usize| {
+        let (me, it) = (u16::try_from(home?).ok()?, u16::try_from(c).ok()?);
+        Some(snap.relations.as_ref()?.measures.hostility(me, it))
+    };
+    let reputation = |tag: &str| {
+        let a = snap.agreements.as_deref().filter(|a| a.reputation_on)?;
+        let line = a.reputation.iter().find(|l| l.tag == tag);
+        let Some(l) = line.filter(|l| l.general > 0.0 && l.gdp > 0.0) else {
+            return Some(i18n.tr("trade-lens-reputation-clean"));
+        };
+        let share = bf_i18n::Arg::String(i18n.decimal(100.0 * l.general / l.gdp, 1));
+        Some(i18n.tr_args("trade-lens-reputation", &[("share", share)]))
+    };
+    let folder = (snap.government.as_deref())
+        .and_then(|g| g.folder.as_ref())
+        .is_some_and(|f| !f.points_taken);
+    let src = super::trade_lens::Sources {
+        i18n,
+        world,
+        view: read,
+        deals: snap.deals.as_deref(),
+        tariffs: snap.tariffs.as_deref(),
+        hostility: &hostility,
+        reputation: &reputation,
+        folder,
+        hovered: hovered.zip(ui.input(|i| i.pointer.hover_pos())),
+    };
+    super::trade_lens::show(ui, places, &src, lens)
+}
+
+/// The Agendas on the agreements in force, at the one of this id.
+fn agreement(id: u32) -> super::journal::Window {
+    super::journal::Window {
+        picked: Some(super::journal::AGREEMENTS.to_owned()),
+        agreements: super::agreements::AgreementsUi {
+            sought: Some(id),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// What the lens of trade asked for outside it: the table of partners, the negotiation table with
+/// the agreement on it, the embargo decision, the clause to break.
+fn trade_done(state: &mut State, asked: super::trade_lens::Shut) {
+    if let Some(id) = asked.agreement {
+        state.show_journal(agreement(id));
+        return;
+    }
+    for c in asked.commands {
+        state.sim.send(Command::Issue(c));
+    }
+    if asked.close {
+        state.trade = None;
+    }
+    if asked.to_table || asked.breach.is_some() {
+        state.show_government(super::government::Window {
+            tab: Tab::Trade,
+            tariffs: super::tariffs::TariffUi {
+                picked: asked.breach.iter().map(|(t, _)| t.clone()).collect(),
+                confirm: asked.breach,
+                to_partners: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+    }
+    let agenda = if let Some(draft) = asked.propose {
+        super::journal::Window {
+            picked: Some(super::journal::TABLE.to_owned()),
+            table: super::treaty_table::TableUi {
+                draft: Some(draft),
+                fixed: true,
+                drawer: super::treaty_table::Drawer::Trade,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    } else if let Some((tag, lift)) = asked.embargo {
+        super::journal::Window {
+            picked: Some(super::journal::EMBARGO.to_owned()),
+            embargo: super::embargo::EmbargoUi {
+                target: (!lift).then(|| tag.clone()),
+                lift: lift.then_some(tag),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    } else {
+        return;
+    };
+    state.show_journal(agenda);
 }
 
 /// Does what a click on an object of the table asks for.
@@ -4038,6 +4288,7 @@ fn follow(
         state.build = None;
         let left = state.troops.take();
         state.shelf.troops = left.or(state.shelf.troops.take());
+        state.trade = None;
     }
     match to {
         Goto::Entry(id) => entry(state, id, None),
@@ -4082,6 +4333,7 @@ fn follow(
             }
         }
         Goto::Laws => folder(state, Tab::Laws),
+        Goto::Trade(tag) => state.start_trade_with(tag),
         Goto::History => {
             open_track(state);
         }

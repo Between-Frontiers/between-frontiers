@@ -17,7 +17,7 @@ use laplace_schelling::calendar::Date;
 
 use super::works::{ready, share, state_name};
 use crate::build_balance::{Cover, When};
-use crate::build_lens::{Ask, Closed, GoodCell, KindLine, LensView, LotLine, PlaceLine};
+use crate::build_lens::{Ask, Closed, GoodCell, KindLine, Lack, LensView, LotLine, PlaceLine};
 use crate::build_orders::BuildOrder;
 use crate::good_situation::{Situation, Why};
 use crate::hud::GAP;
@@ -93,6 +93,8 @@ pub struct Lens {
     fold: Fold,
     /// The country is large ([`SMALL_STATE`]).
     large: bool,
+    /// The state clicked that lacks a local good and refuses the building chosen (map state id).
+    pin: Option<u16>,
     /// The building chosen before this one, left to give a state its transport or electricity.
     back: Option<u16>,
     queue_search: String,
@@ -127,6 +129,7 @@ impl Lens {
             rest: false,
             fold: Fold::default(),
             large: false,
+            pin: None,
             back: None,
             queue_search: String::new(),
             queue_state: None,
@@ -161,6 +164,7 @@ impl Lens {
         self.kind = kind;
         self.fold = Fold::Auto;
         self.back = None;
+        self.pin = None;
     }
 
     /// The question to send: the state is the one under the pointer, or the last that was.
@@ -178,8 +182,9 @@ impl Lens {
         }
     }
 
-    /// The order of a click on `state`, or of a right click where `out`.
-    pub fn click(&self, view: &LensView, state: u16, out: bool) -> Option<BuildOrder> {
+    /// The order of a click on `state`, or of a right click where `out`. On a state that lacks a
+    /// local good and refuses the building, the click asks what serves there.
+    pub fn click(&mut self, view: &LensView, state: u16, out: bool) -> Option<BuildOrder> {
         let kind = self.kind?;
         let place = view.place(state)?;
         // The view may still answer the building chosen before.
@@ -189,6 +194,7 @@ impl Lens {
             return Some(BuildOrder::Unbuild { region, kind, n });
         }
         let takes = fresh && place.refusal.is_none();
+        self.pin = (fresh && !takes && place.short.is_some()).then_some(state);
         takes.then_some(BuildOrder::Build {
             region,
             kind,
@@ -199,13 +205,26 @@ impl Lens {
 }
 
 /// What the map shows for what was read.
-pub fn marks(view: &LensView, kind: Option<u16>) -> crate::map::build_marks::BuildMarks {
+pub fn marks(
+    i18n: &I18n,
+    view: &LensView,
+    kind: Option<u16>,
+) -> crate::map::build_marks::BuildMarks {
     use crate::map::build_marks::{BuildMarks, Short, StateMark};
     let states = (view.places.iter()).map(|p| {
-        let short = p.short.as_ref().map(|(when, good)| match when {
+        // The works of this building that are missing where it goes up; elsewhere, how much.
+        let lack = p.short.as_ref().and_then(|l| match l.works {
+            Some(0) => None,
+            Some(n) if p.refusal.is_none() => {
+                let n = Arg::Num(f64::from(n));
+                Some(i18n.tr_args("build-mark-works", &[("n", n)]))
+            }
+            _ => Some(share(i18n, l.share)),
+        });
+        let short = p.short.as_ref().map(|l| match l.when {
             When::Today => Short::Now,
             When::Queue | When::Order => {
-                Short::Queue(if good == "electricity" { 'E' } else { 'T' })
+                Short::Queue(if l.good == "electricity" { 'E' } else { 'T' })
             }
         });
         let mark = StateMark {
@@ -214,6 +233,7 @@ pub fn marks(view: &LensView, kind: Option<u16>) -> crate::map::build_marks::Bui
             urgent: p.first,
             blocked: kind.is_some() && p.refusal.is_some(),
             short,
+            lack,
         };
         (p.state, mark)
     });
@@ -355,7 +375,7 @@ pub(super) fn column(ui: &mut Ui, rect: Rect, name: &str, add: impl FnOnce(&mut 
 }
 
 /// A button that opens a list of `options` under it; the option picked.
-fn choice<T: Copy + PartialEq>(
+pub(super) fn choice<T: Copy + PartialEq>(
     ui: &mut Ui,
     (id, letter): (&str, char),
     label: &str,
@@ -402,7 +422,7 @@ fn close(ui: &mut Ui, i18n: &I18n, out: &mut Shut) {
 }
 
 /// The title of a column, in the room that `end`, laid from the right, leaves it.
-fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
+pub(super) fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
     const HEIGHT: f32 = 40.0;
     let line = vec2(ui.available_width(), HEIGHT);
     let right = egui::Layout::right_to_left(egui::Align::Center);
@@ -414,7 +434,7 @@ fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
 }
 
 /// The month a work `weeks` from now is ready, short: "nov. 1927".
-fn month(i18n: &I18n, today: Date, weeks: i64) -> String {
+pub(super) fn month(i18n: &I18n, today: Date, weeks: i64) -> String {
     let d = Date::from_days(today.to_days() + weeks.max(0) * 7);
     month_year(i18n, (d.year, d.month))
 }
@@ -567,13 +587,13 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
 }
 
 /// The words of an empty field, over it.
-fn hint(ui: &Ui, field: &Response, value: &str, words: &str) {
+pub(super) fn hint(ui: &Ui, field: &Response, value: &str, words: &str) {
     if value.is_empty() && !field.has_focus() {
         bf_ui_kit::build::field_hint(ui, field.rect, words);
     }
 }
 
-fn name_of<T: PartialEq>(options: &[(T, String)], now: T) -> String {
+pub(super) fn name_of<T: PartialEq>(options: &[(T, String)], now: T) -> String {
     let name = options.iter().find(|(v, _)| *v == now);
     name.map_or_else(String::new, |(_, n)| n.clone())
 }
@@ -592,9 +612,14 @@ fn kind_line(i18n: &I18n, k: &KindLine) -> (String, bool) {
         return (i18n.tr("build-line-service"), false);
     };
     let name = ("good", arg(good_name(i18n, good)));
-    if let Some(n @ 1..) = k.states_short {
-        let args = [name, ("n", count(n))];
-        return (i18n.tr_args("build-line-states", &args), true);
+    if let Some((n @ 1.., fits)) = k.states_short {
+        let args = [name, ("n", count(n)), ("fits", count(fits))];
+        let key = if fits == 0 {
+            "build-line-states-none"
+        } else {
+            "build-line-states"
+        };
+        return (i18n.tr_args(key, &args), fits > 0);
     }
     if k.gap > 0.0 && k.states_short.is_none() {
         let gap = ("gap", arg(money_short(i18n, k.gap)));
@@ -687,7 +712,9 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         legend(ui, i18n);
         return;
     }
-    let Some(lot) = lot_of(src, lens) else {
+    let lot = lot_of(src, lens);
+    bf_ui_kit::body(ui, &makes(i18n, kind, lot));
+    let Some(lot) = lot else {
         bf_ui_kit::small(
             ui,
             &i18n.tr_args("build-help", &[("n", Arg::Num(f64::from(lens.lot)))]),
@@ -696,8 +723,11 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         legend(ui, i18n);
         return;
     };
-    let goods = |ui: &mut Ui| goods(ui, i18n, lot);
-    let notes = |ui: &mut Ui| notes(ui, src, kind, lot);
+    let goods = |ui: &mut Ui| goods(ui, src, lot);
+    let mut notes = |ui: &mut Ui| {
+        notes(ui, src, kind, lot);
+        rivals(ui, src, lens);
+    };
     if ui.available_width() >= 700.0 {
         bf_ui_kit::columns_by(ui, &[0.56, 0.44], |cols| {
             goods(&mut cols[0]);
@@ -707,6 +737,7 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         goods(ui);
         notes(ui);
     }
+    pinned(ui, src, lens);
     mend(ui, src, lens);
     legend(ui, i18n);
 }
@@ -725,7 +756,7 @@ fn mend(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
     };
     let mut lacks: Vec<(&str, When, Vec<u16>)> = Vec::new();
     for p in view.places.iter() {
-        let Some((when, good)) = &p.short else {
+        let Some(Lack { when, good, .. }) = &p.short else {
             continue;
         };
         match lacks.iter_mut().find(|(g, w, _)| g == good && w == when) {
@@ -823,13 +854,13 @@ fn signed(i18n: &I18n, x: f64) -> String {
     }
 }
 
-fn goods(ui: &mut Ui, i18n: &I18n, lot: &LotLine) {
-    let heads = [
-        i18n.tr("build-table-country"),
-        i18n.tr("build-table-today"),
-        i18n.tr("build-table-queue"),
-        i18n.tr("build-table-order"),
-    ];
+/// The figures of a row of the table: today, with the queue, with the order.
+type Figures = [(String, bool); 3];
+
+/// What the building makes, then what it takes. A good that stays in its state is of the state under
+/// the pointer; with none, what it makes is of all the states that lack it.
+fn goods(ui: &mut Ui, src: &Sources<'_>, lot: &LotLine) {
+    let i18n = src.i18n;
     let cells = |g: &GoodCell| {
         let b = &g.balance;
         let short = |when| g.short.is_some_and(|s| s <= when);
@@ -839,18 +870,66 @@ fn goods(ui: &mut Ui, i18n: &I18n, lot: &LotLine) {
             (signed(i18n, b.order), b.order < 0.0 && short(When::Order)),
         ]
     };
-    // What it makes, then what will be missing before what will not.
+    let (mut made, mut taken): (Vec<(String, Figures)>, Vec<_>) = Default::default();
+    // What will be missing before what will not.
     let mut list: Vec<&GoodCell> = lot.goods.iter().collect();
-    list.sort_by_key(|g| (!g.made, g.short.is_none()));
-    let rows: Vec<(String, [(String, bool); 3])> = (list.into_iter().take(GOODS))
-        .map(|g| (good_name(i18n, &g.good), cells(g)))
-        .collect();
+    list.sort_by_key(|g| g.short.is_none());
+    for g in list {
+        let side = if g.made { &mut made } else { &mut taken };
+        side.push((good_name(i18n, &g.good), cells(g)));
+    }
+    let state = state_name(i18n, Some(src.world), lot.state);
+    let pointed = src.hovered.is_some_and(|(s, _)| s == lot.state);
+    for ((good, price), line) in lot.local.iter().zip(&lot.order.local) {
+        if line.per_level == 0.0 {
+            continue;
+        }
+        let name = good_name(i18n, good);
+        let b = &line.balance;
+        let of = |x: f64, when| (signed(i18n, x * price), line.short(when));
+        let here = [
+            of(b.today, When::Today),
+            of(b.queue, When::Queue),
+            of(b.order, When::Order),
+        ];
+        let lacks: Vec<_> = (src.view.iter().flat_map(|v| v.places.iter()))
+            .filter_map(|p| p.short.as_ref().filter(|l| l.good == *good))
+            .collect();
+        if line.per_level < 0.0 {
+            taken.insert(0, (format!("{name} · {state}"), here));
+        } else if pointed || lacks.is_empty() {
+            made.push((format!("{name} · {state}"), here));
+        } else {
+            // One state's surplus does not serve another: only what is missing is added up.
+            let sum = |of: fn(&Lack) -> f64| -lacks.iter().map(|l| of(l)).sum::<f64>();
+            let (today, queue) = (sum(|l| l.today), sum(|l| l.queue));
+            let args = [("good", arg(name)), ("n", count(lacks.len()))];
+            let figures = [
+                (signed(i18n, today), today < -0.5),
+                (signed(i18n, queue), queue < -0.5),
+                ("—".to_owned(), false),
+            ];
+            made.push((i18n.tr_args("build-table-lacking", &args), figures));
+        }
+    }
+    let r = ui.scope(|ui| {
+        for (key, rows) in [("build-table-makes", &made), ("build-table-takes", &taken)] {
+            if !rows.is_empty() {
+                draw(ui, i18n, &i18n.tr(key), &rows[..rows.len().min(GOODS)]);
+            }
+        }
+    });
     let tip = i18n.tr("build-table-tip");
-    let r = ui.scope(|ui| draw(ui, &heads, &rows)).response;
-    r.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+    r.response.on_hover_text(bf_ui_kit::tooltip_text(&tip));
 }
 
-fn draw(ui: &mut Ui, heads: &[String; 4], rows: &[(String, [(String, bool); 3])]) {
+fn draw(ui: &mut Ui, i18n: &I18n, name: &str, rows: &[(String, Figures)]) {
+    let heads = [
+        "build-table-today",
+        "build-table-queue",
+        "build-table-order",
+    ];
+    let heads = heads.map(|k| i18n.tr(k));
     let rows: Vec<TableRow<'_>> = (rows.iter())
         .map(|(name, cells)| TableRow {
             name,
@@ -859,7 +938,147 @@ fn draw(ui: &mut Ui, heads: &[String; 4], rows: &[(String, [(String, bool); 3])]
                 .map(|(text, short)| (text.as_str(), *short)),
         })
         .collect();
-    table(ui, heads.each_ref().map(String::as_str), &rows);
+    table(ui, name, heads.each_ref().map(String::as_str), &rows);
+}
+
+/// What one work of the building gives: its product, and whether it stays in the state.
+fn makes(i18n: &I18n, k: &KindLine, lot: Option<&LotLine>) -> String {
+    let Some(good) = &k.good else {
+        return i18n.tr("build-makes-nothing");
+    };
+    // At the productivity of the state, where one is known.
+    let main = lot.and_then(|l| {
+        let local = (l.local.iter().zip(&l.order.local))
+            .find(|((g, _), _)| g == good)
+            .map(|((_, price), line)| price * line.per_level);
+        local.or_else(|| Some(l.goods.iter().find(|c| c.good == *good)?.level))
+    });
+    let sum = arg(money_short(i18n, main.unwrap_or(k.made)));
+    let key = if k.states_short.is_some() {
+        "build-makes-local"
+    } else {
+        "build-makes"
+    };
+    i18n.tr_args(key, &[("good", arg(good_name(i18n, good))), ("sum", sum)])
+}
+
+/// The buildings that make the same good, one work of each in the same state: what it costs, what
+/// it makes and takes in a year, and when it would be ready.
+fn rivals(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
+    let i18n = src.i18n;
+    let Some(view) = src.view.filter(|v| v.ask().kind == lens.kind) else {
+        return;
+    };
+    let Some(first) = view.rivals.first() else {
+        return;
+    };
+    let line = |l: &LotLine| (view.kinds.iter()).find(|k| k.kind == l.order.kind);
+    let rows: Vec<(String, [String; 4])> = (view.rivals.iter())
+        .filter_map(|l| {
+            let name = building_name(i18n, &line(l)?.building);
+            let (made, taken) = l.flows();
+            let sum = |x: f64| i18n.compact_short(x);
+            if l.order.works.is_empty() {
+                let args = [("building", arg(name))];
+                let none = || "—".to_owned();
+                let name = i18n.tr_args("build-rival-refused", &args);
+                return Some((name, [none(), sum(made), sum(taken), none()]));
+            }
+            let end = (l.weeks.0)
+                .map_or_else(|| i18n.tr("works-ready-far"), |w| ready(i18n, src.date, w));
+            Some((name, [sum(l.cost), sum(made), sum(taken), end]))
+        })
+        .collect();
+    let rows: Vec<TableRow<'_, 4>> = (rows.iter())
+        .map(|(name, cells)| TableRow {
+            name,
+            cells: cells.each_ref().map(|t| (t.as_str(), false)),
+        })
+        .collect();
+    let heads = ["cost", "makes", "takes", "ready"].map(|k| i18n.tr(&format!("build-rival-{k}")));
+    let state = arg(state_name(i18n, Some(src.world), first.state));
+    let title = i18n.tr_args("build-rival-title", &[("state", state)]);
+    let heads = heads.each_ref().map(String::as_str);
+    ui.scope(|ui| table(ui, &title, heads, &rows))
+        .response
+        .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-rival-tip")));
+    let picked = lens.kind;
+    let others = (view.rivals.iter())
+        .filter(|l| Some(l.order.kind) != picked)
+        .filter_map(line);
+    choose(ui, i18n, lens, others);
+}
+
+/// Buttons that choose one of `kinds`; the one chosen before waits to be taken up again.
+fn choose<'a>(
+    ui: &mut Ui,
+    i18n: &I18n,
+    lens: &mut Lens,
+    kinds: impl Iterator<Item = &'a KindLine>,
+) {
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(space::SM, space::XS);
+        for k in kinds {
+            let building = [("building", arg(building_name(i18n, &k.building)))];
+            let label = i18n.tr_args("build-mend-choose", &building);
+            let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
+            let id = format!("build.choose.{}", k.building);
+            if b.clicked() || keys::item(ui, 'R', id, &k.building, b.rect) {
+                chosen = Some(k.kind);
+            }
+        }
+    });
+    if chosen.is_some() {
+        let back = lens.back.or(lens.kind);
+        lens.pick(chosen);
+        lens.back = back;
+    }
+}
+
+/// How much a state is short of, and what the building chosen does about it.
+fn lack_lines(i18n: &I18n, l: &Lack) -> (String, Option<String>) {
+    let good = ("good", arg(good_name(i18n, &l.good)));
+    let (key, sum) = match l.when {
+        When::Today => ("build-lack", l.today),
+        _ => ("build-lack-queue", l.queue),
+    };
+    let sum = ("sum", arg(money_short(i18n, sum)));
+    let part = ("share", arg(share(i18n, l.share)));
+    let works = l.works.map(|n| match n {
+        0 => i18n.tr("build-lack-covered"),
+        n => i18n.tr_args("build-lack-works", &[("n", Arg::Num(f64::from(n)))]),
+    });
+    (i18n.tr_args(key, &[good, sum, part]), works)
+}
+
+/// The names of the buildings that make what a state is short of and go up in it.
+fn fitting<'a>(view: &'a LensView, l: &'a Lack) -> impl Iterator<Item = &'a KindLine> {
+    view.kinds.iter().filter(|k| l.makers.contains(&k.kind))
+}
+
+/// The state clicked that lacks what the building gives and does not take it: why, and what to
+/// build there instead.
+fn pinned(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
+    let i18n = src.i18n;
+    let Some(view) = src.view.filter(|v| v.ask().kind == lens.kind) else {
+        return;
+    };
+    let place = lens.pin.and_then(|s| view.place(s));
+    let Some((p, l, why)) = place.and_then(|p| Some((p, p.short.as_ref()?, p.refusal?))) else {
+        return;
+    };
+    let state = state_name(i18n, Some(src.world), p.state);
+    let line = format!(
+        "{state}: {}. {}.",
+        lack_lines(i18n, l).0,
+        work_text(i18n, why)
+    );
+    bf_ui_kit::warn(ui, &line);
+    if l.makers.is_empty() {
+        bf_ui_kit::small(ui, &i18n.tr("build-lack-nothing"));
+    }
+    choose(ui, i18n, lens, fitting(view, l));
 }
 
 /// What holds back the plants there are: to be said before more of them are built.
@@ -1005,6 +1224,17 @@ fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2
                 if let Some(why) = place.refusal {
                     bf_ui_kit::warn(ui, &work_text(i18n, why));
                 }
+                if let Some(l) = &place.short {
+                    let (line, works) = lack_lines(i18n, l);
+                    bf_ui_kit::warn(ui, &line);
+                    match (place.refusal, works) {
+                        (None, Some(works)) => {
+                            bf_ui_kit::body(ui, &works);
+                        }
+                        (Some(_), _) => elsewhere(ui, src, l),
+                        _ => {}
+                    }
+                }
                 let lot = lot_of(src, lens).filter(|l| l.state == state);
                 let Some(lot) = lot else {
                     return;
@@ -1027,16 +1257,23 @@ fn slip(ui: &Ui, src: &Sources<'_>, lens: &Lens, state: u16, pointer: egui::Pos2
         });
 }
 
+/// In a state that refuses the building: the others that give it what it lacks.
+fn elsewhere(ui: &mut Ui, src: &Sources<'_>, l: &Lack) {
+    let i18n = src.i18n;
+    let kinds = src.view.into_iter().flat_map(|v| fitting(v, l));
+    let names: Vec<String> = kinds.map(|k| building_name(i18n, &k.building)).collect();
+    if names.is_empty() {
+        bf_ui_kit::small(ui, &i18n.tr("build-lack-nothing"));
+    } else {
+        let args = [("buildings", arg(names.join(", ")))];
+        bf_ui_kit::body(ui, &i18n.tr_args("build-lack-serves", &args));
+    }
+}
+
 /// How much of the transport and of the electricity of the state its plants use.
 fn local(ui: &mut Ui, i18n: &I18n, lot: &LotLine) {
-    let heads = [
-        i18n.tr("build-table-state"),
-        i18n.tr("build-table-today"),
-        i18n.tr("build-table-queue"),
-        i18n.tr("build-table-order"),
-    ];
-    let rows: Vec<(String, [(String, bool); 3])> = (lot.local.iter().zip(&lot.order.local))
-        .map(|(key, line)| {
+    let rows: Vec<(String, Figures)> = (lot.local.iter().zip(&lot.order.local))
+        .map(|((key, _), line)| {
             let cells = [When::Today, When::Queue, When::Order].map(|when| {
                 let (asked, there) = line.use_of(when);
                 let text = if there > 1e-9 {
@@ -1054,7 +1291,7 @@ fn local(ui: &mut Ui, i18n: &I18n, lot: &LotLine) {
     if rows.is_empty() {
         return;
     }
-    draw(ui, &heads, &rows);
+    draw(ui, i18n, &i18n.tr("build-table-state"), &rows);
     match lot.order.fits {
         Some(n @ 1..) => {
             let n = [("n", Arg::Num(n as f64))];
@@ -1248,6 +1485,7 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.shown = o;
         }
     });
+    let page = super::list_tools::paged(ui, i18n, "build-works", shown.len(), None);
     // The foot keeps its room under the list.
     let ordered = src.works.is_some_and(|w| w.ordered);
     let foot = if ordered { 58.0 } else { 26.0 };
@@ -1260,7 +1498,7 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
                 bf_ui_kit::muted(ui, &i18n.tr("build-queue-none-found"));
             }
             let mut places: Vec<(Rect, usize, usize)> = Vec::new();
-            for g in &shown {
+            for g in &shown[page] {
                 let row = run(ui, src, lens, g, rows.len(), out);
                 places.push((row, g.from, g.rows.len()));
             }

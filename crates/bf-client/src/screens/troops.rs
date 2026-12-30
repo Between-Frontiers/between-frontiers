@@ -1519,6 +1519,10 @@ fn one_by_one(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, at: &Spot, g: &Group,
         if keys::segmented(ui, &mut lens.order, &options, &tips) {
             (lens.page, lens.anchor) = (0, None);
         }
+        if !asked.is_empty() {
+            let found = super::list_tools::count(i18n, list.len(), g.ids.len());
+            bf_ui_kit::small(ui, &found);
+        }
     }
     let heads = ["number", "cohesion", "men"].map(|k| f.tr(&format!("troops-order-{k}")));
     ui.spacing_mut().item_spacing.y = 0.0;

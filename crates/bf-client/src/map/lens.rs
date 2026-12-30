@@ -41,6 +41,9 @@ pub enum Lens {
     /// Choosing where to build (`map::build_marks`): the player's states by whether the building
     /// fits. Opened by `MapView::show_build`, never offered in the picker of map modes.
     Build,
+    /// The player's trade (`map::trade_marks`): each country by what it buys, sells, lacks or has
+    /// over. Opened by `MapView::show_trade`, never offered in the picker of map modes.
+    Trade,
     /// The gold standard: on gold in gold, behind exchange control hatched, floating faded.
     Gold,
     /// The theatres of `data/map/theatres.ron` (`map::theatres`); the one chosen is
@@ -109,6 +112,7 @@ pub fn state_color(world: &World, state: usize, lens: Lens, year: i32) -> Option
         | Lens::Fronts
         | Lens::Pick
         | Lens::Build
+        | Lens::Trade
         | Lens::Gold
         | Lens::Theatres
         | Lens::State(_) => None,
@@ -177,6 +181,9 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     }
     if lens == Lens::Build {
         return build_palette(world, out);
+    }
+    if lens == Lens::Trade {
+        return super::trade_marks::trade_palette(world, out);
     }
     if lens == Lens::Systems {
         return systems_palette(world, out);
