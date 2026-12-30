@@ -5410,6 +5410,8 @@ pub struct Session {
     /// `Switches::folder_delegation`: the first order of a campaign opens the folders before it
     /// (`OpenFolders`), or the lever it sets would not be marked as the player's.
     folders: bool,
+    /// What an order may wait for in the first weeks ([`Session::counts_from`]).
+    waits: crate::order_dates::Waits,
 }
 
 /// The rules and map the weeks of transit of a division sent read (`war::fronts::transit_weeks`).
@@ -5669,6 +5671,7 @@ impl Session {
         let monuments = rules.as_ref().and_then(|r| r.monuments.clone());
         let fronts = rules.as_ref().and_then(FrontsTransit::of);
         let folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
+        let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
         }
@@ -5681,6 +5684,7 @@ impl Session {
             monuments,
             fronts,
             folders,
+            waits,
         }
     }
 
@@ -5802,7 +5806,12 @@ impl Session {
         {
             self.sim.submit(issuer, GameCommand::OpenFolders);
         }
-        self.sim.submit(issuer, command);
+        match self.counts_from(&command) {
+            Some(day) => self.queue_for(issuer, day, command),
+            None => {
+                self.sim.submit(issuer, command);
+            }
+        }
         if self.folders && first_player {
             self.sim.submit(issuer, GameCommand::OpenFoldersDelegated);
         }
@@ -5812,6 +5821,46 @@ impl Session {
         if self.players.keys().all(|&i| i == issuer) {
             self.sim.apply_due();
         }
+    }
+
+    /// The day an order given now counts from; `None` when it counts at once. The one place that
+    /// knows it: a screen that offers the order says this day.
+    pub fn counts_from(&self, command: &GameCommand) -> Option<Date> {
+        crate::order_dates::counts_from(self.world(), self.clock().date, self.waits, command)
+    }
+
+    /// Queues `command` for the start of `day`, in the place of the same choice made before.
+    fn queue_for(&mut self, issuer: Issuer, day: Date, command: GameCommand) {
+        let before: Vec<u64> = (self.sim.pending().iter())
+            .filter(|p| p.issuer == issuer && p.tick > self.sim.clock().tick)
+            .filter(|p| crate::order_dates::replaces(&command, &p.command))
+            .map(|p| p.seq)
+            .collect();
+        for seq in before {
+            self.sim.cancel(issuer, seq);
+        }
+        let now = self.sim.clock();
+        let days = (day.to_days() - now.date.to_days()).max(0) as u64;
+        self.sim.submit_at(issuer, now.tick + days, command);
+    }
+
+    /// The orders of the local player that wait for their day, the first to count first.
+    pub fn waiting(&self) -> Vec<crate::order_dates::Dated> {
+        let now = self.sim.clock();
+        (self.sim.pending().iter())
+            .filter(|p| p.issuer == PLAYER && p.tick > now.tick)
+            .map(|p| crate::order_dates::Dated {
+                seq: p.seq,
+                from: Date::from_days(now.date.to_days() + (p.tick - now.tick) as i64),
+                command: p.command.clone(),
+            })
+            .collect()
+    }
+
+    /// Takes back an order of [`Session::waiting`]. `false` when its day has come.
+    pub fn undo(&mut self, seq: u64) -> bool {
+        let waits = self.waiting().iter().any(|d| d.seq == seq);
+        waits && self.sim.cancel(PLAYER, seq).is_some()
     }
 
     /// The country the local player plays now.
@@ -5903,6 +5952,7 @@ impl Session {
         let monuments = rules.as_ref().and_then(|r| r.monuments.clone());
         let fronts = rules.as_ref().and_then(FrontsTransit::of);
         let folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
+        let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         // A rule, not state: a save of before the switch takes it up on the bonds it holds.
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
@@ -5941,6 +5991,7 @@ impl Session {
             monuments,
             fronts,
             folders,
+            waits,
         })
     }
 }
