@@ -1,0 +1,210 @@
+//! `--debt-probe SAVE [TAG]`: the public debt of one country in a saved campaign, and which
+//! rule of default is armed. Reads the file and writes nothing. `BF_PROBE_YEARS=N` goes on N
+//! years in memory, with nobody giving orders, and prints a line for every default.
+
+use bf_sim::econ::money::percent_of;
+use bf_sim::game::{GameWorld, Session};
+use laplace_schelling::Fixed;
+
+fn f(x: Fixed) -> f64 {
+    x.to_f64_lossy()
+}
+
+struct Reading {
+    revenue: Fixed,
+    /// Service in foreign currency over the revenue, %: the limit is 30.
+    foreign: Fixed,
+    /// The treasury in weeks of revenue: the limit is −13, with debt abroad.
+    weeks: Fixed,
+    /// Interest over the revenue, %: the limit is 50.
+    interest: Fixed,
+    owes_abroad: bool,
+    treaty: Fixed,
+    treaty_service: Fixed,
+}
+
+/// The same accounts as `money::settle_week`.
+fn read(w: &GameWorld, mi: usize, year: i32) -> Reading {
+    let m = &w.econ.markets[mi];
+    let base = Fixed::from_int(100);
+    let ex = m.money.real_exchange();
+    let k = u16::try_from(mi).unwrap_or(u16::MAX);
+    let treaty = w.econ.ledger.owed_by(k).mul_div(ex, base);
+    let treaty_service = w.econ.ledger.yearly_service(k, year).mul_div(ex, base);
+    let revenue = m.budget.revenue_avg * 52;
+    let service = m
+        .money
+        .debt_fx_local()
+        .mul_div(m.money.cost_fx + Fixed::from_int(10), base)
+        + treaty_service;
+    let over = |x: Fixed| {
+        if revenue > Fixed::ZERO {
+            percent_of(x, revenue)
+        } else {
+            Fixed::ZERO
+        }
+    };
+    Reading {
+        revenue,
+        foreign: over(service),
+        weeks: if m.budget.revenue_avg > Fixed::ZERO {
+            m.treasury / m.budget.revenue_avg
+        } else {
+            Fixed::ZERO
+        },
+        interest: over(m.budget.interest * 52 + treaty_service),
+        owes_abroad: m.money.debt_fx > Fixed::ZERO
+            || m.money.debt_abroad > Fixed::ZERO
+            || treaty > Fixed::ZERO,
+        treaty,
+        treaty_service,
+    }
+}
+
+fn armed(r: &Reading) -> String {
+    let mut out = Vec::new();
+    if r.interest > Fixed::from_int(50) {
+        out.push("(c) interest over half the revenue");
+    }
+    if r.foreign > Fixed::from_int(30) {
+        out.push("(a) foreign service over 30 % of the revenue");
+    }
+    if r.weeks < Fixed::from_int(-13) && r.owes_abroad {
+        out.push("(b) arrears of a quarter");
+    }
+    if out.is_empty() {
+        "none".into()
+    } else {
+        out.join(" + ")
+    }
+}
+
+pub fn main(path: &str, tag: &str) -> Result<(), String> {
+    let data = bf_sim::data::GameData::load(&crate::data_root::root())?;
+    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut s = Session::load(&bytes, 0, Some(data.rules())).map_err(|e| e.to_string())?;
+    drop(bytes);
+    let mi = (s.world().countries.iter())
+        .position(|c| c.1.tag == tag)
+        .ok_or_else(|| format!("no country {tag}"))?;
+    let date = s.clock().date;
+    let w = s.world();
+    let m = &w.econ.markets[mi];
+    let money = &m.money;
+    let r = read(w, mi, date.year);
+    let gdp = |x: Fixed| f(percent_of(x, m.gdp_last_year));
+    println!("country                 {tag}");
+    println!("date                    {date:?}");
+    println!("armed today             {}", armed(&r));
+    println!("defaults so far         {}", money.defaults);
+    println!("history                 {:.3}", f(money.default_history));
+    println!("excluded until          {}", money.excluded_until);
+    println!("GDP last year           {:.0}", f(m.gdp_last_year));
+    println!("revenue a year, % GDP   {:.2}", gdp(r.revenue));
+    println!("treasury, weeks of rev. {:.2}", f(r.weeks));
+    println!("reserve asked, weeks    {}", m.levers.reserve_weeks());
+    println!("surplus goes to         {:?}", m.levers.surplus());
+    println!("debt at home, % GDP     {:.2}", gdp(money.debt_home));
+    println!("debt at the bank        {:.2}", gdp(money.debt_bank));
+    println!("debt abroad, own cur.   {:.2}", gdp(money.debt_abroad));
+    println!("debt in foreign cur.    {:.2}", gdp(money.debt_fx_local()));
+    println!("debt to governments     {:.2}", gdp(r.treaty));
+    println!("their service a year    {:.2}", gdp(r.treaty_service));
+    println!("new bond, own cur., %   {:.2}", f(money.bond_rate));
+    println!("new bond, foreign, %    {:.2}", f(money.fx_rate));
+    println!("cost of the old, own    {:.2}", f(money.cost_local));
+    println!("cost of the old, for.   {:.2}", f(money.cost_fx));
+    println!("policy rate             {:.2}", f(money.policy_rate));
+    println!(
+        "inflation, last year    {:.2}",
+        f(money.inflation_last_year)
+    );
+    println!("inflation now           {:.2}", f(money.inflation));
+    println!("(a) foreign service, %  {:.1} of 30", f(r.foreign));
+    println!("(b) treasury, weeks     {:.1} of -13", f(r.weeks));
+    println!("(c) interest, % revenue {:.1} of 50", f(r.interest));
+    println!("issued this week, % rev {:.1}", {
+        if m.budget.revenue_avg > Fixed::ZERO {
+            f(percent_of(m.budget.issued, m.budget.revenue_avg))
+        } else {
+            0.0
+        }
+    });
+    println!(
+        "central bank            {:?}, subordinate {}",
+        money.bank,
+        money.subordinate(date.year)
+    );
+    println!(
+        "money beyond the rule   {:.2} % GDP a year",
+        f(money.monetized)
+    );
+    println!("real exchange           {:.1}", f(money.real_exchange()));
+    println!(
+        "exchange regime         {:?}",
+        w.gold.countries.get(mi).map(|g| g.regime)
+    );
+    if let Some(net) = w.reserves.net().get(mi) {
+        println!("reserves, net, % GDP    {:.2}", gdp(*net));
+        println!("owed past the reserves  {:.2}", gdp(w.reserves.owed(mi)));
+    }
+
+    let years: i32 = std::env::var("BF_PROBE_YEARS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let end = date.year + years;
+    let mut before = (read(s.world(), mi, date.year), money_count(&s, mi));
+    while years > 0 && s.clock().date.year < end {
+        s.sim.step();
+        let now = s.clock().date;
+        let count = money_count(&s, mi);
+        if count != before.1 {
+            println!(
+                "default {count} on {now:?}: {}; foreign {:.1} %, treasury {:.1} weeks, interest {:.1} %",
+                armed(&before.0),
+                f(before.0.foreign),
+                f(before.0.weeks),
+                f(before.0.interest),
+            );
+        }
+        before = (read(s.world(), mi, now.year), count);
+    }
+    Ok(())
+}
+
+fn money_count(s: &Session, mi: usize) -> u16 {
+    s.world().econ.markets[mi].money.defaults
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use laplace_schelling::Date;
+
+    /// A campaign saved, read by the probe and left as it was; a foreign debt far past the
+    /// revenue arms the first rule.
+    #[test]
+    fn reads_a_save_and_leaves_it() {
+        let data = bf_sim::data::GameData::load(&crate::data_root::root()).unwrap();
+        let start = Date::new(1925, 1, 1);
+        let mut s = Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
+        s.sim.run_until(Date::new(1925, 2, 1));
+        let bytes = s.save("probe", "probe").unwrap();
+        let path = std::env::temp_dir().join(format!("bf-debt-probe-{}.save", std::process::id()));
+        std::fs::write(&path, &bytes).unwrap();
+        let done = main(path.to_str().unwrap(), "BRA");
+        let after = std::fs::read(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        done.unwrap();
+        assert!(after == bytes, "the probe changed the save");
+        assert!(main("/nowhere", "BRA").is_err());
+
+        let mut w = s.world().clone();
+        let mi = w.countries.iter().position(|c| c.1.tag == "BRA").unwrap();
+        let r = read(&w, mi, 1925);
+        assert!(r.revenue > Fixed::ZERO);
+        w.econ.markets[mi].money.debt_fx = r.revenue * 3;
+        assert!(armed(&read(&w, mi, 1925)).contains("(a)"));
+    }
+}

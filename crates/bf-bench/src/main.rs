@@ -8,6 +8,7 @@
 
 mod borders;
 mod data_root;
+mod debt_probe;
 mod diag;
 mod diag1925;
 mod events;
@@ -457,6 +458,21 @@ fn print_summary(report: &Report) {
 }
 
 fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "--debt-probe") {
+        let Some(save) = args.get(2) else {
+            eprintln!("bf-bench --debt-probe SAVE [TAG]");
+            return ExitCode::from(64);
+        };
+        let tag = args.get(3).map_or("BRA", String::as_str);
+        return match debt_probe::main(save, tag) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("bf-bench --debt-probe: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let options = match parse_args() {
         Ok(options) => options,
         Err(message) => {
