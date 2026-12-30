@@ -91,6 +91,27 @@ impl<W: Send + Sync + 'static, C: Command<W>> Simulation<W, C> {
         key
     }
 
+    /// Queues a command for the start of `tick`, at the earliest the next one, and returns its
+    /// sequence number. Until then it is in [`pending`](Simulation::pending), and
+    /// [`cancel`](Simulation::cancel) takes it back.
+    pub fn submit_at(&mut self, issuer: Issuer, tick: u64, command: C) -> u64 {
+        let seq = self.next_seq;
+        self.enqueue(Stamped {
+            tick: tick.max(self.clock.tick),
+            issuer,
+            seq,
+            command,
+        });
+        seq
+    }
+
+    /// Takes back a queued command of `issuer`, as if it had never been issued. `None` when it
+    /// already applied or was never queued.
+    pub fn cancel(&mut self, issuer: Issuer, seq: u64) -> Option<C> {
+        let at = (self.pending.iter()).position(|p| p.issuer == issuer && p.seq == seq)?;
+        Some(self.pending.remove(at).command)
+    }
+
     /// Queues an already stamped command (from the network or a log).
     ///
     /// # Panics
