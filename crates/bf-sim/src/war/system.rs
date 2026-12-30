@@ -2590,10 +2590,19 @@ impl System<GameWorld> for Forces {
                 .collect();
             let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
             let by_date = cat.is_some_and(|c| c.even_peace);
+            // `Switches::peace_request_stays`, between two AIs as before.
+            let keeps = cat.is_some_and(|c| c.request_stays);
             for (from, to, p) in asks {
+                let stays = keeps && crate::treaty_table::is_player(world, &to);
                 let table = &mut world.treaties.table;
-                table.propose_by(&from, &to, p, ctx.date, by_date);
+                if stays {
+                    table.request_peace(&from, &to, p, ctx.date);
+                } else {
+                    table.propose_by(&from, &to, p, ctx.date, by_date);
+                }
             }
+            let requests = std::mem::take(&mut week.support.requests);
+            crate::treaty_table::week_of_requests(world, requests, ctx.date);
             record_ended(world, &week.ended, &week.support, ctx.date);
             world.war.fighting = week.fighting;
             // A peace signed at the table ends its war.
@@ -2620,6 +2629,9 @@ impl System<GameWorld> for Forces {
                     }
                 }
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
+            }
+            if keeps {
+                crate::treaty_table::drop_requests(world, ended, ctx.date);
             }
             leave_wars(world, ended);
         }
@@ -2718,7 +2730,7 @@ fn leave_wars(world: &mut GameWorld, ended: &[u32]) {
 
 /// `Switches::even_peace`: the wars whose peace the table signed today end today, before the day's
 /// border operations, and not in the next week of the forces.
-pub fn end_signed(world: &mut GameWorld, date: Date) {
+pub fn end_signed(world: &mut GameWorld, date: Date, requests_stay: bool) {
     let ended = super::fight::peace_signed(world, date, true);
     if ended.is_empty() {
         return;
@@ -2733,6 +2745,9 @@ pub fn end_signed(world: &mut GameWorld, date: Date) {
     // The union of a colony or of the rebels goes through today (`colonial::reconquered`).
     for c in &mut world.war.colonial {
         c.peace |= ended.contains(&c.war);
+    }
+    if requests_stay {
+        crate::treaty_table::drop_requests(world, &ended, date);
     }
     leave_wars(world, &ended);
 }

@@ -16,6 +16,7 @@ use super::journal::{one_line, text, tone_color, value};
 use crate::crisis_view::Role;
 use crate::journal::{Journal, Value, WorkLine};
 use crate::sim::Snapshot;
+use crate::treaty_view::Request;
 use crate::world::World;
 use bf_sim::war::Stage;
 
@@ -675,15 +676,34 @@ fn proposals(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
                 ("kinds", Arg::String(kinds.join(", "))),
             ],
         );
-        let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
-        let line = i18n.tr_args(
-            "outliner-proposal-line",
-            &[
-                ("weeks", Arg::String(i18n.int(weeks))),
-                ("count", Arg::Num(weeks as f64)),
-            ],
-        );
-        let resp = notice(ui, &title, &line, color::ACCENT);
+        let country = |tag: &str| Arg::String(crate::text::country_name(i18n, tag));
+        let (title, line, tint) = match l.request {
+            Some(Request::Stays) => (
+                i18n.tr_args("outliner-peace", &[("country", country(&l.from))]),
+                i18n.tr("outliner-peace-stays"),
+                color::ACCENT,
+            ),
+            Some(Request::Doubts(day)) => (
+                i18n.tr_args("outliner-peace-doubts", &[("country", country(&l.from))]),
+                i18n.tr_args(
+                    "outliner-peace-until",
+                    &[("date", Arg::String(crate::text::date_long(i18n, day)))],
+                ),
+                color::DANGER,
+            ),
+            None => {
+                let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
+                let line = i18n.tr_args(
+                    "outliner-proposal-line",
+                    &[
+                        ("weeks", Arg::String(i18n.int(weeks))),
+                        ("count", Arg::Num(weeks as f64)),
+                    ],
+                );
+                (title, line, color::ACCENT)
+            }
+        };
+        let resp = notice(ui, &title, &line, tint);
         let typed = keys::item(
             ui,
             'Z',
@@ -694,6 +714,14 @@ fn proposals(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
         if resp.clicked() || typed {
             out.open_journal = Some(Some(format!("{}{}", super::journal::RECEIVED, l.id)));
         }
+    }
+    for w in &table.withdrawn {
+        let country = (
+            "country",
+            Arg::String(crate::text::country_name(i18n, &w.from)),
+        );
+        let (title, line) = super::treaty_table::withdrawn_texts(i18n, w, country);
+        told(ui, &title, &line, color::DANGER);
     }
 }
 

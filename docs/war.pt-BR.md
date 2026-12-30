@@ -3911,6 +3911,23 @@ Quem decide a paz e a rendição é o **apoio à guerra** (G4, abaixo), não a e
 - **Terceiros no meio da guerra:** quando um país entra ou é atacado durante a guerra, as chamadas
   dos acordos dele seguem a regra W4 (P2: sem resposta, entra; não honrar é comando explícito).
 
+#### O pedido de paz que fica na mesa (chave `peace_request_stays`, desligada)
+
+O pedido da IA ao jogador vencia em quatro semanas, contava como recusa e só voltava depois de
+180 dias. Com a chave, `treaty_table::week_of_requests` revê o pedido toda segunda-feira:
+- **Quem pediu ainda quer sair, nos mesmos termos:** o prazo volta a quatro semanas.
+- **Os termos mudaram** (o governo caiu e agora oferece a exigência inteira): o pedido novo entra e
+  o antigo sai. Se o jogador recusou esses termos há menos de 180 dias, o antigo fica.
+- **Já não quer sair:** a primeira semana encurta o prazo, e a tela avisa o dia; na segunda, o
+  pedido sai. Se voltar a querer nesse meio, o prazo volta a quatro semanas.
+- **O jogador respondeu:** a resposta vale, mesmo que quem pediu mude de ideia na mesma semana.
+- **A guerra acabou por outro caminho:** o pedido sai com ela.
+
+A recusa do jogador fecha o pedido e barra o igual por 180 dias, como antes; um pedido retirado
+pode voltar na hora em que a IA pede de novo (`ask_weeks`). Não há campo novo no save: o aviso é
+lido do prazo do pedido. A contraproposta e os outros tratados continuam a vencer em quatro
+semanas, e entre duas IAs nada muda, porque a IA responde na primeira segunda-feira.
+
 #### A primeira paz espera (2a, chave `peace_ask_wait`, desligada)
 
 **O defeito medido** (`docs/calibration-war.pt-BR.md`; rodada de 2026-12-05, perfil cheio + I1 +

@@ -29,7 +29,8 @@ use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money};
 use crate::treaty_view::{
-    Account, AtSightNote, ClauseNote, LandSold, Likely, OpenLine, TableView, Weighed,
+    Account, AtSightNote, ClauseNote, LandSold, Likely, OpenLine, Request as Peace, TableView,
+    Weighed,
 };
 use crate::world::World;
 
@@ -1101,13 +1102,17 @@ pub fn show_received(
     if let Some(why) = &w.cannot {
         bf_ui_kit::warn(ui, &failed_why(i18n, world, why));
     }
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
+    let until = match line.request {
+        Some(Peace::Stays) => i18n.tr("table-peace-stays"),
+        Some(Peace::Doubts(day)) => {
+            i18n.tr_args("table-peace-doubts", &[("date", arg(date_long(i18n, day)))])
+        }
+        None => i18n.tr_args(
             "table-answer-by",
             &[("date", arg(date_long(i18n, line.deadline)))],
         ),
-    );
+    };
+    bf_ui_kit::small(ui, &until);
     // PG1: the cash went since it was sent; it cannot be signed as it is.
     let unpaid = w.unpaid();
     let barred = unpaid || w.cannot.is_some();
@@ -1456,12 +1461,41 @@ pub fn outgoing_label(i18n: &I18n, l: &OpenLine) -> String {
     )
 }
 
+/// A request of peace taken back: what happened, and why.
+pub fn withdrawn_texts(
+    i18n: &I18n,
+    w: &crate::treaty_view::Withdrawn,
+    country: (&str, Arg),
+) -> (String, String) {
+    if w.instead.is_some() {
+        return (
+            i18n.tr_args("outliner-peace-changed", &[country]),
+            i18n.tr("outliner-peace-changed-line"),
+        );
+    }
+    let line = match w.support {
+        Some(s) => i18n.tr_args(
+            "outliner-peace-gone-line",
+            &[("support", arg(i18n.int(i64::from(s) / 10)))],
+        ),
+        None => i18n.tr("outliner-peace-gone-plain"),
+    };
+    (i18n.tr_args("outliner-peace-gone", &[country]), line)
+}
+
 /// The label of the button of a proposal received.
 pub fn received_label(
     i18n: &I18n,
     l: &OpenLine,
     today: laplace_schelling::calendar::Date,
 ) -> String {
+    if let Some(r) = l.request {
+        let key = match r {
+            Peace::Stays => "outliner-peace",
+            Peace::Doubts(_) => "outliner-peace-doubts",
+        };
+        return i18n.tr_args(key, &[("country", arg(country_name(i18n, &l.from)))]);
+    }
     let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
     i18n.tr_args(
         match &l.land {

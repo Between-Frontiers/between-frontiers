@@ -173,6 +173,15 @@ outliner-proposal-line = { $count ->
     [one] Responder em { $weeks } semana. Clique para ver.
    *[other] Responder em { $weeks } semanas. Clique para ver.
 }
+outliner-peace = { ART($country, caps: 1) } { V($country, "pede", "pedem") } a paz
+outliner-peace-stays = Vale enquanto quiser sair da guerra. Clique para ver.
+outliner-peace-doubts = { ART($country, caps: 1) } { V($country, "pensa", "pensam") } em retirar o pedido de paz
+outliner-peace-until = Já não quer sair da guerra. Aceite antes de { $date }.
+outliner-peace-gone = { ART($country, caps: 1) } { V($country, "retirou", "retiraram") } o pedido de paz
+outliner-peace-gone-line = Já não quer sair da guerra: { $support } % de apoio a ela.
+outliner-peace-gone-plain = Já não quer sair da guerra.
+outliner-peace-changed = { ART($country, caps: 1) } { V($country, "mudou", "mudaram") } os termos do pedido de paz
+outliner-peace-changed-line = O pedido novo está acima e substitui o antigo.
 outliner-journal = Agendas →
 outliner-works = Obras
 outliner-works-count = { $public } públicas · { $private } privadas

@@ -56,7 +56,7 @@
         "new_level_family_hours", "occupation_resistance", "occupied_works", "occupier_works",
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
         "payment_within_cash", "country_not_for_sale", "even_peace", "payments_settle", "peace_army_by_class", "peace_army_budget",
-        "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
+        "peace_ask_wait", "peace_request_stays", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
         "law_needs_tech", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
