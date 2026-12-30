@@ -160,16 +160,29 @@ pub struct Step {
     pub months: Fixed,
 }
 
-/// Of a step, what each limit lets a month make.
+/// Parts of a step a [`Pace`] counts in: the three places of [`Fixed`] would give a small order up to
+/// a thousandth of the step it did not pay for.
+pub const STEP_PARTS: i64 = 1_000_000;
+/// Those of the least progress the state keeps.
+const PROGRESS_PARTS: i64 = STEP_PARTS / 1000;
+
+/// Of a step, what each limit lets a month make, in [`STEP_PARTS`], rounded down.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pace {
-    pub money: Fixed,
-    pub people: Fixed,
-    pub time: Fixed,
+    pub money: i64,
+    pub people: i64,
+    pub time: i64,
+}
+
+/// `a × b / d`, down or up to a whole number.
+fn parts(a: i64, b: i64, d: i64, up: bool) -> i64 {
+    let (n, d) = (i128::from(a) * i128::from(b), i128::from(d));
+    let whole = if up { (n + d - 1) / d } else { n / d };
+    i64::try_from(whole).unwrap_or(i64::MAX)
 }
 
 impl Pace {
-    pub fn rate(self) -> Fixed {
+    pub fn rate(self) -> i64 {
         self.money.min(self.people).min(self.time)
     }
 
@@ -309,22 +322,40 @@ impl OrdersSetup {
         } else {
             self.rule.held
         };
-        points.mul_ratio(i64::from(held), 1000)
+        Fixed::from_raw(parts(
+            points.max(Fixed::ZERO).raw(),
+            i64::from(held),
+            1000,
+            false,
+        ))
     }
 
     /// What a month makes of `step` with `points` of research and `money` in hand.
     pub fn pace(&self, step: Step, points: Fixed, money: Fixed, priority: bool) -> Pace {
         let carried = self.holds(points, priority) * i64::from(self.rule.points_carried);
+        let of = |have: Fixed, all: Fixed| {
+            let all = all.max(Fixed::ONE);
+            parts(have.max(Fixed::ZERO).raw(), STEP_PARTS, all.raw(), false)
+        };
         Pace {
-            money: money.max(Fixed::ZERO) / step.dollars.max(Fixed::ONE),
-            people: carried / step.points.max(Fixed::ONE),
-            time: Fixed::ONE / step.months.max(Fixed::ONE),
+            money: of(money, step.dollars),
+            people: of(carried, step.points),
+            time: of(Fixed::ONE, step.months),
         }
     }
 
-    /// The country's own points a month of `rate` of `step` takes off the rest of its research.
-    pub fn held(&self, step: Step, rate: Fixed) -> Fixed {
-        rate * step.points / i64::from(self.rule.points_carried)
+    /// The money `rate` of `step` takes: never more than what [`OrdersSetup::pace`] was given.
+    pub fn cost(&self, step: Step, rate: i64) -> Fixed {
+        let dollars = step.dollars.max(Fixed::ONE);
+        Fixed::from_raw(parts(rate, dollars.raw(), STEP_PARTS, true))
+    }
+
+    /// The country's own points a month of `rate` of `step` takes off the rest of its research:
+    /// never more than the part an order may hold.
+    pub fn held(&self, step: Step, rate: i64) -> Fixed {
+        let carried = STEP_PARTS * i64::from(self.rule.points_carried);
+        let points = step.points.max(Fixed::ONE);
+        Fixed::from_raw(parts(rate, points.raw(), carried, true))
     }
 
     /// The share of `order` once the nuclear programme has taken its own: both under one ceiling.
@@ -362,7 +393,7 @@ impl OrdersSetup {
             .max(Fixed::ZERO)
             .mul_ratio(i64::from(means.share), SHARE_UNIT)
             / 12;
-        let mut saved = Fixed::ZERO;
+        let (mut saved, mut carry) = (Fixed::ZERO, 0);
         let first = year * 12 + i32::from(month) - 1;
         let date = |m: i32| Some((m.div_euclid(12), (m.rem_euclid(12) + 1) as u8));
         // The penalty for being ahead of history falls with the years, for the order and without it.
@@ -401,15 +432,15 @@ impl OrdersSetup {
             let pace = self.pace(step, means.points, saved, means.priority);
             out.limit.get_or_insert(pace.limit());
             let rate = pace.rate();
-            let used = rate * step.dollars;
+            let used = self.cost(step, rate);
             out.spent += used;
             out.held = out.held.max(self.held(step, rate));
             // What cannot be used is not bought.
             saved = (saved - used).clamp(Fixed::ZERO, money);
             // As in the simulation, the month is the larger of the two and the order pays for its own.
-            progress += rate.max(alone(stage, y));
+            progress += credit(&mut carry, rate).max(alone(stage, y));
             if progress >= Fixed::ONE {
-                progress = Fixed::ZERO;
+                (progress, carry) = (Fixed::ZERO, 0);
                 let when = date(m);
                 out.next = out.next.or(when);
                 if stage == Stage::Science {
@@ -423,6 +454,13 @@ impl OrdersSetup {
         }
         out
     }
+}
+
+/// The progress `rate` makes with what was in `carry`, which keeps what does not make a thousandth.
+fn credit(carry: &mut u32, rate: i64) -> Fixed {
+    let made = i64::from(*carry) + rate.max(0);
+    *carry = (made % PROGRESS_PARTS) as u32;
+    Fixed::from_raw(made / PROGRESS_PARTS)
 }
 
 /// An order or a programme under way.
@@ -440,6 +478,8 @@ pub struct TechOrder {
     pub spent: Fixed,
     /// Money delivered and not yet turned into progress.
     pub month: Fixed,
+    /// Paid for and still short of a thousandth of the stage, in [`STEP_PARTS`].
+    pub carry: u32,
     /// What it buys this week: good and quantity.
     pub buying: Vec<(u16, Fixed)>,
     /// What that costs at the prices it was bought at, or a week of a programme: the budget's rule
@@ -458,6 +498,14 @@ impl TechOrder {
         } else {
             Form::Order
         }
+    }
+
+    /// A month of `step` with `points` of research: the progress it makes, and the points it takes
+    /// off the rest of the research. What it uses leaves the money in hand.
+    pub fn advance(&mut self, setup: &OrdersSetup, step: Step, points: Fixed) -> (Fixed, Fixed) {
+        let rate = setup.pace(step, points, self.month, self.priority).rate();
+        self.month -= setup.cost(step, rate);
+        (credit(&mut self.carry, rate), setup.held(step, rate))
     }
 }
 
@@ -578,6 +626,7 @@ impl HashState for TechOrders {
             h.write_u8(o.since.2);
             o.spent.hash_state(h);
             o.month.hash_state(h);
+            h.write_u32(o.carry);
             h.write_len(o.buying.len());
             for (g, q) in &o.buying {
                 h.write_u16(*g);
@@ -685,7 +734,7 @@ impl System<GameWorld> for OrdersWeek {
                     // The money is a ceiling: no more is bought than people and time let a month
                     // use, a quarter of it a week and a quarter over in hand.
                     let pace = self.setup.pace(step, points, Fixed::ZERO, o.priority);
-                    let usable = pace.people.min(pace.time) * step.dollars;
+                    let usable = self.setup.cost(step, pace.people.min(pace.time));
                     let share = i64::from(self.setup.share(world, o));
                     let budget =
                         (m.gdp_last_year.max(Fixed::ZERO)).mul_ratio(share, SHARE_UNIT) / 52;

@@ -343,10 +343,9 @@ impl Research {
                 && let t = usize::from(o.tech)
                 && let Some(step) = setup.step(tree, t, stages[t], year)
             {
-                let rate = setup.pace(step, points, o.month, o.priority).rate();
-                o.month = (o.month - rate * step.dollars).max(Fixed::ZERO);
-                points = (points - setup.held(step, rate)).max(Fixed::ZERO);
-                ordered = Some((t, rate, state.progress[c][t]));
+                let (made, held) = o.advance(setup, step, points);
+                points -= held;
+                ordered = Some((t, made, state.progress[c][t]));
             }
             let channel = imitation_channel(world.econ.markets.get(c));
 
@@ -505,9 +504,9 @@ impl Research {
 
             // The order and what the technology would have made without it do not add up: the larger
             // of the two is the month's.
-            if let Some((t, rate, before)) = ordered {
+            if let Some((t, made, before)) = ordered {
                 let alone = state.progress[c][t] - before;
-                state.progress[c][t] = before + alone.max(rate);
+                state.progress[c][t] = before + alone.max(made);
             }
 
             // Practices: the service that applies them takes them to people, not the laboratory nor
@@ -560,6 +559,12 @@ impl Research {
                 {
                     state.stage[c][t] = next;
                     state.progress[c][t] = Fixed::ZERO;
+                    // What is left over was of the stage that ended, at its price.
+                    if let Some(o) = (orders.iter_mut().flat_map(|o| &mut o.rows))
+                        .find(|o| usize::from(o.country) == c && usize::from(o.tech) == t)
+                    {
+                        o.carry = 0;
+                    }
                     let first = &mut state.firsts[t][next as usize];
                     if *first == 0 {
                         *first = year;

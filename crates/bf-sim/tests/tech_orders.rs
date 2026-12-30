@@ -8,7 +8,7 @@ use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::research::{Stage, TechTree};
 use bf_sim::save_format::{decode_world, encode_world};
-use bf_sim::tech_orders::{Form, Limit, Means, OrdersSetup, Refusal};
+use bf_sim::tech_orders::{Form, Limit, Means, OrdersSetup, Refusal, TechOrder};
 use laplace_schelling::{Date, Fixed};
 
 /// The scenario of 1925 with the calendar of 1955: what the orders read is the year and the stages.
@@ -251,6 +251,45 @@ fn the_forecast_says_when_how_much_and_what_holds_it() {
     assert!((1943..=1946).contains(&made), "{f:?}");
     assert!(f.spent * 10_000 <= us_1941.gdp * 3, "{f:?}");
     assert!(f.helps() && f.without.is_none(), "{f:?}");
+}
+
+/// A small order advances what it pays for and holds what it may, month after month, and what does
+/// not make a thousandth of the stage waits for the next.
+#[test]
+fn an_order_never_uses_more_than_it_was_given() {
+    let (rule, t) = (setup(), tech("penicillin"));
+    let step = rule.step(tree(), t, Stage::Science, 1950).unwrap();
+    let order = |priority, month| TechOrder {
+        share: 10,
+        priority,
+        month,
+        ..Default::default()
+    };
+    let many = Fixed::from_int(500);
+    let money = Fixed::from_int(100_000);
+    let mut o = order(false, Fixed::ZERO);
+    let (mut made, mut given) = (Fixed::ZERO, Fixed::ZERO);
+    for _ in 0..100 {
+        o.month += money;
+        given += money;
+        let before = o.month;
+        let (advance, held) = o.advance(&rule, step, many);
+        assert!(o.month >= Fixed::ZERO && o.month <= before);
+        assert!(held * 4 <= many);
+        made += advance;
+        assert!(made * step.dollars <= given, "{made} for {given}");
+    }
+    // And no less, but for the last thousandth.
+    assert!((made + Fixed::from_ratio(2, 1000)) * step.dollars >= given);
+
+    let rich = Fixed::from_int(1_000_000_000);
+    for raw in 0..400 {
+        let points = Fixed::from_raw(raw);
+        for (priority, part) in [(false, 4), (true, 2)] {
+            let (_, held) = order(priority, rich).advance(&rule, step, points);
+            assert!(held * part <= points, "{held} of {points}");
+        }
+    }
 }
 
 /// The state already buys penicillin at half again the pace of history: the order, held by the time
