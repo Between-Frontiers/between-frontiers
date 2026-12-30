@@ -232,6 +232,11 @@ fn figures(
     out
 }
 
+/// Price moved in percent, share found before and after.
+type Moved = (f64, f64, f64);
+/// A good, the two readings and the world, the states short of it, and the states read.
+type Row = (u16, Moved, Moved, Moved, [usize; 4], usize);
+
 /// The goods the readings or the world move most, side by side.
 fn compare(
     cat: &bf_sim::econ::Catalogue,
@@ -241,7 +246,7 @@ fn compare(
     asked: u16,
 ) {
     let up = |a: f64, b: f64| if a > 0.0 { (b / a - 1.0) * 100.0 } else { 0.0 };
-    let mut rows = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
     for g in 0..cat.goods.len() as u16 {
         let lines: Vec<usize> = (0..read[0].goods.len())
             .filter(|&i| read[0].goods[i].good == g)
@@ -287,14 +292,7 @@ fn compare(
         ];
         rows.push((g, told(0), told(1), was, states, lines.len()));
     }
-    let size = |r: &(
-        u16,
-        (f64, f64, f64),
-        (f64, f64, f64),
-        (f64, f64, f64),
-        [usize; 4],
-        usize,
-    )| { (r.1.0.abs()).max(r.2.0.abs()).max(r.3.0.abs()) };
+    let size = |r: &Row| (r.1.0.abs()).max(r.2.0.abs()).max(r.3.0.abs());
     rows.sort_by(|a, b| {
         (b.0 == asked, size(b))
             .partial_cmp(&(a.0 == asked, size(a)))
