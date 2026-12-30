@@ -84,7 +84,7 @@ fn a_campaign_opening() {
             h.state_mut().load(save.clone(), Some(point.into()), &ctx);
             held(&mut h, &name("703-point"), 1, 1500);
             go_on(&mut h);
-            // A saved world that cannot be read, then the same campaign made anew.
+            // A saved world that cannot be read, one that is gone, then a campaign made anew.
             let world = save.dir.join(saves::WORLD_FILE);
             std::fs::write(&world, b"not a world").unwrap();
             load(&mut h, save.clone());
@@ -92,6 +92,13 @@ fn a_campaign_opening() {
             h.run_steps(4);
             shot(&mut h, THEME, &name("704-not-opened"));
             std::fs::remove_file(&world).unwrap();
+            load(&mut h, save.clone());
+            go_on(&mut h);
+            h.run_steps(4);
+            shot(&mut h, THEME, &name("706-world-missing"));
+            assert!(!world.exists(), "a world took the lost one's place");
+            // As just created: the first opening marked the file, not this copy.
+            saves::write(&save).unwrap();
             load(&mut h, save);
             go_on(&mut h);
             h.run_steps(8);
