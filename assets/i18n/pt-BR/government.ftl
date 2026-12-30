@@ -58,10 +58,10 @@ gov-tip-payroll =
     É obrigação: paga mesmo com o caixa no vermelho.
 gov-tip-goods =
     O que o Estado compra, a preço-base: serviços 30 %; transporte 10 %; papel 10 %; remédios 10 %; armas leves 10 %; munição 10 %; navios de guerra 10 %; artilharia 5 %; aviões militares 5 %.
-    Regra da semana, por ano: receita média { $revenue } + déficit que a regra da dívida permite { $room } − folha, escolas e hospitais, obras e juros { $committed }{ $ordered } = { $planned }.
-    No mínimo 60 % da folha: { $floor }. Fica { $kept } do plano (corte com caixa negativo ou juros acima de 10 % da receita) = { $total }.
-# Entra em gov-tip-goods, depois de "juros", quando o Estado encomendou uma tecnologia.
-gov-tip-goods-ordered = { " " }− tecnologia encomendada { $ordered }
+    Regra da semana, por ano: receita média { $revenue } + déficit que a regra da dívida permite { $room } − folha, escolas e hospitais, obras e juros { $committed } = { $planned }.
+    No mínimo 60 % da folha: { $floor }. Fica { $kept } do plano (corte com caixa negativo ou juros acima de 10 % da receita){ $ordered } = { $total }.
+# Entra em gov-tip-goods, antes do total, quando o Estado encomendou uma tecnologia.
+gov-tip-goods-ordered = { "" }, menos { $off } para pagar a tecnologia encomendada, que custa { $ordered } (o Estado não chega a gastar todo o plano, por isso tira mais do que ela custa)
 gov-tip-services = O Estado compra tudo o que escolas, hospitais e laboratórios produzem; vira salário de professores, médicos e funcionários.
 gov-tip-research = Laboratórios: o Tesouro paga { $state } por ano ({ $share } do custo, pela lei de propriedade) e as empresas pagam { $firms } do fundo delas; ao todo { $gdp }. Quanto pesquisar sai do valor que a indústria adiciona e da receita do Estado vezes o peso de "Pesquisa" nas obras públicas.
 gov-tip-works = Pontos de construção pagos às obras públicas da fila, conforme chegam.

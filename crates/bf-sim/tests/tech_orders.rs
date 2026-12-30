@@ -310,14 +310,21 @@ fn an_order_comes_out_of_the_state_s_other_purchases() {
     let cost = s.world().tech_orders.of(c, Form::Order).unwrap().week;
     assert!(cost.is_positive());
     assert_eq!(market.ordered, cost);
+    // Off comes the cost over the part of the room the state spends.
+    let spent = s.world().tech_orders.spent(c);
+    assert!(spent < Fixed::ONE && spent >= Fixed::from_ratio(1, 2));
+    let line = cost / spent;
+    assert_eq!(market.ordered_line, line);
     let mut free = market.clone();
-    free.ordered = Fixed::ZERO;
-    assert_eq!(goods_budget(&free) - goods_budget(market), cost);
+    free.ordered_line = Fixed::ZERO;
+    assert_eq!(goods_budget(&free) - goods_budget(market), line);
 
     let again = decode_world(&encode_world(s.world(), None).unwrap()).unwrap();
     assert_eq!(again.econ.markets[c].ordered, cost);
+    assert_eq!(again.econ.markets[c].ordered_line, line);
 
     s.submit(order("USA", t, None, false));
     s.sim.run_until(Date::new(1955, 2, 11));
     assert_eq!(s.world().econ.markets[c].ordered, Fixed::ZERO);
+    assert_eq!(s.world().econ.markets[c].ordered_line, Fixed::ZERO);
 }

@@ -21,6 +21,7 @@ use laplace_schelling::{Fixed, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::econ::Catalogue;
+use crate::econ::public::{REVENUE_SMOOTHING, goods_budget};
 use crate::econ::state::Market;
 use crate::econ::week::ECON;
 use crate::game::GameWorld;
@@ -447,11 +448,25 @@ impl TechOrder {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechOrders {
     pub rows: Vec<TechOrder>,
+    /// By market, the part of its room for purchases the state spends, smoothed over a quarter:
+    /// what it asks for and the market does not have costs nothing. Zero before the first week.
+    pub spent_share: Vec<Fixed>,
 }
+
+/// The least part of its room the line of an order counts the state as spending: below it an
+/// order would take more than twice its price off the other purchases.
+const SPENT_FLOOR: Fixed = Fixed::from_raw(500);
 
 impl TechOrders {
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.rows.is_empty() && self.spent_share.is_empty()
+    }
+
+    /// The part of its room for purchases `country` spends, as the line of an order counts it.
+    pub fn spent(&self, country: usize) -> Fixed {
+        (self.spent_share.get(country).copied())
+            .filter(|s| s.is_positive())
+            .map_or(Fixed::ONE, |s| s.max(SPENT_FLOOR).min(Fixed::ONE))
     }
 
     pub fn of(&self, country: usize, form: Form) -> Option<&TechOrder> {
@@ -489,6 +504,9 @@ impl TechOrders {
 
     pub fn forget(&mut self, country: usize) {
         (self.rows).retain(|o| usize::from(o.country) != country);
+        if let Some(s) = self.spent_share.get_mut(country) {
+            *s = Fixed::ZERO;
+        }
     }
 
     /// Copies what each country's order and programme cost this week to its market, where the
@@ -500,6 +518,12 @@ impl TechOrders {
                 .filter(|o| usize::from(o.country) == c)
                 .map(|o| o.week)
                 .sum();
+            // A cut of 1 in the room saves only the part of it that would be spent.
+            m.ordered_line = if m.ordered == Fixed::ZERO {
+                Fixed::ZERO
+            } else {
+                m.ordered / self.spent(c)
+            };
         }
     }
 }
@@ -524,6 +548,10 @@ impl HashState for TechOrders {
             }
             o.week.hash_state(h);
             h.write_u32(o.site.map_or(u32::MAX, u32::from));
+        }
+        h.write_len(self.spent_share.len());
+        for s in &self.spent_share {
+            s.hash_state(h);
         }
     }
 }
@@ -557,6 +585,28 @@ impl System<GameWorld> for OrdersWeek {
 
     fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> TechOrders {
         let mut out = world.tech_orders.clone();
+        out.spent_share
+            .resize(world.econ.markets.len(), Fixed::ZERO);
+        for (c, m) in world.econ.markets.iter().enumerate() {
+            // Last week's purchases, but for those on top of the room: this and the bomb's.
+            let paid = |goods: &[(u16, Fixed)]| -> Fixed {
+                (goods.iter())
+                    .map(|&(g, q)| q * m.buy_ratio[usize::from(g)] * m.price[usize::from(g)])
+                    .sum()
+            };
+            let bomb = (world.war.nuclear.of(c as u16)).map_or(Fixed::ZERO, |p| paid(&p.buying));
+            let order = world.tech_orders.buying(c).map_or(Fixed::ZERO, paid);
+            let room = goods_budget(m);
+            if room.is_positive() && m.budget.goods.is_positive() {
+                let now = ((m.budget.goods - bomb - order).max(Fixed::ZERO) / room).min(Fixed::ONE);
+                let s = &mut out.spent_share[c];
+                if *s == Fixed::ZERO {
+                    *s = now;
+                } else {
+                    *s += (now - *s).mul_ratio(1, REVENUE_SMOOTHING);
+                }
+            }
+        }
         // Done, or taken over by a nuclear programme, or not understood after a change of owner.
         out.rows.retain(|o| {
             let (c, t) = (usize::from(o.country), usize::from(o.tech));

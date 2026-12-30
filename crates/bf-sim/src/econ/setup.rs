@@ -1674,6 +1674,7 @@ pub fn build(cat: &Catalogue, inp: &Inputs) -> Economy {
             admin_computers: None,
             propaganda_spent: None,
             ordered: Fixed::ZERO,
+            ordered_line: Fixed::ZERO,
             issue_last: None,
             confidence: None,
             budget: super::state::Budget {

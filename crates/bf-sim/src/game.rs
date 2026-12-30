@@ -6102,6 +6102,7 @@ impl Session {
             if r.tech_orders.is_none() {
                 for m in &mut world.econ.markets {
                     m.ordered = Fixed::ZERO;
+                    m.ordered_line = Fixed::ZERO;
                 }
             }
         }
