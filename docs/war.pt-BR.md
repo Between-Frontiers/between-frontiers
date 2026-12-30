@@ -4473,6 +4473,40 @@ fevereiro de 1925, posto à mão; legitimidade fora do teste.
   - Prints 430 (`tests/shots_civil_war.rs`). Teste de layout e do leitor em
     `tests/civil_war_layout.rs`: a Espanha, com o movimento posto à mão acima da marca.
 
+#### Guerra civil em qualquer país (chave `civil_war_any`, desligada)
+
+Alarga a regra acima (`crates/bf-sim/src/war/civil_any.rs`; valores em `data/military/war.ron`,
+`colonial.civil.any`, todos VALORES DE PROJETO). Precisa de `civil_war`.
+
+- **Qualquer país pode se dividir**, menos o que já está em guerra. Os rebeldes levam o nome do par,
+  se há; senão, o do candidato que tem mais da metade da gente dos estados deles; senão, um nome
+  genérico.
+- **Duas causas:**
+  - **forma de governo**, do país inteiro: `regime_change`, com as marcas da regra acima;
+  - **terra**, estado por estado: `agrarian_reform`. Todo janeiro o apoio de cada estado sobe onde a
+    renda da terra é alta e o camponês passa fome, tanto mais depressa quanto maior a fome
+    (`pace`), e cai onde a causa acaba. Um estado é forte com `strong` (400 por mil) de apoio. A
+    proclamação pede que a gente do movimento nos estados fortes some `mark` (50 por mil) do país,
+    com legitimidade de no máximo `legitimacy_max` (700).
+- **O governo pode recusar a lei** pedida por um desses dois movimentos: sem jogador, recusa quando
+  o peso dos grupos que a combatem é maior que o dos que a apoiam; quem joga recusa ao não a dar. A
+  recusa dobra o crescimento do movimento no ano seguinte (`refusal_growth`).
+- **Onde se levantam:** nos estados de causa mais forte por soldado, nunca na capital, nem onde há
+  `held` (10) soldados ou mais por mil pessoas. Por forma de governo, a causa do estado é o que
+  falta às necessidades; por terra, o apoio.
+- **O país rebelde** nasce com a lei pela qual luta e com a técnica do país de origem. A dívida fica
+  toda com o governo.
+- **O freio:** os irregulares não passam de `arms_cap` (10) por mil pessoas do país inteiro. As
+  baixas dos dois lados juntos não passam de `loss_cap` (2.500) por milhão ao ano; acima disso, os
+  dois lados são cortados na mesma proporção, na frente e na guerrilha.
+- **As saídas** são as da regra acima, com a lei do movimento que se levantou. Derrotado, o
+  movimento da terra recomeça da metade do apoio em cada estado.
+- **No save** (versão 151): as guerras em curso, com país, rebeldes, movimento e lei; as recusas do
+  ano; e o apoio à terra por estado (`GameWorld::civil`).
+- **O lado de quem joga:** o jogador começa no governo e passa ao outro lado com a troca de país.
+
+Testes em `tests/civil_war_any.rs`.
+
 ### A metrópole desiste pela conta (FN20), desligada
 
 Chave `colonial_cost` (`data/rules.ron`, desligada; só com `war`; `war::colonial::too_costly`).
