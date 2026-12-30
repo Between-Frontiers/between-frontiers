@@ -148,7 +148,7 @@ fn fit_techs(
         }
     }
     // What the state ordered goes with its technology, or ends where the tree has it no more.
-    world.tech_orders.realign(&to);
+    world.tech_orders.realign(to);
     world.tech_orders.sync(&mut world.econ.markets);
     let r = &mut world.research;
     for s in &mut r.stage {
