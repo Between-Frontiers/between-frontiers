@@ -252,6 +252,8 @@ pub struct TabContext<'a> {
     pub open_agenda: &'a mut Option<&'static str>,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
+    /// The link to this good, in the economy's goods, was pressed (catalogue index).
+    pub open_good: &'a mut Option<u16>,
 }
 
 #[derive(Default)]
@@ -279,6 +281,8 @@ pub struct GovernmentResponse {
     pub open_agenda: Option<&'static str>,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
+    /// Open the economy's goods at this one, in place of this window.
+    pub open_good: Option<u16>,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -456,6 +460,7 @@ pub fn show(
             open_monuments: &mut out.open_monuments,
             open_agenda: &mut out.open_agenda,
             open_agreement: &mut out.open_agreement,
+            open_good: &mut out.open_good,
         };
         // What stays while the tab scrolls.
         match *tab {

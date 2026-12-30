@@ -82,6 +82,8 @@ pub enum Goto {
     Works { kind: u16, factories: bool },
     /// The infrastructure lens on the local good (`Catalogue::local` index).
     Lens(usize),
+    /// The tariff on the good (catalogue index), in the government's trade tab.
+    Tariff(u16),
 }
 
 fn pct(i18n: &I18n, share: f64) -> String {
@@ -546,6 +548,13 @@ fn detail(
                         let link = bf_ui_kit::link(ui, &label);
                         if link.clicked() || keys::single(ui, "goods.lens", 'I', link.rect) {
                             goto = Some(Goto::Lens(l.index));
+                        }
+                    }
+                    if g.tradable {
+                        let label = i18n.tr("goods-see-tariff");
+                        let link = bf_ui_kit::link(ui, &label);
+                        if link.clicked() || keys::single(ui, "goods.tariff", 'T', link.rect) {
+                            goto = Some(Goto::Tariff(g.good));
                         }
                     }
                     if ui.available_width() < CARD_COLUMNS {

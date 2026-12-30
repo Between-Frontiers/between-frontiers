@@ -125,6 +125,8 @@ pub struct Window {
     /// A local good to see on the map (`Catalogue::local` index; the game sets the lens and
     /// closes the window).
     pub lens: Option<usize>,
+    /// A good whose tariff to see (catalogue index; the game opens the government's trade tab).
+    pub tariff: Option<u16>,
 }
 
 /// The states a table counts.
@@ -300,6 +302,7 @@ pub fn show(
                             window.build = Some((kind, factories));
                         }
                         Some(Goto::Lens(i)) => window.lens = Some(i),
+                        Some(Goto::Tariff(good)) => window.tariff = Some(good),
                         None => {}
                     }
                 }

@@ -2094,6 +2094,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 ..Default::default()
             });
         }
+        if let Some(good) = res.open_good {
+            state.government = None;
+            state.economy = Some(super::economy::Window {
+                tab: super::economy::Tab::Goods,
+                goods: super::goods_table::GoodsUi {
+                    open: Some(good),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
         if let Some(id) = res.open_agreement {
             state.government = None;
             state.journal = Some(super::journal::Window {
@@ -2223,6 +2234,17 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // good, the window closed so it shows.
         if let Some((kind, _)) = state.economy.as_mut().and_then(|w| w.build.take()) {
             state.start_build(Some(kind));
+        }
+        if let Some(good) = state.economy.as_mut().and_then(|w| w.tariff.take()) {
+            state.economy = None;
+            state.government = Some(super::government::Window {
+                tab: super::government::Tab::Trade,
+                tariffs: super::tariffs::TariffUi {
+                    goods: super::tariff_goods::GoodsUi::on(good),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
         }
         if let Some(good) = state.economy.as_mut().and_then(|w| w.lens.take())
             && let (Some(view), Some(world)) = (&mut shared.map_view, &shared.world)

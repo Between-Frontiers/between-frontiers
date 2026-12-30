@@ -28,7 +28,23 @@ tariff-fixed-count = { $n } of { $of } fixed
 tariff-group-apply = Apply to the group:
 tariff-apply = Apply
 tariff-back-to-rule = Back to the rule
-tariff-rate-limits = From 0% to 200%, one percentage point at a time.
+tariff-rate-limits = From 0% to 200%. The buttons move one percentage point; a typed rate may have a tenth.
+tariff-col-made = Made/year
+tariff-made-tip = What the country makes of the good, at last week's pace × 52, at base prices. A dash: nobody makes it here.
+tariff-goods-not-made = Not made here
+tariff-goods-fixed = Fixed tariff
+tariff-goods-by-category = By group
+tariff-goods-search-hint = E.g. coal
+tariff-goods-one-rate = One tariff for all:
+tariff-goods-apply = { $n ->
+    [1] Apply to 1 good
+   *[other] Apply to { $n } goods
+}
+tariff-goods-made = The country makes { $value } a year.
+tariff-goods-open = Click to see the good in Economy › Goods.
+tariff-goods-no-market = Nobody in the country makes, buys or sells this good.
+tariff-goods-effect = The tariff brings revenue to the treasury and, where the country has makers of its own, moves purchases from foreign ones to them. It does not change the price plants pay.
+tariff-goods-effect-tip = Each market has a single price for a good, home-made and imported alike: a lower tariff does not make the input cheaper, nor a higher one dearer. Between makers at home and abroad, what counts is the mean tariff of the goods the same kind of industry makes, not this good's alone.
 tariff-partners = By partner
 tariff-partners-basis = The { $n } largest sellers to the country in { $year }, at base prices, plus those with an adjustment and those picked by name.
 tariff-partners-basis-so-far = The { $n } largest sellers to the country in { $year } so far (the first year has not closed yet), plus those with an adjustment and those picked by name.

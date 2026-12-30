@@ -31,7 +31,23 @@ tariff-fixed-count = { $n } de { $of } { $n ->
 tariff-group-apply = Aplicar ao grupo:
 tariff-apply = Aplicar
 tariff-back-to-rule = Voltar à regra
-tariff-rate-limits = De 0 % a 200 %, de um em um ponto percentual.
+tariff-rate-limits = De 0 % a 200 %. Os botões mudam um ponto percentual; digitando, vale até um décimo.
+tariff-col-made = Produção/ano
+tariff-made-tip = O que o país produz do bem, no ritmo da última semana × 52, a preços de base. Um traço: ninguém produz no país.
+tariff-goods-not-made = Não produzimos
+tariff-goods-fixed = Tarifa fixada
+tariff-goods-by-category = Por grupo
+tariff-goods-search-hint = Ex.: carvão
+tariff-goods-one-rate = Uma tarifa para todos:
+tariff-goods-apply = { $n ->
+    [1] Aplicar a 1 bem
+   *[other] Aplicar a { $n } bens
+}
+tariff-goods-made = O país produz { $value } por ano.
+tariff-goods-open = Clique para ver o bem em Economia › Bens.
+tariff-goods-no-market = Ninguém no país produz, compra ou vende este bem.
+tariff-goods-effect = A tarifa rende ao Tesouro e, se há produtor em casa, desloca compras dos de fora para ele. Ela não muda o preço que as fábricas pagam.
+tariff-goods-effect-tip = Cada mercado tem um só preço por bem, que mistura o nacional e o importado: baixar a tarifa não barateia o insumo, e subir não o encarece. Na escolha entre o produtor de casa e o de fora conta a tarifa média dos bens que o mesmo tipo de indústria faz, não só a deste bem.
 tariff-partners = Por parceiro
 tariff-partners-basis = Os { $n } maiores vendedores ao país em { $year }, a preços de base, mais os que têm ajuste e os escolhidos pelo nome.
 tariff-partners-basis-so-far = Os { $n } maiores vendedores ao país em { $year } até agora (o primeiro ano ainda não fechou), mais os que têm ajuste e os escolhidos pelo nome.
