@@ -11,7 +11,7 @@ use bf_sim::game::GameCommand;
 use bf_ui_kit::theme::{sans, sans_medium};
 use bf_ui_kit::tokens::{control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, figure, ink};
-use egui::{Align, Layout, RichText, Sense, Ui, vec2};
+use egui::{Align, Layout, RichText, Ui, vec2};
 use laplace_schelling::Fixed;
 
 use super::budget::{WEEKS, pct, with_gdp};
@@ -21,8 +21,8 @@ use super::government::TabContext;
 use super::list_tools::ListTools;
 use super::map_pick::{CountryFor, Purpose, Request};
 use super::trade_folder;
-use crate::keys::{self, Tip};
-use crate::tariff_view::{Category, PartnerLine, TOP_PARTNERS, TariffView, good_rate};
+use crate::keys;
+use crate::tariff_view::{PartnerLine, TOP_PARTNERS, TariffView};
 use crate::text::{country_name, money, money_short};
 
 /// The trade tab's state.

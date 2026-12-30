@@ -419,7 +419,7 @@ fn tools(
         bf_ui_kit::small(ui, &i18n.tr("goods-search"));
         let field = ui.add(
             egui::TextEdit::singleline(&mut st.asked.query)
-                .id(egui::Id::new("tariff-goods-search"))
+                .id(egui::Id::unique("tariff-goods-search"))
                 .font(sans(size::BODY))
                 .hint_text(i18n.tr("tariff-goods-search-hint"))
                 .desired_width(200.0)
