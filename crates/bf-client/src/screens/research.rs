@@ -405,6 +405,9 @@ impl TreeCamera {
 /// folder left where there is less than this gives way toward the screen's corner.
 const LEAST: Vec2 = Vec2::new(1040.0, 520.0);
 
+/// Under this width the eras and the fields do not fit on one line.
+const ONE_LINE: f32 = 900.0;
+
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
@@ -461,7 +464,7 @@ pub fn show(
         });
     });
     super::research_queue::show(ui, i18n, tree, view, queue.as_ref(), camera, &mut out);
-    ui.horizontal(|ui| {
+    let line = |ui: &mut Ui| {
         ui.set_min_height(HEAD);
         eras(ui, i18n, camera);
         ui.add_space(space::LG);
@@ -471,7 +474,13 @@ pub fn show(
                 search(ui, i18n, camera);
             });
         }
-    });
+    };
+    // Beside the rack on the narrowest screens the fields go under the eras.
+    if panel.width() < ONE_LINE {
+        ui.horizontal_wrapped(line);
+    } else {
+        ui.horizontal(line);
+    }
     if camera.found_for != camera.query {
         camera.found = super::tech_unlocks::search(i18n, tree, cat, military, &camera.query);
         camera.found_for = camera.query.clone();

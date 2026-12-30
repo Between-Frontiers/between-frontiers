@@ -2792,7 +2792,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         // Nor the public queue, with the lens of works open.
         let panel = build_queue
             .or_else(|| place(PanelId::CountryPanel).filter(|_| state.selected.is_some()));
-        let dock = super::notices::dock(place(PanelId::Country), time, panel);
+        let dock = super::notices::dock(rect, place(PanelId::Country), time, panel);
         let src = super::notices::Source {
             i18n: &shared.i18n,
             world: shared.world.as_ref(),
