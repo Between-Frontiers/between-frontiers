@@ -470,7 +470,7 @@ const SWITCHES: &[(&str, &str)] = &[
     ),
     (
         "plant_scale",
-        "Fábrica perto de fábrica do mesmo tipo produz mais: quanto mais níveis dela com gente e em uso no estado, mais cada um rende, até 13 % com vinte níveis. O ganho leva anos para chegar e para sumir. No começo a indústria de cada país produz o mesmo, e a campanha já começada conta só o que mudar dali em diante. Desligada, a décima siderúrgica de um estado rende o mesmo que a primeira.",
+        "Fábrica perto de fábrica do mesmo tipo produz mais: quanto mais níveis dela com gente e em uso no estado, mais cada um rende, até 13 % com vinte níveis. O ganho leva anos para chegar e para sumir. A conta começa depois do primeiro mês, com as fábricas em uso, e a indústria de cada país produz o mesmo; a campanha já começada conta só o que mudar dali em diante. Desligada, a décima siderúrgica de um estado rende o mesmo que a primeira; se for desligada no meio da campanha, o ganho de cada estado para no valor do dia e continua valendo.",
     ),
     (
         "fixed_methods",

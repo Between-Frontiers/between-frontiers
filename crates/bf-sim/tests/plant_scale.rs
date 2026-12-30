@@ -26,40 +26,83 @@ fn factors(w: &GameWorld) -> Vec<Vec<Fixed>> {
         .collect()
 }
 
-/// Off, nothing is kept. On, each country's factories make in 1925 what they made, a cluster more
-/// than a plant alone, and nothing but factories changes.
+/// Off, nothing is kept. On, no factor in the first month; then, by the levels at work, each
+/// country's factories make what they made, a cluster more than a plant alone, and nothing but
+/// factories changes.
 #[test]
 fn the_start_keeps_each_countrys_output() {
     let d = data("plant_scale");
     let (off, on) = (data("").new_world(), d.new_world());
-    assert!(off.plant_scale.is_empty());
+    assert!(off.plant_scale.is_empty() && !on.plant_scale.is_empty());
+    assert_eq!(off.econ, on.econ);
+    let start = Date::new(1925, 1, 1);
+    let mut s = Session::new(on, 1925, start, 2, Some(d.rules()));
+    // The rule runs on 1 January too, before anybody is hired: it still waits.
+    s.sim.run_until(Date::new(1925, 2, 1));
+    assert!(s.world().plant_scale.levels.is_empty());
+    assert!(factors(s.world()).iter().all(Vec::is_empty));
+    // The levels at work the count begins with: those of the morning of 1 February.
+    let work = |r: &bf_sim::econ::state::Region| -> BTreeMap<u16, f64> {
+        let mut by = BTreeMap::new();
+        for p in &r.plants {
+            *by.entry(p.kind).or_default() +=
+                p.levels as f64 * (p.staffing * p.utilization).to_f64_lossy();
+        }
+        by
+    };
+    let before: Vec<_> = s.world().econ.regions.iter().map(work).collect();
+    s.sim.run_until(Date::new(1925, 2, 2));
+    let w = s.world();
     let mut sums: BTreeMap<(u16, bool, u16), (f64, f64)> = BTreeMap::new();
-    let (mut least, mut most) = (f64::MAX, 0.0f64);
-    for (r, before) in on.econ.regions.iter().zip(&off.econ.regions) {
-        assert_eq!(r.plants, before.plants);
-        let m = &on.econ.markets[usize::from(r.market)];
-        for p in r.plants.iter().filter(|p| p.levels > 0) {
-            let b = &d.catalogue.buildings[usize::from(p.kind)];
-            assert_eq!(level_tfp(r, m, b), plant_tfp(before, m, b));
-            let factor = r.plant_scale.get(usize::from(p.kind));
+    let (mut least, mut most, mut idle) = (f64::MAX, 0.0f64, 0.0);
+    for (r, work) in w.econ.regions.iter().zip(&before) {
+        for (kind, n) in work {
+            let factor = r.plant_scale.get(usize::from(*kind));
             let factor = factor.map_or(1.0, |x| x.to_f64_lossy());
+            let b = &d.catalogue.buildings[usize::from(*kind)];
             if !covers(b) {
                 assert_eq!(factor, 1.0, "{}", b.key);
                 continue;
             }
+            idle += r.levels_of(*kind) as f64 - n;
             (least, most) = (least.min(factor), most.max(factor));
-            let sum = sums.entry((r.market, r.colony, p.kind)).or_default();
-            sum.0 += p.levels as f64;
-            sum.1 += p.levels as f64 * factor;
+            let sum = sums.entry((r.market, r.colony, *kind)).or_default();
+            sum.0 += n;
+            sum.1 += n * factor;
+        }
+        let m = &w.econ.markets[usize::from(r.market)];
+        for p in &r.plants {
+            let b = &d.catalogue.buildings[usize::from(p.kind)];
+            let factor = r.plant_scale.get(usize::from(p.kind));
+            assert_eq!(
+                plant_tfp(r, m, b),
+                factor.map_or(level_tfp(r, m, b), |f| level_tfp(r, m, b) * *f)
+            );
         }
     }
+    assert!(idle > 0.0, "the count has to begin below every level");
     for (who, (levels, made)) in sums {
         assert!(
-            (made / levels - 1.0).abs() < 0.002,
+            levels == 0.0 || (made / levels - 1.0).abs() < 0.002,
             "{who:?}: {made} {levels}"
         );
     }
-    assert!(least < 0.97 && most > 1.02, "{least} {most}");
+    assert!(least < 0.98 && most > 1.02, "{least} {most}");
+}
+
+/// A campaign saved in its first month goes on as it would have.
+#[test]
+fn a_save_of_the_first_month_still_waits() {
+    let d = data("plant_scale");
+    let start = Date::new(1925, 1, 1);
+    let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
+    s.sim.run_until(Date::new(1925, 1, 20));
+    let mut back = Session::load(&s.save("test", "").unwrap(), 2, Some(d.rules())).unwrap();
+    for x in [&mut s, &mut back] {
+        x.sim.run_until(Date::new(1925, 2, 3));
+    }
+    assert!(!s.world().plant_scale.levels.is_empty());
+    assert_eq!(hash_of(back.world()), hash_of(s.world()));
 }
 
 /// A save of before the rule moves no factory on the day it opens with it, nor when the count

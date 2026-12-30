@@ -953,10 +953,15 @@ fábrica produz **N^0,04** do que produziria sozinho, com teto em 20 níveis (`e
 - **O ganho demora.** O número que vale anda um quinto da diferença por ano, para cima e para baixo:
   metade em três anos, dois terços em cinco. Ele para em 20, então um estado com 200 níveis que cai
   para 10 começa a perder logo.
-- **1925 não muda.** O ganho de cada estado é dividido pela média do país em 1925, com a metrópole e
+- **1925 não muda.** No primeiro mês o fator é um. Em 1.º de fevereiro, com a gente contratada e o uso
+  que o próprio jogo calculou, o ganho de cada estado é dividido pela média do país, com a metrópole e
   as colônias à parte. A indústria de cada país produz o mesmo; só a divisão entre os estados muda.
+  Contar todos os níveis, sem olhar o uso, tiraria produção nos anos seguintes sem ninguém fechar
+  fábrica. Fábrica sem uso nesse dia conta como um nível, e ganha quando voltar a trabalhar.
 - **Campanha já começada.** No primeiro mês com a chave, cada estado é dividido pelo próprio ganho.
   Nada salta nesse dia, e daí em diante conta o que crescer ou encolher.
+- **Chave desligada no meio.** Os fatores param no valor do dia e continuam valendo, como os outros
+  fatores que o save guarda por estado (`farm_tfp`, `farm_land`, `trade_tfp`).
 - **A obra não encarece.** O custo de um nível segue o que ele produz. Se seguisse também o ganho do
   polo, metade do motivo para construir ali sumiria. Por isso a obra, a troca de método e a reposição
   leem `level_tfp`, sem o ganho, e a produção e o lucro leem `plant_tfp`, com ele.

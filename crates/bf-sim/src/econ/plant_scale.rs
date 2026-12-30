@@ -2,10 +2,11 @@
 //! polo industrial"): the more levels of a factory a state has at work, the more each of them
 //! makes, up to [`FULL`] levels. The gain comes over years, and goes the same way.
 //!
-//! What counts is the change since the start. The seed divides each state's gain by the mean of its
-//! country (the metropole and the colonies apart), so 1925 makes what it made and only the split
-//! between the states moves. A campaign that begins to count later divides each state's gain by
-//! itself: no factory makes more or less on that day.
+//! What counts is the change since the start. At the end of the first month, with the people hired
+//! and the use the game worked out, each state's gain is divided by the mean of its country (the
+//! metropole and the colonies apart): the country makes what it made and only the split between the
+//! states moves. Until then every factor is one. A campaign that begins to count later divides each
+//! state's gain by itself: no factory makes more or less on that day.
 //!
 //! What a level costs does not follow the gain ([`super::level_tfp`]): the capital of a level grows
 //! with what it makes, and half of the reason to build side by side would go with it.
@@ -88,7 +89,8 @@ pub struct PlantScale {
     /// By region: the building and the levels that count, in millionths, by building; one where
     /// it is not listed.
     pub levels: Vec<Vec<(u16, i64)>>,
-    /// By region: its place in `base`. Kept when the state changes hands.
+    /// By region: its place in `base`. Kept when the state changes hands. Alone, without `levels`,
+    /// in the first month of a campaign.
     pub unit: Vec<u16>,
     /// By unit: the building and the gain that makes no difference, in millionths, by building;
     /// one where it is not listed.
@@ -115,29 +117,34 @@ pub const YEARS: i64 = 10;
 
 impl PlantScale {
     pub fn is_empty(&self) -> bool {
-        self.levels.is_empty()
+        self.unit.is_empty()
     }
 
-    /// The start of a campaign: each country's industry makes what it made.
-    pub fn at_start(cat: &Catalogue, econ: &Economy) -> Self {
-        let markets = econ.markets.len();
-        let mut out = Self {
-            unit: econ
-                .regions
-                .iter()
+    /// The start of a campaign: who is measured with whom. The levels wait for the first month
+    /// ([`Self::first_month`]), when the factories have people and a use of their own.
+    pub fn at_start(econ: &Economy) -> Self {
+        Self {
+            unit: (econ.regions.iter())
                 .map(|r| r.market * 2 + u16::from(r.colony))
                 .collect(),
-            // Before the first week nobody is hired yet: every level counts.
-            levels: levels_by(cat, &econ.regions, |r, kind| {
-                r.levels_of(kind).clamp(1, FULL) * ONE
-            }),
-            base: vec![Vec::new(); markets * 2],
+            ..Self::default()
+        }
+    }
+
+    /// The count begins with the levels at work, and each country's industry makes what it made. A
+    /// kind that nobody in the country works starts at one level, with no gain to divide by.
+    fn first_month(&self, cat: &Catalogue, regions: &[Region]) -> Self {
+        let units = self.unit.iter().max().map_or(0, |u| usize::from(*u) + 1);
+        let mut out = Self {
+            levels: levels_by(cat, regions, sought),
+            unit: self.unit.clone(),
+            base: vec![Vec::new(); units],
         };
         for kind in kinds(cat) {
-            // By unit: levels, and levels × gain.
-            let mut sums = vec![(0i128, 0i128); markets * 2];
-            for (r, (unit, levels)) in econ.regions.iter().zip(out.unit.iter().zip(&out.levels)) {
-                let n = i128::from(r.levels_of(kind));
+            // By unit: levels at work, and those levels × gain.
+            let mut sums = vec![(0i128, 0i128); units];
+            for (r, (unit, levels)) in regions.iter().zip(out.unit.iter().zip(&out.levels)) {
+                let n = i128::from(at_work(r, kind));
                 let sum = &mut sums[usize::from(*unit)];
                 sum.0 += n;
                 sum.1 += n * i128::from(gain(find(levels, kind)));
@@ -284,10 +291,17 @@ impl System<GameWorld> for PlantScaleMonth {
     fn access(&self) -> Access {
         Access::new().read(ECON).write(ECON)
     }
-    fn compute(&self, _ctx: &TickCtx, world: &GameWorld) -> PlantScale {
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> PlantScale {
         let now = &world.plant_scale;
         if now.is_empty() {
             return PlantScale::from_today(&self.cat, &world.econ);
+        }
+        if now.levels.is_empty() {
+            // On the first day nobody is hired yet and every factory counts as in full use.
+            return match ctx.tick {
+                0 => now.clone(),
+                _ => now.first_month(&self.cat, &world.econ.regions),
+            };
         }
         PlantScale {
             levels: now.month(&self.cat, &world.econ.regions),
