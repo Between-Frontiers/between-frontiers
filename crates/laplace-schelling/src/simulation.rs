@@ -355,7 +355,8 @@ mod tests {
         };
         let bytes = save.encode().unwrap();
 
-        let loaded = SaveFile::<Order>::decode(&bytes, "test").unwrap();
+        let loaded =
+            SaveFile::<Order>::decode(&bytes, "test", &crate::named::Changes::NONE).unwrap();
         let world: Bank = decode_snapshot(&loaded.snapshot).unwrap();
         assert_eq!(hash_of(&world), loaded.header.state_hash);
         let mut schedule = Schedule::new(1);
