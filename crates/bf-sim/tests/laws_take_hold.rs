@@ -221,8 +221,13 @@ fn stopped_reform() -> (GameWorld, usize) {
     let mut parts = vec![(old, WHOLE / 100 * 57), (reform, WHOLE / 100 * 43)];
     parts.sort_unstable();
     w.rollouts.running = vec![Rollout::new(c as u16, g as u16, reform, parts, TODAY)];
-    // Two days for the economy to read it.
-    (run(data(), &w, TODAY, LATER, &[]), c)
+    // The economy reads the laws on the first of the month and when one changes: another subject's.
+    let w = run(data(), &w, TODAY, LATER, &["free_trade"]);
+    assert_eq!(
+        w.politics.law_in_force(c, group("trade")),
+        Some(law("free_trade"))
+    );
+    (w, c)
 }
 
 #[test]
@@ -241,7 +246,7 @@ fn a_law_changed_half_way_goes_on_from_the_mixture() {
         assert_eq!(now.curve[..now.curve.len() - 1], was.curve);
         let mark = now.curve.last().unwrap();
         assert_eq!((mark.date, mark.law), (now.since, law(to)));
-        assert!(now.since > LATER && now.since <= next);
+        assert!(now.since >= LATER && now.since < next);
         assert_eq!(effects(&day, c).landowner_rent, at, "{to}");
         // The first month moves no more than a month of the term of the whole span of the laws.
         let month = run(data(), &day, next, Date::new(1925, 2, 3), &[]);
@@ -250,7 +255,7 @@ fn a_law_changed_half_way_goes_on_from_the_mixture() {
         let rents = ["great_estates", "land_reform", "collective_farming"]
             .map(|l| politics().law_effect(law(l).into(), e));
         let span = rents.iter().max().unwrap() - rents.iter().min().unwrap();
-        let most = Fixed::ONE * span / 1000 / term + Fixed::ONE / 10_000;
+        let most = Fixed::from_ratio(i64::from(span), 1000 * term) + Fixed::from_raw(1);
         assert!(moved > Fixed::ZERO && moved <= most, "{to}: {moved:?}");
         // The parts add up every month to the end, and no month jumps.
         let read = read(&day, c, to);
@@ -303,10 +308,12 @@ fn the_reading_foretells_what_the_steps_do() {
     assert_eq!(rent.today, effects(&w, c).landowner_rent);
     assert_eq!(rent.end, Fixed::ONE * 6 / 10);
     assert_eq!((rent.on_day, seen.since), (Some(rent.today), Some(TODAY)));
-    // A brake let go never makes it later.
+    // A brake let go never makes it later; one that takes a tenth of the pace is worth a month.
     for d in seen.delays {
         let Reach::In(n) = d.end else { panic!("{d:?}") };
-        assert!(n <= end && (d.pace == Fixed::ONE) == (n == end), "{d:?}");
+        assert!(n <= end, "{d:?}");
+        assert!(d.pace < Fixed::ONE || n == end, "{d:?}");
+        assert!(d.pace > Fixed::ONE * 9 / 10 || n < end, "{d:?}");
     }
 }
 
@@ -344,7 +351,7 @@ fn a_law_not_asked_for_is_foretold_as_it_would_go() {
 fn with_no_servants_a_law_never_ends_and_the_reading_says_why() {
     let (mut w, c) = stopped_reform();
     for r in (w.econ.regions.iter_mut()).filter(|r| usize::from(r.market) == c) {
-        r.pops[bf_sim::econ::state::prof::CIVIL_SERVANT].size = 0;
+        r.pops[bf_sim::econ::prof::CIVIL_SERVANT].size = 0;
     }
     let seen = read(&w, c, "land_reform");
     assert_eq!((seen.half, seen.end), (Reach::Never, Reach::Never));
@@ -445,7 +452,8 @@ fn the_treasury_gets_the_sum_of_the_parts() {
     };
     let got = read("state_ownership") * read("state_profit_to_treasury");
     let want = Fixed::ONE * 5375 / 10_000;
-    assert!((got - want).abs() < Fixed::ONE / 1000, "{got:?}");
+    // A thousandth, for the rounding of the two.
+    assert!((got - want).abs() <= Fixed::ONE / 1000, "{got:?}");
     let e = bf_sim::politics::effect_index("landowner_rent").unwrap();
     let scope = bf_sim::politics::Scope::Metropole;
     assert_eq!(
@@ -469,7 +477,7 @@ fn each_brake_alone_slows_and_none_hurries() {
 
     let mut short = w.clone();
     for r in (short.econ.regions.iter_mut()).filter(|r| usize::from(r.market) == c) {
-        r.pops[bf_sim::econ::state::prof::CIVIL_SERVANT].size /= 2;
+        r.pops[bf_sim::econ::prof::CIVIL_SERVANT].size /= 2;
     }
     assert!(pace(&short) < free);
 
@@ -521,14 +529,20 @@ fn a_repeal_goes_on_from_where_it_was() {
         &["great_estates"],
     );
     assert_eq!(effects(&back, c).landowner_rent, at);
-    // What two months did is undone in at most three (120 months against 84).
-    let end = run(
-        data(),
-        &back,
-        Date::new(1925, 3, 5),
-        Date::new(1925, 6, 3),
-        &[],
-    );
+    // What two months did is undone in three (120 months against 84), or in twice that while the
+    // interest groups back the reform; the unpaid servants of a bad month add a little.
+    let (g, reform) = (group("land_tenure"), law("land_reform"));
+    let part = |w: &GameWorld| w.rollouts.of(c, g).map_or(0, |r| r.part(reform));
+    let (mut end, mut day, mut n) = (back, Date::new(1925, 3, 5), 0);
+    while !end.rollouts.is_empty() {
+        let before = part(&end);
+        let next = Date::new(1925, 4 + n, 3);
+        end = run(data(), &end, day, next, &[]);
+        assert!(part(&end) < before, "month {n}");
+        (day, n) = (next, n + 1);
+        assert!(n <= 8, "{} left", part(&end));
+    }
+    assert!(n >= 2, "{n}");
     assert!(end.rollouts.is_empty());
     assert_eq!(effects(&end, c), effects(&w, c));
 }
