@@ -226,10 +226,10 @@ pub fn keep(ctx: &Context, all: &[Refusal], today: Date) {
 }
 
 /// Beside the button that asked, the last of today's refusals `mine` tells apart.
-pub fn here(ui: &mut Ui, i18n: &I18n, world: &World, mine: impl Fn(&Dropped) -> bool) {
+pub fn here(ui: &mut Ui, i18n: &I18n, world: Option<&World>, mine: impl Fn(&Dropped) -> bool) {
     let all: Option<Arc<Vec<Dropped>>> = ui.data(|d| d.get_temp(kept()));
     if let Some(r) = all.iter().flat_map(|a| a.iter()).rfind(|r| mine(r)) {
-        let (what, why) = r.words(i18n, Some(world));
+        let (what, why) = r.words(i18n, world);
         let args = [("what", Arg::String(what)), ("why", Arg::String(why))];
         bf_ui_kit::warn(ui, &i18n.tr_args("refusal-here", &args));
     }

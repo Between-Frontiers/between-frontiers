@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 
 use bf_sim::econ::levers::WorkRequest;
 use bf_sim::econ::monthly::{StateRule, accept_one};
-use bf_sim::econ::public::level_ceiling;
 use bf_sim::econ::refusal::of_work;
 use bf_sim::econ::{Catalogue, Market, Project, Region, Unlocks};
 use bf_sim::game::{GameWorld, Switches};

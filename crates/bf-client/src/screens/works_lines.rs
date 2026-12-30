@@ -19,6 +19,7 @@ use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
 use crate::refusals;
 use crate::waiting;
 use crate::works_view::{BuildKind, WorksView};
+use crate::world::World;
 
 /// Lines offered before the rest is folded.
 const FIRST: usize = 6;
@@ -780,7 +781,7 @@ fn table(
 }
 
 /// Today's refusal of a line on `border`.
-pub fn not_taken(ui: &mut Ui, i18n: &I18n, world: &World, border: (u32, u32)) {
+pub fn not_taken(ui: &mut Ui, i18n: &I18n, world: Option<&World>, border: (u32, u32)) {
     refusals::here(
         ui,
         i18n,

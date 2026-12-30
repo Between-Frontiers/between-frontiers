@@ -436,7 +436,7 @@ fn card(
     match (wires.picked, wires.from) {
         (Some(states), _) => {
             let ids = states.map(|s| (s + 1) as u16);
-            crate::refusals::here(ui, i18n, src.world, |r| {
+            crate::refusals::here(ui, i18n, Some(src.world), |r| {
                 matches!(r, crate::refusals::Dropped::Line { states, .. }
                     if *states == ids || [states[1], states[0]] == ids)
             });
