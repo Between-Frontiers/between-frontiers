@@ -4,7 +4,9 @@
 //! its tooltip.
 
 use bf_i18n::{Arg, I18n};
-use bf_sim::econ::public::{MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, historical_rates};
+use bf_sim::econ::public::{
+    MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, capped_rates, historical_rates, whole_rates,
+};
 use bf_sim::econ::state::TAX_CLASSES;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::figures::NONE;
@@ -527,6 +529,16 @@ fn milli(x: laplace_schelling::Fixed) -> u16 {
     (x.to_f64_lossy() * 1000.0).round().clamp(0.0, 1000.0) as u16
 }
 
+/// The rate to ask of a class shown at `now`, of the `whole` asked before, when the player takes it
+/// to `to`: up, on top of what a ceiling cuts; down, `to` itself.
+fn stepped(whole: u16, now: u16, to: u16) -> u16 {
+    if to < now {
+        to
+    } else {
+        (whole + (to - now)).min(milli(MAX_TAX))
+    }
+}
+
 fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     let i18n = cx.i18n;
     let b = &v.budget;
@@ -539,14 +551,19 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     super::treasury_folder::show(ui, cx);
     // Taxes.
     bf_ui_kit::heading(ui, &i18n.tr("gov-taxes"));
-    let (auto, rates): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax {
+    // What is asked, before the ceilings of the tax law: what they cut is the tax on consumption,
+    // and a command with only what is left would end it.
+    let caps = v.laws.effects[0].tax_caps;
+    let (auto, whole): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax {
         Some(Some(r)) => (false, r),
         Some(None) => (
             true,
             std::array::from_fn(|c| (rule[c] * 1000.0).round() as u16),
         ),
-        None => (b.tax_auto, std::array::from_fn(|c| milli(b.tax_rates[c]))),
+        None => (b.tax_auto, whole_rates(b, caps).map(milli)),
     };
+    let asked = whole.map(|r| laplace_schelling::Fixed::from_raw(r.into()));
+    let rates = capped_rates(caps, asked).0.map(milli);
     let mut mode = auto;
     let options = [
         (true, i18n.tr("gov-tax-rule")),
@@ -557,7 +574,7 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         Tip::Item('T', "gov.tax.fixed".into(), "fixed"),
     ];
     if keys::segmented(ui, &mut mode, &options, &tips) {
-        let rates = (!mode).then_some(rates);
+        let rates = (!mode).then_some(whole);
         cx.commands.push(GameCommand::SetTaxRates {
             tag: cx.tag.to_owned(),
             rates,
@@ -597,8 +614,8 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             )
         });
         if let Some(to) = step_to(step, now.into(), TAX_STEP, 10.0, 0, max.into()) {
-            let mut new = rates;
-            new[c] = to as u16;
+            let mut new = whole;
+            new[c] = stepped(whole[c], now, to as u16);
             cx.commands.push(GameCommand::SetTaxRates {
                 tag: cx.tag.to_owned(),
                 rates: Some(new),
@@ -791,5 +808,19 @@ pub fn pending_note(ui: &mut Ui, cx: &TabContext<'_>) {
         || d.levers.is_some();
     if pending && cx.snap.paused {
         bf_ui_kit::small(ui, &cx.i18n.tr("gov-pending"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rate_goes_up_on_top_of_what_the_ceiling_cuts() {
+        assert_eq!(stepped(80, 80, 90), 90);
+        assert_eq!(stepped(200, 80, 90), 210);
+        assert_eq!(stepped(200, 80, 80), 200);
+        assert_eq!(stepped(200, 80, 70), 70);
+        assert_eq!(stepped(600, 80, 90), 600);
     }
 }

@@ -26,6 +26,46 @@ pub struct TradeState {
     /// month part of the way toward the cost of arrival (`step`).
     #[serde(default)]
     pub pref: Vec<Vec<(u16, u16)>>,
+    /// What the player's country bought and sold last week, by good and partner; `None` without a
+    /// player, and until the first week after a load. An output for the screen: not saved, not
+    /// hashed.
+    #[serde(skip)]
+    pub of_player: Option<Box<PartnerWeek>>,
+}
+
+/// One country's trade of a week by good and partner, at base prices, in the order of the goods.
+/// It holds what the pairs traded, goods the country both buys and sells included; the services
+/// across a customs union (`union_services`) are not goods of a partner and stay out.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PartnerWeek {
+    /// Market index of the country.
+    pub market: u16,
+    /// `(good, seller, value)`.
+    pub bought: Vec<(u16, u16, Fixed)>,
+    /// `(good, buyer, value)`.
+    pub sold: Vec<(u16, u16, Fixed)>,
+}
+
+impl PartnerWeek {
+    pub fn new(market: usize) -> Self {
+        Self {
+            market: market as u16,
+            ..Self::default()
+        }
+    }
+
+    /// Takes from the flows of `good`, by pair (seller × `n` + buyer), those of the country.
+    pub fn take(&mut self, good: usize, n: usize, flows: &[(usize, Fixed)]) {
+        let me = usize::from(self.market);
+        for &(pair, v) in flows {
+            let (s, b) = (pair / n, pair % n);
+            if b == me {
+                self.bought.push((good as u16, s as u16, v));
+            } else if s == me {
+                self.sold.push((good as u16, b as u16, v));
+            }
+        }
+    }
 }
 
 /// Smallest preference kept, in 65,535ths of the buyer's favourite.
@@ -964,23 +1004,23 @@ impl Geography {
         let n = countries.len();
         let meta = &map.meta;
         let miller = |lat: f64| {
-            1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
-                .tan()
-                .ln()
+            1.25 * libm::log(libm::tan(
+                std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians(),
+            ))
         };
         let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
         let lon_lat = |c: (f32, f32)| {
             let lon = f64::from(c.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
             let y = top - f64::from(c.1) / f64::from(meta.height.max(1)) * (top - bottom);
-            let lat = ((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4;
+            let lat = (libm::atan(libm::exp(y / 1.25)) - std::f64::consts::FRAC_PI_4) / 0.4;
             (lon, lat.to_degrees())
         };
         let great_circle = |a: (f64, f64), b: (f64, f64)| {
             let (la1, la2) = (a.1.to_radians(), b.1.to_radians());
             let dl = (b.0 - a.0).to_radians();
-            let h = ((la2 - la1) / 2.0).sin().powi(2)
-                + la1.cos() * la2.cos() * (dl / 2.0).sin().powi(2);
-            2.0 * 6371.0 * h.sqrt().asin()
+            let (dy, dx) = (libm::sin((la2 - la1) / 2.0), libm::sin(dl / 2.0));
+            let h = dy * dy + libm::cos(la1) * libm::cos(la2) * (dx * dx);
+            2.0 * 6371.0 * libm::asin(h.sqrt())
         };
         let owner: std::collections::BTreeMap<u16, usize> = map
             .states

@@ -45,6 +45,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Em guerra, a IA aceita o acordo entre os líderes dos dois lados que não lhe dá nem lhe tira nada, como quando as forças dela não compram nada e o fim da guerra não lhe poupa gasto. A guerra acaba no dia da assinatura, e a IA pode repetir uma proposta seis meses depois da recusa. Precisa de `negotiation`. Desligada, a IA só aceita acordo com saldo acima de zero, a guerra acaba uma semana depois e a recusa vale até a mesa esquecê-la.",
     ),
     (
+        "war_will",
+        "Em guerra, a IA que não quer sair dela não paga nem cede para que acabe. A que foi atacada e não ocupa terra aceita a paz sem perda; a que atacou, ou ocupa terra do inimigo, só assina se ganhar algo ou receber a exigência da guerra. Depois de 52 semanas sem terra tomada, ela também aceita a paz sem perda. Quem quer sair (governo caído, apoio à guerra esgotado ou forças muito menores) responde como antes. Governo que não caiu não oferece o país inteiro. Precisa de `negotiation` e `coalition_peace`. Desligada, o fim da guerra vale o mesmo para toda IA.",
+    ),
+    (
         "cost_by_building",
         "Cada prédio novo custa o capital que o ramo dele prende: a loja e a confecção ficam baratas, a ferrovia, a usina e a moradia ficam caras. Desligada, todo prédio custa três anos do valor que adiciona.",
     ),

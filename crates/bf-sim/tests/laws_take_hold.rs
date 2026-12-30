@@ -130,7 +130,7 @@ fn left(n: i32) -> f64 {
     let file = data().rollout.as_ref().unwrap();
     let g = (file.groups.iter()).find(|g| g.group == "civil_service");
     let months = f64::from(g.unwrap().vacancies.unwrap().months);
-    (1.0 - 1.0 / months).powi(n)
+    libm::pow(1.0 - 1.0 / months, n.into())
 }
 
 fn tax_collection(r: &Rollout, w: &GameWorld) -> Fixed {
@@ -611,5 +611,75 @@ fn a_save_on_the_way_goes_on_the_same() {
             hash_of(&run(data(), &open, at, end, &[])),
             hash_of(&run(data(), &w, at, end, &[]))
         );
+    }
+}
+
+/// The tax on consumption is what the ceilings of the tax law cut from the income's. Another law,
+/// or one on its way read again each month, cuts nothing and ends nothing.
+#[test]
+fn a_law_that_is_not_of_taxes_leaves_the_tax_on_consumption() {
+    let (w, c) = brazil();
+    let rates = |w: &GameWorld| {
+        let b = &w.econ.markets[c].budget;
+        (b.tax_rates, b.indirect_rate)
+    };
+    let before = rates(&w);
+    assert!(before.1 > Fixed::ZERO, "Brazil has no tax on consumption");
+    for (d, law) in [
+        (off(), "free_trade"),
+        (off(), "land_reform"),
+        (data(), "land_reform"),
+    ] {
+        let after = run(d, &w, TODAY, MARCH, &[law]);
+        assert_eq!(rates(&after), before, "{law}");
+    }
+}
+
+/// Rates fixed by hand over the ceilings: what was cut stays on consumption past the new year.
+#[test]
+fn rates_fixed_by_hand_keep_their_tax_on_consumption_in_january() {
+    let (w, c) = brazil();
+    let mut s = Session::new(w, 1925, TODAY, 7, Some(off().rules()));
+    s.submit(GameCommand::SetTaxRates {
+        tag: "BRA".into(),
+        rates: Some([300; 3]),
+    });
+    s.sim.run_until(LATER);
+    let budget = |s: &Session| s.world().econ.markets[c].budget.clone();
+    let fixed = budget(&s);
+    assert!(!fixed.tax_auto && fixed.indirect_rate > Fixed::ZERO);
+    s.sim.run_until(Date::new(1926, 1, 20));
+    let next = budget(&s);
+    assert_eq!(
+        (next.tax_rates, next.indirect_rate),
+        (fixed.tax_rates, fixed.indirect_rate)
+    );
+}
+
+/// One class raised by a point, by hand, from the taxes of the rule: Brazil collects no less.
+#[test]
+fn a_class_raised_by_a_point_does_not_lower_what_brazil_collects() {
+    use bf_sim::econ::public::whole_rates;
+    let (w, c) = brazil();
+    let m = &w.econ.markets[c];
+    assert!(m.budget.tax_auto && m.budget.indirect_rate > Fixed::ZERO);
+    let whole = whole_rates(&m.budget, m.laws.effects[0].tax_caps).map(|r| r.raw() as u16);
+    let collected = |rates: Option<[u16; 3]>| {
+        let mut s = Session::new(w.clone(), 1925, TODAY, 7, Some(off().rules()));
+        if let Some(r) = rates {
+            s.submit(GameCommand::SetTaxRates {
+                tag: "BRA".into(),
+                rates: Some(r),
+            });
+        }
+        s.sim.run_until(Date::new(1925, 2, 10));
+        s.world().econ.markets[c].budget.revenue
+    };
+    let before = collected(None);
+    assert_eq!(collected(Some(whole)), before, "the same taxes, by hand");
+    for class in 0..3 {
+        let mut r = whole;
+        r[class] += 10;
+        assert!(collected(Some(r)) >= before, "class {class}");
     }
 }

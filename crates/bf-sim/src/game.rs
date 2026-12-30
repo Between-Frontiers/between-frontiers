@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::econ::Catalogue;
+use crate::econ::refusal::{LineRefusal, Refused, WorkRefusal};
 use crate::scenario::CountryDef;
 
 /// Identifier written in every save; a save of another game is refused.
@@ -412,6 +413,10 @@ pub struct GameWorld {
     /// it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub rollouts: crate::rollout::RolloutState,
+    /// The methods the governments fixed state by state (`econ::industry`, switch
+    /// `fixed_methods`), ahead of `industry`'s; empty while nobody fixes one.
+    #[serde(default)]
+    pub state_methods: crate::econ::industry::StateMethods,
 }
 
 impl HashState for GameWorld {
@@ -739,6 +744,10 @@ impl HashState for GameWorld {
             h.section("rollouts");
             self.rollouts.hash_state(h);
         }
+        if !self.state_methods.is_empty() {
+            h.section("state_methods");
+            self.state_methods.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -914,6 +923,7 @@ impl GameWorld {
             crisis_orders: Default::default(),
             decrees: Default::default(),
             rollouts: Default::default(),
+            state_methods: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1498,6 +1508,28 @@ pub enum GameCommand {
         generation: Option<u8>,
         pace: crate::war::refit::Pace,
     },
+    /// [`GameCommand::SetMethod`] for one state (`region`) or, with `None`, the whole country, which
+    /// clears what was fixed for the kind state by state. `method: None` hands it back: a state to
+    /// the country's order, the country to the owners. `public` says the kind is a public building,
+    /// which the government may fix under any ownership law: `Session::submit_as` fills it from the
+    /// catalogue, whatever was sent, and turns a `SetMethod` of a public building into this one.
+    FixMethod {
+        tag: String,
+        region: Option<u32>,
+        kind: u16,
+        method: Option<u8>,
+        public: bool,
+    },
+}
+
+/// Fixes the method of `kind` in the whole country `ci`, or hands it back to the owners: either way
+/// no state of it keeps one of its own.
+fn fix_in_country(world: &mut GameWorld, ci: usize, kind: u16, method: Option<u8>) {
+    world.industry.set_method(ci, kind, method);
+    let regions = &world.econ.regions;
+    (world.state_methods.rows).retain(|&(r, k, _)| {
+        k != kind || (regions.get(r as usize)).is_none_or(|x| usize::from(x.market) != ci)
+    });
 }
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
@@ -2445,10 +2477,11 @@ impl Command<GameWorld> for GameCommand {
                 let Some(m) = world.econ.markets.get_mut(ci) else {
                     return;
                 };
+                // Of works alike, the last: the first is the furthest on.
                 if let Some(i) = m
                     .queue
                     .iter()
-                    .position(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
+                    .rposition(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
                 {
                     m.queue.remove(i);
                     world.monuments.cancel(work.region, work.kind);
@@ -2466,7 +2499,34 @@ impl Command<GameWorld> for GameCommand {
                 if method.is_some() && !crate::econ::industry::may_fix(&m.laws.effects[0]) {
                     return;
                 }
-                world.industry.set_method(ci, *kind, *method);
+                fix_in_country(world, ci, *kind, *method);
+            }
+            GameCommand::FixMethod {
+                tag,
+                region,
+                kind,
+                method,
+                public,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let Some(m) = world.econ.markets.get(ci) else {
+                    return;
+                };
+                let may = *public || crate::econ::industry::may_fix(&m.laws.effects[0]);
+                if method.is_some() && !may {
+                    return;
+                }
+                let Some(r) = *region else {
+                    fix_in_country(world, ci, *kind, *method);
+                    return;
+                };
+                let theirs = (world.econ.regions.get(r as usize))
+                    .is_some_and(|x| usize::from(x.market) == ci);
+                if theirs {
+                    world.state_methods.set(r, *kind, *method);
+                }
             }
             GameCommand::CloseStateLevels {
                 tag,
@@ -3101,6 +3161,14 @@ pub struct Switches {
     /// proposal six months after the refusal (`treaty_table::Table::propose_by`). Off: only a balance
     /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
     pub even_peace: bool,
+    /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
+    /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
+    /// government that wants out (fallen, its support spent, its forces far below the enemy's).
+    /// Declared on and holding none of the enemy's land, it signs a peace at no loss, and gives no land; attacking or
+    /// occupying, only one that gives it something, until a year passes without land taken. And a
+    /// government that has not fallen does not offer its whole country. Off: the end of the war is
+    /// worth a year of the forces' cost to every AI.
+    pub war_will: bool,
     /// PG1b (docs/treaties.pt-BR.md, "Exigência de crise"), with `crisis`: a payment demanded in a
     /// crisis and accepted goes at sight up to the target's cash plus the year's deficit of PG1, and
     /// the rest becomes a debt to the demander of twenty years at 5 %. Off: the whole amount leaves
@@ -4338,6 +4406,7 @@ impl Switches {
         "cost_by_building",
         "country_not_for_sale",
         "even_peace",
+        "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
@@ -4558,6 +4627,7 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
+            "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,
@@ -5412,7 +5482,12 @@ pub struct Session {
     folders: bool,
     /// What an order may wait for in the first weeks ([`Session::counts_from`]).
     waits: crate::order_dates::Waits,
+    /// The player's orders the last checks refused, for the screen; never the world's.
+    refused: Vec<Refused>,
 }
+
+/// The most refusals kept for a screen that never asks for them.
+const REFUSED_KEPT: usize = 64;
 
 /// The rules and map the weeks of transit of a division sent read (`war::fronts::transit_weeks`).
 struct FrontsTransit {
@@ -5532,7 +5607,13 @@ impl WorkRules {
         }
     }
 
-    /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now.
+    /// Whether `kind` is a public building (`Building::public`).
+    fn public(&self, kind: u16) -> bool {
+        (self.cat.buildings.get(usize::from(kind))).is_some_and(|b| b.public)
+    }
+
+    /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now, or why
+    /// it would not.
     fn check(
         &self,
         world: &GameWorld,
@@ -5540,16 +5621,9 @@ impl WorkRules {
         tag: &str,
         region: u32,
         kind: u16,
-    ) -> Option<(crate::econ::state::Project, bool)> {
-        let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
-        let theirs = world
-            .econ
-            .regions
-            .get(region as usize)
-            .is_some_and(|r| usize::from(r.market) == ci);
-        if !theirs {
-            return None;
-        }
+    ) -> Result<(crate::econ::state::Project, bool), WorkRefusal> {
+        let ci = world.countries.iter().position(|(_, c)| c.tag == tag);
+        let ci = ci.ok_or(WorkRefusal::Foreign)?;
         let stopped = self
             .occupied_works
             .then(|| crate::econ::construction::stopped(world))
@@ -5571,8 +5645,36 @@ impl WorkRules {
                 kind,
             },
             self.state.as_ref(),
-            false,
+            self.occupied_works && self.occupier_works,
         )
+    }
+
+    /// Why the line `command` asks for would not begin; `None` when it would, by what is known now.
+    fn line_refused(&self, world: &GameWorld, command: &GameCommand) -> Option<Refused> {
+        let GameCommand::BuildLine {
+            tag,
+            a,
+            b,
+            class,
+            circuits,
+        } = command
+        else {
+            return None;
+        };
+        let ci = world.countries.iter().position(|(_, c)| c.tag == *tag)?;
+        let (a, b) = (*a.min(b), *a.max(b));
+        let ask = crate::econ::power_lines::LineRequest {
+            market: ci as u16,
+            a,
+            b,
+            class: *class,
+            circuits: *circuits,
+        };
+        match crate::econ::line_works::order(&self.cat, self.tree.as_deref(), world, &ask) {
+            // Before the lines open the order waits for its day.
+            Ok(_) | Err(LineRefusal::NotYet) => None,
+            Err(why) => Some(Refused::Line { a, b, why }),
+        }
     }
 
     /// Whether `tag` asks for a work on foreign land it holds, with the occupier's works on
@@ -5685,6 +5787,7 @@ impl Session {
             fronts,
             folders,
             waits,
+            refused: Vec::new(),
         }
     }
 
@@ -5710,28 +5813,40 @@ impl Session {
     /// Issues `command` for `issuer` (a player slot of a multiplayer server).
     pub fn submit_as(&mut self, issuer: Issuer, command: GameCommand) {
         // A work asked for is checked now and joins the queue at once, as a line the player can
-        // move or cancel; one the state may not build there is dropped, as the daily check would.
+        // move or cancel; one the state may not build there is dropped, as the daily check would,
+        // and so is a line, with the reason kept for the screen (`Session::take_refused`).
         let command = match (&command, &self.works) {
-            (GameCommand::AddWork { tag, region, .. }, Some(w))
-                if w.abroad(self.sim.world(), tag, *region) =>
-            {
+            (GameCommand::BuildLine { .. }, Some(w)) => {
+                if let Some(why) = w.line_refused(self.sim.world(), &command) {
+                    self.refuse(issuer, why);
+                    return;
+                }
                 command
             }
             (GameCommand::AddWork { tag, region, kind }, Some(w)) => {
                 let year = self.sim.clock().date.year;
                 match w.check(self.sim.world(), year, tag, *region, *kind) {
-                    Some((work, false)) => GameCommand::QueueWork {
+                    // The day's check queues it with the occupier's.
+                    Ok(_) if w.abroad(self.sim.world(), tag, *region) => command,
+                    Ok((work, false)) => GameCommand::QueueWork {
                         tag: tag.clone(),
                         work,
                     },
-                    Some((work, true)) => GameCommand::QueueStateWork {
+                    Ok((work, true)) => GameCommand::QueueStateWork {
                         tag: tag.clone(),
                         work,
                     },
-                    None => return,
+                    Err(why) => {
+                        let (region, kind) = (*region, *kind);
+                        self.refuse(issuer, Refused::Work { region, kind, why });
+                        return;
+                    }
                 }
             }
             _ => command,
+        };
+        let Some(command) = self.method_order(command) else {
+            return;
         };
         // A monument asked for is checked now and its work joins the queue at once.
         let command = match &command {
@@ -5823,9 +5938,70 @@ impl Session {
         }
     }
 
+    /// An order about a method as the session takes it: whether the building is public is the
+    /// catalogue's to say, not the sender's, and a `SetMethod` of a public one becomes a
+    /// `FixMethod`. `None` for a method the building does not have. Other commands pass as they are.
+    fn method_order(&self, command: GameCommand) -> Option<GameCommand> {
+        match command {
+            GameCommand::SetMethod { tag, kind, method }
+                if self.works.as_ref().is_some_and(|w| w.public(kind)) =>
+            {
+                Some(GameCommand::FixMethod {
+                    tag,
+                    region: None,
+                    kind,
+                    method,
+                    public: true,
+                })
+            }
+            GameCommand::FixMethod {
+                tag,
+                region,
+                kind,
+                method,
+                ..
+            } => {
+                let w = self.works.as_ref()?;
+                let b = w.cat.buildings.get(usize::from(kind))?;
+                (method.is_none_or(|m| usize::from(m) < b.methods.len())).then_some(
+                    GameCommand::FixMethod {
+                        tag,
+                        region,
+                        kind,
+                        method,
+                        public: b.public,
+                    },
+                )
+            }
+            command => Some(command),
+        }
+    }
+
+    fn refuse(&mut self, issuer: Issuer, what: Refused) {
+        if issuer == PLAYER {
+            if self.refused.len() >= REFUSED_KEPT {
+                self.refused.remove(0);
+            }
+            self.refused.push(what);
+        }
+    }
+
+    /// The orders of the local player refused as they were given, since the last call.
+    pub fn take_refused(&mut self) -> Vec<Refused> {
+        std::mem::take(&mut self.refused)
+    }
+
     /// The day an order given now counts from; `None` when it counts at once. The one place that
     /// knows it: a screen that offers the order says this day.
     pub fn counts_from(&self, command: &GameCommand) -> Option<Date> {
+        let read;
+        let command = match command {
+            GameCommand::SetMethod { .. } | GameCommand::FixMethod { .. } => {
+                read = self.method_order(command.clone())?;
+                &read
+            }
+            _ => command,
+        };
         crate::order_dates::counts_from(self.world(), self.clock().date, self.waits, command)
     }
 
@@ -5907,6 +6083,7 @@ impl Session {
             snapshot: crate::save_format::encode_world(self.sim.world(), self.catalog.as_ref())?,
             log: self.history(),
             applied: self.sim.applied_now(),
+            next_seq: self.sim.next_seq(),
         }
         .encode()
     }
@@ -5967,6 +6144,7 @@ impl Session {
         // Commands stamped for ticks not yet run go back into the queue, but for those the
         // snapshot already holds (applied as issued, `Session::submit_as`).
         sim.replay_applied(&file.log, &file.applied);
+        sim.number_from(file.next_seq);
         let earlier = file
             .log
             .entries()
@@ -5992,6 +6170,7 @@ impl Session {
             fronts,
             folders,
             waits,
+            refused: Vec::new(),
         })
     }
 }
@@ -6113,6 +6292,7 @@ mod tests {
             order("cruiser"),
         ];
         let first = applied.iter().max().unwrap() + 1;
+        let next_seq = first + waiting.len() as u64;
         for (seq, command) in (first..).zip(waiting) {
             log.push(Stamped {
                 tick: s.clock().tick,
@@ -6126,6 +6306,7 @@ mod tests {
             snapshot,
             log,
             applied,
+            next_seq,
         }
         .encode()
         .unwrap();

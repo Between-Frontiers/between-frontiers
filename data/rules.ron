@@ -249,6 +249,13 @@
     // refusal. Off: only a balance above zero is accepted, the war ends a week later and a refusal
     // blocks until the table forgets it.
     even_peace: false,
+    // Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
+    // `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
+    // government that wants out. Declared on and holding none of the enemy's land, it signs a peace
+    // at no loss; attacking or occupying, only one that gives it something, until a year passes
+    // without land taken (data/military/war.ron, support.will). A government that has not fallen
+    // does not offer its whole country. Off: the end of the war is worth the same to every AI.
+    war_will: false,
     // PG1b (`treaty_table::rest_as_debt`, docs/treaties.pt-BR.md, "Exigência de crise"), with
     // `crisis`: a payment demanded in a crisis and accepted goes at sight up to the target's cash plus
     // the year's deficit of PG1, and the rest becomes a debt to the demander of twenty years at 5 %.

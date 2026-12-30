@@ -460,7 +460,7 @@ fn a_year_of_the_game_moves_the_peace_budget_by_the_rule() {
             .collect()
     };
     let rule = on.rules().war.unwrap().1.ai_budget.clone().unwrap();
-    let kept = (1.0 - f64::from(rule.cut_share) / 1000.0).powi(12);
+    let kept = libm::pow(1.0 - f64::from(rule.cut_share) / 1000.0, 12.0);
     let (up, up_off) = (year(&on, 100), year(&off, 100));
     for (a, b) in up.iter().zip(&up_off) {
         println!("up, per mille of GDP: on {a:.2?}, off {b:.2?}");
