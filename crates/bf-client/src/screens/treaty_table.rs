@@ -187,6 +187,20 @@ pub struct TableUi {
     pub preview: Option<Proposal>,
 }
 
+/// How long the promise the peace opens with lasts, in years.
+const PEACE_YEARS: u16 = 5;
+
+/// A clause every party gives to every other.
+fn for_both(kind: ClauseKind) -> Clause {
+    Clause {
+        kind,
+        giver: Side::All,
+        receiver: Side::All,
+        until: None,
+        note: None,
+    }
+}
+
 impl TableUi {
     /// A new draft with `other`, fixed against the country selected on the map.
     pub fn with(me: &str, other: &str) -> Self {
@@ -197,10 +211,16 @@ impl TableUi {
         }
     }
 
-    /// A new draft of the peace with `enemy`, the leader of the other side.
+    /// A new draft of the peace with `enemy`, the leader of the other side. It opens ready to be
+    /// sent, with the promise not to attack each other again: an empty table cannot be sent, and
+    /// any agreement between the two leaders ends the war.
     pub fn peace(me: &str, enemy: &str) -> Self {
+        let mut peace = empty(me, enemy);
+        peace.term_years = Some(PEACE_YEARS);
+        peace.clauses.push(for_both(ClauseKind::NonAggression));
         Self {
             title: Some("table-peace-title"),
+            draft: Some((enemy.to_owned(), peace)),
             ..Self::with(me, enemy)
         }
     }
@@ -627,6 +647,48 @@ pub(super) struct Edit {
     pub(super) border: Option<(usize, bool)>,
     /// PG1: what the clause asks beyond what its giver can pay at sight goes to a debt.
     pub(super) to_debt: Option<(usize, Fixed)>,
+    /// The clause gives way to the two recognising each other.
+    pub(super) recognise: Option<usize>,
+    /// The player pays this much more at sight, real dollars.
+    pub(super) offer: Option<f64>,
+}
+
+/// The payment of the player's on the table, and its amount.
+fn own_payment(p: &Proposal) -> Option<(usize, f64)> {
+    p.clauses
+        .iter()
+        .enumerate()
+        .find_map(|(ci, c)| match &c.kind {
+            ClauseKind::Payment { amount } if c.giver == Side::Senior => Some((ci, f(*amount))),
+            _ => None,
+        })
+}
+
+/// What a payment of the player's may add to `p` inside the catalogue's limit.
+pub(super) fn room_to_pay(p: &Proposal, cat: &ClauseCatalogue, my_gdp: f64) -> f64 {
+    let limit = cat
+        .get("payment")
+        .and_then(|d| d.limits.iter().find(|l| l.param == "amount"))
+        .map_or(f64::INFINITY, |l| f(l.max) * my_gdp);
+    (limit - own_payment(p).map_or(0.0, |(_, paid)| paid)).max(0.0)
+}
+
+/// Adds `more` to what the player pays at sight, in the payment already there or in a new one.
+fn pay_more(p: &mut Proposal, more: f64) {
+    if let Some((ci, paid)) = own_payment(p) {
+        let amount = Fixed::from_f64_lossy(paid + more);
+        set_param(&mut p.clauses[ci].kind, "amount", amount);
+        return;
+    }
+    p.clauses.push(Clause {
+        kind: ClauseKind::Payment {
+            amount: Fixed::from_f64_lossy(more),
+        },
+        giver: Side::Senior,
+        receiver: Side::Junior,
+        until: None,
+        note: None,
+    });
 }
 
 /// PG1, "the rest as a debt": payment `ci` loses `over`, and a debt of `over` with the editor's
@@ -742,6 +804,12 @@ impl Edit {
         }
         if let Some((ci, over)) = self.to_debt {
             rest_as_debt(p, cat, ci, over);
+        }
+        if let Some(c) = self.recognise.and_then(|ci| p.clauses.get_mut(ci)) {
+            *c = for_both(ClauseKind::Recognition { border: false });
+        }
+        if let Some(more) = self.offer {
+            pay_more(p, more);
         }
         if let Some(c) = self.swap.and_then(|ci| p.clauses.get_mut(ci)) {
             swap_side(c, cat, my_gdp, other_gdp);
@@ -1397,6 +1465,21 @@ pub(super) fn takes_whole(i18n: &I18n, (gone, into): &(String, String)) -> Strin
 
 /// The line of a proposal of the player's in the journal's list: who, and where it stands.
 pub fn closed_label(
+    i18n: &I18n,
+    world: Option<&World>,
+    me: &str,
+    c: &crate::treaty_view::ClosedLine,
+) -> String {
+    let said = closed_said(i18n, world, me, c);
+    let Some(back) = c.back(me) else {
+        return said;
+    };
+    let back = [("back", arg(date_long(i18n, back)))];
+    format!("{said} {}", i18n.tr_args("table-closed-again", &back))
+}
+
+/// How a proposal ended, without when it may come back.
+fn closed_said(
     i18n: &I18n,
     world: Option<&World>,
     me: &str,
