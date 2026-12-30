@@ -448,26 +448,37 @@ impl TechOrder {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TechOrders {
     pub rows: Vec<TechOrder>,
-    /// By market, the part of its room for purchases the state spends, smoothed over a quarter:
-    /// what it asks for and the market does not have costs nothing. Kept while the country has an
-    /// order; zero for the others, empty while nobody has one.
-    pub spent_share: Vec<Fixed>,
+    /// By market, what the budget's rule takes off the other purchases for each 1 000 the orders ask
+    /// for ([`line_reading`]), smoothed over a quarter. Kept while the country has an order; zero
+    /// for the others, empty while nobody has one.
+    pub line_share: Vec<Fixed>,
 }
 
 /// The least part of its room the line of an order counts the state as spending: below it an
 /// order would take more than twice its price off the other purchases.
 const SPENT_FLOOR: Fixed = Fixed::from_raw(500);
 
+/// What comes off the state's other purchases for each 1 000 an order asks for (in thousands, or
+/// the three places of [`Fixed`] would hold the average up to half a percent off): the part of it the
+/// market delivers (`None` before it buys anything: all of it), over the part of its room for
+/// purchases the state spends. What it asks for and the market does not have costs nothing on
+/// either side, so a cut of 1 in the room saves only the part of it that would be spent.
+fn line_reading(delivered: Option<Fixed>, spent: Fixed) -> Fixed {
+    delivered.unwrap_or(Fixed::ONE).max(Fixed::ZERO) * 1000 / spent.max(SPENT_FLOOR).min(Fixed::ONE)
+}
+
+/// The reading `now` of a week in the average `s`, which starts at the first one.
+fn follow(s: &mut Fixed, now: Fixed) {
+    if *s == Fixed::ZERO {
+        *s = now;
+    } else {
+        *s += (now - *s).mul_ratio(1, REVENUE_SMOOTHING);
+    }
+}
+
 impl TechOrders {
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty() && self.spent_share.is_empty()
-    }
-
-    /// The part of its room for purchases `country` spends, as the line of an order counts it.
-    pub fn spent(&self, country: usize) -> Fixed {
-        (self.spent_share.get(country).copied())
-            .filter(|s| s.is_positive())
-            .map_or(Fixed::ONE, |s| s.max(SPENT_FLOOR).min(Fixed::ONE))
+        self.rows.is_empty() && self.line_share.is_empty()
     }
 
     pub fn of(&self, country: usize, form: Form) -> Option<&TechOrder> {
@@ -512,10 +523,10 @@ impl TechOrders {
     /// Drops the reading of the purchases of who has no order.
     fn tidy(&mut self) {
         if self.rows.is_empty() {
-            self.spent_share.clear();
+            self.line_share.clear();
         }
         let rows = &self.rows;
-        for (c, s) in self.spent_share.iter_mut().enumerate() {
+        for (c, s) in self.line_share.iter_mut().enumerate() {
             if !rows.iter().any(|o| usize::from(o.country) == c) {
                 *s = Fixed::ZERO;
             }
@@ -531,12 +542,8 @@ impl TechOrders {
                 .filter(|o| usize::from(o.country) == c)
                 .map(|o| o.week)
                 .sum();
-            // A cut of 1 in the room saves only the part of it that would be spent.
-            m.ordered_line = if m.ordered == Fixed::ZERO {
-                Fixed::ZERO
-            } else {
-                m.ordered / self.spent(c)
-            };
+            let share = self.line_share.get(c).copied().unwrap_or(Fixed::ZERO);
+            m.ordered_line = m.ordered * share / 1000;
         }
     }
 }
@@ -562,8 +569,8 @@ impl HashState for TechOrders {
             o.week.hash_state(h);
             h.write_u32(o.site.map_or(u32::MAX, u32::from));
         }
-        h.write_len(self.spent_share.len());
-        for s in &self.spent_share {
+        h.write_len(self.line_share.len());
+        for s in &self.line_share {
             s.hash_state(h);
         }
     }
@@ -604,10 +611,9 @@ impl System<GameWorld> for OrdersWeek {
             self.setup.may(world, &self.tree, c, t) == Ok(o.form())
         });
         // The reading of who has an order, from its first week; nobody else keeps one.
-        out.spent_share
-            .resize(world.econ.markets.len(), Fixed::ZERO);
+        out.line_share.resize(world.econ.markets.len(), Fixed::ZERO);
         out.tidy();
-        for c in 0..out.spent_share.len() {
+        for c in 0..out.line_share.len() {
             if !out.rows.iter().any(|o| usize::from(o.country) == c) {
                 continue;
             }
@@ -622,12 +628,16 @@ impl System<GameWorld> for OrdersWeek {
             let order = world.tech_orders.buying(c).map_or(Fixed::ZERO, paid);
             let room = goods_budget(m);
             if room.is_positive() && m.budget.goods.is_positive() {
-                let now = ((m.budget.goods - bomb - order).max(Fixed::ZERO) / room).min(Fixed::ONE);
-                let s = &mut out.spent_share[c];
-                if *s == Fixed::ZERO {
-                    *s = now;
-                } else {
-                    *s += (now - *s).mul_ratio(1, REVENUE_SMOOTHING);
+                let spent = (m.budget.goods - bomb - order).max(Fixed::ZERO) / room;
+                // A programme's money is all spent.
+                let programme: Fixed = (world.tech_orders.rows.iter())
+                    .filter(|o| usize::from(o.country) == c && o.form() == Form::Programme)
+                    .map(|o| o.week)
+                    .sum();
+                let delivered = (m.ordered.is_positive()).then(|| (order + programme) / m.ordered);
+                // A week that asked for nothing says nothing of what the market delivers.
+                if delivered.is_some() || out.line_share[c] == Fixed::ZERO {
+                    follow(&mut out.line_share[c], line_reading(delivered, spent));
                 }
             }
         }
@@ -683,4 +693,44 @@ impl System<GameWorld> for OrdersWeek {
 /// A month of the practices' programme in a country with an output of `gdp` a year.
 pub fn practice_month(gdp: Fixed, cost: u16) -> Fixed {
     gdp.max(Fixed::ZERO).mul_ratio(i64::from(cost), SHARE_UNIT) / 12
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+
+    fn ratio(a: i64, b: i64) -> Fixed {
+        Fixed::from_ratio(a, b)
+    }
+
+    #[test]
+    fn what_the_market_does_not_deliver_is_not_taken_off() {
+        assert_eq!(line_reading(Some(Fixed::ZERO), ratio(7, 10)), Fixed::ZERO);
+        assert_eq!(
+            line_reading(Some(ratio(1, 2)), ratio(1, 2)),
+            Fixed::from_int(1000)
+        );
+        assert_eq!(line_reading(None, ratio(1, 2)), Fixed::from_int(2000));
+        // At most twice the price of the order.
+        assert_eq!(line_reading(None, ratio(1, 10)), Fixed::from_int(2000));
+        // Nothing delivered from the first week on: no line at all.
+        let mut s = Fixed::ZERO;
+        for _ in 0..20 {
+            follow(&mut s, line_reading(Some(Fixed::ZERO), ratio(7, 10)));
+        }
+        assert_eq!(s, Fixed::ZERO);
+    }
+
+    /// One average, over both parts together.
+    #[test]
+    fn a_new_reading_enters_the_average_once() {
+        let steady = line_reading(Some(ratio(9, 10)), ratio(3, 4));
+        let mut s = Fixed::ZERO;
+        follow(&mut s, steady);
+        follow(&mut s, steady);
+        assert_eq!(s, steady);
+        let short = line_reading(Some(ratio(6, 10)), ratio(3, 4));
+        follow(&mut s, short);
+        assert_eq!(s, steady + (short - steady).mul_ratio(1, REVENUE_SMOOTHING));
+    }
 }

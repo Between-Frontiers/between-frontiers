@@ -166,7 +166,7 @@ fn an_order_spends_holds_people_and_stops() {
     let row = asked.world().tech_orders.of(c, Form::Order).unwrap();
     assert!(row.spent.is_positive() && !row.buying.is_empty(), "{row:?}");
     // Only who has an order keeps the reading of its purchases; without one, nothing is kept.
-    let kept = &asked.world().tech_orders.spent_share;
+    let kept = &asked.world().tech_orders.line_share;
     assert!((kept.iter().enumerate()).all(|(k, s)| s.is_positive() == (k == c)));
     assert!(plain.world().tech_orders.is_empty());
     let progress = |s: &Session, t: usize| s.world().research.progress[c][t];
@@ -314,10 +314,13 @@ fn an_order_comes_out_of_the_state_s_other_purchases() {
     let cost = s.world().tech_orders.of(c, Form::Order).unwrap().week;
     assert!(cost.is_positive());
     assert_eq!(market.ordered, cost);
-    // Off comes the cost over the part of the room the state spends.
-    let spent = s.world().tech_orders.spent(c);
-    assert!(spent < Fixed::ONE && spent >= Fixed::from_ratio(1, 2));
-    let line = cost / spent;
+    // Off comes the part delivered over the part of the room the state spends.
+    let share = s.world().tech_orders.line_share[c];
+    assert!(
+        share.is_positive() && share <= Fixed::from_int(2000),
+        "{share:?}"
+    );
+    let line = cost * share / 1000;
     assert_eq!(market.ordered_line, line);
     let mut free = market.clone();
     free.ordered_line = Fixed::ZERO;
@@ -331,4 +334,5 @@ fn an_order_comes_out_of_the_state_s_other_purchases() {
     s.sim.run_until(Date::new(1955, 2, 11));
     assert_eq!(s.world().econ.markets[c].ordered, Fixed::ZERO);
     assert_eq!(s.world().econ.markets[c].ordered_line, Fixed::ZERO);
+    assert!(s.world().tech_orders.is_empty());
 }

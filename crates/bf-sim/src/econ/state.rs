@@ -194,8 +194,8 @@ pub struct Market {
     /// here).
     #[serde(skip)]
     pub ordered: Fixed,
-    /// What the budget's rule takes off the other purchases to pay for it: more than it costs,
-    /// since the state spends only part of its room (`tech_orders::TechOrders::spent_share`).
+    /// What the budget's rule takes off the other purchases to pay for it
+    /// (`tech_orders::TechOrders::line_share`).
     #[serde(skip)]
     pub ordered_line: Fixed,
 }
