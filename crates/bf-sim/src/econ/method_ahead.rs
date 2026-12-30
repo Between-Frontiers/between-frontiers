@@ -153,6 +153,8 @@ struct Country<'a> {
     wide: Vec<Fixed>,
     /// By good, what the others have to spare.
     spare: Vec<Fixed>,
+    /// By region of the world, how much its lack of hands raises the wages' share; empty: nowhere.
+    wages: Vec<Fixed>,
 }
 
 /// The plants and the markets as a run of weeks leaves them.
@@ -178,7 +180,9 @@ struct State {
     supply: Fixed,
 }
 
-/// Reads market `mi` a year from now with `shifts` and without them.
+/// Reads market `mi` a year from now with `shifts` and without them. `scarce_hands` is
+/// `Switches::wage_by_scarcity`: the wages of a state short of hands take more of the plants'
+/// value, as the week has it. The raises conceded to strikers are left out.
 pub fn ahead(
     cat: &Catalogue,
     tree: Option<&TechTree>,
@@ -186,12 +190,16 @@ pub fn ahead(
     mi: usize,
     shifts: &[Shift],
     imports: Imports,
+    scarce_hands: bool,
 ) -> Ahead {
     if mi >= world.econ.markets.len() {
         return Ahead::default();
     }
     let runs = runs(cat, world, mi);
-    let c = Country::read(cat, tree, world, mi, &runs, imports);
+    let mut c = Country::read(cat, tree, world, mi, &runs, imports);
+    if scarce_hands {
+        c.wages = scarcity::factors(cat, &world.econ);
+    }
     let changed = shifted(cat, world, mi, &runs, shifts);
     let still = c.year(tree, runs);
     let then = c.year(tree, changed);
@@ -337,6 +345,7 @@ impl<'a> Country<'a> {
             rest_local: Vec::new(),
             wide: Vec::new(),
             spare: vec![Fixed::ZERO; cat.goods.len()],
+            wages: Vec::new(),
         };
         c.beside_the_plants(runs);
         if imports == Imports::Spare {
@@ -715,7 +724,8 @@ impl<'a> Country<'a> {
             let wages = match building.public || building.informal {
                 true => value.max(Fixed::ZERO),
                 false => {
-                    value.max(Fixed::ZERO) * scarcity::labor_share(building.labor_share, Fixed::ONE)
+                    let factor = self.wages.get(x.region).copied().unwrap_or(Fixed::ONE);
+                    value.max(Fixed::ZERO) * scarcity::labor_share(building.labor_share, factor)
                 }
             };
             kinds[k][1] += value;

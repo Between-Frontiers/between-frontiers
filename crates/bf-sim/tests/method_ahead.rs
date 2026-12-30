@@ -35,7 +35,7 @@ fn only_the_change_moves_the_reading() {
     until(&mut s, Date::new(1925, 2, 3));
     let w = s.sim.world();
     let mi = country(w, "BRA");
-    let same = ahead(&cat, tree.as_deref(), w, mi, &[], Imports::Spare);
+    let same = ahead(&cat, tree.as_deref(), w, mi, &[], Imports::Spare, false);
     assert!(same.goods.iter().all(|g| g.price.still == g.price.then));
     assert!(same.kinds.iter().all(|k| k.profit.still == k.profit.then));
 
@@ -58,7 +58,15 @@ fn only_the_change_moves_the_reading() {
         to: method,
         levels: 200,
     };
-    let more = ahead(&cat, tree.as_deref(), w, mi, &[open], Imports::AsToday);
+    let more = ahead(
+        &cat,
+        tree.as_deref(),
+        w,
+        mi,
+        &[open],
+        Imports::AsToday,
+        false,
+    );
     let line = |a: &Ahead| -> GoodAhead { *a.goods.iter().find(|g| g.good == paper).unwrap() };
     let p = line(&more);
     assert!(p.demand.then > p.demand.still, "{p:?}");
@@ -81,7 +89,7 @@ fn measure_against_the_world() {
     let world = s.sim.world().clone();
     for tag in ["BRA", "GBR", "USA", "NLD", "SWE", "ARG"] {
         let mi = country(&world, tag);
-        for key in ["paper", "electricity", "transport"] {
+        for key in ["paper", "electricity", "transportation"] {
             let g = cat.goods.iter().position(|g| g.key == key).unwrap() as u16;
             let unlocks = Unlocks::new(&cat, 1926, tree.as_deref(), &world.research)
                 .with_own_input(switches.own_input_fix)
@@ -142,8 +150,17 @@ fn measure_against_the_world() {
             let control = start(main);
             let shifts = whole(&control, mi, None, kind, to);
             let t = Instant::now();
-            let read = [Imports::AsToday, Imports::Spare]
-                .map(|i| ahead(&cat, tree.as_deref(), &control, mi, &shifts, i));
+            let read = [Imports::AsToday, Imports::Spare].map(|i| {
+                ahead(
+                    &cat,
+                    tree.as_deref(),
+                    &control,
+                    mi,
+                    &shifts,
+                    i,
+                    switches.wage_by_scarcity,
+                )
+            });
             println!(
                 "  leitura: {:.1} ms as duas",
                 t.elapsed().as_secs_f64() * 1e3
