@@ -207,7 +207,7 @@ impl World {
         let first = n % dark.len();
         let last = (first + 1 + n / 8 % (dark.len() - 1)) % dark.len();
         let bands = [dark[first], light[n / 64 % light.len()], dark[last]];
-        let upright = n / 256 % 2 == 0;
+        let upright = (n / 256).is_multiple_of(2);
         let pixels = (0..SIZE[0] * SIZE[1])
             .map(|i| {
                 let (x, y) = (i % SIZE[0], i / SIZE[0]);
