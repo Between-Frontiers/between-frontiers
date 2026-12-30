@@ -133,7 +133,7 @@ pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
         }
         super::levers::SurplusUse::Repay | super::levers::SurplusUse::Keep => Fixed::ZERO,
     };
-    let planned = b.revenue_avg + super::money::deficit_room_with(m, l)
+    let planned = b.revenue_avg + super::money::deficit_room_with(m, l) * deficit_in_cash(m)
         - b.payroll
         - b.services
         - b.works
@@ -144,6 +144,53 @@ pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
     match l.purchases {
         Some(v) => rule.mul_ratio(i64::from(v), 1000),
         None => rule,
+    }
+}
+
+/// Weeks of revenue in the treasury; `None` without revenue.
+fn cash_weeks(m: &Market) -> Option<Fixed> {
+    (m.budget.revenue_avg > Fixed::ZERO).then(|| m.treasury / m.budget.revenue_avg)
+}
+
+/// How far `weeks` is from `none` (0) to `full` (1).
+fn ramp(weeks: Fixed, (none, full): (i64, i64)) -> Fixed {
+    ((weeks - Fixed::from_int(none)) / (full - none)).clamp(Fixed::ZERO, Fixed::ONE)
+}
+
+/// Weeks of revenue at which the state spends none and all of the deficit the debt rule allows,
+/// with `Switches::purchases_yield_first`. Design values: it ends above [`PAY_RESERVE_WEEKS`],
+/// so that purchases give way before the pay does.
+const DEFICIT_WEEKS: (i64, i64) = (11, 13);
+/// Weeks of revenue at which the state buys no civilian goods and all it planned, with
+/// `Switches::purchases_yield_first`. Design values: at 6 weeks half the pay is still met.
+const CIVIL_WEEKS: (i64, i64) = (6, 8);
+
+/// Share of the deficit the debt rule allows that the purchases may spend
+/// (`Switches::purchases_yield_first`; docs/state.pt-BR.md, "A compra cede antes do salário").
+/// The rule allows a deficit whether or not anybody lends it: what is not lent comes out of the
+/// cash, and with it, below [`PAY_RESERVE_WEEKS`], out of the pay. 1 with the switch off.
+pub fn deficit_in_cash(m: &Market) -> Fixed {
+    match cash_weeks(m).filter(|_| m.purchases_yield) {
+        Some(weeks) => ramp(weeks, DEFICIT_WEEKS),
+        None => Fixed::ONE,
+    }
+}
+
+/// Share of the civilian goods it planned that the state orders, given its cash
+/// (`Switches::purchases_yield_first`). The forces' goods are out of this cut. 1 with the switch
+/// off.
+pub fn civil_share(m: &Market) -> Fixed {
+    match cash_weeks(m).filter(|_| m.purchases_yield) {
+        Some(weeks) => ramp(weeks, CIVIL_WEEKS),
+        None => Fixed::ONE,
+    }
+}
+
+/// Marks the markets with `Switches::purchases_yield_first`: a rule, not state, set when the
+/// world opens and when a save does. A country born later takes its parent's mark.
+pub fn mark_purchases_yield(markets: &mut [Market], on: bool) {
+    for m in markets {
+        m.purchases_yield = on;
     }
 }
 
@@ -1570,6 +1617,126 @@ mod tests {
         assert_eq!(pay_share(&m), milli(500));
         m.treasury = Fixed::from_int(-10_000);
         assert_eq!(pay_share(&m), PAY_FLOOR);
+    }
+
+    /// A treasury alone, week by week: what it buys arrives whole, 41 of its 100 of revenue are
+    /// pay and schools, and little of the deficit the rule allows is lent.
+    struct Till {
+        m: Market,
+        /// Share of the pay met each week.
+        paid: Vec<Fixed>,
+        bought: Vec<Fixed>,
+    }
+
+    impl Till {
+        const PAY: Fixed = Fixed::from_int(20);
+        const SERVICES: Fixed = Fixed::from_int(21);
+
+        fn new(weeks_of_cash: i64, yields: bool) -> Self {
+            let mut m = Market::empty(0);
+            m.gdp_last_year = Fixed::from_int(52 * 1000);
+            m.purchases_yield = yields;
+            m.treasury = Fixed::from_int(100 * weeks_of_cash);
+            m.budget.revenue_avg = Fixed::from_int(100);
+            m.budget.interest = Fixed::from_int(9);
+            let paid = pay_share(&m);
+            m.budget.payroll = Self::PAY * paid;
+            m.budget.services = Self::SERVICES * paid;
+            Self {
+                m,
+                paid: Vec::new(),
+                bought: Vec::new(),
+            }
+        }
+
+        fn week(&mut self, revenue: Fixed) {
+            let m = &mut self.m;
+            // A market with no forces: the whole budget is civilian.
+            let bought = goods_budget(m) * civil_share(m);
+            let paid = pay_share(m);
+            m.budget.payroll = Self::PAY * paid;
+            m.budget.services = Self::SERVICES * paid;
+            let lent = if m.treasury < m.budget.revenue_avg * RESERVE_WEEKS {
+                milli(1500)
+            } else {
+                Fixed::ZERO
+            };
+            m.treasury +=
+                revenue + lent - bought - m.budget.payroll - m.budget.services - m.budget.interest;
+            let gap = revenue - m.budget.revenue_avg;
+            m.budget.revenue_avg += gap.mul_ratio(1, REVENUE_SMOOTHING);
+            self.paid.push(paid);
+            self.bought.push(bought);
+        }
+    }
+
+    #[test]
+    fn a_treasury_out_of_cash_pays_its_servants_again_if_purchases_yield() {
+        let run = |yields, revenue: i64| {
+            let mut t = Till::new(3, yields);
+            for _ in 0..104 {
+                t.week(Fixed::from_int(revenue));
+            }
+            t
+        };
+        // The defect: the pay it does not meet becomes purchases, and it never meets it again.
+        let off = run(false, 100);
+        assert!(off.paid.iter().all(|p| *p == PAY_FLOOR), "{:?}", off.paid);
+        let on = run(true, 100);
+        assert!(
+            on.paid[26..].iter().all(|p| *p == Fixed::ONE),
+            "{:?}",
+            on.paid
+        );
+        assert!(on.bought[103] < off.bought[103]);
+        // More revenue pays the servants first, and then buys.
+        let more = run(true, 120);
+        let whole = |t: &Till| t.paid.iter().position(|p| *p == Fixed::ONE);
+        assert!(whole(&more) <= whole(&on));
+        assert!(more.bought[103] > on.bought[103]);
+        let more_off = run(false, 120);
+        assert_eq!(more_off.paid[103], PAY_FLOOR);
+    }
+
+    #[test]
+    fn a_fall_of_revenue_cuts_purchases_and_not_the_pay_if_purchases_yield() {
+        let run = |yields| {
+            let mut t = Till::new(20, yields);
+            for week in 1..=208i64 {
+                // Three tenths of the revenue lost over eight weeks.
+                t.week(Fixed::from_int(100) - Fixed::from_ratio(30 * week.min(8), 8));
+            }
+            t
+        };
+        assert_eq!(run(false).paid[207], PAY_FLOOR);
+        let on = run(true);
+        assert!(on.paid.iter().all(|p| *p == Fixed::ONE), "{:?}", on.paid);
+        assert!(on.bought[207] < on.bought[0]);
+    }
+
+    #[test]
+    fn purchases_that_yield_never_pass_the_rule() {
+        // The last is a payroll no tax of the country could meet: 30 % of GDP over 7 %.
+        for (payroll, revenue) in [(20, 100), (60, 100), (300, 70)] {
+            for weeks in -5..30i64 {
+                let mut m = Market::empty(0);
+                m.gdp_last_year = Fixed::from_int(52 * 1000);
+                m.budget.revenue_avg = Fixed::from_int(revenue);
+                m.budget.payroll = Fixed::from_int(payroll);
+                m.treasury = Fixed::from_int(revenue * weeks);
+                let rule = goods_budget(&m);
+                assert_eq!(civil_share(&m), Fixed::ONE);
+                m.purchases_yield = true;
+                assert!(goods_budget(&m) <= rule, "{payroll} {revenue} {weeks}");
+                if weeks >= 13 {
+                    assert_eq!(goods_budget(&m), rule);
+                    assert_eq!(civil_share(&m), Fixed::ONE);
+                }
+                if weeks <= 6 {
+                    assert_eq!(civil_share(&m), Fixed::ZERO);
+                }
+            }
+        }
     }
 
     fn region(colony: bool, income: i64) -> Region {

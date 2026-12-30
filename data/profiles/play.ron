@@ -83,6 +83,8 @@
             "on once the 101-year runs pass (docs/politics.pt-BR.md, \"Lei que entra aos poucos\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "purchases_yield_first":
+            "on once its effect on output is measured and the owner decides (docs/state.pt-BR.md, \"A compra cede antes do salário\")",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
     },

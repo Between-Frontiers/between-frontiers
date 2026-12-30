@@ -382,7 +382,9 @@ pub fn read(
             let b = &m.budget;
             GoodsRule {
                 revenue: f(b.revenue_avg),
-                deficit_room: f(bf_sim::econ::money::deficit_room(m)),
+                deficit_room: f(
+                    bf_sim::econ::money::deficit_room(m) * bf_sim::econ::public::deficit_in_cash(m)
+                ),
                 committed: f(b.payroll + b.services + b.works + b.interest),
                 floor: f(b.payroll * GOODS_PER_PAYROLL),
                 austerity: f(austerity(m)),

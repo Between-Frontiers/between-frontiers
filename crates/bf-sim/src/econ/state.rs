@@ -189,6 +189,10 @@ pub struct Market {
     /// there, not here).
     #[serde(skip)]
     pub confidence: Option<super::confidence::Effects>,
+    /// `Switches::purchases_yield_first` (`public::mark_purchases_yield`): a rule the budget
+    /// reads, set when a world or a save opens. Not saved, not hashed.
+    #[serde(skip)]
+    pub purchases_yield: bool,
 }
 
 /// The country's laws that the economy reads.
@@ -348,6 +352,7 @@ impl Market {
             propaganda_spent: None,
             issue_last: None,
             confidence: None,
+            purchases_yield: false,
         }
     }
 }

@@ -889,6 +889,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O que os bancos emprestam ao fundo de investimento vira dívida, com juro e prazo, que o fundo paga de volta aos poupadores; a deflação aumenta o peso dela. Cada país começa 1925 com uma dívida que cresce com a renda por pessoa.",
     ),
     (
+        "purchases_yield_first",
+        "Tesouro com pouco caixa compra menos antes de atrasar salário: o déficit permitido só é gasto com 13 semanas de receita em caixa e some em 11; abaixo de 8, a compra civil cai e acaba em 6. A compra militar fica fora desse segundo corte. Desligada, o Estado gasta o déficit permitido mesmo que ninguém o empreste, e o caixa vazio corta o salário.",
+    ),
+    (
         "radium",
         "As minas de urânio trabalham pelo rádio, que os hospitais compram, e o urânio sai como subproduto.",
     ),

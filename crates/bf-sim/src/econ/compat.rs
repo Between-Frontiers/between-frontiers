@@ -133,6 +133,7 @@ impl From<MarketBeforeResearch> for Market {
             propaganda_spent: None,
             issue_last: None,
             confidence: None,
+            purchases_yield: false,
         }
     }
 }

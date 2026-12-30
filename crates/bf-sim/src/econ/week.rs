@@ -58,7 +58,28 @@ fn upkeep_orders(cat: &Catalogue, m: &Market) -> Vec<(GoodIx, Fixed)> {
 /// What the state buys this week with its goods budget. With forces (`military`), their orders
 /// come first and the rest buys the civilian part of the basket, its weights renormalized
 /// (`docs/war.pt-BR.md`, "Forças em paz"). With the list, the position its forces' orders start at.
+///
+/// Short of cash, the civilian goods give way (`public::civil_share`); the forces' orders do not.
 fn state_orders(
+    cat: &Catalogue,
+    m: &Market,
+    exists: &[bool],
+    military: Option<&[(GoodIx, Fixed)]>,
+    dividend: Option<Fixed>,
+) -> (Vec<(GoodIx, Fixed)>, usize) {
+    let (mut orders, forces) = planned_orders(cat, m, exists, military, dividend);
+    let share = public::civil_share(m);
+    if share < Fixed::ONE {
+        let armed = |g: GoodIx| cat.military.get(g as usize).copied().unwrap_or(false);
+        for (_, q) in orders[..forces].iter_mut().filter(|(g, _)| !armed(*g)) {
+            *q *= share;
+        }
+    }
+    (orders, forces)
+}
+
+/// [`state_orders`] before the cash has its say.
+fn planned_orders(
     cat: &Catalogue,
     m: &Market,
     exists: &[bool],

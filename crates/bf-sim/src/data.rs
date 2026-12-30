@@ -3454,6 +3454,10 @@ impl GameData {
                 opening: opening.as_ref(),
             },
         );
+        crate::econ::public::mark_purchases_yield(
+            &mut world.econ.markets,
+            self.switches.purchases_yield_first,
+        );
         world.farms.read(&world.econ.regions);
         world.farm_land.read(&world.econ.regions);
         world.sectors.read(&world.econ.regions);

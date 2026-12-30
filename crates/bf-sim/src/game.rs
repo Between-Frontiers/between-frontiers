@@ -3529,6 +3529,11 @@ pub struct Switches {
     /// rate plus a bank premium) and a term, paid back to the savers; nominal, so deflation
     /// raises it. Off: the lending is a flow that leaves no trace.
     pub private_debt: bool,
+    /// A state short of cash buys less before it pays its servants late
+    /// (`econ::public::deficit_in_cash`, `civil_share`): the deficit the debt rule allows is spent
+    /// only while the cash is near the reserve, and below eight weeks of revenue the civilian
+    /// purchases fall. Off: it spends that deficit whether or not anybody lends it.
+    pub purchases_yield_first: bool,
     /// C3, the confidence (`econ::confidence`, `docs/confidence.pt-BR.md`): investors', banks'
     /// and households' confidence per market, rising slowly in calm and falling at once with a
     /// loss, a panic past a threshold that fragility lowers, the bank run without deposit
@@ -4449,6 +4454,7 @@ impl Switches {
         "mobilization_levels",
         "peace_refill_by_class",
         "private_debt",
+        "purchases_yield_first",
         "radium",
         "rail_by_line",
         "relations",
@@ -4740,6 +4746,7 @@ impl Switches {
             "peace_army_budget" => self.peace_army_budget = true,
             "peace_ask_wait" => self.peace_ask_wait = true,
             "private_debt" => self.private_debt = true,
+            "purchases_yield_first" => self.purchases_yield_first = true,
             "radium" => self.radium = true,
             "rail_by_line" => self.rail_by_line = true,
             "relations" => self.relations = true,
@@ -5674,6 +5681,10 @@ impl Session {
         let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
+            crate::econ::public::mark_purchases_yield(
+                &mut world.econ.markets,
+                r.switches.purchases_yield_first,
+            );
         }
         Self {
             sim: Simulation::new(world, seed, start, schedule_with_diag(threads, rules, diag)),
@@ -5956,6 +5967,10 @@ impl Session {
         // A rule, not state: a save of before the switch takes it up on the bonds it holds.
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
+            crate::econ::public::mark_purchases_yield(
+                &mut world.econ.markets,
+                r.switches.purchases_yield_first,
+            );
         }
         number_old_cancels(&mut file, &world);
         let mut sim = Simulation::resume(

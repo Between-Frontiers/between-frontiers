@@ -216,6 +216,29 @@ de destino, também quando ele estava vazio. Vale para todo movimento do mês:
   poupança do grupo por mais gente e a morte a deixa com os que ficam (herança).
 - Sem estado novo no save.
 
+## A compra cede antes do salário (`purchases_yield_first`, desligada)
+
+**O defeito.** A compra do Estado é a receita mais o déficit que a regra da dívida permite, menos
+folha, serviços, obras e juros. O déficit permitido entra na conta mesmo que ninguém o empreste; o
+que falta sai do caixa. Abaixo de 8 semanas de receita o Tesouro passa a pagar só parte da folha
+(`public::pay_share`), e o que ele deixa de pagar volta para a compra na semana seguinte.
+
+**A regra.** O caixa, em semanas de receita, corta a compra em dois passos:
+
+| Caixa | O que muda |
+|---|---|
+| 13 semanas ou mais | nada |
+| de 13 a 11 | o déficit permitido cai em linha reta até zero (`public::deficit_in_cash`) |
+| de 8 a 6 | a compra civil cai em linha reta até zero (`public::civil_share`) |
+
+- O primeiro passo termina acima de 8 semanas para que a compra ceda antes da folha. Ele encolhe o
+  orçamento de compras inteiro, e com ele o teto militar.
+- O segundo não toca as encomendas das forças. O piso de 0,6 da folha não segura a compra civil.
+- Vale também para o jogador, como os freios de dívida e de juro.
+- 13, 11, 8 e 6 são valores de desenho, sem medida histórica por trás.
+- Sem estado novo no save: a marca fica no mercado (`Market::purchases_yield`) e é posta quando o
+  mundo ou o save abre.
+
 ## Moeda, banco central e dívida
 
 Fatia 3c. Os livros da simulação continuam em unidades reais (dólar a preço-base de 1925), que
