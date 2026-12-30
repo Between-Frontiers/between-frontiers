@@ -96,7 +96,8 @@ pub fn show(ui: &mut Ui, screen: Rect, shared: &Shared, sheet: &mut Sheet) -> bo
             &i18n.tr_args("keys-sheet-basis", &[("editor", Arg::String(editor))]),
         );
         // Each opening starts from the whole sheet.
-        if !std::mem::replace(&mut sheet.begun, true) {
+        let opening = !std::mem::replace(&mut sheet.begun, true);
+        if opening {
             list_tools::clear(ui.ctx(), "keys-sheet");
         }
         let mut tools = ListTools::new("keys-sheet", rows(shared)).always();
@@ -107,11 +108,9 @@ pub fn show(ui: &mut Ui, screen: Rect, shared: &Shared, sheet: &mut Sheet) -> bo
         }
         let (rows, field) =
             tools.show_field(ui, i18n, |r| format!("{} {}", r.name, r.keys.join(" ")));
-        // The search takes the keyboard on opening.
-        if let Some(field) = field
-            && ui.memory(|m| m.focused().is_none())
-            && !field.lost_focus()
-        {
+        // The search takes the keyboard on opening, and only then: once Escape has left it, the
+        // next one closes the sheet.
+        if let Some(field) = field.filter(|_| opening) {
             field.request_focus();
         }
         egui::ScrollArea::vertical()

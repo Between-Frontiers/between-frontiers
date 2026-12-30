@@ -4983,8 +4983,6 @@ fn budget_and_works_at_the_floor() {
             h.run_steps(1);
         }
         h.key_press(egui::Key::G);
-        h.run_steps(4);
-        h.key_press(egui::Key::B);
         h.run_steps(8);
         keep(&mut h, &format!("250-budget-top-{tag}"));
         for lever in [

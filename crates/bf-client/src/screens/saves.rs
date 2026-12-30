@@ -353,7 +353,13 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
             let selected = state.selected.and_then(|i| shared.saves.get(i)).cloned();
             match selected {
                 Some(save) if !state.creating => {
-                    points_panel(state, shared, ui, side_rect, save, &mut out)
+                    // On a short screen the panel itself scrolls: its buttons stay within reach.
+                    egui::ScrollArea::vertical()
+                        .id_salt("campaign-side")
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            points_panel(state, shared, ui, side_rect, save, &mut out);
+                        });
                 }
                 // The rules come after the buttons, and may not fit a low window.
                 _ => {
@@ -1099,7 +1105,7 @@ fn points_panel(
             let date = date_long(&shared.i18n, p.date);
             format!("{name} {} {date}", kind_label(shared, p))
         });
-    let list_h = (side.bottom() - ui.cursor().top() - space::XL - 64.0).max(48.0);
+    let list_h = (side.bottom() - ui.cursor().top() - space::XL - 64.0).max(80.0);
     let mut open_now = false;
     egui::ScrollArea::vertical()
         .id_salt("points")
