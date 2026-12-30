@@ -6,14 +6,34 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use egui::{Pos2, Rect, Shape, Stroke};
+use egui::{Pos2, Rect, Shape, Stroke, pos2};
 
-use super::Camera;
 use super::theatre_ink::{InkCallback, Lines, Uniforms, Weight};
 use super::theatres::{STEPS, level, thinned};
+use super::{Camera, MapData};
 use crate::power_view::PowerView;
 use crate::world::World;
 use bf_ui_kit::palette::map as colors;
+
+/// The middle of a state, on its own ground: a bay or a neighbour may lie at the middle of its
+/// box, and then the province nearest to it that owns its own middle takes the mark.
+pub(super) fn middle(world: &World, map: &MapData, id: u16) -> Option<Pos2> {
+    let state = world.states.get(usize::from(id).checked_sub(1)?)?;
+    let center = pos2(state.def.center.0, state.def.center.1);
+    let mine = |p: Pos2| {
+        let there = usize::from(map.id_at(p));
+        there != 0 && map.state_of.get(there) == Some(&id)
+    };
+    if mine(center) {
+        return Some(center);
+    }
+    let nearest = (world.provinces.iter())
+        .filter(|p| map.state_of.get(usize::from(p.def.id)) == Some(&id))
+        .map(|p| pos2(p.def.center.0, p.def.center.1))
+        .filter(|p| mine(*p))
+        .min_by(|a, b| a.distance_sq(center).total_cmp(&b.distance_sq(center)));
+    Some(nearest.unwrap_or(center))
+}
 
 /// A stretch of border between two states, or of coast.
 struct Stretch {
@@ -50,6 +70,11 @@ impl StateBorders {
                 })
                 .collect(),
         )
+    }
+
+    /// The states on the sides of each stretch (from 1; 0 is none), its points and its box.
+    pub(super) fn stretches(&self) -> impl Iterator<Item = ([u16; 2], &[Pos2], Rect)> {
+        (self.0.iter()).map(|b| (b.states, b.points.as_slice(), b.around))
     }
 
     /// The outline of the states `lit` (index in `World::states`), coast and all: ink on paper.

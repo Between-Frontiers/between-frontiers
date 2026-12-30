@@ -165,3 +165,16 @@ tip-fronts-open = No front: { $km } km uncovered
 tip-fronts-objective = Objective of the front against { ART($enemy) }
 points-reason-front = Before leaving line without a front
 fronts-see = See the front on the map
+fronts-map-coming = +{ $men } on the way
+fronts-map-coming-in = +{ $men } in { $days ->
+    [one] 1 day
+   *[other] { $days } days
+}
+fronts-map-coming-within = +{ $men } within { $days ->
+    [one] 1 day
+   *[other] { $days } days
+}
+tip-fronts-click = Click to open this front in the War window.
+tip-fronts-line = Line without a front
+tip-fronts-line-click = Nobody defends here: the enemy walks in where it attacks.
+    Click to make a front.

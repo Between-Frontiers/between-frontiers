@@ -354,6 +354,12 @@ fn pick_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     out
 }
 
+/// The states of a front and, hatched, its objective: paler than its line, which is
+/// drawn over them in the full colour.
+pub fn front_fill(c: Rgb) -> [u8; 4] {
+    mix(c, colors::FRONT_PAPER, 0.6)
+}
+
 fn fronts_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     for c in &mut out {
         *c = faded((c[0], c[1], c[2]));
@@ -366,10 +372,11 @@ fn fronts_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
     for f in &v.fronts {
         let c = colors::FRONTS[f.colour];
         for s in &f.states {
-            by_state.insert(*s, opaque(c));
+            by_state.insert(*s, front_fill(c));
         }
         if let Some(o) = f.objective {
-            by_state.insert(o, hatched(c));
+            let [r, g, b, _] = front_fill(c);
+            by_state.insert(o, hatched([r, g, b]));
         }
     }
     for (s, _) in &v.uncovered {

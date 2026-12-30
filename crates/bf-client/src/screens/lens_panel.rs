@@ -1872,7 +1872,7 @@ fn fronts_legend(ui: &mut Ui, i18n: &I18n, world: &World) {
         let c = map_colors::FRONTS[f.colour];
         swatch(
             ui,
-            opaque(c),
+            crate::map::lens::front_fill(c),
             false,
             &i18n.tr_args(
                 "legend-fronts-front",
@@ -1885,7 +1885,8 @@ fn fronts_legend(ui: &mut Ui, i18n: &I18n, world: &World) {
     }
     if let Some(f) = v.fronts.first() {
         let c = map_colors::FRONTS[f.colour];
-        swatch(ui, opaque(c), true, &i18n.tr("legend-fronts-objective"));
+        let c = crate::map::lens::front_fill(c);
+        swatch(ui, c, true, &i18n.tr("legend-fronts-objective"));
     }
     swatch(
         ui,

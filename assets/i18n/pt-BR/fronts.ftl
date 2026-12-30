@@ -177,3 +177,16 @@ tip-fronts-open = Sem frente: { $km } km descobertos
 tip-fronts-objective = Objetivo da frente contra { ART($enemy) }
 points-reason-front = Antes de deixar linha sem frente
 fronts-see = Ver a frente no mapa
+fronts-map-coming = +{ $men } a caminho
+fronts-map-coming-in = +{ $men } em { $days ->
+    [1] 1 dia
+   *[other] { $days } dias
+}
+fronts-map-coming-within = +{ $men } em até { $days ->
+    [1] 1 dia
+   *[other] { $days } dias
+}
+tip-fronts-click = Clique para abrir esta frente na janela Guerra.
+tip-fronts-line = Linha sem frente
+tip-fronts-line-click = Ninguém defende aqui: o inimigo entra sem combate onde atacar.
+    Clique para criar uma frente.
