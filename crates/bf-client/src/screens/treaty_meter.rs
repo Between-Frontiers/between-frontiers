@@ -77,6 +77,7 @@ pub fn read(w: &Weighed, half: f64) -> Reading {
             return says(None, words, 0.0, false);
         }
         Some(Bar::Country) => return says(None, "out-fights-on", 0.0, false),
+        Some(Bar::War) => return says(None, "out-will-land", 0.0, false),
         Some(Bar::Cash) => return says(None, "table-meter-cash", 0.0, false),
         Some(Bar::Member) => return says(None, "table-meter-member", 0.0, false),
         None => {}
@@ -321,6 +322,7 @@ mod tests {
             members: Vec::new(),
             war: None,
             standing: None,
+            will: None,
         }
     }
 
@@ -362,7 +364,7 @@ mod tests {
         let peace = read(&weighed(&loses, 90.0, None), 100.0);
         assert_eq!((peace.words, peace.amount), ("table-meter-accepts", 60.0));
         let gains = [(ValueTerm::Money, 90.0)];
-        for bar in [Bar::Land, Bar::Country, Bar::Cash, Bar::Member] {
+        for bar in [Bar::Land, Bar::Country, Bar::War, Bar::Cash, Bar::Member] {
             let r = read(&weighed(&gains, 0.0, Some(bar)), 100.0);
             assert!(r.at.is_none() && !r.signs, "{bar:?}");
         }

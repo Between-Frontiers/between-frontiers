@@ -543,6 +543,21 @@ out-see = See the clause
 out-recognise = Swap for mutual recognition
 out-weighs = weighs most: { $term }
 out-gains-nothing = The agreement brings { ART($country) } no gain at all. Offer something
+out-will-fights = Still wants the war: signs only if it gains something
+out-will-holds = Signs a peace at no loss, but does not pay for one
+out-will-land = { ART($country, caps: 1) } { V($country, "refuses", "refuse") } to give land while { V($country, "it wants", "they want") } the war
+out-will-land-line = Remove the clause, or fight on until the government wants out
+out-will-weighs = What weighs most against the agreement: { $term }.
+out-will-declared = { ART($country, caps: 1) } started this war and will not sign a peace without a gain.
+out-will-occupies = { ART($country, caps: 1) } { V($country, "holds", "hold") } land of the enemy and will not sign a peace without a gain.
+out-will-demand = { V($country, "It also signs", "They also sign") } for what { V($country, "it", "they") } went to war for.
+out-will-still = { $weeks ->
+    [one] After { $weeks } week with no advance by either side, { V($country, "it accepts", "they accept") } a peace at no loss.
+   *[other] After { $weeks } weeks with no advance by either side, { V($country, "it accepts", "they accept") } a peace at no loss.
+}
+out-will-support = { V($country, "It wants", "They want") } out with support for the war below { $floor } (now { $support }).
+out-will-power = Or with combat power below { $floor } of the enemy's (now { $power }).
+out-will-power-above = Or with combat power below { $floor } of the enemy's (now above it).
 out-falls-support = The government falls with support for the war below { $floor } (now { $support }).
 out-falls-land = Or with { $threshold } of the people under occupation (now { $share }).
 out-falls-countdown = { $weeks ->

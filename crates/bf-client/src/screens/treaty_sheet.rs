@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, LimitUnit, Proposal};
+use bf_sim::war::will::Stance;
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold, stamp, typed, typed_bold};
 use bf_ui_kit::tokens::{color, control, dossier, size, space};
 use bf_ui_kit::{Button, ButtonSize, Icon, paint_icon};
@@ -31,7 +32,7 @@ use super::treaty_table::{
 use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money, money_short, state_name};
-use crate::treaty_view::{Bar, ClauseNote, Likely, Weighed};
+use crate::treaty_view::{Bar, ClauseNote, Likely, Weighed, Will};
 use crate::world::World;
 
 /// What the sheets are drawn from.
@@ -354,6 +355,18 @@ pub(super) fn outcome(
                 ..plain(Mark::No, country("out-fights-on"), line)
             };
         }
+        Some(Bar::War) => {
+            let undo = veto.map(|(ci, ..)| (i18n.tr("out-remove"), Act::Remove(ci)));
+            return Outcome {
+                tip: w.will.as_ref().map(|x| wants_out_when(i18n, &other, x)),
+                acts: undo.into_iter().collect(),
+                ..plain(
+                    Mark::No,
+                    country("out-will-land"),
+                    i18n.tr("out-will-land-line"),
+                )
+            };
+        }
         Some(Bar::Cash) => {
             return plain(Mark::No, country("table-meter-cash"), String::new());
         }
@@ -424,6 +437,24 @@ pub(super) fn outcome(
             forecast(i18n.tr("out-last-round")),
         ),
         Some(Likely::Refuse(why)) => {
+            // `Switches::war_will`: the balance alone does not say why a peace is refused.
+            let will = (w.will.as_ref()).filter(|_| w.ends_war(me) == Some(true));
+            if let Some((x, key)) = will.and_then(|x| Some((x, will_line(x.reading.stance)?))) {
+                let mut line = i18n.tr(key);
+                if total != 0.0 {
+                    line = format!("{balance} · {line}");
+                }
+                let mut tip = wants_out_when(i18n, &other, x);
+                if let Some(t) = why {
+                    let term = i18n.tr(&format!("term-{}", t.key()));
+                    let weighs = says(i18n, "out-will-weighs", &[("term", term)]);
+                    tip = format!("{weighs}\n\n{tip}");
+                }
+                return Outcome {
+                    tip: Some(tip),
+                    ..plain(Mark::No, country("out-refuses"), forecast(line))
+                };
+            }
             let line = match why {
                 Some(t) => {
                     let term = i18n.tr(&format!("term-{}", t.key()));
@@ -442,6 +473,54 @@ pub(super) fn outcome(
 
 fn per_mille(i18n: &I18n, x: i64) -> String {
     super::budget::pct(i18n, x as f64 / 10.0, 0)
+}
+
+/// What a peace has to be for a government that still wants the war; `None` when it wants out.
+fn will_line(stance: Stance) -> Option<&'static str> {
+    match stance {
+        Stance::Fights => Some("out-will-fights"),
+        Stance::Holds | Stance::Stalled => Some("out-will-holds"),
+        Stance::WantsOut => None,
+    }
+}
+
+/// Why it still wants the war, what it would sign for, and what makes it want out, with the
+/// numbers of the rule and of today.
+fn wants_out_when(i18n: &I18n, other: &str, x: &Will) -> String {
+    let r = &x.reading;
+    let country = |key: &str| says(i18n, key, &[("country", other.to_owned())]);
+    let mut out = Vec::new();
+    if r.stance == Stance::Fights {
+        out.push(country(if r.declared {
+            "out-will-declared"
+        } else {
+            "out-will-occupies"
+        }));
+        if x.demand {
+            out.push(country("out-will-demand"));
+        }
+        let weeks = [
+            ("country", arg(other.to_owned())),
+            ("weeks", Arg::Num(f64::from(x.still_weeks))),
+        ];
+        out.push(i18n.tr_args("out-will-still", &weeks));
+    }
+    let support = [
+        ("country", other.to_owned()),
+        ("floor", per_mille(i18n, i64::from(r.peace))),
+        ("support", per_mille(i18n, i64::from(r.support))),
+    ];
+    out.push(says(i18n, "out-will-support", &support));
+    if let Some((now, floor)) = x.power {
+        let floor = ("floor", per_mille(i18n, i64::from(floor)));
+        out.push(if now > 1000 {
+            says(i18n, "out-will-power-above", &[floor])
+        } else {
+            let now = ("power", per_mille(i18n, i64::from(now)));
+            says(i18n, "out-will-power", &[floor, now])
+        });
+    }
+    out.join("\n\n")
 }
 
 /// What brings the enemy's government down, and how far it is.
@@ -2725,6 +2804,7 @@ mod tests {
             members: Vec::new(),
             war: None,
             standing: None,
+            will: None,
             proposal: Proposal {
                 side_a: vec!["GBR".into()],
                 side_b: vec!["FRA".into()],
@@ -2769,6 +2849,91 @@ mod tests {
     fn the_answer_is_the_one_of_the_simulation_and_not_the_sign_of_the_balance() {
         let w = weighed(vec![(payment(), false)], 5.0e9, Likely::Refuse(None));
         assert_eq!(read(&w, 1, false).mark, Mark::No);
+    }
+
+    /// How France stands in its war against Britain, with the numbers of `data/military/war.ron`.
+    fn at_war(w: &mut Weighed, stance: Stance, power: u32) {
+        w.war = Some(crate::treaty_view::WarBetween {
+            our_leader: "GBR".into(),
+            their_leader: "FRA".into(),
+        });
+        w.will = Some(Will {
+            reading: bf_sim::war::will::Reading {
+                war: 1,
+                stance,
+                declared: stance == Stance::Fights,
+                occupies: false,
+                support: 620,
+                peace: 300,
+            },
+            power: Some((power, 333)),
+            still_weeks: 52,
+            demand: false,
+        });
+    }
+
+    /// `Switches::war_will`: the refusal of a peace says what the other side would sign, and
+    /// under the pointer what makes it want out, with the numbers of the rule and of today.
+    #[test]
+    fn a_refused_peace_says_who_still_wants_the_war() {
+        let i18n = i18n();
+        let mut w = weighed(Vec::new(), 0.0, Likely::Refuse(None));
+        w.proposal.clauses = vec![Clause {
+            kind: ClauseKind::NonAggression,
+            giver: Side::All,
+            receiver: Side::All,
+            until: None,
+            note: None,
+        }];
+        let nothing = says(&i18n, "out-gains-nothing", &[("country", "France".into())]);
+        assert_eq!(read(&w, 1, false).line, nothing);
+
+        at_war(&mut w, Stance::Fights, 1500);
+        let said = read(&w, 1, false);
+        assert_eq!(said.mark, Mark::No);
+        assert_eq!(said.line, i18n.tr("out-will-fights"));
+        let tip = said.tip.expect("the numbers");
+        for n in ["52", "30", "62", "33"] {
+            assert!(tip.contains(n), "{n} in {tip}");
+        }
+        assert!(!tip.contains("150"), "stronger than the enemy: {tip}");
+
+        // Attacked, it refuses what costs it something: the balance stays on the line.
+        w.other_account.total = -2.0e9;
+        w.likely = Some(Likely::Refuse(Some(bf_sim::treaty::ValueTerm::Money)));
+        at_war(&mut w, Stance::Holds, 800);
+        let said = read(&w, 1, false);
+        assert!(
+            said.line.ends_with(&i18n.tr("out-will-holds")),
+            "{}",
+            said.line
+        );
+        let tip = said.tip.expect("the numbers");
+        assert!(tip.contains("80") && !tip.contains("52"), "{tip}");
+
+        // Who wants out refuses by the balance alone, and so does who cannot end the war.
+        at_war(&mut w, Stance::WantsOut, 200);
+        assert_eq!(read(&w, 1, false).tip, None);
+        at_war(&mut w, Stance::Holds, 800);
+        w.war.as_mut().unwrap().their_leader = "ITA".into();
+        assert_eq!(read(&w, 1, false).tip, None);
+    }
+
+    /// Money does not buy the land of who still wants the war: the clause goes, nothing is offered.
+    #[test]
+    fn land_kept_by_the_war_is_taken_off_and_not_paid_for() {
+        let mut w = weighed(
+            vec![(payment(), true), (cession(), false)],
+            1.0e9,
+            Likely::Refuse(Some(bf_sim::treaty::ValueTerm::Territory)),
+        );
+        at_war(&mut w, Stance::Holds, 800);
+        w.bar = Some(Bar::War);
+        w.veto = Some((1, Vec::new()));
+        let said = read(&w, 1, false);
+        let acts: Vec<Act> = said.acts.into_iter().map(|a| a.1).collect();
+        assert_eq!((said.mark, acts), (Mark::No, vec![Act::Remove(1)]));
+        assert!(said.tip.is_some());
     }
 
     #[test]
