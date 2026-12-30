@@ -247,7 +247,14 @@ pub struct FolderRoom {
     pub bounds: Rect,
     /// The top left corner of every folder, until the player moves one.
     pub corner: Pos2,
+    /// The rack stands at the left of `bounds`, or at the right: no folder goes over it.
+    rack_left: bool,
+    rack_right: bool,
 }
+
+/// What stays in sight of a folder moved partly off the screen, to pull it back by: this much of
+/// its width, and of its height from the top.
+const REACH: Vec2 = vec2(160.0, 64.0);
 
 impl FolderRoom {
     /// The size a folder has on a screen that leaves room for it.
@@ -272,12 +279,30 @@ impl FolderRoom {
         Self {
             bounds,
             corner: pos2(bounds.left(), screen.top() + top),
+            rack_left: rack.is_some_and(|r| r.center().x < screen.center().x),
+            rack_right: rack.is_some_and(|r| r.center().x >= screen.center().x),
         }
     }
 
+    /// Where a folder of `size` moved to `at` stands: it may leave the screen in part, but for
+    /// its top, and never lies over the rack.
+    fn reachable(&self, at: Pos2, size: Vec2) -> Pos2 {
+        let b = self.bounds;
+        let low = match self.rack_left {
+            true => b.left(),
+            false => b.left() + REACH.x - size.x,
+        };
+        let high = match self.rack_right {
+            true => b.right() - size.x,
+            false => b.right() - REACH.x,
+        };
+        let foot = (b.bottom() - REACH.y).max(b.top());
+        pos2(at.x.min(high).max(low), at.y.clamp(b.top(), foot))
+    }
+
     /// The rectangle of a folder that asks for `want`: at the corner, or where the player left the
-    /// last one, never off `bounds`. One that asks for more than [`Self::SIZE`] grows from that
-    /// corner only as far as there is room.
+    /// last one, always within reach. One that asks for more than [`Self::SIZE`] grows only as far
+    /// as there is room from the corner on.
     pub fn rect(&self, place: &WindowPlace, want: Vec2) -> Rect {
         let left = self.bounds.max - self.corner;
         let size = place.size.map(Vec2::from);
@@ -285,30 +310,22 @@ impl FolderRoom {
             .unwrap_or(Self::SIZE.min(left))
             .max(Self::MIN)
             .min(self.bounds.size());
-        let at = clamp_into(
-            Rect::from_min_size(self.corner + Vec2::from(place.offset), sure),
-            self.bounds,
-        )
-        .min;
-        let room = self.bounds.max - at;
         let size = if size.is_some() {
             sure
         } else {
-            want.max(Self::MIN).min(vec2(room.x, room.y.min(sure.y)))
+            let room = vec2(left.x.max(sure.x), sure.y);
+            want.max(Self::MIN).min(room)
         };
+        let at = self.reachable(self.corner + Vec2::from(place.offset), size);
         Rect::from_min_size(at, size)
     }
 
     /// The rectangle of a folder that takes all there is from the corner on, and no less than
     /// `least`.
     pub fn rest(&self, place: &WindowPlace, least: Vec2) -> Rect {
-        let at = self.corner + Vec2::from(place.offset);
-        let far = self.bounds.max - least.min(self.bounds.size());
-        let at = pos2(
-            at.x.clamp(self.bounds.left(), far.x),
-            at.y.clamp(self.bounds.top(), far.y),
-        );
-        Rect::from_min_max(at, self.bounds.max)
+        let least = least.min(self.bounds.size());
+        let at = self.reachable(self.corner + Vec2::from(place.offset), least);
+        Rect::from_min_size(at, (self.bounds.max - at).max(least))
     }
 }
 

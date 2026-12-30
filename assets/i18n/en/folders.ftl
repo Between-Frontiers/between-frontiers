@@ -245,3 +245,7 @@ folder-move-cap-up = { $when }, deficit cap: from { $from } to { $to } of GDP a 
 folder-move-cap-down = { $when }, deficit cap: from { $from } to { $to } of GDP a year. { $why }
 folder-move-purchases = { $when }, state purchases: from { $from } to { $to } of the budget. { $why }
 folder-motive-war-over = The country is no longer at war.
+
+## The mark at the top of the folders
+window-move = Move the folder
+window-move-tip = Drag to move; two clicks put it back in its place.

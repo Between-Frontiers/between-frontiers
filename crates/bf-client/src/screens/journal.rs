@@ -696,7 +696,7 @@ pub fn show(
     } else {
         FolderRoom::SIZE
     };
-    let (rect, moved) = super::window_frame(ui, "journal", room, place, want);
+    let (rect, moved) = super::window_frame(ui, i18n, "journal", room, place, want);
     out.place_done |= moved;
     if window.picked.as_deref() == Some(OPEN_WAR) {
         window.picked = None;

@@ -13,7 +13,8 @@ use bf_client::hud::{FOLDER, Layout, PanelId, WindowPlace};
 use bf_client::screens::Screen;
 use bf_client::screens::folders_rail::{Folder, GROUPS};
 use bf_client::screens::government::Tab;
-use egui::{Key, Modifiers, Rect, vec2};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers, Pos2, Rect, vec2};
 use egui_kittest::Harness;
 
 /// The names every folder's window may have on the screen.
@@ -252,18 +253,13 @@ fn every_folder_opens_at_the_same_corner() {
                 };
                 layout.set_folder(FOLDER, place);
                 h.run_steps(2);
-                corner = corner.map(|c: egui::Pos2| c + vec2(40.0, 20.0));
+                corner = corner.map(|c: Pos2| c + vec2(40.0, 20.0));
             }
             for (icon, ..) in RACK {
                 click(&mut h, icon);
                 let at = drawn(&h)[0].1.min;
                 let want = *corner.get_or_insert(at);
-                // The room left may be less than the smallest a folder takes: it then steps back.
-                let short = moved && size.x < 1300.0;
-                assert!(
-                    (at - want).length() < 1.0 || (short && at.x <= want.x && at.y <= want.y),
-                    "{icon} at {at:?}, not {want:?}"
-                );
+                assert!((at - want).length() < 1.0, "{icon} at {at:?}, not {want:?}");
             }
             press(&mut h, ESCAPE);
         }
@@ -330,4 +326,152 @@ fn an_older_layout_opens_with_no_panel_left_over() {
     assert!(!new.panels.contains_key("population"));
     assert_eq!(new.folder(FOLDER), WindowPlace::default());
     assert_eq!(PanelId::from_key("population"), None);
+}
+
+const HANDLE: &str = "Move the folder";
+
+/// A point of the window's bare paper, away from all that has a name.
+fn paper(h: &Harness<'_, App>, window: Rect) -> Pos2 {
+    let named: Vec<Rect> = nodes(h)
+        .into_iter()
+        .filter(|n| !n.label.is_empty() && n.rect.area() < window.area() * 0.5)
+        .map(|n| n.rect.expand(3.0))
+        .collect();
+    let inside = window.intersect(h.ctx.content_rect()).shrink(24.0);
+    (0..60)
+        .flat_map(|y| (0..60).map(move |x| vec2(x as f32, y as f32) / 60.0))
+        .map(|at| inside.min + at * inside.size())
+        .filter(|p| p.y > window.top() + 60.0)
+        .find(|p| !named.iter().any(|r| r.contains(*p)))
+        .expect("bare paper")
+}
+
+/// The first control of `role` in sight in the window.
+fn control(h: &Harness<'_, App>, window: Rect, role: Role) -> Option<Pos2> {
+    nodes(h)
+        .iter()
+        .filter(|n| n.role == role && !n.scrolled && n.label != HANDLE)
+        .map(|n| n.shown)
+        .find(|r| r.is_positive() && window.contains_rect(*r))
+        .map(|r| r.center())
+}
+
+/// Every folder moves by the mark at its top, by its edge, by its paper and by its page tabs, and
+/// not by a button; a click on a tab only turns the page, and two on the mark put it back.
+#[test]
+fn a_folder_moves_by_all_but_its_controls() {
+    let by = vec2(60.0, 40.0);
+    for size in [vec2(1280.0, 720.0), vec2(1920.0, 1080.0)] {
+        let (mut h, user) = opened(&format!("move-{}", size.x), size);
+        let mut out = Vec::new();
+        let mut tabs = 0;
+        for (icon, ..) in RACK {
+            click(&mut h, icon);
+            let home = drawn(&h)[0].1;
+            let mark = |h: &Harness<'_, App>| {
+                let all = nodes(h);
+                let mark = all.iter().find(|n| n.label == HANDLE);
+                mark.unwrap_or_else(|| panic!("{icon}: no mark"))
+                    .rect
+                    .center()
+            };
+            let mut from = vec![
+                ("mark", mark(&h)),
+                ("paper", paper(&h, home)),
+                ("edge", Pos2::new(home.left() + 3.0, home.center().y)),
+            ];
+            if matches!(icon, "Economy" | "Defence") {
+                let tab = control(&h, home, Role::RadioButton);
+                from.push(("tab", tab.unwrap_or_else(|| panic!("{icon}: no tab"))));
+                tabs += 1;
+            }
+            for (part, at) in from {
+                pen_case::drag(&mut h, &[at, at + by * 0.5, at + by]);
+                let moved = drawn(&h)[0].1.min - home.min;
+                if (moved - by).length() > 1.5 {
+                    out.push(format!("{size} {icon} by its {part} at {at:?}: {moved:?}"));
+                }
+                // Two clicks on the mark put it back.
+                let at = mark(&h);
+                for _ in 0..2 {
+                    pen_case::drag(&mut h, &[at, at]);
+                }
+                let left = drawn(&h)[0].1.min - home.min;
+                if left.length() > 0.5 {
+                    out.push(format!(
+                        "{size} {icon} after its {part}: {left:?} from home"
+                    ));
+                    h.state_mut()
+                        .shared
+                        .hud
+                        .layout
+                        .set_folder(FOLDER, WindowPlace::default());
+                    h.run_steps(2);
+                }
+                // Not three clicks in a row with what comes next.
+                h.run_steps(40);
+            }
+            let button = control(&h, home, Role::Button)
+                .unwrap_or_else(|| panic!("{icon}: no button in sight"));
+            pen_case::drag(&mut h, &[button, button + by * 0.5, button + by]);
+            let all = drawn(&h);
+            if all.len() != 1 || (all[0].1.min - home.min).length() > 0.5 {
+                out.push(format!("{size} {icon} by a button at {button:?}: {all:?}"));
+            }
+            if matches!(icon, "Economy" | "Defence") {
+                let tab = control(&h, home, Role::RadioButton).expect("a tab");
+                pen_case::drag(&mut h, &[tab, tab]);
+                let left = drawn(&h)[0].1.min - home.min;
+                if left.length() > 0.5 {
+                    out.push(format!("{size} {icon}: a click on a tab moved it {left:?}"));
+                }
+            }
+            press(&mut h, ESCAPE);
+        }
+        assert_eq!(tabs, 2);
+        assert!(out.is_empty(), "{}", out.join("\n"));
+        let _ = std::fs::remove_dir_all(&user);
+    }
+}
+
+/// Dragged far, a folder leaves the screen in part and can still be pulled back, also when the
+/// screen shrinks; the place is written with the layout.
+#[test]
+fn a_folder_never_leaves_the_reach_of_the_pointer() {
+    let (mut h, user) = opened("reach", vec2(1920.0, 1080.0));
+    for (icon, ..) in RACK {
+        click(&mut h, icon);
+        let mark = |h: &Harness<'_, App>| {
+            let all = nodes(h);
+            all.iter().find(|n| n.label == HANDLE).expect("a mark").rect
+        };
+        let from = mark(&h).center();
+        let far = Pos2::new(1910.0, 1070.0);
+        pen_case::drag(&mut h, &[from, far - vec2(50.0, 50.0), far]);
+        let out = drawn(&h)[0].1;
+        let screen = h.ctx.content_rect();
+        assert!(!screen.contains_rect(out), "{icon} held at {out:?}");
+        for size in [vec2(1920.0, 1080.0), vec2(1280.0, 720.0)] {
+            h.set_size(size);
+            h.run_steps(4);
+            let (screen, mark) = (h.ctx.content_rect(), mark(&h));
+            assert!(screen.contains_rect(mark), "{icon} at {size}: {mark:?}");
+            let was = drawn(&h)[0].1.min;
+            let at = mark.center();
+            pen_case::drag(
+                &mut h,
+                &[at, at - vec2(60.0, 60.0), at - vec2(120.0, 120.0)],
+            );
+            let moved = drawn(&h)[0].1.min - was;
+            assert!(moved.x < -60.0 && moved.y < -60.0, "{icon}: {moved:?}");
+        }
+        h.set_size(vec2(1920.0, 1080.0));
+        h.state_mut()
+            .shared
+            .hud
+            .layout
+            .set_folder(FOLDER, WindowPlace::default());
+        press(&mut h, ESCAPE);
+    }
+    let _ = std::fs::remove_dir_all(&user);
 }

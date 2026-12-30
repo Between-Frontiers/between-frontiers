@@ -245,3 +245,7 @@ folder-move-cap-up = { $when }, teto de déficit: de { $from } para { $to } do P
 folder-move-cap-down = { $when }, teto de déficit: de { $from } para { $to } do PIB por ano. { $why }
 folder-move-purchases = { $when }, compras do Estado: de { $from } para { $to } do orçamento. { $why }
 folder-motive-war-over = O país não está mais em guerra.
+
+## A marca no alto das pastas
+window-move = Mover a pasta
+window-move-tip = Arraste para mover; dois cliques devolvem ao lugar.

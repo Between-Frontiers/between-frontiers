@@ -43,6 +43,23 @@ fn three_folders_in_one_place() {
             settle(&mut h);
             shot(&mut h, "one-folder", &format!("{name}-{tag}"));
         }
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::B);
+        settle(&mut h);
+        shot(&mut h, "one-folder", &format!("5-obras-{tag}"));
+        // Moved partly off the screen, the pointer over the mark.
+        let from = h.get_by_label("Mover a pasta").rect().center();
+        let to = from + size * 0.35;
+        h.hover_at(from);
+        h.run_steps(1);
+        h.drag_at(from);
+        h.run_steps(1);
+        h.hover_at(from + size * 0.2);
+        h.run_steps(1);
+        h.hover_at(to);
+        h.run_steps(1);
+        h.drop_at(to);
+        settle(&mut h);
+        shot(&mut h, "one-folder", &format!("6-obras-movida-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }
