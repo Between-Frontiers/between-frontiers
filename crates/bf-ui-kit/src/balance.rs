@@ -260,7 +260,7 @@ impl Columns {
         }
         let small = sized(ui, size::SMALL);
         let mark = small + space::XS;
-        let color = tone(&i, r.standing);
+        let color = tone(i, r.standing);
         let cell = self.cell(row, 1);
         let at = Rect::from_center_size(
             pos2(cell.left() + small / 2.0, row.center().y),
@@ -322,7 +322,7 @@ fn tone(i: &Ink, s: Standing) -> egui::Color32 {
 
 fn paint_standing(ui: &Ui, s: Standing, at: Rect) {
     let i = ink(ui);
-    let color = tone(&i, s);
+    let color = tone(i, s);
     match s {
         Standing::Short => paint_icon(ui, Icon::Alert, at, color),
         Standing::Abroad => paint_icon(ui, Icon::Ship, at, color),
