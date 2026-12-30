@@ -8,6 +8,7 @@ use egui::Ui;
 
 use super::budget::{pct, with_gdp};
 use crate::campaign_view::{CampaignView, Ended};
+use crate::forecast::{Needs, order_from};
 use crate::keys;
 use crate::text::money;
 
@@ -36,6 +37,11 @@ pub fn show(
     figures(ui, i18n, v);
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &i18n.tr("journal-decision"));
+    if let Some(from) = order_from(ui.ctx(), i18n, Needs::People) {
+        (*sent, *confirm) = (None, None);
+        bf_ui_kit::body(ui, &from);
+        return;
+    }
     if let Some(on) = *sent {
         let key = if on {
             "campaign-sent-start"

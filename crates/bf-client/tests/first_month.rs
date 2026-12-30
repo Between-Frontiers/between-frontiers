@@ -18,6 +18,8 @@ use bf_client::sim::{Command, Extras, SimHandle, Snapshot};
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, Session};
 use common::layout::{app, no_overlapping_text, nodes, root};
+use egui::accesskit::Role;
+use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::calendar::Date;
 use lever_case::{H, Place, game, go, settle};
 
@@ -481,6 +483,79 @@ fn no_order_is_offered_that_would_be_lost() {
             assert_eq!(said(&h, &lever), days > 0, "day {days}: {lever}");
         }
         let _ = std::fs::remove_dir_all(&user);
+    }
+}
+
+/// The two orders that wait for something else of the first month: a method fixed by the government
+/// (the laws, read on the first day) and the literacy campaign (the people, counted on the 15th).
+/// Each says its day while the simulation would drop it, and is offered from that day on.
+#[test]
+fn the_method_and_the_literacy_campaign_wait_for_their_day() {
+    const TITLE: &str = "Campanha de alfabetização de adultos";
+    let data = data();
+    let open = |tag: &str, days: u32| {
+        let mut s = new(&data, tag);
+        for _ in 0..days {
+            s.sim.step();
+        }
+        let user =
+            std::env::temp_dir().join(format!("bf-wait-{tag}-{days}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+        pick_case::open(&mut h, &user, &s, tag);
+        let _ = std::fs::remove_dir_all(&user);
+        (h, s)
+    };
+    let said = |h: &H, text: &str| nodes(h).iter().any(|n| n.label.contains(text));
+    for days in [0, 14, 15] {
+        let (mut h, mut s) = open("BRA", days);
+        h.key_press(egui::Key::J);
+        settle(&mut h);
+        h.get_by_label(TITLE).scroll_to_me();
+        settle(&mut h);
+        h.get_by_label(TITLE).click();
+        settle(&mut h);
+        let waits = days < 15;
+        assert_eq!(said(&h, "a partir de 16 de janeiro"), waits, "day {days}");
+        assert_eq!(said(&h, "Começar campanha…"), !waits, "day {days}");
+        // The screen and the simulation agree on the day.
+        s.submit(GameCommand::LiteracyCampaign {
+            tag: "BRA".into(),
+            on: true,
+        });
+        let ci = (s.world().countries.iter()).position(|(_, c)| c.tag == "BRA");
+        let runs = s.world().education.campaigns.get(ci.expect("Brazil"));
+        assert_eq!(runs.is_some_and(|c| *c != 0), !waits, "day {days}");
+    }
+    // Switzerland's market is regulated: its government may fix a method.
+    for days in [0, 1] {
+        let (mut h, mut s) = open("CHE", days);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::E);
+        settle(&mut h);
+        let search = |h: &H| h.query_all(by().role(Role::TextInput)).next().is_some();
+        assert!(search(&h), "no search in the buildings");
+        let field = || by().role(Role::TextInput);
+        h.query_all(field()).next().unwrap().focus();
+        h.run_steps(2);
+        h.query_all(field()).next().unwrap().type_text("comércio");
+        settle(&mut h);
+        let see = h.query_all(by().label("ver")).next();
+        see.expect("the word that opens the card").click();
+        settle(&mut h);
+        assert_eq!(
+            said(&h, "a partir de 2 de janeiro"),
+            days == 0,
+            "day {days}"
+        );
+        let shops = (data.catalogue.buildings.iter()).position(|b| b.key == "trade_center");
+        let kind = shops.expect("trade_center") as u16;
+        s.submit(GameCommand::SetMethod {
+            tag: "CHE".into(),
+            kind,
+            method: Some(0),
+        });
+        let fixed = bf_client::methods_view::fixed_now(s.world(), "CHE");
+        assert_eq!(fixed.is_empty(), days == 0, "day {days}");
     }
 }
 

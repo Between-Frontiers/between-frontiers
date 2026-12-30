@@ -14,6 +14,7 @@ use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Id, RichText, Ui};
 
+use crate::forecast::{Needs, order_from};
 use crate::keys;
 use crate::methods_view::{KindMethods, MethodRow, MethodsView, StateRun};
 use crate::text::money_short;
@@ -114,14 +115,23 @@ fn reference<'a>(k: &'a KindMethods, target: Target<'_>) -> Option<&'a MethodRow
     }
 }
 
-/// What a click on `m` does; `None` where there is nothing to choose.
-fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow) -> Option<Act> {
+/// Before the first day runs the economy has not read the laws, and the simulation drops the order to
+/// fix a method: the day it counts from.
+fn waiting(ui: &Ui, i18n: &I18n) -> Option<String> {
+    order_from(ui.ctx(), i18n, Needs::Laws)
+}
+
+/// What a click on `m` does; `None` where there is nothing to choose, or while the simulation would
+/// drop the choice (`waits`, [`waiting`]).
+fn act(v: &MethodsView, k: &KindMethods, m: &MethodRow, waits: bool) -> Option<Act> {
     let set = |method| {
-        Some(Act::Command(GameCommand::SetMethod {
-            tag: v.tag.clone(),
-            kind: k.kind,
-            method,
-        }))
+        (!waits).then(|| {
+            Act::Command(GameCommand::SetMethod {
+                tag: v.tag.clone(),
+                kind: k.kind,
+                method,
+            })
+        })
     };
     if k.fixed == Some(m.index) {
         return set(None);
@@ -183,6 +193,7 @@ pub fn strip(
             said,
         })
         .collect();
+    let waits = waiting(ui, i18n).is_some();
     ui.push_id(("methods", k.kind, target.region()), |ui| {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -196,10 +207,10 @@ pub fn strip(
             for (m, r) in k.methods.iter().zip(symbols(ui, &signs)) {
                 card(&r, |ui| {
                     figures(ui, i18n, v, k, m, target);
-                    bf_ui_kit::small(ui, &invitation(i18n, v, k, m));
+                    bf_ui_kit::small(ui, &invitation(i18n, act(v, k, m, waits), k, m));
                 });
                 if r.clicked() {
-                    match act(v, k, m) {
+                    match act(v, k, m, waits) {
                         Some(a) => {
                             sent(ui, v, k, target, &a);
                             out = Some(a);
@@ -268,6 +279,7 @@ pub fn opened(
         return None;
     }
     let mut out = None;
+    let waits = waiting(ui, i18n).is_some();
     ui.push_id(("methods-open", k.kind, target.region()), |ui| {
         ui.spacing_mut().item_spacing.y = space::XS;
         if k.methods.len() > 1 {
@@ -297,7 +309,7 @@ pub fn opened(
             ui.set_max_width(ui.available_width().min(560.0));
             figures(ui, i18n, v, k, m, target);
         });
-        if let Some(a) = act(v, k, m) {
+        if let Some(a) = act(v, k, m, waits) {
             let label = i18n.tr(match &a {
                 Act::Research(_) => "methods-do-research",
                 Act::Command(_) if k.fixed != Some(m.index) => "methods-do-fix",
@@ -371,8 +383,8 @@ fn standing(i18n: &I18n, k: &KindMethods, m: &MethodRow, target: Target<'_>) -> 
 }
 
 /// What a click on the symbol does.
-fn invitation(i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow) -> String {
-    i18n.tr(match act(v, k, m) {
+fn invitation(i18n: &I18n, act: Option<Act>, k: &KindMethods, m: &MethodRow) -> String {
+    i18n.tr(match act {
         None => "methods-click-see",
         Some(Act::Research(_)) => "methods-click-research",
         Some(_) if k.fixed != Some(m.index) => "methods-click-fix",
@@ -635,6 +647,9 @@ fn who(ui: &mut Ui, i18n: &I18n, v: &MethodsView, k: &KindMethods, m: &MethodRow
     } else {
         let states = Arg::Num(k.states as f64);
         bf_ui_kit::small(ui, &i18n.tr_args("methods-reach", &[("states", states)]));
+        if let Some(from) = waiting(ui, i18n) {
+            bf_ui_kit::small(ui, &from);
+        }
         if k.fixed == Some(m.index) {
             bf_ui_kit::small(
                 ui,
