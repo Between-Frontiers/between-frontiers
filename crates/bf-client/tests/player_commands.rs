@@ -457,11 +457,6 @@ const EXCEPTIONS: &[(&str, &str)] = &[
          methods' screen; until then the screen issues SetMethod",
     ),
     (
-        "OrderTechnology",
-        "its panel, opened by the technology's card and by the locked method, comes in the PR of the \
-         research screen",
-    ),
-    (
         "QueueWork",
         "the session's form of AddWork, checked at the click; the screens issue AddWork",
     ),

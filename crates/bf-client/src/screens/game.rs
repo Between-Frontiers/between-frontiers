@@ -1784,6 +1784,19 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             super::forces::open_page(ui.ctx(), super::forces::Page::Nuclear);
             open_forces(state);
         }
+        if res.budget {
+            state.research_open = false;
+            state.government = Some(super::government::Window::default());
+        }
+        if let (Some(ask), Some(tag)) = (res.order, &state.save.meta.player) {
+            state.sim.send(Command::Issue(GameCommand::OrderTechnology {
+                tag: tag.clone(),
+                tech: ask.tech,
+                share: ask.terms.map(|t| t.0),
+                priority: ask.terms.is_some_and(|t| t.1),
+                site: None,
+            }));
+        }
         if let (true, Some(tag)) = (res.take, &state.save.meta.player) {
             state.sim.send(Command::Issue(GameCommand::TakeLever {
                 tag: tag.clone(),
@@ -3502,8 +3515,14 @@ fn overview(
             ..Default::default()
         });
     }
-    if res.open_research {
+    if res.open_research || res.open_technology.is_some() {
         state.research_open = true;
+    }
+    if let Some(t) = res.open_technology {
+        let era = super::research::current_era(snap.date.year);
+        (state.research_camera)
+            .get_or_insert_with(|| super::research::TreeCamera::new(era))
+            .look_at(usize::from(t));
     }
     if let Some(picked) = res.open_journal {
         state.journal = Some(super::journal::Window {

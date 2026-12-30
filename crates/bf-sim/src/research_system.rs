@@ -132,37 +132,63 @@ fn foreign_shares(
 }
 
 impl Research {
-    /// What this month's research would make of technology `t` in country `c` with no order for it:
+    /// What this month's research would make of each technology in country `c` with no order there:
     /// the laboratories, the buyer and imitation. The screen of the orders asks it, for a country
-    /// with an order and for one that is only thinking of it ([`crate::tech_orders::Means::alone`]).
-    pub fn alone(&self, date: Date, world: &GameWorld, c: usize, t: usize) -> Fixed {
-        let (Some(stage), Some(progress)) = (
-            world.research.stage.get(c).and_then(|s| s.get(t)),
-            world.research.progress.get(c).and_then(|p| p.get(t)),
-        ) else {
-            return Fixed::ZERO;
-        };
+    /// with an order and for one that is only thinking of it ([`crate::tech_orders::Means::alone`]);
+    /// and, for a technology at science, what the month would make of its industry were the prototype
+    /// ready ([`crate::tech_orders::Means::later`]), else zero.
+    pub fn alone_all(&self, date: Date, world: &GameWorld, c: usize) -> Vec<(Fixed, Fixed)> {
+        let now = &world.research;
+        if now.stage.get(c).is_none() || now.progress.get(c).is_none() {
+            return Vec::new();
+        }
         let mut orders = world.tech_orders.clone();
         (orders.rows).retain(|o| usize::from(o.country) != c || o.form() != Form::Order);
-        let after = self.month(date, world, Some(orders)).state;
-        if after.stage[c][t] == *stage {
-            after.progress[c][t] - *progress
-        } else {
-            Fixed::ONE - *progress
+        let made = |from: &ResearchState| -> Vec<Fixed> {
+            let after = self.month(date, world, from, Some(orders.clone())).state;
+            (0..from.stage[c].len())
+                .map(|t| {
+                    if after.stage[c][t] == from.stage[c][t] {
+                        after.progress[c][t] - from.progress[c][t]
+                    } else {
+                        Fixed::ONE - from.progress[c][t]
+                    }
+                })
+                .collect()
+        };
+        let mut ready = now.clone();
+        let mut waits = vec![false; now.stage[c].len()];
+        for (t, waits) in waits.iter_mut().enumerate() {
+            if now.stage[c][t] == Stage::Science && !self.tree.is_practice(t) {
+                *waits = true;
+                ready.stage[c][t] = Stage::Prototype;
+                ready.progress[c][t] = Fixed::ZERO;
+            }
         }
+        let later = made(&ready);
+        (made(now).into_iter().zip(later).zip(waits))
+            .map(|((now, later), waits)| (now, if waits { later } else { Fixed::ZERO }))
+            .collect()
     }
 
-    /// A month of research, under `orders`.
+    /// [`Research::alone_all`] of the stage under way of one technology.
+    pub fn alone(&self, date: Date, world: &GameWorld, c: usize, t: usize) -> Fixed {
+        let all = self.alone_all(date, world, c);
+        all.get(t).map_or(Fixed::ZERO, |a| a.0)
+    }
+
+    /// A month of research from `from`, the world's own but for a question, under `orders`.
     fn month(
         &self,
         date: Date,
         world: &GameWorld,
+        from: &ResearchState,
         mut orders: Option<TechOrders>,
     ) -> ResearchChanges {
         let tree = &*self.tree;
         let cat = &*self.cat;
         let year = date.year;
-        let mut state = world.research.clone();
+        let mut state = from.clone();
         let n = state.stage.len().min(world.econ.markets.len());
         let nt = tree.techs.len();
         let facts = facts(cat, world);
@@ -182,14 +208,14 @@ impl Research {
             .map(|(w, _)| *w)
             .max()
             .unwrap_or(Fixed::ZERO);
-        let unlocks = Unlocks::new(cat, year, Some(tree), &world.research);
+        let unlocks = Unlocks::new(cat, year, Some(tree), from);
 
         // Share of world GDP at or past each stage, by technology.
         let share_at = |stage: Stage| -> Vec<Fixed> {
             (0..nt)
                 .map(|t| {
                     let g: Fixed = (0..n)
-                        .filter(|&c| world.research.stage[c][t] >= stage)
+                        .filter(|&c| from.stage[c][t] >= stage)
                         .map(|c| facts[c].gdp)
                         .sum();
                     g / world_gdp
@@ -833,7 +859,7 @@ impl System<GameWorld> for Research {
 
     fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> ResearchChanges {
         let orders = (self.orders.as_deref()).map(|_| world.tech_orders.clone());
-        self.month(ctx.date, world, orders)
+        self.month(ctx.date, world, &world.research, orders)
     }
 
     fn apply(&self, _ctx: &TickCtx, changes: ResearchChanges, world: &mut GameWorld) {

@@ -71,7 +71,7 @@ pub struct OrdersFile {
 }
 
 /// The rule against the tree and the catalogue.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrdersSetup {
     pub rule: OrdersFile,
     nuclear_family: Vec<usize>,
@@ -199,16 +199,19 @@ pub struct Forecast {
     /// (year, month) the stage under way ends with the order, and without it.
     pub next: Option<(i32, u8)>,
     pub without: Option<(i32, u8)>,
+    /// (year, month) of the industry without the order.
+    pub without_industry: Option<(i32, u8)>,
 }
 
 impl Forecast {
-    /// Whether the order brings the stage under way any sooner. Where it does not, `limit` says what
-    /// holds the order.
+    /// Whether the order brings the stage under way, or the industry, any sooner. Where it does not,
+    /// `limit` says what holds the order.
     pub fn helps(&self) -> bool {
-        match (self.next, self.without) {
+        let sooner = |with: Option<(i32, u8)>, without: Option<(i32, u8)>| match (with, without) {
             (Some(with), Some(without)) => with < without,
             (with, _) => with.is_some(),
-        }
+        };
+        sooner(self.next, self.without) || sooner(self.industry, self.without_industry)
     }
 }
 
@@ -224,6 +227,9 @@ pub struct Means {
     /// What a month makes of the stage under way without the order
     /// (`research_system::Research::alone`).
     pub alone: Fixed,
+    /// The same of the industry, for a technology still at science
+    /// (`research_system::Research::alone_all`); zero where it is not known.
+    pub later: Fixed,
 }
 
 impl OrdersSetup {
@@ -340,8 +346,8 @@ impl OrdersSetup {
     }
 
     /// How an order of product `t` would go from `stage` and `progress` at (year, month), with
-    /// `means` as they are today. What the technology makes without the order counts in the stage
-    /// under way, the only one it is known of; the later ones are the order's alone.
+    /// `means` as they are today: each month is the larger of the order's and of what the technology
+    /// makes without it, as in the simulation.
     pub fn forecast(
         &self,
         tree: &TechTree,
@@ -360,17 +366,30 @@ impl OrdersSetup {
         let first = year * 12 + i32::from(month) - 1;
         let date = |m: i32| Some((m.div_euclid(12), (m.rem_euclid(12) + 1) as u8));
         // The penalty for being ahead of history falls with the years, for the order and without it.
-        let history = match stage {
-            Stage::Science => tree.techs[t].demonstrated,
-            _ => tree.techs[t].industrialized,
+        let tech = &tree.techs[t];
+        let from = stage;
+        let alone = |stage: Stage, y: i32| {
+            let history = match stage {
+                Stage::Science => tech.demonstrated,
+                _ => tech.industrialized,
+            };
+            let rate = if stage == from {
+                means.alone
+            } else {
+                means.later
+            };
+            rate * ahead(year, history) / ahead(y, history)
         };
-        let alone = |y: i32| means.alone * ahead(year, history) / ahead(y, history);
-        let mut by_itself = progress;
+        let (mut by_itself, mut at) = (progress, stage);
         for m in first..first + HORIZON * 12 {
-            by_itself += alone(m.div_euclid(12));
+            by_itself += alone(at, m.div_euclid(12));
             if by_itself >= Fixed::ONE {
-                out.without = date(m);
-                break;
+                out.without = out.without.or(date(m));
+                if at != Stage::Science {
+                    out.without_industry = date(m);
+                    break;
+                }
+                (by_itself, at) = (Fixed::ZERO, Stage::Prototype);
             }
         }
         for m in first..first + HORIZON * 12 {
@@ -388,11 +407,7 @@ impl OrdersSetup {
             // What cannot be used is not bought.
             saved = (saved - used).clamp(Fixed::ZERO, money);
             // As in the simulation, the month is the larger of the two and the order pays for its own.
-            progress += if out.next.is_none() {
-                rate.max(alone(y))
-            } else {
-                rate
-            };
+            progress += rate.max(alone(stage, y));
             if progress >= Fixed::ONE {
                 progress = Fixed::ZERO;
                 let when = date(m);

@@ -48,6 +48,8 @@ impl Default for Fold {
 pub struct Response {
     pub open_budget: bool,
     pub open_research: bool,
+    /// Opens the research on this technology, with the state's order beside it.
+    pub open_technology: Option<u16>,
     /// Opens the journal, on this entry when given.
     pub open_journal: Option<Option<String>>,
     pub unpin: Option<String>,
@@ -145,6 +147,7 @@ pub fn show(ui: &mut Ui, rect: Rect, src: Sources<'_>, fold: &mut Fold) -> Respo
             let content_top = ui.min_rect().top();
             crises(ui, &src, &mut out);
             economic_crisis(ui, &src, &mut out);
+            order_moved(ui, &src, &mut out);
             rationed(ui, &src, &mut out);
             rival_mobilized(ui, &src, &mut out);
             against_us(ui, &src, &mut out);
@@ -538,6 +541,67 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
         if resp.clicked() || typed {
             out.open_research = true;
         }
+    }
+    ordered(ui, src, tree, out);
+}
+
+/// The technologies the state pays for: an order and a public programme, each as far as it is.
+fn ordered(ui: &mut Ui, src: &Sources<'_>, tree: &TechTree, out: &mut Response) {
+    let i18n = src.i18n;
+    let Some(v) = (src.snap.research.as_ref()).and_then(|r| r.orders.as_deref()) else {
+        return;
+    };
+    let both = [
+        ("order", "outliner-order-tip", &v.order),
+        ("programme", "outliner-programme-tip", &v.programme),
+    ];
+    for (id, tip, o) in both {
+        let Some(o) = o else { continue };
+        let t = usize::from(o.tech);
+        let line = &v.techs[t];
+        let Some(next) = line.stage.next(tree.is_taught(t)) else {
+            continue;
+        };
+        let name = i18n.tr(&format!("tech-{}", tree.techs[t].key));
+        let stage = i18n.tr(&format!("tech-stage-{}", tree.stage_key(t, next)));
+        let done = line.progress.to_f64_lossy();
+        let right = format!("{stage} · {}", value(i18n, Value::Share(done)));
+        let left = i18n.tr_args("outliner-order", &[("tech", Arg::String(name.clone()))]);
+        let (rect, resp) = row(ui, 24.0, &left);
+        paint_line(ui, rect, &left, &right, Some(done as f32), color::ACCENT);
+        let spent = crate::text::money_short(i18n, o.spent.to_f64_lossy());
+        let args = [("tech", Arg::String(name)), ("spent", Arg::String(spent))];
+        let resp = resp.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(tip, &args)));
+        let typed = keys::item(ui, 'Z', format!("outliner.{id}"), "O", resp.rect);
+        if resp.clicked() || typed {
+            out.open_technology = Some(o.tech);
+        }
+    }
+}
+
+/// What the state ordered reached another stage, the month it did and the one after.
+fn order_moved(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
+    use bf_sim::research::Stage;
+    let orders = (src.snap.research.as_ref()).and_then(|r| r.orders.as_deref());
+    let (Some(v), Some(tree)) = (orders, src.tree) else {
+        return;
+    };
+    let Some(m) = &v.moved else { return };
+    let i18n = src.i18n;
+    let t = usize::from(m.tech);
+    let tech = Arg::String(i18n.tr(&format!("tech-{}", tree.techs[t].key)));
+    let stage = Arg::String(i18n.tr(&format!("tech-stage-{}", tree.stage_key(t, m.stage))));
+    let title = i18n.tr_args("outliner-order-moved", &[("tech", tech), ("stage", stage)]);
+    let line = i18n.tr(match (tree.is_taught(t), m.stage) {
+        (false, Stage::Prototype) => "outliner-order-prototype",
+        (false, _) => "outliner-order-industry",
+        (true, Stage::Industrial) => "outliner-order-innovation",
+        (true, _) => "outliner-order-everywhere",
+    });
+    let resp = notice(ui, &title, &line, color::POSITIVE);
+    let typed = keys::item(ui, 'Z', "outliner.order.moved".into(), "M", resp.rect);
+    if resp.clicked() || typed {
+        out.open_technology = Some(m.tech);
     }
 }
 

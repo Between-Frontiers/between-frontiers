@@ -80,6 +80,7 @@ fn means(points_a_year: i64, gdp: i64, share: u16, priority: bool) -> Means {
         share,
         priority,
         alone: Fixed::ZERO,
+        later: Fixed::ZERO,
     }
 }
 

@@ -79,6 +79,10 @@ pub struct ResearchResponse {
     pub take: bool,
     /// To the nuclear programme, in the defence folder.
     pub programme: bool,
+    /// To the budget, which pays for the state's orders.
+    pub budget: bool,
+    /// The state orders a technology, changes the terms or gives it up.
+    pub order: Option<super::research_order::Ask>,
 }
 
 pub fn stage_color(stage: Stage) -> Color32 {
@@ -282,6 +286,10 @@ pub struct TreeCamera {
     pub(super) swapped: Option<Swapped>,
     /// A known technology clicked: its links stay lit until another click.
     pinned: Option<usize>,
+    /// The one the sheet of the state's orders was last open on.
+    beside: Option<usize>,
+    /// The terms on that sheet, not yet signed.
+    order: Option<super::research_order::Draft>,
     /// What the player searched: a technology, or a building, method, good or unit it opens.
     pub query: String,
     /// The technologies the search found, for `found_for`.
@@ -303,6 +311,8 @@ impl TreeCamera {
             cleared: None,
             swapped: None,
             pinned: None,
+            beside: None,
+            order: None,
             query: String::new(),
             found: BTreeSet::new(),
             found_for: String::new(),
@@ -314,6 +324,12 @@ impl TreeCamera {
         self.center = Some(t);
         self.pinned = Some(t);
         self.query.clear();
+    }
+
+    /// Moves the tree by as little as brings the card of `t` out from under what stands at its right.
+    fn reveal(&mut self, area: Rect, l: &TreeLayout, t: usize) {
+        let card = Rect::from_min_size(self.to_screen(area, l.pos[t]), NODE * self.zoom);
+        self.pan.x += (area.right() - space::LG - card.right()).min(0.0);
     }
 
     fn to_screen(&self, canvas: Rect, p: Pos2) -> Pos2 {
@@ -454,6 +470,21 @@ pub fn show(
         Pos2::new(ui.max_rect().left(), ui.cursor().top() + space::XS),
         ui.max_rect().max,
     );
+    // The state's order for the technology clicked, beside the tree.
+    let sheet = (view.orders.as_deref()).and_then(|orders| Some((orders, camera.pinned?)));
+    let (canvas, beside) = match sheet {
+        Some(_) => {
+            let (canvas, beside) = super::research_order::split(canvas);
+            (canvas, Some(beside))
+        }
+        None => (canvas, None),
+    };
+    let on = sheet.map(|(_, t)| t);
+    if std::mem::replace(&mut camera.beside, on) != on
+        && let Some(t) = on
+    {
+        camera.reveal(canvas, &layout, t);
+    }
     graph(
         ui,
         canvas,
@@ -467,6 +498,12 @@ pub fn show(
         &layout,
         &mut out,
     );
+    if let (Some((orders, t)), Some(rect)) = (sheet, beside) {
+        let draft = &mut camera.order;
+        if super::research_order::show(ui, rect, i18n, tree, view, orders, t, draft, &mut out) {
+            camera.pinned = None;
+        }
+    }
     camera.layout = Some(layout);
     out
 }
@@ -1527,6 +1564,9 @@ fn tooltip(
     if let Some(takes) = super::research_queue::takes(i18n, tree, view, t) {
         note(ui, takes, color::ACCENT);
     }
+    if let Some(orders) = view.orders.as_deref() {
+        super::research_order::hint(i18n, orders, t, ui);
+    }
     if unknown && !closed_by_programme(tree, view, t) {
         let missing = tu::missing(tree, &view.stages, t);
         if missing.is_empty() {
@@ -1613,6 +1653,7 @@ mod tests {
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
+            orders: None,
         };
         view.stages[t] = Stage::Unknown;
         assert!(closed_by_programme(tree, &view, t));
@@ -1660,6 +1701,7 @@ mod tests {
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
+            orders: None,
         };
         for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
             // Another era in view and a search under way: neither holds the tree back.
