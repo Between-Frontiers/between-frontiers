@@ -47,6 +47,12 @@ fn prints(s: &Session, name: &str, state: u16) {
         let mut h = shots::harness(user.clone(), "pt-BR", size);
         open(&mut h, &user, s, "BRA");
         settle(&mut h);
+        // The print shows what its name says.
+        let world = h.state().shared.world.as_ref().unwrap();
+        let land = world.live_occupation.as_ref().expect("the occupation");
+        let how = land.state(state).expect("the state held").garrisoned();
+        let whole = how == bf_client::occupation_view::Garrisoned::Whole;
+        assert!(name != "short" || !whole, "the garrison is whole");
         let texel = inside(&h, state);
         for (zoom, how) in [(0.8, "far"), (3.0, "near")] {
             let v = h.state_mut().shared.map_view.as_mut().unwrap();
@@ -92,22 +98,20 @@ fn the_land_taken_and_the_land_lost() {
     told(&s, "the whole country");
     println!("whole: {whole}, {:?}", states(s.world(), "URY", "BRA"));
     prints(&s, "whole", first);
-    // Most of the army sent home: the garrison falls short.
+    // The army sent home: the garrison falls short.
     let bra = index(s.world(), "BRA");
     let of = s.world().contingents.of(bra).expect("the contingents");
-    let mut all: Vec<u32> = of.list.iter().map(|c| c.id).collect();
-    all.truncate(all.len() * 9 / 10);
+    let all: Vec<u32> = of.list.iter().map(|c| c.id).collect();
     s.submit(GameCommand::DisbandContingents {
         tag: "BRA".into(),
         contingents: all,
     });
-    for _ in 0..28 {
+    for _ in 0..14 {
         s.sim.step();
     }
     told(&s, "short");
-    if let Some(id) = states(s.world(), "URY", "BRA").0.first() {
-        prints(&s, "short", *id);
-    }
+    let id = states(s.world(), "URY", "BRA").0[0];
+    prints(&s, "short", id);
 
     let mut s = war_case::brazil_at_war(&occupied_case::weak_brazil(&root));
     let lost = occupied_case::until(&mut s, 80, |w| !states(w, "BRA", "URY").0.is_empty());
