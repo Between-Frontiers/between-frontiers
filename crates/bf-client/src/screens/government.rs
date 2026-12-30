@@ -364,7 +364,7 @@ pub fn show(
     if window.tab == Tab::Governing && super::governing::fits_content(ui.ctx()) {
         want.y = Fit::height(ui.ctx()).unwrap_or(want.y);
     }
-    let (rect, folder, moved) = super::window_folder(ui, "government", room, place, want);
+    let (rect, folder, moved) = super::window_folder(ui, i18n, "government", room, place, want);
     out.place_done |= moved;
     if window.drafts.shown_by(snap) {
         window.drafts = Drafts::default();
