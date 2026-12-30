@@ -43,6 +43,11 @@ pub struct LiveFigures {
     pub history: Arc<Vec<Vec<YearPoint>>>,
     /// The closed years it was read from ([`years_closed`]).
     pub years: (usize, usize),
+    /// The pace of each country's GDP, a year's worth, in each of the last months it was read in
+    /// ([`pace`]), the newest being the month before [`Self::month`]: colonies included.
+    pub pace: Arc<Vec<Vec<f64>>>,
+    /// The rules read that pace every month (switch `economic_crisis`).
+    pub paced: bool,
     /// Each country's mass media (switch `media`), in the same order; empty with it off.
     pub media: Vec<Option<MediaLine>>,
     /// What each state bought and sold, by good (`map::zones::traded`); empty without the rules.
@@ -202,6 +207,15 @@ fn closed_years(world: &GameWorld) -> Vec<Vec<YearPoint>> {
     history
 }
 
+/// What each country would produce in a year at the pace of each of the months the reading of the
+/// crisis keeps (`bf_sim::slump`, in the save), the oldest first; none with that reading off.
+fn pace(world: &GameWorld) -> Vec<Vec<f64>> {
+    let a_year = |week: &laplace_schelling::Fixed| week.to_f64_lossy() * 52.0;
+    (world.slump.countries.iter())
+        .map(|s| s.output.iter().map(a_year).collect())
+        .collect()
+}
+
 /// The records of the closed years: they only grow.
 fn years_closed(world: &GameWorld) -> (usize, usize) {
     (world.econ.history.len(), world.series.years.len())
@@ -273,6 +287,8 @@ pub fn read(world: &GameWorld, date: Date, last: Option<&LiveFigures>) -> Option
         countries,
         history,
         years,
+        pace: Arc::new(pace(world)),
+        paced: !world.slump.is_empty(),
         media: Vec::new(),
         traded: Arc::default(),
     })

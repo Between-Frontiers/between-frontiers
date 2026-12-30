@@ -143,6 +143,12 @@ pub struct FigureTable {
     pub countries: Vec<Figures>,
     /// Each country's closed years, in the map's order; empty outside a campaign.
     pub history: Vec<Vec<crate::live::YearPoint>>,
+    /// The yearly pace of each country's GDP in the last months, colonies included, in the map's
+    /// order, and the month today is in, the one after the newest of them.
+    pub pace: Vec<Vec<f64>>,
+    /// The campaign reads that pace, or will from its second month on.
+    pub paced: bool,
+    pub month: (i32, u8),
     /// Each country's mass media, in the map's order; empty outside a campaign or with the
     /// switch `media` off.
     pub media: Vec<Option<crate::live::MediaLine>>,
@@ -181,6 +187,9 @@ impl FigureTable {
             world_population: countries.iter().map(Figures::total_population).sum(),
             world_gdp: countries.iter().map(Figures::total_gdp).sum(),
             history: Vec::new(),
+            pace: Vec::new(),
+            paced: false,
+            month: (0, 1),
             media: Vec::new(),
             countries,
         }
@@ -247,16 +256,21 @@ impl FigureTable {
             },
             rows,
         );
-        table.history = countries
+        let of = |c: &Country| live.countries.iter().position(|l| l.tag == c.def.tag);
+        (table.history, table.pace) = countries
             .iter()
             .map(|c| {
-                live.countries
-                    .iter()
-                    .position(|l| l.tag == c.def.tag)
-                    .and_then(|i| live.history.get(i).cloned())
-                    .unwrap_or_default()
+                let i = of(c);
+                (
+                    i.and_then(|i| live.history.get(i).cloned())
+                        .unwrap_or_default(),
+                    i.and_then(|i| live.pace.get(i).cloned())
+                        .unwrap_or_default(),
+                )
             })
-            .collect();
+            .unzip();
+        table.month = live.month;
+        table.paced = live.paced;
         table.media = if live.media.is_empty() {
             Vec::new()
         } else {
