@@ -50,6 +50,8 @@ pub struct GovernmentView {
     pub levers: Option<bf_sim::econ::levers::LeversView>,
     /// The state's purchases and their military share (D3); filled where the catalogue is known.
     pub purchases: Option<bf_sim::econ::levers::PurchasesView>,
+    /// The state's payroll and all its months ahead need; filled with the rules.
+    pub payroll: Option<std::sync::Arc<bf_sim::econ::payroll::Payroll>>,
     /// Where the treasury issues (D9).
     pub issuance: Option<bf_sim::econ::levers::IssuanceView>,
     pub money: Money,
@@ -423,6 +425,7 @@ pub fn read(
             .map_or(0.0, |g| f(m.laws.effects[0].public_share(usize::from(g)))),
         levers: Some(bf_sim::econ::levers::view(m)),
         purchases: None,
+        payroll: None,
         issuance: Some(bf_sim::econ::levers::issuance_view(m)),
         campaign: education.and_then(|(rules, price)| {
             bf_sim::demography::education::campaign_outlook(world, rules, price, ci)
@@ -504,6 +507,7 @@ mod tests {
             confidence: None,
             mood: None,
             foreign_capital: None,
+            payroll: None,
             levers: None,
             purchases: None,
             issuance: None,

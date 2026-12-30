@@ -198,6 +198,15 @@ pub struct Window {
     pub works: super::works::WorksUi,
     /// The trade tab's open category and partners picked by name.
     pub tariffs: super::tariffs::TariffUi,
+    /// The budget's page of the state's payroll.
+    pub payroll: super::payroll::PayrollUi,
+}
+
+impl Window {
+    /// Escape goes up from a page of a folder to the folder; false when there is none.
+    pub fn escape(&mut self) -> bool {
+        self.tab == Tab::Budget && std::mem::take(&mut self.payroll.open)
+    }
 }
 
 impl TabContext<'_> {
@@ -229,6 +238,7 @@ pub struct TabContext<'a> {
     pub orders: &'a mut super::forces::OrdersUi,
     pub works: &'a mut super::works::WorksUi,
     pub tariffs: &'a mut super::tariffs::TariffUi,
+    pub payroll: &'a mut super::payroll::PayrollUi,
     /// The principal each 1925 debt was signed with.
     pub signed: &'a crate::ledger_view::Signed,
     /// The debts tab asked to renegotiate a debt: the other party and the proposal to put on
@@ -393,6 +403,7 @@ pub fn show(
         orders,
         works,
         tariffs,
+        payroll,
     } = window;
     let shown = *tab;
     dossier::icon_tab(ui, folder.tabs, shown.icon());
@@ -445,6 +456,7 @@ pub fn show(
             orders,
             works,
             tariffs,
+            payroll,
             signed,
             renegotiate: &mut out.renegotiate,
             goto: &mut goto,
@@ -459,6 +471,7 @@ pub fn show(
         };
         // What stays while the tab scrolls.
         match *tab {
+            Tab::Budget if super::payroll::is_open(&cx) => super::payroll::head(ui, &mut cx),
             Tab::Budget => super::budget::head(ui, &mut cx),
             Tab::Governing => super::governing::head(ui, &mut cx),
             Tab::Forces => super::forces::head(ui, &mut cx),
@@ -479,10 +492,13 @@ pub fn show(
                 (cx.orders.page as u8, cx.orders.step as u8 + part)
             }
             Tab::Forces => (cx.orders.page as u8, 0),
+            Tab::Budget if super::payroll::is_open(&cx) => (1, 0),
             _ => (0, 0),
         };
         // What stays at the bottom: the total of the forces' table.
+        let on_payroll = shown == Tab::Budget && super::payroll::is_open(&cx);
         foot = match *tab {
+            Tab::Budget if on_payroll => super::payroll::FOOT_H,
             Tab::Forces => super::forces::foot_height(&cx),
             Tab::Governing => super::governing::foot_height(ui, &cx),
             _ => 0.0,
@@ -500,6 +516,7 @@ pub fn show(
             ui.set_max_width(width);
             super::scroll_keys(ui);
             match *tab {
+                Tab::Budget if on_payroll => super::payroll::show(ui, &mut cx),
                 Tab::Budget => super::budget::show(ui, &mut cx),
                 Tab::Money => super::money::show(ui, &mut cx),
                 Tab::Laws => super::laws::show(ui, &mut cx),
@@ -513,6 +530,7 @@ pub fn show(
         if foot > 0.0 {
             under.max.x -= SCROLL_GUTTER;
             region(ui, under, |ui| match shown {
+                Tab::Budget => super::payroll::foot(ui, &mut cx),
                 Tab::Governing => super::governing::foot(ui, &mut cx),
                 _ => super::forces::foot(ui, &mut cx),
             });

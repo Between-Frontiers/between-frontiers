@@ -2842,6 +2842,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 }
             } else if state.research_open {
                 state.research_open = false;
+            } else if state.government.as_mut().is_some_and(|w| w.escape()) {
+                // Up from the payroll to the budget.
             } else if state.government.is_some() {
                 state.government = None;
             } else if egui::Popup::is_any_open(ui.ctx()) {
