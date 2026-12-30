@@ -486,7 +486,8 @@ fn an_order_never_slows_its_own_technology() {
     }
     let mut s = session(on(), &w);
     s.submit(order("USA", t, Some(2000), true));
-    s.sim.run_until(Date::new(1955, 2, 21));
+    // The morning of the research's day: the 21st is a Monday, and its market moves the points.
+    s.sim.run_until(Date::new(1955, 2, 22));
     let row = s.world().tech_orders.of(c, Form::Order).unwrap();
     assert!(row.month.is_positive(), "{row:?}");
     let research = on().rules().research().unwrap();
