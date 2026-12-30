@@ -55,8 +55,26 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
+
+      - name: Build the tests
+        run: cargo nextest run --workspace --no-run
+
       - name: Test
-        run: cargo test --workspace
+        run: cargo nextest run --workspace --profile ci
+
+      # cargo-nextest does not run the examples of the documentation.
+      - name: Documentation tests
+        run: cargo test --workspace --doc
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-times-${{ runner.os }}
+          path: target/nextest/ci/junit.xml
+          retention-days: 7
 
       - name: Bench smoke (5 years, 1 thread vs all threads)
         run: cargo run -p bf-bench --release -- --years 5 --check-determinism --out bench-smoke-${{ runner.os }}.json
