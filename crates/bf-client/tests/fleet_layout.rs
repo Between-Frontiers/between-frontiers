@@ -148,14 +148,14 @@ fn a_new_war_asks_for_the_missions() {
             "ITA",
             "pt-BR",
             "2 forças-tarefa estão no porto",
-            "Clique para dar missão",
+            "Sem missão desde a última paz.",
             "Missão: ficar no porto",
         ),
         (
             "PRY",
             "en",
             "2 task forces are in port",
-            "The enemy has no coast",
+            "The enemy has no coast: only trade to protect.",
             "The enemy has no coast: the navy cannot reach it",
         ),
     ] {
@@ -189,14 +189,23 @@ fn a_new_war_asks_for_the_missions() {
             failures.extend(check(&h, &case));
             failures.extend(no_overlapping_text(&h, &case));
         }
+        // Its sheet says why; the click opens the navy.
+        match h
+            .query_all(egui_kittest::kittest::by().label_contains(notice))
+            .next()
+        {
+            Some(n) => n.hover(),
+            None => panic!("{enemy}: the notice is not on screen"),
+        }
+        if !until(&mut h, |h| has(h, line)) {
+            failures.push(format!("{enemy}: no \"{line}\""));
+        }
         assert!(
             click(&mut h, notice),
             "{enemy}: the notice is not on screen"
         );
-        for text in [line, tab] {
-            if !until(&mut h, |h| has(h, text)) {
-                failures.push(format!("{enemy}: no \"{text}\""));
-            }
+        if !until(&mut h, |h| has(h, tab)) {
+            failures.push(format!("{enemy}: no \"{tab}\""));
         }
         drop(h);
         let _ = std::fs::remove_dir_all(&user);

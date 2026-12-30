@@ -11,7 +11,7 @@ use bf_sim::treaty::{Clause, ClauseKind, Proposal, Side};
 use bf_sim::war::sea::{
     FleetMission, FleetOrder, TaskForce, mission_of, port_zones, share_for, ships_of_forces,
 };
-use laplace_schelling::Date;
+use laplace_schelling::{Date, Fixed};
 
 fn data(on: bool) -> GameData {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -146,6 +146,26 @@ fn a_task_force_has_the_ships_asked_for() {
     let mut mixed = 0;
     for tag in ["BRA", "GBR", "USA", "ITA", "CHL"] {
         let c = index(&w, tag);
+        // The navies of 1925 have one generation of each type: a third of the ships is of the
+        // next one, as after some years of building.
+        let forces = &mut w.war.countries[usize::from(c)].formations;
+        let newer: Vec<_> = forces
+            .iter_mut()
+            .filter(|f| {
+                let t = &mil.types[usize::from(f.unit)];
+                t.domain == bf_sim::war::Domain::Sea
+                    && usize::from(f.generation) + 1 < t.generations.len()
+            })
+            .filter_map(|f| {
+                let new = f.elements.to_int_floor() / 3;
+                let mut g = f.clone();
+                g.generation += 1;
+                g.elements = Fixed::from_int(new);
+                f.elements -= g.elements;
+                (new > 0).then_some(g)
+            })
+            .collect();
+        forces.extend(newer);
         for t in mil
             .types
             .iter()
@@ -357,17 +377,26 @@ fn a_peace_brings_the_task_force_home() {
     assert_eq!((force(&s).at, force(&s).sailing), (None, None), "in port");
 }
 
-/// Recalled half way, a task force sails back only the weeks it sailed.
+/// Recalled half way, a task force sails back only the weeks it sailed: with those it still had to
+/// go they make the whole voyage, which is the way back of one that had arrived.
 #[test]
 fn a_peace_half_way_brings_it_back_the_way_it_went() {
     let d = data(true);
-    let mut s = at_war(&d, Some(FleetOrder::Control { zone: far_zone(&d) }));
-    weeks_later(&mut s, 1);
-    let before = force(&s);
-    peace(&mut s);
-    weeks_later(&mut s, 1);
-    let left = force(&s).sailing.map_or(0, |(_, w)| w);
-    assert!(left <= 2, "{left} weeks back, from {before:?}");
+    let far = far_zone(&d);
+    // The weeks it still had to go when the peace came, and those back.
+    let recalled = |weeks: i64| {
+        let mut s = at_war(&d, Some(FleetOrder::Control { zone: far }));
+        weeks_later(&mut s, weeks);
+        let ahead = force(&s).sailing.map_or(0, |(_, w)| w);
+        peace(&mut s);
+        weeks_later(&mut s, 1);
+        (ahead, force(&s).sailing.map_or(0, |(_, w)| w))
+    };
+    let (first, second) = (recalled(1), recalled(2));
+    let (_, whole) = recalled(i64::from(first.0) + 2);
+    assert!(first.0 > 1 && first.1 > 0, "on its way: {first:?}");
+    assert_eq!(second, (first.0 - 1, first.1 + 1));
+    assert_eq!(first.0 + first.1, whole);
 }
 
 /// What is ordered in peace waits for the war it is ordered for.
