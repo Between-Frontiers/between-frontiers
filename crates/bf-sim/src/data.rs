@@ -1819,7 +1819,12 @@ impl GameData {
                 }
                 Arc::new(crate::war::CrisisSetup {
                     rules,
-                    clauses: self.clauses.clone(),
+                    // The peace asked for in the war reads the table's switches too.
+                    clauses: self.clauses.clone().map(|mut c| {
+                        c.even_peace = switches.even_peace;
+                        c.gone_leave = switches.gone_countries_leave;
+                        c
+                    }),
                     state_ids: self.border_rules.state_ids.clone(),
                     neighbours: Arc::new(self.border_rules.neighbours.clone()),
                     // IA13 needs the table: the loser's peace is signed there.
