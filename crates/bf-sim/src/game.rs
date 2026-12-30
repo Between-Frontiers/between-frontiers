@@ -5726,7 +5726,10 @@ impl WorkRules {
         let c = world.countries.iter().position(|(_, c)| c.tag == tag)?;
         match setup.may(world, tree, c, usize::from(tech)).ok()? {
             Form::Programme => Some(0),
-            Form::Order => (share > 0).then(|| share.min(setup.rule.max_share)),
+            Form::Order => {
+                let least = crate::tech_orders::LEAST_SHARE.min(setup.rule.max_share);
+                (share > 0).then(|| share.clamp(least, setup.rule.max_share))
+            }
         }
     }
 

@@ -260,8 +260,8 @@ impl OrdersView {
     }
 }
 
-/// What − and + move an order's share by: a hundredth of a percent of GDP.
-pub const STEP: u16 = 10;
+/// What − and + move an order's share by, and the least it may be: a hundredth of a percent of GDP.
+pub const STEP: u16 = bf_sim::tech_orders::LEAST_SHARE;
 const FIRST_MOST: u16 = 500;
 /// Shares are in hundredths of a thousandth of GDP.
 pub const SHARE_UNIT: f64 = 100_000.0;

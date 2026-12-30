@@ -145,6 +145,10 @@ fn a_refused_order_leaves_nothing_and_off_the_command_does_nothing() {
     s.sim.run_until(Date::new(1955, 1, 5));
     let rows = &s.world().tech_orders.rows;
     assert_eq!((rows.len(), rows[0].share), (1, 2000), "the ceiling of 2 %");
+    s.submit(order("USA", t, Some(1), false));
+    s.sim.run_until(Date::new(1955, 1, 6));
+    let rows = &s.world().tech_orders.rows;
+    assert_eq!(rows[0].share, 10, "the least the screen can show");
 
     let mut plain = session(off(), &w);
     let mut asked = session(off(), &w);

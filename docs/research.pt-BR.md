@@ -432,7 +432,12 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
   entrega ÷ a parte da verba que o Estado de fato gasta (no mínimo metade), na média de um trimestre: o que não
   é entregue não custa, e cortar 1 de uma verba que só se gasta em parte não poupa 1. Só não cabe na regra quando as compras chegam ao piso (60 % da folha); aí sai do caixa. A verba
   da ordem é teto: não se compra mais do que gente e tempo permitem usar. Somada ao programa nuclear, não passa de 2 % do PIB por ano.
-- **A gente presa sai do resto da pesquisa** enquanto durar.
+- **Nunca avança mais do que pagou** nem prende mais que a cota: o mês se conta em milionésimos da etapa,
+  arredondados para baixo, e o que não completa um milésimo passa para o mês seguinte (`TechOrder::carry`).
+- **O gasto entra na conta na semana em que o Tesouro paga** (`TechOrders::credit`): a ordem que acaba no meio
+  da semana não perde a última compra.
+- **A gente presa sai do resto da pesquisa** enquanto durar. O caminho comum da própria tecnologia conta com
+  todos os pontos: encomendar nunca a atrasa.
 - **Não soma com o que já andaria.** O mês vale o maior entre a encomenda e o caminho comum
   (laboratório, comprador e imitação).
 - **Nem sempre adianta.** Onde o caminho comum já anda mais que os três limites, a ordem só gasta. É o
@@ -441,7 +446,8 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
   etapa em curso acaba com a ordem (`next`) e sem ela (`without`), se a ordem adianta (`helps`) e o que a
   segura (`limit`); o ritmo sem a ordem vem de `Rules::research` e `Research::alone`, a conta da própria
   simulação. As etapas seguintes ele supõe só da encomenda.
-- **Parar** guarda o avanço, perde o dinheiro e devolve a gente no mês seguinte.
+- **Parar** guarda o avanço, perde o dinheiro e devolve a gente no mês seguinte. Também para quando o jogador
+  troca de país e quando o país deixa de existir.
 - **Não se encomenda** o que o país ainda não entende, a bomba (só pelo programa nuclear), a cadeia do
   programa nuclear enquanto ele durar, nem o que o país já faz em escala.
 
@@ -462,7 +468,10 @@ penicilina, computador, avião de metal). A IA não encomenda.
 - A verba vai no mínimo a um passo (0,01 % do PIB). Quando é o trabalho, e não o dinheiro, que segura o prazo, a
   linha da verba diz o gasto médio previsto por ano e o teto. A diferença até a indústria vem com sinal.
 - Com a encomenda em curso, a coluna "sem encomenda" vira "se cancelar hoje" e conta o que já foi gasto.
-- O botão que contrata, muda ou cancela fica no pé da ficha, fora do que rola.
+- O botão que contrata, muda ou cancela fica no pé da ficha, fora do que rola. Se o programa nuclear toma toda a
+  verba, a ordem em curso ainda mostra o gasto e se cancela.
+- Com `practice_path` desligada, a prática se encomenda como produto. As telas contam só as etapas que mostram: o
+  protótipo dela não vira aviso, e o da inovação diz que a encomenda terminou.
 - Uma frase diz o que segura o prazo: dinheiro, gente ou tempo.
 - Todo bloqueio traz a saída: marcar a ciência que falta como meta, abrir o Orçamento ou ir ao programa nuclear.
 - A ordem em curso aparece no painel de acompanhamento. Cada mudança de etapa vira um aviso na pilha, que leva

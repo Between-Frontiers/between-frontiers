@@ -161,6 +161,9 @@ pub struct Step {
     pub months: Fixed,
 }
 
+/// The least share of GDP an order asks for, whoever asks: a hundredth of a percent a year.
+pub const LEAST_SHARE: u16 = 10;
+
 /// Parts of a step a [`Pace`] counts in: the three places of [`Fixed`] would give a small order up to
 /// a thousandth of the step it did not pay for.
 pub const STEP_PARTS: i64 = 1_000_000;
