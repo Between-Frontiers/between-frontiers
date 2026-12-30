@@ -444,6 +444,32 @@ fn an_order_follows_its_technology_to_another_tree() {
     assert_eq!((line(0), line(1)), (Fixed::ONE, Fixed::ZERO));
 }
 
+/// A save with an order, opened with the rule off: ending another technology's does not bring back
+/// what the order takes off the state's purchases.
+#[test]
+fn off_no_command_reaches_a_kept_order() {
+    let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut s = session(on(), &w);
+    s.submit(order("USA", t, Some(400), true));
+    s.sim.run_until(Date::new(1955, 2, 9));
+    assert!(s.world().econ.markets[c].ordered_line.is_positive());
+    let bytes = s.save("test", "off").unwrap();
+    let mut s = Session::load(&bytes, 2, Some(off().rules())).unwrap();
+    let kept = s.world().tech_orders.clone();
+    assert!(!kept.is_empty());
+    for tech in [tech("penicillin"), t] {
+        s.submit(order("USA", tech, None, false));
+        s.submit(order("USA", tech, Some(400), false));
+    }
+    s.sim.run_until(Date::new(1955, 2, 10));
+    assert_eq!(s.world().tech_orders, kept);
+    let market = &s.world().econ.markets[c];
+    assert_eq!(
+        (market.ordered, market.ordered_line),
+        (Fixed::ZERO, Fixed::ZERO)
+    );
+}
+
 /// What the order holds comes off the others: its technology never moves slower than without it.
 #[test]
 fn an_order_never_slows_its_own_technology() {

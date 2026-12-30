@@ -5972,6 +5972,12 @@ impl Session {
             return;
         };
         let command = match command {
+            // Off, a save may still keep an order: nothing touches it, nor what it cost.
+            GameCommand::OrderTechnology { .. }
+                if !(self.works.as_ref()).is_some_and(|w| w.tech_orders.is_some()) =>
+            {
+                return;
+            }
             GameCommand::OrderTechnology {
                 tag,
                 tech,
