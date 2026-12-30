@@ -1129,6 +1129,9 @@ impl Demography {
         self
     }
 
+    /// When the people are counted.
+    pub const CADENCE: Cadence = Cadence::Monthly { day: 15 };
+
     /// One school year of every region, in January (and the start's schooling the first time):
     /// places from the school buildings, targets from the education law (primary as the
     /// economy reads it, with mission schools in the colonies; secondary and tertiary from the
@@ -1144,7 +1147,9 @@ impl Demography {
         if state.ages.len() != econ.regions.len() {
             return None;
         }
-        let start = world.education.regions.len() != econ.regions.len();
+        if world.education.regions.len() != econ.regions.len() {
+            return education::at_the_start(world, rules, month);
+        }
         let index = [
             crate::politics::effect_index("secondary_enrolment_target"),
             crate::politics::effect_index("tertiary_enrolment_target"),
@@ -1158,66 +1163,13 @@ impl Demography {
                 _ => [WHOLE, WHOLE],
             })
             .collect();
-        // GDP per head of each country last year (dollars of 2011, the economy's base prices).
-        let mut people = vec![0i64; econ.markets.len()];
-        for r in &econ.regions {
-            people[usize::from(r.market)] += r.population();
-        }
-        let gdp_per_head: Vec<i64> = econ
-            .markets
-            .iter()
-            .zip(&people)
-            .map(|(m, &n)| {
-                // In the first year there is no last year: this year's so far, annualised
-                // (the demography runs on the 15th).
-                let gdp = if m.gdp_last_year > Fixed::ZERO {
-                    m.gdp_last_year
-                } else {
-                    m.gdp_running
-                        .mul_ratio(365, i64::from(month.max(1) - 1) * 30 + 15)
-                };
-                if n > 0 { (gdp / n).to_int_floor() } else { 0 }
-            })
-            .collect();
-        let tag = |m: u16| {
-            world
-                .countries
-                .iter()
-                .nth(usize::from(m))
-                .map(|(_, c)| c.tag.clone())
-                .unwrap_or_default()
-        };
+        let gdp_per_head = education::gdp_per_head(world, month);
         Some(
             econ.regions
                 .par_iter()
                 .enumerate()
                 .map(|(ri, r)| {
                     let ages = &state.ages[ri];
-                    if start {
-                        let path = rules
-                            .start
-                            .path(&tag(r.market), r.colony)
-                            .unwrap_or_default();
-                        let attained = rules
-                            .start
-                            .units
-                            .iter()
-                            .find(|u| u.tag == tag(r.market) && u.colonies == r.colony)
-                            .map(|u| {
-                                let (_, p, s, t) = u.attainment_15_64;
-                                let per = |v: f32| (f64::from(v) * 100.0).round() as u32;
-                                [per(p + s + t), per(s + t), per(t)]
-                            });
-                        let lit = (r.literacy.raw().clamp(0, 1000) * 10) as u32;
-                        let mut s = education::initial(ages, &path, attained, lit);
-                        let asked = education::demand(gdp_per_head[usize::from(r.market)]);
-                        s.gap = std::array::from_fn(|l| {
-                            asked[l]
-                                .saturating_sub(u32::from(s.enrolment[l]))
-                                .min(education::WHOLE) as u16
-                        });
-                        return s;
-                    }
                     let mut s = world.education.regions[ri].clone();
                     let laws = &econ.markets[usize::from(r.market)].laws;
                     let religious = if r.colony {
@@ -1476,7 +1428,7 @@ impl System<GameWorld> for Demography {
     }
 
     fn cadence(&self) -> Cadence {
-        Cadence::Monthly { day: 15 }
+        Self::CADENCE
     }
 
     fn access(&self) -> Access {

@@ -137,6 +137,15 @@ impl Cadence {
             Cadence::Yearly { month, day } => date.month == month && date.day == clamp(day, month),
         }
     }
+
+    /// The first day a system with this cadence runs, from `date` on, `date` included.
+    pub fn next_due(self, date: Date) -> Date {
+        let mut day = date;
+        while !self.is_due(day) {
+            day = day.next_day();
+        }
+        day
+    }
 }
 
 /// Position in time: the tick counter and its date. Tick 0 is the start date.
