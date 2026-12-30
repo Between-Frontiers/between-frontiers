@@ -710,6 +710,25 @@ pub fn show_history(ui: &mut Ui, src: &Source<'_>, reader: &Reader) {
     }
 }
 
+/// What the stage an ordered technology reached means, and whether the state goes on paying: an
+/// order ends in industry, a public programme when everyone has it. `taught` is what the screens
+/// call a practice, which may be ordered as a product is (`Switches::practice_path` off).
+pub fn ordered_line(
+    form: bf_sim::tech_orders::Form,
+    stage: bf_sim::research::Stage,
+    taught: bool,
+) -> &'static str {
+    use bf_sim::research::Stage;
+    use bf_sim::tech_orders::Form;
+    match (form, stage) {
+        (Form::Order, Stage::Prototype) => "notices-order-prototype",
+        (Form::Order, _) if taught => "notices-order-practice",
+        (Form::Order, _) => "notices-order-industry",
+        (Form::Programme, Stage::Industrial) => "notices-order-innovation",
+        (Form::Programme, _) => "notices-order-everywhere",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -752,24 +771,5 @@ mod tests {
         assert_eq!(room(screen, at, Some(bar), Some(left)), None);
         let r = room(screen, at, Some(bar), Some(queue)).expect("a room");
         assert!(r.top() > bar.bottom() && r.right() <= queue.left() && r.width() > 400.0);
-    }
-}
-
-/// What the stage an ordered technology reached means, and whether the state goes on paying: an
-/// order ends in industry, a public programme when everyone has it. `taught` is what the screens
-/// call a practice, which may be ordered as a product is (`Switches::practice_path` off).
-pub fn ordered_line(
-    form: bf_sim::tech_orders::Form,
-    stage: bf_sim::research::Stage,
-    taught: bool,
-) -> &'static str {
-    use bf_sim::research::Stage;
-    use bf_sim::tech_orders::Form;
-    match (form, stage) {
-        (Form::Order, Stage::Prototype) => "notices-order-prototype",
-        (Form::Order, _) if taught => "notices-order-practice",
-        (Form::Order, _) => "notices-order-industry",
-        (Form::Programme, Stage::Industrial) => "notices-order-innovation",
-        (Form::Programme, _) => "notices-order-everywhere",
     }
 }

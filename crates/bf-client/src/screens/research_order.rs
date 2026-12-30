@@ -118,7 +118,7 @@ pub fn show(
     let stage = tree.stage_key(t, line.stage);
     let stage = i18n.tr(&format!("tech-stage-{stage}"));
     // What signs or ends the order stays in sight under what scrolls, at the height it last had.
-    let foot_id = ui.id().with("research-order-foot");
+    let foot_id = ui.scope_id().with("research-order-foot");
     let foot_h = ui.data(|d| d.get_temp::<f32>(foot_id)).unwrap_or(0.0);
     let body = ui.available_rect_before_wrap();
     let mut top = body;
