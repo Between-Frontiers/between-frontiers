@@ -85,6 +85,19 @@ pub fn ordered_method(
         .or_else(|| world.industry.fixed(mi, kind))
 }
 
+/// The part of plant `i`'s profit, or loss, that is the state's, as a ratio: of the levels of its
+/// kind in the region, whatever their method, the `owned` ones (kind, levels) belong to it.
+/// Plants of one kind side by side (`econ::switching`) share them in proportion to their levels,
+/// so that together they never pay the treasury for more levels than it owns.
+pub fn state_part(plants: &[super::Plant], i: usize, owned: &[(u16, i64)]) -> Option<(i64, i64)> {
+    let kind = plants[i].kind;
+    let own = owned.iter().find(|e| e.0 == kind)?.1;
+    let all: i64 = (plants.iter().filter(|p| p.kind == kind))
+        .map(|p| p.levels)
+        .sum();
+    (own > 0 && plants[i].levels > 0).then_some((own.min(all), all))
+}
+
 /// The methods fixed state by state, ahead of the country's (`IndustryState::methods`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateMethods {
@@ -319,5 +332,27 @@ mod tests {
         s.clamp_to(|_, _| 0);
         assert!(s.is_empty());
         assert!(s.state_levels.is_empty());
+    }
+
+    #[test]
+    fn plants_side_by_side_share_the_states_levels() {
+        let plant = |kind, method, levels| super::super::Plant {
+            method,
+            levels,
+            ..super::super::Plant::empty(kind)
+        };
+        let plants = [
+            plant(2, 0, 7),
+            plant(3, 0, 6),
+            plant(3, 1, 4),
+            plant(3, 2, 0),
+        ];
+        let owned = [(3, 5)];
+        let part = |i| state_part(&plants, i, &owned);
+        assert_eq!([part(0), part(3)], [None, None]);
+        assert_eq!([part(1), part(2)], [Some((5, 10)); 2]);
+        // Six levels and four, half of each: five levels in all.
+        assert_eq!(state_part(&plants, 1, &[(3, 99)]), Some((10, 10)));
+        assert_eq!(state_part(&plants[..1], 0, &[(2, 3)]), Some((3, 7)));
     }
 }
