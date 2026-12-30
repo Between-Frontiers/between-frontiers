@@ -2889,6 +2889,7 @@ impl System<GameWorld> for Week {
                 let pegs = super::gold::step(
                     rules,
                     &mut world.gold,
+                    &mut world.gold_short,
                     &world.reserves,
                     &econ.markets,
                     ctx.date,

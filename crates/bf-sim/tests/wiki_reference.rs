@@ -481,6 +481,18 @@ const SWITCHES: &[(&str, &str)] = &[
         "No padrão-ouro, o capital privado que sai do país é pago só enquanto o banco central tem reserva; quando ela acaba, o resto espera e o país deixa o ouro na mesma semana. Desligada, o que falta é pago na moeda do próprio país e a fuga continua. Precisa das chaves `gold_standard` e `capital_follows_rate`.",
     ),
     (
+        "gold_exit_settles",
+        "O país que passa quatro anos com menos ouro do que a lei dele exige sai do padrão-ouro, a não ser que o jogador tenha escolhido defender a moeda ou desvalorizá-la; e a moeda que flutua mais de 10 % abaixo do seu valor chega a ele de uma vez. Desligada, o país pode ficar décadas no ouro com os preços caindo, e a subida lenta da moeda depois da saída atrai para um país pequeno o dinheiro do mundo. Precisa da chave `gold_standard`.",
+    ),
+    (
+        "bank_issue_1925",
+        "Numa partida nova, o banco central que em 1925 tinha emitido menos do que 5 % do PIB começa com o que os dados da época dizem, e o resto da dívida pública fica com quem mora no país. Muda catorze países, entre eles Reino Unido, Alemanha, Estados Unidos e Japão. Desligada, todo banco central começa com 5 % do PIB emprestados ao Tesouro, e esses catorze abrem com menos ouro por nota do que tinham.",
+    ),
+    (
+        "treasury_loan_by_week",
+        "O banco central de um país no ouro, ou que segura a moeda com controle de câmbio, empresta ao Tesouro no máximo 5 % do PIB da semana por semana quando ninguém mais empresta. Desligada, ele cobre tudo o que falta de uma vez, e uma única semana pode acabar com a folga do ouro. Precisa da chave `gold_standard`.",
+    ),
+    (
         "folder_delegation",
         "Cada alavanca do seu país é sua, da pasta do governo ou de quem a lei manda. Por ora vale para as pastas da Moeda e do Comércio: o banco central autônomo decide os juros, e a taxa que o governo tinha escolhido fica guardada; a pasta do Comércio muda os pontos por parceiro como a IA faria, e embargo e desvalorização chegam como proposta para você assinar. Desligada, a taxa do governo vale com qualquer banco.",
     ),

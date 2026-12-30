@@ -233,3 +233,46 @@ fn off_or_without_settlement_nobody_has_a_regime() {
         assert!(s.world().gold.is_empty());
     }
 }
+
+/// `bank_issue_1925`: the fourteen countries whose monetary base in `reserves.ron` is below the 5 %
+/// of GDP every central bank opens with open with that base, the rest of the debt at home; nobody
+/// else changes, and neither does anyone's total debt.
+/// In the profile `rd1`, the one the switch is for: the GDP of 1925 depends on the rules in force.
+#[test]
+fn fourteen_central_banks_open_with_the_base_of_1925() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let rd1 = GameData::profile(&root.join("data"), "rd1").unwrap();
+    let mut d = GameData::load_with(&root, &rd1).unwrap();
+    d.switches.bank_issue_1925 = false;
+    let off = d.new_world();
+    d.switches.bank_issue_1925 = true;
+    let on = d.new_world();
+    let mut changed = Vec::new();
+    for (mi, (a, b)) in off.econ.markets.iter().zip(&on.econ.markets).enumerate() {
+        assert_eq!(a.money.total_debt(), b.money.total_debt());
+        if a.money != b.money {
+            let tag = d.countries.countries[mi].tag.as_str();
+            changed.push((tag, (b.money.debt_bank / b.gdp_last_year).raw()));
+        }
+    }
+    changed.sort_unstable();
+    assert_eq!(
+        changed,
+        [
+            ("AUT", 49),
+            ("CAN", 45),
+            ("CHL", 32),
+            ("EST", 34),
+            ("GBR", 36),
+            ("GER", 32),
+            ("HUN", 47),
+            ("JAP", 45),
+            ("LTU", 28),
+            ("NLD", 33),
+            ("NZL", 37),
+            ("POL", 7),
+            ("RAJ", 24),
+            ("USA", 40),
+        ]
+    );
+}

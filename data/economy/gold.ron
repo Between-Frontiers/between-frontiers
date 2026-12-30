@@ -78,6 +78,17 @@
     // value read from the game, not from history: from 1925 to 1939 the game's own drift is at
     // most +1.2 points in a year (docs/state.pt-BR.md, "A IA e a moeda (FN19a)").
     ai_currency: Some((20, 13)),
+    // Leaving gold settles (switch gold_exit_settles). First, the weeks with the cover below the
+    // legal one, less the weeks with room, that take a country off gold by the rule even above the
+    // floor: 208, four years, a design value, the shortest of those measured (52, 104, 156, 208 and
+    // 260) that does not bring forward the United Kingdom's exit in the game. Second, in
+    // thousandths, how far below its value a floating currency goes there at once: a design value.
+    exit_settles: Some((208, 100)),
+    // The most a central bank whose currency has a parity lends its treasury in a week for what
+    // nobody else lent, in thousandths of the week's GDP (switch treasury_loan_by_week): a design
+    // value, without a source. With 40 and 60 the United Kingdom leaves gold within a month of the
+    // same date in the game.
+    treasury_loan: Some(50),
     // Legal cover of a bank the list does not name: the game's choice, between the Bank of
     // France's 35 % and the 40 % of most of the 1920s statutes.
     legal_cover: 350,

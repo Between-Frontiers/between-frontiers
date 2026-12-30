@@ -244,6 +244,14 @@ struct GoldFile {
     /// with the cover below the legal one at which the AI devalues once.
     #[serde(default)]
     ai_currency: Option<(i64, u16)>,
+    /// `gold_exit_settles`: the weeks short of the legal cover that take a country off gold, and
+    /// the share below its value, per mille, from which a floating currency goes there at once.
+    #[serde(default)]
+    exit_settles: Option<(u16, i64)>,
+    /// `treasury_loan_by_week`: the most a bank with a parity to hold lends its treasury in a week,
+    /// per mille of the week's GDP.
+    #[serde(default)]
+    treasury_loan: Option<i64>,
     /// Legal cover of a central bank the list does not name.
     legal_cover: i64,
     /// (tag, legal cover).
@@ -349,6 +357,11 @@ impl GoldFile {
                 }),
             base_1925: Vec::new(),
             ends_with_reserves: false,
+            settles: (self.exit_settles).map(|(weeks, gap)| crate::econ::gold::ExitSettles {
+                weeks,
+                gap: milli(gap),
+            }),
+            treasury_loan: self.treasury_loan.map(milli),
         })
     }
 }
@@ -2286,6 +2299,24 @@ impl GameData {
                     }
                 })
                 .map(|g| {
+                    if switches.gold_exit_settles || g.settles.is_none() {
+                        g
+                    } else {
+                        let mut r = (*g).clone();
+                        r.settles = None;
+                        std::sync::Arc::new(r)
+                    }
+                })
+                .map(|g| {
+                    if switches.treasury_loan_by_week || g.treasury_loan.is_none() {
+                        g
+                    } else {
+                        let mut r = (*g).clone();
+                        r.treasury_loan = None;
+                        std::sync::Arc::new(r)
+                    }
+                })
+                .map(|g| {
                     if !switches.flight_ends_with_reserves || !switches.capital_follows_rate {
                         return g;
                     }
@@ -3424,6 +3455,14 @@ impl GameData {
                 opening: opening.as_ref(),
             },
         );
+        // What the central banks had issued in 1925, by the data (`Switches::bank_issue_1925`).
+        if self.switches.bank_issue_1925
+            && let Some(settle) = &self.settle
+        {
+            for (m, &base) in world.econ.markets.iter_mut().zip(&settle.base_1925) {
+                m.money.issue_by_base(base, m.gdp_last_year);
+            }
+        }
         world.farms.read(&world.econ.regions);
         world.farm_land.read(&world.econ.regions);
         world.sectors.read(&world.econ.regions);
