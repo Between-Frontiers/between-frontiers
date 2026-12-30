@@ -80,7 +80,7 @@ impl Cx<'_> {
 
 /// The sheet of technology `t` in `rect`; true when it is closed.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn show(
+pub fn show(
     ui: &mut Ui,
     rect: Rect,
     i18n: &I18n,
@@ -287,6 +287,8 @@ struct SignOff<'a> {
     words: [&'static str; 3],
 }
 
+const ORDER_WORDS: [&str; 3] = ["order-sign", "order-cancel", "order-cancel-keeps"];
+
 /// Signs, changes or ends: the button of what the sheet proposes, and the way out of what runs.
 fn sign(
     ui: &mut Ui,
@@ -356,7 +358,15 @@ fn order<'a>(
         };
         out.programme |=
             b.clicked() || keys::item(ui, 'O', "research.order.nuclear".into(), "n", b.rect);
-        return None;
+        // What runs waits for room and spends again when it has it: the way out stays.
+        let now = now?;
+        so_far(ui, cx, now);
+        *draft = None;
+        return Some(SignOff {
+            now: Some(now),
+            d: terms(cx, draft, Some(now), now.share),
+            words: ORDER_WORDS,
+        });
     }
     if let Some(o) = now {
         so_far(ui, cx, o);
@@ -518,8 +528,11 @@ fn order<'a>(
             link.clicked() || keys::item(ui, 'O', "research.order.budget".into(), "b", link.rect);
     }
     replaces(ui, cx, v.order.as_ref().filter(|o| o.tech != tech));
-    let words = ["order-sign", "order-cancel", "order-cancel-keeps"];
-    Some(SignOff { now, d, words })
+    Some(SignOff {
+        now,
+        d,
+        words: ORDER_WORDS,
+    })
 }
 
 /// What holds the order back, and what the player may still do about it.
