@@ -7,12 +7,16 @@ folder-yours-count = { $n ->
     [1] 1 das { $total } alavancas é sua
    *[other] { $n } das { $total } alavancas são suas
 }; a pasta decide as outras.
-folder-directive = Diretriz: manter o rumo. A alavanca que você assume começa do valor de hoje, e a pasta segue com o resto.
+folder-directive = Diretriz: manter o rumo.
 folder-directive-all-yours = A pasta não decide nenhuma destas alavancas até você devolver uma.
 folder-count-bank = A taxa básica não entra na conta: o banco central é autônomo e a decide.
 folder-take-all = Assumir a pasta
 folder-give-back-all = Devolver a pasta
 folder-take = Assumir
+folder-take-tip = Você passa a decidir. A alavanca começa do valor de hoje.
+folder-give-back-tip = A pasta volta a decidir esta alavanca, pela regra dela.
+folder-take-all-tip = Você passa a decidir as que hoje são da pasta. Cada uma começa do valor de hoje.
+folder-give-back-all-tip = A pasta volta a decidir todas, pela regra dela.
 folder-give-back = Devolver à pasta
 folder-seal-yours = Sua
 folder-seal-bank = Banco central
@@ -36,10 +40,12 @@ folder-rate-step = Meio ponto por clique.
 folder-issue-order = Primeiro em casa
 folder-issue-home = { $share } em casa
 folder-issue-tip = Em que praça o Tesouro vende os títulos novos.
-folder-issue-why = O Tesouro recorre primeiro à poupança nacional, depois ao banco central, se ele responder ao Tesouro, e por fim ao exterior. Os credores estrangeiros definem a parcela em dólares. Ao assumir, a divisão começa pela que a dívida tem hoje.
+folder-issue-why = O Tesouro recorre primeiro à poupança nacional, depois ao banco central, se ele responder ao Tesouro, e por fim ao exterior. Os credores estrangeiros definem a parcela em dólares.
+folder-issue-take = Você passa a decidir. A divisão começa pela que a dívida tem hoje.
 
 folder-posture-leave = Sair do ouro
-folder-posture-tip = O que o país faz quando a cobertura das reservas passa semanas abaixo do piso. Ao assumir, o governo começa por defender a paridade.
+folder-posture-tip = O que o país faz quando a cobertura das reservas passa semanas abaixo do piso.
+folder-posture-take = Você passa a decidir. O governo começa por defender a paridade.
 
 folder-controls-why = A pasta só fecha a fronteira ao capital quando segura a paridade sob controle cambial.
 folder-controls-means = O governo decide quando o capital pode entrar e sair.
@@ -52,16 +58,13 @@ gold-below-floor-folder = Abaixo do piso há { $weeks } { $weeks ->
     [one] semana
    *[other] semanas
 }.
-gold-choice-folder-title = Devolver o câmbio à pasta da Moeda
 gold-choice-folder-means = A pasta volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.
-gold-choice-folder-confirm = Devolver o câmbio à pasta da Moeda vale na semana que vem. Um ponto de restauração é gravado antes.
 
 folder-trade = Pasta do Comércio
 folder-goods = Tarifa por bem
 folder-goods-tip = A tarifa que cada bem importado paga. Os pontos por parceiro somam-se a ela, e os acordos em vigor limitam o resultado.
 folder-goods-why = A pasta cobra de todos os bens a mesma tarifa, a da lei de comércio em vigor.
 folder-goods-means = Os bens que o governo não fixou seguem com a tarifa da lei de comércio.
-folder-goods-rule = Da pasta
 folder-goods-basis = Cada bem paga a tarifa da lei de comércio em vigor, que a pasta segue, ou a que o governo fixou. Os pontos de um parceiro somam-se à tarifa de cada bem, e os acordos em vigor limitam o resultado.
 folder-partners = Pontos por parceiro
 folder-partners-count = { $n ->
@@ -92,7 +95,7 @@ folder-offers-hint = Atos raros que uma pasta do governo só faz com a sua assin
 folder-offer-embargo = Embargo { A($country) }
 folder-offer-lift = Levantar o embargo { A($country) }
 folder-offer-devalue = Desvalorizar a moeda e ficar no ouro
-folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora e as exportações ficam mais baratas lá fora. O país continua no padrão-ouro.
+folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora. O país continua no padrão-ouro.
 folder-offer-by = Proposta da { $folder }, desde { $when }.
 folder-offer-why = Por quê
 folder-offer-changes = O que muda
@@ -106,7 +109,8 @@ folder-defence-apart = Composição, escola, frete, expedição e economia de gu
 folder-composition-value = { $wheels } sobre rodas · { $tracks } em lagarta
 folder-composition-why = A pasta segue o que o país já sabe fazer: o alvo sobe com o equipamento que as fábricas dominam.
 folder-school-value = Turma normal, de graça
-folder-school-why = A cada ano sai das escolas uma turma de 1/{ $years } do corpo de oficiais, sem custo. Se você assumir, o mesmo ritmo passa a custar { $cost } por semana do orçamento militar.
+folder-school-why = A cada ano sai das escolas uma turma de 1/{ $years } do corpo de oficiais, sem custo.
+folder-school-take = Você passa a decidir. O mesmo ritmo passa a custar { $cost } por semana do orçamento militar.
 folder-requisition-why = O exército toma até esta parte do frete de cada estado por onde passam as rotas.
 folder-expedition-value = { $men } homens
 folder-expedition-why = A pasta manda homens para cobrir 20 por mil da população que você segura na unidade (população hostil à ocupação). Na barra, o traço é a meta.

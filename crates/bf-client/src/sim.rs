@@ -11,6 +11,7 @@ use bf_sim::game::{GameCommand, Session};
 use bf_sim::research::Stage;
 use laplace_schelling::calendar::Date;
 
+use crate::forces_view::week_of;
 use crate::journal::Journal;
 use crate::live::LiveFigures;
 
@@ -46,7 +47,7 @@ pub struct Snapshot {
     /// Share of the demand for each local good (`Catalogue::local` order: electricity,
     /// transport) met in each map state (index = state id − 1), `-1` where no region runs.
     pub local: std::sync::Arc<Vec<[f32; 2]>>,
-    /// Country figures for the HUD, read on the first snapshot and then once a month; `None`
+    /// Country figures for the HUD, read on the first snapshot and then once a week; `None`
     /// without an economy.
     pub figures: Option<Arc<LiveFigures>>,
     /// The player's treasury, currency and debt, read at every publication; `None` without a
@@ -92,23 +93,27 @@ pub struct Snapshot {
     pub crises: Option<Arc<crate::crisis_view::CrisisView>>,
     /// The demand the player is drafting, weighed as its target would weigh it.
     pub crisis_draft: Option<Arc<crate::crisis_view::DraftWeighing>>,
-    /// The player's public works and what could be built, read once a month and when the queue
+    /// The player's public works and what could be built, read once a week and when the queue
     /// or its order changes (the government's works tab).
     pub works: Option<Arc<crate::works_view::WorksView>>,
     /// What the lens of works shows; `None` while it is closed.
     pub build: Option<Arc<crate::build_lens::LensView>>,
-    /// The player's buildings, state by state, read once a month and when the works queue
+    /// What the lens of trade shows; `None` while it is closed.
+    pub trade_lens: Option<Arc<crate::trade_lens::LensView>>,
+    /// What the player's agreements on tariffs did to its trade.
+    pub deals: Option<Arc<crate::trade_deals::Deals>>,
+    /// The player's buildings, state by state, read once a week and when the works queue
     /// changes (the economy window).
     pub buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
-    /// The player's market good by good, read once a month (the economy window's goods tab).
+    /// The player's market good by good, read once a week (the economy window's goods tab).
     pub goods: Option<Arc<crate::goods_view::GoodsView>>,
-    /// Every state's figures, read once a month (the state panel).
+    /// Every state's figures, read once a week (the state panel).
     pub states: Option<Arc<crate::state_view::StatesView>>,
     /// The power lines and the systems they make, read once a month; `None` with them off.
     pub power: Option<Arc<crate::power_view::PowerView>>,
     /// The monuments of the player's states; `None` with `monuments` off.
     pub monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
-    /// The production methods of the player's buildings, read once a month (the economy
+    /// The production methods of the player's buildings, read once a week (the economy
     /// window).
     pub methods: Option<Arc<crate::methods_view::MethodsView>>,
     /// The blocs, read once a month, for the "Blocs" lens.
@@ -279,6 +284,8 @@ pub enum Command {
     TreatyDraft(Option<(String, bf_sim::treaty::Proposal)>),
     /// What the player looks at in the lens of works (`None`: it is closed).
     BuildAsk(Option<crate::build_lens::Ask>),
+    /// What the player looks at in the lens of trade (`None`: it is closed).
+    TradeAsk(Option<crate::trade_lens::Ask>),
     /// Orders of the lens of works, by the queue as it is when they run.
     Build(crate::build_orders::BuildOrder),
     SetSpeed(u8),
@@ -300,6 +307,9 @@ pub enum Command {
 /// What the snapshot reads with the world: the rules the session runs.
 pub type Rules = Option<bf_sim::game::Rules>;
 
+#[cfg(test)]
+mod cost;
+
 pub struct SimHandle {
     commands: Sender<Command>,
     snapshot: Arc<Mutex<Snapshot>>,
@@ -312,17 +322,28 @@ fn short(hash: &laplace_schelling::StateHash) -> String {
     hash.to_string().chars().take(12).collect()
 }
 
-/// The month's figures, read again only when the month changed since `last`.
+/// The country figures, read again when a week closed or the month changed since `last`. The
+/// media and what each state bought and sold, which the map draws again, stay the month's.
 fn figures_of(
     session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<LiveFigures>>,
+    week_closed: bool,
 ) -> Option<Arc<LiveFigures>> {
     let date = session.clock().date;
-    match last {
-        Some(f) if f.month == (date.year, date.month) => Some(Arc::clone(f)),
-        _ => crate::live::read(session.world(), date)
+    let last = last.as_ref();
+    let month = last.filter(|f| f.month == (date.year, date.month));
+    match month {
+        Some(f) if !week_closed => Some(Arc::clone(f)),
+        _ => crate::live::read(session.world(), date, last.map(|f| &**f))
             .map(|mut l| {
+                // Before its first reading too: the tip says the line is coming.
+                l.paced |= rules.as_ref().is_some_and(|r| r.switches.economic_crisis);
+                if let Some(f) = month {
+                    l.media.clone_from(&f.media);
+                    l.traded = Arc::clone(&f.traded);
+                    return l;
+                }
                 let r = rules.as_ref();
                 l.media = crate::live::media(
                     session.world(),
@@ -776,9 +797,11 @@ fn foreseen_of(
     (world, on)
 }
 
-/// What a snapshot carries that is read once a month, or when it changed.
+/// What a snapshot carries that is read once a month or a week, or when it changed.
 #[derive(Clone, Default)]
 struct Monthly {
+    /// The week it was read in ([`week_of`]).
+    week: i64,
     holding: Option<Arc<crate::laws_view::Holding>>,
     figures: Option<Arc<LiveFigures>>,
     journal: Option<Arc<Journal>>,
@@ -798,6 +821,8 @@ struct Monthly {
     crisis_draft: Option<Arc<crate::crisis_view::DraftWeighing>>,
     works: Option<Arc<crate::works_view::WorksView>>,
     build: Option<Arc<crate::build_lens::LensView>>,
+    trade_lens: Option<Arc<crate::trade_lens::LensView>>,
+    deals: Option<Arc<crate::trade_deals::Deals>>,
     /// Last week's construction points, kept when the views are read again after a command.
     works_trade: Option<crate::works_forecast::Trade>,
     buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -856,13 +881,14 @@ impl SlumpTrack {
     }
 }
 
-/// The player's works, read again on a new month, on the week's delivery or when the queue or
+/// The player's works, read again when a week closed, on a new month or when the queue or
 /// its order changed.
 fn works_of(
     session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::works_view::WorksView>>,
     trade: Option<crate::works_forecast::Trade>,
+    week_closed: bool,
 ) -> Option<Arc<crate::works_view::WorksView>> {
     let date = session.clock().date;
     let w = session.world();
@@ -870,7 +896,8 @@ fn works_of(
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     match last {
         Some(v)
-            if v.month == (date.year, date.month)
+            if !week_closed
+                && v.month == (date.year, date.month)
                 && v.signature == crate::works_view::signature(w, ci) =>
         {
             Some(Arc::clone(v))
@@ -922,11 +949,48 @@ fn build_of(
     .map(Arc::new)
 }
 
-/// The player's buildings, read again on a new month or when the works queue changed.
+/// What the player's agreements on tariffs did, read again on a new week or when one changed.
+fn deals_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::trade_deals::Deals>>,
+) -> Option<Arc<crate::trade_deals::Deals>> {
+    let (w, tag, date) = (session.world(), session.player()?, session.clock().date);
+    match last {
+        Some(v) if crate::trade_deals::fresh(v, w, tag, date) => Some(Arc::clone(v)),
+        _ => crate::trade_deals::read(w, tag, date, rules.as_ref()?).map(Arc::new),
+    }
+}
+
+/// What the lens of trade shows, read again with the week, the question and the player's table.
+fn trade_lens_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    extras: &Extras,
+    last: &Option<Arc<crate::trade_lens::LensView>>,
+) -> Option<Arc<crate::trade_lens::LensView>> {
+    let ask = extras.trade.as_ref()?;
+    let (w, tag, date) = (session.world(), session.player()?, session.clock().date);
+    if let Some(v) = last
+        && crate::trade_lens::fresh(v, w, tag, date, ask)
+    {
+        return Some(Arc::clone(v));
+    }
+    let src = crate::trade_lens::Sources {
+        rules: rules.as_ref()?,
+        clauses: table_catalogue(rules),
+        peace: peace_rules(rules),
+    };
+    crate::trade_lens::read(w, tag, date, &src, ask).map(Arc::new)
+}
+
+/// The player's buildings, read again when a week closed, on a new month or when the works queue
+/// changed.
 fn buildings_of(
     session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::buildings_view::BuildingsView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::buildings_view::BuildingsView>> {
     let date = session.clock().date;
     let w = session.world();
@@ -934,7 +998,9 @@ fn buildings_of(
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let queue = w.econ.markets.get(ci).map_or(0, |m| m.queue.len());
     match last {
-        Some(v) if v.month == (date.year, date.month) && v.queue == queue => Some(Arc::clone(v)),
+        Some(v) if !week_closed && v.month == (date.year, date.month) && v.queue == queue => {
+            Some(Arc::clone(v))
+        }
         _ => {
             let r = rules.as_ref()?;
             crate::buildings_view::read(w, tag, &r.catalogue, date).map(Arc::new)
@@ -942,15 +1008,16 @@ fn buildings_of(
     }
 }
 
-/// The player's market by good, read again on a new month.
+/// The player's market by good, read again when a week closed or on a new month.
 fn goods_of(
     session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::goods_view::GoodsView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::goods_view::GoodsView>> {
     let date = session.clock().date;
     match last {
-        Some(v) if v.month == (date.year, date.month) => Some(Arc::clone(v)),
+        Some(v) if !week_closed && v.month == (date.year, date.month) => Some(Arc::clone(v)),
         _ => {
             let r = rules.as_ref()?;
             let tag = session.player()?;
@@ -986,15 +1053,16 @@ fn monuments_of(
     }
 }
 
-/// Every state's figures, read again on a new month.
+/// Every state's figures, read again when a week closed or on a new month.
 fn states_of(
     session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::state_view::StatesView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::state_view::StatesView>> {
     let date = session.clock().date;
     match last {
-        Some(v) if v.month == (date.year, date.month) => Some(Arc::clone(v)),
+        Some(v) if !week_closed && v.month == (date.year, date.month) => Some(Arc::clone(v)),
         _ => {
             let r = rules.as_ref()?;
             crate::state_view::read(session.world(), &r.catalogue, date, &r.switches).map(Arc::new)
@@ -1023,17 +1091,19 @@ fn power_of(
     }
 }
 
-/// The player's production methods, read again on a new month.
+/// The player's production methods, read again when a week closed or on a new month.
 fn methods_of(
     session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::methods_view::MethodsView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::methods_view::MethodsView>> {
     let date = session.clock().date;
     let tag = session.player()?;
     match last {
         Some(v)
-            if v.month == (date.year, date.month)
+            if !week_closed
+                && v.month == (date.year, date.month)
                 && v.tag == tag
                 && v.fixed == crate::methods_view::fixed_now(session.world(), tag) =>
         {
@@ -1306,6 +1376,8 @@ pub struct Extras {
     pub draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal being drafted on the negotiation table: the other party and the proposal.
     pub treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    /// What the player looks at in the lens of trade.
+    pub trade: Option<crate::trade_lens::Ask>,
     /// What the player looks at in the lens of works, and the lots that can be taken back.
     pub build: Option<crate::build_lens::Ask>,
     pub built: usize,
@@ -1847,12 +1919,14 @@ impl Monthly {
         weeks: Arc<crate::budget_weeks::BudgetWeeks>,
         last: &Monthly,
     ) -> Self {
+        let week = week_of(session.clock().date);
+        let week_closed = week != last.week;
         let fronts = fronts_of(session, rules, &last.fronts);
         let influence = influence_of(session, rules, &last.influence);
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
         let forces = forces_of(session, rules, &last.forces);
         let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
-        let works = works_of(session, rules, &last.works, last.works_trade);
+        let works = works_of(session, rules, &last.works, last.works_trade, week_closed);
         let works_trade = works.as_ref().map(|w| w.trade);
         let campaign = crate::campaign_view::CampaignTrack::read(
             session.world(),
@@ -1864,6 +1938,7 @@ impl Monthly {
         let journal = journal_of(session, rules, &last.journal, works_trade)
             .map(|j| j.with_levels(levels).with_campaign(campaign.view.as_ref()));
         Self {
+            week,
             campaign,
             weeks,
             holding: crate::laws_view::Holding::read(
@@ -1888,13 +1963,15 @@ impl Monthly {
             crisis_draft: draft_of(session, rules, extras, &last.crisis_draft),
             works_trade,
             build: build_of(session, rules, extras, works.as_deref(), &last.build),
+            trade_lens: trade_lens_of(session, rules, extras, &last.trade_lens),
+            deals: deals_of(session, rules, &last.deals),
             works,
-            buildings: buildings_of(session, rules, &last.buildings),
-            goods: goods_of(session, rules, &last.goods),
-            states: states_of(session, rules, &last.states),
+            buildings: buildings_of(session, rules, &last.buildings, week_closed),
+            goods: goods_of(session, rules, &last.goods, week_closed),
+            states: states_of(session, rules, &last.states, week_closed),
             power: power_of(session, rules, &last.power),
             monuments: monuments_of(session, rules, &last.monuments),
-            methods: methods_of(session, rules, &last.methods),
+            methods: methods_of(session, rules, &last.methods, week_closed),
             agreements: agreements_of(session, rules, &last.agreements),
             trade: trade_of(session, rules, &last.trade),
             closed_trade: closed_trade_of(session, rules, &last.closed_trade),
@@ -1905,7 +1982,7 @@ impl Monthly {
             army: army_of(session, rules, &fronts, &last.army),
             fronts,
             control: control_of(session, &last.control),
-            figures: figures_of(session, rules, &last.figures),
+            figures: figures_of(session, rules, &last.figures, week_closed),
             journal,
             population: population_of(session, rules, &last.population),
             demands: demands_of(session, rules, &last.demands),
@@ -2000,6 +2077,8 @@ fn snapshot_of(
         crisis_draft: monthly.crisis_draft,
         works: monthly.works,
         build: monthly.build,
+        trade_lens: monthly.trade_lens,
+        deals: monthly.deals,
         buildings: monthly.buildings,
         goods: monthly.goods,
         states: monthly.states,
@@ -2046,7 +2125,13 @@ fn snapshot_of(
                 .and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t))
                 .and_then(|ci| {
                     let r = rules.as_ref()?;
-                    crate::gold_view::read(w, ci, r.gold.as_deref(), r.capital.as_deref())
+                    crate::gold_view::read(
+                        w,
+                        ci,
+                        r.gold.as_deref(),
+                        r.capital.as_deref(),
+                        session.clock().date.year,
+                    )
                 });
             g.folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
             g.tax = session
@@ -2399,6 +2484,8 @@ struct Control {
     // TODO: once `Budget::tax_rates` keeps what the player asked for and the ceiling is applied
     // where it is read, drop this field and read `GovernmentView::tax_asked` from the world.
     tax_asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>,
+    /// The currency and the reserves as the weeks went by.
+    gold_weeks: crate::gold_weeks::GoldWeeks,
     /// The influence lens's country, as the last `LensFocus` set it.
     focus: Option<String>,
     /// The demand being drafted, as the last `CrisisDraft` set it.
@@ -2407,6 +2494,8 @@ struct Control {
     treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// What the player looks at in the lens of works, as the last `BuildAsk` set it.
     build: Option<crate::build_lens::Ask>,
+    /// What the player looks at in the lens of trade, as the last `TradeAsk` set it.
+    trade: Option<crate::trade_lens::Ask>,
     /// The lots it put in the queue that can be taken back.
     built: Vec<crate::build_orders::Lot>,
     /// The orders of works and of lines not taken.
@@ -2479,6 +2568,12 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
         Command::BuildAsk(ask) => {
             if ctl.build != ask {
                 ctl.build = ask;
+                ctl.changed = true;
+            }
+        }
+        Command::TradeAsk(ask) => {
+            if ctl.trade != ask {
+                ctl.trade = ask;
                 ctl.changed = true;
             }
         }
@@ -2592,10 +2687,12 @@ fn run(
         late: None,
         late_since: None,
         tax_asked: None,
+        gold_weeks: crate::gold_weeks::GoldWeeks::default(),
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
         build: extras.build.clone(),
+        trade: extras.trade.clone(),
         built: Vec::new(),
         refusals: crate::refusals::Watch::default(),
         buildings: (rules.as_ref()).map_or_else(Vec::new, |r| {
@@ -2615,6 +2712,7 @@ fn run(
     watch.look(session.player(), &urgent_now(&session));
     let mut standing = (extras.forecast.as_ref()).map(|f| f.stands(session.world()));
     let mut waited = session.waiting().len();
+    ctl.gold_weeks.look(&session);
     let mut debt = 0.0f64;
     let mut last = Instant::now();
     loop {
@@ -2648,6 +2746,7 @@ fn run(
                 session.sim.step();
                 // Several days go by between two snapshots: each week is kept as it closes.
                 crate::budget_weeks::day_went_by(&session, &mut monthly.weeks, day);
+                ctl.gold_weeks.look(&session);
                 debt -= 1.0;
                 ctl.changed = true;
                 month_turned |= session.clock().date.day == 1;
@@ -2718,6 +2817,7 @@ fn run(
             extras.draft.clone_from(&ctl.draft);
             extras.treaty_draft.clone_from(&ctl.treaty_draft);
             extras.build.clone_from(&ctl.build);
+            extras.trade.clone_from(&ctl.trade);
             extras.built = ctl.built.len();
             let weeks = crate::budget_weeks::BudgetWeeks::kept(&session, &monthly.weeks);
             let (foreseen, on) = foreseen_of(&session, &extras);
@@ -2741,6 +2841,12 @@ fn run(
             snap.dropped = ctl.refusals.told();
             snap.applied = ctl.applied;
             tell_tax(&mut snap, ctl.tax_asked);
+            if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
+                ctl.gold_weeks.look(&session);
+                if let Some(gold) = &mut g.gold {
+                    gold.weeks = Arc::clone(&ctl.gold_weeks.weeks);
+                }
+            }
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
         }

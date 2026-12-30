@@ -8,6 +8,7 @@ goods-abroad = From abroad
 goods-plenty = Surplus
 goods-even = In balance
 goods-search = Find a good:
+goods-see-tariff = Import tariff on this good
 goods-sort = Sort by:
 goods-sort-made = Production
 goods-sort-used = Consumption

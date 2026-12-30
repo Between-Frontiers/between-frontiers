@@ -1,6 +1,6 @@
 //! What the player's country has built: every building kind with its levels, workers, output,
 //! use and profit, summed over the states and state by state (the economy window's buildings
-//! tab). Read only, once a month and when the works queue changes.
+//! tab). Read only, once a week and when the works queue changes.
 //!
 //! Per plant the simulation keeps its levels, one method, staffing, the share of inputs it got,
 //! utilization and the owners' weekly profit (`econ::Plant`). Workers and output follow from

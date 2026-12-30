@@ -103,7 +103,7 @@ fn the_links_lead_to_the_control_and_gold_leads_back() {
             "pt-BR",
             "Crise econômica",
             "Decidir: Sair do padrão-ouro",
-            "Sair do ouro e flutuar",
+            "Valor da moeda",
             [
                 ("Leis: Garantir os depósitos", "Depósitos sem garantia"),
                 ("Moeda: Baixar os juros", "Política monetária"),
@@ -114,7 +114,7 @@ fn the_links_lead_to_the_control_and_gold_leads_back() {
             "en",
             "Economic crisis",
             "Decide: Leave the gold standard",
-            "Leave gold and float",
+            "Currency's worth",
             [
                 ("Laws: Insure the deposits", "Uninsured deposits"),
                 ("Money: Lower interest rates", "Monetary policy"),
@@ -183,7 +183,7 @@ fn the_orders_held_back_by_gold_lead_to_its_decision() {
             "Decidir: Fazer obras públicas",
             ["O ouro cobre 34", "a lei exige 40"],
             "Decidir sobre o padrão-ouro",
-            "Sair do ouro e flutuar",
+            "Valor da moeda",
         ),
         (
             "en",
@@ -191,7 +191,7 @@ fn the_orders_held_back_by_gold_lead_to_its_decision() {
             "Decide: Build public works",
             ["Gold covers 34", "the law asks for 40"],
             "Decide on the gold standard",
-            "Leave gold and float",
+            "Currency's worth",
         ),
     ] {
         let user = std::env::temp_dir().join(format!("bf-orders-{locale}-{}", std::process::id()));

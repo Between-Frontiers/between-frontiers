@@ -43,6 +43,7 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | B5 | o texto diz onde fazer uma ação | vira link ou botão, nunca frase | `link`, `warn_link`, `Button` |
 | B6 | o texto só repete o rótulo | sai | |
 | B7 | qualquer texto | existe nas duas línguas com o mesmo sentido | |
+| B8 | o texto explica o que um botão vai fazer | é a dica do botão; texto fixo só para o estado de agora ou para um bloqueio, com a ação que resolve | `on_hover_text`, `tooltip_text` |
 
 **Pendente em B3:** a dica abre com o mouse. Abrir pelo foco do teclado e pelo toque ainda não funciona em
 toda tela.

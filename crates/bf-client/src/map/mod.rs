@@ -20,6 +20,7 @@ pub mod state_borders;
 pub mod table;
 pub mod theatre_ink;
 pub mod theatres;
+pub mod trade_marks;
 pub mod trade_routes;
 pub mod vector;
 pub mod water;
@@ -873,6 +874,8 @@ pub struct MapView {
     pub wires: power_lines::Wires,
     systems: state_borders::SystemsInk,
     build: build_marks::BuildInk,
+    /// The lens in use when the one of trade opened.
+    trade_before: Option<lens::Lens>,
     pub fronts: front_lines::FrontInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
@@ -925,6 +928,7 @@ impl MapView {
             wires: power_lines::Wires::default(),
             systems: Default::default(),
             build: Default::default(),
+            trade_before: None,
             fronts: Default::default(),
             english: false,
             lens: lens::Lens::Political,
@@ -1335,7 +1339,7 @@ impl MapView {
             let painter = ui.painter().with_clip_rect(rect);
             t.paint(&painter, rect, &camera, self.selected_theatre);
         }
-        if self.show_labels {
+        if self.show_labels && self.lens != lens::Lens::Trade {
             // From afar the theatres are named, and up close the countries.
             if let Some(t) = theatres.filter(|_| out.far) {
                 let painter = ui.painter().with_clip_rect(rect);
@@ -1362,6 +1366,9 @@ impl MapView {
         }
         if self.lens == lens::Lens::Build {
             self.paint_build(ui, rect, &camera, world, &out);
+        }
+        if self.lens == lens::Lens::Trade {
+            self.paint_trade(ui, rect, &camera, (world, map), names, &out);
         }
         if mode == MapMode::Interactive {
             self.paint_fronts(ui, rect, &camera, (world, map), &mut out);

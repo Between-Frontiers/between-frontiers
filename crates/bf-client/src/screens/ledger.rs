@@ -202,14 +202,10 @@ fn columns(r: Rect, w: &Widths) -> [Rect; 5] {
 
 /// A number, whole: never cut, right-aligned in its reserved column.
 fn number(ui: &mut Ui, rect: Rect, text: RichText) {
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(rect)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        |ui| {
-            ui.add(egui::Label::new(text).extend());
-        },
-    );
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    super::works::aside(ui, rect, layout, |ui| {
+        ui.add(egui::Label::new(text).extend());
+    });
 }
 
 fn header(ui: &mut Ui, i18n: &I18n, w: &Widths) {

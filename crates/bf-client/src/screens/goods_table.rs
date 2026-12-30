@@ -82,6 +82,8 @@ pub enum Goto {
     Works { kind: u16, factories: bool },
     /// The infrastructure lens on the local good (`Catalogue::local` index).
     Lens(usize),
+    /// The tariff on the good (catalogue index), in the government's trade tab.
+    Tariff(u16),
 }
 
 fn pct(i18n: &I18n, share: f64) -> String {
@@ -392,6 +394,10 @@ pub fn show(
     }
     bf_ui_kit::divider(ui);
 
+    let place = st
+        .open
+        .and_then(|open| rows.iter().position(|(_, g)| g.good == open));
+    let shown = list_tools::paged(ui, i18n, "goods", rows.len(), place);
     egui::ScrollArea::vertical()
         .id_salt("goods-table")
         .auto_shrink([false, false])
@@ -406,7 +412,7 @@ pub fn show(
                     ui.ctx().request_repaint();
                 }
             }
-            for (j, (name, g)) in rows.iter().enumerate() {
+            for (j, (name, g)) in rows[shown].iter().enumerate() {
                 let open = st.open == Some(g.good);
                 let word = situation_text(i18n, g);
                 let why = why_text(i18n, g);
@@ -546,6 +552,13 @@ fn detail(
                         let link = bf_ui_kit::link(ui, &label);
                         if link.clicked() || keys::single(ui, "goods.lens", 'I', link.rect) {
                             goto = Some(Goto::Lens(l.index));
+                        }
+                    }
+                    if g.tradable {
+                        let label = i18n.tr("goods-see-tariff");
+                        let link = bf_ui_kit::link(ui, &label);
+                        if link.clicked() || keys::single(ui, "goods.tariff", 'T', link.rect) {
+                            goto = Some(Goto::Tariff(g.good));
                         }
                     }
                     if ui.available_width() < CARD_COLUMNS {

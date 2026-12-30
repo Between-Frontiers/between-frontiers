@@ -221,6 +221,7 @@ fn icon(kind: Kind) -> Icon {
         Kind::Answer | Kind::Call | Kind::Proposal => Icon::Letter,
         Kind::Refused | Kind::PartnerLeft => Icon::Forbid,
         Kind::TableAnswer => Icon::Letter,
+        Kind::TradeDeal => Icon::Coins,
         Kind::FolderOffer => Icon::Pen,
         Kind::War | Kind::CivilWar | Kind::RivalMobilized => Icon::Helmet,
         Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
@@ -261,6 +262,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::Works => "notices-go-works",
         Goto::Line(..) => "notices-go-line",
         Goto::Laws => "notices-go-laws",
+        Goto::Trade(_) => "notices-go-trade",
         Goto::Nowhere => return None,
     }))
 }
@@ -297,6 +299,7 @@ fn many(kind: Kind) -> Option<&'static str> {
         Kind::OrderRefused => "notices-many-order-refused",
         Kind::PartnerLeft => "notices-many-partner-left",
         Kind::TableAnswer => "notices-many-table-answer",
+        Kind::TradeDeal => "notices-many-trade-deal",
         Kind::Law => "notices-many-law",
         Kind::Character => "notices-many-character",
         Kind::Technology => "notices-many-technology",
@@ -506,6 +509,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
         What::TableAnswer(l) => table_answer(i18n, src.world, l),
+        What::TradeDeal { deal, year, later } => trade_deal(i18n, deal, *year, *later),
         What::PartnerLeft { agreement, by } => {
             let treaty = arg(super::ledger::treaty_name(i18n, agreement));
             (
@@ -605,6 +609,48 @@ fn table_answer(
     let country = [("country", arg(country_name(i18n, &l.to)))];
     let line = super::treaty_table::closed_said(i18n, world, &l.from, l);
     (i18n.tr_args(key, &country), vec![line])
+}
+
+/// An agreement on tariffs: the rates it moved, or the trade of last year against this one's pace.
+fn trade_deal(
+    i18n: &I18n,
+    d: &crate::trade_deals::Deal,
+    year: i32,
+    later: bool,
+) -> (String, Vec<String>) {
+    use super::trade_lens::{flow_line, moved_line};
+    let country = ("country", arg(country_name(i18n, &d.tag)));
+    if later {
+        let line = |key: &str, f| {
+            let args = [
+                ("last", arg((year - 1).to_string())),
+                ("year", arg(year.to_string())),
+                ("change", arg(flow_line(i18n, f))),
+            ];
+            i18n.tr_args(key, &args)
+        };
+        return (
+            i18n.tr_args("notices-deal-later", &[country]),
+            vec![
+                line("notices-deal-exports", d.exports),
+                line("notices-deal-imports", d.imports),
+            ],
+        );
+    }
+    let key = if d.union() {
+        "notices-deal-union"
+    } else {
+        "notices-deal-tariffs"
+    };
+    let line = |key: &str, m| i18n.tr_args(key, &[("change", arg(moved_line(i18n, m)))]);
+    let mut lines = Vec::new();
+    if !d.to_us.is_empty() {
+        lines.push(line("notices-deal-theirs", d.charges_us));
+    }
+    if !d.to_it.is_empty() {
+        lines.push(line("notices-deal-ours", d.we_charge));
+    }
+    (i18n.tr_args(key, &[country]), lines)
 }
 
 /// What the change of the borders would have done.

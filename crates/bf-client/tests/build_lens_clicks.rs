@@ -8,6 +8,7 @@ mod common;
 #[path = "common/pick_case.rs"]
 mod pick_case;
 
+use bf_client::build_balance::When;
 use bf_sim::data::GameData;
 use build_case::*;
 use common::layout::{app, root};
@@ -191,5 +192,62 @@ fn the_panels_lie_over_the_table() {
         table.iter().max() < panel.iter().min(),
         "the table is painted over the lens: {table:?}, {panel:?}"
     );
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The building that makes transport where there is a coast: the lens says what it makes, counts
+/// the works each state lacks, and on a state it cannot serve offers what can.
+#[test]
+fn a_port_says_what_it_makes_and_what_serves_where_it_does_not_fit() {
+    GameData::open_with_profile("play");
+    let s = played(&root(), "BRA", 0);
+    let user = std::env::temp_dir().join(format!("bf-build-port-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+    open(&mut h, &user, &s, "BRA");
+    let view = choose(&mut h, None);
+    let port = (view.kinds.iter().find(|k| k.building == "port")).expect("a port");
+    assert_eq!(port.good.as_deref(), Some("transportation"));
+    let (lacking, fits) = port.states_short.expect("transport stays in its state");
+    let port = port.kind;
+    let view = choose(&mut h, Some(port));
+    let short: Vec<_> = (view.places.iter())
+        .filter_map(|p| Some((p, p.short.as_ref()?)))
+        .filter(|(_, l)| l.good == "transportation" && l.when == When::Today)
+        .collect();
+    // The list and the map count the same states.
+    assert_eq!(short.len(), lacking);
+    let open = short.iter().filter(|(p, _)| p.refusal.is_none()).count();
+    assert_eq!(open, fits);
+    for (p, l) in &short {
+        assert!(l.today > 0.0 && l.share > 0.0 && l.works.is_some(), "{l:?}");
+        assert_eq!(l.makers.contains(&port), p.refusal.is_none());
+    }
+    assert!(
+        has(&h, "usado só no estado onde está"),
+        "not said what it makes"
+    );
+    // The port beside the railway and the road, in the same state.
+    assert!(view.rivals.len() >= 2, "nothing to compare");
+    assert!(view.rivals.iter().any(|l| l.order.kind == port));
+    assert!(view.rivals.iter().all(|l| l.flows().0 > 0.0));
+
+    let inland = (short.iter())
+        .find(|(p, l)| p.refusal.is_some() && !l.makers.is_empty())
+        .map(|(p, l)| (p.state, l.makers.clone()));
+    let (state, makers) = inland.expect("a state inland that lacks transport");
+    let before = queued(&h);
+    let at = inside(&h, state);
+    click_texel(&mut h, at, PointerButton::Primary);
+    wait(&mut h);
+    assert_eq!(queued(&h), before, "a port went up inland");
+    assert!(has(&h, "Sem litoral"), "not said why");
+    let other = (view.kinds.iter().find(|k| k.kind == makers[0])).unwrap();
+    let key = format!("building-{}", other.building);
+    let name = h.state().shared.i18n.tr(&key);
+    tap(&mut h, &format!("Escolher {name}"), false);
+    let chosen = Some(makers[0]);
+    let read = |h: &H| lens(h).is_some_and(|v| v.ask().kind == chosen);
+    assert!(until(&mut h, read), "the other building was not chosen");
     let _ = std::fs::remove_dir_all(&user);
 }

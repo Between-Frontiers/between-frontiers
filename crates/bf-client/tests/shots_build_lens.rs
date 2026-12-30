@@ -172,3 +172,56 @@ fn lens_of_works() {
     }
     let _ = std::fs::remove_dir_all(&user);
 }
+
+/// Buildings whose good stays in its state: what they make, how many a state lacks, and what
+/// serves where they do not fit.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn local_goods() {
+    let _env = rules_env::rules_env();
+    // SAFETY: the lock of `rules_env` is held to the end of the test.
+    unsafe { std::env::set_var("BF_PROFILE", "play") };
+    let user = std::env::temp_dir().join(format!("bf-shots-local-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let s = played(&root(), "BRA", 5);
+    for (locale, size) in [("pt-BR", LARGE), ("pt-BR", SMALL), ("en", SMALL)] {
+        let end = format!("{locale}-{}", size.x).to_lowercase();
+        let home = user.join(&end);
+        let save = write_campaign(&home, &s, "Lente", "BRA");
+        let mut h = harness(home, locale, size);
+        shots::open(&mut h, save);
+        let ready = |h: &H| {
+            let map = &h.state().shared.map_view;
+            map.as_ref().is_some_and(|v| v.camera.is_some())
+        };
+        assert!(until(&mut h, ready), "the campaign did not open");
+        h.state_mut().shared.keys.set_hint_mode(false);
+        let view = choose(&mut h, None);
+        for name in ["port", "railway", "road_transport", "power_plant"] {
+            let Some(k) = view.kinds.iter().find(|k| k.building == name) else {
+                println!("no {name}");
+                continue;
+            };
+            let view = choose(&mut h, Some(k.kind));
+            h.event(Event::PointerMoved(Pos2::ZERO));
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("local-{name}-a-all-{end}"));
+            for (what, open) in [("b-takes", true), ("c-refuses", false)] {
+                let short: Vec<u16> = (view.places.iter())
+                    .filter(|p| p.short.is_some() && p.refusal.is_none() == open)
+                    .map(|p| p.state)
+                    .collect();
+                let Some(at) = hover(&mut h, &short) else {
+                    println!("{end}, {name}: no state for {what}");
+                    continue;
+                };
+                shot(&mut h, THEME, &format!("local-{name}-{what}-{end}"));
+                if !open {
+                    click(&mut h, at, false);
+                    shot(&mut h, THEME, &format!("local-{name}-d-pinned-{end}"));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}

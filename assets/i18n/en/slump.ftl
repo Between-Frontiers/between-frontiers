@@ -140,7 +140,7 @@ slump-answer-deficit-costs = Cost: the debt grows. In a run on the banks, househ
 slump-answer-tariff = Raise tariffs
 slump-answer-tariff-pace = 1 week
 slump-answer-tariff-does = Effect: protects the sales of the country's companies and brings revenue.
-slump-answer-tariff-costs = Cost: imported goods get dearer, and partners may answer in kind.
+slump-answer-tariff-costs = Cost: partners may answer in kind.
 
 slump-orders-title = Works and taxes in the crisis
 slump-orders-end = Both orders change whenever you like and end the day the crisis closes.

@@ -28,6 +28,9 @@ use crate::sim::Snapshot;
 pub const NEWS_DAYS: i64 = 30;
 /// A situation that comes back within these days is the same one: no arrival, no sound.
 pub const SAME_DAYS: i64 = 183;
+/// Days from an agreement on tariffs to the notice of what the trade did: just before the table
+/// forgets, at 180 days, the day it was signed.
+const DEAL_DAYS: i64 = 150;
 /// Months in a row without trouble before the treasury's notice goes away.
 const GOOD_MONTHS: u8 = 2;
 /// Lines the history of the session keeps.
@@ -68,6 +71,7 @@ pub enum Kind {
     OrderRefused,
     PartnerLeft,
     TableAnswer,
+    TradeDeal,
     Law,
     Character,
     SlumpOver,
@@ -106,6 +110,7 @@ impl Kind {
             Kind::OrderRefused => "order-refused",
             Kind::PartnerLeft => "partner-left",
             Kind::TableAnswer => "table-answer",
+            Kind::TradeDeal => "trade-deal",
             Kind::Law => "law",
             Kind::Character => "character",
             Kind::SlumpOver => "slump-over",
@@ -176,6 +181,13 @@ pub enum What {
     },
     /// How a proposal of the player's ended.
     TableAnswer(crate::treaty_view::ClosedLine),
+    /// An agreement on tariffs: when it came into force, or what the trade did since (`later`).
+    TradeDeal {
+        deal: Box<crate::trade_deals::Deal>,
+        /// The year running.
+        year: i32,
+        later: bool,
+    },
     /// Index in the technology tree.
     Technology(u16),
     LargeWork {
@@ -213,6 +225,8 @@ pub enum Goto {
     /// The line between two regions, among the works.
     Line(u32, u32),
     Laws,
+    /// The lens of trade, on the sheet of a country (tag).
+    Trade(String),
     /// Told and nothing else.
     Nowhere,
 }
@@ -648,6 +662,7 @@ fn read(snap: &Snapshot, proposals: bool, memory: &mut Memory) -> Reading {
         entries(snap, &mut out);
         against(snap, &mut out);
         offers(snap, proposals, &mut out);
+        deals(snap, &mut out);
         money(snap, &mut out);
         borders(snap, &mut out);
         orders(snap, &mut out);
@@ -931,10 +946,15 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
     }
     // How the player's own ended; a counterproposal comes as a proposal received.
     use bf_sim::treaty_table::Outcome;
+    let agreed: Vec<u32> = (snap.deals.iter())
+        .flat_map(|v| v.deals.iter().map(|d| d.agreement))
+        .collect();
     for t in table.iter() {
         for l in t.closed.iter().filter(|l| l.from == t.me) {
             let nature = match &l.outcome {
                 Outcome::Countered(_) => continue,
+                // An agreement on tariffs tells of itself, with what it did.
+                Outcome::Signed(id) if agreed.contains(id) => continue,
                 Outcome::Signed(_) => Nature::Good,
                 _ => Nature::Bad,
             };
@@ -979,6 +999,37 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             Goto::Entry(agendas::AGREEMENTS.to_owned()),
             d,
         ));
+    }
+}
+
+/// The agreements on tariffs signed in the last months, and what the trade did since.
+fn deals(snap: &Snapshot, out: &mut Vec<Event>) {
+    let Some(v) = snap.deals.as_deref() else {
+        return;
+    };
+    for d in &v.deals {
+        let Some(since) = d.since else { continue };
+        let mut tell = |later: bool, on: Date| {
+            let sort = if later { "later" } else { "signed" };
+            out.push(news(
+                format!("deal.{}.{}.{sort}", d.agreement, d.tag),
+                Kind::TradeDeal,
+                Nature::Own,
+                What::TradeDeal {
+                    deal: Box::new(d.clone()),
+                    year: v.year,
+                    later,
+                },
+                Goto::Trade(d.tag.clone()),
+                on,
+            ));
+        };
+        tell(false, since);
+        let then = Date::from_days(since.to_days() + DEAL_DAYS);
+        // The pace of the year says nothing in its first weeks.
+        if snap.date >= then && d.exports.pace.is_some() {
+            tell(true, then);
+        }
     }
 }
 

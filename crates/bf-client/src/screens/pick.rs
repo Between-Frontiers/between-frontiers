@@ -68,7 +68,7 @@ impl State {
             let born = crate::newborn::births(&session.world().borders.changes);
             world.apply_borders(&owners_of(session.world(), world), &born);
             // The save's own figures, not 1925's: a country born in the campaign has people.
-            world.live = crate::live::read(session.world(), session.clock().date)
+            world.live = crate::live::read(session.world(), session.clock().date, None)
                 .map(|f| crate::world::FigureTable::live(&world.countries, &f));
         }
         Self {

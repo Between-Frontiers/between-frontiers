@@ -93,7 +93,7 @@ fn typed_tariff() {
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
         settle(&mut h);
         act(&mut h, "gov.tariff.cat.industrial");
-        act(&mut h, "gov.tariff.good.steel.fixed");
+        act(&mut h, "gov.tariff.good.steel.up");
         let value = h
             .query_all(egui_kittest::kittest::by().label_contains(tip))
             .last()
@@ -115,6 +115,51 @@ fn typed_tariff() {
         h.key_press(egui::Key::Enter);
         settle(&mut h);
         save_shot(&mut h, &format!("293-typed-refused-{tag}"));
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The goods the trade tab leaves for what is asked: Brazil in February 1926, coal found by a few
+/// letters with its rate ready to be typed; the raw materials not made here; a category open.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn tariff_goods() {
+    let user = std::env::temp_dir().join(format!("bf-shots-tariffs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let save = campaign(&user.join("save"), "BRA", Date::new(1926, 2, 1));
+    for (size, tag) in [
+        (egui::vec2(1920.0, 1080.0), "1920"),
+        (egui::vec2(1280.0, 720.0), "1280"),
+    ] {
+        let mut h = harness(user.join(tag), "pt-BR", size);
+        let ctx = h.ctx.clone();
+        h.state_mut().apply(Transition::Game(save.clone()), &ctx);
+        settle(&mut h);
+        h.key_press(egui::Key::G);
+        settle(&mut h);
+        h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
+        settle(&mut h);
+        save_shot(&mut h, &format!("tariff-1-open-{tag}"));
+        let search = |h: &mut Harness<'_, App>, text: &str| {
+            let id = egui::Id::new("tariff-goods-search");
+            h.ctx.memory_mut(|m| m.request_focus(id));
+            h.run_steps(2);
+            h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+            h.event(egui::Event::Text(text.into()));
+            settle(h);
+        };
+        search(&mut h, "carv");
+        h.key_press(egui::Key::Enter);
+        settle(&mut h);
+        save_shot(&mut h, &format!("tariff-2-coal-{tag}"));
+        h.key_press(egui::Key::Escape);
+        settle(&mut h);
+        search(&mut h, " ");
+        act(&mut h, "gov.tariff.show.2");
+        save_shot(&mut h, &format!("tariff-3-not-made-{tag}"));
+        act(&mut h, "gov.tariff.show.2");
+        act(&mut h, "gov.tariff.cat.industrial");
+        save_shot(&mut h, &format!("tariff-4-category-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }
