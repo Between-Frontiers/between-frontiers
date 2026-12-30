@@ -101,7 +101,7 @@ fn the_navy_tab_fits() {
             let case = format!("{locale} {w}×{hh} navy");
             failures.extend(check(&h, &case));
             // Over the HUD's panels, the war window's texts lie over theirs: there only cut
-            // numbers count (as in `fronts_layout`).
+            // numbers count.
             failures.extend(
                 no_overlapping_text(&h, &case)
                     .into_iter()

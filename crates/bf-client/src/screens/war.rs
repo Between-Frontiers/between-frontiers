@@ -241,15 +241,14 @@ pub fn show(
         bf_ui_kit::divider(ui);
         // The navy (switch `fleet_missions`) in its own tab.
         if fleet.is_some() {
-            let mut options = vec![(Tab::War, i18n.tr("war-tab-war"))];
-            let mut tips = vec![Tip::Item('T', "war.tab.war".into(), "1")];
-            if fleet.is_some() {
-                options.push((Tab::Fleet, i18n.tr("war-tab-fleet")));
-                tips.push(Tip::Item('T', "war.tab.fleet".into(), "2"));
-            }
-            if !options.iter().any(|(t, _)| *t == window.tab) {
-                window.tab = Tab::War;
-            }
+            let options = [
+                (Tab::War, i18n.tr("war-tab-war")),
+                (Tab::Fleet, i18n.tr("war-tab-fleet")),
+            ];
+            let tips = [
+                Tip::Item('T', "war.tab.war".into(), "1"),
+                Tip::Item('T', "war.tab.fleet".into(), "2"),
+            ];
             keys::page_tabs(ui, &mut window.tab, &options, &tips);
             if let (Tab::Fleet, Some(f)) = (window.tab, fleet) {
                 egui::ScrollArea::vertical()

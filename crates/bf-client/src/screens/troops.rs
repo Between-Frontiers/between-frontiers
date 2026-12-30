@@ -830,6 +830,7 @@ fn every_place(
     dossier::scroll(ui, "troops-places", |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut clicked = None;
+        // A landing under way is one more place of this list, once the simulation has landings.
         for (k, c) in f.cards.iter().enumerate() {
             let r = card_row(ui, f, lens, c);
             let key = (k + 1).to_string();
@@ -1260,6 +1261,9 @@ fn place(ui: &mut Ui, f: &Frame<'_>, lens: &mut Lens, at: &Spot, here: &[Group],
         for (k, g) in here.iter().enumerate() {
             group(ui, f, lens, at, g, k + 1);
         }
+        // Under a front's groups goes what was fought there: its battles, then the week's dead,
+        // wounded and sick, each with its cause and what answers it (rules `battles` and
+        // `front_attrition`). Until the simulation has them there is nothing to show.
     });
 }
 

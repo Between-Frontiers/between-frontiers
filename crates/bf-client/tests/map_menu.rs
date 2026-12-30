@@ -434,9 +434,8 @@ fn the_fronts_and_the_land_held() {
 
     // Our state on the line leaves its front; the enemy's next to it is an objective.
     choose(&mut h, index(mine), "map-menu-front-remove");
-    let w = game(&h).war_window().expect("the war window");
-    assert_eq!(w.tab, war::Tab::Fronts);
-    let draft = w.fronts.draft.as_ref().expect("the front to save");
+    let t = game(&h).troops().expect("the troops");
+    let draft = t.fronts.draft.as_ref().expect("the front to save");
     assert_eq!(draft.front, Some(front.id));
     assert!(!draft.states.contains(&mine));
     assert_eq!(draft.states.len(), front.states.len() - 1);
@@ -450,8 +449,8 @@ fn the_fronts_and_the_land_held() {
     // No negotiation table in this campaign: no peace to propose there.
     assert!(row(&enemy, Line::Peace).blocked.is_some());
     choose(&mut h, index(target), "map-menu-objective");
-    let w = game(&h).war_window().expect("the war window");
-    let (id, state) = w.fronts.objective.expect("an objective to order");
+    let t = game(&h).troops().expect("the troops");
+    let (id, state) = t.fronts.objective.expect("an objective to order");
     assert_eq!(state, target);
     assert!(fronts.front(id).unwrap().targets.contains(&target));
     escape(&mut h);
