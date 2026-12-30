@@ -73,14 +73,13 @@
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
         "generation_choice",
+        "laws_take_hold",
     ],
     left_out: {
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
-        "laws_take_hold":
-            "on once the 101-year runs pass (docs/politics.pt-BR.md, \"Lei que entra aos poucos\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
         "shadow_ai":

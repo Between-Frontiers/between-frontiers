@@ -494,7 +494,7 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
 - **Valores de desenho:** todos os números.
 - **Save 125.** Os anteriores abrem sem decreto nenhum.
 
-### Lei que entra aos poucos (chave `laws_take_hold`, desligada)
+### Lei que entra aos poucos (chave `laws_take_hold`, ligada no `play`, desligada no `rd1`)
 
 Regra em `crates/bf-sim/src/rollout.rs`, prazos em `data/politics/rollout.ron`. Vale para todos os
 países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o da execução se somam.
@@ -532,6 +532,12 @@ países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o d
   e movimentos reagem à lei, não ao estoque. Não há despesa de indenização, e a coerção não acelera nada.
 - **Os prazos** saíram de casos históricos, que por isso não os provam, ou são valores de desenho; o
   arquivo diz qual é qual.
+- **Medida no `play`** (25 anos, 1925–1950, com e sem a chave, três pares com empurrões diferentes): o
+  PIB do mundo fica dentro da distância que separa as próprias rodadas sem a chave. Entre os 25 maiores
+  países, caem nos três pares, e mais do que essa distância, a União Soviética em 1928 (−0,3 %), o Canadá
+  em 1938, 1939, 1944 e 1946 (−0,8 a −0,9 %) e o Brasil em 1931 (−0,6 %). Na União Soviética a receita
+  perde 1,95 ponto do PIB em 1928 e volta em 1930: a economia planificada entra em 1º de janeiro de 1928,
+  e a parte do Estado na indústria, com o lucro que ela dá ao Tesouro, leva 24 meses para subir.
 - **Save 127.** Os anteriores abrem com toda lei valendo por inteiro.
 
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
