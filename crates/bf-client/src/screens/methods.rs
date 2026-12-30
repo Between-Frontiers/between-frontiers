@@ -14,7 +14,7 @@ use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Id, RichText, Ui};
 
-use crate::forecast::{Needs, order_from};
+use crate::forecast::laws_order_from;
 use crate::keys;
 use crate::methods_view::{KindMethods, MethodRow, MethodsView, StateRun};
 use crate::text::money_short;
@@ -118,7 +118,7 @@ fn reference<'a>(k: &'a KindMethods, target: Target<'_>) -> Option<&'a MethodRow
 /// Before the first day runs the economy has not read the laws, and the simulation drops the order to
 /// fix a method: the day it counts from.
 fn waiting(ui: &Ui, i18n: &I18n) -> Option<String> {
-    order_from(ui.ctx(), i18n, Needs::Laws)
+    laws_order_from(ui.ctx(), i18n)
 }
 
 /// What a click on `m` does; `None` where there is nothing to choose, or while the simulation would

@@ -18,14 +18,15 @@ use laplace_schelling::calendar::Date;
 
 const START: Date = Date::new(1925, 1, 1);
 
-/// `tag`, played with the rules the game opens with, on 10 February 1925.
+/// `tag`, played with the rules the game opens with, on 20 February 1925: the
+/// schools are first counted on the 15th of that month.
 fn played(tag: &str) -> (bf_sim::data::GameData, Session) {
     let data_dir = root().join("data");
     let names = bf_sim::data::GameData::profile(&data_dir, "play").expect("the play profile");
     let data = bf_sim::data::GameData::load_with(&root(), &names).expect("game data");
     let mut s = Session::new(data.new_world(), 7, START, 2, Some(data.rules()));
     s.submit(GameCommand::ChoosePlayer { tag: tag.into() });
-    while s.clock().date < Date::new(1925, 2, 10) {
+    while s.clock().date < Date::new(1925, 2, 20) {
         s.sim.step();
     }
     (data, s)

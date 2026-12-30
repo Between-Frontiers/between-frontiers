@@ -21,7 +21,7 @@ use common::layout::{app, no_overlapping_text, nodes, root};
 use egui::accesskit::Role;
 use egui_kittest::kittest::{Queryable, by};
 use laplace_schelling::calendar::Date;
-use lever_case::{H, Place, game, go, settle};
+use lever_case::{H, Place, game, go, settle, tr};
 
 const START: Date = Date::new(1925, 1, 1);
 const TAGS: [&str; 4] = ["BRA", "USA", "URY", "CAN"];
@@ -486,38 +486,49 @@ fn no_order_is_offered_that_would_be_lost() {
     }
 }
 
-/// The two orders that wait for something else of the first month: a method fixed by the government
-/// (the laws, read on the first day) and the literacy campaign (the people, counted on the 15th).
-/// Each says its day while the simulation would drop it, and is offered from that day on.
+fn after(data: &GameData, tag: &str, days: u32) -> (H, Session) {
+    let mut s = new(data, tag);
+    for _ in 0..days {
+        s.sim.step();
+    }
+    let user = std::env::temp_dir().join(format!("bf-wait-{tag}-{days}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
+    pick_case::open(&mut h, &user, &s, tag);
+    let _ = std::fs::remove_dir_all(&user);
+    (h, s)
+}
+
+fn said(h: &H, text: &str) -> bool {
+    nodes(h).iter().any(|n| n.label.contains(text))
+}
+
+/// The schools are born at the second count of the people, on 15 February: until then the
+/// simulation has nobody to teach and drops the order, and the Agendas do not offer the campaign.
 #[test]
-fn the_method_and_the_literacy_campaign_wait_for_their_day() {
+fn the_literacy_campaign_is_offered_from_the_day_it_counts() {
     const TITLE: &str = "Campanha de alfabetização de adultos";
     let data = data();
-    let open = |tag: &str, days: u32| {
-        let mut s = new(&data, tag);
-        for _ in 0..days {
-            s.sim.step();
-        }
-        let user =
-            std::env::temp_dir().join(format!("bf-wait-{tag}-{days}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&user);
-        let mut h = app(user.clone(), "pt-BR", egui::vec2(1600.0, 900.0));
-        pick_case::open(&mut h, &user, &s, tag);
-        let _ = std::fs::remove_dir_all(&user);
-        (h, s)
-    };
-    let said = |h: &H, text: &str| nodes(h).iter().any(|n| n.label.contains(text));
-    for days in [0, 14, 15] {
-        let (mut h, mut s) = open("BRA", days);
+    // 1 January, 16 January (after the first count), 15 and 16 February.
+    for days in [0, 15, 45, 46] {
+        let (mut h, mut s) = after(&data, "BRA", days);
         h.key_press(egui::Key::J);
         settle(&mut h);
-        h.get_by_label(TITLE).scroll_to_me();
-        settle(&mut h);
-        h.get_by_label(TITLE).click();
-        settle(&mut h);
-        let waits = days < 15;
-        assert_eq!(said(&h, "a partir de 16 de janeiro"), waits, "day {days}");
-        assert_eq!(said(&h, "Começar campanha…"), !waits, "day {days}");
+        assert!(
+            said(&h, &tr(&h, "liberate-title")),
+            "day {days}: the Agendas did not open"
+        );
+        let counts = days == 46;
+        assert_eq!(said(&h, TITLE), counts, "day {days}");
+        if counts {
+            let row = h.query_all_by_label(TITLE).next().expect("the entry");
+            row.scroll_to_me();
+            settle(&mut h);
+            let row = h.query_all_by_label(TITLE).next().expect("the entry");
+            row.click();
+            settle(&mut h);
+            assert!(said(&h, "Começar campanha…"), "day {days}");
+        }
         // The screen and the simulation agree on the day.
         s.submit(GameCommand::LiteracyCampaign {
             tag: "BRA".into(),
@@ -525,11 +536,18 @@ fn the_method_and_the_literacy_campaign_wait_for_their_day() {
         });
         let ci = (s.world().countries.iter()).position(|(_, c)| c.tag == "BRA");
         let runs = s.world().education.campaigns.get(ci.expect("Brazil"));
-        assert_eq!(runs.is_some_and(|c| *c != 0), !waits, "day {days}");
+        assert_eq!(runs.is_some_and(|c| *c != 0), counts, "day {days}");
     }
+}
+
+/// A method fixed by the government waits for the laws, read on the first day: the card says the
+/// day while the simulation would drop the order, and offers it from that day on.
+#[test]
+fn a_fixed_method_waits_for_its_day() {
+    let data = data();
     // Switzerland's market is regulated: its government may fix a method.
     for days in [0, 1] {
-        let (mut h, mut s) = open("CHE", days);
+        let (mut h, mut s) = after(&data, "CHE", days);
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::E);
         settle(&mut h);
         let search = |h: &H| h.query_all(by().role(Role::TextInput)).next().is_some();
@@ -597,6 +615,12 @@ fn boards(h: &mut H) -> std::collections::BTreeMap<String, std::collections::BTr
 /// and the budget's readings against an earlier date and of the last closed week.
 const RUNNING: [&str; 3] = ["O QUE A PASTA MUDOU", "DESDE ", "SEMANA FECHADA EM "];
 
+/// The lines of the reserves by currency, not their board: the first day shows the holdings of the
+/// data, and each week's settlement (`econ::payments::settle`) pays the creditors in the currencies
+/// of the debtors, so a country holds in February currencies it did not hold in January. The number
+/// of "Em 4 outras moedas" is dropped by [`boards`].
+const CURRENCIES: [&str; 2] = ["Em divisas: ", "Em  outras moedas"];
+
 /// A board that hides while it has no figure leaves no blank behind: the first day shows every
 /// board the same tabs have once a week and a month of the campaign's own have closed. What waits
 /// for a year (the external accounts, the curves by year) keeps its board and says when it comes.
@@ -623,8 +647,12 @@ fn no_board_is_missing_on_the_first_day() {
         for (tab, names) in then {
             let gone = names.difference(&first[&tab]);
             let gone = gone.filter(|name| {
-                !matches!(tab.as_str(), "Trade" | "Budget")
-                    || !RUNNING.iter().any(|r| name.starts_with(r))
+                let passing: &[&str] = match tab.as_str() {
+                    "Trade" | "Budget" => &RUNNING,
+                    "Money" => &CURRENCIES,
+                    _ => &[],
+                };
+                !passing.iter().any(|r| name.starts_with(r))
             });
             missing.extend(gone.map(|name| format!("{tag} {tab}: {name:?}")));
         }

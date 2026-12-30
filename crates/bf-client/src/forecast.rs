@@ -379,24 +379,11 @@ pub fn orders_from(snap: &crate::sim::Snapshot, i18n: &bf_i18n::I18n) -> Option<
     Some(i18n.tr_args("forecast-orders-from", &[("day", day)]))
 }
 
-/// An order the simulation has nowhere to write until something of the first month ran.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Needs {
-    /// The laws read by the economy, on the first day: what the government may decide in industry.
-    Laws,
-    /// The people counted, on the 15th: the schools and who cannot read.
-    People,
-}
-
-/// In place of an order that would be dropped today, the day it counts from. `None` once the
-/// simulation takes it.
-pub fn order_from(ctx: &egui::Context, i18n: &bf_i18n::I18n, needs: Needs) -> Option<String> {
+/// In place of an order that needs the laws read by the economy, on the first day (what the
+/// government may decide in industry), the day it counts from. `None` once the simulation takes it.
+pub fn laws_order_from(ctx: &egui::Context, i18n: &bf_i18n::I18n) -> Option<String> {
     let on = ctx.data(|d| d.get_temp::<Foreseen>(note()))?;
-    let day = match needs {
-        Needs::Laws => on.laws.then_some(2),
-        Needs::People => on.people.then_some(16),
-    }?;
-    let day = Date::new(on.month.0, on.month.1, day);
+    let day = on.laws.then(|| Date::new(on.month.0, on.month.1, 2))?;
     let day = bf_i18n::Arg::String(crate::text::date_long(i18n, day));
     Some(i18n.tr_args("forecast-order-from", &[("day", day)]))
 }
