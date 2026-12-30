@@ -632,6 +632,7 @@ fn birth_forces(
                     equipment,
                     training: f.training,
                     raised: true,
+                    refit: Vec::new(),
                 });
             }
             cw.formations.retain(|f| f.elements.is_positive());
@@ -686,6 +687,7 @@ pub(crate) fn birth_irregulars(
             equipment,
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     }
 }
@@ -850,6 +852,7 @@ pub fn week(setup: &ColonialSetup, mil: &Military, world: &mut GameWorld, date: 
                             equipment: Vec::new(),
                             training: Fixed::ZERO,
                             raised: true,
+                            refit: Vec::new(),
                         }),
                     }
                 }

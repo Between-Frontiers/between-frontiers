@@ -152,6 +152,7 @@ fn a_country_that_lost_its_army_rearms_with(rule: &str) {
             .key
             .clone();
         w.war.countries[bel].queue.push(ForceOrder {
+            id: 0,
             unit: key,
             generation: None,
             colonial: false,
@@ -160,6 +161,7 @@ fn a_country_that_lost_its_army_rearms_with(rule: &str) {
             built: Vec::new(),
             buying: Vec::new(),
             stalled: 0,
+            replaces: false,
         });
         assert!(!w.war.countries[bel].without_forces());
         let after = run(&d, w, Date::new(1925, 2, 12));

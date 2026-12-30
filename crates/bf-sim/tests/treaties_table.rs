@@ -127,7 +127,7 @@ fn a_refused_proposal_waits_six_months() {
         c.outcome
     );
     assert_eq!(w.treaties.table.propose("GBR", "FRA", p.clone(), D0), None);
-    let (when, back) = bf_sim::treaty_table::blocked(&w, "GBR", "FRA", &p).unwrap();
+    let (when, back) = bf_sim::treaty_table::blocked(&w, "GBR", "FRA", &p, D0).unwrap();
     assert_eq!(when, D0);
     assert!(back > Date::new(1925, 6, 30) && back < Date::new(1925, 7, 10));
     // A clause of war waits for its front; a payment acts.
@@ -140,10 +140,18 @@ fn a_refused_proposal_waits_six_months() {
         bf_sim::treaty_table::dormant(&w, cat(), &p.clauses[0].kind),
         None
     );
-    // Six months later it may come back.
-    let later = Date::new(1925, 8, 4);
-    week(&mut w, cat(), later);
-    assert!(w.treaties.table.propose("GBR", "FRA", p, later).is_some());
+    // Six months later it may come back, although no week of the table forgot the refusal. The
+    // AI's proposals wait for that week with `Switches::even_peace` off.
+    let day_before = Date::from_days(back.to_days() - 1);
+    let table = &mut w.treaties.table;
+    assert_eq!(table.propose("GBR", "FRA", p.clone(), day_before), None);
+    let ai = table.propose_by("GBR", "FRA", p.clone(), back, false);
+    assert_eq!(ai, None);
+    assert!(table.propose("GBR", "FRA", p.clone(), back).is_some());
+    assert_eq!(
+        bf_sim::treaty_table::blocked(&w, "GBR", "FRA", &p, back),
+        None
+    );
 }
 
 #[test]
@@ -244,7 +252,7 @@ fn a_clause_outside_its_limits_fails() {
     week(&mut w, cat(), D0);
     let c = w.treaties.table.closed.iter().find(|c| c.id == id).unwrap();
     assert!(
-        matches!(&c.outcome, Outcome::Failed(r) if r.contains("amount")),
+        matches!(&c.outcome, Outcome::Failed(r) if matches!(r, bf_sim::borders::Why::OutsideLimits { param, .. } if param == "amount")),
         "{:?}",
         c.outcome
     );

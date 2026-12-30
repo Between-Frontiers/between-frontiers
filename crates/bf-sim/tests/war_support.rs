@@ -564,6 +564,7 @@ fn garrison_formations_and_the_ais_order() {
                         equipment: Vec::new(),
                         training: Fixed::ONE,
                         raised: false,
+                        refit: Vec::new(),
                     });
             }
         });

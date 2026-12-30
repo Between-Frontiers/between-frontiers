@@ -19,7 +19,7 @@ use laplace_schelling::hash::{HashState, StateHasher};
 use laplace_schelling::schedule::{Access, Cadence, ResourceId, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
-use super::CandidatesFile;
+use super::{CandidatesFile, Why};
 use crate::econ::Market;
 use crate::econ::money::CentralBank;
 use crate::game::{CountryState, GameWorld};
@@ -174,7 +174,7 @@ pub struct ChangeRecord {
 pub struct Refusal {
     pub date: Date,
     pub op: Operation,
-    pub reason: String,
+    pub reason: Why,
 }
 
 /// Saved and hashed only once something happened: a world where no operation ever ran keeps the
@@ -255,7 +255,7 @@ impl HashState for BordersState {
         for r in &self.refused {
             r.date.hash_state(h);
             h.write_str(&text(&r.op));
-            h.write_str(&r.reason);
+            h.write_str(&r.reason.to_string());
         }
         h.write_len(self.subjects.len());
         for s in &self.subjects {
@@ -295,6 +295,12 @@ pub struct BorderRules {
     /// LM1 (`Switches::born_volunteers`): the law group and the law of the volunteer army a
     /// country born of a secession takes in place of its parent's conscription. `None` off.
     pub born_volunteers: Option<(usize, u16)>,
+}
+
+impl std::fmt::Debug for BorderRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BorderRules").finish_non_exhaustive()
+    }
 }
 
 impl BorderRules {
@@ -402,50 +408,203 @@ fn valid_tag(t: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
 }
 
+/// Who holds each region: what the operations are checked against, read from the world or as it
+/// will be once other operations have run.
+#[derive(Clone, Debug)]
+struct Holdings {
+    /// The countries, by index; one born of an operation comes after those of the world.
+    tags: Vec<Tag>,
+    /// The holder of each region.
+    holder: Vec<usize>,
+    /// The region of each map state.
+    region: BTreeMap<u16, usize>,
+}
+
+impl Holdings {
+    fn of(world: &GameWorld) -> Self {
+        let regions = &world.econ.regions;
+        Self {
+            tags: world.countries.iter().map(|(_, c)| c.tag.clone()).collect(),
+            holder: regions.iter().map(|r| usize::from(r.market)).collect(),
+            region: (regions.iter().enumerate())
+                .map(|(i, r)| (r.state, i))
+                .collect(),
+        }
+    }
+
+    fn ix(&self, tag: &str) -> Option<usize> {
+        self.tags.iter().position(|t| t == tag)
+    }
+
+    /// Regions country `c` holds.
+    fn held(&self, c: usize) -> usize {
+        self.holder.iter().filter(|&&h| h == c).count()
+    }
+
+    fn alive(&self, t: &str) -> Result<usize, Why> {
+        let c = self
+            .ix(t)
+            .ok_or_else(|| Why::Unknown { country: t.into() })?;
+        if self.held(c) == 0 {
+            return Err(Why::Gone { country: t.into() });
+        }
+        Ok(c)
+    }
+
+    /// Whether a new country may take `tag`.
+    fn free(&self, tag: &str) -> Result<(), Why> {
+        if !valid_tag(tag) {
+            return Err(Why::other(format!("bad tag {tag}")));
+        }
+        if self.ix(tag).is_some_and(|c| self.held(c) > 0) {
+            return Err(Why::Exists {
+                country: tag.into(),
+            });
+        }
+        Ok(())
+    }
+
+    /// The region indices of `states`, all held by `from`; or why not.
+    fn regions_of(
+        &self,
+        rules: &BorderRules,
+        from: usize,
+        states: &[String],
+    ) -> Result<Vec<usize>, Why> {
+        if states.is_empty() {
+            return Err(Why::NoState);
+        }
+        let mut out = Vec::new();
+        let mut seen = BTreeSet::new();
+        for key in states {
+            if !seen.insert(key) {
+                return Err(Why::StateTwice { state: key.clone() });
+            }
+            let Some(&ri) = (rules.state_ids.get(key)).and_then(|id| self.region.get(id)) else {
+                return Err(Why::UnknownState { state: key.clone() });
+            };
+            if self.holder[ri] != from {
+                return Err(Why::NotHeld {
+                    state: key.clone(),
+                    country: self.tags.get(from).map_or("?", String::as_str).into(),
+                });
+            }
+            out.push(ri);
+        }
+        out.sort_unstable();
+        Ok(out)
+    }
+
+    /// Moves the regions as `op` will, which [`check_on`] accepted.
+    fn run(&mut self, rules: &BorderRules, op: &Operation) {
+        let mut give = |from: &str, states: &[String], to: &str| {
+            let Some(rs) = (self.ix(from)).and_then(|f| self.regions_of(rules, f, states).ok())
+            else {
+                return;
+            };
+            let to = self.ix(to).unwrap_or_else(|| {
+                self.tags.push(to.to_owned());
+                self.tags.len() - 1
+            });
+            for r in rs {
+                self.holder[r] = to;
+            }
+        };
+        match op {
+            Operation::Transfer {
+                from, to, states, ..
+            } => give(from, states, to),
+            Operation::Secede {
+                from, states, tag, ..
+            } => give(from, states, tag),
+            Operation::Dissolve { from, heirs, .. } => {
+                for h in heirs {
+                    give(from, &h.states, &h.tag);
+                }
+            }
+            Operation::Annex { from, into, .. } => {
+                if let (Some(f), Some(t)) = (self.ix(from), self.ix(into)) {
+                    for h in self.holder.iter_mut().filter(|h| **h == f) {
+                        *h = t;
+                    }
+                }
+            }
+            Operation::Status { .. } | Operation::Terms { .. } => {}
+        }
+    }
+}
+
 /// The region indices of `states`, all held by `from`; or why not.
 fn regions_of(
     rules: &BorderRules,
     world: &GameWorld,
     from: usize,
     states: &[String],
-) -> Result<Vec<usize>, String> {
-    if states.is_empty() {
-        return Err("no state listed".into());
+) -> Result<Vec<usize>, Why> {
+    Holdings::of(world).regions_of(rules, from, states)
+}
+
+/// The tag of a secession that names none (a player freeing land): the catalogue's, or a generic
+/// one.
+fn name_secession(world: &GameWorld, rules: &BorderRules, now: &Holdings, op: &mut Operation) {
+    if let Operation::Secede {
+        from, states, tag, ..
+    } = op
+        && tag.is_empty()
+        && let Some(f) = now.ix(from)
+        && let Ok(rs) = now.regions_of(rules, f, states)
+    {
+        *tag = tag_for(world, rules, &rs);
     }
-    let by_state: BTreeMap<u16, usize> = world
-        .econ
-        .regions
-        .iter()
-        .enumerate()
-        .map(|(i, r)| (r.state, i))
-        .collect();
-    let mut out = Vec::new();
-    let mut seen = BTreeSet::new();
-    for key in states {
-        if !seen.insert(key) {
-            return Err(format!("state {key} listed twice"));
+}
+
+/// `ops`, those of one treaty, as they will run after what is already queued: each is checked
+/// against the map the ones before it leave, and the cession of all a country then holds is its
+/// annexation. The reason of the first refused, with which none of them may run.
+pub fn foresee(
+    world: &GameWorld,
+    rules: &BorderRules,
+    ops: &[Operation],
+) -> Result<Vec<Operation>, Why> {
+    let mut now = Holdings::of(world);
+    for op in &world.borders.pending {
+        let mut op = op.clone();
+        name_secession(world, rules, &now, &mut op);
+        if check_on(&now, rules, &op).is_ok() {
+            now.run(rules, &op);
         }
-        let Some(&ri) = rules.state_ids.get(key).and_then(|id| by_state.get(id)) else {
-            return Err(format!("unknown state {key}"));
-        };
-        if usize::from(world.econ.regions[ri].market) != from {
-            return Err(format!(
-                "state {key} is not held by {}",
-                world
-                    .countries
-                    .iter()
-                    .nth(from)
-                    .map_or("?", |(_, c)| c.tag.as_str())
-            ));
-        }
-        out.push(ri);
     }
-    out.sort_unstable();
+    let mut out = Vec::with_capacity(ops.len());
+    for op in ops {
+        let mut op = op.clone();
+        name_secession(world, rules, &now, &mut op);
+        if let Operation::Transfer {
+            from,
+            to,
+            states,
+            terms,
+            ..
+        } = &op
+            && let Some(f) = now.ix(from)
+            && let Ok(rs) = now.regions_of(rules, f, states)
+            && rs.len() == now.held(f)
+        {
+            op = Operation::Annex {
+                from: from.clone(),
+                into: to.clone(),
+                colony: false,
+                terms: terms.clone(),
+            };
+        }
+        check_on(&now, rules, &op)?;
+        now.run(rules, &op);
+        out.push(op);
+    }
     Ok(out)
 }
 
-fn check_terms(world: &GameWorld, rules: &BorderRules, terms: &Terms) -> Result<(), String> {
-    let known = |t: &str| tag_ix(world, t).ok_or_else(|| format!("unknown tag {t}"));
+fn check_terms(now: &Holdings, rules: &BorderRules, terms: &Terms) -> Result<(), Why> {
+    let known = |t: &str| now.ix(t).ok_or_else(|| Why::Unknown { country: t.into() });
     for d in &terms.debt {
         match d {
             DebtTerm::Market {
@@ -454,10 +613,10 @@ fn check_terms(world: &GameWorld, rules: &BorderRules, terms: &Terms) -> Result<
                 amount,
             } => {
                 if known(a)? == known(b)? {
-                    return Err("a debt term needs two countries".into());
+                    return Err(Why::other("a debt term needs two countries"));
                 }
                 if *amount <= Fixed::ZERO {
-                    return Err("a debt term needs a positive amount".into());
+                    return Err(Why::other("a debt term needs a positive amount"));
                 }
             }
             // The parties may be born by the operation that carries the term: checked when it
@@ -469,10 +628,10 @@ fn check_terms(world: &GameWorld, rules: &BorderRules, terms: &Terms) -> Result<
                 ..
             } => {
                 if debtor == creditor {
-                    return Err("a debt term needs two countries".into());
+                    return Err(Why::other("a debt term needs two countries"));
                 }
                 if terms.principal <= Fixed::ZERO || terms.years == 0 {
-                    return Err("a debt term needs a principal and a term".into());
+                    return Err(Why::other("a debt term needs a principal and a term"));
                 }
             }
         }
@@ -480,31 +639,28 @@ fn check_terms(world: &GameWorld, rules: &BorderRules, terms: &Terms) -> Result<
     let techs = rules.tree.as_ref().map_or(0, |t| t.techs.len());
     for t in &terms.techniques {
         if known(&t.from)? == known(&t.to)? {
-            return Err("a technique term needs two countries".into());
+            return Err(Why::other("a technique term needs two countries"));
         }
         if usize::from(t.tech) >= techs {
-            return Err(format!("unknown technology {}", t.tech));
+            return Err(Why::other(format!("unknown technology {}", t.tech)));
         }
         if t.people < Fixed::ZERO || t.people > Fixed::ONE {
-            return Err("people must be 0 to 1".into());
+            return Err(Why::other("people must be 0 to 1"));
         }
     }
     Ok(())
 }
 
 /// Checks `op` against the world; nothing moves.
-pub fn check(world: &GameWorld, rules: &BorderRules, op: &Operation) -> Result<(), String> {
-    if world.econ.regions.is_empty() {
-        return Err("no economy".into());
+pub fn check(world: &GameWorld, rules: &BorderRules, op: &Operation) -> Result<(), Why> {
+    check_on(&Holdings::of(world), rules, op)
+}
+
+fn check_on(now: &Holdings, rules: &BorderRules, op: &Operation) -> Result<(), Why> {
+    if now.holder.is_empty() {
+        return Err(Why::other("no economy"));
     }
-    let holds = held(world);
-    let alive = |t: &str| -> Result<usize, String> {
-        let c = tag_ix(world, t).ok_or_else(|| format!("unknown tag {t}"))?;
-        if holds[c] == 0 {
-            return Err(format!("{t} holds no state"));
-        }
-        Ok(c)
-    };
+    let alive = |t: &str| now.alive(t);
     match op {
         Operation::Transfer {
             from,
@@ -515,13 +671,15 @@ pub fn check(world: &GameWorld, rules: &BorderRules, op: &Operation) -> Result<(
         } => {
             let (f, t) = (alive(from)?, alive(to)?);
             if f == t {
-                return Err("from and to are the same".into());
+                return Err(Why::other("from and to are the same"));
             }
-            let rs = regions_of(rules, world, f, states)?;
-            if rs.len() == holds[f] {
-                return Err(format!("{from} would give every state: annex it instead"));
+            let rs = now.regions_of(rules, f, states)?;
+            if rs.len() == now.held(f) {
+                return Err(Why::CedesAll {
+                    country: from.clone(),
+                });
             }
-            check_terms(world, rules, terms)
+            check_terms(now, rules, terms)
         }
         Operation::Secede {
             from,
@@ -532,83 +690,86 @@ pub fn check(world: &GameWorld, rules: &BorderRules, op: &Operation) -> Result<(
             terms,
         } => {
             let f = alive(from)?;
-            if !valid_tag(tag) {
-                return Err(format!("bad tag {tag}"));
-            }
-            if tag_ix(world, tag).is_some_and(|c| holds[c] > 0) {
-                return Err(format!("{tag} already holds states"));
-            }
+            now.free(tag)?;
             if let Some(o) = overlord {
                 alive(o)?;
                 if o == tag {
-                    return Err("a country is not its own overlord".into());
+                    return Err(Why::other("a country is not its own overlord"));
                 }
             }
             for s in signatories {
-                tag_ix(world, s).ok_or_else(|| format!("unknown signatory {s}"))?;
+                now.ix(s)
+                    .ok_or_else(|| Why::other(format!("unknown signatory {s}")))?;
             }
-            let rs = regions_of(rules, world, f, states)?;
-            if rs.len() == holds[f] {
-                return Err(format!("{from} would free every state it holds"));
+            let rs = now.regions_of(rules, f, states)?;
+            if rs.len() == now.held(f) {
+                return Err(Why::FreesAll {
+                    country: from.clone(),
+                });
             }
-            check_terms(world, rules, terms)
+            check_terms(now, rules, terms)
         }
         Operation::Annex {
             from, into, terms, ..
         } => {
             let (f, t) = (alive(from)?, alive(into)?);
             if f == t {
-                return Err("a country does not annex itself".into());
+                return Err(Why::other("a country does not annex itself"));
             }
-            check_terms(world, rules, terms)
+            check_terms(now, rules, terms)
         }
         Operation::Status { tag, overlord } => {
             let c = alive(tag)?;
             if let Some(o) = overlord {
                 let o = alive(o)?;
                 if o == c {
-                    return Err("a country is not its own overlord".into());
+                    return Err(Why::other("a country is not its own overlord"));
                 }
             }
             Ok(())
         }
         Operation::Terms { terms } => {
             if terms.is_empty() {
-                return Err("no terms".into());
+                return Err(Why::other("no terms"));
             }
-            check_terms(world, rules, terms)
+            check_terms(now, rules, terms)
         }
         Operation::Dissolve { from, heirs, terms } => {
             let f = alive(from)?;
             if heirs.is_empty() {
-                return Err("a dissolution needs heirs".into());
+                return Err(Why::other("a dissolution needs heirs"));
             }
             let mut tags = BTreeSet::new();
             let mut all = Vec::new();
             for h in heirs {
                 if !valid_tag(&h.tag) {
-                    return Err(format!("bad tag {}", h.tag));
+                    return Err(Why::other(format!("bad tag {}", h.tag)));
                 }
                 if h.tag == *from || !tags.insert(h.tag.as_str()) {
-                    return Err(format!("heir {} repeated or the dissolved country", h.tag));
+                    return Err(Why::other(format!(
+                        "heir {} repeated or the dissolved country",
+                        h.tag
+                    )));
                 }
-                if tag_ix(world, &h.tag).is_some_and(|c| holds[c] > 0) {
-                    return Err(format!("{} already holds states", h.tag));
+                if now.ix(&h.tag).is_some_and(|c| now.held(c) > 0) {
+                    return Err(Why::Exists {
+                        country: h.tag.clone(),
+                    });
                 }
                 if let Some(o) = &h.overlord {
                     alive(o)?;
                 }
                 all.extend(h.states.iter().cloned());
             }
-            let rs = regions_of(rules, world, f, &all)?;
-            if rs.len() != holds[f] {
-                return Err(format!(
-                    "the heirs take {} of the {} states of {from}",
-                    rs.len(),
-                    holds[f]
-                ));
+            let rs = now.regions_of(rules, f, &all)?;
+            if rs.len() != now.held(f) {
+                return Err(Why::HeirsMiss {
+                    taken: rs.len(),
+                    of: now.held(f),
+                    country: from.clone(),
+                });
             }
-            check_terms(world, rules, terms)
+            check_terms(now, rules, terms)
         }
     }
 }
@@ -743,11 +904,17 @@ fn new_market(parent: &Market) -> Market {
 
 /// Index of country `tag`: an existing one (a tombstone is born again), or a new row at the end of
 /// every table, made from `parent`.
-fn ensure_country(world: &mut GameWorld, rules: &BorderRules, tag: &str, parent: usize) -> usize {
+fn ensure_country(
+    world: &mut GameWorld,
+    rules: &BorderRules,
+    tag: &str,
+    parent: usize,
+    date: Date,
+) -> usize {
     if let Some(c) = tag_ix(world, tag) {
         // Born again: the parent's market and rules, no money.
         world.econ.markets[c] = new_market(&world.econ.markets[parent]);
-        copy_rows(world, rules, parent, c);
+        copy_rows(world, rules, parent, c, date);
         return c;
     }
     let c = world.countries.len();
@@ -785,14 +952,14 @@ fn ensure_country(world: &mut GameWorld, rules: &BorderRules, tag: &str, parent:
         }
     }
     world.borders.subjects.push(None);
-    copy_rows(world, rules, parent, c);
+    copy_rows(world, rules, parent, c, date);
     c
 }
 
 /// The research and politics a new country takes from `parent` (decision 6, and the laws of
 /// `docs/borders.pt-BR.md`). The techniques its plants use are applied by
 /// [`keep_plant_techniques`] once its states are in.
-fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize) {
+fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize, date: Date) {
     let r = &mut world.research;
     if !r.is_empty() {
         let stage: Vec<Stage> = r.stage[parent]
@@ -814,6 +981,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.bills.forget(c);
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
+    world.rollouts.copy(parent, c, date);
     let p = &mut world.politics;
     if !p.is_empty() {
         let mut laws = p.laws[parent].clone();
@@ -889,6 +1057,8 @@ fn move_regions(
             r.colony = c;
         }
     }
+    // What the old government fixed there state by state goes with it (`econ::industry`).
+    (world.state_methods.rows).retain(|row| !moved.contains(&row.0));
     // A state back with the country that owns plants in it: those are no longer foreign.
     let regions_now = &world.econ.regions;
     world
@@ -1183,7 +1353,7 @@ fn execute(
                 .collect();
             let (w, p) = weights(world, f, &rs);
             let w_metro = debt_share(world, rules, f, &rs, w);
-            let c = ensure_country(world, rules, tag, f);
+            let c = ensure_country(world, rules, tag, f, date);
             // LM1: a new state has no draft of its own yet. The heirs of a state that ends
             // (`Dissolve`) keep its law, with its army.
             if let Some((g, law)) = rules.born_volunteers
@@ -1378,7 +1548,7 @@ fn execute(
                 } else {
                     weights(world, f, &rs)
                 };
-                let c = ensure_country(world, rules, &h.tag, f);
+                let c = ensure_country(world, rules, &h.tag, f, date);
                 if i == main_heir {
                     main_ix = Some(c);
                 }
@@ -1430,17 +1600,9 @@ fn execute(
 pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
     let pending = std::mem::take(&mut world.borders.pending);
     for mut op in pending {
-        // A player freeing land names no tag: the catalogue's, or a generic one.
-        if let Operation::Secede {
-            from, states, tag, ..
-        } = &mut op
-            && tag.is_empty()
-            && let Some(f) = tag_ix(world, from)
-            && let Ok(rs) = regions_of(rules, world, f, states)
-        {
-            *tag = tag_for(world, rules, &rs);
-        }
-        match check(world, rules, &op) {
+        let now = Holdings::of(world);
+        name_secession(world, rules, &now, &mut op);
+        match check_on(&now, rules, &op) {
             Ok(()) => {
                 let before = world.slump.moving(&world.econ);
                 let (born, ended, repatriated) = execute(world, rules, &op, date);

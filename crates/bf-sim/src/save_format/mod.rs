@@ -167,8 +167,12 @@ pub const WORLD_MAGIC: [u8; 4] = *b"BFWD";
 /// 123. the laws on their way (`GameWorld::bills`).
 /// 124. what the player ordered against an economic crisis (`GameWorld::crisis_orders`).
 /// 125. the decrees (`GameWorld::decrees`) and `Enactor::Overturned`, a variant at the end.
-/// 129. the factories that count in each state (`GameWorld::plant_scale`); 126 to 128 are held
-///      for other PRs.
+/// 126. the generations the player chooses and the men under refit (`CountryWar::choices`,
+///      `Formation::refit`), and the numbers of the orders (`ForceOrder::id`,
+///      `CountryWar::next_order`).
+/// 127. the laws taking hold little by little (`GameWorld::rollouts`).
+/// 128. the methods fixed state by state (`GameWorld::state_methods`).
+/// 129. the factories that count in each state (`GameWorld::plant_scale`).
 ///
 /// Versions 12 and 13 were held for the orders and the independence PRs; 14 landed first, so
 /// the orders came after it, and 12 and 13 were never written. 85 was held too, never written.
@@ -422,7 +426,10 @@ pub fn migrate(v: u32, body: &[u8]) -> Result<GameWorld, SaveError> {
         122 => return Ok(v122_to_v123(decode_snapshot(body)?)),
         123 => return Ok(v123_to_v124(decode_snapshot(body)?)),
         124 => return Ok(v124_to_v125(decode_snapshot(body)?)),
-        125 => return Ok(v125_to_v129(decode_snapshot(body)?)),
+        125 => return Ok(v125_to_v126(decode_snapshot(body)?)),
+        126 => return Ok(v126_to_v127(decode_snapshot(body)?)),
+        127 => return Ok(v127_to_v128(decode_snapshot(body)?)),
+        128 => return Ok(v128_to_v129(decode_snapshot(body)?)),
         WORLD_VERSION => return decode_snapshot(body),
         _ => return Err(SaveError::Malformed(format!("unknown world version {v}"))),
     };

@@ -2,6 +2,9 @@
 //! none; on, the first week strings those the free exchange would have used, the states are served
 //! as before, and a line cut by a front or a border carries nothing until both ends are in one hand.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -13,6 +16,7 @@ use bf_sim::research::Stage;
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
+use old_war::before_126;
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -190,20 +194,28 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// Saves of version 125 lack the factories that count, three lists, those of 124 the decrees, four
-/// lists, those of 123 the orders against a crisis, those of 122 the laws on their way, three
-/// lists, those of 121 the goals and those of 120 the journeys of contingents nobody has yet, those
-/// of 119 the men disbanded, those of 118 the economic crisis, those of 117 the last four lists of
-/// the power lines, those of 116 the part-time forces, those of 115 who governs, and those of 113
-/// and 114 the lines at all. In a new world each of these is an empty list, a zero.
+/// Saves of version 125 write the war as they always did where nobody has an army; those of 124
+/// lack the decrees, four lists, those of 123 the orders against a crisis,
+/// those of 122 the laws on their way, three lists, those of 121 the goals and those of 120 the journeys of contingents nobody has yet, those of 119 the men disbanded, those of 118
+/// the economic crisis, those of 117 the last four lists of the power lines, those of 116 the
+/// part-time forces, those of 115 who governs, and those of 113 and 114 the lines at all. In a new
+/// world each of these is an empty list, a zero.
 #[test]
-fn saves_of_113_to_125_open() {
+fn saves_of_113_to_128_open() {
     let w = off().new_world();
     let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
+    // 128 lacks the factories that count (three lists), 127 the methods fixed by state, 126 the
+    // laws taking hold.
+    for (old, zeros) in [(128u32, 3), (127, 1), (126, 1)] {
+        assert_eq!(b.split_off(b.len() - zeros), vec![0; zeros]);
+        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
+        assert_eq!(decode_world(&b).unwrap(), w);
+    }
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     for (old, zeros) in [
-        (125u32, 3),
+        (125u32, 0),
         (124, 4),
         (123, 1),
         (122, 3),

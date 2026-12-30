@@ -3,6 +3,9 @@
 //! the defence folder's share, each lever the player took stays, and the levers without a rule of
 //! the AI are the player's when they have a value.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -15,6 +18,7 @@ use bf_sim::treaty::Proposal;
 use bf_sim::war::budget::{AiBudget, AiBudgetRule, Plan};
 use bf_sim::war::crisis::War;
 use laplace_schelling::{Command, Date, System, TickCtx};
+use old_war::before_126;
 
 const TAG: &str = "FRA";
 const RULES: &str = "war,crisis,forces,ai_budget";
@@ -412,7 +416,7 @@ fn what_the_ai_never_moves_is_the_players_when_it_has_a_value() {
 
 /// The world as a save of `version` holds it.
 fn from_save_of(w: &GameWorld, version: u32) -> GameWorld {
-    let mut b = encode_world(w, None).unwrap();
+    let mut b = before_126(w, encode_world(w, None).unwrap());
     let at = WORLD_MAGIC.len();
     b[at..at + 4].copy_from_slice(&version.to_le_bytes());
     decode_world(&b).unwrap()

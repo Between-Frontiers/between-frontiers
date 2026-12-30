@@ -65,6 +65,7 @@ pub fn untested_warheads(d: &GameData) -> Session {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised: true,
+            refit: Vec::new(),
         });
     let mut s = session_in(d, w, "USA", Date::new(1925, 1, 8));
     s.submit(GameCommand::NuclearProgramme {

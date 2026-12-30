@@ -522,6 +522,7 @@ mod tests {
             equipment: Vec::new(),
             training: Fixed::ONE,
             raised,
+            refit: Vec::new(),
         };
         for thousandths in [1, 2, 1001, 1003] {
             let mut c = CountryWar {
@@ -562,6 +563,7 @@ mod tests {
                     equipment: Vec::new(),
                     training: Fixed::from_ratio(1001, 1000),
                     raised: false,
+                    refit: Vec::new(),
                 }],
                 ..Default::default()
             };

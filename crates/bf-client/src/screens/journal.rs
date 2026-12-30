@@ -220,6 +220,9 @@ pub struct Liberate {
     pub confirming: bool,
     /// The land asked for on the map.
     pub pick: Option<super::map_pick::Request>,
+    /// The name of the country that would be born, for its tag and its land: it takes a look at
+    /// every state and country, too much for each frame.
+    pub born: Option<(String, Vec<String>, String)>,
 }
 
 #[derive(Default)]
@@ -697,7 +700,14 @@ pub fn show(
                 .show(ui, |ui| {
                     super::scroll_keys(ui);
                     ui.set_max_width(ui.available_width() - space::LG);
-                    super::agreements::show(ui, i18n, view, &mut window.agreements, &mut out);
+                    super::agreements::show(
+                        ui,
+                        i18n,
+                        world,
+                        view,
+                        &mut window.agreements,
+                        &mut out,
+                    );
                 });
             return;
         }
@@ -1173,7 +1183,10 @@ pub fn show(
                     }
                     if let Some(me) = crises.me {
                         for c in &v.closed {
-                            bf_ui_kit::small(ui, &super::treaty_table::closed_label(i18n, me, c));
+                            bf_ui_kit::small(
+                                ui,
+                                &super::treaty_table::closed_label(i18n, world, me, c),
+                            );
                         }
                     }
                 }

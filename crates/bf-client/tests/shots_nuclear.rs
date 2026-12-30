@@ -65,6 +65,7 @@ fn nuclear_finish() {
                 equipment: Vec::new(),
                 training: Fixed::ONE,
                 raised: true,
+                refit: Vec::new(),
             });
         }
         // The American arsenal tested: known to all, as the Soviet Union reads it whole.

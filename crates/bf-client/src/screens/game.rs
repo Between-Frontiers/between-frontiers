@@ -796,7 +796,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // Border changes: owners, new countries, the map's colours and borders, the flags.
     if let (Some(owners), Some(world)) = (&snap.owners, &mut shared.world)
-        && world.apply_owners(owners)
+        && world.apply_borders(owners, &snap.newborn)
     {
         world.live = state
             .live_figures
@@ -963,6 +963,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             MapMode::Interactive
         };
         view.english = i18n.locale() == bf_i18n::Locale::En;
+        front_words(i18n, world, &snap, view);
         let on_theatres = view.lens == crate::map::lens::Lens::Theatres;
         if on_theatres && let Some(t) = &world.theatres {
             let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
@@ -1053,6 +1054,26 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     );
                 }
             }
+        } else if let Some(front) = response.clicked_front {
+            // A front on the map: its row in the war window.
+            let mut window = super::war::Window {
+                tab: super::war::Tab::Fronts,
+                ..Default::default()
+            };
+            match front {
+                crate::map::front_lines::Target::Front(id) => window.fronts.focus = Some(id),
+                // No front there: choosing the states of a new one, the open ones already in.
+                crate::map::front_lines::Target::Uncovered => {
+                    window.fronts.pick = response.front_enemy.clone().map(|enemy| {
+                        let open: Vec<u16> = view.fronts.open_states(&enemy).collect();
+                        let front = None;
+                        let purpose = super::map_pick::Purpose::FrontStates { front, enemy };
+                        super::map_pick::Request::states(purpose, open)
+                    });
+                }
+            }
+            state.government = None;
+            state.war = Some(window);
         } else if let (Some(id), Some(layer)) = (response.clicked_province, &sea_layer) {
             // On the sea lens a click picks the ends of a route, not a country.
             if let Some(s) = world.provinces[id as usize - 1].state {
@@ -1293,6 +1314,23 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         if tips && let (Some(m), Some(pos)) = (landmark, ui.input(|i| i.pointer.hover_pos())) {
             let (name, done) = super::lens_panel::landmark_tip(i18n, m);
             paint_tip(ui, pos, &name, &done, None);
+        } else if tips
+            && let Some(front) = response.hovered_front
+            && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+        {
+            let (title, does) = match front {
+                crate::map::front_lines::Target::Front(id) => {
+                    let row = world.live_fronts.as_ref().and_then(|v| v.front(id));
+                    let enemy = row.map_or("", |f| &f.enemy);
+                    let enemy = bf_i18n::Arg::String(crate::text::with_article(i18n, enemy));
+                    let title = i18n.tr_args("legend-fronts-front", &[("enemy", enemy)]);
+                    (title, "tip-fronts-click")
+                }
+                crate::map::front_lines::Target::Uncovered => {
+                    (i18n.tr("tip-fronts-line"), "tip-fronts-line-click")
+                }
+            };
+            paint_tip(ui, pos, &title, "", Some(&i18n.tr(does)));
         } else if tips
             && let Some(crate::map::power_lines::Target::Line(states)) = response.hovered_power
             && let Some(power) = &world.live_power
@@ -3155,6 +3193,76 @@ fn uncover(
 
 /// How near the map comes to show one line.
 const LINE_CLOSEST: f32 = 4.0;
+
+/// What the counters of the fronts say on the map.
+fn front_words(
+    i18n: &bf_i18n::I18n,
+    world: &crate::world::World,
+    snap: &crate::sim::Snapshot,
+    view: &mut crate::map::MapView,
+) {
+    use crate::fronts_view::{Arrival, days_until, week_read};
+    use bf_i18n::Arg;
+    let fighting = |tag: &str| {
+        let war = snap.war.as_ref()?;
+        let mut fronts = war.wars.iter().flat_map(|w| &w.fronts);
+        fronts.find(|f| f.enemy == tag)
+    };
+    let read = crate::text::date_short(i18n, week_read(snap.date));
+    view.fronts.words = (world.live_fronts.iter())
+        .flat_map(|v| v.fronts.iter().map(move |f| (v, f)))
+        .map(|(v, f)| {
+            let coming: Vec<_> = (v.divisions.iter())
+                .filter(|d| d.place == bf_sim::war::contingents::Stand::Front(f.id))
+                .filter(|d| d.moving() && d.arrival != Arrival::NoWay)
+                .collect();
+            let coming = (!coming.is_empty()).then(|| {
+                let men: u64 = coming.iter().map(|d| d.men).sum();
+                let men = ("men", Arg::String(i18n.compact(men as f64)));
+                let weeks = coming.iter().map(|d| match d.arrival {
+                    Arrival::In { weeks, .. } => Some(weeks),
+                    _ => None,
+                });
+                // Without a date for one of them there is none to say for all.
+                let Some(weeks) = weeks.collect::<Option<Vec<u16>>>() else {
+                    return i18n.tr_args("fronts-map-coming", &[men]);
+                };
+                let last = weeks.iter().max().copied().unwrap_or_default();
+                let key = if weeks.iter().all(|w| *w == last) {
+                    "fronts-map-coming-in"
+                } else {
+                    "fronts-map-coming-within"
+                };
+                let days = ("days", Arg::Num(days_until(snap.date, last) as f64));
+                i18n.tr_args(key, &[men, days])
+            });
+            let others = f.others.iter().map(|(_, tag)| tag);
+            let enemies = std::iter::once(&f.enemy).chain(others).map(|tag| {
+                // The war window's men across this front's states; not known until a week is
+                // read there.
+                let mut there = (fighting(tag).into_iter())
+                    .flat_map(|e| &e.segments)
+                    .filter(|s| f.states.contains(&s.ours))
+                    .map(|s| s.men[1])
+                    .peekable();
+                let known = there.peek().is_some();
+                let men: f64 = there.sum();
+                let words = if known {
+                    (i18n.int(men.round() as i64), Some(read.clone()))
+                } else {
+                    ("?".to_owned(), None)
+                };
+                (tag.clone(), words)
+            });
+            let words = crate::map::front_lines::Words {
+                men: i18n.int(f.men as i64),
+                coming,
+                enemies: enemies.collect(),
+            };
+            (f.id, words)
+        })
+        .collect();
+}
 
 /// What the marks of the power systems say, written again when the month's figures or the language
 /// change.

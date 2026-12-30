@@ -2,6 +2,9 @@
 //! Januaries of a real world make autonomous exactly the banks on gold and out of war, a
 //! save reads back equal, and off no bank carries a cause.
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
@@ -12,6 +15,7 @@ use bf_sim::econ::money::CentralBank;
 use bf_sim::game::{GameCommand, Session, Switches};
 use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::Date;
+use old_war::before_126;
 
 fn run(rules: &str) -> Session {
     let d = GameData::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")).unwrap();
@@ -58,7 +62,7 @@ fn off_no_bank_has_a_cause() {
     // What is kept only to be shown (110) is not empty: the armies of January.
     w.records = Default::default();
     let saved = encode_world(&w, None).unwrap();
-    let mut old = saved.clone();
+    let mut old = before_126(&w, saved.clone());
     old[4..8].copy_from_slice(&101u32.to_le_bytes());
     let back = decode_world(&old).unwrap();
     assert_eq!(encode_world(&back, None).unwrap(), saved);

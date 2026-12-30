@@ -1982,6 +1982,11 @@ pub fn margin_transfers(cat: &Catalogue, markets: &[Market]) -> Vec<Fixed> {
     trade_balances(cat, markets).0
 }
 
+impl Week {
+    /// When the economy closes its week.
+    pub const CADENCE: Cadence = Cadence::Weekly(Weekday::Monday);
+}
+
 impl System<GameWorld> for Week {
     type Changes = WeekChanges;
 
@@ -1990,7 +1995,7 @@ impl System<GameWorld> for Week {
     }
 
     fn cadence(&self) -> Cadence {
-        Cadence::Weekly(Weekday::Monday)
+        Self::CADENCE
     }
 
     fn access(&self) -> Access {

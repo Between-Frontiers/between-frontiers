@@ -491,6 +491,46 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
 - **Valores de desenho:** todos os números.
 - **Save 125.** Os anteriores abrem sem decreto nenhum.
 
+### Lei que entra aos poucos (chave `laws_take_hold`, desligada)
+
+Regra em `crates/bf-sim/src/rollout.rs`, prazos em `data/politics/rollout.ron`. Vale para todos os
+países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o da execução se somam.
+
+- **Três assuntos:** terra (parte do proprietário no lucro da terra), propriedade da indústria (parte do
+  Estado e o que dela vai ao Tesouro) e serviço público (parte do imposto que chega ao Tesouro). O resto
+  dessas leis, como a liberdade de sair da terra e o capital estrangeiro, vale no dia.
+- **Estoque:** o país guarda quanto dele vive sob cada lei (`GameWorld::rollouts`, só enquanto há
+  mudança em curso). No dia 1 de cada mês a lei em vigor recebe uma fatia das outras, e a economia lê a
+  média ponderada. O que vai ao Tesouro é ponderado pela parte do Estado em cada lei.
+- **Prazo para o país inteiro, em meses, entrar e desfazer:** terra 84 e 120; coletivização 48 e 12;
+  indústria 24 e 36. Dentro do assunto, ir para uma lei posterior no catálogo é entrar nela; voltar para
+  uma anterior é desfazer a de agora. Os prazos de desfazer são valores de desenho.
+- **Serviço público, pelas vagas:** quem está fica como entrou. Todo mês vaga 1 cargo em 160, e a vaga é
+  preenchida pela lei em vigor; o cargo novo entra na proporção que o serviço já tem. De zero, isso dá
+  78 % em 20 anos e 95 % em 40. A volta é a mesma curva. A curva sozinha não termina: quando faltam 28
+  por mil, eles vão em passo constante, o do último mês da curva, e tudo se completa em 61 anos. A taxa é decisão do dono (29/12/2026: o servidor dedica por volta de
+  30 anos), não leitura da história: nos cargos federais dos Estados Unidos o concurso andou mais devagar
+  (57 % em 1905 e 80 % em 1921, contra 82 % e 95 % nesta taxa). A regra das vagas foi escolhida depois de
+  ver essa série, que por isso não a prova.
+- **Freios, multiplicados:** servidores que o Estado tem sobre os que a regra pede, a parte dos salários
+  que o Tesouro paga, e metade do ritmo enquanto os grupos de interesse apoiarem a volta à lei que está
+  sendo desfeita.
+- **Lei revogada ou trocada no meio:** o que mudou fica e segue dali, sem salto. Com 20 % feitos, só há
+  20 % a desfazer.
+- **O que se guarda para a tela:** o dia em que a lei em vigor entrou, as partes naquele dia e a curva,
+  um ponto por trimestre e um a cada troca de lei, até 244 (61 anos). A lei nova continua a mesma curva.
+- **Leitura para a tela** (`RolloutSetup::read`, não guarda nada): as partes de hoje, cada efeito hoje e
+  no fim, a previsão mês a mês com os freios de hoje (até 100 anos à frente), quando chega à metade e ao
+  fim, e quando chegaria sem cada um dos freios. Serve também para uma lei ainda não proposta.
+- **País que nasce** copia o ponto em que estava o antigo dono, e a curva dele começa nesse dia. As leis de 1925 começam inteiras, mesmo
+  onde a reforma estava em curso (México, Romênia).
+- **Limites.** O estoque é por país: na história ele andou por região (em janeiro de 1931, 60 % dos
+  domicílios coletivizados no Cáucaso Norte e 8 % em Moscou), e guardar por região custaria mais. Grupos
+  e movimentos reagem à lei, não ao estoque. Não há despesa de indenização, e a coerção não acelera nada.
+- **Os prazos** saíram de casos históricos, que por isso não os provam, ou são valores de desenho; o
+  arquivo diz qual é qual.
+- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro.
+
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
 Regra em `crates/bf-sim/src/bills.rs`, valores em `data/politics/bills.ron`. Precisa de `who_governs`. A

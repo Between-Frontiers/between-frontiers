@@ -279,10 +279,41 @@ fn fear_holds_back_the_fund() {
                 ..Default::default()
             },
         );
-        assert_eq!(open_to_works(Some(&e), free), Fixed::from_int(open));
-        assert_eq!(open_to_works(Some(&e), -free), -free);
+        assert_eq!(
+            open_to_works(Some(&e), free, Fixed::ZERO),
+            Fixed::from_int(open)
+        );
+        assert_eq!(open_to_works(Some(&e), -free, Fixed::ZERO), -free);
     }
-    assert_eq!(open_to_works(None, free), free);
+    assert_eq!(open_to_works(None, free, Fixed::ZERO), free);
+}
+
+/// `fear_leaves_some_works`: in full panic the fund still opens the share of the data, the line
+/// from there to no fear is straight, and what it owes stays owed.
+#[test]
+fn in_full_panic_some_works_stay_open() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let r = rule();
+    let floor = |switches: &str| {
+        let data = GameData::load_with(&root, switches).unwrap();
+        data.catalogue.works_in_fear
+    };
+    assert_eq!(floor("confidence,fear_keeps_money"), Fixed::ZERO);
+    let floor = floor("confidence,fear_keeps_money,fear_leaves_some_works");
+    assert_eq!(floor, Fixed::from_ratio(r.works_in_fear, 1000));
+    let free = Fixed::from_int(1000);
+    for (investor, open) in [(1000, 1000), (0, 1000), (-500, 670), (-1000, 340)] {
+        let e = effects(
+            &r,
+            &MarketConfidence {
+                investor,
+                ..Default::default()
+            },
+        );
+        assert_eq!(open_to_works(Some(&e), free, floor), Fixed::from_int(open));
+        assert_eq!(open_to_works(Some(&e), -free, floor), -free);
+    }
+    assert_eq!(open_to_works(None, free, floor), free);
 }
 
 /// `contagion_by_loans`: a creditor of 24 countries, each owing only to it and frightened as

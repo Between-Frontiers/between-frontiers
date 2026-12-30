@@ -153,6 +153,9 @@ pub struct GameData {
     /// What a decree costs and when it is voted (`data/politics/decrees.ron`); read only with
     /// `Switches::rule_by_decree`.
     pub decrees: Option<crate::decrees::DecreesFile>,
+    /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
+    /// with `Switches::laws_take_hold`.
+    pub rollout: Option<crate::rollout::RolloutFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -1123,7 +1126,7 @@ impl GameData {
                     &countries,
                 )
                 .map_err(|e| format!("scenario/1925/forces_minor.ron: {}", e.join("; ")))?;
-            f.countries.extend(minor.countries);
+            f.join(minor, switches.forces_1925_join);
         }
         let candidates: Option<crate::borders::CandidatesFile> =
             optional(&data.join("borders/candidates.ron"))?;
@@ -1153,6 +1156,7 @@ impl GameData {
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
+        let rollout = optional(&data.join("politics/rollout.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1192,7 +1196,7 @@ impl GameData {
         if let Some(c) = war.as_ref().and_then(|w| w.conduct.clone()) {
             crate::war::support::Conduct::resolve(c, politics.clone())?;
         }
-        let clauses: Option<crate::treaty::ClauseCatalogue> =
+        let mut clauses: Option<crate::treaty::ClauseCatalogue> =
             optional(&data.join("diplomacy/clauses.ron"))?;
         let mut border_rules = crate::borders::BorderRules::new(
             Arc::new(map.clone()),
@@ -1209,6 +1213,9 @@ impl GameData {
         );
         border_rules.recognition = clauses.as_ref().map(|c| c.policy.recognition_default);
         let border_rules = Arc::new(border_rules);
+        if let Some(c) = &mut clauses {
+            c.borders = Some(Arc::clone(&border_rules));
+        }
         let mut diplomacy: Option<DiplomacyFile> = optional(&scenario.join("diplomacy.ron"))?;
         // The entries of the interwar years, after the others: they also name states, treaties and
         // the bonds of the start.
@@ -1311,6 +1318,12 @@ impl GameData {
             &data.join("economy/confidence.ron"),
         )?
         .map(Arc::new);
+        if let Some(c) = confidence
+            .as_ref()
+            .filter(|_| switches.fear_leaves_some_works)
+        {
+            catalogue.works_in_fear = Fixed::from_ratio(c.works_in_fear, 1000);
+        }
         let mood =
             optional::<crate::econ::mood::MoodRule>(&data.join("economy/mood.ron"))?.map(Arc::new);
         let shares = optional::<crate::econ::shares::ShareRule>(&data.join("economy/shares.ron"))?
@@ -1343,6 +1356,7 @@ impl GameData {
             governing,
             bills,
             decrees,
+            rollout,
             preference,
             history_pressure,
             agendas,
@@ -2208,6 +2222,8 @@ impl GameData {
                                 && switches.arms_secret
                                 && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
+                            c.keeps_country = switches.country_not_for_sale;
+                            c.even_peace = switches.even_peace;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {
@@ -2484,6 +2500,7 @@ impl GameData {
             governing: self.governing_setup(&switches),
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
+            rollout: self.rollout_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2640,6 +2657,21 @@ impl GameData {
         let setup = self.decrees.as_ref()?.resolve(self.politics.as_deref()?);
         Some(Arc::new(
             setup.unwrap_or_else(|e| panic!("decrees.ron: {e}")),
+        ))
+    }
+
+    /// The laws that take hold little by little (`Switches::laws_take_hold`). An error of the file
+    /// is caught by `tests/laws_take_hold.rs`.
+    fn rollout_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::rollout::RolloutSetup>> {
+        if !switches.laws_take_hold {
+            return None;
+        }
+        let setup = self.rollout.as_ref()?.resolve(self.politics.as_deref()?);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("rollout.ron: {e}")),
         ))
     }
 
@@ -3010,6 +3042,9 @@ impl GameData {
             // FN4 and FN5: the forces age, the warhead cap; off, as before.
             if !self.switches.force_aging {
                 peace.aging = None;
+            }
+            if !self.switches.generation_choice {
+                peace.refit = None;
             }
             peace.warhead_cap = self.switches.warhead_cap;
             // The standard of 1925 (IA10): with the quality's data and switch.

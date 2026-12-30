@@ -219,6 +219,10 @@ pub struct Catalogue {
     /// The plants' wear the fund makes good by month, ten-thousandths a year, in the place of the
     /// upkeep basket (`game::Switches::upkeep_replaces_wear`); `None` off.
     pub replaced_wear: Option<i64>,
+    /// The share of its free money the investment fund still opens to new works when the
+    /// investors' confidence is at its lowest (`game::Switches::fear_leaves_some_works`,
+    /// `econ::confidence::ConfidenceRule::works_in_fear`); zero off.
+    pub works_in_fear: Fixed,
     /// The lines that carry power between states (`game::Switches::power_lines`,
     /// `econ::power_lines`); `None` off.
     pub power_lines: Option<std::sync::Arc<super::power_lines::PowerLinesRules>>,
@@ -532,6 +536,7 @@ impl Catalogue {
             upkeep_basket: basket(&purchases.upkeep)?,
             spare_ceiling: Fixed::from_int(i64::from(purchases.upkeep_rules.spare_ceiling)),
             replaced_wear: None,
+            works_in_fear: Fixed::ZERO,
             power_lines: None,
             good_group: {
                 let mut group = vec![None; goods.len()];
