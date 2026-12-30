@@ -237,11 +237,8 @@ const PAGES: &[Page] = &[
         3,
         &[("status-units", Tools), ("status-lines", Tools)],
     ),
-    page(
-        "tariffs.rs",
-        0,
-        &[("tariff-goods", Tools), ("tariff-partners", Tools)],
-    ),
+    page("tariff_goods.rs", 0, &[("tariff by good", Own)]),
+    page("tariffs.rs", 0, &[("tariff-partners", Tools)]),
     page(
         "treaty_sheet.rs",
         5,

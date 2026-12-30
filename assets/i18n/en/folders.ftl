@@ -61,7 +61,6 @@ folder-goods = Tariff by good
 folder-goods-tip = The tariff each imported good pays. The points by partner add to it, and the agreements in force cap the result.
 folder-goods-why = The folder charges every good the same tariff, the one of the trade law in force.
 folder-goods-means = The goods the government has not fixed keep the tariff of the trade law.
-folder-goods-rule = The folder's
 folder-goods-basis = Each good pays the tariff of the trade law in force, which the folder follows, or the rate the government fixed. A partner's points add to every good's tariff, and the agreements in force hold the result.
 folder-partners = Points by partner
 folder-partners-count = { $n ->

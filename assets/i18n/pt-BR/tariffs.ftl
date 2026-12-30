@@ -16,7 +16,6 @@ tariff-total-partners = Pelas compras de cada parceiro em { $year }: { $amount }
 tariff-total-partners-so-far = Pelas compras de cada parceiro em { $year } até agora: { $amount }, já dentro dos acordos em vigor.
 tariff-line = Tarifa por bem, com importação e receita por ano a preços-base de 1925.
 tariff-col-good = Bem
-tariff-col-rule = Regra
 tariff-col-rate = Tarifa
 tariff-col-net-imports = Importação líquida/ano
 tariff-col-imports = Importação/ano
@@ -28,8 +27,6 @@ tariff-fixed-count = { $n } de { $of } { $n ->
     [one] fixado
    *[other] fixados
 }
-tariff-group-apply = Aplicar ao grupo:
-tariff-apply = Aplicar
 tariff-back-to-rule = Voltar à regra
 tariff-rate-limits = De 0 % a 200 %. Os botões mudam um ponto percentual; digitando, vale até um décimo.
 tariff-col-made = Produção/ano

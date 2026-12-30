@@ -93,7 +93,7 @@ fn typed_tariff() {
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
         settle(&mut h);
         act(&mut h, "gov.tariff.cat.industrial");
-        act(&mut h, "gov.tariff.good.steel.fixed");
+        act(&mut h, "gov.tariff.good.steel.up");
         let value = h
             .query_all(egui_kittest::kittest::by().label_contains(tip))
             .last()

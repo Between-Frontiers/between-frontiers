@@ -61,7 +61,6 @@ folder-goods = Tarifa por bem
 folder-goods-tip = A tarifa que cada bem importado paga. Os pontos por parceiro somam-se a ela, e os acordos em vigor limitam o resultado.
 folder-goods-why = A pasta cobra de todos os bens a mesma tarifa, a da lei de comércio em vigor.
 folder-goods-means = Os bens que o governo não fixou seguem com a tarifa da lei de comércio.
-folder-goods-rule = Da pasta
 folder-goods-basis = Cada bem paga a tarifa da lei de comércio em vigor, que a pasta segue, ou a que o governo fixou. Os pontos de um parceiro somam-se à tarifa de cada bem, e os acordos em vigor limitam o resultado.
 folder-partners = Pontos por parceiro
 folder-partners-count = { $n ->
