@@ -2105,7 +2105,7 @@ mod community_tests {
                 pace,
             })
         };
-        let pace = Some((d as u8, 500));
+        let pace = Some((d as u8, 1000));
         let f = facts(1_000_000, 500);
         let law = |own: i32, bias: i32| {
             let mut fx = vec![0; e.max(d) + 1];
@@ -2114,8 +2114,29 @@ mod community_tests {
         };
         let at = |fx: &[i32], pace| cause(&k, &f, &row, fx, 1000, rule(pace)).0;
         assert_eq!(at(&law(500, 150), None), 1);
-        let slow = at(&law(500, 150), pace);
-        assert!(slow > 50 && slow < at(&law(50, 400), pace), "{slow}");
+        // Half read: the bound of self-rule is 650, the law gives 500, on a scale from -1000: 90
+        // per mille of the way. The pace is a share of that margin.
+        assert_eq!(at(&law(500, 150), pace), 90);
+        assert_eq!(at(&law(500, 150), Some((d as u8, 500))), 45);
+        // Ten years of support: the yearly step is a whole per mille, so a pace that rounds down
+        // to one is as frozen as no pace at all.
+        let ten = |fx: &[i32], pace| {
+            let mut st = MovementState::default();
+            for _ in 0..10 {
+                advance(&k, &mut st, &f, &row, fx, 1000, rule(pace));
+            }
+            st.support
+        };
+        let (frozen, slow, free) = (
+            ten(&law(500, 150), None),
+            ten(&law(500, 150), pace),
+            ten(&law(50, 400), pace),
+        );
+        assert_eq!(frozen, 10);
+        assert!(
+            slow >= 2 * frozen && 2 * slow <= free,
+            "{frozen} {slow} {free}"
+        );
         // Without self-rule the pace changes nothing; without discrimination there is no cause.
         assert_eq!(at(&law(50, 400), pace), at(&law(50, 400), None));
         assert_eq!(at(&law(500, 0), pace), 0);

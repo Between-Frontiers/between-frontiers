@@ -1456,8 +1456,11 @@ Dois defeitos medidos em rodadas de 101 anos:
 Com a chave:
 
 - **Sob governo próprio, a discriminação só precisa existir.** O ritmo é o das outras condições (a
-  alfabetização e o governo próprio que ainda falta) vezes `self_rule_pace` (500 por mil, valor de
-  desenho). Quem não é discriminado continua sem causa. Precisa de `self_rule_literacy`.
+  alfabetização e o governo próprio que ainda falta) vezes `self_rule_pace` (1000 por mil, valor de
+  desenho). O freio é a própria margem do governo próprio: com metade da gente alfabetizada, 90 por
+  mil contra 294 sem ele, ou 3 por mil de apoio ao ano contra 11. A 500 por mil o passo anual
+  arredondava para 1, o mesmo congelamento. Abaixo de uns 36 % de alfabetizados, o passo ainda é 1.
+  Quem não é discriminado continua sem causa. Precisa de `self_rule_literacy`.
 - **Uma revolta por semana em cada metrópole.** Toda quarta-feira, a unidade recusada mais mobilizada
   acima da marca se separa; as outras seguem nas semanas seguintes. Sem sorteio e sem estado novo.
 
