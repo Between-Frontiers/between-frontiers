@@ -1713,6 +1713,50 @@ mod tests {
         assert_eq!(defaults(6, 6, true), 1, "bonds and treaty debts add up");
     }
 
+    /// The cut of `needs_debt` is a tenth of a year's revenue, that tenth included, and the
+    /// debt in foreign currency counts at the real exchange rate.
+    #[test]
+    fn the_worth_of_a_default_starts_at_a_tenth_of_revenue() {
+        let plan = Plan {
+            need: Fixed::ZERO,
+            from_households: Fixed::ZERO,
+            idle: Fixed::ZERO,
+            lendable: Fixed::ZERO,
+            fx_share: Fixed::ZERO,
+            abroad_interest: Fixed::ZERO,
+            local_abroad: None,
+            bound: false,
+            closed: false,
+            outlook: Default::default(),
+        };
+        let thousandth = Fixed::from_raw(1);
+        // A year's revenue of 52,000: the cut is at 5,200.
+        let defaults = |abroad: Fixed, fx: Fixed, real_exchange: i64| {
+            let mut m = market(520_000);
+            assert_eq!(m.budget.revenue_avg * 52, Fixed::from_int(52_000));
+            m.treasury = -(m.budget.revenue_avg * 14);
+            m.money.debt_abroad = abroad;
+            m.money.debt_fx = fx;
+            m.money.parity = INDEX_BASE;
+            m.money.exchange_rate = Fixed::from_int(real_exchange);
+            assert_eq!(m.money.real_exchange(), Fixed::from_int(real_exchange));
+            settle_week(&mut m, &plan, 1939, (Fixed::ZERO, Fixed::ZERO), true);
+            m.money.defaults
+        };
+        let cut = Fixed::from_int(5_200);
+        assert_eq!(defaults(cut, Fixed::ZERO, 100), 1, "exactly a tenth");
+        assert_eq!(defaults(cut - thousandth, Fixed::ZERO, 100), 0);
+        // 2,000 in foreign currency are 2,500 at home with the currency a quarter cheaper.
+        let (abroad, fx) = (Fixed::from_int(2_700), Fixed::from_int(2_000));
+        assert_eq!(defaults(abroad, fx, 125), 1, "2,700 + 2,500");
+        assert_eq!(defaults(abroad - thousandth, fx, 125), 0);
+        assert_eq!(defaults(abroad, fx, 100), 0, "at parity it is 4,700");
+        // A dear currency makes the same debt smaller: 3,000 are 2,400.
+        let fx = Fixed::from_int(3_000);
+        assert_eq!(defaults(abroad, fx, 100), 1, "at parity it is 5,700");
+        assert_eq!(defaults(abroad, fx, 80), 0, "2,700 + 2,400");
+    }
+
     #[test]
     fn the_rule_tightens_when_inflation_runs_above_target() {
         let mut m = market(52_000);
