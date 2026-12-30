@@ -97,7 +97,7 @@ fn stage(w: &GameWorld, c: usize, t: u16) -> Stage {
 }
 
 /// Months from the first to the second.
-fn months((y0, m0): (i32, u8), (y1, m1): (i32, u8)) -> i32 {
+pub fn months((y0, m0): (i32, u8), (y1, m1): (i32, u8)) -> i32 {
     (y1 - y0) * 12 + i32::from(m1) - i32::from(m0)
 }
 

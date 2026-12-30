@@ -126,6 +126,8 @@ pub struct ResearchResponse {
     pub programme: bool,
     /// To the budget, which pays for the state's orders.
     pub budget: bool,
+    /// To the lens of works with this building picked: what trains the people an order lacks.
+    pub build: Option<&'static str>,
     /// The state orders a technology, changes the terms or gives it up.
     pub order: Option<super::research_order::Ask>,
 }

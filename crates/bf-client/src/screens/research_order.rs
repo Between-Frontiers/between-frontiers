@@ -16,7 +16,7 @@ use super::gov_ui::{STEP_VALUE_W, StepTips, control_row, step_to, stepper_typed,
 use super::research::ResearchResponse;
 use crate::keys;
 use crate::sim::ResearchView;
-use crate::tech_orders_view::{OrdersView, Running, SHARE_UNIT, STEP};
+use crate::tech_orders_view::{OrdersView, Running, SHARE_UNIT, STEP, months};
 use crate::text::{money_short, month_year};
 
 /// How wide the sheet is, and the most of the tree it may take.
@@ -117,11 +117,24 @@ pub(super) fn show(
     let line = &orders.techs[t];
     let stage = tree.stage_key(t, line.stage);
     let stage = i18n.tr(&format!("tech-stage-{stage}"));
-    bf_ui_kit::dossier::scroll(ui, "research-order-scroll", |ui| {
+    // What signs or ends the order stays in sight under what scrolls, at the height it last had.
+    let foot_id = ui.id().with("research-order-foot");
+    let foot_h = ui.data(|d| d.get_temp::<f32>(foot_id)).unwrap_or(0.0);
+    let body = ui.available_rect_before_wrap();
+    let mut top = body;
+    top.max.y = (body.max.y - foot_h).max(body.min.y);
+    let mut sign_off = None;
+    let mut above = ui.new_child(egui::UiBuilder::new().max_rect(top));
+    bf_ui_kit::dossier::scroll(&mut above, "research-order-scroll", |ui| {
         // The bar keeps its room at the right.
         ui.set_max_width(ui.available_width() - space::SM);
         bf_ui_kit::small(ui, &i18n.tr(&format!("tech-{}-desc", tree.techs[t].key)));
         bf_ui_kit::stat_row(ui, &i18n.tr("order-stage"), &stage);
+        let gains = super::tech_unlocks::gains(i18n, tree, t);
+        if !gains.is_empty() {
+            let said = cx.said("research-gains", &[("list", gains.join(", "))]);
+            bf_ui_kit::small(ui, &said);
+        }
         bf_ui_kit::gap(ui, space::XS);
         let programme = tree.is_taught(t);
         let title = i18n.tr(if programme {
@@ -136,11 +149,23 @@ pub(super) fn show(
         });
         bf_ui_kit::noted_under(ui, &why, |ui| bf_ui_kit::dossier::section(ui, &title));
         match &line.may {
-            Ok(Form::Order) => order(ui, &cx, draft, out),
-            Ok(Form::Programme) => practice(ui, &cx, draft, out),
+            Ok(Form::Order) => sign_off = order(ui, &cx, draft, out),
+            Ok(Form::Programme) => sign_off = Some(practice(ui, &cx, draft)),
             Err(refusal) => refused(ui, &cx, refusal, out),
         }
     });
+    let mut height = 0.0;
+    if let Some(off) = sign_off {
+        let foot = Rect::from_min_max(egui::pos2(body.left(), top.bottom()), body.max);
+        let mut below = ui.new_child(egui::UiBuilder::new().max_rect(foot));
+        bf_ui_kit::gap(&mut below, space::XS);
+        sign(&mut below, &cx, draft, off, out);
+        height = below.min_rect().height() + space::SM;
+    }
+    if (height - foot_h).abs() > 0.5 {
+        ui.data_mut(|d| d.insert_temp(foot_id, height));
+        ui.ctx().request_repaint();
+    }
     closed
 }
 
@@ -206,6 +231,12 @@ fn refused(ui: &mut Ui, cx: &Cx<'_>, refusal: &Refusal, out: &mut ResearchRespon
         }
         Refusal::School => {
             bf_ui_kit::body(ui, &i18n.tr("order-school"));
+            let link = bf_ui_kit::link(ui, &i18n.tr("order-to-schools"));
+            if link.clicked()
+                || keys::item(ui, 'O', "research.order.schools".into(), "e", link.rect)
+            {
+                out.build = Some("school");
+            }
         }
     }
 }
@@ -248,16 +279,23 @@ fn replaces(ui: &mut Ui, cx: &Cx<'_>, other: Option<&Running>) {
     });
 }
 
+/// What the foot of the sheet asks to be signed: the terms, what runs already, and the words to
+/// open it, to end it and to say what ending keeps.
+struct SignOff<'a> {
+    now: Option<&'a Running>,
+    d: Draft,
+    words: [&'static str; 3],
+}
+
 /// Signs, changes or ends: the button of what the sheet proposes, and the way out of what runs.
 fn sign(
     ui: &mut Ui,
     cx: &Cx<'_>,
-    now: Option<&Running>,
     draft: &mut Option<Draft>,
-    d: Draft,
-    [open, close, keeps]: [&str; 3],
+    SignOff { now, d, words }: SignOff<'_>,
     out: &mut ResearchResponse,
 ) {
+    let [open, close, keeps] = words;
     let i18n = cx.i18n;
     let tech = cx.t as u16;
     let same = now.is_some_and(|o| o.share == d.share && o.priority == d.priority);
@@ -302,7 +340,12 @@ fn so_far(ui: &mut Ui, cx: &Cx<'_>, o: &Running) {
 }
 
 /// An order for a product: on the table, or under way.
-fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut ResearchResponse) {
+fn order<'a>(
+    ui: &mut Ui,
+    cx: &Cx<'a>,
+    draft: &mut Option<Draft>,
+    out: &mut ResearchResponse,
+) -> Option<SignOff<'a>> {
     let (i18n, v) = (cx.i18n, cx.orders);
     let tech = cx.t as u16;
     let now = v.order.as_ref().filter(|o| o.tech == tech);
@@ -313,7 +356,7 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
         };
         out.programme |=
             b.clicked() || keys::item(ui, 'O', "research.order.nuclear".into(), "n", b.rect);
-        return;
+        return None;
     }
     if let Some(o) = now {
         so_far(ui, cx, o);
@@ -323,7 +366,9 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
         _ => now.map_or_else(|| v.first_share(cx.tree, cx.t), |o| o.share),
     };
     let mut d = terms(cx, draft, now, first);
-    d.share = d.share.clamp(1, v.ceiling);
+    // Under a step the share would read as nothing.
+    let least = STEP.min(v.ceiling);
+    d.share = d.share.clamp(least, v.ceiling);
 
     let unit = SHARE_UNIT / 100.0;
     let shown = f64::from(d.share) / unit;
@@ -333,22 +378,38 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
             &super::budget::pct(i18n, shown, 2),
             STEP_VALUE_W,
             &i18n.tr("order-share-tip"),
-            d.share > 1,
+            d.share > least,
             d.share < v.ceiling,
             StepTips {
                 family: 'O',
                 id: "research.order.share",
                 row: 0,
             },
-            typed_pct(i18n, shown, 0.01, f64::from(v.ceiling) / unit, 2),
+            typed_pct(
+                i18n,
+                shown,
+                f64::from(least) / unit,
+                f64::from(v.ceiling) / unit,
+                2,
+            ),
         )
     });
     let (share, most) = (i32::from(d.share), i32::from(v.ceiling));
-    if let Some(to) = step_to(step, share, i32::from(STEP), unit, 1, most) {
+    if let Some(to) = step_to(step, share, i32::from(STEP), unit, i32::from(least), most) {
         d.share = to as u16;
     }
     let yearly = v.yearly(d.share);
-    let line = cx.said("order-yearly", &[("money", money_short(i18n, yearly))]);
+    let f = v.forecast(cx.tree, cx.t, d.share, d.priority);
+    let ceiling = money_short(i18n, yearly);
+    // Where the work, not the money, holds it, a year takes less than the share allows.
+    let line = match f.industry.map(|end| months(v.month, end)) {
+        Some(left) if left > 0 => {
+            let mean = (f.spent.to_f64_lossy() * 12.0 / f64::from(left)).min(yearly);
+            let said = [("mean", money_short(i18n, mean)), ("money", ceiling)];
+            cx.said("order-yearly-mean", &said)
+        }
+        _ => cx.said("order-yearly", &[("money", ceiling)]),
+    };
     bf_ui_kit::noted_under(ui, &i18n.tr("order-share-tip"), |ui| {
         bf_ui_kit::small(ui, &line)
     });
@@ -383,7 +444,13 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
         (
             true,
             "order-total",
-            [i18n.tr("order-nothing"), money_short(i18n, spent)],
+            [
+                now.map_or_else(
+                    || i18n.tr("order-nothing"),
+                    |o| money_short(i18n, o.spent.to_f64_lossy()),
+                ),
+                money_short(i18n, spent),
+            ],
         ),
     ];
     let labels = rows.each_ref().map(|(_, key, _)| i18n.tr(key));
@@ -401,9 +468,21 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
             tip: &tip,
         })
         .collect();
-    let (without, with) = (i18n.tr("order-without"), i18n.tr("order-with"));
+    // Under way, the other column is what giving it up today comes to.
+    let without = i18n.tr(if now.is_some() {
+        "order-if-cancelled"
+    } else {
+        "order-without"
+    });
+    let with = i18n.tr("order-with");
     let heads = [Head::from(without.as_str()), Head::from(with.as_str())];
     figures::compare(ui, &heads, &table, false);
+    if let (Some(with), Some(without)) = (f.industry, f.without_industry)
+        && months(with, without) > 0
+    {
+        let time = super::monuments::months_text(i18n, i64::from(months(with, without)));
+        bf_ui_kit::stat_row(ui, &i18n.tr("order-sooner"), &format!("−{time}"));
+    }
 
     let points = v.points.to_f64_lossy();
     if points > 0.0 {
@@ -422,6 +501,12 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
             );
         }
     });
+    if f.limit == Some(Limit::People) && d.priority {
+        let link = bf_ui_kit::link(ui, &i18n.tr("order-to-universities"));
+        if link.clicked() || keys::item(ui, 'O', "research.order.people".into(), "u", link.rect) {
+            out.build = Some("university");
+        }
+    }
     let purchases = v.purchases.to_f64_lossy();
     if yearly > purchases {
         let said = cx.said(
@@ -434,7 +519,7 @@ fn order(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Research
     }
     replaces(ui, cx, v.order.as_ref().filter(|o| o.tech != tech));
     let words = ["order-sign", "order-cancel", "order-cancel-keeps"];
-    sign(ui, cx, now, draft, d, words, out);
+    Some(SignOff { now, d, words })
 }
 
 /// What holds the order back, and what the player may still do about it.
@@ -449,7 +534,7 @@ fn limit_key(limit: Limit, share: u16, ceiling: u16, priority: bool) -> &'static
 }
 
 /// The public programme for a practice: its price is the rule's, and only the reach is chosen.
-fn practice(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut ResearchResponse) {
+fn practice<'a>(ui: &mut Ui, cx: &Cx<'a>, draft: &mut Option<Draft>) -> SignOff<'a> {
     let (i18n, v) = (cx.i18n, cx.orders);
     let tech = cx.t as u16;
     let now = v.programme.as_ref().filter(|o| o.tech == tech);
@@ -488,7 +573,7 @@ fn practice(ui: &mut Ui, cx: &Cx<'_>, draft: &mut Option<Draft>, out: &mut Resea
         "order-programme-end",
         "order-programme-keeps",
     ];
-    sign(ui, cx, now, draft, d, words, out);
+    SignOff { now, d, words }
 }
 
 /// The line on the tip of a card that says the state may ask for it, or could later.

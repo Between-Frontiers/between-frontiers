@@ -103,7 +103,14 @@ pub fn work_name(i18n: &I18n, world: Option<&World>, building: &str, state: u16)
 
 /// "1 ano e 4 meses", from weeks.
 pub fn time(i18n: &I18n, weeks: u16) -> String {
-    let months = (f64::from(weeks) * 12.0 / 52.18).round().max(1.0) as i64;
+    months_text(
+        i18n,
+        (f64::from(weeks) * 12.0 / 52.18).round().max(1.0) as i64,
+    )
+}
+
+/// "1 ano e 4 meses".
+pub fn months_text(i18n: &I18n, months: i64) -> String {
     let (years, rest) = (months / 12, months % 12);
     let n = |key: &str, n: i64| {
         let args = [("n", Arg::Num(n as f64)), ("count", arg(i18n.int(n)))];

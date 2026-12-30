@@ -1975,6 +1975,10 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.research_open = false;
             state.government = Some(super::government::Window::default());
         }
+        if let Some(kind) = (res.build).and_then(|key| state.rules.catalogue.building(key)) {
+            state.research_open = false;
+            state.start_build(Some(kind as u16));
+        }
         if let (Some(ask), Some(tag)) = (res.order, &state.save.meta.player) {
             state.sim.send(Command::Issue(GameCommand::OrderTechnology {
                 tag: tag.clone(),

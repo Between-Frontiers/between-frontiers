@@ -34,6 +34,11 @@ const PLAYER: &[Surface] = &[
         files: &["screens/research.rs", "screens/game.rs"],
     },
     Surface {
+        variant: "OrderTechnology",
+        command: id::RESEARCH,
+        files: &["screens/game.rs"],
+    },
+    Surface {
         variant: "SetTaxRates",
         command: id::TAB_BUDGET,
         files: &["screens/budget.rs"],
