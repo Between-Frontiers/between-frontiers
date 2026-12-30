@@ -75,7 +75,7 @@ impl Order {
 }
 
 /// What a snapshot says of them.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Waiting {
     /// By [`Order::ALL`]: the day one given now counts from; `None` when it counts at once.
     from: [Option<Date>; Order::ALL.len()],
