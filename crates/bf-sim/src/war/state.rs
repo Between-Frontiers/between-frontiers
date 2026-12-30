@@ -406,8 +406,8 @@ pub struct WarState {
     /// N11: the deaths the fallout committed by region and the late dead by country (switch
     /// `fallout_deaths`); empty without fallout.
     pub late: super::late::LateDeaths,
-    /// The AI answers its calls to war by the account (switch `ai_honour`), as the forces system
-    /// last set it: not saved and not hashed, a copy of the rule for the declaration to read.
+    /// The AI answers its calls to war by the account (switch `ai_honour`): not saved and not
+    /// hashed, a copy of the rule for the declaration to read, set as the session starts.
     #[serde(skip)]
     pub ai_calls: bool,
 }
