@@ -33,7 +33,7 @@ impl Waits {
 }
 
 /// An order given and not yet in force.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dated {
     /// What `Session::undo` takes.
     pub seq: u64,
