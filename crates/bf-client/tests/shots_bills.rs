@@ -206,3 +206,9 @@ fn a_law_taking_hold() {
     }
     let _ = std::fs::remove_dir_all(&user);
 }
+
+fn rules_of(switches: bf_sim::game::Switches) -> bf_sim::game::Rules {
+    let mut data = bf_sim::data::GameData::load(&root()).expect("game data");
+    data.switches = switches;
+    data.rules()
+}

@@ -90,8 +90,6 @@ pub fn part(st: &OrdersUi) -> u8 {
 fn leave(st: &mut OrdersUi) {
     st.unit = None;
     st.placed = None;
-    st.breach_confirm = false;
-    st.secret_confirm = false;
 }
 
 /// To the catalogue, from outside "New forces": the sheet seen last does not come back.
