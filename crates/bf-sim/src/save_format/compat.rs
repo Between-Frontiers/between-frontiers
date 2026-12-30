@@ -14699,6 +14699,7 @@ pub fn v125_to_v126(w: V125) -> GameWorld {
         crisis_orders: w.crisis_orders,
         decrees: w.decrees,
         rollouts: Default::default(),
+        state_methods: Default::default(),
     }
 }
 
