@@ -91,6 +91,7 @@ pub fn part(st: &OrdersUi) -> u8 {
 fn leave(st: &mut OrdersUi) {
     st.unit = None;
     st.placed = None;
+    st.change_led = None;
     st.breach_confirm = false;
     st.secret_confirm = false;
 }
@@ -1074,6 +1075,27 @@ fn arms_cap(ui: &mut Ui, cx: &mut TabContext<'_>, cap: &ArmsCap, asked: &Asked) 
     }
 }
 
+/// The way from the older ones in service to their change ([`choose`]): its words and the
+/// generation, from 0, the one an order gets. `None` where nothing is left to change to it.
+fn to_change(i18n: &I18n, o: &Orderable) -> Option<(String, u8)> {
+    let c = o.change.as_ref().filter(|_| !o.no_maker)?;
+    let to = o.generation.max(1) - 1;
+    let brings = c.brings(Some(to), Pace::Normal)?;
+    if brings.done {
+        return None;
+    }
+    let under_way = (c.ruled || c.asked)
+        && c.pace != Pace::Hold
+        && (c.brings(c.generation, c.pace)).is_some_and(|b| b.target == Some(to));
+    let key = match (under_way, o.domain) {
+        (true, _) => "orders-change-see",
+        (false, Domain::Land) => "orders-change-to",
+        (false, _) => "orders-change-replace",
+    };
+    let of = [("generation", arg(ordinal(i18n, to + 1)))];
+    Some((i18n.tr_args(key, &of), to))
+}
+
 /// The ladder of the type's generations: the one the order gets, the next with what it changes,
 /// and the others by name. A type of one generation has none.
 fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
@@ -1083,6 +1105,10 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
     }
     let at = (!o.no_maker).then(|| usize::from(o.generation.max(1)) - 1);
     let next = at.map_or(0, |k| k + 1);
+    // Beside the change of those in service, the ladder says it is the order's.
+    if at.is_some() && o.change.is_some() {
+        bf_ui_kit::caption(ui, &i18n.tr("orders-ladder-order"));
+    }
     let name = |k: usize| generation_name(i18n, &o.unit, k as u8 + 1);
     let serving = |k: usize| {
         let n = o.ladder[k].serving;
@@ -1161,11 +1187,17 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
         .filter(|k| Some(*k) != at && *k != next)
         .map(|k| (name(k), serving(k).unwrap_or_default(), k > next))
         .collect();
-    let others: Vec<Far<'_>> = (others.iter())
-        .map(|(name, note, locked)| Far {
+    let change = to_change(i18n, o);
+    // Under the last of the older ones in service: the change is of them all.
+    let older = (others.iter()).rposition(|(_, note, ahead)| !ahead && !note.is_empty());
+    let others: Vec<Far<'_>> = (others.iter().enumerate())
+        .map(|(k, (name, note, locked))| Far {
             name,
             note,
             locked: *locked,
+            link: (change.as_ref())
+                .filter(|_| older == Some(k))
+                .map(|(words, _)| words.as_str()),
         })
         .collect();
     let here_rows = here.as_ref().map(|h| refs(&h.2));
@@ -1191,7 +1223,12 @@ fn generations(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable) {
         }),
         &others,
     );
-    if let (Some(b), Some((.., tech))) = (led, ahead)
+    if let (Some((_, b)), Some((_, to))) = (led.far, change)
+        && (b.clicked() || keys::single(ui, "orders.to-change", 'W', b.rect))
+    {
+        cx.orders.change_led = Some((to, true));
+    }
+    if let (Some(b), Some((.., tech))) = (led.lock, ahead)
         && (b.clicked() || keys::single(ui, "orders.next", 'R', b.rect))
     {
         *cx.open_technology = tech;
@@ -1210,6 +1247,8 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
     let (now, pace) = asked.unwrap_or((c.generation, c.pace));
     let ruled = c.ruled || asked.is_some();
     let how = if land { "land" } else { "built" };
+    let top = ui.cursor().min;
+    let whole = ui.available_width();
     bf_ui_kit::noted(ui, &i18n.tr(&format!("orders-change-tip-{how}")), |ui| {
         bf_ui_kit::caption(ui, &i18n.tr(&format!("orders-change-{how}")))
     });
@@ -1275,9 +1314,29 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
         tip,
     });
     let mut pick = None;
+    // On hold with that generation chosen already, what is left to set is the pace.
+    let resume = pace == Pace::Hold
+        && ruled
+        && cx
+            .orders
+            .change_led
+            .is_some_and(|(to, _)| (c.brings(now, pace)).is_some_and(|b| b.target == Some(to)));
     let table = compare(ui, &heads, &rows, true);
     for (k, rect) in table.rects {
         let way = &c.ways[k];
+        if let Some((to, seek)) = &mut cx.orders.change_led
+            && !resume
+            && way.generation == Some(*to)
+        {
+            // The title and the row led to, clear of the fade at the top of the page.
+            if std::mem::take(seek) {
+                let from = egui::pos2(top.x, top.y - END);
+                let all = egui::Rect::from_min_max(from, egui::pos2(top.x + whole, rect.bottom()));
+                ui.scroll_to_rect(all, Some(egui::Align::TOP));
+            }
+            let ring = egui::Stroke::new(2.0, bf_ui_kit::ink(ui).accent);
+            (ui.painter()).rect_stroke(rect, 2.0, ring, egui::StrokeKind::Inside);
+        }
         if way.brings.is_none() {
             continue;
         }
@@ -1306,8 +1365,21 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
     let options = paces.map(|p| (p, i18n.tr(&format!("orders-change-pace-{}", name(p)))));
     let tips = ["1", "2", "3"].map(|n| keys::Tip::Item('J', format!("orders.change.pace.{n}"), n));
     let mut wanted = pace;
-    if keys::segmented(ui, &mut wanted, &options, &tips) {
+    let drawn = ui.scope(|ui| keys::segmented(ui, &mut wanted, &options, &tips));
+    if drawn.inner {
         pick = Some((now, wanted));
+    }
+    if let Some((_, seek)) = cx.orders.change_led.as_mut().filter(|_| resume) {
+        // Clear of the fade at the foot of the page.
+        let rect = drawn.response.rect;
+        if std::mem::take(seek) {
+            let foot = egui::vec2(0.0, 2.0 * END);
+            let all = egui::Rect::from_min_max(rect.min, rect.max + foot);
+            ui.scroll_to_rect(all, Some(egui::Align::BOTTOM));
+        }
+        let ring = egui::Stroke::new(2.0, bf_ui_kit::ink(ui).accent);
+        let around = rect.expand(2.0);
+        (ui.painter()).rect_stroke(around, 2.0, ring, egui::StrokeKind::Inside);
     }
     // What the pace in force does, by the numbers of the choice in force.
     let brings = c.brings(now, pace).filter(|b| b.left > 0.0 && ruled);
@@ -1355,6 +1427,7 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
             generation,
             pace,
         });
+        cx.orders.change_led = None;
         cx.orders.changing = Some((o.unit.clone(), generation, pace));
         cx.orders.settled = false;
     }

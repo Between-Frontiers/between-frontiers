@@ -551,6 +551,10 @@ orders-weeks = { $weeks } wk
 orders-modernizing = Of the { $from } generation, up to { $most } a year pass to the { $to } by themselves while there is budget left.
 
 # The generation as a method of production (`generation_choice`)
+orders-ladder-order = Generation of the order
+orders-change-to = Change to the { $generation } ›
+orders-change-replace = Replace with the { $generation } ›
+orders-change-see = See the change to the { $generation } ›
 orders-change-land = Generation of the troops
 orders-change-built = Generation of the replacements
 orders-change-tip-land = The troops change by weekly classes, the oldest first. Each class loses part of its training, hands in what the new generation does not use and is back in service only when its training ends.

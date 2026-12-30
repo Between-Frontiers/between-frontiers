@@ -218,6 +218,17 @@ pub struct Far<'a> {
     pub name: &'a str,
     pub note: &'a str,
     pub locked: bool,
+    /// Under the name, the words that lead to what is done with the ones still in it.
+    pub link: Option<&'a str>,
+}
+
+/// The links of a [`ladder`].
+#[derive(Default)]
+pub struct Led {
+    /// The one of the next generation's padlock.
+    pub lock: Option<Response>,
+    /// The one of a generation only named ([`Far::link`]), and its place among them.
+    pub far: Option<(usize, Response)>,
 }
 
 /// The narrowest a [`Rung`] still reads, and the widest it is drawn.
@@ -226,30 +237,30 @@ const RUNG_MAX: f32 = 300.0;
 
 /// The generations of a type: the one an order gets now, under a thick band, the next one with
 /// what it changes, and the others by name. Where there is no room side by side they go one
-/// under the other. Gives back the link of the next one's padlock.
+/// under the other.
 pub fn ladder(
     ui: &mut Ui,
     here: Option<Rung<'_>>,
     next: Option<Rung<'_>>,
     others: &[Far<'_>],
-) -> Option<Response> {
+) -> Led {
     let cards: Vec<(Rung<'_>, bool)> = (here.map(|r| (r, true)).into_iter())
         .chain(next.map(|r| (r, false)))
         .collect();
     let n = cards.len() + usize::from(!others.is_empty());
+    let mut led = Led::default();
     if n == 0 {
-        return None;
+        return led;
     }
     let whole = ui.available_width();
     let gaps = ui.spacing().item_spacing.x * (n as f32 - 1.0);
     let each = (whole - gaps) / n as f32;
-    let mut led = None;
     if each < RUNG_MIN {
         for (r, here) in &cards {
-            led = rung(ui, *r, *here).or(led);
+            led.lock = rung(ui, *r, *here).or(led.lock);
             ui.add_space(space::SM);
         }
-        far(ui, others);
+        led.far = far(ui, others);
         return led;
     }
     let card = each.min(RUNG_MAX);
@@ -263,10 +274,10 @@ pub fn ladder(
     }
     columns_by(ui, &shares, |cols| {
         for ((r, here), ui) in cards.iter().zip(cols.iter_mut()) {
-            led = rung(ui, *r, *here).or(led.take());
+            led.lock = rung(ui, *r, *here).or(led.lock.take());
         }
         if n > cards.len() {
-            far(&mut cols[cards.len()], others);
+            led.far = far(&mut cols[cards.len()], others);
         }
     });
     led
@@ -302,9 +313,10 @@ fn rung(ui: &mut Ui, r: Rung<'_>, here: bool) -> Option<Response> {
     led
 }
 
-fn far(ui: &mut Ui, others: &[Far<'_>]) {
+fn far(ui: &mut Ui, others: &[Far<'_>]) -> Option<(usize, Response)> {
     let i = ink(ui);
-    for f in others {
+    let mut led = None;
+    for (k, f) in others.iter().enumerate() {
         let whole = ui.available_width();
         let font = sans(sized(ui, size::SMALL));
         let text = if f.note.is_empty() {
@@ -323,7 +335,16 @@ fn far(ui: &mut Ui, others: &[Far<'_>]) {
         let at = pos2(rect.left() + LOCK_W, rect.center().y - g.size().y / 2.0);
         ui.painter().galley(at, g, i.text_muted);
         told(response, false, text, "");
+        if let Some(words) = f.link {
+            let drawn = ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                ui.add_space(LOCK_W);
+                link(ui, words)
+            });
+            led = Some((k, drawn.inner));
+        }
     }
+    led
 }
 
 /// An order of the queue.
