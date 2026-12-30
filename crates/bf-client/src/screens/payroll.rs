@@ -12,15 +12,15 @@ use bf_sim::econ::payroll::Payroll;
 use bf_sim::econ::prof;
 use bf_sim::econ::public::PAY_RESERVE_WEEKS;
 use bf_sim::rollout::{Reach, first_in};
+use bf_ui_kit::Button;
 use bf_ui_kit::figures::{Cell, CompareRow, Head, compare_together};
-use bf_ui_kit::theme::{sans, sans_medium};
+use bf_ui_kit::tables::{Line, account_line};
 use bf_ui_kit::tokens::{size, space};
-use bf_ui_kit::{Button, figure, ink};
-use egui::{Align2, Color32, Rect, Sense, Ui, Vec2};
+use egui::{Ui, Vec2};
 use laplace_schelling::Fixed;
 
 use super::gov_ui::{
-    STEP_VALUE_W, StepTips, control_row, share_bar, step_to, stepper_typed, typed_int, typed_pct,
+    STEP_VALUE_W, StepTips, control_row, step_to, stepper_typed, typed_int, typed_pct,
 };
 use super::government::{Tab, TabContext};
 use super::levers::{levers_of, pct_of_milli, send};
@@ -35,7 +35,6 @@ use crate::text::{money, month_year, pct_read};
 pub const FOOT_H: f32 = 44.0;
 /// From this width on, the controls stand beside the forecast.
 const SIDE_W: f32 = 820.0;
-const ROW_H: f32 = 24.0;
 /// One step of the pay, in thousandths of the private wage.
 const PAY_STEP: i32 = 25;
 
@@ -475,15 +474,15 @@ impl<'a> Page<'a> {
             "payroll-share",
         ];
         let texts = heads.map(|k| self.tr(k));
-        line(ui, &texts, None, Style::Head, "");
+        account_line(ui, &texts, None, Line::Head, "");
         for (key, n, due, tip) in rows {
             let bar = (full > 0.0).then(|| (due / full, self.paid()));
-            line(ui, &self.cells(key, n, due), bar, Style::Row, &tip);
+            account_line(ui, &self.cells(key, n, due), bar, Line::Row, &tip);
         }
         let all = today.servants + today.clergy + self.p.soldiers.iter().sum::<i64>();
         let tip = self.tr("payroll-bar-tip");
         let total = self.cells("payroll-total", all, full);
-        line(ui, &total, None, Style::Total, &tip);
+        account_line(ui, &total, None, Line::Total, &tip);
         let (text, open) = (
             self.tr("payroll-soldiers-line"),
             self.tr("payroll-to-forces"),
@@ -946,67 +945,6 @@ fn follow(ui: &Ui, cx: &mut TabContext<'_>, lead: Lead) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Style {
-    Head,
-    Row,
-    Total,
-}
-
-/// A line of the table of who is on the payroll: the group, its people, its pay after a bar as
-/// wide as its part of the whole and filled as far as it is paid, and its share of the revenue.
-fn line(ui: &mut Ui, cells: &[String; 4], bar: Option<(f64, f64)>, style: Style, tip: &str) {
-    let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_H), Sense::hover());
-    let i = ink(ui);
-    let painter = ui.painter().clone();
-    if response.hovered() && style != Style::Head {
-        painter.rect_filled(rect.expand2(Vec2::new(4.0, 0.0)), 0, i.hover);
-    }
-    let (font, number, color): (_, _, Color32) = match style {
-        Style::Head => (sans(size::SMALL), sans(size::SMALL), i.text_muted),
-        Style::Row => (sans(size::BODY), figure(ui, sans(size::BODY)), i.text),
-        Style::Total => (
-            sans_medium(size::BODY),
-            figure(ui, sans_medium(size::BODY)),
-            i.text,
-        ),
-    };
-    let x = |part: f32| rect.left() + width * part;
-    let put = |at: f32, align, text: &str, font| {
-        painter.text(egui::pos2(at, rect.center().y), align, text, font, color)
-    };
-    put(rect.left(), Align2::LEFT_CENTER, &cells[0], font);
-    put(x(0.34), Align2::RIGHT_CENTER, &cells[1], number.clone());
-    let cost = put(x(0.86), Align2::RIGHT_CENTER, &cells[2], number.clone());
-    put(rect.right(), Align2::RIGHT_CENTER, &cells[3], number);
-    if let Some((part, paid)) = bar {
-        let from = x(0.36);
-        let room = x(0.60).min(cost.left() - space::SM) - from;
-        let long = room * part.clamp(0.0, 1.0) as f32;
-        if long >= 1.0 {
-            let track = Rect::from_min_size(
-                egui::pos2(from, rect.center().y - 4.0),
-                Vec2::new(long, 8.0),
-            );
-            share_bar(ui, track, paid as f32, i.accent, true);
-        }
-    }
-    let edge = match style {
-        Style::Head => Some(rect.bottom()),
-        Style::Total => Some(rect.top()),
-        Style::Row => None,
-    };
-    if let Some(y) = edge {
-        painter.hline(rect.x_range(), y, egui::Stroke::new(1.0, i.border));
-    }
-    let said = cells.join(" · ");
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
-    if !tip.is_empty() {
-        response.on_hover_text(bf_ui_kit::tooltip_text(tip));
-    }
-}
-
 /// Whether the budget tab shows this page.
 pub fn is_open(cx: &TabContext<'_>) -> bool {
     cx.payroll.open
@@ -1077,8 +1015,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
         return;
     };
     let area = ui.max_rect();
-    let rule = egui::Stroke::new(1.0, ink(ui).border);
-    ui.painter().hline(area.x_range(), area.top(), rule);
+    bf_ui_kit::paint_rule(ui, area, area.top());
     ui.add_space(space::SM);
     let moved = page.asked != page.kept;
     let mut undo = false;
