@@ -242,6 +242,28 @@ pub fn pages(ui: &mut Ui, i18n: &I18n, id: &str, total: usize, page: &mut usize)
     shown
 }
 
+/// [`pages`] for a list whose screen keeps no page of its own: the page lives as long as the window's
+/// memory. `follow` is the line that has to be in sight (the one open or picked): the page goes to it
+/// when it changes, and the player is free to turn pages after.
+pub fn paged(
+    ui: &mut Ui,
+    i18n: &I18n,
+    id: &str,
+    total: usize,
+    follow: Option<usize>,
+) -> Range<usize> {
+    let kept = egui::Id::unique(("list-paged", id));
+    let (mut page, was): (usize, Option<usize>) = ui.data(|d| d.get_temp(kept)).unwrap_or_default();
+    if follow != was
+        && let Some(i) = follow
+    {
+        page = page_of(i);
+    }
+    let shown = pages(ui, i18n, id, total, &mut page);
+    ui.data_mut(|d| d.insert_temp(kept, (page, follow)));
+    shown
+}
+
 /// The same bar under the list, so as not to go back up; true when it changed the page.
 pub fn pages_below(ui: &mut Ui, i18n: &I18n, id: &str, total: usize, page: &mut usize) -> bool {
     let before = *page;

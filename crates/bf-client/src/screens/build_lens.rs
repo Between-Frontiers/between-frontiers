@@ -1482,6 +1482,7 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
             lens.shown = o;
         }
     });
+    let page = super::list_tools::paged(ui, i18n, "build-works", shown.len(), None);
     // The foot keeps its room under the list.
     let ordered = src.works.is_some_and(|w| w.ordered);
     let foot = if ordered { 58.0 } else { 26.0 };
@@ -1494,7 +1495,7 @@ fn queue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
                 bf_ui_kit::muted(ui, &i18n.tr("build-queue-none-found"));
             }
             let mut places: Vec<(Rect, usize, usize)> = Vec::new();
-            for g in &shown {
+            for g in &shown[page] {
                 let row = run(ui, src, lens, g, rows.len(), out);
                 places.push((row, g.from, g.rows.len()));
             }
