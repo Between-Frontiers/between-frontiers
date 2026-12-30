@@ -159,13 +159,15 @@ impl Board {
             decree: decrees.map(|d| d.dent(&world.decrees, c)),
             decree_then: decrees.map_or(0, |d| january_decree(world, d, c, date)),
             movements,
-            civil: civil.filter(|s| s.rebels_of(tag).is_some()).map(|s| Civil {
-                at: i32::from(s.rules.legitimacy_max),
-                mark: i32::from(s.rules.mark),
-                movement: s.movement,
-                regime: s.regime,
-                support: i32::from(bf_sim::war::civil::support(s, world, c as u16)),
-            }),
+            civil: civil
+                .filter(|s| s.any.is_some() || s.rebels_of(tag).is_some())
+                .map(|s| Civil {
+                    at: i32::from(s.rules.legitimacy_max),
+                    mark: i32::from(s.rules.mark),
+                    movement: s.movement,
+                    regime: s.regime,
+                    support: i32::from(bf_sim::war::civil::support(s, world, c as u16)),
+                }),
             unrest: unrest(world, p, c),
             heads: rules.characters.is_some(),
             mobilized,

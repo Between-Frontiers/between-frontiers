@@ -138,6 +138,8 @@ pub struct PoliticsSystem {
     decrees: Option<Arc<crate::decrees::DecreesSetup>>,
     /// The laws that take hold little by little (`Switches::laws_take_hold`); `None` off.
     rollout: Option<Arc<crate::rollout::RolloutSetup>>,
+    /// The civil war in any country (`Switches::civil_war_any`); `None` off.
+    civil: Option<Arc<crate::war::civil::CivilSetup>>,
 }
 
 impl PoliticsSystem {
@@ -196,6 +198,7 @@ impl PoliticsSystem {
             bills: None,
             decrees: None,
             rollout: None,
+            civil: None,
             regime_change: politics
                 .movements
                 .iter()
@@ -272,6 +275,19 @@ impl PoliticsSystem {
     pub fn with_rollout(mut self, rollout: Option<Arc<crate::rollout::RolloutSetup>>) -> Self {
         self.rollout = rollout;
         self
+    }
+
+    /// The same system with the civil war in any country (`Switches::civil_war_any`).
+    pub fn with_civil(mut self, civil: Option<Arc<crate::war::civil::CivilSetup>>) -> Self {
+        self.civil = civil.filter(|c| c.any.is_some());
+        self
+    }
+
+    /// Whether movement `k` may rise in arms: its law is one a government may refuse.
+    fn may_rise(&self, k: usize) -> bool {
+        (self.civil.as_deref()).is_some_and(|s| {
+            k == s.movement || s.any.as_ref().is_some_and(|a| k == a.land.movement)
+        })
     }
 
     /// The same system with the mass media's effects (`Switches::media_effects`).
@@ -488,6 +504,11 @@ impl PoliticsSystem {
                     let state = out.decrees.as_ref().unwrap_or(&world.decrees);
                     growth = growth * d.growth(p, state, c, l) / 1000;
                 }
+                if let Some(a) = self.civil.as_deref().and_then(|s| s.any.as_ref())
+                    && world.civil.refuses(c, k)
+                {
+                    growth = growth * a.rules.refusal_growth as i32 / 1000;
+                }
                 if let Some((faster, damp)) = media {
                     let held = growth * damp / 1000;
                     if Some(k) != self.regime_change {
@@ -538,6 +559,12 @@ impl PoliticsSystem {
                 .clamp(0, 1000);
         out.movements.push((c, movements, legitimacy as u16));
         if !decide {
+            // The player who leaves the street without its law refuses it.
+            for &(k, _, mob) in &unanswered {
+                if mob >= MIN_MOBILIZED && self.may_rise(k) {
+                    out.refused.push((c as u16, k as u16));
+                }
+            }
             return;
         }
 
@@ -616,11 +643,19 @@ impl PoliticsSystem {
                     continue;
                 }
                 let b = backing(li);
+                // The government refuses the law its groups lose by, when the movement that asks
+                // for it may rise in arms.
+                let refused = b < 0
+                    && push[li] >= MIN_MOBILIZED
+                    && pusher[li].is_some_and(|k| self.may_rise(usize::from(k)));
+                if let Some(k) = pusher[li].filter(|_| refused) {
+                    out.refused.push((c as u16, k));
+                }
                 // The state represses what the groups that count oppose, not what they back:
                 // repression bites in proportion to the clout not backing the law.
                 let bite = repression * (1000 - b.clamp(0, 1000)) / 1000;
                 let pushed = push[li] * (1000 - bite) / 1000;
-                let moved = pushed >= MIN_MOBILIZED;
+                let moved = pushed >= MIN_MOBILIZED && !refused;
                 if !moved && !next {
                     continue;
                 }
@@ -845,6 +880,10 @@ pub struct Changes {
     dents: Vec<(usize, i32)>,
     /// The laws on their way to hold, on the first of the month while there is any.
     rollouts: Option<crate::rollout::RolloutState>,
+    /// (country, movement) whose law the government refuses this year, and the land movement by
+    /// state (`war::civil_any`), in January.
+    refused: Vec<(u16, u16)>,
+    land: Option<Vec<(u16, u16, u16)>>,
 }
 
 impl System<GameWorld> for PoliticsSystem {
@@ -1047,6 +1086,11 @@ impl System<GameWorld> for PoliticsSystem {
                 let u = idle.get(c).copied().unwrap_or(Fixed::ZERO);
                 self.year(ctx.date, world, c, f, player != Some(c), u, &mut out);
             }
+            if let Some(a) = self.civil.as_deref().and_then(|s| s.any.as_ref()) {
+                out.refused.sort_unstable();
+                out.refused.dedup();
+                out.land = Some(crate::war::civil_any::land_year(a, world, &out.refused));
+            }
         }
         out
     }
@@ -1064,6 +1108,10 @@ impl System<GameWorld> for PoliticsSystem {
         }
         if let Some(r) = changes.rollouts {
             world.rollouts = r;
+        }
+        if let Some(land) = changes.land {
+            world.civil.land = land;
+            world.civil.refused = changes.refused;
         }
         // Asked for with the switch off, it is dropped.
         world.decrees.asked.clear();

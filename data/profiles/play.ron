@@ -79,6 +79,8 @@
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
+        "civil_war_any":
+            "on once the 101-year runs pass (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
         "laws_take_hold":
             "on once the 101-year runs pass (docs/politics.pt-BR.md, \"Lei que entra aos poucos\")",
         "own_plot_is_work":

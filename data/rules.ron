@@ -199,6 +199,11 @@
     // colonial war (data/military/war.ron, colonial.civil). Needs `war`. Off: the movement only
     // pushes its law.
     civil_war: false,
+    // The civil war in any country (docs/war.pt-BR.md, "Guerra civil em qualquer país"): for the
+    // form of government or for the land, the government free to refuse the law, with a ceiling of
+    // men and losses (data/military/war.ron, colonial.civil.any). Needs `civil_war`. Off: only the
+    // listed pairs, for the form of government.
+    civil_war_any: false,
     // War item 5 (docs/war.pt-BR.md, the China–Japan loop): IA13's claim on states moves a demand
     // only while the target holds one of them. Read with `ai_crisis`. Off: the claim's dates
     // alone, and a claim already won is demanded again every `cooldown_months`.

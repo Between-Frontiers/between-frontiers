@@ -412,6 +412,11 @@ pub struct GameWorld {
     /// it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub rollouts: crate::rollout::RolloutState,
+    /// The civil wars of any country, the laws refused and the land movement by state
+    /// (`crate::war::civil_any`, switch `civil_war_any`); empty while it is off. Written with the
+    /// politics (`POLITY`) and the war (`WAR`).
+    #[serde(default)]
+    pub civil: crate::war::civil_any::CivilState,
 }
 
 impl HashState for GameWorld {
@@ -739,6 +744,10 @@ impl HashState for GameWorld {
             h.section("rollouts");
             self.rollouts.hash_state(h);
         }
+        if !self.civil.is_empty() {
+            h.section("civil");
+            self.civil.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -914,6 +923,7 @@ impl GameWorld {
             crisis_orders: Default::default(),
             decrees: Default::default(),
             rollouts: Default::default(),
+            civil: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3049,6 +3059,11 @@ pub struct Switches {
     /// and fight it as a colonial war inside the country (irregulars, the share of the army that
     /// goes over, two endings). Needs `war`. Off: the movement only pushes its law.
     pub civil_war: bool,
+    /// The civil war in any country (`war::civil_any`, docs/war.pt-BR.md, "Guerra civil em qualquer
+    /// país"): for the form of government or for the land, where the cause is strong and the troops
+    /// are few; the government may refuse the law, and the war has a ceiling of men and losses.
+    /// Needs `civil_war`. Off: only the listed pairs, for the form of government.
+    pub civil_war_any: bool,
     /// War item 5 (`docs/war.pt-BR.md`, the China–Japan loop): IA13's claim on states moves a
     /// demand only while the target holds one of them. Read with `ai_crisis`. Off: the claim's
     /// dates alone, and a claim already won is demanded again every `cooldown_months`.
@@ -4280,6 +4295,7 @@ impl Switches {
         "central_bank_by_cause",
         "characters",
         "civil_war",
+        "civil_war_any",
         "claim_fades",
         "claim_held",
         "claim_land",
@@ -4550,6 +4566,7 @@ impl Switches {
             "central_bank_by_cause" => self.central_bank_by_cause = true,
             "characters" => self.characters = true,
             "civil_war" => self.civil_war = true,
+            "civil_war_any" => self.civil_war_any = true,
             "claim_held" => self.claim_held = true,
             "claim_land" => self.claim_land = true,
             "claim_treaty" => self.claim_treaty = true,
@@ -5016,6 +5033,9 @@ pub fn schedule_with_diag(
             s.add(crate::war::rival_aid::RivalAid { setup });
         }
         if let Some(p) = &politics {
+            let civil = (fight.as_ref())
+                .and_then(|f| f.colonial.as_ref())
+                .and_then(|k| k.civil.clone());
             s.add(
                 crate::polity::PoliticsSystem::new(Arc::clone(p), Arc::clone(&cat))
                     .with_media(media.clone().filter(|_| switches.media_effects))
@@ -5029,7 +5049,8 @@ pub fn schedule_with_diag(
                     .with_governing(governing)
                     .with_bills(bills)
                     .with_decrees(decrees)
-                    .with_rollout(rollout),
+                    .with_rollout(rollout)
+                    .with_civil(civil),
             );
         }
         let programme = fight.as_ref().and_then(|f| f.programme.clone());

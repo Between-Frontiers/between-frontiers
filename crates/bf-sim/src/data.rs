@@ -2578,6 +2578,17 @@ impl GameData {
             regime,
             group: p.group(crate::politics::GOVERNMENT_GROUP)?,
             capitals: self.capital_states(),
+            any: (rules.civil.as_ref()?.any.clone())
+                .filter(|_| switches.civil_war_any)
+                .and_then(|any| {
+                    crate::war::civil_any::AnySetup::new(
+                        any,
+                        Arc::clone(p),
+                        Arc::clone(&self.catalogue),
+                        Arc::clone(&self.border_rules),
+                    )
+                })
+                .map(Arc::new),
         }))
     }
 

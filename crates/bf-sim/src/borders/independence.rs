@@ -366,7 +366,7 @@ pub fn units_of(setup: &IndependenceSetup, world: &GameWorld, previous: &[Unit])
 }
 
 /// Recruits of a movement kind, per mille of each profession.
-fn recruits(kind: &crate::politics::MovementKind) -> [u16; P] {
+pub(crate) fn recruits(kind: &crate::politics::MovementKind) -> [u16; P] {
     let mut r = [if kind.professions.is_empty() { 1000 } else { 0 }; P];
     for &(p, s) in &kind.professions {
         r[usize::from(p)] = s;
@@ -378,7 +378,7 @@ fn recruits(kind: &crate::politics::MovementKind) -> [u16; P] {
 /// on the unit's people under the owner's colonial laws. Returns the mobilization, per mille.
 /// The cause of a movement among the people `f` measures: (pressure per mille, the weakest
 /// condition), 0 when any condition fails or nobody can join.
-fn cause(
+pub(crate) fn cause(
     kind: &crate::politics::MovementKind,
     f: &Facts,
     row: &[u16; P],
@@ -421,7 +421,12 @@ fn cause(
 /// A year of support under `pressure`, its growth scaled by `scale` (per million; 1 000 000
 /// is the movement's own pace): up by `growth × pressure × scale` (at least 1) while the cause
 /// holds, down by the half-life `persistence` when it does not.
-fn grow(kind: &crate::politics::MovementKind, support: u16, pressure: i32, scale: i64) -> u16 {
+pub(crate) fn grow(
+    kind: &crate::politics::MovementKind,
+    support: u16,
+    pressure: i32,
+    scale: i64,
+) -> u16 {
     let mut s = i64::from(support);
     if pressure > 0 {
         s += (i64::from(kind.growth) * i64::from(pressure) * scale / 1_000_000_000).max(1);

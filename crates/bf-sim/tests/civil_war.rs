@@ -130,7 +130,7 @@ fn the_rebels_proclaim_and_the_war_opens() {
         .expect("fought as a colonial war");
     assert!(rec.by_land);
     assert_eq!(rec.mobilization, 600);
-    assert!(k.civil_of(rec).is_some());
+    assert!(k.civil_of(w, rec).is_some());
     let mil = &d.war.as_ref().unwrap().military;
     let (men, armed) = colonial::irregulars(mil, k.irregular, &w.war.countries[nsp as usize]);
     let army = |m: u16| -> usize { w.war.countries[m as usize].formations.len() };
