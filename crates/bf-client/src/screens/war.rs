@@ -726,7 +726,14 @@ fn war(
     pair(ui, &i18n.tr("war-our-losses"), &i18n.int(v.losses as i64));
     // Peace, at the negotiation table, with the other side's leader.
     bf_ui_kit::gap(ui, space::SM);
-    if let Some(leader) = w.theirs.first() {
+    let ours = w.ours.first().filter(|ours| **ours != v.me);
+    if let (Some(ours), Some(theirs)) = (ours, w.theirs.first()) {
+        let leaders = [
+            ("leader", arg(country_name(i18n, ours))),
+            ("enemy", arg(country_name(i18n, theirs))),
+        ];
+        bf_ui_kit::small(ui, &i18n.tr_args("war-peace-led", &leaders));
+    } else if let Some(leader) = w.theirs.first() {
         let b = Button::secondary(&i18n.tr_args(
             "war-peace",
             &[

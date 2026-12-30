@@ -182,6 +182,9 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   no jogo, regra desligada (`state_industry`, PR #397). Em Governo → Obras → "Mandar construir",
   "Fábricas do Estado" lista o que o Estado pode encomendar; o painel do estado mostra "do Estado:
   n níveis" e fecha esses níveis em dois passos; Economia → Prédios soma os níveis do Estado.
+  O método também se fixa num estado só (`FixMethod`): vale o do estado, depois o do país, depois a
+  escolha dos donos. O prédio público obedece ao governo sob qualquer lei, porque é dele. A troca
+  sai do fundo de investimento e segue o ritmo de sempre, também no prédio público.
 - **Onde está o detalhe:** [`econ/industry.rs`](../../../crates/bf-sim/src/econ/industry.rs),
   a troca anual em [`econ/yearly.rs`](../../../crates/bf-sim/src/econ/yearly.rs), o teste
   [`tests/fixed_methods.rs`](../../../crates/bf-sim/tests/fixed_methods.rs); as leis em

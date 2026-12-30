@@ -155,6 +155,63 @@ fn a_damaged_campaign_goes_back_to_the_campaigns() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// A campaign played whose world file is gone does not start over: it goes back to the campaigns,
+/// which say so, nothing is written in its folder, and the file put back opens it.
+#[test]
+fn a_campaign_whose_world_is_gone_is_not_started_over() {
+    let home = user("gone");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(1280.0, 720.0));
+    h.run_steps(4);
+    let new = campaign(&home, "BRA");
+    let world = new.dir.join(saves::WORLD_FILE);
+    let ctx = h.ctx.clone();
+    h.state_mut().apply(Transition::Game(new.clone()), &ctx);
+    assert!(matches!(h.state().screen, Screen::Game(_)));
+    let save = saves::list(&home.join("saves")).remove(0);
+    assert!(save.meta.started, "its first save does not mark it");
+    let kept = home.join("kept.lss");
+    std::fs::rename(&world, &kept).unwrap();
+    let files = |save: &Save| {
+        let read = |e: std::io::Result<std::fs::DirEntry>| {
+            let path = e.unwrap().path();
+            (path.clone(), std::fs::read(path).ok())
+        };
+        let mut all: Vec<_> = std::fs::read_dir(&save.dir).unwrap().map(read).collect();
+        all.sort();
+        all
+    };
+    let before = files(&save);
+
+    // The copy of when it was created does not know it was played: the file on disk does.
+    load(&mut h, new);
+    assert!(until(&mut h, |h| !loading(h)), "never ended");
+    assert_eq!(files(&save), before, "an old copy started it over");
+
+    load(&mut h, save.clone());
+    assert!(until(&mut h, |h| !loading(h)), "never ended");
+    assert!(matches!(h.state().screen, Screen::Saves(_)));
+    let notice = h.state().shared.toasted().unwrap_or_default();
+    assert!(
+        notice.contains("falta o arquivo do mundo") && notice.contains("nada foi gravado"),
+        "{notice}"
+    );
+    assert_eq!(files(&save), before, "something was written in its folder");
+    h.run_steps(4);
+    assert!(says(&h, "Falta o arquivo do mundo"), "the card is silent");
+    let name = by().role(Role::Button).label("Ordem e Progresso");
+    h.query_all(name).next().expect("the campaign").click();
+    h.run_steps(4);
+    assert!(says(&h, "O jogo não começou outra no lugar"));
+    let failures = no_overlapping_text(&h, "world gone");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    std::fs::rename(&kept, &world).unwrap();
+    load(&mut h, save);
+    assert!(until(&mut h, |h| !loading(h)), "never loaded");
+    assert!(matches!(h.state().screen, Screen::Game(_)));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// The tab of the budget. Another part of the page has the same name.
 fn open_budget(h: &H) {
     let name = by().role(Role::Button).label("Orçamento");

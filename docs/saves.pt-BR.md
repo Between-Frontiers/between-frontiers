@@ -139,6 +139,12 @@ tentativas de antes (da versão mais nova para a mais velha, com a cauda de list
 completada). Um save de versão mais nova que o jogo não abre: a tela de Campanhas diz qual
 versão gravou e qual o jogo lê. Um save danificado também aparece com explicação.
 
+**Mundo que sumiu.** Só campanha nunca jogada ganha um mundo novo ao abrir (`saves::world`). Se ela
+já foi jogada e o `world.lss` não está na pasta, o jogo não abre, não grava nada e diz que falta o
+arquivo; dá para devolvê-lo à pasta ou voltar a um ponto. "Já jogada" é a marca `started` do
+`campaign.ron`, escrita com o primeiro save; nas campanhas de antes da marca, é a data diferente de
+1/1/1925 ou haver ponto de restauração.
+
 ### A regra, em três linhas
 
 1. Todo PR que muda o que o `GameWorld` grava sobe `save_format::WORLD_VERSION`.
@@ -159,6 +165,35 @@ anterior lê o comando errado ou não carrega. Foi o que fizeram as cinco varian
   acrescenta linhas no fim do arquivo.
 - Mudar os campos de uma variante que já existe também muda o save. Nesse caso, a variante antiga
   fica, e a nova forma entra no fim com outro nome.
+
+### Unidade, estado ou país novo vai no fim da lista
+
+O save guarda unidades, estados e países pela **posição** na lista dos dados, sem a chave. As chaves
+que ele leva são só as de tecnologias, bens e prédios (`save_format::CatalogKeys`). Uma entrada
+inserida no meio faz um save anterior ler outra, sem aviso.
+
+| lista | o que o save guarda | novo no fim |
+|---|---|---|
+| `data/military/units.ron` | formações, idade de navios e aviões, divisões nas frentes | o save anterior segue lendo certo |
+| estados de `assets/map/provinces.ron` | o número do estado em cada região, e a ordem das regiões | o save anterior não tem a região: falta uma regra que diga de que estado ela fazia parte |
+| `data/scenario/1925/countries.ron` | todas as tabelas por país | o lugar pode já ser de um país nascido na partida: falta migração |
+
+- O `bf-mapgen` numera os estados em ordem de chave: um estado novo entra no **meio** se nada mudar.
+- O teste `catalogue_order` compara a ordem com `tests/schema/units.txt`, `states.txt` e
+  `countries.txt`, e diz o que saiu do lugar.
+- Entrada nova no fim pede `BF_BLESS=1 cargo test -p bf-sim --test catalogue_order`, que só
+  acrescenta linhas no fim do arquivo.
+- Tirar uma entrada ou mudar a ordem só depois de uma migração por chave.
+
+A migração por chave ainda não existe. Ela terá de cobrir as três listas, e um caso de teste é
+**obrigatório**: o do país nascido na partida.
+
+- `borders::op::ensure_country` põe esse país no fim das tabelas do mundo, na posição que o próximo
+  país novo de `countries.ron` ocuparia.
+- O teste salva uma partida em que um país nasceu, acrescenta outro país ao fim de `countries.ron` e
+  carrega o save.
+- O país nascido tem de continuar com a sigla, a terra, as tropas e as contas dele, e o país novo
+  não pode herdar nada disso.
 
 ### Registros para a tela
 

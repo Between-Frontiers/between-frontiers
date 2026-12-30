@@ -860,12 +860,13 @@ pub fn state_method(
     let quota = rule.tractor
         && super::tractor::Methods::new(cat, true).uses(q.kind, method)
         && !(rule.fixed_methods
-            && world.industry.fixed(usize::from(q.market), q.kind) == Some(method));
+            && super::industry::ordered_method(cat, world, q.region as usize, q.kind)
+                == Some(method));
     Some(if quota { 0 } else { method })
 }
 
 /// The method a state level asked for in `q` runs (`econ::industry`, E1): its plant's, or for a
-/// new plant the method fixed for the kind, else the one most of the country's plants of the
+/// new plant the method fixed for the kind there, else the one most of the country's plants of the
 /// kind run, else the market's best.
 fn market_method(
     cat: &Catalogue,
@@ -894,7 +895,7 @@ fn market_method(
         rule.fixed_methods,
         kind,
         unlocks,
-        mi,
+        q.region as usize,
         &m.price,
         &m.buy_ratio,
         tfp,
@@ -1192,10 +1193,10 @@ pub fn method_usable(
 /// them.
 pub const MAX_INPUT_LOSS: Fixed = milli(50);
 
-/// The method the government fixed for `kind` in market `country` (`econ::industry`), when the
-/// rule is on and the ownership law allows it: `Some(None)` when it is fixed but a plant here
-/// cannot run it (not known, or its inputs out of reach), and `Some(Some((method, profit)))`
-/// with the weekly owners' profit per level when it can.
+/// The method the government fixed for `kind` in region `ri`, for the state or for the country
+/// (`econ::industry::ordered_method`), when the rule is on and the ownership law allows it:
+/// `Some(None)` when it is fixed but a plant here cannot run it (not known, or its inputs out of
+/// reach), and `Some(Some((method, profit)))` with the weekly owners' profit per level when it can.
 #[allow(clippy::too_many_arguments)]
 pub fn fixed_method(
     cat: &Catalogue,
@@ -1203,20 +1204,17 @@ pub fn fixed_method(
     on: bool,
     kind: usize,
     unlocks: &Unlocks<'_>,
-    country: usize,
+    ri: usize,
     price: &[Fixed],
     buy: &[Fixed],
     tfp: Fixed,
     wage: Fixed,
 ) -> Option<Option<(u8, Fixed)>> {
-    if !on || world.industry.methods.is_empty() {
+    if !on {
         return None;
     }
-    let m = world.econ.markets.get(country)?;
-    if !super::industry::may_fix(&m.laws.effects[0]) {
-        return None;
-    }
-    let mi = world.industry.fixed(country, u16::try_from(kind).ok()?)?;
+    let mi = super::industry::ordered_method(cat, world, ri, u16::try_from(kind).ok()?)?;
+    let country = usize::from(world.econ.regions[ri].market);
     Some(
         method_usable(cat, kind, usize::from(mi), unlocks, country, buy).then(|| {
             let profit = cat.buildings[kind].methods[usize::from(mi)].profit(price, tfp, wage);
@@ -1386,6 +1384,21 @@ pub fn short_maker(cat: &Catalogue, m: &super::Market, kind: u16) -> bool {
     })
 }
 
+/// The method a new public work of `kind` in region `ri` goes up with when the government fixed
+/// one there that it can run (`fixed_method`); `None` leaves the rule's own choice.
+fn ordered_for_work(
+    cat: &Catalogue,
+    world: &GameWorld,
+    unlocks: &Unlocks<'_>,
+    ri: usize,
+    kind: u16,
+) -> Option<u8> {
+    let me = super::industry::ordered_method(cat, world, ri, kind)?;
+    let mi = usize::from(world.econ.regions[ri].market);
+    let buy = &world.econ.markets[mi].buy_ratio;
+    method_usable(cat, usize::from(kind), usize::from(me), unlocks, mi, buy).then_some(me)
+}
+
 /// TR1: gives the works that need it a tractor out of what `open` has left by market, in their
 /// order, and the hand to the others. A level whose method the government fixed waits for no
 /// quota. Returns the levels that took one, by market.
@@ -1402,8 +1415,7 @@ fn take_quota(
         let mi = usize::from(world.econ.regions[b.region].market);
         let ordered = fixed_methods
             && b.owner.is_none()
-            && world.industry.fixed(mi, b.kind) == Some(b.method)
-            && super::industry::may_fix(&world.econ.markets[mi].laws.effects[0]);
+            && super::industry::ordered_method(cat, world, b.region, b.kind) == Some(b.method);
         if ordered || !tractors.uses(b.kind, b.method) {
             continue;
         }
@@ -1697,7 +1709,7 @@ impl System<GameWorld> for Investment {
                         self.fixed_methods,
                         kind,
                         unlocks,
-                        r.market as usize,
+                        ri,
                         &price,
                         &view.buy,
                         tfp,
@@ -2054,6 +2066,15 @@ impl System<GameWorld> for Investment {
             (self.crisis_works && !world.crisis_orders.is_empty())
                 .then_some((&world.crisis_orders, &world.gold)),
         );
+        // The rule picks the newest method; what the government fixed there goes first.
+        if self.fixed_methods {
+            for p in &mut public {
+                if let Some(me) = ordered_for_work(cat, world, &unlocks, p.region as usize, p.kind)
+                {
+                    p.method = me;
+                }
+            }
+        }
         // Works the governments asked for (D8) that the daily `WorkRequests` did not take yet;
         // the state's own factories among them (`econ::industry`) will be its levels.
         let state = self.state_rule();
@@ -2956,6 +2977,12 @@ pub fn accept_one(
                 &cat.buildings[usize::from(q.kind)],
                 r,
             )
+        })
+        .or_else(|| {
+            // The other works (schools, railways): the method fixed there, if any.
+            state
+                .filter(|r| own.is_none() && r.fixed_methods)
+                .and_then(|_| ordered_for_work(cat, world, unlocks, q.region as usize, q.kind))
         })
         .unwrap_or(method);
     Ok((
