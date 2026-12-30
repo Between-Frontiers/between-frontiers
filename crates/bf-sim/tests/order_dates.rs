@@ -140,6 +140,45 @@ fn an_order_is_taken_back_and_the_last_counts() {
     }
 }
 
+/// Saved with nothing waiting and reopened, the campaign numbers its next order as it would have
+/// without the save, even when the last one was taken back and left no trace in the record: the
+/// number names the order to take back and feeds its draws, so none is used twice.
+#[test]
+fn the_numbers_of_the_orders_go_on_after_a_load() {
+    let data = data();
+    let mut s = opened(&data);
+    s.submit(literacy(true));
+    let taken_back = s.waiting()[0].seq;
+    assert!(s.undo(taken_back));
+    until(&mut s, Date::new(1925, 1, 3));
+    assert!(s.sim.pending().is_empty(), "nothing waits for the save");
+    let mut r = reopened(&data, &s);
+    assert_eq!(r.sim.next_seq(), s.sim.next_seq());
+    // Reopened and saved again, too.
+    r = reopened(&data, &r);
+    for (name, s) in [("straight", &mut s), ("reopened", &mut r)] {
+        s.submit(controls(false));
+        let seq = s.waiting()[0].seq;
+        assert!(seq > taken_back, "{name}: a number used twice");
+        assert!(s.undo(seq), "{name}");
+        assert!(
+            s.waiting().is_empty(),
+            "{name}: another order was taken back"
+        );
+        s.submit(controls(true));
+        until(s, Date::new(1925, 1, 8));
+        assert_eq!(chosen(s), Some(true), "{name}");
+        let given = s.history();
+        let mut numbers: Vec<u64> = given.entries().iter().map(|e| e.seq).collect();
+        numbers.sort_unstable();
+        let all = numbers.len();
+        numbers.dedup();
+        assert_eq!(numbers.len(), all, "{name}: a number used twice");
+    }
+    assert_eq!(s.history(), r.history());
+    assert_eq!(s.state_hash(), r.state_hash());
+}
+
 /// The schooling read before the schools are born, from the ages of a copy that ran the first
 /// count, against the one born on 15 February: the literacy of ten countries. It writes nothing.
 #[test]

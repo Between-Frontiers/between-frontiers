@@ -4,7 +4,7 @@
 //! its tooltip.
 
 use bf_i18n::{Arg, I18n};
-use bf_sim::econ::public::{MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, historical_rates};
+use bf_sim::econ::public::{MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, historical_rates, whole_rates};
 use bf_sim::econ::state::TAX_CLASSES;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::figures::NONE;
@@ -546,7 +546,12 @@ fn taxes(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             true,
             std::array::from_fn(|c| (rule[c] * 1000.0).round() as u16),
         ),
-        None => (b.tax_auto, std::array::from_fn(|c| milli(b.tax_rates[c]))),
+        // What the ceilings of the tax law cut is the tax on consumption: fixing only what is left
+        // of the rates would end it.
+        None => {
+            let caps = v.laws.effects[0].tax_caps;
+            (b.tax_auto, whole_rates(b, caps).map(milli))
+        }
     };
     let mut mode = auto;
     let options = [
