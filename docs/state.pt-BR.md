@@ -422,11 +422,12 @@ impostos.
 - **Fixado:** o fator, de 0,4 a 1,5. O piso é o salário público achatado das hiperinflações. O teto
   é o prêmio do setor público em países pobres (fonte no PR: Banco Mundial, *Worldwide Bureaucracy
   Indicators*).
-- **Efeito real:**
+- **Efeito que existe no código:** o fator multiplica o salário de servidores, clero e soldados, já
+  na semana seguinte (`econ::week`): muda a renda deles e o custo da folha. Mais nada o lê.
+- **Efeito desenhado e ainda não escrito** (a tela não o promete):
   - Com o salário abaixo do que a profissão ganharia no privado, a contratação anda mais devagar e
     parte dos servidores sai todo mês para o privado.
   - Acima, a vaga enche mais rápido.
-  - O salário entra na folha no mês seguinte.
 
 ### D3. Compras do Estado e a parte militar
 
