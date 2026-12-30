@@ -6092,6 +6092,7 @@ impl Session {
             snapshot: crate::save_format::encode_world(self.sim.world(), self.catalog.as_ref())?,
             log: self.history(),
             applied: self.sim.applied_now(),
+            next_seq: self.sim.next_seq(),
         }
         .encode()
     }
@@ -6152,6 +6153,7 @@ impl Session {
         // Commands stamped for ticks not yet run go back into the queue, but for those the
         // snapshot already holds (applied as issued, `Session::submit_as`).
         sim.replay_applied(&file.log, &file.applied);
+        sim.number_from(file.next_seq);
         let earlier = file
             .log
             .entries()
@@ -6299,6 +6301,7 @@ mod tests {
             order("cruiser"),
         ];
         let first = applied.iter().max().unwrap() + 1;
+        let next_seq = first + waiting.len() as u64;
         for (seq, command) in (first..).zip(waiting) {
             log.push(Stamped {
                 tick: s.clock().tick,
@@ -6312,6 +6315,7 @@ mod tests {
             snapshot,
             log,
             applied,
+            next_seq,
         }
         .encode()
         .unwrap();
