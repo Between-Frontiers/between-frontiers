@@ -538,7 +538,12 @@ países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o d
   em 1938, 1939, 1944 e 1946 (−0,8 a −0,9 %) e o Brasil em 1931 (−0,6 %). Na União Soviética a receita
   perde 1,95 ponto do PIB em 1928 e volta em 1930: a economia planificada entra em 1º de janeiro de 1928,
   e a parte do Estado na indústria, com o lucro que ela dá ao Tesouro, leva 24 meses para subir.
-- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro.
+  Essa causa foi lida no código, não isolada numa rodada. No Canadá e no Brasil, causa não encontrada:
+  nenhum dos dois mudou lei de terra, de propriedade da indústria ou de serviço público até 1946, e as
+  leis que mudaram são as mesmas, nas mesmas datas, com e sem a chave. A diferença chega de outros
+  países, e não se sabe por onde.
+- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro. O mesmo vale para a campanha
+  jogada sem a chave e aberta com ela: nada recomeça, e só a lei mudada dali em diante entra aos poucos.
 
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
