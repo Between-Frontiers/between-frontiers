@@ -33,6 +33,7 @@ pub struct Forces {
     pub arms: Option<Arc<super::arms::ArmsRules>>,
     /// The player's country has its defence folder (`Switches::folder_delegation`).
     pub folders: bool,
+    pub budget_classes: bool,
     /// The great powers, by the relations' measures, and the communities they read (for
     /// `Switches::mobilization_levels`); `None`: no country is one.
     pub relations: Option<Arc<super::budget::BudgetSetup>>,
@@ -376,6 +377,7 @@ impl Forces {
             fight,
             arms: None,
             folders: false,
+            budget_classes: false,
             relations: None,
             communities: None,
         }
@@ -1790,7 +1792,9 @@ impl Forces {
         }
         let cost = price(&orders);
         let mut upgrade: Vec<(u16, Fixed)> = Vec::new();
-        if cost > room && cost.is_positive() {
+        // Under spending classes the weekly treasury, not the old goods ceiling,
+        // decides how much of the existing forces can be maintained.
+        if cost > room && cost.is_positive() && !self.budget_classes {
             // Short of the budget, everything is cut alike, so what is ordered is what is bought.
             let cut = room / cost;
             for (_, q) in orders.iter_mut().chain(repair.iter_mut()) {
@@ -2501,6 +2505,9 @@ impl System<GameWorld> for Forces {
             for (owner, by, amount) in &week.transfers {
                 if let Some(m) = world.econ.markets.get_mut(*owner as usize) {
                     m.treasury -= *amount;
+                    if let Some(a) = world.budget_classes.countries.get_mut(*owner as usize) {
+                        a.due += *amount;
+                    }
                 }
                 if let Some(m) = world.econ.markets.get_mut(*by as usize) {
                     m.treasury += *amount;
@@ -2983,7 +2990,7 @@ pub fn state_purchases<'a>(
 }
 
 /// Whether `ci` is a side of a war under way.
-fn in_a_war(world: &GameWorld, ci: usize) -> bool {
+pub(crate) fn in_a_war(world: &GameWorld, ci: usize) -> bool {
     let me = ci as u16;
     let mut wars = world.war.conflicts.wars.iter();
     wars.any(|w| w.side_a.contains(&me) || w.side_b.contains(&me))

@@ -417,6 +417,9 @@ pub struct GameWorld {
     /// `fixed_methods`), ahead of `industry`'s; empty while nobody fixes one.
     #[serde(default)]
     pub state_methods: crate::econ::industry::StateMethods,
+    /// Weekly spending limits carried across cadences. Empty without budget_classes.
+    #[serde(default)]
+    pub budget_classes: crate::econ::budget::BudgetState,
 }
 
 impl HashState for GameWorld {
@@ -744,6 +747,7 @@ impl HashState for GameWorld {
             h.section("rollouts");
             self.rollouts.hash_state(h);
         }
+        self.budget_classes.hash_state(h);
         if !self.state_methods.is_empty() {
             h.section("state_methods");
             self.state_methods.hash_state(h);
@@ -924,6 +928,7 @@ impl GameWorld {
             decrees: Default::default(),
             rollouts: Default::default(),
             state_methods: Default::default(),
+            budget_classes: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -3413,6 +3418,8 @@ pub struct Switches {
     /// from materials and hands, which the fund pays month by month. Off: the builder waits for
     /// construction points nobody makes, and nothing is ever built there again.
     pub builder_from_goods: bool,
+    /// Protect wages, basic services and existing forces before discretionary spending.
+    pub budget_classes: bool,
     /// OF1 (`econ::setup`, docs/trades-1925.pt-BR.md): each country's farms start with the
     /// productivity that employs its farm workers of 1925 (`tools/initial/workforce.csv`), and the
     /// rest of its economy makes up the GDP. Off: farms are as productive as everything else.
@@ -4348,6 +4355,7 @@ impl Switches {
         "bank_output_by_census",
         "banking_law",
         "blockade_grievance",
+        "budget_classes",
         "builder_from_goods",
         "capital_brake",
         "capital_by_gap",
@@ -4783,6 +4791,7 @@ impl Switches {
             "schools_on_account" => self.schools_on_account = true,
             "savings_follow_people" => self.savings_follow_people = true,
             "last_plant_upkeep" => self.last_plant_upkeep = true,
+            "budget_classes" => self.budget_classes = true,
             "builder_from_goods" => self.builder_from_goods = true,
             "farm_productivity_seed" => self.farm_productivity_seed = true,
             "bank_output_by_census" => self.bank_output_by_census = true,
@@ -5166,6 +5175,7 @@ pub fn schedule_with_diag(
                 fight,
             );
             forces.arms = arms.clone();
+            forces.budget_classes = switches.budget_classes;
             forces.folders = switches.folder_delegation;
             forces.relations = budget_relations;
             forces.communities = communities.clone();
@@ -5188,6 +5198,7 @@ pub fn schedule_with_diag(
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             peace_dividend: switches.peace_dividend,
+            budget_classes: switches.budget_classes,
             annual_compound: switches.annual_rate_compound,
             rate_by_law: switches.folder_delegation,
             cat: Arc::clone(&cat),

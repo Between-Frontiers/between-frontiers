@@ -205,6 +205,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com a guerra ligada, o país em paz que perde o comércio com um país bloqueado guarda um agravo contra quem bloqueia, pela parte do comércio que perdeu; o agravo piora a relação entre os dois e cai devagar quando o bloqueio acaba.",
     ),
     (
+        "budget_classes",
+        "O Tesouro corta obras novas e compras extras antes das compras normais, reduz o ritmo das obras em andamento e só então atrasa salários. O mesmo limite de déficit vale para compras e obras.",
+    ),
+    (
         "builder_from_goods",
         "País sem nenhuma construtora ergue a primeira só com materiais e mão de obra, que o fundo paga mês a mês durante meio ano; desligada, a obra espera uma construção que ninguém faz, e nada mais se constrói no país.",
     ),

@@ -18,7 +18,7 @@
         "nuclear_doubt", "nuclear_from_powers", "nuclear_from_war", "nuclear_needs_fission",
         "nuclear_test_when_ready", "ai_peace", "annual_rate_compound", "annuity_steps", "anti_war",
         "arms_abroad", "arms_by_type", "arms_secret", "army_transport", "bank_output_by_census",
-        "banking_law", "blockade_grievance", "builder_from_goods", "capital_brake",
+        "banking_law", "blockade_grievance", "budget_classes", "builder_from_goods", "capital_brake",
         "capital_by_gap", "capital_follows_rate", "capital_local_payout", "caps_bind_conversions",
         "carry_vital_rest", "central_bank_by_cause", "civil_war", "claim_fades", "claim_held",
         "claim_land", "claim_treaty", "claim_waits_treaty", "ward_vote", "clause_tests", "coalition_peace", "colonial_cost",

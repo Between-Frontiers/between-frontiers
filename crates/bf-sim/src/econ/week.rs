@@ -114,6 +114,7 @@ pub struct Week {
     /// `game::Switches::annual_rate_compound`: prices grow by the weekly rate that compounds to
     /// the annual one.
     pub annual_compound: bool,
+    pub budget_classes: bool,
     /// `game::Switches::folder_delegation`: an autonomous central bank sets its own rate.
     pub rate_by_law: bool,
     pub cat: Arc<Catalogue>,
@@ -250,6 +251,7 @@ pub(crate) struct PopPlan {
 
 #[cfg_attr(test, derive(Debug, PartialEq))]
 struct RegionOrders {
+    pay: Option<Fixed>,
     demand: Vec<Fixed>,
     supply: Vec<Fixed>,
     pops: Vec<Option<PopPlan>>,
@@ -285,6 +287,7 @@ pub struct RegionSettlement {
 }
 
 pub struct WeekChanges {
+    plans: Vec<super::budget::Plan>,
     markets: Vec<Market>,
     /// What each state ordered with its goods budget.
     state_orders: Vec<Vec<(GoodIx, Fixed)>>,
@@ -897,6 +900,7 @@ fn region_orders<const SKIP_IDLE: bool>(
         })
         .collect();
     RegionOrders {
+        pay: None,
         demand,
         supply,
         pops,
@@ -941,10 +945,14 @@ fn market_extra(
     propaganda: Option<(&[(GoodIx, i64)], Fixed)>,
     dividend: Option<Fixed>,
     lines: Fixed,
+    plan: Option<&super::budget::Plan>,
 ) -> MarketExtra {
     // The state's own purchases and construction join the demand.
     let mut demand = vec![Fixed::ZERO; cat.goods.len()];
-    let (mut orders, forces_from) = state_orders(cat, m, exists, military, dividend);
+    let (mut orders, forces_from) = match plan {
+        Some(p) => p.orders(cat, m, exists),
+        None => state_orders(cat, m, exists, military, dividend),
+    };
     // What follows only appends to the list, so the positions hold.
     let forces = forces_from..orders.len();
     // Paid propaganda (`media`, MD4): part of the civilian goods' money buys it instead.
@@ -955,6 +963,7 @@ fn market_extra(
     if let Some((gi, q)) = admin.filter(|(gi, q)| exists[*gi as usize] && q.is_positive()) {
         orders.push((gi, q));
     }
+    let before_armament = orders.len();
     if let Some(p) = programme {
         orders.extend(
             p.iter()
@@ -968,6 +977,11 @@ fn market_extra(
                 .filter(|(g, q)| exists[*g as usize] && q.is_positive()),
         );
     }
+    if let Some(p) = plan {
+        for (_, q) in &mut orders[before_armament..] {
+            *q *= p.armament();
+        }
+    }
     for (gi, q) in &orders {
         demand[*gi as usize] += *q;
     }
@@ -977,7 +991,10 @@ fn market_extra(
     }
     if let Some(cg) = cat.construction {
         // The queue of works, and the power lines going up beside it.
-        demand[cg as usize] += super::construction::queue_want(m, waiting) + lines;
+        demand[cg as usize] += plan.map_or_else(
+            || super::construction::queue_want(m, waiting) + lines,
+            super::budget::Plan::want,
+        );
     }
     for (gi, &left) in m.construction.iter().enumerate() {
         if left > Fixed::ZERO {
@@ -1339,7 +1356,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // The state pays its servants from the treasury, at the country's going wage.
     // A treasury that could not borrow pays in arrears (`public::pay_share`).
     let mut payroll = Fixed::ZERO;
-    let paid = super::public::pay_share(m);
+    let paid = orders.pay.unwrap_or_else(|| super::public::pay_share(m));
     // Public pay over the private wage: the rule's, or the one the government fixed (D2).
     let public_pay = m.levers.public_pay();
     for pi in [prof::CIVIL_SERVANT, prof::CLERGY, prof::SOLDIER] {
@@ -2025,6 +2042,11 @@ impl System<GameWorld> for Week {
             .read(crate::research_system::RESEARCH)
             .read(crate::foreign_stakes::FOREIGN)
             .write(crate::foreign_stakes::FOREIGN);
+        let access = if self.budget_classes {
+            access.write(crate::war::WAR)
+        } else {
+            access
+        };
         match self.conscripts {
             // The law of each class under arms and the men of its age.
             Some(_) => access
@@ -2049,8 +2071,8 @@ impl System<GameWorld> for Week {
             .flatten();
         // Points the power lines going up ask for, by market.
         let line_wants = match cat.power_lines {
-            Some(_) => world.power_lines.wants(world),
-            None => Vec::new(),
+            Some(_) if !self.budget_classes => world.power_lines.wants(world),
+            _ => Vec::new(),
         };
         // The monuments in works, each with its own least time.
         let pace = self
@@ -2121,6 +2143,32 @@ impl System<GameWorld> for Week {
             .freight
             .filter(|_| self.army_transport && !world.army_transport.is_empty())
             .and_then(|g| Some((g as usize, super::local::local_index(cat, g)?)));
+        let wages = super::monthly::market_wages(econ, self.wage_floor);
+        let plans = if self.budget_classes {
+            let plans = super::budget::plans(
+                world,
+                cat,
+                ctx.date.year,
+                &wages,
+                |r| soldiers_of(r).pay,
+                orders.iter().map(|o| o.supply.as_slice()),
+                |mi| super::construction::Waiting {
+                    stopped: stopped.as_deref(),
+                    holders: holders.as_deref().map(|h| (h, mi as u16)),
+                    slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
+                },
+                army,
+                &national,
+            );
+            for (o, r) in orders.iter_mut().zip(&econ.regions) {
+                o.pay = Some(plans[r.market as usize].pay());
+            }
+            plans
+        } else {
+            Vec::new()
+        };
+        let transport =
+            |r: &Region, q: Fixed| plans.get(r.market as usize).map_or(q, |p| q * p.pay());
         if let Some((g, li)) = army {
             for &(r, q) in &world.army_transport.orders {
                 let Some(reg) = econ.regions.get(r as usize) else {
@@ -2130,7 +2178,7 @@ impl System<GameWorld> for Week {
                     continue;
                 }
                 if let Some(o) = orders.get_mut(r as usize) {
-                    o.demand[g] += q;
+                    o.demand[g] += transport(reg, q);
                 }
             }
         }
@@ -2169,7 +2217,7 @@ impl System<GameWorld> for Week {
                     continue;
                 };
                 if !national[reg.market as usize][li] {
-                    army_cost[reg.market as usize] += q * l.buy * l.price;
+                    army_cost[reg.market as usize] += transport(reg, q) * l.buy * l.price;
                 }
             }
         }
@@ -2239,7 +2287,8 @@ impl System<GameWorld> for Week {
                     .unwrap_or(Fixed::ZERO);
                 Some((
                     rules.good,
-                    per_thousand.mul_ratio(servants, 1000),
+                    per_thousand.mul_ratio(servants, 1000)
+                        * plans.get(mi).map_or(Fixed::ONE, |p| p.admin()),
                     super::admin::efficiency(factor, found),
                 ))
             })
@@ -2285,6 +2334,7 @@ impl System<GameWorld> for Week {
                     self.peace_dividend
                         .then(|| world.dividend.get(mi).copied().unwrap_or(Fixed::ZERO)),
                     line_wants.get(mi).copied().unwrap_or(Fixed::ZERO),
+                    plans.get(mi),
                 )
             })
             .collect();
@@ -2387,7 +2437,6 @@ impl System<GameWorld> for Week {
                 .collect::<Vec<_>>()
         });
         let local = cleared.regions;
-        let wages = super::monthly::market_wages(econ, self.wage_floor);
         // The state's levels of each region's common plants (`econ::industry`, E0).
         let state_levels = &world.industry.state_levels;
         let owned = |ri: usize| state_levels.get(ri).map_or(&[][..], Vec::as_slice);
@@ -2501,6 +2550,7 @@ impl System<GameWorld> for Week {
             })
             .collect();
         WeekChanges {
+            plans,
             markets,
             state_orders,
             regions,
@@ -2651,7 +2701,8 @@ impl System<GameWorld> for Week {
             // The health and education laws say how much of it the treasury pays; the users pay
             // the rest out of their savings.
             let shares = &m.laws.effects[0];
-            let can = super::public::pay_share(m);
+            let plan = changes.plans.get(mi);
+            let can = plan.map_or_else(|| super::public::pay_share(m), |p| p.pay());
             let (services, fees) = cat
                 .public_goods
                 .iter()
@@ -2681,26 +2732,33 @@ impl System<GameWorld> for Week {
             if let Some(cg) = construction_good {
                 let cg = cg as usize;
                 // The public works in the order the government fixed (D8).
-                if let Some(order) = levers.order(mi) {
-                    super::levers::order_queue(m, order);
-                }
-                let d = super::construction::deliver(
-                    m,
-                    m.buy_ratio[cg],
-                    m.price[cg],
-                    super::construction::Waiting {
-                        stopped: stopped.as_deref(),
-                        holders: holders.as_deref().map(|h| (h, mi as u16)),
-                        slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
-                    },
-                );
+                let d = if let Some(p) = plan {
+                    p.deliver(m, m.buy_ratio[cg], m.price[cg])
+                } else {
+                    if let Some(order) = levers.order(mi) {
+                        super::levers::order_queue(m, order);
+                    }
+                    super::construction::deliver(
+                        m,
+                        m.buy_ratio[cg],
+                        m.price[cg],
+                        super::construction::Waiting {
+                            stopped: stopped.as_deref(),
+                            holders: holders.as_deref().map(|h| (h, mi as u16)),
+                            slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
+                        },
+                    )
+                };
                 if let Some((_, sales)) = &mut book {
                     sales[mi][cg].paid += d.private_cost + d.public_cost;
                 }
                 // The power lines take the same share of what they asked.
                 let (by_fund, by_state) = match (&mut changes.power_lines, &line_hands) {
                     (Some(lines), Some(hands)) => {
-                        let (fund, state) = lines.deliver(hands, mi, m.buy_ratio[cg]);
+                        let (fund, state) = match plan {
+                            Some(p) => p.lines(lines, m.buy_ratio[cg]),
+                            None => lines.deliver(hands, mi, m.buy_ratio[cg]),
+                        };
                         (fund * m.price[cg], state * m.price[cg])
                     }
                     _ => (Fixed::ZERO, Fixed::ZERO),
@@ -3012,6 +3070,18 @@ impl System<GameWorld> for Week {
             if self.foreign_flow && !p.public {
                 world.foreign.finished(p.region, p.kind, ctx.date.year);
             }
+        }
+        if self.budget_classes {
+            world.budget_classes.lendable = abroad.lendable;
+            world
+                .budget_classes
+                .countries
+                .resize(changes.plans.len(), Default::default());
+            for (mi, plan) in changes.plans.into_iter().enumerate() {
+                plan.close(world, mi);
+            }
+        } else if !world.budget_classes.countries.is_empty() {
+            world.budget_classes = Default::default();
         }
     }
 }

@@ -6,6 +6,7 @@
 pub mod admin;
 pub mod bank;
 pub mod biomass;
+pub mod budget;
 pub mod called;
 pub mod capital;
 pub mod catalogue;

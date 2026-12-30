@@ -673,6 +673,8 @@ struct Plan {
 /// `week`, not decided by it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AbroadFlows {
+    /// World supply before foreign bonds are allocated.
+    pub lendable: Fixed,
     /// Bonds sold abroad, local and in dollars: what lenders abroad paid in.
     pub sold: Vec<Fixed>,
     /// What each market's savers lent abroad.
@@ -809,6 +811,7 @@ pub fn week(
     // Foreign lenders: each market lends part of its idle savings; borrowers get their need
     // pro rata to what can be lent this week.
     let lendable: Fixed = plans.iter().map(|p| p.lendable).sum();
+    flows.lendable = lendable;
     let asked: Fixed = econ
         .markets
         .iter()
@@ -1041,6 +1044,27 @@ fn treaty_service(
     moved
 }
 
+/// Weekly capacity before any issue. The budget and the actual sale use the same ceilings.
+pub(super) fn home_capacity(
+    m: &Market,
+    idle: Fixed,
+    income: Fixed,
+    world_income: Fixed,
+) -> (Fixed, Fixed) {
+    let depth = if world_income > Fixed::ZERO {
+        let rich = (income / (world_income * 2)).min(Fixed::ONE);
+        (rich * rich).max(SHALLOW_MARKET)
+    } else {
+        Fixed::ONE
+    };
+    let cap_households = match m.confidence {
+        Some(e) => idle * HOME_ABSORB * e.home_absorb * depth,
+        None => idle * HOME_ABSORB * depth,
+    };
+    let cap_pool = m.pool.max(Fixed::ZERO) * POOL_ABSORB * depth;
+    (cap_households, cap_pool)
+}
+
 /// Prices, the central bank and the bonds sold at home for one market; returns what is left
 /// for foreign lenders.
 #[allow(clippy::too_many_arguments)]
@@ -1189,17 +1213,7 @@ fn home_step(
         need *= home_s;
     }
     // 1. Savers at home: idle household savings, then banks and capitalists (the pool).
-    let depth = if w.income > Fixed::ZERO {
-        let rich = (income / (w.income * 2)).min(Fixed::ONE);
-        (rich * rich).max(SHALLOW_MARKET)
-    } else {
-        Fixed::ONE
-    };
-    let cap_households = match m.confidence {
-        Some(e) => idle * HOME_ABSORB * e.home_absorb * depth,
-        None => idle * HOME_ABSORB * depth,
-    };
-    let cap_pool = m.pool.max(Fixed::ZERO) * POOL_ABSORB * depth;
+    let (cap_households, cap_pool) = home_capacity(m, idle, income, w.income);
     let home = need.min(cap_households + cap_pool);
     let from_households = if cap_households + cap_pool > Fixed::ZERO {
         home.mul_div(cap_households, cap_households + cap_pool)

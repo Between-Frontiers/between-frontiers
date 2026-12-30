@@ -193,6 +193,9 @@ pub fn month(
 pub fn apply_month(world: &mut GameWorld, m: Month, date: laplace_schelling::Date) {
     for (from, to, amount) in m.payments {
         world.econ.markets[usize::from(from)].treasury -= amount;
+        if let Some(a) = world.budget_classes.countries.get_mut(usize::from(from)) {
+            a.due += amount;
+        }
         world.econ.markets[usize::from(to)].treasury += amount;
         world
             .payments
