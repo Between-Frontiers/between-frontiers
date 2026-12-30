@@ -9612,6 +9612,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV39<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9699,6 +9700,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV38<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9778,6 +9780,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV37<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9850,6 +9853,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV36<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9918,6 +9922,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV35<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9983,6 +9988,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV34<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10047,6 +10053,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV33<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10120,6 +10127,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV32<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10204,6 +10212,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV31<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10291,6 +10300,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV30<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10376,6 +10386,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV29<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10456,6 +10467,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV28<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10531,6 +10543,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV27<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10601,6 +10614,7 @@ mod tests {
         }
         #[derive(Serialize)]
         struct WarV26<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::Conflicts,
@@ -10773,6 +10787,7 @@ mod tests {
         // Versions 23 to 25, before the war on land: the forces without `fighting`.
         #[derive(Serialize)]
         struct WarV25<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::Conflicts,
@@ -10786,6 +10801,7 @@ mod tests {
         }
         #[derive(Serialize)]
         struct WarV22<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: ConflictsV22<'a>,
@@ -10874,6 +10890,7 @@ mod tests {
         // Version 18, before the crises: the forces without their conflicts.
         #[derive(Serialize)]
         struct WarV17<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
         }
