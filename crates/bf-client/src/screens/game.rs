@@ -3402,6 +3402,7 @@ fn trade_done(state: &mut State, asked: super::trade_lens::Shut) {
             tariffs: super::tariffs::TariffUi {
                 picked: asked.breach.iter().map(|(t, _)| t.clone()).collect(),
                 confirm: asked.breach,
+                to_partners: true,
                 ..Default::default()
             },
             ..Default::default()

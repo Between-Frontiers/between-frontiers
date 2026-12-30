@@ -30,6 +30,8 @@ use crate::text::{country_name, money, money_short};
 /// The trade tab's state.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TariffUi {
+    /// Bring the partners into view: another screen led to them.
+    pub to_partners: bool,
     /// The goods: what is searched, filtered and open.
     pub goods: super::tariff_goods::GoodsUi,
     pub find: FindUi,
@@ -341,6 +343,9 @@ fn partners(
 ) -> Vec<GameCommand> {
     let i18n = cx.i18n;
     let mut out = Vec::new();
+    if std::mem::take(&mut cx.tariffs.to_partners) {
+        ui.scroll_to_cursor(Some(egui::Align::Min));
+    }
     bf_ui_kit::heading(ui, &i18n.tr("tariff-partners"));
     let b = Button::secondary(&i18n.tr("trade-lens-open"))
         .size(ButtonSize::Small)
