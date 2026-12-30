@@ -5,6 +5,7 @@
 //! --ignored`; images in `target/screenshots/generations/`.
 
 #[path = "common/rules_env.rs"]
+#[allow(dead_code)] // The rules here are the profile's: `set` is not used.
 mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
@@ -174,7 +175,7 @@ fn prints_of_the_choice() {
     let (before, under_way) = (britain(false), britain(true));
     for (locale, [infantry, second, .., ships, _, newest]) in WORDS {
         for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
-            let mut print = |h: &mut H, name: &str| {
+            let print = |h: &mut H, name: &str| {
                 shot(h, "generations", &format!("{name}-{locale}-{}", size.x));
             };
             let mut h = folder("before", &before, locale, size);
