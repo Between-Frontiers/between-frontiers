@@ -340,6 +340,33 @@ fn the_month_without_the_order_is_the_simulation_s() {
     }
 }
 
+/// What the order holds comes off the others: its technology never moves slower than without it.
+#[test]
+fn an_order_never_slows_its_own_technology() {
+    let (mut w, c, t) = world("USA", "penicillin", Stage::Science, Stage::Industrial);
+    // The laboratories' only prototype.
+    for (o, s) in w.research.stage[c].iter_mut().enumerate() {
+        if o != t && *s == Stage::Science {
+            *s = Stage::Industrial;
+        }
+    }
+    let mut s = session(on(), &w);
+    s.submit(order("USA", t, Some(2000), true));
+    s.sim.run_until(Date::new(1955, 2, 21));
+    let row = s.world().tech_orders.of(c, Form::Order).unwrap();
+    assert!(row.month.is_positive(), "{row:?}");
+    let research = on().rules().research().unwrap();
+    let alone = research.alone(Date::new(1955, 2, 22), s.world(), c, t);
+    let step = (setup().step(tree(), t, Stage::Science, 1955)).unwrap();
+    let mut o = row.clone();
+    let (made, held) = o.advance(&setup(), step, s.world().research.points[c]);
+    assert!(made < alone && held.is_positive(), "{made} {alone} {held}");
+    let before = s.world().research.progress[c][t];
+    assert!(before + alone < Fixed::ONE);
+    s.sim.run_until(Date::new(1955, 2, 23));
+    assert_eq!(s.world().research.progress[c][t] - before, alone);
+}
+
 /// The order is a line of the budget's rule: the state buys less of the rest, week by week, a save
 /// in the middle keeps it, and stopping gives the room back.
 #[test]

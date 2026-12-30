@@ -335,6 +335,7 @@ impl Research {
             let stages = state.stage[c].clone();
             // What the state ordered (`Switches::tech_orders`): the month its money and its people
             // make, and the people it takes off everything else.
+            let whole = points;
             let mut points = points;
             let mut ordered = None;
             if let (Some(setup), Some(orders)) = (self.orders.as_deref(), orders.as_mut())
@@ -409,8 +410,12 @@ impl Research {
                 .filter(|&t| stages[t] == Stage::Science && allowed(t) && !tree.is_practice(t))
                 .collect();
             if !at_science.is_empty() {
-                let each = points * (Fixed::ONE - SCIENCE_SHARE) / at_science.len() as i64;
+                let each =
+                    |points: Fixed| points * (Fixed::ONE - SCIENCE_SHARE) / at_science.len() as i64;
                 for &t in &at_science {
+                    // Without the order, its technology would have its part of all of them.
+                    let of_it = ordered.is_some_and(|(o, ..)| o == t);
+                    let each = each(if of_it { whole } else { points });
                     let tech = &tree.techs[t];
                     let cost = Fixed::from_int(i64::from(tech.cost))
                         * PROTOTYPE_COST
