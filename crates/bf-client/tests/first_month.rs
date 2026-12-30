@@ -686,7 +686,8 @@ fn no_board_is_missing_on_the_first_day() {
         // A month closed, and the second count of the people.
         let [first, month, count] = [0, 32, 46].map(|days| {
             let (mut h, _) = after(&data, tag, days);
-            assert_eq!(game(&h).snapshot().foreseen.is_some(), days < 46);
+            let on = game(&h).snapshot().foreseen;
+            assert_eq!(on.is_some(), days < 46, "{tag} day {days}: {on:?}");
             boards(&mut h)
         });
         for (days, then) in [(32, month), (46, count)] {

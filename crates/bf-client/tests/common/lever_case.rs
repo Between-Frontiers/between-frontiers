@@ -47,11 +47,22 @@ pub fn tr(h: &H, key: &str) -> String {
     h.state().shared.i18n.tr(key)
 }
 
+/// Runs a few frames, and then until the simulation answered every order sent, however busy the
+/// machine is.
 pub fn settle(h: &mut H) {
-    for _ in 0..12 {
+    let started = std::time::Instant::now();
+    let mut frames = 0;
+    while frames < 12 || matches!(&h.state().screen, Screen::Game(g) if !g.settled()) {
+        assert!(
+            started.elapsed().as_secs() < 120,
+            "the simulation did not answer"
+        );
         std::thread::sleep(std::time::Duration::from_millis(20));
         h.run_steps(1);
+        frames += 1;
     }
+    // The answer may be newer than the last frame.
+    h.run_steps(2);
 }
 
 /// Opens `place` from wherever the screen is.
