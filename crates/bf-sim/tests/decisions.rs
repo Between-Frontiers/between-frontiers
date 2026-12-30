@@ -37,9 +37,12 @@ fn index(w: &GameWorld, tag: &str) -> u16 {
 /// A campaign of [`PLAYER`], with the record or without it.
 fn session(w: GameWorld, from: Date, record: bool) -> Session {
     let mut rules = data().rules();
-    if !record {
-        rules.decisions = None;
-    }
+    // A lower threshold than the game's: what a campaign of a year finishes in a month is small.
+    rules.decisions = rules.decisions.filter(|_| record).map(|r| {
+        let mut r = (*r).clone();
+        r.works_share = 10;
+        r.into()
+    });
     let mut s = Session::new(w, 1925, from, 2, Some(rules));
     s.submit(GameCommand::ChoosePlayer { tag: PLAYER.into() });
     s
