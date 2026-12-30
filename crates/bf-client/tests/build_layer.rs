@@ -5,7 +5,6 @@ mod common;
 #[path = "common/pick_case.rs"]
 mod pick_case;
 #[path = "common/shots.rs"]
-#[allow(dead_code)]
 mod shots;
 
 use bf_client::map::build_marks::{BuildMarks, Short, StateMark};
