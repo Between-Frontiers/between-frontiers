@@ -76,6 +76,30 @@ impl ForcesFile {
         self.countries.iter().find(|c| c.tag == tag)
     }
 
+    /// Adds the countries of `other`. One listed in both keeps its rows here and, with `both`
+    /// (`Switches::forces_1925_join`), gets those of `other` too, but for a row of the same type,
+    /// station and reserve, which would count the same men twice; without `both` its rows in
+    /// `other` are left out.
+    pub fn join(&mut self, other: ForcesFile, both: bool) {
+        for c in other.countries {
+            let Some(mine) = self.countries.iter_mut().find(|m| m.tag == c.tag) else {
+                self.countries.push(c);
+                continue;
+            };
+            if !both {
+                continue;
+            }
+            for r in c.rows {
+                let same = |m: &ForceRow| {
+                    (&m.unit, m.station, m.reserve) == (&r.unit, r.station, r.reserve)
+                };
+                if !mine.rows.iter().any(same) {
+                    mine.rows.push(r);
+                }
+            }
+        }
+    }
+
     /// Men in the reserve of a country.
     pub fn reserve(&self, tag: &str) -> u64 {
         self.country(tag).map_or(0, |c| {
