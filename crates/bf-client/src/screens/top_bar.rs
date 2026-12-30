@@ -146,14 +146,14 @@ struct Tip {
     /// The figure's closed years, for a chart under the summary.
     series: Option<Trend>,
     /// How the figure moved, written beside its value.
-    change: Option<Change>,
+    change: Option<Moved>,
     /// The chart and the parts come first; the summary and the sources are small lines at the end.
     chart_first: bool,
 }
 
 /// How a figure moved lately, written, and whether that is good news; `None` where it is neither.
 #[derive(Clone, Debug, PartialEq)]
-struct Change {
+struct Moved {
     text: String,
     good: Option<bool>,
 }
@@ -1879,7 +1879,7 @@ fn figure_change(
     table: &crate::world::FigureTable,
     p: usize,
     which: Figure,
-) -> Option<Change> {
+) -> Option<Moved> {
     let (kind, points, _) = figure_points(table, p, which)?;
     let mean = |v: &[((i32, u8), f64)]| v.iter().map(|x| x.1).sum::<f64>() / v.len() as f64;
     let pace = match which {
@@ -1911,7 +1911,7 @@ fn figure_change(
         _ => up,
     };
     let args = [("value", Arg::String(value)), ("when", Arg::String(when))];
-    Some(Change {
+    Some(Moved {
         text: i18n.tr_args(id, &args),
         good,
     })
