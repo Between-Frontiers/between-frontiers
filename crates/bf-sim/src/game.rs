@@ -5796,44 +5796,8 @@ impl Session {
             }
             _ => command,
         };
-        // Whether a building is public is the catalogue's to say, not the sender's.
-        let command = match (command, &self.works) {
-            (GameCommand::SetMethod { tag, kind, method }, Some(w)) if w.public(kind) => {
-                GameCommand::FixMethod {
-                    tag,
-                    region: None,
-                    kind,
-                    method,
-                    public: true,
-                }
-            }
-            (
-                GameCommand::FixMethod {
-                    tag,
-                    region,
-                    kind,
-                    method,
-                    ..
-                },
-                works,
-            ) => {
-                // A method the building does not have is dropped.
-                let has = works.as_ref().is_some_and(|w| {
-                    (w.cat.buildings.get(usize::from(kind)))
-                        .is_some_and(|b| method.is_none_or(|m| usize::from(m) < b.methods.len()))
-                });
-                if !has {
-                    return;
-                }
-                GameCommand::FixMethod {
-                    tag,
-                    region,
-                    kind,
-                    method,
-                    public: works.as_ref().is_some_and(|w| w.public(kind)),
-                }
-            }
-            (command, _) => command,
+        let Some(command) = self.method_order(command) else {
+            return;
         };
         // A monument asked for is checked now and its work joins the queue at once.
         let command = match &command {
@@ -5925,9 +5889,56 @@ impl Session {
         }
     }
 
+    /// An order about a method as the session takes it: whether the building is public is the
+    /// catalogue's to say, not the sender's, and a `SetMethod` of a public one becomes a
+    /// `FixMethod`. `None` for a method the building does not have. Other commands pass as they are.
+    fn method_order(&self, command: GameCommand) -> Option<GameCommand> {
+        match command {
+            GameCommand::SetMethod { tag, kind, method }
+                if self.works.as_ref().is_some_and(|w| w.public(kind)) =>
+            {
+                Some(GameCommand::FixMethod {
+                    tag,
+                    region: None,
+                    kind,
+                    method,
+                    public: true,
+                })
+            }
+            GameCommand::FixMethod {
+                tag,
+                region,
+                kind,
+                method,
+                ..
+            } => {
+                let w = self.works.as_ref()?;
+                let b = w.cat.buildings.get(usize::from(kind))?;
+                (method.is_none_or(|m| usize::from(m) < b.methods.len())).then_some(
+                    GameCommand::FixMethod {
+                        tag,
+                        region,
+                        kind,
+                        method,
+                        public: b.public,
+                    },
+                )
+            }
+            command => Some(command),
+        }
+    }
+
     /// The day an order given now counts from; `None` when it counts at once. The one place that
     /// knows it: a screen that offers the order says this day.
     pub fn counts_from(&self, command: &GameCommand) -> Option<Date> {
+        let read;
+        let command = match command {
+            GameCommand::SetMethod { .. } | GameCommand::FixMethod { .. } => {
+                read = self.method_order(command.clone())?;
+                &read
+            }
+            _ => command,
+        };
         crate::order_dates::counts_from(self.world(), self.clock().date, self.waits, command)
     }
 

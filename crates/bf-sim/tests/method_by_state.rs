@@ -219,3 +219,47 @@ fn a_state_that_changes_hands_leaves_its_order_and_a_save_keeps_the_rest() {
     }
     assert_eq!(again.state_hash(), s.state_hash());
 }
+
+/// On the first day no law is in force yet. An order for a factory waits for the next, and the
+/// last choice made for the same place is the one that counts, handing it back included; one for a
+/// public building asks no law and counts at once.
+#[test]
+fn an_order_of_the_first_day_waits_for_the_laws() {
+    let d = data();
+    let start = Date::new(1925, 1, 1);
+    let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
+    let kind = |key: &str| d.catalogue.building(key).unwrap() as u16;
+    let (university, mill) = (kind("university"), kind("steel_mill"));
+    let r = regions(s.world(), country(s.world(), "SOV"));
+    let order = |region, kind, method| GameCommand::FixMethod {
+        tag: "SOV".into(),
+        region,
+        kind,
+        method,
+        public: false,
+    };
+    let next = Some(start.next_day());
+    assert_eq!(s.counts_from(&order(Some(r[0]), mill, Some(0))), next);
+    assert_eq!(s.counts_from(&order(None, university, Some(0))), None);
+    for (region, method) in [
+        (Some(r[0]), Some(1)),
+        (Some(r[0]), Some(0)),
+        (Some(r[1]), Some(0)),
+        (Some(r[1]), None),
+    ] {
+        s.submit(order(region, mill, method));
+    }
+    assert_eq!(s.waiting().len(), 2, "one for each state");
+    s.submit(order(Some(r[1]), university, Some(0)));
+    s.sim.step();
+    assert_eq!(s.world().state_methods.rows, [(r[1], university, 0)]);
+    s.sim.step();
+    let mut both = [(r[0], mill, 0), (r[1], university, 0)];
+    both.sort_unstable();
+    assert_eq!(s.world().state_methods.rows, both);
+    assert!(may_fix(
+        &s.world().econ.markets[country(s.world(), "SOV")]
+            .laws
+            .effects[0]
+    ));
+}
