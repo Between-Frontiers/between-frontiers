@@ -3061,6 +3061,19 @@ pub struct Switches {
     /// nothing at a debt of 150 % of GDP); between countries at war with each other there is no limit
     /// (PG1a). Off: the whole amount leaves the treasury, whatever is in it.
     pub payment_within_cash: bool,
+    /// A country is not for sale (`treaty_table::ends_undefeated`, docs/treaties.pt-BR.md, "O país
+    /// não se vende"), with `negotiation` and `war_support`: at war, the AI signs its union with the enemy,
+    /// or the cession of its last state, only once defeated (its government fell: support spent or the
+    /// land overrun), whatever it is paid. Off: land has no price in war, and any balance above zero
+    /// buys the whole country.
+    pub country_not_for_sale: bool,
+    /// A peace at no loss is a peace (`treaty_table::ends_war`, docs/treaties.pt-BR.md, "A paz que não
+    /// custa"), with `negotiation`: the AI accepts a treaty between the two leaders of a war whose balance
+    /// is exactly zero, as when its forces buy nothing and the end of the war saves it nothing. The
+    /// war ends on the day of the signature (`war::system::end_signed`), and the AI may repeat a refused
+    /// proposal six months after the refusal (`treaty_table::Table::propose_by`). Off: only a balance
+    /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
+    pub even_peace: bool,
     /// PG1b (docs/treaties.pt-BR.md, "Exigência de crise"), with `crisis`: a payment demanded in a
     /// crisis and accepted goes at sight up to the target's cash plus the year's deficit of PG1, and
     /// the rest becomes a debt to the demander of twenty years at 5 %. Off: the whole amount leaves
@@ -3537,6 +3550,11 @@ pub struct Switches {
     /// same week, and the investors' fear holds back the fund's money for new works and methods.
     /// Needs `confidence`. Off: a panic builds more.
     pub fear_keeps_money: bool,
+    /// Fear leaves some works (`docs/confidence.pt-BR.md`, "O pânico deixa parte da obra"): in full
+    /// panic the investment fund still opens a part of its free money to new works, new methods and
+    /// power lines (`works_in_fear`, `data/economy/confidence.ron`). Needs `fear_keeps_money`.
+    /// Off: at −1000 the fund opens nothing.
+    pub fear_leaves_some_works: bool,
     /// Tier 1 (food, fuel, clothes, a roof) is met as far as its own goods were found
     /// (docs/population.pt-BR.md, "Fome é falta da camada 1"). Off: by what was found of the
     /// whole basket, so that a shortage of banking or of services kills as hunger does.
@@ -4275,9 +4293,12 @@ impl Switches {
         "state_firm_profit_once",
         "households_spend_spare",
         "cost_by_building",
+        "country_not_for_sale",
+        "even_peace",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
+        "fear_leaves_some_works",
         "fear_needs_states",
         "fertility_before_fall",
         "fertility_custom",
@@ -4489,6 +4510,8 @@ impl Switches {
             "claim_fades" => self.claim_fades = true,
             "land_not_for_sale" => self.land_not_for_sale = true,
             "payment_within_cash" => self.payment_within_cash = true,
+            "country_not_for_sale" => self.country_not_for_sale = true,
+            "even_peace" => self.even_peace = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,
@@ -4561,6 +4584,7 @@ impl Switches {
             "upkeep_replaces_wear" => self.upkeep_replaces_wear = true,
             "mechanized_works_by_technology" => self.mechanized_works_by_technology = true,
             "fear_keeps_money" => self.fear_keeps_money = true,
+            "fear_leaves_some_works" => self.fear_leaves_some_works = true,
             "fertility_before_fall" => self.fertility_before_fall = true,
             "fertility_custom" => self.fertility_custom = true,
             "fertility_start_1925" => self.fertility_start_1925 = true,

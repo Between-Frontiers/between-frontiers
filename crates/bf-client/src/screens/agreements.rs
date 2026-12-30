@@ -14,9 +14,10 @@ use egui::{RichText, Ui};
 
 use super::budget::pct;
 use super::journal::Response;
-use crate::agreements_view::{AgreementLine, AgreementsView};
+use crate::agreements_view::{AgreementLine, AgreementsView, OnceLine};
 use crate::keys;
 use crate::text::{country_name, date_long, money};
+use crate::world::World;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -52,6 +53,7 @@ pub fn name(i18n: &I18n, a: &AgreementLine) -> String {
 pub fn show(
     ui: &mut Ui,
     i18n: &I18n,
+    world: Option<&World>,
     view: &AgreementsView,
     st: &mut AgreementsUi,
     out: &mut Response,
@@ -77,6 +79,28 @@ pub fn show(
             ),
         );
     }
+    // Accepted by both and not carried out: nothing of them happened.
+    if !view.failed.is_empty() {
+        bf_ui_kit::heading(ui, &i18n.tr("agreements-failed"));
+        for x in &view.failed {
+            bf_ui_kit::card_frame().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = space::XS;
+                ui.strong(i18n.tr_args(
+                    "agreements-failed-line",
+                    &[
+                        ("country", arg(country_name(i18n, &x.other))),
+                        ("date", arg(date_long(i18n, x.date))),
+                    ],
+                ));
+                bf_ui_kit::warn(ui, &super::treaty_table::failed_why(i18n, world, &x.why));
+                for c in &x.clauses {
+                    once(ui, i18n, world, c, "agreements-not-done");
+                }
+            });
+        }
+        bf_ui_kit::gap(ui, space::SM);
+    }
     // In force.
     bf_ui_kit::heading(
         ui,
@@ -93,7 +117,7 @@ pub fn show(
             st.sought = None;
             ui.scroll_to_cursor(Some(egui::Align::TOP));
         }
-        agreement(ui, i18n, view, a, k, st, out);
+        agreement(ui, i18n, world, view, a, k, st, out);
     }
     // Ended, each with who left it.
     if !view.ended.is_empty() {
@@ -338,9 +362,37 @@ fn cause_key(c: BreachCause) -> &'static str {
     }
 }
 
+/// A clause carried out once, with its figure: the states ceded, the money paid.
+fn once(ui: &mut Ui, i18n: &I18n, world: Option<&World>, c: &OnceLine, key: &str) {
+    let clause = i18n.tr(&format!("clause-{}", c.kind.key()));
+    let figure = super::treaty_sheet::figure(i18n, world, &c.kind);
+    let clause = if figure.is_empty() {
+        clause
+    } else {
+        format!("{clause}, {figure}")
+    };
+    let line = i18n.tr_args(
+        "agreements-clause",
+        &[
+            ("clause", arg(clause)),
+            ("givers", arg(names(i18n, &c.givers))),
+            ("receivers", arg(names(i18n, &c.receivers))),
+        ],
+    );
+    let text = RichText::new(i18n.tr_args(key, &[("line", arg(line))])).font(sans(size::SMALL));
+    let ink = if c.mine {
+        color::TEXT
+    } else {
+        color::TEXT_MUTED
+    };
+    ui.add(egui::Label::new(text.color(ink)).wrap());
+}
+
+#[allow(clippy::too_many_arguments)]
 fn agreement(
     ui: &mut Ui,
     i18n: &I18n,
+    world: Option<&World>,
     view: &AgreementsView,
     a: &AgreementLine,
     k: usize,
@@ -414,7 +466,10 @@ fn agreement(
                 );
             }
         }
-        // The clauses, by who gives them.
+        // What it did at once, then the clauses it keeps, by who gives them.
+        for c in &a.once {
+            once(ui, i18n, world, c, "agreements-done");
+        }
         for c in &a.clauses {
             let clause = arg(i18n.tr(&format!("clause-{}", c.key)));
             // Every party to every other: said once.

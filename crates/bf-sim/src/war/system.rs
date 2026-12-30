@@ -2521,21 +2521,16 @@ impl System<GameWorld> for Forces {
                 .iter()
                 .filter_map(|(from, to, p)| Some((tag(*from)?, tag(*to)?, p.clone())))
                 .collect();
+            let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
+            let by_date = cat.is_some_and(|c| c.even_peace);
             for (from, to, p) in asks {
-                world.treaties.table.propose(&from, &to, p, ctx.date);
+                let table = &mut world.treaties.table;
+                table.propose_by(&from, &to, p, ctx.date, by_date);
             }
             record_ended(world, &week.ended, &week.support, ctx.date);
             world.war.fighting = week.fighting;
-            // A peace signed at the table ends its war: the sides go home from mobilization.
+            // A peace signed at the table ends its war.
             let ended = &week.ended;
-            let gone: Vec<u16> = world
-                .war
-                .conflicts
-                .wars
-                .iter()
-                .filter(|w| ended.contains(&w.id))
-                .flat_map(|w| w.side_a.iter().chain(&w.side_b).copied())
-                .collect();
             if let Some(k) = &colonial {
                 // The colony that lost: the union, by the treaty's bridge.
                 let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
@@ -2554,46 +2549,31 @@ impl System<GameWorld> for Forces {
                             &format!("colonial-{}", w.id),
                         )
                     {
-                        crate::treaty_exec::queue(world, &s, ctx.date.year);
+                        crate::treaty_exec::queue_or_refuse(world, cat, &s, ctx.date);
                     }
                 }
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
             }
-            world.war.conflicts.wars.retain(|w| !ended.contains(&w.id));
-            // Out of the war, out of the support; in peace, no front.
-            let wars = &world.war.conflicts.wars;
-            if wars.is_empty() {
-                world.war.fighting.last_week.clear();
-            }
-            world.war.fighting.support.retain(|x| {
-                wars.iter()
-                    .any(|w| w.side_a.contains(&x.country) || w.side_b.contains(&x.country))
-            });
-            // Out of the war, out of the fronts: the next war lays them down anew.
-            world.war.fronts.countries.retain(|x| {
-                wars.iter()
-                    .any(|w| w.side_a.contains(&x.country) || w.side_b.contains(&x.country))
-            });
-            for c in gone {
-                if !world
-                    .war
-                    .conflicts
-                    .wars
-                    .iter()
-                    .any(|w| w.side_a.contains(&c) || w.side_b.contains(&c))
-                    && let Some(cw) = world.war.countries.get_mut(c as usize)
-                {
-                    cw.mobilized = false;
-                }
-            }
+            leave_wars(world, ended);
         }
         if let Some(s) = changes.soldiers {
             world.war.soldiers = s;
         }
         if let Some(week) = changes.crises {
             world.war.conflicts = week.conflicts;
-            for s in &week.settled {
-                crate::treaty_exec::queue(world, s, ctx.date.year);
+            let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
+            for a in week.settled {
+                let Some(cat) = cat else { break };
+                let signed = a
+                    .settlement
+                    .and_then(|s| crate::treaty_exec::queue(world, cat, &s, ctx.date.year));
+                // Not signed: nothing moves, and the table keeps why.
+                if let Err(why) = signed {
+                    let tag = |c: u16| world.countries.iter().nth(usize::from(c));
+                    let tag = |c: u16| tag(c).map(|(_, c)| c.tag.clone()).unwrap_or_default();
+                    let (by, target) = (tag(a.by), tag(a.target));
+                    crate::treaty_table::failed(world, by, target, a.demand, why, ctx.date);
+                }
             }
             for (call, honour) in &week.lapsed {
                 if *honour {
@@ -2641,6 +2621,53 @@ impl System<GameWorld> for Forces {
             world.contingents = Default::default();
         }
     }
+}
+
+/// Closes the wars of `ended`: out of the war, out of the support and of the fronts (the next war
+/// lays them down anew), and who is in no other war goes home from mobilization.
+fn leave_wars(world: &mut GameWorld, ended: &[u32]) {
+    let war = &mut world.war;
+    let (over, wars): (Vec<_>, Vec<_>) = std::mem::take(&mut war.conflicts.wars)
+        .into_iter()
+        .partition(|w| ended.contains(&w.id));
+    let fights = |c: u16| {
+        wars.iter()
+            .any(|w| w.side_a.contains(&c) || w.side_b.contains(&c))
+    };
+    if wars.is_empty() {
+        war.fighting.last_week.clear();
+    }
+    war.fighting.support.retain(|x| fights(x.country));
+    war.fronts.countries.retain(|x| fights(x.country));
+    for &c in over.iter().flat_map(|w| w.side_a.iter().chain(&w.side_b)) {
+        if !fights(c)
+            && let Some(cw) = war.countries.get_mut(usize::from(c))
+        {
+            cw.mobilized = false;
+        }
+    }
+    war.conflicts.wars = wars;
+}
+
+/// `Switches::even_peace`: the wars whose peace the table signed today end today, before the day's
+/// border operations, and not in the next week of the forces.
+pub fn end_signed(world: &mut GameWorld, date: Date) {
+    let ended = super::fight::peace_signed(world, date, true);
+    if ended.is_empty() {
+        return;
+    }
+    record_ended(world, &ended, &Default::default(), date);
+    let mut fighting = std::mem::take(&mut world.war.fighting);
+    let wars = world.war.conflicts.wars.iter();
+    for w in wars.filter(|w| ended.contains(&w.id)) {
+        super::fight::end_occupation(&mut fighting, world, &w.side_a, &w.side_b);
+    }
+    world.war.fighting = fighting;
+    // The union of a colony or of the rebels goes through today (`colonial::reconquered`).
+    for c in &mut world.war.colonial {
+        c.peace |= ended.contains(&c.war);
+    }
+    leave_wars(world, &ended);
 }
 
 /// Records the wars that end this week, with the land each side still held from the other: before
