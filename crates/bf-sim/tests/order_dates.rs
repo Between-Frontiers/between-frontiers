@@ -150,8 +150,9 @@ fn the_schooling_read_on_the_first_day_is_the_one_born() {
     let s = opened(&data);
     let mut copy = reopened(&data, &s);
     until(&mut copy, Date::new(1925, 1, 16));
-    let mut first = s.world().clone();
-    first.demography.ages = copy.world().demography.ages.clone();
+    // The day of the first count, as the screen reads it: the year's rule raised the literacy on the
+    // first of January, before anyone was counted.
+    let first = copy.world().clone();
     let hash = laplace_schelling::hash::hash_of(&first);
     let read = education::at_the_start(&first, rules, 1).expect("the ages are there");
     assert_eq!(laplace_schelling::hash::hash_of(&first), hash);
