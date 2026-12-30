@@ -1381,12 +1381,16 @@ fn research(world: &GameWorld, c: usize, tree: Option<&TechTree>) -> Vec<Researc
         return Vec::new();
     };
     let line = |t: usize, chosen: bool| {
+        let (stage, done) = (
+            *stages.get(t)?,
+            progress.get(t).copied().unwrap_or_default(),
+        );
+        let tech = tree.and_then(|tree| tree.techs.get(t));
+        let (stage, done) = tech.map_or((stage, done), |tech| tech.shown(stage, done));
         Some(ResearchLine {
             tech: t as u16,
-            toward: stages
-                .get(t)?
-                .next(tree.is_some_and(|tree| tree.is_practice(t)))?,
-            progress: progress.get(t).map_or(0.0, |p| f(*p) as f32),
+            toward: stage.next(tech.is_some_and(|tech| tech.taught))?,
+            progress: f(done) as f32,
             chosen,
             goal: None,
         })

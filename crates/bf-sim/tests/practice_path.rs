@@ -221,3 +221,34 @@ fn an_old_campaign_opens_with_the_path() {
         run(on(), &w, from, end).research
     );
 }
+
+/// The screens give what is taught three stages with the switch off too, where the simulation still
+/// makes a prototype of it: the way shown only goes forward, and a product is shown as it is.
+#[test]
+fn off_the_screens_still_show_three_stages() {
+    let tree = off().tree.as_deref().unwrap();
+    assert!(!tree.has_practices());
+    let part = |p: i64| Fixed::from_ratio(p, 10);
+    for (t, tech) in tree.techs.iter().enumerate() {
+        assert_eq!(tech.taught, self::tree().is_practice(t), "{}", tech.key);
+        if !tech.taught {
+            let as_it_is = (Stage::Prototype, part(4));
+            assert_eq!(tech.shown(as_it_is.0, as_it_is.1), as_it_is);
+            assert_eq!(tree.stage_key(t, Stage::Prototype), "prototype");
+            continue;
+        }
+        let way: Vec<Fixed> = [Stage::Science, Stage::Prototype]
+            .into_iter()
+            .flat_map(|s| (0..10).map(move |p| (s, part(p))))
+            .map(|(s, p)| {
+                let (stage, done) = tech.shown(s, p);
+                assert_eq!(stage, Stage::Science, "{}", tech.key);
+                done
+            })
+            .collect();
+        assert!(way.is_sorted() && way[0] < way[19], "{}: {way:?}", tech.key);
+        assert!(way[19] < Fixed::ONE, "{}: {way:?}", tech.key);
+        assert_eq!(tree.stage_key(t, Stage::Prototype), "science");
+        assert_eq!(tree.stage_key(t, Stage::Industrial), "innovation");
+    }
+}

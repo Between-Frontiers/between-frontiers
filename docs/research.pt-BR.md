@@ -358,6 +358,10 @@ da mortalidade contra a história, pesado pela população, sobe 8,4 % com ela; 
 e o da fecundidade cai 0,6 %. China e Índia têm 1,7 morte a mais por mil em 1950. Liga quando isso for
 corrigido. Sem ela, as práticas seguem como produtos, e a encomenda as trata assim.
 
+**Os três estágios aparecem na tela com ou sem a chave** (`Tech::taught`, `Tech::shown`). Sem ela, a
+simulação ainda faz um protótipo da prática, e a tela o mostra como a segunda parte da Ciência. É só
+leitura: nenhuma conta da simulação muda.
+
 Prática é o que um país adota **ensinando gente** (na escola, no posto, na loja, na fazenda, no
 escritório) a usar coisa que já se compra ou que outra tecnologia da árvore fabrica. O que pede objeto,
 substância, semente, programa, arma ou instalação nova é produto. São 15 práticas, marcadas por
@@ -402,6 +406,10 @@ Inovação → Difundida   (0,5 + alfabetização) × alcance × (1 + mundo em D
   Tratado que oferece protótipo de prática é recusado.
 
 ## Encomenda tecnológica (chave `tech_orders`, desligada)
+
+**Fica desligada também no `play`.** No par de rodadas do Brasil (encomenda da energia nuclear em 1955, a
+0,4 % do PIB), o PIB somado de 1956 a 1976 cai cerca de 36 vezes o que a ordem gasta. Um custo não dá isso;
+liga quando a causa for lida e, se for defeito, corrigida.
 
 O governo escolhe uma tecnologia já entendida e paga para tê-la. Valores em
 `data/research/orders.ron`; código em `crate::tech_orders`. São duas formas, uma de cada por país ao

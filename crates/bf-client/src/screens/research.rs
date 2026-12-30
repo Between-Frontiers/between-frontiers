@@ -1248,7 +1248,7 @@ fn card(
         Vec2::new(inner.width(), height * z),
     );
     let gap = 3.0 * z;
-    let practice = tree.is_practice(t);
+    let practice = tree.is_taught(t);
     let marks: Vec<Stage> = (Stage::ALL.into_iter().skip(1))
         .filter(|&s| !(practice && s == Stage::Prototype))
         .collect();
@@ -1542,7 +1542,7 @@ fn tooltip(
             note(ui, i18n.tr_args("research-missing", &args), color::ACCENT);
         }
     }
-    let practice = tech.practice.is_some();
+    let practice = tech.taught;
     ui.label(
         egui::RichText::new(i18n.tr_args(
             if practice {

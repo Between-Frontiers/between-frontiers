@@ -264,6 +264,9 @@ pub struct Tech {
     pub programme_only: bool,
     /// `TechnologyDef::practice`; `None` everywhere with `Switches::practice_path` off.
     pub practice: Option<Practice>,
+    /// Taken by teaching people, whatever the switch: the screens give it three stages
+    /// ([`Tech::shown`]).
+    pub taught: bool,
     /// The enrolment of 1925 by tag, for a practice read from it: what its gain is counted from.
     pub enrolment_1925: Vec<(String, u16)>,
     pub start: Option<Start>,
@@ -308,9 +311,31 @@ impl Tech {
         if self.practice.is_none() || stage != Stage::Prototype {
             return (stage, progress);
         }
+        (Stage::Science, self.past_prototype(progress))
+    }
+
+    /// Of the way from the idea to the first places that apply it, what is done at `progress` of a
+    /// prototype.
+    fn past_prototype(&self, progress: Fixed) -> Fixed {
         let left = Fixed::ONE - progress.clamp(Fixed::ZERO, Fixed::ONE);
-        let done = Fixed::ONE - left * self.interval() / self.practice_years();
-        (Stage::Science, done)
+        Fixed::ONE - left * self.interval() / self.practice_years()
+    }
+
+    /// Stage and progress as the screens tell them. What is taught goes from the idea to innovation
+    /// and to everywhere, also where the simulation makes a prototype of it (`practice_path` off):
+    /// that prototype is the second part of the way out of the idea.
+    pub fn shown(&self, stage: Stage, progress: Fixed) -> (Stage, Fixed) {
+        if !self.taught || self.practice.is_some() {
+            return (stage, progress);
+        }
+        match stage {
+            Stage::Science => {
+                let whole = progress.clamp(Fixed::ZERO, Fixed::ONE);
+                (stage, whole * self.past_prototype(Fixed::ZERO))
+            }
+            Stage::Prototype => (Stage::Science, self.past_prototype(progress)),
+            _ => (stage, progress),
+        }
     }
 
     /// Stage and progress `tag` starts 1925 at, given its stage in the data.
@@ -495,6 +520,7 @@ impl TechTree {
                 state_buyer: d.state_buyer,
                 programme_only: d.programme_only,
                 practice: d.practice,
+                taught: d.practice.is_some(),
                 enrolment_1925: Vec::new(),
                 start: d.start.clone(),
             });
@@ -591,14 +617,27 @@ impl TechTree {
         self
     }
 
-    /// The i18n suffix of `stage` for technology `tech`: the industrial stage of a practice is
-    /// called innovation (`tech-stage-innovation`).
+    /// The i18n suffix of `stage` for technology `tech`: the industrial stage of what is taught is
+    /// called innovation (`tech-stage-innovation`), and it has no prototype.
     pub fn stage_key(&self, tech: usize, stage: Stage) -> &'static str {
-        if stage == Stage::Industrial && self.is_practice(tech) {
-            "innovation"
-        } else {
-            stage.key()
+        match stage {
+            Stage::Industrial if self.is_taught(tech) => "innovation",
+            Stage::Prototype if self.is_taught(tech) => Stage::Science.key(),
+            _ => stage.key(),
         }
+    }
+
+    /// Whether the screens give technology `tech` three stages, whatever the switch.
+    pub fn is_taught(&self, tech: usize) -> bool {
+        self.techs.get(tech).is_some_and(|t| t.taught)
+    }
+
+    /// Without `Switches::practice_path` every technology spreads as a product.
+    pub fn products_only(mut self) -> Self {
+        for t in &mut self.techs {
+            t.practice = None;
+        }
+        self
     }
 
     /// Whether any technology spreads as a practice (`Switches::practice_path`).

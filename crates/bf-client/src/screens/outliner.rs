@@ -452,11 +452,7 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
         Some(r) if r.focus.is_some() => {
             let t = r.focus.unwrap_or(0);
             let stage = r.stages.get(usize::from(t)).copied().unwrap_or_default();
-            let next = bf_sim::research::Stage::ALL
-                .iter()
-                .skip_while(|s| **s != stage)
-                .nth(1)
-                .copied();
+            let next = stage.next(tree.is_taught(usize::from(t)));
             next.map(|n| {
                 (
                     t,

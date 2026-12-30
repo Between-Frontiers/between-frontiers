@@ -192,14 +192,17 @@ fn research_view(session: &Session, rules: &Rules) -> Option<ResearchView> {
     let tag = session.player()?;
     let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let r = &w.research;
+    let progress = r.progress.get(c)?;
+    let tree = rules.tree.as_deref()?;
+    let (stages, progress) = (r.stage.get(c)?.iter().zip(progress).zip(&tree.techs))
+        .map(|((&stage, &done), tech)| {
+            let (stage, done) = tech.shown(stage, done);
+            (stage, done.to_f64_lossy() as f32)
+        })
+        .unzip();
     Some(ResearchView {
-        stages: r.stage.get(c)?.clone(),
-        progress: r
-            .progress
-            .get(c)?
-            .iter()
-            .map(|p| p.to_f64_lossy() as f32)
-            .collect(),
+        stages,
+        progress,
         focus: r.focus.get(c).copied().flatten(),
         points: r.points.get(c).map_or(0.0, |p| p.to_f64_lossy() as f32),
         firsts: r.firsts.clone(),

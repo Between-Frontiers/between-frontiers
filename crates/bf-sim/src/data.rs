@@ -1026,17 +1026,17 @@ impl GameData {
                 if !switches.helicopter {
                     file.technologies.retain(|t| t.key != "helicopter");
                 }
-                // Without `practice_path` every technology is a product.
-                if !switches.practice_path {
-                    for t in &mut file.technologies {
-                        t.practice = None;
-                    }
-                }
                 file
             })
             .map(|file| {
-                TechTree::build(&file, &catalogue)
-                    .map(|tree| Arc::new(tree.with_enrolment(&enrolment_1925)))
+                TechTree::build(&file, &catalogue).map(|tree| {
+                    let tree = if switches.practice_path {
+                        tree
+                    } else {
+                        tree.products_only()
+                    };
+                    Arc::new(tree.with_enrolment(&enrolment_1925))
+                })
             })
             .transpose()
             .map_err(|e| format!("research/technologies.ron: {e}"))?;
