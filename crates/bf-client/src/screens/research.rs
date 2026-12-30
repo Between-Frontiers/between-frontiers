@@ -1874,7 +1874,7 @@ mod tests {
                 );
             h.run_steps(6);
             let at = h.get_by_label(&name).rect().center();
-            let folder = room.rest(&place, LEAST);
+            let folder = room.rest(&crate::hud::WindowPlace::default(), LEAST);
             let (size, off) = (folder.size(), at - folder.center());
             // The tree is clamped to its own edges: the card is in view, not on the pixel.
             assert!(
