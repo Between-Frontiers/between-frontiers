@@ -45,9 +45,7 @@ fn world(key: &str, stage: Stage) -> (GameWorld, usize, usize) {
         .position(|(_, c)| c.tag == "BRA")
         .unwrap();
     let t = data().tree.as_deref().unwrap().tech(key).unwrap();
-    for s in &mut w.research.stage[c] {
-        *s = Stage::Industrial;
-    }
+    w.research.stage[c].fill(Stage::Industrial);
     w.research.stage[c][t] = stage;
     w.research.progress[c][t] = Fixed::from_ratio(1, 2);
     w.tech_orders.give(TechOrder {
