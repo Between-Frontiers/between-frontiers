@@ -13,6 +13,7 @@ use crate::hud::PanelId;
 use crate::keys::{self, id};
 use crate::map::MapMode;
 use crate::points::{self, Kind, Point, Reason};
+use crate::save_writer::InFlight;
 use crate::saves::{self, Save};
 use crate::sim::{Command, NotSaved, SimHandle};
 use crate::text::country_name;
@@ -146,8 +147,6 @@ enum Leave {
 /// A save the simulation is writing: its answer, and what to record once it is on disk.
 struct Writing {
     answer: std::sync::mpsc::Receiver<Result<(), String>>,
-    /// The restore point it writes, if any.
-    point: Option<Point>,
     /// Also the campaign's current state: the date and time the campaign file then records.
     /// `None` when it is not, or when a later save superseded it.
     world: Option<(laplace_schelling::calendar::Date, u64)>,
@@ -507,29 +506,25 @@ impl State {
             // The current state first: a later manual save lands after it.
             paths.insert(0, self.save.dir.join(saves::WORLD_FILE));
         }
-        let main = paths.remove(0);
-        let answer = self.sim.save_to(main, paths, self.save.meta.name.clone());
+        let flight = InFlight::to(paths).with_point(self.save.clone(), point);
+        let answer = self.sim.save_to(flight, self.save.meta.name.clone());
         self.writing.push(Writing {
             answer,
-            point: Some(point),
             world: world.then(|| (date, saves::now())),
             announce,
         });
     }
 
-    /// Records what the simulation finished writing: the points' files, the campaign's date.
+    /// Records what the simulation finished writing, in the order it was asked for: the date of an
+    /// earlier save never takes the place of a later one's.
     fn poll_writes(&mut self, shared: &mut Shared, now: f64) {
-        let mut i = 0;
-        while i < self.writing.len() {
-            let result = match self.writing[i].answer.try_recv() {
+        while let Some(first) = self.writing.first() {
+            let result = match first.answer.try_recv() {
                 Ok(r) => r,
-                Err(std::sync::mpsc::TryRecvError::Empty) => {
-                    i += 1;
-                    continue;
-                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
                 Err(e) => Err(e.to_string()),
             };
-            let w = self.writing.remove(i);
+            let w = self.writing.remove(0);
             self.finish(shared, now, w, result);
         }
     }
@@ -558,10 +553,7 @@ impl State {
         result: Result<(), String>,
     ) -> bool {
         let result = result.and_then(|()| {
-            if let Some(p) = w.point {
-                points::record(&self.save, p).map_err(|e| e.to_string())?;
-                points::prune(&self.save, shared.settings.limits());
-            }
+            points::prune(&self.save, shared.settings.limits());
             if let Some((date, played)) = w.world {
                 self.save.meta.date = date;
                 self.save.meta.last_played = played;
@@ -633,9 +625,13 @@ impl State {
 
     /// Leaves the campaign once it is saved. When it could not be, it stays open and a dialog asks
     /// ([`unsaved_dialog`]).
-    fn leave(&mut self, shared: &Shared, to: Leave) -> Option<Transition> {
+    fn leave(&mut self, shared: &mut Shared, now: f64, to: Leave) -> Option<Transition> {
         match self.write_world() {
-            Ok(()) => Some(self.gone(to)),
+            Ok(()) => {
+                // Asked for before the world, so answered by now: a point that failed is told.
+                self.wait_writes(shared, now);
+                Some(self.gone(to))
+            }
             Err(e) => {
                 self.sim.send(Command::SetPaused(true));
                 let why = why_unsaved(shared, e);
@@ -880,7 +876,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         });
         if gone && state.unsaved.is_none() {
             shared.toast(shared.tr("game-country-gone"), now);
-            if let Some(out) = state.leave(shared, Leave::SwitchCountry) {
+            if let Some(out) = state.leave(shared, now, Leave::SwitchCountry) {
                 return Some(out);
             }
         }
@@ -2769,7 +2765,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .show(ui);
             if exit.clicked() || keys::single(ui, "menu.exit", 'Q', exit.rect) {
                 state.menu_open = false;
-                out = state.leave(shared, Leave::Menu);
+                out = state.leave(shared, now, Leave::Menu);
             }
         });
     }
@@ -2834,11 +2830,12 @@ fn dialog(ui: &mut Ui, rect: Rect, name: &str, size: egui::Vec2, add: impl FnOnc
 /// The campaign could not be saved on the way out: try again, go without it, or stay.
 fn unsaved_dialog(
     state: &mut State,
-    shared: &Shared,
+    shared: &mut Shared,
     ui: &mut Ui,
     rect: Rect,
     unsaved: Unsaved,
 ) -> Option<Transition> {
+    let now = ui.input(|i| i.time);
     let (mut again, mut go, mut stay) = (false, false, false);
     dialog(ui, rect, "unsaved", egui::vec2(520.0, 240.0), |ui| {
         bf_ui_kit::heading(ui, &shared.tr("game-unsaved-title"));
@@ -2859,7 +2856,7 @@ fn unsaved_dialog(
         stay |= ui.input(|i| i.key_pressed(egui::Key::Escape));
     });
     if again {
-        return state.leave(shared, unsaved.to);
+        return state.leave(shared, now, unsaved.to);
     }
     if go {
         return Some(state.gone(unsaved.to));

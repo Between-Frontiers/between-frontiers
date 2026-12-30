@@ -37,6 +37,14 @@ use serde::ser::{self, Serialize};
 /// millions, and each is a call on the stack.
 const MAX_DEPTH: u32 = 128;
 
+/// Names a table may hold, those of variants, structs and fields together. The types of the
+/// program make the table, not what happens in it: a world has a few thousand.
+const MAX_TABLE: usize = 1 << 16;
+
+/// Memory the lists of a value may take, in bytes: an element can be written in one byte and take
+/// hundreds when read, so the length of the bytes bounds nothing. Some ten times a world's.
+pub const MAX_MEMORY: usize = 1 << 30;
+
 const NONE: u8 = 0;
 const SOME: u8 = 1;
 const FALSE: u8 = 2;
@@ -51,8 +59,8 @@ const MAP: u8 = 10;
 const STRUCT: u8 = 11;
 const UNIT_VARIANT: u8 = 12;
 const VARIANT: u8 = 13;
-/// The mark of no value: a type may not leave a field out (`skip_serializing_if`), since the save could
-/// not tell it from one that was lost.
+/// The mark of no value: a type may not leave a field out (`skip_serializing_if`), since the save
+/// could not tell it from one that was lost.
 const UNUSED: u8 = 14;
 const UNIT: u8 = 15;
 /// The tags from here on are the integers 0 to 239 themselves.
@@ -208,6 +216,10 @@ type Result<T> = core::result::Result<T, NamedError>;
 pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
     let mut writer = Writer::default();
     value.serialize(&mut writer)?;
+    let fields = writer.shapes.iter().map(|s| s.fields.len());
+    if writer.names.len() + writer.shapes.len() + fields.sum::<usize>() > MAX_TABLE {
+        return Err(too_many_names());
+    }
     let mut out = Vec::new();
     put(&mut out, writer.names.len() as u64);
     for name in &writer.names {
@@ -223,6 +235,10 @@ pub fn to_vec<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>> {
     }
     out.extend_from_slice(&writer.out);
     Ok(out)
+}
+
+fn too_many_names() -> NamedError {
+    NamedError::new(format!("a table of more than {MAX_TABLE} names"))
 }
 
 fn put(out: &mut Vec<u8>, mut v: u64) {
@@ -629,6 +645,15 @@ pub fn from_slice<T: DeserializeOwned>(
     bytes: &[u8],
     changes: &Changes,
 ) -> Result<(T, Differences)> {
+    from_slice_within(bytes, changes, MAX_MEMORY)
+}
+
+/// [`from_slice`] with at most `memory` bytes for the elements of the lists.
+pub fn from_slice_within<T: DeserializeOwned>(
+    bytes: &[u8],
+    changes: &Changes,
+    memory: usize,
+) -> Result<(T, Differences)> {
     let mut rest = bytes;
     let table = Table::read(&mut rest)?;
     let mut reader = Reader {
@@ -638,6 +663,7 @@ pub fn from_slice<T: DeserializeOwned>(
         changes,
         differences: Differences::default(),
         depth: 0,
+        memory,
     };
     let value = T::deserialize(&mut reader)?;
     if !reader.bytes.is_empty() {
@@ -692,11 +718,18 @@ fn string<'de>(bytes: &mut &'de [u8]) -> Result<&'de str> {
     core::str::from_utf8(head).map_err(|_| NamedError::new("text that is not UTF-8"))
 }
 
-/// A list of distinct names. Its length is never trusted for memory: each name takes bytes.
-fn names<'de>(bytes: &mut &'de [u8], what: &str) -> Result<Vec<&'de str>> {
+/// How many names come next, out of those the table may still hold.
+fn count(bytes: &mut &[u8], room: &mut usize) -> Result<usize> {
+    let n = length(bytes)?;
+    *room = room.checked_sub(n).ok_or_else(too_many_names)?;
+    Ok(n)
+}
+
+/// A list of distinct names.
+fn names<'de>(bytes: &mut &'de [u8], room: &mut usize, what: &str) -> Result<Vec<&'de str>> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    for _ in 0..varint(bytes)? {
+    for _ in 0..count(bytes, room)? {
         let name = string(bytes)?;
         if !seen.insert(name) {
             return Err(NamedError::new(format!("{what} `{name}` twice")));
@@ -713,11 +746,12 @@ struct Table<'de> {
 
 impl<'de> Table<'de> {
     fn read(bytes: &mut &'de [u8]) -> Result<Self> {
-        let variants = names(bytes, "the table has the variant")?;
+        let mut room = MAX_TABLE;
+        let variants = names(bytes, &mut room, "the table has the variant")?;
         let mut shapes = Vec::new();
-        for _ in 0..varint(bytes)? {
+        for _ in 0..count(bytes, &mut room)? {
             let name = string(bytes)?;
-            let fields = names(bytes, &format!("`{name}` has the field"))?;
+            let fields = names(bytes, &mut room, &format!("`{name}` has the field"))?;
             shapes.push((name, fields));
         }
         Ok(Self {
@@ -744,9 +778,18 @@ struct Reader<'de, 't> {
     plans: Vec<Vec<Plan>>,
     differences: Differences,
     depth: u32,
+    /// Bytes the lists still to come may take.
+    memory: usize,
 }
 
 impl<'de> Reader<'de, '_> {
+    /// Counts one more `T` of a list.
+    fn hold<T>(&mut self) -> Result<()> {
+        let left = self.memory.checked_sub(size_of::<T>());
+        self.memory = left.ok_or_else(|| NamedError::new("lists longer than a save may hold"))?;
+        Ok(())
+    }
+
     fn variant_name(&mut self) -> Result<&'de str> {
         let at = length(&mut self.bytes)?;
         let name = self.table.names.get(at).copied();
@@ -977,6 +1020,9 @@ impl<'de> de::SeqAccess<'de> for Items<'_, 'de, '_> {
         }
         let at = self.len - self.left;
         self.left -= 1;
+        self.reader
+            .hold::<T::Value>()
+            .map_err(|e| e.at(Step::Item(at)))?;
         seed.deserialize(&mut *self.reader)
             .map(Some)
             .map_err(|e| e.at(Step::Item(at)))
@@ -997,6 +1043,9 @@ impl<'de> de::MapAccess<'de> for Items<'_, 'de, '_> {
 
     fn next_value_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<T::Value> {
         let at = self.len - self.left - 1;
+        self.reader
+            .hold::<T::Value>()
+            .map_err(|e| e.at(Step::Item(at)))?;
         seed.deserialize(&mut *self.reader)
             .map_err(|e| e.at(Step::Item(at)))
     }
@@ -1309,6 +1358,41 @@ mod tests {
         assert!(read::<()>(&twice).unwrap_err().contains("`a` twice"));
         let fields = [0, 1, 1, b'S', 2, 1, b'x', 1, b'x', super::UNIT];
         assert!(read::<()>(&fields).unwrap_err().contains("`x` twice"));
+    }
+
+    /// Bytes enough behind them do not make a table larger than any writer's, nor a list that
+    /// takes more memory than a save may.
+    #[test]
+    fn tables_and_lists_that_grow_in_memory_are_refused() {
+        // A million empty structs, two bytes each.
+        let mut table = vec![0, 0xc0, 0x84, 0x3d];
+        table.resize(table.len() + 2_000_000, 0);
+        table.push(super::UNIT);
+        assert!(read::<()>(&table).unwrap_err().contains("a table of more"));
+        // A hundred structs of a thousand fields each: the fields count in the same total.
+        let field = |i: u32| [vec![3], format!("{i:03}").into_bytes()].concat();
+        let fields: Vec<u8> = (0..1000).flat_map(field).collect();
+        let shape = [&[1, b'S', 0xe8, 0x07][..], &fields].concat();
+        let many = |n: u8| [&[0, n][..], &shape.repeat(n as usize), &[super::UNIT]].concat();
+        assert!(
+            read::<()>(&many(100))
+                .unwrap_err()
+                .contains("a table of more")
+        );
+        read::<()>(&many(60)).unwrap();
+
+        // An absent array takes one byte and holds 256.
+        let none = to_vec(&vec![None::<[u64; 32]>; 1000]).unwrap();
+        type Lists = Vec<Option<[u64; 32]>>;
+        let within = |memory| super::from_slice_within::<Lists>(&none, &Changes::NONE, memory);
+        assert_eq!(within(264 * 1000).unwrap().0.len(), 1000);
+        let e = within(264 * 1000 - 1).unwrap_err().to_string();
+        assert!(e.contains("lists longer") && e.contains("999"), "{e}");
+        let map: BTreeMap<u64, u64> = (0..10).map(|i| (i, i)).collect();
+        let map = to_vec(&map).unwrap();
+        type Map = BTreeMap<u64, u64>;
+        assert!(super::from_slice_within::<Map>(&map, &Changes::NONE, 160).is_ok());
+        assert!(super::from_slice_within::<Map>(&map, &Changes::NONE, 159).is_err());
     }
 
     #[test]

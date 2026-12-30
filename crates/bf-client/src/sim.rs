@@ -2055,21 +2055,15 @@ impl SimHandle {
     /// Asks the simulation thread for a save; the answer comes on the returned channel, so
     /// the interface keeps drawing meanwhile.
     pub fn save_later(&self, path: PathBuf, label: String) -> Receiver<Result<(), String>> {
-        self.save_to(path, Vec::new(), label)
+        self.save_to(InFlight::to(vec![path]), label)
     }
 
-    /// [`Self::save_later`] writing the same save to `path` and to each of `copies`: the world is
+    /// [`Self::save_later`] writing the same save to every file of `flight`: the world is
     /// serialised once.
-    pub fn save_to(
-        &self,
-        path: PathBuf,
-        copies: Vec<PathBuf>,
-        label: String,
-    ) -> Receiver<Result<(), String>> {
+    pub fn save_to(&self, flight: InFlight, label: String) -> Receiver<Result<(), String>> {
         let (reply, answer) = channel();
-        let paths = std::iter::once(path).chain(copies).collect();
         self.send(Command::Save {
-            flight: InFlight::to(paths),
+            flight,
             label,
             reply,
         });

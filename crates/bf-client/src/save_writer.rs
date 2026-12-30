@@ -20,6 +20,9 @@ use std::time::Duration;
 use bf_sim::game::{CampaignCopy, Session};
 use laplace_schelling::save::MAGIC;
 
+use crate::points::Point;
+use crate::saves::Save;
+
 /// A save to write, and who waits for it.
 struct Job {
     campaign: CampaignCopy,
@@ -32,20 +35,38 @@ static IN_FLIGHT: (Mutex<Vec<PathBuf>>, Condvar) = (Mutex::new(Vec::new()), Cond
 /// The files a save was asked for and has not finished writing. It counts from when the save is
 /// asked for, before the simulation even hears of it, until it is written, or dropped on the way.
 #[derive(Debug)]
-pub struct InFlight(Vec<PathBuf>);
+pub struct InFlight {
+    paths: Vec<PathBuf>,
+    /// The restore point among them, recorded once written, whoever is left to hear of it.
+    point: Option<(Save, Point)>,
+}
 
 impl InFlight {
     pub fn to(paths: Vec<PathBuf>) -> Self {
         let mut all = IN_FLIGHT.0.lock().unwrap_or_else(|e| e.into_inner());
         all.extend(paths.iter().cloned());
-        Self(paths)
+        Self { paths, point: None }
+    }
+
+    /// The same, one of the files being the engine save of `point` of the campaign `save`.
+    pub fn with_point(mut self, save: Save, point: Point) -> Self {
+        self.point = Some((save, point));
+        self
+    }
+
+    fn land(&self, bytes: &[u8]) -> std::io::Result<()> {
+        (self.paths.iter()).try_for_each(|path| write(path, bytes))?;
+        if let Some((save, point)) = &self.point {
+            crate::points::record(save, point.clone())?;
+        }
+        Ok(())
     }
 }
 
 impl Drop for InFlight {
     fn drop(&mut self) {
         let mut all = IN_FLIGHT.0.lock().unwrap_or_else(|e| e.into_inner());
-        for path in &self.0 {
+        for path in &self.paths {
             if let Some(at) = all.iter().position(|p| p == path) {
                 all.swap_remove(at);
             }
@@ -89,11 +110,8 @@ impl SaveWriter {
                     let bytes = (job.campaign.save_file())
                         .and_then(|file| file.encode())
                         .map_err(|e| e.to_string());
-                    let done = bytes.and_then(|bytes| {
-                        (job.flight.0.iter())
-                            .try_for_each(|path| write(path, &bytes))
-                            .map_err(|e| e.to_string())
-                    });
+                    let done =
+                        bytes.and_then(|bytes| job.flight.land(&bytes).map_err(|e| e.to_string()));
                     drop(job.flight);
                     let _ = job.reply.send(done);
                 }
@@ -121,7 +139,7 @@ impl SaveWriter {
 }
 
 /// Puts `bytes` at `path`, whole or not at all: what was there stays until they are on the disk.
-fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let new = crate::whole_file::aside(path, bytes)?;
     keep_old(path)?;
     new.put()
@@ -264,5 +282,38 @@ mod tests {
             settle_within(&here, Duration::from_secs(30)).unwrap();
         });
         settle_within(&here, soon).unwrap();
+    }
+
+    /// A point asked for by a session that left before the answer is in the campaign's list.
+    #[test]
+    fn a_point_is_recorded_with_nobody_waiting() {
+        let start = Date::new(1925, 1, 1);
+        let root = std::env::temp_dir().join(format!("bf-point-left-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let save = crate::saves::create(&root, "Left", 1, start).unwrap();
+        let point = Point {
+            id: "p1".into(),
+            kind: crate::points::Kind::Manual,
+            name: Some("Antes".into()),
+            date: start,
+            written: 1,
+            bytes: 0,
+        };
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let data = bf_sim::data::GameData::load(&data).unwrap();
+        let session = Session::new(data.new_world(), 1, start, 1, None);
+        let (reply, answer) = channel();
+        drop(answer);
+        let path = crate::points::save_path(&save, "p1");
+        let flight = InFlight::to(vec![path]).with_point(save.clone(), point.clone());
+        let writer = SaveWriter::start();
+        writer.save(&session, flight, "x", reply);
+        drop(writer);
+        settle(&save.dir).unwrap();
+        let listed = crate::points::list(&save);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, point.name);
+        assert!(listed[0].bytes > 0);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

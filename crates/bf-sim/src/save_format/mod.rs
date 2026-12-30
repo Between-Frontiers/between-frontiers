@@ -634,6 +634,14 @@ mod tests {
         assert!(encode_world(&back.world, None).unwrap() == bytes);
     }
 
+    /// The memory a save's lists may take is far from what a world's do.
+    #[test]
+    fn a_world_reads_in_a_tenth_of_the_memory_allowed() {
+        let bytes = laplace_schelling::named::to_vec(&world()).unwrap();
+        let tenth = laplace_schelling::named::MAX_MEMORY / 10;
+        laplace_schelling::named::from_slice_within::<GameWorld>(&bytes, &CHANGES, tenth).unwrap();
+    }
+
     #[test]
     fn version_128_reads_by_its_schema_and_a_newer_one_is_refused() {
         let w = world();

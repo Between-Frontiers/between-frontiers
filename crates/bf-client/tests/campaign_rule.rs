@@ -144,7 +144,7 @@ fn each_option_opens_with_its_switches_and_a_point_keeps_them() {
             .unwrap();
             let ctx = h.ctx.clone();
             h.state_mut().apply(Transition::Menu, &ctx);
-            points::restore(&mut save, "p1").unwrap();
+            points::put_back(&mut save, &bytes, START).unwrap();
             let back = saves::list(&dir)
                 .into_iter()
                 .find(|s| s.dir == save.dir)

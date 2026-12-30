@@ -12,6 +12,7 @@ use bf_sim::game::{GameCommand, Session};
 use bf_ui_kit::dossier::{self, Folder, StepMark};
 use bf_ui_kit::tokens::space;
 use egui::{Rect, Ui, vec2};
+use laplace_schelling::save::read_file;
 
 use super::game;
 use crate::app::{Shared, Transition};
@@ -89,7 +90,13 @@ pub fn prepare(
     // The campaign may have been left with a save still on its way to the disk.
     crate::save_writer::settle(&save.dir).map_err(|e| e.to_string())?;
     let path = save.dir.join(saves::WORLD_FILE);
-    let point = save.back_to.take();
+    let point = match save.back_to.take() {
+        Some(id) => {
+            let point = points::list(&save).into_iter().find(|p| p.id == id);
+            Some(point.ok_or_else(|| format!("no restore point {id}"))?)
+        }
+        None => None,
+    };
     let new = match saves::world(&save) {
         _ if point.is_some() => false,
         saves::World::New => true,
@@ -117,15 +124,14 @@ pub fn prepare(
         session
     } else {
         at(Stage::Save);
-        if let Some(id) = point {
-            // Only a point that opens takes the place of the campaign's world.
-            let bytes = std::fs::read(points::save_path(&save, &id)).map_err(|e| e.to_string())?;
-            Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
-            points::restore(&mut save, &id).map_err(|e| e.to_string())?;
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let from = (point.as_ref()).map_or(path.clone(), |p| points::save_path(&save, &p.id));
+        let bytes = read_file(&from).map_err(|e| e.to_string())?;
         let mut session = Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
-        crate::save_writer::read_back(&path, &session);
+        match point {
+            // It opened: only now does it take the place of the world of before.
+            Some(p) => points::put_back(&mut save, &bytes, p.date).map_err(|e| e.to_string())?,
+            None => crate::save_writer::read_back(&path, &session),
+        }
         // Another country chosen on the campaigns screen ("⋯ → Jogar com outro país").
         if let Some(tag) = &save.meta.player
             && session.player() != Some(tag.as_str())

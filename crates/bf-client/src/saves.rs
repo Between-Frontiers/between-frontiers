@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use laplace_schelling::calendar::Date;
+use laplace_schelling::save::read_file;
 use serde::{Deserialize, Serialize};
 
 pub const FORMAT: u32 = 1;
@@ -234,7 +235,7 @@ pub fn readable(save: &Save) -> Readable {
 
 /// The same of any engine save: the campaign's or a restore point's.
 pub fn readable_file(path: &Path) -> Readable {
-    let Ok(bytes) = std::fs::read(path) else {
+    let Ok(bytes) = read_file(path) else {
         return Readable::Damaged("saves-cause-unreadable");
     };
     match bf_sim::save_format::inspect(&bytes) {

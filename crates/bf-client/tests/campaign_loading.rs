@@ -415,6 +415,40 @@ fn a_campaign_opens_after_the_save_of_before() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// Without a save of where the player is, the quick load does not leave the game.
+#[test]
+fn no_way_back_no_jump() {
+    let home = user("no-way-back");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(960.0, 540.0));
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    let save = campaign(&home, "BRA");
+    h.state_mut().apply(Transition::Game(save), &ctx);
+    h.run_steps(4);
+    let save = saves::list(&home.join("saves")).remove(0);
+    let world = save.dir.join(saves::WORLD_FILE);
+    let kinds = || -> Vec<Kind> { points::list(&save).iter().map(|p| p.kind).collect() };
+    h.key_press(Key::F5);
+    assert!(until(&mut h, |_| kinds() == [Kind::Quick]), "no quick save");
+    // Nothing can be written over a folder.
+    std::fs::remove_file(&world).unwrap();
+    std::fs::create_dir(&world).unwrap();
+    h.key_press(Key::F9);
+    h.run_steps(4);
+    assert!(matches!(h.state().screen, Screen::Game(_)), "it left");
+    assert_eq!(kinds(), [Kind::Quick]);
+    std::fs::remove_dir(&world).unwrap();
+    h.key_press(Key::F9);
+    h.run_steps(2);
+    assert!(until(&mut h, |h| matches!(
+        h.state().screen,
+        Screen::Game(_)
+    )));
+    assert!(until(&mut h, |_| kinds().len() == 2), "{:?}", kinds());
+    assert!(world.is_file());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// A save that fails on the way out keeps the campaign open and asks; leaving without it, or once
 /// it works, is the player's choice.
 #[test]
