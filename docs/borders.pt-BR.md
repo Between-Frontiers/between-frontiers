@@ -1442,6 +1442,27 @@ si". Refeito sobre o `main` a partir do `cc2844c0`, que nunca foi testado.
   - saídas: `~/Projects/bf-study-data/i2/` (histbase/histon.json, logs, perfis fbase/fon);
   - branch `study/i2` (`873ebb83`), worktree `~/Projects/bf-wt-war-run`.
 
+### Ritmo das colônias (chave `colony_pace`, 2026-12-30, desligada)
+
+Dois defeitos medidos em rodadas de 101 anos:
+
+- **O governo próprio congelava o movimento.** O ritmo é a margem da condição mais fraca. A lei de
+  governo próprio (`trusteeship`) põe a discriminação em 150, que é o limite da condição: margem 1, e
+  o apoio anda 1 por mil ao ano. Uma colônia parada pouco abaixo da exigência (80) não saía nunca.
+- **As revoltas vinham no mesmo dia.** A medida é anual, em 2 de janeiro, e as colônias de uma
+  metrópole vivem sob a mesma lei, com ritmos quase iguais. Vinte colônias francesas passaram da marca
+  (200) no mesmo ano e abriram vinte guerras em 6 de janeiro de 1969.
+
+Com a chave:
+
+- **Sob governo próprio, a discriminação só precisa existir.** O ritmo é o das outras condições (a
+  alfabetização e o governo próprio que ainda falta) vezes `self_rule_pace` (500 por mil, valor de
+  desenho). Quem não é discriminado continua sem causa. Precisa de `self_rule_literacy`.
+- **Uma revolta por semana em cada metrópole.** Toda quarta-feira, a unidade recusada mais mobilizada
+  acima da marca se separa; as outras seguem nas semanas seguintes. Sem sorteio e sem estado novo.
+
+As saídas por acordo continuam no dia da medida.
+
 ## 12. Apoio ao movimento por comunidade (para a guerra colonial; decisões CM1 a CM5 tomadas em 2026-12-01)
 
 **Para que serve.** A guerra colonial precisa saber quem, dentro da colônia, apoia o movimento e

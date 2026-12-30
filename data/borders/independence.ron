@@ -12,6 +12,10 @@
     // literacy x 500 / 1000. Self-rule (500) slows the movement while few read, and stops holding
     // it back once a fifth reads.
     self_rule_per_literacy: 500,
+    // The pace of a movement under self-rule, per mille of the one its literacy and the self-rule
+    // it asks beyond give (switch `colony_pace`; docs/borders.pt-BR.md, "Ritmo das colônias").
+    // Design value.
+    self_rule_pace: 500,
     revolt: 200,
     // Months a player metropole has to answer before silence counts as a refusal.
     answer_months: 12,

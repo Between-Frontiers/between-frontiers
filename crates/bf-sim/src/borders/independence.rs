@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use laplace_schelling::schedule::{Access, Cadence, ResourceId, System, TickCtx};
-use laplace_schelling::{Date, Fixed};
+use laplace_schelling::{Date, Fixed, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::borders::op::{BorderRules, Operation, Terms};
@@ -45,6 +45,10 @@ pub struct IndependenceRules {
     /// more the more they are, so self-rule slows the movement and does not end it.
     #[serde(default)]
     pub self_rule_per_literacy: u32,
+    /// The pace of a movement under self-rule, per mille of the one its other conditions give
+    /// (switch `colony_pace`).
+    #[serde(default)]
+    pub self_rule_pace: u32,
     /// Mobilization (per mille) at which a refused unit breaks away.
     pub revolt: u16,
     /// Months a player metropole has to answer.
@@ -219,6 +223,20 @@ impl laplace_schelling::hash::HashState for IndependenceState {
     }
 }
 
+/// How self-rule bears on the cause (decision I1, `Switches::self_rule_literacy`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelfRule {
+    /// The effect `colonial_self_rule`.
+    pub effect: u8,
+    /// Lift of its bound per mille of literacy.
+    pub per_literacy: u32,
+    /// `Switches::colony_pace`: the effect `discrimination` and the pace under self-rule, per
+    /// mille. The law of self-rule leaves the discrimination at the bound of its condition, which
+    /// would freeze the movement at one per mille a year; it then only has to hold, and the pace
+    /// is this share of what the other conditions give. `None` while it is off.
+    pub pace: Option<(u8, u32)>,
+}
+
 /// What the system reads besides the world.
 #[derive(Clone)]
 pub struct IndependenceSetup {
@@ -240,7 +258,10 @@ pub struct IndependenceSetup {
     pub community: Option<Arc<CommunitySetup>>,
     /// I1 (`Switches::self_rule_literacy`): the effect `colonial_self_rule` and the lift of its
     /// bound per mille of literacy; `None` while it is off.
-    pub self_rule: Option<(u8, u32)>,
+    pub self_rule: Option<SelfRule>,
+    /// `Switches::colony_pace`: the refused units past the mark of the revolt break away one a
+    /// week for each metropole, and not all on the day of the yearly measure.
+    pub one_a_week: bool,
     /// I2 (`Switches::self_rule_by_bond`): the bond of each unit (`colonial_bonds.ron`; a unit
     /// missing is a crown colony). Self-rule is then granted to the owner's units of one bond
     /// (`GameWorld::self_rule_grants`), not by the law to all its colonies; `None` while it is
@@ -384,7 +405,7 @@ fn cause(
     row: &[u16; P],
     effects: &[i32],
     legitimacy: i32,
-    self_rule: Option<(u8, u32)>,
+    self_rule: Option<SelfRule>,
 ) -> (i32, u8) {
     let people = f.population();
     let recruits: i64 = (0..P)
@@ -392,6 +413,16 @@ fn cause(
         .sum();
     let mut weakest = 0u8;
     let mut pressure = i32::MAX;
+    // `colony_pace`: under self-rule (past the plain bound of its condition), the discrimination
+    // that only has to hold and the pace.
+    let slowed = self_rule.and_then(|s| {
+        let value = effects.get(usize::from(s.effect)).copied()?;
+        let under = kind.cause.iter().any(|&(m, b)| {
+            matches!((m, b), (Measure::Effect(e), crate::politics::Bound::AtMost(t))
+                if e == s.effect && value > t)
+        });
+        s.pace.filter(|_| under)
+    });
     for (i, &(m, b)) in kind.cause.iter().enumerate() {
         let value = match m {
             Measure::Indicator(x) if usize::from(x) == measure::LEGITIMACY => Some(legitimacy),
@@ -400,17 +431,23 @@ fn cause(
         };
         // I1: self-rule slows the movement, it does not end it: the bound rises with literacy.
         let b = match (m, b, self_rule) {
-            (Measure::Effect(e), crate::politics::Bound::AtMost(t), Some((s, k))) if e == s => {
+            (Measure::Effect(e), crate::politics::Bound::AtMost(t), Some(s)) if e == s.effect => {
                 let lit = f.indicator(measure::LITERACY, row).unwrap_or(0);
-                crate::politics::Bound::AtMost(lifted(t, lit, k))
+                crate::politics::Bound::AtMost(lifted(t, lit, s.per_literacy))
             }
             _ => b,
         };
         let mg = value.map_or(0, |v| margin(b, v, m.range()));
+        if mg > 0 && slowed.is_some_and(|(d, _)| matches!(m, Measure::Effect(e) if e == d)) {
+            continue;
+        }
         if mg < pressure {
             pressure = mg;
             weakest = i as u8;
         }
+    }
+    if let Some((_, pace)) = slowed.filter(|_| pressure > 0) {
+        pressure = ((i64::from(pressure.min(1000)) * i64::from(pace) / 1000) as i32).max(1);
     }
     if people == 0 || recruits == 0 {
         pressure = 0;
@@ -453,7 +490,7 @@ fn advance(
     row: &[u16; P],
     effects: &[i32],
     legitimacy: i32,
-    self_rule: Option<(u8, u32)>,
+    self_rule: Option<SelfRule>,
 ) -> u16 {
     let (pressure, weakest) = cause(kind, f, row, effects, legitimacy, self_rule);
     st.support = grow(kind, st.support, pressure, 1_000_000);
@@ -1020,7 +1057,13 @@ impl System<GameWorld> for IndependenceSystem {
         let state = &world.independence;
         // Answers by command, any day; the rest on January 2nd. Every other day ends here.
         let yearly = date.month == 1 && date.day == 2;
-        if state.answers.is_empty() && !yearly {
+        // `colony_pace`: once a week, a refused unit past the mark of the revolt breaks away.
+        let due = |u: &Unit| {
+            u.mobilized >= s.rules.revolt
+                && (u.demand.as_ref()).is_some_and(|d| d.answer == Answer::Refused)
+        };
+        let weekly = s.one_a_week && date.weekday() == Weekday::Wednesday;
+        if state.answers.is_empty() && !yearly && !(weekly && state.units.iter().any(due)) {
             return out;
         }
         let player = world
@@ -1162,11 +1205,10 @@ impl System<GameWorld> for IndependenceSystem {
                 for (x, loss) in withdrawn {
                     out.goodwill.push(((u.owner, x), -loss));
                 }
-                let refused = u
-                    .demand
-                    .as_ref()
-                    .is_some_and(|d| d.answer == Answer::Refused);
-                if refused && u.mobilized >= s.rules.revolt {
+                if due(u) {
+                    if s.one_a_week {
+                        continue;
+                    }
                     self.release(world, u, How::Revolt, &mut out);
                     history.push(Record {
                         date,
@@ -1256,6 +1298,30 @@ impl System<GameWorld> for IndependenceSystem {
                 );
             }
         }
+        if weekly {
+            // The most mobilized of each metropole; the others follow, one a week.
+            let mut next: BTreeMap<u16, usize> = BTreeMap::new();
+            for (i, u) in units.iter().enumerate() {
+                if gone.contains(&u.key) || !due(u) {
+                    continue;
+                }
+                let best = next.entry(u.owner).or_insert(i);
+                if u.mobilized > units[*best].mobilized {
+                    *best = i;
+                }
+            }
+            for i in next.into_values() {
+                let u = &units[i];
+                self.release(world, u, How::Revolt, &mut out);
+                history.push(Record {
+                    date,
+                    unit: u.key.clone(),
+                    owner: u.owner,
+                    how: How::Revolt,
+                });
+                gone.insert(u.key.clone());
+            }
+        }
         units.retain(|u| !gone.contains(&u.key));
         if yearly && s.community.is_some() {
             community_out
@@ -1325,7 +1391,11 @@ pub fn self_rule_bound(
     world: &GameWorld,
     key: &str,
 ) -> Option<SelfRuleBound> {
-    let (effect, per) = s.self_rule?;
+    let SelfRule {
+        effect,
+        per_literacy: per,
+        ..
+    } = s.self_rule?;
     let u = world.independence.units.iter().find(|u| u.key == key)?;
     let kind = s.politics.movements.get(s.borders.independence?)?;
     let base = kind.cause.iter().find_map(|&(m, b)| match (m, b) {
@@ -1726,7 +1796,7 @@ pub(crate) fn community_year(
     effects: &[Vec<i32>],
     row: &[u16; P],
     legitimacy: i32,
-    self_rule: Option<(u8, u32)>,
+    self_rule: Option<SelfRule>,
     proximity: impl Fn(CommunityId, CommunityId) -> u16,
 ) -> (u16, u16, u8) {
     let orgs: Vec<(CommunityId, u16)> = lines.iter().map(|l| (l.id, l.organization)).collect();
@@ -2000,7 +2070,11 @@ mod community_tests {
         let row = recruits(&k);
         let mut effects = vec![0; e + 1];
         effects[e] = 500;
-        let lift = Some((e as u8, 500));
+        let lift = Some(SelfRule {
+            effect: e as u8,
+            per_literacy: 500,
+            pace: None,
+        });
         let read = facts(1_000_000, 300);
         assert_eq!(cause(&k, &read, &row, &effects, 1000, None).0, 0);
         assert!(cause(&k, &read, &row, &effects, 1000, lift).0 > 0);
@@ -2010,6 +2084,41 @@ mod community_tests {
         effects[e] = 100;
         let plain = cause(&k, &read, &row, &effects, 1000, None).0;
         assert!(plain > 0 && cause(&k, &read, &row, &effects, 1000, lift).0 >= plain);
+    }
+
+    /// `colony_pace`: the law of self-rule leaves the discrimination at the bound of its condition
+    /// and the movement at one per mille a year; with the pace it goes on, slower than without
+    /// self-rule, and a citizen, whom nobody discriminates against, still has no cause.
+    #[test]
+    fn under_self_rule_the_movement_slows_and_does_not_freeze() {
+        let e = crate::politics::effect_index("colonial_self_rule").unwrap();
+        let d = crate::politics::effect_index("discrimination").unwrap();
+        let mut k = kind();
+        k.cause.push((Measure::Effect(e as u8), Bound::AtMost(400)));
+        k.cause
+            .push((Measure::Effect(d as u8), Bound::AtLeast(150)));
+        let row = recruits(&k);
+        let rule = |pace| {
+            Some(SelfRule {
+                effect: e as u8,
+                per_literacy: 500,
+                pace,
+            })
+        };
+        let pace = Some((d as u8, 500));
+        let f = facts(1_000_000, 500);
+        let law = |own: i32, bias: i32| {
+            let mut fx = vec![0; e.max(d) + 1];
+            (fx[e], fx[d]) = (own, bias);
+            fx
+        };
+        let at = |fx: &[i32], pace| cause(&k, &f, &row, fx, 1000, rule(pace)).0;
+        assert_eq!(at(&law(500, 150), None), 1);
+        let slow = at(&law(500, 150), pace);
+        assert!(slow > 50 && slow < at(&law(50, 400), pace), "{slow}");
+        // Without self-rule the pace changes nothing; without discrimination there is no cause.
+        assert_eq!(at(&law(50, 400), pace), at(&law(50, 400), None));
+        assert_eq!(at(&law(500, 0), pace), 0);
     }
 
     /// One community, reach 1000 and no rival: the rule of today, year after year.
