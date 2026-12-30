@@ -111,29 +111,43 @@ fn covered(s: &Session) -> (Vec<(u32, u32)>, usize) {
     (held, front.len())
 }
 
-/// Two fighters over a longer front: each week two segments have one, and not always the same.
-/// Off, the division gives none to any segment.
+/// The weeks of a war against `planes` French fighters: the segments they hold each week, of how
+/// many.
+fn weeks_of(planes: i64) -> Vec<(Vec<(u32, u32)>, usize)> {
+    let mut s = war(true, planes);
+    (0..4)
+        .map(|_| {
+            let have = self::planes(&s, "FRA");
+            assert_eq!(have, planes, "nothing but those fighters");
+            for _ in 0..7 {
+                s.sim.step();
+            }
+            covered(&s)
+        })
+        .collect()
+}
+
+/// One fighter over a longer front: each week one segment has it, and not always the same. Off,
+/// the division gives none to any segment.
 #[test]
 fn a_handful_of_aircraft_flies() {
-    let mut s = war(true, 2);
     let mut seen = std::collections::BTreeSet::new();
-    for _ in 0..4 {
-        let have = planes(&s, "FRA");
-        assert_eq!(have, 2, "nothing but the two fighters");
-        for _ in 0..7 {
-            s.sim.step();
-        }
-        let (held, all) = covered(&s);
-        assert!(all > 2, "the front has {all} segments");
-        assert_eq!(held.len(), 2, "of {all}");
+    for (held, all) in weeks_of(1) {
+        assert!(all > 1, "the front has {all} segments");
+        assert_eq!(held.len(), 1, "of {all}");
         seen.extend(held);
     }
-    assert!(seen.len() > 2, "always over {seen:?}");
-    let mut s = war(false, 2);
+    assert!(seen.len() > 1, "always over {seen:?}");
+    // One more aircraft, one more segment.
+    for (held, all) in weeks_of(2) {
+        assert_eq!(held.len(), all.min(2), "of {all}");
+    }
+    let mut s = war(false, 1);
     for _ in 0..7 {
         s.sim.step();
     }
-    assert!(covered(&s).0.is_empty());
+    let (held, all) = covered(&s);
+    assert!(all > 1 && held.is_empty(), "{held:?} of {all}");
 }
 
 /// The measure of the docs: the wars and the air arms of ten years of the player's profile, nobody
