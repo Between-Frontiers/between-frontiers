@@ -588,8 +588,8 @@ mod tests {
 
     #[test]
     fn a_counter_starts_from_its_own_ground() {
-        // The ground lies above the line at y = 0.
-        let home = beside(Pos2::ZERO, |p| p.y < 0.0).unwrap();
+        // The ground lies above the line at y = 0, which is on neither side.
+        let home = beside(Pos2::ZERO, |p| p.y < -0.01).unwrap();
         assert!(home.y < -8.0 && home.x.abs() < 1.0, "{home:?}");
         assert_eq!(beside(Pos2::ZERO, |_| false), None);
     }
