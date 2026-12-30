@@ -182,3 +182,12 @@ fn a_campaign_of_before_goes_on_under_play() {
     }
     s.sim.run_until(Date::new(1926, 1, 20));
 }
+
+#[test]
+fn budget_classes_are_opt_in_and_only_play_enables_them() {
+    let off: Switches=ron::from_str("()").unwrap();
+    assert!(!off.budget_classes);
+    for (name,enabled) in [("rd1",false),("play",true)] {
+        assert_eq!(off.with(&GameData::profile(&data(),name).unwrap()).unwrap().budget_classes,enabled);
+    }
+}
