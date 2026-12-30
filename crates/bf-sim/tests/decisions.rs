@@ -473,7 +473,9 @@ fn a_work_cancelled_is_forgotten() {
 /// A version 125 body ends before the record, empty without a player: seven empty parts.
 #[test]
 fn a_save_from_before_the_record_opens_with_it_empty() {
-    let w = data().new_world();
+    let mut w = data().new_world();
+    // Handed over by the rules when a session opens, not saved.
+    w.borders.defence = None;
     let mut bytes = encode_world(&w, None).unwrap();
     assert_eq!(bytes.split_off(bytes.len() - 7), [0; 7]);
     let at = WORLD_MAGIC.len();

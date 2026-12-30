@@ -220,6 +220,9 @@ pub struct Seen {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Window {
     pub months: Vec<(Fixed, Fixed)>,
+    /// Whether the month under way was followed from its first day. The one the player came in
+    /// was not: it is dropped, not counted as a month.
+    pub whole: bool,
     /// The month under way, in all.
     pub gdp: Fixed,
     pub result: Fixed,
@@ -227,7 +230,7 @@ pub struct Window {
 
 impl Window {
     fn close(&mut self, people: i64) {
-        if people > 0 {
+        if people > 0 && self.whole {
             if self.months.len() == YEAR {
                 self.months.remove(0);
             }
@@ -236,6 +239,7 @@ impl Window {
         } else {
             self.months.clear();
         }
+        self.whole = people > 0;
         (self.gdp, self.result) = (Fixed::ZERO, Fixed::ZERO);
     }
 }
@@ -465,15 +469,18 @@ impl DecisionsMonth {
             w.close(*n);
         }
         let same = state.seen.take().filter(|s| s.country == c);
+        let spending = std::mem::take(&mut state.spending);
         if same.is_none() {
-            // Another country, or the first reading: what it already had is no decision.
+            // Another country, or the first reading: what it already had is no decision, and the
+            // month was not followed whole.
             state.spent.clear();
             state.built.clear();
+        } else {
+            if state.spent.len() == YEAR {
+                state.spent.remove(0);
+            }
+            state.spent.push(spending);
         }
-        if state.spent.len() == YEAR {
-            state.spent.remove(0);
-        }
-        state.spent.push(std::mem::take(&mut state.spending));
         let mut seen = same.clone().unwrap_or_else(|| Seen::of(world, c));
         if same.is_some() {
             let mut found = Vec::new();
