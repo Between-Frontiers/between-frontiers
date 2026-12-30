@@ -50,6 +50,8 @@ pub struct FightSetup {
     pub capitals: BTreeMap<String, u16>,
     /// Fronts drawn by the player (switch `fronts`); none with it off.
     pub fronts: Option<Arc<super::fronts::FrontRules>>,
+    /// The road to the line at the start of a war (`Switches::march_to_the_line`); `None` off.
+    pub opening: Option<Arc<super::fronts::FrontRules>>,
     /// The theatres of the player's contingents (switch `contingents`, which needs `fronts`);
     /// none with it off.
     pub theatres: Option<Arc<super::theatres::Theatres>>,
@@ -906,7 +908,9 @@ pub fn fight_week(
                     lost.remove(&f.id);
                 }
             }
-            super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost);
+            let roads =
+                super::opening::Roads::of(setup, world, &out.fighting, &out.ended, date.to_days());
+            super::contingents::week(&ground, &bases, cc, &mut cf, &before, &lost, roads.as_ref());
             return Some((r.clone(), p, cf));
         }
         // Divisions just sent (by a command) have their weeks of transit worked out here.
@@ -1126,6 +1130,30 @@ pub fn fight_week(
         }
         cf.uncovered = open.into_iter().collect();
         men_on.insert(key, v);
+    }
+    // The road to the line: of the men a stretch would have, those who had the time to arrive.
+    // The player's contingents say it by themselves.
+    if let Some(roads) =
+        super::opening::Roads::of(setup, world, &out.fighting, &out.ended, date.to_days())
+    {
+        let mut at: BTreeMap<(u16, u16), usize> = BTreeMap::new();
+        let mut curves: BTreeMap<(u16, u16), Option<super::opening::Curve>> = BTreeMap::new();
+        for &(_, _, a, b) in &segments {
+            for (c, e) in [(a, b), (b, a)] {
+                let key = (c, theatre(c, e));
+                let i = at.entry(key).or_default();
+                if key.1 == u16::MAX
+                    && !(Some(c) == player && fronts.is_some() && contingents.is_some())
+                    && let Some(curve) = (curves.entry((c, e)))
+                        .or_insert_with(|| roads.on_the_way(c, e))
+                        .as_ref()
+                    && let Some(m) = men_on.get_mut(&key).and_then(|v| v.get_mut(*i))
+                {
+                    *m = super::opening::there(curve, *m);
+                }
+                *i += 1;
+            }
+        }
     }
     // Where a second-generation army puts its mobile class (item 12): the segment where the
     // enemy is weakest per km, as the third generation's focus, without the concentration of

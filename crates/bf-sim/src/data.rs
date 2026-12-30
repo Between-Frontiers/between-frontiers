@@ -1864,6 +1864,13 @@ impl GameData {
                     .and_then(|c| c.fronts.clone())
                     .filter(|_| switches.fronts)
                     .map(Arc::new),
+                opening: self
+                    .war
+                    .as_ref()
+                    .and_then(|w| w.conduct.as_ref())
+                    .and_then(|c| c.fronts.clone())
+                    .filter(|_| switches.march_to_the_line)
+                    .map(Arc::new),
                 theatres: self
                     .theatres
                     .clone()
@@ -1889,7 +1896,8 @@ impl GameData {
                                 && self.theatres.is_some(),
                         })
                     }),
-                centre_km: if switches.fronts || switches.supply_path {
+                centre_km: if switches.fronts || switches.supply_path || switches.march_to_the_line
+                {
                     self.state_centres_km()
                 } else {
                     BTreeMap::new()

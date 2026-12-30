@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use super::catalogue::{Domain, Military, Mobility};
 use super::fronts::{CountryFronts, FrontForce, FrontRules, Kind, Place, rail_weeks};
 use super::moves::{March, MoveSetup, Net};
+use super::opening::Roads;
 use super::state::{CountryWar, Formation};
 use super::theatres::Theatres;
 use crate::demography::communities::apportion;
@@ -973,10 +974,64 @@ fn front_theatre(theatres: &Theatres, cf: &CountryFronts, id: u32) -> Option<u8>
     cf.front(id)?.states.iter().find_map(|s| theatres.of(*s))
 }
 
+impl CountryContingents {
+    /// Who a front that opens calls, of those at the places `mine`, and when each arrives
+    /// (`war::opening`): the army of peace by the road from where it is raised, those of the
+    /// reserve from their base. The guard of the border is a contingent of its own, detached from
+    /// the one it was part of. (contingent, where it stood, front, weeks).
+    fn call(
+        &mut self,
+        g: &Ground,
+        bases: &BTreeMap<u8, u16>,
+        cf: &CountryFronts,
+        roads: &Roads,
+        (front, theatre): (u32, u8),
+        mine: &[usize],
+    ) -> Vec<(u32, Stand, u32, u16)> {
+        let Some(enemy) = cf.front(front).map(|f| f.enemy) else {
+            return Vec::new();
+        };
+        let (reserve, peace): (Vec<usize>, Vec<usize>) = mine
+            .iter()
+            .partition(|&&i| self.list[i].stand == Stand::Reserve);
+        let mut out: Vec<(u32, Stand, u32, u16)> = (reserve.into_iter())
+            .map(|i| {
+                let c = &self.list[i];
+                let w = g.weeks(cf, bases, c, Stand::Reserve, Stand::Front(front));
+                (c.id, Stand::Reserve, front, w)
+            })
+            .collect();
+        let gone = roads.at_war(self.country, enemy).unwrap_or(0);
+        let curve = roads.theatre(g.theatres, self.country, enemy, theatre, gone);
+        let mut ids: Vec<u32> = peace.into_iter().map(|i| self.list[i].id).collect();
+        ids.sort_unstable();
+        let (weeks, cut) = super::opening::plan(self, &ids, &curve);
+        if let Some((id, n)) = cut
+            && self.list.len() < MOST
+            && let Some(i) = self.list.iter().position(|c| c.id == id)
+        {
+            let (cohesion, pinned) = (self.list[i].cohesion, self.list[i].pinned);
+            let parts = self.list[i].take(n);
+            self.list[i].full = (self.list[i].full - n).max(self.list[i].elements());
+            let guard = self.raise(n, theatre, Stand::Theatre);
+            guard.parts = parts;
+            guard.cohesion = cohesion;
+            guard.pinned = pinned;
+            out.push((guard.id, Stand::Theatre, front, 0));
+        }
+        out.extend(
+            weeks
+                .into_iter()
+                .map(|(id, w)| (id, Stand::Theatre, front, w)),
+        );
+        out
+    }
+}
+
 /// The week of a war, once the fronts followed the line: `before` had the fronts of last week
 /// and `lost` those that lost ground. A front just opened takes the contingents standing in its
 /// theatre and the reserve there (at the start of the war, shared among the fronts by their
-/// states). Then a week of the journeys, and the reserve's part to the front that lost most.
+/// states), at once or, with `roads`, each when it arrives. Then a week of the journeys, and the reserve's part to the front that lost most.
 pub fn week(
     g: &Ground,
     bases: &BTreeMap<u8, u16>,
@@ -984,7 +1039,10 @@ pub fn week(
     cf: &mut CountryFronts,
     before: &BTreeSet<u32>,
     lost: &BTreeSet<u32>,
+    roads: Option<&Roads>,
 ) {
+    // Those a front that opens calls from far: where they stood and the weeks they take.
+    let mut called: Vec<(u32, Stand, u32, u16)> = Vec::new();
     let mut opened: BTreeMap<u8, Vec<(u32, usize)>> = BTreeMap::new();
     for f in cf.fronts.iter().filter(|f| !before.contains(&f.id)) {
         if let Some(t) = front_theatre(g.theatres, cf, f.id) {
@@ -1005,8 +1063,14 @@ pub fn week(
         let shares = apportion(here.len() as i64, &weights);
         let mut here = here.into_iter();
         for (&(id, _), n) in fronts.iter().zip(shares) {
-            for i in here.by_ref().take(n as usize) {
-                cc.list[i].stand = Stand::Front(id);
+            let mine: Vec<usize> = here.by_ref().take(n as usize).collect();
+            match roads {
+                None => {
+                    for i in mine {
+                        cc.list[i].stand = Stand::Front(id);
+                    }
+                }
+                Some(roads) => called.extend(cc.call(g, bases, cf, roads, (id, *t), &mine)),
             }
         }
     }
@@ -1019,6 +1083,19 @@ pub fn week(
             && let Some(t) = front_theatre(g.theatres, cf, id)
         {
             c.theatre = t;
+        }
+    }
+    let mut order = cc.next_order();
+    for (id, from, front, weeks) in called {
+        let Some(c) = cc.list.iter_mut().find(|c| c.id == id) else {
+            continue;
+        };
+        c.stand = Stand::Front(front);
+        c.transit = weeks;
+        if weeks > 0 && g.moves.is_some() {
+            c.from = Some(from);
+            c.march = Some(March::by_rail(c.theatre, order, weeks));
+            order += 1;
         }
     }
     cf.reinforced = None;

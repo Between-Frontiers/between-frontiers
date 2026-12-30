@@ -4234,6 +4234,33 @@ iguais: com 3.500 elementos de um tipo, uma divisão de 15 vale 4 milésimos, 14
 somam primeiro e a conta tem um só arredondamento. Os contingentes já contam assim. Código em
 `war::fronts::forces`.
 
+**A viagem até a frente (atrás de `march_to_the_line`, desligada).** Sem ela, o exército de paz
+inteiro está na linha no dia da declaração, o do jogador e o da IA. Com ela, cada exército mora onde
+mora o seu povo:
+- **Quem já está lá:** a parte que sai dos estados que tocam o inimigo, pela população. É a guarnição
+  da fronteira, e nenhum valor é novo. País de um estado só está todo na linha.
+- **Quem vem:** os homens de cada outro estado viajam pela conta da reserva (`fronts.rail_km_per_week`,
+  1.000 km por semana, uma semana no mínimo). O Brasil contra o Paraguai tem 3 % no primeiro dia, e os
+  últimos chegam em três semanas.
+- **Quem luta noutra frente** sai de lá: a viagem conta da linha antiga até a nova, para quem teve
+  tempo de chegar à antiga. O aliado que entra depois conta desde a entrada dele.
+- **A IA** luta em cada trecho só com quem já chegou, e quem não chegou não luta em lugar nenhum. A
+  decisão de atacar já usa o fogo que está ali.
+- **O jogador** vê contingentes inteiros. A frente que abre chama os que estão parados no teatro, na
+  ordem do número; cada um chega na semana em que chegaria o homem do meio dele, e a soma segue a mesma
+  curva. A guarnição vira um contingente próprio, destacado do primeiro, com os homens exatos. A
+  reserva vem da base do teatro. Quem está noutra frente fica nela.
+- **Trecho sem ninguém:** o inimigo avança como em qualquer trecho vazio, no máximo na velocidade da
+  tropa dele, e só toma o estado quando passa a profundidade do estado.
+- **Antes de declarar**, a crise diz quantos homens seus estarão na fronteira no primeiro dia, quantos
+  vêm e em quantas semanas, quantos estão noutra frente e quantos o inimigo tem lá.
+- Na guerra de uma colônia contra a metrópole nada muda: os homens já moram onde lutam.
+- Limites: a curva é do exército do país, não de cada trecho; quando uma de duas guerras acaba, os
+  homens da IA passam à outra de uma vez.
+
+Código em `war::opening`, `war::fight::fight_week` e `war::contingents::week`; testes em
+`tests/march_to_the_line.rs`.
+
 **Reassentamento (GC7, atrás de `resettlement`, desligada).** É decisão rara do jogador, com os
 custos humanos à vista. Código em `war::resettle`; dado em `data/military/war.ron`,
 `colonial.resettle`.
