@@ -55,8 +55,8 @@ fn men(d: &GameData, w: &GameWorld, tag: &str) -> i64 {
         .sum()
 }
 
-/// Off, the armies of the local file have no men; on, each has the men of its rows, and the
-/// countries forces.ron has keep theirs. Panama and Iceland (no army) and Tibet (no
+/// Off, the armies of the local file have no men; on, each has the men of its rows over those
+/// `forces.ron` gives it, and the countries only there keep theirs. Panama and Iceland (no army) and Tibet (no
 /// source) stay out.
 #[test]
 fn the_armies_left_out_come_from_the_file() {
@@ -69,8 +69,10 @@ fn the_armies_left_out_come_from_the_file() {
     assert_eq!(rows.len(), 19, "{rows:?}");
     assert!(rows.contains(&("ETH".to_owned(), 5000)), "{rows:?}");
     for (tag, n) in &rows {
-        assert_eq!(men(&off, &w0, tag), 0, "{tag} off");
-        assert_eq!(men(&on, &w1, tag), *n, "{tag} on");
+        // Uruguay has the crews of its three ships in `forces.ron`; the rest have nobody.
+        let before = men(&off, &w0, tag);
+        assert_eq!(before > 0, tag == "URY", "{tag} off");
+        assert_eq!(men(&on, &w1, tag), before + n, "{tag} on");
     }
     for tag in ["FRA", "CHL", "GER"] {
         assert_eq!(men(&off, &w0, tag), men(&on, &w1, tag), "{tag}");
