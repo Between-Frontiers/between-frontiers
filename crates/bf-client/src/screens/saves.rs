@@ -235,6 +235,7 @@ fn unreadable(shared: &Shared, r: &saves::Readable) -> Option<String> {
                 .i18n
                 .tr_args("saves-damaged", &[("error", Arg::String(shared.tr(cause)))]),
         ),
+        saves::Readable::Missing => Some(shared.tr("saves-missing")),
     }
 }
 
@@ -780,6 +781,7 @@ fn card(
                 half(left, false),
                 RichText::new(shared.tr(match state.readable.get(i) {
                     Some(saves::Readable::Damaged(_)) => "saves-damaged-short",
+                    Some(saves::Readable::Missing) => "saves-missing-short",
                     _ => "saves-unreadable-short",
                 }))
                 .font(theme::sans(size::SMALL))
@@ -1276,7 +1278,7 @@ fn new_form(
                 .world
                 .as_ref()
                 .map(|w| w.start)
-                .unwrap_or(laplace_schelling::calendar::Date::new(1925, 1, 1));
+                .unwrap_or(saves::START);
             match saves::create_with(&dir, &name, seed, start, rule) {
                 Ok(save) => *out = Some(Transition::Pick(save)),
                 Err(e) => state.error = Some(io_error(shared, e)),
