@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::treaty::{Clause, ClauseKind, Proposal, Side};
-use bf_sim::war::sea::{FleetMission, FleetOrder, mission_of, port_zones};
+use bf_sim::war::sea::{
+    FleetMission, FleetOrder, TaskForce, mission_of, port_zones, share_for, ships_of_forces,
+};
 use laplace_schelling::Date;
 
 fn data(on: bool) -> GameData {
@@ -132,6 +134,46 @@ fn the_navy_takes_the_mission_given() {
     });
     back.sim.run_until(Date::new(1925, 4, 8));
     assert!(back.world().war.fleet_missions.is_empty());
+}
+
+/// The number of ships asked for is the number the task force has, whatever the generations they
+/// are of; and two task forces never have the same ship.
+#[test]
+fn a_task_force_has_the_ships_asked_for() {
+    let d = data(true);
+    let mut w = d.new_world();
+    let mil = d.rules().war.unwrap().0;
+    let mut mixed = 0;
+    for tag in ["BRA", "GBR", "USA", "ITA", "CHL"] {
+        let c = index(&w, tag);
+        for t in mil
+            .types
+            .iter()
+            .filter(|t| t.domain == bf_sim::war::Domain::Sea)
+        {
+            let of: Vec<u64> = w.war.countries[usize::from(c)]
+                .formations
+                .iter()
+                .filter(|f| mil.types[usize::from(f.unit)].key == t.key)
+                .map(|f| f.elements.to_int_floor() as u64)
+                .collect();
+            let total: u64 = of.iter().sum();
+            mixed += usize::from(of.iter().filter(|n| **n > 0).count() > 1);
+            for n in 1..=total {
+                let force = |id, ships| TaskForce {
+                    country: c,
+                    id,
+                    share: vec![(t.key.clone(), share_for(ships, total))],
+                    ..TaskForce::default()
+                };
+                w.war.fleet_missions = vec![force(1, n), force(2, total - n)];
+                let ships = ships_of_forces(&mil, &w, c);
+                assert_eq!(ships[0].1[0].1, n, "{tag}: {n} of {of:?} {}", t.key);
+                assert_eq!(ships[1].1[0].1, total - n, "{tag}: the rest of {of:?}");
+            }
+        }
+    }
+    assert!(mixed > 0, "a type in more than one generation");
 }
 
 /// MF1: a task force takes its share; the ships left follow the natural rule. Half the
@@ -262,4 +304,129 @@ fn a_bombarding_force_adds_fire_to_the_coast() {
         .map(|x| x.2)
         .expect("the bombardment");
     assert!(fire.is_positive());
+}
+
+/// Every war ends, as a peace leaves the world.
+fn peace(s: &mut Session) {
+    s.sim.world_mut().war.conflicts.wars.clear();
+}
+
+fn weeks_later(s: &mut Session, weeks: i64) {
+    let days = s.clock().date.to_days() + weeks * 7;
+    s.sim.run_until(Date::from_days(days));
+}
+
+/// A zone that takes Britain's navy several weeks to reach.
+fn far_zone(d: &GameData) -> u16 {
+    let s = at_war(d, None);
+    let home = port_zones(d.seas.as_ref().unwrap(), s.world(), index(s.world(), "GBR"));
+    let zones = d.seas.as_ref().unwrap().file.zones.len() as u16;
+    (1..=zones).rev().find(|z| !home.contains(z)).unwrap()
+}
+
+fn force(s: &Session) -> TaskForce {
+    s.world().war.fleet_missions[0].clone()
+}
+
+/// The peace ends the mission and not the task force: it keeps its ships, sails back to its own
+/// gateway for the weeks of the distance, and waits in port.
+#[test]
+fn a_peace_brings_the_task_force_home() {
+    let d = data(true);
+    let far = far_zone(&d);
+    let mut s = at_war(&d, Some(FleetOrder::Control { zone: far }));
+    let out = force(&s);
+    let way = out.sailing.expect("on its way").1;
+    assert!(way > 2, "the zone is far: {way} weeks");
+    weeks_later(&mut s, i64::from(way) + 1);
+    assert_eq!((force(&s).at, force(&s).sailing), (Some(far), None));
+
+    peace(&mut s);
+    weeks_later(&mut s, 1);
+    let t = force(&s);
+    assert_eq!(t.share, out.share, "the task force stays as it was formed");
+    assert_eq!(t.mission, FleetMission::InPort);
+    let (home, left) = t.sailing.expect("sailing home");
+    assert_eq!(t.at, None);
+    assert_ne!(home, far);
+    assert!(left > 2, "the way back takes weeks: {left}");
+    assert!(s.world().war.sea.is_empty(), "no station in peace");
+    weeks_later(&mut s, i64::from(left) - 1);
+    assert_eq!(force(&s).sailing, Some((home, 1)));
+    weeks_later(&mut s, 1);
+    assert_eq!((force(&s).at, force(&s).sailing), (None, None), "in port");
+}
+
+/// Recalled half way, a task force sails back only the weeks it sailed.
+#[test]
+fn a_peace_half_way_brings_it_back_the_way_it_went() {
+    let d = data(true);
+    let mut s = at_war(&d, Some(FleetOrder::Control { zone: far_zone(&d) }));
+    weeks_later(&mut s, 1);
+    let before = force(&s);
+    peace(&mut s);
+    weeks_later(&mut s, 1);
+    let left = force(&s).sailing.map_or(0, |(_, w)| w);
+    assert!(left <= 2, "{left} weeks back, from {before:?}");
+}
+
+/// What is ordered in peace waits for the war it is ordered for.
+#[test]
+fn an_order_given_in_peace_waits_for_the_war() {
+    let d = data(true);
+    let far = far_zone(&d);
+    let mut s = at_war(&d, None);
+    let wars = s.world().war.conflicts.wars.clone();
+    peace(&mut s);
+    s.submit(GameCommand::SetFleetMission {
+        tag: "GBR".into(),
+        force: 1,
+        share: whole(&d),
+        mission: FleetOrder::Control { zone: far },
+    });
+    weeks_later(&mut s, 3);
+    let t = force(&s);
+    assert_eq!(t.mission, FleetMission::Control { zone: far });
+    assert_eq!((t.at, t.sailing), (None, None));
+    s.sim.world_mut().war.conflicts.wars = wars;
+    weeks_later(&mut s, 1);
+    assert!(force(&s).sailing.is_some_and(|(z, _)| z == far));
+}
+
+/// At war with two enemies, the peace with one ends the missions that name it, and only those.
+#[test]
+fn a_peace_with_one_enemy_ends_the_missions_against_it() {
+    let d = data(true);
+    for (order, stays) in [
+        (
+            FleetOrder::Blockade {
+                enemy: "ITA".into(),
+            },
+            false,
+        ),
+        (FleetOrder::Control { zone: far_zone(&d) }, true),
+    ] {
+        let mut s = at_war(&d, Some(order.clone()));
+        let before = force(&s).mission;
+        let tur = index(s.world(), "TUR");
+        let wars = &mut s.sim.world_mut().war.conflicts.wars;
+        wars[0].side_b = vec![tur];
+        weeks_later(&mut s, 1);
+        let now = force(&s).mission;
+        let expected = if stays { before } else { FleetMission::InPort };
+        assert_eq!(now, expected, "{order:?}");
+    }
+}
+
+/// Paraguay has no coast: no zone to blockade it at.
+#[test]
+fn a_country_without_a_coast_has_no_gateway() {
+    let d = data(true);
+    let mut s = at_war(&d, None);
+    let (gbr, pry) = (index(s.world(), "GBR"), index(s.world(), "PRY"));
+    s.sim.world_mut().war.conflicts.wars[0].side_b = vec![pry];
+    let rules = d.rules();
+    let sea = rules.fight.as_deref().unwrap().sea.as_deref().unwrap();
+    let v = bf_sim::war::sea::fleet_view(sea, s.world(), gbr, "1925-04-07");
+    assert_eq!(v.gateways, vec![(pry, None)]);
 }

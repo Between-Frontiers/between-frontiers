@@ -133,18 +133,14 @@ pub fn raiders(mil: &Military, world: &GameWorld) -> std::collections::BTreeMap<
         {
             continue;
         }
-        let Some(c) = world.war.countries.get(usize::from(t.country)) else {
-            continue;
-        };
-        let subs: u64 = c
-            .formations
-            .iter()
-            .filter(|f| mil.types[f.unit as usize].submerged)
-            .filter_map(|f| {
-                let key = &mil.types[f.unit as usize].key;
-                let per = t.share.iter().find(|(k, _)| k == key)?.1;
-                Some(f.elements.to_int_trunc().max(0) as u64 * u64::from(per) / 1000)
-            })
+        let submerged = |k: &str| mil.types.iter().any(|u| u.key == k && u.submerged);
+        let forces = super::sea::ships_of_forces(mil, world, t.country);
+        let ships = forces.into_iter().find(|(id, _)| *id == t.id);
+        let subs: u64 = ships
+            .into_iter()
+            .flat_map(|(_, by_type)| by_type)
+            .filter(|(k, _)| submerged(k))
+            .map(|(_, n)| n)
             .sum();
         if subs > 0 {
             *out.entry((t.country, enemy)).or_default() += subs;

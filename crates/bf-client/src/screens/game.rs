@@ -3904,6 +3904,15 @@ fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, t
                 toggle_war(state);
             }
         }
+        Goto::Fleet => {
+            state.pick = None;
+            if state.war.is_none() {
+                toggle_war(state);
+            }
+            if let Some(w) = &mut state.war {
+                w.tab = super::war::Tab::Fleet;
+            }
+        }
         Goto::Supplies => {
             super::forces::open_page(ctx, super::forces::Page::Supplies);
             folder(state, Tab::Forces);

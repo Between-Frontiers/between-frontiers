@@ -60,6 +60,7 @@ pub enum Kind {
     Slump,
     Fiscal,
     Ammunition,
+    IdleFleet,
     RivalMobilized,
     AgendaAgainst,
     PushAgainst,
@@ -98,6 +99,7 @@ impl Kind {
             Kind::Slump => "slump",
             Kind::Fiscal => "fiscal",
             Kind::Ammunition => "ammunition",
+            Kind::IdleFleet => "idle-fleet",
             Kind::RivalMobilized => "rival-mobilized",
             Kind::AgendaAgainst => "agenda-against",
             Kind::PushAgainst => "push-against",
@@ -156,6 +158,13 @@ pub enum What {
     SlumpOver(u32),
     /// The share of the ammunition asked for that the front gets.
     Ammunition(f64),
+    /// Task forces a new war finds in port, where the last peace sent them: the first one's
+    /// number, how many, and whether some enemy has a coast.
+    IdleFleet {
+        first: u16,
+        count: usize,
+        coast: bool,
+    },
     RivalMobilized {
         rival: String,
         /// The country has forces or a reserve to mobilize.
@@ -202,6 +211,8 @@ pub enum Goto {
     /// An entry of the Agendas, by its id.
     Entry(String),
     War,
+    /// The War window on the navy.
+    Fleet,
     Supplies,
     Mobilize,
     Money,
@@ -740,6 +751,24 @@ fn conflicts(snap: &Snapshot, out: &mut Vec<Event>) {
                 ..situation(group, Kind::War, Nature::Bad, what, Goto::War)
             });
         }
+    }
+    if let Some(v) = snap.fleet.as_deref()
+        && let idle = v.idle()
+        && let Some(&first) = idle.first()
+    {
+        let what = What::IdleFleet {
+            first,
+            count: idle.len(),
+            coast: !v.out_of_reach(),
+        };
+        let kind = Kind::IdleFleet;
+        out.push(situation(
+            "idle-fleet".into(),
+            kind,
+            Nature::Bad,
+            what,
+            Goto::Fleet,
+        ));
     }
     let ammunition = snap.war.as_deref().and_then(|v| v.ammunition.as_ref());
     if let Some(a) = ammunition.filter(|a| a.rationed) {

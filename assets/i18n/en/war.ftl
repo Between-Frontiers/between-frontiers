@@ -894,9 +894,9 @@ army-hold-regime = The form of government changed: the officer corps answers to 
 war-expedition-cut = Landing stopped: the route { $from }–{ $to } is cut at { $zone }, a zone the enemy controls.
 
 war-fleet = Fleet
-war-fleet-blockading = Stronger on the surface than { ART($country) }: it holds the way out of its sea and cuts the trade that passes there.
-war-fleet-home = Weaker on the surface than { ART($country) }: it stays at its own way out to sea, a fleet in being, without seeking battle.
-war-fleet-home-alone = The enemy has no fleet: yours stays at its own way out to sea.
+war-fleet-blockading = Stronger on the surface than { ART($country) }: it holds the zone most of the enemy's routes pass and cuts the trade that passes there.
+war-fleet-home = Weaker on the surface than { ART($country) }: it stays in the zone most of our routes pass, a fleet in being, without seeking battle.
+war-fleet-home-alone = The enemy has no fleet: yours stays in the zone most of our routes pass.
 war-fleet-ships = Ships
 war-fleet-zone = Zone
 war-fleet-zone-value = { $zone } · mission: control

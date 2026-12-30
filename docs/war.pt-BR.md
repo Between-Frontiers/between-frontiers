@@ -5505,6 +5505,12 @@ respondeu MF1 a MF6 pela recomendada, MF1 com forças-tarefa e MF2 com trânsito
   cada tipo de navio, pela chave do tipo, e uma missão. Os navios que nenhuma força-tarefa toma
   seguem a regra natural. A parcela é do número de navios de cada tipo naquela semana; as perdas
   saem de todos, por tipo e geração, como antes.
+  - **Navios inteiros:** a tela pede o número de navios, e a ordem leva a menor parcela que dá esse
+    número (`sea::share_for`), exata até mil navios do tipo. A semana conta a parcela sobre o tipo
+    inteiro: cada geração dá a sua parte, e o que falta sai de uma em uma (`sea::split`). Antes a
+    fração era cortada em cada geração: metade de um cruzador novo e um velho dava zero.
+  - Como a ordem guarda a parcela, um navio perdido ou entregue muda o número da força-tarefa na
+    mesma proporção.
 - **Missões:** regra natural, controlar uma zona, bloquear um inimigo, ficar no porto, e as três
   novas:
   - **escoltar (MF3):** na zona, enquanto a escolta tiver ao menos a superfície do inimigo
@@ -5522,6 +5528,15 @@ respondeu MF1 a MF6 pela recomendada, MF1 com forças-tarefa e MF2 com trânsito
   a 3.600 km por semana (12 nós, **valor de desenho**, `fleet.ron`); na viagem a força-tarefa não
   luta nem controla. Sai de onde está, ou da própria zona de saída na primeira vez. A regra
   natural toma posição na hora, como antes.
+- **Paz:** a força-tarefa continua montada, mas a missão que a guerra pôs no mar acaba e ela volta
+  ao porto (`sea::stand_down`), em semanas pela distância: as que já navegou desde o último posto
+  mais as dali até a própria zona de saída. A regra natural não é ordem e fica. O que foi ordenado
+  em paz espera a guerra seguinte. Chamada de novo no caminho de volta, soma as semanas que faltavam
+  à viagem nova. Na paz com um de vários inimigos, acabam só as missões que o nomeiam (bloquear,
+  atacar o comércio, bombardear um estado dele). Ficar no porto, na guerra, também é navegar de volta.
+- **Guerra nova:** nas oito primeiras semanas (**valor de desenho**), o Acompanhamento avisa da
+  força-tarefa que está no porto sem missão, e o clique abre a aba Marinha. Contra país sem litoral
+  não há zona a bloquear: a tela diz que a marinha só protege o comércio.
 - **A IA (MF6):** segue a regra natural; as missões dela vêm com a IA estratégica. Com a chave
   `ai_fleet`, escolta e ataca o comércio (FN14, "A frota da IA", abaixo).
 - **O que a tela precisa ler** (interface 2): `war::sea::fleet_view` (as forças-tarefa do país,

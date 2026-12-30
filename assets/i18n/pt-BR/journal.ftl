@@ -269,6 +269,14 @@ outliner-character-line = { $country }. { $role }
 outliner-character-movement = Movimento: { $name }
 outliner-character-group = Grupo: { $name }
 
+# A guerra nova que encontra a força-tarefa no porto.
+outliner-fleet = { $count ->
+    [one] Força-tarefa { $n } está no porto
+   *[other] { $count } forças-tarefa estão no porto
+}
+outliner-fleet-line = Sem missão desde a última paz.
+outliner-fleet-no-coast = O inimigo não tem litoral: só há comércio a proteger.
+
 # A munição da frente racionada (MU1).
 outliner-ammo = Munição racionada
 outliner-ammo-line = A frente recebe { $share } do que pede.
