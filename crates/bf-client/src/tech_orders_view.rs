@@ -167,6 +167,7 @@ pub fn read(
         programme: running(Form::Programme),
         moved: last.and_then(|l| {
             moved(l, w, c, month)
+                .filter(|x| seen_to_move(tree, l, x))
                 .or_else(|| (l.moved.clone()).filter(|x| (0..2).contains(&months(x.month, month))))
         }),
         ways,
@@ -196,7 +197,25 @@ fn moved(last: &OrdersView, w: &GameWorld, c: usize, month: (i32, u8)) -> Option
     })
 }
 
+/// Whether the screens tell the two stages apart: a prototype of what is taught is one more part of
+/// the way out of the idea ([`bf_sim::research::Tech::shown`]).
+fn seen_to_move(tree: &TechTree, last: &OrdersView, m: &Moved) -> bool {
+    let tech = &tree.techs[usize::from(m.tech)];
+    let shown = |stage| tech.shown(stage, Fixed::ZERO).0;
+    let was = [&last.order, &last.programme]
+        .into_iter()
+        .flatten()
+        .find(|o| o.tech == m.tech);
+    was.is_none_or(|was| shown(was.stage) != shown(m.stage))
+}
+
 impl OrdersView {
+    /// Stage and progress of `t` as the screens tell them.
+    pub fn shown(&self, tree: &TechTree, t: usize) -> (Stage, Fixed) {
+        let line = &self.techs[t];
+        tree.techs[t].shown(line.stage, line.progress)
+    }
+
     /// How an order of `t` with `share` and `priority` would go from today.
     pub fn forecast(&self, tree: &TechTree, t: usize, share: u16, priority: bool) -> Forecast {
         let line = &self.techs[t];

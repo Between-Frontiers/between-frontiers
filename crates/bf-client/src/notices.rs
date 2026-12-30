@@ -185,6 +185,7 @@ pub enum What {
     Ordered {
         tech: u16,
         stage: Stage,
+        form: bf_sim::tech_orders::Form,
     },
     LargeWork {
         building: String,
@@ -1076,6 +1077,7 @@ fn research(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
             What::Ordered {
                 tech: m.tech,
                 stage: m.stage,
+                form: m.form,
             },
             Goto::Tech(m.tech),
             on,

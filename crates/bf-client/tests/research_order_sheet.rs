@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
+use bf_client::screens::notices::ordered_line;
 use bf_client::screens::research::ResearchResponse;
 use bf_client::screens::research_order::{self, Ask, Draft};
 use bf_client::sim::ResearchView;
@@ -126,4 +127,44 @@ fn an_order_without_room_may_be_cancelled() {
     let (h, _) = sheet(view, t);
     assert!(has(&h, "order-no-room"));
     assert!(!has(&h, "order-sign") && !has(&h, "order-cancel"));
+}
+
+/// In the player's game a practice is ordered as a product is. The screens give it no prototype: the
+/// order says nothing when it makes one, and that it is over when the practice works.
+#[test]
+fn a_practice_ordered_tells_only_the_stages_the_screens_show() {
+    let rules = data().rules();
+    let tree = data().tree.as_deref().unwrap();
+    let (w, c, t) = world("supermarket", Stage::Science);
+    assert!(tree.is_taught(t) && !tree.is_practice(t));
+    let first = read(&w, c, &rules, None);
+    assert_eq!(first.techs[t].may, Ok(Form::Order));
+    let (w, ..) = world("supermarket", Stage::Prototype);
+    let second = read(&w, c, &rules, Some(Arc::clone(&first)));
+    assert_eq!(second.moved, None);
+    let (at, done) = second.shown(tree, t);
+    assert_eq!(at, Stage::Science);
+    assert!(done > first.shown(tree, t).1);
+    let (w, ..) = world("supermarket", Stage::Industrial);
+    let third = read(&w, c, &rules, Some(second));
+    let moved = third.moved.as_ref().expect("the practice works");
+    assert_eq!((moved.form, moved.stage), (Form::Order, Stage::Industrial));
+    let line = ordered_line(moved.form, moved.stage, tree.is_taught(t));
+    assert_eq!(line, "notices-order-practice");
+
+    // A product's prototype is told, and a programme goes on past its first places.
+    let (w, _, t) = world("penicillin", Stage::Science);
+    let first = read(&w, c, &rules, None);
+    let (w, ..) = world("penicillin", Stage::Prototype);
+    let second = read(&w, c, &rules, Some(first));
+    let moved = second.moved.as_ref().expect("the prototype");
+    let line = |form, stage, taught| ordered_line(form, stage, taught);
+    assert_eq!(
+        line(moved.form, moved.stage, tree.is_taught(t)),
+        "notices-order-prototype"
+    );
+    assert_eq!(
+        line(Form::Programme, Stage::Industrial, true),
+        "notices-order-innovation"
+    );
 }

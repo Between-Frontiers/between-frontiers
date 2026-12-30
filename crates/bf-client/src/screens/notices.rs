@@ -529,8 +529,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             };
             (title, vec![i18n.tr(line)])
         }
-        What::Ordered { tech, stage } => {
-            use bf_sim::research::Stage;
+        What::Ordered { tech, stage, form } => {
             let t = usize::from(*tech);
             let known = src.tree.filter(|tree| t < tree.techs.len());
             let title = match known {
@@ -542,12 +541,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 }
                 None => i18n.tr("notices-tech"),
             };
-            let line = match (known.is_some_and(|tree| tree.is_taught(t)), stage) {
-                (false, Stage::Prototype) => "notices-order-prototype",
-                (false, _) => "notices-order-industry",
-                (true, Stage::Industrial) => "notices-order-innovation",
-                (true, _) => "notices-order-everywhere",
-            };
+            let line = ordered_line(*form, *stage, known.is_some_and(|tree| tree.is_taught(t)));
             (title, vec![i18n.tr(line)])
         }
         What::LargeWork { building, state } => {
@@ -758,5 +752,24 @@ mod tests {
         assert_eq!(room(screen, at, Some(bar), Some(left)), None);
         let r = room(screen, at, Some(bar), Some(queue)).expect("a room");
         assert!(r.top() > bar.bottom() && r.right() <= queue.left() && r.width() > 400.0);
+    }
+}
+
+/// What the stage an ordered technology reached means, and whether the state goes on paying: an
+/// order ends in industry, a public programme when everyone has it. `taught` is what the screens
+/// call a practice, which may be ordered as a product is (`Switches::practice_path` off).
+pub fn ordered_line(
+    form: bf_sim::tech_orders::Form,
+    stage: bf_sim::research::Stage,
+    taught: bool,
+) -> &'static str {
+    use bf_sim::research::Stage;
+    use bf_sim::tech_orders::Form;
+    match (form, stage) {
+        (Form::Order, Stage::Prototype) => "notices-order-prototype",
+        (Form::Order, _) if taught => "notices-order-practice",
+        (Form::Order, _) => "notices-order-industry",
+        (Form::Programme, Stage::Industrial) => "notices-order-innovation",
+        (Form::Programme, _) => "notices-order-everywhere",
     }
 }

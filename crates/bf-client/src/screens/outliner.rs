@@ -529,13 +529,13 @@ fn ordered(ui: &mut Ui, src: &Sources<'_>, tree: &TechTree, out: &mut Response) 
     for (id, tip, o) in both {
         let Some(o) = o else { continue };
         let t = usize::from(o.tech);
-        let line = &v.techs[t];
-        let Some(next) = line.stage.next(tree.is_taught(t)) else {
+        let (at, done) = v.shown(tree, t);
+        let Some(next) = at.next(tree.is_taught(t)) else {
             continue;
         };
         let name = i18n.tr(&format!("tech-{}", tree.techs[t].key));
         let stage = i18n.tr(&format!("tech-stage-{}", tree.stage_key(t, next)));
-        let done = line.progress.to_f64_lossy();
+        let done = done.to_f64_lossy();
         let right = format!("{stage} · {}", value(i18n, Value::Share(done)));
         let left = i18n.tr_args("outliner-order", &[("tech", Arg::String(name.clone()))]);
         let (rect, resp) = row(ui, 24.0, &left);

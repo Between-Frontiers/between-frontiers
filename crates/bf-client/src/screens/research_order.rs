@@ -136,7 +136,7 @@ pub fn show(
             bf_ui_kit::small(ui, &said);
         }
         bf_ui_kit::gap(ui, space::XS);
-        let programme = tree.is_taught(t);
+        let programme = tree.is_practice(t);
         let title = i18n.tr(if programme {
             "order-programme-title"
         } else {
@@ -222,7 +222,7 @@ fn refused(ui: &mut Ui, cx: &Cx<'_>, refusal: &Refusal, out: &mut ResearchRespon
         Refusal::Done => {
             bf_ui_kit::body(
                 ui,
-                &i18n.tr(if cx.tree.is_taught(cx.t) {
+                &i18n.tr(if cx.tree.is_practice(cx.t) {
                     "order-done-practice"
                 } else {
                     "order-done"
@@ -328,11 +328,11 @@ fn sign(
 /// What an order under way has done so far.
 fn so_far(ui: &mut Ui, cx: &Cx<'_>, o: &Running) {
     let i18n = cx.i18n;
-    let line = &cx.orders.techs[cx.t];
-    let next = (line.stage.next(cx.tree.is_taught(cx.t))).unwrap_or(line.stage);
+    let (at, done) = cx.orders.shown(cx.tree, cx.t);
+    let next = (at.next(cx.tree.is_taught(cx.t))).unwrap_or(at);
     let next = cx.tree.stage_key(cx.t, next);
     let next = i18n.tr(&format!("tech-stage-{next}"));
-    let done = line.progress.to_f64_lossy();
+    let done = done.to_f64_lossy();
     let name = cx.said("order-toward", &[("stage", next)]);
     figures::meter(ui, &name, &cx.pct(done, 0), Some(done), "");
     let since = month_year(i18n, o.since);
@@ -442,7 +442,7 @@ fn order<'a>(
     let spent = now.map_or(0.0, |o| o.spent.to_f64_lossy()) + f.spent.to_f64_lossy();
     let rows = [
         (
-            v.techs[cx.t].stage == Stage::Science,
+            v.techs[cx.t].stage == Stage::Science && !cx.tree.is_taught(cx.t),
             "order-prototype",
             [cx.date(f.without), cx.date(f.prototype)],
         ),

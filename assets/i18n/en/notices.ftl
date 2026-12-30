@@ -97,6 +97,7 @@ notices-practice-line = The practice already works.
 notices-order-title = { $tech }: { $stage }
 notices-order-prototype = The prototype ordered is ready; the order goes on to industry
 notices-order-industry = Industry can use it now; the order is over
+notices-order-practice = The practice works; the order is over
 notices-order-innovation = The practice works; the programme goes on to the whole country
 notices-order-everywhere = The whole country applies it; the programme is over
 notices-work-line = Large public work completed.
