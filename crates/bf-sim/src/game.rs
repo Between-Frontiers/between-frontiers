@@ -3587,6 +3587,10 @@ pub struct Switches {
     /// `fronts`. Off: each division's share is rounded to a thousandth first, so the fronts do
     /// not add up to the army and a force under half a thousandth of it is no men at all.
     pub exact_front_share: bool,
+    /// Every aircraft of a country over one segment of its fronts (`war::calc::whole_share`), with
+    /// `war`. Off: the division among the segments drops the remainder, so a country with fewer
+    /// aircraft of a kind than segments has none of them in the air.
+    pub exact_air_share: bool,
     /// 3b, the refill by the class (`war::ByClassRule::refill`, with `peace_army_by_class`): the
     /// men a January brings in, the class that leaves and the growth together, are at most the
     /// share of the class the law takes. Off: 1a's step bounds only the net change, and an army
@@ -4391,6 +4395,7 @@ impl Switches {
         "essential_men",
         "exact_front_fire",
         "exact_front_share",
+        "exact_air_share",
         "contingent_moves",
         "theatre_goals",
         "expedition_by_contingent",
@@ -4805,6 +4810,7 @@ impl Switches {
             "mobilization_levels" => self.mobilization_levels = true,
             "exact_front_fire" => self.exact_front_fire = true,
             "exact_front_share" => self.exact_front_share = true,
+            "exact_air_share" => self.exact_air_share = true,
             "peace_refill_by_class" => self.peace_refill_by_class = true,
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,

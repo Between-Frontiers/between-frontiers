@@ -5548,6 +5548,14 @@ Mediterrâneo ocidental".
 
 **Ar em terra.**
 - Os aviões de cada país se repartem igualmente pelos segmentos dele.
+- **A sobra da divisão (atrás de `exact_air_share`, desligada).** A conta era por tipo e geração,
+  em inteiros, e jogava a sobra fora: 20 caças em 7 segmentos voavam como 14, e 6 caças em 7
+  segmentos não voavam. Com a chave, a sobra vai um avião por segmento, cada tipo começando onde o
+  anterior parou; a soma dá o total do país e nenhum segmento tem mais que um avião a mais que
+  outro. O segmento que recebe o primeiro anda um por semana. Limite: a perda de cada segmento
+  ainda arredonda para baixo; a 4 % por semana em forças iguais, menos de 25 aviões num segmento não
+  perdem nenhum (menos de 13, contra um inimigo que domina o ar). Código em
+  `war::calc::whole_share`.
 - Em cada segmento, `air_step` dá a superioridade, que entra no termo `air` do `LandSide`, no
   lugar do 0,5 neutro (peso `air_weight`, 25%). As perdas saem das formações.
 - O ataque ao solo somado ao fogo fica de fora: o poder aéreo está em valor de equipamento, o

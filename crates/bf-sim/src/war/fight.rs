@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::calc::{
     AirGroup, AirSide, LandField, LandSide, Posture, Segment, TerrainMix, air_step, apportion,
-    land_step, pursuit_km,
+    land_step, pursuit_km, whole_share,
 };
 use super::catalogue::{Domain, Military, Mobility, Terrain};
 use super::doctrine::Generation;
@@ -84,6 +84,8 @@ pub struct FightSetup {
     pub exact_front_fire: bool,
     /// `Switches::exact_front_share`: the share of the army on a front in one rounding.
     pub exact_front_share: bool,
+    /// `Switches::exact_air_share`: every aircraft of a country flies over one of its segments.
+    pub exact_air_share: bool,
 }
 
 /// The war on land, saved and hashed only when not empty.
@@ -1241,7 +1243,8 @@ pub fn fight_week(
         })
         .collect();
     // The air over the fronts (slice C2): each country's aircraft spread evenly over its
-    // segments; on each, `air_step` gives the superiority the land step reads.
+    // segments; on each, `air_step` gives the superiority the land step reads. With
+    // `exact_air_share` the aircraft left over by the division fly too, one a segment.
     let mut air_segs: BTreeMap<u16, u64> = BTreeMap::new();
     for &(_, _, a, b) in &segments {
         *air_segs.entry(a).or_default() += 1;
@@ -1278,15 +1281,27 @@ pub fn fight_week(
             (!groups.is_empty()).then_some((c, (groups, training)))
         })
         .collect();
-    let air_side = |c: u16| -> (AirSide, Vec<(u16, u8)>) {
+    // The segment that takes the first of the aircraft left over moves on by one each week, so a
+    // handful of them does not always cover the same stretch.
+    let turn = date.to_days().div_euclid(7).unsigned_abs();
+    let air_side = |c: u16, seg: u64| -> (AirSide, Vec<(u16, u8)>) {
         let n = air_segs.get(&c).copied().unwrap_or(1).max(1);
+        // Each group's leftover starts where the one before it stopped, so the segments differ by
+        // one aircraft at most, all groups together.
+        let mut place = (seg + turn) % n;
         let mut groups = Vec::new();
         let mut keys = Vec::new();
         let mut training = Fixed::ONE;
         if let Some((ws, t)) = wings.get(&c) {
             training = *t;
             for (u, g, w) in ws {
-                let here = w.count / n;
+                let here = if setup.exact_air_share {
+                    let here = whole_share(w.count, n, place);
+                    place = (place + n - w.count % n) % n;
+                    here
+                } else {
+                    w.count / n
+                };
                 if here > 0 {
                     groups.push(AirGroup {
                         count: here,
@@ -1339,7 +1354,13 @@ pub fn fight_week(
             landing: false,
         }
     };
+    let mut air_next: BTreeMap<u16, u64> = BTreeMap::new();
     for &(from, into, a, b) in &segments {
+        let [air_a, air_b] = [a, b].map(|c| {
+            let k = air_next.entry(c).or_default();
+            *k += 1;
+            *k - 1
+        });
         let (ka, kb) = ((a, theatre(a, b)), (b, theatre(b, a)));
         let ia = *next.entry(ka).or_default();
         let ib = *next.entry(kb).or_default();
@@ -1427,7 +1448,7 @@ pub fn fight_week(
         }
         // The air over this segment: neutral (one half each) when neither side flies.
         if wings.contains_key(&a) || wings.contains_key(&b) {
-            let ((xa, a_keys), (xb, b_keys)) = (air_side(a), air_side(b));
+            let ((xa, a_keys), (xb, b_keys)) = (air_side(a, air_a), air_side(b, air_b));
             let o = air_step(&mil.rules, [&xa, &xb]);
             sa.air = o.superiority[0];
             sb.air = o.superiority[1];

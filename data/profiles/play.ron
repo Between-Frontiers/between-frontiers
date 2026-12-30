@@ -31,7 +31,7 @@
         "debtor_asks_relief", "demand_rest_as_debt", "demob_follows_war", "depot_ammunition", "market_mood",
         "no_army_no_orders", "peace_budget_pace", "peace_budget_gap", "founding_army", "depot_cap",
         "equip_abroad", "essential_men", "exact_front_fire",
-        "exact_front_share", "fiscal_capacity", "fallout_by_burst",
+        "exact_front_share", "exact_air_share", "fiscal_capacity", "fallout_by_burst",
         "fallout_deaths", "family_hours_unpaid", "farm_gap_closes", "farm_productivity_seed",
         "basics_by_own_goods", "state_firm_profit_once", "households_spend_spare",
         "cost_by_building", "upkeep_replaces_wear", "mechanized_works_by_technology",
