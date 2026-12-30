@@ -1,0 +1,50 @@
+name: Weekly budget
+on:
+  push:
+    branches: ["diag/gpt-budget"]
+permissions:
+  contents: read
+concurrency:
+  group: gpt-budget
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with: { components: clippy, }
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - run: cargo check --locked -p bf-sim -p bf-bench --all-targets
+      - run: cargo clippy --locked -p bf-sim -p bf-bench --all-targets -- -D warnings
+      - run: cargo test --locked -p bf-sim --lib -- econ::budget econ::construction econ::public econ::money game::tests::every_version_loads_with_its_hash
+      - run: cargo test --locked -p bf-sim --test profiles --test foreign_contract --test foreign_flow --test schools_on_account --test wiki_reference --test world_schema
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - run: cargo check --locked -p bf-client
+  rd1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - run: cargo build --locked --release -p bf-bench
+      - shell: bash
+        run: |
+          target/release/bf-bench --game --profile rd1 --years 10 --threads 1 --out rd1-10.json | tee rd1.log
+          grep -Fx 'final hash 7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68' rd1.log | tee -a "$GITHUB_STEP_SUMMARY"
