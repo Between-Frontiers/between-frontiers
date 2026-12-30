@@ -107,7 +107,7 @@ use crate::map::MapMode;
 pub enum Screen {
     Menu,
     Settings(Box<Screen>),
-    Saves(saves::State),
+    Saves(Box<saves::State>),
     Pick(pick::State),
     /// A campaign being opened.
     Loading(Box<loading::State>),
