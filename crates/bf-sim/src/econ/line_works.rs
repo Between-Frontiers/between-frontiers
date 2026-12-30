@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use super::catalogue::Catalogue;
 use super::power_lines::{Line, LineRequest, LineWork, PowerLinesRules, one_hand};
+use super::refusal::LineRefusal;
 use super::{Market, milli};
 use crate::game::GameWorld;
 use crate::research::{Stage, TechTree};
@@ -640,33 +641,46 @@ fn already(
 
 /// The work `q` asks for, if the country may string it now: its two regions touch and are in its
 /// hands, it knows the class, no other line goes up there and none of a stronger class stands.
-/// Whether it pays is the player's to judge.
+/// Whether it pays is the player's to judge. Else why not.
 pub fn order(
     cat: &Catalogue,
     tree: Option<&TechTree>,
     world: &GameWorld,
     q: &LineRequest,
-) -> Option<LineWork> {
-    let rules = cat.power_lines.as_deref()?;
+) -> Result<LineWork, LineRefusal> {
+    let rules = cat.power_lines.as_deref().ok_or(LineRefusal::Unknown)?;
     let state = &world.power_lines;
     let mi = usize::from(q.market);
     let (class, border) = (usize::from(q.class), (q.a, q.b));
     let regions = &world.econ.regions;
-    let (ra, rb) = (regions.get(q.a as usize)?, regions.get(q.b as usize)?);
-    let km = rules.km(ra.state, rb.state)?;
-    if q.circuits == 0
-        || !state.opened
-        || q.a >= q.b
-        || one_hand(world, q.a, q.b) != Some(mi)
-        || world.war.fighting.controller(q.a, q.market) != q.market
-        || open_classes(rules, tree, world, mi).get(class) != Some(&true)
-        || state.works.iter().any(|w| (w.a, w.b) == border)
-        || (state.lines.iter()).any(|l| (l.a, l.b) == border && l.class > q.class)
-    {
-        return None;
+    let ends = regions.get(q.a as usize).zip(regions.get(q.b as usize));
+    let (ra, rb) = ends.ok_or(LineRefusal::Apart)?;
+    let km = rules.km(ra.state, rb.state).ok_or(LineRefusal::Apart)?;
+    if q.a >= q.b {
+        return Err(LineRefusal::Apart);
     }
-    let needs = Needs::read(cat, rules, world)?;
-    let to = end_served(cat, world, &needs, q)?;
+    if [ra, rb].iter().any(|r| r.market != q.market) {
+        return Err(LineRefusal::Foreign);
+    }
+    if one_hand(world, q.a, q.b) != Some(mi)
+        || world.war.fighting.controller(q.a, q.market) != q.market
+    {
+        return Err(LineRefusal::Occupied);
+    }
+    if q.circuits == 0 || open_classes(rules, tree, world, mi).get(class) != Some(&true) {
+        return Err(LineRefusal::Unknown);
+    }
+    if state.works.iter().any(|w| (w.a, w.b) == border) {
+        return Err(LineRefusal::Underway);
+    }
+    if (state.lines.iter()).any(|l| (l.a, l.b) == border && l.class > q.class) {
+        return Err(LineRefusal::Stronger);
+    }
+    if !state.opened {
+        return Err(LineRefusal::NotYet);
+    }
+    let needs = Needs::read(cat, rules, world).ok_or(LineRefusal::Unknown)?;
+    let to = end_served(cat, world, &needs, q).ok_or(LineRefusal::Unknown)?;
     let from = if to == q.a { q.b } else { q.a };
     // No more than the other end has to spare, as in the offers.
     let strung = rules.classes[class].capacity * i64::from(q.circuits);
@@ -681,8 +695,9 @@ pub fn order(
     let (_, reaches) = already(rules, there, km, spare, need);
     let all = (space.min(spare) * rules.kept(q.class, km)).min(need);
     let load = (all - reaches).max(Fixed::ZERO);
-    let points = line_points(cat, rules, class, i64::from(q.circuits), km)?;
-    Some(LineWork {
+    let points = line_points(cat, rules, class, i64::from(q.circuits), km);
+    let points = points.ok_or(LineRefusal::Unknown)?;
+    Ok(LineWork {
         a: q.a,
         b: q.b,
         class: q.class,
@@ -718,7 +733,7 @@ impl System<GameWorld> for LineRequests {
     }
     fn compute(&self, _ctx: &TickCtx, world: &GameWorld) -> Vec<LineWork> {
         (world.power_lines.requests.iter())
-            .filter_map(|q| order(&self.cat, self.tree.as_deref(), world, q))
+            .filter_map(|q| order(&self.cat, self.tree.as_deref(), world, q).ok())
             .collect()
     }
     fn apply(&self, _ctx: &TickCtx, works: Vec<LineWork>, world: &mut GameWorld) {
