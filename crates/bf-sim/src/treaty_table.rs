@@ -255,8 +255,8 @@ pub fn week_of_requests(
     }
 }
 
-/// `Switches::peace_request_stays`: wars `ended` are over, and with them the requests to end them.
-/// Called while the wars are still in `world`.
+/// Wars `ended` are over, and with them the requests to the player to end them, whatever the
+/// switches. Called while the wars are still in `world`.
 pub fn drop_requests(world: &mut GameWorld, ended: &[u32], date: Date) {
     let wars = world.war.conflicts.wars.iter();
     let ids: Vec<u32> = wars
@@ -1475,7 +1475,7 @@ impl System<GameWorld> for TableWeek {
         }
         week_full(world, &self.cat, ctx.date, self.own_victory, self.end_years);
         if self.cat.even_peace {
-            crate::war::system::end_signed(world, ctx.date, self.cat.request_stays);
+            crate::war::system::end_signed(world, ctx.date);
         }
     }
 }

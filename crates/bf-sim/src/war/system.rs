@@ -2630,9 +2630,7 @@ impl System<GameWorld> for Forces {
                 }
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
             }
-            if keeps {
-                crate::treaty_table::drop_requests(world, ended, ctx.date);
-            }
+            crate::treaty_table::drop_requests(world, ended, ctx.date);
             leave_wars(world, ended);
         }
         if let Some(s) = changes.soldiers {
@@ -2730,7 +2728,7 @@ fn leave_wars(world: &mut GameWorld, ended: &[u32]) {
 
 /// `Switches::even_peace`: the wars whose peace the table signed today end today, before the day's
 /// border operations, and not in the next week of the forces.
-pub fn end_signed(world: &mut GameWorld, date: Date, requests_stay: bool) {
+pub fn end_signed(world: &mut GameWorld, date: Date) {
     let ended = super::fight::peace_signed(world, date, true);
     if ended.is_empty() {
         return;
@@ -2746,9 +2744,7 @@ pub fn end_signed(world: &mut GameWorld, date: Date, requests_stay: bool) {
     for c in &mut world.war.colonial {
         c.peace |= ended.contains(&c.war);
     }
-    if requests_stay {
-        crate::treaty_table::drop_requests(world, &ended, date);
-    }
+    crate::treaty_table::drop_requests(world, &ended, date);
     leave_wars(world, &ended);
 }
 

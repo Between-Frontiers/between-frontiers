@@ -50,7 +50,10 @@ fn demand() -> Proposal {
 /// Belgium at war with France, played, since 1 January 1925. The clock is on a Tuesday, the
 /// first Monday of the war run and Belgium's request open.
 fn asked(on: bool) -> Session {
-    let d = data(on);
+    asked_in(data(on))
+}
+
+fn asked_in(d: &GameData) -> Session {
     let mut w = d.new_world();
     let idx = |t: &str| w.countries.iter().position(|(_, c)| c.tag == t).unwrap() as u16;
     let (fra, bel) = (idx("FRA"), idx("BEL"));
@@ -228,10 +231,8 @@ fn it_goes_through_a_save() {
     assert_eq!(back.world().treaties.table, s.world().treaties.table);
 }
 
-#[test]
-fn it_goes_with_the_war() {
-    // The peace France proposes, signed with Belgium's request on the table.
-    let mut s = asked(true);
+/// France, played, proposes a peace that pays Belgium, with Belgium's request on the table.
+fn france_offers(s: &mut Session) {
     let amount = Fixed::from_int(1_000_000);
     let kind = ClauseKind::Payment { amount };
     s.submit(GameCommand::ProposeTreaty {
@@ -240,9 +241,35 @@ fn it_goes_with_the_war() {
         proposal: deal("FRA", "BEL", kind, Side::Senior, Side::Junior),
     });
     assert!(request(s.world(), "BEL", "FRA").is_some());
+}
+
+#[test]
+fn it_goes_with_the_war() {
+    // The war over, its request leaves the table, with the switch or without it.
+    for on in [true, false] {
+        let mut s = asked(on);
+        france_offers(&mut s);
+        week(&mut s, true);
+        let w = s.world();
+        assert!(w.war.conflicts.wars.is_empty(), "{:?}", w.treaties.table);
+        assert_eq!(open(&s), [], "switch {on}");
+        assert_eq!(closed(&s)[0].outcome, Outcome::Lapsed);
+    }
+}
+
+#[test]
+fn it_goes_with_a_war_that_ends_in_the_week_of_the_forces() {
+    // Without `even_peace` the war ends the week after the signature, by the other path.
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let rules = "war,crisis,forces,negotiation,ai_peace";
+    let d = GameData::load_with(&root, rules).unwrap_or_else(|e| panic!("{e}"));
+    let mut s = asked_in(&d);
+    france_offers(&mut s);
     week(&mut s, true);
-    let w = s.world();
-    assert!(w.war.conflicts.wars.is_empty(), "{:?}", w.treaties.table);
+    assert_eq!(s.world().war.conflicts.wars.len(), 1);
+    assert_eq!(open(&s).len(), 1, "the war goes on, and the request");
+    week(&mut s, true);
+    assert!(s.world().war.conflicts.wars.is_empty());
     assert_eq!(open(&s), []);
     assert_eq!(closed(&s)[0].outcome, Outcome::Lapsed);
 }

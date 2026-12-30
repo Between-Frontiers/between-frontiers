@@ -3921,7 +3921,8 @@ O pedido da IA ao jogador vencia em quatro semanas, contava como recusa e só vo
 - **Já não quer sair:** a primeira semana encurta o prazo, e a tela avisa o dia; na segunda, o
   pedido sai. Se voltar a querer nesse meio, o prazo volta a quatro semanas.
 - **O jogador respondeu:** a resposta vale, mesmo que quem pediu mude de ideia na mesma semana.
-- **A guerra acabou por outro caminho:** o pedido sai com ela.
+- **A guerra acabou por outro caminho:** o pedido sai com ela. Isto vale também com a chave
+  desligada, e só para o pedido feito ao jogador.
 
 A recusa do jogador fecha o pedido e barra o igual por 180 dias, como antes; um pedido retirado
 pode voltar na hora em que a IA pede de novo (`ask_weeks`). Não há campo novo no save: o aviso é
