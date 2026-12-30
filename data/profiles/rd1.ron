@@ -3,7 +3,7 @@
 // so the default hash does not move). `BF_PROFILE=rd1` when the data load, `bf-bench --profile
 // rd1` for a run; `BF_RULES` and `--rule` go on top.
 //
-// Measured: 10 years b0eaba7f, 101 years ad26ba8b (docs/rules-together.pt-BR.md, "O perfil da
+// Measured: 10 years 7c5e4305, 101 years 5e00c221 (docs/rules-together.pt-BR.md, "O perfil da
 // RD1"). `account_by_people` is out by the owner's decision AB1, the capital switches of CP1 by
 // CP2, and `wage_by_scarcity` by EW2 until CG1 is measured.
 // `shadow_ai` is out because it only records what the AI would do: the same hash without it, for
