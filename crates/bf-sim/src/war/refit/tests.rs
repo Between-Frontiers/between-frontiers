@@ -94,9 +94,7 @@ fn data() -> &'static (GameData, GameWorld, usize) {
             .iter()
             .position(|(_, c)| c.tag == "BRA")
             .unwrap();
-        for stage in &mut w.research.stage[ci] {
-            *stage = crate::research::Stage::Diffused;
-        }
+        w.research.stage[ci].fill(crate::research::Stage::Diffused);
         w.war.countries[ci] = CountryWar::default();
         (d, w, ci)
     })

@@ -146,10 +146,13 @@ pub(crate) fn retire(c: &mut CountryWar, unit: u16, mut n: Fixed, before: Option
     c.formations.retain(|f| f.elements.is_positive());
 }
 
+/// The generation country `ci` lays a type down in, given its choices: `(ci, type, choices)`.
+pub type Newest<'a> = dyn Fn(usize, u16, &[super::refit::Choice]) -> Option<u8> + 'a;
+
 /// January of `year`: the cohorts of every country follow its formations, those that reached
 /// their life retire, and the countries other than `player` order what retired, and `player` too
-/// for the types whose generation it chose (`war::refit`). `newest(ci, ty, choices)` gives the
-/// generation country `ci` lays type `ty` down in. The replacement is one for
+/// for the types whose generation it chose (`war::refit`). `newest` gives the
+/// generation it is laid down in. The replacement is one for
 /// one, which the treaties allowed (Washington, chapter II, part 3, section I (a)): the caps are
 /// not read, the force does not grow by it.
 pub fn year(
@@ -159,7 +162,7 @@ pub fn year(
     countries: &mut [CountryWar],
     year: i32,
     player: Option<usize>,
-    newest: &dyn Fn(usize, u16, &[super::refit::Choice]) -> Option<u8>,
+    newest: &Newest<'_>,
 ) -> ForceAges {
     let first = before.is_empty();
     let mut out = ForceAges::default();
