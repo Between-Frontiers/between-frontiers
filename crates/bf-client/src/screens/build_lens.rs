@@ -342,10 +342,10 @@ impl Lens {
 }
 
 /// A panel over the map that keeps the clicks on it; the height its content took.
-fn column(ui: &mut Ui, rect: Rect, name: &str, add: impl FnOnce(&mut Ui)) -> f32 {
+pub(super) fn column(ui: &mut Ui, rect: Rect, name: &str, add: impl FnOnce(&mut Ui)) -> f32 {
     keys::cover(ui, rect);
     super::frame(ui, rect, name);
-    let id = egui::Id::NULL.with(("bf-build", name));
+    let id = egui::Id::NULL.with(("bf-over-map", name));
     ui.interact(rect, id, Sense::click_and_drag());
     let inner = rect.shrink(space::MD);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));

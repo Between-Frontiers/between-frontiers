@@ -184,24 +184,21 @@ fn flat(f: &ForcesView) -> bool {
     uniform(&f.rows, |r| r.training)
 }
 
-/// The filter and the way to the orders, over the table. Where the army is in contingents, the
-/// choice between the forces by type and by theatre comes first, on a line of its own.
+/// The filter and the way to the orders, over the table. The way to the troops on the map comes
+/// first, on a line with the orders.
 pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    let by_theatre = cx.snap.army.is_some();
-    if by_theatre {
+    let troops = cx.snap.army.is_some() || cx.snap.fronts.is_some();
+    if troops {
         ui.horizontal(|ui| {
-            let options = [
-                (Step::Table, i18n.tr("contingents-by-type")),
-                (Step::Theatres, i18n.tr("contingents-by-theatre")),
-            ];
-            let tips = ["1", "2"].map(|n| keys::Tip::Item('V', format!("forces.view.{n}"), n));
-            keys::segmented(ui, &mut cx.orders.step, &options, &tips);
+            let b = Button::secondary(&i18n.tr("troops-link"))
+                .size(ButtonSize::Small)
+                .show(ui);
+            let tip = i18n.tr("troops-link-tip");
+            let b = b.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+            *cx.open_troops |= b.clicked() || keys::single(ui, "forces.troops", 'T', b.rect);
             buttons(ui, cx);
         });
-        if cx.orders.step == Step::Theatres {
-            return;
-        }
     }
     let options = FILTERS.map(|d| {
         let key = match d {
@@ -214,7 +211,7 @@ pub fn filter(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let tips = numbers.map(|n| keys::Tip::Item('F', format!("forces.filter.{n}"), n));
     ui.horizontal(|ui| {
         keys::segmented(ui, &mut cx.orders.table.filter, &options, &tips);
-        if !by_theatre {
+        if !troops {
             buttons(ui, cx);
         }
     });

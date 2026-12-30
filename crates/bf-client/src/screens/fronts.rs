@@ -1,23 +1,10 @@
-//! The war window's "Frentes" tab (switch `fronts`, the owner's FR1 to FR11): the player's drawn
-//! fronts and divisions.
+//! The player's drawn fronts (switch `fronts`, the owner's FR1 to FR11), in pieces for the troops'
+//! screen (`super::troops`): the front being drawn in a list, its objective picked from the enemy
+//! states next to it, deleting it, and the men on a front whose line is gone.
 //!
-//! - A strip on top: the fronts, the km of line no front covers (in red), the reserve, the
-//!   divisions on the way and those sent nowhere.
-//! - The order for every front against each enemy (`SetPosture`), those still to open included.
-//! - One block per front: its colour (the map's "Frentes" lens), enemy, states, km of line, men
-//!   per km, divisions and those on the way; its posture (`SetFrontPosture`), its objective, picked
-//!   from the enemy states next to it (`SetFrontObjective`); drawing it on the map or editing
-//!   its states in a list (`DrawFront`); deleting it (`DeleteFront`); selecting its divisions.
-//! - With the switch `contingents` the army is in contingents: the same lines and orders, called so,
-//!   those standing in their theatre too.
-//! - The divisions: one line each (number, kind, men, place, weeks in transit), selected by a
-//!   click, a range with Shift or by dragging over the lines, by kind, or all of a front; the
-//!   selection's divisions and men, and "send to…" each front, the reserve or nowhere with the
-//!   weeks by rail it takes (`SendDivisions`).
-//! - Every act that leaves line uncovered (FR8) asks a second step, with the km in red, and a
-//!   restore point before when the settings ask.
-//!
-//! Every decision holds at the click, even paused (#392); the lens follows.
+//! Every act that leaves line uncovered (FR8) asks a second step, with the km in red, and a
+//! restore point before when the settings ask. Every decision holds at the click, even paused
+//! (#392).
 
 use std::collections::BTreeSet;
 
@@ -25,10 +12,9 @@ use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
 use bf_sim::war::contingents::Stand;
 use bf_sim::war::fronts::Place;
-use bf_ui_kit::palette;
-use bf_ui_kit::tokens::{color, control, radius, size, space};
+use bf_ui_kit::tokens::{control, space};
 use bf_ui_kit::{Button, ButtonSize};
-use egui::{RichText, Sense, Ui, vec2};
+use egui::Ui;
 
 use super::list_tools::{self, ListTools};
 use crate::fronts_view::{Arrival, DivisionRow, FrontRow, FrontsView, LineState};
@@ -38,9 +24,7 @@ use crate::text::{country_name, with_article};
 use crate::war_view::WarView;
 use crate::world::World;
 
-/// Height of a division's line.
-const ROW: f32 = 26.0;
-/// Most lines of divisions shown before the list scrolls.
+/// The most the list of objectives takes before it scrolls.
 const LIST_HEIGHT: f32 = 320.0;
 
 /// A front being drawn: its states come from the map (`super::map_pick`) or from the list's
@@ -71,36 +55,88 @@ struct Confirm {
 enum At {
     Front(u32),
     Draft,
-    Send,
-}
-
-/// Which divisions the list shows.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Show {
-    #[default]
-    All,
-    Reserve,
-    Idle,
-    Moving,
-    /// Contingents standing in their theatre.
-    Theatre,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct FrontsUi {
-    pub selected: BTreeSet<u32>,
-    /// The line a range starts from (a click, the start of a drag).
-    anchor: Option<u32>,
-    dragging: bool,
     pub draft: Option<Draft>,
+    /// The draft was just drawn on the map: the panel scrolls to its list once.
+    pub show_draft: bool,
     /// An objective chosen on the map (the front's id and the state), waiting for its order.
     pub objective: Option<(u32, u16)>,
     /// A choice on the map asked for this frame.
     pub pick: Option<Request>,
     confirm: Option<Confirm>,
-    pub show: Show,
-    /// The front to scroll to, chosen on the map. Over once shown.
-    pub focus: Option<u32>,
+}
+
+impl FrontsUi {
+    /// Drops what waits for an answer; false when nothing does.
+    pub fn settle(&mut self) -> bool {
+        self.confirm.take().is_some() | self.objective.take().is_some()
+    }
+
+    /// The states of `f`, to be edited in the list.
+    pub fn edit(&mut self, f: &FrontRow) {
+        self.draft = Some(Draft {
+            front: Some(f.id),
+            enemy: f.enemy.clone(),
+            states: f.states.iter().copied().collect(),
+        });
+        self.show_draft = true;
+    }
+
+    /// Deleting `f` leaves its line uncovered: it is asked first.
+    pub fn ask_delete(&mut self, v: &FrontsView, f: &FrontRow) {
+        self.confirm = Some(Confirm {
+            command: GameCommand::DeleteFront {
+                tag: v.tag.clone(),
+                front: f.id,
+            },
+            what: "fronts-confirm-delete",
+            km: f.km,
+            stranded: 0,
+            at: At::Front(f.id),
+        });
+    }
+
+    /// The objective of `f`: the button, and the one chosen on the map waiting for its order.
+    pub fn aim(
+        &mut self,
+        ui: &mut Ui,
+        (i18n, world): (&I18n, Option<&World>),
+        v: &FrontsView,
+        f: &FrontRow,
+        n: &str,
+        out: &mut Out,
+    ) {
+        match objective(ui, i18n, world, f, n) {
+            Some(Objective::Set(to)) => {
+                out.commands.push(GameCommand::SetFrontObjective {
+                    tag: v.tag.clone(),
+                    front: f.id,
+                    state: to,
+                });
+                self.objective = None;
+            }
+            Some(Objective::OnMap) => {
+                self.pick = Some(Request::states(Purpose::FrontObjective(f.id), f.objective));
+            }
+            None => {}
+        }
+        objective_chosen(ui, i18n, world, v, f, self, out);
+    }
+}
+
+/// The second step of deleting `front`, where it was asked.
+pub(super) fn confirm_front(
+    ui: &mut Ui,
+    i18n: &I18n,
+    v: &FrontsView,
+    state: &mut FrontsUi,
+    front: u32,
+    out: &mut Out,
+) {
+    confirm_here(ui, i18n, v, state, At::Front(front), out);
 }
 
 #[derive(Default)]
@@ -118,7 +154,7 @@ fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
 }
 
-fn state_name(i18n: &I18n, world: Option<&World>, id: u16) -> String {
+pub(super) fn state_name(i18n: &I18n, world: Option<&World>, id: u16) -> String {
     world
         .and_then(|w| w.states.get(usize::from(id).checked_sub(1)?))
         .map_or_else(|| id.to_string(), |s| crate::text::state_name(i18n, &s.def))
@@ -148,29 +184,6 @@ pub(super) fn army(v: &FrontsView) -> (&'static str, Arg<'static>) {
         "divisions"
     };
     ("army", Arg::Str(of))
-}
-
-/// A text with no other value than what the units are called.
-fn army_text(i18n: &I18n, v: &FrontsView, id: &str) -> String {
-    i18n.tr_args(id, &[army(v)])
-}
-
-/// Where a unit stands or goes, with the theatre a contingent out of the fronts is in.
-fn stand_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
-    let theatre = (d.theatre.as_ref()).map(|t| arg(i18n.tr(&format!("theatre-{t}"))));
-    let place = match d.place {
-        Stand::Front(id) => return place_name(i18n, v, Place::Front(id)),
-        Stand::Theatre => {
-            let t = theatre.unwrap_or_else(|| arg(String::new()));
-            return i18n.tr_args("fronts-place-theatre", &[("theatre", t)]);
-        }
-        Stand::Reserve => place_name(i18n, v, Place::Reserve),
-        Stand::Idle => place_name(i18n, v, Place::Idle),
-    };
-    match theatre {
-        Some(t) => i18n.tr_args("fronts-place-in", &[("place", arg(place)), ("theatre", t)]),
-        None => place,
-    }
 }
 
 pub(super) fn division_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
@@ -252,11 +265,6 @@ fn send_label(
     Some((label, true))
 }
 
-fn swatch(ui: &mut Ui, c: palette::Rgb) {
-    let (r, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
-    ui.painter().rect_filled(r, radius::XS, palette::fill(c));
-}
-
 /// The second step of an act that leaves line uncovered, where it was asked.
 fn confirm_here(
     ui: &mut Ui,
@@ -286,7 +294,6 @@ fn confirm_here(
             out.gap = true;
             state.confirm = None;
             match at {
-                At::Send => state.selected.clear(),
                 At::Draft => state.draft = None,
                 At::Front(_) => {}
             }
@@ -351,342 +358,10 @@ fn save_draft(v: &FrontsView, state: &mut FrontsUi, out: &mut Out) {
     }
 }
 
-pub fn show(
-    ui: &mut Ui,
-    i18n: &I18n,
-    world: Option<&World>,
-    v: &FrontsView,
-    war: Option<&WarView>,
-    state: &mut FrontsUi,
-) -> Out {
-    let mut out = Out::default();
-    state
-        .selected
-        .retain(|id| v.divisions.iter().any(|d| d.id == *id));
-    bf_ui_kit::small(ui, &army_text(i18n, v, "fronts-basis"));
-    // The strip.
-    let moving = v.divisions.iter().filter(|d| d.moving()).count();
-    let at = |place: Stand| v.divisions.iter().filter(|d| d.place == place).count();
-    let mut strip = i18n.tr_args(
-        "fronts-strip",
-        &[
-            ("fronts", Arg::Num(v.fronts.len() as f64)),
-            ("reserve", Arg::Num(at(Stand::Reserve) as f64)),
-            (
-                "reserve_men",
-                arg(i18n.compact_short(v.men_at(Stand::Reserve) as f64)),
-            ),
-            ("moving", Arg::Num(moving as f64)),
-            ("idle", Arg::Num(at(Stand::Idle) as f64)),
-            army(v),
-        ],
-    );
-    if v.in_contingents() {
-        let men = arg(i18n.compact_short(v.men_at(Stand::Theatre) as f64));
-        strip.push_str(" · ");
-        strip.push_str(&i18n.tr_args(
-            "fronts-strip-theatres",
-            &[("n", Arg::Num(at(Stand::Theatre) as f64)), ("men", men)],
-        ));
-    }
-    bf_ui_kit::small(ui, &strip);
-    if v.contingents.as_ref().is_some_and(|c| c.estimated) {
-        bf_ui_kit::small(ui, &i18n.tr("fronts-estimated"));
-    }
-    if v.uncovered_km() > 0 {
-        bf_ui_kit::warn(
-            ui,
-            &i18n.tr_args(
-                "fronts-uncovered",
-                &[
-                    ("km", arg(i18n.int(i64::from(v.uncovered_km())))),
-                    (
-                        "states",
-                        arg(v
-                            .uncovered
-                            .iter()
-                            .map(|(s, _)| state_name(i18n, world, *s))
-                            .collect::<Vec<_>>()
-                            .join(", ")),
-                    ),
-                ],
-            ),
-        );
-    }
-    if let Some(id) = v.reinforced {
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args(
-                "fronts-reinforced",
-                &[("front", arg(place_name(i18n, v, Place::Front(id))))],
-            ),
-        );
-    }
-    bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::divider(ui);
-    if let Some(w) = war {
-        orders(ui, i18n, w, &mut out);
-    }
-    fronts(ui, i18n, world, (v, war), state, &mut out);
-    // The front being drawn, in a list: back from the map to be saved, or drawn there by the
-    // keyboard.
-    if state.draft.is_some() {
-        draft_list(ui, i18n, world, v, state, &mut out);
-    }
-    bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::divider(ui);
-    divisions(ui, i18n, v, state, &mut out);
-    out
-}
-
-/// The order for every front against each enemy (`SetPosture`): it holds for the fronts in place
-/// and for those still to open, so an enemy no front faces yet has its order here too. A front
-/// set apart after it, below, is an exception until the next order for all; with one, no button is
-/// marked, so either order brings every front back in line.
-fn orders(ui: &mut Ui, i18n: &I18n, w: &WarView, out: &mut Out) {
-    let enemies: Vec<_> = w.wars.iter().flat_map(|w| &w.fronts).collect();
-    if enemies.is_empty() {
-        return;
-    }
-    bf_ui_kit::heading(ui, &i18n.tr("fronts-orders"));
-    bf_ui_kit::small(ui, &i18n.tr("fronts-orders-note"));
-    egui::Grid::new("fronts-orders")
-        .spacing(vec2(space::XL, space::XS))
-        .show(ui, |ui| {
-            for (k, f) in enemies.iter().enumerate() {
-                let apart = f.drawn.filter(|_| f.order() != Some(f.attack));
-                ui.label(
-                    RichText::new(country_name(i18n, &f.enemy))
-                        .font(bf_ui_kit::theme::sans_medium(size::BODY)),
-                );
-                ui.horizontal(|ui| {
-                    let asked = super::war::posture(
-                        ui,
-                        i18n,
-                        ('A', format!("fronts.all.{}", f.enemy), &(k + 1).to_string()),
-                        Some(f.attack),
-                        apart.is_none(),
-                    );
-                    if let Some(attack) = asked {
-                        out.commands.push(GameCommand::SetPosture {
-                            tag: w.me.clone(),
-                            enemy: f.enemy.clone(),
-                            attack,
-                        });
-                    }
-                });
-                let note = match (apart, f.drawn) {
-                    (Some((n, m)), _) => i18n.tr_args(
-                        if f.attack {
-                            "fronts-orders-apart-attack"
-                        } else {
-                            "fronts-orders-apart-hold"
-                        },
-                        &[
-                            ("n", arg(i18n.int(n as i64))),
-                            ("m", arg(i18n.int(m as i64))),
-                            ("count", Arg::Num(m as f64)),
-                        ],
-                    ),
-                    (None, None) => i18n.tr("fronts-orders-waiting"),
-                    _ => String::new(),
-                };
-                // A grid gives the last column no width of its own: the note keeps its line.
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(note)
-                            .font(bf_ui_kit::theme::sans(size::SMALL))
-                            .color(color::TEXT_MUTED),
-                    )
-                    .wrap_mode(egui::TextWrapMode::Extend),
-                );
-                ui.end_row();
-            }
-        });
-    bf_ui_kit::gap(ui, space::SM);
-}
-
-fn fronts(
-    ui: &mut Ui,
-    i18n: &I18n,
-    world: Option<&World>,
-    (v, war): (&FrontsView, Option<&WarView>),
-    state: &mut FrontsUi,
-    out: &mut Out,
-) {
-    bf_ui_kit::heading(ui, &i18n.tr("fronts-heading"));
-    if v.fronts.is_empty() {
-        bf_ui_kit::muted(ui, &i18n.tr("fronts-none"));
-    }
-    for (i, f) in v.fronts.iter().enumerate() {
-        let n = (i + 1).to_string();
-        let row = ui.horizontal(|ui| {
-            swatch(ui, palette::map::FRONTS[f.colour]);
-            // The name frames the front on the map.
-            let b = Button::ghost(&place_name(i18n, v, Place::Front(f.id)))
-                .size(ButtonSize::Small)
-                .show(ui)
-                .on_hover_text(i18n.tr("fronts-see"));
-            if b.clicked() || keys::item(ui, 'V', format!("fronts.see.{}", f.id), &n, b.rect) {
-                out.frame = Some(f.states.iter().chain(&f.targets).copied().collect());
-            }
-            // The posture of this front alone.
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let asked = super::war::posture(
-                    ui,
-                    i18n,
-                    ('P', format!("fronts.posture.{}", f.id), &n),
-                    Some(f.attack),
-                    true,
-                );
-                if let Some(attack) = asked {
-                    out.commands.push(GameCommand::SetFrontPosture {
-                        tag: v.tag.clone(),
-                        front: f.id,
-                        attack,
-                    });
-                }
-                if f.exception {
-                    bf_ui_kit::small(ui, &i18n.tr("fronts-exception"))
-                        .on_hover_text(i18n.tr("fronts-orders-note"));
-                }
-            });
-        });
-        if state.focus == Some(f.id) {
-            state.focus = None;
-            row.response.scroll_to_me(Some(egui::Align::TOP));
-        }
-        let density = f
-            .men_per_km()
-            .map_or_else(|| "—".to_owned(), |d| i18n.int(d.round() as i64));
-        let mut line = i18n.tr_args(
-            "fronts-front-figures",
-            &[
-                ("states", Arg::Num(f.states.len() as f64)),
-                ("km", arg(i18n.int(f.km.round() as i64))),
-                ("density", arg(density)),
-                ("divisions", Arg::Num(f.divisions as f64)),
-                army(v),
-            ],
-        );
-        if !f.incoming.is_empty() {
-            let n = ("n", Arg::Num(f.incoming.len() as f64));
-            let weeks = f.incoming.iter().map(|x| match x.1 {
-                Arrival::In { weeks, .. } => Some(weeks),
-                _ => None,
-            });
-            // Without a date for one of them there is none for the last.
-            let last = weeks.collect::<Option<Vec<u16>>>();
-            line.push_str(" · ");
-            line.push_str(&match last.and_then(|w| w.into_iter().max()) {
-                Some(w) => i18n.tr_args(
-                    "fronts-front-incoming",
-                    &[n, ("weeks", Arg::Num(f64::from(w))), army(v)],
-                ),
-                None => i18n.tr_args("fronts-front-incoming-undated", &[n]),
-            });
-        }
-        bf_ui_kit::small(ui, &line);
-        if !f.states.is_empty() {
-            let names = f.states.iter().map(|s| state_name(i18n, world, *s));
-            bf_ui_kit::small(ui, &names.collect::<Vec<_>>().join(", "));
-        }
-        if f.states.is_empty() {
-            no_line(ui, i18n, (v, war), f, &n, out);
-        }
-        ui.horizontal_wrapped(|ui| {
-            match objective(ui, i18n, world, f, &n) {
-                Some(Objective::Set(to)) => {
-                    out.commands.push(GameCommand::SetFrontObjective {
-                        tag: v.tag.clone(),
-                        front: f.id,
-                        state: to,
-                    });
-                    state.objective = None;
-                }
-                Some(Objective::OnMap) => {
-                    state.pick = Some(Request::states(Purpose::FrontObjective(f.id), f.objective));
-                }
-                None => {}
-            }
-            let b = Button::secondary(&i18n.tr("fronts-draw-map"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if b.clicked() || keys::item(ui, 'D', format!("fronts.draw.{}", f.id), &n, b.rect) {
-                state.pick = Some(Request::states(
-                    Purpose::FrontStates {
-                        front: Some(f.id),
-                        enemy: f.enemy.clone(),
-                    },
-                    f.states.iter().copied(),
-                ));
-            }
-            let b = Button::secondary(&army_text(i18n, v, "fronts-select-front"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if b.clicked() || keys::item(ui, 'F', format!("fronts.select.{}", f.id), &n, b.rect) {
-                state.selected = v
-                    .divisions
-                    .iter()
-                    .filter(|d| d.place == Stand::Front(f.id))
-                    .map(|d| d.id)
-                    .collect();
-            }
-            let (edit, delete) = more(ui, i18n, f.id, &n);
-            if edit {
-                state.draft = Some(Draft {
-                    front: Some(f.id),
-                    enemy: f.enemy.clone(),
-                    states: f.states.iter().copied().collect(),
-                });
-            }
-            if delete {
-                state.confirm = Some(Confirm {
-                    command: GameCommand::DeleteFront {
-                        tag: v.tag.clone(),
-                        front: f.id,
-                    },
-                    what: "fronts-confirm-delete",
-                    km: f.km,
-                    stranded: 0,
-                    at: At::Front(f.id),
-                });
-            }
-        });
-        objective_chosen(ui, i18n, world, v, f, state, out);
-        confirm_here(ui, i18n, v, state, At::Front(f.id), out);
-        bf_ui_kit::gap(ui, space::SM);
-    }
-    // A new front against each enemy.
-    ui.horizontal_wrapped(|ui| {
-        for (k, e) in v.enemies.iter().enumerate() {
-            let b = Button::ghost(
-                &i18n.tr_args("fronts-new", &[("enemy", arg(country_name(i18n, e)))]),
-            )
-            .size(ButtonSize::Small)
-            .show(ui);
-            if b.clicked()
-                || keys::item(
-                    ui,
-                    'W',
-                    format!("fronts.new.{e}"),
-                    &(k + 1).to_string(),
-                    b.rect,
-                )
-            {
-                state.pick = Some(Request::new(Purpose::FrontStates {
-                    front: None,
-                    enemy: e.clone(),
-                }));
-            }
-        }
-    });
-}
-
 /// A front with no line left, its states gone to another one or all there was to take taken: the
 /// men on it fight nowhere, and one click sends them to the front that has the line or home, or
 /// opens the peace.
-fn no_line(
+pub(super) fn no_line(
     ui: &mut Ui,
     i18n: &I18n,
     (v, war): (&FrontsView, Option<&WarView>),
@@ -743,7 +418,7 @@ fn no_line(
 /// The "⋯" at the end of a front's row, with what is done to it now and then: whether its states
 /// were asked to be edited in the list, and whether the front was asked to be deleted. Their keys
 /// work with the menu closed.
-fn more(ui: &mut Ui, i18n: &I18n, front: u32, n: &str) -> (bool, bool) {
+pub(super) fn more(ui: &mut Ui, i18n: &I18n, front: u32, n: &str) -> (bool, bool) {
     let b = bf_ui_kit::icon_button(
         ui,
         bf_ui_kit::Icon::More,
@@ -950,7 +625,7 @@ pub(super) fn line_name(i18n: &I18n, world: Option<&World>, l: &LineState) -> St
 }
 
 /// The front being drawn, in a list of the line's states with a box each.
-fn draft_list(
+pub(super) fn draft_list(
     ui: &mut Ui,
     i18n: &I18n,
     world: Option<&World>,
@@ -1042,282 +717,4 @@ fn draft_list(
         }
     });
     confirm_here(ui, i18n, v, state, At::Draft, out);
-}
-
-fn divisions(ui: &mut Ui, i18n: &I18n, v: &FrontsView, state: &mut FrontsUi, out: &mut Out) {
-    bf_ui_kit::heading(ui, &army_text(i18n, v, "fronts-divisions"));
-    let mut options = vec![
-        (Show::All, army_text(i18n, v, "fronts-show-all")),
-        (Show::Reserve, i18n.tr("fronts-place-reserve")),
-        (Show::Idle, i18n.tr("fronts-place-idle")),
-        (Show::Moving, i18n.tr("fronts-show-moving")),
-    ];
-    let mut tips = vec![
-        keys::Tip::Item('L', "fronts.show.all".into(), "1"),
-        keys::Tip::Item('L', "fronts.show.reserve".into(), "2"),
-        keys::Tip::Item('L', "fronts.show.idle".into(), "3"),
-        keys::Tip::Item('L', "fronts.show.moving".into(), "4"),
-    ];
-    if v.in_contingents() {
-        options.push((Show::Theatre, i18n.tr("fronts-show-theatre")));
-        tips.push(keys::Tip::Item('L', "fronts.show.theatre".into(), "5"));
-    } else if state.show == Show::Theatre {
-        state.show = Show::All;
-    }
-    keys::segmented(ui, &mut state.show, &options, &tips);
-    // By kind.
-    let mut kinds: Vec<(String, u8)> = v
-        .divisions
-        .iter()
-        .map(|d| (d.unit.clone(), d.generation))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    kinds.sort();
-    ui.horizontal_wrapped(|ui| {
-        bf_ui_kit::small(ui, &i18n.tr("fronts-select-kind"));
-        for (k, (unit, generation)) in kinds.iter().enumerate() {
-            let label = i18n.tr_args(
-                "fronts-kind",
-                &[
-                    ("unit", arg(i18n.tr(&format!("unit-{unit}")))),
-                    ("generation", Arg::Num(f64::from(*generation) + 1.0)),
-                ],
-            );
-            let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
-            if b.clicked()
-                || keys::item(
-                    ui,
-                    'K',
-                    format!("fronts.kind.{unit}.{generation}"),
-                    &(k + 1).to_string(),
-                    b.rect,
-                )
-            {
-                state.selected = v
-                    .divisions
-                    .iter()
-                    .filter(|d| d.unit == *unit && d.generation == *generation)
-                    .map(|d| d.id)
-                    .collect();
-            }
-        }
-        let b = Button::ghost(&i18n.tr("fronts-select-clear"))
-            .size(ButtonSize::Small)
-            .show(ui);
-        if b.clicked() || keys::single(ui, "fronts.select.clear", 'Z', b.rect) {
-            state.selected.clear();
-        }
-    });
-    // The selection and where to send it.
-    let chosen: Vec<&DivisionRow> = v
-        .divisions
-        .iter()
-        .filter(|d| state.selected.contains(&d.id))
-        .collect();
-    let men: u64 = chosen.iter().map(|d| d.men).sum();
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "fronts-selected",
-            &[
-                ("n", Arg::Num(chosen.len() as f64)),
-                ("men", arg(i18n.compact_short(men as f64))),
-                army(v),
-            ],
-        ),
-    );
-    let gone = chosen.iter().filter(|d| d.under_way).count();
-    if gone > 0 {
-        let n = Arg::Num(gone as f64);
-        bf_ui_kit::small(ui, &i18n.tr_args("fronts-under-way", &[("n", n)]));
-    }
-    if gone < chosen.len() {
-        ui.horizontal_wrapped(|ui| {
-            bf_ui_kit::small(ui, &i18n.tr("fronts-send"));
-            // A front with no state has nothing to defend: no one is sent there.
-            let held = v.fronts.iter().filter(|f| !f.states.is_empty());
-            let mut targets: Vec<Place> = held.map(|f| Place::Front(f.id)).collect();
-            targets.push(Place::Reserve);
-            targets.push(Place::Idle);
-            for (k, to) in targets.iter().enumerate() {
-                let Some((label, open)) = send_label(i18n, v, &chosen, *to) else {
-                    continue;
-                };
-                let b = Button::secondary(&label)
-                    .size(ButtonSize::Small)
-                    .enabled(open)
-                    .show(ui);
-                if !open {
-                    continue;
-                }
-                if b.clicked()
-                    || keys::item(
-                        ui,
-                        'M',
-                        format!("fronts.send.{k}"),
-                        &(k + 1).to_string(),
-                        b.rect,
-                    )
-                {
-                    let command = GameCommand::SendDivisions {
-                        tag: v.tag.clone(),
-                        divisions: chosen.iter().map(|d| d.id).collect(),
-                        to: *to,
-                    };
-                    let km = v.bared_km(&state.selected, *to);
-                    if km > 0.0 {
-                        state.confirm = Some(Confirm {
-                            command,
-                            what: "fronts-confirm-send",
-                            km,
-                            stranded: 0,
-                            at: At::Send,
-                        });
-                    } else {
-                        out.commands.push(command);
-                        state.selected.clear();
-                    }
-                }
-            }
-        });
-        confirm_here(ui, i18n, v, state, At::Send, out);
-    }
-    // The list.
-    let rows: Vec<&DivisionRow> = v
-        .divisions
-        .iter()
-        .filter(|d| match state.show {
-            Show::All => true,
-            Show::Reserve => d.place == Stand::Reserve,
-            Show::Idle => d.place == Stand::Idle,
-            Show::Moving => d.moving(),
-            Show::Theatre => d.place == Stand::Theatre,
-        })
-        .collect();
-    if rows.is_empty() {
-        bf_ui_kit::muted(ui, &army_text(i18n, v, "fronts-divisions-none"));
-        return;
-    }
-    let rows = ListTools::new("front-divisions", rows)
-        .sort(i18n.tr("list-most-men"), |a, b| b.men.cmp(&a.men))
-        .show(ui, i18n, |d| {
-            format!("{} {}", division_name(i18n, v, d), stand_name(i18n, v, d))
-        });
-    // The order goes to the whole selection: what the list leaves out of it is said.
-    let seen = rows.iter().filter(|d| state.selected.contains(&d.id));
-    let hidden = chosen.len().saturating_sub(seen.count());
-    if hidden > 0 {
-        let n = [("n", Arg::Num(hidden as f64))];
-        bf_ui_kit::small(ui, &i18n.tr_args("list-selected-hidden", &n));
-    }
-    let width = ui.available_width();
-    let shift = ui.input(|i| i.modifiers.shift);
-    let down = ui.input(|i| i.pointer.primary_down());
-    if !down {
-        state.dragging = false;
-    }
-    let font = bf_ui_kit::theme::sans(size::SMALL);
-    egui::ScrollArea::vertical()
-        .id_salt("fronts-divisions")
-        .max_height(LIST_HEIGHT)
-        .auto_shrink([false, true])
-        .show_rows(ui, ROW, rows.len(), |ui, range| {
-            for i in range {
-                let d = rows[i];
-                let on = state.selected.contains(&d.id);
-                let name = division_name(i18n, v, d);
-                let (rect, resp) =
-                    ui.allocate_exact_size(vec2(width - space::LG, ROW), Sense::click_and_drag());
-                resp.widget_info(|| {
-                    egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, &name)
-                });
-                let fill = if on {
-                    color::ACCENT.gamma_multiply(0.22)
-                } else if resp.hovered() {
-                    color::SURFACE_HOVER
-                } else {
-                    egui::Color32::TRANSPARENT
-                };
-                let painter = ui.painter();
-                painter.rect_filled(rect, radius::SM, fill);
-                let y = rect.center().y;
-                let tint = if on { color::ACCENT } else { color::TEXT };
-                let men = i18n.tr_args("fronts-men", &[("men", arg(i18n.int(d.men as i64)))]);
-                let place = arrival(i18n, stand_name(i18n, v, d), d.arrival);
-                // The men end at a fixed place, so that they read as a column; the name and the
-                // place are cut at them, and the whole is in the tip.
-                let men = ui.painter().layout_no_wrap(men, font.clone(), color::TEXT);
-                let edge = rect.left() + rect.width() * 0.55;
-                let cut = |text: &str, room: f32| {
-                    egui::WidgetText::from(text).into_galley(
-                        ui,
-                        Some(egui::TextWrapMode::Truncate),
-                        room.max(0.0),
-                        font.clone(),
-                    )
-                };
-                let left = cut(
-                    &name,
-                    edge - men.size().x - space::MD - rect.left() - space::SM,
-                );
-                let right = cut(&place, rect.right() - space::SM - edge - space::MD);
-                if left.elided || right.elided {
-                    resp.clone().on_hover_text(format!("{name}\n{place}"));
-                }
-                let top = |g: &egui::Galley| y - g.size().y / 2.0;
-                let at = egui::pos2(rect.left() + space::SM, top(&left));
-                painter.galley(at, left, tint);
-                let at = egui::pos2(edge - men.size().x, top(&men));
-                painter.galley(at, men, color::TEXT);
-                let at = egui::pos2(rect.right() - space::SM - right.size().x, top(&right));
-                painter.galley(at, right, color::TEXT_MUTED);
-                // A click picks or drops it; with Shift, the range from the last one; a drag
-                // over the lines takes them all.
-                if resp.drag_started() {
-                    state.dragging = true;
-                    state.anchor = Some(d.id);
-                    state.selected.insert(d.id);
-                } else if state.dragging && down && resp.contains_pointer() {
-                    range_to(rows.as_slice(), state, d.id);
-                } else if resp.clicked() {
-                    if shift && state.anchor.is_some() {
-                        range_to(rows.as_slice(), state, d.id);
-                    } else if !state.selected.remove(&d.id) {
-                        state.selected.insert(d.id);
-                    }
-                    state.anchor = Some(d.id);
-                }
-            }
-        });
-}
-
-/// `place`, with when a unit on its way gets there.
-pub(super) fn arrival(i18n: &I18n, place: String, a: Arrival) -> String {
-    let (id, weeks) = match a {
-        Arrival::There => return place,
-        Arrival::In { weeks, .. } => ("fronts-arrives", weeks),
-        Arrival::Undated => ("fronts-arrives-undated", 0),
-        Arrival::NoWay => ("fronts-arrives-never", 0),
-    };
-    i18n.tr_args(
-        id,
-        &[("place", arg(place)), ("weeks", Arg::Num(f64::from(weeks)))],
-    )
-}
-
-/// Selects the lines from the anchor to `to`, in the order shown.
-fn range_to(rows: &[&DivisionRow], state: &mut FrontsUi, to: u32) {
-    let Some(a) = state.anchor else {
-        return;
-    };
-    let (Some(i), Some(j)) = (
-        rows.iter().position(|d| d.id == a),
-        rows.iter().position(|d| d.id == to),
-    ) else {
-        return;
-    };
-    for d in &rows[i.min(j)..=i.max(j)] {
-        state.selected.insert(d.id);
-    }
 }

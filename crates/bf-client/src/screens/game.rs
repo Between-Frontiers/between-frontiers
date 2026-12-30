@@ -90,6 +90,9 @@ pub struct State {
     pick: Option<(super::map_pick::Pick, WindowsOpen)>,
     /// The lens of works, open over the map; and whether the simulation is reading for it.
     build: Option<super::build_lens::Lens>,
+    /// The troops' screen, open over the map; and whether the simulation is reading for it.
+    troops: Option<super::troops::Lens>,
+    troops_asked: bool,
     /// The goal of the research just ordered, and whether it is the player's: shown until the
     /// simulation answers.
     focus_sent: Option<(Option<u16>, bool)>,
@@ -207,6 +210,8 @@ impl State {
             control_seen: None,
             pick: None,
             build: None,
+            troops: None,
+            troops_asked: false,
             focus_sent: None,
             build_asked: false,
             place_menu: None,
@@ -355,6 +360,7 @@ impl State {
             war: self.war.as_mut(),
             government: self.government.as_mut(),
             journal: self.journal.as_mut(),
+            troops: self.troops.as_mut(),
         }
     }
 
@@ -375,6 +381,7 @@ impl State {
             Opened::War(w) => self.show_war(w),
             Opened::Government(w) => self.show_government(w),
             Opened::Journal(w) => self.show_journal(w),
+            Opened::Troops(lens) => self.start_troops(lens),
             Opened::Select { country, state } => {
                 self.selected = Some(country);
                 self.selected_state = state;
@@ -395,6 +402,28 @@ impl State {
     /// The lens of works, while it is open (tests).
     pub fn build_lens(&self) -> Option<&super::build_lens::Lens> {
         self.build.as_ref()
+    }
+
+    /// Opens the troops' screen over the map, as it was left where `lens` asks for nothing; the
+    /// windows give way.
+    pub fn start_troops(&mut self, lens: super::troops::Lens) {
+        self.put_away();
+        self.selected = None;
+        self.selected_state = None;
+        self.place_menu = None;
+        self.pen.leave();
+        let left = self.shelf.troops.take().unwrap_or_default();
+        self.troops = Some(left.again(lens));
+    }
+
+    /// The troops' screen, while it is open (tests).
+    pub fn troops(&self) -> Option<&super::troops::Lens> {
+        self.troops.as_ref()
+    }
+
+    /// A screen lies over the map and keeps it in sight: the lens of works or the troops'.
+    fn over_map(&self) -> bool {
+        self.build.is_some() || self.troops.is_some()
     }
 
     /// The folder that is open: never more than one.
@@ -435,6 +464,7 @@ impl State {
             influence: self.influence.take(),
             economy: self.economy.take(),
             war: self.war.take(),
+            troops: self.troops.take(),
         });
     }
 
@@ -443,6 +473,7 @@ impl State {
     fn open(&mut self, folder: Folder) {
         self.pick = None;
         self.build = None;
+        self.shelf.troops = self.troops.take().or(self.shelf.troops.take());
         if self.open_folder() == Some(folder) {
             return;
         }
@@ -886,6 +917,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     if state.windows_open().contains(&true) || picking || state.edit.on {
         state.build = None;
     }
+    // The troops' screen waits for the choice on the map it asked for, and is there after it.
+    if state.windows_open().contains(&true) || state.edit.on {
+        let left = state.troops.take();
+        state.shelf.troops = left.or(state.shelf.troops.take());
+    }
+    if state.troops.is_none() && state.troops_asked {
+        state.troops_asked = false;
+        state.sim.send(Command::TroopsAsk(None));
+    }
     if state.build.is_none() && state.build_asked {
         state.build_asked = false;
         state.sim.send(Command::BuildAsk(None));
@@ -919,7 +959,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         world.live_occupation = snap.occupation.clone();
         world.live_fronts = snap.fronts.clone();
         world.live_front_draft = state
-            .war
+            .troops
             .as_ref()
             .and_then(|w| w.fronts.draft.as_ref())
             .map(|d| (d.front, d.states.iter().copied().collect()));
@@ -1084,6 +1124,34 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             }
         }
     }
+    // The troops' screen: the player's line in the room its panels leave.
+    let troops_places = (state.troops.as_ref())
+        .filter(|_| !picking)
+        .map(|lens| super::troops::places(rect, &taken, lens.strip_height()));
+    if let (Some(map), Some(view), Some(world)) =
+        (&shared.map, &mut shared.map_view, &mut shared.world)
+        && let (Some(lens), Some(places)) = (&mut state.troops, &troops_places)
+        && lens.strip_height().is_some()
+        && view.camera.is_some()
+        && std::mem::take(&mut lens.to_frame)
+    {
+        use crate::map::lens::Lens;
+        if !matches!(view.lens, Lens::Political | Lens::Fronts) {
+            super::lens_panel::choose(view, world, Lens::Political, snap.date.year);
+        }
+        let line = snap.fronts.iter().flat_map(|v| &v.line).map(|l| l.state);
+        let mut ids: std::collections::BTreeSet<u16> = line.collect();
+        if ids.is_empty()
+            && let Some(c) = player.and_then(|p| world.countries.get(p))
+        {
+            let own = c.states.iter();
+            ids.extend(own.filter_map(|&s| Some(world.states.get(s)?.def.id)));
+        }
+        if let (Some(bounds), Some(cam)) = (map.states_bounds(&ids), view.camera.as_mut()) {
+            let at = (bounds, LINE_CLOSEST);
+            frame_in(cam, map, map_rect, places.map, at, GROUND_ROUND);
+        }
+    }
     let i18n = &shared.i18n;
     if let (Some(map), Some(view), Some(states)) =
         (&shared.map, &mut shared.map_view, state.frame_states.take())
@@ -1142,7 +1210,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     // Drawing over the map waits while something else has it: a window, a choice on it, the menu,
     // the arranging of the HUD. The drawings stay in sight.
     let can_draw = !picking
-        && state.build.is_none()
+        && !state.over_map()
         && !state.map_covered()
         && !state.menu_open
         && !state.edit.on
@@ -1163,6 +1231,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     // The choice on the map ended at this frame: by the click on its one place, or by the bar.
     let mut picked = false;
+    let mut troops_out = super::troops::Shut::default();
     let mut from_desk = None;
     if let (Some(map), Some(view), Some(world)) = (&shared.map, &mut shared.map_view, &shared.world)
     {
@@ -1186,6 +1255,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         view.english = i18n.locale() == bf_i18n::Locale::En;
         front_words(i18n, world, &snap, view);
         garrison_words(i18n, world, view);
+        // The troops' screen lays the places itself, beside their lines.
+        view.fronts.bare = troops_places.is_some();
         let on_theatres = view.lens == crate::map::lens::Lens::Theatres;
         if on_theatres && let Some(t) = &world.theatres {
             let name = |(key, _): &(String, _)| super::lens_panel::theatre_name(i18n, key);
@@ -1242,7 +1313,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 .state?;
             Some(world.states.get(s)?.def.id)
         };
-        let building = state.build.is_some();
+        let building = state.build.is_some() || troops_places.is_some();
         if building {
             // Its clicks are read below, and select nothing.
         } else if picking {
@@ -1288,16 +1359,15 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 }
             }
         } else if let Some(front) = response.clicked_front {
-            // A front on the map: its row in the war window.
-            let mut window = super::war::Window {
-                tab: super::war::Tab::Fronts,
-                ..Default::default()
-            };
+            // A front on the map: its page of the troops' screen.
+            let mut lens = super::troops::Lens::default();
             match front {
-                crate::map::front_lines::Target::Front(id) => window.fronts.focus = Some(id),
+                crate::map::front_lines::Target::Front(id) => {
+                    lens.open = Some(crate::troops_view::Spot::Front(id));
+                }
                 // No front there: choosing the states of a new one, the open ones already in.
                 crate::map::front_lines::Target::Uncovered => {
-                    window.fronts.pick = response.front_enemy.clone().map(|enemy| {
+                    lens.fronts.pick = response.front_enemy.clone().map(|enemy| {
                         let open: Vec<u16> = view.fronts.open_states(&enemy).collect();
                         let front = None;
                         let purpose = super::map_pick::Purpose::FrontStates { front, enemy };
@@ -1305,7 +1375,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                     });
                 }
             }
-            state.show_war(window);
+            state.start_troops(lens);
         } else if let (Some(id), Some(layer)) = (response.clicked_province, &sea_layer) {
             // On the sea lens a click picks the ends of a route, not a country.
             if let Some(s) = world.provinces[id as usize - 1].state {
@@ -1429,6 +1499,31 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if res.close {
                 state.build = None;
             }
+        }
+        // The troops' screen, in the same way: a click on a line is a click on its place.
+        if let (Some(lens), Some(places)) = (&mut state.troops, &troops_places) {
+            let ask = lens.ask();
+            if lens.sent != ask {
+                lens.sent.clone_from(&ask);
+                state.troops_asked = true;
+                state.sim.send(Command::TroopsAsk(ask));
+            }
+            let clicked = response.clicked_front;
+            let src = super::troops::Sources {
+                i18n,
+                world,
+                map,
+                view,
+                map_rect,
+                army: snap.fronts.as_ref().or(snap.army.as_ref()),
+                war: snap.war.as_deref(),
+                plans: snap.troops.as_deref(),
+                date: snap.date,
+                goals: state.rules.switches.theatre_goals,
+                clicked: clicked.map(|t| (t, response.front_enemy.clone())),
+                over: response.hovered_front,
+            };
+            troops_out = super::troops::show(ui, places, &src, lens);
         }
         if let Some(camera) = view.camera
             && !state.research_open
@@ -1618,7 +1713,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                         if over {
                             "tip-fronts-over"
                         } else {
-                            "tip-fronts-click"
+                            "troops-front-click"
                         },
                     )
                 }
@@ -2128,6 +2223,25 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     }
     state.focus_sent = focus_sent;
 
+    // What the troops' screen ordered, now that the map is drawn.
+    if let Some(states) = troops_out.frame {
+        state.frame_states = Some(states);
+    }
+    // An act that leaves line uncovered: a point to come back to first.
+    if troops_out.gap {
+        state.restore_point_before(shared, Reason::Front);
+    }
+    for c in troops_out.commands {
+        state.sim.send(Command::Issue(c));
+    }
+    if troops_out.close {
+        state.troops = None;
+    }
+    if let (Some(enemy), Some(me)) = (troops_out.peace, snap.player.clone()) {
+        let table = snap.treaty_table.as_deref();
+        state.show_journal(super::journal::Window::peace(table, &me, &enemy));
+    }
+
     // Choosing on the map: the bar in the window's place. The window comes back at the next frame,
     // so the key that ended the choice is not read by it too.
     let over_all =
@@ -2209,6 +2323,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 w.tab = Default::default();
                 w.to_fronts = res.open_routes;
             }
+        }
+        if res.open_troops {
+            state.start_troops(Default::default());
         }
         if res.open_forces_entry {
             state.show_journal(super::journal::Window {
@@ -2418,13 +2535,6 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             &mut at,
         );
         keep_folder_place(shared, crate::hud::FOLDER, at, res.place_done);
-        if let Some(states) = res.frame {
-            state.frame_states = Some(states);
-        }
-        // An act that leaves line uncovered: a point to come back to first.
-        if res.gap {
-            state.restore_point_before(shared, Reason::Front);
-        }
         for c in res.commands {
             state.sim.send(Command::Issue(c));
         }
@@ -2449,6 +2559,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.show_journal(super::journal::Window::peace(table, &me, &enemy));
         } else if res.close {
             state.war = None;
+        } else if res.troops {
+            state.start_troops(Default::default());
         }
     }
 
@@ -2820,7 +2932,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let proposals = state.rules.switches.ai_agreements;
     state.notices.look(&snap, answered, proposals);
     let asking = state.keys_sheet.is_some() || state.naming.is_some();
-    let away = state.research_open || state.build.is_some();
+    let away = state.research_open || state.over_map();
     // These have no place for the stack, but an answer that is due does not wait for them.
     let busy = picking || away;
     if !busy
@@ -2937,6 +3049,14 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 // A list open over it closes itself first.
                 if !egui::Popup::is_any_open(ui.ctx()) {
                     state.build = None;
+                }
+            } else if state.troops.is_some() && !picking {
+                // One level up at a time: a list open over it, what waits for an answer, the
+                // place open, and then the screen.
+                if !egui::Popup::is_any_open(ui.ctx())
+                    && !state.troops.as_mut().is_some_and(|l| l.back())
+                {
+                    state.troops = None;
                 }
             } else if picking {
                 // The bar over the map reads Escape itself.
@@ -3253,7 +3373,7 @@ fn hud_sizes(
     let mut out = std::collections::BTreeMap::new();
     let editing = state.edit.on;
     // The lens of works takes the room of the panels, as a window does.
-    let window = state.map_covered() || state.build.is_some();
+    let window = state.map_covered() || state.over_map();
     if player.is_some() {
         out.insert(
             PanelId::Country,
@@ -3263,7 +3383,7 @@ fn hud_sizes(
     out.insert(PanelId::Time, top_bar::time_size(screen));
     // The rack stays beside every folder; a choice on the map and the lens of works take its room.
     let rack = folders_rail::rack(rack_room(shared, ctx, screen)).size;
-    let folders = state.pick.is_none() && state.build.is_none();
+    let folders = state.pick.is_none() && !state.over_map();
     if editing || (player.is_some() && folders) {
         out.insert(PanelId::Folders, rack);
     }
@@ -3916,6 +4036,8 @@ fn follow(
     let folder = |state: &mut State, tab: Tab| state.open(Folder::Government(tab));
     if to != Goto::Nowhere {
         state.build = None;
+        let left = state.troops.take();
+        state.shelf.troops = left.or(state.shelf.troops.take());
     }
     match to {
         Goto::Entry(id) => entry(state, id, None),
@@ -4013,6 +4135,7 @@ struct Shelf {
     influence: Option<super::influence::Window>,
     economy: Option<super::economy::Window>,
     war: Option<super::war::Window>,
+    troops: Option<super::troops::Lens>,
 }
 
 impl Shelf {
@@ -4032,5 +4155,6 @@ impl Shelf {
         self.government = left.government.or(self.government.take());
         self.influence = left.influence.or(self.influence.take());
         self.economy = left.economy.or(self.economy.take());
+        self.troops = left.troops.or(self.troops.take());
     }
 }
