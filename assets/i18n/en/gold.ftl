@@ -97,7 +97,8 @@ gold-decision-open-join = Adhere to the gold standard…
 gold-decision-open-leave = Leave the gold standard…
 gold-decision-title = Gold standard
 gold-decision-now = Today: { $regime }, { $by }. The choice takes effect the week after.
-gold-decision-parity = Parity { $parity } (1925 = 100), instead of today's: the currency sits { $gap } above its market value
+gold-decision-parity-above = Parity { $parity } (1925 = 100), instead of today's: the currency sits { $gap } above its market value
+gold-decision-parity-below = Parity { $parity } (1925 = 100), instead of today's: the currency sits { $gap } below its market value
 gold-decision-cover = Cover it would give { $cover } · legal { $legal } · floor { $floor } · { $margin }
 gold-margin-over = { $value } to spare
 gold-margin-short = { $value } short of the legal cover
@@ -114,8 +115,8 @@ gold-choice-market-title = Adhere at today's exchange rate
 gold-choice-float-title = Leave gold and float
 gold-choice-control-title = Hold the parity behind exchange control
 gold-choice-rule-title = Hand the exchange rate back to the central bank
-gold-choice-prewar-means = The currency goes back to its prewar value: prestige and credit, but the parity sits above the market and exports lose price.
-gold-choice-market-means = The exchange rate stays where it is: no loss of competitiveness, and the cover is today's.
+gold-choice-prewar-means = The currency goes back to its prewar value. Above the market, the same reserves cover less of our money, and the debt in foreign currency weighs less.
+gold-choice-market-means = The exchange rate stays where it is, and the cover is today's.
 gold-choice-float-means = The exchange rate comes to follow the gap between prices here and abroad, and the interest rate goes back to following inflation and employment; holders of our currency lose if it falls, and the risk premium rises for some years.
 gold-choice-control-means = The parity holds behind exchange control: no cover rule, and what the country cannot pay stays blocked abroad.
 gold-choice-rule-means = The central bank decides again: it leaves gold below the floor and returns with low inflation and enough cover.
