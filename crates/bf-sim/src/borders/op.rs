@@ -647,7 +647,7 @@ fn check_terms(now: &Holdings, rules: &BorderRules, terms: &Terms) -> Result<(),
         let practice =
             (rules.tree.as_ref()).is_some_and(|tree| tree.is_practice(usize::from(t.tech)));
         if t.stage == Stage::Prototype && practice {
-            return Err("a practice has no prototype to hand over".into());
+            return Err(Why::other("a practice has no prototype to hand over"));
         }
         if t.people < Fixed::ZERO || t.people > Fixed::ONE {
             return Err(Why::other("people must be 0 to 1"));

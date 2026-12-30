@@ -5138,7 +5138,6 @@ pub fn schedule_with_diag(
                     .with_rollout(rollout),
             );
         }
-        let programme = fight.as_ref().and_then(|f| f.programme.clone());
         if let (Some(setup), Some((military, peace))) = (ai_mobilise, &war) {
             s.add(crate::war::mobilise::AiMobilise {
                 setup,
