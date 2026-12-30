@@ -1,4 +1,4 @@
-//! The bytes of a save as the versions before 126 wrote its war.
+//! The bytes of a save as the versions before 126 wrote it.
 
 use bf_sim::game::GameWorld;
 use bf_sim::war::state::CountryWar;
@@ -39,8 +39,16 @@ fn country(c: &CountryWar) -> Vec<u8> {
     b
 }
 
-/// `save`, a save of `w` by this build, with the war as the versions before 126 wrote it.
+/// `save`, a save of `w` by this build, with the war as the versions before 126 wrote it and
+/// without the laws taking hold, the last field, which version 127 added.
 pub fn before_126(w: &GameWorld, mut save: Vec<u8>) -> Vec<u8> {
+    assert!(
+        w.rollouts.is_empty(),
+        "a law has no old save to take hold in"
+    );
+    let rollouts = encode_snapshot(&w.rollouts).unwrap();
+    assert!(save.ends_with(&rollouts), "the laws taking hold come last");
+    save.truncate(save.len() - rollouts.len());
     let now = encode_snapshot(&w.war.countries).unwrap();
     if w.war.countries.is_empty() {
         return save;

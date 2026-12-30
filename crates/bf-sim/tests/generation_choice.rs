@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::research::Stage;
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
 use bf_sim::war::refit::{Block, Pace, Setup, plan};
+use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
 
 fn load(rules: &str) -> GameData {
@@ -76,6 +78,28 @@ fn the_command_opens_classes_and_a_save_goes_on_with_them() {
     s.sim.run_until(Date::new(1925, 4, 10));
     back.sim.run_until(Date::new(1925, 4, 10));
     assert_eq!(back.state_hash(), s.state_hash());
+}
+
+/// A save of version 126 ends before the laws taking hold, an empty list: it opens with the
+/// classes and the choice it had.
+#[test]
+fn a_save_of_126_opens_with_its_classes() {
+    let d = load("generation_choice");
+    let mut s = session(&d, brazil(&d, true));
+    choose(&mut s);
+    s.sim.run_until(Date::new(1925, 2, 10));
+    let w = s.world();
+    let now = encode_world(w, None).unwrap();
+    let mut old = now.clone();
+    assert_eq!(old.pop(), Some(0), "the empty laws taking hold");
+    let at = WORLD_MAGIC.len();
+    old[at..at + 4].copy_from_slice(&126u32.to_le_bytes());
+    let back = decode_world(&old).unwrap();
+    assert!(encode_world(&back, None).unwrap() == now);
+    assert_eq!(hash_of(&back), hash_of(w));
+    let bra = index(w, "BRA");
+    assert!(back.war.countries[bra].choice("infantry").is_some());
+    assert!(back.rollouts.is_empty());
 }
 
 /// Brazil's infantry, but for the men called up: the elements still in the first generation and
