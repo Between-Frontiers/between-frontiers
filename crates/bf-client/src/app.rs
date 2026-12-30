@@ -265,6 +265,18 @@ pub struct App {
     pub own_bar: bool,
     /// The system took the pointer to move or resize the window, and will not say it was let go.
     let_go: bool,
+    leaving: Leaving,
+}
+
+/// The window asked to close.
+#[derive(Default)]
+enum Leaving {
+    #[default]
+    No,
+    /// The campaign could not be written, for this reason: the player says what to do.
+    Asks(String),
+    /// The player closes without writing it.
+    Anyway,
 }
 
 impl App {
@@ -347,6 +359,7 @@ impl App {
             sound,
             own_bar: crate::window_bar::left_to_us(),
             let_go: false,
+            leaving: Leaving::No,
         }
     }
 
@@ -646,9 +659,11 @@ impl App {
     }
 
     /// The window was asked to close, by its button or by the system: the campaign is written
-    /// first, as by the game menu's exit. When it could not be, the window stays and says why.
+    /// first, as by the game menu's exit. When it could not be, the window stays and asks
+    /// ([`Self::ask_to_leave`]). With no campaign open there is nothing to write.
     fn close_requested(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) {
+        let asked = ctx.input(|i| i.viewport().close_requested());
+        if !asked || matches!(self.leaving, Leaving::Anyway) {
             return;
         }
         let now = ctx.input(|i| i.time);
@@ -657,9 +672,55 @@ impl App {
             screen = back;
         }
         if let Screen::Game(state) = screen
-            && !state.write(&mut self.shared, now, false)
+            && !state.leave(&mut self.shared, now)
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            let why = self.shared.toast.take().map(|t| t.0).unwrap_or_default();
+            self.leaving = Leaving::Asks(why);
+        }
+    }
+
+    /// The campaign could not be written: write it again, close without it, or go on playing.
+    fn ask_to_leave(&mut self, ui: &mut Ui, screen: Rect) {
+        use crate::keys;
+        use bf_ui_kit::tokens::{color, space};
+        let Leaving::Asks(why) = &self.leaving else {
+            return;
+        };
+        let i18n = &self.shared.i18n;
+        ui.painter().rect_filled(screen, 0, color::SCRIM);
+        let size = egui::vec2(520.0, 250.0).min(screen.size() - egui::Vec2::splat(32.0));
+        let panel = Rect::from_center_size(screen.center(), size);
+        keys::cover(ui, screen);
+        bf_ui_kit::paint_overlay(ui, panel);
+        let block = ui.make_persistent_id("leave-block");
+        ui.interact(screen, block, egui::Sense::click_and_drag());
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::XL)));
+        let ui = &mut child;
+        ui.spacing_mut().item_spacing.y = space::MD;
+        bf_ui_kit::heading(ui, &i18n.tr("leave-title"));
+        bf_ui_kit::body(ui, why);
+        bf_ui_kit::body(ui, &i18n.tr("leave-means"));
+        let mut next = None;
+        ui.horizontal_wrapped(|ui| {
+            let again = bf_ui_kit::Button::primary(&i18n.tr("leave-again")).show(ui);
+            if again.clicked() || keys::single(ui, "leave.again", 'T', again.rect) {
+                next = Some((Leaving::No, true));
+            }
+            let anyway = bf_ui_kit::Button::danger(&i18n.tr("leave-anyway")).show(ui);
+            if anyway.clicked() || keys::single(ui, "leave.anyway", 'F', anyway.rect) {
+                next = Some((Leaving::Anyway, true));
+            }
+            let stay = bf_ui_kit::Button::ghost(&i18n.tr("leave-stay")).show(ui);
+            if stay.clicked() || keys::single(ui, "leave.stay", 'J', stay.rect) {
+                next = Some((Leaving::No, false));
+            }
+        });
+        if let Some((leaving, close)) = next {
+            self.leaving = leaving;
+            if close {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
     }
 
@@ -686,6 +747,7 @@ impl App {
             .rect_filled(screen, 0, bf_ui_kit::tokens::color::BACKDROP);
         self.shared.keys.begin_frame(ui.ctx(), &self.shared.i18n);
         let transition = screens::show(&mut self.screen, &mut self.shared, ui, screen);
+        self.ask_to_leave(ui, screen);
         self.shared
             .keys
             .end_frame(ui.ctx(), &self.shared.i18n, screen);

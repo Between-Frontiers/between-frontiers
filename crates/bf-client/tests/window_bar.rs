@@ -133,26 +133,118 @@ fn the_game_stays_under_the_bar() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// The window closes with the campaign written, whoever asked: the button or the system.
+/// The system says the window was asked to close; whether the game kept it open.
+fn kept_open(h: &mut H) -> bool {
+    let root = h.input_mut().viewports.entry(ViewportId::ROOT);
+    root.or_default().events.push(ViewportEvent::Close);
+    h.run_steps(1);
+    asked(h).contains(&ViewportCommand::CancelClose)
+}
+
+fn click(h: &mut H, label: &str) -> Vec<ViewportCommand> {
+    let all = nodes(h);
+    let n = all.iter().find(|n| n.label == label);
+    let p = n.unwrap_or_else(|| panic!("no {label}")).rect.center();
+    press(h, p, p)
+}
+
+/// The window closes with the campaign written, whoever asked: the button or the system. Where
+/// it cannot be written the player tries again, closes without it, or stays.
 #[test]
 fn closing_the_window_writes_the_campaign() {
     let user = folder("close");
-    let mut h = app(user.clone(), "pt-BR", vec2(1280.0, 720.0));
+    let mut h = app(user.clone(), "pt-BR", vec2(960.0, 540.0));
     let world = play(&mut h, &user);
     let _ = std::fs::remove_file(&world);
-    let close = |h: &mut H| {
-        let root = h.input_mut().viewports.entry(ViewportId::ROOT);
-        root.or_default().events.push(ViewportEvent::Close);
-        h.run_steps(1);
-        asked(h).contains(&ViewportCommand::CancelClose)
-    };
-    assert!(!close(&mut h), "the window was kept open");
+    assert!(!kept_open(&mut h), "the window was kept open");
     assert!(world.is_file(), "the campaign was not written");
-    // Where it cannot be written, the window stays and says so.
+
     std::fs::remove_file(&world).unwrap();
     std::fs::create_dir(&world).unwrap();
-    assert!(close(&mut h), "it closed without the campaign");
-    assert!(h.state().shared.toasted().is_some(), "it did not say why");
+    assert!(kept_open(&mut h), "it closed without the campaign");
+    h.run_steps(2);
+    let wrong = check(&h, "the question");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(click(&mut h, "Continuar jogando"), []);
+    h.run_steps(2);
+    assert!(!nodes(&h).iter().any(|n| n.label == "Tentar de novo"));
+
+    // Again while it still fails: the question comes back. Then it can be written, and it closes.
+    assert!(kept_open(&mut h));
+    h.run_steps(2);
+    assert_eq!(click(&mut h, "Tentar de novo"), [ViewportCommand::Close]);
+    assert!(kept_open(&mut h), "it still cannot be written");
+    h.run_steps(2);
+    std::fs::remove_dir(&world).unwrap();
+    assert_eq!(click(&mut h, "Tentar de novo"), [ViewportCommand::Close]);
+    assert!(!kept_open(&mut h));
+    assert!(world.is_file(), "the second try did not write it");
+
+    // Without saving: it closes though it cannot be written.
+    std::fs::remove_file(&world).unwrap();
+    std::fs::create_dir(&world).unwrap();
+    assert!(kept_open(&mut h));
+    h.run_steps(2);
+    assert_eq!(click(&mut h, "Fechar sem gravar"), [ViewportCommand::Close]);
+    assert!(!kept_open(&mut h), "the player is held");
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// In the menu, and while a campaign loads, there is nothing to write: it closes at once.
+#[test]
+fn without_a_campaign_it_closes_at_once() {
+    let user = folder("menu");
+    let mut h = app(user.clone(), "pt-BR", vec2(1280.0, 720.0));
+    h.run_steps(2);
+    assert!(!kept_open(&mut h), "held in the menu");
+    let mut save = saves::create(&user.join("saves"), "Brasil", 7, Date::new(1925, 1, 1)).unwrap();
+    save.meta.player = Some("BRA".into());
+    saves::write(&save).unwrap();
+    let world = save.dir.join(saves::WORLD_FILE);
+    let ctx = h.ctx.clone();
+    h.state_mut().load(save, None, &ctx);
+    let loading = |h: &H| matches!(h.state().screen, bf_client::screens::Screen::Loading(_));
+    assert!(loading(&h));
+    assert!(!kept_open(&mut h), "held while loading");
+    assert!(!world.exists(), "a campaign half loaded was written");
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// Closed while the simulation writes another save: both end whole, the restore point is in the
+/// list, nothing is left halfway and the campaign opens again.
+#[test]
+fn a_save_in_flight_ends_whole() {
+    let user = folder("flight");
+    let mut h = app(user.clone(), "pt-BR", vec2(1280.0, 720.0));
+    let world = play(&mut h, &user);
+    let app = h.state_mut();
+    app.shared.settings.point_before_risk = true;
+    let bf_client::screens::Screen::Game(game) = &mut app.screen else {
+        panic!("no campaign");
+    };
+    let reason = bf_client::points::Reason::CloseFactory;
+    game.restore_point_before(&app.shared, reason);
+    assert!(!kept_open(&mut h));
+    let dir = world.parent().unwrap();
+    let save = saves::list(&user.join("saves")).remove(0);
+    let points = bf_client::points::list(&save);
+    assert_eq!(points.len(), 1, "the point is not in the list");
+    assert!(bf_client::points::save_path(&save, &points[0].id).is_file());
+    let mut folders = vec![dir.to_owned()];
+    while let Some(d) = folders.pop() {
+        for f in std::fs::read_dir(d).unwrap().map(|f| f.unwrap().path()) {
+            assert!(f.extension().is_none_or(|e| e != "tmp"), "halfway: {f:?}");
+            if f.is_dir() {
+                folders.push(f);
+            }
+        }
+    }
+    let ctx = h.ctx.clone();
+    h.state_mut().apply(Transition::Game(save), &ctx);
+    assert!(matches!(
+        h.state().screen,
+        bf_client::screens::Screen::Game(_)
+    ));
     let _ = std::fs::remove_dir_all(&user);
 }
 

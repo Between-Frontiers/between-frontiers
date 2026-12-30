@@ -36,3 +36,10 @@ window-minimize = Minimize
 window-maximize = Maximize
 window-restore = Restore the size
 window-close = Close the game
+
+# The window asked to close and the campaign could not be written.
+leave-title = The campaign was not written
+leave-means = Closing now loses what happened since the last save.
+leave-again = Try again
+leave-anyway = Close without saving
+leave-stay = Go on playing

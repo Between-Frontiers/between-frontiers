@@ -36,3 +36,10 @@ window-minimize = Minimizar
 window-maximize = Maximizar
 window-restore = Voltar ao tamanho
 window-close = Fechar o jogo
+
+# The window asked to close and the campaign could not be written.
+leave-title = A campanha não foi gravada
+leave-means = Fechar agora perde o que aconteceu desde o último salvamento.
+leave-again = Tentar de novo
+leave-anyway = Fechar sem gravar
+leave-stay = Continuar jogando

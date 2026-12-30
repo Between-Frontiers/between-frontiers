@@ -751,8 +751,18 @@ impl State {
         }
     }
 
+    /// Writes the campaign and waits for it and for every save in flight, with what each records,
+    /// so that nothing is cut halfway when the game ends. False when the campaign could not be.
+    pub fn leave(&mut self, shared: &mut Shared, now: f64) -> bool {
+        let written = self.write(shared, now, false);
+        if written {
+            self.wait_writes(shared, now);
+        }
+        written
+    }
+
     /// Writes the campaign and waits for it. False when it could not, which the notice explains.
-    pub fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) -> bool {
+    fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) -> bool {
         // Saves in flight were queued first: this one's world lands after theirs and wins.
         for w in &mut self.writing {
             w.world = None;
