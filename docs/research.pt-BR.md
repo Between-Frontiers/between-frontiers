@@ -459,6 +459,10 @@ penicilina, computador, avião de metal). A IA não encomenda.
 
 - A verba se digita ou se ajusta em passo fino. Ao mexer, a ficha refaz a comparação entre "sem encomenda" e
   "com encomenda": ano do protótipo, ano da indústria e gasto total.
+- A verba vai no mínimo a um passo (0,01 % do PIB). Quando é o trabalho, e não o dinheiro, que segura o prazo, a
+  linha da verba diz o gasto médio previsto por ano e o teto. A diferença até a indústria vem com sinal.
+- Com a encomenda em curso, a coluna "sem encomenda" vira "se cancelar hoje" e conta o que já foi gasto.
+- O botão que contrata, muda ou cancela fica no pé da ficha, fora do que rola.
 - Uma frase diz o que segura o prazo: dinheiro, gente ou tempo.
 - Todo bloqueio traz a saída: marcar a ciência que falta como meta, abrir o Orçamento ou ir ao programa nuclear.
 - A ordem em curso aparece no painel de acompanhamento. Cada mudança de etapa vira um aviso na pilha, que leva
