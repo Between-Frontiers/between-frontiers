@@ -26,6 +26,7 @@ tariff-revenue-col-tip = The good's tariff on the net imports beside it: what it
 tariff-range = { $low } to { $high }
 tariff-fixed-count = { $n } of { $of } fixed
 tariff-back-to-rule = Back to the rule
+tariff-back-tip = The rate you fixed ends, and the good pays the general rate again: { $rate } today.
 tariff-rate-limits = From 0% to 200%. The buttons move one percentage point; a typed rate may have a tenth.
 tariff-col-made = Made/year
 tariff-made-tip = What the country makes of the good, at last week's pace × 52, at base prices. A dash: nobody makes it here.

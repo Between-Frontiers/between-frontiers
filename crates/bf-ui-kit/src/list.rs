@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use egui::{ComboBox, Id, Rect, Response, RichText, TextEdit, TextWrapMode, Ui};
 
 use crate::theme::sans;
-use crate::tokens::{size, space};
+use crate::tokens::{control, size, space};
 use crate::{Button, ButtonSize, sized};
 
 /// A list longer than this has its tools in sight.
@@ -209,6 +209,10 @@ pub fn pages(
 ) -> [Rect; 4] {
     let last = pages.saturating_sub(1);
     let mut typed_page = None;
+    // Everything on the line is as tall as its buttons, so the typed number sits level with the words.
+    let tall = control::HEIGHT_SM;
+    let asked = ui.spacing().interact_size.y;
+    ui.spacing_mut().interact_size.y = tall;
     let placed = ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(space::SM, space::XS);
         let font = sans(sized(ui, size::SMALL));
@@ -245,6 +249,8 @@ pub fn pages(
                 .id(field.with("field"))
                 .font(font.clone())
                 .desired_width(36.0)
+                .min_size(egui::vec2(0.0, tall))
+                .vertical_align(egui::Align::Center)
                 .event_filter(crate::ESCAPE_KEPT),
         );
         crate::leave_on_escape(ui, &edit);
@@ -263,6 +269,7 @@ pub fn pages(
         let end = turn(ui, 3, "»", last);
         [first, previous, next, end]
     });
+    ui.spacing_mut().interact_size.y = asked;
     if let Some(n) = typed_page {
         *page = n;
     }
