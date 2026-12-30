@@ -381,12 +381,16 @@ pub fn read(
             ));
         }
         let mut buildable = gather(source);
-        let mut factories = if switches.state_industry {
-            gather(bf_sim::econ::levers::state_buildable(
-                cat, world, tree, date.year, ci,
-            ))
-        } else {
-            Vec::new()
+        let mut factories = match bf_sim::game::state_rule(switches) {
+            Some(rule) => gather(bf_sim::econ::levers::state_offers(
+                cat,
+                world,
+                tree,
+                date.year,
+                ci,
+                Some(&rule),
+            )),
+            None => Vec::new(),
         };
         factories.sort_by(|a, b| a.building.cmp(&b.building));
         buildable.sort_by_key(|b| (b.category.unwrap_or(usize::MAX), b.kind));

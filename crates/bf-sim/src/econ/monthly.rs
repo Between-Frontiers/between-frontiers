@@ -2985,6 +2985,7 @@ pub fn accept_one(
                 .and_then(|_| ordered_for_work(cat, world, unlocks, q.region as usize, q.kind))
         })
         .unwrap_or(method);
+    let points = work_points(cat, econ, q, method).unwrap_or(points);
     Ok((
         super::state::Project {
             region: q.region,
@@ -2996,6 +2997,24 @@ pub fn accept_one(
         },
         own.is_some(),
     ))
+}
+
+/// The points of the work `q` asks for with the `method` it goes up with, which may not be the newest
+/// one known there; `None` where every method costs the same (`Catalogue::works_by_method`).
+pub fn work_points(
+    cat: &Catalogue,
+    econ: &super::Economy,
+    q: &super::levers::WorkRequest,
+    method: u8,
+) -> Option<Fixed> {
+    let kind = usize::from(q.kind);
+    let b = cat.buildings.get(kind).filter(|_| cat.works_by_method)?;
+    b.methods.get(usize::from(method))?.capital?;
+    let r = econ.regions.get(q.region as usize)?;
+    let tfp = super::plant_tfp(r, econ.markets.get(usize::from(q.market))?, b);
+    let points =
+        super::public::level_points(cat, kind, usize::from(method), cat.construction?, tfp);
+    Some(points)
 }
 
 /// The works the governments asked for enter the queue the day after they are asked

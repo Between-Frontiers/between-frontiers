@@ -5810,7 +5810,7 @@ impl WorkRules {
 }
 
 /// The state's factories, when `state_industry` is on.
-fn state_rule(switches: &Switches) -> Option<crate::econ::monthly::StateRule> {
+pub fn state_rule(switches: &Switches) -> Option<crate::econ::monthly::StateRule> {
     switches
         .state_industry
         .then_some(crate::econ::monthly::StateRule {
