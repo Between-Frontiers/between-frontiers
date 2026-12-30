@@ -135,8 +135,8 @@ fn every_unit_with_people_has_a_line() {
     assert!(missing.is_empty(), "no schooling of 1925 for {missing:?}");
 }
 
-/// What bringing the schooled to Lee and Lee's attainment does to the literacy of the start, in
-/// the metropole of each of the countries whose literacy came out lower: without it, with it.
+/// The literacy asked is reached, with Lee and Lee's attainment and without it, in the metropole of
+/// each of the countries where it came out lower, and nobody enters or leaves the schooled for it.
 #[test]
 fn matching_the_attainment_leaves_the_literacy_of_the_start() {
     let data = GameData::load(&root()).unwrap();
@@ -153,6 +153,18 @@ fn matching_the_attainment_leaves_the_literacy_of_the_start() {
         let of = |a| f64::from(initial(&ages, &path, a, 9_680).literacy(&ages)) / 100.0;
         let (raw, matched) = (of(None), of(Some(attained)));
         println!("{tag}: literacy asked 96.8, enrolment alone {raw:.1}, matched {matched:.1}");
+        let schooled = |x: u32| {
+            let s = initial(&ages, &path, Some(attained), x);
+            (s.levels.iter())
+                .map(|g| g[1..].to_vec())
+                .collect::<Vec<_>>()
+        };
+        assert!(
+            schooled(0) == schooled(9_680),
+            "{tag}: the schooled do not move"
+        );
+        assert!((raw - 96.8).abs() < 1.0, "{tag} {raw}");
+        assert!((matched - 96.8).abs() < 1.0, "{tag} {matched}");
     }
 }
 
@@ -171,17 +183,13 @@ fn literacy_by_country(s: &Session) -> Vec<[Option<f64>; 2]> {
         .collect()
 }
 
-/// Units whose literacy still moves more than five points the day the schooling is born, all from
-/// Lee and Lee's attainment disagreeing with the literacy of 1925's data. Where more of the adults
-/// went to school than read, everyone schooled reads and literacy comes out higher; where fewer
-/// did than the enrolment gives, those taken out of the schooled read no more and it comes out
-/// lower (GBR, GER, SWE and AUS). One that leaves the list is a gain; one that enters it is not.
-const KNOWN: [&str; 20] = [
-    "GBR metropole",
+/// Units whose literacy still moves more than five points the day the schooling is born, all up:
+/// in Lee and Lee more of the adults went to school than read in 1925's data, and everyone schooled
+/// reads. Which source is right is a question of calibration. One that leaves the list is a gain;
+/// one that enters it is not.
+const KNOWN: [&str; 16] = [
     "POR colonies",
     "ITA colonies",
-    "GER metropole",
-    "SWE metropole",
     "YUG metropole",
     "AND metropole",
     "GUA metropole",
@@ -195,7 +203,6 @@ const KNOWN: [&str; 20] = [
     "ETH metropole",
     "LBR metropole",
     "SAF metropole",
-    "AUS metropole",
     "AUS colonies",
 ];
 

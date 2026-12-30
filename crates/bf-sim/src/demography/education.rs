@@ -398,6 +398,30 @@ impl Schooling {
         }
     }
 
+    /// Teaches the same share of the illiterate of every adult group to read, without school, until
+    /// the literacy of those 15 and over is `literacy` (per ten thousand). The schooled stay as they
+    /// are. The split by age is an assumption: the data give the adults' total alone.
+    fn teach_to(&mut self, ages: &[i64; AGE_GROUPS], literacy: u32) {
+        let with = |share: u32| {
+            let mut s = self.clone();
+            for g in s.levels.iter_mut().skip(ADULT) {
+                let none = WHOLE - Self::at_least(g, Level::ReadsNoSchool);
+                g[0] += (none * share / WHOLE) as u16;
+            }
+            s
+        };
+        let (mut lo, mut hi) = (0, WHOLE);
+        while hi - lo > 1 {
+            let mid = (lo + hi) / 2;
+            if with(mid).literacy(ages) < literacy {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        *self = with(hi);
+    }
+
     fn weighted(
         &self,
         ages: &[i64; AGE_GROUPS],
@@ -426,6 +450,11 @@ impl Schooling {
 /// is then scaled over the adult groups to it, keeping the younger groups ahead of the older.
 /// Enrolment alone undershoots it (Lee and Lee count anyone who entered a level, and secondary
 /// begins at 12).
+///
+/// The path begins with nobody reading, and [`Schooling::year`] mixes the ages, so part of that
+/// beginning is still among the old at the start: where the literacy is high, all the children out
+/// of school learning to read does not reach it. The rest is then taught to the adults
+/// ([`Schooling::teach_to`]).
 pub fn initial(
     ages: &[i64; AGE_GROUPS],
     path: &[[u32; SCHOOL_LEVELS]],
@@ -471,6 +500,9 @@ pub fn initial(
     if best.literacy(ages) < literacy {
         best = grow(WHOLE);
         informal = WHOLE;
+        if best.literacy(ages) < literacy {
+            best.teach_to(ages, literacy);
+        }
         while hi - lo > 1 {
             let mid = (lo + hi) / 2;
             let s = grow(mid);

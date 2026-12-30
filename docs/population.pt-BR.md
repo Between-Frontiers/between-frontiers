@@ -336,7 +336,12 @@ calibrados em `data/politics/laws.ron`.
 1925; `data/scenario/1925/education.ron`), vividos ano a ano na pirâmide de 1925, com cada nível
 escalado à escolaridade dos 15–64 que Lee e Lee dão para 1925 (eles contam quem chegou ao
 nível, completo ou não; a matrícula sozinha dava metade do médio nos EUA). Quem lê sem escola é
-achado para que a alfabetização de 15 anos ou mais bata com o `literacy` do estado. Diferença
+achado para que a alfabetização de 15 anos ou mais bata com o `literacy` do estado. A conta parte
+de 1865 com ninguém lendo, e em 1925 parte dos mais velhos ainda carrega esse começo: onde quase
+todos liam (Reino Unido, Alemanha, Suécia, Austrália), nem com toda criança fora da escola
+aprendendo a ler a alfabetização chega ao dado. Só nesse caso, o que falta é ensinado, sem escola, à
+mesma fração dos analfabetos de cada idade; a repartição por idade é suposição, porque o dado só dá o
+total. A escolaridade de Lee e Lee não muda. Diferença
 média na parcela com escola dos 15–64, nas 94 unidades: 0,3 ponto
 (`cargo test -p bf-sim --test education_1925 -- --nocapture`).
 
