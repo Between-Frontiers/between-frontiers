@@ -55,7 +55,7 @@ gov-spend-4 = Juros
 gov-spend-research = …dos quais pesquisa
 gov-tip-payroll =
     { $workers } servidores, clérigos e soldados, pagos a { $pay } do salário médio do país vezes o peso da profissão.
-    É obrigação: paga mesmo com o caixa no vermelho.
+    Com menos de 8 semanas de receita em caixa, o governo atrasa: paga só parte dos salários e da parte dele em escolas e hospitais, até um mínimo de 10 %. O que faltou não é pago depois.
 gov-tip-goods =
     O que o Estado compra, a preço-base: serviços 30 %; transporte 10 %; papel 10 %; remédios 10 %; armas leves 10 %; munição 10 %; navios de guerra 10 %; artilharia 5 %; aviões militares 5 %.
     Regra da semana, por ano: receita média { $revenue } + déficit que a regra da dívida permite { $room } − folha, escolas e hospitais, obras e juros { $committed } = { $planned }.

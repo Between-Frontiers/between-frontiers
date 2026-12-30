@@ -55,7 +55,7 @@ gov-spend-4 = Interest
 gov-spend-research = …of which research
 gov-tip-payroll =
     { $workers } civil servants, clergy and soldiers, paid { $pay } of the country's average wage times their profession's weight.
-    An obligation: paid even with the treasury in the red.
+    With less than 8 weeks of revenue in cash, the government falls behind: it pays only part of the wages and of its share of schools and hospitals, down to 10%. What was missed is not paid later.
 gov-tip-goods =
     What the state buys, at base prices: services 30%; transport 10%; paper 10%; medicine 10%; small arms 10%; ammunition 10%; warships 10%; artillery 5%; military aircraft 5%.
     This week's rule, per year: average revenue { $revenue } + the deficit the debt rule allows { $room } − payroll, schools and hospitals, works and interest { $committed } = { $planned }.
