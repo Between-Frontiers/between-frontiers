@@ -453,9 +453,7 @@ impl System<GameWorld> for LandOffers {
             else {
                 continue;
             };
-            let by_date = self.clauses.even_peace;
-            let table = &mut world.treaties.table;
-            table.propose_by(&from, &to, p, ctx.date, by_date);
+            crate::treaty_table::put(world, &self.clauses, &from, &to, p, ctx.date);
         }
     }
 }

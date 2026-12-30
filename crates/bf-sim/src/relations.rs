@@ -164,6 +164,8 @@ pub enum RegimeReach {
 #[derive(Clone, Debug)]
 pub struct RelationsSetup {
     pub rules: RelationsRules,
+    /// `Switches::gone_countries_leave`: a country without land is in no pair.
+    pub gone_leave: bool,
     /// The owner of each region in 1925.
     pub owner_1925: Vec<u16>,
     /// Pairs of neighbouring states (`war::terrain::BordersFile`).
@@ -1069,8 +1071,16 @@ pub fn measure(
     let mut stakes: BTreeMap<(u16, u16), (u32, u32)> = BTreeMap::new();
     // The pairs: first without the common enemy, then with it.
     let mut pairs: Vec<Pair> = Vec::new();
+    let here = if s.gone_leave {
+        crate::extinct::existing(world)
+    } else {
+        vec![true; n]
+    };
     for a in 0..n as u16 {
         for b in a + 1..n as u16 {
+            if !here[usize::from(a)] || !here[usize::from(b)] {
+                continue;
+            }
             let (ta, ma) = lost(a, b);
             let (tb, mb) = lost(b, a);
             if ta + ma > 0 {

@@ -1171,6 +1171,29 @@ pub fn own_victory(world: &GameWorld, p: &Pending) -> bool {
     })
 }
 
+/// Puts the AI's proposal on the table ([`Table::propose_by`]). With
+/// `Switches::gone_countries_leave`, none from, to or about a country without land.
+pub fn put(
+    world: &mut GameWorld,
+    cat: &ClauseCatalogue,
+    from: &str,
+    to: &str,
+    p: Proposal,
+    date: Date,
+) -> Option<u32> {
+    if cat.gone_leave && proposal_gone(world, from, to, &p).is_some() {
+        return None;
+    }
+    let table = &mut world.treaties.table;
+    table.propose_by(from, to, p, date, cat.even_peace)
+}
+
+/// The country without land that `from` cannot speak for, or `to` be asked of, in `p`.
+pub fn proposal_gone(world: &GameWorld, from: &str, to: &str, p: &Proposal) -> Option<Tag> {
+    let ends = [from.to_owned(), to.to_owned()];
+    crate::extinct::first_gone(world, ends.iter().chain(&p.side_a).chain(&p.side_b))
+}
+
 pub fn week(world: &mut GameWorld, cat: &ClauseCatalogue, date: Date) {
     week_with(world, cat, date, false);
 }
@@ -1570,8 +1593,8 @@ impl System<GameWorld> for TableWeek {
             .write(crate::treaty_system::TREATIES)
             .write(crate::econ::week::ECON)
             .write(crate::borders::op::BORDERS);
-        // A peace signed today ends its war.
-        if self.cat.even_peace {
+        // A peace signed today ends its war; a country without land leaves its wars.
+        if self.cat.even_peace || self.cat.gone_leave {
             a.write(crate::war::state::WAR)
         } else {
             a
@@ -1581,6 +1604,9 @@ impl System<GameWorld> for TableWeek {
     fn compute(&self, _ctx: &TickCtx, _world: &GameWorld) {}
 
     fn apply(&self, ctx: &TickCtx, _changes: (), world: &mut GameWorld) {
+        if self.cat.gone_leave {
+            crate::extinct::sweep(world, ctx.date);
+        }
         let t = &world.treaties.table;
         if t.open.is_empty() && t.answers.is_empty() && t.denounce.is_empty() {
             return;

@@ -2153,22 +2153,28 @@ impl GameData {
             communities: self.community_table.clone(),
             // NLD3: the debt at a secession follows the income of every state that leaves.
             // LM1: a country born of a secession starts with a volunteer army.
-            borders: Some(if switches.secession_debt || switches.born_volunteers {
-                Arc::new(crate::borders::BorderRules {
-                    secession_debt: switches.secession_debt,
-                    born_volunteers: self
-                        .politics
-                        .as_ref()
-                        .filter(|_| switches.born_volunteers)
-                        .and_then(|p| {
-                            let law = p.law("volunteer_army")?;
-                            Some((usize::from(p.laws[law].group), law as u16))
-                        }),
-                    ..(*self.border_rules).clone()
-                })
-            } else {
-                Arc::clone(&self.border_rules)
-            }),
+            borders: Some(
+                if switches.secession_debt
+                    || switches.born_volunteers
+                    || switches.gone_countries_leave
+                {
+                    Arc::new(crate::borders::BorderRules {
+                        secession_debt: switches.secession_debt,
+                        gone_leave: switches.gone_countries_leave,
+                        born_volunteers: self
+                            .politics
+                            .as_ref()
+                            .filter(|_| switches.born_volunteers)
+                            .and_then(|p| {
+                                let law = p.law("volunteer_army")?;
+                                Some((usize::from(p.laws[law].group), law as u16))
+                            }),
+                        ..(*self.border_rules).clone()
+                    })
+                } else {
+                    Arc::clone(&self.border_rules)
+                },
+            ),
             influence,
             war,
             ai_budget,
@@ -2226,6 +2232,7 @@ impl GameData {
                             c.within_cash = switches.payment_within_cash;
                             c.keeps_country = switches.country_not_for_sale;
                             c.even_peace = switches.even_peace;
+                            c.gone_leave = switches.gone_countries_leave;
                             c.war_will = (self.war.as_ref())
                                 .filter(|_| switches.war_will)
                                 .and_then(|w| {
@@ -3235,6 +3242,7 @@ impl GameData {
         let cat = &self.catalogue;
         Some(crate::relations::RelationsSetup {
             rules,
+            gone_leave: self.switches.gone_countries_leave,
             owner_1925: start.econ.regions.iter().map(|r| r.market).collect(),
             state_borders: self.state_borders(),
             goods: [
