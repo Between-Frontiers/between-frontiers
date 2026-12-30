@@ -590,7 +590,8 @@ fn fact(ui: &mut Ui, what: &str, says: &str, tip: &str) {
         ui,
         |ui| bf_ui_kit::small(ui, what),
         |ui| {
-            let right = egui::Layout::right_to_left(egui::Align::Center);
+            // From the top: centred, the line would take the whole height left in the sheet.
+            let right = egui::Layout::top_down(egui::Align::Max);
             ui.with_layout(right, |ui| bf_ui_kit::body(ui, says)).inner
         },
     );

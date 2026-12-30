@@ -40,6 +40,15 @@ fn tap(h: &mut H, label: &str) {
     };
     assert!(until(h, |h| at(h).is_some()), "no \"{label}\"");
     let nth = at(h).unwrap();
+    let named = |h: &H| {
+        h.query_all(by().label_contains(label))
+            .nth(nth)
+            .map(|n| n.rect())
+    };
+    let all = h.query_all(by().label_contains(label));
+    all.into_iter().nth(nth).unwrap().scroll_to_me();
+    h.run_steps(8);
+    assert!(named(h).is_some(), "\"{label}\" went away");
     let all = h.query_all(by().label_contains(label));
     all.into_iter().nth(nth).unwrap().click();
     h.run_steps(4);
@@ -84,6 +93,15 @@ fn a_country_is_opened_and_dealt_with_on_the_map() {
     assert_eq!(open(&mut h).as_deref(), Some("FRA"), "the sheet");
     let read = |h: &H| lens(h).is_some_and(|v| v.ask.country.as_deref() == Some("FRA"));
     assert!(until(&mut h, read), "the offers were not weighed");
+
+    // The figures of the sheet follow one another, a line each.
+    let line_of = |what: &str| {
+        let lines = nodes(&h).into_iter().filter(|n| n.label == what);
+        let y = lines.map(|n| n.rect.top()).max_by(f32::total_cmp);
+        y.unwrap_or_else(|| panic!("no {what}"))
+    };
+    let apart = line_of("Importação") - line_of("Exportação");
+    assert!((1.0..60.0).contains(&apart), "{apart} apart");
 
     let before = points(&h, line.country);
     tap(&mut h, "+");
