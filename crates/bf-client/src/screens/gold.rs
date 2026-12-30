@@ -65,8 +65,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, g: &GoldView) {
     let i18n = cx.i18n;
     let p = |x: f64| pct(i18n, x * 100.0, 0);
     bf_ui_kit::heading(ui, &i18n.tr("gold-title"));
-    let basis = bf_ui_kit::small(ui, &i18n.tr("gold-basis"));
-    forecast::noted(basis, i18n, Closes::Week);
+    bf_ui_kit::small(ui, &i18n.tr("gold-basis"));
     let waits = forecast::orders_from(cx.snap, i18n);
     if let Some(from) = &waits {
         bf_ui_kit::small(ui, from);
@@ -242,7 +241,8 @@ fn cover_bar(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
         );
     }
     response.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("gold-cover-tip")));
-    ui.label(
+    // The regime, the reserves and the capital are those of the opening; the cover is the week's.
+    let line = ui.label(
         egui::RichText::new(i18n.tr_args(
             "gold-cover-line",
             &[
@@ -254,6 +254,7 @@ fn cover_bar(ui: &mut Ui, i18n: &I18n, g: &GoldView) {
         .font(bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL))
         .color(tone),
     );
+    forecast::noted(line, i18n, Closes::Week);
 }
 
 /// What the cover below the floor, or below the legal cover, brings on.

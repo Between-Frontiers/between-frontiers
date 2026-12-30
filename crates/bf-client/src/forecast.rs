@@ -18,7 +18,7 @@ use bf_sim::econ::confidence::ConfidenceState;
 use bf_sim::econ::confidence_series::ConfidenceSeries;
 use bf_sim::econ::gold::{GoldRules, GoldState};
 use bf_sim::econ::mood::MoodState;
-use bf_sim::econ::payments::{PaymentsState, ReservesState};
+use bf_sim::econ::payments::{PaymentsState, ReservesState, SettleRules};
 use bf_sim::econ::power_lines::PowerLinesState;
 use bf_sim::econ::public::cap_taxes;
 use bf_sim::econ::state::{LawEffects, Market, Region};
@@ -126,10 +126,10 @@ impl Forecast {
             .map_err(|e| e.to_string())?;
         let copy = Session::load(&bytes, 0, Some(rules.clone())).map_err(|e| e.to_string())?;
         drop(bytes);
-        Ok(Some(Self::run(copy, !week, !people, rules.gold.as_deref())))
+        Ok(Some(Self::run(copy, !week, !people, rules)))
     }
 
-    fn run(mut copy: Session, week: bool, people: bool, gold: Option<&GoldRules>) -> Self {
+    fn run(mut copy: Session, week: bool, people: bool, rules: &Rules) -> Self {
         let first = copy.clock().date;
         let laws = !laws_read(copy.world());
         let mut out = Self {
@@ -153,7 +153,7 @@ impl Forecast {
                 out.laws = Some(all.collect());
             }
             if week && out.accounts.is_none() && week_closed(w) {
-                out.accounts = Some(Accounts::of(w, gold));
+                out.accounts = Some(Accounts::of(w, rules));
             }
             if people && out.people.is_none() && people_counted(w) {
                 out.people = Some(People {
@@ -220,14 +220,14 @@ impl Forecast {
 }
 
 impl Accounts {
-    fn of(w: &GameWorld, rules: Option<&GoldRules>) -> Self {
+    fn of(w: &GameWorld, rules: &Rules) -> Self {
         Self {
             econ: w.econ.clone(),
             duties: w.tariffs.revenue.clone(),
             payments: w.payments.clone(),
             received: w.sales.received.clone(),
-            gold: opening(&w.gold, rules),
-            reserves: w.reserves.clone(),
+            gold: opening(&w.gold, rules.gold.as_deref()),
+            reserves: held(&w.reserves, rules.settle.as_deref()),
             capital: w.capital.clone(),
             lines: w.power_lines.clone(),
         }
@@ -280,6 +280,19 @@ fn opening(gold: &GoldState, rules: Option<&GoldRules>) -> GoldState {
             (s.regime, s.parity) = (regime, parity);
             (s.premium, s.defense) = (Fixed::ZERO, Fixed::ZERO);
             (s.weeks_short, s.weeks_floor) = (0, 0);
+        }
+    }
+    out
+}
+
+/// The reserves as the campaign opens: those of the data, which the copy's first week has already
+/// added the gold of the mines to.
+fn held(reserves: &ReservesState, rules: Option<&SettleRules>) -> ReservesState {
+    let mut out = reserves.clone();
+    if let Some(rules) = rules {
+        for (mi, r) in out.markets.iter_mut().enumerate() {
+            r.gold = rules.start.get(mi).copied().unwrap_or_default();
+            r.fx = rules.start_fx.get(mi).cloned().unwrap_or_default();
         }
     }
     out

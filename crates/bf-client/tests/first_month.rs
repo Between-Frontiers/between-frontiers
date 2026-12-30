@@ -101,6 +101,12 @@ fn the_copy_leaves_the_campaign_where_it_was() {
     let start = &rules.gold.as_ref().expect("the gold standard").start;
     let regimes = over.gold.countries.iter().map(|s| (s.regime, s.parity));
     assert!(regimes.eq(start.iter().copied()) && over.gold.events.is_empty());
+    let settle = rules.settle.as_ref().expect("the settlement");
+    for (mi, r) in over.reserves.markets.iter().enumerate() {
+        let at = |v: &[laplace_schelling::Fixed]| v.get(mi).copied().unwrap_or_default();
+        assert_eq!(r.gold, at(&settle.start), "the gold of market {mi}");
+        assert_eq!(Some(&r.fx), settle.start_fx.get(mi).or(Some(&Vec::new())));
+    }
     assert!(!over.reserves.is_empty() && !over.capital.is_empty() && over.power_lines.opened);
     let going =
         |w: &bf_sim::game::GameWorld| (w.power_lines.works.clone(), w.power_lines.requests.clone());
@@ -172,7 +178,10 @@ fn the_week_closes_as_foreseen() {
     let later = wait(&sim, |s| s.date >= Date::new(1925, 2, 1));
     assert_eq!(later.foreseen, None);
     assert!(later.weeks.ahead().is_empty());
-    assert_eq!(later.weeks.shown(), first.weeks.ahead());
+    // The snapshot may come after the first Monday of February.
+    let closed = later.weeks.shown().iter();
+    let january: Vec<_> = closed.filter(|w| w.day < Date::new(1925, 2, 1)).collect();
+    assert_eq!(january, first.weeks.ahead().iter().collect::<Vec<_>>());
 }
 
 /// The rates and the customs revenue as each screen tells them: the budget's taxes and duties, the
@@ -509,6 +518,10 @@ fn boards(h: &mut H) -> std::collections::BTreeMap<String, std::collections::BTr
     out
 }
 
+/// Boards that only the passing days make: what the trade folder changed since the campaign began,
+/// and the budget's readings against an earlier date and of the last closed week.
+const RUNNING: [&str; 3] = ["O QUE A PASTA MUDOU", "DESDE ", "SEMANA FECHADA EM "];
+
 /// A board that hides while it has no figure leaves no blank behind: the first day shows every
 /// board the same tabs have once a week and a month of the campaign's own have closed. What waits
 /// for a year (the external accounts, the curves by year) keeps its board and says when it comes.
@@ -534,6 +547,10 @@ fn no_board_is_missing_on_the_first_day() {
         assert!(then.values().any(|b| !b.is_empty()), "no board was read");
         for (tab, names) in then {
             let gone = names.difference(&first[&tab]);
+            let gone = gone.filter(|name| {
+                !matches!(tab.as_str(), "Trade" | "Budget")
+                    || !RUNNING.iter().any(|r| name.starts_with(r))
+            });
             missing.extend(gone.map(|name| format!("{tag} {tab}: {name:?}")));
         }
     }
