@@ -104,6 +104,10 @@ pub struct SupportRules {
     /// side answering its part (`treaty_table`). 0 off.
     #[serde(default)]
     pub end_years: u32,
+    /// `Switches::war_will`: how a government that does not want out answers a peace
+    /// ([`super::will`]). `None` off.
+    #[serde(default)]
+    pub will: Option<super::will::WillRule>,
     /// Weeks from the collapse to the fall of the government.
     pub revolution_weeks: u16,
     /// A country overrun, its government falls at once: this share of the metropolitan people
@@ -830,33 +834,13 @@ pub fn support_week(
             .colonial
             .iter()
             .any(|k| k.war == w.id && !k.peace && k.armed == 0);
-        // IA14: the combat power of `m`'s side over the enemy's, per mille.
-        let side_ratio = |m: u16| -> u32 {
-            let power = |side: &[u16]| -> i128 {
-                side.iter()
-                    .map(|&x| {
-                        i128::from(
-                            super::crisis::combat_power(mil, &world.war, usize::from(x))
-                                .raw()
-                                .max(0),
-                        )
-                    })
-                    .sum()
-            };
-            let (mine, theirs) = if w.side_a.contains(&m) {
-                (power(&w.side_a), power(&w.side_b))
-            } else {
-                (power(&w.side_b), power(&w.side_a))
-            };
-            (mine * 1000 / theirs.max(1)).min(1_000_000) as u32
-        };
         let wants_out = |s: &Support, m: u16| {
             s.fallen.is_some()
                 || (player != Some(m) && s.value < r.peace)
                 || (m == b && disarmed)
                 || (player != Some(m)
                     && r.peace_ratio > 0
-                    && side_ratio(m) < r.peace_ratio
+                    && super::will::power_ratio(mil, world, w, m) < r.peace_ratio
                     && !map
                         .colonial
                         .as_ref()

@@ -425,6 +425,10 @@ pub struct ClauseCatalogue {
     /// ([`crate::treaty_table::ends_war`]). Set with the rules, not read from the file.
     #[serde(skip)]
     pub even_peace: bool,
+    /// `Switches::war_will`: how a government that does not want out of its war answers a peace
+    /// ([`crate::war::will`]). `None` off. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub war_will: Option<crate::war::will::WarWill>,
     /// `Switches::debt_worth_by_flow`: a debt is worth what the ledger will pay on it
     /// ([`crate::debt_worth`]), with the payments already fixed for later years. `None` off. Set
     /// with the rules, not read from the file.
