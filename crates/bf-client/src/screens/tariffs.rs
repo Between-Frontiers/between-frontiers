@@ -51,6 +51,18 @@ const POINT_MAX: i32 = 1000;
 
 const ROW_H: f32 = 28.0;
 const GAP: f32 = 8.0;
+/// Under this width, beside the rack on the smallest screen, the columns close up and the names
+/// give way.
+const NARROW: f32 = 800.0;
+
+fn narrow(ui: &Ui) -> bool {
+    ui.available_width() < NARROW
+}
+
+/// The least a column of names takes.
+fn least_name(ui: &Ui) -> f32 {
+    if narrow(ui) { 64.0 } else { 96.0 }
+}
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -169,7 +181,7 @@ fn money_col(ui: &Ui, i18n: &I18n, head: &str) -> f32 {
         .map(|v| text_w(ui, &money_short(i18n, v), font.clone()))
         .fold(text_w(ui, &i18n.tr(head), sans(size::CAPTION)), f32::max)
         .ceil()
-        + space::MD
+        + if narrow(ui) { space::XS } else { space::MD }
 }
 
 /// Whose a good's rate is while the government fixes none: its folder's, or the rule's.
@@ -198,7 +210,7 @@ fn good_cols(ui: &Ui, i18n: &I18n, folders: bool) -> GoodCols {
     let stepper = step_value + 2.0 * (control::HEIGHT_SM + space::XS) + 4.0;
     let seg = |t: String| text_w(ui, &t, sans_medium(size::LABEL)) + space::LG * 2.0;
     let choice = seg(i18n.tr(rule_key(folders))) + seg(i18n.tr("lever-fixed")) + 12.0;
-    let used = revenue + imports + rate + stepper + choice + 5.0 * GAP;
+    let used = revenue + imports + rate + stepper + choice + 5.0 * ui.spacing().item_spacing.x;
     GoodCols {
         revenue,
         imports,
@@ -206,7 +218,7 @@ fn good_cols(ui: &Ui, i18n: &I18n, folders: bool) -> GoodCols {
         step_value,
         stepper,
         choice,
-        name: (ui.available_width() - used).max(96.0),
+        name: (ui.available_width() - used).max(least_name(ui)),
     }
 }
 
@@ -223,7 +235,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     // What the player set this tick wins over the view until the tick applies it.
     let mut table = cx.drafts.tariffs.clone().unwrap_or_else(|| v.table.clone());
     let mut out: Vec<GameCommand> = Vec::new();
-    ui.spacing_mut().item_spacing = vec2(GAP, space::XS);
+    let gap = if narrow(ui) { space::XS } else { GAP };
+    ui.spacing_mut().item_spacing = vec2(gap, space::XS);
 
     // Who holds each lever here (`folder_delegation`).
     let folder = cx.view.and_then(|g| g.folder.as_ref());
@@ -690,15 +703,15 @@ fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
         + 4.0;
     let step_value = step_width(ui, &[points(i18n, -1000), points(i18n, 0)]);
     let stepper = step_value + 2.0 * (control::HEIGHT_SM + space::XS) + 4.0;
-    let terms = 200.0;
-    let used = imports + rate + stepper + terms + 4.0 * GAP;
+    let terms = if narrow(ui) { 140.0 } else { 200.0 };
+    let used = imports + rate + stepper + terms + 4.0 * ui.spacing().item_spacing.x;
     PartnerCols {
         imports,
         terms,
         step_value,
         stepper,
         rate,
-        name: (ui.available_width() - used).max(96.0),
+        name: (ui.available_width() - used).max(least_name(ui)),
     }
 }
 

@@ -1397,20 +1397,32 @@ fn occupied(
     (id, first): (&str, usize),
 ) -> Option<u16> {
     let by = list.iter().any(|o| o.by != me);
+    // Beside the rack on the smallest screen, the share taken goes to the tip.
+    let narrow = ui.available_width() < 800.0;
     let mut head = vec![i18n.tr("war-occupied-col-state")];
     if by {
         head.push(i18n.tr("war-occupied-col-by"));
     }
-    head.extend(
-        [
-            "war-occupied-col-weeks",
-            "war-occupied-col-resistance",
-            "war-occupied-col-garrison",
-            "war-occupied-col-share",
-            "war-occupied-col-taken",
-        ]
-        .map(|k| i18n.tr(k)),
-    );
+    let columns = [
+        "war-occupied-col-weeks",
+        "war-occupied-col-resistance",
+        "war-occupied-col-garrison",
+        "war-occupied-col-share",
+        "war-occupied-col-taken",
+    ];
+    let columns = columns
+        .iter()
+        .filter(|k| !narrow || **k != "war-occupied-col-share");
+    head.extend(columns.map(|k| i18n.tr(k)));
+    let share = |o: &Occupied| {
+        i18n.tr_args(
+            "war-occupied-share",
+            &[
+                ("extraction", arg(per_mille(i18n, o.extraction))),
+                ("cap", arg(per_mille(i18n, o.extraction_cap))),
+            ],
+        )
+    };
     let mut rows: Vec<Vec<String>> = list
         .iter()
         .map(|o| {
@@ -1422,15 +1434,11 @@ fn occupied(
                 o.weeks.to_string(),
                 per_mille(i18n, o.resistance),
                 per_mille(i18n, o.garrison),
-                i18n.tr_args(
-                    "war-occupied-share",
-                    &[
-                        ("extraction", arg(per_mille(i18n, o.extraction))),
-                        ("cap", arg(per_mille(i18n, o.extraction_cap))),
-                    ],
-                ),
-                crate::text::money(i18n, o.taken),
             ]);
+            if !narrow {
+                r.push(share(o));
+            }
+            r.push(crate::text::money(i18n, o.taken));
             r
         })
         .collect();
@@ -1440,6 +1448,18 @@ fn occupied(
         r[0] = i18n.tr("war-occupied-total");
         *r.last_mut().unwrap() = crate::text::money(i18n, list.iter().map(|o| o.taken).sum());
         rows.push(r);
+    }
+    let mut tip = i18n.tr("war-occupied-tip");
+    if narrow {
+        tip.push_str("\n\n");
+        tip.push_str(&i18n.tr("war-occupied-col-share"));
+        for o in list {
+            tip.push_str(&format!(
+                "\n{}: {}",
+                state_name(i18n, world, o.state),
+                share(o)
+            ));
+        }
     }
     let mut open = None;
     table_linked(ui, id, &head, &rows, list.len(), &mut |ui, n, r| {
@@ -1455,7 +1475,7 @@ fn occupied(
             open = Some(state);
         }
     })
-    .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("war-occupied-tip")));
+    .on_hover_text(bf_ui_kit::tooltip_text(&tip));
     open
 }
 
