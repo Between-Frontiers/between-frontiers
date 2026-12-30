@@ -36,7 +36,6 @@ works-ready-far = over 10 years
 works-ready-far-tip = With last week's construction points it is not ready within 10 years: the works ahead of it get theirs first. { $cost } left to pay.
 works-stopped-tip = It gets no points while the territory is occupied. { $cost } left to pay.
 works-cancel = Cancel the work
-works-queue-any-state = Any state
 works-queue-any-kind = Any building
 works-queue-tip = { $n } works alike, one after another. { $cost } left to pay in all. The first: { $first }
 works-cancel-many = How many to take out:

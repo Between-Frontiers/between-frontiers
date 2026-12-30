@@ -215,7 +215,7 @@ fn tools<'g, 'a>(
         return all.iter().collect();
     }
     states.sort_by(|a, b| a.1.cmp(&b.1));
-    states.insert(0, (None, i18n.tr("works-queue-any-state")));
+    states.insert(0, (None, i18n.tr("build-queue-state-all")));
     kinds.sort_by(|a, b| a.1.cmp(&b.1));
     kinds.insert(0, (None, i18n.tr("works-queue-any-kind")));
     let before = (st.search.clone(), st.state, st.kind);

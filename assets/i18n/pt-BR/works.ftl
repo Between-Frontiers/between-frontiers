@@ -36,7 +36,6 @@ works-ready-far = mais de 10 anos
 works-ready-far-tip = Com os pontos de construção da semana passada, não fica pronta em 10 anos: as obras da frente recebem primeiro. Falta pagar { $cost }.
 works-stopped-tip = Não recebe pontos enquanto o território estiver ocupado. Falta pagar { $cost }.
 works-cancel = Cancelar a obra
-works-queue-any-state = Todos os estados
 works-queue-any-kind = Todos os prédios
 works-queue-tip = { $n } obras iguais e seguidas. Falta pagar { $cost } no total. A primeira: { $first }
 works-cancel-many = Quantas tirar da fila:

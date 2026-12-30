@@ -941,8 +941,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         (&shared.map, &mut shared.map_view, &mut shared.world)
     {
         let marks = state.build.as_ref().map(|lens| {
-            (snap.build.as_deref())
-                .map_or_else(Default::default, |v| super::build_lens::marks(v, lens.kind))
+            (snap.build.as_deref()).map_or_else(Default::default, |v| {
+                super::build_lens::marks(&shared.i18n, v, lens.kind)
+            })
         });
         view.show_build(world, map, marks, snap.date.year);
         if let (Some(lens), Some(cam)) = (&mut state.build, view.camera.as_mut())

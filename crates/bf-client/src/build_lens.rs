@@ -12,7 +12,7 @@ use bf_sim::econ::public::PublicKinds;
 use bf_sim::game::{GameWorld, Rules};
 use laplace_schelling::calendar::Date;
 
-use crate::build_balance::{Balance, Country, Cover, Order, Refusal, When};
+use crate::build_balance::{Balance, Country, Cover, INFRASTRUCTURE, Order, Refusal, When};
 use crate::build_orders::{at_the_head, in_order};
 use crate::good_situation::{Situation, Why};
 use crate::works_forecast::Forecast;
@@ -61,15 +61,18 @@ pub struct KindLine {
     /// Key of the input that goes missing when the queue would cover the gap.
     pub starved: Option<String>,
     pub held: Option<Why>,
-    /// Of a good that stays in its state: how many states lack it.
-    pub states_short: Option<usize>,
+    /// What one level makes of it, at the base price over a year.
+    pub made: f64,
+    /// Of a good that stays in its state: how many states lack it, and how many of those take the
+    /// building.
+    pub states_short: Option<(usize, usize)>,
 }
 
 impl KindLine {
     /// The queue leaves part of what is missing.
     pub fn wanted(&self) -> bool {
         match self.states_short {
-            Some(n) => n > 0,
+            Some((_, fits)) => fits > 0,
             None => self.gap > 0.0 && matches!(self.cover, Cover::Part | Cover::Starved(_)),
         }
     }
@@ -87,8 +90,28 @@ pub struct PlaceLine {
     /// The first public work of the queue is one of them.
     pub first: bool,
     pub refusal: Option<Refusal>,
-    /// The transport or the electricity it lacks (good key), and from when.
-    pub short: Option<(When, String)>,
+    /// The transport or the electricity it lacks: what the building chosen makes, where it is one
+    /// of them and is missing.
+    pub short: Option<Lack>,
+}
+
+/// A local good a state is short of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lack {
+    /// Good key.
+    pub good: String,
+    /// From when.
+    pub when: When,
+    /// What is missing today and once the queue is built, at the base price over a year.
+    pub today: f64,
+    pub queue: f64,
+    /// Of what is asked for then, the part missing.
+    pub share: f64,
+    /// Works of the building chosen that make what the queue leaves missing; `None` when it does
+    /// not make this good.
+    pub works: Option<u32>,
+    /// The buildings that make it and go up in this state.
+    pub makers: Vec<u16>,
 }
 
 /// A good of the country the building makes or takes.
@@ -98,6 +121,8 @@ pub struct GoodCell {
     pub good: String,
     /// The building makes it.
     pub made: bool,
+    /// What one level makes (+) or takes (−) of it, at the base price over a year.
+    pub level: f64,
     /// Left over (+) or missing (−), at the base price over a year.
     pub balance: Balance,
     /// From when it is missing, by more than nothing.
@@ -116,8 +141,8 @@ pub struct LotLine {
     pub order: Order,
     /// The goods of the order, main one first.
     pub goods: Vec<GoodCell>,
-    /// The keys of its local goods, beside `order.local`.
-    pub local: Vec<String>,
+    /// Its local goods, beside `order.local`: the key, and the base price of a unit over a year.
+    pub local: Vec<(String, f64)>,
     pub cost: f64,
     /// Weeks until the first and the last of them are ready.
     pub weeks: (Option<i64>, Option<i64>),
@@ -130,6 +155,17 @@ pub struct LotLine {
     pub occupied: bool,
 }
 
+impl LotLine {
+    /// What one level makes and what it takes, at the base price over a year.
+    pub fn flows(&self) -> (f64, f64) {
+        let local = (self.local.iter().zip(&self.order.local)).map(|((_, p), l)| p * l.per_level);
+        let all = self.goods.iter().map(|g| g.level).chain(local);
+        all.fold((0.0, 0.0), |(made, taken), x| {
+            (made + x.max(0.0), taken - x.min(0.0))
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct LensView {
     ask: Ask,
@@ -138,6 +174,9 @@ pub struct LensView {
     pub kinds: Arc<Vec<KindLine>>,
     pub places: Arc<Vec<PlaceLine>>,
     pub lot: Option<Arc<LotLine>>,
+    /// One work of each building that makes the same good, the one chosen among them, in the same
+    /// state; empty where there is no other.
+    pub rivals: Arc<Vec<LotLine>>,
     /// Lots that can be taken back.
     pub done: usize,
 }
@@ -195,14 +234,50 @@ pub fn read(
         let order = country.order(p.region, kind, usize::from(ask.lot.max(1)));
         lot(world, ci, rules, (works, slow), ask, p, order).map(Arc::new)
     });
+    let rivals = (ask.kind.zip(at))
+        .map(|(kind, p)| rivals(world, ci, rules, (works, slow), &country, (&kinds, kind), p));
     Some(LensView {
         ask: ask.clone(),
         from,
         kinds,
         places,
         lot,
+        rivals: Arc::new(rivals.unwrap_or_default()),
         done,
     })
+}
+
+/// More buildings than this that make one good are not laid side by side.
+const RIVALS: usize = 5;
+
+fn rivals(
+    world: &GameWorld,
+    ci: usize,
+    rules: &Rules,
+    slow: (&WorksView, Slow<'_>),
+    country: &Country<'_>,
+    (kinds, kind): (&[KindLine], u16),
+    place: &PlaceLine,
+) -> Vec<LotLine> {
+    let good = (kinds.iter().find(|k| k.kind == kind)).and_then(|k| k.good.as_ref());
+    let makers: Vec<u16> = (kinds.iter())
+        .filter(|k| good.is_some() && k.good.as_ref() == good && k.closed.is_none())
+        .map(|k| k.kind)
+        .collect();
+    if !(2..=RIVALS).contains(&makers.len()) {
+        return Vec::new();
+    }
+    let one = |kind: u16| {
+        let ask = Ask {
+            kind: Some(kind),
+            state: Some(place.state),
+            lot: 1,
+            top: false,
+        };
+        let order = country.order(place.region, kind, 1);
+        lot(world, ci, rules, slow, &ask, place, order)
+    };
+    makers.into_iter().filter_map(one).collect()
 }
 
 fn kinds(
@@ -273,6 +348,7 @@ fn kinds(
             cover: Cover::Nothing,
             starved: None,
             held: None,
+            made: 0.0,
             states_short: None,
         };
         if let Some((g, q)) = makes {
@@ -288,7 +364,12 @@ fn kinds(
                 line.starved = cat.goods.get(usize::from(i)).map(|d| d.key.clone());
             }
             line.held = country.held(g);
-            line.states_short = country.states_short(g);
+            line.made = q * good.base_price.to_f64_lossy() * 52.0;
+            line.states_short = country.states_short(g).map(|short| {
+                let takes =
+                    |r: &&u32| offer.is_some_and(|o| o.regions.iter().any(|x| x.region == **r));
+                (short.len(), short.iter().filter(takes).count())
+            });
         }
         out.push(line);
     }
@@ -306,6 +387,44 @@ fn places(
     let offer = kind.and_then(|kind| {
         (works.buildable.iter().chain(works.factories.iter())).find(|o| o.kind == kind)
     });
+    // The states each building that makes transport or electricity goes up in.
+    let makers: Vec<(u16, &str, Vec<u32>)> = (works.buildable.iter().chain(&works.factories))
+        .filter_map(|o| {
+            let (g, _) = country.makes(o.kind, o.regions.first()?.region)?;
+            let key = &rules.catalogue.goods[usize::from(g)].key;
+            let open = o.regions.iter().map(|r| r.region).collect();
+            (INFRASTRUCTURE.contains(&key.as_str())).then_some((o.kind, key.as_str(), open))
+        })
+        .collect();
+    let lack = |region: u32| {
+        let mine = kind.and_then(|k| country.makes(k, region));
+        let (when, l) = country.shortage(region, mine.map(|(g, _)| g))?;
+        let good = &rules.catalogue.goods[usize::from(l.good)];
+        let yearly = good.base_price.to_f64_lossy() * 52.0;
+        let (asked, left) = (l.use_of(when).0, l.missing(When::Queue));
+        let of = |(k, g, open): &(u16, &str, Vec<u32>)| {
+            (*g == good.key && open.contains(&region)).then_some(*k)
+        };
+        Some(Lack {
+            when,
+            today: l.missing(When::Today) * yearly,
+            queue: left * yearly,
+            share: if asked > 0.0 {
+                l.missing(when) / asked
+            } else {
+                0.0
+            },
+            works: (mine.filter(|(g, q)| *g == l.good && *q > 0.0)).map(|(_, q)| {
+                if l.short(When::Queue) {
+                    (left / q).ceil() as u32
+                } else {
+                    0
+                }
+            }),
+            makers: makers.iter().filter_map(of).collect(),
+            good: good.key.clone(),
+        })
+    };
     let of_kind = |k: u16| kind.is_none_or(|kind| kind == k);
     let queue = world.econ.markets.get(ci).map_or(&[][..], |m| &m.queue);
     let first = works.rows.first().map(|r| r.key);
@@ -328,10 +447,7 @@ fn places(
                 first: works.ordered
                     && first.is_some_and(|k| k.region == region && of_kind(k.kind)),
                 refusal: kind.filter(|_| !open).map(|k| country.refusal(region, k)),
-                short: country.shortage(region).map(|(when, g)| {
-                    let key = &rules.catalogue.goods[usize::from(g)].key;
-                    (when, key.clone())
-                }),
+                short: lack(region),
             }
         })
         .collect()
@@ -359,6 +475,7 @@ fn lot(
         Some(GoodCell {
             good: good.key.clone(),
             made: l.per_level > 0.0,
+            level: l.per_level * yearly,
             balance: Balance {
                 today: l.balance.today * yearly,
                 queue: l.balance.queue * yearly,
@@ -371,7 +488,7 @@ fn lot(
     let cells = order.goods.iter().filter_map(cell).collect();
     let local = (order.local.iter())
         .filter_map(|l| goods.get(usize::from(l.good)))
-        .map(|g| g.key.clone())
+        .map(|g| (g.key.clone(), g.base_price.to_f64_lossy() * 52.0))
         .collect();
     let occupied = order.refusal == Some(Refusal::Occupied);
     let mut out = LotLine {
