@@ -1334,8 +1334,7 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
                 let all = egui::Rect::from_min_max(from, egui::pos2(top.x + whole, rect.bottom()));
                 ui.scroll_to_rect(all, Some(egui::Align::TOP));
             }
-            let ring = egui::Stroke::new(2.0, bf_ui_kit::ink(ui).accent);
-            (ui.painter()).rect_stroke(rect, 2.0, ring, egui::StrokeKind::Inside);
+            bf_ui_kit::ring(ui, rect);
         }
         if way.brings.is_none() {
             continue;
@@ -1377,9 +1376,7 @@ fn choose(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, c: &Change) {
             let all = egui::Rect::from_min_max(rect.min, rect.max + foot);
             ui.scroll_to_rect(all, Some(egui::Align::BOTTOM));
         }
-        let ring = egui::Stroke::new(2.0, bf_ui_kit::ink(ui).accent);
-        let around = rect.expand(2.0);
-        (ui.painter()).rect_stroke(around, 2.0, ring, egui::StrokeKind::Inside);
+        bf_ui_kit::ring(ui, rect.expand(2.0));
     }
     // What the pace in force does, by the numbers of the choice in force.
     let brings = c.brings(now, pace).filter(|b| b.left > 0.0 && ruled);
