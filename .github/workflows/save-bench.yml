@@ -1,0 +1,21 @@
+name: save bench
+on:
+  push:
+    branches: ["diag/save-bench"]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p bf-bench
+      - uses: actions/upload-artifact@v4
+        with: { name: "bf-bench-${{ runner.os }}", path: "target/release/bf-bench*", retention-days: 5 }
