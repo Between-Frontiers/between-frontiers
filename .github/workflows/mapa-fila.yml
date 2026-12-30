@@ -15,6 +15,26 @@ jobs:
       max-parallel: 4
       matrix:
         include:
+          - branch: relevo
+            sha: 'cd51531d5727b54d48bb6adaeb636540785cbe65'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: relevo
+            sha: 'cd51531d5727b54d48bb6adaeb636540785cbe65'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-client --lib -- map:: settings'
+          - branch: capital
+            sha: 'ef1f18f4c115f17c87c53d52f1afa3118f26e1f2'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: capital
+            sha: 'ef1f18f4c115f17c87c53d52f1afa3118f26e1f2'
+            part: teste
+            args: 'test --release --locked -j 1 -p bf-client --test city_places'
+          - branch: relevo
+            sha: 'cd51531d5727b54d48bb6adaeb636540785cbe65'
+            part: telas
+            args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --test drawing_ratchet --test i18n_keys --test one_panel'
           - branch: cambio
             sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
             part: clippy
