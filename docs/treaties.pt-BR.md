@@ -753,6 +753,9 @@ fecha.
   - Devolvida sem mudança, ela aceita, também na terceira rodada.
   - Mudada, aceita o que lhe vale ao menos o mesmo. Se a oferta dela já tinha saldo positivo, ela
     cede até o zero, como em qualquer proposta.
+  - Na guerra a conta não preça terra. Quem ofereceu um estado pela paz aceita, no lugar dele, um
+    pagamento de até o que o estado vale (20 anos do que ele produz, a conta de "O preço da
+    terra"), à venda ou não.
   - A folga não vale se sumiu do texto algo que ela pedia e a conta não preça, nem se apareceu mais
     terra dela do que ofereceu.
   - Quando nada do que o jogador pôs fecha, ela põe de volta a proposta original.

@@ -12,6 +12,8 @@ use bf_sim::treaty_table::{
     Outcome, Pending, ProposalAnswer, account, own_offer, same_terms, swapped, week_full,
 };
 use bf_sim::war::crisis::War;
+use bf_sim::war::support::{Support, SupportTerms};
+use bf_sim::war::will::Stance;
 use laplace_schelling::{Date, Fixed};
 
 const PACTS: &str = "war,crisis,forces,negotiation,ai_alliance,ai_agreements";
@@ -344,15 +346,59 @@ fn a_peace_it_offered() {
     });
     let who = ("BRA", "URY");
     let years = 1000;
+    let less = |w: &GameWorld| {
+        countered(w, &cat, who, &offer, years, |q| {
+            q.clauses[0].kind = ClauseKind::Payment {
+                amount: Fixed::from_int(1_000_000),
+            };
+        })
+    };
+    // Before the war's first week no support is written, and the end of the war weighs.
+    let same = countered(&w, &cat, who, &offer, years, |_| {});
+    assert!(signed(&same), "unchanged, first week: {same:?}");
+    let first = less(&w);
+    assert!(signed(&first), "a payment, first week: {first:?}");
+    // The support of a war just begun: Brazil holds.
+    for country in [bra, ury] {
+        let s = Support {
+            country,
+            value: 700,
+            groups: vec![700],
+            weeks: 1,
+            killed_before: 0,
+            basic_before: Fixed::ONE,
+            momentum: Fixed::ZERO,
+            terms: SupportTerms::default(),
+            countdown: None,
+            fallen: None,
+            asked: 0,
+        };
+        w.war.fighting.support.push(s);
+    }
+    w.war.fighting.support.sort_by_key(|s| s.country);
+    let read = bf_sim::war::will::reading(&w, &cat, &offer, "BRA").unwrap();
+    assert_eq!(read.stance, Stance::Holds);
     let same = countered(&w, &cat, who, &offer, years, |_| {});
     assert!(signed(&same), "unchanged: {same:?}");
     // Less than it offered: a payment in place of the state.
-    let less = countered(&w, &cat, who, &offer, years, |q| {
-        q.clauses[0].kind = ClauseKind::Payment {
-            amount: Fixed::from_int(1_000_000),
-        };
-    });
+    let less = less(&w);
     assert!(signed(&less), "a payment for the state: {less:?}");
+    // Up to what the state is worth to it, and no more.
+    let worth = bf_sim::treaty_table::land_value(&w, &cat, bra, "BRA-RS").unwrap();
+    let pay = |part: i64| {
+        countered(&w, &cat, who, &offer, years, |q| {
+            q.clauses[0].kind = ClauseKind::Payment {
+                amount: worth.mul_ratio(part, 10),
+            };
+        })
+    };
+    assert!(signed(&pay(9)), "a little under the state");
+    assert!(!signed(&pay(20)), "twice the state");
+    // Another state is not the one it offered.
+    let other = countered(&w, &cat, who, &offer, years, |q| {
+        q.clauses[0].kind = cede(&["BRA-SC"]);
+    });
+    assert!(!signed(&other), "another state");
     // One state more is one it did not offer.
     let more = countered(&w, &cat, who, &offer, years, |q| {
         q.clauses[0].kind = cede(&["BRA-RS", "BRA-SC"]);

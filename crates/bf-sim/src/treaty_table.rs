@@ -318,13 +318,30 @@ pub fn land_worth(
     let sale = cat.land_lock.as_ref()?.sale.as_ref()?;
     let has = |v: &[String]| v.iter().any(|k| k == key);
     let id = *sale.ids.get(key)?;
+    let r = world.econ.regions.iter().find(|r| r.state == id)?;
+    if has(&sale.rule.never) || !(r.colony || has(&sale.rule.also)) {
+        return None;
+    }
+    land_value(world, cat, owner, key)
+}
+
+/// The price [`land_worth`] asks, for sale or not; `None` when `owner` does not own it or nothing
+/// is produced there.
+pub fn land_value(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    owner: u16,
+    key: &str,
+) -> Option<Fixed> {
+    let sale = cat.land_lock.as_ref()?.sale.as_ref()?;
+    let id = *sale.ids.get(key)?;
     let (ri, r) = world
         .econ
         .regions
         .iter()
         .enumerate()
         .find(|(_, r)| r.state == id)?;
-    if r.market != owner || has(&sale.rule.never) || !(r.colony || has(&sale.rule.also)) {
+    if r.market != owner {
         return None;
     }
     // Land where nothing is produced has no price: not for sale, instead of free. Without people
@@ -912,16 +929,25 @@ pub fn respond_to(
         + end_worth(world, cat, &own, party, end_years)
         + crate::debt_relief::tolerated(world, cat, &own, party);
     let prices = by_clause(&own_account, own.clauses.len());
-    let credit = if worth > Fixed::ZERO || !keeps_unpriced(&own, &prices, p, party) {
-        // Its proposal passes the account by itself, or what it asked for and the account does not
-        // price is gone: the account decides, as for any proposal.
+    // The land it no longer gives, unless it gives something else without a price.
+    let spared = if gives_more_unpriced(world, cat, &own, p, party) {
         Fixed::ZERO
+    } else {
+        land_spared(world, cat, &own, &prices, p, party)
+    };
+    let credit = if !keeps_unpriced(&own, &prices, p, party) {
+        // What it asked for and the account does not price is gone: the account decides, as for
+        // any proposal.
+        Fixed::ZERO
+    } else if worth > Fixed::ZERO {
+        // Its proposal passes the account by itself: the account decides.
+        spared
     } else if gives_more_unpriced(world, cat, &own, p, party) {
         // It gives something more that has no price: the rest has to be worth more.
         -worth
     } else {
         // The account accepts above zero: a hair more, so that the same worth passes.
-        Fixed::EPSILON - worth
+        Fixed::EPSILON - worth + spared
     };
     respond_from(
         world,
@@ -951,6 +977,40 @@ fn keeps_unpriced(own: &Proposal, prices: &[Fixed], p: &Proposal, party: &str) -
                     }
             })
     })
+}
+
+/// What the land `party` offered in `own` and `p` no longer takes is worth, where the account of
+/// `own` put no price on it (`prices`, by clause): between two countries at war the land has none,
+/// but who offered a state for the peace gives less with a payment in its place.
+fn land_spared(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    own: &Proposal,
+    prices: &[Fixed],
+    p: &Proposal,
+    party: &str,
+) -> Fixed {
+    let Some(me) = index_of(world, party) else {
+        return Fixed::ZERO;
+    };
+    let given = |q: &Proposal| -> Vec<String> {
+        let mine = |c: &&crate::treaty::Clause| crate::treaty::side_members(&c.giver, q) == [party];
+        (q.clauses.iter().filter(mine))
+            .filter_map(|c| match &c.kind {
+                ClauseKind::CedeStates { states } => Some(states.clone()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    };
+    let still = given(p);
+    let mut unpriced = own.clone();
+    let mut prices = prices.iter();
+    (unpriced.clauses).retain(|_| prices.next().is_some_and(|x| *x == Fixed::ZERO));
+    (given(&unpriced).iter())
+        .filter(|s| !still.contains(s))
+        .filter_map(|s| land_value(world, cat, me, s))
+        .sum()
 }
 
 /// Whether `party` gives in `p` a clause that was not in `own` and that its account puts no price

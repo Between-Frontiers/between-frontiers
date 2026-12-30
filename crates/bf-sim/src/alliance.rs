@@ -327,8 +327,12 @@ pub fn deals(
                         kind: DealKind::Alliance,
                         to_player: true,
                     })
-                } else if ai == weak {
-                    // It asks the player's guarantee: the player gives it.
+                } else if ai == weak
+                    && power(p) > power(ai)
+                    && !guarantees(world, tag(p).unwrap_or(""), tag(ai).unwrap_or(""))
+                {
+                    // It asks the player's guarantee: the player gives it. Not of one as weak as
+                    // itself (two countries without an army), nor one it already has.
                     Some(Deal {
                         a: p,
                         b: ai,
