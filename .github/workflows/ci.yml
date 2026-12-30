@@ -62,7 +62,7 @@ jobs:
 
       - name: Every test file is in one of the parts
         if: runner.os == 'Linux'
-        run: python3 tools/ci/shard.py --check 3
+        run: python3 tools/ci/shard.py --check 4
 
       - name: Bench smoke (5 years, 1 thread vs all threads)
         run: cargo run -p bf-bench --release -- --years 5 --check-determinism --out bench-smoke-${{ runner.os }}.json
@@ -71,6 +71,10 @@ jobs:
       # reload must reach the same final hash.
       - name: Game smoke (real 1925 scenario, save and reload, determinism)
         run: cargo run -p bf-bench --release -- --game --years 10 --check-determinism --save-at 1925-01-01,1930-01-01,1931-06-17 --out game-smoke-${{ runner.os }}.json
+
+      # The profile the game opens with and a player's orders, some given after the reloads.
+      - name: Game smoke with a player (profile play)
+        run: cargo run -p bf-bench --release -- --game --years 1 --profile play --orders tools/ci/play-orders.ron --check-determinism --save-at 1925-01-20,1925-03-02 --out play-smoke-${{ runner.os }}.json
 
       - name: Cost per system (game smoke)
         if: runner.os == 'Linux'
@@ -82,16 +86,17 @@ jobs:
           path: |
             bench-smoke-${{ runner.os }}.json
             game-smoke-${{ runner.os }}.json
+            play-smoke-${{ runner.os }}.json
           retention-days: 7
 
-  # The tests, dealt out to three machines on each system: each compiles and runs its own files.
+  # The tests, dealt out to four machines on each system: each compiles and runs its own files.
   tests:
-    name: tests (${{ matrix.os }}, ${{ matrix.part }}/3)
+    name: tests (${{ matrix.os }}, ${{ matrix.part }}/4)
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -99,6 +104,13 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
+
+      # A few tests draw the app: Mesa brings the software renderer they draw with.
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1-mesa-dev
 
       - uses: dtolnay/rust-toolchain@1.100.0
 
@@ -119,12 +131,12 @@ jobs:
 
       - name: Build the tests
         run: |
-          part=$(python3 tools/ci/shard.py ${{ matrix.part }}/3)
+          part=$(python3 tools/ci/shard.py ${{ matrix.part }}/4)
           cargo nextest run $part --no-run --timings
 
       - name: Test
         run: |
-          part=$(python3 tools/ci/shard.py ${{ matrix.part }}/3)
+          part=$(python3 tools/ci/shard.py ${{ matrix.part }}/4)
           cargo nextest run $part --profile ci
 
       - uses: actions/upload-artifact@v4
@@ -195,6 +207,8 @@ jobs:
             fi
           }
           same "bench" "$(fingerprint bench-smoke-Linux.json)" "$(fingerprint bench-smoke-Windows.json)"
-          # `null` on both sides would pass for equal.
-          jq -e '.final_hash and (.yearly_hashes | length > 0)' game-smoke-Linux.json
-          same "the campaign of 1925" "$(campaign game-smoke-Linux.json)" "$(campaign game-smoke-Windows.json)"
+          for name in game play; do
+            # `null` on both sides would pass for equal.
+            jq -e '.final_hash and (.yearly_hashes | length > 0)' "$name-smoke-Linux.json"
+            same "$name smoke" "$(campaign "$name-smoke-Linux.json")" "$(campaign "$name-smoke-Windows.json")"
+          done

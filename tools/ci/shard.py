@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The targets of one part of the test suite, as arguments of `cargo nextest run`.
 
-    tools/ci/shard.py 2/3        the arguments of the second of three parts
-    tools/ci/shard.py --check 3  every target with tests falls in one of the three parts
+    tools/ci/shard.py 2/4        the arguments of the second of four parts
+    tools/ci/shard.py --check 4  every target with tests falls in one of the four parts
 
 Each part compiles and runs only its own test files, so the parts can go to machines of their own.
 The files are dealt out in turn by name, and a new one falls in a part by itself. The tests inside
