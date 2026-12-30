@@ -21,6 +21,7 @@ use laplace_schelling::{Fixed, Weekday};
 use serde::{Deserialize, Serialize};
 
 use crate::econ::Catalogue;
+use crate::econ::state::Market;
 use crate::econ::week::ECON;
 use crate::game::GameWorld;
 use crate::research::{Practice, Stage, TechTree};
@@ -425,6 +426,9 @@ pub struct TechOrder {
     pub month: Fixed,
     /// What it buys this week: good and quantity.
     pub buying: Vec<(u16, Fixed)>,
+    /// What that costs at the prices it was bought at, or a week of a programme: the budget's rule
+    /// takes it off the state's other purchases (`econ::public::goods_budget`).
+    pub week: Fixed,
     /// The state of the pioneer plant; nothing reads it yet.
     pub site: Option<u16>,
 }
@@ -486,6 +490,18 @@ impl TechOrders {
     pub fn forget(&mut self, country: usize) {
         (self.rows).retain(|o| usize::from(o.country) != country);
     }
+
+    /// Copies what each country's order and programme cost this week to its market, where the
+    /// budget's rule reads it: after the week's orders, after a command that changes them and after
+    /// loading a world.
+    pub fn sync(&self, markets: &mut [Market]) {
+        for (c, m) in markets.iter_mut().enumerate() {
+            m.ordered = (self.rows.iter())
+                .filter(|o| usize::from(o.country) == c)
+                .map(|o| o.week)
+                .sum();
+        }
+    }
 }
 
 impl HashState for TechOrders {
@@ -506,6 +522,7 @@ impl HashState for TechOrders {
                 h.write_u16(*g);
                 q.hash_state(h);
             }
+            o.week.hash_state(h);
             h.write_u32(o.site.map_or(u32::MAX, u32::from));
         }
     }
@@ -534,6 +551,7 @@ impl System<GameWorld> for OrdersWeek {
             .read(ECON)
             .read(WAR)
             .read(RESEARCH)
+            .write(ECON)
             .write(RESEARCH)
     }
 
@@ -544,6 +562,12 @@ impl System<GameWorld> for OrdersWeek {
             let (c, t) = (usize::from(o.country), usize::from(o.tech));
             self.setup.may(world, &self.tree, c, t) == Ok(o.form())
         });
+        for o in out.rows.iter_mut().filter(|o| o.form() == Form::Programme) {
+            let gdp = (world.econ.markets.get(usize::from(o.country)))
+                .map_or(Fixed::ZERO, |m| m.gdp_last_year);
+            let (cost, _) = self.setup.practice(o.priority);
+            o.week = practice_month(gdp, cost) * 12 / 52;
+        }
         for o in out.rows.iter_mut().filter(|o| o.form() == Form::Order) {
             let (c, t) = (usize::from(o.country), usize::from(o.tech));
             let Some(m) = world.econ.markets.get(c) else {
@@ -574,12 +598,16 @@ impl System<GameWorld> for OrdersWeek {
                 }
                 None => Vec::new(),
             };
+            o.week = (o.buying.iter())
+                .map(|(g, q)| *q * m.price[usize::from(*g)])
+                .sum();
         }
         out
     }
 
     fn apply(&self, _ctx: &TickCtx, changes: TechOrders, world: &mut GameWorld) {
         world.tech_orders = changes;
+        world.tech_orders.sync(&mut world.econ.markets);
     }
 }
 

@@ -295,3 +295,28 @@ fn the_month_without_the_order_is_the_simulation_s() {
         assert!((beside - alone).abs() * 20 <= alone.max(Fixed::from_ratio(20, 1000)));
     }
 }
+
+/// The order is a line of the budget's rule: the state buys less of the rest, week by week, a save
+/// in the middle keeps it, and stopping gives the room back.
+#[test]
+fn an_order_comes_out_of_the_state_s_other_purchases() {
+    use bf_sim::econ::public::goods_budget;
+    let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut s = session(on(), &w);
+    s.submit(order("USA", t, Some(400), true));
+    s.sim.run_until(Date::new(1955, 1, 12));
+    let market = &s.world().econ.markets[c];
+    let cost = s.world().tech_orders.of(c, Form::Order).unwrap().week;
+    assert!(cost.is_positive());
+    assert_eq!(market.ordered, cost);
+    let mut free = market.clone();
+    free.ordered = Fixed::ZERO;
+    assert_eq!(goods_budget(&free) - goods_budget(market), cost);
+
+    let again = decode_world(&encode_world(s.world(), None).unwrap()).unwrap();
+    assert_eq!(again.econ.markets[c].ordered, cost);
+
+    s.submit(order("USA", t, None, false));
+    s.sim.run_until(Date::new(1955, 1, 14));
+    assert_eq!(s.world().econ.markets[c].ordered, Fixed::ZERO);
+}

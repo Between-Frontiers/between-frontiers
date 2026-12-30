@@ -115,7 +115,8 @@ pub const PAY_RESERVE_WEEKS: i64 = 8;
 
 /// Money the state means to spend on goods this week. The budget rule: revenue plus the
 /// deficit the debt rule allows (`money::deficit_room`), minus payroll, public services,
-/// public works and interest; at least a share of its payroll, cut when the treasury could
+/// public works, interest and the technology it ordered (`tech_orders`), which is bought apart;
+/// at least a share of its payroll, cut when the treasury could
 /// not borrow or interest weighs. On top, a tenth of whatever the treasury holds beyond twice
 /// its reserve.
 pub fn goods_budget(m: &Market) -> Fixed {
@@ -137,7 +138,8 @@ pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
         - b.payroll
         - b.services
         - b.works
-        - b.interest;
+        - b.interest
+        - m.ordered;
     let rule =
         (b.payroll * GOODS_PER_PAYROLL).max(planned) * austerity(m) + surplus * SURPLUS_SPENDING;
     // The level of purchases the government fixed over the rule's (D3).
@@ -163,7 +165,8 @@ pub fn opening_accounts(m: &Market) -> Option<super::state::Budget> {
     shown.budget.revenue = b.revenue_avg;
     shown.budget.interest = super::money::weekly(m.money.debt_home, m.money.cost_local);
     shown.budget.debt = m.money.total_debt();
-    shown.budget.goods = goods_budget(&shown);
+    // The week's purchases count the ordered technology's, which the rule buys apart.
+    shown.budget.goods = goods_budget(&shown) + m.ordered;
     Some(shown.budget)
 }
 

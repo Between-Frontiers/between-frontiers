@@ -131,6 +131,7 @@ impl From<MarketBeforeResearch> for Market {
             admin_efficiency: None,
             admin_computers: None,
             propaganda_spent: None,
+            ordered: Fixed::ZERO,
             issue_last: None,
             confidence: None,
         }

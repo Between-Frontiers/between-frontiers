@@ -863,6 +863,7 @@ fn new_market(parent: &Market) -> Market {
     m.queue.clear();
     // A new government starts on the budget's rule.
     m.levers = Default::default();
+    m.ordered = Fixed::ZERO;
     let b = &mut m.budget;
     for v in [
         &mut b.revenue,

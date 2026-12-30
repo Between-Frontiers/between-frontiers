@@ -189,6 +189,11 @@ pub struct Market {
     /// there, not here).
     #[serde(skip)]
     pub confidence: Option<super::confidence::Effects>,
+    /// What the technology the state ordered costs this week (`tech_orders::TechOrder::week`;
+    /// zero without an order): the budget's rule takes it off the other purchases. Copied from
+    /// `GameWorld::tech_orders` (saved and hashed there, not here).
+    #[serde(skip)]
+    pub ordered: Fixed,
 }
 
 /// The country's laws that the economy reads.
@@ -346,6 +351,7 @@ impl Market {
             admin_efficiency: None,
             admin_computers: None,
             propaganda_spent: None,
+            ordered: Fixed::ZERO,
             issue_last: None,
             confidence: None,
         }

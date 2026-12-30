@@ -2536,6 +2536,7 @@ impl Command<GameWorld> for GameCommand {
                 };
                 let Some(share) = *share else {
                     world.tech_orders.stop(ci, *tech);
+                    world.tech_orders.sync(&mut world.econ.markets);
                     return;
                 };
                 world.tech_orders.give(crate::tech_orders::TechOrder {
@@ -2547,6 +2548,7 @@ impl Command<GameWorld> for GameCommand {
                     site: *site,
                     ..Default::default()
                 });
+                world.tech_orders.sync(&mut world.econ.markets);
             }
             GameCommand::CloseStateLevels {
                 tag,
@@ -6096,6 +6098,12 @@ impl Session {
         // A rule, not state: a save of before the switch takes it up on the bonds it holds.
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
+            // An order kept by a save the switch is off for buys nothing.
+            if r.tech_orders.is_none() {
+                for m in &mut world.econ.markets {
+                    m.ordered = Fixed::ZERO;
+                }
+            }
         }
         let mut sim = Simulation::resume(
             world,

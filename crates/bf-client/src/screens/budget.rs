@@ -71,13 +71,19 @@ pub fn with_gdp(i18n: &I18n, amount: String, yearly: f64, gdp: f64) -> String {
 fn goods_tip(i18n: &I18n, v: &GovernmentView) -> String {
     let r = &v.goods_rule;
     let y = |x: f64| money(i18n, x * WEEKS);
-    let planned = r.revenue + r.deficit_room - r.committed;
+    let planned = r.revenue + r.deficit_room - r.committed - r.ordered;
+    let ordered = if r.ordered > 0.0 {
+        i18n.tr_args("gov-tip-goods-ordered", &[("ordered", arg(y(r.ordered)))])
+    } else {
+        String::new()
+    };
     i18n.tr_args(
         "gov-tip-goods",
         &[
             ("revenue", arg(y(r.revenue))),
             ("room", arg(y(r.deficit_room))),
             ("committed", arg(y(r.committed))),
+            ("ordered", arg(ordered)),
             ("planned", arg(signed_money(i18n, planned * WEEKS))),
             ("floor", arg(y(r.floor))),
             ("kept", arg(pct(i18n, r.austerity * 100.0, 0))),

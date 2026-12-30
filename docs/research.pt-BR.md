@@ -425,9 +425,11 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
 | **Gente** | 4 pontos de avanço por ponto da pesquisa do país; prende até 25 % da pesquisa, 50 % com prioridade | igual |
 | **Tempo** | 4 anos até o protótipo; depois, o intervalo histórico | 2 anos até o protótipo; depois, o intervalo histórico |
 
-- **O dinheiro compra material de laboratório** toda semana, fora do orçamento e pago pelo Tesouro, e só
-  o que o mercado entrega vira avanço. A verba é teto: não se compra mais do que gente e tempo
-  permitem usar. Somada ao programa nuclear, não passa de 2 % do PIB por ano.
+- **O dinheiro compra material de laboratório** toda semana, e só o que o mercado entrega vira avanço. É uma
+  linha da regra do orçamento (`public::goods_budget`), ao lado de salário, serviço, obra e juro: o Estado
+  compra menos do resto, inclusive das forças, cujo teto é uma parte dessas compras. Só não cabe na regra
+  quando as compras já estão no piso (60 % da folha); aí sai do caixa. A verba é teto: não se
+  compra mais do que gente e tempo permitem usar. Somada ao programa nuclear, não passa de 2 % do PIB por ano.
 - **A gente presa sai do resto da pesquisa** enquanto durar.
 - **Não soma com o que já andaria.** O mês vale o maior entre a encomenda e o caminho comum
   (laboratório, comprador e imitação).
@@ -441,7 +443,8 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
 - **Não se encomenda** o que o país ainda não entende, a bomba (só pelo programa nuclear), a cadeia do
   programa nuclear enquanto ele durar, nem o que o país já faz em escala.
 
-**Programa público (prática).** Custa 0,01 % do PIB por ano (0,03 % com prioridade) e soma 0,25 (0,75) ao
+**Programa público (prática).** Custa 0,01 % do PIB por ano (0,03 % com prioridade), na mesma linha do
+orçamento, e soma 0,25 (0,75) ao
 alcance do serviço, que não passa de 1: onde ele já chega a todos, o programa não adianta nada. Não
 prende pesquisador e vai até Difundida. A escola pública obrigatória não tem programa: o caminho dela
 é a escola.
