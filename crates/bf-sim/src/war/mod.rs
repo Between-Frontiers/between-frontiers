@@ -74,6 +74,7 @@ pub mod theatres;
 pub mod third;
 pub mod training;
 pub mod view;
+pub mod will;
 
 use std::path::Path;
 

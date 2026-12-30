@@ -301,7 +301,7 @@ pub fn weigh(
             }
         }
     }
-    let war_end = treaty_table::war_end(world, proposal, other, peace.end_years);
+    let war_end = treaty_table::end_worth(world, cat, proposal, other, peace.end_years);
     let mut bar = None;
     let mut veto = None;
     // The simulation's own answer of Monday, asked as if the draft were already on the table.
@@ -438,7 +438,7 @@ pub fn members(
                 })
                 .map(|(i, _)| i)
                 .collect();
-            let bonus = treaty_table::war_end(world, p, t, end_years);
+            let bonus = treaty_table::end_worth(world, cat, p, t, end_years);
             let accepts = (mine && Some(t) != player.as_ref()).then(|| {
                 let (answer, why) = treaty_table::respond_with(world, cat, p, t, false, bonus);
                 (answer == ProposalAnswer::Accept, why)
