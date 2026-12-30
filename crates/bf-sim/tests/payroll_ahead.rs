@@ -140,3 +140,27 @@ fn a_question_is_not_an_order() {
     assert!(less[1].collects < less[0].collects);
     assert_eq!(hash_of(s.sim.world()), hash);
 }
+
+/// What the screen keeps answers as the world's own reading, soldiers included, and says how many
+/// servants are missing for every tax.
+#[test]
+fn the_kept_payroll_answers_alone() {
+    let s = start(Some([5, 1]));
+    let ci = brazil(&s);
+    let econ = &s.sim.world().econ;
+    let levers = econ.markets[ci].levers;
+    let wage = market_wages(econ, false)[ci];
+    let kept = payroll::Payroll::read(econ, ci, wage, Fixed::ONE).unwrap();
+    let months = [0, 1, 3, 12, 120];
+    let told = kept.ahead(&levers, &months);
+    assert_eq!(told, read(&s, ci, &levers, &months));
+    let here = econ.regions.iter().filter(|r| usize::from(r.market) == ci);
+    let soldiers: i64 = here.map(|r| r.pops[prof::SOLDIER].size).sum();
+    assert_eq!(kept.soldiers, soldiers);
+    let last = told.last().unwrap();
+    assert!(last.missing > 0 && last.collects < Fixed::ONE, "{last:?}");
+    assert!(kept.target(5) < kept.needed() && last.servants >= kept.target(5));
+    // Twice as good at it, half as many are enough.
+    let better = payroll::Payroll::read(econ, ci, wage, Fixed::from_int(2)).unwrap();
+    assert!((better.needed() * 2 - kept.needed()).abs() <= 2 * econ.regions.len() as i64);
+}

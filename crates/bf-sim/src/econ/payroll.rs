@@ -46,6 +46,9 @@ pub struct Ahead {
     /// Civil servants and clergy, in people (posts are the workers among them).
     pub servants: i64,
     pub clergy: i64,
+    /// Servants missing where there are too few to collect every tax; those to spare elsewhere do
+    /// not make up for them.
+    pub missing: i64,
     /// What the servants and the clergy cost in a week paid in full, in real units.
     pub full: Fixed,
     /// What the treasury pays of it with the cash it has today.
@@ -55,13 +58,34 @@ pub struct Ahead {
     pub collects: Fixed,
 }
 
-/// Country `ci`'s payroll at each of `months` (ascending; 0 is today) were its levers `levers`.
-/// `wage` is its entry of `monthly::market_wages`; `worth`, what a servant is worth with the
-/// offices' computers (`admin::efficiency`, 1 without them).
-///
-/// It holds the population, the wage and the treasury's cash as they are today: births,
-/// migration, and what the payroll itself does to the cash are not forecast, and the screen says
-/// so. Men called up from the state's posts (`econ::called`) are counted as gone for good.
+/// A country's payroll as it stands, with all the months ahead need: the screen keeps it and asks
+/// what a payroll only considered would do, without the world.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Payroll {
+    regions: Vec<Region>,
+    wage: Fixed,
+    worth: Fixed,
+    /// Share of the pay the treasury meets with the cash it has (`public::pay_share`).
+    pub paid: Fixed,
+    pub soldiers: i64,
+}
+
+/// A region's people, its servants and clergy, and the peasants and labourers to hire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Region {
+    people: i64,
+    have: [i64; 2],
+    hands: [i64; 2],
+}
+
+const POSTS: [usize; 2] = [prof::CIVIL_SERVANT, prof::CLERGY];
+
+fn share(pi: usize) -> i64 {
+    STATE_SHARE.iter().find(|s| s.0 == pi).map_or(0, |s| s.1)
+}
+
+/// Country `ci`'s payroll at each of `months` (ascending; 0 is today) were its levers `levers`
+/// ([`Payroll::ahead`]).
 pub fn ahead(
     econ: &Economy,
     ci: usize,
@@ -70,78 +94,129 @@ pub fn ahead(
     worth: Fixed,
     months: &[u16],
 ) -> Vec<Ahead> {
-    let Some(m) = econ.markets.get(ci) else {
-        return Vec::new();
-    };
-    let paid = public::pay_share(m);
-    let public_pay = levers.public_pay();
-    let fixed = levers.payroll();
-    let share = |pi: usize| STATE_SHARE.iter().find(|s| s.0 == pi).map_or(0, |s| s.1);
-    let posts = [prof::CIVIL_SERVANT, prof::CLERGY];
-    // By region: its people, the servants and clergy, and the peasants and labourers to hire.
-    let mut regions: Vec<(i64, [i64; 2], [i64; 2])> = econ
-        .regions
-        .iter()
-        .filter(|r| usize::from(r.market) == ci)
-        .map(|r| {
+    Payroll::read(econ, ci, wage, worth).map_or_else(Vec::new, |p| p.ahead(levers, months))
+}
+
+impl Payroll {
+    /// `wage` is the country's entry of `monthly::market_wages`; `worth`, what a servant is worth
+    /// with the offices' computers (`admin::efficiency`, 1 without them).
+    pub fn read(econ: &Economy, ci: usize, wage: Fixed, worth: Fixed) -> Option<Self> {
+        let paid = public::pay_share(econ.markets.get(ci)?);
+        let here = || (econ.regions.iter()).filter(|r| usize::from(r.market) == ci);
+        let regions = here().map(|r| {
             let size = |p: usize| r.pops[p].size;
-            (
-                r.population(),
-                posts.map(size),
-                [size(prof::PEASANT), size(prof::LABORER)],
-            )
+            Region {
+                people: r.population(),
+                have: POSTS.map(size),
+                hands: [size(prof::PEASANT), size(prof::LABORER)],
+            }
+        });
+        Some(Self {
+            regions: regions.collect(),
+            wage,
+            worth,
+            paid,
+            soldiers: here().map(|r| r.pops[prof::SOLDIER].size).sum(),
         })
-        .collect();
-    let reading = |months: u16, regions: &[(i64, [i64; 2], [i64; 2])]| {
+    }
+
+    pub fn people(&self) -> i64 {
+        self.regions.iter().map(|r| r.people).sum()
+    }
+
+    /// The servants that collect every tax, with the worth of each.
+    pub fn needed(&self) -> i64 {
+        self.regions.iter().map(|r| self.needed_in(r)).sum()
+    }
+
+    fn needed_in(&self, r: &Region) -> i64 {
+        let needed = r.people * share(prof::CIVIL_SERVANT) / 1000;
+        let worth = self.worth.max(Fixed::ONE).raw();
+        // Rounded up: with one servant fewer some tax is lost.
+        (needed * Fixed::ONE.raw() + worth - 1) / worth
+    }
+
+    /// The people of `per_mille` servants or clergy per thousand.
+    pub fn target(&self, per_mille: u16) -> i64 {
+        let of = |r: &Region| r.people * i64::from(per_mille) / 1000;
+        self.regions.iter().map(of).sum()
+    }
+
+    /// A week's pay in full of `size` people of profession `pi` at the pay of `levers`.
+    pub fn pay(&self, pi: usize, size: i64, levers: &Levers) -> Fixed {
+        week_pay(self.wage, pi, levers.public_pay(), size, Fixed::ONE)
+    }
+
+    /// The payroll at each of `months` (ascending; 0 is today) were the levers `levers`.
+    ///
+    /// It holds the population, the wage and the treasury's cash as they are today: births,
+    /// migration, and what the payroll itself does to the cash are not forecast, and the screen
+    /// says so. Men called up from the state's posts (`econ::called`) are counted as gone for good.
+    pub fn ahead(&self, levers: &Levers, months: &[u16]) -> Vec<Ahead> {
+        let mut regions = self.regions.clone();
+        let mut out = Vec::with_capacity(months.len());
+        let mut now = 0;
+        for &at in months {
+            while now < at {
+                for r in &mut regions {
+                    r.month(levers.payroll());
+                }
+                now += 1;
+            }
+            out.push(self.reading(at, &regions, levers));
+        }
+        out
+    }
+
+    fn reading(&self, months: u16, regions: &[Region], levers: &Levers) -> Ahead {
         let mut a = Ahead {
             months,
             servants: 0,
             clergy: 0,
+            missing: 0,
             full: Fixed::ZERO,
             paid: Fixed::ZERO,
             collects: Fixed::ONE,
         };
+        let public_pay = levers.public_pay();
         let (mut met, mut all) = (0i128, 0i128);
-        for (total, have, _) in regions {
-            a.servants += have[0];
-            a.clergy += have[1];
-            for (pi, n) in posts.into_iter().zip(have) {
-                a.full += week_pay(wage, pi, public_pay, *n, Fixed::ONE);
-                a.paid += week_pay(wage, pi, public_pay, *n, paid);
+        for r in regions {
+            a.servants += r.have[0];
+            a.clergy += r.have[1];
+            a.missing += (self.needed_in(r) - r.have[0]).max(0);
+            for (pi, n) in POSTS.into_iter().zip(r.have) {
+                a.full += week_pay(self.wage, pi, public_pay, n, Fixed::ONE);
+                a.paid += week_pay(self.wage, pi, public_pay, n, self.paid);
             }
-            let needed = total * share(prof::CIVIL_SERVANT) / 1000;
-            met += i128::from(collection_of(needed, have[0], worth).raw()) * i128::from(*total);
-            all += i128::from(*total);
+            let needed = r.people * share(prof::CIVIL_SERVANT) / 1000;
+            let collected = collection_of(needed, r.have[0], self.worth);
+            met += i128::from(collected.raw()) * i128::from(r.people);
+            all += i128::from(r.people);
         }
         if all > 0 {
             a.collects = Fixed::from_raw((met / all) as i64);
         }
         a
-    };
-    let mut out = Vec::with_capacity(months.len());
-    let mut now = 0;
-    for &at in months {
-        while now < at {
-            for (total, have, hands) in &mut regions {
-                for (i, pi) in posts.into_iter().enumerate() {
-                    let target = *total * fixed.map_or(share(pi), |f| f[i]) / 1000;
-                    let gap = target - have[i];
-                    let step = month_step(gap, fixed.is_some());
-                    if step < 0 {
-                        let n = (-step).min(have[i]);
-                        have[i] -= n;
-                        hands[1] += n;
-                    } else if step > 0 {
-                        let from = usize::from(hired_from(hands[0], gap) != prof::PEASANT);
-                        let n = step.min(hands[from]);
-                        hands[from] -= n;
-                        have[i] += n;
-                    }
-                }
-            }
-            now += 1;
-        }
-        out.push(reading(at, &regions));
     }
-    out
+}
+
+impl Region {
+    /// A month's hiring and lay-offs, with the payroll `fixed` or the rule's.
+    fn month(&mut self, fixed: Option<[i64; 2]>) {
+        for (i, pi) in POSTS.into_iter().enumerate() {
+            let target = self.people * fixed.map_or(share(pi), |f| f[i]) / 1000;
+            let gap = target - self.have[i];
+            let step = month_step(gap, fixed.is_some());
+            if step < 0 {
+                let n = (-step).min(self.have[i]);
+                self.have[i] -= n;
+                self.hands[1] += n;
+            } else if step > 0 {
+                let from = usize::from(hired_from(self.hands[0], gap) != prof::PEASANT);
+                let n = step.min(self.hands[from]);
+                self.hands[from] -= n;
+                self.have[i] += n;
+            }
+        }
+    }
 }
