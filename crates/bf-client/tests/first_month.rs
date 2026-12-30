@@ -49,7 +49,7 @@ fn sim(data: &GameData, s: Session, forecast: Option<Forecast>) -> SimHandle {
 }
 
 /// The first snapshot with every command answered that `ok` accepts.
-fn wait(sim: &SimHandle, ok: impl Fn(&Snapshot) -> bool) -> Snapshot {
+fn wait(sim: &SimHandle, mut ok: impl FnMut(&Snapshot) -> bool) -> Snapshot {
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(600) {
         let settled = sim.settled();
