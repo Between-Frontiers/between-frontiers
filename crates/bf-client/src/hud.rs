@@ -226,26 +226,46 @@ impl Area {
     }
 }
 
-/// Where a window was moved from its default place, and the size it was given.
+/// Where a window was moved to, `None` at its default place, and the size it was given.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WindowPlace {
-    pub offset: [f32; 2],
+    #[serde(default)]
+    pub moved: Option<Moved>,
     #[serde(default)]
     pub size: Option<[f32; 2]>,
 }
 
-/// The key in [`Layout::windows`] of the corner every folder opens at, and of the size the player
+/// Where the player left the last window moved.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Moved {
+    /// The middle of its top, from where it is by default.
+    pub middle: [f32; 2],
+    /// Its width there: how far it was off the screen, which no wider one goes beyond.
+    pub width: f32,
+}
+
+impl Moved {
+    /// `off`: the top left corner of a window of `width`, from the default middle of its top.
+    pub fn of(off: Vec2, width: f32) -> Self {
+        Self {
+            middle: [off.x + width / 2.0, off.y],
+            width,
+        }
+    }
+}
+
+/// The key in [`Layout::windows`] of the place every folder opens at, and of the size the player
 /// gave them.
 pub const FOLDER: &str = "folder";
 /// The size the player gave the folders that open wider: the laws and the table of an agreement.
 pub const FOLDER_WIDE: &str = "folder-wide";
 
-/// Where the folders open: one corner for all, beside their rack.
+/// Where the folders open: one middle for all, that of the room beside their rack.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FolderRoom {
     /// What a folder may be moved over: all the screen but the rack.
     pub bounds: Rect,
-    /// The top left corner of every folder, until the player moves one.
+    /// The middle of the top of every folder, until the player moves one: `Moved` counts from it.
     pub corner: Pos2,
     /// The rack stands at the left of `bounds`, or at the right: no folder goes over it.
     rack_left: bool,
@@ -278,7 +298,7 @@ impl FolderRoom {
         }
         Self {
             bounds,
-            corner: pos2(bounds.left(), screen.top() + top),
+            corner: pos2(bounds.center().x, screen.top() + top),
             rack_left: rack.is_some_and(|r| r.center().x < screen.center().x),
             rack_right: rack.is_some_and(|r| r.center().x >= screen.center().x),
         }
@@ -300,20 +320,28 @@ impl FolderRoom {
         pos2(at.x.min(high).max(low), at.y.clamp(b.top(), foot))
     }
 
-    /// Where a folder of `size` stands, moved as `place` says. One that was not moved is whole on
-    /// the screen: with no room under the corner it goes up from it.
+    /// Where a folder of `size` stands: the middle of its top at the default one, or where the
+    /// player left the last folder moved. One that was not moved is whole on the screen: with no
+    /// room under it, it goes up. A wider one is pushed in, no farther off the screen than the one
+    /// the player left there.
     fn stand(&self, place: &WindowPlace, size: Vec2) -> Pos2 {
-        if place.offset == [0.0; 2] {
-            return clamp_into(Rect::from_min_size(self.corner, size), self.bounds).min;
-        }
-        self.reachable(self.corner + Vec2::from(place.offset), size)
+        let b = self.bounds;
+        let half = vec2(size.x / 2.0, 0.0);
+        let Some(moved) = place.moved else {
+            return clamp_into(Rect::from_min_size(self.corner - half, size), b).min;
+        };
+        let middle = self.corner + Vec2::from(moved.middle);
+        let high = b.right().max(middle.x + moved.width / 2.0) - size.x;
+        let low = b.left().min(middle.x - moved.width / 2.0);
+        let x = (middle.x - half.x).min(high).max(low);
+        self.reachable(pos2(x, middle.y), size)
     }
 
-    /// The rectangle of a folder that asks for `want`: at the corner, or where the player left the
-    /// last one, always within reach. One that asks for more than [`Self::SIZE`] grows only as far
-    /// as there is room from the corner on.
+    /// The rectangle of a folder that asks for `want`: with its middle at the default one or where
+    /// the player left the last one, always within reach. One that asks for more than
+    /// [`Self::SIZE`] grows only as far as there is room beside the rack.
     pub fn rect(&self, place: &WindowPlace, want: Vec2) -> Rect {
-        let left = self.bounds.max - self.corner;
+        let left = vec2(self.bounds.width(), self.bounds.bottom() - self.corner.y);
         let size = place.size.map(Vec2::from);
         let sure = size
             .unwrap_or(Self::SIZE.min(left))
@@ -329,12 +357,13 @@ impl FolderRoom {
         Rect::from_min_size(at, size)
     }
 
-    /// The rectangle of a folder that takes all there is from the corner on, and no less than
-    /// `least`.
+    /// The rectangle of a folder that takes all the width beside the rack, and the height from its
+    /// top on, no less than `least`.
     pub fn rest(&self, place: &WindowPlace, least: Vec2) -> Rect {
-        let least = least.min(self.bounds.size());
+        let least = vec2(self.bounds.width(), least.y.min(self.bounds.height()));
         let at = self.stand(place, least);
-        Rect::from_min_size(at, (self.bounds.max - at).max(least))
+        let height = (self.bounds.bottom() - at.y).max(least.y);
+        Rect::from_min_size(at, vec2(least.x, height))
     }
 }
 
@@ -535,14 +564,14 @@ impl Layout {
     pub fn folder(&self, size: &str) -> WindowPlace {
         let of = |key: &str| self.windows.get(key).copied().unwrap_or_default();
         WindowPlace {
-            offset: of(FOLDER).offset,
+            moved: of(FOLDER).moved,
             size: of(size).size,
         }
     }
 
     pub fn set_folder(&mut self, size: &str, place: WindowPlace) {
         self.windows.entry(size.to_owned()).or_default().size = place.size;
-        self.windows.entry(FOLDER.to_owned()).or_default().offset = place.offset;
+        self.windows.entry(FOLDER.to_owned()).or_default().moved = place.moved;
     }
 
     /// Fills what an older file lacks; drops panels this version does not know.

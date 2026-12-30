@@ -45,19 +45,24 @@ fn wait(h: &mut H, part: &str) -> bool {
     until(h, |h| has(h, part))
 }
 
-/// The sheet of the notice with the folder moved `right`: on the `side` of it that has room, whole
+/// The sheet of the notice with the folder moved `right` of the rack: on the `side` of it that has room, whole
 /// on the screen; with room on neither it lies over the folder and Escape folds it. It ends out in
 /// the first two cases and folded in the last.
 fn beside_the_folder(h: &mut H, warning: &str, right: f32, side: &str) -> Result<(), String> {
-    use bf_client::hud::FOLDER;
+    use bf_client::hud::{FOLDER, Moved, WindowPlace};
     use egui::accesskit::Role;
-    let layout = &mut h.state_mut().shared.hud.layout;
-    let mut place = layout.folder(FOLDER);
-    place.offset = [right, 0.0];
-    layout.set_folder(FOLDER, place);
+    let find = |h: &H, ok: &dyn Fn(&Node) -> bool| nodes(h).into_iter().find(ok).map(|n| n.rect);
+    // From the left of the room beside the rack; the places count from its middle.
+    let margin = bf_ui_kit::tokens::space::LG;
+    let rack = find(h, &|n| n.label == "folders").ok_or("no rack")?;
+    let room = h.ctx.content_rect().right() - rack.right() - 2.0 * margin;
+    let place = WindowPlace {
+        moved: Some(Moved::of(egui::vec2(right - room / 2.0, 0.0), 1040.0)),
+        size: None,
+    };
+    h.state_mut().shared.hud.layout.set_folder(FOLDER, place);
     h.event(egui::Event::PointerGone);
     h.run_steps(8);
-    let find = |h: &H, ok: &dyn Fn(&Node) -> bool| nodes(h).into_iter().find(ok).map(|n| n.rect);
     let sheet = |h: &H| find(h, &|n| n.role == Role::Window && n.label == "notice");
     if let Some(s) = sheet(h) {
         return Err(format!("a sheet with the pointer away: {s:?}"));
