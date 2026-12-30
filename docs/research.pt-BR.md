@@ -454,6 +454,16 @@ prende pesquisador e vai até Difundida. A escola pública obrigatória não tem
 Os preços e prazos são valores de desenho, comparados com casos reais (reator de Shippingport,
 penicilina, computador, avião de metal). A IA não encomenda.
 
+**Na tela.** A encomenda fica na ficha da tecnologia, na pasta de Pesquisa (`screens/research_order.rs`; leitura em
+`tech_orders_view.rs`):
+
+- A verba se digita ou se ajusta em passo fino. Ao mexer, a ficha refaz a comparação entre "sem encomenda" e
+  "com encomenda": ano do protótipo, ano da indústria e gasto total.
+- Uma frase diz o que segura o prazo: dinheiro, gente ou tempo.
+- Todo bloqueio traz a saída: marcar a ciência que falta como meta, abrir o Orçamento ou ir ao programa nuclear.
+- A ordem em curso aparece no painel de acompanhamento. Cada mudança de etapa vira um aviso na pilha, que leva
+  à tecnologia.
+
 ## A árvore de 1925 a 2025
 
 168 tecnologias em 12 campos e 6 eras (`data/research/technologies.ron`). Regras que os testes de

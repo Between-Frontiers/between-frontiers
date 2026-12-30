@@ -208,6 +208,14 @@ const PAGES: &[Page] = &[
         &[("truces", Tools), ("causes-of-war", Tools)],
     ),
     page(
+        "research_order.rs",
+        1,
+        &[(
+            "the order",
+            Short("one technology and the terms of its order"),
+        )],
+    ),
+    page(
         "resettle.rs",
         0,
         &[("resettle", Tools), ("resettle-orders", Tools)],
@@ -334,7 +342,6 @@ const NO_LONG_LIST: &[&str] = &[
     "propaganda.rs",
     "research.rs",
     "research_folder.rs",
-    "research_order.rs",
     "research_queue.rs",
     "research_way.rs",
     "sea_lens.rs",

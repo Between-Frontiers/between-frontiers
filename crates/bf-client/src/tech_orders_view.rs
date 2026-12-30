@@ -61,7 +61,8 @@ pub struct Moved {
     pub stage: Stage,
     pub form: Form,
     pub spent: Fixed,
-    month: (i32, u8),
+    /// The month it changed in.
+    pub month: (i32, u8),
 }
 
 /// What, changed, asks for another reading before the month ends: who plays, the orders and the
