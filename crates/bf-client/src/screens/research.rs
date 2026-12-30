@@ -1833,6 +1833,9 @@ mod tests {
             folder: None,
         };
         for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let place = crate::hud::WindowPlace::default();
+            let room = crate::hud::FolderRoom::new(screen, 0.0, None);
             // Another era in view and a search under way: neither holds the tree back.
             let mut camera = TreeCamera::new(ERAS.len() as u8 - 1);
             camera.query = "radar".into();
@@ -1849,10 +1852,9 @@ mod tests {
                             ui.ctx().request_repaint();
                             return;
                         }
-                        let screen = ui.ctx().content_rect();
                         show(
                             ui,
-                            screen,
+                            (room, place),
                             &i18n,
                             tree,
                             &data.catalogue,
@@ -1865,7 +1867,8 @@ mod tests {
                 );
             h.run_steps(6);
             let at = h.get_by_label(&name).rect().center();
-            let off = at - Rect::from_min_size(Pos2::ZERO, size).center();
+            let folder = room.rect(&place, crate::hud::FolderRoom::WIDE);
+            let (size, off) = (folder.size(), at - folder.center());
             // The tree is clamped to its own edges: the card is in view, not on the pixel.
             assert!(
                 off.x.abs() < size.x * 0.3 && off.y.abs() < size.y * 0.35,
