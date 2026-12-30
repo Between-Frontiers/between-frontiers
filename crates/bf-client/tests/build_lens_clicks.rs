@@ -136,9 +136,8 @@ fn works_in_many_states_move_together_and_leave_state_by_state() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// The order in which the texts are painted: the leaves of the calendar on the table, which lie
-/// turned, and the heads of the lens's list.
-fn painted(h: &H) -> (Vec<usize>, Vec<usize>) {
+/// The texts on the screen, in the order they are painted.
+fn all_texts(h: &H) -> Vec<&egui::epaint::TextShape> {
     fn texts<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::epaint::TextShape>) {
         match shape {
             egui::Shape::Text(t) => out.push(t),
@@ -150,6 +149,13 @@ fn painted(h: &H) -> (Vec<usize>, Vec<usize>) {
     for s in &h.output().shapes {
         texts(&s.shape, &mut all);
     }
+    all
+}
+
+/// The order in which the texts are painted: the leaves of the calendar on the table, which lie
+/// turned, and the heads of the lens's list.
+fn painted(h: &H) -> (Vec<usize>, Vec<usize>) {
+    let all = all_texts(h);
     let at = |ok: &dyn Fn(&egui::epaint::TextShape) -> bool| {
         (all.iter().enumerate())
             .filter(|(_, t)| ok(t))
@@ -250,4 +256,66 @@ fn a_port_says_what_it_makes_and_what_serves_where_it_does_not_fit() {
     let read = |h: &H| lens(h).is_some_and(|v| v.ask().kind == chosen);
     assert!(until(&mut h, read), "the other building was not chosen");
     let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The buildings that make the same good, in one state: every name, sum and date is read whole, in
+/// its own column, at the sizes the game is played in.
+#[test]
+fn the_buildings_compared_are_read_whole() {
+    GameData::open_with_profile("play");
+    let s = played(&root(), "BRA", 0);
+    for (w, height) in [(1280.0, 720.0), (1600.0, 900.0), (1920.0, 1080.0)] {
+        let user = std::env::temp_dir().join(format!("bf-build-rivals-{w}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&user);
+        let mut h = app(user.clone(), "pt-BR", egui::vec2(w, height));
+        open(&mut h, &user, &s, "BRA");
+        let view = choose(&mut h, None);
+        let railway = (view.kinds.iter().find(|k| k.building == "railway")).expect("a railway");
+        let railway = railway.kind;
+        choose(&mut h, Some(railway));
+        let world = h.state().shared.world.clone().unwrap();
+        let place = world.states.iter().position(|s| s.def.key == "BRA-CE");
+        let ceara = u16::try_from(place.expect("Ceará") + 1).unwrap();
+        let texel = inside(&h, ceara);
+        let at = bring(&mut h, texel);
+        h.event(egui::Event::PointerMoved(at));
+        let title = "Uma obra em Ceará";
+        assert!(until(&mut h, |h| has(h, title)), "{w}: nothing compared");
+        wait(&mut h);
+        let view = lens(&h).unwrap();
+        assert!(view.rivals.len() >= 2, "{w}: nothing to compare");
+
+        // From the title on: other panels have heads of the same words.
+        let mut texts = all_texts(&h);
+        let from = texts.iter().position(|t| t.galley.text() == title);
+        texts.drain(..from.expect("the title"));
+        let of = |text: &str| {
+            let mut found = texts.iter().filter(|t| t.galley.text() == text);
+            found.next().unwrap_or_else(|| panic!("{w}: no {text}"))
+        };
+        let across = |t: &egui::epaint::TextShape| t.galley.rect.translate(t.pos.to_vec2());
+        let heads = ["Custo", "Produz por ano", "Insumos por ano", "Pronta em"];
+        let line: Vec<_> = std::iter::once(title).chain(heads).map(of).collect();
+        for t in &line {
+            let words = t.galley.text().split(' ').count();
+            assert!(t.galley.rows.len() <= words, "{w}: broken {:?}", t.galley);
+        }
+        for pair in line.windows(2) {
+            let (a, b) = (across(pair[0]), across(pair[1]));
+            let apart = a.right() <= b.left() || a.bottom() <= b.top();
+            assert!(apart, "{w}: {a:?} over {b:?}");
+        }
+        for l in view.rivals.iter() {
+            let kind = view.kinds.iter().find(|k| k.kind == l.order.kind).unwrap();
+            let i18n = &h.state().shared.i18n;
+            let name = i18n.tr(&format!("building-{}", kind.building));
+            let whole = texts.iter().any(|t| {
+                let text = t.galley.text();
+                let row = text == name || text == format!("{name} · não cabe");
+                row && !t.galley.elided && across(t).left() >= across(line[0]).left() - 0.6
+            });
+            assert!(whole, "{w}: {name} is cut");
+        }
+        let _ = std::fs::remove_dir_all(&user);
+    }
 }
