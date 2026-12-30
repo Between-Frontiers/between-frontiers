@@ -2,8 +2,9 @@
 // what came after each. Contract: crates/bf-sim/src/decisions.rs (DecisionRules). A record only: no
 // rule of the game reads it (docs/saves.pt-BR.md, "Registro das decisões").
 //
-// Every number here is a DESIGN VALUE, set so that a campaign keeps a few decisions a year. Shares
-// and points are per mille.
+// Every number here is a DESIGN VALUE, with no source: set so that a campaign keeps a few decisions a
+// year. The 75 of the works and the 12 months of the landmarks were chosen on scripted campaigns of
+// 30 years with the profile `play`. Shares and points are per mille.
 (
     // A tax rate moved by this many points or more, in any class.
     tax_points: 50,
