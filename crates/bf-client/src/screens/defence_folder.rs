@@ -139,6 +139,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         let all = if a == Act::Take { delegated } else { own };
         all.into_iter().for_each(|l| act(cx, v, f, l, a));
     }
+    bf_ui_kit::small(ui, &i18n.tr("folder-defence-apart"));
     bf_ui_kit::gap(ui, space::SM);
     if let (Some(who), Some(p)) = (holder(cx, v, f, Lever::MilitaryShare), &v.purchases) {
         share(ui, cx, (v, f), p, who);

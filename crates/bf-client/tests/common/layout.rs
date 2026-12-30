@@ -53,6 +53,8 @@ pub struct Node {
     /// In an area that scrolls, out of the part that shows. It is not drawn, but it still reports
     /// its place, over whatever lies there.
     pub scrolled: bool,
+    /// What names a board of the screen (`bf_ui_kit::BOARD`).
+    pub board: bool,
 }
 
 pub fn nodes(h: &Harness<'_, App>) -> Vec<Node> {
@@ -111,6 +113,7 @@ fn every_node(h: &Harness<'_, App>) -> Vec<Node> {
                 }),
                 shown,
                 scrolled,
+                board: a.class_name() == Some(bf_ui_kit::BOARD),
                 role: a.role(),
                 label: a.label().or_else(|| a.value()).unwrap_or_default(),
                 rect,

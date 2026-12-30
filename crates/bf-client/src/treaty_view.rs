@@ -139,6 +139,19 @@ pub struct Weighed {
     pub members: Vec<MemberPart>,
     /// The war the two are on opposite sides of.
     pub war: Option<WarBetween>,
+    /// With [`Bar::Country`]: how far the other side is from the fall that would make it sign.
+    pub standing: Option<crate::war_view::Standing>,
+}
+
+/// What a proposal of the enemy's offers, when signing it ends the war.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnemyOffer {
+    /// It surrenders: it joins the player's country, whole.
+    Annexed,
+    /// It gives, and asks for nothing but the peace.
+    Yields,
+    /// Any other peace.
+    Peace,
 }
 
 /// The war between the two parties of a proposal: who leads each side. Any agreement signed
@@ -369,6 +382,7 @@ pub fn weigh(
         notes,
         members: Vec::new(),
         war: war_between(world, me, other),
+        standing: None,
         proposal: proposal.clone(),
     }
 }
@@ -470,6 +484,37 @@ pub struct OpenLine {
     pub weighed: Weighed,
     /// The land bought or sold in peace, with its price (`Switches::land_price`).
     pub land: Option<LandSold>,
+}
+
+impl OpenLine {
+    /// What the enemy that sent it to `me` offers; `None` when signing it ends no war.
+    pub fn peace(&self, me: &str) -> Option<EnemyOffer> {
+        self.weighed.ends_war(me).filter(|ends| *ends)?;
+        let p = &self.weighed.proposal;
+        let gives = |c: &bf_sim::treaty::Clause| named(p, &c.giver).contains(&self.from);
+        let one_sided = |c: &&bf_sim::treaty::Clause| !matches!(c.giver, Side::All);
+        let ends = self.weighed.gone.iter().any(|(gone, _)| *gone == self.from);
+        let mut given = p.clauses.iter().filter(one_sided).peekable();
+        Some(
+            if ends || (p.clauses.iter()).any(|c| matches!(c.kind, ClauseKind::Union) && gives(c)) {
+                EnemyOffer::Annexed
+            } else if given.peek().is_some() && given.all(gives) {
+                EnemyOffer::Yields
+            } else {
+                EnemyOffer::Peace
+            },
+        )
+    }
+}
+
+impl TableView {
+    /// The peace `enemy` has put before the player, waiting for the answer.
+    pub fn peace_from(&self, enemy: &str) -> Option<(&OpenLine, EnemyOffer)> {
+        self.incoming
+            .iter()
+            .filter(|l| l.from == enemy)
+            .find_map(|l| Some((l, l.peace(&self.me)?)))
+    }
 }
 
 /// A sale of land on the table (RV3c), in real dollars.

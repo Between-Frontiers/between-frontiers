@@ -38,6 +38,9 @@ pub enum Lens {
     /// Choosing on the map (`screens::map_pick`): what may be chosen in its country's colour,
     /// what is chosen brighter, everything else dark. Never offered in the picker of map modes.
     Pick,
+    /// Choosing where to build (`map::build_marks`): the player's states by whether the building
+    /// fits. Opened by `MapView::show_build`, never offered in the picker of map modes.
+    Build,
     /// The gold standard: on gold in gold, behind exchange control hatched, floating faded.
     Gold,
     /// The theatres of `data/map/theatres.ron` (`map::theatres`); the one chosen is
@@ -105,6 +108,7 @@ pub fn state_color(world: &World, state: usize, lens: Lens, year: i32) -> Option
         | Lens::War
         | Lens::Fronts
         | Lens::Pick
+        | Lens::Build
         | Lens::Gold
         | Lens::Theatres
         | Lens::State(_) => None,
@@ -169,6 +173,9 @@ pub fn palette(world: &World, lens: Lens, year: i32) -> Vec<[u8; 4]> {
     }
     if lens == Lens::Pick {
         return pick_palette(world, out);
+    }
+    if lens == Lens::Build {
+        return build_palette(world, out);
     }
     if lens == Lens::Systems {
         return systems_palette(world, out);
@@ -294,7 +301,7 @@ pub fn bloc_color(i: usize, leader: bool) -> [u8; 4] {
 pub const HATCH_ALPHA: u8 = 128;
 
 /// The colour, hatched on the map.
-const fn hatched(c: Rgb) -> [u8; 4] {
+pub(super) const fn hatched(c: Rgb) -> [u8; 4] {
     [c[0], c[1], c[2], HATCH_ALPHA]
 }
 
@@ -350,6 +357,21 @@ fn pick_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
         } else {
             opaque(own)
         };
+    }
+    out
+}
+
+/// The states of the player's by what the building chosen finds there; the rest dark.
+fn build_palette(world: &World, mut out: Vec<[u8; 4]>) -> Vec<[u8; 4]> {
+    out.fill(opaque(colors::BUILD_OUTSIDE));
+    let Some(marks) = &world.live_build else {
+        return out;
+    };
+    for p in &world.provinces {
+        let state = p.state.and_then(|s| world.states.get(s));
+        if let Some(mark) = state.and_then(|s| marks.states.get(&s.def.id)) {
+            out[usize::from(p.def.id)] = mark.colour();
+        }
     }
     out
 }

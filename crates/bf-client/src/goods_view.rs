@@ -4,10 +4,12 @@
 //! year at that pace (week × 52), in dollars at base prices so the goods add up. Read once a
 //! month.
 
-use bf_sim::econ::Catalogue;
+use bf_sim::econ::{Catalogue, Region};
 use bf_sim::game::GameWorld;
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
+
+use crate::good_situation::{Local, Situation, Trend, Why, figures, trend};
 
 fn f(x: Fixed) -> f64 {
     x.to_f64_lossy()
@@ -28,6 +30,16 @@ pub struct GoodRow {
     pub used: f64,
     pub imports: f64,
     pub exports: f64,
+    /// What the country asks for, what of it nobody met, and what was made and not sold.
+    pub asked: f64,
+    pub short: f64,
+    pub unsold: f64,
+    /// What plants idle for want of buyers could make besides.
+    pub idle: f64,
+    pub situation: Situation,
+    pub why: Option<Why>,
+    pub local: Option<Local>,
+    pub trend: Trend,
     /// The market's stock of a storable good (`econ::stock`), at base prices; `None` for a
     /// good that does not keep.
     pub stock: Option<f64>,
@@ -47,11 +59,23 @@ pub struct GoodsView {
 }
 
 /// The player's market, good by good; `None` without a player or an economy. Goods not yet
-/// available, and those with nothing made, used or traded, are left out.
-pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option<GoodsView> {
+/// available, and those nobody makes, asks for or trades, are left out.
+pub fn read(
+    world: &GameWorld,
+    tag: &str,
+    cat: &Catalogue,
+    tree: Option<&bf_sim::research::TechTree>,
+    date: Date,
+) -> Option<GoodsView> {
     let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
     let m = world.econ.markets.get(ci)?;
-    let year = |x: Fixed| f(x) * 52.0;
+    let regions: Vec<&Region> = world
+        .econ
+        .regions
+        .iter()
+        .filter(|r| usize::from(r.market) == ci)
+        .collect();
+    let grids = bf_sim::econ::local::national(cat, tree, &world.research, world.econ.markets.len());
     let mut goods = Vec::new();
     for (g, d) in cat.goods.iter().enumerate() {
         if d.available_from > date.year {
@@ -59,24 +83,23 @@ pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option
         }
         let base = f(d.base_price);
         let at = |q: f64| q * base;
-        let net = m.net_import.get(g).copied().unwrap_or(Fixed::ZERO);
-        let imports = year(net.max(Fixed::ZERO));
-        let exports = year((-net).max(Fixed::ZERO));
-        let supply = m.supply.get(g).map_or(0.0, |x| year(*x));
-        let demand = m.demand.get(g).map_or(0.0, |x| year(*x));
-        let met = m.buy_ratio.get(g).map_or(0.0, |x| f(*x));
-        let made = (supply - imports).max(0.0);
-        let used = ((demand - exports).max(0.0)) * met;
+        let gi = g as u16;
+        let grid = cat
+            .local
+            .iter()
+            .position(|l| *l == gi)
+            .is_some_and(|li| grids[ci][li]);
+        let w = figures(cat, m, &regions, gi, grid);
         let stock = d.stock.map(|_| at(f(world.stocks.of(ci, g))));
-        if made <= 0.0
-            && used <= 0.0
-            && imports <= 0.0
-            && exports <= 0.0
+        // A good asked for and met by nobody is listed: it is the one to build.
+        if w.made <= 0.0
+            && w.asked <= 0.0
+            && w.imports <= 0.0
+            && w.exports <= 0.0
             && stock.is_none_or(|s| s <= 0.0)
         {
             continue;
         }
-        let gi = g as u16;
         let makers = (0..cat.buildings.len())
             .filter(|&b| {
                 cat.buildings[b]
@@ -102,7 +125,7 @@ pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option
                 1.0
             }
         };
-        let price_years = world
+        let price_years: Vec<(i32, f64)> = world
             .series
             .prices
             .iter()
@@ -112,17 +135,27 @@ pub fn read(world: &GameWorld, tag: &str, cat: &Catalogue, date: Date) -> Option
                 (pm > 0).then(|| (y.year, f64::from(pm) / 1000.0))
             })
             .collect();
+        let now = price(m.price.get(g));
+        let year = |q: f64| at(q) * 52.0;
         goods.push(GoodRow {
+            trend: trend(now, &price_years, date.year),
             price_years,
             good: gi,
             key: d.key.clone(),
             category: d.category.clone(),
-            price: price(m.price.get(g)),
+            price: now,
             world: price(world.econ.world_price.get(g)),
-            made: at(made),
-            used: at(used),
-            imports: at(imports),
-            exports: at(exports),
+            made: year(w.made),
+            used: year(w.used),
+            imports: year(w.imports),
+            exports: year(w.exports),
+            asked: year(w.asked),
+            short: year(w.short()),
+            unsold: year(w.unsold),
+            idle: year(w.capacity.idle),
+            situation: w.situation(),
+            why: w.why(cat, now),
+            local: w.local,
             stock,
             makers,
             takers,

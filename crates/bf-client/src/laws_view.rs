@@ -20,6 +20,7 @@ use bf_sim::politics::{
 };
 use bf_sim::polity::{self, Enactor, LawChangeRecord, MovementState, PoliticsState, TaxContext};
 use bf_sim::research::{Stage, TechTree};
+use bf_sim::rollout::Reading as HoldReading;
 use bf_sim::scenario::CountriesFile;
 use laplace_schelling::calendar::Date;
 
@@ -52,11 +53,58 @@ pub struct Live {
     pub bills: Option<Bills>,
     /// Ruling by decree (`rule_by_decree`, [`Live::by_decree`]); `None` with the switch off.
     pub decrees: Option<Decrees>,
+    /// How each law takes hold (`laws_take_hold`, [`Live::held`]); `None` with the switch off.
+    pub holding: Option<Arc<Holding>>,
     /// The tax the budget asks for and each class's income: a ceiling above what is asked for
     /// moves nobody. `None` before the simulation measured them.
     pub taxes: Option<TaxContext>,
     /// What the Government folder shows ([`Live::board`]).
     pub board: Option<Board>,
+}
+
+/// How the laws of the player's country that take hold little by little do. Each reading walks up
+/// to a century month by month, so it is read when a month turned or a law changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Holding {
+    tag: String,
+    /// Year, month, and whether its first day, when the laws move, is over.
+    turn: (i32, u8, bool),
+    laws: Vec<Option<u16>>,
+    pub readings: Vec<HoldReading>,
+}
+
+impl Holding {
+    /// `last` while nothing moved; `None` with the switch off or without a player.
+    pub fn read(
+        world: &GameWorld,
+        rules: Option<&Rules>,
+        tag: Option<&str>,
+        date: Date,
+        last: Option<&Arc<Self>>,
+    ) -> Option<Arc<Self>> {
+        let r = rules?;
+        let (rollout, politics) = (r.rollout.as_deref()?, r.politics.as_deref()?);
+        let tag = tag?;
+        let c = world.countries.iter().position(|(_, c)| c.tag == tag)?;
+        if c >= world.politics.laws.len() {
+            return None;
+        }
+        let turn = (date.year, date.month, date.day > 1);
+        let laws = world.politics.laws_in_force(c);
+        if let Some(l) = last
+            && (l.turn, l.tag.as_str()) == (turn, tag)
+            && l.laws == laws
+        {
+            return Some(Arc::clone(l));
+        }
+        let of = |l| rollout.read(politics, world, c, l as u16, Scope::Metropole);
+        Some(Arc::new(Self {
+            tag: tag.to_owned(),
+            turn,
+            laws: laws.to_vec(),
+            readings: (0..politics.laws.len()).filter_map(of).collect(),
+        }))
+    }
 }
 
 /// The country's bill and what each law would meet if it were proposed.
@@ -109,6 +157,7 @@ impl Live {
             locked: Vec::new(),
             bills: None,
             decrees: None,
+            holding: None,
             taxes: p.taxes.get(c).copied(),
             board: None,
         })
@@ -186,6 +235,13 @@ impl Live {
             standing,
             months: (decrees.file.confirm, decrees.file.ends),
         });
+        self
+    }
+
+    /// The same politics with how its laws take hold (`laws_take_hold`).
+    #[must_use]
+    pub fn held(mut self, holding: Option<Arc<Holding>>) -> Self {
+        self.holding = holding;
         self
     }
 
@@ -345,6 +401,11 @@ impl Catalogue {
         CATALOGUE
             .get_or_init(|| Catalogue::load(&crate::paths::Paths::discover().data, "1925").ok())
             .as_ref()
+    }
+
+    /// The key of a law by its index, the name of its messages (`law-<key>`).
+    pub fn law_name_key(&self, law: u16) -> Option<&str> {
+        (self.politics.laws.get(usize::from(law))).map(|l| l.key.as_str())
     }
 
     /// One country's laws: the simulation's when `live` is that country's, else the scenario's.
@@ -768,6 +829,12 @@ impl LawsView {
         Some((date.year + (at / 12) as i32, (at % 12) as u8 + 1))
     }
 
+    /// How `law` takes hold of the country; `None` for one that holds at once.
+    pub fn holding(&self, law: usize) -> Option<&HoldReading> {
+        let mut all = self.live.as_ref()?.holding.as_ref()?.readings.iter();
+        all.find(|r| usize::from(r.law) == law)
+    }
+
     pub fn decrees(&self) -> Option<&Decrees> {
         self.live.as_ref()?.decrees.as_ref()
     }
@@ -983,6 +1050,7 @@ mod tests {
             locked: Vec::new(),
             bills: None,
             decrees: None,
+            holding: None,
             taxes: None,
             board: None,
         };
@@ -1020,6 +1088,7 @@ mod tests {
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             bills: None,
             decrees: None,
+            holding: None,
             taxes: None,
             board: None,
         });
@@ -1140,6 +1209,7 @@ mod tests {
             locked: vec![(other as u16, "radio".into(), Stage::Prototype)],
             bills: None,
             decrees: None,
+            holding: None,
             taxes: None,
             board: None,
         };

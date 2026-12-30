@@ -1,7 +1,11 @@
 //! Screens. Each one draws with `bf_ui_kit` components only and returns a transition.
 
+pub mod agenda_decisions;
 pub mod agreements;
 pub mod budget;
+pub mod build_lens;
+pub mod campaign;
+pub mod contingents;
 pub mod country_find;
 pub mod country_panel;
 pub mod crisis;
@@ -9,6 +13,7 @@ pub mod defence_folder;
 pub mod defence_strip;
 pub mod defence_table;
 pub mod demand;
+pub mod desk;
 pub mod economic_crisis;
 pub mod economy;
 pub mod embargo;
@@ -33,6 +38,7 @@ pub mod journal;
 pub mod keys_editor;
 pub mod keys_sheet;
 pub mod law_decree;
+pub mod law_hold;
 pub mod law_term;
 pub mod laws;
 pub mod ledger;
@@ -40,6 +46,7 @@ pub mod lens_panel;
 pub mod levers;
 pub mod liberate;
 pub mod lines_map;
+pub mod list_tools;
 pub mod loading;
 pub mod map_menu;
 pub mod map_pick;
@@ -50,12 +57,14 @@ pub mod money;
 pub mod money_folder;
 pub mod monuments;
 pub mod mood_chart;
+pub mod notices;
 pub mod nuclear;
 pub mod orders;
 pub mod outliner;
 pub mod pen;
 pub mod pick;
 pub mod population;
+pub mod primary;
 pub mod propaganda;
 pub mod relations;
 pub mod research;
@@ -73,6 +82,7 @@ pub mod state_panel;
 pub mod states_table;
 pub mod status;
 pub mod tariffs;
+pub mod tax_folder;
 pub mod tech_unlocks;
 pub mod tiles;
 pub mod top_bar;
@@ -98,7 +108,7 @@ use crate::map::MapMode;
 pub enum Screen {
     Menu,
     Settings(Box<Screen>),
-    Saves(saves::State),
+    Saves(Box<saves::State>),
     Pick(pick::State),
     /// A campaign being opened.
     Loading(Box<loading::State>),

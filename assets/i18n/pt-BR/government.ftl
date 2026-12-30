@@ -29,7 +29,7 @@ gov-tip-state-firms =
     Última semana: { $week }.
 gov-customs = Receita aduaneira
 gov-tip-customs =
-    A tarifa sobre cada bem comprado de fora, parceiro a parceiro: a tarifa do bem (a regra histórica ou a fixada pelo governo, mais os pontos do parceiro, dentro dos acordos em vigor) vezes o que se importou, a preços de base, somada.
+    A tarifa sobre cada bem comprado de fora, parceiro a parceiro: a tarifa do bem (a da lei de comércio ou a fixada pelo governo, mais os pontos do parceiro, dentro dos acordos em vigor) vezes o que se importou, a preços de base, somada.
     Última semana: { $week } × 52 = { $year } ({ $gdp } do PIB).
 gov-revenue-total = Receita total
 gov-class-0 = Classe baixa
@@ -221,19 +221,10 @@ gov-tip-foreign-assets = O que os poupadores do país emprestaram a outros Estad
 gov-waiting = As contas aparecem quando o primeiro dia passar.
 gov-no-player = Nenhum país para governar nesta campanha.
 
-gov-campaign = Campanha de alfabetização de adultos
-gov-campaign-offer = { $illiterate } adultos de 15 a 49 anos não leem. Uma campanha de cinco anos matricula { $enrolled } por ano, e { $readers } deles ficam alfabetizados de vez. Custa { $cost } por ano.
-gov-campaign-running = Em curso, faltam { N($years, "ano", "anos") }. No último ano letivo, { $taught } adultos aprenderam a ler. Custa { $cost } por ano.
-gov-campaign-note = Metade evade, metade dos que ficam passa e parte esquece sem prática (Abadzi 2003). O efeito chega no ano letivo seguinte, em janeiro.
-gov-campaign-start = Começar campanha…
-gov-campaign-stop = Encerrar campanha…
-gov-campaign-confirm-start = Começar a campanha? Custa { $cost } por ano durante cinco anos.
-gov-campaign-confirm-stop = Encerrar a campanha? Quem já aprendeu continua lendo.
-gov-campaign-yes = Confirmar
-gov-campaign-no = Cancelar
 gov-external = Contas externas
 gov-external-year = Contas externas de { $year }
-gov-external-none = Contas externas em janeiro, após um ano completo.
+gov-external-so-far = Contas externas de { $year } até agora
+gov-external-none = O ano completo aparece em janeiro.
 gov-external-value = { $amount } · { $share } do PIB
 gov-external-line = { $line }: { $amount }
 gov-current-account = Conta corrente

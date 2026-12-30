@@ -12,6 +12,7 @@ use bf_ui_kit::tokens::{size, space};
 use egui::{Align2, RichText, Sense, Stroke, Ui, Vec2, pos2};
 use laplace_schelling::calendar::Date;
 
+use super::list_tools::{self, ListTools};
 use crate::characters_view::{CharacterLine, CharacterRole};
 use crate::history_view::{
     AgendaLine, ConditionLine, Entry, HistoryView, Milestone, StartingRule, WarPush,
@@ -77,6 +78,16 @@ fn fold(ui: &mut Ui, id: &str, title: &str) -> bool {
     fold_at(ui, &format!("journal.history.{id}"), id, title)
 }
 
+/// [`fold`], open whatever the player left while a search narrows what it holds: what the search
+/// finds is in sight.
+fn fold_unless(ui: &mut Ui, narrowed: bool, id: &str, title: &str) -> bool {
+    if narrowed {
+        bf_ui_kit::small(ui, title);
+        return true;
+    }
+    fold(ui, id, title)
+}
+
 /// A folded part: its title opens and closes it. True while it is open. `path` is its stable id
 /// and `key` what its key tip is drawn from.
 pub(super) fn fold_at(ui: &mut Ui, path: &str, key: &str, title: &str) -> bool {
@@ -120,7 +131,23 @@ pub fn open_entries(ui: &mut Ui, i18n: &I18n, h: &HistoryView) -> bool {
 /// The historical track of the player's country, at the end of the Agendas' list.
 pub fn show(ui: &mut Ui, i18n: &I18n, h: &HistoryView) {
     bf_ui_kit::heading(ui, &i18n.tr("journal-history"));
-    for (k, e) in h.entries.iter().enumerate() {
+    let entries = h.entries.iter().enumerate().collect();
+    let mut tools = ListTools::new("history-entries", entries);
+    for state in [
+        "history-state-open",
+        "history-state-waiting",
+        "history-state-done",
+        "history-state-failed",
+        "history-state-missed",
+    ] {
+        tools = tools.filter(i18n.tr(state), move |(_, e)| state_of(h, e) == state);
+    }
+    let shown = tools
+        .sort(i18n.tr("list-soonest"), |(_, a), (_, b)| {
+            a.window.cmp(&b.window)
+        })
+        .show(ui, i18n, |(_, e)| entry_name(i18n, &e.key));
+    for (k, e) in shown {
         entry(ui, i18n, h, e, k);
         bf_ui_kit::gap(ui, space::SM);
     }
@@ -195,18 +222,22 @@ pub(super) fn starting_rule(i18n: &I18n, r: &StartingRule) -> Option<String> {
     })
 }
 
-/// H2: one entry: its state, its timeline and its milestones, with the conditions folded.
-fn entry(ui: &mut Ui, i18n: &I18n, h: &HistoryView, e: &Entry, k: usize) {
-    name(ui, &entry_name(i18n, &e.key));
-    let done = e.milestones.iter().filter(|m| m.reached.is_some()).count();
-    let state = match (e.opened, e.closed) {
+/// How an entry stands, by its message.
+fn state_of(h: &HistoryView, e: &Entry) -> &'static str {
+    match (e.opened, e.closed) {
         (_, Some((_, true))) => "history-state-done",
         (_, Some((_, false))) => "history-state-failed",
         (Some(_), None) => "history-state-open",
         (None, None) if h.month.0 > e.window.1 => "history-state-missed",
         (None, None) => "history-state-waiting",
-    };
-    bf_ui_kit::stat_row(ui, &i18n.tr("history-state"), &i18n.tr(state));
+    }
+}
+
+/// H2: one entry: its state, its timeline and its milestones, with the conditions folded.
+fn entry(ui: &mut Ui, i18n: &I18n, h: &HistoryView, e: &Entry, k: usize) {
+    name(ui, &entry_name(i18n, &e.key));
+    let done = e.milestones.iter().filter(|m| m.reached.is_some()).count();
+    bf_ui_kit::stat_row(ui, &i18n.tr("history-state"), &i18n.tr(state_of(h, e)));
     if let Some(d) = e.opened {
         bf_ui_kit::stat_row(ui, &i18n.tr("history-opened"), &day(i18n, d));
     } else {
@@ -726,16 +757,26 @@ pub(super) fn on_demand(ui: &mut Ui, i18n: &I18n, h: &HistoryView, target: &str)
 /// H6: the agendas of the player's country and those aimed at it; the others folded.
 fn agendas(ui: &mut Ui, i18n: &I18n, h: &HistoryView) {
     bf_ui_kit::caption(ui, &i18n.tr("history-agendas"));
-    let (near, far): (Vec<_>, Vec<_>) = h
-        .agendas
-        .iter()
+    let shown = ListTools::new("history-agendas", h.agendas.iter().collect())
+        .filter(i18n.tr("history-agenda-on"), |a| a.active)
+        .filter(i18n.tr("history-agenda-off"), |a| !a.active)
+        .sort(i18n.tr("list-heaviest"), |a, b| {
+            b.weight.abs().cmp(&a.weight.abs())
+        })
+        .show(ui, i18n, |a| {
+            format!("{} {}", country_name(i18n, &a.tag), text_of(i18n, &a.name))
+        });
+    let (near, far): (Vec<_>, Vec<_>) = shown
+        .into_iter()
         .partition(|a| a.tag == h.tag || a.against.contains(&h.tag));
     for a in near {
         agenda(ui, i18n, h, a);
     }
+    let narrowed = list_tools::narrows(ui.ctx(), "history-agendas");
     if !far.is_empty()
-        && fold(
+        && fold_unless(
             ui,
+            narrowed,
             "agendas",
             &i18n.tr_args(
                 "history-agendas-others",
@@ -804,13 +845,24 @@ fn agenda(ui: &mut Ui, i18n: &I18n, h: &HistoryView, a: &AgendaLine) {
 /// H7: the characters of the player's country; the others folded.
 fn characters(ui: &mut Ui, i18n: &I18n, h: &HistoryView) {
     bf_ui_kit::caption(ui, &i18n.tr("history-characters"));
-    let (own, others): (Vec<_>, Vec<_>) = h.characters.iter().partition(|c| c.tag == h.tag);
+    let shown = ListTools::new("characters", h.characters.iter().collect())
+        .filter(i18n.tr("list-characters-active"), |c| {
+            c.appeared.is_some() && c.died.is_none()
+        })
+        .filter(i18n.tr("list-characters-dead"), |c| c.died.is_some())
+        .sort(i18n.tr("list-soonest"), |a, b| a.window.cmp(&b.window))
+        .show(ui, i18n, |c| {
+            format!("{} {}", c.name, country_name(i18n, &c.tag))
+        });
+    let (own, others): (Vec<_>, Vec<_>) = shown.into_iter().partition(|c| c.tag == h.tag);
     for c in own {
         character(ui, i18n, h, c);
     }
+    let narrowed = list_tools::narrows(ui.ctx(), "characters");
     if !others.is_empty()
-        && fold(
+        && fold_unless(
             ui,
+            narrowed,
             "characters",
             &i18n.tr_args(
                 "history-characters-others",

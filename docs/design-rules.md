@@ -24,6 +24,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | A7 | change over time | a line; only with two stored years or more; one measure per axis, never two axes | `Trend` |
 | A7b | what changes within a year or two and is compared with the same months a year before | a line month by month, as a change, with the months compared shaded at both ends, the limit dashed and a mark where something happened; nothing until there are the months of both ends | `Months` |
 | A8 | the same value in every item | a single line ("All classes · 6.50"); never N equal bars | `figures::RankedBars` with `all` |
+| A8b | the same measure of several items that differ by little (children per woman by class) | a dot per item on one axis, from the least to the most and not from zero, with the mean marked; no bars, which would come out nearly alike | `figures::dots` |
 | A9 | progress towards a threshold | a bar with the threshold marked and "N to go" | `figures::Threshold` |
 | A9b | signs that light an alarm by a rule with "or" and "and" | one row each: now and lights at, in columns; the rule written between the rows; the lit one has an icon and the word; what only goes along stays out of the table | `signs` |
 | A10 | before against after, or alternatives against the one in force (law, treaty, method) | aligned columns; what is in force and what is proposed have their own mark; the difference with its sign. Columns of one family share a head (`Head::over`), the base of a percentage is in the tip of the head, and the columns that do not fit go on in another table below: none is left out. An option that waits for something has a padlock in place of the ring, and under its name what it waits for, as a link (`CompareRow::needs`). The head stays at the top while the rows scroll | `figures::compare` |
@@ -85,10 +86,11 @@ C7 is for charts with many marks.
 |---|---|
 | F1 | Mid-century paper and dossier. Colour, size, space and radius come only from `tokens` and `palette`; a screen has no literal colour or measure. Colours and type sizes are kept by `tests/style_tokens.rs`. Literal spaces and widths: **pending**. |
 | F2 | Colour by its job. Identity: `palette::SERIES`, in a fixed order, five at most. Size: a single colour. Good and bad: reserved colours, always with a sign, an icon or a label. Text never takes the colour of the series. |
-| F2b | The ring of the red pen is only for the open page (`page_tabs`). A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`; `warn_row` when the whole row leads to it), or the sign of the number. |
+| F2b | The ring of the red pen is for the open page (`page_tabs`) and, in a strip of methods, for the one the government fixed (`methods::strip`); for nothing else. A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`; `warn_row` when the whole row leads to it), or the sign of the number. |
 | F3 | Our own engraved icons first. Photographs only from the public domain or CC0, with a file of sources. |
 | F4 | Another game's mechanics may inspire; its drawing is not copied. |
 | F5 | A group of laws has an emblem (`areas::paint`): one solid figure in one ink, read at 24 px, in its row of the list and nowhere else. It copies no emblem that exists and is no political symbol. What is chosen on the left is not named again in the middle. No empty frame waits for a photograph. |
+| F6 | The production methods of a building are a strip of symbols (`methods::strip`), one engraving each, the same wherever the building is listed. How each stands has a sign besides its colour: a full square in use, the red ring fixed by the government, an outline available, a padlock without the technology, an alarm short of an input. What a choice changes is in its card, under the pointer, with the keyboard on the symbol and in place with "see". |
 
 The five colours of `SERIES` were checked on the sheet, in that order: each stands apart from its neighbour
 for a reader who cannot tell red from green too, and all have a contrast of 3:1 with the paper.
@@ -185,3 +187,19 @@ These hold over A to J where they disagree.
 | K17 | A10 | a ladder of generations: the one an order gets under a thick band, the next with what changes and its sign, the rest only by name. A type of one generation has no ladder | `orders::ladder` |
 | K18 | F2, K6 | an order under way: type and origin, amount, how far or why it is stopped, month of delivery, each in its column. The head counts the stopped ones, also when closed | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | what limits or delays an order is beside its numbers and never pushes the button: danger ink for what cuts it, common ink for a delay | `orders::notice` |
+
+## L. Long lists
+
+These hold over A to K where they disagree.
+
+| # | When | Then | Component |
+|---|---|---|---|
+| L1 | a list may pass twenty items | it has a search by name that leaves accents aside, a filter where the items differ in kind, an order and the count "12 of 160". No exception: a grouped list keeps its groups and gains the search and at least "the game's order" and "A to Z" | `list::tools`; in a screen, `list_tools::ListTools` |
+| L2 | the list holds twenty items or fewer now | the tools stay out, unless one of them is in use | `ListTools` |
+| L3 | the search or the filter leaves nothing | it says so and offers "Clear"; the order stays | `list::none` |
+| L4 | the items are also picked on the map | the search holds for both | `list_tools::finds` |
+| L5 | a line out of sight is marked or picked | the mark stays and the last button states the whole reach (K12) | |
+| L6 | a list is cut in the code | it says how many are left out, never in silence | |
+
+Ratchet (`crates/bf-client/tests/long_lists.rs`): each file of `screens/` declares the long lists it draws,
+and the ones that still lack the tools only go down.

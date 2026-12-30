@@ -9,6 +9,7 @@ defence-signs-reported = Apresentados: { $reported } · ainda podem ser chamados
 defence-signs-reported-all = Apresentados: { $reported } · reserva toda chamada
 defence-signs-tip = O que pesa a favor das armas no governo. A parte militar das compras do Estado só aparece quando você a fixa, no Orçamento.
 defence-page-strength = Efetivo
+defence-page-contingents = Contingentes
 defence-page-people = Pessoal
 defence-page-supplies = Suprimentos
 defence-page-doctrine = Doutrina e modelos
@@ -686,6 +687,9 @@ war-segment-dug = Parado há { $weeks ->
    *[other] { $weeks } semanas
 }; cheio em { N($full, "semana", "semanas") }, quando o terreno do defensor conta em dobro.
 war-peace = Propor paz { A($country) }…
+war-see-surrender = Ver a rendição
+war-see-peace = Ver a proposta de paz
+war-peace-offered = O inimigo já propôs a paz: responda no alto desta página.
 war-peace-note = A paz é um acordo na mesa de negociação, nas Agendas; assinado entre os líderes, a guerra acaba e a ocupação entre eles termina.
 war-peace-led = Quem encerra esta guerra do nosso lado é { ART($leader) }, que a { V($leader, "lidera", "lideram") }. Um acordo nosso com { ART($enemy) } não para a guerra.
 war-support-thresholds = Na barra, o traço claro é a paz e o vermelho, o colapso. Um governo da IA abaixo de { $peace } pede a paz; abaixo de { $collapse }, entra em contagem para cair.
@@ -1102,3 +1106,55 @@ school-step-tip = Muda a parte em 1 %.
 school-pace = Custa { $cost } por semana; a turma do ano sai { $speed }× mais depressa que pela regra (no máximo { $max }×, a partir de { $at }).
 school-none = Nada na escola: nenhuma turma nova; o corpo fica como está.
 school-note = A turma aprende o que a escola ensina: a doutrina nova quando a guerra blindada chega ao estágio industrial, a tradição até lá. Um exército sem tradição registrada que paga a escola funda uma, a partir do corpo que tem.
+
+# The Defence folder, the army by theatre (switch `contingents`).
+contingents-by-type = Por tipo
+contingents-by-theatre = Por teatro
+contingents-col-theatre = Teatro
+contingents-col-count = Contingentes
+contingents-col-state = Situação
+contingents-fighting = { $men } em frente
+contingents-moving = { $men } a caminho
+contingents-stationed = Estacionado
+contingents-cohesion = { $place } · coesão { $share }
+contingents-cohesion-tip = Coesão: quanto do treino vale no combate. Cai quando outros se juntam e volta em cerca de { $weeks } semanas.
+contingents-marked-in = { $n ->
+    [1] 1 marcado
+   *[other] { $n } marcados
+}
+contingents-mark-all = Marcar todos: { $theatre }
+contingents-none = Nenhum contingente em terra.
+contingents-total = { $n ->
+    [1] Total: 1 contingente
+   *[other] Total: { $n } contingentes
+} · { $men } homens
+contingents-hint = Marque contingentes para juntar, dividir ou dar nome. Com Shift, marca até o último clicado.
+contingents-chosen = { $n ->
+    [1] 1 marcado
+   *[other] { $n } marcados
+} · { $men } homens
+contingents-merge = Juntar
+contingents-merge-said = Juntos em { $into }, com coesão { $share }.
+contingents-merge-tip = Ficam um só contingente, com o número e o nome do maior.
+contingents-split = Dividir em { $parts }
+contingents-split-short = Em { $parts }
+contingents-split-tip = { $n ->
+    [1] { $parts } contingentes de { $men } homens cada. A coesão não muda.
+   *[other] Cada um dos marcados vira { $parts } iguais. A coesão não muda.
+}
+contingents-name = Dar nome
+contingents-name-tip = O nome aparece antes do número. Vazio tira o nome.
+contingents-name-one = Marque um só para dar nome.
+contingents-name-field = Nome do contingente
+contingents-name-help = Até { $most } letras. Enter grava, Esc desiste, vazio tira o nome.
+contingents-name-save = Gravar
+contingents-name-cancel = Desistir
+contingents-clear = Limpar
+contingents-to-fronts = Ordens na aba Frentes ›
+contingents-no-front = Quem está numa frente não se junta nem se divide: mande à reserva primeiro.
+contingents-no-moving = Quem está a caminho não se junta nem se divide: espere chegar.
+contingents-no-apart = Para juntar, marque contingentes do mesmo teatro e na mesma situação.
+contingents-no-pair = Para juntar, marque dois ou mais.
+contingents-no-small = Cada parte teria menos de mil homens.
+contingents-no-many = O país passaria de { $most } contingentes.
+contingents-no-gone = Um dos marcados não existe mais.

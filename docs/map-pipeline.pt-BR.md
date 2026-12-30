@@ -952,9 +952,17 @@ mesa. Arrastar para fora da folha também leva a ela, cada vez mais devagar.
 continua debaixo dele. Os nomes, os marcadores, a caneta e a lente do mar pedem à câmera onde cada ponto cai
 (`Camera::to_screen` e `to_texel`); uma imagem sobre o mapa usa `Camera::paint_image`.
 
-**O que há na mesa.** Pastas, calendário com a data do jogo, telegrama, carimbo, xícara, régua e caneta. Não
-são botões. Mudam com o ano, em 1950, 1970 e 1992: tinteiro, rádio, calculadora, telefone celular. O papel
-usa o mesmo grão das janelas (`bf_ui_kit::texture`).
+**O que há na mesa.** Pastas, calendário com a data do jogo, telegrama, carimbo, xícara, régua e caneta.
+Mudam com o ano, em 1950, 1970 e 1992: tinteiro, rádio, calculadora, telefone celular. O papel usa o mesmo
+grão das janelas (`bf_ui_kit::texture`).
+
+**O que os objetos abrem.** São atalhos: tudo o que abrem tem o seu lugar no HUD. As pastas levam às dívidas
+entre governos, à defesa e aos acordos; o calendário, ao prazo mais próximo das Agendas; o telegrama, ao que
+outro país mandou e espera resposta; o carimbo, à lei em andamento; o tinteiro, às leis; a calculadora, ao
+orçamento; a caneta liga o desenho no mapa; o rádio e o telefone ligam e desligam o som. A xícara e os clipes
+só se mexem, e a régua não reage. A tabela `lies`, no `table.rs`, diz onde cada objeto está e qual é o seu
+contorno; o desenho e o clique usam a mesma. O alvo tem pelo menos 24 pontos de lado, mesmo quando o objeto é
+mais fino; se nem o lado maior chega a isso, ele não reage. O destino de cada um está em `screens/desk.rs`.
 
 **Opções.** Em Ajustes, a mesa e a inclinação se desligam em separado. Sem a mesa, a câmera volta a parar na
 beira do mapa; sem a inclinação, o mapa fica plano.

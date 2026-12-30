@@ -19,6 +19,13 @@ tech-era-2 = 1945–1964
 tech-era-3 = 1965–1984
 tech-era-4 = 1985–2004
 tech-era-5 = 2005–2025
+# The same where the whole one does not fit.
+tech-era-short-0 = < 1925
+tech-era-short-1 = 1925–44
+tech-era-short-2 = 1945–64
+tech-era-short-3 = 1965–84
+tech-era-short-4 = 1985–04
+tech-era-short-5 = 2005–25
 
 tech-stage-unknown = Desconhecida
 tech-stage-science = Ciência

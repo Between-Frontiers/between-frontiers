@@ -15,6 +15,7 @@ use super::budget::pct;
 use super::gold::{choice_key, regime_key};
 use crate::gold_view::{CHOICES, GoldView, Preview};
 use crate::keys;
+use crate::waiting;
 
 /// The decision's state: the choice waiting for its confirmation (`None` inside: back to the
 /// rule).
@@ -174,6 +175,22 @@ pub fn show(
     };
     let parity = [("parity", arg(i18n.decimal(g.today, 1)))];
     bf_ui_kit::small(ui, &i18n.tr_args(today, &parity));
+    let given = waiting::given(ui.ctx(), waiting::Order::GoldStandard);
+    if !given.is_empty() {
+        state.confirm = None;
+        for d in &given {
+            if let bf_sim::game::GameCommand::SetGoldStandard { choice, .. } = d.command {
+                let what = match choice {
+                    Some(c) => format!("{}-title", choice_key(c)),
+                    None if g.folders => "gold-choice-folder-title".to_owned(),
+                    None => "gold-choice-rule-title".to_owned(),
+                };
+                waiting::row(ui, i18n, "gold", d, &i18n.tr(&what));
+            }
+        }
+        return None;
+    }
+    waiting::from_line(ui, i18n, waiting::Order::GoldStandard);
     let of = |c: &GoldChoice| CHOICES.iter().position(|x| x == c).unwrap_or(0);
     // The interest rate is written once, above the choices, where they all give the same.
     let mut rates: Vec<String> = (offered(g.regime).iter())

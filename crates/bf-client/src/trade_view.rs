@@ -4,6 +4,7 @@
 //! between each pair (customs union, preference, cap). Read once a month in the simulation's
 //! thread, for every country; `None` with trade by pair off.
 
+use bf_sim::econ::customs::Duties;
 use bf_sim::econ::trade::Geography;
 use bf_sim::game::GameWorld;
 use bf_sim::treaty::TariffTerm;
@@ -51,7 +52,8 @@ impl Partner {
 pub struct CountryTrade {
     pub exports: f64,
     pub imports: f64,
-    /// Its own tariff, a fraction, before the agreements.
+    /// Its own tariff, a fraction, before the agreements: the trade law's, moved by the 1925 gap
+    /// (as `tariff_view`).
     pub tariff: f64,
     pub partners: Vec<Partner>,
 }
@@ -69,13 +71,25 @@ pub struct TradeView {
     pub all_by_sea: f64,
 }
 
+/// Whether the tariffs of a view read before are still those in force.
+pub fn same_tariffs(last: &TradeView, world: &GameWorld, duties: Option<&Duties>) -> bool {
+    let alone = Duties::default();
+    let duties = duties.unwrap_or(&alone);
+    let markets = world.econ.markets.iter().enumerate();
+    (last.countries.iter().zip(markets))
+        .all(|(c, (i, m))| c.tariff == duties.rate(i, m).to_f64_lossy())
+}
+
 /// Every country's trade; `None` before trade by pair has anything to show.
 pub fn read(
     world: &GameWorld,
     date: Date,
     secession_trade: bool,
     geography: Option<&Geography>,
+    duties: Option<&Duties>,
 ) -> Option<TradeView> {
+    let alone = Duties::default();
+    let duties = duties.unwrap_or(&alone);
     let t = &world.econ.trade;
     let n = usize::from(t.n);
     if n == 0 {
@@ -144,8 +158,7 @@ pub fn read(
                     .econ
                     .markets
                     .get(c)
-                    .and_then(|m| m.laws.effects.first())
-                    .map_or(0.0, |e| e.tariff.to_f64_lossy()),
+                    .map_or(0.0, |m| duties.rate(c, m).to_f64_lossy()),
                 partners,
             }
         })

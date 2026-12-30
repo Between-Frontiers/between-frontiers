@@ -314,6 +314,7 @@ method-classroom = Sala de aula
 method-secondary_classes = Turmas de ensino médio
 method-lecture_halls = Salas de aula e laboratórios
 method-general_hospital = Hospital geral
+method-monument = Obra do monumento
 method-research_institute = Instituto de pesquisa
 method-tenements = Cortiços e conjuntos
 

@@ -1,6 +1,6 @@
 //! The state firms in the reading screens: a weapon core plant (a state firm, U2) put in one of
 //! Brazil's states shows as the state's in the economy window's buildings and in the state's
-//! figures; the methods tab shows the government's choice of method switched off.
+//! figures; the cards of the methods say the government may not fix one with the rule off.
 
 use bf_sim::game::{GameCommand, Session};
 use laplace_schelling::calendar::Date;

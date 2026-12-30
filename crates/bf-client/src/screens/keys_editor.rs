@@ -9,6 +9,7 @@ use bf_ui_kit::{Button, ButtonSize, TitlePath};
 use egui::text::LayoutJob;
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
+use super::list_tools::ListTools;
 use super::{centered, region};
 use crate::app::Shared;
 use crate::keys::keymap::{Conflict, Export, PROFILES, profile_name_key};
@@ -28,7 +29,6 @@ enum Capture {
 pub struct State {
     selected: Option<&'static str>,
     layer: Mods,
-    search: String,
     capture: Option<Capture>,
     /// A key asked for and already taken, waiting for the player to swap or cancel.
     pending: Option<Conflict>,
@@ -667,43 +667,44 @@ fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(l(a.r(), b.r()), l(a.g(), b.g()), l(a.b(), b.b()))
 }
 
+/// A command of the list: its subject, its id, its name and its keys.
+type Command = (Category, &'static str, String, Vec<Chord>);
+
 fn command_list(shared: &mut Shared, ui: &mut Ui, st: &mut State) {
-    ui.horizontal(|ui| {
-        bf_ui_kit::caption(ui, &shared.tr("keys-search"));
-        let w = ui.available_width();
-        bf_ui_kit::text_field(ui, &mut st.search, w);
-    });
-    let needle = st.search.to_lowercase();
     let layout = shared.keys.config().layout;
+    let i18n = &shared.i18n;
+    let clashes = shared.keys.config().conflicts(shared.keys.registry());
+    let chords = |c: &Command| -> Vec<String> {
+        let label = |k: &Chord| chord_label(*k, layout, i18n);
+        c.3.iter().map(label).collect()
+    };
+    let all: Vec<Command> = (shared.keys.registry().all().iter())
+        .map(|d| {
+            let keys = shared.keys.keys_of(d.id).to_vec();
+            (d.category, d.id, name(shared, d.id), keys)
+        })
+        .collect();
+    let shown = ListTools::new("keys", all)
+        .always()
+        .filter(i18n.tr("list-keys-clash"), |c| {
+            let of = |k: &Conflict| k.wanted_by == c.1 || k.held_by == c.1;
+            clashes.iter().any(of)
+        })
+        .filter(i18n.tr("list-keys-without"), |c| c.3.is_empty())
+        .show(ui, i18n, |c| format!("{} {}", c.2, chords(c).join(" ")));
     egui::ScrollArea::vertical()
         .id_salt("keys-list")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             for cat in Category::ALL {
-                let defs: Vec<(&'static str, String, Vec<Chord>)> = shared
-                    .keys
-                    .registry()
-                    .all()
-                    .iter()
-                    .filter(|d| d.category == cat)
-                    .map(|d| (d.id, name(shared, d.id), shared.keys.keys_of(d.id).to_vec()))
-                    .filter(|(_, n, keys)| {
-                        needle.is_empty()
-                            || n.to_lowercase().contains(&needle)
-                            || keys.iter().any(|k| {
-                                chord_label(*k, layout, &shared.i18n)
-                                    .to_lowercase()
-                                    .contains(&needle)
-                            })
-                    })
-                    .collect();
+                let defs: Vec<Command> = shown.iter().filter(|c| c.0 == cat).cloned().collect();
                 if defs.is_empty() {
                     continue;
                 }
                 bf_ui_kit::gap(ui, space::XS);
                 bf_ui_kit::caption(ui, &shared.tr(cat.name_key()));
-                for (cmd, label, keys) in defs {
+                for (_, cmd, label, keys) in defs {
                     let w = ui.available_width();
                     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 26.0), Sense::click());
                     let on = st.selected == Some(cmd);

@@ -3,6 +3,8 @@
 //! `cargo test -p bf-client --release --test shots_bills -- --ignored`; images in
 //! `target/screenshots/bills/`.
 
+#[path = "common/law_hold_case.rs"]
+mod law_hold_case;
 #[path = "common/rules_env.rs"]
 mod rules_env;
 #[path = "common/shots.rs"]
@@ -170,6 +172,37 @@ fn a_law_by_decree() {
             press(&mut h, law);
             shot(&mut h, THEME, &format!("{name}-{w}"));
         }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A law that takes hold little by little (switch `laws_take_hold`): on its way with the treasury
+/// short, and one only looked at.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn a_law_taking_hold() {
+    let env = rules_env::rules_env();
+    env.set(law_hold_case::RULES);
+    let user = std::env::temp_dir().join(format!("bf-shots-hold-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&user);
+    let data = law_hold_case::data(&root());
+    let parts = [("great_estates", 74), ("land_reform", 26)];
+    let s = law_hold_case::brazil(&data, &parts);
+    for (locale, w, hh, group, other) in [
+        ("pt-BR", 1600.0, 900.0, "Posse da terra: ", "Latifúndio"),
+        ("en", 1280.0, 720.0, "Land tenure: ", "Great estates"),
+    ] {
+        let home = user.join(locale);
+        let save = write_campaign(&home, &s, "Leis", "BRA");
+        let mut h = harness(home, locale, egui::vec2(w, hh));
+        open(&mut h, save);
+        settle(&mut h);
+        h.key_press(egui::Key::L);
+        settle(&mut h);
+        press(&mut h, group);
+        shot(&mut h, THEME, &format!("9-taking-hold-{w}"));
+        press(&mut h, other);
+        shot(&mut h, THEME, &format!("10-going-back-{w}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }

@@ -55,6 +55,7 @@ conf-reading = Reading of { $date }, on the investment day
 conf-reading-curves = The curves run from { $from } to { $to }
 conf-months-range = In the months of the curve: lowest { $low } in { $low_month }, highest { $high } in { $high_month }.
 conf-years = By year, at the reading of the January that closed it.
+conf-years-when = The curves by year appear in January { $year }.
 conf-profit = Plants' profit in the week
 conf-tip-profit = Value added minus wages of every plant in the last week. Trend: { $trend }. Levels at a loss: { $losing }.
 conf-unemployment = Outside wage work

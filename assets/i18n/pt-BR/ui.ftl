@@ -13,6 +13,14 @@ number-billions = { $count ->
     [one] { $value } bilhão
    *[other] { $value } bilhões
 }
+number-millions-of = { $count ->
+    [one] { $value } milhão de
+   *[other] { $value } milhões de
+}
+number-billions-of = { $count ->
+    [one] { $value } bilhão de
+   *[other] { $value } bilhões de
+}
 money-intl-dollars = US$ { $value }
 date-long = { $day ->
     [1] 1º
@@ -373,6 +381,8 @@ research-set-goal = Marcar meta
 research-swap-goal = Trocar meta
 research-unset-goal = Tirar meta
 research-queued = Na fila
+research-after-block = Depois do bloqueio
+research-stops-here = A fila para aqui
 research-now = Agora
 research-no-goal = Sem meta: a pesquisa segue para a ciência aberta mais barata hoje. Clique numa tecnologia para marcá-la.
 research-goal-reached = Meta alcançada: { $goal }. A pesquisa segue para a ciência aberta mais barata hoje.
@@ -382,7 +392,7 @@ research-queue-count = { $n ->
     [1] 1 pesquisa
    *[other] { $n } pesquisas
 }
-research-queue-until = { $span } até o bloqueio
+research-queue-until = bloqueio ≈ { $year }
 research-queue-all = Ver a fila inteira
 research-span-months = ≈ { $m ->
     [1] 1 mês
@@ -405,21 +415,39 @@ research-queue-rule-stopped = No bloqueio, ela segue para a ciência aberta mais
 research-queue-step = { $n } · { $name } · { $points } pontos · { $span }
 research-queue-sum = Soma: { $points } pontos · { $span }
 research-queue-pace = { $science } de { $points } pontos por mês vão para ciência nova.
-research-queue-early = Pesquisar antes da época custa mais: { $list }.
-research-queue-early-one = { $name } antes de { $year }
+research-queue-early = Os pontos já incluem o que custa a mais pesquisar cedo. Esse acréscimo cai a cada ano e acaba três anos antes do protótipo: { $list }.
+research-queue-early-one = { $name } em { $year }
 research-queue-by = até ≈ { $year }
 research-queue-year = ≈ { $year }
 research-points-to-science = { $points } pontos até a ciência
 research-points-until-block = { $points } pontos até o bloqueio
 research-before = antes: { $goal }
+research-undo-tip = Volta para { $goal }. Vale até a virada do mês.
 research-undo = desfazer
 research-needs-programme = Falta programa nuclear
 research-needs-programme-short = Falta programa
+research-programme-off = Programa nuclear desligado nesta campanha
+research-programme-off-short = Programa desligado
 research-queue-blocked = Só um programa nuclear abre: { $list }. O clique leva a ele, em Governo → Defesa.
+research-queue-blocked-off = Nesta campanha não há programa nuclear, e só ele abre: { $list }.
 research-locked = Requer outras tecnologias
+# O cartão da árvore: a etapa alcançada e a que está em curso; "-short" onde falta largura.
+tech-card-unknown = Desconhecida, rumo à Ciência
+tech-card-unknown-short = Rumo à Ciência
+tech-card-science = Ciência, rumo ao Protótipo
+tech-card-science-short = Já em Ciência
+tech-card-prototype = Protótipo, rumo à Industrial
+tech-card-prototype-short = Já em Protótipo
+tech-card-industrial = Industrial, rumo à Difundida
+tech-card-industrial-short = Já em Industrial
+tech-card-diffused = Difundida
+tech-card-diffused-short = Difundida
+tech-card-year = hist. { $year }
 research-locked-short = Bloqueada
 research-requires = Requer: { $list }
 research-unlocks = Libera: { $list }
+research-unlocks-mines = { $method } em { $n } minas
+research-unlocks-many = { $method } em { $n } prédios
 research-history = Na história: protótipo em { $demonstrated } (o ano do cartão), indústria em { $industrialized }
 research-first-industrial = Feita em escala pela primeira vez neste jogo em { $year }
 research-state-buyer = O Estado pode ser o primeiro comprador
@@ -427,7 +455,9 @@ research-level = Nível { $n } · base ≈ { $cost } pontos
 research-level-short = Nível { $n }
 research-cost = Nível { $n } · custo-base de { $cost } pontos até a ciência
 research-cost-today = Nível { $n } · hoje custa { $cost } pontos até a ciência
-research-cost-early = Antes de { $year } custa mais; sem o acréscimo, { $cost } pontos
+research-cost-turn = Na vez dela ({ $years }): { $points } pontos · { $span }
+research-as-goal = Como meta: { $takes }
+research-cost-early = Custa mais antes de { $year }, { $ahead } anos antes do protótipo ({ $prototype }); sem o acréscimo, { $cost } pontos
 research-zoom-in = Aproximar
 research-zoom-out = Afastar
 research-fit = Ajustar
@@ -436,8 +466,7 @@ research-all-fields = Todas as áreas
 research-fields-tip = Acender uma área na árvore
 
 ## Janela do governo
-bar-government = Governo
-bar-economy = Economia: prédios e obras
+bar-economy = Economia
 gov-tab-budget = Orçamento
 gov-tab-money = Moeda e dívida
 gov-tab-laws = Leis
@@ -452,6 +481,10 @@ gov-folder-trade = Tarifas por bem e por parceiro.
 gov-folder-laws = Leis em vigor e propostas.
 gov-folder-governing = Legitimidade, grupos de interesse e movimentos.
 gov-folder-forces = Tropas, encomendas e serviço militar.
+folder-agendas = O que espera decisão, tratados e monumentos.
+folder-economy = Prédios, métodos, estados e bens.
+folder-research-tip = A árvore de tecnologias e a meta.
+folder-population = Quem vive no país, e como.
 gov-close = Fechar
 gov-coming = Ainda não feito.
 
@@ -635,20 +668,11 @@ laws-army-budget = O orçamento de hoje paga { $men } homens; acima disso, o ex�
 cmd-system-pick-find = Procurar país pelo nome
     .short = Procurar país
 pick-find = Procurar país
-pick-find-count = { $n ->
-    [0] nenhum país
-    [one] um país
-   *[other] { $n } países
-    }
 
 ## Escolher um país pelo nome (teclado)
 find-country = Escolher país pelo nome…
 find-country-cancel = Cancelar
 find-country-change = trocar
-find-country-count = { $n ->
-    [1] 1 país
-   *[other] { $n } países
-}
 cmd-window-scroll-down = Rolar a janela para baixo
     .short = Rolar ↓
 cmd-window-scroll-up = Rolar a janela para cima
@@ -661,6 +685,15 @@ desk-telegram = Telegrama
 desk-folder-1 = Dívida
 desk-folder-2 = Guerra
 desk-folder-3 = Tratados
+# O que o clique em cada objeto abre ou faz.
+desk-due = Agendas: prazo em { $date }
+desk-proposal = Proposta { DE($name) }
+desk-call = Chamado { DE($name) }
+desk-demand = Exigência { DE($name) }
+desk-bill = Leis: projeto em andamento
+desk-pen = Desenhar no mapa
+desk-sound-off = Desligar o som
+desk-sound-on = Ligar o som
 
 ## O que mede cada efeito
 
@@ -725,6 +758,9 @@ loading-data-next = Ler os dados
 loading-world = Montando o mundo
 loading-world-done = Mundo montado
 loading-world-next = Montar o mundo
+loading-month = Calculando o primeiro mês
+loading-month-done = Primeiro mês calculado
+loading-month-next = Calcular o primeiro mês
 loading-save = Abrindo o mundo salvo
 loading-save-done = Mundo salvo aberto
 loading-save-next = Abrir o mundo salvo

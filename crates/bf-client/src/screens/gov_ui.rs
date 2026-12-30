@@ -185,6 +185,7 @@ impl<'a> Account<'a> {
         }
         let label = self.label.to_owned();
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+        let response = bf_ui_kit::names_a_board(response);
         let Some(series) = self.series else {
             return response.on_hover_text(bf_ui_kit::tooltip_text(self.tip));
         };
@@ -342,7 +343,7 @@ pub fn stepper_wide(
     can_up: bool,
     tips: StepTips<'_>,
 ) -> i32 {
-    match stepper_any(ui, value, width, tip, can_down, can_up, tips, None) {
+    match stepper_any(ui, value, width, tip, can_down, can_up, tips, None, None) {
         StepOut::Step(d) => d,
         _ => 0,
     }
@@ -372,7 +373,7 @@ pub enum StepOut {
     Set(f64),
 }
 
-/// [`stepper_wide`] whose value, clicked, turns into a field: Enter applies the number typed,
+/// [`stepper_wide`] whose value is a field, clicked to type in: Enter applies the number typed,
 /// Escape or a click elsewhere leaves it as it was, a number out of the limits stays in the
 /// field, marked, with the limits said.
 #[allow(clippy::too_many_arguments)]
@@ -386,7 +387,100 @@ pub fn stepper_typed(
     tips: StepTips<'_>,
     typed: Typed,
 ) -> StepOut {
-    stepper_any(ui, value, width, tip, can_down, can_up, tips, Some(typed))
+    stepper_any(
+        ui,
+        value,
+        width,
+        tip,
+        can_down,
+        can_up,
+        tips,
+        Some(typed),
+        None,
+    )
+}
+
+/// The steps of a stepper with two of them, said on its buttons: −1, −0,1, the value, +0,1, +1.
+pub struct TwoSteps {
+    pub fine: String,
+    pub coarse: String,
+    /// How many of the fine the coarse makes: what [`StepOut::Step`] brings of it.
+    pub by: i32,
+}
+
+/// [`stepper_typed`] with two steps on each side.
+#[allow(clippy::too_many_arguments)]
+pub fn stepper_two(
+    ui: &mut Ui,
+    value: &str,
+    width: f32,
+    tip: &str,
+    can_down: bool,
+    can_up: bool,
+    tips: StepTips<'_>,
+    typed: Typed,
+    steps: &TwoSteps,
+) -> StepOut {
+    stepper_any(
+        ui,
+        value,
+        width,
+        tip,
+        can_down,
+        can_up,
+        tips,
+        Some(typed),
+        Some(steps),
+    )
+}
+
+/// How long a step's button is held before it goes on by itself, and how often it does, in
+/// seconds.
+const HOLD: f64 = 0.45;
+const REPEAT: f64 = 0.09;
+
+/// The step's button pressed: the time of its next step by itself, and whether it made one.
+#[derive(Clone, Copy)]
+struct Held {
+    next: f64,
+    went: bool,
+}
+
+/// Whether the button makes a step this frame: a click, or held, one after another.
+fn steps_now(ui: &Ui, button: &egui::Response, enabled: bool) -> bool {
+    let id = button.id.with("held");
+    let held: Option<Held> = ui.data(|d| d.get_temp(id));
+    if !button.is_pointer_button_down_on() {
+        if held.is_some() {
+            ui.data_mut(|d| d.remove::<Held>(id));
+        }
+        // Let go after steps of its own, it makes no other.
+        return button.clicked() && !held.is_some_and(|h| h.went);
+    }
+    // Off the button, or with another button of the mouse, it waits.
+    let (now, on) = ui.input(|i| {
+        let at = i.pointer.interact_pos();
+        let on = at.is_some_and(|p| button.rect.contains(p));
+        (i.time, on && i.pointer.primary_down())
+    });
+    let mut h = held.unwrap_or(Held {
+        next: now + HOLD,
+        went: false,
+    });
+    let step = enabled && on && now >= h.next;
+    if step {
+        h = Held {
+            next: now + REPEAT,
+            went: true,
+        };
+    }
+    ui.data_mut(|d| d.insert_temp(id, h));
+    if on {
+        let wait = (h.next - now).max(0.0);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(wait));
+    }
+    step
 }
 
 /// A number as typed: a comma or a point for the decimals, a sign, spaces and a percent sign
@@ -422,7 +516,12 @@ fn typed_text(value: &str) -> String {
 struct Editing {
     text: String,
     refused: bool,
+    /// The pass it was last drawn in: left behind when its page closed, it is not taken up again.
+    drawn: u64,
 }
+
+/// Passes a field may go undrawn and still be the one being typed into.
+const FIELD_GAP: u64 = 30;
 
 /// The value's cell of a typed stepper.
 fn typed_cell(
@@ -434,22 +533,34 @@ fn typed_cell(
     typed: &Typed,
 ) -> Option<f64> {
     let key = ui.make_persistent_id(("stepper-typed", id));
-    let editing: Option<Editing> = ui.data(|d| d.get_temp(key));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let editing: Option<Editing> = ui
+        .data(|d| d.get_temp(key))
+        .filter(|e: &Editing| pass.saturating_sub(e.drawn) <= FIELD_GAP);
     let Some(mut e) = editing else {
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_H), Sense::click());
-        let hovered = response.hovered();
-        if hovered {
-            ui.painter().rect_stroke(
-                rect.shrink(1.0),
-                radius::SM,
-                egui::Stroke::new(1.0, ink(ui).border_strong),
-                egui::StrokeKind::Inside,
-            );
-        }
+        // It looks like what it is: a field, and more so under the pointer.
+        let ink = ink(ui);
+        let edge = if response.hovered() {
+            ink.text
+        } else {
+            ink.border_strong
+        };
+        ui.painter().rect(
+            rect.shrink(1.0),
+            radius::SM,
+            ink.sunken,
+            egui::Stroke::new(1.0, edge),
+            egui::StrokeKind::Inside,
+        );
         centred_value(ui, rect, value);
         // Read by name as what the stepper sets: the first line of its tip.
         let name = tip.lines().next().unwrap_or_default().to_owned();
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+        response.widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, &name);
+            info.current_text_value = Some(value.to_owned());
+            info
+        });
         let response = response
             .on_hover_cursor(egui::CursorIcon::Text)
             .on_hover_text(bf_ui_kit::tooltip_text(&format!("{tip}\n{}", typed.hint)));
@@ -460,6 +571,7 @@ fn typed_cell(
                     Editing {
                         text: typed_text(value),
                         refused: false,
+                        drawn: pass,
                     },
                 )
             });
@@ -497,14 +609,23 @@ fn typed_cell(
         );
         response.show_tooltip_text(typed.range.as_str());
     }
+    e.drawn = pass;
     let mut out = None;
+    let (enter, escape, left) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Escape),
+            i.key_pressed(egui::Key::Tab) || i.pointer.any_pressed() || i.pointer.any_released(),
+        )
+    });
+    // Only the player closes the field: a frame that did not draw it, as the days run, takes the
+    // keyboard from it, and it takes it back with what was typed.
+    if !response.has_focus() && !(enter || escape || left) && ui.memory(|m| m.focused().is_none()) {
+        response.request_focus();
+        ui.data_mut(|d| d.insert_temp(key, e));
+        return None;
+    }
     if response.lost_focus() {
-        let (enter, escape) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
         let parsed = parse_typed(&e.text)
             .map(|v| {
                 let f = 10f64.powi(typed.decimals);
@@ -542,12 +663,20 @@ fn stepper_any(
     can_up: bool,
     tips: StepTips<'_>,
     typed: Option<Typed>,
+    two: Option<&TwoSteps>,
 ) -> StepOut {
     let mut out = StepOut::None;
-    ui.horizontal(|ui| {
+    // An id of its own: what comes and goes above it, as the days run, must not part the press of
+    // a button from its release.
+    let own = egui::UiBuilder::new().scope_id(ui.scope_id().with(("stepper", tips.id, tips.row)));
+    let row = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = space::XS;
         // Inside a right-aligned row the parts are added from the right.
-        let mut parts = [-1, 0, 1];
+        let coarse = two.map_or(0, |t| t.by);
+        let mut parts = vec![-1, 0, 1];
+        if coarse > 1 {
+            parts = vec![-coarse, -1, 0, 1, coarse];
+        }
         if ui.layout().prefer_right_to_left() {
             parts.reverse();
         }
@@ -567,18 +696,31 @@ fn stepper_any(
                     response.on_hover_text(bf_ui_kit::tooltip_text(tip));
                 }
                 d => {
-                    let (label, enabled) = if d < 0 {
+                    let (sign, enabled) = if d < 0 {
                         ("−", can_down)
                     } else {
                         ("+", can_up)
                     };
-                    let mut button = Button::secondary(label)
+                    let big = d.abs() > 1;
+                    let label = two.map_or_else(
+                        || sign.to_owned(),
+                        |t| format!("{sign}{}", if big { &t.coarse } else { &t.fine }),
+                    );
+                    let mut button = Button::secondary(&label)
                         .size(ButtonSize::Small)
-                        .enabled(enabled);
-                    if on_paper(ui) {
+                        .enabled(enabled)
+                        .held();
+                    if on_paper(ui) && two.is_none() {
                         button = button.width(control::HEIGHT_SM);
                     }
                     let response = button.show(ui);
+                    if steps_now(ui, &response, enabled) {
+                        out = StepOut::Step(d);
+                    }
+                    // The keys are the fine step's.
+                    if big {
+                        continue;
+                    }
                     let (name, digit) = if d < 0 {
                         ("down", tips.row * 2 + 1)
                     } else {
@@ -603,13 +745,14 @@ fn stepper_any(
                                 crate::keys::Side::Right
                             },
                         );
-                    if response.clicked() || key_typed {
+                    if key_typed {
                         out = StepOut::Step(d);
                     }
                 }
             }
         }
-    });
+    };
+    ui.scope_builder(own, |ui| ui.horizontal(row));
     out
 }
 

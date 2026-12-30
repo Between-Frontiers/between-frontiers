@@ -320,6 +320,7 @@ mod tests {
             notes: Vec::new(),
             members: Vec::new(),
             war: None,
+            standing: None,
         }
     }
 

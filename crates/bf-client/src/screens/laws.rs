@@ -20,6 +20,7 @@ use crate::keys::{self, id};
 use crate::laws_view::{
     Blocked, Catalogue, EffectChange, LawsView, Reading, Stance, reading, unread,
 };
+use crate::sim::Snapshot;
 use bf_sim::game::GameCommand;
 use bf_sim::polity::Enactor;
 use bf_sim::research::Stage;
@@ -48,7 +49,7 @@ struct Picked {
     /// The list of groups is open in place of the laws, on a narrow page.
     listing: bool,
     /// Law proposed and the tick it was proposed on: pending until the simulation moves on.
-    sent: Option<(usize, u64)>,
+    sent: Option<Sent>,
 }
 
 /// Where what the player picked for `tag` is kept.
@@ -98,10 +99,26 @@ pub fn open_law(ctx: &egui::Context, tag: &str, group: usize, law: usize) {
     });
 }
 
-/// The law the player asked for on `tick`, which the snapshot does not show yet.
-pub fn sent(ctx: &egui::Context, tag: &str, tick: u64) -> Option<usize> {
+/// The law the player asked for that `snap` does not show yet.
+pub fn sent(ctx: &egui::Context, tag: &str, snap: &Snapshot) -> Option<usize> {
     let picked = ctx.data(|d| d.get_temp::<Picked>(picked_id(tag)))?;
-    picked.sent.filter(|s| s.1 == tick).map(|s| s.0)
+    picked.sent.filter(|s| !s.shown_by(snap)).map(|s| s.law)
+}
+
+/// A law whose order went: the tick shown then, and the commands it counted as applied.
+#[derive(Clone, Copy, Debug)]
+struct Sent {
+    law: usize,
+    tick: u64,
+    applied: u64,
+}
+
+impl Sent {
+    /// Whether `snap` shows what the order did: a later tick published while the order was on its
+    /// way does not.
+    fn shown_by(&self, snap: &Snapshot) -> bool {
+        snap.tick > self.tick && snap.applied > self.applied
+    }
 }
 
 fn asked_id() -> egui::Id {
@@ -157,9 +174,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     if picked.group >= view.group_count() {
         picked = Picked::default();
     }
-    // A command applies on the next tick; until then the snapshot does not show it.
-    picked.sent = picked.sent.filter(|&(_, tick)| tick == cx.snap.tick);
-    let view = view.with_sent(picked.sent.map(|(l, _)| l));
+    picked.sent = picked.sent.filter(|s| !s.shown_by(cx.snap));
+    let view = view.with_sent(picked.sent.map(|s| s.law));
     let law = picked
         .law
         .filter(|&l| view.law_group(l) == picked.group)
@@ -267,7 +283,11 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
             command,
             GameCommand::SetLaw { .. } | GameCommand::DecreeLaw { .. }
         );
-        picked.sent = asks.then_some((law, cx.snap.tick));
+        picked.sent = asks.then_some(Sent {
+            law,
+            tick: cx.snap.tick,
+            applied: cx.snap.applied,
+        });
         cx.commands.push(command);
     }
     if let Some(law) = leads.law {
@@ -836,6 +856,7 @@ impl Chosen<'_> {
 
     fn show(&self, ui: &mut Ui) {
         let (i18n, view, law) = (self.i18n, self.view, self.law);
+        super::law_hold::show(ui, i18n, view, law, self.date);
         super::law_term::show(ui, i18n, view, law, self.date);
         super::law_decree::show(ui, i18n, view, law, self.date);
         // What the law in force does is in the table.

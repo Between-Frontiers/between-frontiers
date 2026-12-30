@@ -327,6 +327,19 @@ impl I18n {
         )
     }
 
+    /// [`Self::compact`] before the name of what is counted: `45,1 milhões de` pessoas,
+    /// `250 mil` pessoas; in English nothing comes between them.
+    pub fn compact_of(&self, value: f64) -> String {
+        self.compact_with(
+            value,
+            [
+                "number-thousands",
+                "number-millions-of",
+                "number-billions-of",
+            ],
+        )
+    }
+
     fn compact_with(&self, value: f64, ids: [&str; 3]) -> String {
         let abs = value.abs();
         let (scaled, id) = if abs >= 1e9 {
@@ -413,6 +426,8 @@ mod tests {
     const PT: &str = "number-thousands = { $value } mil\n\
 number-millions = { $count ->\n  [one] { $value } milhão\n *[other] { $value } milhões\n}\n\
 number-billions = { $count ->\n  [one] { $value } bilhão\n *[other] { $value } bilhões\n}\n\
+number-millions-of = { $count ->\n  [one] { $value } milhão de\n *[other] { $value } milhões de\n}\n\
+number-billions-of = { $count ->\n  [one] { $value } bilhão de\n *[other] { $value } bilhões de\n}\n\
 hello = Olá, { $name }!\n    .tip = dica\n";
 
     #[test]
@@ -549,5 +564,8 @@ hello = Olá, { $name }!\n    .tip = dica\n";
         assert_eq!(i.compact(1_912_000_000.0), "1,9 bilhão");
         assert_eq!(i.compact(250_400.0), "250 mil");
         assert_eq!(i.compact(9_876.0), "9.876");
+        assert_eq!(i.compact_of(45_123_000.0), "45,1 milhões de");
+        assert_eq!(i.compact_of(1_912_000_000.0), "1,9 bilhão de");
+        assert_eq!(i.compact_of(250_400.0), "250 mil");
     }
 }
