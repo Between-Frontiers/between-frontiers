@@ -60,13 +60,23 @@ fn method_icons() {
             let word = |h: &egui_kittest::Harness<'_, bf_client::App>| {
                 h.query_all(by().label(see)).next().map(|n| n.rect())
             };
-            // The first symbol stands at the left of the word that opens the card.
+            // The first symbol stands at the left of the word that opens the page.
             let see_at = word(&h).expect("the word that opens the card");
             h.hover_at(see_at.left_center() - egui::vec2(24.0, 0.0));
             h.run_steps(12);
+            settle(&mut h);
             shot(&mut h, "methods", &format!("171-card-{name}"));
-            assert!(click_label(&mut h, see), "no word that opens the card");
-            shot(&mut h, "methods", &format!("172-in-place-{name}"));
+            assert!(click_label(&mut h, see), "no word that opens the page");
+            shot(&mut h, "methods", &format!("172-in-use-{name}"));
+            let (other, account) = match locale {
+                "en" => ("Department stores", "See the account"),
+                _ => ("Grandes lojas", "Ver conta"),
+            };
+            assert!(click_label(&mut h, other), "no {other}");
+            settle(&mut h);
+            shot(&mut h, "methods", &format!("172-ahead-{name}"));
+            assert!(click_label(&mut h, account), "no {account}");
+            shot(&mut h, "methods", &format!("172-account-{name}"));
             let numbers = if locale == "en" {
                 "See numbers"
             } else {
@@ -74,6 +84,8 @@ fn method_icons() {
             };
             click_containing(&mut h, numbers);
             shot(&mut h, "methods", &format!("173-numbers-{name}"));
+            h.key_press(egui::Key::Escape);
+            h.run_steps(4);
             search(&mut h, school);
             click_label(&mut h, see);
             shot(&mut h, "methods", &format!("174-public-{name}"));

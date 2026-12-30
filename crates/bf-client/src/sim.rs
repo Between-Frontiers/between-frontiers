@@ -100,6 +100,8 @@ pub struct Snapshot {
     pub build: Option<Arc<crate::build_lens::LensView>>,
     /// What the lens of trade shows; `None` while it is closed.
     pub trade_lens: Option<Arc<crate::trade_lens::LensView>>,
+    /// The change of method a screen asks about, a year ahead.
+    pub method_ahead: Option<Arc<crate::method_ahead_view::AheadView>>,
     /// The player's buildings, state by state, read once a week and when the works queue
     /// changes (the economy window).
     pub buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -284,6 +286,8 @@ pub enum Command {
     BuildAsk(Option<crate::build_lens::Ask>),
     /// What the player looks at in the lens of trade (`None`: it is closed).
     TradeAsk(Option<crate::trade_lens::Ask>),
+    /// The change of method to read a year ahead; `None` when no screen shows one.
+    MethodAsk(Option<crate::method_ahead_view::Ask>),
     /// Orders of the lens of works, by the queue as it is when they run.
     Build(crate::build_orders::BuildOrder),
     SetSpeed(u8),
@@ -818,6 +822,7 @@ struct Monthly {
     works: Option<Arc<crate::works_view::WorksView>>,
     build: Option<Arc<crate::build_lens::LensView>>,
     trade_lens: Option<Arc<crate::trade_lens::LensView>>,
+    method_ahead: Option<Arc<crate::method_ahead_view::AheadView>>,
     /// Last week's construction points, kept when the views are read again after a command.
     works_trade: Option<crate::works_forecast::Trade>,
     buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -964,6 +969,21 @@ fn trade_lens_of(
         peace: peace_rules(rules),
     };
     crate::trade_lens::read(w, tag, date, &src, ask).map(Arc::new)
+}
+
+/// The change of method a screen asks about, a year ahead.
+fn method_ahead_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    extras: &Extras,
+    last: &Option<Arc<crate::method_ahead_view::AheadView>>,
+) -> Option<Arc<crate::method_ahead_view::AheadView>> {
+    let ask = extras.method?;
+    let w = session.world();
+    let tag = session.player()?;
+    let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    let date = session.clock().date;
+    crate::method_ahead_view::read(w, ci, rules.as_ref()?, date, ask, last.as_ref())
 }
 
 /// The player's buildings, read again when a week closed, on a new month or when the works queue
@@ -1363,6 +1383,7 @@ pub struct Extras {
     /// What the player looks at in the lens of works, and the lots that can be taken back.
     pub build: Option<crate::build_lens::Ask>,
     pub built: usize,
+    pub method: Option<crate::method_ahead_view::Ask>,
     /// What the relations' measures need, with the switch `relations`: the setup and the
     /// communities' table.
     pub relations: Option<RelationsInput>,
@@ -1946,6 +1967,7 @@ impl Monthly {
             works_trade,
             build: build_of(session, rules, extras, works.as_deref(), &last.build),
             trade_lens: trade_lens_of(session, rules, extras, &last.trade_lens),
+            method_ahead: method_ahead_of(session, rules, extras, &last.method_ahead),
             works,
             buildings: buildings_of(session, rules, &last.buildings, week_closed),
             goods: goods_of(session, rules, &last.goods, week_closed),
@@ -2059,6 +2081,7 @@ fn snapshot_of(
         works: monthly.works,
         build: monthly.build,
         trade_lens: monthly.trade_lens,
+        method_ahead: monthly.method_ahead,
         buildings: monthly.buildings,
         goods: monthly.goods,
         states: monthly.states,
@@ -2495,6 +2518,8 @@ struct Control {
     build: Option<crate::build_lens::Ask>,
     /// What the player looks at in the lens of trade, as the last `TradeAsk` set it.
     trade: Option<crate::trade_lens::Ask>,
+    /// The change of method a screen asks about, as the last `MethodAsk` set it.
+    method: Option<crate::method_ahead_view::Ask>,
     /// The lots it put in the queue that can be taken back.
     built: Vec<crate::build_orders::Lot>,
     /// The orders of works and of lines not taken.
@@ -2573,6 +2598,12 @@ fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: C
         Command::TradeAsk(ask) => {
             if ctl.trade != ask {
                 ctl.trade = ask;
+                ctl.changed = true;
+            }
+        }
+        Command::MethodAsk(ask) => {
+            if ctl.method != ask {
+                ctl.method = ask;
                 ctl.changed = true;
             }
         }
@@ -2692,6 +2723,7 @@ fn run(
         treaty_draft: extras.treaty_draft.clone(),
         build: extras.build.clone(),
         trade: extras.trade.clone(),
+        method: extras.method,
         built: Vec::new(),
         refusals: crate::refusals::Watch::default(),
         buildings: (rules.as_ref()).map_or_else(Vec::new, |r| {
@@ -2817,6 +2849,7 @@ fn run(
             extras.treaty_draft.clone_from(&ctl.treaty_draft);
             extras.build.clone_from(&ctl.build);
             extras.trade.clone_from(&ctl.trade);
+            extras.method = ctl.method;
             extras.built = ctl.built.len();
             let weeks = crate::budget_weeks::BudgetWeeks::kept(&session, &monthly.weeks);
             let (foreseen, on) = foreseen_of(&session, &extras);

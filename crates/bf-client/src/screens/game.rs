@@ -94,6 +94,8 @@ pub struct State {
     /// simulation answers.
     focus_sent: Option<(Option<u16>, bool)>,
     build_asked: bool,
+    /// The change of method the simulation is reading ahead, and when a screen last showed it.
+    method_asked: Option<(crate::method_ahead_view::Ask, f64)>,
     /// The lens and the camera before a choice on the map, given back when it ends.
     lens_before_pick: Option<crate::map::lens::Lens>,
     camera_before_pick: Option<Option<crate::map::Camera>>,
@@ -210,6 +212,7 @@ impl State {
             trade_asked: false,
             focus_sent: None,
             build_asked: false,
+            method_asked: None,
             place_menu: None,
             lens_before_pick: None,
             camera_before_pick: None,
@@ -741,6 +744,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
     let snap = state.sim.snapshot();
     crate::forecast::Foreseen::keep(snap.foreseen, ui.ctx());
     snap.waiting.keep(ui.ctx());
+    ask_method(ui.ctx(), state, snap.method_ahead.as_ref());
     crate::refusals::keep(ui.ctx(), &snap.dropped, snap.date);
     for seq in crate::waiting::taken_back(ui.ctx()) {
         state.sim.send(Command::Undo(seq));
@@ -1847,7 +1851,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         state.selected_state = None;
     }
     if let Some(act) = method {
-        method_act(state, act, snap.date.year);
+        method_act(ui.ctx(), state, act, snap.date.year);
     }
     if open_history {
         open_track(state);
@@ -2273,7 +2277,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
         );
         keep_window_place(shared, "economy", place, res.place_done);
         if let Some(act) = res.method {
-            method_act(state, act, snap.date.year);
+            method_act(ui.ctx(), state, act, snap.date.year);
         }
         if res.close {
             state.economy = None;
@@ -2935,6 +2939,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 // A list open over a window closes itself.
             } else if state.journal.as_mut().is_some_and(|w| w.escape()) {
                 // Up from a decision to the agendas.
+            } else if state.economy.as_mut().is_some_and(|w| w.escape()) {
+                // Up from the page of a method to the buildings.
             } else if state.journal.is_some()
                 || state.influence.is_some()
                 || state.economy.is_some()
@@ -3599,11 +3605,53 @@ fn open_from_tile(
     }
 }
 
+/// Hands the screens the change of method read a year ahead, and the simulation what they ask for:
+/// it stops reading a moment after the last screen that showed it.
+fn ask_method(
+    ctx: &egui::Context,
+    state: &mut State,
+    read: Option<&std::sync::Arc<crate::method_ahead_view::AheadView>>,
+) {
+    use crate::method_ahead_view as ahead;
+    const KEPT: f64 = 2.0;
+    ahead::keep(ctx, read);
+    let now = ctx.input(|i| i.time);
+    let before = state.method_asked.map(|(ask, _)| ask);
+    match ahead::wanted(ctx) {
+        Some(ask) => state.method_asked = Some((ask, now)),
+        None if state.method_asked.is_some_and(|(_, at)| now - at > KEPT) => {
+            state.method_asked = None;
+        }
+        None => {}
+    }
+    let after = state.method_asked.map(|(ask, _)| ask);
+    if before != after {
+        state.sim.send(Command::MethodAsk(after));
+    }
+}
+
 /// What a click on the symbol of a production method asks for.
-fn method_act(state: &mut State, act: super::methods::Act, year: i32) {
+fn method_act(ctx: &egui::Context, state: &mut State, act: super::methods::Act, year: i32) {
     let key = match act {
         super::methods::Act::Command(c) => {
             state.sim.send(Command::Issue(c));
+            return;
+        }
+        super::methods::Act::Ownership => {
+            super::laws::ask_group(ctx, "ownership");
+            open_folder(state, Tab::Laws);
+            return;
+        }
+        super::methods::Act::Sheet(ask) => {
+            // From a panel over the map: the window opens on the page.
+            state
+                .economy
+                .get_or_insert_with(super::economy::Window::default)
+                .sheet = Some(super::method_sheet::Sheet::new(ask));
+            return;
+        }
+        super::methods::Act::Build(kind) => {
+            state.start_build(Some(kind));
             return;
         }
         super::methods::Act::Research(key) => key,

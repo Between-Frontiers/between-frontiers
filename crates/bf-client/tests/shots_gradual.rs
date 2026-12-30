@@ -43,8 +43,11 @@ fn gradual_switches() {
         h.run_steps(4);
         assert!(click_label(&mut h, see), "no card of a method");
         shot(&mut h, "gradual", &format!("247-gradual-methods-{name}"));
-        h.key_press(egui::Key::Escape);
-        h.run_steps(4);
+        // Up to the buildings, then out of the window.
+        for _ in 0..2 {
+            h.key_press(egui::Key::Escape);
+            h.run_steps(4);
+        }
         assert!(
             select_capital_state(&mut h, "BRA").is_some(),
             "no capital state"

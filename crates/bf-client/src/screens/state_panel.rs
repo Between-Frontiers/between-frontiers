@@ -293,8 +293,8 @@ pub fn show(
             {
                 let target = super::methods::Target::State(run);
                 let act = super::methods::strip(ui, i18n, v, m, target);
-                let under = super::methods::opened(ui, i18n, v, m, target);
-                out.method = act.or(under).or(out.method.take());
+                super::methods::given_rows(ui, i18n, m, target);
+                out.method = act.or(out.method.take());
             }
         });
     }
