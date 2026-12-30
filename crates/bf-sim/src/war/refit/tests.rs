@@ -102,6 +102,31 @@ fn data() -> &'static (GameData, GameWorld, usize) {
     })
 }
 
+/// An order in place of an older ship or aircraft takes no room under a treaty's cap
+/// (`arms::cut_orders`, `CapRoom::of`): right only while no generation of a type outside the land
+/// is of another category, whatever the good that tells armour.
+#[test]
+fn no_ship_or_aircraft_changes_category_with_the_generation() {
+    let mut mil = Case::mil().clone();
+    let goods: std::collections::BTreeSet<u16> = (mil.types.iter())
+        .flat_map(|t| &t.generations)
+        .flat_map(|g| g.equipment.iter().map(|(good, _)| *good))
+        .collect();
+    for good in goods {
+        mil.armour_good = Some(good);
+        for ty in 0..mil.types.len() as u16 {
+            let t = &mil.types[usize::from(ty)];
+            if t.domain == Domain::Land {
+                continue;
+            }
+            let whole = category_at(&mil, ty, None);
+            for g in 0..t.generations.len() as u8 {
+                assert_eq!(category_at(&mil, ty, Some(g)), whole, "{} {g}", t.key);
+            }
+        }
+    }
+}
+
 /// A run of the change: a type's men by generation, a depot with everything or the money to buy.
 struct Case {
     c: CountryWar,

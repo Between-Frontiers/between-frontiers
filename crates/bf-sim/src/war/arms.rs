@@ -300,7 +300,8 @@ pub fn cut_orders(
         }
         let mut room =
             rules.cap_elements(cat, max) - super::ai_orders::holdings(mil, c, cat).to_int_floor();
-        // A ship in place of an older one of its category takes no room.
+        // One in place of an older one takes no room: `war::refit` orders those at sea and in the
+        // air alone, where every generation of a type is of the same category (only armour differs).
         for o in c.queue.iter_mut().filter(|o| !o.replaces) {
             let Some(ty) = mil.unit(&o.unit) else {
                 continue;
