@@ -272,6 +272,9 @@ pub fn worth_of_one(cat: &ClauseCatalogue, d: &crate::treaty::InterstateDebt) ->
 pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &str) -> Valuation {
     let i = Inputs::with(world, cat);
     let mut v = evaluate(cat, &i.eval(world), p, party);
+    // A loan is worth what its rate pays for the risk, to each side by its own market.
+    crate::loan::reprice(world, cat, &i, p, party, &mut v.lines);
+    v.total = v.lines.iter().map(|l| l.value).sum();
     // RV3, step 2: the land that has a price counts for both.
     for (clause, value) in land_lines(world, cat, p, party) {
         v.lines.push(ValueLine {
@@ -1079,9 +1082,14 @@ fn respond_from(
             return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));
         }
     }
+    // Nobody lends to who is out of the market, whatever the rate.
+    if crate::loan::barred(world, cat, p, party).is_some() {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Money));
+    }
     // PG1: more at sight than the treasury can pay is not signed. It offers what it can pay, if
     // the rest of the treaty still suits it.
     if let Some(q) = within_cash(world, cat, p, party) {
+        let q = crate::loan::scaled(world, cat, p, q, party);
         let refuse = (ProposalAnswer::Refuse, Some(ValueTerm::Money));
         if !may_counter || q.clauses.is_empty() {
             return refuse;
@@ -1122,6 +1130,17 @@ fn respond_from(
         return match asks_price(world, cat, p, party, bonus) {
             Some(q) => (ProposalAnswer::Counter(q), None),
             None => refuse,
+        };
+    }
+    // A loan is answered with the rate that pays for it, not with the loan taken out.
+    if !crate::loan::loans(world, cat, p).is_empty() {
+        return match (crate::loan::rate_wanted(world, cat, p, party, v.total), own) {
+            (Some((ci, rate)), _) if crate::loan::within_limit(cat, rate) => (
+                ProposalAnswer::Counter(crate::loan::at_rate(p, ci, rate)),
+                None,
+            ),
+            (_, Some(own)) => (ProposalAnswer::Counter(own.clone()), None),
+            _ => refuse,
         };
     }
     let was_its_own = |c: &crate::treaty::Clause| own.is_some_and(|o| o.clauses.contains(c));

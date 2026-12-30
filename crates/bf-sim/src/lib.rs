@@ -29,6 +29,7 @@ pub mod indicators;
 pub mod influence;
 pub mod initial;
 pub mod land_offers;
+pub mod loan;
 pub mod media;
 pub mod monuments;
 pub mod order_dates;

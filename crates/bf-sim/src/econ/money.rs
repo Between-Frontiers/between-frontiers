@@ -185,7 +185,7 @@ pub const DEFAULT_LIMIT: Fixed = pct(300);
 pub(crate) const HAIRCUT: Fixed = milli(500);
 /// When interest takes this share of revenue the state restructures all its debt outside the
 /// central bank, writing off this share.
-const INTEREST_LIMIT: Fixed = milli(500);
+pub(crate) const INTEREST_LIMIT: Fixed = milli(500);
 const RESTRUCTURING: Fixed = milli(400);
 const EXCLUSION_YEARS: i32 = 3;
 const HISTORY_DECAY: Fixed = milli(900);

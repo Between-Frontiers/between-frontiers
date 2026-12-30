@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use bf_i18n::{Arg, I18n};
+use bf_sim::loan::Barred;
 use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, LimitUnit, Proposal, ValueTerm};
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold, stamp, typed, typed_bold};
 use bf_ui_kit::tokens::{color, control, dossier, size, space};
@@ -30,7 +31,7 @@ use super::treaty_table::{
 };
 use crate::flags::Flags;
 use crate::keys;
-use crate::text::{country_name, date_long, money, money_short, state_name};
+use crate::text::{country_name, date_long, money, money_short, pct_read, state_name};
 use crate::treaty_view::{Bar, ClauseNote, Likely, Weighed};
 use crate::world::World;
 
@@ -176,6 +177,8 @@ pub(super) enum Act {
     ToDebt(usize, Fixed),
     /// The clause gives way to the two recognising each other.
     Recognise(usize),
+    /// The debt takes this yearly rate, a fraction.
+    Rate(usize, Fixed),
 }
 
 /// The answer the other side would give, said, and what undoes what stops it.
@@ -351,6 +354,7 @@ pub(super) fn outcome(
         Some(Bar::Cash) => {
             return plain(Mark::No, country("table-meter-cash"), String::new());
         }
+        Some(Bar::Loan) => return no_loan(i18n, w, &other),
         Some(Bar::Member) => {
             return plain(Mark::No, country("out-member"), i18n.tr("out-member-line"));
         }
@@ -421,13 +425,25 @@ pub(super) fn outcome(
             };
             plain(mark, title, line)
         }
-        Some(Likely::Counter(_)) if round < ROUNDS => {
-            plain(Mark::Counter, country("out-counters"), balance)
-        }
+        Some(Likely::Counter(_)) if round < ROUNDS => Outcome {
+            tip: loan_says(i18n, w).is_some().then(|| balance.clone()),
+            line: loan_says(i18n, w).unwrap_or(balance),
+            acts: loan_acts(i18n, w),
+            ..plain(Mark::Counter, country("out-counters"), String::new())
+        },
         // At the last round what would be a counterproposal is a refusal.
         Some(Likely::Counter(_)) => {
             plain(Mark::No, country("out-refuses"), i18n.tr("out-last-round"))
         }
+        Some(Likely::Refuse(_)) if loan_says(i18n, w).is_some() => Outcome {
+            tip: Some(balance),
+            acts: loan_acts(i18n, w),
+            ..plain(
+                Mark::No,
+                country("out-refuses"),
+                loan_says(i18n, w).unwrap_or_default(),
+            )
+        },
         Some(Likely::Refuse(why)) => {
             let line = match why {
                 Some(t) => {
@@ -485,6 +501,77 @@ fn holds_out(i18n: &I18n, s: &crate::war_view::Standing) -> String {
     }
     out.push(i18n.tr("out-fights-on-line"));
     out.join("\n\n")
+}
+
+/// The loan nobody makes: why, and what would open it.
+fn no_loan(i18n: &I18n, w: &Weighed, other: &str) -> Outcome {
+    let whole = |x: Fixed| pct(i18n, f(x), 0);
+    let line = match w.loan.and_then(|l| l.barred) {
+        Some(Barred::Excluded { until }) => {
+            says(i18n, "out-loan-excluded", &[("year", until.to_string())])
+        }
+        Some(Barred::Service { share, limit }) => says(
+            i18n,
+            "out-loan-service",
+            &[("share", whole(share)), ("limit", whole(limit))],
+        ),
+        Some(Barred::Interest { share, limit }) => says(
+            i18n,
+            "out-loan-interest",
+            &[("share", whole(share)), ("limit", whole(limit))],
+        ),
+        None => String::new(),
+    };
+    let see = w.veto.as_ref().map(|(ci, _)| *ci);
+    Outcome {
+        mark: Mark::No,
+        title: says(i18n, "out-no-loan", &[("country", other.to_owned())]),
+        line,
+        tip: Some(i18n.tr("out-loan-tip")),
+        acts: see
+            .map(|ci| (i18n.tr("out-see"), Act::Open(ci)))
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// The rate the other side asks or takes, and why, for a loan it does not sign as it is.
+fn loan_says(i18n: &I18n, w: &Weighed) -> Option<String> {
+    let l = w.loan.filter(|l| l.barred.is_none())?;
+    let Some(rate) = l.rate else {
+        let key = if l.lends {
+            "out-loan-never"
+        } else {
+            "out-loan-no-need"
+        };
+        return Some(i18n.tr(key));
+    };
+    let args = [("rate", pct_read(i18n, f(rate) * 100.0))];
+    let key = match (l.lends, l.history) {
+        (true, true) => "out-loan-history",
+        (true, false) => "out-loan-rate",
+        (false, _) => "out-loan-at-most",
+    };
+    let mut line = says(i18n, key, &args);
+    if !l.in_limit {
+        line.push_str(&i18n.tr("out-loan-past"));
+    }
+    Some(line)
+}
+
+/// The rate it would sign, in a click; past the table's limit, the clause.
+fn loan_acts(i18n: &I18n, w: &Weighed) -> Vec<(String, Act)> {
+    let Some(l) = w.loan.filter(|l| l.barred.is_none()) else {
+        return Vec::new();
+    };
+    match l.rate.filter(|_| l.in_limit) {
+        Some(rate) => {
+            let said = pct_read(i18n, f(rate) * 100.0);
+            let label = says(i18n, "out-loan-use", &[("rate", said)]);
+            vec![(label, Act::Rate(l.clause, rate))]
+        }
+        None => vec![(i18n.tr("out-see"), Act::Open(l.clause))],
+    }
 }
 
 /// What would turn a refusal decided by the balance.
@@ -872,6 +959,7 @@ fn answer(
                     Act::Remove(_) => ("treaty.veto.remove", 'I'),
                     Act::ToDebt(..) => ("treaty.debt", 'D'),
                     Act::Recognise(_) => ("treaty.recognise", 'I'),
+                    Act::Rate(..) => ("treaty.rate", 'J'),
                 };
                 let asked = b.clicked() || keys::single(ui, id, letter, b.rect);
                 // Until the new account comes the clause numbers are those of the last draft.
@@ -881,6 +969,7 @@ fn answer(
                         Act::Remove(ci) => edit.remove = Some(ci),
                         Act::ToDebt(ci, over) => edit.to_debt = Some((ci, over)),
                         Act::Recognise(ci) => edit.recognise = Some(ci),
+                        Act::Rate(ci, rate) => edit.param = Some((ci, "rate", rate)),
                     }
                 }
             }
@@ -2744,6 +2833,7 @@ mod tests {
             bar: None,
             veto: None,
             likely: Some(likely),
+            loan: None,
             blocked: None,
             gone: Vec::new(),
             cannot: None,
@@ -2854,6 +2944,50 @@ mod tests {
         w.notes[0].to_debt = Fixed::from_f64_lossy(9.0e8);
         let acts: Vec<Act> = read(&w, 1, false).acts.into_iter().map(|a| a.1).collect();
         assert_eq!(acts, [Act::Open(0), Act::ToDebt(0, w.notes[0].to_debt)]);
+    }
+
+    /// A loan it does not sign says the rate it would, in a click; the one nobody makes, why.
+    #[test]
+    fn a_loan_refused_says_the_rate_or_what_bars_it() {
+        let note = crate::treaty_view::LoanNote {
+            clause: 1,
+            lends: true,
+            barred: None,
+            rate: Some(Fixed::from_ratio(14, 100)),
+            in_limit: true,
+            history: true,
+        };
+        let clauses = || vec![(payment(), false), (cession(), true)];
+        let mut w = weighed(clauses(), -1.0e9, Likely::Refuse(None));
+        w.likely = Some(Likely::Counter(w.proposal.clone()));
+        w.loan = Some(note);
+        let said = read(&w, 1, false);
+        assert_eq!(said.mark, Mark::Counter);
+        assert!(said.line.contains("history of defaults"), "{}", said.line);
+        assert!(said.line.contains("14"), "{}", said.line);
+        assert_eq!(said.acts[0].1, Act::Rate(1, Fixed::from_ratio(14, 100)));
+
+        // Past the table's limit there is no such click.
+        w.likely = Some(Likely::Refuse(None));
+        w.loan = Some(crate::treaty_view::LoanNote {
+            rate: Some(Fixed::from_ratio(22, 100)),
+            in_limit: false,
+            ..note
+        });
+        let said = read(&w, 1, false);
+        assert_eq!((said.mark, said.acts[0].1), (Mark::No, Act::Open(1)));
+        assert!(said.line.contains("22"), "{}", said.line);
+
+        w.loan = Some(crate::treaty_view::LoanNote {
+            barred: Some(Barred::Excluded { until: 1935 }),
+            rate: None,
+            ..note
+        });
+        w.bar = Some(Bar::Loan);
+        w.veto = Some((1, Vec::new()));
+        let said = read(&w, 1, false);
+        assert_eq!((said.mark, said.acts[0].1), (Mark::No, Act::Open(1)));
+        assert!(said.line.contains("1935"), "{}", said.line);
     }
 
     #[test]

@@ -1141,6 +1141,31 @@ limite, uma anuidade menor que evita o calote vale mais do que a dívida cheia.
 O que a previsão não vê: crescimento, inflação, empréstimos novos, teto de transferência e os outros
 dois calotes (Tesouro vazio e juro que passa de metade da receita). A receita fica como está hoje.
 
+### Empréstimo entre governos
+
+Uma dívida é **empréstimo** quando, na mesma proposta, o credor paga à vista ao devedor mais do que
+recebe dele, há um só país de cada lado e os dois não estão em guerra. Indenização, reparação, compra
+a prazo e tributo em troca de dinheiro seguem a conta comum. A conta está em `loan.rs`, com os números
+de `loan` em `clauses.ron` (VALOR DE PROJETO).
+
+- **Quem empresta** traz a hoje o que o livro vai pagar (`debt_worth.rs`, com as outras dívidas do
+  devedor e o calote previsto) pelo juro que o mercado cobra dele mesmo mais a perda esperada:
+  10 % de chance de calote por ano para cada calote ainda lembrado, até dois, vezes a metade que um
+  calote apaga. Com dois calotes na memória, são 10 pontos sobre o próprio juro.
+- **Quem toma** conta o que vai pagar pelo juro que o mercado lhe cobraria: aceita até ele.
+- **A carência conta na data:** a parcela vale pelo ano em que vence. O livro também a cumpre desde
+  a assinatura; antes, uma dívida nova a ignorava.
+- **Ninguém empresta**, a juro nenhum, a quem está fora do mercado, gasta mais de 30 % da receita com
+  o serviço em moeda estrangeira ou mais da metade com juros (os limites do calote em
+  `econ::money`). A exceção é o acordo que também revê dívidas do devedor e o deixa pagando menos por
+  ano do que hoje; uma pausa não conta como menos.
+- **A contraproposta muda só o juro:** o menor que serve a quem empresta, o maior que serve a quem
+  toma, de meio em meio ponto. Acima do que a mesa permite (15 %), é recusa, e a tela diz o juro. Quem
+  não tem todo o dinheiro oferece o que tem, com a dívida reduzida na mesma proporção.
+
+O que fica de fora: a inflação mundial, que corrói a dívida em ouro, não é prevista; o teto de
+transferência e o penhor não mudam o preço. A IA ainda não propõe empréstimo, por isso não há chave.
+
 ### O alívio com perda pequena
 
 Decisão do dono de 2026-12-26 (AD4 = B). Atrás de `relief_small_loss` (desligada); precisa de
