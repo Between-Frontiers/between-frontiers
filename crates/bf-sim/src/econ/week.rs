@@ -1341,7 +1341,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // Public pay over the private wage: the rule's, or the one the government fixed (D2).
     let public_pay = m.levers.public_pay();
     for pi in [prof::CIVIL_SERVANT, prof::CLERGY, prof::SOLDIER] {
-        let mut pay = wage * WAGE_WEIGHT[pi] * public_pay * workers(r.pops[pi].size) * paid;
+        let mut pay = super::payroll::week_pay(wage, pi, public_pay, r.pops[pi].size, paid);
         if pi == prof::SOLDIER {
             pay *= soldier_pay;
         }

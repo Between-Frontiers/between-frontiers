@@ -416,6 +416,11 @@ impostos.
   fiscal de Besley e Persson (2009, AER 99(4)). Entra como `fiscal_capacity` em `data/rules.ron`,
   desligada, e o PR traz a elasticidade e a conta.
 
+- **Previsão para a tela (`econ::payroll::ahead`):** servidores, clero, custo da semana e parte do
+  imposto que se consegue cobrar, em 1, 3 e 12 meses, com a alavanca em vigor ou com uma ainda não
+  escolhida. Usa as mesmas funções do mês e da semana. Mantém fixos a população, o salário e o caixa
+  de hoje, e a tela precisa dizer isso. Os soldados ficam de fora: seguem as forças.
+
 ### D2. Salário público
 
 - **Regra:** o salário privado médio vezes o peso da profissão vezes 0,7 (`public::PUBLIC_PAY`).
