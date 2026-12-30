@@ -854,3 +854,8 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   grupos, e só a régua do pé os diz. (A soma de 99,3 % saiu: a tela distribui o que a simulação corta de cada grupo, `governing_view::whole`.)
 - **Pesquisa, depois dos ajustes da meta.** "Bloqueada" e "Desconhecida" não se explicam à vista, só na dica; os rótulos
   do cartão da árvore têm 10 px.
+- **Objetos da mesa: o HUD cobre o lado esquerdo.** Com a mesa inteira à vista e o Acompanhamento aberto, em 1280×720
+  o mouse alcança calendário, telegrama, xícara e caneta; das pastas, do carimbo e do objeto da época só sobram beiras,
+  e os clipes somem. Em 1600×900 o carimbo e os clipes ficam livres. Recolher o painel descobre todos (prints 520 e
+  521), e tudo o que eles abrem tem outro lugar no HUD. **Falta:** decidir se mudam de lado, e a manchete do último
+  acontecimento no telegrama.

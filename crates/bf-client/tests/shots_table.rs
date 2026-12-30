@@ -271,7 +271,7 @@ fn objects() {
         let save = write_campaign(&user, &s, &format!("Mesa {year}"), "BEL");
         for (size, tag) in [
             (egui::vec2(1280.0, 720.0), "1280"),
-            (egui::vec2(1920.0, 1080.0), "1920"),
+            (egui::vec2(1600.0, 900.0), "1600"),
         ] {
             let mut h = harness(user.clone(), "pt-BR", size);
             open(&mut h, save.clone());
@@ -279,6 +279,9 @@ fn objects() {
             look(&mut h, egui::pos2(4096.0, 2051.0), 0.0);
             settle(&mut h);
             shot(&mut h, THEME, &format!("520-objects-{year}-{tag}"));
+            // Folded, the panel at the left uncovers the objects of that side.
+            h.get_by_label("Acompanhamento").click();
+            settle(&mut h);
             let several = [
                 own,
                 Object::War,
