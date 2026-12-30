@@ -150,6 +150,16 @@ fn the_order_fits_and_answers_its_keys() {
             "Cristo Redentor"
         };
         assert_eq!(named, statue, "the works lists call it by its name");
+        // The seat of the congress does not move the capital, and says so once done.
+        let done = |key: &str| {
+            let world = g.shared.world.as_ref().expect("the world");
+            let at = world.states.iter().position(|s| s.def.key == key);
+            let state = u16::try_from(at.expect("the state") + 1).unwrap();
+            bf_client::screens::monuments::done_line(&g.shared.i18n, world, "BRA", state)
+        };
+        let congress = done("BRA-GO").expect("a line on the capital");
+        assert!(congress.contains("Rio de Janeiro"), "{congress}");
+        assert_eq!(done("BRA-RJ"), None);
         assert!(
             act(&mut h, &format!("monuments.map.{STATUE}")),
             "{locale}: the map"

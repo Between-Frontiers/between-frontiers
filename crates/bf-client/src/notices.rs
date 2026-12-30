@@ -213,6 +213,8 @@ pub enum What {
     LargeWork {
         building: String,
         state: u16,
+        /// Whose work: the player's country.
+        country: String,
     },
     /// Indices in the catalogue of laws.
     Law {
@@ -1239,6 +1241,7 @@ fn works(snap: &Snapshot, memory: &mut Memory, out: &mut Vec<Event>) {
                 What::LargeWork {
                     building: l.building,
                     state: l.state,
+                    country: snap.player.clone().unwrap_or_default(),
                 },
                 Goto::Works,
                 d,
