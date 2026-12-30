@@ -289,3 +289,36 @@ fn the_order_survives_a_save() {
     assert_eq!(loaded.sim.world().levers.order(ci), Some(&order[..]));
     assert_eq!(hash_of(loaded.sim.world()), hash_of(s.sim.world()));
 }
+
+/// Of two works alike, cancelling takes the last: the one furthest on stays, with its points.
+#[test]
+fn of_two_works_alike_the_last_is_cancelled() {
+    let d = data();
+    let mut s = session(&d, Date::new(1925, 3, 1));
+    let (tag, ci) = busiest(&s);
+    let work = {
+        let queue = &mut s.sim.world_mut().econ.markets[ci].queue;
+        let mut ahead = queue.iter().find(|p| p.public).unwrap().clone();
+        ahead.left = ahead.points / 4;
+        let mut behind = ahead.clone();
+        behind.left = ahead.points;
+        let work = WorkKey::of(&ahead);
+        queue.retain(|p| !(p.public && WorkKey::of(p) == work));
+        queue.insert(0, ahead);
+        queue.push(behind);
+        work
+    };
+    let alike = |s: &Session| -> Vec<bool> {
+        let queue = &s.sim.world().econ.markets[ci].queue;
+        (queue.iter())
+            .filter(|p| p.public && WorkKey::of(p) == work)
+            .map(|p| p.left < p.points)
+            .collect()
+    };
+    assert_eq!(alike(&s), [true, false]);
+    let cancel = GameCommand::CancelWork { tag, work };
+    s.submit(cancel.clone());
+    assert_eq!(alike(&s), [true], "the one furthest on stays");
+    s.submit(cancel);
+    assert_eq!(alike(&s), [false; 0]);
+}

@@ -60,11 +60,13 @@ pub(crate) fn counts_from(
             (on.capital && country(tag)? >= world.capital.chosen.len()).then(after_week)
         }
         GameCommand::BuildLine { .. } => (on.lines && !world.power_lines.opened).then(after_week),
-        // The politics run every day, and the economy has read no law before the first.
-        GameCommand::SetMethod { method, .. } => {
+        // The politics run every day, and the economy has read no law before the first. Handing the
+        // method back waits as well, to take the place of the choice before it. A public building
+        // is the government's under any law, and its order counts at once.
+        GameCommand::SetMethod { .. } | GameCommand::FixMethod { public: false, .. } => {
             let read =
                 (world.econ.markets.iter()).any(|m| m.laws.effects.iter().any(|e| !e.is_neutral()));
-            (on.laws && method.is_some() && !read).then(|| today.next_day())
+            (on.laws && !read).then(|| today.next_day())
         }
         // The schools are born at the first count that finds the ages of the one before.
         GameCommand::LiteracyCampaign { .. } => (on.schools && world.education.regions.is_empty())
@@ -84,19 +86,22 @@ pub(crate) fn counts_from(
 /// the other way or not.
 pub(crate) fn replaces(new: &GameCommand, old: &GameCommand) -> bool {
     use GameCommand as C;
+    // The country's order for a kind, whichever of the two commands gives it, or a state's.
+    let method = |c: &GameCommand| match c {
+        C::SetMethod { tag, kind, .. } => Some((tag.clone(), None, *kind)),
+        C::FixMethod {
+            tag, region, kind, ..
+        } => Some((tag.clone(), *region, *kind)),
+        _ => None,
+    };
+    if let Some(slot) = method(new) {
+        return method(old) == Some(slot);
+    }
     match (new, old) {
         (C::SetGoldStandard { tag: a, .. }, C::SetGoldStandard { tag: b, .. })
         | (C::SetGoldPosture { tag: a, .. }, C::SetGoldPosture { tag: b, .. })
         | (C::SetCapitalControls { tag: a, .. }, C::SetCapitalControls { tag: b, .. })
         | (C::LiteracyCampaign { tag: a, .. }, C::LiteracyCampaign { tag: b, .. }) => a == b,
-        (
-            C::SetMethod {
-                tag: a, kind: k, ..
-            },
-            C::SetMethod {
-                tag: b, kind: l, ..
-            },
-        ) => (a, k) == (b, l),
         (
             C::BuildLine { tag: t, a, b, .. },
             C::BuildLine {

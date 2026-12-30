@@ -21,8 +21,6 @@ pub struct Preview {
     pub floor: f64,
     /// Points above the Taylor rule the cover asks for on gold.
     pub defense: f64,
-    /// How far the parity is from the day's exchange rate (positive: overvalued).
-    pub gap: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,7 +124,6 @@ pub fn read(
                 legal: f(p.legal),
                 floor: f(p.floor),
                 defense: f(p.defense),
-                gap: f(p.gap),
             })
         })
         .collect();

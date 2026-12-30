@@ -29,8 +29,9 @@ fn settle(h: &mut H) {
 }
 
 /// Britain in 1925 with 60,000 infantry of the first generation and the second within reach;
-/// `chosen`: its government chose it at the fast pace two months ago.
-fn britain(chosen: bool) -> Session {
+/// `pace`: its government chose it two months ago, at this pace. Without a choice the army
+/// changes to the newest all the same.
+fn britain(pace: Option<Pace>) -> Session {
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(data.new_world(), 1925, start, 2, Some(data.rules()));
@@ -47,12 +48,12 @@ fn britain(chosen: bool) -> Session {
     let c = &mut w.war.countries[me];
     let first = (c.formations.iter_mut()).find(|f| f.unit == infantry && !f.colonial);
     first.expect("infantry in service").elements = Fixed::from_int(60);
-    if chosen {
+    if let Some(pace) = pace {
         s.submit(GameCommand::SetGeneration {
             tag: "GBR".into(),
             unit: "infantry".into(),
             generation: Some(1),
-            pace: Pace::Fast,
+            pace,
         });
     }
     s.sim.run_until(Date::new(1925, 3, 4));
@@ -144,7 +145,7 @@ fn one_click_chooses_the_generation_and_another_the_pace() {
     let env = rules_env::rules_env();
     // SAFETY: the lock of `rules_env` is held to the end of the test.
     unsafe { std::env::set_var("BF_PROFILE", "play") };
-    let s = britain(false);
+    let s = britain(None);
     for (locale, [infantry, second, fast, chosen, ships, none, newest]) in WORDS {
         let mut h = folder(locale, &s, locale, egui::vec2(1600.0, 1000.0));
         sheet(&mut h, infantry);
@@ -166,14 +167,83 @@ fn one_click_chooses_the_generation_and_another_the_pace() {
     drop(env);
 }
 
+/// The line of the older generation in service leads to the change, whose row then shows whole;
+/// the ladder over it says it is the order's. An army that is changing already is shown the
+/// change, and one whose change is on hold is led to the pace, where one click takes it up again.
+#[test]
+fn the_older_generation_leads_to_its_change() {
+    let env = rules_env::rules_env();
+    // SAFETY: as above.
+    unsafe { std::env::set_var("BF_PROFILE", "play") };
+    let (on_hold, by_itself) = (britain(Some(Pace::Hold)), britain(None));
+    for (locale, unit, order, to, see, newest, chosen) in [
+        (
+            "pt-BR",
+            "Infantaria",
+            "Geração do pedido",
+            "Trocar para a 2ª",
+            "Ver a troca para a 2ª",
+            "Sempre a mais nova",
+            "Escolha feita.",
+        ),
+        (
+            "en",
+            "Infantry",
+            "Generation of the order",
+            "Change to the 2nd",
+            "See the change to the 2nd",
+            "Always the newest",
+            "Chosen.",
+        ),
+    ] {
+        let mut h = folder("lead", &on_hold, locale, egui::vec2(1280.0, 720.0));
+        sheet(&mut h, unit);
+        assert!(
+            says(&h, &order.to_uppercase()),
+            "{locale}: the ladder has no title"
+        );
+        assert!(!says(&h, see), "{locale}: nothing is changing");
+        let at = |h: &H, words: &str| {
+            let mut all = h.query_all(by().label_contains(words));
+            all.next().expect("the change is on the sheet").rect()
+        };
+        assert!(at(&h, "Normal").top() > 600.0, "{locale}: led for nothing");
+        press(&mut h, to);
+        let pace = at(&h, "Normal");
+        println!("{locale}: the pace is at {pace:?}");
+        assert!(pace.top() > 370.0, "{locale}: the pace is not in sight");
+        assert!(pace.bottom() < 560.0, "{locale}: the pace is not in sight");
+        press(&mut h, "Normal");
+        assert!(says(&h, chosen), "{locale}: the change was not taken up");
+        let mut h = folder("led", &by_itself, locale, egui::vec2(1280.0, 720.0));
+        sheet(&mut h, unit);
+        assert!(says(&h, see), "{locale}: the change under way is not said");
+        assert!(!says(&h, to), "{locale}: it asks for what is under way");
+        let far = at(&h, newest);
+        press(&mut h, see);
+        let near = at(&h, newest);
+        println!("{locale}: the row was at {far:?}, now at {near:?}");
+        assert!(near.top() < far.top(), "{locale}: the sheet did not move");
+        assert!(near.bottom() < 560.0, "{locale}: the row is not in sight");
+    }
+    unsafe { std::env::remove_var("BF_PROFILE") };
+    drop(env);
+}
+
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
 fn prints_of_the_choice() {
     let env = rules_env::rules_env();
     // SAFETY: as above.
     unsafe { std::env::set_var("BF_PROFILE", "play") };
-    let (before, under_way) = (britain(false), britain(true));
+    let (before, under_way) = (britain(None), britain(Some(Pace::Fast)));
+    let on_hold = britain(Some(Pace::Hold));
     for (locale, [infantry, second, .., ships, _, newest]) in WORDS {
+        let (see_second, to_second) = if locale == "en" {
+            ("See the change to the 2nd", "Change to the 2nd")
+        } else {
+            ("Ver a troca para a 2ª", "Trocar para a 2ª")
+        };
         for size in [egui::vec2(1280.0, 720.0), egui::vec2(1920.0, 1080.0)] {
             let print = |h: &mut H, name: &str| {
                 shot(h, "generations", &format!("{name}-{locale}-{}", size.x));
@@ -181,11 +251,19 @@ fn prints_of_the_choice() {
             let mut h = folder("before", &before, locale, size);
             sheet(&mut h, infantry);
             print(&mut h, "infantry-sheet");
+            press(&mut h, see_second);
+            print(&mut h, "infantry-led");
             press(&mut h, second);
             print(&mut h, "infantry-chosen");
             sheet(&mut h, ships);
             press(&mut h, newest);
             print(&mut h, "destroyers-chosen");
+            drop(h);
+            let mut h = folder("hold", &on_hold, locale, size);
+            sheet(&mut h, infantry);
+            print(&mut h, "infantry-on-hold");
+            press(&mut h, to_second);
+            print(&mut h, "infantry-on-hold-led");
             drop(h);
             let mut h = folder("after", &under_way, locale, size);
             sheet(&mut h, infantry);

@@ -422,11 +422,12 @@ impostos.
 - **Fixado:** o fator, de 0,4 a 1,5. O piso é o salário público achatado das hiperinflações. O teto
   é o prêmio do setor público em países pobres (fonte no PR: Banco Mundial, *Worldwide Bureaucracy
   Indicators*).
-- **Efeito real:**
+- **Efeito que existe no código:** o fator multiplica o salário de servidores, clero e soldados, já
+  na semana seguinte (`econ::week`): muda a renda deles e o custo da folha. Mais nada o lê.
+- **Efeito desenhado e ainda não escrito** (a tela não o promete):
   - Com o salário abaixo do que a profissão ganharia no privado, a contratação anda mais devagar e
     parte dos servidores sai todo mês para o privado.
   - Acima, a vaga enche mais rápido.
-  - O salário entra na folha no mês seguinte.
 
 ### D3. Compras do Estado e a parte militar
 
@@ -514,7 +515,8 @@ Nota do autor: "uma lista de prioridades que o jogador define e em que pode orde
   lista ficam depois dela, na ordem de chegada. `None` volta à ordem de chegada.
 - **Obra nova e cancelamento:** `AddWork { tag, state, kind }` põe uma obra pública escolhida pelo
   jogador no fim da sua ordem (o custo é o da regra da obra; a categoria do tipo diz de que parte do
-  orçamento ela sai). `CancelWork { tag, work }` tira a obra; os pontos pagos se perdem.
+  orçamento ela sai). `CancelWork { tag, work }` tira a obra; os pontos pagos se perdem. Entre
+  obras iguais sai a última da fila, a menos adiantada.
 - **Como convive com `SetPublicPriority`:** a prioridade por categoria continua decidindo quanto
   do dinheiro acima da reserva vai a cada categoria e, portanto, que obras novas a regra propõe
   todo mês. A ordem fixada só decide quem recebe primeiro os pontos de construção da semana entre

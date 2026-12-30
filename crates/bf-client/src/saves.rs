@@ -12,6 +12,8 @@ pub const GAME_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+", env!("BF_
 const META: &str = "campaign.ron";
 /// The engine save (snapshot and command history), next to the campaign file.
 pub const WORLD_FILE: &str = "world.lss";
+/// The day every campaign starts on.
+pub const START: Date = Date::new(1925, 1, 1);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SaveMeta {
@@ -33,6 +35,10 @@ pub struct SaveMeta {
     /// good; `None` in the campaigns of before the choice, which take it from the game's files.
     #[serde(default)]
     pub historical_pressure: Option<bool>,
+    /// Its world was written at least once: a missing one is lost, not still to be made. `false`
+    /// in the campaigns of before the field, until they are opened again ([`world`]).
+    #[serde(default)]
+    pub started: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -82,6 +88,11 @@ fn fold_accent(c: char) -> impl Iterator<Item = char> {
     std::iter::once(base)
 }
 
+/// The campaign file of a folder, when there is one that reads.
+fn on_disk(dir: &Path) -> Option<SaveMeta> {
+    ron::from_str(&std::fs::read_to_string(dir.join(META)).ok()?).ok()
+}
+
 pub fn list(dir: &Path) -> Vec<Save> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -90,8 +101,7 @@ pub fn list(dir: &Path) -> Vec<Save> {
         .filter_map(Result::ok)
         .filter_map(|e| {
             let dir = e.path();
-            let text = std::fs::read_to_string(dir.join(META)).ok()?;
-            let meta: SaveMeta = ron::from_str(&text).ok()?;
+            let meta = on_disk(&dir)?;
             Some(Save { dir, meta })
         })
         .collect();
@@ -148,6 +158,7 @@ pub fn create_with(
             last_played: now,
             pinned: Vec::new(),
             historical_pressure,
+            started: false,
         },
     };
     write(&save)?;
@@ -158,6 +169,34 @@ pub fn create_with(
 /// loads. `root` holds `assets/` and `data/`.
 pub fn game_data(root: &Path, meta: &SaveMeta) -> Result<bf_sim::data::GameData, String> {
     bf_sim::data::GameData::load_starting(root, meta.historical_pressure)
+}
+
+/// What is in the place of a campaign's world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum World {
+    /// Nothing yet: the campaign was just created, and opening it makes the world.
+    New,
+    /// A file, readable or not.
+    Saved,
+    /// Nothing, in a campaign already played: opening it must not make another world there.
+    Missing,
+}
+
+/// Every way of opening a campaign asks here before it makes a new world.
+pub fn world(save: &Save) -> World {
+    match std::fs::metadata(save.dir.join(WORLD_FILE)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // The campaigns of before `started` tell it by their date or their restore points.
+            // `save` may be older than the campaign file, so that one is asked as well.
+            let played = |meta: &SaveMeta| meta.started || meta.date != START;
+            let played = played(&save.meta)
+                || on_disk(&save.dir).is_some_and(|meta| played(&meta))
+                || !crate::points::list(save).is_empty();
+            if played { World::Missing } else { World::New }
+        }
+        // One that cannot be looked at is there all the same: reading it says why.
+        _ => World::Saved,
+    }
 }
 
 /// Whether this build can open a campaign's current state.
@@ -173,12 +212,19 @@ pub enum Readable {
     },
     /// Damaged or not a save of this game: the message id of the cause.
     Damaged(&'static str),
+    /// The campaign was played, and its world is no longer in the folder.
+    Missing,
 }
 
 /// Reads the container of the campaign's `world.lss` (not the world itself) and its format.
 pub fn readable(save: &Save) -> Readable {
+    match world(save) {
+        World::New => return Readable::Yes,
+        World::Missing => return Readable::Missing,
+        World::Saved => {}
+    }
     let Ok(bytes) = std::fs::read(save.dir.join(WORLD_FILE)) else {
-        return Readable::Yes;
+        return Readable::Damaged("saves-cause-unreadable");
     };
     match bf_sim::save_format::inspect(&bytes) {
         Ok(info) if info.readable() => Readable::Yes,
@@ -331,6 +377,58 @@ mod tests {
             assert_eq!(read.name, "Outra");
             delete(&s).unwrap();
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Only a campaign never played may have a world made for it.
+    #[test]
+    fn a_world_that_is_gone_is_not_a_new_campaign() {
+        let dir = std::env::temp_dir().join(format!("bf-saves-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let new = create(&dir, "Perdida", 7, START).unwrap();
+        assert_eq!((world(&new), readable(&new)), (World::New, Readable::Yes));
+        // By the mark, by the date, and by a restore point.
+        let mut marked = new.clone();
+        marked.meta.started = true;
+        let mut dated = new.clone();
+        dated.meta.date = Date::new(1925, 1, 2);
+        for save in [&marked, &dated] {
+            assert_eq!(
+                (world(save), readable(save)),
+                (World::Missing, Readable::Missing)
+            );
+        }
+        // A copy older than the campaign file does not hide the mark.
+        write(&marked).unwrap();
+        assert_eq!(world(&new), World::Missing);
+        write(&new).unwrap();
+        assert_eq!(world(&new), World::New);
+        std::fs::create_dir_all(crate::points::dir(&new)).unwrap();
+        std::fs::write(crate::points::save_path(&new, "p1"), b"world").unwrap();
+        crate::points::record(
+            &new,
+            crate::points::Point {
+                id: "p1".into(),
+                kind: crate::points::Kind::Quick,
+                name: None,
+                date: START,
+                written: 1,
+                bytes: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(world(&new), World::Missing);
+        // Whatever stands in its place is not written over either.
+        std::fs::create_dir(new.dir.join(WORLD_FILE)).unwrap();
+        assert_eq!(world(&new), World::Saved);
+        assert_eq!(readable(&new), Readable::Damaged("saves-cause-unreadable"));
+        // The file of before the mark.
+        let path = new.dir.join(META);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let old: Vec<&str> = text.lines().filter(|l| !l.contains("started")).collect();
+        assert_eq!(old.len() + 1, text.lines().count());
+        std::fs::write(&path, old.join("\n")).unwrap();
+        assert!(!list(&dir)[0].meta.started);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -2590,7 +2590,16 @@ impl System<GameWorld> for Forces {
                 .collect();
             let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
             let by_date = cat.is_some_and(|c| c.even_peace);
+            let will = cat.filter(|_| {
+                let conduct = self.fight.as_ref().and_then(|f| f.conduct.as_ref());
+                conduct.is_some_and(|k| k.rules.support.will.is_some())
+            });
             for (from, to, p) in asks {
+                // `Switches::war_will`: a government that has not fallen does not offer the
+                // whole country.
+                if will.is_some_and(|c| crate::treaty_table::gives_itself_up(world, c, &p, &from)) {
+                    continue;
+                }
                 let table = &mut world.treaties.table;
                 table.propose_by(&from, &to, p, ctx.date, by_date);
             }

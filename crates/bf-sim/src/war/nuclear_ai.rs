@@ -209,6 +209,20 @@ fn holds_warhead(mil: &super::Military, world: &GameWorld, c: u16) -> bool {
     })
 }
 
+/// Whether `country` understands fission itself (`Stage::Science` of `fission`, the first
+/// technology of the programme's chain): what EN2 asks of a country without a player, and what
+/// the client asks before it offers the player a programme.
+pub fn understands_fission(world: &GameWorld, country: usize, fission: Option<usize>) -> bool {
+    fission.is_some_and(|t| {
+        world
+            .research
+            .stage
+            .get(country)
+            .and_then(|s| s.get(t))
+            .is_some_and(|&s| s >= crate::research::Stage::Science)
+    })
+}
+
 /// This year's steps, from the relations' measures.
 pub fn steps(
     setup: &NuclearAiSetup,
@@ -253,15 +267,7 @@ pub fn steps(
             && !(l.doubt && m.great_power)
             && protector(&setup.mil, world, c).is_some();
         // EN2: without its own science of fission no programme opens.
-        let knows = !l.needs_fission
-            || setup.fission.is_some_and(|t| {
-                world
-                    .research
-                    .stage
-                    .get(usize::from(c))
-                    .and_then(|s| s.get(t))
-                    .is_some_and(|&s| s >= crate::research::Stage::Science)
-            });
+        let knows = !l.needs_fission || understands_fission(world, usize::from(c), setup.fission);
         // The arsenal's rung holds down to the test's: a budget does not swing year by year.
         let arsenal =
             threat >= r.threat_arsenal || (now == Some(setup.max_share) && threat >= r.threat_test);
