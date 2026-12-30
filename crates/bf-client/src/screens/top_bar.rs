@@ -1576,6 +1576,9 @@ fn change_sign(d: f64) -> &'static str {
     }
 }
 
+/// The series of a figure, its points by year, and whether the country has colonies.
+type FigurePoints = (SeriesKind, Vec<(i32, f64)>, bool);
+
 /// The closed years of a figure of country `p`, the oldest first, how its values read and
 /// whether they are the metropole's own; `None` outside a campaign. The yearly record counts the
 /// whole market: with colonies it is not the metropole the blocks show, so a country with colonies
@@ -1584,7 +1587,7 @@ fn figure_points(
     table: &crate::world::FigureTable,
     p: usize,
     which: Figure,
-) -> Option<(SeriesKind, Vec<(i32, f64)>, bool)> {
+) -> Option<FigurePoints> {
     if !matches!(table.source, Source::Live { .. }) {
         return None;
     }
