@@ -124,6 +124,10 @@ fn all(cx: &mut TabContext<'_>, v: &GovernmentView, which: &[Lever], take: bool)
         let mut l = before;
         for lever in which {
             put(&mut l, view, v.purchases.as_ref(), *lever, take);
+            // The state's staff stays as it is, whatever number the folder was heading to.
+            if let (Lever::Payroll, true, Some(p)) = (*lever, take, v.payroll.as_deref()) {
+                l.payroll = Some(super::payroll::taken(view, p));
+            }
         }
         let hands: Vec<_> = which.iter().map(|l| (*l, take)).collect();
         send(cx, &before, l, &hands);

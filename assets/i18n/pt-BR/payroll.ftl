@@ -100,6 +100,6 @@ payroll-basis = Supõe população, salário privado e caixa constantes.
 payroll-basis-late = Supõe população, salário privado e caixa constantes: a folha continua paga só em parte.
 
 payroll-nothing = Nada mudado. A folha segue como está.
-payroll-pending = Proposta por confirmar
+payroll-pending = Mudança pendente: só vale depois de “Confirmar”
 payroll-confirm = Confirmar
 payroll-undo = Desfazer

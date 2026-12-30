@@ -133,6 +133,65 @@ fn what_is_moved_waits_for_the_confirmation() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
+/// Taking the treasury's folder fixes the payroll at today's staff: nothing of it is a cut the
+/// player did not ask for.
+#[test]
+fn taking_the_folder_keeps_todays_staff() {
+    let _env = rules_env::rules_env();
+    // A payroll well over the government's number, handed back: it dismisses nobody by itself.
+    let mut s = britain(&data(), Some([30, 8]));
+    s.sim.run_until(Date::new(1925, 9, 10));
+    s.submit(GameCommand::SetPayroll {
+        tag: TAG.into(),
+        per_mille: None,
+    });
+    s.sim.run_until(Date::new(1925, 10, 10));
+    let (mut h, user) = open(&s, "pt-BR", "folder");
+    press_key(&mut h, "folder-take-all");
+    let snap = game(&h).snapshot();
+    let v = snap.government.as_deref().expect("the government");
+    let (levers, p) = (v.levers.as_ref().unwrap(), v.payroll.as_deref().unwrap());
+    let today = &p.ahead(&Default::default(), &[0])[0];
+    let lines = [
+        ("servants", &levers.servants, today.servants),
+        ("clergy", &levers.clergy, today.clergy),
+    ];
+    for (who, line, have) in lines {
+        let fixed = line.fixed.expect("taken with the folder") as i64;
+        let rate = have as f64 * 1000.0 / p.people() as f64;
+        println!(
+            "ASSUMIR {who}: hoje {rate:.3} por mil, regra {}, meta {fixed}",
+            line.rule
+        );
+        assert_eq!(
+            fixed,
+            rate.ceil() as i64,
+            "{who}: the target is today's staff"
+        );
+    }
+    assert!(
+        levers.servants.fixed.unwrap() > levers.servants.rule,
+        "the case is over the government's number"
+    );
+    // One number holds for every region: those denser than the country still let people go.
+    let w = s.world();
+    let ci = market(&s);
+    let fixed = levers.servants.fixed.unwrap() as i64;
+    let over: i64 = (w.econ.regions.iter())
+        .filter(|r| r.market as usize == ci)
+        .map(|r| {
+            let have = r.pops[bf_sim::econ::prof::CIVIL_SERVANT].size;
+            (have - r.population() * fixed / 1000).max(0)
+        })
+        .sum();
+    println!(
+        "ASSUMIR acima da meta por região: {over} de {}",
+        today.servants
+    );
+    drop(h);
+    let _ = std::fs::remove_dir_all(&user);
+}
+
 #[test]
 fn the_page_fits_with_the_payroll_in_arrears() {
     let _env = rules_env::rules_env();

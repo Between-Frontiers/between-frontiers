@@ -100,6 +100,6 @@ payroll-basis = Assumes constant population, private pay and cash.
 payroll-basis-late = Assumes constant population, private pay and cash: only part of the payroll keeps being paid.
 
 payroll-nothing = Nothing changed. The payroll goes on as it is.
-payroll-pending = Proposal to confirm
+payroll-pending = Pending change: it only takes effect after “Confirm”
 payroll-confirm = Confirm
 payroll-undo = Undo

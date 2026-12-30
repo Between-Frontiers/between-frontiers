@@ -1,6 +1,6 @@
-//! Prints of the state's payroll, in the budget and on its page, with the switches of the player's game:
-//! Brazil on its first day and in March 1927, Britain in March 1929; and the figures of the
-//! simulation behind them.
+//! Prints of the state's payroll, in the budget and on its page, with the switches of the player's
+//! game: Britain with the payroll paid, being cut, fixed too low, and in arrears; and the figures of
+//! the simulation behind them.
 //! `cargo test -p bf-client --test shots_payroll -- --ignored --nocapture`; images in
 //! `target/screenshots/payroll/`.
 
@@ -11,7 +11,6 @@ mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
 
-use bf_client::saves;
 use bf_client::screens::government::Tab;
 use bf_sim::data::GameData;
 use bf_sim::econ::{levers, prof, public};
@@ -125,45 +124,69 @@ fn prints(h: &mut H, name: &str, end: &str) {
     );
 }
 
-fn case(tag: &str, until: Date, first_day: bool, sizes: &[(f32, f32)]) {
-    let _env = rules_env::rules_env();
-    // SAFETY: the guard above keeps the other test of this binary out meanwhile.
+const SIZES: [(f32, f32); 2] = [(1280.0, 720.0), (1920.0, 1080.0)];
+
+fn play_data() -> GameData {
+    // SAFETY: the caller holds the guard of `rules_env`.
     unsafe { std::env::set_var("BF_PROFILE", "play") };
     let names = GameData::profile(&root().join("data"), "play").expect("the play profile");
-    let data = GameData::load_with(&root(), &names).expect("game data");
-    let user = std::env::temp_dir().join(format!("bf-shots-payroll-{tag}-{}", std::process::id()));
+    GameData::load_with(&root(), &names).expect("game data")
+}
+
+fn case(s: &Session, tag: &str, name: &str) {
+    let user = std::env::temp_dir().join(format!("bf-shots-payroll-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    if first_day {
-        for (w, height) in sizes {
-            let home = user.join(format!("day1-{w}"));
-            let mut save = saves::create(&home.join("saves"), "Folha", 7, START).unwrap();
-            save.meta.player = Some(tag.into());
-            saves::write(&save).unwrap();
-            let mut h = harness(home, "pt-BR", egui::vec2(*w, *height));
-            open(&mut h, save);
-            prints(&mut h, &format!("{tag}-day1"), &format!("{w}"));
-        }
-    }
-    let s = run(&data, tag, until);
-    for (w, height) in sizes {
+    figures(s, tag);
+    for (w, height) in SIZES {
         let home = user.join(format!("run-{w}"));
-        let save = write_campaign(&home, &s, "Folha", tag);
-        let mut h = harness(home, "pt-BR", egui::vec2(*w, *height));
+        let save = write_campaign(&home, s, "Folha", tag);
+        let mut h = harness(home, "pt-BR", egui::vec2(w, height));
         open(&mut h, save);
-        prints(&mut h, &format!("{tag}-{}", until.year), &format!("{w}"));
+        prints(&mut h, name, &format!("{w}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }
 
+/// Britain in 1925 and 1926: as it stands, with a payroll being cut to what the taxes need, and
+/// with one fixed too low.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
-fn the_payroll_of_brazil() {
-    let sizes = [(1280.0, 720.0), (1600.0, 900.0)];
-    case("BRA", Date::new(1927, 3, 10), true, &sizes);
+fn the_payroll_paid_cut_and_too_low() {
+    let _env = rules_env::rules_env();
+    let data = play_data();
+    let fix = |s: &mut Session, staff: [u16; 2]| {
+        s.submit(GameCommand::SetPayroll {
+            tag: "GBR".into(),
+            per_mille: Some(staff),
+        });
+    };
+    let start = || {
+        let mut s = Session::new(data.new_world(), 7, START, 2, Some(data.rules()));
+        s.submit(GameCommand::ChoosePlayer { tag: "GBR".into() });
+        s
+    };
+    let mut s = start();
+    s.sim.run_until(Date::new(1925, 3, 10));
+    case(&s, "GBR", "normal");
+    let ci = (s.world().countries.iter().position(|(_, c)| c.tag == "GBR")).unwrap();
+    let v = levers::view(&s.world().econ.markets[ci]);
+    let rule = [v.servants.rule, v.clergy.rule].map(|x| x.round() as u16);
+    fix(&mut s, [2, 0]);
+    s.sim.run_until(Date::new(1925, 5, 10));
+    case(&s, "GBR", "low");
+    let mut s = start();
+    fix(&mut s, [rule[0] + 8, rule[1] + 3]);
+    s.sim.run_until(Date::new(1926, 1, 10));
+    fix(&mut s, [rule[0] + 1, rule[1]]);
+    s.sim.run_until(Date::new(1926, 3, 10));
+    case(&s, "GBR", "cut");
 }
 
+/// Britain in March 1929, its payroll in arrears by its own cash.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
-fn the_payroll_of_britain() {
-    case("GBR", Date::new(1929, 3, 10), false, &[(1280.0, 720.0)]);
+fn the_payroll_in_arrears() {
+    let _env = rules_env::rules_env();
+    let s = run(&play_data(), "GBR", Date::new(1929, 3, 10));
+    case(&s, "GBR", "late");
 }

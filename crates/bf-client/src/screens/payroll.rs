@@ -134,6 +134,19 @@ fn due(v: &GovernmentView, view: &LeversView) -> Option<f64> {
     Some(income + indirect + missed).filter(|d| *d > 0.0)
 }
 
+/// The payroll the player starts from when taking it: today's staff, rounded up to the whole number
+/// per thousand people, so that the click alone sets nothing below what there is.
+pub(super) fn taken(view: &LeversView, p: &Payroll) -> [u16; 2] {
+    let people = p.people().max(1);
+    let today = p.ahead(&Levers::default(), &[0]);
+    let have = (today.first()).map_or([0; 2], |a| [a.servants, a.clergy]);
+    let lines = [&view.servants, &view.clergy];
+    std::array::from_fn(|k| {
+        let there = (have[k] * 1000 + people - 1) / people;
+        there.clamp(lines[k].floor as i64, lines[k].ceiling as i64) as u16
+    })
+}
+
 /// What the page reads: the payroll as it is, what holds it, and what was moved.
 struct Page<'a> {
     i18n: &'a I18n,
@@ -233,19 +246,6 @@ impl<'a> Page<'a> {
         } else {
             &self.base
         }
-    }
-
-    /// The whole numbers a payroll just taken starts from: none below what there is today.
-    fn taken(&self) -> [u16; 2] {
-        let people = self.p.people().max(1);
-        let today = self.base.at(0);
-        let lines = [&self.view.servants, &self.view.clergy];
-        let have = [today.servants, today.clergy];
-        std::array::from_fn(|k| {
-            let there = (have[k] * 1000 + people - 1) / people;
-            let most = lines[k].ceiling as i64;
-            there.max(lines[k].rule.round() as i64).min(most) as u16
-        })
     }
 
     // -----------------------------------------------------------------------------------------
@@ -516,7 +516,7 @@ impl<'a> Page<'a> {
         let mut c = self.asked;
         bf_ui_kit::heading(ui, &self.tr("payroll-staff"));
         if let Some(mine) = self.holder(ui, "staff", c.staff.is_some()) {
-            c.staff = mine.then(|| self.kept.staff.unwrap_or_else(|| self.taken()));
+            c.staff = mine.then(|| self.kept.staff.unwrap_or_else(|| taken(self.view, self.p)));
         }
         let was = self.kept.staff;
         let today = self.base.at(0);
