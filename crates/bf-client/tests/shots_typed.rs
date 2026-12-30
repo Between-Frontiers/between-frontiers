@@ -141,7 +141,7 @@ fn tariff_goods() {
         settle(&mut h);
         save_shot(&mut h, &format!("tariff-1-open-{tag}"));
         let search = |h: &mut Harness<'_, App>, text: &str| {
-            let id = egui::Id::new("tariff-goods-search");
+            let id = egui::Id::unique("tariff-goods-search");
             h.ctx.memory_mut(|m| m.request_focus(id));
             h.run_steps(2);
             h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
