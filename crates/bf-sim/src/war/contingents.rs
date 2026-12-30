@@ -672,6 +672,25 @@ impl CountryContingents {
         }
     }
 
+    /// Those of a front whose line is gone go to the reserve; an expedition's stay in the theatre
+    /// of its war, where they serve ([`super::expedition::serves`]).
+    pub fn front_closed(&mut self, front: u32, expedition: bool) {
+        for c in &mut self.list {
+            if c.stand == Stand::Front(front) {
+                c.stand = if expedition {
+                    Stand::Theatre
+                } else {
+                    Stand::Reserve
+                };
+                // On a journey, it goes on to the theatre.
+                if c.march.is_none() {
+                    c.transit = 0;
+                    c.from = None;
+                }
+            }
+        }
+    }
+
     /// Those ready on each front.
     fn on_line(&self) -> BTreeMap<u32, Vec<&Contingent>> {
         let mut out: BTreeMap<u32, Vec<&Contingent>> = BTreeMap::new();

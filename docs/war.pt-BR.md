@@ -5033,6 +5033,11 @@ França em 1941, para uns 40 milhões, algo como 2,5 por mil.
   de guarnição primeiro, com o seu próprio fogo (`occupation::garrisons`, `fight::posts`). Só o
   que elas não cobrem sai do exército de campo, até metade dele (`garrison_cap`) como antes, e o
   fogo desse exército sai na mesma proporção. Os homens de guarnição não lutam na frente.
+  - **Leitura para as telas:** `occupation::held_lands` diz, por região ocupada, o ocupante, as
+    semanas, a resistência, os homens necessários (os combatentes armados incluídos) e os que há,
+    separados entre formações de guarnição e exército de campo. `occupation::garrison_to_order` diz
+    quantos elementos encomendar para a guarnição não depender do exército de campo, descontado o
+    que já está na fila; a ordem é `OrderForces` com a unidade `garrison`.
   - **A IA encomenda guarnições** (`occupation::garrison_order`). Um ocupante sem jogador, com
     regiões ocupadas há `garrison_order_weeks` (4) e a guarnição da semana anterior abaixo da
     necessidade, encomenda pela fila A2 um elemento de `garrison` (mil homens) para cada mil que
@@ -5591,7 +5596,7 @@ demais ficaram nas recomendadas. Código em `war/fronts.rs` e no passo da guerra
 | Trânsito (FR5, FR10) | mover tropa por trem leva dias ou semanas | a divisão que muda de lugar leva semanas pela distância entre os centros das frentes, `rail_km_per_week` (1.000 km por semana, **valor de desenho**, sem fonte); a reserva fica na capital; em trânsito não luta | sim |
 | A IA (FR6) | — | sem frentes nem divisões: a regra de antes. O país que o jogador larga volta a ela | não |
 | Trecho sem frente (FR8) | uma brecha na linha | ninguém está lá; o inimigo entra se atacar. Só nasce de ato do jogador (tirar um estado de uma frente, apagar uma frente, mandar todas as divisões dela embora) ou de contato novo que a FR9 não cobre | sim |
-| A linha anda (FR9) | o setor segue o terreno | a frente segue sozinha: o estado perdido sai, o estado próprio que passa a tocar o inimigo entra na frente vizinha, o estado tomado entra na frente que o tomou; o trecho que o jogador deixou aberto não é preenchido de volta | sim |
+| A linha anda (FR9) | o setor segue o terreno | a frente segue sozinha: o estado perdido sai, o estado próprio que passa a tocar o inimigo entra na frente vizinha, o estado tomado entra na frente que o tomou; o trecho que o jogador deixou aberto não é preenchido de volta. A frente que tomou ou perdeu o seu único estado passa ao seguinte; só o estado tomado pelo inimigo conta como terreno perdido para a reserva; sem contato nenhum, a frente acaba e a tropa dela vai à reserva (a de uma expedição colonial fica no teatro) | sim |
 | Divisão nova (FR11) | a encomenda e a convocação chegam ao depósito | o que as formações ganham completa as divisões do tipo até o tamanho, e o resto vira divisão nova na reserva | sim |
 
 **Padrão ao começar a guerra:** o jogo cria uma frente por inimigo, cobrindo todo o contato, com

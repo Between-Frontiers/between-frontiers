@@ -877,12 +877,9 @@ pub fn fight_week(
         }
         let line = super::fronts::contact(world, &out.fighting, &setup.neighbours, p);
         let before: std::collections::BTreeSet<u32> = cf.fronts.iter().map(|f| f.id).collect();
-        let lost = super::fronts::follow_line(
-            &mut cf,
-            &line,
-            &setup.neighbours,
-            &std::collections::BTreeSet::new(),
-        );
+        let held = super::fronts::held(world, &out.fighting, p);
+        let super::fronts::Followed { lost, closed } =
+            super::fronts::follow_line(&mut cf, &line, &setup.neighbours, &held);
         // A front the line opens takes the war tab's order against its enemy (`SetPosture`).
         for f in cf.fronts.iter_mut().filter(|f| !before.contains(&f.id)) {
             f.attack = out.fighting.posture(p, f.enemy).unwrap_or(false);
@@ -898,9 +895,16 @@ pub fn fight_week(
             let bases = ground.bases(world, p);
             // The front of a colony overseas takes nobody by itself: its men are the expedition's.
             let (mut before, mut lost) = (before, lost);
-            if setup.moves.as_ref().is_some_and(|m| m.expedition) {
-                let wars = super::expedition::wars(theatres, capital, world, p);
-                let colony = |e: u16| wars.iter().any(|w| w.colony == e);
+            let wars = if setup.moves.as_ref().is_some_and(|m| m.expedition) {
+                super::expedition::wars(theatres, capital, world, p)
+            } else {
+                Vec::new()
+            };
+            let colony = |e: u16| wars.iter().any(|w| w.colony == e);
+            for &(id, enemy) in &closed {
+                cc.front_closed(id, colony(enemy));
+            }
+            if !wars.is_empty() {
                 for f in cf.fronts.iter().filter(|f| colony(f.enemy)) {
                     before.insert(f.id);
                     lost.remove(&f.id);

@@ -2475,6 +2475,28 @@ impl System<GameWorld> for Forces {
                     .fronts
                     .countries
                     .retain(|x| Some(x.country) == player);
+                // With no line left, no front holds men back from the reserve.
+                if let Some(f) = &self.fight
+                    && let Some(mut cf) = player.and_then(|p| world.war.fronts.of(p).cloned())
+                {
+                    let line = super::fronts::contact(
+                        world,
+                        &world.war.fighting,
+                        &f.neighbours,
+                        cf.country,
+                    );
+                    let closed = super::fronts::close_off_line(&mut cf, &line);
+                    if let Some(cc) = world.contingents.of_mut(cf.country) {
+                        for (id, enemy) in closed {
+                            let colony =
+                                world.war.colonial.iter().any(|k| {
+                                    !k.peace && k.owner == cf.country && k.colony == enemy
+                                });
+                            cc.front_closed(id, colony);
+                        }
+                    }
+                    world.war.fronts.countries = vec![cf];
+                }
             }
             for (c, men) in &week.lost_men {
                 let killed = (*men as i64 * super::fight::KILLED_PER_MILLE / 1000).max(0) as u64;

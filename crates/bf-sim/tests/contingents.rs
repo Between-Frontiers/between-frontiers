@@ -252,6 +252,46 @@ fn the_army_at_war() {
     whole(&d, s.world(), "FRA");
 }
 
+/// Every week of an attack, the men on a front have a line there: no front stands without a state
+/// on it, and nobody is left on one that is gone.
+#[test]
+fn no_front_holds_men_without_a_line() {
+    let d = data(true);
+    let mut s = start(&d, Some("SOV"));
+    attack_poland(&mut s);
+    s.submit(GameCommand::SetPosture {
+        tag: "SOV".into(),
+        enemy: "POL".into(),
+        attack: true,
+    });
+    let me = index(s.world(), "SOV");
+    let mut taken = 0;
+    for week in 0..40 {
+        week_on(&mut s);
+        let w = s.world();
+        let Some(cf) = w.war.fronts.of(me) else { break };
+        let held = bf_sim::war::fronts::held(w, &w.war.fighting, me);
+        taken = taken.max(w.war.fighting.control.iter().filter(|c| c.1 == me).count());
+        for f in &cf.fronts {
+            assert!(!f.states.is_empty(), "week {week}: {f:?}");
+        }
+        for c in &mine(w, "SOV").list {
+            if let Stand::Front(id) = c.stand {
+                assert!(cf.front(id).is_some(), "week {week}: {c:?}");
+            }
+        }
+        // The line of the week's start: a state on it is covered while the country holds it.
+        assert!(
+            cf.uncovered.iter().all(|(s, _)| !held.contains(s)),
+            "week {week}: {:?} of {:?}",
+            cf.uncovered,
+            cf.fronts
+        );
+    }
+    println!("states taken: {taken}");
+    assert!(taken > 0, "the front moved");
+}
+
 /// The war over, every contingent is of the theatre it stands in again, and none is lost.
 #[test]
 fn the_army_after_the_war() {
