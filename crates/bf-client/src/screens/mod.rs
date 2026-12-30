@@ -89,6 +89,7 @@ pub mod tiles;
 pub mod top_bar;
 pub mod trade;
 pub mod trade_folder;
+pub mod trade_lens;
 pub mod treasury_folder;
 pub mod treaty_meter;
 mod treaty_sheet;

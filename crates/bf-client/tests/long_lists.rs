@@ -240,6 +240,18 @@ const PAGES: &[Page] = &[
     page("tariff_goods.rs", 0, &[("tariff by good", Own)]),
     page("tariffs.rs", 0, &[("tariff-partners", Tools)]),
     page(
+        "trade_lens.rs",
+        3,
+        &[
+            ("goods", Own),
+            ("countries", Own),
+            (
+                "the sheet of a country",
+                Short("figures and a handful of actions"),
+            ),
+        ],
+    ),
+    page(
         "treaty_sheet.rs",
         5,
         &[

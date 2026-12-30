@@ -186,6 +186,16 @@ pub mod map {
     pub const BUILD_CLOSED: Rgb = [176, 170, 152];
     pub const BUILD_OUTSIDE: Rgb = [96, 98, 86];
 
+    /// The lens of trade: nothing, then four bands from the lightest; and the player's country.
+    pub const TRADE_BANDS: [Rgb; 5] = [
+        [150, 148, 135],
+        [244, 228, 187],
+        [222, 181, 105],
+        [171, 114, 53],
+        [103, 67, 30],
+    ];
+    pub const TRADE_HOME: Rgb = [148, 172, 150];
+
     /// The theatres, in the order of `data/map/theatres.ron`. Neighbours, by land or by sea, stay at
     /// least 8 apart (OKLab x 100), also to who confuses red, green or blue (Machado et al. 2009).
     pub const THEATRES: [Rgb; 12] = [

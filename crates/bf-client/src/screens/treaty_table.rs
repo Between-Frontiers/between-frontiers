@@ -269,7 +269,8 @@ pub fn swapped(p: &Proposal) -> Proposal {
     }
 }
 
-fn empty(me: &str, other: &str) -> Proposal {
+/// A draft from `me` to `other` with no clause yet.
+pub(crate) fn empty(me: &str, other: &str) -> Proposal {
     Proposal {
         side_a: vec![me.to_owned()],
         side_b: vec![other.to_owned()],

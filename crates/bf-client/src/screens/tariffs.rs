@@ -38,11 +38,13 @@ pub struct TariffUi {
     pub confirm: Option<(String, i16)>,
     /// A partner asked for on the map.
     pub pick: Option<Request>,
+    /// The lens of trade asked for.
+    pub map: bool,
 }
 
 /// A partner's points: steps of one point, from −100 to +100.
-const POINT_STEP: i32 = 10;
-const POINT_MAX: i32 = 1000;
+pub(super) const POINT_STEP: i32 = 10;
+pub(super) const POINT_MAX: i32 = 1000;
 
 pub(super) const ROW_H: f32 = 28.0;
 pub(super) const GAP: f32 = 8.0;
@@ -265,8 +267,9 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
 }
 
 /// Widths of the partners' columns, from the right: the effective rate, the stepper, the
-/// agreement, imports; the name takes what is left.
+/// agreement, imports, exports; the name takes what is left.
 struct PartnerCols {
+    exports: f32,
     imports: f32,
     terms: f32,
     step_value: f32,
@@ -278,6 +281,7 @@ struct PartnerCols {
 fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
     let body_w = |t: &str| text_w(ui, t, figure(ui, sans(size::BODY)));
     let cap_w = |k: &str| text_w(ui, &i18n.tr(k), sans(size::CAPTION));
+    let exports = money_col(ui, i18n, "tariff-col-exports");
     let imports = money_col(ui, i18n, "tariff-col-imports");
     let rate = body_w(&pct(i18n, 200.0, 1))
         .max(cap_w("tariff-col-effective"))
@@ -285,9 +289,10 @@ fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
         + 4.0;
     let step_value = step_width(ui, &[points(i18n, -1000), points(i18n, 0)]);
     let stepper = step_value + 2.0 * (control::HEIGHT_SM + space::XS) + 4.0;
-    let terms = 200.0;
-    let used = imports + rate + stepper + terms + 4.0 * GAP;
+    let terms = 160.0;
+    let used = exports + imports + rate + stepper + terms + 5.0 * GAP;
     PartnerCols {
+        exports,
         imports,
         terms,
         step_value,
@@ -322,6 +327,11 @@ fn partners(
     let i18n = cx.i18n;
     let mut out = Vec::new();
     bf_ui_kit::heading(ui, &i18n.tr("tariff-partners"));
+    let b = Button::secondary(&i18n.tr("trade-lens-open"))
+        .size(ButtonSize::Small)
+        .show(ui);
+    let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("trade-lens-open-tip")));
+    cx.tariffs.map |= b.clicked() || keys::single(ui, "gov.tariff.map", 'M', b.rect);
     if let Some(f) = cx.view.and_then(|g| g.folder.as_ref()) {
         trade_folder::partners(ui, cx, f, table, &mut out);
     }
@@ -339,12 +349,16 @@ fn partners(
             ],
         ),
     );
+    let mut sales: Vec<f64> = v.partners.iter().map(|p| p.exports).collect();
+    sales.sort_by(|a, b| b.total_cmp(a));
+    let least = sales.get(TOP_PARTNERS - 1).copied().unwrap_or(0.0);
     let shown: Vec<&PartnerLine> = v
         .partners
         .iter()
         .enumerate()
         .filter(|(k, p)| {
             (*k < TOP_PARTNERS && p.imports > 0.0)
+                || (p.exports > 0.0 && p.exports >= least)
                 || table.partner(p.country) != Fixed::ZERO
                 || cx.tariffs.picked.contains(&p.tag)
         })
@@ -359,10 +373,19 @@ fn partners(
         .sort(i18n.tr("tariff-col-imports"), |a, b| {
             b.imports.total_cmp(&a.imports)
         })
+        .sort(i18n.tr("tariff-col-exports"), |a, b| {
+            b.exports.total_cmp(&a.exports)
+        })
         .show(ui, i18n, |p| country_name(i18n, &p.tag));
     let c = partner_cols(ui, i18n);
     ui.horizontal(|ui| {
         text_cell(ui, c.name, false, faint(ui, i18n.tr("tariff-col-partner")));
+        text_cell(
+            ui,
+            c.exports,
+            true,
+            faint(ui, i18n.tr("tariff-col-exports")),
+        );
         text_cell(
             ui,
             c.imports,
@@ -387,12 +410,14 @@ fn partners(
         let pm = (table.partner(p.country).to_f64_lossy() * 1000.0).round() as i32;
         ui.horizontal(|ui| {
             text_cell(ui, c.name, false, body(ui, partner_name(cx, &p.tag)));
-            let imports = if p.imports > 0.0 {
-                money_short(i18n, p.imports)
-            } else {
-                "—".into()
-            };
-            text_cell(ui, c.imports, true, number(ui, imports));
+            for (sum, width) in [(p.exports, c.exports), (p.imports, c.imports)] {
+                let sum = if sum > 0.0 {
+                    money_short(i18n, sum)
+                } else {
+                    "—".into()
+                };
+                text_cell(ui, width, true, number(ui, sum));
+            }
             let terms = if p.terms.is_empty() {
                 i18n.tr("tariff-agreement-none")
             } else {

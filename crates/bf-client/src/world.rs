@@ -317,6 +317,8 @@ pub struct World {
     pub live_pick: Option<LivePick>,
     /// What the lens for building says of the player's states; `None` while it is closed.
     pub live_build: Option<crate::map::build_marks::BuildMarks>,
+    /// What the lens of trade marks on each country, while it is open.
+    pub live_trade: Option<crate::map::trade_marks::TradeMarks>,
     /// Every country's exchange regime (the gold standard's lens).
     pub live_gold: Option<std::sync::Arc<Vec<crate::gold_view::MapCountry>>>,
     /// Every state's figures of the month (the states' lenses and table).
@@ -490,6 +492,7 @@ impl World {
             live_front_draft: None,
             live_pick: None,
             live_build: None,
+            live_trade: None,
             live_gold: None,
             live_states: None,
             live_power: None,
@@ -731,6 +734,7 @@ impl World {
         self.live_control = None;
         self.live_pick = None;
         self.live_build = None;
+        self.live_trade = None;
         self.live_gold = None;
         self.live_states = None;
         self.live_power = None;

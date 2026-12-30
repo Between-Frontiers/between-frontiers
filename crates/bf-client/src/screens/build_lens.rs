@@ -362,7 +362,7 @@ impl Lens {
 }
 
 /// A panel over the map that keeps the clicks on it; the height its content took.
-fn column(ui: &mut Ui, rect: Rect, name: &str, add: impl FnOnce(&mut Ui)) -> f32 {
+pub(super) fn column(ui: &mut Ui, rect: Rect, name: &str, add: impl FnOnce(&mut Ui)) -> f32 {
     keys::cover(ui, rect);
     super::frame(ui, rect, name);
     let id = egui::Id::NULL.with(("bf-build", name));
@@ -422,7 +422,7 @@ fn close(ui: &mut Ui, i18n: &I18n, out: &mut Shut) {
 }
 
 /// The title of a column, in the room that `end`, laid from the right, leaves it.
-fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
+pub(super) fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
     const HEIGHT: f32 = 40.0;
     let line = vec2(ui.available_width(), HEIGHT);
     let right = egui::Layout::right_to_left(egui::Align::Center);
