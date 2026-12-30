@@ -3,15 +3,18 @@
 
 use std::sync::Arc;
 
-use egui::{Color32, Galley, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, Color32, Galley, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 
-use crate::components::tooltip_text;
+use crate::components::{paint_rule, tooltip_text};
+use crate::dossier::hatched_bar;
 use crate::figures::{NONE, head_text, line, told};
-use crate::surface::{ink, on_paper, row_height, sized};
+use crate::surface::{figure, ink, on_paper, row_height, sized};
 use crate::theme::{sans, sans_medium, sans_semibold};
 use crate::tokens::{dossier, radius, size, space};
 
 const ROW_H: f32 = 22.0;
+/// The height of an [`account_line`].
+const ACCOUNT_H: f32 = 24.0;
 /// What the brace of joined signs takes at their left.
 const BRACE: f32 = 8.0;
 
@@ -368,6 +371,89 @@ fn draw_link(ui: &Ui, to: &Response, area: Rect, words: Arc<Galley>, r: &Choice<
     to.clone()
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(tooltip_text(r.link));
+}
+
+/// A bar filled up to `share` (0 to 1) of `track`: hatched on paper, plain elsewhere. On paper the
+/// rest of the track shows only when it says something (`whole`), as in work half done.
+pub fn track_bar(ui: &Ui, track: Rect, share: f32, fill: Color32, whole: bool) {
+    let painter = ui.painter();
+    let mut done = track;
+    done.set_width(track.width() * share.clamp(0.0, 1.0));
+    if on_paper(ui) {
+        if whole {
+            painter.rect_filled(track, 0, ink(ui).sunken);
+        }
+        hatched_bar(ui, done, fill);
+    } else {
+        painter.rect_filled(track, radius::SM, ink(ui).sunken);
+        painter.rect_filled(done, radius::SM, fill);
+    }
+}
+
+/// What a line of [`account_line`] is in its table: the names of the columns over a rule, a row,
+/// or the sum under a rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    Head,
+    Row,
+    Total,
+}
+
+/// A line of a table of who gets what: the group, its people, its money after a bar as wide as
+/// its part of the whole and filled as far as it is paid (`bar`), and one more figure.
+pub fn account_line(
+    ui: &mut Ui,
+    cells: &[String; 4],
+    bar: Option<(f64, f64)>,
+    line: Line,
+    tip: &str,
+) {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, ACCOUNT_H), Sense::hover());
+    let i = ink(ui);
+    let painter = ui.painter();
+    if response.hovered() && line != Line::Head {
+        painter.rect_filled(rect.expand2(vec2(4.0, 0.0)), 0, i.hover);
+    }
+    let (font, number, color) = match line {
+        Line::Head => (sans(size::SMALL), sans(size::SMALL), i.text_muted),
+        Line::Row => (sans(size::BODY), figure(ui, sans(size::BODY)), i.text),
+        Line::Total => (
+            sans_medium(size::BODY),
+            figure(ui, sans_medium(size::BODY)),
+            i.text,
+        ),
+    };
+    let x = |part: f32| rect.left() + width * part;
+    let put = |at: f32, align, text: &str, font| {
+        painter.text(pos2(at, rect.center().y), align, text, font, color)
+    };
+    put(rect.left(), Align2::LEFT_CENTER, &cells[0], font);
+    put(x(0.34), Align2::RIGHT_CENTER, &cells[1], number.clone());
+    let money = put(x(0.86), Align2::RIGHT_CENTER, &cells[2], number.clone());
+    put(rect.right(), Align2::RIGHT_CENTER, &cells[3], number);
+    if let Some((part, paid)) = bar {
+        let from = x(0.36);
+        let room = x(0.60).min(money.left() - space::SM) - from;
+        let long = room * part.clamp(0.0, 1.0) as f32;
+        if long >= 1.0 {
+            let track = Rect::from_min_size(pos2(from, rect.center().y - 4.0), vec2(long, 8.0));
+            track_bar(ui, track, paid as f32, i.accent, true);
+        }
+    }
+    let edge = match line {
+        Line::Head => Some(rect.bottom()),
+        Line::Total => Some(rect.top()),
+        Line::Row => None,
+    };
+    if let Some(y) = edge {
+        paint_rule(ui, rect, y);
+    }
+    let said = cells.join(" · ");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &said));
+    if !tip.is_empty() {
+        response.on_hover_text(tooltip_text(tip));
+    }
 }
 
 #[cfg(test)]

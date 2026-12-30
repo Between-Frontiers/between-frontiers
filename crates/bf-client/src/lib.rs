@@ -46,6 +46,7 @@ pub mod notices;
 pub mod nuclear_view;
 pub mod orders_view;
 pub mod paths;
+pub mod payroll_view;
 pub mod pen;
 pub mod points;
 pub mod population;

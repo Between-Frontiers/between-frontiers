@@ -2113,6 +2113,7 @@ fn snapshot_of(
                         session.clock().date.year,
                     )
                 });
+            g.payroll = payroll_of(session, rules).map(Arc::new);
             g.folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
             g.tax = session
                 .player()
@@ -2284,6 +2285,24 @@ fn purchases_of(session: &Seen<'_>, rules: &Rules) -> Option<bf_sim::econ::lever
         m,
         &rules.as_ref()?.catalogue,
     ))
+}
+
+/// The state's payroll with what its months ahead need, for its page in the budget.
+fn payroll_of(session: &Seen<'_>, rules: &Rules) -> Option<bf_sim::econ::payroll::Payroll> {
+    let (w, r) = (session.world(), rules.as_ref()?);
+    let tag = session.player()?;
+    let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    let floor = r.switches.small_market_wage_floor;
+    let wage = *bf_sim::econ::monthly::market_wages(&w.econ, floor).get(ci)?;
+    let worth = w.econ.markets.get(ci)?.admin_efficiency;
+    let worth = worth.unwrap_or(laplace_schelling::Fixed::ONE);
+    let mut p = bf_sim::econ::payroll::Payroll::read(&w.econ, ci, wage, worth)?;
+    if let Some((mil, peace)) = &r.war {
+        let politics = r.politics.as_deref();
+        let date = session.clock().date;
+        p.soldier_pay = bf_sim::war::conscript::soldier_pay(mil, peace, politics, w, ci, date).pay;
+    }
+    Some(p)
 }
 
 fn local_view(session: &Seen<'_>) -> Vec<[f32; 2]> {

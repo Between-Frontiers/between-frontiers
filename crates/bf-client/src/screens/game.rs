@@ -2927,6 +2927,8 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
                 }
             } else if state.research_open {
                 state.research_open = false;
+            } else if state.government.as_mut().is_some_and(|w| w.escape()) {
+                // Up from the payroll to the budget.
             } else if state.government.is_some() {
                 state.government = None;
             } else if egui::Popup::is_any_open(ui.ctx()) {
@@ -3293,7 +3295,9 @@ fn open_folder(state: &mut State, tab: Tab) {
     state.influence = None;
     state.economy = None;
     state.war = None;
-    state.government.get_or_insert_with(Default::default).tab = tab;
+    let window = state.government.get_or_insert_with(Default::default);
+    window.tab = tab;
+    window.payroll.open = false;
 }
 
 /// Does what a click on an object of the table asks for.
@@ -4105,6 +4109,12 @@ fn follow(state: &mut State, ctx: &egui::Context, snap: &crate::sim::Snapshot, t
         Goto::Mobilize => entry(state, "forces".into(), Some("forces".into())),
         Goto::Money => folder(state, Tab::Money),
         Goto::Budget => folder(state, Tab::Budget),
+        Goto::Payroll => {
+            folder(state, Tab::Budget);
+            if let Some(w) = &mut state.government {
+                w.payroll.open = true;
+            }
+        }
         Goto::Works => folder(state, Tab::Works),
         Goto::Line(a, b) => {
             folder(state, Tab::Works);

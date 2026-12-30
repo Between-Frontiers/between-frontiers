@@ -61,6 +61,7 @@ pub mod notices;
 pub mod nuclear;
 pub mod orders;
 pub mod outliner;
+pub mod payroll;
 pub mod pen;
 pub mod pick;
 pub mod population;

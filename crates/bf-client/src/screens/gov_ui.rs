@@ -2,6 +2,7 @@
 //! with the sum behind it) and a stepper. They live here until the screens prove them; then
 //! they move to `bf_ui_kit`.
 
+pub use bf_ui_kit::tables::track_bar as share_bar;
 use bf_ui_kit::theme::{sans, sans_medium};
 use bf_ui_kit::tokens::{control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, dossier, figure, ink, on_paper};
@@ -274,23 +275,6 @@ fn centred_value(ui: &Ui, cell: Rect, value: &str) {
     let g = value_galley(ui, value, ink(ui).text, cell.width());
     ui.painter()
         .galley(cell.center() - g.size() / 2.0, g, ink(ui).text);
-}
-
-/// A bar filled up to `share` (0 to 1) of `track`: hatched on paper, plain elsewhere. On paper the
-/// rest of the track shows only when it says something (`whole`), as in work half done.
-pub fn share_bar(ui: &Ui, track: Rect, share: f32, fill: Color32, whole: bool) {
-    let painter = ui.painter();
-    let mut done = track;
-    done.set_width(track.width() * share.clamp(0.0, 1.0));
-    if on_paper(ui) {
-        if whole {
-            painter.rect_filled(track, 0, ink(ui).sunken);
-        }
-        dossier::hatched_bar(ui, done, fill);
-    } else {
-        painter.rect_filled(track, radius::SM, ink(ui).sunken);
-        painter.rect_filled(done, radius::SM, fill);
-    }
 }
 
 /// Key tips of a stepper: the family letter, a stable id, and the row's place in its list (the

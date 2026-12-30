@@ -243,7 +243,7 @@ fn paid(
 }
 
 /// The pay of the soldiers of `ci`: of the metropole, and of its colonies.
-pub(crate) fn soldier_pay(
+pub fn soldier_pay(
     mil: &Military,
     peace: &PeaceRules,
     politics: Option<&Politics>,

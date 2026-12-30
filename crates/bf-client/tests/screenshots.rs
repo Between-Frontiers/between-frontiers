@@ -4443,7 +4443,7 @@ fn budget_levers() {
         h.get_by_label(treasury).scroll_to_me();
         h.run_steps(4);
         let fixed = if en { "Fixed" } else { "Fixado" };
-        if let Some(b) = h.query_all(egui_kittest::kittest::by().label(fixed)).nth(2) {
+        if let Some(b) = h.query_all(egui_kittest::kittest::by().label(fixed)).next() {
             b.click();
         }
         h.run_steps(4);

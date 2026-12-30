@@ -225,7 +225,7 @@ fn icon(kind: Kind) -> Icon {
         Kind::War | Kind::CivilWar | Kind::RivalMobilized => Icon::Helmet,
         Kind::Revolt | Kind::PushAgainst | Kind::Character => Icon::People,
         Kind::Slump | Kind::SlumpOver => Icon::Chart,
-        Kind::Fiscal => Icon::Coins,
+        Kind::Fiscal | Kind::PayrollLate | Kind::PayrollPaid => Icon::Coins,
         Kind::Ammunition => Icon::Shield,
         Kind::AgendaAgainst => Icon::Globe,
         Kind::Crowd => Icon::City,
@@ -256,6 +256,7 @@ fn action(i18n: &I18n, goto: &Goto) -> Option<String> {
         Goto::Mobilize => "notices-go-mobilize",
         Goto::Money => "notices-go-money",
         Goto::Budget => "notices-go-budget",
+        Goto::Payroll => "notices-go-payroll",
         Goto::History => "notices-go-history",
         Goto::Research => "notices-go-research",
         Goto::Works => "notices-go-works",
@@ -449,6 +450,17 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 vec![i18n.tr_args("outliner-slump-over-line", &n)],
             )
         }
+        What::PayrollLate(share) => {
+            let share = [("share", arg(crate::text::pct_read(i18n, share * 100.0)))];
+            (
+                i18n.tr("notices-payroll-late"),
+                vec![i18n.tr_args("notices-payroll-late-line", &share)],
+            )
+        }
+        What::PayrollPaid => (
+            i18n.tr("notices-payroll-paid"),
+            vec![i18n.tr("notices-payroll-paid-line")],
+        ),
         What::Ammunition(share) => {
             let share = pct_text(i18n, i18n.decimal((share * 100.0).min(99.0), 0));
             (
