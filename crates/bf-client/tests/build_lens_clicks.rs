@@ -16,6 +16,18 @@ use egui::PointerButton;
 use egui_kittest::kittest::{NodeT, Queryable, by};
 use pick_case::*;
 
+/// Brings `texel` where the lens leaves the map open: under the country's bar and over its strip.
+fn bring_open(h: &mut H, texel: egui::Pos2) -> egui::Pos2 {
+    let r = h.ctx.content_rect();
+    let spot = egui::pos2(r.center().x, r.top() + r.height() * 0.34);
+    bring_to(h, texel, spot)
+}
+
+fn click_open(h: &mut H, texel: egui::Pos2, with: PointerButton) {
+    let at = bring_open(h, texel);
+    click_at(h, at, with);
+}
+
 #[test]
 fn a_click_adds_a_work_and_a_right_click_takes_it_out() {
     GameData::open_with_profile("play");
@@ -31,7 +43,7 @@ fn a_click_adds_a_work_and_a_right_click_takes_it_out() {
     let before = queued(&h);
 
     let at = inside(&h, takes);
-    click_texel(&mut h, at, PointerButton::Primary);
+    click_open(&mut h, at, PointerButton::Primary);
     assert!(until(&mut h, |h| queued(h) == before + 1), "no work put in");
     let place = |h: &H| lens(h).and_then(|v| Some(v.place(takes)?.queued));
     assert!(
@@ -39,12 +51,12 @@ fn a_click_adds_a_work_and_a_right_click_takes_it_out() {
         "the map did not follow"
     );
 
-    click_texel(&mut h, at, PointerButton::Secondary);
+    click_open(&mut h, at, PointerButton::Secondary);
     assert!(until(&mut h, |h| queued(h) == before), "not taken out");
     assert!(game(&h).build_lens().is_some(), "the lens closed");
 
     let at = inside(&h, refuses);
-    click_texel(&mut h, at, PointerButton::Primary);
+    click_open(&mut h, at, PointerButton::Primary);
     for _ in 0..40 {
         std::thread::sleep(std::time::Duration::from_millis(25));
         h.run_steps(1);
@@ -244,7 +256,7 @@ fn a_port_says_what_it_makes_and_what_serves_where_it_does_not_fit() {
     let (state, makers) = inland.expect("a state inland that lacks transport");
     let before = queued(&h);
     let at = inside(&h, state);
-    click_texel(&mut h, at, PointerButton::Primary);
+    click_open(&mut h, at, PointerButton::Primary);
     wait(&mut h);
     assert_eq!(queued(&h), before, "a port went up inland");
     assert!(has(&h, "Sem litoral"), "not said why");
@@ -277,7 +289,7 @@ fn the_buildings_compared_are_read_whole() {
         let place = world.states.iter().position(|s| s.def.key == "BRA-CE");
         let ceara = u16::try_from(place.expect("Ceará") + 1).unwrap();
         let texel = inside(&h, ceara);
-        let at = bring(&mut h, texel);
+        let at = bring_open(&mut h, texel);
         h.event(egui::Event::PointerMoved(at));
         let title = "Uma obra em Ceará";
         assert!(until(&mut h, |h| has(h, title)), "{w}: nothing compared");
