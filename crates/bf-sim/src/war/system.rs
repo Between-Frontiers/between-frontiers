@@ -2600,6 +2600,11 @@ impl System<GameWorld> for Forces {
                 if will.is_some_and(|c| crate::treaty_table::gives_itself_up(world, c, &p, &from)) {
                     continue;
                 }
+                if cat.is_some_and(|c| c.gone_leave)
+                    && crate::treaty_table::proposal_gone(world, &from, &to, &p).is_some()
+                {
+                    continue;
+                }
                 let table = &mut world.treaties.table;
                 table.propose_by(&from, &to, p, ctx.date, by_date);
             }
@@ -2729,10 +2734,45 @@ fn leave_wars(world: &mut GameWorld, ended: &[u32]) {
 /// border operations, and not in the next week of the forces.
 pub fn end_signed(world: &mut GameWorld, date: Date) {
     let ended = super::fight::peace_signed(world, date, true);
+    end_wars(world, &ended, date);
+}
+
+/// Takes out of the wars the countries `exists` denies ([`crate::extinct`]): the land each held
+/// from the other side goes back, and a war that lost a whole side ends.
+pub(crate) fn gone_leave_wars(world: &mut GameWorld, exists: &dyn Fn(u16) -> bool, date: Date) {
+    let wars = &world.war.conflicts.wars;
+    let none = |side: &[u16]| !side.iter().any(|&c| exists(c));
+    let over: Vec<u32> = (wars.iter())
+        .filter(|w| none(&w.side_a) || none(&w.side_b))
+        .map(|w| w.id)
+        .collect();
+    end_wars(world, &over, date);
+    let mut fighting = std::mem::take(&mut world.war.fighting);
+    let mut wars = std::mem::take(&mut world.war.conflicts.wars);
+    for w in &mut wars {
+        let gone =
+            |side: &[u16]| -> Vec<u16> { side.iter().copied().filter(|&c| !exists(c)).collect() };
+        let (a, b) = (gone(&w.side_a), gone(&w.side_b));
+        if a.is_empty() && b.is_empty() {
+            continue;
+        }
+        super::fight::end_occupation(&mut fighting, world, &a, &w.side_b);
+        super::fight::end_occupation(&mut fighting, world, &b, &w.side_a);
+        w.side_a.retain(|&c| exists(c));
+        w.side_b.retain(|&c| exists(c));
+    }
+    fighting.support.retain(|x| exists(x.country));
+    world.war.fighting = fighting;
+    world.war.conflicts.wars = wars;
+    world.war.fronts.countries.retain(|x| exists(x.country));
+}
+
+/// Ends the wars `ended` today, as a peace does.
+fn end_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
     if ended.is_empty() {
         return;
     }
-    record_ended(world, &ended, &Default::default(), date);
+    record_ended(world, ended, &Default::default(), date);
     let mut fighting = std::mem::take(&mut world.war.fighting);
     let wars = world.war.conflicts.wars.iter();
     for w in wars.filter(|w| ended.contains(&w.id)) {
@@ -2743,7 +2783,7 @@ pub fn end_signed(world: &mut GameWorld, date: Date) {
     for c in &mut world.war.colonial {
         c.peace |= ended.contains(&c.war);
     }
-    leave_wars(world, &ended);
+    leave_wars(world, ended);
 }
 
 /// Records the wars that end this week, with the land each side still held from the other: before

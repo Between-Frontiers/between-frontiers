@@ -303,6 +303,8 @@ pub struct WeekChanges {
     trade_value: Vec<Fixed>,
     /// The part of `trade_value` that is services across a customs union (`union_services`).
     services_value: Option<Vec<Fixed>>,
+    /// The player's trade by good and partner (`trade::PartnerWeek`).
+    of_player: Option<Box<super::trade::PartnerWeek>>,
     /// The preferences of trade after a month of inertia, in the first week of a month.
     trade_pref: Option<Vec<Vec<(u16, u16)>>>,
     /// The week's customs duties by market, by good and pair (`customs::Charge`).
@@ -1514,13 +1516,15 @@ fn world_pool(cat: &Catalogue, supply: &[Vec<Fixed>], demand: &[Vec<Fixed>]) -> 
 /// at base prices (seller × markets + buyer) and the month's preferences in its first week.
 /// Trade by good, the pairs' values, the month's preferences (first week), the week's customs
 /// duties by market (with `customs_duties` and its revenue) and the part of the pairs' values
-/// that is services across a customs union (with `union_services` and a union in force).
+/// that is services across a customs union (with `union_services` and a union in force), and the
+/// player's own trade by good and partner.
 type PairTrade = (
     Vec<Vec<Fixed>>,
     Vec<Fixed>,
     Option<Vec<Vec<(u16, u16)>>>,
     Option<Vec<Fixed>>,
     Option<Vec<Fixed>>,
+    Option<Box<super::trade::PartnerWeek>>,
 );
 
 impl Week {
@@ -1779,6 +1783,14 @@ impl Week {
             })
             .collect();
         let goods: Vec<GoodFlows> = goods.into_iter().flatten().collect();
+        // The player's trade, for the screen: no rule reads it.
+        let of_player = world.player.map(|p| {
+            let mut mine = super::trade::PartnerWeek::new(p.index());
+            for f in &goods {
+                mine.take(f.gi, nm, &f.value);
+            }
+            Box::new(mine)
+        });
         // The value by pair: one block of goods per thread adds its flows into a table of its own,
         // then the tables add up pair by pair, the pairs in parallel. The same exact sums as one
         // good after the other (integers far from the bounds).
@@ -1840,7 +1852,14 @@ impl Week {
                 services_value = Some(services);
             }
         }
-        (trade, trade_value, trade_pref, duties, services_value)
+        (
+            trade,
+            trade_value,
+            trade_pref,
+            duties,
+            services_value,
+            of_player,
+        )
     }
 }
 
@@ -2299,12 +2318,13 @@ impl System<GameWorld> for Week {
         });
         let trade_demand = sought.as_ref().unwrap_or(&demand);
         // Trade between markets: by pair when switched on, else the world pool.
-        let (trade, trade_value, trade_pref, duties, services_value) = if self.by_pair {
+        let (trade, trade_value, trade_pref, duties, services_value, of_player) = if self.by_pair {
             self.trade_by_pair(ctx, world, &supply, trade_demand)
         } else {
             (
                 world_pool(cat, &supply, trade_demand),
                 Vec::new(),
+                None,
                 None,
                 None,
                 None,
@@ -2499,6 +2519,7 @@ impl System<GameWorld> for Week {
             upkeep,
             trade_value,
             services_value,
+            of_player,
             trade_pref,
             duties,
             stocks,
@@ -2547,6 +2568,7 @@ impl System<GameWorld> for Week {
         if self.by_pair {
             let nm = econ.markets.len();
             econ.trade.fit(nm);
+            econ.trade.of_player = changes.of_player;
             if let Some(p) = changes.trade_pref {
                 econ.trade.pref = p;
             }

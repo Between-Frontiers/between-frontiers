@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 
 use bf_i18n::{Arg, I18n};
-use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, LimitUnit, Proposal};
+use bf_sim::treaty::{Clause, ClauseCatalogue, ClauseKind, LimitUnit, Proposal, ValueTerm};
 use bf_ui_kit::theme::{sans, sans_medium, sans_semibold, stamp, typed, typed_bold};
 use bf_ui_kit::tokens::{color, control, dossier, size, space};
 use bf_ui_kit::{Button, ButtonSize, Icon, paint_icon};
@@ -59,6 +59,8 @@ pub(super) enum Ask {
     DropCounter,
     /// Put on the table what the other side would sign.
     TakeCounter,
+    /// The draft is the proposal received, unchanged: sign it instead of sending it back.
+    AcceptAsIs,
 }
 
 /// Rounds of a negotiation: at the last there is no counterproposal.
@@ -282,14 +284,6 @@ pub(super) fn outcome(
         let line = says(i18n, "out-again-line", &[("back", back)]);
         return plain(Mark::No, i18n.tr("out-again"), line);
     }
-    // The forecast is the one of the first round, whatever the round.
-    let forecast = |line: String| {
-        if round > 1 {
-            format!("{line} · {}", i18n.tr("out-first-round"))
-        } else {
-            line
-        }
-    };
     let veto = w
         .veto
         .as_ref()
@@ -362,8 +356,21 @@ pub(super) fn outcome(
         }
         Some(Bar::Victory) | None => {}
     }
-    let total = w.other_account.total + w.war_end;
-    let balance = if w.other_account.terms.is_empty() && w.war_end == 0.0 {
+    let total = w.margin();
+    if w.unchanged() {
+        return plain(Mark::Signs, country("out-own"), i18n.tr("out-own-line"));
+    }
+    let balance = if let Some(own) = &w.own {
+        says(
+            i18n,
+            "out-own-balance",
+            &[
+                ("country", other.clone()),
+                ("money", signed(i18n, w.other_account.total + w.war_end)),
+                ("own", signed(i18n, own.balance)),
+            ],
+        )
+    } else if w.other_account.terms.is_empty() && w.war_end == 0.0 {
         country("out-unpriced-line")
     } else if total == 0.0 {
         i18n.tr("out-even-line")
@@ -384,7 +391,7 @@ pub(super) fn outcome(
                 } else {
                     Mark::Signs
                 };
-                return plain(mark, title, forecast(country("out-victory-line")));
+                return plain(mark, title, country("out-victory-line"));
             }
             if for_nothing(p) {
                 let pays = p.clauses.iter().any(|c| {
@@ -399,7 +406,7 @@ pub(super) fn outcome(
                     "out-gives-for-nothing"
                 };
                 let line = says(i18n, key, &[("country", country_name(i18n, me))]);
-                return plain(Mark::Care, title, forecast(line));
+                return plain(Mark::Care, title, line);
             }
             let mark = if w.me.total > 0.0 {
                 Mark::Good
@@ -407,22 +414,20 @@ pub(super) fn outcome(
                 Mark::Signs
             };
             // `Switches::even_peace`: the end of a war at no cost.
-            let line = if total == 0.0 {
+            let line = if total == 0.0 && w.own.is_none() {
                 i18n.tr("out-even-peace-line")
             } else {
                 balance
             };
-            plain(mark, title, forecast(line))
+            plain(mark, title, line)
         }
         Some(Likely::Counter(_)) if round < ROUNDS => {
-            plain(Mark::Counter, country("out-counters"), forecast(balance))
+            plain(Mark::Counter, country("out-counters"), balance)
         }
         // At the last round what would be a counterproposal is a refusal.
-        Some(Likely::Counter(_)) => plain(
-            Mark::No,
-            country("out-refuses"),
-            forecast(i18n.tr("out-last-round")),
-        ),
+        Some(Likely::Counter(_)) => {
+            plain(Mark::No, country("out-refuses"), i18n.tr("out-last-round"))
+        }
         Some(Likely::Refuse(why)) => {
             let line = match why {
                 Some(t) => {
@@ -435,7 +440,7 @@ pub(super) fn outcome(
                 // No term weighs against it: it only gains nothing.
                 None => country("out-gains-nothing"),
             };
-            plain(Mark::No, country("out-refuses"), forecast(line))
+            plain(Mark::No, country("out-refuses"), line)
         }
     }
 }
@@ -500,8 +505,8 @@ fn levers(w: &Weighed, cat: &ClauseCatalogue, my_gdp: f64) -> Levers {
     let worst = costs
         .filter(|(ci, x)| *x < 0.0 && *ci < w.proposal.clauses.len())
         .min_by(|a, b| a.1.total_cmp(&b.1));
-    let total = w.other_account.total + w.war_end;
-    // Past the zero by a twentieth of what is missing, and never by less than the least that shows.
+    let total = w.margin();
+    // Past the line by a twentieth of what is missing, and never by less than the least that shows.
     let least = (my_gdp * LEAST_OFFER).max(1.0);
     let pay = (-total).max(0.0) * 1.05 + least;
     let room = super::treaty_table::room_to_pay(&w.proposal, cat, my_gdp);
@@ -584,14 +589,14 @@ fn line_of(ui: &mut Ui, text: &str, font: FontId, ink: Color32) -> egui::Respons
     )
 }
 
-/// The note and the weight of clause `ci`, when the account that came back read this same clause.
+/// The note and the weight of clause `ci`, when the account that came back read this same clause;
+/// in a counterproposal, what the clause moves of the proposal it counters.
 fn known<'a>(w: Option<&'a Weighed>, p: &Proposal, ci: usize) -> Option<(&'a ClauseNote, f64)> {
     let w = w.filter(|w| w.proposal.clauses.get(ci) == p.clauses.get(ci))?;
     let note = w.notes.get(ci)?;
-    Some((
-        note,
-        w.other_account.clauses.get(ci).copied().unwrap_or(0.0),
-    ))
+    let own = w.own.as_ref().map(|o| &o.moves);
+    let weights = own.unwrap_or(&w.other_account.clauses);
+    Some((note, weights.get(ci).copied().unwrap_or(0.0)))
 }
 
 /// Where a clause of kind `key` lands: a line of a sheet, or the line that binds both.
@@ -1056,6 +1061,13 @@ fn detail(ui: &mut Ui, rect: Rect, c: &Cast<'_>, w: &Weighed) {
     let mut own: Vec<(String, f64)> = Vec::new();
     if w.war_end != 0.0 {
         own.push((i18n.tr("table-term-war-end"), w.war_end));
+    }
+    let security = |t: &&(ValueTerm, f64)| t.0 == ValueTerm::Security;
+    if let Some((_, v)) = w.other_account.terms.iter().find(security) {
+        own.push((i18n.tr("sheet-balance-security"), *v));
+    }
+    if let Some(o) = &w.own {
+        own.push((i18n.tr("sheet-balance-own"), o.balance));
     }
     if rest.abs() > 1e6 {
         own.push((i18n.tr("sheet-balance-rest"), rest));
@@ -1791,7 +1803,11 @@ fn clause(
     let hovered = resp.hovered() || resp.has_focus();
     let resp = resp.on_hover_cursor(CursorIcon::Grab).on_hover_ui(|ui| {
         let mark = if note.is_some_and(|(n, v)| v == 0.0 && n.idle.is_none()) && !vetoed {
-            Some(i18n.tr("sheet-no-weight"))
+            Some(i18n.tr(if c.weighed.is_some_and(|w| w.own.is_some()) {
+                "sheet-own-clause"
+            } else {
+                "sheet-no-weight"
+            }))
         } else {
             wrong.as_ref().map(|(why, _)| why.clone())
         };
@@ -2473,10 +2489,13 @@ fn send(
         None if p.clauses.is_empty() => Some("table-refusal-empty"),
         None => Some("table-weighing"),
     };
+    let as_is = w.is_some_and(Weighed::unchanged);
     let mut ask = None;
     let left = cell(ui, "send", rect, from_right(), |ui| {
         let refused = mark == Mark::No && st.preview.is_none();
-        let label = i18n.tr(if c.countering {
+        let label = i18n.tr(if as_is {
+            "table-accept-as-is"
+        } else if c.countering {
             "table-send-counter"
         } else if refused && refusal.is_none() {
             "sheet-propose-anyway"
@@ -2496,14 +2515,19 @@ fn send(
                 ("country", country_name(i18n, c.other)),
             ],
         );
+        let tip = if as_is {
+            i18n.tr("table-accept-confirm")
+        } else {
+            deadline
+        };
         let go = b
             .size(ButtonSize::Medium)
-            .icon(Icon::Letter)
+            .icon(if as_is { Icon::Check } else { Icon::Letter })
             .enabled(refusal.is_none())
             .show(ui)
-            .on_hover_text(bf_ui_kit::tooltip_text(&deadline));
+            .on_hover_text(bf_ui_kit::tooltip_text(&tip));
         if refusal.is_none() && (go.clicked() || keys::single(ui, "treaty.propose", 'P', go.rect)) {
-            ask = Some(Ask::Send);
+            ask = Some(if as_is { Ask::AcceptAsIs } else { Ask::Send });
         }
         if c.countering {
             let back = Button::ghost(&i18n.tr("table-counter-drop"))
@@ -2715,6 +2739,8 @@ mod tests {
                 ..Account::default()
             },
             war_end: 0.0,
+            answers: None,
+            own: None,
             bar: None,
             veto: None,
             likely: Some(likely),

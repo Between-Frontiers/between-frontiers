@@ -122,7 +122,7 @@ pub struct State {
     /// The demand draft last sent to be weighed.
     crisis_draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal on the negotiation table, as last sent to be weighed.
-    treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    treaty_draft: Option<crate::treaty_view::Draft>,
     last_autosave: laplace_schelling::calendar::Date,
     /// Saves the simulation is writing while the interface keeps drawing.
     writing: Vec<Writing>,

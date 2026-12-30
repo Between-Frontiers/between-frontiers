@@ -200,23 +200,10 @@ impl GovernmentView {
     /// `None` when the rates are the folder's. A save keeps only what is charged, so this stands
     /// for what was asked before it was opened: a step from the rates alone would end the tax on
     /// consumption. What the ceilings cut goes back over them, from the highest class down.
-    // TODO: `bf_sim::econ::public::whole_rates`, once #985 is in.
     pub fn whole_rates(&self) -> Option<[u16; TAX_CLASSES]> {
-        if self.budget.tax_auto {
-            return None;
-        }
         let caps = self.laws.effects[0].tax_caps;
-        let most = bf_sim::econ::public::MAX_TAX;
-        let mut cut = self.budget.indirect_rate * TAX_CLASSES as i64;
-        let mut rates = self.budget.tax_rates;
-        for (r, cap) in rates.iter_mut().zip(caps).rev() {
-            if *r == cap {
-                let over = cut.min(most - *r).max(Fixed::ZERO);
-                *r += over;
-                cut -= over;
-            }
-        }
-        Some(rates.map(|r| u16::try_from(r.raw()).unwrap_or(0)))
+        let whole = || bf_sim::econ::public::whole_rates(&self.budget, caps);
+        (!self.budget.tax_auto).then(|| whole().map(|r| u16::try_from(r.raw()).unwrap_or(0)))
     }
 
     /// Tax each class paid last week: its income after tax grossed up by its rate. The rates

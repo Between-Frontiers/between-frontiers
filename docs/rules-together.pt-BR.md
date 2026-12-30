@@ -158,7 +158,8 @@ entrou `forces_1925_minor` (decisão FM1a): 99 chaves, 10 anos `84c748c8…`, 10
 (decisão MB2): 100 chaves, 10 anos `51b5ecac…`, 101 anos `2b9ac647…`. Em 2026-12-24 entrou `basics_by_own_goods`
 (decisão FO1): 101 chaves, 10 anos `dd5aff25…`, 101 anos `732bb55f…`. Em 2026-12-26 entrou `households_spend_spare`
 (decisão QD1): 102 chaves, 10 anos `a0f9683d…`, 101 anos `14847746…`. Em 2026-12-27 entraram as dez chaves da cadeia da
-crise ("A crise ligada", abaixo): 112 chaves, 10 anos `b0eaba7f…`, 101 anos `ad26ba8b…`. A `last_plant_upkeep` fica fora. O
+crise ("A crise ligada", abaixo): 112 chaves, 10 anos `b0eaba7f…`, 101 anos `ad26ba8b…`. Em 2026-12-30, com as mesmas chaves, a
+lei nova no meio do ano deixou de apagar o imposto sobre o consumo (`politics.pt-BR.md`, "Imposto sobre o consumo"): 10 anos `7c5e4305…`, 101 anos `5e00c221…`. A `last_plant_upkeep` fica fora. O
 `wage_by_scarcity` segue fora: medido na CG1 e à espera do dono (`capital-goods.pt-BR.md`).
 
 Medido com 2 threads, Nice 19, uma trajetória por versão, sem banda de amostras:

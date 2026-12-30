@@ -1399,8 +1399,10 @@ pub fn yearly_taxes(m: &mut Market, year: i32, climb_back: bool, come_down: bool
         for c in 0..TAX_CLASSES {
             b.tax_rates[c] = (base[c] * b.adjust).min(MAX_TAX);
         }
+        cap_taxes(m);
+    } else {
+        lower_to_caps(m);
     }
-    cap_taxes(m);
 }
 
 /// The taxes before the year's rule, for the order that holds them during a crisis
@@ -1443,6 +1445,16 @@ pub fn cap_taxes(m: &mut Market) {
     m.budget.indirect_rate = indirect;
 }
 
+/// The laws in force changed, or were read again: rates already under the ceilings stay as they are,
+/// with the tax on consumption that took what was cut before; what is cut now is added to it.
+/// [`cap_taxes`] is for new rates: on these it would find nothing to cut and end that tax.
+pub fn lower_to_caps(m: &mut Market) {
+    let before = m.budget.indirect_rate;
+    cap_taxes(m);
+    let b = &mut m.budget;
+    b.indirect_rate = (before + b.indirect_rate).min(INDIRECT_CEILING);
+}
+
 /// The class rates `rates` under the ceilings `caps`, and the tax on consumption that takes what
 /// they cut ([`cap_taxes`]).
 pub fn capped_rates(
@@ -1458,6 +1470,24 @@ pub fn capped_rates(
     (rates, (cut / TAX_CLASSES as i64).min(INDIRECT_CEILING))
 }
 
+/// The rates to fix by hand (`GameCommand::SetTaxRates`) for the taxes in force to stay as they
+/// are, the one on consumption with them: the class rates alone are what the ceilings `caps` left,
+/// and fixing those would end it. What was cut goes over the ceiling of the highest classes that
+/// are at theirs, first the highest. With no class at its ceiling (a law that has just raised them)
+/// there is nowhere to put it, and the rates come as they are.
+pub fn whole_rates(b: &super::state::Budget, caps: [Fixed; TAX_CLASSES]) -> [Fixed; TAX_CLASSES] {
+    let mut cut = b.indirect_rate * TAX_CLASSES as i64;
+    let mut rates = b.tax_rates;
+    for (r, cap) in rates.iter_mut().zip(caps).rev() {
+        if *r == cap {
+            let over = cut.min(MAX_TAX - *r).max(Fixed::ZERO);
+            *r += over;
+            cut -= over;
+        }
+    }
+    rates
+}
+
 /// Highest tax on consumption: the highest rate the historical rule ever asks of the lower
 /// class (1975), which pays mostly through what it buys. Derived from the scenario; tariffs on
 /// trade come with borders (phase 4).
@@ -1466,6 +1496,31 @@ pub const INDIRECT_CEILING: Fixed = milli(RATES_1975[0]);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Fixing what is in force changes nothing, under every tax law's ceilings and in every year of
+    /// the rule; raising one class never lowers what is asked of consumption.
+    #[test]
+    fn the_whole_rates_give_back_the_taxes_in_force() {
+        for caps in [[150, 100, 80], [250, 250, 250], [200, 350, 500]] {
+            let caps = caps.map(milli);
+            for year in [1925, 1950, 1975] {
+                let mut m = Market::empty(0);
+                m.laws.effects[0].tax_caps = caps;
+                m.budget.tax_rates = historical_rates(year);
+                cap_taxes(&mut m);
+                let now = (m.budget.tax_rates, m.budget.indirect_rate);
+                let whole = whole_rates(&m.budget, caps);
+                assert_eq!(capped_rates(caps, whole), now, "{caps:?} {year}");
+                for c in 0..TAX_CLASSES {
+                    let mut more = whole;
+                    more[c] += milli(10);
+                    let (rates, indirect) = capped_rates(caps, more);
+                    assert!(indirect >= now.1, "{caps:?} {year} {c}");
+                    assert!(rates.iter().zip(now.0).all(|(r, was)| *r >= was));
+                }
+            }
+        }
+    }
 
     #[test]
     fn rates_rise_until_1975_and_stay() {

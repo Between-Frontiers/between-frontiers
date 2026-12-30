@@ -45,6 +45,23 @@ impl Account {
     }
 }
 
+/// The draft on the table to weigh: the other party, the proposal, and the id of the proposal
+/// received that it counters.
+pub type Draft = (String, Proposal, Option<u32>);
+
+/// What the other side had proposed, when the draft counters it: it accepts what is worth to it at
+/// least as much (`treaty_table::respond_to`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Own {
+    /// The draft says the same as the proposal.
+    pub same: bool,
+    /// Its balance in its own proposal, the end of the war included, real dollars.
+    pub balance: f64,
+    /// What each clause of the draft moves of that balance: all of a new clause, the difference of
+    /// a changed one, nothing for one left as it was.
+    pub moves: Vec<f64>,
+}
+
 /// What the other side would answer, by the account it will make.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Likely {
@@ -79,6 +96,8 @@ pub struct Peace {
     pub own_victory: bool,
     /// The day the draft would be sent, for the cooldown of a refused one.
     pub today: Option<Date>,
+    /// The proposal received that the draft counters, by its id.
+    pub answers: Option<u32>,
 }
 
 /// PG1 (`Switches::payment_within_cash`): what a country that pays can pay at sight, for a payment
@@ -120,6 +139,10 @@ pub struct Weighed {
     pub other_account: Account,
     /// What the end of the war between them is worth to the other side, on top of its account.
     pub war_end: f64,
+    /// The proposal received that the draft counters, by its id, and what the other side had in
+    /// it; `own` is `None` once the proposal is no longer open.
+    pub answers: Option<u32>,
+    pub own: Option<Own>,
     /// What decides the other side's answer whatever its balance (for a draft).
     pub bar: Option<Bar>,
     /// The clause behind [`Bar::Land`] or [`Bar::Cash`], and the states of it not for sale.
@@ -179,6 +202,18 @@ pub struct MemberPart {
 }
 
 impl Weighed {
+    /// The other side's balance, the end of the war included, over the line where it accepts: zero,
+    /// or its balance in its own proposal when that is below zero.
+    pub fn margin(&self) -> f64 {
+        let line = self.own.as_ref().map_or(0.0, |o| o.balance.min(0.0));
+        self.other_account.total + self.war_end - line
+    }
+
+    /// The draft is the other side's own proposal, unchanged.
+    pub fn unchanged(&self) -> bool {
+        self.own.as_ref().is_some_and(|o| o.same)
+    }
+
     /// Whether signing it ends the war between the two; `None` when they are not at war.
     pub fn ends_war(&self, me: &str) -> Option<bool> {
         let w = self.war.as_ref()?;
@@ -315,6 +350,12 @@ pub fn weigh(
         }
     }
     let war_end = treaty_table::end_worth(world, cat, proposal, other, peace.end_years);
+    let answered = peace.answers.filter(|_| sending).and_then(|id| {
+        let open = &world.treaties.table.open;
+        open.iter()
+            .find(|q| q.id == id && q.from == other && q.to == me)
+    });
+    let own = answered.map(|q| &q.proposal);
     let mut bar = None;
     let mut veto = None;
     // The simulation's own answer of Monday, asked as if the draft were already on the table.
@@ -326,11 +367,12 @@ pub fn weigh(
             proposal: proposal.clone(),
             sent: Date::from_days(0),
             deadline: Date::from_days(0),
-            round: 1,
+            round: answered.map_or(1, |q| q.round + 1),
         };
-        let answer = treaty_table::ai_answer(world, cat, &sent, peace.own_victory, peace.end_years);
+        let answer =
+            treaty_table::ai_answer_to(world, cat, &sent, own, peace.own_victory, peace.end_years);
         let its_own = || {
-            treaty_table::respond_with(world, cat, proposal, other, false, war_end).0
+            treaty_table::respond_to(world, cat, proposal, other, false, peace.end_years, own).0
                 == ProposalAnswer::Accept
         };
         bar = if peace.own_victory && treaty_table::own_victory(world, &sent) {
@@ -339,6 +381,8 @@ pub fn weigh(
             } else {
                 Bar::Member
             })
+        } else if answer.0 == ProposalAnswer::Accept {
+            None
         } else if let Some(ci) = treaty_table::locked(world, cat, proposal, other) {
             let states = not_for_sale(world, cat, &proposal.clauses[ci].kind, other);
             veto = Some((ci, states));
@@ -367,12 +411,32 @@ pub fn weigh(
         Ok(gone) => (gone, None),
         Err(why) => (Vec::new(), Some(why)),
     };
+    let other_account = Account::of(&treaty_table::account(world, cat, proposal, other), n);
+    let own = own.map(|own| {
+        let had = Account::of(
+            &treaty_table::account(world, cat, own, other),
+            own.clauses.len(),
+        );
+        let end = treaty_table::end_worth(world, cat, own, other, peace.end_years);
+        Own {
+            same: treaty_table::same_terms(own, proposal),
+            balance: had.total + end.to_f64_lossy(),
+            moves: moves(
+                &treaty_table::as_in(own, proposal),
+                &had,
+                proposal,
+                &other_account,
+            ),
+        }
+    });
     Weighed {
         other: other.to_owned(),
         gone,
         cannot,
         me: Account::of(&treaty_table::account(world, cat, proposal, me), n),
-        other_account: Account::of(&treaty_table::account(world, cat, proposal, other), n),
+        other_account,
+        answers: peace.answers,
+        own,
         war_end: war_end.to_f64_lossy(),
         bar,
         veto,
@@ -385,6 +449,32 @@ pub fn weigh(
         standing: None,
         proposal: proposal.clone(),
     }
+}
+
+/// [`Own::moves`]: the clauses of `p` against those of `own`, the same kind between the same sides.
+fn moves(own: &Proposal, had: &Account, p: &Proposal, now: &Account) -> Vec<f64> {
+    let mut left: Vec<usize> = (0..own.clauses.len()).collect();
+    let mut was = vec![0.0; p.clauses.len()];
+    // The clauses left as they were first, so that one added of the same kind is told as new.
+    for exact in [true, false] {
+        for (ci, c) in p.clauses.iter().enumerate() {
+            let pair = left.iter().position(|k| {
+                let o = &own.clauses[*k];
+                if exact {
+                    o == c
+                } else {
+                    !own.clauses.contains(c)
+                        && o.kind.key() == c.kind.key()
+                        && (&o.giver, &o.receiver) == (&c.giver, &c.receiver)
+                }
+            });
+            if let Some(k) = pair {
+                was[ci] = had.clauses[left.remove(k)];
+            }
+        }
+    }
+    let now = now.clauses.iter();
+    now.zip(was).map(|(v, w)| v - w).collect()
 }
 
 /// The war that has `me` and `other` on opposite sides, by its leaders.

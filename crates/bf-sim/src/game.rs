@@ -2288,6 +2288,10 @@ impl Command<GameWorld> for GameCommand {
                 if demand.side_a != [tag.clone()] || demand.side_b != [target.clone()] {
                     return;
                 }
+                // Nothing is asked of a country without land, nor in its name.
+                if crate::extinct::first_gone(world, [tag, target]).is_some() {
+                    return;
+                }
                 crate::war::crisis::open_crisis(
                     world,
                     by as u16,
@@ -2623,8 +2627,9 @@ impl Command<GameWorld> for GameCommand {
                 };
             }
             GameCommand::ProposeTreaty { tag, to, proposal } => {
-                let known = |t: &str| world.countries.iter().any(|(_, c)| c.tag == t);
-                if tag != to && known(tag) && known(to) && proposal.side_a == [tag.clone()] {
+                // Neither a tag that names nobody nor a country without land.
+                let gone = crate::treaty_table::proposal_gone(world, tag, to, proposal);
+                if tag != to && gone.is_none() && proposal.side_a == [tag.clone()] {
                     let date = ctx.date;
                     world
                         .treaties
@@ -3225,6 +3230,12 @@ pub struct Switches {
     /// proposal six months after the refusal (`treaty_table::Table::propose_by`). Off: only a balance
     /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
     pub even_peace: bool,
+    /// A country without land is no longer a country (`crate::extinct`, docs/borders.pt-BR.md, "O
+    /// país que deixou de existir"): the day it loses its last region its open proposals close with
+    /// the reason, its agreements end, and it leaves the crises, the wars and the calls to war; the
+    /// AI neither proposes to it nor in its name, and it is nobody's enemy. An old save takes it up
+    /// when opened. Off: an annexed country goes on proposing and being an enemy.
+    pub gone_countries_leave: bool,
     /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     /// government that wants out (fallen, its support spent, its forces far below the enemy's).
@@ -4486,6 +4497,7 @@ impl Switches {
         "cost_by_building",
         "country_not_for_sale",
         "even_peace",
+        "gone_countries_leave",
         "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
@@ -4710,6 +4722,7 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
+            "gone_countries_leave" => self.gone_countries_leave = true,
             "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
@@ -6211,6 +6224,7 @@ impl Session {
             snapshot: crate::save_format::encode_world(self.sim.world(), self.catalog.as_ref())?,
             log: self.history(),
             applied: self.sim.applied_now(),
+            next_seq: self.sim.next_seq(),
         }
         .encode()
     }
@@ -6269,6 +6283,10 @@ impl Session {
             }
         }
         number_old_cancels(&mut file, &world);
+        // The countries annexed before the switch leave the table and the agreements now.
+        if (rules.as_ref()).is_some_and(|r| r.switches.gone_countries_leave) {
+            crate::extinct::sweep(&mut world, file.header.clock.date);
+        }
         let mut sim = Simulation::resume(
             world,
             file.header.seed,
@@ -6278,6 +6296,7 @@ impl Session {
         // Commands stamped for ticks not yet run go back into the queue, but for those the
         // snapshot already holds (applied as issued, `Session::submit_as`).
         sim.replay_applied(&file.log, &file.applied);
+        sim.number_from(file.next_seq);
         let earlier = file
             .log
             .entries()
@@ -6425,6 +6444,7 @@ mod tests {
             order("cruiser"),
         ];
         let first = applied.iter().max().unwrap() + 1;
+        let next_seq = first + waiting.len() as u64;
         for (seq, command) in (first..).zip(waiting) {
             log.push(Stamped {
                 tick: s.clock().tick,
@@ -6438,6 +6458,7 @@ mod tests {
             snapshot,
             log,
             applied,
+            next_seq,
         }
         .encode()
         .unwrap();

@@ -295,6 +295,9 @@ pub struct BorderRules {
     /// LM1 (`Switches::born_volunteers`): the law group and the law of the volunteer army a
     /// country born of a secession takes in place of its parent's conscription. `None` off.
     pub born_volunteers: Option<(usize, u16)>,
+    /// `Switches::gone_countries_leave`: a country that loses its last region leaves the table,
+    /// its agreements, the crises and the wars that day ([`crate::extinct`]).
+    pub gone_leave: bool,
 }
 
 impl std::fmt::Debug for BorderRules {
@@ -350,6 +353,7 @@ impl BorderRules {
             colonial_kinds: Vec::new(),
             secession_debt: false,
             born_volunteers: None,
+            gone_leave: false,
         }
     }
 
@@ -922,6 +926,9 @@ fn ensure_country(
         // Born again: the parent's market and rules, no money.
         world.econ.markets[c] = new_market(&world.econ.markets[parent]);
         copy_rows(world, rules, parent, c, date);
+        if rules.gone_leave {
+            crate::extinct::born_again(world, tag);
+        }
         return c;
     }
     let c = world.countries.len();
@@ -1619,6 +1626,7 @@ fn execute(
 /// Checks and runs every pending operation, in order.
 pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
     let pending = std::mem::take(&mut world.borders.pending);
+    let mut any_ended = false;
     for mut op in pending {
         let now = Holdings::of(world);
         name_secession(world, rules, &now, &mut op);
@@ -1627,6 +1635,7 @@ pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
                 let before = world.slump.moving(&world.econ);
                 let (born, ended, repatriated) = execute(world, rules, &op, date);
                 world.slump.moved(&world.econ, &before);
+                any_ended |= ended.is_some();
                 world.borders.changes.push(ChangeRecord {
                     date,
                     op,
@@ -1637,6 +1646,9 @@ pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
             }
             Err(reason) => world.borders.refused.push(Refusal { date, op, reason }),
         }
+    }
+    if rules.gone_leave && any_ended {
+        crate::extinct::sweep(world, date);
     }
 }
 
@@ -1694,14 +1706,21 @@ impl System<GameWorld> for Borders {
     }
 
     fn access(&self) -> Access {
-        Access::new()
+        let a = Access::new()
             .write(BORDERS)
             .write(crate::econ::week::ECON)
             .write(crate::research_system::RESEARCH)
             .write(crate::polity::POLITY)
             .write(crate::demography::DEMOGRAPHY)
             .write(crate::foreign_stakes::FOREIGN)
-            .write(ResourceId(0))
+            .write(ResourceId(0));
+        // A country that ends leaves the table, the agreements and the wars.
+        if self.rules.gone_leave {
+            a.write(crate::treaty_system::TREATIES)
+                .write(crate::war::state::WAR)
+        } else {
+            a
+        }
     }
 
     fn compute(&self, _ctx: &TickCtx, _world: &GameWorld) {}
