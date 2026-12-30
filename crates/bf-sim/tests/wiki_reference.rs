@@ -365,6 +365,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Na mesa, a revisão de uma dívida entre governos vale pelo que ainda vai ser pago: até o principal acabar, com as anuidades já marcadas e com o calote que o limite do serviço sobre a receita faz prever. Desligada, vale a anuidade de hoje vezes os anos que faltam, e o principal não conta.",
     ),
     (
+        "default_needs_debt",
+        "O governo com o caixa devendo mais de um quarto da receita anual só dá calote se dever ao exterior pelo menos um décimo dessa receita (valor de desenho). Desligada, qualquer dívida externa basta, por menor que seja.",
+    ),
+    (
         "relief_small_loss",
         "Na mesa, o credor aceita perder até um décimo do que a dívida vale para aliviar um devedor com serviço acima de um décimo da receita ou em pânico, uma vez a cada cinco anos; no pânico, o prazo não conta (valores de desenho). Precisa de debt_worth_by_flow. Desligada, qualquer perda é recusada.",
     ),

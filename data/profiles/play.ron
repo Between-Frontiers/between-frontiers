@@ -28,6 +28,7 @@
         "crisis",
         "crisis_after_peace", "crisis_mobilise", "call_up_by_kit", "call_up_from_all",
         "conscript_payroll", "career_cadre", "customs_duties", "debt_worth_by_flow",
+        "default_needs_debt",
         "debtor_asks_relief", "demand_rest_as_debt", "demob_follows_war", "depot_ammunition", "market_mood",
         "no_army_no_orders", "peace_budget_pace", "peace_budget_gap", "founding_army", "depot_cap",
         "equip_abroad", "essential_men", "exact_front_fire",
