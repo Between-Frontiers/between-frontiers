@@ -596,12 +596,22 @@ mod tests {
             name,
             note: "",
             locked: true,
+            link: None,
         });
         sound("ladder", |ui| {
-            assert!(ladder(ui, Some(here), Some(next), &others).is_some());
+            let led = ladder(ui, Some(here), Some(next), &others);
+            assert!(led.lock.is_some() && led.far.is_none());
+        });
+        // The one still in service leads to its change, by its place among the names.
+        let mut served = others;
+        served[0].link = Some("Ver a troca ›");
+        sound("linked", |ui| {
+            let led = ladder(ui, Some(here), None, &served);
+            assert!(led.lock.is_none());
+            assert_eq!(led.far.map(|(k, _)| k), Some(0));
         });
         sound("no next", |ui| {
-            assert!(ladder(ui, Some(here), None, &others).is_none());
+            assert!(ladder(ui, Some(here), None, &others).lock.is_none());
         });
         let barred = Rung {
             locked: true,
@@ -609,7 +619,7 @@ mod tests {
             ..here
         };
         sound("locked", |ui| {
-            assert!(ladder(ui, None, Some(barred), &others).is_none());
+            assert!(ladder(ui, None, Some(barred), &others).lock.is_none());
         });
     }
 
