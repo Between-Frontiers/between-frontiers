@@ -51,6 +51,7 @@ pub mod loading;
 pub mod map_menu;
 pub mod map_pick;
 pub mod menu;
+pub mod method_sheet;
 pub mod methods;
 pub mod migration_law;
 pub mod money;

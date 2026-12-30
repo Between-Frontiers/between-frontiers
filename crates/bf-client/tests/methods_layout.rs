@@ -1,6 +1,6 @@
 //! The symbols of the production methods in the economy window: they fit every supported logical
-//! screen in both languages, with the card open in place too, and a click on the method the
-//! government fixed hands it back to the owners.
+//! screen in both languages, and so does the page of a method, with its year ahead read; there the
+//! method the government fixed goes back to the owners, and Escape leads back to the buildings.
 
 mod common;
 use common::layout::*;
@@ -42,7 +42,7 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
         session.sim.step();
     }
     let mut failures = Vec::new();
-    for (locale, find, university, see, fixed, public) in [
+    for (locale, find, university, see, fixed, public, [other, foot, account, release, up]) in [
         (
             "pt-BR",
             "comércio",
@@ -50,6 +50,13 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "ver",
             "fixado pelo governo",
             "Serviços públicos",
+            [
+                "Grandes lojas",
+                "Lucro dos donos por ano",
+                "Ver conta",
+                "Devolver aos donos",
+                "Prédios",
+            ],
         ),
         (
             "en",
@@ -58,6 +65,13 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
             "see",
             "fixed by the government",
             "Public services",
+            [
+                "Department stores",
+                "Owners' profit a year",
+                "See the account",
+                "Hand back to the owners",
+                "Buildings",
+            ],
         ),
     ] {
         let user =
@@ -106,15 +120,35 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
         assert!(sign(&h, fixed), "{locale}: the fixed method says so");
         h.query_all(by().label(see))
             .next()
-            .expect("the word that opens the card")
+            .expect("the word that opens the page")
             .click();
         h.run_steps(4);
-        fits(&mut h, "card in place");
-        // The symbol of the fixed method hands it back.
+        fits(&mut h, "page of the method in use");
+        // Another method: the year ahead comes from the simulation.
+        let press = |h: &mut egui_kittest::Harness<'_, bf_client::App>, words: &str| {
+            let found = h.query_all(by().label(words)).next();
+            let found = found.unwrap_or_else(|| panic!("{locale}: no \"{words}\""));
+            found.click();
+            h.run_steps(4);
+        };
+        press(&mut h, other);
+        assert!(
+            until(&mut h, |h| nodes(h).iter().any(|n| n.label == foot)),
+            "{locale}: the year ahead was not read"
+        );
+        fits(&mut h, "page of another method");
+        press(&mut h, account);
+        fits(&mut h, "the account");
+        // The method fixed goes back from its own page, and Escape leads to the buildings.
+        press(&mut h, up);
+        assert!(sign(&h, fixed), "{locale}: not back at the buildings");
         h.query_all(by().role(Role::Button).label_contains(fixed))
             .next()
             .expect("the fixed symbol")
             .click();
+        h.run_steps(4);
+        press(&mut h, release);
+        h.key_press(egui::Key::Escape);
         h.run_steps(4);
         assert!(
             until(&mut h, |h| !sign(h, fixed)),

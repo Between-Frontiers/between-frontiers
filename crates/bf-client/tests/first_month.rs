@@ -599,7 +599,7 @@ fn the_schooling_is_told_from_the_first_day() {
     }
 }
 
-/// A method fixed by the government waits for the laws, read on the first day: the card says the
+/// A method fixed by the government waits for the laws, read on the first day: its page says the
 /// day the order counts from while it would have to wait.
 #[test]
 fn a_fixed_method_waits_for_its_day() {
@@ -617,7 +617,7 @@ fn a_fixed_method_waits_for_its_day() {
         h.query_all(field()).next().unwrap().type_text("comércio");
         settle(&mut h);
         let see = h.query_all(by().label("ver")).next();
-        see.expect("the word that opens the card").click();
+        see.expect("the word that opens the page").click();
         settle(&mut h);
         assert_eq!(
             said(&h, "a partir de 2 de janeiro"),
