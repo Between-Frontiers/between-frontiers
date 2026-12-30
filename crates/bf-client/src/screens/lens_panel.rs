@@ -93,7 +93,7 @@ fn ties_lens(i: usize) -> Lens {
 fn family(lens: Lens) -> Family {
     match lens {
         // Choosing on the map is a moment of the political map, not a mode of its own.
-        Lens::Political | Lens::Pick => Family::Political,
+        Lens::Political | Lens::Pick | Lens::Build => Family::Political,
         Lens::Resource(_) => Family::Resources,
         Lens::Climate => Family::Climate,
         Lens::Farm(_) => Family::Farms,
@@ -628,7 +628,8 @@ pub fn show(
         ui.spacing_mut().item_spacing.y = space::XS;
         let top = ui.cursor().top();
         let zones = view.ground && !world.live_traded.is_empty();
-        let bare = current == Lens::Pick || (current == Lens::Political && !zones);
+        let bare =
+            matches!(current, Lens::Pick | Lens::Build) || (current == Lens::Political && !zones);
         if !bare {
             // The systems are read on the map itself, so their legend grows with its letters.
             let grown = current == Lens::Systems && super::large(ui.ctx());
@@ -796,6 +797,7 @@ fn legend(
         }
         Lens::Political
         | Lens::Pick
+        | Lens::Build
         | Lens::Local(_)
         | Lens::Systems
         | Lens::Sea
@@ -1314,7 +1316,7 @@ pub fn tooltip_line(
     year: i32,
 ) -> Option<String> {
     match lens {
-        Lens::Political | Lens::Sea => None,
+        Lens::Political | Lens::Sea | Lens::Build => None,
         Lens::Pick => {
             let id = world.states.get(state)?.def.id;
             let valid = world.live_pick.as_ref()?.valid.contains(&id);

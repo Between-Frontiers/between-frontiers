@@ -249,3 +249,71 @@ fn switches() {
     }
     let _ = std::fs::remove_dir_all(&user);
 }
+
+/// Each object of the table under the pointer, in the four ages, at rest and with the label of
+/// what it opens. The campaigns open in the year they show.
+#[test]
+#[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
+fn objects() {
+    use bf_client::map::table::{Object, place};
+    let user = user("objects");
+    let data = bf_sim::data::GameData::load(&root()).expect("game data");
+    for (year, own) in [
+        (1925, Object::Inkwell),
+        (1955, Object::Radio),
+        (1975, Object::Calculator),
+        (1995, Object::Telephone),
+    ] {
+        let start = Date::new(year, 1, 1);
+        let world = data.new_world();
+        let mut s = bf_sim::game::Session::new(world, 1925, start, 2, Some(data.rules()));
+        s.submit(bf_sim::game::GameCommand::ChoosePlayer { tag: "BEL".into() });
+        let save = write_campaign(&user, &s, &format!("Mesa {year}"), "BEL");
+        for (size, tag) in [
+            (egui::vec2(1280.0, 720.0), "1280"),
+            (egui::vec2(1920.0, 1080.0), "1920"),
+        ] {
+            let mut h = harness(user.clone(), "pt-BR", size);
+            open(&mut h, save.clone());
+            settle(&mut h);
+            look(&mut h, egui::pos2(4096.0, 2051.0), 0.0);
+            settle(&mut h);
+            shot(&mut h, THEME, &format!("520-objects-{year}-{tag}"));
+            let several = [
+                own,
+                Object::War,
+                Object::Stamp,
+                Object::Calendar,
+                Object::Telegram,
+                Object::Pen,
+            ];
+            let several = if year == 1925 {
+                &several[..]
+            } else {
+                &several[..1]
+            };
+            for &object in several {
+                let on_screen = |h: &App<'_>| {
+                    let shared = &h.state().shared;
+                    let camera = shared.map_view.as_ref().unwrap().camera.unwrap();
+                    let map = shared.map.as_ref().unwrap();
+                    let at = place(&camera, h.ctx.content_rect(), map, year, object);
+                    (camera, at.expect("it lies there"))
+                };
+                let zoom = size.x / 8192.0 * 1.6;
+                for _ in 0..3 {
+                    let (camera, at) = on_screen(&h);
+                    let to = h.ctx.content_rect().center();
+                    look(&mut h, camera.center + (at - to) / camera.zoom, zoom);
+                    h.run_steps(2);
+                }
+                let (_, at) = on_screen(&h);
+                h.event(egui::Event::PointerMoved(at));
+                settle(&mut h);
+                shot(&mut h, THEME, &format!("521-{object:?}-{year}-{tag}"));
+                h.event(egui::Event::PointerGone);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}

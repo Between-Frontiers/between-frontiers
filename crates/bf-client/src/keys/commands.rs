@@ -272,6 +272,8 @@ pub mod id {
     pub const MENU: &str = "window.menu";
     pub const JOURNAL: &str = "window.journal";
     pub const OUTLINER: &str = "outliner.toggle";
+    /// The keyboard goes to the stack of notices.
+    pub const NOTICES: &str = "notices.open";
     pub const OUTLINER_WORKS: &str = "outliner.fold_works";
     pub const OUTLINER_RESEARCH: &str = "outliner.fold_research";
     pub const OUTLINER_PINNED: &str = "outliner.fold_pinned";
@@ -450,6 +452,7 @@ fn builtin() -> Vec<CommandDef> {
         CommandDef::new(SCROLL_DOWN, Windows).keys([k(PageDown).shift()]),
         CommandDef::new(SCROLL_UP, Windows).keys([k(PageUp).shift()]),
         CommandDef::new(OUTLINER, Windows).keys([k(KeyO)]).hint('O'),
+        CommandDef::new(NOTICES, Windows).keys([k(KeyH)]).hint('Y'),
         CommandDef::new(OUTLINER_WORKS, Windows).hint('6'),
         CommandDef::new(OUTLINER_RESEARCH, Windows).hint('7'),
         CommandDef::new(OUTLINER_PINNED, Windows).hint('8'),

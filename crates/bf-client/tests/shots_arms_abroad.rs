@@ -1,5 +1,5 @@
-//! Prints of arms made abroad (AL10): Germany with five fighters above the ban hidden on Soviet
-//! territory since January, under a military cooperation clause, in March 1925 (the order's
+//! Prints of arms made abroad (AL10): Germany with five caps above the ban hidden on Soviet
+//! territory since January, under a military cooperation clause, in March 1925 (the Agendas'
 //! choice of the place, with the evidence a month at home and abroad); then the negotiation
 //! table with the Soviet Union, the clause in the picker and on the table.
 //! `cargo test -p bf-client --release --test shots_arms_abroad -- --ignored`; images in
@@ -41,12 +41,12 @@ fn arms_abroad() {
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let s = arms_abroad_case::abroad(&data, true);
-    for (locale, size, name, fighters, place, propose, add, clause) in [
+    for (locale, size, name, caps, place, propose, add, clause) in [
         (
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
-            "Caças",
+            "Tetos de armas dos tratados (",
             "Em casa:",
             "Propor acordo",
             "União Soviética dá",
@@ -56,7 +56,7 @@ fn arms_abroad() {
             "en",
             egui::vec2(1280.0, 720.0),
             "en-1280",
-            "Fighters",
+            "Treaty arms caps (",
             "At home:",
             "Propose an agreement",
             "Soviet Union gives",
@@ -67,16 +67,12 @@ fn arms_abroad() {
         let save = write_campaign(&home, &s, "Lipetsk", "GER");
         let mut h = harness(home.clone(), locale, size);
         open(&mut h, save);
-        h.key_press(egui::Key::G);
-        h.run_steps(4);
-        h.key_press(egui::Key::T);
-        h.run_steps(4);
-        bf_client::screens::forces::open_orders(&h.ctx);
+        h.key_press(egui::Key::J);
         h.run_steps(4);
         let mut found = false;
         for _ in 0..16 {
             let b = h
-                .query_all(egui_kittest::kittest::by().label(fighters))
+                .query_all(egui_kittest::kittest::by().label_contains(caps))
                 .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
                 .map(|n| n.click())
                 .is_some();
@@ -150,7 +146,7 @@ fn arms_abroad() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// AL11 (`commission_territory`): the same order, the breach on Soviet territory out of the
+/// AL11 (`commission_territory`): the same page, the breach on Soviet territory out of the
 /// commission's sight. Portuguese at 1600 × 900, English at 1280 × 720.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
@@ -161,19 +157,19 @@ fn commission_blind() {
     let _ = std::fs::remove_dir_all(&user);
     let data = bf_sim::data::GameData::load(&root()).expect("game data");
     let s = arms_abroad_case::abroad(&data, true);
-    for (locale, size, name, fighters, line) in [
+    for (locale, size, name, caps, line) in [
         (
             "pt-BR",
             egui::vec2(1600.0, 900.0),
             "pt",
-            "Caças",
+            "Tetos de armas dos tratados (",
             "a quebra guardada fora escapa dela",
         ),
         (
             "en",
             egui::vec2(1280.0, 720.0),
             "en-1280",
-            "Fighters",
+            "Treaty arms caps (",
             "the breach kept abroad escapes it",
         ),
     ] {
@@ -181,16 +177,12 @@ fn commission_blind() {
         let save = write_campaign(&home, &s, "Lipetsk", "GER");
         let mut h = harness(home, locale, size);
         open(&mut h, save);
-        h.key_press(egui::Key::G);
-        h.run_steps(4);
-        h.key_press(egui::Key::T);
-        h.run_steps(4);
-        bf_client::screens::forces::open_orders(&h.ctx);
+        h.key_press(egui::Key::J);
         h.run_steps(4);
         let mut found = false;
         for _ in 0..16 {
             let b = h
-                .query_all(egui_kittest::kittest::by().label(fighters))
+                .query_all(egui_kittest::kittest::by().label_contains(caps))
                 .find(|n| n.accesskit_node().role() == egui::accesskit::Role::Button)
                 .map(|n| n.click())
                 .is_some();

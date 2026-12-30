@@ -319,6 +319,8 @@ mod tests {
             blocked: None,
             notes: Vec::new(),
             members: Vec::new(),
+            war: None,
+            standing: None,
         }
     }
 

@@ -1,4 +1,4 @@
-//! Prints of the gradual switches of method (`gradual_switches`): the methods tab with the
+//! Prints of the gradual switches of method (`gradual_switches`): the card of a method with the
 //! states that reviewed their methods this month and next, and the state panel with the month
 //! its buildings review them. `cargo test -p bf-client --release --test shots_gradual --
 //! --ignored`; images in `target/screenshots/gradual/`.
@@ -18,7 +18,7 @@ fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
     }
 }
 
-/// Brazil in March 1926: the methods tab, then the capital's state. Portuguese at 1600 × 900,
+/// Brazil in March 1926: the card of the first building, then the capital's state. Portuguese at 1600 × 900,
 /// English at 1280 × 720.
 #[test]
 #[ignore = "needs a GPU (or software Vulkan) and the generated map; run with --ignored"]
@@ -30,9 +30,9 @@ fn gradual_switches() {
     // SAFETY: the client takes its switches from `BF_RULES`; one thread.
     unsafe { std::env::set_var("BF_RULES", RULES) };
     let s = session("BRA", Date::new(1926, 3, 2), switches);
-    for (locale, size, name, tab) in [
-        ("pt-BR", egui::vec2(1600.0, 900.0), "pt", "Métodos"),
-        ("en", egui::vec2(1280.0, 720.0), "en-1280", "Methods"),
+    for (locale, size, name, see) in [
+        ("pt-BR", egui::vec2(1600.0, 900.0), "pt", "ver"),
+        ("en", egui::vec2(1280.0, 720.0), "en-1280", "see"),
     ] {
         let home = user.join(name);
         let save = write_campaign(&home, &s, "Gradual", "BRA");
@@ -41,8 +41,7 @@ fn gradual_switches() {
         settle(&mut h);
         h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::E);
         h.run_steps(4);
-        assert!(click_containing(&mut h, tab), "no methods tab");
-        h.run_steps(4);
+        assert!(click_label(&mut h, see), "no card of a method");
         shot(&mut h, "gradual", &format!("247-gradual-methods-{name}"));
         h.key_press(egui::Key::Escape);
         h.run_steps(4);

@@ -45,15 +45,42 @@ pub fn title(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`title`] after a flag on the same line: a long one breaks into rows instead of leaving the
+/// panel.
+pub fn title_beside(ui: &mut Ui, text: &str) -> Response {
+    let font = if on_paper(ui) {
+        crate::theme::stamp(crate::tokens::dossier::size::TITLE)
+    } else {
+        serif(size::TITLE)
+    };
+    let one = (ui.painter()).layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+    if one.size().x <= ui.available_width() {
+        return title(ui, text);
+    }
+    ui.vertical(|ui| title(ui, text)).inner
+}
+
 pub fn heading(ui: &mut Ui, text: &str) -> Response {
     if on_paper(ui) {
         return crate::dossier::section(ui, text);
     }
-    ui.label(
+    let name = ui.label(
         RichText::new(text)
             .font(serif_medium(lettered(ui, size::HEADING)))
             .color(ink(ui).text),
-    )
+    );
+    names_a_board(name)
+}
+
+/// The class, in the accessibility tree, of what names a board of a screen: a heading, a caption,
+/// a row of an account. A test reads by it which boards a screen shows.
+pub const BOARD: &str = "board";
+
+/// Marks what names a board with [`BOARD`].
+pub fn names_a_board(name: Response) -> Response {
+    name.ctx
+        .accesskit_node_builder(name.id, |n| n.set_class_name(BOARD));
+    name
 }
 
 /// [`heading`] of two names with `between` them, a row each where one does not hold both.
@@ -315,11 +342,12 @@ pub fn error_text(ui: &mut Ui, text: &str) -> Response {
 
 /// Upper-case, letter-spaced label above a group or a field.
 pub fn caption(ui: &mut Ui, text: &str) -> Response {
-    ui.label(caption_at(
+    let name = ui.label(caption_at(
         text,
         ink(ui).text_faint,
         sized(ui, size::CAPTION),
-    ))
+    ));
+    names_a_board(name)
 }
 
 pub fn caption_job(text: &str, color: Color32) -> LayoutJob {
@@ -489,6 +517,8 @@ pub struct Button<'a> {
     icon: Option<Icon>,
     menu: Option<bool>,
     end: Option<&'a str>,
+    faint: bool,
+    held: bool,
 }
 
 impl<'a> Button<'a> {
@@ -504,6 +534,8 @@ impl<'a> Button<'a> {
             icon: None,
             menu: None,
             end: None,
+            faint: false,
+            held: false,
         }
     }
 
@@ -573,6 +605,19 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Quieter words: a row that still leads somewhere but waits behind something.
+    pub fn faint(mut self, faint: bool) -> Self {
+        self.faint = faint;
+        self
+    }
+
+    /// A button that acts while it is held: egui gives up a press that only clicks after
+    /// `max_click_duration`, and one that may drag it keeps until it is let go.
+    pub fn held(mut self) -> Self {
+        self.held = true;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
         let (height, font) = match self.size {
             ButtonSize::Large => (
@@ -634,7 +679,9 @@ impl<'a> Button<'a> {
             Some(w) => w,
             None => content_w + pad * 2.0,
         };
-        let sense = if self.enabled {
+        let sense = if self.enabled && self.held {
+            Sense::click_and_drag()
+        } else if self.enabled {
             Sense::click()
         } else {
             Sense::hover()
@@ -693,6 +740,9 @@ impl<'a> Button<'a> {
             };
         }
         let (mut text, mut sub, mut stroke) = (text, sub, stroke);
+        if self.faint {
+            text = sub;
+        }
         if !self.enabled {
             // Flat and without an outline: a raised sheet with one is a button that works.
             fill = match self.variant {
@@ -1294,6 +1344,12 @@ pub fn paint_card(ui: &Ui, rect: Rect) {
 pub fn paint_rule(ui: &Ui, rect: Rect, y: f32) {
     ui.painter()
         .hline(rect.x_range(), y, Stroke::new(1.0, ink(ui).border));
+}
+
+/// The light rule under one row of a list.
+pub fn paint_row_rule(ui: &Ui, row: Rect) {
+    let faint = Stroke::new(1.0, ink(ui).border.gamma_multiply(0.5));
+    ui.painter().hline(row.x_range(), row.bottom(), faint);
 }
 
 /// The head of a lever the government may fix: its name on the left and, on the right, the

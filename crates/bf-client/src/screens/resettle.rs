@@ -13,6 +13,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui, vec2};
 
 use super::journal::Response;
+use super::list_tools::ListTools;
 use super::map_pick::{self, Purpose, Request};
 use crate::keys;
 use crate::text::{country_article, money, with_article};
@@ -124,6 +125,17 @@ pub fn show(
         if map_pick::button(ui, i18n, "resettle", "1") {
             st.pick = Some(Request::new(Purpose::Resettle(r.colony.clone())));
         }
+        let shown = ListTools::new("resettle", r.candidates.iter().enumerate().collect())
+            .sort(i18n.tr("list-most-people"), |(_, a), (_, b)| {
+                b.people.cmp(&a.people)
+            })
+            .sort(i18n.tr("list-fewest-deaths"), |(_, a), (_, b)| {
+                a.deaths_year.cmp(&b.deaths_year)
+            })
+            .sort(i18n.tr("list-cheapest"), |(_, a), (_, b)| {
+                a.cost.total_cmp(&b.cost)
+            })
+            .show(ui, i18n, |(_, c)| state(c.state));
         let width = ui.available_width();
         egui::Grid::new("resettle-candidates")
             .num_columns(6)
@@ -141,7 +153,7 @@ pub fn show(
                         "resettle-col-order",
                     ],
                 );
-                for (i, c) in r.candidates.iter().enumerate() {
+                for (i, c) in shown {
                     ui.label(state(c.state));
                     ui.label(i18n.int(c.people as i64));
                     ui.label(i18n.int(c.deaths_year as i64));
@@ -181,6 +193,18 @@ pub fn show(
     // After the order: each one under way or done.
     if !r.orders.is_empty() {
         bf_ui_kit::heading(ui, &i18n.tr("resettle-orders"));
+        let shown = ListTools::new("resettle-orders", r.orders.iter().collect())
+            .filter(i18n.tr("list-resettle-moving"), |o| {
+                o.waiting || o.weeks_left > 0
+            })
+            .filter(i18n.tr("resettle-status-done"), |o| {
+                !o.waiting && o.weeks_left == 0
+            })
+            .sort(i18n.tr("resettle-col-moved"), |a, b| b.moved.cmp(&a.moved))
+            .sort(i18n.tr("resettle-col-spent"), |a, b| {
+                b.spent.total_cmp(&a.spent)
+            })
+            .show(ui, i18n, |o| state(o.state));
         egui::Grid::new("resettle-orders")
             .num_columns(6)
             .striped(true)
@@ -197,7 +221,7 @@ pub fn show(
                         "resettle-col-status",
                     ],
                 );
-                for o in &r.orders {
+                for o in shown {
                     ui.label(state(o.state));
                     ui.label(i18n.int(o.target as i64));
                     ui.label(i18n.int(o.moved as i64));

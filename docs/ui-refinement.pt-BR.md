@@ -826,12 +826,17 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   mundo abrem o painel do país (prints 306 a 309; destinos em `screens/tiles.rs`). **Falta:** qualidade de vida, a
   posição nela e as fatias do PIB e da população do mundo não têm janela que as explique, e por isso não respondem ao
   clique. Proposta: uma seção no painel do país com as três partes do índice e a lista dos países.
+- **Feito. O resultado primário da semana no cartão do país.** É o primeiro bloco do padrão: receita menos
+  funcionalismo, compras, serviços públicos e obras da última semana fechada, sem multiplicar por 52, com barras das
+  últimas 26 semanas acima e abaixo do zero. Um alerta ao lado do número diz que a semana se paga e ainda falta para os
+  juros; a dica e o Orçamento mostram os juros, o saldo depois deles e a soma do ano. As semanas ficam só na sessão
+  (`budget_weeks.rs`): um save aberto começa com a última. **Falta:** guardar as semanas no save e marcar no gráfico
+  as decisões do jogador, que hoje não têm registro.
 - **Feito. Menos texto de ajuda nos indicadores.** De cara ficam o rótulo, o número e a unidade, com no máximo uma
   linha curta por bloco; a conta, a fonte e o método ficam na dica, e uma linha pontilhada embaixo do texto diz que há
   dica (`bf_ui_kit::noted`, prints 530 a 535). Aviso de valor estimado ou de 1925 continua visível. Valem já o painel do
   país, o do estado, o Orçamento e as alavancas; nas outras janelas os textos só ficaram mais curtos. **Falta:** passar
-  para a dica as notas da População, das Forças e das Leis, junto com o desenho novo de cada tela, e depois as das
-  outras janelas.
+  para a dica as notas das outras janelas, junto com o desenho novo de cada tela.
 - **Feito. Propor acordo arrastando.** Os dois lados, com as cláusulas em gavetas entre eles; arrastar põe, troca de lado
   e tira. O ponteiro no alto diz quanto falta para o outro aceitar, com os motivos em barras dos dois lados (prints 301 a
   305; a regra em `docs/treaties.pt-BR.md`, "A mesa"). **Falta:** a proposta recebida ainda é uma lista de leitura.
@@ -854,3 +859,17 @@ Itens ainda abertos da lista mantida desde 2026-11-19:
   grupos, e só a régua do pé os diz. (A soma de 99,3 % saiu: a tela distribui o que a simulação corta de cada grupo, `governing_view::whole`.)
 - **Pesquisa, depois dos ajustes da meta.** "Bloqueada" e "Desconhecida" não se explicam à vista, só na dica; os rótulos
   do cartão da árvore têm 10 px.
+- **Economia › Bens (2026-12-29).** A aba diz o que falta, o que vem de fora e o que sobra, e por quê. Os limiares
+  (falta acima de 3 % da procura, importado acima de 25 %, sobra acima de 5 % do que se faz ou 15 % de capacidade
+  parada) estão em `good_situation::limits` e são da tela, não da simulação. As colunas Produção, Consumo, Importação e
+  Exportação viraram a barra, a dica e a linha de números do bem aberto,
+  e continuam no seletor "Ordenar por".
+- **Feito. População em figuras.** A primeira tela montada só com componentes do kit: no alto, habitantes, crescimento
+  ao ano e filhos por mulher; depois a régua das três idades, a pirâmide pintada por elas e as cinco maiores classes. O
+  resto (famílias, comunidades, educação, taxas, por que nascem, de onde vieram) fica em partes que abrem, e o estado
+  se escolhe numa lista ordenada por população, com o contorno do país sobre a pirâmide dele (prints 582 a 590).
+  **Falta:** o contorno de uma data anterior e a linha da população, que esperam o registro anual no jogo salvo.
+- **Orçamento.** Separar o caixa do fluxo do ano, e trocar os seletores repetidos por um só para cada regra, com
+  destaque só na exceção.
+- **Tabelas a trocar por figuras.** Segmentos da frente (Guerra), reassentamento, reputação dos países (Acordos), painel do
+  estado e estado das unidades ainda mostram grades de números de cara. Cada uma passa pelas regras A1 a A12 (`docs/design-rules.pt-BR.md`) quando a tela for refeita.

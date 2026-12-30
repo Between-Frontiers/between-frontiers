@@ -4,6 +4,7 @@
 //! dollars at 1925 base prices) and the screens say how they turn them into yearly figures.
 
 use bf_sim::econ::money::Money;
+use bf_sim::econ::payments::{Lines, PaymentsView};
 use bf_sim::econ::public::CLASS_OF;
 use bf_sim::econ::state::{Budget, Laws, TAX_CLASSES};
 use bf_sim::game::GameWorld;
@@ -29,6 +30,8 @@ pub struct Work {
 pub enum Accounts {
     /// The accounts of the last week, or what the scenario filled.
     Settled,
+    /// The first week's, from the copy that ran ahead (`crate::forecast`): whole, line by line.
+    Foreseen,
     /// What the budget's rule expects of the first week (`econ::public::opening_accounts`): the
     /// revenue in one sum, without its sources, and no public works.
     Expected,
@@ -56,6 +59,13 @@ pub struct GovernmentView {
     /// What the folders propose and did; filled with the rules, `None` with the switch off.
     pub folder: Option<crate::folder_view::FolderView>,
     pub laws: Laws,
+    /// Next January's fiscal correction with today's accounts; filled with the rules, `None` with
+    /// the folders off.
+    pub tax: Option<crate::tax_view::TaxOutlook>,
+    /// The income tax as the player asked for it this session, in thousandths, while it is what
+    /// the rates in force come from: the law's ceilings may charge less.
+    // TODO: read it from the world once `Budget::tax_rates` keeps what was asked (`sim::Control`).
+    pub tax_asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>,
     /// Cash in the treasury (negative: bills nobody would lend for).
     pub treasury: f64,
     /// GDP of the last full year, real dollars.
@@ -88,7 +98,9 @@ pub struct GovernmentView {
     /// rate: the part of `Budget::debt` that `Money::total_debt` leaves out.
     pub owed_governments: f64,
     /// The balance of payments of the last full year (`econ::payments::view`).
-    pub payments: bf_sim::econ::payments::PaymentsView,
+    pub payments: PaymentsView,
+    /// The balance of the year that runs, until its first closes; no GDP to read it against.
+    pub payments_so_far: Option<PaymentsView>,
     /// The exchange regime, reserves and capital; `None` while the gold standard is off.
     pub gold: Option<crate::gold_view::GoldView>,
     /// The state's offices with computers; `None` without `computer_efficiency` and
@@ -172,6 +184,14 @@ pub fn admin_line(
 }
 
 impl GovernmentView {
+    /// Whether the rates in force are what is charged of `asked` under the law's ceilings.
+    pub fn charges(&self, asked: [u16; TAX_CLASSES]) -> bool {
+        let caps = self.laws.effects[0].tax_caps;
+        let asked = asked.map(|r| Fixed::from_raw(r.into()));
+        !self.budget.tax_auto
+            && bf_sim::econ::public::capped_rates(caps, asked).0 == self.budget.tax_rates
+    }
+
     /// Tax each class paid last week: its income after tax grossed up by its rate. The rates
     /// may have moved since the week was settled, so the classes are scaled to the treasury's
     /// own total.
@@ -266,6 +286,57 @@ impl GovernmentView {
     }
 }
 
+/// The lines of market `ci` since 1 January of `year`, out of the world's own record, which the
+/// save keeps. `None` before the first week of that year.
+pub fn payments_so_far(world: &GameWorld, ci: usize, year: i32) -> Option<PaymentsView> {
+    let p = &world.payments;
+    let lines = p.markets.get(ci).filter(|_| p.year == year)?.year;
+    (lines != Lines::default()).then(|| payments_view(&lines, year))
+}
+
+/// The lines as `bf_sim::econ::payments::view` gives them, without the GDP.
+pub fn payments_view(l: &Lines, year: i32) -> PaymentsView {
+    PaymentsView {
+        goods: l.goods(),
+        services: l.services(),
+        interest: l.interest(),
+        ledger_interest: l.ledger_interest(),
+        remittances: l.remittances(),
+        transfers: l.transfers(),
+        current_account: l.current_account(),
+        bonds: l.bonds_sold - l.bonds_bought,
+        principal: l.principal_received - l.principal_repaid,
+        ledger_principal: l.ledger_principal_received - l.ledger_principal_repaid,
+        direct_investment: l.fdi_in - l.fdi_out,
+        capital_income: l.capital_income(),
+        capital_long: l.capital_long(),
+        capital_short: l.capital_short(),
+        financial_account: l.financial_account(),
+        not_settled: l.not_settled(),
+        year,
+        gdp: Fixed::ZERO,
+    }
+}
+
+/// What the debts between governments moved last week in market `ci`, received and paid
+/// ([`GovernmentView::between_governments`]).
+pub fn between_governments(world: &GameWorld, ci: usize, b: &Budget) -> [f64; 2] {
+    world.payments.markets.get(ci).map_or([0.0; 2], |p| {
+        let w = &p.week;
+        [
+            f(w.ledger_interest_received + w.ledger_principal_received),
+            // Never more than the bill it is part of.
+            f((w.ledger_interest_paid + w.ledger_principal_repaid).min(b.interest)),
+        ]
+    })
+}
+
+/// A week's primary result: the revenue less the payroll, the purchases, the public services and
+/// the public works. The interest and the debts between governments stay out.
+pub fn primary(b: &Budget) -> f64 {
+    f(b.revenue - b.payroll - b.goods - b.services - b.works)
+}
+
 /// Whether the week's accounts were filled, by a week that closed or by the scenario. The payroll
 /// and the public services do not tell: every scenario opens with them.
 fn has_accounts(b: &Budget) -> bool {
@@ -335,6 +406,8 @@ pub fn read(
         folders: false,
         folder: None,
         laws: m.laws.clone(),
+        tax: None,
+        tax_asked: None,
         treasury: f(m.treasury),
         gdp_last_year: f(m.gdp_last_year),
         gov_workers: m.gov_workers,
@@ -355,20 +428,14 @@ pub fn read(
             bf_sim::demography::education::campaign_outlook(world, rules, price, ci)
         }),
         customs: world.tariffs.revenue.get(ci).map_or(0.0, |r| f(*r)),
-        between_governments: world.payments.markets.get(ci).map_or([0.0; 2], |p| {
-            let w = &p.week;
-            [
-                f(w.ledger_interest_received + w.ledger_principal_received),
-                // Never more than the bill it is part of.
-                f((w.ledger_interest_paid + w.ledger_principal_repaid).min(m.budget.interest)),
-            ]
-        }),
+        between_governments: between_governments(world, ci, &m.budget),
         owed_governments: f(world
             .econ
             .ledger
             .owed_by(ci as u16)
             .mul_div(m.money.real_exchange(), bf_sim::econ::money::INDEX_BASE)),
         payments: bf_sim::econ::payments::view(world, ci, date.year),
+        payments_so_far: payments_so_far(world, ci, date.year),
         gold: None,
         admin: None,
         propaganda: None,
@@ -411,6 +478,8 @@ mod tests {
             folders: false,
             folder: None,
             laws: Laws::default(),
+            tax: None,
+            tax_asked: None,
             treasury: 0.0,
             gdp_last_year: 0.0,
             gov_workers: 0,
@@ -426,6 +495,7 @@ mod tests {
             between_governments: [0.0; 2],
             owed_governments: 0.0,
             payments: Default::default(),
+            payments_so_far: None,
             gold: None,
             admin: None,
             propaganda: None,

@@ -74,7 +74,9 @@ fn of(cx: &TabContext<'_>, v: &GovernmentView, f: &FolderView, who: Holder) -> V
 pub fn count(cx: &TabContext<'_>) -> Option<(usize, usize)> {
     let (v, f) = folder(cx)?;
     let n = |who| of(cx, v, f, who).len();
-    Some((n(Holder::Player), n(Holder::Folder)))
+    // The income tax has no `Lever`: its rates tell whose it is.
+    let tax = usize::from(super::tax_folder::held(cx, v));
+    Some((n(Holder::Player) + tax, n(Holder::Folder) + 1 - tax))
 }
 
 /// The strip that opens the levers' side of the tab, what is out of its count, and what the folder
@@ -83,15 +85,31 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let Some((v, f)) = folder(cx) else { return };
     let i18n = cx.i18n;
     let (own, delegated) = (of(cx, v, f, Holder::Player), of(cx, v, f, Holder::Folder));
-    if own.is_empty() && delegated.is_empty() {
+    let Some((yours, folders)) = count(cx) else {
         return;
-    }
-    match strip_of(ui, i18n, "folder-treasury", own.len(), delegated.len()) {
-        Some(Act::Take) => all(cx, v, &delegated, true),
-        Some(Act::GiveBack) => all(cx, v, &own, false),
+    };
+    let tax = super::tax_folder::held(cx, v);
+    // Handing the folder back moves the tax at once: said before the click.
+    let back = super::tax_folder::back(cx, v);
+    match strip_of(ui, i18n, "folder-treasury", yours, folders) {
+        Some(Act::Take) => {
+            all(cx, v, &delegated, true);
+            if !tax {
+                super::tax_folder::set(cx, v, true);
+            }
+        }
+        Some(Act::GiveBack) => {
+            all(cx, v, &own, false);
+            if tax {
+                super::tax_folder::set(cx, v, false);
+            }
+        }
         None => {}
     }
-    bf_ui_kit::small(ui, &i18n.tr("folder-treasury-tax"));
+    if let Some(back) = back {
+        let line = i18n.tr_args("folder-treasury-back", &[("tax", arg(back))]);
+        bf_ui_kit::small(ui, &line);
+    }
     if v.war_economy.is_some() {
         bf_ui_kit::small(ui, &i18n.tr("folder-treasury-war-economy"));
     }

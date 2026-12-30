@@ -396,7 +396,7 @@ impl App {
             }
             Transition::Saves => {
                 shared.refresh_saves();
-                Screen::Saves(screens::saves::State::new(shared))
+                Screen::Saves(Box::new(screens::saves::State::new(shared)))
             }
             Transition::Pick(save) => Screen::Pick(screens::pick::State::new(save)),
             Transition::SwitchCountry(save) => {
@@ -627,7 +627,7 @@ fn opened_screen(
                 .tr_args("saves-error-load", &[("error", bf_i18n::Arg::String(e))]);
             shared.toast(msg, now);
             shared.refresh_saves();
-            Screen::Saves(screens::saves::State::new(shared))
+            Screen::Saves(Box::new(screens::saves::State::new(shared)))
         }
     }
 }

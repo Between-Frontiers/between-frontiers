@@ -16,6 +16,7 @@ use bf_ui_kit::tokens::{color, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{Rect, RichText, Ui, vec2};
 
+use super::money_folder::{self, Act};
 use super::region;
 use crate::army_view::ArmyView;
 use crate::keys::{self, Tip, id};
@@ -63,8 +64,14 @@ pub struct Window {
     /// IU1: the share of the transport the player set, until the tick applies it (`None`
     /// inside: back to the rule).
     pub requisition: Option<Option<u16>>,
+    /// The government's folders are on (`folder_delegation`): a lever says whose it is. Set before
+    /// the window shows.
+    pub folders: bool,
     /// The nuclear use being drafted (step 4).
     pub strike: StrikeDraft,
+    /// The peace the player's table holds from each enemy (`TableView::peace_from`), set before
+    /// the window shows.
+    pub offers: Vec<(String, crate::treaty_view::EnemyOffer)>,
     /// The "Navy" tab: the task force being set.
     pub fleet: super::fleet::FleetUi,
 }
@@ -446,6 +453,27 @@ fn war(
     if !stake.is_empty() {
         pair(ui, &i18n.tr("war-at-stake"), &stake);
     }
+    // The enemy waits for an answer to its peace: before everything else of the war.
+    let offered = w.theirs.first().and_then(|enemy| {
+        let (_, offer) = window.offers.iter().find(|(from, _)| from == enemy)?;
+        Some((enemy, *offer))
+    });
+    if let Some((enemy, offer)) = offered {
+        use crate::treaty_view::EnemyOffer;
+        let (says, see) = match offer {
+            EnemyOffer::Annexed => ("table-surrender-what", "war-see-surrender"),
+            EnemyOffer::Yields => ("table-yields-what", "war-see-peace"),
+            EnemyOffer::Peace => ("table-peace-what", "war-see-peace"),
+        };
+        let country = [("country", arg(country_name(i18n, enemy)))];
+        bf_ui_kit::body(ui, &i18n.tr_args(says, &country));
+        let b = Button::primary(&i18n.tr(see))
+            .size(ButtonSize::Medium)
+            .show(ui);
+        if b.clicked() || keys::single(ui, "war.peace", 'Q', b.rect) {
+            out.peace = Some(enemy.clone());
+        }
+    }
     // MU1: the front fights short of ammunition; the depot is in the forces tab.
     if let Some(a) = v.ammunition.as_ref().filter(|a| a.rationed) {
         let share = crate::text::pct_text(i18n, i18n.decimal((a.share * 100.0).min(99.0), 0));
@@ -699,10 +727,12 @@ fn war(
         against_us(ui, i18n, r, true);
     }
     if let Some(r) = &v.requisition {
-        requisition(ui, i18n, v, r, &mut window.requisition, out);
+        requisition(ui, i18n, v, r, window.folders, &mut window.requisition, out);
     }
     if let Some(e) = &w.expedition {
-        expedition(ui, i18n, world, v, w.id, e, &mut window.expedition, out);
+        let folders = window.folders;
+        let draft = &mut window.expedition;
+        expedition(ui, i18n, world, v, w.id, e, folders, draft, out);
     }
     // The fronts, and the generation our army fights with.
     bf_ui_kit::gap(ui, space::XS);
@@ -726,7 +756,16 @@ fn war(
     pair(ui, &i18n.tr("war-our-losses"), &i18n.int(v.losses as i64));
     // Peace, at the negotiation table, with the other side's leader.
     bf_ui_kit::gap(ui, space::SM);
-    if let Some(leader) = w.theirs.first() {
+    let ours = w.ours.first().filter(|ours| **ours != v.me);
+    if let (Some(ours), Some(theirs)) = (ours, w.theirs.first()) {
+        let leaders = [
+            ("leader", arg(country_name(i18n, ours))),
+            ("enemy", arg(country_name(i18n, theirs))),
+        ];
+        bf_ui_kit::small(ui, &i18n.tr_args("war-peace-led", &leaders));
+    } else if offered.is_some() {
+        bf_ui_kit::small(ui, &i18n.tr("war-peace-offered"));
+    } else if let Some(leader) = w.theirs.first() {
         let b = Button::secondary(&i18n.tr_args(
             "war-peace",
             &[
@@ -1908,12 +1947,14 @@ fn supply_summary(ui: &mut Ui, i18n: &I18n, world: Option<&World>, f: &Front, sh
 const REQUISITION_STEP: u16 = 50;
 
 /// IU1: the share of each state's transport the army may take for its fronts, as a lever: the
-/// rule's or the government's, in steps of 5 %; more for the front is less for the factories.
+/// folder's (the rule's, with the folders off) or the government's, in steps of 5 %; more for the
+/// front is less for the factories.
 fn requisition(
     ui: &mut Ui,
     i18n: &I18n,
     v: &WarView,
     r: &crate::war_view::Requisition,
+    folders: bool,
     draft: &mut Option<Option<u16>>,
     out: &mut Response,
 ) {
@@ -1928,21 +1969,48 @@ fn requisition(
     bf_ui_kit::gap(ui, space::XS);
     bf_ui_kit::heading(ui, &i18n.tr("war-requisition"));
     let mut fixed = wanted.is_some();
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("war-requisition-lever"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'F', format!("war.requisition.{key}"), key, rect) && fixed != on {
-            fixed = on;
-            typed = true;
+    let changed = if folders {
+        let why = i18n.tr(if fixed {
+            "war-requisition-rule-line-fixed"
+        } else {
+            "folder-requisition-why"
+        });
+        let (name, value) = (i18n.tr("war-requisition-lever"), pc(wanted.unwrap_or(rule)));
+        let tip = i18n.tr("war-requisition-note");
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        let asked = money_folder::head_of(ui, i18n, money_folder::REQUISITION, texts, who, &why);
+        if let Some(a) = asked {
+            fixed = a == Act::Take;
         }
-    }
-    if changed || typed {
+        asked.is_some()
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("war-requisition-lever"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'F', format!("war.requisition.{key}"), key, rect) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            &if fixed {
+                i18n.tr("war-requisition-rule-line-fixed")
+            } else {
+                i18n.tr_args("war-requisition-rule-line", &[("share", arg(pc(rule)))])
+            },
+            fixed.then(|| i18n.tr("war-requisition-ordered")).as_deref(),
+        );
+        changed || typed
+    };
+    if changed {
         let share = fixed.then_some(wanted.unwrap_or(rule));
         *draft = Some(share);
         out.commands.push(GameCommand::SetRequisition {
@@ -1950,15 +2018,6 @@ fn requisition(
             share,
         });
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &if fixed {
-            i18n.tr("war-requisition-rule-line-fixed")
-        } else {
-            i18n.tr_args("war-requisition-rule-line", &[("share", arg(pc(rule)))])
-        },
-        fixed.then(|| i18n.tr("war-requisition-ordered")).as_deref(),
-    );
     if fixed {
         let now = wanted.unwrap_or(rule);
         let d = super::gov_ui::control_row(ui, &i18n.tr("war-requisition-share"), |ui| {
@@ -2133,7 +2192,7 @@ const EXPEDITION_STEP: u64 = 10_000;
 
 /// The expedition to a colony in revolt (G6): the men landed on a bar against the cap with the
 /// goal ticked, the men tied there, the irregulars, where the sea cuts the route, and the goal as
-/// a lever: the AI's rule (the cover of O3) or fixed by the government in steps up to the cap.
+/// a lever: the folder's, by the AI's rule (the cover of O3), or fixed by the government in steps up to the cap.
 #[allow(clippy::too_many_arguments)]
 fn expedition(
     ui: &mut Ui,
@@ -2142,6 +2201,7 @@ fn expedition(
     v: &WarView,
     war: u32,
     e: &crate::war_view::Expedition,
+    folders: bool,
     draft: &mut Option<(u32, Option<u64>)>,
     out: &mut Response,
 ) {
@@ -2226,21 +2286,55 @@ fn expedition(
     // thousand men up to the cap.
     bf_ui_kit::gap(ui, space::XS);
     let mut fixed = wanted.is_some();
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("war-expedition-goal"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'E', format!("war.expedition.{key}"), key, r) && fixed != on {
-            fixed = on;
-            typed = true;
+    let changed = if folders {
+        let why = i18n.tr(if fixed {
+            "war-expedition-ordered"
+        } else {
+            "folder-expedition-why"
+        });
+        let value = i18n.tr_args(
+            "folder-expedition-value",
+            &[("men", arg(int(wanted.unwrap_or(e.goal))))],
+        );
+        let (name, tip) = (
+            i18n.tr("war-expedition-goal"),
+            i18n.tr("war-expedition-note"),
+        );
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        let asked = money_folder::head_of(ui, i18n, money_folder::EXPEDITION, texts, who, &why);
+        if let Some(a) = asked {
+            fixed = a == Act::Take;
         }
-    }
-    if changed || typed {
+        asked.is_some()
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("war-expedition-goal"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'E', format!("war.expedition.{key}"), key, r) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            // Fixed, this week's goal is the government's: the rule is said without its number.
+            &if fixed {
+                i18n.tr("war-expedition-rule-line-fixed")
+            } else {
+                i18n.tr_args("war-expedition-rule-line", &[("goal", arg(int(e.goal)))])
+            },
+            fixed.then(|| i18n.tr("war-expedition-ordered")).as_deref(),
+        );
+        changed || typed
+    };
+    if changed {
         let men = fixed.then_some(e.goal);
         *draft = Some((war, men));
         out.commands.push(GameCommand::SetExpedition {
@@ -2249,16 +2343,6 @@ fn expedition(
             men,
         });
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        // Fixed, this week's goal is the government's: the rule is said without its number.
-        &if fixed {
-            i18n.tr("war-expedition-rule-line-fixed")
-        } else {
-            i18n.tr_args("war-expedition-rule-line", &[("goal", arg(int(e.goal)))])
-        },
-        fixed.then(|| i18n.tr("war-expedition-ordered")).as_deref(),
-    );
     if fixed {
         let now = wanted.unwrap_or(e.goal);
         let d = super::gov_ui::control_row(ui, &i18n.tr("war-expedition-men"), |ui| {

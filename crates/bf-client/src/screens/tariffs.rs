@@ -18,6 +18,7 @@ use super::budget::{WEEKS, pct, with_gdp};
 use super::country_find::{self, FindUi};
 use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
 use super::government::TabContext;
+use super::list_tools::ListTools;
 use super::map_pick::{CountryFor, Purpose, Request};
 use super::trade_folder;
 use crate::keys::{self, Tip};
@@ -281,17 +282,21 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
         }),
         i18n.tr("tariff-imports-only")
     );
-    bf_ui_kit::small(ui, &i18n.tr("tariff-line")).on_hover_text(bf_ui_kit::tooltip_text(&rule));
-    // The sum of the rows below. What the customs took in, and what the year's purchases by
-    // partner would give, are other sums: they go under the pointer, each by its name.
-    let yearly = v.week_total(table) * WEEKS;
+    let line = bf_ui_kit::small(ui, &i18n.tr("tariff-line"));
+    crate::forecast::noted(
+        line.on_hover_text(bf_ui_kit::tooltip_text(&rule)),
+        i18n,
+        crate::forecast::Closes::Week,
+    );
+    // What the customs took in, as the budget tells it, and beside it the sum of the rows below,
+    // which is on the net imports and follows the table as it is changed. What the year's purchases
+    // by partner would give goes under the pointer.
+    let rows = v.week_total(table) * WEEKS;
+    let yearly = if v.on { v.revenue * WEEKS } else { rows };
     let mut tip = i18n.tr("tariff-total-tip");
     if v.on {
         tip.push_str("\n\n");
-        tip.push_str(&i18n.tr_args(
-            "tariff-total-collected",
-            &[("amount", arg(money(i18n, v.revenue * WEEKS)))],
-        ));
+        tip.push_str(&i18n.tr("tariff-total-collected"));
     }
     tip.push_str("\n\n");
     tip.push_str(&i18n.tr_args(
@@ -321,6 +326,10 @@ fn summary(ui: &mut Ui, i18n: &I18n, v: &TariffView, table: &TariffTable, folder
             )],
         ),
     ];
+    if v.on {
+        let sum = [("amount", arg(money(i18n, rows)))];
+        parts.push(i18n.tr_args("tariff-rows", &sum));
+    }
     if let Some(law) = &v.law {
         parts.push(i18n.tr_args(
             "tariff-law",
@@ -568,7 +577,22 @@ fn category(
             set(table, fixed, None);
         }
     });
-    for (row, g) in c.goods.iter().enumerate() {
+    let shown = ListTools::new("tariff-goods", c.goods.iter().enumerate().collect())
+        .filter(i18n.tr("list-tariff-fixed"), |(_, g)| {
+            table.good(usize::from(g.good)).is_some()
+        })
+        .sort(i18n.tr("tariff-col-imports"), |(_, a), (_, b)| {
+            let bought = |g| good_year(v, table, g).0;
+            bought(*b).total_cmp(&bought(*a))
+        })
+        .sort(i18n.tr("tariff-col-revenue"), |(_, a), (_, b)| {
+            let raised = |g| good_year(v, table, g).1;
+            raised(*b).total_cmp(&raised(*a))
+        })
+        .show(ui, i18n, |(_, g)| {
+            good_name(i18n, &cx.catalogue.goods[usize::from(g.good)].key)
+        });
+    for (row, g) in shown {
         let gi = usize::from(g.good);
         let key = &cx.catalogue.goods[gi].key;
         ui.horizontal(|ui| {
@@ -731,6 +755,16 @@ fn partners(
         })
         .map(|(_, p)| p)
         .collect();
+    let none = shown.is_empty();
+    let shown = ListTools::new("tariff-partners", shown)
+        .filter(i18n.tr("list-partners-points"), |p| {
+            table.partner(p.country) != Fixed::ZERO
+        })
+        .filter(i18n.tr("list-partners-agreement"), |p| !p.terms.is_empty())
+        .sort(i18n.tr("tariff-col-imports"), |a, b| {
+            b.imports.total_cmp(&a.imports)
+        })
+        .show(ui, i18n, |p| country_name(i18n, &p.tag));
     let c = partner_cols(ui, i18n);
     ui.horizontal(|ui| {
         text_cell(ui, c.name, false, faint(ui, i18n.tr("tariff-col-partner")));
@@ -928,7 +962,7 @@ fn partners(
             });
         }
     }
-    if shown.is_empty() {
+    if none {
         bf_ui_kit::muted(ui, &i18n.tr("tariff-partners-none"));
     }
     if let Some(world) = cx.world {

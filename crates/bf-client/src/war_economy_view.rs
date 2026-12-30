@@ -60,6 +60,13 @@ impl WarEconomyView {
         self.pairs.iter().map(|p| p.back).sum()
     }
 
+    /// The share of the sources' levels in the conversion or converted now, per mille.
+    pub fn share(&self) -> u16 {
+        let gone = self.going() + self.converted();
+        let left: i64 = self.pairs.iter().map(|p| p.sources + p.back).sum();
+        (gone * 1000 / (gone + left).max(1)).clamp(0, 1000) as u16
+    }
+
     pub fn converted(&self) -> i64 {
         self.pairs.iter().map(|p| p.converted).sum()
     }

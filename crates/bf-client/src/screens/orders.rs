@@ -18,10 +18,9 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::Ui;
 
 use super::budget::pct;
-use super::forces::{
-    OrdersUi, Step, arms_units, confirm_step, counted, domain_key, unit_amount, unit_name,
-};
+use super::forces::{OrdersUi, Step, arms_units, counted, domain_key, unit_amount, unit_name};
 use super::government::TabContext;
+use super::list_tools::{self, ListTools};
 use crate::forces_view::{ForceRow, ForcesView, week_of};
 use crate::keys;
 use crate::orders_view::{
@@ -561,14 +560,14 @@ fn sheet(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView, view: &OrdersView
             let right = (whole - gap - left).max(NOTICES_MIN);
             bf_ui_kit::columns_by(ui, &[whole - gap - right, right], |cols| {
                 answers(&mut cols[0], cx, view, o, &asked);
-                notices(&mut cols[1], cx, view, o, &asked);
+                notices(&mut cols[1], cx, o, &asked);
             });
         } else {
             ui.scope(|ui| {
                 ui.set_max_width(left);
                 answers(ui, cx, view, o, &asked);
                 bf_ui_kit::gap(ui, space::SM);
-                notices(ui, cx, view, o, &asked);
+                notices(ui, cx, o, &asked);
             });
         }
     }
@@ -969,7 +968,7 @@ fn has_notices(o: &Orderable) -> bool {
 }
 
 /// What limits the order: a treaty's cap, the seller. No room in the budget is with the number.
-fn notices(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderable, asked: &Asked) {
+fn notices(ui: &mut Ui, cx: &mut TabContext<'_>, o: &Orderable, asked: &Asked) {
     let i18n = cx.i18n;
     ui.spacing_mut().item_spacing.y = space::SM;
     // AL1–AL3: a treaty cap by type on it.
@@ -978,10 +977,6 @@ fn notices(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
         notice(ui, cut, |ui| {
             ui.spacing_mut().item_spacing.y = space::XS;
             arms_cap(ui, cx, cap, asked);
-            // AL10: where the secret breach is made.
-            if let (true, Some(s), Some(a)) = (cap.allowed, cap.secret, view.abroad.as_ref()) {
-                super::forces::where_lines(ui, i18n, &s, a, cx.orders, cx.tag, cx.commands);
-            }
         });
     }
     if !o.abroad.is_empty() {
@@ -993,8 +988,7 @@ fn notices(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView, o: &Orderabl
 
 /// A treaty cap by type on the type being ordered (AL1–AL3): how many go in, the cap and what the
 /// country has, in the treaty's unit, and the way to the agreement. An order past it is cut to
-/// it, unless the player confirms, in two steps, that the country goes past it
-/// (`AllowArmsBreach`, a restore point first).
+/// it, unless the country goes past it, which the Agendas decide.
 fn arms_cap(ui: &mut Ui, cx: &mut TabContext<'_>, cap: &ArmsCap, asked: &Asked) {
     let i18n = cx.i18n;
     let cut = asked.kept < asked.count;
@@ -1027,50 +1021,13 @@ fn arms_cap(ui: &mut Ui, cx: &mut TabContext<'_>, cap: &ArmsCap, asked: &Asked) 
                 bf_ui_kit::small(ui, &i18n.tr("orders-arms-allowed"));
             }
         }
-        return;
     }
-    if !cut {
-        return;
-    }
-    let st = &mut *cx.orders;
-    let tag = cx.tag.to_owned();
-    let category = cap.category;
-    if st.breach_confirm {
-        let id = "orders.arms.breach";
-        let keys = ["orders-arms-breach-explain", "orders-arms-breach-yes"];
-        if let Some(sure) = confirm_step(ui, i18n, keys[0], keys[1], id) {
-            st.breach_confirm = false;
-            if sure {
-                (cx.commands).push(GameCommand::AllowArmsBreach { tag, category });
-            }
+    // Passing the cap, and where a secret breach is made, are decisions of the Agendas.
+    if cut || cap.allowed && cap.secret.is_some() {
+        let b = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("decide-in-agendas")));
+        if b.clicked() || keys::single(ui, "orders.arms.agendas", 'P', b.rect) {
+            *cx.open_agenda = Some(super::journal::ARMS);
         }
-    } else if st.secret_confirm {
-        // AL5: in secret, no public breach until the evidence is found.
-        let id = "orders.arms.secret";
-        let keys = ["orders-arms-secret-explain", "orders-arms-secret-yes"];
-        if let Some(sure) = confirm_step(ui, i18n, keys[0], keys[1], id) {
-            st.secret_confirm = false;
-            if sure {
-                (cx.commands).push(GameCommand::ConcealArmsBreach { tag, category });
-            }
-        }
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            let b = Button::ghost(&i18n.tr("orders-arms-breach"))
-                .size(ButtonSize::Small)
-                .show(ui);
-            if b.clicked() || keys::single(ui, "orders.arms.breach", 'P', b.rect) {
-                st.breach_confirm = true;
-            }
-            if cap.secret_offered {
-                let s = Button::ghost(&i18n.tr("orders-arms-secret"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if s.clicked() || keys::single(ui, "orders.arms.secret", 'S', s.rect) {
-                    st.secret_confirm = true;
-                }
-            }
-        });
     }
 }
 
@@ -1530,6 +1487,24 @@ fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
     } else {
         // With no order dated, the head of the column says it once.
         let undated = view.spare_week <= 0.0 && view.rows.iter().all(|r| dated(r).is_none());
+        // Another page led to an order: no filter may hide it.
+        if matches!(cx.orders.sought, Some((_, true))) {
+            list_tools::clear(ui.ctx(), "orders");
+        }
+        let of = |domain: Domain| move |b: &Batch| b.row.domain == domain;
+        let shown = ListTools::new("orders", batches(&view.rows))
+            .own(i18n.tr("list-orders-paid"))
+            .filter(i18n.tr("list-orders-stopped"), |b| {
+                b.row.no_maker || b.row.waiting_weeks > 0
+            })
+            .filter(i18n.tr("forces-domain-land"), of(Domain::Land))
+            .filter(i18n.tr("forces-domain-sea"), of(Domain::Sea))
+            .filter(i18n.tr("forces-domain-air"), of(Domain::Air))
+            .sort(i18n.tr("list-soonest"), |a, b| {
+                let due = |b: &Batch| dated(&b.row).unwrap_or((i32::MAX, 0));
+                due(a).cmp(&due(b))
+            })
+            .show(ui, i18n, |b| unit_name(i18n, &b.row.unit));
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             let heads = [
@@ -1544,7 +1519,7 @@ fn queue(ui: &mut Ui, cx: &mut TabContext<'_>, view: &OrdersView) {
             ];
             let heads = heads.map(|k| i18n.tr(k));
             queued_heads(ui, [&heads[0], &heads[1], &heads[2], &heads[3]]);
-            for b in &batches(&view.rows) {
+            for b in &shown {
                 row(ui, cx, view, b, undated);
             }
         });

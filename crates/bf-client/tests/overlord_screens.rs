@@ -42,14 +42,14 @@ fn the_empire_reads_by_its_bonds_and_its_whole_gdp() {
             "País inteiro, com as colônias",
             "com as colônias: US$",
             " · Domínio",
-            "Contas externas em janeiro",
+            "O ano completo aparece em janeiro",
         ),
         (
             "en",
             "Whole country, colonies included",
             "colonies included: ",
             " · Dominion",
-            "External accounts appear in January",
+            "The full year appears in January",
         ),
     ] {
         let user = std::env::temp_dir().join(format!("bf-empire-{locale}-{}", std::process::id()));

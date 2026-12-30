@@ -314,6 +314,7 @@ method-classroom = Classroom
 method-secondary_classes = Secondary classes
 method-lecture_halls = Lecture halls and laboratories
 method-general_hospital = General hospital
+method-monument = Monument works
 method-research_institute = Research institute
 method-tenements = Tenements and blocks
 

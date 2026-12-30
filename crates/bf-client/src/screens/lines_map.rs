@@ -20,6 +20,7 @@ use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
 use crate::map::power_lines::{Target, Wires};
 use crate::power_view::{MapLine, PowerView, Standing};
+use crate::waiting as orders;
 use crate::works_view::WorksView;
 use crate::world::World;
 
@@ -433,10 +434,17 @@ fn card(
         });
     });
     match (wires.picked, wires.from) {
-        (Some(states), _) => match work {
-            Some(row) => going_up(ui, src, view, (states, row), waiting, &mut out),
-            None => chosen(ui, src, view, states, &mut out),
-        },
+        (Some(states), _) => {
+            let ids = states.map(|s| (s + 1) as u16);
+            crate::refusals::here(ui, i18n, Some(src.world), |r| {
+                matches!(r, crate::refusals::Dropped::Line { states, .. }
+                    if *states == ids || [states[1], states[0]] == ids)
+            });
+            match work {
+                Some(row) => going_up(ui, src, view, (states, row), waiting, &mut out),
+                None => chosen(ui, src, view, states, &mut out),
+            }
+        }
         (None, Some(from)) => {
             let under = src.seen.iter().filter(|p| rect.expand(NODE).contains(**p));
             let outside = src.outside + under.count();
@@ -742,6 +750,14 @@ fn order(
     if say_verdict(ui, i18n, (o, to), src.works, "line.map.plant") {
         out.order_plant = Some(o.to);
     }
+    if let Some(d) = super::works_lines::ordered(ui.ctx(), o.border) {
+        let state = |s: u16| name(i18n, src.world, usize::from(s).saturating_sub(1));
+        let ends = [("from", arg(state(o.from))), ("to", arg(state(o.to)))];
+        orders::row(ui, i18n, "map", &d, &i18n.tr_args("lines-way", &ends));
+        works_link(ui, i18n, o.border, out);
+        return;
+    }
+    orders::from_line(ui, i18n, orders::Order::Line);
     let card = ui.max_rect().expand(space::LG);
     ui.horizontal_wrapped(|ui| {
         let build = build_button(ui, i18n, o);

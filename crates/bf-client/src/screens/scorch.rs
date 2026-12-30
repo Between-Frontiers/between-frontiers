@@ -11,6 +11,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui};
 
 use super::journal::Response;
+use super::list_tools::ListTools;
 use crate::keys;
 use crate::text::{country_article, country_name};
 use crate::war_view::{Scorch, WarView};
@@ -108,6 +109,13 @@ pub fn show(
                 ),
             );
         }
+        let shown = ListTools::new("scorch-regions", s.regions.iter().collect())
+            .sort(i18n.tr("scorch-col-levels"), |a, b| b.levels.cmp(&a.levels))
+            .sort(i18n.tr("scorch-col-output"), |a, b| {
+                b.output.total_cmp(&a.output)
+            })
+            .sort(i18n.tr("scorch-col-weeks"), |a, b| b.weeks.cmp(&a.weeks))
+            .show(ui, i18n, |r| super::war::state_name(i18n, world, r.state));
         egui::Grid::new("scorch-regions")
             .num_columns(if alike { 3 } else { 5 })
             .striped(true)
@@ -128,7 +136,7 @@ pub fn show(
                         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("scorch-burn-note")));
                 }
                 ui.end_row();
-                for r in &s.regions {
+                for r in shown {
                     ui.label(super::war::state_name(i18n, world, r.state));
                     ui.label(i18n.int(r.levels));
                     ui.label(super::budget::pct(i18n, r.output * 100.0, 1));
@@ -142,7 +150,14 @@ pub fn show(
     }
     if !s.burned.is_empty() {
         bf_ui_kit::heading(ui, &i18n.tr("scorch-burned"));
-        for b in &s.burned {
+        let shown = ListTools::new("scorch-burned", s.burned.iter().collect())
+            .sort(i18n.tr("list-newest"), |a, b| b.day.cmp(&a.day))
+            .sort(i18n.tr("scorch-col-levels"), |a, b| b.levels.cmp(&a.levels))
+            .show(ui, i18n, |b| {
+                let to = country_name(i18n, &b.to);
+                format!("{} {to}", super::war::state_name(i18n, world, b.state))
+            });
+        for b in shown {
             bf_ui_kit::small(
                 ui,
                 &i18n.tr_args(

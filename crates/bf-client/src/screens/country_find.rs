@@ -137,13 +137,8 @@ fn find(
             st.open = false;
         }
     });
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "find-country-count",
-            &[("n", bf_i18n::Arg::Num(found.len() as f64))],
-        ),
-    );
+    let all = listed(world, except).count();
+    bf_ui_kit::small(ui, &super::list_tools::count(i18n, found.len(), all));
     egui::ScrollArea::vertical()
         .id_salt((id, "find"))
         .max_height(160.0)

@@ -10,6 +10,8 @@ use bf_sim::econ::Catalogue;
 use bf_sim::research::{EFFECTS, Stage, TechTree};
 use bf_sim::war::Military;
 
+use crate::text::folded;
+
 /// Unit generations that technology `t` brings into service: (unit key, generation index),
 /// where it is the last requirement added (the base type, or a later generation).
 pub fn units(military: &Military, t: usize) -> Vec<(String, usize)> {
@@ -92,22 +94,6 @@ pub fn gains(i18n: &I18n, tree: &TechTree, t: usize) -> Vec<String> {
     out
 }
 
-/// Folds a name for search: lower case, accents off.
-pub fn fold(s: &str) -> String {
-    s.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            c => c,
-        })
-        .collect()
-}
-
 /// The technologies whose name, or the name of something they open (a method, its building,
 /// a good, a unit), holds `query`: the way back from what the player wants to the technology
 /// behind it. Empty for a blank query.
@@ -118,11 +104,11 @@ pub fn search(
     military: Option<&Military>,
     query: &str,
 ) -> BTreeSet<usize> {
-    let q = fold(query.trim());
+    let q = folded(query.trim());
     if q.is_empty() {
         return BTreeSet::new();
     }
-    let hit = |s: String| fold(&s).contains(&q);
+    let hit = |s: String| folded(&s).contains(&q);
     let mut out = BTreeSet::new();
     for (t, tech) in tree.techs.iter().enumerate() {
         let found = hit(i18n.tr(&format!("tech-{}", tech.key)))
@@ -153,6 +139,6 @@ mod tests {
 
     #[test]
     fn a_search_folds_case_and_accents() {
-        assert_eq!(fold("Alumínio Ção"), "aluminio cao");
+        assert_eq!(folded("Alumínio Ção"), "aluminio cao");
     }
 }

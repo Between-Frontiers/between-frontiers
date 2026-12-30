@@ -8,8 +8,8 @@
 mod shots;
 
 use bf_ui_kit::figures::{
-    Band, Bands, Bar, Cell, CompareRow, Group, Head, NONE, Part, RankedBars, Sides, Stat,
-    Threshold, compare, meter, seal, share_bar, sides, summary,
+    Band, Bands, Bar, Cell, CompareRow, Dot, Group, Head, NONE, Part, RankedBars, Sides, Stat,
+    Threshold, compare, dots, meter, seal, share_bar, sides, summary,
 };
 use bf_ui_kit::months::Months;
 use bf_ui_kit::orders::{
@@ -19,8 +19,8 @@ use bf_ui_kit::polity::{Asking, Level, Person, Standing, block_head, opened, par
 use bf_ui_kit::tables::{Choice, Choices, Sign, beside, signs};
 use bf_ui_kit::tokens::{color, dossier, space};
 use bf_ui_kit::{
-    Trend, collapse, columns, heading, link, noted, page_tabs, segmented, small, stat_row_label,
-    tree, warn, warn_link, warn_row,
+    Trend, collapse, columns, heading, link, list, noted, page_tabs, segmented, small,
+    stat_row_label, tree, warn, warn_link, warn_row,
 };
 use egui::Ui;
 use egui_kittest::Harness;
@@ -41,6 +41,25 @@ fn numbers(ui: &mut Ui) {
         warn(ui, "Faltam 2 mil fuzis: a munição dura 0,9 semana.");
         let line = "4º mês · produção −10 % · 0 de 12";
         warn_row(ui, "Crise econômica →", line);
+    });
+    block(ui, "F6 Métodos de produção", |ui| {
+        use bf_ui_kit::methods::{Gate, Sign, strip};
+        let sign = |key, in_use, fixed, gate, count| Sign {
+            key,
+            in_use,
+            fixed,
+            gate,
+            count,
+            said: key,
+        };
+        let signs = [
+            sign("lecture_halls", true, false, Gate::Open, "12"),
+            sign("automatic_loom", true, true, Gate::Open, "3"),
+            sign("assembly_line", false, false, Gate::Open, "0"),
+            sign("electric_arc", false, false, Gate::Short, "0"),
+            sign("computerized_campus", false, false, Gate::Locked, "0"),
+        ];
+        strip(ui, &signs);
     });
     block(ui, "C1 · A1 Resumo", |ui| {
         let stats = [
@@ -231,6 +250,20 @@ fn lists(ui: &mut Ui) {
             .all("Todas as classes")
             .show(ui);
     });
+    block(ui, "A8b Pontos, diferença pequena", |ui| {
+        let items = [
+            ("Camponeses", "3,04", 3.04),
+            ("Operários", "2,61", 2.61),
+            ("Funcionários e comerciários", "2,18", 2.18),
+        ]
+        .map(|(label, value, amount)| Dot {
+            label,
+            value,
+            amount,
+            tip: "",
+        });
+        dots(ui, &items, Some(("média", 2.7)));
+    });
     block(ui, "A9b Sinais de um alarme", |ui| {
         let sign = |joins, label, now, limit, lit| Sign {
             joins,
@@ -293,6 +326,23 @@ fn lists(ui: &mut Ui) {
             small(ui, "Crédito mais barato para as empresas.");
         });
     });
+    block(ui, "L1 Ferramentas de lista", |ui| {
+        let words = list::Words {
+            search: "Buscar…",
+            show: "Mostrar",
+            sort: "Ordenar por",
+            turns: false,
+        };
+        let filters = ["tudo", "só as colônias"].map(String::from);
+        let sorts = ["ordem do jogo", "A a Z"].map(String::from);
+        let mut state = list::State::default();
+        list::tools(ui, "gallery", &mut state, &words, &filters, &sorts, |_| {
+            "160 de 160".to_owned()
+        });
+    });
+    block(ui, "L3 Lista vazia", |ui| {
+        list::none(ui, "Nenhum item com essa busca ou esse filtro.", "Limpar");
+    });
     block(ui, "C3 a C5 Recolhido", |ui| {
         collapse(ui, "gallery.fold", "8 grupos indiferentes");
     });
@@ -320,7 +370,7 @@ fn graph(ui: &mut Ui) {
     tree::way(ui, area, &line, 1.0, 2.0, 0.0);
     tree::number(ui, area, step, 1.0, 1, false);
     tree::number(ui, area, goal, 1.0, 2, true);
-    tree::stop(ui, area, goal);
+    tree::stop(ui, area, goal, &[]);
     tree::goal(ui, area, goal, 1.0);
     let at = goal.min + egui::vec2(6.0, 14.0);
     let id = ui.scope_id().with("programme");

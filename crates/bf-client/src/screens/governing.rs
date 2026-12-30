@@ -143,7 +143,7 @@ fn pending(ui: &Ui, cx: &TabContext<'_>, view: &LawsView) -> Vec<usize> {
         .flat_map(|l| &l.pending)
         .map(|&l| usize::from(l))
         .collect();
-    let sent = super::laws::sent(ui.ctx(), cx.tag, cx.snap.tick);
+    let sent = super::laws::sent(ui.ctx(), cx.tag, cx.snap);
     all.extend(sent.filter(|l| !all.contains(l)));
     all
 }

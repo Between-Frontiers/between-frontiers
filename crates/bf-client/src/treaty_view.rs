@@ -137,6 +137,29 @@ pub struct Weighed {
     /// FN9 (`Switches::coalition_peace`): the peace of two coalitions, member by member; empty
     /// for a proposal with one country a side or with the switch off.
     pub members: Vec<MemberPart>,
+    /// The war the two are on opposite sides of.
+    pub war: Option<WarBetween>,
+    /// With [`Bar::Country`]: how far the other side is from the fall that would make it sign.
+    pub standing: Option<crate::war_view::Standing>,
+}
+
+/// What a proposal of the enemy's offers, when signing it ends the war.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EnemyOffer {
+    /// It surrenders: it joins the player's country, whole.
+    Annexed,
+    /// It gives, and asks for nothing but the peace.
+    Yields,
+    /// Any other peace.
+    Peace,
+}
+
+/// The war between the two parties of a proposal: who leads each side. Any agreement signed
+/// between the two leaders ends it (`war::fight::signed_peace`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WarBetween {
+    pub our_leader: String,
+    pub their_leader: String,
 }
 
 /// FN9: one member's part of the peace of two coalitions.
@@ -156,6 +179,12 @@ pub struct MemberPart {
 }
 
 impl Weighed {
+    /// Whether signing it ends the war between the two; `None` when they are not at war.
+    pub fn ends_war(&self, me: &str) -> Option<bool> {
+        let w = self.war.as_ref()?;
+        Some(w.our_leader == me && w.their_leader == self.other)
+    }
+
     /// PG1: a treasury cannot pay at sight what the proposal asks of it, and it is not signed.
     pub fn unpaid(&self) -> bool {
         let over = |n: &ClauseNote| n.at_sight.iter().any(|a| a.over > Fixed::ZERO);
@@ -352,8 +381,32 @@ pub fn weigh(
             .and_then(|today| treaty_table::blocked(world, me, other, proposal, today)),
         notes,
         members: Vec::new(),
+        war: war_between(world, me, other),
+        standing: None,
         proposal: proposal.clone(),
     }
+}
+
+/// The war that has `me` and `other` on opposite sides, by its leaders.
+pub fn war_between(world: &GameWorld, me: &str, other: &str) -> Option<WarBetween> {
+    let (m, o) = (index_of(world, me)?, index_of(world, other)?);
+    let (ours, theirs) = world.war.conflicts.wars.iter().find_map(|w| {
+        if w.side_a.contains(&m) && w.side_b.contains(&o) {
+            Some((&w.side_a, &w.side_b))
+        } else if w.side_b.contains(&m) && w.side_a.contains(&o) {
+            Some((&w.side_b, &w.side_a))
+        } else {
+            None
+        }
+    })?;
+    let tag = |side: &[u16]| {
+        let (_, c) = world.countries.iter().nth(usize::from(*side.first()?))?;
+        Some(c.tag.clone())
+    };
+    Some(WarBetween {
+        our_leader: tag(ours)?,
+        their_leader: tag(theirs)?,
+    })
 }
 
 /// The parties a clause's side names in `p`.
@@ -433,6 +486,37 @@ pub struct OpenLine {
     pub land: Option<LandSold>,
 }
 
+impl OpenLine {
+    /// What the enemy that sent it to `me` offers; `None` when signing it ends no war.
+    pub fn peace(&self, me: &str) -> Option<EnemyOffer> {
+        self.weighed.ends_war(me).filter(|ends| *ends)?;
+        let p = &self.weighed.proposal;
+        let gives = |c: &bf_sim::treaty::Clause| named(p, &c.giver).contains(&self.from);
+        let one_sided = |c: &&bf_sim::treaty::Clause| !matches!(c.giver, Side::All);
+        let ends = self.weighed.gone.iter().any(|(gone, _)| *gone == self.from);
+        let mut given = p.clauses.iter().filter(one_sided).peekable();
+        Some(
+            if ends || (p.clauses.iter()).any(|c| matches!(c.kind, ClauseKind::Union) && gives(c)) {
+                EnemyOffer::Annexed
+            } else if given.peek().is_some() && given.all(gives) {
+                EnemyOffer::Yields
+            } else {
+                EnemyOffer::Peace
+            },
+        )
+    }
+}
+
+impl TableView {
+    /// The peace `enemy` has put before the player, waiting for the answer.
+    pub fn peace_from(&self, enemy: &str) -> Option<(&OpenLine, EnemyOffer)> {
+        self.incoming
+            .iter()
+            .filter(|l| l.from == enemy)
+            .find_map(|l| Some((l, l.peace(&self.me)?)))
+    }
+}
+
 /// A sale of land on the table (RV3c), in real dollars.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LandSold {
@@ -507,6 +591,14 @@ pub struct ClosedLine {
     pub to: String,
     pub date: Date,
     pub outcome: Outcome,
+}
+
+impl ClosedLine {
+    /// The day the same proposal of `me` may be sent again; any other may be sent at once.
+    pub fn back(&self, me: &str) -> Option<Date> {
+        let held = matches!(self.outcome, Outcome::Refused(_) | Outcome::Lapsed);
+        (held && self.from == me).then(|| Date::from_days(self.date.to_days() + CLOSED_DAYS))
+    }
 }
 
 /// The table as the journal shows it.

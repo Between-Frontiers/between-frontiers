@@ -5,6 +5,7 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
+use bf_sim::order_dates::Dated;
 use bf_ui_kit::figures::{self, Cell, CompareRow, Head, NONE};
 use bf_ui_kit::tokens::{size, space};
 use bf_ui_kit::{Button, ButtonSize, ink};
@@ -15,7 +16,10 @@ use super::government::TabContext;
 use super::works::{BAR, Columns, ROW, cell, name_cell, progress_bar, ready, share, state_name};
 use crate::keys;
 use crate::lines_view::{Border, LineOffer, LineRow, LinesView, Nothing};
+use crate::refusals;
+use crate::waiting;
 use crate::works_view::{BuildKind, WorksView};
+use crate::world::World;
 
 /// Lines offered before the rest is folded.
 const FIRST: usize = 6;
@@ -339,8 +343,17 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
     if std::mem::take(&mut cx.works.lines.to_section) {
         ui.scroll_to_rect(title.rect, Some(Align::Min));
     }
-    bf_ui_kit::small(ui, &i18n.tr("lines-note"));
+    let note = bf_ui_kit::small(ui, &i18n.tr("lines-note"));
+    crate::forecast::noted(note, i18n, crate::forecast::Closes::Week);
     going_up(ui, cx, &view.going_up);
+    for d in waiting::given(ui.ctx(), waiting::Order::Line) {
+        let o = view.all.iter().find(|o| is_for(&d, o.border));
+        let what = match o {
+            Some(o) => way(i18n, cx, o.from, o.to),
+            None => i18n.tr("lines-title"),
+        };
+        waiting::row(ui, i18n, "works", &d, &what);
+    }
     bf_ui_kit::gap(ui, space::SM);
     if let Some(why) = view.nothing {
         nothing(ui, cx, why, &view.tech);
@@ -394,6 +407,17 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &LinesView) {
             table(ui, cx, &rest, (&form, ""), top);
         }
     }
+}
+
+fn is_for(d: &Dated, border: Border) -> bool {
+    matches!(d.command, GameCommand::BuildLine { a, b, .. }
+        if (a.min(b), a.max(b)) == (border.0.min(border.1), border.0.max(border.1)))
+}
+
+/// The order for the line of `border` that waits for its day.
+pub(super) fn ordered(ctx: &egui::Context, border: Border) -> Option<Dated> {
+    let mut all = waiting::given(ctx, waiting::Order::Line).into_iter();
+    all.find(|d| is_for(d, border))
 }
 
 /// The line costs less than plants at the other end.
@@ -728,6 +752,17 @@ fn table(
     if say_verdict(ui, i18n, (o, to), works, "works.lines.plant") {
         cx.works.order_plant(works, o.to);
     }
+    if let Some(d) = ordered(ui.ctx(), o.border) {
+        // The way to take it back is over the offers, with the others given.
+        let given = bf_ui_kit::small(ui, &waiting::given_text(i18n, &d, &texts[k].1[0]));
+        if let Some(row) = row {
+            let ends = [said, given.rect.bottom() + space::SM];
+            cx.works.lines.found_offer(ui, o.border, row, ends);
+        }
+        return;
+    }
+    waiting::from_line(ui, i18n, waiting::Order::Line);
+    not_taken(ui, i18n, cx.world, o.border);
     let build = build_button(ui, i18n, o);
     if let Some(row) = row {
         let ends = [said, build.rect.bottom() + space::SM];
@@ -743,6 +778,16 @@ fn table(
         });
         cx.works.lines.picked = None;
     }
+}
+
+/// Today's refusal of a line on `border`.
+pub fn not_taken(ui: &mut Ui, i18n: &I18n, world: Option<&World>, border: (u32, u32)) {
+    refusals::here(
+        ui,
+        i18n,
+        world,
+        |r| matches!(r, refusals::Dropped::Line { border: b, .. } if *b == border),
+    );
 }
 
 /// Which line was picked, what it is, what it loses and when it would be ready.

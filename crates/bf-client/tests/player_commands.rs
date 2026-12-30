@@ -45,8 +45,8 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "LiteracyCampaign",
-        command: id::TAB_BUDGET,
-        files: &["screens/budget.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/campaign.rs"],
     },
     Surface {
         variant: "SetMigrationLaw",
@@ -112,6 +112,21 @@ const PLAYER: &[Surface] = &[
         variant: "SetComposition",
         command: id::TAB_FORCES,
         files: &["screens/forces.rs"],
+    },
+    Surface {
+        variant: "MergeContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/contingents.rs"],
+    },
+    Surface {
+        variant: "SplitContingents",
+        command: id::TAB_FORCES,
+        files: &["screens/contingents.rs"],
+    },
+    Surface {
+        variant: "NameContingent",
+        command: id::TAB_FORCES,
+        files: &["screens/contingents.rs"],
     },
     Surface {
         variant: "DisbandForces",
@@ -320,18 +335,18 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "AllowArmsBreach",
-        command: id::TAB_FORCES,
-        files: &["screens/forces.rs", "screens/game.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "ConcealArmsBreach",
-        command: id::TAB_FORCES,
-        files: &["screens/forces.rs", "screens/game.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "ArmsAbroad",
-        command: id::TAB_FORCES,
-        files: &["screens/forces.rs"],
+        command: id::JOURNAL,
+        files: &["screens/forces.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "DenounceArms",
@@ -395,8 +410,8 @@ const PLAYER: &[Surface] = &[
     },
     Surface {
         variant: "SetCapitalControls",
-        command: id::TAB_MONEY,
-        files: &["screens/gold.rs"],
+        command: id::JOURNAL,
+        files: &["screens/game.rs", "screens/agenda_decisions.rs"],
     },
     Surface {
         variant: "SetCrisisResponse",
@@ -408,24 +423,12 @@ const PLAYER: &[Surface] = &[
 /// Variants the player does not give from a screen with a key, and why.
 const EXCEPTIONS: &[(&str, &str)] = &[
     (
-        "MergeContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "SplitContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
         "RegroupContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
     ),
     (
         "DisbandContingents",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
-    ),
-    (
-        "NameContingent",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
     ),
     (
         "MoveContingents",
@@ -441,7 +444,7 @@ const EXCEPTIONS: &[(&str, &str)] = &[
     ),
     (
         "SetContingentSize",
-        "the rule `contingents` is off and its screen, in the Defence folder, comes in a PR of its own",
+        "the rule `contingents`: its button, in the Defence folder, comes in a PR of its own",
     ),
     (
         "AnswerStrike",

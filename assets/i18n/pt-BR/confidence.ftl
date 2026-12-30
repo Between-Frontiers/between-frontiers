@@ -55,6 +55,7 @@ conf-reading = Leitura de { $date }, no dia do investimento
 conf-reading-curves = As curvas vão de { $from } a { $to }
 conf-months-range = Nos meses da curva: mínimo { $low } em { $low_month }, máximo { $high } em { $high_month }.
 conf-years = Por ano, na leitura do janeiro que o encerrou.
+conf-years-when = As curvas por ano aparecem em janeiro de { $year }.
 conf-profit = Lucro das fábricas na semana
 conf-tip-profit = Valor adicionado menos salários de todas as fábricas na última semana. Tendência: { $trend }. Níveis dando prejuízo: { $losing }.
 conf-unemployment = Fora do emprego assalariado

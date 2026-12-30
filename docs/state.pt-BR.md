@@ -514,7 +514,13 @@ Nota do autor: "uma lista de prioridades que o jogador define e em que pode orde
   lista ficam depois dela, na ordem de chegada. `None` volta à ordem de chegada.
 - **Obra nova e cancelamento:** `AddWork { tag, state, kind }` põe uma obra pública escolhida pelo
   jogador no fim da sua ordem (o custo é o da regra da obra; a categoria do tipo diz de que parte do
-  orçamento ela sai). `CancelWork { tag, work }` tira a obra; os pontos pagos se perdem.
+  orçamento ela sai). `CancelWork { tag, work }` tira a obra; os pontos pagos se perdem. Entre
+  obras iguais sai a última da fila, a menos adiantada.
+- **O que a tela mostra:** a simulação só põe a fila na ordem fixada na entrega da semana; a tela
+  lê uma cópia já nessa ordem. A data de cada obra vem de repetir a entrega semanal nessa cópia, com
+  os pontos de construção da última semana, até 10 anos à frente (`bf-client/src/works_forecast.rs`).
+  O diário e o painel lateral leem a mesma conta: uma obra tem um prazo só no jogo inteiro.
+  Estado ocupado não aparece para obra nova, porque a simulação a recusaria.
 - **Como convive com `SetPublicPriority`:** a prioridade por categoria continua decidindo quanto
   do dinheiro acima da reserva vai a cada categoria e, portanto, que obras novas a regra propõe
   todo mês. A ordem fixada só decide quem recebe primeiro os pontos de construção da semana entre

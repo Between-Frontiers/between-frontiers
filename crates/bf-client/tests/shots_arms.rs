@@ -75,6 +75,16 @@ fn arms_caps() {
             h.run_steps(2);
         }
         shot(&mut h, "arms", &format!("240-arms-order-{name}"));
+        // The way to the Agendas, where the cap is passed.
+        click_containing(
+            &mut h,
+            if locale == "en" {
+                "Decide in the Agendas"
+            } else {
+                "Decidir nas Agendas"
+            },
+        );
+        shot(&mut h, "arms", &format!("246-arms-decision-{name}"));
         click_containing(&mut h, pass);
         for _ in 0..2 {
             h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::PageDown);
@@ -102,8 +112,6 @@ fn arms_caps() {
         shot(&mut h, "arms", &format!("245-arms-secret-ask-{name}"));
         // The Agendas: the agreements, the denunciation of the arms limits asked.
         h.key_press(egui::Key::Escape);
-        h.run_steps(4);
-        h.key_press(egui::Key::J);
         h.run_steps(4);
         // The agreements' button, once on screen: the screen's title is the same words alone.
         for _ in 0..10 {

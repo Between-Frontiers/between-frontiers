@@ -25,6 +25,7 @@ use laplace_schelling::calendar::Date;
 
 use super::government::TabContext;
 use crate::keys::{self, Tip};
+use crate::refusals;
 use crate::text::money;
 use crate::works_view::{WorkRow, WorksView};
 
@@ -62,6 +63,8 @@ pub struct WorksUi {
     pub private_open: bool,
     /// The power lines.
     pub lines: super::works_lines::LinesUi,
+    /// The lens of works asked for this frame.
+    pub build: bool,
     /// "Mandar construir" is to come into view.
     to_new: bool,
 }
@@ -102,8 +105,13 @@ pub(super) fn ready(i18n: &I18n, today: Date, weeks: i64) -> String {
     )
 }
 
+/// [`ready`], or what is said of a work whose date is past what is looked ahead.
+fn dated(i18n: &I18n, today: Date, weeks: Option<i64>) -> String {
+    weeks.map_or_else(|| i18n.tr("works-ready-far"), |w| ready(i18n, today, w))
+}
+
 /// What holds the queue back, in a sentence; `None` when nothing does.
-fn bottleneck_line(i18n: &I18n, v: &WorksView) -> Option<String> {
+pub(super) fn bottleneck_line(i18n: &I18n, v: &WorksView) -> Option<String> {
     let key = match v.bottleneck {
         Bottleneck::None => return None,
         Bottleneck::Cement => "works-held-cement",
@@ -239,7 +247,8 @@ impl Columns {
     pub(super) fn new(width: f32) -> Self {
         let num = 34.0;
         let progress = BAR + 56.0;
-        let ready = 150.0;
+        // "stopped: occupied territory", in both languages.
+        let ready = 196.0;
         let rest = (width - num - progress - ready - Self::BUTTONS).max(200.0);
         Self {
             num,
@@ -267,6 +276,11 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.spacing_mut().item_spacing.y = space::XS;
 
     super::works_folder::strip(ui, cx, &view);
+    // The lens over the map is where works are ordered and put in order.
+    let open = i18n.tr("build-open");
+    let b = Button::primary(&open).size(ButtonSize::Small).show(ui);
+    let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-open-tip")));
+    cx.works.build |= b.clicked() || keys::single(ui, "works.build", 'M', b.rect);
     // 1. How the queue goes.
     let width = ui.available_width();
     ui.horizontal_wrapped(|ui| {
@@ -492,17 +506,19 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
         let when = if r.stopped {
             i18n.tr("works-stopped-occupied")
         } else {
-            ready(i18n, today, r.weeks)
+            dated(i18n, today, r.weeks)
         };
         cell(ui, top, x, cols.ready, &when, tint, false);
-        let tip = i18n.tr_args(
-            "works-ready-tip",
-            &[
-                ("weeks", arg(r.weeks.to_string())),
-                ("full", arg(r.weeks_full.to_string())),
-                ("cost", arg(money(i18n, r.cost_left))),
-            ],
-        );
+        let cost = ("cost", arg(money(i18n, r.cost_left)));
+        let tip = match r.weeks {
+            Some(weeks) => {
+                let weeks = ("weeks", Arg::Num(weeks as f64));
+                let full = ("full", Arg::Num(r.weeks_full as f64));
+                i18n.tr_args("works-ready-tip", &[weeks, full, cost])
+            }
+            None if r.stopped => i18n.tr_args("works-stopped-tip", &[cost]),
+            None => i18n.tr_args("works-ready-far-tip", &[cost]),
+        };
         ui.interact(
             Rect::from_min_size(egui::pos2(x, top), vec2(cols.ready, ROW)),
             ui.make_persistent_id(("works-ready", i)),
@@ -552,10 +568,19 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 }
             },
         );
-        if cx.works.cancel == Some(r.key) {
+        // Of works alike the last leaves the queue: it is asked under that one.
+        if cx.works.cancel == Some(r.key) && !keys_now[i + 1..].contains(&r.key) {
+            let alike = keys_now[..i].contains(&r.key);
             ui.horizontal_wrapped(|ui| {
                 ui.add_space(cols.num);
-                bf_ui_kit::warn(ui, &i18n.tr("works-cancel-explain"));
+                bf_ui_kit::warn(
+                    ui,
+                    &i18n.tr(if alike {
+                        "works-cancel-explain-last"
+                    } else {
+                        "works-cancel-explain"
+                    }),
+                );
                 let yes = Button::danger(&i18n.tr("works-cancel-yes"))
                     .size(ButtonSize::Small)
                     .show(ui);
@@ -645,7 +670,7 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
                     &if p.stopped {
                         i18n.tr("works-stopped-occupied")
                     } else {
-                        ready(i18n, today, p.weeks)
+                        dated(i18n, today, p.weeks)
                     },
                     tint,
                     false,
@@ -666,16 +691,7 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     if std::mem::take(&mut cx.works.to_new) {
         ui.scroll_to_rect(title.rect, Some(Align::Min));
     }
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "works-new-note",
-            &[
-                ("weeks", arg(view.new_weeks.to_string())),
-                ("ready", arg(ready(i18n, today, view.new_weeks))),
-            ],
-        ),
-    );
+    bf_ui_kit::small(ui, &i18n.tr("works-new-note"));
     // The state chosen on the map: only what fits there is listed, until every state is asked
     // for again.
     if let Some(s) = cx.works.state {
@@ -719,6 +735,10 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     } else {
         &view.buildable
     };
+    // A building with no room left leaves the list: the refusal stands over it.
+    refusals::here(ui, i18n, cx.world, |r| {
+        matches!(r, refusals::Dropped::Work { .. })
+    });
     if list.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("works-nothing-buildable"));
         return;
@@ -838,7 +858,7 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
             top,
             x + space::MD,
             120.0,
-            &ready(i18n, today, view.new_weeks),
+            &dated(i18n, today, view.new_weeks(o.points)),
             tint,
             false,
         );
@@ -860,6 +880,14 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
                         btn.rect,
                     )
                 {
+                    // The order without the works that left it: a new work like one of them
+                    // would take its place, not the end.
+                    if draft.as_ref().map_or(view.ordered, Option::is_some) {
+                        cx.commands.push(GameCommand::SetWorksOrder {
+                            tag: cx.tag.to_owned(),
+                            order: Some(keys_now.clone()),
+                        });
+                    }
                     cx.commands.push(GameCommand::AddWork {
                         tag: cx.tag.to_owned(),
                         region: o.region,

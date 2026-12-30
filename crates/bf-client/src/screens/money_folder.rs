@@ -18,6 +18,7 @@ use super::government::TabContext;
 use super::money::RATE_STEP;
 use crate::government::GovernmentView;
 use crate::keys::{self, Tip};
+use crate::waiting::Order;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -99,6 +100,32 @@ pub fn head(
     ui: &mut Ui,
     i18n: &I18n,
     lever: Lever,
+    texts: (&str, &str, &str),
+    holder: Holder,
+    why: &str,
+) -> Option<Act> {
+    let (family, id) = letter(lever);
+    head_of(ui, i18n, (family, id, folder_of(lever)), texts, holder, why)
+}
+
+/// The seal and the key tips of the defence levers whose value tells whose they are: only the
+/// player's commands write them, and `None` is the folder's account.
+pub const COMPOSITION: Mark = ('K', "composition", "folder-defence");
+pub const SCHOOL: Mark = ('O', "school", "folder-defence");
+pub const REQUISITION: Mark = ('F', "requisition", "folder-defence");
+pub const EXPEDITION: Mark = ('E', "expedition", "folder-defence");
+pub const WAR_ECONOMY: Mark = ('F', "war_economy", "folder-defence");
+/// The income tax, the same way (`Budget::tax_auto`).
+pub const INCOME_TAX: Mark = ('T', "tax", "folder-treasury");
+
+/// The letter of a lever's controls, its stable name and the name of its folder.
+pub type Mark = (char, &'static str, &'static str);
+
+/// [`head`] of a lever that has no [`Lever`] of its own.
+pub fn head_of(
+    ui: &mut Ui,
+    i18n: &I18n,
+    (family, id, folder): Mark,
     (name, value, tip): (&str, &str, &str),
     holder: Holder,
     why: &str,
@@ -108,7 +135,7 @@ pub fn head(
     ui.horizontal(|ui| {
         let (seal, tone) = match holder {
             Holder::Player => ("folder-seal-yours", Tone::Accent),
-            Holder::Folder => (folder_of(lever), Tone::Neutral),
+            Holder::Folder => (folder, Tone::Neutral),
             Holder::Bank => ("folder-seal-bank", Tone::Neutral),
         };
         bf_ui_kit::badge(ui, &i18n.tr(seal), tone);
@@ -121,7 +148,6 @@ pub fn head(
             let button = Button::secondary(&i18n.tr(label))
                 .size(ButtonSize::Small)
                 .show(ui);
-            let (family, id) = letter(lever);
             // What the button is for, to who hears the page instead of seeing it.
             let said = format!("{}: {name}", i18n.tr(label));
             button
@@ -137,6 +163,15 @@ pub fn head(
         bf_ui_kit::small(ui, why);
     }
     act
+}
+
+/// [`Holder`] of a lever whose fixed value is the player's.
+pub fn by_value(fixed: bool) -> Holder {
+    if fixed {
+        Holder::Player
+    } else {
+        Holder::Folder
+    }
 }
 
 /// The levers as the player left them this tick.
@@ -232,7 +267,7 @@ pub fn take(cx: &mut TabContext<'_>, v: &GovernmentView, lever: Lever) {
         // The folder leaves gold; a government that takes the lever starts by holding on.
         Lever::GoldPosture => {
             let posture = Posture::Defend;
-            cx.drafts.posture = Some(posture);
+            cx.draft_posture(posture);
             GameCommand::SetGoldPosture { tag, posture }
         }
         Lever::CapitalControls => {
@@ -241,7 +276,15 @@ pub fn take(cx: &mut TabContext<'_>, v: &GovernmentView, lever: Lever) {
                 .as_ref()
                 .and_then(|g| g.capital.as_ref())
                 .is_some_and(|c| c.controls);
-            cx.drafts.controls = Some(Some(on));
+            // One that waits for its day changes nothing yet: the page says it was given.
+            if cx
+                .snap
+                .waiting
+                .counts_from(Order::CapitalControls)
+                .is_none()
+            {
+                cx.drafts.controls = Some(Some(on));
+            }
             GameCommand::SetCapitalControls { tag, on }
         }
         // The other tabs' (`trade_folder`, `defence_folder`).
@@ -258,10 +301,7 @@ pub fn give_back(cx: &mut TabContext<'_>, lever: Lever) {
         Lever::PolicyRate => cx.drafts.rate = Some(None),
         Lever::Issuance => cx.drafts.issuance = Some(None),
         Lever::GoldPosture => cx.drafts.posture = Some(Posture::Rule),
-        Lever::CapitalControls => {
-            cx.drafts.controls = Some(None);
-            cx.drafts.controls_confirm = false;
-        }
+        Lever::CapitalControls => cx.drafts.controls = Some(None),
         // The other tabs' (`trade_folder`, `defence_folder`).
         _ => return,
     }
@@ -469,7 +509,9 @@ pub fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             ],
         ),
     };
+    // The rate of the opening has no points of the cover in it yet.
     if who != Holder::Player
+        && v.accounts != crate::government::Accounts::Foreseen
         && let Some(g) = v.gold.as_ref().filter(|g| g.defense > 0.0)
     {
         why.push(' ');

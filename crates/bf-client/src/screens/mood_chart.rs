@@ -200,10 +200,10 @@ fn header(ui: &mut Ui, i18n: &I18n, v: &MoodView, open: bool) -> bool {
         i.text,
     );
     let key = keys::item(ui, 'H', "gov.mood.open".into(), "mood", rect);
-    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(bf_ui_kit::tooltip_text(&summary(i18n, v)))
-        .clicked()
-        || key
+    let resp = bf_ui_kit::names_a_board(resp)
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(bf_ui_kit::tooltip_text(&summary(i18n, v)));
+    crate::forecast::noted(resp, i18n, crate::forecast::Closes::Month).clicked() || key
 }
 
 /// The two lines' names, and the button that chooses the second.

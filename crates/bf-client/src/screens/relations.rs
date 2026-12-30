@@ -9,6 +9,7 @@ use bf_ui_kit::theme::sans;
 use bf_ui_kit::tokens::{color, radius, size, space};
 use egui::Ui;
 
+use super::list_tools::ListTools;
 use crate::sim::RelationsView;
 use crate::text::country_name;
 use crate::world::World;
@@ -251,9 +252,24 @@ fn casus_belli(
         return;
     };
     let own = me == c;
-    let name = |i: u16| country_name(i18n, v.tags.get(usize::from(i)).map_or("", String::as_str));
-    let mut causes = v.causes.iter().filter(|(to, _)| own || *to == c).peekable();
-    if causes.peek().is_some() {
+    let tag_of = |i: u16| v.tags.get(usize::from(i)).cloned().unwrap_or_default();
+    let name = |i: u16| country_name(i18n, &tag_of(i));
+    let mut causes: Vec<_> = (v.causes.iter())
+        .filter(|(to, _)| own || *to == c)
+        .map(|(to, cause)| {
+            let text = super::crisis::cause_text(i18n, world, cause);
+            let line = if own {
+                i18n.tr_args(
+                    "relations-casus-belli-line",
+                    &[("country", arg(name(*to))), ("cause", arg(text))],
+                )
+            } else {
+                text
+            };
+            (*to, line)
+        })
+        .collect();
+    if !causes.is_empty() {
         bf_ui_kit::caption(
             ui,
             &i18n.tr(if own {
@@ -263,23 +279,36 @@ fn casus_belli(
             }),
         );
     }
-    for (to, cause) in causes {
-        let text = super::crisis::cause_text(i18n, world, cause);
-        bf_ui_kit::small(
-            ui,
-            &if own {
-                i18n.tr_args(
-                    "relations-casus-belli-line",
-                    &[("country", arg(name(*to))), ("cause", arg(text))],
-                )
-            } else {
-                text
-            },
-        );
+    // On another country's panel the causes are those against it: nothing to look for.
+    let hostility = |to: u16| v.measures.pair(me, to).map_or(0, |p| p.hostility);
+    if own {
+        causes = ListTools::new("causes-of-war", causes)
+            .code(|x| tag_of(x.0))
+            .filter(i18n.tr("relations-causes-peace"), |x| {
+                v.peace.iter().any(|(to, _)| *to == x.0)
+            })
+            .sort(i18n.tr("relations-causes-hostile"), |a, b| {
+                hostility(b.0).cmp(&hostility(a.0))
+            })
+            .show(ui, i18n, |x| x.1.clone());
     }
-    let mut peace = v.peace.iter().filter(|(to, _)| own || *to == c).peekable();
-    if peace.peek().is_some() {
+    for (_, line) in &causes {
+        bf_ui_kit::small(ui, line);
+    }
+    let mut peace: Vec<_> = (v.peace.iter()).filter(|(to, _)| own || *to == c).collect();
+    if !peace.is_empty() {
         bf_ui_kit::caption(ui, &i18n.tr("relations-peace"));
+    }
+    if own {
+        peace = ListTools::new("truces", peace)
+            .code(|x| tag_of(x.0))
+            .filter(i18n.tr("relations-peace-dated"), |x| x.1.is_some())
+            .filter(i18n.tr("relations-peace-treaty"), |x| x.1.is_none())
+            .sort(i18n.tr("relations-peace-first"), |a, b| {
+                // Those with no end come last.
+                (a.1.is_none(), a.1).cmp(&(b.1.is_none(), b.1))
+            })
+            .show(ui, i18n, |x| name(x.0));
     }
     for (to, until) in peace {
         let country = ("country", arg(name(*to)));

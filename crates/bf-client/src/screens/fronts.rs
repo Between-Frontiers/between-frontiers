@@ -30,7 +30,8 @@ use bf_ui_kit::tokens::{color, control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Sense, Ui, vec2};
 
-use crate::fronts_view::{Arrival, DivisionRow, FrontRow, FrontsView};
+use super::list_tools::{self, ListTools};
+use crate::fronts_view::{Arrival, DivisionRow, FrontRow, FrontsView, LineState};
 use crate::keys;
 use crate::screens::map_pick::{Purpose, Request};
 use crate::text::{country_name, with_article};
@@ -121,7 +122,7 @@ fn state_name(i18n: &I18n, world: Option<&World>, id: u16) -> String {
         .map_or_else(|| id.to_string(), |s| crate::text::state_name(i18n, &s.def))
 }
 
-fn place_name(i18n: &I18n, v: &FrontsView, p: Place) -> String {
+pub(super) fn place_name(i18n: &I18n, v: &FrontsView, p: Place) -> String {
     match p {
         Place::Front(id) => v.front(id).map_or_else(
             || i18n.tr("fronts-place-gone"),
@@ -170,12 +171,12 @@ fn stand_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
     }
 }
 
-fn division_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
+pub(super) fn division_name(i18n: &I18n, v: &FrontsView, d: &DivisionRow) -> String {
     let unit = i18n.tr(&format!("unit-{}", d.unit));
     let kind = i18n.tr_args(
         "fronts-division",
         &[
-            ("id", arg(d.id.to_string())),
+            ("id", arg((d.id + 1).to_string())),
             ("unit", arg(unit)),
             ("generation", Arg::Num(f64::from(d.generation) + 1.0)),
         ],
@@ -811,7 +812,7 @@ fn objective_chosen(
 
 /// The name of a state the front may aim at, with its country when it is not of the front's own
 /// enemy: "Bucovina (Romênia)".
-fn target_name(i18n: &I18n, world: Option<&World>, f: &FrontRow, id: u16) -> String {
+pub(super) fn target_name(i18n: &I18n, world: Option<&World>, f: &FrontRow, id: u16) -> String {
     let state = state_name(i18n, world, id);
     match f.others.iter().find(|(s, _)| *s == id) {
         Some((_, tag)) => i18n.tr_args(
@@ -824,6 +825,9 @@ fn target_name(i18n: &I18n, world: Option<&World>, f: &FrontRow, id: u16) -> Str
         None => state,
     }
 }
+
+/// Width of the list of objectives, with its search.
+const OBJECTIVES_W: f32 = 280.0;
 
 /// The front's objective: the button opens the list of the enemy states next to it, with the
 /// way to choose it on the map on top, and the key goes to the next one.
@@ -868,29 +872,52 @@ fn objective(
         return Some(Objective::OnMap);
     }
     let mut chosen = None;
-    egui::Popup::menu(&b).show(|ui| {
+    // Each opening starts from the whole list, not from what was searched for another front.
+    if b.clicked() {
+        list_tools::clear(ui.ctx(), "front-objective");
+    }
+    // A click on the search keeps it open; a choice closes it, below.
+    let menu = egui::Popup::menu(&b)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .width(OBJECTIVES_W);
+    menu.show(|ui| {
+        let label = i18n.tr("pick-on-map");
+        let on_map = Button::ghost(&label).size(ButtonSize::Small);
+        if on_map.show(ui).clicked() {
+            chosen = Some(Objective::OnMap);
+        }
+        let shown = ListTools::new("front-objective", f.targets.clone())
+            .in_popup()
+            .show(ui, i18n, |s| target_name(i18n, world, f, *s));
         egui::ScrollArea::vertical()
             .max_height(LIST_HEIGHT)
             .show(ui, |ui| {
-                let label = i18n.tr("pick-on-map");
-                let on_map = Button::ghost(&label).size(ButtonSize::Small);
-                if on_map.show(ui).clicked() {
-                    chosen = Some(Objective::OnMap);
-                }
-                for option in std::iter::once(None).chain(f.targets.iter().copied().map(Some)) {
+                for option in std::iter::once(None).chain(shown.into_iter().map(Some)) {
                     let label = name(option);
                     let entry = if option == f.objective {
                         Button::secondary(&label)
                     } else {
                         Button::ghost(&label)
                     };
-                    if entry.size(ButtonSize::Small).show(ui).clicked() && option != f.objective {
-                        chosen = Some(Objective::Set(option));
+                    if entry.size(ButtonSize::Small).show(ui).clicked() {
+                        ui.close();
+                        if option != f.objective {
+                            chosen = Some(Objective::Set(option));
+                        }
                     }
                 }
             });
+        if chosen.is_some() {
+            ui.close();
+        }
     });
     chosen
+}
+
+/// What the search looks in for a state of the line: its name and the enemies it touches.
+pub(super) fn line_name(i18n: &I18n, world: Option<&World>, l: &LineState) -> String {
+    let enemies: Vec<String> = l.enemies.iter().map(|e| country_name(i18n, e)).collect();
+    format!("{} {}", state_name(i18n, world, l.state), enemies.join(" "))
 }
 
 /// The front being drawn, in a list of the line's states with a box each.
@@ -913,7 +940,15 @@ fn draft_list(
             &[("enemy", arg(with_article(i18n, &d.enemy)))],
         ),
     );
-    for (k, l) in v.line.iter().enumerate() {
+    let shown = ListTools::new("front-states", v.line.iter().enumerate().collect())
+        .own(i18n.tr("list-front-along"))
+        .filter(i18n.tr("list-marked"), |(_, l)| d.states.contains(&l.state))
+        .filter(i18n.tr("list-front-uncovered"), |(_, l)| l.front.is_none())
+        .sort(i18n.tr("list-front-longest"), |(_, a), (_, b)| {
+            b.km.total_cmp(&a.km)
+        })
+        .show(ui, i18n, |(_, l)| line_name(i18n, world, l));
+    for (k, l) in shown {
         let mut on = d.states.contains(&l.state);
         let other = l
             .front
@@ -1135,6 +1170,18 @@ fn divisions(ui: &mut Ui, i18n: &I18n, v: &FrontsView, state: &mut FrontsUi, out
         bf_ui_kit::muted(ui, &army_text(i18n, v, "fronts-divisions-none"));
         return;
     }
+    let rows = ListTools::new("front-divisions", rows)
+        .sort(i18n.tr("list-most-men"), |a, b| b.men.cmp(&a.men))
+        .show(ui, i18n, |d| {
+            format!("{} {}", division_name(i18n, v, d), stand_name(i18n, v, d))
+        });
+    // The order goes to the whole selection: what the list leaves out of it is said.
+    let seen = rows.iter().filter(|d| state.selected.contains(&d.id));
+    let hidden = chosen.len().saturating_sub(seen.count());
+    if hidden > 0 {
+        let n = [("n", Arg::Num(hidden as f64))];
+        bf_ui_kit::small(ui, &i18n.tr_args("list-selected-hidden", &n));
+    }
     let width = ui.available_width();
     let shift = ui.input(|i| i.modifiers.shift);
     let down = ui.input(|i| i.pointer.primary_down());
@@ -1217,7 +1264,7 @@ fn divisions(ui: &mut Ui, i18n: &I18n, v: &FrontsView, state: &mut FrontsUi, out
 }
 
 /// `place`, with when a unit on its way gets there.
-fn arrival(i18n: &I18n, place: String, a: Arrival) -> String {
+pub(super) fn arrival(i18n: &I18n, place: String, a: Arrival) -> String {
     let (id, weeks) = match a {
         Arrival::There => return place,
         Arrival::In { weeks, .. } => ("fronts-arrives", weeks),

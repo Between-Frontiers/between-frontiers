@@ -50,24 +50,69 @@ const ZOOM_MAX: f32 = 1.6;
 /// The widest a card's tip gets, and what its frame adds.
 const TIP_WIDTH: f32 = 420.0;
 const TIP_FRAME: f32 = 16.0;
+/// A tree lower than this leaves room only for the short tip.
+const BRIEF: f32 = 320.0;
 
-/// Where the tip of a card goes, of `size` as last drawn, and how wide its text may be: beside the
-/// card, inside the tree, so that it leaves the line of the goal in sight.
-fn tip_place(card: Rect, size: Vec2, tree: Rect, screen: Rect) -> (Pos2, f32) {
+/// How wide the text of a card's tip may be: what the wider side of the card leaves.
+fn tip_width(card: Rect, limit: Rect) -> f32 {
     let gap = space::SM;
-    let right = screen.right() - card.right() - 2.0 * gap;
-    let left = card.left() - screen.left() - 2.0 * gap;
-    let width = right.max(left).min(TIP_WIDTH + TIP_FRAME);
-    let x = if right >= size.x.min(width) || right >= left {
-        card.right() + gap
-    } else {
-        card.left() - gap - size.x.min(width)
+    let side = (limit.right() - card.right()).max(card.left() - limit.left());
+    (side - gap).min(TIP_WIDTH + TIP_FRAME) - TIP_FRAME
+}
+
+/// Where the tip of a card goes, of `size` as last drawn: right beside it, inside `limit`, on the
+/// side and at the height that cover the least of `keep_off`, the numbered cards.
+fn tip_place(card: Rect, size: Vec2, limit: Rect, keep_off: &[Rect]) -> Pos2 {
+    let gap = space::SM;
+    let near = |want: f32, from: f32, to: f32| want.min(to).max(from);
+    let top = near(card.top(), limit.top(), limit.bottom() - size.y);
+    let left = near(card.left(), limit.left(), limit.right() - size.x);
+    let mut places = vec![
+        Pos2::new(card.right() + gap, top),
+        Pos2::new(card.left() - gap - size.x, top),
+        Pos2::new(left, card.bottom() + gap),
+        Pos2::new(left, card.top() - gap - size.y),
+    ];
+    // Along each side, for a gap between the numbered cards.
+    let steps = |from: f32, to: f32| {
+        let n = ((to - from) / gap).max(0.0) as usize;
+        (0..=n).map(move |k| from + k as f32 * gap)
     };
-    let y = card.top().max(tree.top());
-    let y = y
-        .min(screen.bottom() - gap - size.y)
-        .max(screen.top() + gap);
-    (Pos2::new(x, y), width - TIP_FRAME)
+    for y in steps(limit.top(), limit.bottom() - size.y) {
+        places.push(Pos2::new(card.right() + gap, y));
+        places.push(Pos2::new(card.left() - gap - size.x, y));
+    }
+    for x in steps(limit.left(), limit.right() - size.x) {
+        places.push(Pos2::new(x, card.bottom() + gap));
+        places.push(Pos2::new(x, card.top() - gap - size.y));
+    }
+    let cost = |at: Pos2| {
+        let tip = Rect::from_min_size(at, size);
+        let over = |r: &Rect| {
+            let r = r.expand(gap - 1.0).intersect(tip);
+            if r.is_positive() { r.area() } else { 0.0 }
+        };
+        let covers: f32 = keep_off.iter().map(over).sum();
+        let out = if limit.expand(0.5).contains_rect(tip) {
+            0.0
+        } else {
+            1e9
+        };
+        // Beside the card, not only by its corner.
+        let apart = (tip.top() - card.bottom()).max(card.top() - tip.bottom());
+        let aside = (tip.left() - card.right()).max(card.left() - tip.right());
+        let corner = if apart > 0.0 && aside > 0.0 { 1e4 } else { 0.0 };
+        out + covers * 100.0 + corner + (at.y - top).abs()
+    };
+    let mut best = places[0];
+    let mut least = cost(best);
+    for at in places {
+        let c = cost(at);
+        if c < least {
+            (best, least) = (at, c);
+        }
+    }
+    best.max(limit.min)
 }
 
 #[derive(Default)]
@@ -274,6 +319,10 @@ pub struct TreeCamera {
     jump: Option<u8>,
     /// Technology to bring to the middle on the next frame.
     pub(super) center: Option<usize>,
+    /// The card the line of the goal last brought: told from the others until another click.
+    brought: Option<usize>,
+    /// Where the pointer was then. The tip of what came under it waits for it to move.
+    still: Option<Pos2>,
     /// Opened for the first time: from the step in progress to the goal, in view together.
     way: bool,
     /// The goal whose way was last kept clear of what covers the canvas.
@@ -299,6 +348,8 @@ impl TreeCamera {
             layout: None,
             jump: Some(era),
             center: None,
+            brought: None,
+            still: None,
             way: false,
             cleared: None,
             swapped: None,
@@ -314,6 +365,12 @@ impl TreeCamera {
         self.center = Some(t);
         self.pinned = Some(t);
         self.query.clear();
+    }
+
+    /// Brings the card of `t` to the middle, from the line of the goal.
+    pub(super) fn bring(&mut self, t: usize) {
+        self.center = Some(t);
+        self.brought = Some(t);
     }
 
     fn to_screen(&self, canvas: Rect, p: Pos2) -> Pos2 {
@@ -408,7 +465,7 @@ pub fn show(
         ui.set_min_height(HEAD);
         bf_ui_kit::title(ui, &i18n.tr("research-title"));
         ui.add_space(space::LG);
-        let points = Arg::String(i18n.decimal(f64::from(view.points), 0));
+        let points = Arg::String(i18n.decimal(f64::from(view.points), 1));
         bf_ui_kit::muted(ui, &i18n.tr_args("research-points", &[("points", points)]));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let label = i18n.tr("research-close");
@@ -581,10 +638,15 @@ impl TreeCamera {
             .flat_map(Queue::all)
             .fold(card(goal), |r, t| r.union(card(t)));
         let clear = clear_of(area);
+        // Under the minimap too, which the way then goes over.
+        let wide = area.shrink(space::LG);
         let now = queue.and_then(Queue::now).unwrap_or(goal);
         let size = way.size() * self.zoom;
-        let (over, at) = if size.x <= clear.width() && size.y <= clear.height() {
+        let fits = |r: Rect| size.x <= r.width() && size.y <= r.height();
+        let (over, at) = if fits(clear) {
             (way, clear.center())
+        } else if fits(wide) {
+            (way, wide.center())
         } else {
             // What follows is on its right.
             let left = clear.left() + NODE.x * self.zoom;
@@ -595,14 +657,8 @@ impl TreeCamera {
     }
 
     /// Moves the tree by as little as brings the numbered cards out from under the minimap and the
-    /// zoom buttons, with `focus` still in view.
-    fn keep_clear(
-        &mut self,
-        area: Rect,
-        queue: Option<&Queue>,
-        l: &TreeLayout,
-        focus: Option<usize>,
-    ) {
+    /// zoom buttons, with `focus` still in view, the first before the others.
+    fn keep_clear(&mut self, area: Rect, queue: Option<&Queue>, l: &TreeLayout, focus: &[usize]) {
         let card = |t: usize| {
             let r = Rect::from_min_size(self.to_screen(area, l.pos[t]), NODE * self.zoom);
             // With its number.
@@ -611,11 +667,14 @@ impl TreeCamera {
         let way: Vec<Rect> = queue
             .into_iter()
             .flat_map(Queue::all)
-            .chain(focus)
+            .chain(focus.iter().copied())
             .map(card)
             .collect();
         let covers = [minimap_frame(area), controls_frame(area)];
-        self.pan += nudge(area, &covers, &way, focus.map(card));
+        self.pan += {
+            let focus: Vec<Rect> = focus.iter().map(|&t| card(t)).collect();
+            nudge(area, &covers, &way, &focus)
+        };
     }
 
     /// The whole tree: between the zoom buttons and the minimap where there is room.
@@ -658,7 +717,7 @@ fn graph(
         Sense::click_and_drag(),
     );
     let goal = queue.map(|q| q.goal);
-    let mut focus = None;
+    let mut focus = Vec::new();
     let mut centred = goal != camera.cleared && goal.is_some();
     camera.cleared = goal;
     if let Some(era) = camera.jump.take() {
@@ -671,19 +730,32 @@ fn graph(
     }
     if std::mem::take(&mut camera.way) {
         camera.frame_way(area, view, queue, layout);
-        focus = queue.and_then(Queue::now);
+        // Both ends of the way whole, the step in progress first.
+        focus.extend(queue.and_then(Queue::now));
+        focus.extend(goal);
         centred = true;
     }
     if let Some(t) = camera.center.take() {
         camera.pan = area.size() * 0.5 - (layout.pos[t].to_vec2() + NODE * 0.5) * camera.zoom;
-        focus = Some(t);
+        focus = vec![t];
         centred = true;
+        camera.still = (camera.brought == Some(t))
+            .then(|| ui.input(|i| i.pointer.hover_pos()))
+            .flatten();
     }
     if centred {
-        camera.keep_clear(area, queue, layout, focus);
+        camera.keep_clear(area, queue, layout, &focus);
+    }
+    // The tip of a card that came under the pointer waits for it to move.
+    let pointer = ui.input(|i| i.pointer.hover_pos());
+    if let Some(still) = camera.still
+        && pointer.is_none_or(|p| p.distance(still) > 4.0)
+    {
+        camera.still = None;
     }
     if bg.clicked() {
         camera.pinned = None;
+        camera.brought = None;
     }
     if bg.dragged() {
         camera.pan += bg.drag_delta();
@@ -886,10 +958,12 @@ fn graph(
             queue,
             t,
             &response,
+            camera.brought == Some(t),
             !layout.dependents[t].is_empty(),
             &dim,
         );
         if response.clicked() {
+            camera.brought = None;
             if view.stages[t] != Stage::Unknown {
                 camera.pinned = (camera.pinned != Some(t)).then_some(t);
             } else {
@@ -902,19 +976,42 @@ fn graph(
         }
         // What research alone does not open says where it opens, over the click of the card.
         if z >= FAR && view.stages[t] == Stage::Unknown && closed_by_programme(tree, view, t) {
-            let text = i18n.tr("research-needs-programme");
             let inner = r.shrink(space::SM * z);
-            let at = Pos2::new(inner.left(), inner.top() + STATUS * z);
-            let id = ui.make_persistent_id(("tech-programme", t));
-            let link = marks::warn_link(ui, canvas, at, z, id, &text);
-            if link.clicked() {
-                out.programme = true;
+            let at = Pos2::new(inner.left(), inner.top() + STATUS_CLOSED * z);
+            if view.programmes {
+                let text = i18n.tr("research-needs-programme");
+                let id = ui.make_persistent_id(("tech-programme", t));
+                let link = marks::warn_link(ui, canvas, at, z, id, &text);
+                if link.clicked() {
+                    out.programme = true;
+                }
+            } else {
+                let text = i18n.tr("research-programme-off-short");
+                marks::warn(ui, canvas, at, z, &text);
             }
+        }
+        if camera.still.is_some() {
+            continue;
         }
         let mut tip = Tooltip::for_enabled(&response);
         let id = response.id.with("tip-size");
         let size = ui.data(|d| d.get_temp::<Vec2>(id)).unwrap_or(Vec2::ZERO);
-        let (at, width) = tip_place(r, size, canvas, ui.ctx().content_rect());
+        // Never over the line of the goal; over the names of the eras only where it has to be.
+        let screen = ui.ctx().content_rect().shrink(space::SM);
+        let whole = screen.with_min_y(canvas.top());
+        let limit = if size.y <= whole.height() {
+            whole
+        } else {
+            screen.with_min_y(canvas.top() - HEADER)
+        };
+        let numbered: Vec<Rect> = queue
+            .into_iter()
+            .flat_map(Queue::all)
+            .filter(|&q| q != t)
+            .map(|q| Rect::from_min_size(camera.to_screen(canvas, layout.pos[q]), NODE * z))
+            .filter(|r| r.intersects(canvas))
+            .collect();
+        let (at, width) = (tip_place(r, size, limit, &numbered), tip_width(r, limit));
         tip.popup = tip
             .popup
             .at_position(at)
@@ -923,7 +1020,8 @@ fn graph(
             .gap(0.0);
         let shown = tip.show(|ui| {
             ui.set_max_width(width);
-            tooltip(ui, i18n, tree, cat, military, view, t);
+            let brief = canvas.height() < BRIEF;
+            tooltip(ui, i18n, tree, cat, military, view, queue, t, brief);
         });
         if let Some(shown) = shown {
             let now = shown.response.rect.size();
@@ -934,7 +1032,7 @@ fn graph(
         }
     }
     if let Some(q) = queue {
-        way_marks(ui, canvas, i18n, tree, q, camera, layout, &way);
+        way_marks(ui, canvas, i18n, tree, view, q, camera, layout, &way);
     }
 
     // Level headers, pinned to the top.
@@ -948,8 +1046,6 @@ fn graph(
         [header.left_bottom(), header.right_bottom()],
         Stroke::new(1.0, color::BORDER),
     );
-    // Where the last era written ends: from afar one that would run into it is left out.
-    let mut written = f32::NEG_INFINITY;
     for (l, cost) in layout.level_cost.iter().enumerate() {
         let x = camera.to_screen(canvas, Pos2::new(column_x(l), 0.0)).x;
         if x > canvas.right() || x + NODE.x * z < canvas.left() {
@@ -957,12 +1053,19 @@ fn graph(
         }
         let era = l / usize::from(LEVELS_PER_ERA);
         if l % usize::from(LEVELS_PER_ERA) == 0 && era < ERAS.len() {
-            let text = i18n.tr(&format!("tech-era-{era}")).to_uppercase();
-            let text = painter.layout_no_wrap(text, sans_semibold(size::MARK), color::ACCENT);
-            if x >= written + space::XS {
-                written = x + text.size().x;
-                painter.galley(Pos2::new(x, header.top() + 5.0), text, color::ACCENT);
-            }
+            // From afar the short name, where the whole one would run into the next era.
+            let levels = usize::from(LEVELS_PER_ERA).min(layout.levels - l) as f32;
+            let room = levels * (NODE.x + GAP_X) * z - space::XS;
+            let write = |text: String| {
+                painter.layout_no_wrap(text, sans_semibold(size::SMALL), color::ACCENT)
+            };
+            let long = write(i18n.tr(&format!("tech-era-{era}")).to_uppercase());
+            let text = if long.size().x <= room {
+                long
+            } else {
+                write(i18n.tr(&format!("tech-era-short-{era}")))
+            };
+            painter.galley(Pos2::new(x, header.top() + 3.0), text, color::ACCENT);
         }
         // As much of the level as fits over its column.
         let width = (NODE.x + GAP_X) * z;
@@ -981,7 +1084,7 @@ fn graph(
             Pos2::new(x, header.top() + 21.0),
             Align2::LEFT_TOP,
             label,
-            sans(size::HINT),
+            sans(size::SMALL),
             color::TEXT_MUTED,
         );
     }
@@ -1013,6 +1116,7 @@ fn way_marks(
     canvas: Rect,
     i18n: &I18n,
     tree: &TechTree,
+    view: &ResearchView,
     q: &Queue,
     camera: &TreeCamera,
     layout: &TreeLayout,
@@ -1030,12 +1134,14 @@ fn way_marks(
         return;
     }
     let stop = q.blocked.first().map(|&t| card(t));
-    if let Some(stop) = stop {
-        marks::stop(ui, canvas, stop);
-    }
+    let disc = |t: usize| {
+        Rect::from_center_size(card(t).left_top(), Vec2::splat(2.0 * marks::NUMBER * 0.8))
+    };
+    let numbers: Vec<Rect> = q.all().map(disc).collect();
+    let stop_mark = stop.map(|stop| marks::stop(ui, canvas, stop, &numbers));
     let name = i18n.tr(&format!("tech-{}", tree.techs[q.goal].key));
     let name = i18n.tr_args("research-queue-goal", &[("goal", Arg::String(name))]);
-    let programme = i18n.tr("research-needs-programme");
+    let programme = super::research_queue::blocked_by(i18n, view);
     let names: Vec<(Rect, &str, bool)> = [
         Some((goal, name.as_str(), false)),
         stop.map(|s| (s, programme.as_str(), true)),
@@ -1047,6 +1153,7 @@ fn way_marks(
     // Off the numbered cards, their numbers and the way between them.
     let mut keep_off = vec![minimap_frame(canvas), controls_frame(canvas)];
     keep_off.extend(q.all().map(|t| card(t).expand(marks::NUMBER)));
+    keep_off.extend(stop_mark);
     let dots = way.iter().flatten();
     keep_off.extend(dots.map(|p| Rect::from_center_size(*p, Vec2::splat(6.0))));
     marks::names(ui, canvas, &names, &keep_off);
@@ -1054,11 +1161,14 @@ fn way_marks(
 
 /// Where the line under the name starts on a card, at zoom 1.
 const STATUS: f32 = 21.0;
+/// The same on a card closed by a programme, whose name starts higher too: the link keeps clear of
+/// what the click of the card does, under it.
+const STATUS_CLOSED: f32 = 13.0;
 /// The same under a name of two lines, which starts higher.
 const STATUS_LOW: f32 = 29.0;
 const NAME_UP: f32 = 4.0;
 /// Where the last line of a card closed by a programme starts, in place of its track.
-const LAST: f32 = 36.0;
+const LAST: f32 = 38.0;
 
 /// What a click on the unknown technology `t` does to the goal.
 fn goal_action(i18n: &I18n, queue: Option<&Queue>, t: usize) -> String {
@@ -1081,6 +1191,7 @@ fn card(
     queue: Option<&Queue>,
     t: usize,
     response: &egui::Response,
+    brought: bool,
     has_dependents: bool,
     dim: &dyn Fn(Color32, usize) -> Color32,
 ) {
@@ -1089,12 +1200,14 @@ fn card(
     let goal = queue.is_some_and(|q| q.goal == t);
     let now = queue.is_some_and(|q| q.now() == Some(t));
     let can_focus = open(tree, view, t);
-    let fill = if response.hovered() {
+    let fill = if response.hovered() || brought {
         color::SURFACE_HOVER
     } else {
         color::SURFACE_RAISED
     };
-    let (border, width) = if goal || now {
+    let (border, width) = if brought {
+        (color::ACCENT, 3.0)
+    } else if goal || now {
         (color::ACCENT, 2.0)
     } else if queue.is_some_and(|q| q.holds(t)) {
         (color::ACCENT, 1.4)
@@ -1140,10 +1253,12 @@ fn card(
     }
 
     let inner = r.shrink(space::SM * z);
+    let closed = stage == Stage::Unknown && closed_by_programme(tree, view, t);
     // The field, as a dot before the name.
     let dot = 4.0 * z;
+    let dot_at = if closed { 8.0 - NAME_UP } else { 8.0 };
     painter.circle_filled(
-        Pos2::new(inner.left() + dot, inner.top() + 8.0 * z),
+        Pos2::new(inner.left() + dot, inner.top() + dot_at * z),
         dot,
         dim(tech_colors::FIELDS[usize::from(tech.field)], t),
     );
@@ -1154,7 +1269,6 @@ fn card(
     } else {
         color::TEXT
     };
-    let closed = stage == Stage::Unknown && closed_by_programme(tree, view, t);
     let lay = |rows: usize| {
         let font = sans_semibold(size::TREE_NAME * z);
         let mut job = LayoutJob::single_section(
@@ -1177,6 +1291,8 @@ fn card(
     }
     let (up, status_at) = if two {
         (NAME_UP * z, STATUS_LOW)
+    } else if closed {
+        (NAME_UP * z, STATUS_CLOSED)
     } else {
         (0.0, STATUS)
     };
@@ -1186,6 +1302,8 @@ fn card(
     let unknown = stage == Stage::Unknown;
     let hovered = response.contains_pointer();
     let queued = queue.is_some_and(|q| q.holds(t));
+    // "The stage reached, on the way to the next", shorter where the card has no room for it.
+    let mut shorter = None;
     let (status, status_color) = if unknown && hovered {
         (goal_action(i18n, queue, t), color::ACCENT_HOVER)
     } else if goal && now {
@@ -1200,6 +1318,10 @@ fn card(
             format!("{} · {done}", i18n.tr("research-now")),
             color::ACCENT,
         )
+    } else if queue.is_some_and(|q| q.blocked.first() == Some(&t)) {
+        (i18n.tr("research-stops-here"), color::TEXT_MUTED)
+    } else if queue.is_some_and(|q| q.rest.contains(&t)) {
+        (i18n.tr("research-after-block"), color::TEXT_MUTED)
     } else if queued {
         (i18n.tr("research-queued"), color::ACCENT)
     } else if closed {
@@ -1208,34 +1330,33 @@ fn card(
     } else if unknown && !can_focus {
         (i18n.tr("research-locked-short"), color::TEXT_FAINT)
     } else {
+        shorter = Some(i18n.tr(&format!("tech-card-{}-short", stage.key())));
         (
-            i18n.tr(&format!("tech-stage-{}", stage.key())),
+            i18n.tr(&format!("tech-card-{}", stage.key())),
             stage_color(stage),
         )
     };
     // The link to the programme stands where the status would (`graph`), and this under it.
     let line = if closed { inner.top() + LAST * z } else { line };
-    painter.text(
-        Pos2::new(inner.left(), line),
-        Align2::LEFT_TOP,
-        status,
-        sans(size::SMALL * z),
-        dim(status_color, t),
-    );
-    // The year of history.
-    let (year, corner) = if closed {
-        // In the corner, off the line of the link.
-        (r.bottom() - space::XS * z, Align2::RIGHT_BOTTOM)
-    } else {
-        (line, Align2::RIGHT_TOP)
-    };
-    painter.text(
-        Pos2::new(inner.right(), year),
-        corner,
-        tech.demonstrated.to_string(),
-        sans(size::MARK * z),
-        dim(color::TEXT_FAINT, t),
-    );
+    let font = sans(size::SMALL * z);
+    let lay = |text: String, ink: Color32| painter.layout_no_wrap(text, font.clone(), dim(ink, t));
+    let mut status = lay(status, status_color);
+    // The year of history, said to be so where the line has room.
+    let year = tech.demonstrated.to_string();
+    let of_history = i18n.tr_args("tech-card-year", &[("year", Arg::String(year.clone()))]);
+    let mut year_at = lay(of_history, color::TEXT_FAINT);
+    let room = inner.width() - space::SM * z;
+    if status.size().x + year_at.size().x > room {
+        if let Some(short) = shorter {
+            status = lay(short, status_color);
+        }
+        if status.size().x + year_at.size().x > room {
+            year_at = lay(year, color::TEXT_FAINT);
+        }
+    }
+    painter.galley(Pos2::new(inner.left(), line), status, status_color);
+    let year_left = inner.right() - year_at.size().x;
+    painter.galley(Pos2::new(year_left, line), year_at, color::TEXT_FAINT);
     if closed {
         return;
     }
@@ -1264,7 +1385,13 @@ fn card(
         if filled > 0.0 {
             let mut done = seg;
             done.set_width(seg.width() * filled);
-            painter.rect_filled(done, radius::XS, dim(stage_color(*s), t));
+            // A step under way is fainter than one reached: a full one is not taken for it.
+            let ink = if stage >= *s {
+                stage_color(*s)
+            } else {
+                stage_color(*s).gamma_multiply(0.5)
+            };
+            painter.rect_filled(done, radius::XS, dim(ink, t));
         }
     }
 }
@@ -1385,7 +1512,7 @@ fn controls(
                 1 => camera.zoom_at(canvas, center, 1.0 / 1.2),
                 _ => {
                     camera.fit(canvas, layout);
-                    camera.keep_clear(canvas, queue, layout, None);
+                    camera.keep_clear(canvas, queue, layout, &[]);
                 }
             }
         }
@@ -1394,11 +1521,95 @@ fn controls(
         Pos2::new(x + space::XS, base.y + h * 0.5),
         Align2::LEFT_CENTER,
         crate::text::pct_text(i18n, i18n.decimal(f64::from(camera.zoom) * 100.0, 0)),
-        sans(size::HINT),
+        sans(size::SMALL),
         color::TEXT_FAINT,
     );
 }
 
+/// What `t` costs, by what the player can do with it: its turn on the way to the goal, as the line
+/// of the goal counts it; today's cost where it can start today; and, for one that has to wait, what
+/// it asks for in its own time.
+fn cost_lines(
+    i18n: &I18n,
+    tree: &TechTree,
+    view: &ResearchView,
+    queue: Option<&Queue>,
+    t: usize,
+) -> Vec<String> {
+    let tech = &tree.techs[t];
+    let whole = |points: f64| Arg::String(i18n.int(points.round() as i64));
+    let level = Arg::String((tech.level + 1).to_string());
+    if view.stages[t] != Stage::Unknown {
+        let args = [("n", level), ("cost", whole(f64::from(tech.cost)))];
+        return vec![i18n.tr_args("research-cost", &args)];
+    }
+    // Less what the world already knows.
+    let base = view.costs.get(t).copied().unwrap_or(f64::from(tech.cost));
+    let from = tech.science_from();
+    let early = view.date.year < from;
+    let turn = queue.and_then(|q| super::research_queue::turn(i18n, tree, view, q, t));
+    let first = if let Some(turn) = turn {
+        turn
+    } else if open(tree, view, t) {
+        let today = base * research_pace::ahead(view.date.year, from);
+        let args = [("n", level), ("cost", whole(today))];
+        i18n.tr_args("research-cost-today", &args)
+    } else {
+        let args = [("n", level), ("cost", whole(base))];
+        i18n.tr_args("research-cost", &args)
+    };
+    let mut out = vec![first];
+    if early {
+        let args = [
+            ("year", Arg::String(from.to_string())),
+            ("ahead", Arg::Num(f64::from(tech.demonstrated - from))),
+            ("prototype", Arg::String(tech.demonstrated.to_string())),
+            ("cost", whole(base)),
+        ];
+        out.push(i18n.tr_args("research-cost-early", &args));
+    }
+    out
+}
+
+/// The methods `t` opens: each with its building or, where it serves many, how many.
+fn methods(i18n: &I18n, cat: &Catalogue, methods: &[(u16, u8)]) -> Vec<String> {
+    /// The most buildings told by name.
+    const NAMED: usize = 3;
+    let mut by_name: Vec<(String, Vec<&str>)> = Vec::new();
+    for &(b, m) in methods {
+        let b = &cat.buildings[usize::from(b)];
+        let name = i18n.tr(&format!("method-{}", b.methods[usize::from(m)].key));
+        match by_name.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, all)) => all.push(&b.key),
+            None => by_name.push((name, vec![&b.key])),
+        }
+    }
+    let mut out = Vec::new();
+    for (name, all) in by_name {
+        if all.len() <= NAMED {
+            for b in all {
+                out.push(format!("{name} ({})", i18n.tr(&format!("building-{b}"))));
+            }
+        } else {
+            let mines = all.iter().all(|b| b.ends_with("_mine"));
+            let key = if mines {
+                "research-unlocks-mines"
+            } else {
+                "research-unlocks-many"
+            };
+            let args = [
+                ("method", Arg::String(name)),
+                ("n", Arg::Num(all.len() as f64)),
+            ];
+            out.push(i18n.tr_args(key, &args));
+        }
+    }
+    out
+}
+
+/// What a card tells under the pointer; `brief` on a small screen: without what it is and its
+/// history, which leave the page for what it takes and opens.
+#[allow(clippy::too_many_arguments)]
 fn tooltip(
     ui: &mut Ui,
     i18n: &I18n,
@@ -1406,7 +1617,9 @@ fn tooltip(
     cat: &Catalogue,
     military: Option<&Military>,
     view: &ResearchView,
+    queue: Option<&Queue>,
     t: usize,
+    brief: bool,
 ) {
     let tech = &tree.techs[t];
     ui.label(
@@ -1414,12 +1627,14 @@ fn tooltip(
             .font(sans_semibold(size::LABEL))
             .color(color::TEXT),
     );
-    ui.label(
-        egui::RichText::new(i18n.tr(&format!("tech-{}-desc", tech.key)))
-            .font(sans(size::SMALL))
-            .color(color::TEXT_MUTED),
-    );
-    ui.add_space(space::XS);
+    if !brief {
+        ui.label(
+            egui::RichText::new(i18n.tr(&format!("tech-{}-desc", tech.key)))
+                .font(sans(size::SMALL))
+                .color(color::TEXT_MUTED),
+        );
+        ui.add_space(space::XS);
+    }
     let field = FIELDS[usize::from(tech.field)];
     let mut job = LayoutJob::default();
     let dot = tech_colors::FIELDS[usize::from(tech.field)];
@@ -1431,32 +1646,17 @@ fn tooltip(
         ui.label(egui::RichText::new(text).font(sans(size::NOTE)).color(ink));
     };
     let unknown = view.stages[t] == Stage::Unknown;
-    let whole = |points: f64| Arg::String(i18n.int(points.round() as i64));
-    // Today's cost: less what the world already knows, more for being ahead of history.
-    let base = match view.costs.get(t) {
-        Some(c) if unknown => *c,
-        _ => f64::from(tech.cost),
-    };
-    let from = tech.science_from();
-    let level = Arg::String((tech.level + 1).to_string());
-    if unknown {
-        let today = base * research_pace::ahead(view.date.year, from);
-        let args = [("n", level), ("cost", whole(today))];
-        note(ui, i18n.tr_args("research-cost-today", &args), color::TEXT);
-        if view.date.year < from {
-            let args = [
-                ("year", Arg::String(from.to_string())),
-                ("cost", whole(base)),
-            ];
-            note(ui, i18n.tr_args("research-cost-early", &args), color::TEXT);
-        }
-    } else {
-        let args = [("n", level), ("cost", whole(base))];
-        note(ui, i18n.tr_args("research-cost", &args), color::TEXT);
+    for line in cost_lines(i18n, tree, view, queue, t) {
+        note(ui, line, color::TEXT);
     }
     let names = |list: Vec<String>| list.join(", ");
     if closed_by_programme(tree, view, t) {
-        bf_ui_kit::warn(ui, &i18n.tr("research-programme-only"));
+        let key = if view.programmes {
+            "research-programme-only"
+        } else {
+            "research-programme-off"
+        };
+        bf_ui_kit::warn(ui, &i18n.tr(key));
     }
     if !tech.requires.is_empty() {
         let req = names(
@@ -1470,18 +1670,7 @@ fn tooltip(
                 .font(sans(size::NOTE)),
         );
     }
-    let mut unlocks: Vec<String> = tech
-        .methods
-        .iter()
-        .map(|&(b, m)| {
-            let b = &cat.buildings[b as usize];
-            format!(
-                "{} ({})",
-                i18n.tr(&format!("method-{}", b.methods[m as usize].key)),
-                i18n.tr(&format!("building-{}", b.key))
-            )
-        })
-        .collect();
+    let mut unlocks = methods(i18n, cat, &tech.methods);
     unlocks.extend(
         tech.goods
             .iter()
@@ -1519,14 +1708,21 @@ fn tooltip(
     line(ui, "research-leads-to", next);
     // The way there, counted as the line of the goal counts it; the goal's own card leaves the
     // names to that line.
+    let goal = view.focus == Some(t as u16);
+    let on_way = queue.is_some_and(|q| q.holds(t));
     if let Some(takes) = super::research_queue::takes(i18n, tree, view, t) {
-        note(ui, takes, color::ACCENT);
+        if goal {
+            note(ui, takes, color::ACCENT);
+        } else if !on_way {
+            let args = [("takes", Arg::String(takes))];
+            note(ui, i18n.tr_args("research-as-goal", &args), color::ACCENT);
+        }
     }
     if unknown && !closed_by_programme(tree, view, t) {
         let missing = tu::missing(tree, &view.stages, t);
         if missing.is_empty() {
             note(ui, i18n.tr("research-missing-none"), color::POSITIVE);
-        } else if view.focus != Some(t as u16) {
+        } else if !goal {
             let list = names(
                 missing
                     .iter()
@@ -1536,6 +1732,9 @@ fn tooltip(
             let args = [("list", Arg::String(list))];
             note(ui, i18n.tr_args("research-missing", &args), color::ACCENT);
         }
+    }
+    if brief {
+        return;
     }
     ui.label(
         egui::RichText::new(i18n.tr_args(
@@ -1596,6 +1795,7 @@ mod tests {
             points: 0.0,
             firsts: vec![[0; 5]; tree.techs.len()],
             programme: false,
+            programmes: true,
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,
@@ -1607,25 +1807,31 @@ mod tests {
         assert!(open(tree, &view, t), "open with one");
     }
 
-    /// Opened from a law that waits for a technology, the tree has its card in the middle and
-    /// its links lit, from the smallest window to 4K.
+    /// The tip of a card stays inside the tree, off its card and off the next numbered one.
     #[test]
     fn the_tip_of_a_card_leaves_the_line_of_the_goal_in_sight() {
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 720.0));
         let tree = Rect::from_min_max(Pos2::new(40.0, 325.0), Pos2::new(1240.0, 680.0));
         let size = Vec2::new(420.0, 340.0);
+        let limit = screen.shrink(space::SM).with_min_y(tree.top());
         for x in [60.0, 560.0, 1000.0] {
-            for y in [300.0, 450.0, 620.0] {
+            for y in [330.0, 450.0, 620.0] {
                 let card = Rect::from_min_size(Pos2::new(x, y), NODE);
-                let (at, _) = tip_place(card, size, tree, screen);
+                // The next numbered card, on the right.
+                let next = card.translate(Vec2::new(NODE.x + GAP_X, 60.0));
+                let at = tip_place(card, size, limit, &[next]);
                 let tip = Rect::from_min_size(at, size);
-                assert!(screen.contains_rect(tip), "{card:?}: {tip:?}");
-                assert!(tip.top() >= tree.top(), "{card:?}: {tip:?}");
+                assert!(limit.expand(1.0).contains_rect(tip), "{card:?}: {tip:?}");
                 assert!(!tip.intersects(card), "{card:?}: {tip:?}");
+                if x > 500.0 {
+                    assert!(!tip.intersects(next), "{card:?}: {tip:?} over {next:?}");
+                }
             }
         }
     }
 
+    /// Opened from a law that waits for a technology, the tree has its card in the middle and
+    /// its links lit, from the smallest window to 4K.
     #[test]
     fn the_tree_opens_on_the_technology_asked_for() {
         use egui_kittest::kittest::Queryable;
@@ -1643,6 +1849,7 @@ mod tests {
             points: 0.0,
             firsts: vec![[0; 5]; tree.techs.len()],
             programme: false,
+            programmes: true,
             costs: Vec::new(),
             date: laplace_schelling::calendar::Date::new(1926, 1, 1),
             folder: None,

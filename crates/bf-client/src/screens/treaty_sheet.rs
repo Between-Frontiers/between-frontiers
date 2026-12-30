@@ -21,6 +21,7 @@ use egui::{
 use laplace_schelling::Fixed;
 
 use super::budget::pct;
+use super::list_tools::{self, ListTools};
 use super::map_pick::{Purpose, Request};
 use super::treaty_meter;
 use super::treaty_table::{
@@ -67,6 +68,8 @@ const OUTCOME_H: f32 = 62.0;
 const DETAIL_H: f32 = 84.0;
 const BAND_H: f32 = 36.0;
 const FOOT_H: f32 = 46.0;
+/// The states of the proposal, all by name, over the foot: more than these lines scroll.
+const NAMED_LINES: f32 = 3.0;
 const STRIP_H: f32 = 20.0;
 /// The folder under the row of slips.
 const TRAY_FOOT: f32 = 6.0;
@@ -115,14 +118,15 @@ impl Dim {
     }
 
     /// The least height that leaves two lines on each sheet.
-    fn least(self, detail: bool) -> f32 {
-        let fixed = OUTCOME_H + BAND_H + self.head + 2.0 * self.line + FOOT_H + 3.0 * space::SM;
+    fn least(self, detail: bool, named: f32, stake: f32) -> f32 {
+        let fixed =
+            OUTCOME_H + BAND_H + self.head + 2.0 * self.line + named + FOOT_H + 3.0 * space::SM;
         let tray = if self.beside {
             0.0
         } else {
             self.tabs + self.chip + TRAY_FOOT + space::SM
         };
-        fixed + tray + if detail { DETAIL_H } else { 0.0 }
+        fixed + tray + stake + if detail { DETAIL_H } else { 0.0 }
     }
 }
 
@@ -168,6 +172,8 @@ pub(super) enum Act {
     Open(usize),
     Remove(usize),
     ToDebt(usize, Fixed),
+    /// The clause gives way to the two recognising each other.
+    Recognise(usize),
 }
 
 /// The answer the other side would give, said, and what undoes what stops it.
@@ -257,9 +263,14 @@ pub(super) fn outcome(
             ..plain(Mark::No, i18n.tr("out-cannot"), i18n.tr(why))
         })
     };
-    if let Some(o) = wrong(&|n| n.unrecognised, "table-refusal-recognition")
-        .or_else(|| wrong(&|n| !n.limits.is_empty(), "table-refusal-limits"))
-    {
+    if let Some(mut o) = wrong(&|n| n.unrecognised, "table-refusal-recognition") {
+        let ci = w.notes.iter().position(|n| n.unrecognised);
+        if let Some(ci) = ci.filter(|_| w.war.is_some()) {
+            o.acts = vec![(i18n.tr("out-recognise"), Act::Recognise(ci))];
+        }
+        return o;
+    }
+    if let Some(o) = wrong(&|n| !n.limits.is_empty(), "table-refusal-limits") {
         return o;
     }
     if let Some(why) = &w.cannot {
@@ -326,8 +337,22 @@ pub(super) fn outcome(
             };
         }
         Some(Bar::Country) => {
-            let line = i18n.tr("out-fights-on-line");
-            return plain(Mark::No, country("out-fights-on"), line);
+            // What ends the country: without it the other side weighs the rest.
+            let theirs = |c: &Clause| {
+                let land = matches!(c.kind, ClauseKind::Union | ClauseKind::CedeStates { .. });
+                land && !a_gives(p, c)
+            };
+            let acts = (p.clauses.iter().position(theirs))
+                .map(|ci| (i18n.tr("out-remove"), Act::Remove(ci)));
+            let (line, tip) = match &w.standing {
+                Some(s) => (falls_when(i18n, s), Some(holds_out(i18n, s))),
+                None => (i18n.tr("out-fights-on-line"), None),
+            };
+            return Outcome {
+                tip,
+                acts: acts.into_iter().collect(),
+                ..plain(Mark::No, country("out-fights-on"), line)
+            };
         }
         Some(Bar::Cash) => {
             return plain(Mark::No, country("table-meter-cash"), String::new());
@@ -398,8 +423,120 @@ pub(super) fn outcome(
             country("out-refuses"),
             forecast(i18n.tr("out-last-round")),
         ),
-        Some(Likely::Refuse(_)) => plain(Mark::No, country("out-refuses"), forecast(balance)),
+        Some(Likely::Refuse(why)) => {
+            let line = match why {
+                Some(t) => {
+                    let term = i18n.tr(&format!("term-{}", t.key()));
+                    format!(
+                        "{balance} · {}",
+                        says(i18n, "out-weighs", &[("term", term)])
+                    )
+                }
+                // No term weighs against it: it only gains nothing.
+                None => country("out-gains-nothing"),
+            };
+            plain(Mark::No, country("out-refuses"), forecast(line))
+        }
     }
+}
+
+fn per_mille(i18n: &I18n, x: i64) -> String {
+    super::budget::pct(i18n, x as f64 / 10.0, 0)
+}
+
+/// What brings the enemy's government down, and how far it is.
+fn falls_when(i18n: &I18n, s: &crate::war_view::Standing) -> String {
+    let support = [
+        ("support", per_mille(i18n, i64::from(s.support))),
+        ("floor", per_mille(i18n, i64::from(s.floor))),
+    ];
+    let mut out = says(i18n, "out-falls-support", &support);
+    let o = &s.overrun;
+    if !o.colony_held && !o.ally_fights {
+        let land = [
+            ("share", per_mille(i18n, o.share)),
+            ("threshold", per_mille(i18n, i64::from(o.threshold))),
+        ];
+        out = format!("{out} {}", says(i18n, "out-falls-land", &land));
+    }
+    out
+}
+
+/// The rest of it: the countdown that runs, the capital, and what holds the government up.
+fn holds_out(i18n: &I18n, s: &crate::war_view::Standing) -> String {
+    let o = &s.overrun;
+    let mut out = Vec::new();
+    if let Some(weeks) = s.countdown {
+        let n = [("weeks", Arg::Num(f64::from(weeks)))];
+        out.push(i18n.tr_args("out-falls-countdown", &n));
+    }
+    if o.colony_held {
+        out.push(i18n.tr("out-falls-colony"));
+    } else if o.ally_fights {
+        out.push(i18n.tr("out-falls-ally"));
+    } else if !o.capital_taken {
+        let capital = per_mille(i18n, i64::from(o.capital_threshold));
+        out.push(says(i18n, "out-falls-capital", &[("capital", capital)]));
+    }
+    out.push(i18n.tr("out-fights-on-line"));
+    out.join("\n\n")
+}
+
+/// What would turn a refusal decided by the balance.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Levers {
+    /// The clause that costs the other side the most, when it is not the only one.
+    drop: Option<usize>,
+    /// What the player would have to pay more, real dollars.
+    pay: Option<f64>,
+}
+
+/// Reads them off the account; none when something other than the balance decides.
+fn levers(w: &Weighed, cat: &ClauseCatalogue, my_gdp: f64) -> Levers {
+    if w.bar.is_some() || !matches!(w.likely, Some(Likely::Refuse(_))) {
+        return Levers::default();
+    }
+    let costs = w.other_account.clauses.iter().copied().enumerate();
+    let worst = costs
+        .filter(|(ci, x)| *x < 0.0 && *ci < w.proposal.clauses.len())
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let total = w.other_account.total + w.war_end;
+    // Past the zero by a twentieth of what is missing, and never by less than the least that shows.
+    let least = (my_gdp * LEAST_OFFER).max(1.0);
+    let pay = (-total).max(0.0) * 1.05 + least;
+    let room = super::treaty_table::room_to_pay(&w.proposal, cat, my_gdp);
+    Levers {
+        drop: worst
+            .map(|(ci, _)| ci)
+            .filter(|_| w.proposal.clauses.len() > 1),
+        pay: (total <= 0.0 && pay <= room).then_some(pay),
+    }
+}
+
+/// The least a payment offered to turn a refusal is, as a share of the player's GDP.
+const LEAST_OFFER: f64 = 0.0001;
+
+/// What signing does to the war between the two: it ends when both lead their sides.
+fn stake(i18n: &I18n, me: &str, w: &Weighed) -> Option<String> {
+    let war = w.war.as_ref()?;
+    let name = |t: &str| country_name(i18n, t);
+    if w.ends_war(me)? {
+        return Some(says(i18n, "peace-ends-war", &[("country", name(&w.other))]));
+    }
+    let leaders = [
+        ("ours", name(&war.our_leader)),
+        ("theirs", name(&war.their_leader)),
+    ];
+    Some(says(i18n, "peace-not-leaders", &leaders))
+}
+
+/// What the promise of both not to attack each other holds them to, and for how long.
+fn truce(i18n: &I18n, p: &Proposal) -> Option<String> {
+    let held = |c: &Clause| mutual(c) && matches!(c.kind, ClauseKind::NonAggression);
+    p.clauses.iter().any(held).then(|| match p.term_years {
+        Some(n) => says(i18n, "peace-truce-term", &[("years", years(i18n, n))]),
+        None => i18n.tr("peace-truce-open"),
+    })
 }
 
 const OVER_BOTH: &str = "treaty-over-both";
@@ -472,11 +609,13 @@ pub(super) fn show(
 ) -> Option<Ask> {
     let area = ui.available_rect_before_wrap();
     let dim = Dim::of(area.size());
-    let least = dim.least(st.account_open);
+    let named = Named::of(ui, c, p, area.width() - space::LG);
+    let stake = Stake::of(ui, c, area.width() - 2.0 * space::MD);
+    let least = dim.least(st.account_open, named.height, stake.height);
     if area.height() >= least {
         ui.allocate_rect(area, Sense::hover());
         return cell(ui, "treaty-sheets", area, Layout::default(), |ui| {
-            draw(ui, area, dim, c, p, st, edit)
+            draw(ui, area, dim, &named, &stake, c, p, st, edit)
         });
     }
     egui::ScrollArea::vertical()
@@ -488,16 +627,100 @@ pub(super) fn show(
             let (rect, _) = ui.allocate_exact_size(room, Sense::hover());
             let dim = Dim::of(room);
             cell(ui, "treaty-sheets", rect, Layout::default(), |ui| {
-                draw(ui, rect, dim, c, p, st, edit)
+                draw(ui, rect, dim, &named, &stake, c, p, st, edit)
             })
         })
         .inner
 }
 
+/// The line over the answer that says what the agreement does to the war.
+struct Stake {
+    text: Option<String>,
+    height: f32,
+}
+
+impl Stake {
+    fn of(ui: &Ui, c: &Cast<'_>, width: f32) -> Self {
+        let text = c.weighed.and_then(|w| stake(c.i18n, c.me, w));
+        let height = text.as_ref().map_or(0.0, |t| {
+            let galley =
+                ui.painter()
+                    .layout(t.clone(), sans_medium(size::BODY), color::TEXT, width);
+            galley.size().y + 2.0 * space::SM
+        });
+        Self { text, height }
+    }
+
+    fn show(&self, ui: &mut Ui, rect: Rect) {
+        let Some(text) = &self.text else { return };
+        let inside = rect.shrink2(vec2(space::MD, space::XS));
+        cell(ui, "treaty-stake", inside, Layout::default(), |ui| {
+            let text = RichText::new(text)
+                .font(sans_medium(size::BODY))
+                .color(color::TEXT);
+            ui.add(egui::Label::new(text).wrap());
+        });
+    }
+}
+
+/// The states of the proposal, clause by clause and all by name: what is sent, whatever the search
+/// of the list or the short line of the sheet leaves out.
+struct Named {
+    lines: Vec<String>,
+    /// With what parts it from the foot; nothing where no clause names a state.
+    height: f32,
+}
+
+impl Named {
+    fn of(ui: &Ui, c: &Cast<'_>, p: &Proposal, width: f32) -> Self {
+        let lines: Vec<String> = p
+            .clauses
+            .iter()
+            .filter_map(|cl| Some((cl, states_of(&cl.kind).filter(|s| !s.is_empty())?)))
+            .map(|(cl, keys)| list_tools::every_state(c.i18n, c.world, said(c, p, cl), keys))
+            .collect();
+        if lines.is_empty() {
+            return Self { lines, height: 0.0 };
+        }
+        let font = sans(size::SMALL);
+        let high = |text: &str, width: f32| {
+            let text = text.to_owned();
+            let galley = ui.painter().layout(text, font.clone(), color::TEXT, width);
+            galley.size().y
+        };
+        let all: f32 = lines.iter().map(|t| high(t, width) + space::XS).sum();
+        let most = high("A", f32::INFINITY) * NAMED_LINES + space::XS;
+        Self {
+            lines,
+            height: all.min(most) + space::SM,
+        }
+    }
+
+    fn show(&self, ui: &mut Ui, rect: Rect) {
+        cell(ui, "treaty-named", rect, Layout::default(), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("treaty-named-scroll")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(rect.width() - space::LG);
+                    for text in &self.lines {
+                        let text = RichText::new(text)
+                            .font(sans(size::SMALL))
+                            .color(color::TEXT);
+                        ui.add(egui::Label::new(text).wrap());
+                    }
+                });
+        });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn draw(
     ui: &mut Ui,
     area: Rect,
     dim: Dim,
+    named: &Named,
+    stake: &Stake,
     c: &Cast<'_>,
     p: &mut Proposal,
     st: &mut TableUi,
@@ -512,6 +735,10 @@ fn draw(
         .filter(|w| st.preview.as_ref() == Some(&w.proposal));
     let now = of_drop.or(of_draft);
     let mut top = area.top();
+    if stake.text.is_some() {
+        stake.show(ui, slice(top, stake.height));
+        top += stake.height;
+    }
     let said = answer(
         ui,
         slice(top, OUTCOME_H),
@@ -533,9 +760,15 @@ fn draw(
     both(ui, band, c, p, st, edit);
     top += BAND_H + space::SM;
     let foot = Rect::from_min_max(pos2(area.left(), area.bottom() - FOOT_H), area.max);
+    // The names of the states stand between the sheets and the button that sends them.
+    let floor = foot.top() - named.height;
+    if !named.lines.is_empty() {
+        let at = Rect::from_min_max(pos2(area.left(), floor), pos2(area.right(), foot.top()));
+        named.show(ui, at);
+    }
     let (sheets, tray_at) = if dim.beside {
         let side = 285.0;
-        let bottom = foot.top() - space::SM;
+        let bottom = floor - space::SM;
         (
             Rect::from_min_max(
                 pos2(area.left(), top),
@@ -544,7 +777,7 @@ fn draw(
             Rect::from_min_max(pos2(area.right() - side, top), pos2(area.right(), bottom)),
         )
     } else {
-        let tray_top = foot.top() - dim.tabs - dim.chip - TRAY_FOOT - space::XS;
+        let tray_top = floor - dim.tabs - dim.chip - TRAY_FOOT - space::XS;
         (
             Rect::from_min_max(
                 pos2(area.left(), top),
@@ -552,7 +785,7 @@ fn draw(
             ),
             Rect::from_min_max(
                 pos2(area.left(), tray_top),
-                pos2(area.right(), foot.top() - space::XS),
+                pos2(area.right(), floor - space::XS),
             ),
         )
     };
@@ -567,7 +800,7 @@ fn draw(
     sheet(ui, zones[0], dim, c, p, true, st, edit);
     sheet(ui, zones[1], dim, c, p, false, st, edit);
     tray(ui, tray_at, dim, c, st, edit);
-    let ask = send(ui, foot, c, p, of_draft, said, st);
+    let ask = send(ui, foot, c, p, of_draft, said, st, edit);
     carry(ui, c, p, zones, band, tray_at, st, edit);
     ask
 }
@@ -633,6 +866,7 @@ fn answer(
                     Act::Open(_) => ("treaty.review.edit", 'E'),
                     Act::Remove(_) => ("treaty.veto.remove", 'I'),
                     Act::ToDebt(..) => ("treaty.debt", 'D'),
+                    Act::Recognise(_) => ("treaty.recognise", 'I'),
                 };
                 let asked = b.clicked() || keys::single(ui, id, letter, b.rect);
                 // Until the new account comes the clause numbers are those of the last draft.
@@ -641,6 +875,7 @@ fn answer(
                         Act::Open(ci) => show_clause(ui, st, ci),
                         Act::Remove(ci) => edit.remove = Some(ci),
                         Act::ToDebt(ci, over) => edit.to_debt = Some((ci, over)),
+                        Act::Recognise(ci) => edit.recognise = Some(ci),
                     }
                 }
             }
@@ -979,6 +1214,9 @@ fn both(
             let clause = i18n.tr(&format!("clause-{key}"));
             let text = says(i18n, "sheet-landing", &[("clause", clause)]);
             line_of(ui, &text, sans_semibold(size::SMALL), color::ACCENT);
+        } else if let Some(text) = truce(i18n, p).filter(|_| ui.available_width() > 80.0) {
+            line_of(ui, &text, sans(size::SMALL), color::TEXT)
+                .on_hover_text(bf_ui_kit::tooltip_text(&text));
         }
     });
 }
@@ -1831,11 +2069,21 @@ fn states(
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .width(280.0)
         .show(|ui| {
+            let shown = ListTools::new("clause-states", of_giver.iter().enumerate().collect())
+                .in_popup()
+                .filter(i18n.tr("list-marked"), |(_, s)| {
+                    picked.contains(s.def.key.as_str())
+                })
+                .show(ui, i18n, |(_, s)| state_name(i18n, &s.def));
+            let in_sight = shown
+                .iter()
+                .filter(|(_, s)| picked.contains(s.def.key.as_str()));
+            list_tools::marked_out_of_sight(ui, i18n, picked.len(), in_sight.count());
             egui::ScrollArea::vertical()
                 .id_salt(("treaty-states", ci))
                 .max_height(260.0)
                 .show(ui, |ui| {
-                    for (k, s) in of_giver.iter().enumerate() {
+                    for (k, s) in shown {
                         let mut on = picked.contains(s.def.key.as_str());
                         let b = ui.checkbox(&mut on, state_name(i18n, &s.def));
                         let id = format!("treaty.state.{ci}.{}", s.def.key);
@@ -1851,6 +2099,8 @@ fn states(
     }
     if b.clicked() || keys::item(ui, 'E', format!("treaty.states.{ci}"), &n, b.rect) {
         st.states_of = (!was).then_some(ci);
+        // Each opening starts from the whole list, not from what was searched for another clause.
+        list_tools::clear(ui.ctx(), "clause-states");
     }
 }
 
@@ -2204,6 +2454,7 @@ fn drawers(ui: &mut Ui, i18n: &I18n, dim: Dim, st: &mut TableUi) {
 
 /// The foot: what holds the proposal back or what the other side would sign, what is paid at once,
 /// and the button that sends it.
+#[allow(clippy::too_many_arguments)]
 fn send(
     ui: &mut Ui,
     rect: Rect,
@@ -2212,6 +2463,7 @@ fn send(
     w: Option<&Weighed>,
     mark: Mark,
     st: &TableUi,
+    edit: &mut Edit,
 ) -> Option<Ask> {
     let i18n = c.i18n;
     let refusal = match w {
@@ -2309,6 +2561,8 @@ fn send(
             }
         } else if let Some(r) = refusal.filter(|r| *r != "table-weighing") {
             line_of(ui, &i18n.tr(r), sans(size::SMALL), color::TEXT_MUTED);
+        } else if let Some(w) = w.filter(|_| refusal.is_none()) {
+            turn(ui, c, p, levers(w, c.cat, c.my_gdp), edit);
         }
         // A country that ends is said beside the button that ends it.
         for gone in w.iter().flat_map(|w| &w.gone) {
@@ -2317,6 +2571,26 @@ fn send(
         }
     });
     ask
+}
+
+/// What would change the other side's mind, one button each.
+fn turn(ui: &mut Ui, c: &Cast<'_>, p: &Proposal, by: Levers, edit: &mut Edit) {
+    let i18n = c.i18n;
+    if let Some(more) = by.pay {
+        let label = says(i18n, "peace-offer", &[("money", money_short(i18n, more))]);
+        let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
+        if b.clicked() || keys::single(ui, "treaty.offer", 'U', b.rect) {
+            edit.offer = Some(more);
+        }
+    }
+    if let Some((ci, cl)) = by.drop.and_then(|ci| Some((ci, p.clauses.get(ci)?))) {
+        let clause = i18n.tr(&format!("clause-{}", cl.kind.key()));
+        let label = says(i18n, "peace-drop", &[("clause", clause)]);
+        let b = Button::secondary(&label).size(ButtonSize::Small).show(ui);
+        if b.clicked() || keys::single(ui, "treaty.veto.remove", 'I', b.rect) {
+            edit.remove = Some(ci);
+        }
+    }
 }
 
 /// What a drop would do: a clause of the tray joins the side `mine`; one of the table changes sides
@@ -2449,6 +2723,8 @@ mod tests {
             cannot: None,
             notes: vec![ClauseNote::default(); clauses.len()],
             members: Vec::new(),
+            war: None,
+            standing: None,
             proposal: Proposal {
                 side_a: vec!["GBR".into()],
                 side_b: vec!["FRA".into()],
@@ -2552,5 +2828,101 @@ mod tests {
         w.blocked = Some((day, day));
         assert_eq!(read(&w, 1, false).mark, Mark::No);
         assert_eq!(read(&w, 1, true).mark, Mark::Care);
+    }
+
+    /// Two states marked, one of them out of the search: the screen says so, names both beside the
+    /// button, and both are in the draft.
+    #[test]
+    fn a_state_the_search_hides_is_still_told_and_sent() {
+        use egui_kittest::kittest::{Queryable, by};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let text = std::fs::read_to_string(root.join("data/diplomacy/clauses.ron"));
+        let cat: ClauseCatalogue = ron::from_str(&text.expect("the file")).expect("the clauses");
+        let world = World::load(
+            &root.join("assets/map/provinces.ron"),
+            &root.join("data/scenario/1925/countries.ron"),
+        )
+        .expect("the world");
+        let i18n = i18n();
+        let of_giver = world.states_of("USA");
+        assert!(of_giver.len() > bf_ui_kit::list::LONG);
+        let name = |s: &crate::world::State| state_name(&i18n, &s.def);
+        let one = of_giver[0];
+        let other = of_giver
+            .iter()
+            .find(|s| {
+                let folded = bf_ui_kit::list::folded;
+                !folded(&name(s)).contains(&folded(&name(one)))
+            })
+            .expect("another state");
+        let draft = weighed(
+            vec![(ClauseKind::CedeStates { states: Vec::new() }, false)],
+            0.0,
+            Likely::Accept,
+        );
+        let mut draft = draft.proposal;
+        draft.side_b = vec!["USA".into()];
+        let table = TableUi {
+            open: Some(0),
+            states_of: Some(0),
+            theirs: true,
+            ..TableUi::default()
+        };
+        let mut dressed = false;
+        let mut h = egui_kittest::Harness::builder()
+            .with_size(vec2(1280.0, 720.0))
+            .build_ui_state(
+                |ui, (p, st): &mut (Proposal, TableUi)| {
+                    // The fonts are there from the next frame on.
+                    if !std::mem::replace(&mut dressed, true) {
+                        bf_ui_kit::install(ui.ctx());
+                        ui.ctx().request_repaint();
+                        return;
+                    }
+                    let cast = Cast {
+                        i18n: &i18n,
+                        world: Some(&world),
+                        flags: None,
+                        cat: &cat,
+                        me: "GBR",
+                        other: "USA",
+                        my_gdp: 1.0e11,
+                        other_gdp: 1.0e11,
+                        weighed: None,
+                        countering: false,
+                        round: 1,
+                        deadline_weeks: 4,
+                    };
+                    let mut edit = Edit::default();
+                    show(ui, &cast, p, st, &mut edit);
+                    edit.apply(p, &cat, 1.0e11, 1.0e11);
+                },
+                (draft, table),
+            );
+        h.run_steps(6);
+        for s in [one, *other] {
+            h.get(by().role(egui::accesskit::Role::CheckBox).label(&name(s)))
+                .click_accesskit();
+            h.run_steps(4);
+        }
+        let hidden = i18n.tr_args("list-states-hidden", &[("n", Arg::Num(1.0))]);
+        let told = |h: &egui_kittest::Harness<'_, _>, text: &str| {
+            h.query_all(by().label_contains(text)).next().is_some()
+        };
+        assert!(!told(&h, &hidden));
+        let field = h.get(by().role(egui::accesskit::Role::TextInput));
+        field.focus();
+        field.type_text(&name(one));
+        h.run_steps(4);
+        assert!(told(&h, &hidden), "the screen says one is hidden");
+        let mut names = [name(one), name(other)];
+        names.sort_by_cached_key(|n| bf_ui_kit::list::folded(n));
+        let all = format!("(2): {}", names.join(", "));
+        assert!(told(&h, &all), "both are named beside the button");
+        let mut sent = states_of(&h.state().0.clauses[0].kind).unwrap().to_vec();
+        let mut marked = vec![one.def.key.clone(), other.def.key.clone()];
+        sent.sort();
+        marked.sort();
+        assert_eq!(sent, marked);
     }
 }

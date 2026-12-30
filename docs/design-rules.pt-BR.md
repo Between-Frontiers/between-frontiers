@@ -24,6 +24,7 @@ Onde a tabela não diz o módulo, o componente está na raiz do kit; `figures::`
 | A7 | mudança no tempo | linha; só com dois anos guardados ou mais; uma medida por eixo, nunca dois eixos | `Trend` |
 | A7b | o que muda dentro de um ou dois anos e se compara com os mesmos meses do ano anterior | linha mês a mês em variação, com os meses comparados sombreados nas duas pontas, o limite tracejado e a marca do que aconteceu; some enquanto não houver os meses das duas pontas | `Months` |
 | A8 | o mesmo valor em todos os itens | uma linha só ("Todas as classes · 6,50"); nunca N barras iguais | `figures::RankedBars` com `all` |
+| A8b | a mesma medida em vários itens, com diferença pequena (filhos por mulher por classe) | um ponto por item num eixo comum, que vai do menor ao maior e não do zero, com a média marcada; barra não, porque sairiam todas quase iguais | `figures::dots` |
 | A9 | progresso até um limiar | barra com a marca do limiar e "faltam N" | `figures::Threshold` |
 | A9b | sinais que acendem um alarme por uma regra com "ou" e "e" | uma linha por sinal: agora e acende em, em colunas; a regra escrita entre as linhas; o aceso tem ícone e a palavra; o que só acompanha fica fora da tabela | `signs` |
 | A10 | antes contra depois, ou alternativas contra a que vale (lei, acordo, método) | colunas alinhadas; o que vale e o que foi proposto têm marca própria; diferença com sinal. Colunas da mesma família dividem um cabeçalho (`Head::over`), a base do percentual fica na dica do cabeçalho, e a coluna que não cabe segue em outra tabela embaixo: nenhuma some. Opção que espera por algo tem um cadeado no lugar do anel e, sob o nome, o que ela pede, como link (`CompareRow::needs`). O cabeçalho fica preso ao topo enquanto as linhas rolam | `figures::compare` |
@@ -85,10 +86,11 @@ C7 vale para gráfico de muitas marcas.
 |---|---|
 | F1 | Papel e dossiê de meados do século. Cor, tamanho, espaço e raio só saem de `tokens` e `palette`; a tela não tem cor nem medida literal. Cor e tamanho de letra: garantidos por `tests/style_tokens.rs`. Espaço e largura literais: **pendente**. |
 | F2 | Cor pela função. Identidade: `palette::SERIES`, em ordem fixa, no máximo cinco. Grandeza: uma cor só. Bom e ruim: cores reservadas, sempre com sinal, ícone ou rótulo. Texto nunca usa a cor da série. |
-| F2b | O círculo da caneta vermelha é só da página aberta (`page_tabs`). Filtro, modo e valor escolhidos têm sublinhado grosso em tinta comum (`segmented`). O que vai mal tem ícone e palavras em vermelho (`warn`; `warn_row` quando a linha inteira leva a ele), ou o sinal do número. |
+| F2b | O círculo da caneta vermelha é da página aberta (`page_tabs`) e, na faixa de métodos, do que o governo fixou (`methods::strip`); de nada mais. Filtro, modo e valor escolhidos têm sublinhado grosso em tinta comum (`segmented`). O que vai mal tem ícone e palavras em vermelho (`warn`; `warn_row` quando a linha inteira leva a ele), ou o sinal do número. |
 | F3 | Ícone próprio, em gravura, primeiro. Foto só de domínio público ou CC0, com arquivo de fontes. |
 | F4 | Inspiração de mecânica de outro jogo pode; o desenho dele não se copia. |
 | F5 | Grupo de leis tem emblema (`areas::paint`): uma figura cheia, de uma tinta só, que se lê a 24 px, na linha dele na lista e em nenhum outro lugar. Não copia emblema que exista nem é símbolo político. O que se escolheu à esquerda não se repete no meio. Quadro vazio à espera de foto não entra. |
+| F6 | Os métodos de produção de um prédio são uma faixa de símbolos (`methods::strip`), uma gravura cada, a mesma onde quer que o prédio apareça. A situação de cada um tem sinal além da cor: quadro cheio em uso, círculo vermelho fixado pelo governo, contorno disponível, cadeado sem a tecnologia, alarme com falta de insumo. O que a escolha muda está na ficha, sob o cursor, com o teclado no símbolo e no lugar com "ver". |
 
 As cinco cores de `SERIES` foram conferidas sobre o papel, nessa ordem: cada uma se separa da vizinha também
 para quem não distingue vermelho de verde, e todas têm contraste de 3:1 com a folha.

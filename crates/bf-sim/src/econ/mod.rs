@@ -35,6 +35,7 @@ pub mod power_lines;
 pub mod private_debt;
 pub mod public;
 pub mod quota;
+pub mod refusal;
 pub mod sales;
 pub mod scarcity;
 pub mod sectors;

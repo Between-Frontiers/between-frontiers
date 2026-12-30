@@ -119,21 +119,20 @@ impl Tab {
     }
 }
 
-/// What the player changed and the simulation has not applied yet: commands apply at the start
-/// of the next tick, so a paused game would otherwise show the old value. Cleared once a later
-/// tick is published.
+/// What the player changed and the snapshot does not show yet. Cleared by a later tick that
+/// counts the orders behind it as applied: the clock runs on while an order is on its way, and a
+/// tick published before it holds still has the old value.
 #[derive(Clone, Debug, Default)]
 pub struct Drafts {
-    /// Tick the drafts were made on.
+    /// Tick the last of the drafts was made on.
     pub tick: u64,
+    /// The number of its order among the commands sent; `None` until it goes.
+    order: Option<u64>,
     pub tax: Option<Option<[u16; TAX_CLASSES]>>,
     pub priority: Option<[u8; PUBLIC_CATEGORIES]>,
     pub migration: Option<MigrationLaw>,
     pub rate: Option<Option<u16>>,
     pub bank: Option<CentralBank>,
-    /// The player is at the confirmation step of starting or stopping the literacy campaign.
-    /// Survives the ticks: a confirmation is not a draft.
-    pub campaign_confirm: bool,
     /// The budget levers as the player set them this tick (shown before the tick applies them).
     pub levers: Option<bf_sim::econ::levers::Levers>,
     /// Where the treasury issues, as the player set it this tick (`Some(None)`: the rule).
@@ -156,30 +155,33 @@ pub struct Drafts {
     pub service_taken: Option<bool>,
     /// Whether the weights of the public works are the player's, as set this tick.
     pub weights_taken: Option<bool>,
-    /// The posture on gold and the capital controls as set this tick.
+    /// The posture on gold as set this tick.
     pub posture: Option<bf_sim::econ::gold::Posture>,
-    /// (`Some(None)`: back to the folder).
+    /// The capital controls as set this tick (`Some(None)`: back to the folder).
     pub controls: Option<Option<bool>>,
-    /// The player is at the second step of turning capital controls on or off; survives the
-    /// ticks, as the campaign's.
-    pub controls_confirm: bool,
     /// Paid propaganda as set this tick (`Some(None)`: back to the rule).
     pub propaganda: Option<Option<u16>>,
     /// The war economy's share as set this tick (`Some(None)`: back to the rule).
     pub war_economy: Option<Option<u16>>,
+    /// The nuclear programme's share, as set this tick.
+    pub programme: Option<u16>,
 }
 
 impl Drafts {
-    /// Records a draft made on `tick`.
+    /// Records a draft made on `tick`, before its order goes.
     pub fn touch(&mut self, tick: u64) {
-        if self.tick != tick {
-            *self = Self {
-                tick,
-                campaign_confirm: self.campaign_confirm,
-                controls_confirm: self.controls_confirm,
-                ..Self::default()
-            };
-        }
+        self.tick = tick;
+        self.order = None;
+    }
+
+    /// The orders of this frame went: `sent` commands so far.
+    pub fn went(&mut self, sent: u64) {
+        self.order.get_or_insert(sent);
+    }
+
+    /// Whether `snap` shows what they hold.
+    fn shown_by(&self, snap: &Snapshot) -> bool {
+        snap.tick > self.tick && self.order.is_some_and(|n| snap.applied >= n)
     }
 }
 
@@ -196,6 +198,16 @@ pub struct Window {
     pub works: super::works::WorksUi,
     /// The trade tab's open category and partners picked by name.
     pub tariffs: super::tariffs::TariffUi,
+}
+
+impl TabContext<'_> {
+    /// The posture as just ordered; one that waits for its day changes nothing yet.
+    pub fn draft_posture(&mut self, posture: bf_sim::econ::gold::Posture) {
+        let order = crate::waiting::Order::GoldPosture;
+        if self.snap.waiting.counts_from(order).is_none() {
+            self.drafts.posture = Some(posture);
+        }
+    }
 }
 
 /// What a tab gets to draw with.
@@ -236,6 +248,8 @@ pub struct TabContext<'a> {
     pub open_forces_entry: &'a mut bool,
     /// The link to the monuments, in the Agendas, was pressed.
     pub open_monuments: &'a mut bool,
+    /// A link to an entry or a decision of the Agendas was pressed: its id in `Window::picked`.
+    pub open_agenda: &'a mut Option<&'static str>,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
 }
@@ -261,6 +275,8 @@ pub struct GovernmentResponse {
     pub open_forces_entry: bool,
     /// Open the Agendas on the monuments, in place of this window.
     pub open_monuments: bool,
+    /// Open the Agendas on this entry or decision, in place of this window.
+    pub open_agenda: Option<&'static str>,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
 }
@@ -367,13 +383,8 @@ pub fn show(
     let (rect, folder, moved) =
         super::window_folder(ui, "government", default, screen, place, MIN_WINDOW);
     out.place_done |= moved;
-    // A later tick carries what the player changed.
-    if snap.tick > window.drafts.tick {
-        window.drafts = Drafts {
-            campaign_confirm: window.drafts.campaign_confirm,
-            controls_confirm: window.drafts.controls_confirm,
-            ..Drafts::default()
-        };
+    if window.drafts.shown_by(snap) {
+        window.drafts = Drafts::default();
     }
     let Window {
         tab,
@@ -443,6 +454,7 @@ pub fn show(
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
+            open_agenda: &mut out.open_agenda,
             open_agreement: &mut out.open_agreement,
         };
         // What stays while the tab scrolls.

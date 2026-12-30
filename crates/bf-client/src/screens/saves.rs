@@ -10,6 +10,7 @@ use bf_ui_kit::tokens::{color, control, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize, ListRow, TitlePath};
 use egui::{Rect, RichText, Ui};
 
+use super::list_tools::ListTools;
 use super::{backdrop_map, region};
 use crate::app::{Shared, Transition};
 use crate::history_view::StartingRule;
@@ -450,6 +451,24 @@ fn campaigns(
         });
     });
     ui.add_space(space::SM);
+    let i18n = &shared.i18n;
+    let size = |i: usize| state.sizes.get(i).copied().unwrap_or(0);
+    let shown = ListTools::new("campaigns", shared.saves.iter().enumerate().collect())
+        .own(i18n.tr("list-campaigns-played"))
+        .filter(i18n.tr("list-campaigns-begun"), |(_, s)| {
+            s.meta.player.is_some()
+        })
+        .filter(i18n.tr("list-campaigns-unread"), |(i, _)| !opens(state, *i))
+        .sort(i18n.tr("list-campaigns-date"), |(_, a), (_, b)| {
+            b.meta.date.to_days().cmp(&a.meta.date.to_days())
+        })
+        .sort(i18n.tr("list-campaigns-size"), |(a, _), (b, _)| {
+            size(*b).cmp(&size(*a))
+        })
+        .show(ui, i18n, |(_, s)| match &s.meta.player {
+            Some(tag) => format!("{} {}", s.meta.name, country_name(i18n, tag)),
+            None => s.meta.name.clone(),
+        });
     // Room below the list only while it holds something: renaming, confirming, an error.
     let below = if state.renaming.is_some() || state.confirm_delete || state.error.is_some() {
         56.0
@@ -464,7 +483,7 @@ fn campaigns(
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::SM;
-            for (i, save) in shared.saves.iter().enumerate() {
+            for (i, save) in shown {
                 let picked = card(state, shared, ui, i, save, warn);
                 if picked.menu {
                     state.select(Some(i));
@@ -1068,6 +1087,18 @@ fn points_panel(
         bf_ui_kit::muted(ui, &shared.tr("points-empty"));
         return;
     }
+    let shown = ListTools::new("points", state.points.iter().enumerate().collect())
+        .own(shared.tr("list-newest"))
+        .filter(shared.tr("list-points-mine"), |(_, p)| !p.kind.automatic())
+        .filter(shared.tr("list-points-game"), |(_, p)| p.kind.automatic())
+        .sort(shared.tr("list-points-date"), |(_, a), (_, b)| {
+            b.date.to_days().cmp(&a.date.to_days())
+        })
+        .show(ui, &shared.i18n, |(_, p)| {
+            let name = p.name.clone().unwrap_or_default();
+            let date = date_long(&shared.i18n, p.date);
+            format!("{name} {} {date}", kind_label(shared, p))
+        });
     let list_h = (side.bottom() - ui.cursor().top() - space::XL - 64.0).max(80.0);
     let mut open_now = false;
     egui::ScrollArea::vertical()
@@ -1076,7 +1107,7 @@ fn points_panel(
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::SM;
-            for (k, p) in state.points.iter().enumerate() {
+            for (k, p) in shown {
                 let kind = kind_label(shared, p);
                 let title = p.name.clone().unwrap_or_else(|| kind.clone());
                 let subtitle = if p.name.is_some() {
