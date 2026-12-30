@@ -486,7 +486,10 @@ fn buildings(
             .chain(Column::FIGURES)
             .enumerate()
         {
-            let w = if c == Column::Name { name_w } else { col };
+            let w = match i {
+                0 => name_w,
+                _ => figure_w(col, i - 1),
+            };
             let arrow = if window.sort == c {
                 if window.ascending { " ↑" } else { " ↓" }
             } else {
@@ -765,6 +768,12 @@ fn strip(
     act.or(under.inner)
 }
 
+/// What each figure takes of the common width `col`: the money more, the counts less.
+fn figure_w(col: f32, i: usize) -> f32 {
+    const SHARE: [f32; 6] = [0.9, 1.0, 1.15, 0.8, 1.2, 0.95];
+    col * SHARE.get(i).copied().unwrap_or(1.0)
+}
+
 /// Width of the mark of a line that folds, before its name.
 const FOLD_W: f32 = 14.0;
 
@@ -827,14 +836,15 @@ fn line(
     for (j, s) in figures.iter().enumerate() {
         // The profit column (fifth) shows a loss in red.
         let c = if j == 4 && loss { color::DANGER } else { text };
+        let w = figure_w(col, j);
         cell(
             ui,
-            Rect::from_min_size(egui::pos2(x, rect.top()), vec2(col - space::SM, words)),
+            Rect::from_min_size(egui::pos2(x, rect.top()), vec2(w - space::SM, words)),
             s,
             c,
             true,
         );
-        x += col;
+        x += w;
     }
     // The next line goes under the whole of this one, not under its last cell.
     ui.advance_cursor_after_rect(rect);

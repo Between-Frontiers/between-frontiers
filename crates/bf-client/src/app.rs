@@ -693,6 +693,7 @@ impl App {
         let panel = Rect::from_center_size(screen.center(), size);
         keys::cover(ui, screen);
         bf_ui_kit::paint_overlay(ui, panel);
+        screens::mark_frame(ui, panel, "leave");
         let block = ui.make_persistent_id("leave-block");
         ui.interact(screen, block, egui::Sense::click_and_drag());
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::XL)));

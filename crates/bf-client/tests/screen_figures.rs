@@ -91,7 +91,8 @@ fn the_balance_and_the_names_stay_in_sight() {
         let (mut h, user) = campaign(&s, locale, egui::vec2(1280.0, 720.0));
         h.key_press(egui::Key::G);
         h.run_steps(4);
-        tab(&mut h, budget);
+        // The key opens the folder on the budget; its button on the rack would close it.
+        assert!(seen(&h, budget).is_some(), "{locale}: no {budget}");
         let before = [balance, cash].map(|l| {
             seen(&h, l).unwrap_or_else(|| panic!("{locale}: {l} out of sight at 1280 × 720"))
         });

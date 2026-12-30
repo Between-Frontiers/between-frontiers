@@ -256,7 +256,28 @@ fn a_nuclear_programme_and_a_law_are_signed_or_refused_in_the_agendas() {
             failures.push(format!("{locale}: \"{title}\" is not among the offers"));
             continue;
         }
-        click(&mut h, title);
+        // A notice over the window has the same title: the one in the Agendas is the lowest.
+        let offer = |h: &H| {
+            let all = nodes(h);
+            let named = all.iter().filter(|n| n.label == title);
+            named
+                .map(|n| n.rect)
+                .max_by(|a, b| a.top().total_cmp(&b.top()))
+        };
+        let at = offer(&h).expect("the offer").center();
+        h.event(egui::Event::PointerMoved(at));
+        h.run_steps(1);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run_steps(1);
+        }
+        h.run_steps(4);
+        settle(&mut h);
         for t in says_too {
             if !says(&h, t) {
                 failures.push(format!("{locale}: the page does not say \"{t}\""));
