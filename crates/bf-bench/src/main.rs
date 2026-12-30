@@ -14,6 +14,7 @@ mod diag1925;
 mod events;
 mod game;
 mod history;
+mod pair_probe;
 mod sales;
 mod wars;
 mod world;
@@ -469,6 +470,19 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("bf-bench --debt-probe: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if args.get(1).is_some_and(|a| a == "--pair-probe") {
+        let (Some(save), Some(a), Some(b)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("bf-bench --pair-probe SAVE TAG TAG");
+            return ExitCode::from(64);
+        };
+        return match pair_probe::main(save, a, b) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("bf-bench --pair-probe: {e}");
                 ExitCode::FAILURE
             }
         };
