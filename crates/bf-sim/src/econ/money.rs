@@ -718,6 +718,7 @@ pub struct CapitalWeek<'a> {
 /// capital that follows the returns, `None` with it off. `rate_by_law`
 /// (`Switches::folder_delegation`): an autonomous bank sets its own rate. `needs_debt`
 /// (`Switches::default_needs_debt`): see [`settle_week`]. Returns what crossed borders.
+#[allow(clippy::too_many_arguments)]
 pub fn week(
     econ: &mut Economy,
     activity: &[Activity],
