@@ -60,7 +60,7 @@ jobs:
           tool: cargo-nextest@0.9.152
 
       - name: Build the tests
-        run: cargo nextest run --workspace --no-run
+        run: cargo nextest run --workspace --no-run --timings
 
       - name: Test
         run: cargo nextest run --workspace --profile ci
@@ -73,7 +73,9 @@ jobs:
         if: always()
         with:
           name: test-times-${{ runner.os }}
-          path: target/nextest/ci/junit.xml
+          path: |
+            target/nextest/ci/junit.xml
+            target/cargo-timings/cargo-timing.html
           retention-days: 7
 
       - name: Bench smoke (5 years, 1 thread vs all threads)
