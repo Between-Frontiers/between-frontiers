@@ -1442,6 +1442,22 @@ a população, no máximo 0,1 %. Nos países grandes o desvio fica quase sempre 
 (`Pop::savings`) e o fundo (`Market::pool`). Com a chave ligada falta mostrar quanto do fundo está fechado
 pelo medo: `Effects::fund_open`, de 0 a 1.
 
+### O pânico deixa parte da obra (chave `fear_leaves_some_works`, 2026-12-29, ligada só no `play`)
+
+Com `fear_keeps_money`, o investidor em −1000 não libera nada do fundo. No `play` isso fechava o fundo de quase todos os
+países em 1925, e o PIB do mundo de 1926 caía para 77 % do ano anterior.
+
+- **A regra.** Em −1000 o fundo ainda abre 34 % do dinheiro livre do mês (`works_in_fear`, em
+  `data/economy/confidence.ron`). Daí até a confiança zero a linha é reta. Vale nos três lugares em que o medo segura o
+  fundo: obra nova, troca de método e linha de energia. O que o fundo já deve continua devido.
+- **A dose.** Em volume, o investimento fixo privado dos Estados Unidos em 1932 foi 34 % do de 1929 (BEA, NIPA, tabela
+  1.1.3, linha 8). Aplicar essa razão ao dinheiro **parado** é escolha nossa: o que não sai num mês fica para o
+  seguinte, e a obra volta mais cedo do que voltou na história.
+- **Medido no `play`**, três empurrões, antes de a chave existir (a mesma conta, por variável de ambiente): o mundo faz
+  101,6 a 101,8 % do ano anterior em 1926 e 104,5 % em 1927.
+- **Por que fica fora do `rd1`.** Lá ela também apaga a queda britânica de 1929 e deixa os Estados Unidos sem queda em
+  1930–33. O critério pedia que a crise ficasse, e ela reprovou nisso. O dono decidiu ligá-la só no jogo (MB1, 2026-12-29).
+
 ### Medido: os outros freios da crise
 
 - **Fila de demanda.** Em 1929 cada país pede 13 % a 17 % mais do que se produz. A queda come primeiro a
