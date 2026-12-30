@@ -174,3 +174,7 @@ fronts-map-coming-within = +{ $men } within { $days ->
     [one] 1 day
    *[other] { $days } days
 }
+tip-fronts-click = Click to open this front in the War window.
+tip-fronts-line = Line without a front
+tip-fronts-line-click = Nobody defends here: the enemy walks in where it attacks.
+    Click to make a front.
