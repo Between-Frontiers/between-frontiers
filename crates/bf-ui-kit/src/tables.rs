@@ -30,17 +30,26 @@ pub fn fit_columns(columns: &[(f32, f32)], room: f32) -> (f32, Vec<f32>) {
         if over <= 0.0 {
             break;
         }
-        let Some(i) = (0..widths.len())
-            .filter(|&i| widths[i] > columns[i].1.ceil())
-            .max_by(|&a, &b| widths[a].total_cmp(&widths[b]))
+        let gives = |i: usize| widths[i] > columns[i].1.ceil();
+        let Some(most) = (0..widths.len())
+            .filter(|&i| gives(i))
+            .map(|i| widths[i])
+            .max_by(f32::total_cmp)
         else {
             break;
         };
-        // Down to the next one at a time, so that no column gives all of it alone.
+        // Down to the next one at a time, those of one width together, so that no column gives all
+        // of it alone.
+        let widest: Vec<usize> = (0..widths.len())
+            .filter(|&i| gives(i) && widths[i] > most - 0.5)
+            .collect();
         let next = (widths.iter().copied())
-            .filter(|w| *w < widths[i] - 0.5)
+            .filter(|w| *w < most - 0.5)
             .fold(0.0, f32::max);
-        widths[i] = (widths[i] - over).max(next).max(columns[i].1.ceil());
+        let to = (most - over / widest.len() as f32).max(next);
+        for i in widest {
+            widths[i] = widths[i].min(to).max(columns[i].1.ceil());
+        }
     }
     (space::SM, widths)
 }
