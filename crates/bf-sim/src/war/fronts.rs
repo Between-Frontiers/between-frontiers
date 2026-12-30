@@ -798,16 +798,33 @@ pub fn forces(
     out
 }
 
+/// The divisions ready on each front, for its battles.
+pub fn in_line(cf: &CountryFronts) -> BTreeMap<u32, Vec<super::battles::Unit>> {
+    let mut out: BTreeMap<u32, Vec<super::battles::Unit>> = BTreeMap::new();
+    for d in cf.divisions.iter().filter(|d| d.transit == 0) {
+        if let Place::Front(f) = d.place {
+            out.entry(f).or_default().push(super::battles::Unit {
+                id: d.id,
+                size: d.elements.raw(),
+                strength: d.elements.raw(),
+            });
+        }
+    }
+    out
+}
+
 /// A week's losses on the fronts: each division ready on a front loses the front's share, and
 /// the formations of its kind lose those elements, with their equipment in proportion. The
 /// divisions elsewhere (the reserve, in transit, sent nowhere) lose nothing. `exact`
 /// (`Switches::exact_front_fire`): a loss too small for a thousandth of a front is still taken.
+/// `cuts` (`Switches::battles`): what each loses, by number, in place of the front's share.
 pub fn take_front_losses(
     mil: &Military,
     cw: &mut CountryWar,
     cf: &mut CountryFronts,
     losses: &BTreeMap<u32, (u64, u64)>,
     exact: bool,
+    cuts: Option<&BTreeMap<u32, i64>>,
 ) {
     let mut cut_by_kind: BTreeMap<Kind, Fixed> = BTreeMap::new();
     // What the rounding of a front's divisions leaves for the next of them.
@@ -823,7 +840,9 @@ pub fn take_front_losses(
         if men == 0 || lost == 0 {
             continue;
         }
-        let cut = if exact {
+        let cut = if let Some(cuts) = cuts {
+            Fixed::from_raw(cuts.get(&d.id).copied().unwrap_or(0))
+        } else if exact {
             let left = left.entry(f).or_default();
             *left += i128::from(d.elements.raw()) * i128::from(lost.min(men));
             let take = (*left / i128::from(men)).clamp(0, i128::from(d.elements.raw().max(0)));
@@ -852,7 +871,7 @@ pub fn take_front_losses(
         let of_kind = cw.formations.iter_mut().filter(|f| {
             mil.types[f.unit as usize].domain == Domain::Land && !f.colonial && Kind::of(f) == kind
         });
-        if exact {
+        if exact || cuts.is_some() {
             super::fight::take_part(of_kind, cut.raw(), total.raw());
             continue;
         }

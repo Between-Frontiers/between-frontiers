@@ -2021,6 +2021,7 @@ impl GameData {
                 peace_of_the_war: switches.peace_of_the_war,
                 exact_front_fire: switches.exact_front_fire,
                 exact_front_share: switches.exact_front_share,
+                battles: switches.battles,
                 // FN13: the AI's fronts, with the claimed states by country.
                 ai_fronts: self
                     .war

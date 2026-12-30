@@ -20,6 +20,7 @@ pub mod antiwar;
 pub mod arms;
 pub mod army;
 pub mod balance;
+pub mod battles;
 pub mod budget;
 pub mod calc;
 pub mod casus_belli;

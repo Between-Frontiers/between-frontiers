@@ -413,6 +413,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "No começo de uma guerra, só está na linha a parte de cada exército que sai dos estados que tocam o inimigo; os outros vêm de trem, mil quilômetros por semana. Vale para os dois lados. Quem já luta noutra frente viaja de lá, e os contingentes do jogador que estão noutra frente não vão sozinhos. Desligada, o exército de paz inteiro está na linha no primeiro dia.",
     ),
     (
+        "battles",
+        "Cada trecho atacado de uma frente abre de uma a quatro batalhas, conforme a largura, o terreno, a tropa e o suprimento de quem ataca, e as baixas da semana caem nas divisões do jogador que estão na linha delas. Uma divisão perde no máximo 15 % numa semana enquanto houver outra para entrar. O total de baixas e o avanço são os mesmos. Desligada, todas as divisões da frente perdem a mesma parte.",
+    ),
+    (
         "contingent_moves",
         "O contingente viaja de um teatro a outro por trem ou por mar. Cada porto deixa passar mil homens por semana, a rota passa só pela terra do país, do aliado de guerra ou de quem deu passagem ou base, e zona de mar dominada por inimigo não se cruza. A ordem mostra quantas semanas leva. Precisa de `contingents`. Desligada, só se manda tropa a uma frente ou à reserva, pela distância em linha reta.",
     ),

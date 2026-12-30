@@ -2447,6 +2447,7 @@ impl System<GameWorld> for Forces {
                                 cw,
                                 &mut cc,
                                 &week.front_losses,
+                                week.battle_cuts.as_ref(),
                             );
                             if let Some(x) = world.contingents.of_mut(cc.country) {
                                 *x = cc;
@@ -2458,6 +2459,7 @@ impl System<GameWorld> for Forces {
                             &mut cf,
                             &week.front_losses,
                             exact,
+                            week.battle_cuts.as_ref(),
                         ),
                     }
                 }

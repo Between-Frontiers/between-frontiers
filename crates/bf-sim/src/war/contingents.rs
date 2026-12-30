@@ -674,6 +674,18 @@ impl CountryContingents {
     }
 
     /// Those ready on each front.
+    /// Those ready on each front, for its battles.
+    pub fn in_line(&self) -> BTreeMap<u32, Vec<super::battles::Unit>> {
+        let unit = |c: &&Contingent| super::battles::Unit {
+            id: c.id,
+            size: c.elements().raw(),
+            strength: (c.elements() * c.cohesion).raw(),
+        };
+        (self.on_line().into_iter())
+            .map(|(f, list)| (f, list.iter().map(unit).collect()))
+            .collect()
+    }
+
     fn on_line(&self) -> BTreeMap<u32, Vec<&Contingent>> {
         let mut out: BTreeMap<u32, Vec<&Contingent>> = BTreeMap::new();
         for c in &self.list {
@@ -1204,12 +1216,14 @@ pub fn forces(
 
 /// A week's losses on the fronts (front → (men lost, men it had)): each contingent ready on a
 /// front loses the front's share, and the formations lose the same elements of each stock, with
-/// their equipment in proportion. Those elsewhere lose nothing.
+/// their equipment in proportion. Those elsewhere lose nothing. `cuts` (`Switches::battles`): what
+/// each loses, by number, in place of the front's share.
 pub fn take_losses(
     mil: &Military,
     cw: &mut CountryWar,
     cc: &mut CountryContingents,
     losses: &BTreeMap<u32, (u64, u64)>,
+    cuts: Option<&BTreeMap<u32, i64>>,
 ) {
     let mut cut: BTreeMap<Stock, Fixed> = BTreeMap::new();
     // What the rounding of a front's parts leaves for the next of them.
@@ -1222,9 +1236,17 @@ pub fn take_losses(
         if c.transit > 0 {
             continue;
         }
-        let left = left.entry(f).or_default();
+        // Its own loss of its own elements, or the front's of the front's men.
+        let mut own = 0;
+        let (left, lost, men) = match cuts {
+            Some(cuts) => {
+                let n = cuts.get(&c.id).copied().unwrap_or(0);
+                (&mut own, n, c.elements().raw().max(1))
+            }
+            None => (left.entry(f).or_default(), lost.min(men) as i64, men as i64),
+        };
         for (s, n) in &mut c.parts {
-            *left += i128::from(n.raw()) * i128::from(lost.min(men));
+            *left += i128::from(n.raw()) * i128::from(lost);
             let take = (*left / i128::from(men)).clamp(0, i128::from(n.raw().max(0)));
             *left -= take * i128::from(men);
             let take = Fixed::from_raw(take as i64);

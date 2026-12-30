@@ -4261,6 +4261,30 @@ mora o seu povo:
 Código em `war::opening`, `war::fight::fight_week` e `war::contingents::week`; testes em
 `tests/march_to_the_line.rs`.
 
+**Batalhas (atrás de `battles`, desligada).** Sem ela, a baixa da frente sai de todas as divisões na
+mesma parte. Com ela, cada trecho atacado abre batalhas, e perde quem está na linha delas:
+- **A conta da semana é a de antes:** uma chamada de `land_step` por trecho. Homens, baixas e
+  quilômetros se repartem entre as batalhas, homem por homem. O total de baixas e o ritmo não mudam.
+- **Quantas cabem:** uma a cada 50 km de largura, de uma a quatro; no máximo duas em montanha, selva
+  ou ártico; uma por 15 mil atacantes; só uma com menos de 50 % do suprimento; nenhuma nova sem
+  munição. As abertas continuam mesmo que o limite caia.
+- **Quem entra:** uma linha cheia por lado (`front.full_line_men_km`), as divisões mais inteiras
+  primeiro (coesão vezes efetivo). Quem entrou fica. Com menos divisões que batalhas, uma luta em
+  mais de uma.
+- **Teto:** uma divisão perde no máximo 15 % na semana, e o excesso cai na próxima, que entra. Se todas
+  chegarem ao teto, o resto sai de todas pelo tamanho: nenhuma baixa se perde.
+- **Como acaba:** estado tomado; ruptura; recuo do defensor, depois da perseguição, que é a mesma
+  batalha; esgotamento, com seis semanas abaixo de `front.still_km` ou um quarto dos atacantes
+  perdido; rompida, quando ninguém mais ataca ou a guerra acaba. O fim é só registro: quem se esgotou
+  continua a atacar, numa batalha nova.
+- **O nome** sai do estado do defensor, da vaga e da ordem naquela guerra; a tela o monta.
+- **A IA** não tem divisões e perde do exército inteiro. Ficam guardadas as batalhas abertas e as
+  últimas 40 encerradas do jogador.
+- O tipo `Landing` espera a invasão naval.
+- Os valores sem fonte estão marcados no código como de desenho.
+
+Código em `war::battles`; testes nele e em `tests/battles.rs`.
+
 **Reassentamento (GC7, atrás de `resettlement`, desligada).** É decisão rara do jogador, com os
 custos humanos à vista. Código em `war::resettle`; dado em `data/military/war.ron`,
 `colonial.resettle`.
