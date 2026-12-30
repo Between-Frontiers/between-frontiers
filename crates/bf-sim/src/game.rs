@@ -3172,6 +3172,14 @@ pub struct Switches {
     /// AI neither proposes to it nor in its name, and it is nobody's enemy. An old save takes it up
     /// when opened. Off: an annexed country goes on proposing and being an enemy.
     pub gone_countries_leave: bool,
+    /// A pact is made by who can keep it (`crate::pact_reach`, docs/ai.pt-BR.md, "Alcance nos
+    /// pactos"), with `ai_alliance`: the AI proposes and accepts an alliance or a guarantee only when
+    /// a force that counts arrives, by land or with its navy, at whoever it defends, the common
+    /// enemy arrives too, and whoever promises has an interest there; a non-aggression, only
+    /// between two that can attack each other. A country neutral by tradition
+    /// (`data/diplomacy/neutrals.ron`) signs neither alliance nor guarantee. Off: a common enemy is
+    /// enough, at any distance.
+    pub pact_by_reach: bool,
     /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     /// government that wants out (fallen, its support spent, its forces far below the enemy's).
@@ -4418,6 +4426,7 @@ impl Switches {
         "country_not_for_sale",
         "even_peace",
         "gone_countries_leave",
+        "pact_by_reach",
         "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
@@ -4640,6 +4649,7 @@ impl Switches {
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
             "gone_countries_leave" => self.gone_countries_leave = true,
+            "pact_by_reach" => self.pact_by_reach = true,
             "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,

@@ -82,7 +82,7 @@ impl HashState for GrievanceState {
 
 /// The share of `p`'s trade (last year's flows, both ways) that goes to each partner, per mille
 /// of its whole trade.
-fn trade_share(world: &GameWorld, p: usize, q: usize) -> u32 {
+pub(crate) fn trade_share(world: &GameWorld, p: usize, q: usize) -> u32 {
     let t = &world.econ.trade;
     let k = usize::from(t.n);
     if p >= k || q >= k {

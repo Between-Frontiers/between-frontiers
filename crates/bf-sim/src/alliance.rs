@@ -32,6 +32,7 @@ use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
 use serde::{Deserialize, Serialize};
 
 use crate::game::GameWorld;
+use crate::pact_reach::{Reach, View};
 use crate::shadow::ShadowSetup;
 use crate::treaty::{Clause, ClauseCatalogue, ClauseKind, Proposal, Side};
 
@@ -43,6 +44,9 @@ pub struct AllianceRules {
     /// The agreement's term and notice, years.
     pub term_years: u16,
     pub notice_years: u16,
+    /// Who can keep a promise ([`crate::pact_reach`]).
+    #[serde(default)]
+    pub reach: Option<crate::pact_reach::ReachRules>,
 }
 
 /// What the system reads: the shadow's setup (relations, crisis rules and forces), the honour
@@ -61,6 +65,33 @@ pub struct AllianceSetup {
     /// H6 (`Switches::history_agendas`): the agendas, whose term adds to the hostility by which
     /// the main enemy is chosen; `None` with the switch off.
     pub agendas: Option<Arc<crate::agendas::AgendasSetup>>,
+    /// Who can keep a promise and has a reason to (`Switches::pact_by_reach`); it is here with the
+    /// switch off too, for the screens.
+    pub reach: Option<Arc<Reach>>,
+}
+
+/// The rule of the reach over `world`; `None` with the switch off.
+pub(crate) fn view<'a>(
+    setup: &'a AllianceSetup,
+    world: &'a GameWorld,
+    rel: &'a crate::relations::Relations,
+) -> Option<View<'a>> {
+    let reach = setup.reach.as_deref().filter(|r| r.on)?;
+    Some(View::new(reach, world, &setup.shadow.military, rel))
+}
+
+/// Whether `x` would honour a call to defend `y` against `e`: with the reach, by the forces that
+/// arrive; without it, by all the forces of each.
+fn honours(
+    setup: &AllianceSetup,
+    world: &GameWorld,
+    view: Option<&View<'_>>,
+    (x, y, e): (u16, u16, u16),
+) -> bool {
+    let mil = &setup.shadow.military;
+    let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
+    let (own, foe) = view.map_or_else(|| (power(x) + power(y), power(e)), |v| v.sides(x, y, e));
+    crate::war::third::would_honour(&setup.honour, mil, world, x, own, foe)
 }
 
 /// An alliance to sign: (a, b, their main enemy).
@@ -160,6 +191,7 @@ pub fn pacts(
     let mil = &setup.shadow.military;
     let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
     let hostility = |a: u16, b: u16| rel.pair(a, b).map_or(0, |p| p.hostility);
+    let view = view(setup, world, rel);
     // The candidate pairs, the most hostile to their enemy first.
     let mut cands: Vec<(i32, u16, u16, u16)> = Vec::new();
     for a in 0..n as u16 {
@@ -189,14 +221,17 @@ pub fn pacts(
         if taken.contains(&a) || taken.contains(&b) {
             continue;
         }
-        let own = power(a) + power(b);
-        let foe = power(e);
-        if foe <= Fixed::ZERO {
+        if power(e) <= Fixed::ZERO {
             continue;
         }
-        let honours =
-            |x: u16| crate::war::third::would_honour(&setup.honour, mil, world, x, own, foe);
-        if honours(a) && honours(b) {
+        let honours = |x: u16| {
+            let y = if x == a { b } else { a };
+            honours(setup, world, view.as_ref(), (x, y, e))
+        };
+        let can = |kind: DealKind, x: u16, y: u16| {
+            (view.as_ref()).is_none_or(|v| v.judge(kind, x, y, Some(e)).is_ok())
+        };
+        if can(DealKind::Alliance, a, b) && honours(a) && honours(b) {
             taken.insert(a);
             taken.insert(b);
             out.push((a, b, e));
@@ -274,6 +309,7 @@ pub fn deals(
     let mil = &setup.shadow.military;
     let power = |i: u16| crate::war::crisis::combat_power(mil, &world.war, usize::from(i));
     let hostility = |a: u16, b: u16| rel.pair(a, b).map_or(0, |p| p.hostility);
+    let view = view(setup, world, rel);
     let free = |a: u16, b: u16| -> Option<(&str, &str)> {
         let (ta, tb) = (tag(a)?, tag(b)?);
         (!at_war_with(world, a, b) && !subject(world, ta) && !subject(world, tb))
@@ -308,19 +344,22 @@ pub fn deals(
         if taken.contains(&a) || taken.contains(&b) {
             continue;
         }
-        let own = power(a) + power(b);
-        let foe = power(e);
-        if foe <= Fixed::ZERO {
+        if power(e) <= Fixed::ZERO {
             continue;
         }
-        let honours =
-            |x: u16| crate::war::third::would_honour(&setup.honour, mil, world, x, own, foe);
+        let honours = |x: u16| {
+            let y = if x == a { b } else { a };
+            honours(setup, world, view.as_ref(), (x, y, e))
+        };
+        let can = |kind: DealKind, x: u16, y: u16| {
+            (view.as_ref()).is_none_or(|v| v.judge(kind, x, y, Some(e)).is_ok())
+        };
         let (strong, weak) = if power(a) >= power(b) { (a, b) } else { (b, a) };
         let deal = match player {
             // With the player: the AI's side decides; the player answers.
             Some(p) if p == a || p == b => {
                 let ai = if p == a { b } else { a };
-                if honours(ai) {
+                if can(DealKind::Alliance, ai, p) && honours(ai) {
                     Some(Deal {
                         a: ai,
                         b: p,
@@ -330,6 +369,7 @@ pub fn deals(
                 } else if ai == weak
                     && power(p) > power(ai)
                     && !guarantees(world, tag(p).unwrap_or(""), tag(ai).unwrap_or(""))
+                    && can(DealKind::Guarantee, p, ai)
                 {
                     // It asks the player's guarantee: the player gives it. Not of one as weak as
                     // itself (two countries without an army), nor one it already has.
@@ -343,13 +383,13 @@ pub fn deals(
                     None
                 }
             }
-            _ if honours(a) && honours(b) => Some(Deal {
+            _ if can(DealKind::Alliance, a, b) && honours(a) && honours(b) => Some(Deal {
                 a,
                 b,
                 kind: DealKind::Alliance,
                 to_player: false,
             }),
-            _ if honours(strong) => {
+            _ if can(DealKind::Guarantee, strong, weak) && honours(strong) => {
                 let (ts, tw) = (tag(strong).unwrap_or(""), tag(weak).unwrap_or(""));
                 (!guarantees(world, ts, tw)).then_some(Deal {
                     a: strong,
@@ -385,7 +425,11 @@ pub fn deals(
         let Some((ta, tb)) = free(a, b) else {
             continue;
         };
-        if non_aggression(world, ta, tb) || bound(world, ta, tb) {
+        if non_aggression(world, ta, tb)
+            || bound(world, ta, tb)
+            || (view.as_ref())
+                .is_some_and(|v| v.judge(DealKind::NonAggression, a, b, None).is_err())
+        {
             continue;
         }
         let (a, b, to_player) = match player {
@@ -481,20 +525,23 @@ pub fn security(
     );
     let (mine, theirs) = (enemies[usize::from(me)]?, enemies[usize::from(them)]?);
     let power = |i: u16| crate::war::crisis::combat_power(&s.military, &world.war, usize::from(i));
+    let reach = view(setup, world, &rel);
+    // What the other promises alone is a guarantee, whatever the clause.
+    let mutual = members(&p.clauses[ci].giver, p).contains(&own.as_str());
+    let pact = match kind {
+        ClauseKind::NonAggression => DealKind::NonAggression,
+        ClauseKind::Defence if mutual => DealKind::Alliance,
+        _ => DealKind::Guarantee,
+    };
+    if (reach.as_ref()).is_some_and(|v| v.judge(pact, them, me, Some(mine)).is_err()) {
+        return None;
+    }
     let wanted = match kind {
         ClauseKind::NonAggression => hostility(me, them) >= min && mine != them && theirs != me,
         _ if mine != theirs || power(mine) <= Fixed::ZERO => false,
         ClauseKind::Defence => {
-            let both = power(me) + power(them);
             !members(&p.clauses[ci].giver, p).contains(&own.as_str())
-                || crate::war::third::would_honour(
-                    &setup.honour,
-                    &s.military,
-                    world,
-                    me,
-                    both,
-                    power(mine),
-                )
+                || honours(setup, world, reach.as_ref(), (me, them, mine))
         }
         _ => power(them) > power(me),
     };
@@ -512,6 +559,70 @@ pub fn security(
     let threat = i64::from(hostility(me, mine).clamp(min, 1000));
     let margin = point.mul_ratio(threat * term, 1000 * full);
     Some((ci, margin - cost))
+}
+
+/// A pact on the player's table, in what the player asks of it: who promises whom, against whom,
+/// and what the player could send today.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Offer {
+    pub kind: DealKind,
+    /// Whether `me` promises, and whether the other does.
+    pub i_promise: bool,
+    pub other_promises: bool,
+    /// The main enemy of the player and of the other; the same one is why a defence is proposed.
+    pub my_enemy: Option<crate::scenario::Tag>,
+    pub its_enemy: Option<crate::scenario::Tag>,
+    /// What `me` can send to the other, and the other to `me`.
+    pub sends: crate::pact_reach::Arrival,
+    pub receives: crate::pact_reach::Arrival,
+}
+
+/// Reads the pact in `p` for `me`, one of its two parties; `None` without one, or without the
+/// AI's agreements.
+pub fn offer(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, me: &str) -> Option<Offer> {
+    let setup = cat.security.as_deref()?;
+    let reach = setup.reach.as_deref()?;
+    let ([a], [b]) = (&p.side_a[..], &p.side_b[..]) else {
+        return None;
+    };
+    let other = if a == me { b } else { a };
+    let (kind, c) = [
+        (DealKind::Alliance, ClauseKind::Defence),
+        (DealKind::Guarantee, ClauseKind::BorderGuarantee),
+        (DealKind::NonAggression, ClauseKind::NonAggression),
+    ]
+    .into_iter()
+    .find_map(|(k, want)| Some((k, p.clauses.iter().find(|c| c.kind == want)?)))?;
+    let index = |t: &str| {
+        let i = world.countries.iter().position(|(_, c)| c.tag == t)?;
+        u16::try_from(i).ok()
+    };
+    let (mi, oi) = (index(me)?, index(other)?);
+    let s = &*setup.shadow;
+    let year = world.econ.history.last().map_or(1925, |h| h.year + 1);
+    let rel = crate::relations::measure(&s.relations, &s.cat, world, s.table.as_deref(), year);
+    let enemies = main_enemies(
+        &rel,
+        world.countries.len(),
+        setup.rules.hostility_min,
+        &agenda_terms(setup, world),
+    );
+    let tag = |i: u16| {
+        let e = enemies[usize::from(i)]?;
+        let (_, c) = world.countries.iter().nth(usize::from(e))?;
+        Some(c.tag.clone())
+    };
+    let gives = |t: &str| crate::treaty::side_members(&c.giver, p).contains(&t);
+    let view = View::new(reach, world, &s.military, &rel);
+    Some(Offer {
+        kind,
+        i_promise: gives(me),
+        other_promises: gives(other),
+        my_enemy: tag(mi),
+        its_enemy: tag(oi),
+        sends: view.arrival(mi, oi),
+        receives: view.arrival(oi, mi),
+    })
 }
 
 /// FN15: the agreement of a deal between `a` and `b`.

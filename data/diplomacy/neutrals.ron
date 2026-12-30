@@ -1,0 +1,8 @@
+// Between Frontiers: the countries neutral by tradition (switch pact_by_reach; docs/ai.pt-BR.md,
+// "Alcance nos pactos"). Such a country neither gives nor takes an alliance or a guarantee, from
+// `from` to `until` (ISO dates; no `until`: it has not ended), unless it is at war. Read by
+// crates/bf-sim/src/pact_reach.rs. No country enters without a source.
+// Licence: CC BY-SA 4.0.
+(
+    neutrals: [],
+)

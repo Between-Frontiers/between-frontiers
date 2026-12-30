@@ -44,6 +44,9 @@ pub struct GameData {
     pub communities: Option<crate::communities::Communities>,
     /// The theatres of the map (`data/map/theatres.ron`); read only with `Switches::contingents`.
     pub theatres: Option<Arc<crate::war::theatres::Theatres>>,
+    /// The countries neutral by tradition (`data/diplomacy/neutrals.ron`), read with
+    /// `Switches::ai_alliance`.
+    pub neutrals: Option<crate::pact_reach::NeutralsFile>,
     /// Schooling of 1925 by unit (`scenario/1925/education.ron`) and the adult literacy
     /// campaign (`economy/literacy_campaign.ron`), when they exist.
     pub education_1925: Option<crate::demography::education::EducationFile>,
@@ -1400,6 +1403,15 @@ impl GameData {
             independence: optional(&data.join("borders/independence.ron"))?,
             colonial_bonds: optional(&data.join("borders/colonial_bonds.ron"))?,
             war_debts: optional(&scenario.join("war_debts.ron"))?,
+            neutrals: match optional::<crate::pact_reach::NeutralsFile>(
+                &data.join("diplomacy/neutrals.ron"),
+            )? {
+                Some(f) if switches.ai_alliance => {
+                    f.check()?;
+                    Some(f)
+                }
+                _ => None,
+            },
             shadow: if switches.shadow_ai
                 || switches.ai_crisis
                 || switches.ai_alliance
@@ -2483,7 +2495,12 @@ impl GameData {
             ai_alliance: self.ai_alliance_setup(&switches),
             // FN16: the AI denounces or breaks a defence it would not honour.
             ai_denounce: if switches.ai_denounce && switches.ai_alliance && switches.war {
-                self.alliance_setup(switches.ai_agreements, switches.negotiation, None)
+                self.alliance_setup(
+                    switches.ai_agreements,
+                    switches.negotiation,
+                    switches.pact_by_reach,
+                    None,
+                )
             } else {
                 None
             },
@@ -2771,7 +2788,12 @@ impl GameData {
                 g
             }
         });
-        self.alliance_setup(switches.ai_agreements, switches.negotiation, agendas)
+        self.alliance_setup(
+            switches.ai_agreements,
+            switches.negotiation,
+            switches.pact_by_reach,
+            agendas,
+        )
     }
 
     /// What the AI's alliances need (`alliance::AllianceSetup`).
@@ -2779,9 +2801,26 @@ impl GameData {
         &self,
         more: bool,
         ask_player: bool,
+        by_reach: bool,
         agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     ) -> Option<Arc<crate::alliance::AllianceSetup>> {
         let shadow = self.shadow_setup()?;
+        let reach = (shadow.rules.alliance.as_ref())
+            .and_then(|r| r.reach)
+            .map(|rules| {
+                Arc::new(crate::pact_reach::Reach {
+                    on: by_reach,
+                    rules,
+                    borders: self.state_borders(),
+                    seas: self.seas.clone().map(Arc::new),
+                    theatres: self.theatres.clone(),
+                    neutrals: self
+                        .neutrals
+                        .as_ref()
+                        .map_or_else(Vec::new, |f| f.neutrals.clone()),
+                    great_power: shadow.relations.rules.great_power,
+                })
+            });
         Some(Arc::new(crate::alliance::AllianceSetup {
             more,
             ask_player,
@@ -2790,6 +2829,7 @@ impl GameData {
             clauses: Arc::new(self.clauses.clone()?),
             shadow,
             agendas,
+            reach,
         }))
     }
 

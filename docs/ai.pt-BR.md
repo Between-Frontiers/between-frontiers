@@ -904,6 +904,37 @@ da IA16 e da IA4. Precisa de `ai_alliance`.
   - **A quebra pela mesa** (Dawes, os tratados com os súditos) espera a mesa dar preço à
     cláusula para o prejudicado.
 
+### Alcance nos pactos (chave `pact_by_reach`, desligada; ligada no `play`)
+
+O dono, jogando com o Brasil, recebeu da Suíça um pedido de garantia de fronteira: os dois tinham o
+mesmo maior inimigo, e a regra não olhava se o Brasil conseguiria cumprir. Com a chave, a IA16 e a
+FN15 só fazem, propõem e aceitam o pacto que pode ser cumprido. Código em
+`crates/bf-sim/src/pact_reach.rs`; valores em `data/diplomacy/shadow.ron`, `alliance.reach`
+(VALORES DE PROJETO). Precisa de `ai_alliance`.
+
+- **O que chega:** a força que conta é a que alcança a metrópole de quem recebe.
+  - Por terra chega toda a força, se há caminho desde a metrópole por terra própria, de quem recebe,
+    de súdito, ou de quem deu passagem ou defesa.
+  - Por mar chegam mil homens por `tonnes_per_thousand` (5.000) toneladas de navio de guerra, até um
+    porto nesse caminho.
+  - Sem caminho, zero.
+- **Quem promete** precisa levar ao menos `counts` (100 por mil) do que o inimigo leva até lá.
+- **A ameaça:** o inimigo comum precisa chegar a quem recebe com ao menos `counts` da força dele. Na
+  aliança, basta que ameace um dos dois.
+- **O interesse** de quem promete: vizinho (com as colônias), mesmo teatro, acordo militar, monetário
+  ou aduaneiro em vigor, `trade_min` (100 por mil) do comércio, ou ser grande potência.
+- **A não agressão** só sai entre dois países que podem se atacar.
+- **A conta de honrar** (IA4) compara o que chega dos dois lados, e a FN16 (`ai_denounce`) usa a
+  mesma conta, para não denunciar em janeiro o que assinou no janeiro anterior.
+- **Neutro por tradição** (`data/diplomacy/neutrals.ron`, com fonte e datas): não dá nem recebe
+  aliança ou garantia, nem por pagamento, enquanto não estiver em guerra. Pode assinar não agressão.
+- **Limites:** a conta não lê a frota do inimigo, os estreitos que a guerra fecharia, o tempo da
+  viagem nem a marinha mercante; terra ocupada ainda conta como do dono. A data do neutro é lida uma
+  vez por ano.
+
+Na mesa, a proposta diz quem garante quem, o inimigo que a motivou e o que o jogador conseguiria
+enviar hoje (`alliance::offer`), com a chave ligada ou não.
+
 ## A escada nuclear pela ameaça (IA17, chave `ai_nuclear`, desligada)
 
 Decisão do dono em 2026-12-02 ("recomendadas"): programa nuclear, teste e escada pela razão de

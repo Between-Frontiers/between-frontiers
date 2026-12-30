@@ -574,6 +574,8 @@ pub struct OpenLine {
     pub weighed: Weighed,
     /// The land bought or sold in peace, with its price (`Switches::land_price`).
     pub land: Option<LandSold>,
+    /// The alliance, guarantee or non-aggression proposed to the player.
+    pub pact: Option<bf_sim::alliance::Offer>,
 }
 
 impl OpenLine {
@@ -746,6 +748,9 @@ pub fn read(
             ..weigh(world, cat, me, other, &p.proposal, false, Peace::default())
         },
         land: land_sold(world, cat, me, p),
+        pact: (p.to == me)
+            .then(|| bf_sim::alliance::offer(world, cat, &p.proposal, me))
+            .flatten(),
     };
     let incoming = t
         .open

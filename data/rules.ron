@@ -254,6 +254,12 @@
     // wars, nobody proposes to it and it is nobody's enemy. An old save takes it up when opened. Off:
     // an annexed country goes on proposing and being an enemy.
     gone_countries_leave: false,
+    // A pact is made by who can keep it (`pact_reach`, docs/ai.pt-BR.md, "Alcance nos pactos"),
+    // with `ai_alliance`: a force that counts must arrive at whoever is defended, the common enemy
+    // must arrive too, and whoever promises must have an interest there; a country neutral by
+    // tradition signs neither alliance nor guarantee. Off: a common enemy is enough, at any
+    // distance.
+    pact_by_reach: false,
     // Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     // `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     // government that wants out. Declared on and holding none of the enemy's land, it signs a peace
