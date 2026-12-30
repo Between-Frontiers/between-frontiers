@@ -67,7 +67,7 @@ fn schema() -> String {
         bf_sim::records::WarEnd,
         bf_sim::records::TransferKind,
         bf_sim::decisions::Decision,
-        bf_sim::decisions::Subject,
+        bf_sim::decisions::Ordered,
         bf_sim::econ::confidence::ContagionSource,
         bf_sim::strikes::StrikeAnswer,
         bf_sim::war::contingents::Stand,

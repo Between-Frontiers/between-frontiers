@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use bf_sim::bills::WHOLE;
 use bf_sim::data::GameData;
-use bf_sim::decisions::{Decision, DecisionsMonth, Entry};
+use bf_sim::decisions::{Decision, DecisionEntry, DecisionsMonth};
 use bf_sim::econ::levers::WorkKey;
 use bf_sim::game::{GameCommand, GameWorld, Session};
 use bf_sim::polity::{Enactor, LawChangeRecord};
@@ -215,7 +215,7 @@ fn a_campaign_with_the_record_runs_as_one_without_it() {
     for e in &state.entries {
         println!("{} {:?} {:?} {:?}", e.date, e.ordered, e.what, e.group);
     }
-    let of = |f: fn(&Decision) -> bool| -> Vec<&Entry> {
+    let of = |f: fn(&Decision) -> bool| -> Vec<&DecisionEntry> {
         state.entries.iter().filter(|e| f(&e.what)).collect()
     };
     let taxes = of(|d| matches!(d, Decision::Tax { .. }));
@@ -742,7 +742,7 @@ fn a_scripted_campaign_counted() {
     }
     let w = s.world();
     let state = &w.decisions;
-    let name = |e: &Entry| {
+    let name = |e: &DecisionEntry| {
         let all = format!("{:?}", e.what);
         all.split([' ', '{']).next().unwrap_or_default().to_string()
     };

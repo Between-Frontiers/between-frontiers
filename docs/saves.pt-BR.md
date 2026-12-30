@@ -208,7 +208,7 @@ continuam todas no histórico de comandos do save; aqui fica o antes e depois.
   método, tarifa ou embargo, imposto, obra e, por último, lei, acordo e guerra.
 - **Save anterior abre com o registro vazio.** A primeira leitura só anota o que já existe, e o
   mesmo vale quando o jogador troca de país.
-- **Tipo novo de decisão:** variante no fim de `Decision` (e de `Subject`, se a ordem tiver data).
+- **Tipo novo de decisão:** variante no fim de `Decision` (e de `Ordered`, se a ordem tiver data).
 
 ### Como acrescentar um campo ao mundo
 

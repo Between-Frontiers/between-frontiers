@@ -149,7 +149,7 @@ pub struct Portrait {
 
 /// The country and the median of the group on the same day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Pair {
+pub struct PortraitPair {
     /// The day it was taken, the first of the month at or after the day it is for.
     pub date: Date,
     pub own: Portrait,
@@ -159,7 +159,7 @@ pub struct Pair {
 
 /// One decision and what came after.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Entry {
+pub struct DecisionEntry {
     /// The country the player had, which may not be the one it has now.
     pub country: u16,
     /// The day it took effect; for an agreement, the first of the month that found it.
@@ -170,10 +170,10 @@ pub struct Entry {
     /// The countries it is compared with, fixed on the day it was recorded ([`group`]).
     pub group: Vec<u16>,
     /// By [`PORTRAITS`].
-    pub portraits: [Option<Pair>; PORTRAITS.len()],
+    pub portraits: [Option<PortraitPair>; PORTRAITS.len()],
 }
 
-impl Entry {
+impl DecisionEntry {
     fn complete(&self) -> bool {
         self.portraits.iter().all(Option::is_some)
     }
@@ -181,7 +181,7 @@ impl Entry {
 
 /// What an order was about, to give its day to the entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Subject {
+pub enum Ordered {
     Law(u16),
     Tax,
     Good(u16),
@@ -258,9 +258,9 @@ impl Window {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecisionsState {
     /// In the order they were recorded.
-    pub entries: Vec<Entry>,
+    pub entries: Vec<DecisionEntry>,
     /// Orders waiting for their effect, with their day.
-    pub orders: Vec<(Subject, Date)>,
+    pub orders: Vec<(Ordered, Date)>,
     pub built: Vec<Built>,
     pub seen: Option<Seen>,
     /// By market.
@@ -273,31 +273,31 @@ pub struct DecisionsState {
 
 impl DecisionsState {
     /// Notes the day of an order: the last one, but for the works, which have one each.
-    fn note(&mut self, s: Subject, date: Date) {
-        if !matches!(s, Subject::Work(..)) {
+    fn note(&mut self, s: Ordered, date: Date) {
+        if !matches!(s, Ordered::Work(..)) {
             self.orders.retain(|(x, _)| *x != s);
         }
         self.orders.push((s, date));
     }
 
     /// The day of the order about `s`, which then waits no more.
-    fn take(&mut self, s: Subject) -> Option<Date> {
+    fn take(&mut self, s: Ordered) -> Option<Date> {
         let i = self.orders.iter().position(|(x, _)| *x == s)?;
         Some(self.orders.remove(i).1)
     }
 
-    fn day(&self, s: Subject) -> Option<Date> {
+    fn day(&self, s: Ordered) -> Option<Date> {
         self.orders.iter().find(|(x, _)| *x == s).map(|(_, d)| *d)
     }
 
     /// The day of the last order about one of `s`; all of them are used up.
-    fn take_last(&mut self, s: impl IntoIterator<Item = Subject>) -> Option<Date> {
+    fn take_last(&mut self, s: impl IntoIterator<Item = Ordered>) -> Option<Date> {
         s.into_iter().filter_map(|s| self.take(s)).max()
     }
 
     /// A work paid by the state is done: the player's, if one ordered there waits.
     pub fn work_done(&mut self, p: &Project, cost: Fixed, date: Date) {
-        let Some(ordered) = self.take(Subject::Work(p.region, p.kind)) else {
+        let Some(ordered) = self.take(Ordered::Work(p.region, p.kind)) else {
             return;
         };
         match self.built.iter_mut().find(|b| b.kind == p.kind) {
@@ -365,47 +365,47 @@ pub fn ordered(world: &mut GameWorld, command: &GameCommand, date: Date) {
         let i = world.countries.iter().position(|(_, c)| c.tag == tag)?;
         u16::try_from(i).ok()
     };
-    let one = |s: Option<Subject>| s.into_iter().collect::<Vec<_>>();
+    let one = |s: Option<Ordered>| s.into_iter().collect::<Vec<_>>();
     use GameCommand as G;
     let (tag, subjects) = match command {
         G::SetLaw { tag, law } | G::DecreeLaw { tag, law } => {
             // Asked again while on its way, it keeps the day it was first asked for.
             let c = ix(world, tag);
             let going = (world.bills.bills.iter()).any(|b| Some(b.country) == c && b.law == *law);
-            if going && world.decisions.day(Subject::Law(*law)).is_some() {
+            if going && world.decisions.day(Ordered::Law(*law)).is_some() {
                 return;
             }
-            (tag, vec![Subject::Law(*law)])
+            (tag, vec![Ordered::Law(*law)])
         }
-        G::SetTaxRates { tag, .. } => (tag, vec![Subject::Tax]),
+        G::SetTaxRates { tag, .. } => (tag, vec![Ordered::Tax]),
         G::SetGoodsTariff { tag, goods, .. } => {
-            (tag, goods.iter().copied().map(Subject::Good).collect())
+            (tag, goods.iter().copied().map(Ordered::Good).collect())
         }
         G::SetPartnerTariff { tag, partner, .. } => {
-            (tag, one(ix(world, partner).map(Subject::Partner)))
+            (tag, one(ix(world, partner).map(Ordered::Partner)))
         }
-        G::Embargo { tag, target, .. } => (tag, one(ix(world, target).map(Subject::Embargo))),
-        G::SetMethod { tag, kind, .. } => (tag, vec![Subject::Method(*kind)]),
+        G::Embargo { tag, target, .. } => (tag, one(ix(world, target).map(Ordered::Embargo))),
+        G::SetMethod { tag, kind, .. } => (tag, vec![Ordered::Method(*kind)]),
         G::QueueWork { tag, work } | G::QueueStateWork { tag, work } => {
-            (tag, vec![Subject::Work(work.region, work.kind)])
+            (tag, vec![Ordered::Work(work.region, work.kind)])
         }
-        G::QueueMonument { tag, work, .. } => (tag, vec![Subject::Work(work.region, work.kind)]),
+        G::QueueMonument { tag, work, .. } => (tag, vec![Ordered::Work(work.region, work.kind)]),
         G::ProposeTreaty { tag, to, .. }
         | G::Demand {
             tag, target: to, ..
-        } => (tag, one(ix(world, to).map(Subject::Deal))),
+        } => (tag, one(ix(world, to).map(Ordered::Deal))),
         G::AnswerProposal { tag, id, .. } => {
             let from = world.treaties.table.open.iter().find(|p| p.id == *id);
             let from = from.and_then(|p| ix(world, &p.from));
-            (tag, one(from.map(Subject::Deal)))
+            (tag, one(from.map(Ordered::Deal)))
         }
         G::Denounce { tag, agreement } | G::DenounceArms { tag, agreement } => {
-            (tag, vec![Subject::Agreement(*agreement)])
+            (tag, vec![Ordered::Agreement(*agreement)])
         }
         G::Declare { tag, crisis, .. } | G::AnswerCrisis { tag, crisis, .. } => {
-            (tag, vec![Subject::Crisis(*crisis)])
+            (tag, vec![Ordered::Crisis(*crisis)])
         }
-        G::AnswerCall { tag, war, .. } => (tag, vec![Subject::War(*war)]),
+        G::AnswerCall { tag, war, .. } => (tag, vec![Ordered::War(*war)]),
         _ => return,
     };
     if world
@@ -510,7 +510,7 @@ impl DecisionsMonth {
                     ci,
                     &what,
                 );
-                state.entries.push(Entry {
+                state.entries.push(DecisionEntry {
                     country: c,
                     date,
                     ordered,
@@ -536,7 +536,7 @@ impl DecisionsMonth {
         let changes = &world.politics.changes;
         for l in changes.iter().skip(seen.laws) {
             if l.country == seen.country && l.by == Enactor::Command {
-                let ordered = state.take(Subject::Law(l.to));
+                let ordered = state.take(Ordered::Law(l.to));
                 found.push((
                     Decision::Law {
                         from: l.from,
@@ -558,9 +558,9 @@ impl DecisionsMonth {
         found: &mut Vec<Found>,
     ) {
         let b = &world.econ.markets[usize::from(seen.country)].budget;
-        let day = state.day(Subject::Tax).filter(|_| !b.tax_auto);
+        let day = state.day(Ordered::Tax).filter(|_| !b.tax_auto);
         let Some(day) = day else {
-            state.take(Subject::Tax);
+            state.take(Ordered::Tax);
             seen.tax = b.tax_rates;
             return;
         };
@@ -574,7 +574,7 @@ impl DecisionsMonth {
                     to: b.tax_rates,
                 },
                 day,
-                state.take(Subject::Tax),
+                state.take(Ordered::Tax),
             ));
         }
     }
@@ -610,7 +610,7 @@ impl DecisionsMonth {
         for g in 0..m.net_import.len() {
             let good = g as u16;
             let (from, to) = (get(&seen.goods, good), get(&table.goods, good));
-            let Some(day) = state.day(Subject::Good(good)) else {
+            let Some(day) = state.day(Ordered::Good(good)) else {
                 set(&mut seen.goods, good, to);
                 continue;
             };
@@ -620,7 +620,7 @@ impl DecisionsMonth {
             if from != to && weighs && points < least {
                 continue;
             }
-            state.take(Subject::Good(good));
+            state.take(Ordered::Good(good));
             set(&mut seen.goods, good, to);
             if from != to && weighs {
                 moved.push((good, from, to));
@@ -647,7 +647,7 @@ impl DecisionsMonth {
             let partner = p as u16;
             let from = (seen.partners.iter().find(|x| x.0 == partner)).map_or(0, |x| x.1);
             let to = table.points(partner);
-            let Some(day) = state.day(Subject::Partner(partner)) else {
+            let Some(day) = state.day(Ordered::Partner(partner)) else {
                 set(&mut seen.partners, partner, (to != 0).then_some(to));
                 continue;
             };
@@ -656,7 +656,7 @@ impl DecisionsMonth {
             if from != to && weighs && (i64::from(to) - i64::from(from)).abs() < least {
                 continue;
             }
-            state.take(Subject::Partner(partner));
+            state.take(Ordered::Partner(partner));
             set(&mut seen.partners, partner, (to != 0).then_some(to));
             if from != to && weighs {
                 found.push((
@@ -675,7 +675,7 @@ impl DecisionsMonth {
         for p in 0..world.econ.markets.len() {
             let on_whom = p as u16;
             let on = now.contains(&on_whom);
-            let day = state.take(Subject::Embargo(on_whom));
+            let day = state.take(Ordered::Embargo(on_whom));
             if let Some(day) = day
                 && on != seen.embargoes.contains(&on_whom)
             {
@@ -731,7 +731,7 @@ impl DecisionsMonth {
             .map(|p| (p.region, p.kind))
             .collect();
         state.orders.retain(|(s, _)| match s {
-            Subject::Work(r, k) => match waiting.iter().position(|w| *w == (*r, *k)) {
+            Ordered::Work(r, k) => match waiting.iter().position(|w| *w == (*r, *k)) {
                 Some(i) => {
                     waiting.swap_remove(i);
                     true
@@ -757,7 +757,7 @@ impl DecisionsMonth {
             .map_or(&[][..], Vec::as_slice);
         let ordered: Vec<u16> = (state.orders.iter())
             .filter_map(|(s, _)| match s {
-                Subject::Method(k) => Some(*k),
+                Ordered::Method(k) => Some(*k),
                 _ => None,
             })
             .collect();
@@ -767,7 +767,7 @@ impl DecisionsMonth {
             for kind in ordered {
                 let get = |v: &[(u16, u8)]| v.iter().find(|x| x.0 == kind).map(|x| x.1);
                 let (from, to) = (get(&seen.methods), get(now));
-                let day = state.take(Subject::Method(kind));
+                let day = state.take(Ordered::Method(kind));
                 let here = jobs.get(usize::from(kind)).copied().unwrap_or(0);
                 if let Some(day) = day
                     && from != to
@@ -800,7 +800,7 @@ impl DecisionsMonth {
                     continue;
                 }
                 let group: Vec<Portrait> = e.group.iter().filter_map(|c| of(*c)).collect();
-                *slot = Some(Pair {
+                *slot = Some(PortraitPair {
                     date: today,
                     own: of(e.country).unwrap_or_default(),
                     group: (group.len() >= self.rules.group.least).then(|| median(&group)),
@@ -883,7 +883,7 @@ fn agreements(
     let has = |v: &[(u32, Vec<u16>)], id: u32| v.iter().any(|a| a.0 == id);
     for (id, others) in &now {
         if !has(&seen.agreements, *id) {
-            let ordered = state.take_last(others.iter().copied().map(Subject::Deal));
+            let ordered = state.take_last(others.iter().copied().map(Ordered::Deal));
             let (id, others, signed) = (*id, others.clone(), true);
             found.push((Decision::Agreement { id, others, signed }, today, ordered));
         }
@@ -892,7 +892,7 @@ fn agreements(
         let broken = (world.records.notices.iter()).any(|n| n.agreement == id)
             || world.treaties.breaches.iter().any(|b| b.agreement == id);
         if !has(&now, id) && broken {
-            let ordered = state.take(Subject::Agreement(id));
+            let ordered = state.take(Ordered::Agreement(id));
             let signed = false;
             found.push((Decision::Agreement { id, others, signed }, today, ordered));
         }
@@ -911,8 +911,8 @@ fn wars(world: &GameWorld, state: &mut DecisionsState, seen: &mut Seen, found: &
         }
     };
     let mut begun = |state: &mut DecisionsState, id, crisis: Option<u32>, others: &[u16], since| {
-        let of_crisis = crisis.map(Subject::Crisis);
-        let ordered = state.take_last([Subject::War(id)].into_iter().chain(of_crisis));
+        let of_crisis = crisis.map(Ordered::Crisis);
+        let ordered = state.take_last([Ordered::War(id)].into_iter().chain(of_crisis));
         let others = others.to_vec();
         let end = None;
         found.push((Decision::War { id, others, end }, since, ordered));
@@ -935,7 +935,7 @@ fn wars(world: &GameWorld, state: &mut DecisionsState, seen: &mut Seen, found: &
         if !seen.wars.contains(&w.id) {
             begun(state, w.id, None, &others, w.since);
         }
-        let ordered = state.take_last(others.iter().copied().map(Subject::Deal));
+        let ordered = state.take_last(others.iter().copied().map(Ordered::Deal));
         let (id, end) = (w.id, Some(w.end));
         over.push((Decision::War { id, others, end }, w.until, ordered));
     }
