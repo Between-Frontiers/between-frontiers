@@ -164,8 +164,9 @@ impl Notices {
 }
 
 /// Where the stack lies: between the country's bar and the clock, or under the clock when they
-/// leave no room or do not share a line. `panel` is the sheet it must not cover there.
-pub fn dock(country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
+/// leave no room or do not share a line; over it, with the clock at the foot of `screen`. `panel` is
+/// the sheet it must not cover there.
+pub fn dock(screen: Rect, country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
     let height = notice_stack::DISC;
     if let Some(c) = country {
         let (left, right) = (c.right() + space::MD, time.left() - space::MD);
@@ -177,12 +178,13 @@ pub fn dock(country: Option<Rect>, time: Rect, panel: Option<Rect>) -> Rect {
         }
     }
     let width = time.width().clamp(LEAST, 420.0);
-    let under = |right: f32| {
-        Rect::from_min_size(
-            pos2(right - width, time.bottom() + space::SM),
-            vec2(width, height),
-        )
+    let below = time.bottom() + space::SM;
+    let top = if below + height <= screen.bottom() {
+        below
+    } else {
+        time.top() - space::SM - height
     };
+    let under = |right: f32| Rect::from_min_size(pos2(right - width, top), vec2(width, height));
     let at = under(time.right());
     match panel.filter(|p| p.intersects(at)) {
         Some(p) => under(p.left() - space::MD),
@@ -744,10 +746,12 @@ mod tests {
         Rect::from_min_size(pos2(x, y), vec2(w, h))
     }
 
+    const SCREEN: Rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1080.0));
+
     #[test]
     fn between_the_bars_when_they_leave_room() {
         let time = rect(1500.0, 10.0, 300.0, 60.0);
-        let d = dock(Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
+        let d = dock(SCREEN, Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
         assert_eq!(d.top(), 10.0);
         assert!(d.left() > 910.0 && d.right() < 1500.0);
     }
@@ -756,12 +760,19 @@ mod tests {
     fn under_the_clock_otherwise_and_clear_of_the_sheet() {
         let time = rect(900.0, 10.0, 300.0, 60.0);
         for country in [None, Some(rect(10.0, 10.0, 860.0, 60.0))] {
-            let d = dock(country, time, None);
+            let d = dock(SCREEN, country, time, None);
             assert!(d.top() > time.bottom());
             assert_eq!(d.right(), time.right());
         }
         let panel = rect(850.0, 75.0, 350.0, 600.0);
-        assert!(!dock(None, time, Some(panel)).intersects(panel));
+        assert!(!dock(SCREEN, None, time, Some(panel)).intersects(panel));
+    }
+
+    #[test]
+    fn over_the_clock_at_the_foot_of_the_screen() {
+        let time = rect(1500.0, 1008.0, 300.0, 60.0);
+        let d = dock(SCREEN, Some(rect(10.0, 10.0, 900.0, 60.0)), time, None);
+        assert!(SCREEN.contains_rect(d) && d.bottom() < time.top());
     }
 
     #[test]
@@ -772,7 +783,12 @@ mod tests {
             rect(12.0, 12.0, 794.0, 118.0),
             rect(964.0, 80.0, 304.0, 628.0),
         );
-        let at = dock(Some(bar), rect(934.0, 12.0, 334.0, 56.0), Some(queue));
+        let at = dock(
+            screen,
+            Some(bar),
+            rect(934.0, 12.0, 334.0, 56.0),
+            Some(queue),
+        );
         assert_eq!(room(screen, at, Some(bar), None), None);
         let left = rect(12.0, 140.0, 380.0, 500.0);
         assert_eq!(room(screen, at, Some(bar), Some(left)), None);

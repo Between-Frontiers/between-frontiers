@@ -106,11 +106,11 @@ fn harness(busy: bool, queue: bool) -> Harness<'static, Stage> {
                     world: None,
                     tree: None,
                 };
+                let screen = ui.ctx().content_rect();
                 let dock = match s.queue {
                     false => Rect::from_min_size(pos2(850.0, 80.0), vec2(420.0, 40.0)),
-                    true => dock(Some(BAR), CLOCK, Some(QUEUE)),
+                    true => dock(screen, Some(BAR), CLOCK, Some(QUEUE)),
                 };
-                let screen = ui.ctx().content_rect();
                 (s.notices).keep_to(room(screen, dock, Some(BAR), s.queue.then_some(QUEUE)));
                 if s.queue {
                     for r in [BAR, CLOCK, QUEUE] {

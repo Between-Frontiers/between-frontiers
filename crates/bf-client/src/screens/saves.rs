@@ -1099,7 +1099,7 @@ fn points_panel(
             let date = date_long(&shared.i18n, p.date);
             format!("{name} {} {date}", kind_label(shared, p))
         });
-    let list_h = (side.bottom() - ui.cursor().top() - space::XL - 64.0).max(80.0);
+    let list_h = (side.bottom() - ui.cursor().top() - space::XL - 64.0).max(48.0);
     let mut open_now = false;
     egui::ScrollArea::vertical()
         .id_salt("points")

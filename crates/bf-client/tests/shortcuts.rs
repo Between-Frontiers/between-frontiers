@@ -112,9 +112,11 @@ fn the_keys_are_found_and_answer() {
         h.query_by_label("Pause or resume").is_none(),
         "the search narrows"
     );
-    // Escape closes the sheet alone.
-    h.key_press(egui::Key::Escape);
-    steps(&mut h);
+    // Escape leaves the search, and then closes the sheet alone.
+    for _ in 0..2 {
+        h.key_press(egui::Key::Escape);
+        steps(&mut h);
+    }
     assert_eq!(
         open(&h),
         vec!["government"],
