@@ -304,7 +304,8 @@ fn an_order_comes_out_of_the_state_s_other_purchases() {
     let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
     let mut s = session(on(), &w);
     s.submit(order("USA", t, Some(400), true));
-    s.sim.run_until(Date::new(1955, 1, 12));
+    // The first research month gives the country its points; the order buys nothing before it.
+    s.sim.run_until(Date::new(1955, 2, 9));
     let market = &s.world().econ.markets[c];
     let cost = s.world().tech_orders.of(c, Form::Order).unwrap().week;
     assert!(cost.is_positive());
@@ -317,6 +318,6 @@ fn an_order_comes_out_of_the_state_s_other_purchases() {
     assert_eq!(again.econ.markets[c].ordered, cost);
 
     s.submit(order("USA", t, None, false));
-    s.sim.run_until(Date::new(1955, 1, 14));
+    s.sim.run_until(Date::new(1955, 2, 11));
     assert_eq!(s.world().econ.markets[c].ordered, Fixed::ZERO);
 }
