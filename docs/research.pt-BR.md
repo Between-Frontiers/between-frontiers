@@ -443,8 +443,8 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
 
 **Programa público (prática).** Custa 0,01 % do PIB por ano (0,03 % com prioridade) e soma 0,25 (0,75) ao
 alcance do serviço, que não passa de 1: onde ele já chega a todos, o programa não adianta nada. Não
-prende pesquisador e vai até Difundida. As duas práticas de escola não têm programa: o caminho delas é
-a escola.
+prende pesquisador e vai até Difundida. A escola pública obrigatória não tem programa: o caminho dela
+é a escola.
 
 Os preços e prazos são valores de desenho, comparados com casos reais (reator de Shippingport,
 penicilina, computador, avião de metal). A IA não encomenda.
