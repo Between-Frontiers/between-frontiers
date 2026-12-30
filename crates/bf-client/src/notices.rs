@@ -15,6 +15,7 @@ use bf_sim::borders::op::Operation;
 use bf_sim::econ::levers::WorkKey;
 use bf_sim::polity::Enactor;
 use bf_sim::research::Stage;
+use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
 use crate::characters_view::CharacterRole;
@@ -59,6 +60,7 @@ pub enum Kind {
     Revolt,
     Slump,
     Fiscal,
+    PayrollLate,
     Ammunition,
     RivalMobilized,
     AgendaAgainst,
@@ -71,6 +73,7 @@ pub enum Kind {
     Law,
     Character,
     SlumpOver,
+    PayrollPaid,
     Technology,
     LargeWork,
     CampaignEnded,
@@ -97,6 +100,7 @@ impl Kind {
             Kind::Revolt => "revolt",
             Kind::Slump => "slump",
             Kind::Fiscal => "fiscal",
+            Kind::PayrollLate => "payroll-late",
             Kind::Ammunition => "ammunition",
             Kind::RivalMobilized => "rival-mobilized",
             Kind::AgendaAgainst => "agenda-against",
@@ -109,6 +113,7 @@ impl Kind {
             Kind::Law => "law",
             Kind::Character => "character",
             Kind::SlumpOver => "slump-over",
+            Kind::PayrollPaid => "payroll-paid",
             Kind::Technology => "technology",
             Kind::LargeWork => "large-work",
             Kind::CampaignEnded => "campaign-ended",
@@ -154,6 +159,10 @@ pub enum What {
     Slump(Box<SlumpView>),
     /// How many months it lasted.
     SlumpOver(u32),
+    /// The state pays only this share of its payroll.
+    PayrollLate(f64),
+    /// It pays all of it again.
+    PayrollPaid,
     /// The share of the ammunition asked for that the front gets.
     Ammunition(f64),
     RivalMobilized {
@@ -206,6 +215,8 @@ pub enum Goto {
     Mobilize,
     Money,
     Budget,
+    /// The budget's page of the state's payroll.
+    Payroll,
     /// The historical track.
     History,
     Research,
@@ -331,6 +342,8 @@ pub struct Reader {
 struct Memory {
     stages: Option<Vec<Stage>>,
     works: Option<Works>,
+    /// The last day the state's payroll was in arrears, until it is told that it ended.
+    late: Option<Date>,
 }
 
 /// The largest public work in the queue at one reading of it.
@@ -649,6 +662,10 @@ fn read(snap: &Snapshot, proposals: bool, memory: &mut Memory) -> Reading {
         against(snap, &mut out);
         offers(snap, proposals, &mut out);
         money(snap, &mut out);
+        let view = snap.government.as_deref();
+        if let Some(p) = view.and_then(|g| g.payroll.as_deref()) {
+            out.extend(payroll(p.paid, snap.date, &mut memory.late));
+        }
         borders(snap, &mut out);
         orders(snap, &mut out);
         laws(snap, &mut out);
@@ -751,6 +768,30 @@ fn conflicts(snap: &Snapshot, out: &mut Vec<Event>) {
             Goto::Supplies,
         ));
     }
+}
+
+/// The state's payroll falls into arrears, and is paid in full again: told after four weeks of it,
+/// because the cash may stay around the line for a while. `late`: the last day in arrears.
+fn payroll(paid: Fixed, today: Date, late: &mut Option<Date>) -> Option<Event> {
+    if paid < Fixed::ONE {
+        *late = Some(today);
+        return Some(situation(
+            "payroll-late".into(),
+            Kind::PayrollLate,
+            Nature::Bad,
+            What::PayrollLate(paid.to_f64_lossy()),
+            Goto::Payroll,
+        ));
+    }
+    late.take_if(|last| today.to_days() - last.to_days() >= 28)?;
+    Some(news(
+        format!("payroll-paid.{}.{}.{}", today.year, today.month, today.day),
+        Kind::PayrollPaid,
+        Nature::Good,
+        What::PayrollPaid,
+        Goto::Payroll,
+        today,
+    ))
 }
 
 /// How bad a trouble of the treasury is, the worst first.
@@ -1187,6 +1228,22 @@ mod tests {
 
     /// What is there when the campaign opens is shown and not heard; what comes after is heard
     /// once.
+    #[test]
+    fn the_payroll_in_arrears_stands_and_its_end_is_told_once() {
+        let mut late = None;
+        let mut on = |paid: i64, month, day| {
+            let e = payroll(Fixed::from_ratio(paid, 100), at(month, day), &mut late);
+            e.map(|e| (e.kind, e.lasting))
+        };
+        assert_eq!(on(100, 1, 1), None, "paid from the start: nothing to tell");
+        assert_eq!(on(40, 2, 1), Some((Kind::PayrollLate, true)));
+        assert_eq!(on(100, 2, 8), None, "one good week is not the end");
+        assert_eq!(on(90, 2, 15), Some((Kind::PayrollLate, true)));
+        assert_eq!(on(100, 3, 14), None);
+        assert_eq!(on(100, 3, 15), Some((Kind::PayrollPaid, false)));
+        assert_eq!(on(100, 4, 15), None, "told once");
+    }
+
     #[test]
     fn the_first_look_is_silent_and_an_arrival_is_heard_once() {
         let mut r = Reader::default();
