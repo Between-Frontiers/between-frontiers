@@ -155,6 +155,9 @@ struct Country<'a> {
     spare: Vec<Fixed>,
 }
 
+/// The plants and the markets as a run of weeks leaves them.
+type Year = (Vec<Run>, Board);
+
 /// Prices and shares, by good for the country and by local good and region for the states.
 #[derive(Clone)]
 struct Board {
@@ -467,7 +470,7 @@ impl<'a> Country<'a> {
     }
 
     /// The plants after [`WEEKS`] weeks, and the figures of the last.
-    fn year(&self, tree: Option<&TechTree>, mut runs: Vec<Run>) -> (Vec<Run>, Board) {
+    fn year(&self, tree: Option<&TechTree>, mut runs: Vec<Run>) -> Year {
         let mut b = self.board();
         let mut power = PowerWeek::new(self.cat, tree, self.world);
         for _ in 0..WEEKS {
@@ -615,8 +618,8 @@ impl<'a> Country<'a> {
         x.utilization = super::week::next_pace(x.utilization, sold);
     }
 
-    fn report(&self, still: &(Vec<Run>, Board), then: &(Vec<Run>, Board)) -> Ahead {
-        let pair = |f: &dyn Fn(&(Vec<Run>, Board)) -> Fixed| Pair {
+    fn report(&self, still: &Year, then: &Year) -> Ahead {
+        let pair = |f: &dyn Fn(&Year) -> Fixed| Pair {
             still: f(still),
             then: f(then),
         };
@@ -686,7 +689,7 @@ impl<'a> Country<'a> {
     /// By kind: output, value added and owners' profit; and by kind and good, what is asked for
     /// and the output lost for the lack of it.
     #[allow(clippy::type_complexity)]
-    fn plants(&self, (runs, b): &(Vec<Run>, Board)) -> (Vec<[Fixed; 3]>, Vec<Vec<(Fixed, Fixed)>>) {
+    fn plants(&self, (runs, b): &Year) -> (Vec<[Fixed; 3]>, Vec<Vec<(Fixed, Fixed)>>) {
         let nk = self.cat.buildings.len();
         let none = (Fixed::ZERO, Fixed::ZERO);
         let mut kinds = vec![[Fixed::ZERO; 3]; nk];
