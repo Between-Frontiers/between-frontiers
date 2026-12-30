@@ -53,7 +53,7 @@ ROWS = {
     "PER": (9445, SYB + "1200: peace establishment in 1925, 671 officers and 8,774 other ranks", None),
     "BOL": (8000, SYB + "698: permanent army, total of the regiments (the law of 1915 has 3,577)", None),
     "PRY": (2370, SYB + "1182: establishment of 1926, 85 officers and 2,285 men", None),
-    "URY": (8252, SYB + "1364: peace strength in 1926, 788 officers and 7,464 men", "the figure of 1926; the edition of 1922 (10,400) prints an older, larger establishment"),
+    "URY": (8252, SYB + "1364: peace strength in 1926, 788 officers and 7,464 men", "the figure of 1926; the edition of 1922 (10,400) prints an older, larger establishment; read in the OCR text, where 788 + 7,464 = 8,252 adds up, and not checked on the image of the page"),
     "AFG": (25000, SYB + "644: standing army, all arms", "a round number (about 25,000); the tribesmen are left out"),
     "NEP": (20000, SYB + "1121: regulars", "a round number (about 20,000 of about 45,000); the irregulars are left out"),
     "EGY": (13640, SYB + "830: army about 12,500, bodyguard about 40 officers and 1,100 other ranks", "round numbers; the British garrison is left out"),
