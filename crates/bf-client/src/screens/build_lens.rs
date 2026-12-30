@@ -355,7 +355,7 @@ fn column(ui: &mut Ui, rect: Rect, name: &str, add: impl FnOnce(&mut Ui)) -> f32
 }
 
 /// A button that opens a list of `options` under it; the option picked.
-fn choice<T: Copy + PartialEq>(
+pub(super) fn choice<T: Copy + PartialEq>(
     ui: &mut Ui,
     (id, letter): (&str, char),
     label: &str,
@@ -414,7 +414,7 @@ fn titled(ui: &mut Ui, title: &str, end: impl FnOnce(&mut Ui)) {
 }
 
 /// The month a work `weeks` from now is ready, short: "nov. 1927".
-fn month(i18n: &I18n, today: Date, weeks: i64) -> String {
+pub(super) fn month(i18n: &I18n, today: Date, weeks: i64) -> String {
     let d = Date::from_days(today.to_days() + weeks.max(0) * 7);
     month_year(i18n, (d.year, d.month))
 }
@@ -567,13 +567,13 @@ fn catalogue(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
 }
 
 /// The words of an empty field, over it.
-fn hint(ui: &Ui, field: &Response, value: &str, words: &str) {
+pub(super) fn hint(ui: &Ui, field: &Response, value: &str, words: &str) {
     if value.is_empty() && !field.has_focus() {
         bf_ui_kit::build::field_hint(ui, field.rect, words);
     }
 }
 
-fn name_of<T: PartialEq>(options: &[(T, String)], now: T) -> String {
+pub(super) fn name_of<T: PartialEq>(options: &[(T, String)], now: T) -> String {
     let name = options.iter().find(|(v, _)| *v == now);
     name.map_or_else(String::new, |(_, n)| n.clone())
 }

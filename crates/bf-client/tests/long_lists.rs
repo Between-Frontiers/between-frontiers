@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// Lists still without their tools.
-const PENDING: usize = 3;
+const PENDING: usize = 2;
 
 enum How {
     /// `ListTools::new("<name>", …)` in the same file.
@@ -277,10 +277,6 @@ const PAGES: &[Page] = &[
         0,
         &[
             (
-                "works under way",
-                Pending("redone with the lens of construction"),
-            ),
-            (
                 "building to raise",
                 Pending("redone with the lens of construction"),
             ),
@@ -290,6 +286,7 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
+    page("works_queue.rs", 0, &[("works under way", Own)]),
 ];
 
 /// Files that draw no list which may pass twenty items: pages of figures, bars, forms, drawings on

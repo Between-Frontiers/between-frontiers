@@ -93,7 +93,7 @@ fn a_work_asked_for_while_paused() {
 fn a_queue_of_hundreds() {
     let user = std::env::temp_dir().join(format!("bf-shots-works-many-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    let s = many_works::campaign(430);
+    let s = many_works::campaign_alike(60, 430);
     for (size, tag) in [
         (egui::vec2(1920.0, 1080.0), "1920"),
         (egui::vec2(1280.0, 720.0), "1280"),
@@ -125,6 +125,19 @@ fn a_queue_of_hundreds() {
             settle(&mut h);
             shot(&mut h, "works", &format!("many-{name}-end-{tag}"));
         }
+        // The works alike: the line open on them, then being taken out.
+        click_label(&mut h, "‹");
+        settle(&mut h);
+        let line = || egui_kittest::kittest::by().label_contains(", × 60");
+        let found = h.query_all(line()).next();
+        found.expect("the works alike").scroll_to_me();
+        settle(&mut h);
+        h.query_all(line()).next().unwrap().click();
+        settle(&mut h);
+        shot(&mut h, "works", &format!("many-open-{tag}"));
+        click_label(&mut h, "Cancelar a obra");
+        settle(&mut h);
+        shot(&mut h, "works", &format!("many-cancel-{tag}"));
     }
     let _ = std::fs::remove_dir_all(&user);
 }
