@@ -12,7 +12,7 @@
     tariff_points: 100,
     import_share: 50,
     // The works of a kind done in a month, over what the government spends in a year.
-    works_share: 10,
+    works_share: 75,
     // The jobs of the kind of building whose method was fixed, over all the jobs of the country.
     method_jobs: 50,
     // The countries each decision is compared with: how many, the fewest that still make a
