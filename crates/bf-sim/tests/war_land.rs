@@ -426,6 +426,7 @@ fn the_army_moves_at_the_pace_of_most_of_its_men() {
         equipment: Vec::new(),
         training: Fixed::ONE,
         raised: false,
+        refit: Vec::new(),
     };
     // France 1940 on the German side: most men walked behind the panzers.
     assert_eq!(
@@ -654,6 +655,7 @@ fn a_converted_formation_counts_by_the_equipment_it_holds() {
         equipment,
         training: Fixed::ONE,
         raised: false,
+        refit: Vec::new(),
     };
     let empty = bf_sim::war::CountryWar {
         formations: vec![f(Vec::new())],

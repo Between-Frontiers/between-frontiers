@@ -336,6 +336,7 @@ fn defect(
                 equipment,
                 training: f.training,
                 raised: true,
+                refit: Vec::new(),
             });
         }
         cw.formations.retain(|f| f.elements.is_positive());

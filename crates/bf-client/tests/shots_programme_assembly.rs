@@ -83,6 +83,7 @@ fn programme_assembly() {
         w.war.countries[usa]
             .queue
             .push(bf_sim::war::state::ForceOrder {
+                id: 0,
                 unit: "nuclear_warhead".into(),
                 generation: Some(0),
                 colonial: false,
@@ -91,6 +92,7 @@ fn programme_assembly() {
                 built: vec![(cores, Fixed::from_int(3)), (assemblies, Fixed::ONE)],
                 buying: Vec::new(),
                 stalled: 0,
+                replaces: false,
             });
     }
     for (locale, size, tag, ore) in [

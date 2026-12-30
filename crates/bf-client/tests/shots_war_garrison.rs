@@ -79,6 +79,7 @@ fn war_garrison() {
                     .collect(),
                 training: Fixed::ONE,
                 raised: false,
+                refit: Vec::new(),
             });
     }
     {
@@ -99,6 +100,7 @@ fn war_garrison() {
                 equipment: Vec::new(),
                 training: Fixed::ONE,
                 raised: false,
+                refit: Vec::new(),
             });
     }
     let mut s =

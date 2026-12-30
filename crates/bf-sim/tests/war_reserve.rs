@@ -294,6 +294,7 @@ fn the_men_disbanded_reach_the_reserve() {
             equipment: Vec::new(),
             training: Fixed::from_ratio(1, 2),
             raised,
+            refit: Vec::new(),
         });
         let formation = world.war.countries[ci].formations.len() as u16 - 1;
         if contingent {
