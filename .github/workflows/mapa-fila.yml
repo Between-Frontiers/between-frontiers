@@ -1,0 +1,170 @@
+name: Map queue
+on:
+  push:
+    branches: [diag/mapa-fila]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.branch }} / ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - branch: cambio
+            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: cambio
+            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
+            part: testes
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference --test exchange_trade --test profiles --test trade_by_pair --test payments_settle --test gold_standard --test generation_choice --test economic_crisis --test who_governs'
+            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema --test wiki_reference'
+          - branch: cambio
+            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --lib -- exchange trade money gold save_format game'
+          - branch: cambio
+            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: cambio-base
+            sha: '1a940c3292f214ee772bd157138dde8e1d0c725e'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: chegada
+            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: chegada
+            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            part: testes
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference --test arrival_price --test exchange_trade --test trade_money --test customs_duties --test seller_gets_paid --test trade_by_pair --test profiles --test farm_pay --test family_hours -- --nocapture'
+            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema --test wiki_reference'
+          - branch: chegada
+            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --lib -- arrival exchange trade money customs stock sales week local save_format'
+          - branch: chegada
+            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            part: medidas
+            args: 'test --release --locked -j 1 -p bf-sim --test arrival_price -- --ignored --nocapture a_shock coal_without'
+          - branch: chegada
+            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            part: hash
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
+            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
+          - branch: registro
+            sha: '4641abcc029f493db752faebeed8aba43947e95d'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: registro
+            sha: '4641abcc029f493db752faebeed8aba43947e95d'
+            part: saves
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test decisions --test world_schema --test wiki_reference --test command_order --test records --test profiles --test law_takes_time --test resource_ids --test rule_by_decree --test call_up_from_all --test central_bank --test economic_crisis --test farm_pay --test farms_and_trades --test fertility_custom --test folder_research --test folder_trade --test folder_treasury --test government_programmes --test law_by_years --test life_start --test lost_living --test power_lines --test remainders --test seller_gets_paid --test share_market --test tractor_pace --test who_governs --test generation_choice --test laws_take_hold'
+            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema --test wiki_reference'
+          - branch: registro
+            sha: '4641abcc029f493db752faebeed8aba43947e95d'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-sim --lib -- save_format decisions data game::'
+          - branch: registro
+            sha: '4641abcc029f493db752faebeed8aba43947e95d'
+            part: debug
+            args: 'test --locked -j 1 -p bf-sim --test decisions'
+          - branch: rio
+            sha: 'e0fb193e762c72963ae53b0e54c0c9a0096c1e9b'
+            part: clippy
+            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
+          - branch: rio
+            sha: 'e0fb193e762c72963ae53b0e54c0c9a0096c1e9b'
+            part: lib
+            args: 'test --release --locked -j 1 -p bf-client --lib -- map::cit map::rails map::canals map::banks map::vector'
+          - branch: rio
+            sha: 'e0fb193e762c72963ae53b0e54c0c9a0096c1e9b'
+            part: debug
+            args: 'test --locked -j 1 -p bf-client --lib -- no_city_of_the_map a_city_laid_over no_house_stands'
+
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: 'false'
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      REV: ${{ matrix.sha }}
+      ARGS: ${{ matrix.args }}
+      BLESS: ${{ matrix.bless || '' }}
+      EXPECTED: ${{ matrix.expected || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - name: Verify revision
+        run: test "$(git rev-parse HEAD)" = "$REV"
+      - name: Install client libraries
+        if: contains(matrix.args, 'bf-client') || contains(matrix.args, '--workspace')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: 'false'
+      - name: Run queue command
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Writes the generated files first; what changed goes out as a patch.
+          if [[ -n "$BLESS" ]]; then
+            read -ra bless <<< "$BLESS"
+            BF_BLESS=1 cargo "${bless[@]}" > "$RUNNER_TEMP/bless.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/bless.log"; exit 1; }
+            git add -A && git diff --cached --binary > "$RUNNER_TEMP/bless.patch"
+          fi
+          read -ra args <<< "$ARGS"
+          echo "cargo $ARGS"
+          rc=0
+          cargo "${args[@]}" > "$RUNNER_TEMP/full.log" 2>&1 || rc=$?
+          tail -n 120 "$RUNNER_TEMP/full.log"
+          if ((rc != 0)); then
+            grep -A 12 '^error' "$RUNNER_TEMP/full.log" || true
+            exit "$rc"
+          fi
+          if [[ -n "$EXPECTED" ]]; then
+            grep -Fx "final hash $EXPECTED" "$RUNNER_TEMP/full.log" || {
+              echo "::error::Expected final hash $EXPECTED"
+              exit 1
+            }
+          fi
+      - name: Keep a short diagnostic
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "$REV"
+            echo "cargo $ARGS"
+            echo "status: ${{ job.status }}"
+            if [[ -f "$RUNNER_TEMP/full.log" ]]; then
+              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
+              tail -n 100 "$RUNNER_TEMP/full.log"
+            fi
+          } > "$RUNNER_TEMP/result.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.branch }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/result.log
+            ${{ runner.temp }}/full.log
+            ${{ runner.temp }}/bless.log
+            ${{ runner.temp }}/bless.patch
+          retention-days: 7
+          if-no-files-found: error
