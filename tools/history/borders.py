@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-Between-Frontiers
 """What the border operations change over a century: a run with the reference changes of
 `data/history/borders.ron` applied on their dates (`bf-bench --game --borders-history`) against
 a run without them, both scored against history by the units of 1925 (`docs/borders.pt-BR.md`).

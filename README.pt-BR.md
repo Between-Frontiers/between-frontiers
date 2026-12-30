@@ -6,7 +6,7 @@ Entre Fronteiras (Between Frontiers) é um simulador político e econômico de g
 vai de 1925 a 2025. Ele simula grupos populacionais, mercados de bens e um mapa-múndi de estados,
 sobre uma engine de simulação determinística escrita para este projeto: a **Laplace-Schelling**.
 
-O jogo é gratuito e de código aberto, e vai continuar assim.
+O jogo é gratuito, e o código-fonte é público.
 
 ## Estado
 
@@ -42,8 +42,13 @@ micromotivos que viram macrocomportamento.
 
 ## Licença
 
-O código está sob a [GNU Affero General Public License v3.0 ou posterior](LICENSE). Dados e textos
-do jogo estão sob [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br).
+O jogo tem [licença própria](LICENSE): qualquer pessoa pode jogar, ler e mudar o código para uso
+próprio e fazer mods; só os criadores distribuem o jogo. Mod publicado tem de ter código aberto, e
+os criadores podem integrá-lo ao jogo. Os commits anteriores a esta licença continuam sob a
+AGPL-3.0-or-later.
+
+Dados e textos do jogo estão sob
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br).
 Exceção: os arquivos derivados do HYDE estão sob
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.pt-br) (uso não comercial);
 a lista está em [`data/scenario/1925/LAND.md`](data/scenario/1925/LAND.md), "Licença do HYDE".
