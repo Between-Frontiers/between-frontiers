@@ -55,28 +55,14 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest@0.9.152
-
-      - name: Build the tests
-        run: cargo nextest run --workspace --no-run --timings
-
-      - name: Test
-        run: cargo nextest run --workspace --profile ci
-
-      # cargo-nextest does not run the examples of the documentation.
+      # The other tests go in parts of their own (the job `tests`); cargo-nextest does not run the
+      # examples of the documentation.
       - name: Documentation tests
         run: cargo test --workspace --doc
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: test-times-${{ runner.os }}
-          path: |
-            target/nextest/ci/junit.xml
-            target/cargo-timings/cargo-timing.html
-          retention-days: 7
+      - name: Every test file is in one of the parts
+        if: runner.os == 'Linux'
+        run: python3 tools/ci/shard.py --check 3
 
       - name: Bench smoke (5 years, 1 thread vs all threads)
         run: cargo run -p bf-bench --release -- --years 5 --check-determinism --out bench-smoke-${{ runner.os }}.json
@@ -93,7 +79,61 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: bench-smoke-${{ runner.os }}
-          path: bench-smoke-${{ runner.os }}.json
+          path: |
+            bench-smoke-${{ runner.os }}.json
+            game-smoke-${{ runner.os }}.json
+          retention-days: 7
+
+  # The tests, dealt out to three machines on each system: each compiles and runs its own files.
+  tests:
+    name: tests (${{ matrix.os }}, ${{ matrix.part }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        part: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@1.100.0
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: tests
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
+
+      # Most of the time goes to the simulation. Only here, not in the workspace's profile: at
+      # level 3 the crate takes longer to compile at each change. The overflow checks and the
+      # debug assertions stay on.
+      - name: Optimize the simulation
+        run: |
+          printf '[profile.dev.package.%s]\nopt-level = 3\n' laplace-schelling bf-sim >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+
+      - name: Build the tests
+        run: |
+          part=$(python3 tools/ci/shard.py ${{ matrix.part }}/3)
+          cargo nextest run $part --no-run --timings
+
+      - name: Test
+        run: |
+          part=$(python3 tools/ci/shard.py ${{ matrix.part }}/3)
+          cargo nextest run $part --profile ci
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-times-${{ runner.os }}-${{ matrix.part }}
+          path: |
+            target/nextest/ci/junit.xml
+            target/cargo-timings/cargo-timing.html
           retention-days: 7
 
   # The same campaign on this branch and on the base, one thread each, on the same runner: the
@@ -145,11 +185,16 @@ jobs:
         run: |
           set -euo pipefail
           fingerprint() { jq -c '{final: .run.final_hash, chain: .run.tick_chain_hash, years: [.run.years[].hash]}' "$1"; }
-          linux=$(fingerprint bench-smoke-Linux.json)
-          windows=$(fingerprint bench-smoke-Windows.json)
-          echo "Linux:   $linux"
-          echo "Windows: $windows"
-          if [ "$linux" != "$windows" ]; then
-            echo "::error::state hashes differ between Linux and Windows"
-            exit 1
-          fi
+          campaign() { jq -c '{final: .final_hash, years: .yearly_hashes}' "$1"; }
+          same() {
+            echo "$1, Linux:   $2"
+            echo "$1, Windows: $3"
+            if [ "$2" != "$3" ]; then
+              echo "::error::$1: the state hashes differ between Linux and Windows"
+              exit 1
+            fi
+          }
+          same "bench" "$(fingerprint bench-smoke-Linux.json)" "$(fingerprint bench-smoke-Windows.json)"
+          # `null` on both sides would pass for equal.
+          jq -e '.final_hash and (.yearly_hashes | length > 0)' game-smoke-Linux.json
+          same "the campaign of 1925" "$(campaign game-smoke-Linux.json)" "$(campaign game-smoke-Windows.json)"

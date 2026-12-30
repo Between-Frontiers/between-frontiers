@@ -49,14 +49,6 @@ zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2
 opt-level = 2
 debug = false
 
-# The tests spend their time in the simulation. The overflow checks and the debug assertions of
-# the profile stay on.
-[profile.dev.package.laplace-schelling]
-opt-level = 3
-
-[profile.dev.package.bf-sim]
-opt-level = 3
-
 [profile.release]
 debug = "line-tables-only"
 
