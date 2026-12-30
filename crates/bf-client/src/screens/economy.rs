@@ -16,12 +16,12 @@ use super::list_tools;
 use super::methods::{self, Act, Target};
 use super::region;
 use crate::buildings_view::{BuildingsView, KindRow, StateRow};
+use crate::hud::FolderRoom;
 use crate::keys::{self, Tip, id};
 use crate::methods_view::{KindMethods, MethodsView};
 use crate::text::money_short;
 
-const WINDOW: egui::Vec2 = egui::vec2(1100.0, 700.0);
-const MIN_WINDOW: egui::Vec2 = egui::vec2(760.0, 380.0);
+const MIN_WINDOW: egui::Vec2 = FolderRoom::MIN;
 const ROW: f32 = 26.0;
 /// Width of each figure column, between these; the name takes what is left.
 const COL_MIN: f32 = 84.0;
@@ -221,7 +221,7 @@ fn sort_value(k: &KindRow, c: Column, methods: Option<&MethodsView>) -> f64 {
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     world: Option<&crate::world::World>,
     view: Option<&BuildingsView>,
@@ -233,13 +233,7 @@ pub fn show(
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(vec2(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
-    let (rect, moved) = super::window_frame(ui, "economy", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, "economy", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {

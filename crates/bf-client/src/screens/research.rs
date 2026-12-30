@@ -401,29 +401,14 @@ impl TreeCamera {
     }
 }
 
-/// The least height left to the sheet for it to go under the country's figures: its header takes
-/// some 260 of it, and the tree needs the rest.
-const MIN_SHEET: f32 = 520.0;
-
-/// The sheet: under the country's figures, as the other windows, or over their last rows, right
-/// under the clock, on a screen too short for that.
-fn panel(screen: Rect) -> Rect {
-    let under = super::top_bar::LEFT_BOTTOM;
-    let top = if screen.height() - under - space::XL >= MIN_SHEET {
-        under
-    } else {
-        72.0
-    };
-    Rect::from_min_max(
-        screen.min + Vec2::new(space::XL, top),
-        screen.max - Vec2::splat(space::XL),
-    )
-}
+/// The least room the sheet takes: its header is some 260 high, and the tree needs the rest. A
+/// folder left where there is less than this gives way toward the screen's corner.
+const LEAST: Vec2 = Vec2::new(1040.0, 520.0);
 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    (room, place): (crate::hud::FolderRoom, crate::hud::WindowPlace),
     i18n: &I18n,
     tree: &TechTree,
     cat: &Catalogue,
@@ -437,22 +422,15 @@ pub fn show(
         camera.way = camera.center.is_none();
         TreeLayout::new(tree)
     });
-    ui.painter().rect_filled(screen, 0, color::SCRIM_WINDOW);
-    let panel = panel(screen);
+    // It takes all the screen leaves, from the corner of the other folders on.
+    let panel = room.rest(&place, LEAST);
     keys::cover(ui, panel);
     super::sheet(ui, panel, "research-panel");
-    let block = ui.interact(
-        screen,
+    ui.interact(
+        panel,
         ui.make_persistent_id("research-block"),
-        Sense::click(),
+        Sense::click_and_drag(),
     );
-    if block.clicked()
-        && !ui
-            .input(|i| i.pointer.interact_pos())
-            .is_some_and(|p| panel.contains(p))
-    {
-        out.close = true;
-    }
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::LG)));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = space::SM;

@@ -103,6 +103,7 @@ pub mod works_weights;
 use egui::{Rect, Ui, UiBuilder};
 
 use crate::app::{Shared, Transition};
+use crate::hud::FolderRoom;
 use crate::map::MapMode;
 
 pub enum Screen {
@@ -209,15 +210,14 @@ const WINDOW_GRIP: f32 = 18.0;
 pub fn window_frame(
     ui: &mut Ui,
     key: &str,
-    default: Rect,
-    screen: Rect,
+    room: FolderRoom,
     place: &mut crate::hud::WindowPlace,
-    min: egui::Vec2,
+    want: egui::Vec2,
 ) -> (Rect, bool) {
-    let rect = place.rect(default, screen, min);
+    let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
     sheet(ui, rect, key);
-    let moved = window_hold(ui, key, rect, rect.min, place);
+    let moved = window_hold(ui, key, rect, rect.min, rect.min - room.corner, place);
     (rect, moved)
 }
 
@@ -226,27 +226,34 @@ pub fn window_frame(
 pub fn window_folder(
     ui: &mut Ui,
     key: &str,
-    default: Rect,
-    screen: Rect,
+    room: FolderRoom,
     place: &mut crate::hud::WindowPlace,
-    min: egui::Vec2,
+    want: egui::Vec2,
 ) -> (Rect, bf_ui_kit::dossier::Folder, bool) {
-    let rect = place.rect(default, screen, min);
+    let rect = room.rect(place, want);
     crate::keys::cover(ui, rect);
     let folder = bf_ui_kit::dossier::Folder::of(rect);
     folder.paint(ui);
     mark_frame(ui, rect, key);
-    let moved = window_hold(ui, key, folder.card, folder.card.min, place);
+    let moved = window_hold(
+        ui,
+        key,
+        folder.card,
+        folder.card.min,
+        rect.min - room.corner,
+        place,
+    );
     (rect, folder, moved)
 }
 
-/// Blocks the map under `body`, and moves the window by the title strip at `title`; true when a
-/// move just ended.
+/// Blocks the map under `body`, and moves the window, now `off` its corner, by the title strip at
+/// `title`; true when a move just ended.
 fn window_hold(
     ui: &mut Ui,
     key: &str,
     body: Rect,
     title: egui::Pos2,
+    off: egui::Vec2,
     place: &mut crate::hud::WindowPlace,
 ) -> bool {
     ui.interact(
@@ -263,8 +270,7 @@ fn window_hold(
         )
         .on_hover_cursor(egui::CursorIcon::Grab);
     if moved.dragged() {
-        let d = moved.drag_delta();
-        place.offset = [place.offset[0] + d.x, place.offset[1] + d.y];
+        place.offset = (off + moved.drag_delta()).into();
     }
     moved.drag_stopped()
 }

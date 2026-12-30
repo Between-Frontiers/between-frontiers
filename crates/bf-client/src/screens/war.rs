@@ -19,13 +19,13 @@ use egui::{Rect, RichText, Ui, vec2};
 use super::money_folder::{self, Act};
 use super::region;
 use crate::army_view::ArmyView;
+use crate::hud::FolderRoom;
 use crate::keys::{self, Tip, id};
 use crate::text::{country_article, country_name, date_long};
 use crate::war_view::{Fallen, Front, Occupied, Segment, SupportLine, WarLine, WarView};
 use crate::world::World;
 
-const WINDOW: egui::Vec2 = egui::vec2(980.0, 660.0);
-const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 360.0);
+const MIN_WINDOW: egui::Vec2 = FolderRoom::MIN;
 /// A region's devastation is listed from 1 % of its buildings or 100 civilians killed, at most
 /// five; the rest are counted.
 const WRECK_FLOOR_SHARE: i32 = 10;
@@ -74,6 +74,13 @@ pub struct Window {
     pub offers: Vec<(String, crate::treaty_view::EnemyOffer)>,
     /// The "Navy" tab: the task force being set.
     pub fleet: super::fleet::FleetUi,
+}
+
+impl Window {
+    /// Something is being made in it and not ordered yet: a front, an objective, a task force.
+    pub fn half_made(&self) -> bool {
+        self.fronts.draft.is_some() || self.fronts.objective.is_some() || self.fleet.draft.is_some()
+    }
 }
 
 /// A use being drafted: the aim, the warheads, and whether the first click asked.
@@ -213,7 +220,7 @@ pub(crate) fn state_name(i18n: &I18n, world: Option<&World>, id: u16) -> String 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     world: Option<&World>,
     view: Option<&WarView>,
@@ -224,13 +231,7 @@ pub fn show(
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(vec2(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
-    let (rect, moved) = super::window_frame(ui, "war", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, "war", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
