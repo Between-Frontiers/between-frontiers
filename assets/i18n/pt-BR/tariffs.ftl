@@ -29,6 +29,7 @@ tariff-fixed-count = { $n } de { $of } { $n ->
    *[other] fixados
 }
 tariff-back-to-rule = Voltar à regra
+tariff-back-tip = A tarifa que você fixou acaba e o bem volta a pagar a tarifa geral, hoje de { $rate }.
 tariff-rate-limits = De 0 % a 200 %. Os botões mudam um ponto percentual; digitando, vale até um décimo.
 tariff-col-made = Produção/ano
 tariff-made-tip = O que o país produz do bem, no ritmo da última semana × 52, a preços de base. Um traço: ninguém produz no país.

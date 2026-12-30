@@ -194,6 +194,12 @@ fn back_key(folders: bool) -> &'static str {
     }
 }
 
+/// The rate a good goes back to.
+fn back_tip(i18n: &I18n, v: &TariffView) -> egui::WidgetText {
+    let rate = step_text(i18n, per_mille(v.rule));
+    bf_ui_kit::tooltip_text(&i18n.tr_args("tariff-back-tip", &[("rate", Arg::Str(&rate))]))
+}
+
 fn cols(ui: &Ui, i18n: &I18n, folders: bool) -> Cols {
     let imports = money_col(ui, i18n, "tariff-col-net-imports");
     let revenue = money_col(ui, i18n, "tariff-col-revenue");
@@ -720,7 +726,8 @@ fn apply(
         let b = Button::ghost(&i18n.tr(back_key(folders)))
             .size(ButtonSize::Small)
             .enabled(any)
-            .show(ui);
+            .show(ui)
+            .on_hover_text(back_tip(i18n, v));
         let typed = any && keys::item(ui, 'G', "gov.tariff.group.rule".into(), "r", b.rect);
         if b.clicked() || typed {
             set(table, fixed, None);
@@ -842,7 +849,8 @@ fn line(
             if table.good(gi).is_some() {
                 let b = Button::ghost(&i18n.tr(back_key(folders)))
                     .size(ButtonSize::Small)
-                    .show(ui);
+                    .show(ui)
+                    .on_hover_text(back_tip(i18n, v));
                 let id = format!("gov.tariff.good.{}.rule", l.key);
                 if b.clicked() || keys::item(ui, 'R', id, l.key, b.rect) {
                     set(table, vec![good], None);
