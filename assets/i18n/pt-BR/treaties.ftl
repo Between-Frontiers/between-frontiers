@@ -315,7 +315,6 @@ table-why-limits = um dos valores do acordo passa do limite permitido
 table-why-no-state = falta escolher os estados
 table-why-other = uma das cláusulas não pode ser cumprida
 table-takes-whole = Leva o país inteiro: { ART($country) } { V($country, "deixa", "deixam") } de existir e { V($country, "passa", "passam") } a fazer parte { DE($into) }.
-table-closed-again = A mesma proposta só volta em { $back }; mudar qualquer valor, prazo ou cláusula já libera.
 table-revise-of = Dívida: { $treaty }
 table-annuity-label = Anuidade
 table-param-grace = Carência

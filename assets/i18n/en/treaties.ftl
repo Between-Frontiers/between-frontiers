@@ -315,7 +315,6 @@ table-why-limits = one of the amounts in the agreement is past what is allowed
 table-why-no-state = the states are still to be chosen
 table-why-other = one of the clauses cannot be carried out
 table-takes-whole = It takes the whole country: { ART($country) } { V($country, "ceases", "cease") } to exist and { V($country, "becomes", "become") } part of { ART($into) }.
-table-closed-again = The same proposal may go again on { $back }; changing any value, term or clause frees it now.
 table-revise-of = Debt: { $treaty }
 table-annuity-label = Annuity
 table-param-grace = Grace
