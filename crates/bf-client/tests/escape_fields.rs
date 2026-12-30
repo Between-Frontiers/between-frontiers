@@ -85,12 +85,14 @@ fn escape_leaves_the_field_first() {
     steps(&mut h);
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::T);
     steps(&mut h);
-    let find = h
-        .query_all(egui_kittest::kittest::by().label_contains("Choose a country by name"))
-        .next();
-    match find {
-        Some(b) => b.click(),
+    let button = || egui_kittest::kittest::by().label_contains("Choose a country by name");
+    match h.query_all(button()).next() {
+        Some(b) => b.scroll_to_me(),
         None => panic!("the partners' search on the trade tab"),
+    }
+    steps(&mut h);
+    if let Some(b) = h.query_all(button()).next() {
+        b.click();
     }
     steps(&mut h);
     escape_twice(&mut h, "government");
