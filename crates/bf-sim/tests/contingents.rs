@@ -153,14 +153,19 @@ fn the_army_in_peace() {
 
 /// The Soviet Union, played, demands the union of Poland and declares the war: the first of April.
 fn attack_poland(s: &mut Session) {
-    let tag = || "SOV".to_string();
+    declare(s, "SOV", "POL");
+}
+
+/// `me`, played, demands the union of `target` and declares the war: the first of April.
+fn declare(s: &mut Session, me: &str, target: &str) {
+    let tag = || me.to_string();
     s.sim.run_until(Date::new(1925, 3, 2));
     s.submit(GameCommand::Demand {
         tag: tag(),
-        target: "POL".into(),
+        target: target.into(),
         demand: Proposal {
             side_a: vec![tag()],
-            side_b: vec!["POL".into()],
+            side_b: vec![target.into()],
             clauses: vec![Clause {
                 kind: ClauseKind::Union,
                 giver: Side::Junior,
@@ -253,18 +258,19 @@ fn the_army_at_war() {
 }
 
 /// Every week of an attack, the men on a front have a line there: no front stands without a state
-/// on it, and nobody is left on one that is gone.
+/// on it, and nobody is left on one that is gone. Czechoslovakia against Hungary, a front that
+/// moves (`war_support::hungary_overrun_asks_for_peace`); that against Poland stands still.
 #[test]
 fn no_front_holds_men_without_a_line() {
     let d = data(true);
-    let mut s = start(&d, Some("SOV"));
-    attack_poland(&mut s);
+    let mut s = start(&d, Some("CZE"));
+    declare(&mut s, "CZE", "HUN");
     s.submit(GameCommand::SetPosture {
-        tag: "SOV".into(),
-        enemy: "POL".into(),
+        tag: "CZE".into(),
+        enemy: "HUN".into(),
         attack: true,
     });
-    let me = index(s.world(), "SOV");
+    let me = index(s.world(), "CZE");
     let mut taken = 0;
     for week in 0..40 {
         week_on(&mut s);
@@ -275,7 +281,7 @@ fn no_front_holds_men_without_a_line() {
         for f in &cf.fronts {
             assert!(!f.states.is_empty(), "week {week}: {f:?}");
         }
-        for c in &mine(w, "SOV").list {
+        for c in &mine(w, "CZE").list {
             if let Stand::Front(id) = c.stand {
                 assert!(cf.front(id).is_some(), "week {week}: {c:?}");
             }
