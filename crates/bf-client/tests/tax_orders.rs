@@ -357,6 +357,43 @@ fn the_other_screens_follow_within_a_second_while_paused() {
     assert!(worst < Duration::from_secs(1), "{worst:?} behind");
 }
 
+/// A save keeps what is charged and not what was asked: opened again, the number the next step
+/// starts from still charges the tax on consumption.
+#[test]
+fn a_campaign_opened_again_keeps_the_tax_on_consumption() {
+    GameData::open_with_profile("play");
+    let data = GameData::load(&root()).expect("game data");
+    let mut s = build_case::played(&root(), TAG, 0);
+    s.submit(GameCommand::SetTaxRates {
+        tag: TAG.into(),
+        rates: Some([50, 50, 400]),
+    });
+    let next = Date::from_days(s.clock().date.to_days() + 7);
+    s.sim.run_until(next);
+    let bytes = s.save("test", "tax").unwrap();
+    let s = Session::load(&bytes, 2, Some(data.rules())).expect("the save reads");
+    let sim = SimHandle::start(s, Some(data.rules()), Default::default(), || {});
+    let v = sim.snapshot().government.expect("the government");
+    let consumption = v.budget.indirect_rate;
+    assert!(consumption.raw() > 0, "the ceiling cuts nothing to test");
+    let mut asked = v.tax_asked.expect("what the rates in force stand for");
+    // One step up on the lower class, as the button gives it.
+    asked[0] += 1;
+    sim.send(Command::Issue(GameCommand::SetTaxRates {
+        tag: TAG.into(),
+        rates: Some(asked),
+    }));
+    let started = Instant::now();
+    while !sim.settled() {
+        assert!(started.elapsed().as_secs() < 60, "the order was not read");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let after = sim.snapshot().government.expect("the government");
+    // To the thousandth the cut is divided by the classes with.
+    let lost = consumption.raw() - after.budget.indirect_rate.raw();
+    assert!(lost.abs() <= 1, "the tax on consumption lost {lost}");
+}
+
 /// How long an order keeps the days from running: the budget's own, and one that has every view
 /// read again. `BF_YEARS` says the years, the first of January of each being kept under
 /// `target/order-cost/`.

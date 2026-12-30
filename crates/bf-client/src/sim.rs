@@ -2731,7 +2731,8 @@ fn run(
             snap.dropped = ctl.refusals.told();
             snap.applied = ctl.applied;
             if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
-                g.tax_asked = ctl.tax_asked.filter(|r| g.charges(*r));
+                g.tax_asked = (ctl.tax_asked.filter(|r| g.charges(*r)))
+                    .or_else(|| g.whole_rates().filter(|r| g.charges(*r)));
             }
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
