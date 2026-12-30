@@ -14,7 +14,7 @@ use egui::{Pos2, Rect, Shape, Stroke, Vec2, pos2, vec2};
 use super::lens::Lens;
 use super::state_borders::StateBorders;
 use super::theatres::thinned;
-use super::{Camera, MapData, MapResponse, MapView, build_marks};
+use super::{Camera, MapData, MapResponse, MapView};
 use crate::fronts_view::FrontsView;
 use crate::war_view::ControlView;
 use crate::world::World;
@@ -315,7 +315,7 @@ impl FrontInk {
                 })
             })
             .collect();
-        let middle = |s: &u16| build_marks::middle(world, map, *s);
+        let middle = |s: &u16| super::state_borders::middle(world, map, *s);
         let nearest = |to: Pos2, all: &mut dyn Iterator<Item = Pos2>| {
             all.min_by(|a, b| a.distance_sq(to).total_cmp(&b.distance_sq(to)))
         };
