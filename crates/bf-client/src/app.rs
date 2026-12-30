@@ -779,7 +779,7 @@ impl eframe::App for App {
                 pos,
                 button: egui::PointerButton::Primary,
                 pressed: false,
-                modifiers: raw.modifiers,
+                modifiers: ctx.input(|i| i.modifiers),
             });
         }
     }
