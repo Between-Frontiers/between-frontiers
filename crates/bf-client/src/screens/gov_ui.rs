@@ -516,7 +516,12 @@ fn typed_text(value: &str) -> String {
 struct Editing {
     text: String,
     refused: bool,
+    /// The pass it was last drawn in: left behind when its page closed, it is not taken up again.
+    drawn: u64,
 }
+
+/// Passes a field may go undrawn and still be the one being typed into.
+const FIELD_GAP: u64 = 30;
 
 /// The value's cell of a typed stepper.
 fn typed_cell(
@@ -528,7 +533,10 @@ fn typed_cell(
     typed: &Typed,
 ) -> Option<f64> {
     let key = ui.make_persistent_id(("stepper-typed", id));
-    let editing: Option<Editing> = ui.data(|d| d.get_temp(key));
+    let pass = ui.ctx().cumulative_pass_nr();
+    let editing: Option<Editing> = ui
+        .data(|d| d.get_temp(key))
+        .filter(|e: &Editing| pass.saturating_sub(e.drawn) <= FIELD_GAP);
     let Some(mut e) = editing else {
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_H), Sense::click());
         // It looks like what it is: a field, and more so under the pointer.
@@ -563,6 +571,7 @@ fn typed_cell(
                     Editing {
                         text: typed_text(value),
                         refused: false,
+                        drawn: pass,
                     },
                 )
             });
@@ -600,14 +609,23 @@ fn typed_cell(
         );
         response.show_tooltip_text(typed.range.as_str());
     }
+    e.drawn = pass;
     let mut out = None;
+    let (enter, escape, left) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Escape),
+            i.key_pressed(egui::Key::Tab) || i.pointer.any_pressed() || i.pointer.any_released(),
+        )
+    });
+    // Only the player closes the field: a frame that did not draw it, as the days run, takes the
+    // keyboard from it, and it takes it back with what was typed.
+    if !response.has_focus() && !(enter || escape || left) && ui.memory(|m| m.focused().is_none()) {
+        response.request_focus();
+        ui.data_mut(|d| d.insert_temp(key, e));
+        return None;
+    }
     if response.lost_focus() {
-        let (enter, escape) = ui.input(|i| {
-            (
-                i.key_pressed(egui::Key::Enter),
-                i.key_pressed(egui::Key::Escape),
-            )
-        });
         let parsed = parse_typed(&e.text)
             .map(|v| {
                 let f = 10f64.powi(typed.decimals);

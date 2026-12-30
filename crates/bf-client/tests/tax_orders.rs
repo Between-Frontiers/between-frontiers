@@ -167,6 +167,10 @@ fn type_in(h: &mut H, text: &str) {
         .unwrap()
         .click();
     h.run_steps(2);
+    assert!(
+        h.ctx.egui_wants_keyboard_input(),
+        "the click opened no field"
+    );
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.run_steps(1);
     for c in text.chars() {
@@ -180,6 +184,95 @@ fn type_in(h: &mut H, text: &str) {
     }
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
+}
+
+/// The keyboard is taken from a field in any frame that does not draw it: the frame after gives it
+/// back with what was typed, and only Enter, Escape or a click elsewhere closes it.
+#[test]
+fn only_the_player_closes_the_field() {
+    let (mut h, user) = running("kept");
+    let top = |h: &H| {
+        let field = h.query_all(by().label_contains("Conta da pasta: base de"));
+        field.last().map(|n| n.rect().top())
+    };
+    // Where the page puts the field as the days run, for who aims at it.
+    let end = game(&h).snapshot().date.to_days() + 45;
+    let mut at = top(&h).expect("the field");
+    while game(&h).snapshot().date.to_days() < end {
+        h.run_steps(1);
+        let now = top(&h).expect("the field");
+        if now != at {
+            println!(
+                "{:?}: the field moved {}",
+                game(&h).snapshot().date,
+                now - at
+            );
+            at = now;
+        }
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    h.query_all(by().label_contains("Conta da pasta: base de"))
+        .nth(UPPER)
+        .unwrap()
+        .click();
+    h.run_steps(2);
+    assert!(
+        h.ctx.egui_wants_keyboard_input(),
+        "the click opened no field"
+    );
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    for c in "12,3".chars() {
+        h.event(egui::Event::Text(c.to_string()));
+        h.run_steps(1);
+        // One frame of another folder, and the turn of a month.
+        pick_case::game_mut(&mut h).government_window_mut().tab = Tab::Money;
+        h.run_steps(1);
+        pick_case::game_mut(&mut h).government_window_mut().tab = Tab::Budget;
+        h.run_steps(3);
+        assert!(
+            h.ctx.egui_wants_keyboard_input(),
+            "a frame closed the field"
+        );
+        let end = game(&h).snapshot().date.to_days() + 32;
+        assert!(pick_case::until(&mut h, |h| {
+            game(h).snapshot().date.to_days() >= end
+        }));
+        assert!(
+            h.ctx.egui_wants_keyboard_input(),
+            "a month closed the field"
+        );
+    }
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(shown(&h), 123);
+    // A click elsewhere leaves the number as it was.
+    h.query_all(by().label_contains("Conta da pasta: base de"))
+        .nth(UPPER)
+        .unwrap()
+        .click();
+    h.run_steps(2);
+    h.event(egui::Event::Text("9".into()));
+    h.run_steps(1);
+    pick_case::button(
+        &mut h,
+        egui::pos2(4.0, 500.0),
+        egui::PointerButton::Primary,
+        true,
+    );
+    pick_case::button(
+        &mut h,
+        egui::pos2(4.0, 500.0),
+        egui::PointerButton::Primary,
+        false,
+    );
+    h.run_steps(3);
+    assert!(
+        !h.ctx.egui_wants_keyboard_input(),
+        "it holds on to the keyboard"
+    );
+    assert_eq!(shown(&h), 123, "a number left behind was taken");
+    let _ = std::fs::remove_dir_all(&user);
 }
 
 #[test]

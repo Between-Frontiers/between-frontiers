@@ -97,7 +97,9 @@ pub fn prepare(
     let path = save.dir.join(saves::WORLD_FILE);
     let root = data_dir.parent().ok_or("data folder has no parent")?;
     let data = saves::game_data(root, &save.meta)?;
-    let rules = Some(data.rules());
+    // Read once: it takes seconds on a slow machine.
+    let read = data.rules();
+    let rules = Some(read.clone());
     done(Stage::Data);
 
     let new = !path.is_file();
@@ -170,7 +172,7 @@ pub fn prepare(
     Ok(Ready {
         save,
         sim,
-        rules: data.rules(),
+        rules: read,
         signed,
         took,
     })

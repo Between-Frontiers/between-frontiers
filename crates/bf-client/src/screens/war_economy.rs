@@ -231,7 +231,7 @@ fn pairs(ui: &mut Ui, i18n: &I18n, rows: &[PairRow]) {
                     (p.back, p.back_months),
                     (p.converted, None),
                 ]) {
-                    let value = if n > 0 { i18n.int(n) } else { "—".into() };
+                    let value = i18n.int(n);
                     ui.label(
                         RichText::new(value)
                             .font(figure(ui, sans(size::SMALL)))

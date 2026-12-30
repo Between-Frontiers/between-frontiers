@@ -45,6 +45,9 @@ pub fn breakdown(i18n: &I18n, weeks: &BudgetWeeks) -> Vec<(String, String)> {
 }
 
 fn year_label(i18n: &I18n, weeks: &BudgetWeeks) -> String {
+    if weeks.foreseen() {
+        return i18n.tr("primary-year-ahead");
+    }
     match weeks.year().and_then(|y| y.since) {
         Some(day) => on(i18n, "primary-since", day),
         None => i18n.tr("primary-year"),
@@ -107,6 +110,9 @@ pub fn chart(ui: &mut Ui, i18n: &I18n, weeks: &BudgetWeeks, height: f32, pointed
 
 /// Why the chart is short, while it is.
 pub fn short_record(i18n: &I18n, weeks: &BudgetWeeks) -> Option<String> {
+    if weeks.foreseen() {
+        return Some(i18n.tr("primary-session-ahead"));
+    }
     (weeks.shown().len() < SHOWN).then(|| i18n.tr("primary-session"))
 }
 

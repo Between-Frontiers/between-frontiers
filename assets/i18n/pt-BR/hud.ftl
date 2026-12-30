@@ -61,6 +61,7 @@ primary-governments = Dívidas entre governos
 primary-after = Saldo depois dos juros
 primary-with-governments = Inclui o que as dívidas entre governos trouxeram ou levaram na semana: { $amount }
 primary-year = No ano até aqui
+primary-year-ahead = No ano, previsto
 primary-since = Desde { $date }
 primary-short = A semana se paga, mas falta para os juros: { $amount }
 primary-closed = Semana fechada em { $date }
@@ -70,6 +71,7 @@ primary-from = { $date }
 primary-weeks-ago = { $n } semanas atrás
 primary-chart = Resultado primário das últimas semanas
 primary-session = O gráfico começa na primeira semana que esta campanha registrou.
+primary-session-ahead = Nenhuma semana fechou ainda: as barras são as semanas previstas.
 primary-none = A primeira semana ainda não fechou.
 tile-balance = Saldo do orçamento
 tile-balance-tip = Estimativa anual = (receita − despesa) da última semana × 52. Inclui impostos, estatais, alfândega e pagamentos de dívida entre governos nos dois sentidos.

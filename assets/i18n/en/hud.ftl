@@ -61,6 +61,7 @@ primary-governments = Debts between governments
 primary-after = Balance after interest
 primary-with-governments = Includes what debts between governments brought or took this week: { $amount }
 primary-year = This year so far
+primary-year-ahead = This year, expected
 primary-since = Since { $date }
 primary-short = The week pays for itself, but falls short of the interest: { $amount }
 primary-closed = Week closed on { $date }
@@ -70,6 +71,7 @@ primary-from = { $date }
 primary-weeks-ago = { $n } weeks ago
 primary-chart = Primary result of the last weeks
 primary-session = The chart starts at the first week this campaign recorded.
+primary-session-ahead = No week has closed yet: the bars are the expected weeks.
 primary-none = The first week has not closed yet.
 tile-balance = Budget balance
 tile-balance-tip = Annual estimate = last week's (revenue − spending) × 52. Includes taxes, state firms, customs and government debt payments in both directions.

@@ -68,8 +68,10 @@ fn the_copy_leaves_the_campaign_where_it_was() {
     let data = data();
     let s = new(&data, "BRA");
     let before = s.state_hash();
+    // The rules take longer to read than the month to run, and the game reads them before it.
+    let rules = data.rules();
     let at = Instant::now();
-    let f = foresee(&data, &s);
+    let f = (Forecast::of(&s, &rules).expect("the copy runs")).expect("nothing has closed");
     println!("month: {} ms", at.elapsed().as_millis());
     assert_eq!((s.state_hash(), s.clock().date), (before, START));
     let at = Instant::now();
