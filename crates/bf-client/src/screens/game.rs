@@ -1375,9 +1375,9 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             if let Some(s) = world.provinces[id as usize - 1].state {
                 state.sea.pick(layer, world.states[s].def.id);
             }
-        } else if let Some(key) = response.clicked_monument
+        } else if let Some(key) = &response.clicked_monument
             && let Some(v) = snap.monuments.as_deref()
-            && v.rows.iter().any(|r| r.key == key)
+            && v.rows.iter().any(|r| r.key == *key)
         {
             // A monument of the player's: the same decision the Agendas open.
             state.show_journal(super::journal::Window {
