@@ -2,6 +2,9 @@
 //! `farm_productivity_seed`, `jobs_beyond_town_room` and `farm_gap_closes`, all off;
 //! docs/trades-1925.pt-BR.md, "As chaves da OF1").
 
+#[path = "common/old_war.rs"]
+mod old_war;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,6 +15,7 @@ use bf_sim::game::GameWorld;
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
 use laplace_schelling::schedule::{System, TickCtx};
 use laplace_schelling::{Date, Fixed};
+use old_war::before_126;
 
 const SEED: &str = "farm_productivity_seed,jobs_beyond_town_room";
 
@@ -115,7 +119,7 @@ fn saves_of_82_to_110_open_in_111() {
             && w.rivalry.is_empty()
             && w.family_custom.is_empty()
     );
-    let mut b = encode_world(&w, None).unwrap();
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     // Before the strikes in peace.

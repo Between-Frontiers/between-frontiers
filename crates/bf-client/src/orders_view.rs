@@ -7,6 +7,7 @@
 
 use bf_sim::econ::Catalogue;
 use bf_sim::game::{GameCommand, GameWorld};
+use bf_sim::war::refit::{self, Block, Pace};
 use bf_sim::war::{Domain, Military, PeaceRules};
 use laplace_schelling::Fixed;
 
@@ -17,11 +18,12 @@ fn f(x: Fixed) -> f64 {
     x.to_f64_lossy()
 }
 
-/// An order of the queue kept from one snapshot to the next. It has no number of its own, so it is
-/// known by its position and by what does not change in it, and what was delivered never goes back.
+/// An order of the queue kept from one snapshot to the next, known by its number. The number is
+/// its country's own, so what does not change in the order is compared too (another country, an
+/// earlier save), and what was delivered never goes back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
-    index: u32,
+    id: u32,
     unit: String,
     colonial: bool,
     ordered: f64,
@@ -31,7 +33,7 @@ pub struct Line {
 impl Line {
     pub fn of(r: &OrderRow) -> Self {
         Self {
-            index: r.index,
+            id: r.id,
             unit: r.unit.clone(),
             colonial: r.colonial,
             ordered: r.ordered,
@@ -39,13 +41,13 @@ impl Line {
         }
     }
 
-    pub fn index(&self) -> u32 {
-        self.index
+    pub fn id(&self) -> u32 {
+        self.id
     }
 
-    /// The same order in `rows`; `None` once its position belongs to another one, or to none.
+    /// The same order in `rows`; `None` once it left the queue.
     pub fn still(&self, rows: &[OrderRow]) -> Option<Self> {
-        let now = Self::of(rows.iter().find(|r| r.index == self.index)?);
+        let now = Self::of(rows.iter().find(|r| r.id == self.id)?);
         let same = now.unit == self.unit
             && now.colonial == self.colonial
             && now.ordered == self.ordered
@@ -67,8 +69,10 @@ pub enum Progress {
 /// One order of the queue, in the order it is paid.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrderRow {
-    /// Position in the queue, as `CancelOrder` takes it.
+    /// Position in the queue: the number of its shortcut.
     pub index: u32,
+    /// The order's number in its country, as `CancelOrder` takes it.
+    pub id: u32,
     pub unit: String,
     pub domain: Domain,
     /// Generation laid down, 1 for that of 1925; `None` until the first week paid.
@@ -127,6 +131,153 @@ pub struct Orderable {
     pub abroad: Vec<String>,
     /// Every generation of the type, in order.
     pub ladder: Vec<Rung>,
+    /// The generation as a method of production (switch `generation_choice`, [`add_changes`]).
+    pub change: Option<Change>,
+}
+
+/// The change of generation of a type: what the government chose and what else it could.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    /// The generation it changes to, from 0; `None`: always the newest.
+    pub generation: Option<u8>,
+    /// That is in force. At sea and in the air it is not until the government chooses: nothing
+    /// is ordered in place of what retires.
+    pub ruled: bool,
+    /// Asked for and not in force yet: the simulation reads it in its next week.
+    pub asked: bool,
+    pub pace: Pace,
+    /// Elements in the change now.
+    pub moving: f64,
+    /// What stops it now.
+    pub blocked: Option<Block>,
+    /// Always the newest, the generations it may choose and the first it cannot equip yet.
+    pub ways: Vec<Way>,
+}
+
+/// A choice of [`Change`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Way {
+    /// From 0; `None`: always the newest.
+    pub generation: Option<u8>,
+    /// What it would bring at the normal and at the fast pace; `None` where the country cannot
+    /// equip it.
+    pub brings: Option<[Brings; 2]>,
+}
+
+/// What a choice brings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Brings {
+    /// The generation it means today, from 0.
+    pub target: Option<u8>,
+    /// Elements still to enter the change.
+    pub left: f64,
+    /// Elements that enter it each week on land, or are ordered each January elsewhere.
+    pub class: f64,
+    /// Elements in it at once at the most, on land.
+    pub together: f64,
+    /// Equipment still to pay, real dollars at this week's prices.
+    pub cost: f64,
+    /// Nothing is left to change, and nothing is changing.
+    pub done: bool,
+    /// The year and month the last one is ready; `None` while it cannot end.
+    pub ready: Option<(i32, u8)>,
+}
+
+impl Change {
+    /// What the choice `generation` brings at `pace` (the normal one while it is on hold).
+    pub fn brings(&self, generation: Option<u8>, pace: Pace) -> Option<&Brings> {
+        let way = self.ways.iter().find(|w| w.generation == generation)?;
+        way.brings
+            .as_ref()
+            .map(|b| &b[usize::from(pace == Pace::Fast)])
+    }
+}
+
+/// Fills [`Orderable::change`] with the simulation's own account (`war::refit::plan`).
+pub fn add_changes(v: &mut OrdersView, world: &GameWorld, ci: usize, s: refit::Setup<'_>) {
+    let Some(c) = world
+        .war
+        .countries
+        .get(ci)
+        .filter(|_| s.peace.refit.is_some())
+    else {
+        return;
+    };
+    for o in &mut v.orderable {
+        let Some(ty) = s.mil.unit(&o.unit) else {
+            continue;
+        };
+        // One generation on land: there is nothing to change to.
+        if o.domain == Domain::Land && o.ladder.len() < 2 {
+            continue;
+        }
+        let of = |generation: Option<u8>, pace: Pace| {
+            refit::plan(s, world, ci, ty, Some((generation, pace)))
+        };
+        let brings = |generation: Option<u8>| -> Option<[Brings; 2]> {
+            let one = |pace| {
+                let p = of(generation, pace).ok()?;
+                let done = p.weeks == Some(0) && !p.left.is_positive();
+                Some(Brings {
+                    target: p.target,
+                    left: f(p.left),
+                    class: f(p.class),
+                    together: f(p.together),
+                    cost: f(p.cost),
+                    done,
+                    ready: p.weeks.filter(|_| !done).map(|w| weeks_after(s.date, w)),
+                })
+            };
+            Some([one(Pace::Normal)?, one(Pace::Fast)?])
+        };
+        // Off, or a type that does not change generation.
+        let Ok(newest) = of(None, Pace::Normal) else {
+            continue;
+        };
+        let mut ways = vec![Way {
+            generation: None,
+            brings: brings(None),
+        }];
+        for rung in &newest.rungs {
+            let generation = Some(rung.generation);
+            match rung.may {
+                Ok(()) => ways.push(Way {
+                    generation,
+                    brings: brings(generation),
+                }),
+                Err(refit::Refusal::CannotEquip) => {
+                    ways.push(Way {
+                        generation,
+                        brings: None,
+                    });
+                    break;
+                }
+                // Gone by: nobody goes back to it.
+                Err(_) => {}
+            }
+        }
+        // It can equip none: the sheet says already what is lacking.
+        if !(ways.iter()).any(|w| w.generation.is_some() && w.brings.is_some()) {
+            continue;
+        }
+        let known = c.choice(&o.unit);
+        let (generation, pace) = known.map_or((None, Pace::Normal), |k| {
+            k.ask.unwrap_or((k.generation, k.pace))
+        });
+        let blocked = match refit::plan(s, world, ci, ty, None) {
+            Ok(p) => p.blocked,
+            Err(_) => Some(Block::CannotEquip),
+        };
+        o.change = Some(Change {
+            generation,
+            ruled: o.domain == Domain::Land || known.is_some_and(|k| k.chosen || k.ask.is_some()),
+            asked: known.is_some_and(|k| k.ask.is_some()),
+            pace,
+            moving: newest.rungs.iter().map(|r| f(r.refit)).sum(),
+            blocked,
+            ways,
+        });
+    }
 }
 
 /// A generation of a type, with what one element of it costs at this week's prices.
@@ -448,8 +599,14 @@ pub fn add_caps(
             .iter()
             .filter(|q| {
                 military.unit(&q.unit).is_some_and(|u| {
-                    bf_sim::war::arms::order_category(military, world, ci, u, q.generation)
-                        == Some(cat)
+                    bf_sim::war::arms::order_category(
+                        military,
+                        world,
+                        ci,
+                        &world.war.countries[ci].choices,
+                        u,
+                        q.generation,
+                    ) == Some(cat)
                 })
             })
             .map(|q| {
@@ -597,7 +754,8 @@ pub fn read(
     let rows = v
         .queue
         .iter()
-        .filter_map(|o| {
+        .enumerate()
+        .filter_map(|(at, o)| {
             let ty = o.unit?;
             let t = key(ty);
             let progress = if t.domain == Domain::Land {
@@ -612,7 +770,8 @@ pub fn read(
                 Progress::Building { built: f(o.built) }
             };
             Some(OrderRow {
-                index: o.index as u32,
+                index: at as u32,
+                id: o.id,
                 unit: t.key.clone(),
                 domain: t.domain,
                 generation: o.generation.map(|g| g + 1),
@@ -695,6 +854,7 @@ pub fn read(
                 no_maker,
                 unknown: no_maker && !made_somewhere(world, military, o.unit),
                 cap: None,
+                change: None,
             }
         })
         .collect();
@@ -731,8 +891,8 @@ pub fn read(
 pub struct Batch {
     /// The orders together: its `index` is that of the first.
     pub row: OrderRow,
-    /// Position of each in the queue, first to last.
-    pub indexes: Vec<u32>,
+    /// The number of each, first to last in the queue.
+    pub ids: Vec<u32>,
 }
 
 impl OrderRow {
@@ -786,65 +946,40 @@ impl OrderRow {
     }
 }
 
-/// Orders to cancel, by what the screen showed of them. `CancelOrder` takes a position alone, and
-/// the week may turn between the click and the command: an order delivered then moves up those
-/// after it, and the position would be of another.
+/// Orders to cancel, by their numbers and what the screen showed of them: the week may turn between
+/// the click and the command, and one already delivered is left alone.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cancel {
     tag: String,
-    /// How many orders the queue had.
-    queue: usize,
-    /// First to last in the queue.
-    orders: Vec<Mark>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Mark {
-    index: u32,
-    unit: String,
-    generation: Option<u8>,
-    colonial: bool,
-    ordered: f64,
+    orders: Vec<Line>,
 }
 
 impl Cancel {
-    /// The orders of `rows`, the queue on show, at `indexes`.
-    pub fn of(tag: &str, rows: &[OrderRow], queue: usize, indexes: &[u32]) -> Self {
-        let mark = |r: &OrderRow| Mark {
-            index: r.index,
-            unit: r.unit.clone(),
-            generation: r.generation,
-            colonial: r.colonial,
-            ordered: r.ordered,
-        };
+    /// The orders of `rows`, the queue on show, with the numbers `ids`.
+    pub fn of(tag: &str, rows: &[OrderRow], ids: &[u32]) -> Self {
         Self {
             tag: tag.to_owned(),
-            queue,
-            orders: (rows.iter().filter(|r| indexes.contains(&r.index)))
-                .map(mark)
+            orders: (rows.iter().filter(|r| ids.contains(&r.id)))
+                .map(Line::of)
                 .collect(),
         }
     }
 
-    /// The commands that cancel them, the last first (taking one out moves only those after
-    /// it); none when the queue is no longer the one on show.
+    /// The commands that cancel those still in `queue`.
     pub fn commands(&self, queue: &[bf_sim::war::ForceOrder]) -> Vec<GameCommand> {
-        let same = |m: &Mark| {
-            queue.get(m.index as usize).is_some_and(|o| {
-                o.unit == m.unit
-                    && o.generation.map(|g| g + 1) == m.generation
-                    && o.colonial == m.colonial
-                    && f(o.ordered) == m.ordered
+        let there = |l: &&Line| {
+            queue.iter().any(|o| {
+                o.id == l.id
+                    && o.unit == l.unit
+                    && o.colonial == l.colonial
+                    && f(o.ordered) == l.ordered
             })
         };
-        if queue.len() != self.queue || !self.orders.iter().all(same) {
-            return Vec::new();
-        }
-        let cancel = |m: &Mark| GameCommand::CancelOrder {
+        let cancel = |l: &Line| GameCommand::CancelOrder {
             tag: self.tag.clone(),
-            index: m.index,
+            order: l.id,
         };
-        self.orders.iter().rev().map(cancel).collect()
+        self.orders.iter().filter(there).map(cancel).collect()
     }
 }
 
@@ -855,11 +990,11 @@ pub fn batches(rows: &[OrderRow]) -> Vec<Batch> {
         match out.last_mut().filter(|b| b.row.same(r)) {
             Some(b) => {
                 b.row.join(r);
-                b.indexes.push(r.index);
+                b.ids.push(r.id);
             }
             None => out.push(Batch {
                 row: r.clone(),
-                indexes: vec![r.index],
+                ids: vec![r.id],
             }),
         }
     }
@@ -871,9 +1006,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_line_is_lost_when_another_order_takes_its_position() {
-        let row = |index, unit: &str, ordered, delivered| OrderRow {
-            index,
+    fn a_line_follows_its_order_and_never_another_one() {
+        let row = |id, unit: &str, ordered, delivered| OrderRow {
+            index: id,
+            id,
             unit: unit.into(),
             domain: Domain::Sea,
             generation: None,
@@ -890,8 +1026,18 @@ mod tests {
         let line = Line::of(&row(1, "cruiser", 6.0, 0.0));
         let moved = line.still(&[row(0, "carrier", 1.0, 0.0), row(1, "cruiser", 6.0, 2.0)]);
         let moved = moved.expect("a delivery keeps it");
-        // The first order ended and all moved up a place.
-        assert_eq!(moved.still(&[row(0, "cruiser", 6.0, 2.0)]), None);
+        // The first order ended and all moved up a place: the line follows its own.
+        let up = OrderRow {
+            index: 0,
+            ..row(1, "cruiser", 6.0, 2.0)
+        };
+        let next = OrderRow {
+            index: 1,
+            ..row(2, "cruiser", 6.0, 2.0)
+        };
+        assert_eq!(moved.still(&[up, next.clone()]), Some(moved.clone()));
+        // It ended, and the next one took its place.
+        assert_eq!(moved.still(&[next]), None);
         let others = [
             row(1, "submarine", 6.0, 2.0),
             row(1, "cruiser", 3.0, 2.0),
@@ -932,9 +1078,10 @@ mod tests {
         );
     }
 
-    fn cruisers(index: u32, ordered: f64, built: f64) -> OrderRow {
+    fn cruisers(id: u32, ordered: f64, built: f64) -> OrderRow {
         OrderRow {
-            index,
+            index: id,
+            id,
             unit: "cruiser".into(),
             domain: Domain::Sea,
             generation: None,
@@ -951,8 +1098,9 @@ mod tests {
     }
 
     #[test]
-    fn a_cancel_is_dropped_when_the_queue_is_no_longer_the_one_on_show() {
-        let order = |unit: &str, ordered: i64| bf_sim::war::ForceOrder {
+    fn a_cancel_takes_the_orders_on_show_and_no_other() {
+        let order = |id: u32, unit: &str, ordered: i64| bf_sim::war::ForceOrder {
+            id,
             unit: unit.into(),
             generation: None,
             colonial: false,
@@ -961,41 +1109,41 @@ mod tests {
             built: Vec::new(),
             buying: Vec::new(),
             stalled: 0,
+            replaces: false,
         };
-        let mut second = cruisers(1, 2.0, 0.0);
+        let mut second = cruisers(5, 2.0, 0.0);
         second.unit = "destroyer".into();
-        let rows = [cruisers(0, 1.0, 0.0), second, cruisers(2, 1.0, 0.0)];
+        let rows = [cruisers(4, 1.0, 0.0), second, cruisers(6, 1.0, 0.0)];
         let queue = [
-            order("cruiser", 1),
-            order("destroyer", 2),
-            order("cruiser", 1),
+            order(4, "cruiser", 1),
+            order(5, "destroyer", 2),
+            order(6, "cruiser", 1),
         ];
-        let index = |c: &GameCommand| match c {
-            GameCommand::CancelOrder { index, .. } => *index,
-            other => panic!("{other:?}"),
+        let sent = |c: &Cancel, queue: &[bf_sim::war::ForceOrder]| -> Vec<u32> {
+            (c.commands(queue).iter())
+                .map(|c| match c {
+                    GameCommand::CancelOrder { order, .. } => *order,
+                    other => panic!("{other:?}"),
+                })
+                .collect()
         };
-        let both = Cancel::of("BRA", &rows, 3, &[0, 1]);
-        let sent: Vec<u32> = both.commands(&queue).iter().map(index).collect();
-        assert_eq!(sent, [1, 0], "the last first");
-        // The first was delivered as the week turned: the place of the destroyers is now that
-        // of the cruiser after them.
-        let one = Cancel::of("BRA", &rows, 3, &[1]);
-        assert!(one.commands(&queue[1..]).is_empty());
-        // As many orders, but not the same ones.
-        let turned = [
-            order("destroyer", 2),
-            order("cruiser", 1),
-            order("cruiser", 1),
-        ];
-        assert!(one.commands(&turned).is_empty());
+        let both = Cancel::of("BRA", &rows, &[4, 5]);
+        assert_eq!(sent(&both, &queue), [4, 5]);
+        // The first was delivered as the week turned: the destroyers moved up, and leave alone.
+        assert_eq!(sent(&both, &queue[1..]), [5]);
+        // Laid down since: it is the same order.
+        let mut laid = queue.clone();
+        laid[1].generation = Some(0);
+        assert_eq!(sent(&both, &laid), [4, 5]);
+        // Another country's queue with the same numbers.
         for change in [
-            |o: &mut bf_sim::war::ForceOrder| o.generation = Some(0),
+            |o: &mut bf_sim::war::ForceOrder| o.unit = "submarine".into(),
             |o: &mut bf_sim::war::ForceOrder| o.colonial = true,
             |o: &mut bf_sim::war::ForceOrder| o.ordered = Fixed::from_int(3),
         ] {
             let mut now = queue.clone();
             change(&mut now[1]);
-            assert!(one.commands(&now).is_empty(), "{:?}", now[1]);
+            assert_eq!(sent(&both, &now), [4], "{:?}", now[1]);
         }
     }
 
@@ -1010,8 +1158,8 @@ mod tests {
             cruisers(3, 5.0, 0.0),
         ];
         let b = batches(&rows);
-        let indexes: Vec<_> = b.iter().map(|b| b.indexes.clone()).collect();
-        assert_eq!(indexes, [vec![0, 1], vec![2], vec![3]]);
+        let ids: Vec<_> = b.iter().map(|b| b.ids.clone()).collect();
+        assert_eq!(ids, [vec![0, 1], vec![2], vec![3]]);
         assert_eq!(b[0].row.ordered, 4.0);
         // Four tenths of one of four ships.
         let Progress::Building { built } = b[0].row.progress else {
@@ -1097,6 +1245,7 @@ mod tests {
         let war = d.rules().war.expect("forces on");
         let peace = d.war.as_ref().unwrap().peace.clone().unwrap();
         w.war.countries[ci].queue.push(bf_sim::war::ForceOrder {
+            id: 0,
             unit: "cavalry".into(),
             generation: Some(0),
             colonial: false,
@@ -1105,6 +1254,7 @@ mod tests {
             built: Vec::new(),
             buying: Vec::new(),
             stalled: 10,
+            replaces: false,
         });
         let date = laplace_schelling::Date::new(1925, 1, 1);
         let v = read(&w, date, ci, &d.catalogue, &war.0, &peace, false).unwrap();

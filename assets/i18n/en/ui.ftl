@@ -132,6 +132,11 @@ liberate-independent = Independent
 liberate-subject = Your subject
 liberate-review = Review the decision
 liberate-pick-first = Choose on the left what to free to see what leaves your country.
+# A country history did not make, named after its most peopled state.
+liberate-born = Country born
+newborn-republic = Republic of { ART($name) }
+newborn-republic-article = the
+newborn-unnamed = New country
 liberate-leaves = What leaves your country
 liberate-people = People
 liberate-plants = Plant and farm levels

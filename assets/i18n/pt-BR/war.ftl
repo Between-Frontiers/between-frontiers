@@ -548,6 +548,42 @@ orders-rung-training = Treino
 orders-weeks = { $weeks } sem.
 orders-modernizing = Da { $from } geração, até { $most } por ano passam sozinhos à { $to } enquanto sobrar verba.
 
+# A geração como método de produção (`generation_choice`)
+orders-ladder-order = Geração do pedido
+orders-change-to = Trocar para a { $generation } ›
+orders-change-replace = Repor pela { $generation } ›
+orders-change-see = Ver a troca para a { $generation } ›
+orders-change-land = Geração da tropa
+orders-change-built = Geração da reposição
+orders-change-tip-land = As tropas mudam por turmas semanais, as mais antigas primeiro. Cada turma perde parte do treino, entrega o que a geração nova não usa e só volta ao serviço quando acaba o treino dela.
+orders-change-tip-built = Navio e avião não mudam de geração: o antigo sai quando chega o que foi encomendado no lugar dele.
+orders-change-newest = Sempre a mais nova
+orders-change-newest-now = Sempre a mais nova (hoje, a { $generation })
+orders-change-only = Geração única
+orders-change-left = Falta trocar
+orders-change-left-tip = O que está em serviço em gerações anteriores e ainda não entrou na troca.
+orders-change-ready = Última pronta
+orders-change-ready-tip = No ritmo marcado abaixo, se a verba militar cobrir o equipamento toda semana.
+orders-change-cost = Equipamento
+orders-change-cost-tip = O que falta comprar, aos preços desta semana. O que já houver no depósito sai de graça.
+orders-change-done = nada a trocar
+orders-change-never = sem data
+orders-change-pace-normal = Normal
+orders-change-pace-fast = Acelerado
+orders-change-pace-hold = Parado
+orders-change-held = Ninguém novo entra na troca. Quem já entrou termina.
+orders-change-classes = Entram { $class } por semana; no máximo { $together } fora de serviço ao mesmo tempo.
+orders-change-january = Todo janeiro são encomendados { $class } no lugar dos mais antigos.
+orders-change-by-age = Cada um é encomendado de novo quando sai de serviço por idade.
+orders-change-moving = Na troca agora: { $amount }.
+orders-change-sent = Escolha feita. Começa a valer com o passar dos dias.
+orders-change-none = Sem uma escolha sua, nada é encomendado no lugar do que sai de serviço por idade. Escolha uma geração para repor.
+orders-change-mobilized = A mobilização parou a troca. Ela continua quando a mobilização acabar.
+orders-change-cannot-equip = O país não consegue mais equipar a geração escolhida. Escolha outra ou recupere o fornecedor.
+orders-change-treaty-cap = Um tratado limita esta categoria: a troca só vai até o teto.
+orders-change-composition = A composição do exército que você fixou não tem lugar para mais tropas sobre rodas ou lagartas.
+orders-change-money = A verba militar não cobre o equipamento desta semana. A troca anda mais devagar, e a data se afasta.
+
 ## A guerra em terra (fatia C): a janela da guerra
 cmd-window-war = Guerra
     .short = Guerra
@@ -651,6 +687,7 @@ war-segment-dug = Parado há { $weeks ->
 }; cheio em { N($full, "semana", "semanas") }, quando o terreno do defensor conta em dobro.
 war-peace = Propor paz { A($country) }…
 war-peace-note = A paz é um acordo na mesa de negociação, nas Agendas; assinado entre os líderes, a guerra acaba e a ocupação entre eles termina.
+war-peace-led = Quem encerra esta guerra do nosso lado é { ART($leader) }, que a { V($leader, "lidera", "lideram") }. Um acordo nosso com { ART($enemy) } não para a guerra.
 war-support-thresholds = Na barra, o traço claro é a paz e o vermelho, o colapso. Um governo da IA abaixo de { $peace } pede a paz; abaixo de { $collapse }, entra em contagem para cair.
 war-support-you = { $country } (você)
 war-support-tends-down = Tende a cair para { $target }

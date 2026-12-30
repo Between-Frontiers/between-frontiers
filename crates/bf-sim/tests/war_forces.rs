@@ -518,9 +518,10 @@ fn a_cancelled_order_goes_to_the_depot() {
     assert!(!built.is_empty());
     let mil = &d.war.as_ref().unwrap().military;
     let depot = mil.value_lots(&s.world().war.countries[gbr].depot);
+    let order = s.world().war.countries[gbr].queue[0].id;
     s.submit(GameCommand::CancelOrder {
         tag: "GBR".into(),
-        index: 0,
+        order,
     });
     s.sim.step();
     let c = &s.world().war.countries[gbr];

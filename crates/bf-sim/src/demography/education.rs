@@ -540,6 +540,88 @@ pub struct EducationRules {
     pub kinds: [Option<usize>; SCHOOL_LEVELS],
 }
 
+/// GDP per head of each market, as the schools read it in `month`.
+pub(super) fn gdp_per_head(world: &crate::game::GameWorld, month: u8) -> Vec<i64> {
+    let econ = &world.econ;
+    // GDP per head of each country last year (dollars of 2011, the economy's base prices).
+    let mut people = vec![0i64; econ.markets.len()];
+    for r in &econ.regions {
+        people[usize::from(r.market)] += r.population();
+    }
+    econ.markets
+        .iter()
+        .zip(&people)
+        .map(|(m, &n)| {
+            // In the first year there is no last year: this year's so far, annualised
+            // (the demography runs on the 15th).
+            let gdp = if m.gdp_last_year > laplace_schelling::Fixed::ZERO {
+                m.gdp_last_year
+            } else {
+                m.gdp_running
+                    .mul_ratio(365, i64::from(month.max(1) - 1) * 30 + 15)
+            };
+            if n > 0 { (gdp / n).to_int_floor() } else { 0 }
+        })
+        .collect()
+}
+
+/// The schooling a campaign starts with, region by region, from the ages of the first count and
+/// the data of 1925: what the demography writes when the schools are born. It only reads, so a
+/// screen may show it before that day. `None` without the ages.
+pub fn at_the_start(
+    world: &crate::game::GameWorld,
+    rules: &EducationRules,
+    month: u8,
+) -> Option<Vec<Schooling>> {
+    use rayon::prelude::*;
+    let econ = &world.econ;
+    if !rules.enabled && world.education.regions.is_empty()
+        || world.demography.ages.len() != econ.regions.len()
+    {
+        return None;
+    }
+    let gdp_per_head = gdp_per_head(world, month);
+    let tag = |m: u16| {
+        world
+            .countries
+            .iter()
+            .nth(usize::from(m))
+            .map(|(_, c)| c.tag.clone())
+            .unwrap_or_default()
+    };
+    Some(
+        econ.regions
+            .par_iter()
+            .zip(&world.demography.ages)
+            .map(|(r, ages)| {
+                let path = rules
+                    .start
+                    .path(&tag(r.market), r.colony)
+                    .unwrap_or_default();
+                let attained = rules
+                    .start
+                    .units
+                    .iter()
+                    .find(|u| u.tag == tag(r.market) && u.colonies == r.colony)
+                    .map(|u| {
+                        let (_, p, s, t) = u.attainment_15_64;
+                        let per = |v: f32| (f64::from(v) * 100.0).round() as u32;
+                        [per(p + s + t), per(s + t), per(t)]
+                    });
+                let lit = (r.literacy.raw().clamp(0, 1000) * 10) as u32;
+                let mut s = initial(ages, &path, attained, lit);
+                let asked = demand(gdp_per_head[usize::from(r.market)]);
+                s.gap = std::array::from_fn(|l| {
+                    asked[l]
+                        .saturating_sub(u32::from(s.enrolment[l]))
+                        .min(WHOLE) as u16
+                });
+                s
+            })
+            .collect(),
+    )
+}
+
 /// Human capital of a region for the other systems (research, productivity): mean years of
 /// schooling of those 25–64 and their share with tertiary schooling (0–1). `None` before the
 /// schooling exists.

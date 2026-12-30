@@ -107,6 +107,7 @@ fn war_pace() {
                     .collect(),
                 training: Fixed::ONE,
                 raised: false,
+                refit: Vec::new(),
             });
     }
     let mut s =

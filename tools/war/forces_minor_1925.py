@@ -4,9 +4,16 @@ out (switch `forces_1925_minor`).
 
 The League of Nations' *Armaments Year-Book* (1st year, 1924, A.37.1924.IX), the source of
 forces.ron, has none of these countries (checked on its contents, pp. 825-844), but for South Africa,
-left out of forces.ron. The numbers come from *The Statesman's Year-Book*, read on the page images:
+left out of forces.ron. Uruguay is in both files: forces.ron has its three ships and no army, and the
+two are put together at load (switch `forces_1925_join`). The numbers come from *The Statesman's Year-Book*, read on the page
+images (Uruguay's, on the text of the scan):
 1928 (https://archive.org/details/in.ernet.dli.2015.101693) and, for Nicaragua, 1922
 (https://archive.org/details/in.ernet.dli.2015.110060). Ethiopia keeps its own source.
+
+Uruguay: 8,252 men, the peace strength of 1926 (1928, p. 1364), and not the 10,400 of the edition of
+1922: 1926 is nearer to 1925 than a figure printed in 1922, which counts 21 line battalions, 10 cavalry
+and 5 artillery regiments against the 19, 9 and 3 of 1926. Its National Guard, "nominally, about
+100,000 men", stays out like the other militias.
 
 What counts: the standing force only; reserves, militias and irregulars stay in the note. A
 constabulary counts where the source has it as the country's only force (Haiti, the Dominican
@@ -15,7 +22,8 @@ Republic); Panama's police (60 officers and 630 men) does not.
 No row, and why:
 - None, says the source: Iceland, "neither an army nor a navy" (1928, p. 806); Panama, "no army or navy
   to support" (1928, p. 1174).
-- Venezuela: units but no total (1928, p. 1371). Liberia: "militia, volunteers, and police" about
+- Venezuela: units but no total (1928, p. 1371). Siam: divisions but no total (1928, pp. 1290-1291);
+  forces.ron has its three destroyers. Liberia: "militia, volunteers, and police" about
   5,000 together (1928, p. 1088).
 - No strength in either edition: San Marino, Monaco, Liechtenstein, Andorra, Danzig, Tibet, Bhutan, the
   Hejaz, Nejd, Yemen, Oman, Kuwait. Not found in them: Transjordan, Newfoundland, the Saar, Mongolia,
@@ -45,6 +53,7 @@ ROWS = {
     "PER": (9445, SYB + "1200: peace establishment in 1925, 671 officers and 8,774 other ranks", None),
     "BOL": (8000, SYB + "698: permanent army, total of the regiments (the law of 1915 has 3,577)", None),
     "PRY": (2370, SYB + "1182: establishment of 1926, 85 officers and 2,285 men", None),
+    "URY": (8252, SYB + "1364: peace strength in 1926, 788 officers and 7,464 men", "the figure of 1926; the edition of 1922 (10,400) prints an older, larger establishment; read in the OCR text, where 788 + 7,464 = 8,252 adds up, and not checked on the image of the page"),
     "AFG": (25000, SYB + "644: standing army, all arms", "a round number (about 25,000); the tribesmen are left out"),
     "NEP": (20000, SYB + "1121: regulars", "a round number (about 20,000 of about 45,000); the irregulars are left out"),
     "EGY": (13640, SYB + "830: army about 12,500, bodyguard about 40 officers and 1,100 other ranks", "round numbers; the British garrison is left out"),

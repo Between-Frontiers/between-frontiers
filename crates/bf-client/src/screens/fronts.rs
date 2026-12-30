@@ -98,6 +98,8 @@ pub struct FrontsUi {
     pub pick: Option<Request>,
     confirm: Option<Confirm>,
     pub show: Show,
+    /// The front to scroll to, chosen on the map. Over once shown.
+    pub focus: Option<u32>,
 }
 
 #[derive(Default)]
@@ -515,7 +517,7 @@ fn fronts(
     }
     for (i, f) in v.fronts.iter().enumerate() {
         let n = (i + 1).to_string();
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             swatch(ui, palette::map::FRONTS[f.colour]);
             // The name frames the front on the map.
             let b = Button::ghost(&place_name(i18n, v, Place::Front(f.id)))
@@ -547,6 +549,10 @@ fn fronts(
                 }
             });
         });
+        if state.focus == Some(f.id) {
+            state.focus = None;
+            row.response.scroll_to_me(Some(egui::Align::TOP));
+        }
         let density = f
             .men_per_km()
             .map_or_else(|| "—".to_owned(), |d| i18n.int(d.round() as i64));

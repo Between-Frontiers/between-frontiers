@@ -181,7 +181,7 @@ pub fn read(
     };
     let requests = || (world.power_lines.requests.iter()).filter(|q| usize::from(q.market) == ci);
     let works = &world.power_lines.works;
-    let going_up: Vec<LineRow> = (requests().filter_map(|q| order(cat, tree, world, q)))
+    let going_up: Vec<LineRow> = (requests().filter_map(|q| order(cat, tree, world, q).ok()))
         .map(|w| row(&w, true, false))
         .chain(
             (works.iter().zip(hands(world, works)))

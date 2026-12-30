@@ -550,6 +550,42 @@ orders-rung-training = Training
 orders-weeks = { $weeks } wk
 orders-modernizing = Of the { $from } generation, up to { $most } a year pass to the { $to } by themselves while there is budget left.
 
+# The generation as a method of production (`generation_choice`)
+orders-ladder-order = Generation of the order
+orders-change-to = Change to the { $generation } ›
+orders-change-replace = Replace with the { $generation } ›
+orders-change-see = See the change to the { $generation } ›
+orders-change-land = Generation of the troops
+orders-change-built = Generation of the replacements
+orders-change-tip-land = The troops change by weekly classes, the oldest first. Each class loses part of its training, hands in what the new generation does not use and is back in service only when its training ends.
+orders-change-tip-built = Ships and aircraft do not change generation: the old one leaves when the one ordered in its place arrives.
+orders-change-newest = Always the newest
+orders-change-newest-now = Always the newest (today, the { $generation })
+orders-change-only = Only generation
+orders-change-left = Left to change
+orders-change-left-tip = What serves in earlier generations and has not entered the change yet.
+orders-change-ready = Last one ready
+orders-change-ready-tip = At the pace marked below, if the military budget covers the equipment every week.
+orders-change-cost = Equipment
+orders-change-cost-tip = What is left to buy, at this week's prices. What the depot already holds comes free.
+orders-change-done = nothing to change
+orders-change-never = no date
+orders-change-pace-normal = Normal
+orders-change-pace-fast = Fast
+orders-change-pace-hold = On hold
+orders-change-held = Nobody new enters the change. Those already in it finish.
+orders-change-classes = { $class } enter each week; at most { $together } out of service at once.
+orders-change-january = Every January { $class } are ordered in place of the oldest.
+orders-change-by-age = Each one is ordered again when it leaves service by age.
+orders-change-moving = In the change now: { $amount }.
+orders-change-sent = Chosen. It takes effect as the days go by.
+orders-change-none = Without a choice of yours, nothing is ordered in place of what leaves service by age. Choose a generation to replace it.
+orders-change-mobilized = The mobilization stopped the change. It goes on when the mobilization ends.
+orders-change-cannot-equip = The country can no longer equip the generation chosen. Choose another or win the supplier back.
+orders-change-treaty-cap = A treaty limits this category: the change goes only as far as the cap.
+orders-change-composition = The composition of the army you fixed has no room for more troops on wheels or tracks.
+orders-change-money = The military budget does not cover this week's equipment. The change goes slower, and the date moves away.
+
 ## The war on land (slice C): the war window
 cmd-window-war = War
     .short = War
@@ -653,6 +689,7 @@ war-segment-dug = Still for { $weeks ->
 }; full at { N($full, "week", "weeks") }, when the defender's terrain counts double.
 war-peace = Propose peace to { ART($country) }…
 war-peace-note = Peace is an agreement at the negotiation table, in the Agendas; signed between the leaders, the war ends and the occupation between them ends.
+war-peace-led = On our side only { ART($leader) }, who { V($leader, "leads", "lead") } it, can end this war. An agreement of ours with { ART($enemy) } does not stop it.
 war-support-thresholds = On the bar, the light tick is peace and the red one, collapse. An AI government below { $peace } asks for peace; below { $collapse }, it counts down to its fall.
 war-support-you = { $country } (you)
 war-support-tends-down = Tends to fall to { $target }

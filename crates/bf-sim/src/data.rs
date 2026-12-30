@@ -1152,7 +1152,7 @@ impl GameData {
                     &countries,
                 )
                 .map_err(|e| format!("scenario/1925/forces_minor.ron: {}", e.join("; ")))?;
-            f.countries.extend(minor.countries);
+            f.join(minor, switches.forces_1925_join);
         }
         let candidates: Option<crate::borders::CandidatesFile> =
             optional(&data.join("borders/candidates.ron"))?;
@@ -1960,6 +1960,8 @@ impl GameData {
                         if !switches.coalition_peace {
                             c.support.end_years = 0;
                         }
+                        // `Switches::war_will`: off, every government answers alike.
+                        c.support.will = c.support.will.filter(|_| switches.war_will);
                         // 2a (`Switches::peace_ask_wait`): the first proposal of peace waits.
                         c.support.first_ask_wait = switches.peace_ask_wait;
                         if let (Some(a), Some(p)) = (c.anti_war.as_mut(), self.politics.as_ref()) {
@@ -2252,6 +2254,21 @@ impl GameData {
                             c.within_cash = switches.payment_within_cash;
                             c.keeps_country = switches.country_not_for_sale;
                             c.even_peace = switches.even_peace;
+                            c.war_will = (self.war.as_ref())
+                                .filter(|_| switches.war_will)
+                                .and_then(|w| {
+                                    let s = &w.conduct.as_ref()?.support;
+                                    Some(crate::war::will::WarWill {
+                                        rule: s.will?,
+                                        peace: s.peace,
+                                        peace_ratio: if switches.ai_peace {
+                                            s.peace_ratio
+                                        } else {
+                                            0
+                                        },
+                                        military: Arc::new(w.military.clone()),
+                                    })
+                                });
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {
@@ -3086,6 +3103,9 @@ impl GameData {
             // FN4 and FN5: the forces age, the warhead cap; off, as before.
             if !self.switches.force_aging {
                 peace.aging = None;
+            }
+            if !self.switches.generation_choice {
+                peace.refit = None;
             }
             peace.warhead_cap = self.switches.warhead_cap;
             // The standard of 1925 (IA10): with the quality's data and switch.

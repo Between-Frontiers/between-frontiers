@@ -39,7 +39,7 @@
         "fertility_start_1925",
         "flight_ends_with_reserves",
         "fixed_methods", "fleet_fuel", "fleet_missions", "folder_delegation", "force_aging",
-        "forces", "forces_1925_minor", "forces_1925_quality", "training_by_class",
+        "forces", "forces_1925_minor", "forces_1925_join", "forces_1925_quality", "training_by_class",
         "forces_1925_standard", "forces_orders_trade", "foreign_contract", "foreign_flow",
         "foreign_technique", "fronts", "contingents", "contingent_moves", "theatre_goals", "expedition_by_contingent", "gold_standard", "gradual_switches",
         "guerrilla_garrison", "colony_fights_on", "colonial_war_any_day", "colony_port_held",
@@ -55,9 +55,9 @@
         "method_by_input_loss", "migration_to_vacancy", "mothers_schooling_step", "negotiation",
         "new_level_family_hours", "occupation_resistance", "occupied_works", "occupier_works",
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
-        "payment_within_cash", "country_not_for_sale", "even_peace", "payments_settle", "peace_army_by_class", "peace_army_budget",
+        "payment_within_cash", "country_not_for_sale", "even_peace", "war_will", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
-        "law_needs_tech", "nuclear_capital", "tariff_offers", "peace_of_the_war", "mobilization_levels",
+        "law_needs_tech", "nuclear_capital", "tech_orders", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
@@ -72,6 +72,7 @@
         "unemployment_law_apart", "union_services", "wage_by_scarcity", "war", "war_economy",
         "war_memory", "warhead_cap", "volunteer_reserve", "disbanded_to_cohorts",
         "economic_crisis", "law_takes_time", "crisis_works", "rule_by_decree",
+        "generation_choice",
     ],
     left_out: {
         "last_plant_upkeep":
@@ -84,8 +85,6 @@
             "alternative of `lost_living`, which takes its place in what the movements read",
         "practice_path":
             "breaks the match with history: with it, deaths of 1950 to 2020 miss the record by 8 % more (docs/research.pt-BR.md, \"Caminho da prática\"); on once that is mended",
-        "tech_orders":
-            "breaks the world until read: Brazil's order of 1955 loses 36 times in output what it spends; the cause is being read (docs/research.pt-BR.md, \"Encomenda tecnológica\")",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
     },

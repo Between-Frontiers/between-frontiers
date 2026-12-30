@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use crate::econ::Catalogue;
+use crate::econ::refusal::{LineRefusal, Refused, WorkRefusal};
 use crate::scenario::CountryDef;
 
 /// Identifier written in every save; a save of another game is refused.
@@ -971,9 +972,9 @@ pub enum GameCommand {
         elements: u32,
         colonial: bool,
     },
-    /// Cancels the country's order at `index` of its queue: what it built goes to the depot,
-    /// the men it raised stay.
-    CancelOrder { tag: String, index: u32 },
+    /// Cancels the country's order of number `order` (`ForceOrder::id`): what it built goes to
+    /// the depot, the men it raised stay. A no-op when that order already left the queue.
+    CancelOrder { tag: String, order: u32 },
     /// Sets the posture of the country's front against `enemy`: attack (`true`) or hold. The
     /// AI's postures are worked out each week (G5); the player's default is to hold.
     SetPosture {
@@ -1508,6 +1509,15 @@ pub enum GameCommand {
     /// Puts a law in force before any vote (`crate::decrees`, switch `rule_by_decree`). A no-op
     /// without an emergency about the subject or the law of emergency powers.
     DecreeLaw { tag: String, law: u16 },
+    /// The generation the country's type `unit` changes to and how fast (`war::refit`, switch
+    /// `generation_choice`); `None`: always the newest it can equip. Read in the week; a no-op
+    /// where `refit::check` refuses it.
+    SetGeneration {
+        tag: String,
+        unit: String,
+        generation: Option<u8>,
+        pace: crate::war::refit::Pace,
+    },
     /// [`GameCommand::SetMethod`] for one state (`region`) or, with `None`, the whole country, which
     /// clears what was fixed for the kind state by state. `method: None` hands it back: a state to
     /// the country's order, the country to the owners. `public` says the kind is a public building,
@@ -1931,6 +1941,18 @@ impl Command<GameWorld> for GameCommand {
                     world.decrees.asked = vec![(ci as u16, *law)];
                 }
             }
+            GameCommand::SetGeneration {
+                tag,
+                unit,
+                generation,
+                pace,
+            } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag)
+                    && let Some(c) = world.war.countries.get_mut(ci)
+                {
+                    c.choice_mut(unit).ask = Some((*generation, *pace));
+                }
+            }
             GameCommand::CancelLine { tag, a, b } => {
                 let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
                     return;
@@ -1959,7 +1981,8 @@ impl Command<GameWorld> for GameCommand {
                     return;
                 }
                 if let Some(c) = world.war.countries.get_mut(ci) {
-                    c.queue.push(crate::war::ForceOrder {
+                    c.enqueue(crate::war::ForceOrder {
+                        id: 0,
                         unit: unit.clone(),
                         generation: None,
                         colonial: *colonial,
@@ -1968,6 +1991,7 @@ impl Command<GameWorld> for GameCommand {
                         built: Vec::new(),
                         buying: Vec::new(),
                         stalled: 0,
+                        replaces: false,
                     });
                 }
             }
@@ -2070,14 +2094,14 @@ impl Command<GameWorld> for GameCommand {
                     world.war_levers.set_officer_school(ci as u16, *share);
                 }
             }
-            GameCommand::CancelOrder { tag, index } => {
+            GameCommand::CancelOrder { tag, order } => {
                 let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
                     return;
                 };
                 if let Some(c) = world.war.countries.get_mut(ci)
-                    && (*index as usize) < c.queue.len()
+                    && let Some(at) = c.queue.iter().position(|o| o.id == *order)
                 {
-                    let o = c.queue.remove(*index as usize);
+                    let o = c.queue.remove(at);
                     for (g, q) in o.built {
                         crate::war::add_goods(&mut c.depot, g, q);
                     }
@@ -2474,10 +2498,11 @@ impl Command<GameWorld> for GameCommand {
                 let Some(m) = world.econ.markets.get_mut(ci) else {
                     return;
                 };
+                // Of works alike, the last: the first is the furthest on.
                 if let Some(i) = m
                     .queue
                     .iter()
-                    .position(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
+                    .rposition(|p| p.public && crate::econ::levers::WorkKey::of(p) == *work)
                 {
                     m.queue.remove(i);
                     world.monuments.cancel(work.region, work.kind);
@@ -3200,6 +3225,14 @@ pub struct Switches {
     /// proposal six months after the refusal (`treaty_table::Table::propose_by`). Off: only a balance
     /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
     pub even_peace: bool,
+    /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
+    /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
+    /// government that wants out (fallen, its support spent, its forces far below the enemy's).
+    /// Declared on and holding none of the enemy's land, it signs a peace at no loss, and gives no land; attacking or
+    /// occupying, only one that gives it something, until a year passes without land taken. And a
+    /// government that has not fallen does not offer its whole country. Off: the end of the war is
+    /// worth a year of the forces' cost to every AI.
+    pub war_will: bool,
     /// PG1b (docs/treaties.pt-BR.md, "Exigência de crise"), with `crisis`: a payment demanded in a
     /// crisis and accepted goes at sight up to the target's cash plus the year's deficit of PG1, and
     /// the rest becomes a debt to the demander of twenty years at 5 %. Off: the whole amount leaves
@@ -3826,6 +3859,11 @@ pub struct Switches {
     /// standing forces of 18 countries, from The Statesman's Year-Book and, for Ethiopia, its own
     /// sources. Read at load. Off, and for the countries still without a source: no army.
     pub forces_1925_minor: bool,
+    /// With `forces_1925_minor`, the rows `forces_minor.ron` has for a country `forces.ron` lists
+    /// too join that country's ([`crate::war::ForcesFile::join`]): Uruguay, whose three ships are
+    /// in one file and whose army is in the other. Read at load, for a new campaign. Off: the
+    /// second file's rows for such a country are left out, and Uruguay has ships and no army.
+    pub forces_1925_join: bool,
     /// The quality of the armies of 1925 (`war::forces::apply_quality`, the owner's IA8): each army
     /// starts with the equipment its defence budget per soldier bought (the League's Armaments
     /// Year-Book 1924, in dollars at the League's rates) and the
@@ -4023,6 +4061,12 @@ pub struct Switches {
     /// months later where there are elections, and voted after a year. Needs `law_takes_time`. Off:
     /// the command does nothing.
     pub rule_by_decree: bool,
+    /// The generation as a method of production (`war::refit`, docs/war.pt-BR.md, "Gerações como
+    /// método de produção"): the player chooses, type by type, the generation its forces change to
+    /// and how fast, with `SetGeneration`, and the change ends on a date. The countries without a
+    /// player change as before. Off: the command does nothing, and part of what is left moves to
+    /// the next generation every week.
+    pub generation_choice: bool,
     /// The laws of land tenure, of the ownership of industry and of the civil service take hold
     /// little by little (`crate::rollout`, `data/politics/rollout.ron`, docs/politics.pt-BR.md, "Lei
     /// que entra aos poucos"): the country keeps the part of it under each law, and the economy reads
@@ -4442,6 +4486,7 @@ impl Switches {
         "cost_by_building",
         "country_not_for_sale",
         "even_peace",
+        "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
         "fear_keeps_money",
@@ -4458,6 +4503,7 @@ impl Switches {
         "force_aging",
         "forces",
         "forces_1925_minor",
+        "forces_1925_join",
         "forces_1925_quality",
         "training_by_class",
         "forces_1925_standard",
@@ -4544,6 +4590,7 @@ impl Switches {
         "law_takes_time",
         "crisis_works",
         "rule_by_decree",
+        "generation_choice",
         "laws_take_hold",
         "law_needs_tech",
         "practice_path",
@@ -4663,6 +4710,7 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
+            "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,
@@ -4748,6 +4796,7 @@ impl Switches {
             "force_aging" => self.force_aging = true,
             "forces" => self.forces = true,
             "forces_1925_minor" => self.forces_1925_minor = true,
+            "forces_1925_join" => self.forces_1925_join = true,
             "forces_1925_quality" => self.forces_1925_quality = true,
             "training_by_class" => self.training_by_class = true,
             "forces_1925_standard" => self.forces_1925_standard = true,
@@ -4831,6 +4880,7 @@ impl Switches {
             "law_takes_time" => self.law_takes_time = true,
             "crisis_works" => self.crisis_works = true,
             "rule_by_decree" => self.rule_by_decree = true,
+            "generation_choice" => self.generation_choice = true,
             "laws_take_hold" => self.laws_take_hold = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "practice_path" => self.practice_path = true,
@@ -5520,7 +5570,14 @@ pub struct Session {
     /// `Switches::folder_delegation`: the first order of a campaign opens the folders before it
     /// (`OpenFolders`), or the lever it sets would not be marked as the player's.
     folders: bool,
+    /// What an order may wait for in the first weeks ([`Session::counts_from`]).
+    waits: crate::order_dates::Waits,
+    /// The player's orders the last checks refused, for the screen; never the world's.
+    refused: Vec<Refused>,
 }
+
+/// The most refusals kept for a screen that never asks for them.
+const REFUSED_KEPT: usize = 64;
 
 /// The rules and map the weeks of transit of a division sent read (`war::fronts::transit_weeks`).
 struct FrontsTransit {
@@ -5660,7 +5717,8 @@ impl WorkRules {
         (self.cat.buildings.get(usize::from(kind))).is_some_and(|b| b.public)
     }
 
-    /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now.
+    /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now, or why
+    /// it would not.
     fn check(
         &self,
         world: &GameWorld,
@@ -5668,16 +5726,9 @@ impl WorkRules {
         tag: &str,
         region: u32,
         kind: u16,
-    ) -> Option<(crate::econ::state::Project, bool)> {
-        let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
-        let theirs = world
-            .econ
-            .regions
-            .get(region as usize)
-            .is_some_and(|r| usize::from(r.market) == ci);
-        if !theirs {
-            return None;
-        }
+    ) -> Result<(crate::econ::state::Project, bool), WorkRefusal> {
+        let ci = world.countries.iter().position(|(_, c)| c.tag == tag);
+        let ci = ci.ok_or(WorkRefusal::Foreign)?;
         let stopped = self
             .occupied_works
             .then(|| crate::econ::construction::stopped(world))
@@ -5699,8 +5750,36 @@ impl WorkRules {
                 kind,
             },
             self.state.as_ref(),
-            false,
+            self.occupied_works && self.occupier_works,
         )
+    }
+
+    /// Why the line `command` asks for would not begin; `None` when it would, by what is known now.
+    fn line_refused(&self, world: &GameWorld, command: &GameCommand) -> Option<Refused> {
+        let GameCommand::BuildLine {
+            tag,
+            a,
+            b,
+            class,
+            circuits,
+        } = command
+        else {
+            return None;
+        };
+        let ci = world.countries.iter().position(|(_, c)| c.tag == *tag)?;
+        let (a, b) = (*a.min(b), *a.max(b));
+        let ask = crate::econ::power_lines::LineRequest {
+            market: ci as u16,
+            a,
+            b,
+            class: *class,
+            circuits: *circuits,
+        };
+        match crate::econ::line_works::order(&self.cat, self.tree.as_deref(), world, &ask) {
+            // Before the lines open the order waits for its day.
+            Ok(_) | Err(LineRefusal::NotYet) => None,
+            Err(why) => Some(Refused::Line { a, b, why }),
+        }
     }
 
     /// Whether `tag` asks for a work on foreign land it holds, with the occupier's works on
@@ -5799,6 +5878,7 @@ impl Session {
         let monuments = rules.as_ref().and_then(|r| r.monuments.clone());
         let fronts = rules.as_ref().and_then(FrontsTransit::of);
         let folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
+        let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
         }
@@ -5811,6 +5891,8 @@ impl Session {
             monuments,
             fronts,
             folders,
+            waits,
+            refused: Vec::new(),
         }
     }
 
@@ -5836,67 +5918,40 @@ impl Session {
     /// Issues `command` for `issuer` (a player slot of a multiplayer server).
     pub fn submit_as(&mut self, issuer: Issuer, command: GameCommand) {
         // A work asked for is checked now and joins the queue at once, as a line the player can
-        // move or cancel; one the state may not build there is dropped, as the daily check would.
+        // move or cancel; one the state may not build there is dropped, as the daily check would,
+        // and so is a line, with the reason kept for the screen (`Session::take_refused`).
         let command = match (&command, &self.works) {
-            (GameCommand::AddWork { tag, region, .. }, Some(w))
-                if w.abroad(self.sim.world(), tag, *region) =>
-            {
+            (GameCommand::BuildLine { .. }, Some(w)) => {
+                if let Some(why) = w.line_refused(self.sim.world(), &command) {
+                    self.refuse(issuer, why);
+                    return;
+                }
                 command
             }
             (GameCommand::AddWork { tag, region, kind }, Some(w)) => {
                 let year = self.sim.clock().date.year;
                 match w.check(self.sim.world(), year, tag, *region, *kind) {
-                    Some((work, false)) => GameCommand::QueueWork {
+                    // The day's check queues it with the occupier's.
+                    Ok(_) if w.abroad(self.sim.world(), tag, *region) => command,
+                    Ok((work, false)) => GameCommand::QueueWork {
                         tag: tag.clone(),
                         work,
                     },
-                    Some((work, true)) => GameCommand::QueueStateWork {
+                    Ok((work, true)) => GameCommand::QueueStateWork {
                         tag: tag.clone(),
                         work,
                     },
-                    None => return,
+                    Err(why) => {
+                        let (region, kind) = (*region, *kind);
+                        self.refuse(issuer, Refused::Work { region, kind, why });
+                        return;
+                    }
                 }
             }
             _ => command,
         };
-        // Whether a building is public is the catalogue's to say, not the sender's.
-        let command = match (command, &self.works) {
-            (GameCommand::SetMethod { tag, kind, method }, Some(w)) if w.public(kind) => {
-                GameCommand::FixMethod {
-                    tag,
-                    region: None,
-                    kind,
-                    method,
-                    public: true,
-                }
-            }
-            (
-                GameCommand::FixMethod {
-                    tag,
-                    region,
-                    kind,
-                    method,
-                    ..
-                },
-                works,
-            ) => {
-                // A method the building does not have is dropped.
-                let has = works.as_ref().is_some_and(|w| {
-                    (w.cat.buildings.get(usize::from(kind)))
-                        .is_some_and(|b| method.is_none_or(|m| usize::from(m) < b.methods.len()))
-                });
-                if !has {
-                    return;
-                }
-                GameCommand::FixMethod {
-                    tag,
-                    region,
-                    kind,
-                    method,
-                    public: works.as_ref().is_some_and(|w| w.public(kind)),
-                }
-            }
-            (command, _) => command,
+        let Some(command) = self.method_order(command) else {
+            return;
         };
         let command = match command {
             GameCommand::OrderTechnology {
@@ -5994,7 +6049,12 @@ impl Session {
         {
             self.sim.submit(issuer, GameCommand::OpenFolders);
         }
-        self.sim.submit(issuer, command);
+        match self.counts_from(&command) {
+            Some(day) => self.queue_for(issuer, day, command),
+            None => {
+                self.sim.submit(issuer, command);
+            }
+        }
         if self.folders && first_player {
             self.sim.submit(issuer, GameCommand::OpenFoldersDelegated);
         }
@@ -6004,6 +6064,107 @@ impl Session {
         if self.players.keys().all(|&i| i == issuer) {
             self.sim.apply_due();
         }
+    }
+
+    /// An order about a method as the session takes it: whether the building is public is the
+    /// catalogue's to say, not the sender's, and a `SetMethod` of a public one becomes a
+    /// `FixMethod`. `None` for a method the building does not have. Other commands pass as they are.
+    fn method_order(&self, command: GameCommand) -> Option<GameCommand> {
+        match command {
+            GameCommand::SetMethod { tag, kind, method }
+                if self.works.as_ref().is_some_and(|w| w.public(kind)) =>
+            {
+                Some(GameCommand::FixMethod {
+                    tag,
+                    region: None,
+                    kind,
+                    method,
+                    public: true,
+                })
+            }
+            GameCommand::FixMethod {
+                tag,
+                region,
+                kind,
+                method,
+                ..
+            } => {
+                let w = self.works.as_ref()?;
+                let b = w.cat.buildings.get(usize::from(kind))?;
+                (method.is_none_or(|m| usize::from(m) < b.methods.len())).then_some(
+                    GameCommand::FixMethod {
+                        tag,
+                        region,
+                        kind,
+                        method,
+                        public: b.public,
+                    },
+                )
+            }
+            command => Some(command),
+        }
+    }
+
+    fn refuse(&mut self, issuer: Issuer, what: Refused) {
+        if issuer == PLAYER {
+            if self.refused.len() >= REFUSED_KEPT {
+                self.refused.remove(0);
+            }
+            self.refused.push(what);
+        }
+    }
+
+    /// The orders of the local player refused as they were given, since the last call.
+    pub fn take_refused(&mut self) -> Vec<Refused> {
+        std::mem::take(&mut self.refused)
+    }
+
+    /// The day an order given now counts from; `None` when it counts at once. The one place that
+    /// knows it: a screen that offers the order says this day.
+    pub fn counts_from(&self, command: &GameCommand) -> Option<Date> {
+        let read;
+        let command = match command {
+            GameCommand::SetMethod { .. } | GameCommand::FixMethod { .. } => {
+                read = self.method_order(command.clone())?;
+                &read
+            }
+            _ => command,
+        };
+        crate::order_dates::counts_from(self.world(), self.clock().date, self.waits, command)
+    }
+
+    /// Queues `command` for the start of `day`, in the place of the same choice made before.
+    fn queue_for(&mut self, issuer: Issuer, day: Date, command: GameCommand) {
+        let before: Vec<u64> = (self.sim.pending().iter())
+            .filter(|p| p.issuer == issuer && p.tick > self.sim.clock().tick)
+            .filter(|p| crate::order_dates::replaces(&command, &p.command))
+            .map(|p| p.seq)
+            .collect();
+        for seq in before {
+            self.sim.cancel(issuer, seq);
+        }
+        let now = self.sim.clock();
+        let days = (day.to_days() - now.date.to_days()).max(0) as u64;
+        self.sim.submit_at(issuer, now.tick + days, command);
+    }
+
+    /// The orders of the local player that wait for their day, the first to count first.
+    pub fn waiting(&self) -> Vec<crate::order_dates::Dated> {
+        let now = self.sim.clock();
+        (self.sim.pending().iter())
+            .filter(|p| p.issuer == PLAYER && p.tick > now.tick)
+            .map(|p| crate::order_dates::Dated {
+                seq: p.seq,
+                from: Date::from_days(now.date.to_days() + (p.tick - now.tick) as i64),
+                command: p.command.clone(),
+            })
+            .collect()
+    }
+
+    /// Takes back an order of [`Session::waiting`]. `false` when its day has come.
+    pub fn undo(&mut self, seq: u64) -> bool {
+        let waits = self.waiting().iter().any(|d| d.seq == seq);
+        waits && self.sim.cancel(PLAYER, seq).is_some()
     }
 
     /// The country the local player plays now.
@@ -6066,7 +6227,7 @@ impl Session {
         rules: Option<Rules>,
         diag: CapitalDiag,
     ) -> Result<Self, LoadError> {
-        let file: SaveFile<GameCommand> =
+        let mut file: SaveFile<GameCommand> =
             SaveFile::decode(bytes, GAME_ID).map_err(LoadError::Save)?;
         let (mut world, saved) =
             crate::save_format::decode(&file.snapshot).map_err(|e| match e {
@@ -6095,6 +6256,7 @@ impl Session {
         let monuments = rules.as_ref().and_then(|r| r.monuments.clone());
         let fronts = rules.as_ref().and_then(FrontsTransit::of);
         let folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
+        let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         // A rule, not state: a save of before the switch takes it up on the bonds it holds.
         if let Some(r) = &rules {
             world.borders.defence = r.overlord_defends.clone();
@@ -6106,6 +6268,7 @@ impl Session {
                 }
             }
         }
+        number_old_cancels(&mut file, &world);
         let mut sim = Simulation::resume(
             world,
             file.header.seed,
@@ -6139,8 +6302,49 @@ impl Session {
             monuments,
             fronts,
             folders,
+            waits,
+            refused: Vec::new(),
         })
     }
+}
+
+/// Before version 126 `CancelOrder` named an order by its place in the queue, not by its number.
+/// Those still waiting for their tick (more than one issuer, or a save of before
+/// [`SaveFile::applied`]) take here the number of the order they would have found: each reads the
+/// queue as the commands before it leave it. A place with no order gets a number no order has.
+fn number_old_cancels(file: &mut SaveFile<GameCommand>, world: &GameWorld) {
+    let version = crate::save_format::split(&file.snapshot).map_or(0, |s| s.version);
+    let clock = file.header.clock;
+    let waits = |e: &Stamped<GameCommand>| {
+        e.tick > clock.tick || (e.tick == clock.tick && !file.applied.contains(&e.seq))
+    };
+    let cancels = |e: &Stamped<GameCommand>| matches!(e.command, GameCommand::CancelOrder { .. });
+    if version >= 126 || !(file.log.entries().iter()).any(|e| waits(e) && cancels(e)) {
+        return;
+    }
+    let mut then = world.clone();
+    let mut log = CommandLog::new();
+    // The log is in the order the commands are applied.
+    for entry in file.log.entries() {
+        let mut entry = entry.clone();
+        if waits(&entry) {
+            if let GameCommand::CancelOrder { tag, order } = &mut entry.command {
+                *order = (then.countries.iter())
+                    .position(|(_, c)| c.tag == *tag)
+                    .and_then(|ci| then.war.countries.get(ci)?.queue.get(*order as usize))
+                    .map_or(u32::MAX, |o| o.id);
+            }
+            let ctx = TickCtx {
+                tick: entry.tick,
+                date: clock.date,
+                seed: file.header.seed,
+                stream: entry.seq,
+            };
+            entry.command.apply(&ctx, &mut then);
+        }
+        log.push(entry);
+    }
+    file.log = log;
 }
 
 #[cfg(test)]
@@ -6150,6 +6354,114 @@ mod tests {
     use crate::scenario::Status;
     use laplace_schelling::save::{decode_snapshot, encode_snapshot};
 
+    /// A save of version 125 with cancellations still waiting: each names a place in the queue as
+    /// the ones before it leave it. It loads with the orders those places held, and the numbers go
+    /// on from there without repeating one.
+    #[test]
+    fn an_old_save_cancels_the_orders_its_places_named() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut data = crate::data::GameData::load(&root).unwrap();
+        data.enable_forces();
+        let start = Date::new(1925, 1, 1);
+        let gbr = |w: &GameWorld| {
+            w.countries
+                .iter()
+                .position(|(_, c)| c.tag == "GBR")
+                .unwrap()
+        };
+        let queue = |s: &Session| -> Vec<(u32, String)> {
+            (s.world().war.countries[gbr(s.world())].queue.iter())
+                .map(|o| (o.id, o.unit.clone()))
+                .collect()
+        };
+        let order = |unit: &str| GameCommand::OrderForces {
+            tag: "GBR".into(),
+            unit: unit.into(),
+            elements: 2,
+            colonial: false,
+        };
+        let cancel = |place| GameCommand::CancelOrder {
+            tag: "GBR".into(),
+            order: place,
+        };
+        let mut s = Session::new(data.new_world(), 1925, start, 1, Some(data.rules()));
+        for unit in ["cruiser", "destroyer", "submarine"] {
+            s.submit(order(unit));
+        }
+        let world = s.world();
+        // The world as version 125 wrote it: the same but for the war.
+        #[derive(Serialize)]
+        struct War125<'a>(
+            #[serde(serialize_with = "crate::war::state::v124::war")] &'a crate::war::WarState,
+        );
+        let (now, war) = (
+            encode_snapshot(world).unwrap(),
+            encode_snapshot(&world.war).unwrap(),
+        );
+        let mut at = now
+            .windows(war.len())
+            .enumerate()
+            .filter(|(_, w)| *w == war);
+        let (from, _) = at.next().expect("the war is in the world");
+        assert!(at.next().is_none());
+        let mut snapshot = crate::save_format::WORLD_MAGIC.to_vec();
+        snapshot.extend(125u32.to_le_bytes());
+        snapshot.extend(0u32.to_le_bytes());
+        snapshot.extend(&now[..from]);
+        snapshot.extend(encode_snapshot(&War125(&world.war)).unwrap());
+        snapshot.extend(&now[from + war.len()..]);
+        // The clock has not moved: what `applied` lists is in the snapshot, the rest waits.
+        let mut log = s.history();
+        let applied: Vec<u64> = log.entries().iter().map(|e| e.seq).collect();
+        let waiting = [
+            // The cruiser, then the submarine, which moved up to the second place.
+            cancel(0),
+            cancel(1),
+            // No order there: nobody leaves.
+            cancel(5),
+            order("carrier"),
+            // The carrier just ordered.
+            cancel(1),
+            order("cruiser"),
+        ];
+        let first = applied.iter().max().unwrap() + 1;
+        for (seq, command) in (first..).zip(waiting) {
+            log.push(Stamped {
+                tick: s.clock().tick,
+                issuer: PLAYER,
+                seq,
+                command,
+            });
+        }
+        let bytes = SaveFile {
+            header: SaveHeader::new(GAME_ID, "old", 1925, s.clock(), s.state_hash()),
+            snapshot,
+            log,
+            applied,
+        }
+        .encode()
+        .unwrap();
+        let mut back = Session::load(&bytes, 1, Some(data.rules())).unwrap();
+        assert_eq!(queue(&back), queue(&s), "nothing applied by the load");
+        // Saved again before its tick, in this version: the numbers are not read as places.
+        let again = back.save("test", "").unwrap();
+        let mut again = Session::load(&again, 1, Some(data.rules())).unwrap();
+        for s in [&mut back, &mut again] {
+            s.sim.apply_due();
+            // 3 was the carrier's.
+            assert_eq!(queue(s), [(1, "destroyer".into()), (4, "cruiser".into())]);
+        }
+        // Loaded once more, the next number is still a new one.
+        let bytes = back.save("test", "").unwrap();
+        let mut back = Session::load(&bytes, 1, Some(data.rules())).unwrap();
+        back.submit(cancel(4));
+        back.submit(order("submarine"));
+        assert_eq!(
+            queue(&back),
+            [(1, "destroyer".into()), (5, "submarine".into())]
+        );
+    }
+
     /// A 1925 world written in every layout the saves had loads in this build with the hash it
     /// was saved with: this build; before the ledger; before the ledger and the border state;
     /// before the communities (and both). The ledger and the border state empty, as they were.
@@ -6158,6 +6470,7 @@ mod tests {
         // `WarState` as the layouts before version 46 wrote it: without the reserves by cohort.
         #[derive(Serialize)]
         struct War45<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6182,6 +6495,7 @@ mod tests {
         // `WarState` as version 47 wrote it: without the movement against the war.
         #[derive(Serialize)]
         struct War47<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6210,6 +6524,7 @@ mod tests {
         // `WarState` as version 46 wrote it: without scorched earth.
         #[derive(Serialize)]
         struct War46<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6236,6 +6551,7 @@ mod tests {
         // `WarState` as versions 49 and 50 wrote it: without the fronts drawn by the player.
         #[derive(Serialize)]
         struct War50<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6266,6 +6582,7 @@ mod tests {
         // `WarState` as version 51 wrote it: without the record the war screen reads.
         #[derive(Serialize)]
         struct War51<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6298,6 +6615,7 @@ mod tests {
         // `WarState` as version 52 wrote it: without the resettlements.
         #[derive(Serialize)]
         struct War52<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6346,6 +6664,7 @@ mod tests {
         // `WarState` as versions 53 and 54 wrote it: without the fleet missions.
         #[derive(Serialize)]
         struct War54<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6382,6 +6701,7 @@ mod tests {
         // `WarState` as versions 57 to 61 wrote it: without the late deaths (N11).
         #[derive(Serialize)]
         struct War59<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::state::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::crisis::Conflicts,
@@ -6779,27 +7099,26 @@ mod tests {
             hash_of(&decode_world(&now_headed).unwrap()),
             hash_of(&with_ledger)
         );
-        assert_eq!(
-            hash_of(&headed(83, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
-        assert_eq!(
-            hash_of(&headed(82, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
-        assert_eq!(
-            hash_of(&headed(81, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
-        assert_eq!(
-            hash_of(&headed(80, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
+        // Up to version 125 the war had no classes in change, choices or numbers of orders.
+        let before_126 = {
+            #[derive(Serialize)]
+            struct War125<'a>(
+                #[serde(serialize_with = "crate::war::state::v124::war")] &'a crate::war::WarState,
+            );
+            let mut b = encode_snapshot(&with_ledger).unwrap();
+            let war = encode_snapshot(&with_ledger.war).unwrap();
+            let from = b.windows(war.len()).position(|w| w == war);
+            let from = from.expect("the war is in the world");
+            let old = encode_snapshot(&War125(&with_ledger.war)).unwrap();
+            b.splice(from..from + war.len(), old);
+            b
+        };
+        assert_eq!(hash_of(&headed(83, &before_126)), hash_of(&with_ledger));
+        assert_eq!(hash_of(&headed(82, &before_126)), hash_of(&with_ledger));
+        assert_eq!(hash_of(&headed(81, &before_126)), hash_of(&with_ledger));
+        assert_eq!(hash_of(&headed(80, &before_126)), hash_of(&with_ledger));
         // Version 79, before `Enactor::Led` (H7b): the same layout.
-        assert_eq!(
-            hash_of(&headed(79, &encode_snapshot(&with_ledger).unwrap())),
-            hash_of(&with_ledger)
-        );
+        assert_eq!(hash_of(&headed(79, &before_126)), hash_of(&with_ledger));
         // The war levers as versions 68 and 69 wrote them: without the staff school (FN6).
         #[derive(Serialize)]
         struct Levers69<'a> {
@@ -6828,6 +7147,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -6933,6 +7253,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7036,6 +7357,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7137,6 +7459,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7236,6 +7559,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7333,6 +7657,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7428,6 +7753,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7521,6 +7847,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7612,6 +7939,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7702,6 +8030,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7790,6 +8119,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7873,6 +8203,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -7954,6 +8285,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -8033,6 +8365,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -8110,6 +8443,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -8185,6 +8519,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -8258,6 +8593,7 @@ mod tests {
                 foreign: &'a crate::foreign_stakes::ForeignState,
                 influence: &'a crate::influence::InfluenceState,
                 treaties: &'a crate::treaty::TreatyState,
+                #[serde(serialize_with = "crate::war::state::v124::war")]
                 war: &'a crate::war::WarState,
                 education: &'a crate::demography::education::EducationState,
                 independence: &'a crate::borders::independence::IndependenceState,
@@ -9667,6 +10003,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV39<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9754,6 +10091,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV38<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9833,6 +10171,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV37<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9905,6 +10244,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV36<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -9973,6 +10313,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV35<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10038,6 +10379,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV34<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10102,6 +10444,7 @@ mod tests {
         {
             #[derive(Serialize)]
             struct WarV33<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10175,6 +10518,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV32<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10259,6 +10603,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV31<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10346,6 +10691,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV30<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10431,6 +10777,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV29<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10511,6 +10858,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV28<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10586,6 +10934,7 @@ mod tests {
             }
             #[derive(Serialize)]
             struct WarV27<'a> {
+                #[serde(serialize_with = "crate::war::state::v124::countries")]
                 countries: &'a Vec<crate::war::CountryWar>,
                 soldiers: &'a Vec<i64>,
                 conflicts: &'a crate::war::Conflicts,
@@ -10656,6 +11005,7 @@ mod tests {
         }
         #[derive(Serialize)]
         struct WarV26<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::Conflicts,
@@ -10828,6 +11178,7 @@ mod tests {
         // Versions 23 to 25, before the war on land: the forces without `fighting`.
         #[derive(Serialize)]
         struct WarV25<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: &'a crate::war::Conflicts,
@@ -10841,6 +11192,7 @@ mod tests {
         }
         #[derive(Serialize)]
         struct WarV22<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
             conflicts: ConflictsV22<'a>,
@@ -10929,6 +11281,7 @@ mod tests {
         // Version 18, before the crises: the forces without their conflicts.
         #[derive(Serialize)]
         struct WarV17<'a> {
+            #[serde(serialize_with = "crate::war::state::v124::countries")]
             countries: &'a Vec<crate::war::CountryWar>,
             soldiers: &'a Vec<i64>,
         }

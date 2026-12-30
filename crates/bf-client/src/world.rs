@@ -327,6 +327,10 @@ pub struct World {
     pub live_traded: std::sync::Arc<crate::map::zones::Traded>,
     /// Border changes of the simulation already applied to the owners (`apply_owners`).
     pub owners_seen: usize,
+    /// The countries of this campaign that history did not make, oldest birth first.
+    pub newborn: Vec<crate::newborn::Newborn>,
+    /// The people and the largest city of each state in 1925, by its key.
+    pub places: std::collections::HashMap<String, crate::newborn::Place>,
     /// Countries that may be born (`data/borders/candidates.ron`); empty when the file is missing.
     pub candidates: Vec<bf_sim::borders::Candidate>,
     /// Countries of the scenario; those after them were born in the game.
@@ -489,6 +493,8 @@ impl World {
             monuments: Vec::new(),
             live_traded: std::sync::Arc::default(),
             owners_seen: 0,
+            newborn: Vec::new(),
+            places: std::collections::HashMap::new(),
             candidates: Vec::new(),
             scenario_countries: 0,
             scenario_status: Vec::new(),
@@ -510,6 +516,7 @@ impl World {
         if self.owners_seen == 0 && self.countries.len() == self.scenario_countries {
             return;
         }
+        self.newborn.clear();
         self.countries.truncate(self.scenario_countries);
         for (c, s) in self.countries.iter_mut().zip(&self.scenario_status) {
             c.def.status = s.clone();
@@ -638,6 +645,20 @@ impl World {
         }
     }
 
+    /// [`Self::apply_owners`], with the births that say how the countries history did not make are
+    /// called.
+    pub fn apply_borders(
+        &mut self,
+        view: &bf_sim::borders::op::OwnersView,
+        newborn: &[crate::newborn::Newborn],
+    ) -> bool {
+        if view.changes == self.owners_seen {
+            return false;
+        }
+        self.newborn = newborn.to_vec();
+        self.apply_owners(view)
+    }
+
     /// The owners the simulation reports after border changes: countries born since the start
     /// join the list (their definition from the catalogue of possible countries, or a plain one),
     /// and every state and province takes its owner and status. `false` when nothing changed.
@@ -660,6 +681,7 @@ impl World {
                 capital_province: None,
             });
         }
+        self.dress_newborn();
         // Every figure table keeps a row per country; the new ones count as empty until the next
         // monthly reading.
         let n = self.countries.len();

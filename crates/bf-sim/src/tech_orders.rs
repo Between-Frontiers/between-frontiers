@@ -432,6 +432,8 @@ pub struct TechOrder {
     pub week: Fixed,
     /// The state of the pioneer plant; nothing reads it yet.
     pub site: Option<u16>,
+    /// The country that carries it out for the state, `None` its own; nothing sets or reads it yet.
+    pub supplier: Option<u16>,
 }
 
 impl TechOrder {
@@ -568,6 +570,7 @@ impl HashState for TechOrders {
             }
             o.week.hash_state(h);
             h.write_u32(o.site.map_or(u32::MAX, u32::from));
+            h.write_u32(o.supplier.map_or(u32::MAX, u32::from));
         }
         h.write_len(self.line_share.len());
         for s in &self.line_share {

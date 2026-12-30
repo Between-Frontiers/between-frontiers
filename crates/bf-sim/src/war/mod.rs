@@ -57,6 +57,7 @@ pub mod programme;
 pub mod range;
 pub mod rearm;
 pub mod record;
+pub mod refit;
 pub mod reserve;
 pub mod resettle;
 pub mod resistance;
@@ -73,6 +74,7 @@ pub mod theatres;
 pub mod third;
 pub mod training;
 pub mod view;
+pub mod will;
 
 use std::path::Path;
 

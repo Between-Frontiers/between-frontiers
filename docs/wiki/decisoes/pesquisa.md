@@ -96,5 +96,5 @@ Como um país aprende uma técnica, quanto isso custa e por que saber não basta
 - **O que o autor pensou:** nos casos estudados, o dinheiro acelerou a primeira unidade de quem já
   tinha equipe pronta; sem ela, não comprou o resultado. Por isso a verba sozinha não basta, e o país
   pobre em pesquisa não pula etapa.
-- **Estado:** na simulação, com a chave `tech_orders`; sem tela e sem IA.
-- **Onde está o detalhe:** [`research.pt-BR.md`, "Encomenda tecnológica"](../../research.pt-BR.md#encomenda-tecnológica-chave-tech_orders-desligada).
+- **Estado:** no jogo, com a chave `tech_orders`, na ficha da tecnologia; a IA não encomenda.
+- **Onde está o detalhe:** [`research.pt-BR.md`, "Encomenda tecnológica"](../../research.pt-BR.md#encomenda-tecnológica-chave-tech_orders-ligada-no-play).

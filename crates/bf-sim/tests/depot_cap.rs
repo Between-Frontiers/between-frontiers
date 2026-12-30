@@ -96,6 +96,7 @@ fn called_up(mil: &bf_sim::war::Military, inf: u16, n: u64) -> bf_sim::war::Form
         equipment: Vec::new(),
         training: Fixed::ZERO,
         raised: false,
+        refit: Vec::new(),
     }
 }
 

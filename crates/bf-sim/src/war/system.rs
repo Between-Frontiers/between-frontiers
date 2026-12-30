@@ -121,6 +121,7 @@ fn join(
             && f.colonial == colonial
             && f.raised == raised
             && !f.called_up
+            && f.refit.is_empty()
     }) {
         Some(i) => i,
         None => {
@@ -133,6 +134,7 @@ fn join(
                 equipment: Vec::new(),
                 training,
                 raised,
+                refit: Vec::new(),
             });
             c.formations.len() - 1
         }
@@ -528,7 +530,8 @@ impl Forces {
                 {
                     Some(k) => k,
                     None => {
-                        c.queue.push(super::state::ForceOrder {
+                        c.enqueue(super::state::ForceOrder {
+                            id: 0,
                             unit: rule.warhead.clone(),
                             generation: None,
                             colonial: false,
@@ -537,6 +540,7 @@ impl Forces {
                             built: Vec::new(),
                             buying: Vec::new(),
                             stalled: 0,
+                            replaces: false,
                         });
                         c.queue.len() - 1
                     }
@@ -762,6 +766,8 @@ impl Forces {
         prices: &[Fixed],
         mut class_room: Option<(Fixed, Fixed)>,
         cap_room: &mut super::arms::CapRoom,
+        // The land forces change by the player's choice (`war::refit`).
+        chosen: bool,
     ) {
         let mil = &self.military;
         let per_week = Fixed::from_ratio(1, 52 * i64::from(self.peace.modernize_years.max(1)));
@@ -771,7 +777,10 @@ impl Forces {
                 break;
             }
             let f = &c.formations[i];
-            if f.called_up || !f.elements.is_positive() {
+            if f.called_up || !f.elements.is_positive() || !f.refit.is_empty() {
+                continue;
+            }
+            if chosen && mil.types[f.unit as usize].domain == Domain::Land {
                 continue;
             }
             // FN4: a ship or an aircraft stays in the generation it was built in; it is replaced.
@@ -852,6 +861,7 @@ impl Forces {
                     && g.colonial == colonial
                     && !g.called_up
                     && g.raised == raised
+                    && g.refit.is_empty()
             }) {
                 Some(j) => j,
                 None => {
@@ -864,6 +874,7 @@ impl Forces {
                         equipment: Vec::new(),
                         training,
                         raised,
+                        refit: Vec::new(),
                     });
                     c.formations.len() - 1
                 }
@@ -930,7 +941,7 @@ impl Forces {
                 }
             }
             o.delivered += n;
-            let colonial = o.colonial;
+            let (colonial, replaces) = (o.colonial, o.replaces);
             if o.delivered >= o.ordered {
                 done.push(k);
             }
@@ -941,6 +952,9 @@ impl Forces {
                 Fixed::ZERO,
                 equipment,
             );
+            if replaces {
+                super::refit::replaced(mil, c, ty, generation, n);
+            }
         }
         for k in done.into_iter().rev() {
             let o = c.queue.remove(k);
@@ -968,7 +982,12 @@ impl Forces {
         let mil = &self.military;
         let weeks = i64::from(self.peace.replace_weeks.max(1));
         let mut raised = Vec::new();
-        let CountryWar { queue, depot, .. } = c;
+        let CountryWar {
+            queue,
+            depot,
+            choices,
+            ..
+        } = c;
         let programme_unit = self.programme_unit();
         for o in queue.iter_mut() {
             // The nuclear programme pays its warhead order itself, outside the budget. When the
@@ -982,7 +1001,7 @@ impl Forces {
                 continue;
             };
             if o.generation.is_none() {
-                o.generation = self.newest(world, ci, ty);
+                o.generation = super::refit::laid_down(mil, world, ci, choices, ty);
             }
             let Some(generation) = o.generation else {
                 continue;
@@ -1074,6 +1093,23 @@ impl Forces {
             return (c, conversions, None, None, None, None, None);
         };
         let newest = |ty: u16| self.newest(world, ci, ty);
+        // The generations the player chooses (`war::refit`): of its country alone.
+        let refit = (self.peace.refit.as_ref())
+            .filter(|_| crate::delegation::player(world) == Some(ci))
+            .map(|rule| super::refit::Week {
+                rule,
+                mil,
+                peace: &self.peace,
+                world,
+                ci,
+                date: ctx.date,
+                prices: &m.price,
+                suspended,
+            });
+        match &refit {
+            Some(w) => w.read_asks(&mut c),
+            None => c.choices.clear(),
+        }
         // The player's orders stay within the caps by type it did not confirm passing (AL3).
         if let Some(arms) = &self.arms
             && world
@@ -1259,6 +1295,8 @@ impl Forces {
         // land toward the army's standard with GV3.
         let standard = standards.and_then(|s| s.of(ci)).unwrap_or(Fixed::ONE);
         train(mil, &mut c, standard);
+        // The classes changing generation: those under way end, whatever is chosen since.
+        super::refit::finish(&mut c);
         // Wear: the catalogue's maintenance share a week, about a tenth of the value a year, in
         // the formations and in the depot alike.
         for f in &mut c.formations {
@@ -1335,6 +1373,7 @@ impl Forces {
                         equipment: kit,
                         training,
                         raised: false,
+                        refit: Vec::new(),
                     }),
                 }
             }
@@ -1508,6 +1547,7 @@ impl Forces {
                         equipment: Vec::new(),
                         training: Fixed::ZERO,
                         raised: false,
+                        refit: Vec::new(),
                     });
                 // What the budget weighs: the army there is, or the first class.
                 let weighed = recruits.as_ref().map_or(land_men, |f| men(mil, f));
@@ -1580,7 +1620,7 @@ impl Forces {
             && let Some(o) =
                 super::occupation::garrison_order(&k.rules.occupation, mil, world, ci, &c)
         {
-            c.queue.push(o);
+            c.enqueue(o);
         }
         // The class that ends its service joins the reserve each January with the training it
         // had: the men under arms in peace over the months of service, a year's worth.
@@ -1705,34 +1745,42 @@ impl Forces {
                 o.stalled + 1
             };
         }
-        if spare.is_positive() && !suspended {
-            // The room left in each class of the composition's target, while it runs.
+        if (spare.is_positive() && !suspended) || refit.is_some() {
+            // The room left in each class of the composition's target, while it runs. Against a
+            // generation the player chose, only a target the player fixed holds.
+            let fixed = world.war.composition.fixed_of(ci as u16);
             let class_room = self
                 .fight
                 .as_ref()
                 .and(self.peace.composition.as_ref())
+                .filter(|_| refit.is_none() || fixed.is_some())
                 .and_then(|rule| {
                     let from = mil.unit(&rule.from_unit)?;
-                    let (tw, tt) = super::composition::target(
-                        rule,
-                        world.war.composition.fixed_of(ci as u16),
-                        newest(from),
-                    )?;
+                    let (tw, tt) = super::composition::target(rule, fixed, newest(from))?;
                     let (w, t, all) = super::composition::now(mil, &c, &conversions);
                     Some((
                         (all.mul_ratio(i64::from(tw), 1000) - w).max(Fixed::ZERO),
                         (all.mul_ratio(i64::from(tt), 1000) - t).max(Fixed::ZERO),
                     ))
                 });
-            self.modernize(
-                world,
-                ci,
-                &mut c,
-                spare * weeks,
-                &m.price,
-                class_room,
-                &mut cap_room,
-            );
+            if let Some(w) = &refit {
+                let money = spare.max(Fixed::ZERO) * weeks;
+                w.open(&mut c, money, class_room, &mut cap_room);
+            }
+            // What no choice rules: the countries without a player, and the player's types that
+            // are not of land and do not age.
+            if spare.is_positive() && !suspended {
+                self.modernize(
+                    world,
+                    ci,
+                    &mut c,
+                    spare * weeks,
+                    &m.price,
+                    class_room,
+                    &mut cap_room,
+                    refit.is_some(),
+                );
+            }
         }
         let (mut orders, mut repair) = needs(&c);
         for o in &c.queue {
@@ -1806,7 +1854,7 @@ impl Forces {
                             share: share.min(1000) as u16,
                         });
                     }
-                    c.queue.extend(new);
+                    new.into_iter().for_each(|o| c.enqueue(o));
                 }
             }
             // AE1 A and C: in peace, without a formation or an order, there is nobody to arm: the
@@ -2216,15 +2264,34 @@ impl System<GameWorld> for Forces {
                     .countries
                     .iter()
                     .position(|(id, _)| Some(id) == world.player);
-                super::aging::year(
+                let ages = super::aging::year(
                     rules,
                     &self.military,
                     &world.force_ages,
                     &mut countries,
                     ctx.date.year,
                     player,
-                    &|ci, ty| self.newest(world, ci, ty),
-                )
+                    &|ci, ty, choices| {
+                        super::refit::laid_down(&self.military, world, ci, choices, ty)
+                    },
+                );
+                // The player's ships and aircraft replaced ahead of their age (`war::refit`).
+                if let (Some(rule), Some(ci)) = (&self.peace.refit, player)
+                    && let (Some(c), Some(m)) = (countries.get_mut(ci), world.econ.markets.get(ci))
+                {
+                    let week = super::refit::Week {
+                        rule,
+                        mil: &self.military,
+                        peace: &self.peace,
+                        world,
+                        ci,
+                        date: ctx.date,
+                        prices: &m.price,
+                        suspended: false,
+                    };
+                    week.hasten(c);
+                }
+                ages
             });
         ForcesChanges {
             countries,
@@ -2523,7 +2590,16 @@ impl System<GameWorld> for Forces {
                 .collect();
             let cat = self.crisis.as_ref().and_then(|c| c.clauses.as_ref());
             let by_date = cat.is_some_and(|c| c.even_peace);
+            let will = cat.filter(|_| {
+                let conduct = self.fight.as_ref().and_then(|f| f.conduct.as_ref());
+                conduct.is_some_and(|k| k.rules.support.will.is_some())
+            });
             for (from, to, p) in asks {
+                // `Switches::war_will`: a government that has not fallen does not offer the
+                // whole country.
+                if will.is_some_and(|c| crate::treaty_table::gives_itself_up(world, c, &p, &from)) {
+                    continue;
+                }
                 let table = &mut world.treaties.table;
                 table.propose_by(&from, &to, p, ctx.date, by_date);
             }
