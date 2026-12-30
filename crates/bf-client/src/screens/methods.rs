@@ -166,6 +166,11 @@ fn show_in(
                                 }
                             });
                         });
+                        let when = i18n.tr(match (v.gradual, v.weekly_orders) {
+                            (None, _) => "methods-fixed-when-january",
+                            (Some(_), false) => "methods-fixed-when-turn",
+                            (Some(_), true) => "methods-fixed-when-monday",
+                        });
                         let note = match k.fixed.and_then(|f| k.methods.get(usize::from(f))) {
                             _ if !v.rule_on => i18n.tr("methods-fixed-off"),
                             Some(m) if v.may_fix => i18n.tr_args(
@@ -174,10 +179,13 @@ fn show_in(
                                     ("method", Arg::String(i18n.tr(&format!("method-{}", m.key)))),
                                     ("on", Arg::Num(k.states_on_fixed as f64)),
                                     ("states", Arg::Num(k.states as f64)),
+                                    ("when", Arg::String(when)),
                                 ],
                             ),
                             Some(_) => i18n.tr("methods-fixed-resting"),
-                            None if v.may_fix => i18n.tr("methods-fixed-can"),
+                            None if v.may_fix => {
+                                i18n.tr_args("methods-fixed-can", &[("when", Arg::String(when))])
+                            }
                             None => i18n.tr("methods-fixed-laissez"),
                         };
                         bf_ui_kit::small(ui, &note);

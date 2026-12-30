@@ -70,6 +70,8 @@ pub struct MethodsView {
     /// first of this month, those of next month, and all of them (`yearly::switch_month`);
     /// `None` with the switch off.
     pub gradual: Option<(usize, usize, usize)>,
+    /// `orders_on_monday`: a fixed method starts on the next Monday, not in the state's month.
+    pub weekly_orders: bool,
 }
 
 pub fn read(
@@ -78,9 +80,9 @@ pub fn read(
     cat: &Catalogue,
     tree: Option<&TechTree>,
     date: Date,
-    rule_on: bool,
-    gradual: bool,
+    switches: &bf_sim::game::Switches,
 ) -> Option<MethodsView> {
+    let rule_on = switches.fixed_methods;
     let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
     let econ = &world.econ;
     let m = econ.markets.get(ci)?;
@@ -214,7 +216,7 @@ pub fn read(
     }
     kinds.sort_by(|a, b| b.levels.cmp(&a.levels).then(a.kind.cmp(&b.kind)));
     Some(MethodsView {
-        gradual: gradual.then(|| {
+        gradual: switches.gradual_switches.then(|| {
             let next = date.month % 12 + 1;
             let mut by = (0usize, 0usize, 0usize);
             for (ri, r) in econ.regions.iter().enumerate() {
@@ -228,6 +230,7 @@ pub fn read(
             }
             by
         }),
+        weekly_orders: switches.orders_on_monday,
         month: (date.year, date.month),
         tag: tag.to_owned(),
         rule_on,

@@ -454,6 +454,23 @@ combustível (o carvão é barato perto da mina e caro longe dela), a idade da u
 despacho (a térmica a gás cobre o pico, o carvão e a nuclear a base). Os valores ficam na branch `feat/method-capital-power` até uma dessas peças
 existir; a parcela nuclear que a política travou depois de 1979 não é meta.
 
+## Método fixado na segunda-feira (chave `orders_on_monday`, desligada)
+
+O dono pediu, em 30/12/2026, um jogo que responda mais depressa. A ordem mais lenta de todas era o
+método fixado: cada estado só olha seus métodos no mês dele (`gradual_switches`), então a ordem
+esperava meio ano em média e um ano no pior caso, e em 1925 nenhum estado olhava.
+
+- **O que muda:** toda segunda-feira, as plantas que ainda não usam o método fixado começam a trocar
+  (`yearly::OrderedMethods`), em todos os estados que a ordem alcança, desde 1925.
+- **O que não muda:** o preço da troca, o fundo que paga e a vez da ordem à frente das obras; o
+  equipamento que chega aos poucos (`switch_by_level`); a falta de energia ou de transporte no
+  estado, que segura a troca; e a troca que os donos decidem, que fica no mês do estado.
+- **O que o fundo não paga** numa semana é pedido de novo na seguinte. Antes a ordem gastava o fundo
+  uma vez por mês, com um doze avos dos estados; agora uma ordem grande pode levar o que entra no
+  fundo por semanas seguidas, e as obras privadas esperam por ela.
+- **Só com** `gradual_switches` e `fixed_methods`. Não muda o save. Sem ordem de método no mundo, a
+  regra não faz nada.
+
 ## Ordem de trabalho do mercado
 
 1. Preço por estado e por mercado nacional: oferta e demanda fecham semanalmente, com preço sensível à escassez.

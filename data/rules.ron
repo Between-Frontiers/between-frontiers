@@ -836,6 +836,11 @@
     // keeps the part of it under each law; servants, the treasury's pay and the interest groups set
     // the pace. Off: a law holds everywhere the day it is in force.
     laws_take_hold: false,
+    // The method the government fixes takes effect every week (docs/economy.pt-BR.md, "Método
+    // fixado na segunda-feira"): on Mondays the plants that do not run it start to switch, at the
+    // same price and from the same fund. Needs `gradual_switches` and `fixed_methods`. Off: it
+    // waits for the state's month, up to a year.
+    orders_on_monday: false,
     // Laws that ask for a technology (docs/politics.pt-BR.md, "Lei presa a pesquisa"; `requires` in
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.

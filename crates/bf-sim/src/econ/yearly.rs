@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use laplace_schelling::Fixed;
 use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
+use laplace_schelling::{Fixed, Weekday};
 use rayon::prelude::*;
 
 use super::catalogue::Catalogue;
@@ -169,10 +169,12 @@ impl System<GameWorld> for Yearly {
                     real_loss: self.real_loss,
                     tractor: self.tractor,
                     if_sold: self.if_sold,
+                    // Only with `gradual`, which leaves this branch.
+                    weekly_orders: false,
                 },
                 world,
                 year,
-                None,
+                Turn::Year,
             )
         };
         // Schooling: literacy closes part of its gap each year, faster where people are richer
@@ -546,6 +548,34 @@ pub struct SwitchRule {
     /// `Switches::staple_farms_switch_if_sold`: grain, maize and rice farms change method only
     /// where the country sells what they grow ([`unsold`]).
     pub if_sold: bool,
+    /// `Switches::orders_on_monday`: the methods the government fixed are [`OrderedMethods`]'s,
+    /// every week, and the state's turn leaves them alone.
+    pub weekly_orders: bool,
+}
+
+/// Whose turn it is to look at the methods.
+#[derive(Clone, Copy)]
+enum Turn<'a> {
+    /// Every region's, on 1 January.
+    Year,
+    /// That of the regions whose index is this month (0 to 11) modulo 12.
+    Month(usize),
+    /// Only the government's orders, in the regions marked (`Switches::orders_on_monday`).
+    Orders(&'a [bool]),
+}
+
+impl Turn<'_> {
+    fn of(self, region: usize) -> bool {
+        match self {
+            Self::Year => true,
+            Self::Month(c) => usize::from(switch_month(region)) - 1 == c,
+            Self::Orders(due) => due[region],
+        }
+    }
+
+    fn orders(self) -> bool {
+        matches!(self, Self::Orders(_))
+    }
 }
 
 impl SwitchRule {
@@ -570,6 +600,9 @@ impl SwitchRule {
             family_hours: switches.family_hours_unpaid,
             real_loss: switches.switch_by_real_loss,
             if_sold: switches.staple_farms_switch_if_sold,
+            weekly_orders: switches.gradual_switches
+                && switches.fixed_methods
+                && switches.orders_on_monday,
         }
     }
 }
@@ -649,15 +682,15 @@ struct Wishes {
 /// the state has too little transport or power to spare for it. Every region as if it were its
 /// turn, before asking whether the fund can pay. Reads only, for the bench.
 pub fn held_switches(rule: &SwitchRule, world: &GameWorld, year: i32) -> Vec<Vec<i64>> {
-    wishes(rule, world, year, None)
+    wishes(rule, world, year, Turn::Year)
         .into_iter()
         .map(|w| w.held)
         .collect()
 }
 
-/// The methods the plants of every region want, as far as the state can feed them. `cohort`: see
-/// [`method_switches`].
-fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>) -> Vec<Wishes> {
+/// The methods the plants of the regions whose `turn` it is want, as far as the state can feed
+/// them.
+fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, turn: Turn<'_>) -> Vec<Wishes> {
     let cat = &*rule.cat;
     let econ = &world.econ;
     let unlocks = Unlocks::new(cat, year, rule.tree.as_deref(), &world.research)
@@ -682,8 +715,8 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
         .enumerate()
         .map(|(ri, r)| {
             let m = &econ.markets[r.market as usize];
-            // Not this month's turn: the plants keep their methods.
-            let turn = cohort.is_none_or(|c| usize::from(switch_month(ri)) - 1 == c);
+            // Not its turn: the plants keep their methods.
+            let looks = turn.of(ri);
             // Transport and power are judged at the state's price and supply.
             let view = super::local::View::last_week(cat, m, r, &national[r.market as usize])
                 .with_split(cat, super::split::of(&world.split_goods, ri))
@@ -691,7 +724,7 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
             r.plants
                 .iter()
                 .map(|p| {
-                    if !turn {
+                    if !looks {
                         return None;
                     }
                     let b = &cat.buildings[p.kind as usize];
@@ -729,7 +762,12 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                     ) {
                         return fixed
                             .filter(|&(mi, _)| mi != p.method)
+                            .filter(|_| turn.orders() || !rule.weekly_orders)
                             .map(|(mi, _)| (mi, MANDATED));
+                    }
+                    // What no order holds waits for its state's month.
+                    if turn.orders() {
+                        return None;
                     }
                     // Nobody modernizes a farm whose harvest finds no buyer.
                     if unsold
@@ -839,25 +877,18 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
         .collect()
 }
 
-/// The methods the plants run next and the equipment the switches order, by market. `cohort`:
-/// only the regions whose index is that month modulo 12 look at their methods (the others keep
-/// theirs); `None`, all of them.
-fn method_switches(
-    rule: &SwitchRule,
-    world: &GameWorld,
-    year: i32,
-    cohort: Option<usize>,
-) -> Switched {
+/// The methods the plants run next and the equipment the switches order, by market. Only the
+/// regions whose `turn` it is look at their methods; the others keep theirs.
+fn method_switches(rule: &SwitchRule, world: &GameWorld, year: i32, turn: Turn<'_>) -> Switched {
     let cat = &*rule.cat;
     let econ = &world.econ;
     let mut asked = Vec::new();
-    let methods = wishes(rule, world, year, cohort)
+    let methods = wishes(rule, world, year, turn)
         .into_iter()
         .enumerate()
         .map(|(ri, w)| {
-            if cat.power_lines.is_some()
-                && cohort.is_none_or(|c| usize::from(switch_month(ri)) - 1 == c)
-            {
+            // An order asks nothing of the lines, and must not wipe what the state's turn asked.
+            if cat.power_lines.is_some() && !turn.orders() && turn.of(ri) {
                 asked.push((ri, w.asked));
             }
             (w.methods, w.gains)
@@ -924,13 +955,19 @@ impl System<GameWorld> for MethodSwitches {
             &self.rule,
             world,
             ctx.date.year,
-            Some(cohort),
+            Turn::Month(cohort),
         )))
     }
     fn apply(&self, _ctx: &TickCtx, changes: Option<SwitchChanges>, world: &mut GameWorld) {
-        let Some(SwitchChanges(changes)) = changes else {
-            return;
-        };
+        if let Some(changes) = changes {
+            changes.apply(world);
+        }
+    }
+}
+
+impl SwitchChanges {
+    fn apply(self, world: &mut GameWorld) {
+        let Self(changes) = self;
         world.switching.orders.extend(changes.started);
         world.tractors.spend(&changes.crossed);
         if !changes.asked.is_empty() {
@@ -953,6 +990,66 @@ impl System<GameWorld> for MethodSwitches {
             }
         }
     }
+}
+
+/// `Switches::orders_on_monday`: each Monday the plants that do not run the method the government
+/// fixed for them start on it, whatever their state's month, from the first year on. Same price
+/// and same purse as in the state's turn ([`paid_switches`]): what the fund cannot pay this week
+/// is asked again the next. The owners' own switches stay with [`MethodSwitches`].
+pub struct OrderedMethods {
+    pub rule: SwitchRule,
+}
+
+impl System<GameWorld> for OrderedMethods {
+    type Changes = Option<SwitchChanges>;
+    fn name(&self) -> &'static str {
+        "economy-ordered-methods"
+    }
+    fn cadence(&self) -> Cadence {
+        Cadence::Weekly(Weekday::Monday)
+    }
+    fn access(&self) -> Access {
+        Access::new().read(ECON).write(ECON)
+    }
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> Option<SwitchChanges> {
+        let due = due(&self.rule, world);
+        due.contains(&true).then(|| {
+            SwitchChanges(method_switches(
+                &self.rule,
+                world,
+                ctx.date.year,
+                Turn::Orders(&due),
+            ))
+        })
+    }
+    fn apply(&self, _ctx: &TickCtx, changes: Option<SwitchChanges>, world: &mut GameWorld) {
+        if let Some(changes) = changes {
+            changes.apply(world);
+        }
+    }
+}
+
+/// By region, whether some plant still has levels to move to the method the government fixed:
+/// those already waiting for their machines are not asked again.
+fn due(rule: &SwitchRule, world: &GameWorld) -> Vec<bool> {
+    let regions = world.econ.regions.iter().enumerate();
+    if world.industry.methods.is_empty() && world.state_methods.is_empty() {
+        return vec![false; regions.len()];
+    }
+    regions
+        .map(|(ri, r)| {
+            r.plants.iter().any(|p| {
+                let waiting = if rule.by_level {
+                    world.switching.waiting(ri, p.kind, p.method)
+                } else {
+                    0
+                };
+                p.levels > waiting
+                    && super::industry::ordered_method(&rule.cat, world, ri, p.kind)
+                        .is_some_and(|m| m != p.method)
+            })
+        })
+        .collect()
 }
 
 /// A new method is new equipment: the switches the plants want (`wanted`: methods by region

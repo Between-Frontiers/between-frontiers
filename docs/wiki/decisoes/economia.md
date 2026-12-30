@@ -184,7 +184,8 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   n níveis" e fecha esses níveis em dois passos; Economia → Prédios soma os níveis do Estado.
   O método também se fixa num estado só (`FixMethod`): vale o do estado, depois o do país, depois a
   escolha dos donos. O prédio público obedece ao governo sob qualquer lei, porque é dele. A troca
-  sai do fundo de investimento e segue o ritmo de sempre, também no prédio público.
+  sai do fundo de investimento, também no prédio público. Com `orders_on_monday` ela começa na
+  segunda-feira seguinte à ordem; sem a regra, espera o mês em que o estado revê os métodos.
 - **Onde está o detalhe:** [`econ/industry.rs`](../../../crates/bf-sim/src/econ/industry.rs),
   a troca anual em [`econ/yearly.rs`](../../../crates/bf-sim/src/econ/yearly.rs), o teste
   [`tests/fixed_methods.rs`](../../../crates/bf-sim/tests/fixed_methods.rs); as leis em

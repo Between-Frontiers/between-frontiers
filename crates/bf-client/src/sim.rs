@@ -912,8 +912,7 @@ fn methods_of(
                 &r.catalogue,
                 r.tree.as_deref(),
                 date,
-                r.switches.fixed_methods,
-                r.switches.gradual_switches,
+                &r.switches,
             )
             .map(Arc::new)
         }

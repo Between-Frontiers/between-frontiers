@@ -4008,6 +4008,12 @@ pub struct Switches {
     /// que entra aos poucos"): the country keeps the part of it under each law, and the economy reads
     /// their mean. For every country. Off: a law holds everywhere the day it is in force.
     pub laws_take_hold: bool,
+    /// The method the government fixes takes effect every week (`econ::yearly::OrderedMethods`,
+    /// docs/economy.pt-BR.md, "Método fixado na segunda-feira"): on Mondays the plants that do not run
+    /// it start to switch, at the same price and from the same fund, from the first year on. The
+    /// owners' own switches stay in their state's month. Needs `gradual_switches` and
+    /// `fixed_methods`. Off: a fixed method waits for its state's month, up to a year.
+    pub orders_on_monday: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4512,6 +4518,7 @@ impl Switches {
         "rule_by_decree",
         "generation_choice",
         "laws_take_hold",
+        "orders_on_monday",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4799,6 +4806,7 @@ impl Switches {
             "rule_by_decree" => self.rule_by_decree = true,
             "generation_choice" => self.generation_choice = true,
             "laws_take_hold" => self.laws_take_hold = true,
+            "orders_on_monday" => self.orders_on_monday = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -5365,6 +5373,10 @@ pub fn schedule_with_diag(
                     &switches,
                 ),
             });
+        }
+        let rule = crate::econ::yearly::SwitchRule::new(Arc::clone(&cat), tree.clone(), &switches);
+        if rule.weekly_orders {
+            s.add(crate::econ::yearly::OrderedMethods { rule });
         }
         if switches.power_lines {
             s.add(crate::econ::line_works::LineRequests {
