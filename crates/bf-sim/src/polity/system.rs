@@ -1132,7 +1132,7 @@ impl System<GameWorld> for PoliticsSystem {
                 && m.laws.effects != effects
             {
                 m.laws.effects = effects;
-                public::cap_taxes(m);
+                public::lower_to_caps(m);
             }
         }
     }

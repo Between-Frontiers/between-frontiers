@@ -176,6 +176,9 @@ receita é menos obra pública (moradia urbana, infraestrutura, escola).
   maior alíquota que a regra histórica pede da classe baixa (1975), que paga sobretudo pelo que
   compra. Sem fonte de receita indireta por país em 1925 no repositório; a tarifa sobre comércio
   de verdade vem com as fronteiras (fase 4).
+- **Lei nova no meio do ano:** o que já tinha sido cortado continua cobrado no consumo, e o corte da
+  lei nova se soma (`public::lower_to_caps`). Até 30/12/2026, qualquer mudança de lei, mesmo sem
+  relação com imposto, apagava o imposto sobre o consumo do país até janeiro.
 - **Na tela:** `Budget::revenue_indirect` (imposto sobre consumo da semana) e
   `Budget::revenue_firms` (lucro de estatais ao Tesouro) estão dentro de `Budget::revenue`; o
   imposto de renda é o resto.
