@@ -120,9 +120,7 @@ fn a_widened_plant_costs_what_its_own_method_does() {
     let usa = (w.countries.iter())
         .position(|(_, c)| c.tag == "USA")
         .unwrap();
-    for s in &mut w.research.stage[usa] {
-        *s = Stage::Diffused;
-    }
+    w.research.stage[usa].fill(Stage::Diffused);
     // Two states whose plants burn coal; the second one's are nuclear by now.
     let mut coal = Vec::new();
     for (ri, r) in w.econ.regions.iter_mut().enumerate() {
