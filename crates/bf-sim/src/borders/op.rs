@@ -1057,6 +1057,8 @@ fn move_regions(
             r.colony = c;
         }
     }
+    // What the old government fixed there state by state goes with it (`econ::industry`).
+    (world.state_methods.rows).retain(|row| !moved.contains(&row.0));
     // A state back with the country that owns plants in it: those are no longer foreign.
     let regions_now = &world.econ.regions;
     world

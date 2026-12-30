@@ -201,11 +201,18 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
 /// part-time forces, those of 115 who governs, and those of 113 and 114 the lines at all. In a new
 /// world each of these is an empty list, a zero.
 #[test]
-fn saves_of_113_to_125_open() {
+fn saves_of_113_to_127_open() {
     let w = off().new_world();
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = encode_world(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
+    // 127 lacks the methods fixed by state, 126 the laws taking hold.
+    for old in [127u32, 126] {
+        assert_eq!(b.pop(), Some(0));
+        b[at..at + 4].copy_from_slice(&old.to_le_bytes());
+        assert_eq!(decode_world(&b).unwrap(), w);
+    }
+    let mut b = before_126(&w, encode_world(&w, None).unwrap());
     for (old, zeros) in [
         (125u32, 0),
         (124, 4),

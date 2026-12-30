@@ -92,3 +92,4 @@
 91 SetCrisisResponse
 92 DecreeLaw
 93 SetGeneration
+94 FixMethod
