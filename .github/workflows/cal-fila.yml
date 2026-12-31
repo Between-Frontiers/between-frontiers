@@ -16,76 +16,38 @@ jobs:
       matrix:
         include:
           - branch: civil-war-any
-            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            sha: '42131cea90ba2ae22100449ff33594a70aef157d'
             part: check-850
-            args: 'check -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
+            args: 'check --keep-going -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
           - branch: civil-war-any
-            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            sha: '42131cea90ba2ae22100449ff33594a70aef157d'
             part: sim
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test civil_war_any --test civil_war --test call_up_from_all --test legitimacy_at_home --test agenda_tension --test independence --test war_colonial --test who_governs --test profiles --test wiki_reference --test world_schema --test command_order --test trade_by_pair -- --test-threads 2'
           - branch: civil-war-any
-            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
-            part: lib
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib -- --test-threads 2'
-          - branch: civil-war-any
-            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
-            part: client
-            args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --lib --test civil_war_layout --test governing_layout --test i18n_keys --test drawing_ratchet --test one_panel -- --test-threads 2'
-          - branch: civil-war-any
-            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
+            sha: '42131cea90ba2ae22100449ff33594a70aef157d'
             part: clippy
             args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: civil-war-any
-            sha: 'cb6c9840472613f514f4e69ed91b907ee9c2826f'
-            part: hash
-            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
           - branch: state-tension
-            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            sha: '1eb513227b16464b12abe7003ac1413b9cd17f7e'
             part: check-857
-            args: 'check -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
+            args: 'check --keep-going -j 1 -p bf-sim -p bf-client -p bf-bench --all-targets'
           - branch: state-tension
-            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            sha: '1eb513227b16464b12abe7003ac1413b9cd17f7e'
             part: sim
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test state_tension --test civil_war_any --test civil_war --test profiles --test wiki_reference --test world_schema --test who_governs -- --test-threads 2'
           - branch: state-tension
-            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            sha: '1eb513227b16464b12abe7003ac1413b9cd17f7e'
             part: lib
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib tension -- --test-threads 2'
           - branch: state-tension
-            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            sha: '1eb513227b16464b12abe7003ac1413b9cd17f7e'
             part: clippy
             args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
           - branch: state-tension
-            sha: '5f71ddc496892c0bb7f8093c7679f9e4ba18440f'
+            sha: '1eb513227b16464b12abe7003ac1413b9cd17f7e'
             part: hash
             args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
-          - branch: colony-pace
-            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
-            part: lib-1204
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib borders::independence -- --test-threads 2'
-          - branch: colony-pace
-            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
-            part: sim-1205
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test independence --test war_colonial --test profiles --test wiki_reference -- --test-threads 2'
-          - branch: colony-pace
-            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: colony-pace
-            sha: '4bf650de81471cbac695de2d4ef122ec3bf101ad'
-            part: hash
-            args: 'run -j 1 --release -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
-          - branch: plant-scale-start
-            sha: 'e92c54917f4e40a0599d37b0e2765f27b9c92560'
-            part: sim-94
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test plant_scale --test wiki_reference --test profiles -- --test-threads 2'
-          - branch: plant-scale-start
-            sha: 'e92c54917f4e40a0599d37b0e2765f27b9c92560'
-            part: check-95
-            args: 'check --release --locked -j 1 -p bf-bench'
 
     env:
       CARGO_INCREMENTAL: '0'
