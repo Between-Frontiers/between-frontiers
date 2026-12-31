@@ -4,7 +4,7 @@ use bytemuck::{Pod, Zeroable};
 use egui_wgpu::wgpu;
 use egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor};
 
-use super::{MapData, cities, vector};
+use super::{MapData, cities, heights, vector};
 
 /// Province ids per row in the palette and owner tables.
 pub const TABLE_WIDTH: u32 = 256;
@@ -42,6 +42,36 @@ pub struct Uniforms {
     pub plain: u32,
     /// Texels around that state: least x and y, greatest x and y.
     pub lit_box: [f32; 4],
+    /// The pixel of the screen at the top-left corner of the map.
+    pub corner: [f32; 2],
+    /// 0 for the map without `close.wgsl`, 1 for all of it but the finest, 2 for all.
+    pub quality: u32,
+    /// Texels from the coast within which the water knows how far it is.
+    pub shore: f32,
+}
+
+/// The shader of the map: `close.wgsl` only makes sense joined to `map.wgsl`.
+const SHADER: &str = concat!(include_str!("map.wgsl"), include_str!("close.wgsl"));
+
+// DIAG: read at run time while the look is being settled.
+fn shader_text() -> String {
+    match std::env::var("BF_SHADERS") {
+        Ok(d) => ["map.wgsl", "close.wgsl"]
+            .map(|f| std::fs::read_to_string(format!("{d}/{f}")).unwrap())
+            .concat(),
+        Err(_) => SHADER.to_owned(),
+    }
+}
+
+/// The map as last drawn, but for what moves on the water: drawn again only when something else
+/// on it changes.
+#[derive(Default)]
+struct Still {
+    size: [u32; 2],
+    picture: Option<(wgpu::TextureView, wgpu::BindGroup)>,
+    /// What the last frame showed, and whether the picture is of it.
+    of: Option<(Uniforms, u64)>,
+    ready: bool,
 }
 
 /// Lives in egui-wgpu's callback resources for the whole session.
@@ -49,6 +79,11 @@ pub struct MapGpu {
     /// What the map draws to, for who draws over it.
     pub target: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
+    /// Draws the picture of [`Still`], and lays it on the screen with its water.
+    to_still: wgpu::RenderPipeline,
+    from_still: wgpu::RenderPipeline,
+    still_layout: wgpu::BindGroupLayout,
+    still: Still,
     bind_group: wgpu::BindGroup,
     uniforms: wgpu::Buffer,
     palette: wgpu::Texture,
@@ -73,7 +108,7 @@ impl MapGpu {
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("map"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("map.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(shader_text().into()),
         });
 
         let ids = upload(
@@ -168,6 +203,20 @@ impl MapGpu {
             forest,
             1,
         );
+        let heights = |label, grid: &heights::Grid| {
+            upload(
+                device,
+                queue,
+                label,
+                grid.width,
+                grid.height,
+                wgpu::TextureFormat::R16Float,
+                bytemuck::cast_slice(&grid.cells),
+                2,
+            )
+        };
+        let fine = heights("map heights", &data.heights.fine);
+        let broad = heights("map heights, spread", &data.heights.broad);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("map fields"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -218,6 +267,8 @@ impl MapGpu {
                 tex(7, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(8, wgpu::TextureSampleType::Float { filterable: true }),
                 tex(9, wgpu::TextureSampleType::Float { filterable: true }),
+                tex(10, wgpu::TextureSampleType::Float { filterable: true }),
+                tex(11, wgpu::TextureSampleType::Float { filterable: true }),
             ],
         });
         let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
@@ -265,43 +316,69 @@ impl MapGpu {
                     binding: 9,
                     resource: wgpu::BindingResource::TextureView(&view(&forest)),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: wgpu::BindingResource::TextureView(&view(&fine)),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: wgpu::BindingResource::TextureView(&view(&broad)),
+                },
             ],
         });
         let near_layout = vector::targets_layout(device);
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("map"),
-            bind_group_layouts: &[Some(&layout), Some(&near_layout)],
-            immediate_size: 0,
+        let still_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("map, still"),
+            entries: &[tex(0, wgpu::TextureSampleType::Float { filterable: false })],
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("map"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: &[],
-                compilation_options: Default::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: target,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: Default::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let draws = |label, entry, layouts: &[_]| {
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(label),
+                bind_group_layouts: layouts,
+                immediate_size: 0,
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: target,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let near = [Some(&layout), Some(&near_layout)];
+        let pipeline = draws("map", "fs_main", &near);
+        let to_still = draws("map, to still", "fs_still", &near);
+        let from_still = draws(
+            "map, from still",
+            "fs_over_still",
+            &[Some(&layout), Some(&near_layout), Some(&still_layout)],
+        );
 
         let gpu = Self {
             target,
             pipeline,
+            to_still,
+            from_still,
+            still_layout,
+            still: Still::default(),
             bind_group,
             uniforms,
             palette,
@@ -315,6 +392,89 @@ impl MapGpu {
         };
         gpu.set_palette(queue, &data.palette);
         gpu
+    }
+
+    /// Has the picture of the map ready when this frame shows what the last one did, so that a map
+    /// at rest is drawn once.
+    fn rest(
+        &mut self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        uniforms: &Uniforms,
+        palette_version: u64,
+        size: [u32; 2],
+    ) {
+        let now = Uniforms {
+            time: 0.0,
+            ..*uniforms
+        };
+        let same = self.still.of.is_some_and(|(before, palette)| {
+            palette == palette_version
+                && bytemuck::bytes_of(&before) == bytemuck::bytes_of(&now)
+                && self.still.size == size
+        });
+        self.still.of = Some((now, palette_version));
+        if !same {
+            self.still.ready = false;
+            if self.still.size != size {
+                self.still.picture = None;
+                self.still.size = size;
+            }
+            return;
+        }
+        if self.still.ready {
+            return;
+        }
+        let (view, _) = self.still.picture.get_or_insert_with(|| {
+            let view = device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: Some("map, still"),
+                    size: wgpu::Extent3d {
+                        width: size[0],
+                        height: size[1],
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: self.target,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                })
+                .create_view(&wgpu::TextureViewDescriptor::default());
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("map, still"),
+                layout: &self.still_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                }],
+            });
+            (view, group)
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("map, to still"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.to_still);
+        pass.set_bind_group(0, &self.bind_group, &[]);
+        let near = self.near.as_ref().and_then(vector::VectorGpu::bind_group);
+        pass.set_bind_group(1, near.unwrap_or(&self.no_near), &[]);
+        pass.draw(0..3, 0..1);
+        self.still.ready = true;
     }
 
     /// The vector geometry, for the next [`MapGpu::new`]: owners change, borders do not.
@@ -456,6 +616,7 @@ impl CallbackTrait for MapCallback {
                 gpu.set_palette(queue, &self.palette);
                 gpu.palette_version = self.palette_version;
             }
+            gpu.rest(device, encoder, &uniforms, self.palette_version, self.size);
         }
         Vec::new()
     }
@@ -467,7 +628,13 @@ impl CallbackTrait for MapCallback {
         resources: &CallbackResources,
     ) {
         if let Some(gpu) = resources.get::<MapGpu>() {
-            pass.set_pipeline(&gpu.pipeline);
+            let still = gpu.still.picture.as_ref().filter(|_| gpu.still.ready);
+            if let Some((_, picture)) = still {
+                pass.set_pipeline(&gpu.from_still);
+                pass.set_bind_group(2, picture, &[]);
+            } else {
+                pass.set_pipeline(&gpu.pipeline);
+            }
             pass.set_bind_group(0, &gpu.bind_group, &[]);
             let near = gpu.near.as_ref().and_then(vector::VectorGpu::bind_group);
             pass.set_bind_group(1, near.unwrap_or(&gpu.no_near), &[]);
@@ -487,7 +654,7 @@ mod tests {
     #[test]
     fn shaders_are_valid() {
         for (name, source) in [
-            ("map.wgsl", include_str!("map.wgsl")),
+            ("map.wgsl with close.wgsl", super::SHADER),
             ("vector.wgsl", include_str!("vector.wgsl")),
             ("city.wgsl", include_str!("city.wgsl")),
             ("theatres.wgsl", include_str!("theatres.wgsl")),

@@ -1,4 +1,5 @@
-// Political map: one draw call over the map rectangle.
+// Political map: one draw call over the map rectangle. `close.wgsl` is joined to this file: it has
+// the entries of the fragment shader and what the map shows only up close.
 //
 // `ids` holds the province id of every texel (0 = water). `palette` and `owners` are indexed by
 // province id, laid out in rows of 256; `owners` also carries the state of each province. `fields` is a quarter-resolution distance field:
@@ -28,6 +29,9 @@ struct Uniforms {
     selected_state: u32,  // id of the state whose border is lit, 0 for none
     plain: u32,             // 1 leaves out the hatching of the colonies and the provinces
     lit_box: vec4<f32>,  // texels around that state: least x and y, greatest x and y
+    corner: vec2<f32>,   // the pixel of the screen at the top-left corner of the rectangle
+    quality: u32,        // 0: none of `close.wgsl`; 1: all but the finest; 2: all
+    shore: f32,          // texels from the coast that `near_shore` reaches
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -193,6 +197,7 @@ fn plots(t: vec2<f32>, ground: vec3<f32>) -> vec4<f32> {
         let g = hash(floor(v) + 7.5);
         crop = mix(crop, crop * (0.84 + 0.30 * g), close);
         crop = mix(crop, vec3<f32>(0.50, 0.58, 0.31), close * step(0.82, g) * 0.6);
+        if (u.quality > 1u) { crop *= furrows(v, g); }
         let f = fract(v);
         let strip = min(min(f.x, 1.0 - f.x) / 4.0, min(f.y, 1.0 - f.y) / 3.0);
         line = max(line, 0.45 * close * (1.0 - smoothstep(px * 0.3, px * 1.1, strip)));
@@ -210,17 +215,31 @@ fn woods_at(t: vec2<f32>) -> f32 {
 
 const FIR: vec3<f32> = vec3<f32>(0.15, 0.31, 0.20);
 
-// The woods laid on the ground `c`: a dark floor, and up close the crowns of the trees, lit from
-// the south-west as the cities are.
+// The woods laid on the ground `c`: a dark floor, and up close the crowns of the trees, smaller
+// and more of them from very close.
 fn woods(t: vec2<f32>, inside: f32, c: vec3<f32>, leaf: vec3<f32>) -> vec3<f32> {
     // Further out than any crown reaches.
     if (inside < -0.2) { return c; }
+    var ground = c;
+    // The foot of the trees is in their shade.
+    if (u.quality > 0u) {
+        ground *= 1.0 - 0.30 * smoothstep(0.30, 0.13, texel_per_px) * smoothstep(-0.10, -0.01, inside);
+    }
+    let small = select(0.0, smoothstep(0.019, 0.011, texel_per_px), u.quality > 1u);
+    var out = ground;
+    if (small < 1.0) { out = grove(t, inside, ground, leaf, 0.27); }
+    if (small > 0.0) { out = mix(out, grove(t, inside, ground, leaf, 0.10), small); }
+    return out;
+}
+
+// The woods with their trees `apart` texels from one to the next, lit from the south-west as the
+// cities are.
+fn grove(t: vec2<f32>, inside: f32, c: vec3<f32>, leaf: vec3<f32>, apart: f32) -> vec3<f32> {
     let here = smoothstep(-0.03, 0.03, inside);
     let close = smoothstep(0.30, 0.13, texel_per_px);
     let mottled = leaf * (0.82 + 0.30 * value_noise(t * 1.7 + 11.0));
     var out = mix(c, mix(mottled, leaf * 0.66, close * 0.7), here * 0.88);
     if (close <= 0.0) { return out; }
-    let apart = 0.27;  // texels from tree to tree
     let q = t / apart;
     let first = floor(q - 0.5);
     // Stands of one kind and of another.
@@ -272,9 +291,9 @@ fn banks_at(t: vec2<f32>, bank: f32) -> f32 {
     return smoothstep(-soft, soft, deep);
 }
 
-// The land itself, before the light: `hill` is the slope from the relief, -1 to 1, and `inside`
+// The land itself, before the light: `steep` is the slope from the relief, 0 to 1, and `inside`
 // what `woods_at` says of the place; `farmed` is what `banks_at` says.
-fn ground_at(t: vec2<f32>, hill: f32, inside: f32, farmed: f32) -> vec3<f32> {
+fn ground_at(t: vec2<f32>, steep: f32, inside: f32, farmed: f32) -> vec3<f32> {
     let uv = t / u.map_size;
     let base = textureSampleLevel(ground_tex, field_sampler, uv, 0.0);
     let cover = textureSampleLevel(cover_tex, field_sampler, uv, 0.0);
@@ -284,7 +303,6 @@ fn ground_at(t: vec2<f32>, hill: f32, inside: f32, farmed: f32) -> vec3<f32> {
     c = mix(c, vec3<f32>(0.60, 0.65, 0.38), cover.g * 0.25 * broad);
     let wooded = textureDimensions(forest_tex).x > 1u;
     if (!wooded) { c = mix(c, vec3<f32>(0.33, 0.44, 0.28), cover.r * 0.45); }
-    let steep = abs(hill);
     // Plots gather in patches that take about the share of the land under crops, off the slopes.
     // The woods take their part of the land: the plots gather on the rest.
     let tilth = select(base.a, min(base.a / max(1.0 - cover.r, 0.2), 1.0), wooded);
@@ -396,26 +414,32 @@ fn folded(c: vec3<f32>, t: vec2<f32>) -> vec3<f32> {
     return out * (1.0 - 0.24 * u.fold * max(dark.x, dark.y));
 }
 
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    // Where this pixel looks on the sheet, from an eye two heights of the view away
-    // (`Camera::flat`).
+// Where a pixel looks on the sheet, from an eye two heights of the view away (`Camera::flat`), in
+// texels. Sets `texel_per_px`.
+fn spot(uv: vec2<f32>) -> vec2<f32> {
     let lean = vec2<f32>(sin(u.tilt), cos(u.tilt));
-    let up = in.uv.y - 0.5;
+    let up = uv.y - 0.5;
     let deep = 2.0 * lean.y + up * lean.x;
     let y = 2.0 * up / deep;
     let wide = 1.0 - y * lean.x * 0.5;
     texel_per_px = u.texel_per_px * sqrt(wide * 4.0 * lean.y) / deep;
-    let t = u.view_origin + (vec2<f32>((in.uv.x - 0.5) * wide, y) + 0.5) * u.view_size;
+    return u.view_origin + (vec2<f32>((uv.x - 0.5) * wide, y) + 0.5) * u.view_size;
+}
+
+// The map at a pixel, `uv` of the rectangle and `at` on the screen, but for what moves on the
+// water: in `a`, how wet the place is (`shallows`).
+fn sheet(uv: vec2<f32>, at: vec2<f32>) -> vec4<f32> {
+    let t = spot(uv);
     if (t.y < 0.0 || t.y >= u.map_size.y || t.x < 0.0 || t.x >= u.map_size.x) {
         let c = select(BEYOND, desk(t), u.table > 0.0);
-        return vec4<f32>(c * (1.0 - u.dim), 1.0);
+        return vec4<f32>(c * (1.0 - u.dim), 0.0);
     }
+    var wet = 0.0;
     var id: u32;
     var near = vec2<i32>(0, 0);
     if (u.vector == 1u) {
         let size = vec2<f32>(textureDimensions(near_ids));
-        near = vec2<i32>(clamp(in.uv * size, vec2<f32>(0.0), size - 1.0));
+        near = vec2<i32>(clamp(uv * size, vec2<f32>(0.0), size - 1.0));
         id = textureLoad(near_ids, near, 0).r;
     } else {
         id = id_at(t);
@@ -432,7 +456,19 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         let ring2 = 1.0 - smoothstep(0.0, 0.010, abs(d - 0.14));
         col = mix(col, SEA_SHALLOW * 1.25, (ring1 * 0.35 + ring2 * 0.2) * (1.0 - u.ground));
         if (u.ground > 0.0 && d < 0.2) {
-            col = mix(col, SEA_SHALLOW * 1.45, ripples(t, off_coast(t) * 160.0) * u.ground);
+            // From close by the ripples give way to the water itself.
+            var shown = u.ground;
+            if (u.quality > 0u) { shown *= smoothstep(0.045, 0.10, texel_per_px); }
+            if (shown > 0.0) {
+                var off = 0.0;
+                if (u.quality > 0u) { off = off_coast_smooth(t); } else { off = off_coast(t); }
+                col = mix(col, SEA_SHALLOW * 1.45, ripples(t, off * 160.0) * shown);
+            }
+        }
+        if (u.quality > 0u && u.vector == 1u) {
+            let water = shallows(t, uv, col);
+            col = water.rgb;
+            wet = water.a;
         }
         col *= 0.94 + grain * 0.08;
     } else {
@@ -441,6 +477,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         // Terrain: the hillshade is centred on 0.5 (flat). Light faces get warmer and brighter,
         // shadows darker and slightly cooler.
         let hill = (textureSampleLevel(relief_tex, field_sampler, t / u.map_size, 0.0).r - 0.5) * 2.0 * u.relief;
+        var body = vec4<f32>(0.0);
+        if (u.quality > 0u && u.relief > 0.0) { body = volume(t); }
+        let steep = mix(abs(hill), body.z, body.w);
         if (u.ground > 0.0) {
             // The country's colour gathers along its border and coast and lets the ground through
             // inland, never all of it: with no border in sight, the land still says whose it is.
@@ -453,13 +492,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             // So do the farms of a desert.
             let farmed = banks_at(t, river.g);
             let wash = 0.46 - 0.24 * max(trees, farmed) + (0.46 + 0.10 * trees) * exp(-inland / 11.0);
-            col = mix(col, mix(ground_at(t, hill, inside, farmed), col, wash), u.ground);
+            var land = ground_at(t, steep, inside, farmed);
+            if (u.quality > 1u) { land = soil(t, land); }
+            col = mix(col, mix(land, col, wash), u.ground);
         }
         // Small departures are scanning noise on plains: fade them out, keep slopes and ridges.
-        let lit = clamp(hill * 1.5, -1.0, 1.0) * smoothstep(0.04, 0.22, abs(hill));
+        let wide = clamp(hill * 1.5, -1.0, 1.0) * smoothstep(0.04, 0.22, abs(hill));
+        let lit = mix(wide, body.x, body.w);
         col = col * (1.0 + lit * 0.55);
         col = mix(col, SUNLIT, max(lit, 0.0) * 0.20);
         col = col * mix(vec3<f32>(1.0), SHADOW_TINT, max(-lit, 0.0) * 0.5);
+        col *= 1.0 - body.y * body.w;
+        if (u.quality > 1u && u.vector == 1u) { col = beach(t, uv, col, steep); }
         // Darker rim just inside every border, like ink soaked into paper.
         let rim = 1.0 - smoothstep(0.0, 0.10, field.g);
         col = mix(col, col * 0.72, rim * 0.55);
@@ -476,13 +520,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         } else if (mark < 0.75) {
             // A lens asks for hatching (customs ties in the blocs lens): stripes the other way
             // from the colonies', so both read where they meet.
-            let stripe = fract((in.pos.x - in.pos.y) / 7.0);
+            let stripe = fract((at.x - at.y) / 7.0);
             let ink = smoothstep(0.30, 0.38, stripe) * (1.0 - smoothstep(0.62, 0.70, stripe));
             col = mix(col, col * 0.62, ink * 0.85);
         }
         if (u.plain == 0u && is_colony(id)) {
             // Colonies: same colour as the owner, with diagonal hatching in screen space.
-            let stripe = fract((in.pos.x + in.pos.y) / 9.0);
+            let stripe = fract((at.x + at.y) / 9.0);
             let ink = smoothstep(0.30, 0.38, stripe) * (1.0 - smoothstep(0.62, 0.70, stripe));
             col = mix(col, col * 0.74, ink * 0.75);
         }
@@ -516,7 +560,9 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         // Over the ink and under the country's outline, which stays whole.
         col = glow(col, max(edge.b * 2.0 - 1.0, 0.0));
         col = mix(col, GOLD, edge.a);
-        return vec4<f32>(folded(col, t) * (1.0 - u.dim), 1.0);
+        // The line of the coast stays over the water.
+        if (max(edge.r, edge.a) > 0.25) { wet = 0.0; }
+        return vec4<f32>(folded(col, t) * (1.0 - u.dim), wet);
     }
 
     // Borders, kept about 1.3 screen pixels wide at every zoom.
@@ -564,5 +610,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         }
     }
 
-    return vec4<f32>(folded(col, t) * (1.0 - u.dim), 1.0);
+    return vec4<f32>(folded(col, t) * (1.0 - u.dim), 0.0);
 }
