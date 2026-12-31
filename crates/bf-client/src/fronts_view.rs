@@ -670,11 +670,8 @@ impl Army<'_> {
             for to in self.goals() {
                 let stand = Stand::from(to);
                 let there = if from.1 == stand {
-                    // Its order taken back: the step still counts a week.
-                    Arrival::In {
-                        weeks: 1,
-                        by_sea: false,
-                    }
+                    // Its order taken back: it never left.
+                    Arrival::There
                 } else if let Some(net) = &net {
                     let mut sent = open.clone();
                     sent.list.retain(|x| x.id != c.id);

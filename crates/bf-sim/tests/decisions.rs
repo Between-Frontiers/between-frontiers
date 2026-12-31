@@ -276,7 +276,17 @@ fn a_campaign_with_the_record_runs_as_one_without_it() {
     assert_eq!(laws.len(), 1);
     assert_eq!(laws[0].ordered, Some(Date::new(1925, 3, 20)));
     assert_eq!(laws[0].date, Date::new(1925, 4, 1));
-    assert_eq!(of(|d| matches!(d, Decision::Method { .. })).len(), 1);
+    // The order for a method reaches the world, and the record tells it.
+    let methods = of(|d| matches!(d, Decision::Method { .. }));
+    let [change] = &methods[..] else {
+        panic!("{methods:?}")
+    };
+    let Decision::Method { kind, to, .. } = change.what else {
+        unreachable!()
+    };
+    assert_eq!(to, Some(0));
+    assert_eq!(change.ordered, Some(Date::new(1925, 7, 10)));
+    assert!(w.industry.methods[ci].contains(&(kind, 0)));
     let works = of(|d| matches!(d, Decision::Works { .. }));
     assert!(!works.is_empty());
     for e in works {

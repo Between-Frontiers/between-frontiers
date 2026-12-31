@@ -283,9 +283,10 @@ const PAGES: &[Page] = &[
             ),
         ],
     ),
+    page("supply_terms.rs", 1, &[("supply-goods", Tools)]),
     page(
         "troops.rs",
-        5,
+        6,
         &[
             ("the divisions of a group", Own),
             (
@@ -381,6 +382,7 @@ const NO_LONG_LIST: &[&str] = &[
     "seek.rs",
     "shortcuts_chip.rs",
     "state_panel.rs",
+    "state_sale.rs",
     "tax_folder.rs",
     "tech_unlocks.rs",
     "tiles.rs",

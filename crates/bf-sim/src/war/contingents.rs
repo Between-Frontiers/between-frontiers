@@ -645,6 +645,12 @@ impl CountryContingents {
                 continue;
             }
             self.estimated = false;
+            // Not left yet and sent back to where it stands: its order is taken back, as in
+            // [`Self::send`], and it never leaves the line.
+            if c.from == Some(to) {
+                c.stay();
+                continue;
+            }
             c.march = None;
             if to == Stand::Idle {
                 c.transit = 0;
