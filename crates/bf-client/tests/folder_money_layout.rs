@@ -96,7 +96,7 @@ fn at_lever(h: &mut Harness<'_, bf_client::App>, lever: &str, bonds: &str) {
         Tab::Money
     };
     let now = match &h.state().screen {
-        bf_client::app::Screen::Game(g) => g.government_tab(),
+        bf_client::screens::Screen::Game(g) => g.government_tab(),
         _ => None,
     };
     if now == Some(want) {

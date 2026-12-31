@@ -121,7 +121,7 @@ impl Purse {
             lacks: (revenue * Self::SAFE_WEEKS - cash).max(0.0),
             at_sight: f(bf_sim::treaty_table::at_sight(world, tag).total()),
             debt: f(m.money.total_debt()) / gdp,
-            defaults: u16::try_from(m.money.defaults).unwrap_or(u16::MAX),
+            defaults: m.money.defaults,
         })
     }
 }
