@@ -15,23 +15,30 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: campo1
-            sha: '476f7f1b19519b6dfe8d6db13c0774a0f22f7c56'
-            part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test profiles --test wiki_reference --test world_schema --test command_order --test laws_take_hold --test who_governs --test tech_orders'
-          - branch: campo1
-            sha: '476f7f1b19519b6dfe8d6db13c0774a0f22f7c56'
+          - branch: supply12
+            sha: '76f833be37517f141983a2b2d941a8c1a45f4a6c'
             part: client
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client -p bf-ui-kit --lib --test drawing_ratchet --test style_tokens --test folder_trade --test build_balance --test buildings_search --test build_lens_clicks --test build_orders --test contingents_layout --test counter_own_offer --test desk_objects --test first_month --test front_lines --test fronts_layout --test generation_choice_screen --test levers_by_folder --test literacy_campaign --test method_icons --test methods_layout --test newborn_country --test occupied_land --test peace_table --test primary_balance --test refused_order_notice --test research_order_sheet --test tax_orders --test trade_lens_clicks --test urgent_pause --test works_truth  --test folder_treasury_layout --test primary_balance'
-          - branch: campo1
-            sha: '476f7f1b19519b6dfe8d6db13c0774a0f22f7c56'
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --lib --test drawing_ratchet --test style_tokens --test supply_contract_table --test supply_in_force --test treaty_drag --test supply_layout --test build_balance --test buildings_search --test build_lens_clicks --test build_orders --test contingents_layout --test counter_own_offer --test desk_objects --test first_month --test front_lines --test fronts_layout --test generation_choice_screen --test levers_by_folder --test literacy_campaign --test method_icons --test methods_layout --test newborn_country --test occupied_land --test peace_table --test primary_balance --test refused_order_notice --test research_order_sheet --test tax_orders --test trade_lens_clicks --test urgent_pause --test works_truth'
+          - branch: supply12
+            sha: '76f833be37517f141983a2b2d941a8c1a45f4a6c'
             part: clippy
-            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-ui-kit -p bf-bench --tests -- -D warnings'
-          - branch: campo1
-            sha: '476f7f1b19519b6dfe8d6db13c0774a0f22f7c56'
-            part: rd1-10
-            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+            args: 'clippy --release --locked -j 3 --keep-going -p bf-client -p bf-ui-kit -p bf-sim --tests -- -D warnings'
+          - branch: supply12
+            sha: '76f833be37517f141983a2b2d941a8c1a45f4a6c'
+            part: sim
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test profiles --test wiki_reference --test supply_offer --test supply_deal --test supply_contracts --test order_dates --test order_refusals'
+          - branch: sale12
+            sha: 'd037959dc736e21ed2f487a6b9479f87fb6ebd49'
+            part: sim
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --test profiles --test wiki_reference --test state_sales --test order_dates --test order_refusals'
+          - branch: sale12
+            sha: 'd037959dc736e21ed2f487a6b9479f87fb6ebd49'
+            part: client
+            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --test state_sale_layout --test folder_treasury_layout --test build_balance --test buildings_search --test build_lens_clicks --test build_orders --test contingents_layout --test counter_own_offer --test desk_objects --test first_month --test front_lines --test fronts_layout --test generation_choice_screen --test levers_by_folder --test literacy_campaign --test method_icons --test methods_layout --test newborn_country --test occupied_land --test peace_table --test primary_balance --test refused_order_notice --test research_order_sheet --test tax_orders --test trade_lens_clicks --test urgent_pause --test works_truth'
+          - branch: contratos3
+            sha: '2cb85fbbc5433c38ac7f08482642d9c774ddfd7c'
+            part: probe
+            args: 'test --release --locked -j 3 -p bf-sim --test supply_probe -- --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
