@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 
 use bf_sim::game::GameWorld;
+use bf_sim::treaty_table;
 use bf_sim::war::Stage;
 use bf_sim::war::third::CallSide;
 use laplace_schelling::calendar::Date;
@@ -28,8 +29,9 @@ pub struct Urgent {
     pub days: Option<i64>,
 }
 
-/// Everything urgent that waits for `me`, the peace first.
-pub fn waiting(world: &GameWorld, me: &str, date: Date) -> Vec<Urgent> {
+/// Everything urgent that waits for `me`, the peace first. `stays`: `Switches::peace_request_stays`,
+/// with which a request of peace in doubt goes before the table's deadline.
+pub fn waiting(world: &GameWorld, me: &str, date: Date, stays: bool) -> Vec<Urgent> {
     let c = &world.war.conflicts;
     let table = &world.treaties.table.open;
     if table.is_empty() && c.crises.is_empty() && c.calls.is_empty() {
@@ -45,7 +47,9 @@ pub fn waiting(world: &GameWorld, me: &str, date: Date) -> Vec<Urgent> {
     let is_me = |i: Option<&u16>| i.is_some_and(|i| usize::from(*i) == mine);
     let mut out = Vec::new();
     for p in table.iter().filter(|p| p.to == me) {
-        let days = p.deadline.to_days() - date.to_days();
+        let back = stays.then(|| treaty_table::taken_back(world, p, date));
+        let last = back.flatten().unwrap_or(p.deadline);
+        let days = last.to_days() - date.to_days();
         // Only the leaders of the two sides sign the peace.
         let ends_war = c.wars.iter().any(|w| {
             let (a, b) = (w.side_a.first(), w.side_b.first());

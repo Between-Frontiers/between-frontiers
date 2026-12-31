@@ -1011,12 +1011,7 @@ pub fn read(
         request: treaty_table::request(world, &p.from, me)
             .filter(|r| cat.request_stays && r.id == p.id)
             .map(|r| {
-                if treaty_table::doubts(r, date) {
-                    let last = 7 * i64::from(treaty_table::DOUBT_WEEKS);
-                    Request::Doubts(Date::from_days(r.deadline.to_days() - last))
-                } else {
-                    Request::Stays
-                }
+                treaty_table::taken_back(world, r, date).map_or(Request::Stays, Request::Doubts)
             }),
     };
     let incoming = t

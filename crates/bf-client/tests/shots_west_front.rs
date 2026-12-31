@@ -28,24 +28,9 @@ fn settle(h: &mut egui_kittest::Harness<'_, bf_client::App>) {
     }
 }
 
-/// The third week of the war, `me` played, or its last week if Germany gives up before.
+/// The third week of the war, `me` played. The player's side declared it: an attacker without a
+/// player that faces three times its power goes home in the first week.
 fn third_week(d: &GameData, me: &str) -> Session {
-    let (mut s, mut days) = after(d, me, 21);
-    while !at_war(&s) {
-        days = days.checked_sub(1).expect("a day of war");
-        (s, _) = after(d, me, days);
-    }
-    println!("{me}: day {days} of the war");
-    s
-}
-
-fn at_war(s: &Session) -> bool {
-    let (ger, fra) = (index(s, "GER"), index(s, "FRA"));
-    s.world().war.conflicts.at_war(ger, fra)
-}
-
-/// `days` days into the war, `me` played.
-fn after(d: &GameData, me: &str, days: u32) -> (Session, u32) {
     let start = Date::new(1925, 1, 1);
     let mut s = Session::new(d.new_world(), 1925, start, 2, Some(d.rules()));
     s.submit(GameCommand::ChoosePlayer { tag: me.into() });
@@ -53,6 +38,10 @@ fn after(d: &GameData, me: &str, days: u32) -> (Session, u32) {
     let today = s.clock().date;
     let ger = index(&s, "GER");
     let foes = ["FRA", "BEL", "CZE", "POL"].map(|t| index(&s, t)).to_vec();
+    let (by, on) = match me {
+        "GER" => (vec![ger], foes),
+        _ => (foes, vec![ger]),
+    };
     let none = Proposal {
         side_a: Vec::new(),
         side_b: Vec::new(),
@@ -61,11 +50,16 @@ fn after(d: &GameData, me: &str, days: u32) -> (Session, u32) {
         notice_years: 0,
     };
     let w = s.sim.world_mut();
-    bf_sim::war::crisis::open_war(w, vec![ger], foes, u32::MAX, none, today, false);
-    for _ in 0..days {
+    bf_sim::war::crisis::open_war(w, by, on, u32::MAX, none, today, false);
+    for _ in 0..21 {
         s.sim.step();
     }
-    (s, days)
+    let fra = index(&s, "FRA");
+    assert!(
+        s.world().war.conflicts.at_war(ger, fra),
+        "{me}: the war is over"
+    );
+    s
 }
 
 fn index(s: &Session, tag: &str) -> u16 {
