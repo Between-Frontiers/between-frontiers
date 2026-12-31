@@ -71,6 +71,15 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
         if w.payments.year > year {
             for (tag, i) in &idx {
                 let (m, y) = (&ms[*i], sums[*i]);
+                println!(
+                    "PLAN,{year},{tag},{:.5e},{:.5e},{:.5e},{:.5e}",
+                    f(Fixed::from_raw(
+                        bf_sim::econ::week::TAKEN[*i].load(std::sync::atomic::Ordering::Relaxed)
+                    )),
+                    f(m.pool),
+                    f(m.treasury),
+                    f(m.gdp_last_year),
+                );
                 let l = w.payments.markets.get(*i).map(|p| p.last_year);
                 let l = l.unwrap_or_default();
                 let gdp = f(m.gdp_last_year).max(1.0);
