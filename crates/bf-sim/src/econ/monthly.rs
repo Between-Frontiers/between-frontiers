@@ -2403,6 +2403,48 @@ const ABROAD_KINDS: usize = 8;
 /// Levels a fund starts abroad in a month, at most.
 const MAX_ABROAD: i64 = MAX_BUILDS as i64;
 
+/// The yearly return a foreign owner asks each country for the risk that it takes the plant: past
+/// expropriations and, with `share_risk` (`Switches::host_share_risk`), the foreign share of
+/// its levels.
+pub(super) fn taking_premiums(world: &GameWorld, year: i32, share_risk: bool) -> Vec<Fixed> {
+    use crate::foreign_capital::{Expropriation, expropriation_premium};
+    let econ = &world.econ;
+    let nm = econ.markets.len();
+    let premium: Vec<Fixed> = (0..nm)
+        .map(|mi| {
+            let past: Vec<Expropriation> = world
+                .foreign
+                .expropriations
+                .iter()
+                .filter(|e| usize::from(e.host) == mi)
+                .map(|e| Expropriation {
+                    years_ago: i64::from(year - e.year),
+                    share: e.share,
+                })
+                .collect();
+            expropriation_premium(&past)
+        })
+        .collect();
+    // The host's risk for its foreign share: what foreign stakes hold of its levels.
+    if share_risk {
+        let mut total = vec![0i64; nm];
+        for r in &econ.regions {
+            total[usize::from(r.market)] += r.plants.iter().map(|p| p.levels).sum::<i64>();
+        }
+        let mut foreign = vec![0i64; nm];
+        for (k, l) in &world.foreign.stakes {
+            foreign[usize::from(econ.regions[k.region as usize].market)] += *l;
+        }
+        premium
+            .iter()
+            .enumerate()
+            .map(|(m, p)| *p + crate::foreign_capital::host_share_premium(foreign[m], total[m]))
+            .collect()
+    } else {
+        premium
+    }
+}
+
 /// The levels each fund builds abroad this month with what it has left after building at home
 /// (`docs/foreign-capital.pt-BR.md`, section 3). A site is a kind the fund's country runs full
 /// at home, in one of the open countries' states with the most idle hands; the contract
@@ -2424,9 +2466,7 @@ fn abroad(
     // the host's risk for its foreign share (`Switches::host_share_risk`).
     (brake, owner_share, share_risk): (bool, Fixed, bool),
 ) -> (Vec<Build>, Vec<Outflow>, Vec<HostRoom>) {
-    use crate::foreign_capital::{
-        Expropriation, Openness, Site, allocate_capped, expropriation_premium,
-    };
+    use crate::foreign_capital::{Openness, Site, allocate_capped};
     let (abroad_cap, max_inflow) = crate::foreign_capital::caps(brake);
     let econ = &world.econ;
     let nm = econ.markets.len();
@@ -2485,39 +2525,7 @@ fn abroad(
             }
         }
     }
-    let premium: Vec<Fixed> = (0..nm)
-        .map(|mi| {
-            let past: Vec<Expropriation> = world
-                .foreign
-                .expropriations
-                .iter()
-                .filter(|e| usize::from(e.host) == mi)
-                .map(|e| Expropriation {
-                    years_ago: i64::from(year - e.year),
-                    share: e.share,
-                })
-                .collect();
-            expropriation_premium(&past)
-        })
-        .collect();
-    // The host's risk for its foreign share: what foreign stakes hold of its levels.
-    let premium: Vec<Fixed> = if share_risk {
-        let mut total = vec![0i64; nm];
-        for r in &econ.regions {
-            total[usize::from(r.market)] += r.plants.iter().map(|p| p.levels).sum::<i64>();
-        }
-        let mut foreign = vec![0i64; nm];
-        for (k, l) in &world.foreign.stakes {
-            foreign[usize::from(econ.regions[k.region as usize].market)] += *l;
-        }
-        premium
-            .iter()
-            .enumerate()
-            .map(|(m, p)| *p + crate::foreign_capital::host_share_premium(foreign[m], total[m]))
-            .collect()
-    } else {
-        premium
-    };
+    let premium = taking_premiums(world, year, share_risk);
     let existing = |ri: usize, kind: usize| -> i64 {
         econ.regions[ri].levels_of(kind as u16)
             + queued[ri]

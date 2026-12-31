@@ -4,7 +4,9 @@
 //! the fund has the money, and the levels stay in the plant as the owners'. The price of a level
 //! is what it is expected to earn its owners in a year over the least return the country's money
 //! asks ([`super::monthly::hurdle`]), never above what it would cost to put up again. Below the
-//! seller's own floor the month's lot waits.
+//! seller's own floor the month's lot waits. With `Switches::foreign_flow` the funds of the other
+//! countries bid too, where the law on foreign capital lets them: each level goes to the best
+//! price, and one sold abroad becomes a stake of its buyer (`crate::foreign_stakes`).
 //!
 //! Money only changes hands: what leaves the fund enters the treasury, in a line of its own of
 //! the budget (`Budget::state_sales`), outside the revenue the taxes and the reserve are set by.
@@ -16,9 +18,11 @@ use laplace_schelling::{Fixed, HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
 use super::catalogue::Catalogue;
-use super::monthly::{committed, hurdle, market_wages, method_capital, wires};
+use super::monthly::{committed, hurdle, market_wages, method_capital, taking_premiums, wires};
 use super::plant_tfp;
 use super::week::ECON;
+use crate::foreign_capital::{Handover, Openness, Site, site_return_for};
+use crate::foreign_stakes::{PLANNED_OWNERSHIP, Stake};
 use crate::game::GameWorld;
 
 /// The floor a sale starts with, in thousandths of what the level would cost to put up again: a
@@ -129,7 +133,7 @@ pub enum Hold {
     Loss,
     /// Worth less than the seller's floor.
     BelowFloor,
-    /// The fund has not the money for one.
+    /// No fund that would pay the floor has the money for one.
     NoMoney,
 }
 
@@ -146,17 +150,29 @@ pub struct Worth {
     pub price: Fixed,
 }
 
+/// What a fund offers for a level, and how many it takes of the month's lot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bid {
+    /// The buyer's country: the seller's own, or one whose fund invests abroad.
+    pub buyer: u16,
+    pub price: Fixed,
+    /// Its money for the state's levels here this month.
+    pub cash: Fixed,
+    pub levels: i64,
+}
+
 /// The sale of a state's levels as the month would treat it, for the screen and for the month
 /// itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Reading {
     /// The state's levels there.
     pub own: i64,
+    /// By the account of the country's own fund.
     pub worth: Worth,
     /// The least the seller takes for a level.
     pub floor: Fixed,
-    /// The fund's money for it this month, and the levels that go.
-    pub cash: Fixed,
+    /// The funds that would pay the floor, the best price first, and the levels that go in all.
+    pub bids: Vec<Bid>,
     pub goes: i64,
     /// What the treasury loses in a year with each level, or is rid of below zero.
     pub treasury_yearly: Fixed,
@@ -175,6 +191,21 @@ pub struct SaleRule {
     pub loop_fix: bool,
     pub fear_keeps: bool,
     pub occupied_works: bool,
+    /// `Switches::foreign_flow`: the funds of other countries buy too, under the terms of their
+    /// new works abroad (`capital_brake`, `capital_local_payout`, `host_share_risk`).
+    pub foreign: Option<ForeignRule>,
+}
+
+/// The terms of a fund that buys abroad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ForeignRule {
+    /// The part of a fund's free money that may leave its country, and the part of the host's
+    /// GDP that may come in within a year.
+    pub cap: Fixed,
+    pub inflow: Fixed,
+    /// The part of a plant's profit its owner takes.
+    pub owner_share: Fixed,
+    pub share_risk: bool,
 }
 
 impl SaleRule {
@@ -191,6 +222,47 @@ impl SaleRule {
             loop_fix: switches.construction_loop_fix,
             fear_keeps: switches.fear_keeps_money,
             occupied_works: switches.occupied_works,
+            foreign: switches.foreign_flow.then(|| {
+                let (cap, inflow) = crate::foreign_capital::caps(switches.capital_brake);
+                ForeignRule {
+                    cap,
+                    inflow,
+                    owner_share: if switches.capital_local_payout {
+                        crate::foreign_capital::LOCAL_PAYOUT_OWNER_SHARE
+                    } else {
+                        Fixed::ONE
+                    },
+                    share_risk: switches.host_share_risk,
+                }
+            }),
+        }
+    }
+}
+
+/// What the funds have left for the state's levels this month, as the orders are served.
+pub struct Purse {
+    /// By buyer: its money in all, and the part of it that may leave the country.
+    funds: Vec<(Fixed, Fixed)>,
+    /// By seller: the foreign money it may still take in.
+    rooms: Vec<Fixed>,
+}
+
+impl Purse {
+    fn has(&self, buyer: u16, seller: u16) -> Fixed {
+        let (all, abroad) = self.funds[usize::from(buyer)];
+        if buyer == seller {
+            all
+        } else {
+            all.min(abroad).min(self.rooms[usize::from(seller)])
+        }
+    }
+
+    fn pay(&mut self, buyer: u16, seller: u16, money: Fixed) {
+        let fund = &mut self.funds[usize::from(buyer)];
+        fund.0 -= money;
+        if buyer != seller {
+            fund.1 -= money;
+            self.rooms[usize::from(seller)] -= money;
         }
     }
 }
@@ -203,10 +275,13 @@ pub struct Eyes<'a> {
     wages: Vec<Fixed>,
     scarce: Option<Vec<Fixed>>,
     stopped: Option<Vec<bool>>,
+    /// The premium of each host for the plants it may take (`monthly::taking_premiums`); empty
+    /// where only the country's own fund buys.
+    premiums: Vec<Fixed>,
 }
 
 impl<'a> Eyes<'a> {
-    pub fn new(rule: &'a SaleRule, world: &'a GameWorld) -> Self {
+    pub fn new(rule: &'a SaleRule, world: &'a GameWorld, year: i32) -> Self {
         let (cat, econ) = (&*rule.cat, &world.econ);
         let markets = econ.markets.len();
         Self {
@@ -219,6 +294,8 @@ impl<'a> Eyes<'a> {
             stopped: (rule.occupied_works)
                 .then(|| super::construction::stopped(world))
                 .flatten(),
+            premiums: (rule.foreign)
+                .map_or(Vec::new(), |f| taking_premiums(world, year, f.share_risk)),
         }
     }
 
@@ -234,6 +311,86 @@ impl<'a> Eyes<'a> {
             free = super::confidence::open_to_works(fear, free, cat.works_in_fear);
         }
         (free * FUND_SHARE).max(Fixed::ZERO)
+    }
+
+    /// Every fund's money for the month. A country takes in foreign money for its levels up to
+    /// half of the month's room for it: the other half is for new works.
+    pub fn purse(&self) -> Purse {
+        let markets = &self.world.econ.markets;
+        let (cap, inflow) = (self.rule.foreign).map_or(Default::default(), |f| (f.cap, f.inflow));
+        Purse {
+            funds: (0..markets.len())
+                .map(|mi| {
+                    let cash = self.cash(mi);
+                    (cash, cash * cap)
+                })
+                .collect(),
+            rooms: (markets.iter())
+                .map(|m| (m.gdp_last_year * inflow / 12 * FUND_SHARE).max(Fixed::ZERO))
+                .collect(),
+        }
+    }
+
+    /// The return a foreign owner asks in region `ri` beyond what it gets at home: the law on
+    /// foreign capital, the money sent home and the risk of losing the plant, as for a new work
+    /// there. `None` where the law lets no foreigner in.
+    fn foreign_risk(&self, ri: usize) -> Option<Fixed> {
+        let r = &self.world.econ.regions[ri];
+        let laws = self.world.econ.markets[usize::from(r.market)].laws.of(r);
+        let openness = Openness::from_pull(laws.foreign_investment);
+        if openness.is_closed() {
+            return None;
+        }
+        // Only the premiums count: they do not depend on what the plant makes.
+        let site = Site {
+            dest: r.market,
+            value_added: Fixed::ONE,
+            capital_years: None,
+            workers: 0,
+            wage: Fixed::ZERO,
+            reach: Fixed::ONE,
+            freight: Fixed::ZERO,
+            expropriation: self.premiums[usize::from(r.market)],
+            relation: Fixed::ZERO,
+            diaspora: Fixed::ZERO,
+            openness,
+            room: Fixed::ZERO,
+        };
+        let ret = site_return_for(&site, Fixed::ONE);
+        Some(ret.gross - ret.net)
+    }
+
+    /// What each fund would pay for a level of `kind` in region `ri` that is worth `worth` to the
+    /// country's own: the best price first, the country's own fund first among equals. A foreign
+    /// fund buys only a kind its own country runs, from a country it is not at war with.
+    fn prices(&self, ri: usize, kind: u16, worth: &Worth) -> Vec<(u16, Fixed)> {
+        let econ = &self.world.econ;
+        let seller = econ.regions[ri].market;
+        let mut out = vec![(seller, worth.price)];
+        if let Some(f) = self.rule.foreign
+            && let Some(risk) = self.foreign_risk(ri)
+        {
+            let mut runs = vec![false; econ.markets.len()];
+            for r in &econ.regions {
+                runs[usize::from(r.market)] |= r.levels_of(kind) > 0;
+            }
+            for (o, m) in econ.markets.iter().enumerate() {
+                let buyer = o as u16;
+                if buyer == seller
+                    || !runs[o]
+                    || m.laws.effects[0].state_ownership >= PLANNED_OWNERSHIP
+                    || self.world.war.conflicts.at_war(buyer, seller)
+                {
+                    continue;
+                }
+                let least = hurdle(m) * f.owner_share + risk;
+                let price = priced(worth.yearly * f.owner_share, least, worth.rebuild);
+                out.push((buyer, price));
+            }
+            out[1..].sort_by_key(|&(buyer, price)| (std::cmp::Reverse(price), buyer));
+            out.sort_by_key(|&(_, price)| std::cmp::Reverse(price));
+        }
+        out
     }
 
     /// What a level of plant `pi` in region `ri` is worth, by the fund's own account of a new work:
@@ -258,14 +415,7 @@ impl<'a> Eyes<'a> {
         let new = method_capital(cat, kind, method, tfp) + wires(cat, kind, p.method, tfp);
         let worn = (p.wear / p.levels.max(1)).clamp(Fixed::ZERO, Fixed::ONE);
         let rebuild = new * (Fixed::ONE - worn);
-        let price = if yearly <= Fixed::ZERO {
-            Fixed::ZERO
-        } else if least_return <= Fixed::ZERO {
-            // Euphoria that asks for no return at all pays the cost.
-            rebuild
-        } else {
-            (yearly / least_return).min(rebuild)
-        };
+        let price = priced(yearly, least_return, rebuild);
         Worth {
             yearly,
             least_return,
@@ -274,13 +424,12 @@ impl<'a> Eyes<'a> {
         }
     }
 
-    /// How a lot of `levels` at `floor` would go this month with `cash` in the fund.
-    pub fn read(&self, ri: usize, kind: u16, levels: i64, floor: u16, cash: Fixed) -> Reading {
+    /// How a lot of `levels` at `floor` would go this month with what `purse` has left.
+    pub fn read(&self, ri: usize, kind: u16, levels: i64, floor: u16, purse: &Purse) -> Reading {
         let world = self.world;
         let r = &world.econ.regions[ri];
         let mut out = Reading {
             own: world.industry.state_level(ri, kind).min(r.levels_of(kind)),
-            cash,
             ..Reading::default()
         };
         let held = self.stopped.as_ref().is_some_and(|s| s[ri]);
@@ -305,23 +454,53 @@ impl<'a> Eyes<'a> {
         let p = &r.plants[pi];
         let all = p.profit * 52 / p.levels.max(1);
         out.treasury_yearly = all * (Fixed::ONE - laws.state_ownership);
-        out.hold = if laws.state_ownership >= crate::foreign_stakes::PLANNED_OWNERSHIP {
+        out.hold = if laws.state_ownership >= PLANNED_OWNERSHIP {
             Some(Hold::Planned)
         } else if held {
             Some(Hold::Occupied)
         } else if out.worth.price <= Fixed::ZERO {
             Some(Hold::Loss)
-        } else if out.worth.price < out.floor {
-            Some(Hold::BelowFloor)
-        } else if out.worth.price > cash {
-            Some(Hold::NoMoney)
         } else {
             None
         };
-        if out.hold.is_none() {
-            out.goes = here.min(lot).min((cash / out.worth.price).to_int_floor());
+        if out.hold.is_some() {
+            return out;
+        }
+        let mut left = here.min(lot);
+        for (buyer, price) in self.prices(ri, kind, &out.worth) {
+            if price <= Fixed::ZERO || price < out.floor {
+                break;
+            }
+            let cash = purse.has(buyer, r.market);
+            let levels = left.min((cash / price).to_int_floor()).max(0);
+            left -= levels;
+            out.goes += levels;
+            out.bids.push(Bid {
+                buyer,
+                price,
+                cash,
+                levels,
+            });
+        }
+        if out.bids.is_empty() {
+            out.hold = Some(Hold::BelowFloor);
+        } else if out.goes == 0 {
+            out.hold = Some(Hold::NoMoney);
         }
         out
+    }
+}
+
+/// The price of a level that earns `yearly` for a buyer that asks `least` a year of its money:
+/// never above `rebuild`, nothing at a loss.
+fn priced(yearly: Fixed, least: Fixed, rebuild: Fixed) -> Fixed {
+    if yearly <= Fixed::ZERO {
+        Fixed::ZERO
+    } else if least <= Fixed::ZERO {
+        // Euphoria that asks for no return at all pays the cost.
+        rebuild
+    } else {
+        (yearly / least).min(rebuild)
     }
 }
 
@@ -330,10 +509,11 @@ pub struct StateSalesMonth {
     pub rule: SaleRule,
 }
 
-/// What an order sold: its place in the list, levels and money.
+/// What an order sold to one buyer: its place in the list, levels and money.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Sold {
     order: usize,
+    buyer: u16,
     levels: i64,
     money: Fixed,
 }
@@ -349,41 +529,56 @@ impl System<GameWorld> for StateSalesMonth {
     fn access(&self) -> Access {
         Access::new().read(ECON).write(ECON)
     }
-    fn compute(&self, _ctx: &TickCtx, world: &GameWorld) -> Vec<Sold> {
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> Vec<Sold> {
         let orders = &world.state_sales.orders;
         if orders.is_empty() {
             return Vec::new();
         }
-        let eyes = Eyes::new(&self.rule, world);
-        let mut cash: std::collections::BTreeMap<u16, Fixed> = Default::default();
+        let eyes = Eyes::new(&self.rule, world, ctx.date.year);
+        let mut purse = eyes.purse();
         let mut out = Vec::new();
         for (order, s) in orders.iter().enumerate() {
             let ri = s.region as usize;
             if !(world.econ.regions.get(ri)).is_some_and(|r| r.market == s.country) {
                 continue;
             }
-            let left = (cash.entry(s.country)).or_insert_with(|| eyes.cash(usize::from(s.country)));
-            let reading = eyes.read(ri, s.kind, s.lot(), s.floor, *left);
-            if reading.goes > 0 {
-                let money = reading.worth.price * reading.goes;
-                *left -= money;
+            let reading = eyes.read(ri, s.kind, s.lot(), s.floor, &purse);
+            for bid in reading.bids.iter().filter(|b| b.levels > 0) {
+                let money = bid.price * bid.levels;
+                purse.pay(bid.buyer, s.country, money);
                 out.push(Sold {
                     order,
-                    levels: reading.goes,
+                    buyer: bid.buyer,
+                    levels: bid.levels,
                     money,
                 });
             }
         }
         out
     }
-    fn apply(&self, _ctx: &TickCtx, changes: Vec<Sold>, world: &mut GameWorld) {
+    fn apply(&self, ctx: &TickCtx, changes: Vec<Sold>, world: &mut GameWorld) {
         for c in changes {
             let s = &mut world.state_sales.orders[c.order];
             s.sold += c.levels;
             s.received += c.money;
             (world.industry).add_state_level(s.region as usize, s.kind, -c.levels);
-            let m = &mut world.econ.markets[usize::from(s.country)];
-            m.pool -= c.money;
+            let (owner, host) = (usize::from(c.buyer), usize::from(s.country));
+            world.econ.markets[owner].pool -= c.money;
+            if owner != host {
+                let year = ctx.date.year;
+                (world.payments).record_investment(year, owner, host, c.money);
+                world.foreign.add(Stake {
+                    region: s.region,
+                    kind: s.kind,
+                    owner: c.buyer,
+                    levels: c.levels,
+                    built: year,
+                    partner: Fixed::ZERO,
+                    term: 0,
+                    handover: Handover::Never,
+                });
+            }
+            let m = &mut world.econ.markets[host];
             m.treasury += c.money;
             m.budget.state_sales += c.money;
         }

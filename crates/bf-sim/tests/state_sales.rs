@@ -1,7 +1,8 @@
 //! The state sells levels of its own (`Switches::state_sales`, docs/economy.pt-BR.md, "Vender o que é
 //! do Estado"), on the real scenario: the month's lot goes to the country's fund at the month's
 //! price, what leaves the fund enters the treasury, the plant keeps its levels, and the lot waits
-//! below the seller's floor, at a loss, without money and in a planned economy.
+//! below the seller's floor, at a loss, without money and in a planned economy. With foreign
+//! capital in the game the best price buys, and a buyer from abroad gets a stake in the plant.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -43,7 +44,7 @@ fn case(d: &GameData) -> (Session, usize, u16) {
         .position(|(_, c)| c.tag == "FRA")
         .unwrap();
     let rule = rule(d);
-    let eyes = Eyes::new(&rule, w);
+    let eyes = Eyes::new(&rule, w, 1925);
     let (ri, kind) = (w.econ.regions.iter().enumerate())
         .filter(|(_, r)| usize::from(r.market) == fra)
         .find_map(|(ri, r)| {
@@ -71,8 +72,8 @@ fn market(w: &GameWorld, ri: usize) -> usize {
 
 fn read(d: &GameData, w: &GameWorld, ri: usize, kind: u16, floor: u16) -> Reading {
     let rule = rule(d);
-    let eyes = Eyes::new(&rule, w);
-    eyes.read(ri, kind, 2, floor, eyes.cash(market(w, ri)))
+    let eyes = Eyes::new(&rule, w, 1925);
+    eyes.read(ri, kind, 2, floor, &eyes.purse())
 }
 
 fn month(d: &GameData, w: &mut GameWorld) {
@@ -195,4 +196,57 @@ fn the_player_sells_and_takes_it_back() {
     assert_eq!(played(true, false), (OWN - 6, true));
     assert_eq!(played(true, true), (OWN - 2, false));
     assert_eq!(played(false, false), (OWN, false));
+}
+
+#[test]
+fn a_fund_from_abroad_buys_where_the_law_lets_it_and_the_sums_close() {
+    let mut d = data(true);
+    d.switches.foreign_flow = true;
+    let (mut s, ri, kind) = case(&d);
+    let w = s.sim.world_mut();
+    let mi = market(w, ri);
+    // Without money at home, only the others can buy.
+    w.econ.markets[mi].pool = Fixed::ZERO;
+    for (o, m) in w.econ.markets.iter_mut().enumerate() {
+        if o != mi {
+            m.pool += Fixed::from_int(1_000_000_000);
+        }
+    }
+    let open = |w: &mut GameWorld, pull| {
+        for e in &mut w.econ.markets[mi].laws.effects {
+            e.foreign_investment = pull;
+        }
+    };
+    open(w, Fixed::ZERO);
+    let shut = read(&d, w, ri, kind, 0);
+    assert_eq!((shut.goes, shut.hold), (0, Some(Hold::NoMoney)));
+    assert!(shut.bids.iter().all(|b| usize::from(b.buyer) == mi));
+
+    open(w, Fixed::ONE);
+    let said = read(&d, w, ri, kind, 0);
+    assert_eq!((said.goes, said.hold), (2, None));
+    assert!(said.bids.windows(2).all(|b| b[0].price >= b[1].price));
+    assert!(said.bids.iter().all(|b| b.price <= said.worth.rebuild));
+    let paid: Fixed = said.bids.iter().map(|b| b.price * b.levels).sum();
+    // The same buyer asks more, and pays less, where the law is harder on it.
+    let first = said.bids.iter().find(|b| b.levels > 0).unwrap().buyer;
+    let price = |r: &Reading| r.bids.iter().find(|b| b.buyer == first).map(|b| b.price);
+    open(w, Fixed::from_ratio(1, 2));
+    assert!(price(&read(&d, w, ri, kind, 0)) <= price(&said));
+    open(w, Fixed::ONE);
+
+    let pools = |w: &GameWorld| w.econ.markets.iter().map(|m| m.pool).sum::<Fixed>();
+    let (funds, treasury) = (pools(w), w.econ.markets[mi].treasury);
+    let held = w.foreign.foreign_levels(ri as u32, kind);
+    let levels = w.econ.regions[ri].levels_of(kind);
+    let came = |w: &GameWorld| (w.payments.markets.get(mi)).map_or(Fixed::ZERO, |p| p.year.fdi_in);
+    let before = came(w);
+    w.state_sales.ask(mi as u16, ri as u32, kind, OWN, 0);
+    month(&d, w);
+    assert_eq!(w.econ.markets[mi].treasury - treasury, paid);
+    assert_eq!(funds - pools(w), paid);
+    assert_eq!(came(w) - before, paid);
+    assert_eq!(w.foreign.foreign_levels(ri as u32, kind) - held, 2);
+    assert_eq!(w.industry.state_level(ri, kind), OWN - 2);
+    assert_eq!(w.econ.regions[ri].levels_of(kind), levels);
 }
