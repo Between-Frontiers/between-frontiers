@@ -27,6 +27,10 @@ pub struct BudgetAccount {
     pub room: Fixed,
     pub discretionary: Fixed,
     pub extras: Fixed,
+    /// Last week's civilian purchases above the minimum, before market rationing.
+    pub purchase_rule: Fixed,
+    pub purchase_wanted: Fixed,
+    pub purchase_funded: Fixed,
     pub unused_starts: Fixed,
     pub retool_paid: Fixed,
     pub retool_weeks: Fixed,
@@ -57,6 +61,9 @@ impl HashState for BudgetState {
                 a.room,
                 a.discretionary,
                 a.extras,
+                a.purchase_rule,
+                a.purchase_wanted,
+                a.purchase_funded,
                 a.unused_starts,
                 a.retool_paid,
                 a.retool_weeks,
@@ -93,8 +100,18 @@ impl BudgetAccount {
 }
 
 pub(super) fn allowed(m: &Market, home: Fixed, abroad: Fixed, bank: bool) -> Fixed {
+    allowed_at(
+        m,
+        home,
+        abroad,
+        bank,
+        m.levers.deficit_cap.unwrap_or(money::COMBINED_CAP),
+    )
+}
+
+fn allowed_at(m: &Market, home: Fixed, abroad: Fixed, bank: bool, target: u16) -> Fixed {
     let mut l = m.levers;
-    l.deficit_cap.get_or_insert(money::COMBINED_CAP);
+    l.deficit_cap = Some(target);
     let cap = money::deficit_room_with(m, &l);
     let home = if bank { cap } else { home };
     match l.issuance_shares() {
@@ -442,6 +459,7 @@ pub(super) struct Plan {
     civil: Fixed,
     extras: Fixed,
     credit: Fixed,
+    rule_credit: Fixed,
     commitment: Fixed,
     expansion: Fixed,
     retool: Fixed,
@@ -450,6 +468,86 @@ pub(super) struct Plan {
 }
 
 impl Plan {
+    fn set_credit(&mut self, m: &Market, home: Fixed, abroad: Fixed, bank: bool) {
+        self.credit = allowed(m, home, abroad, bank);
+        // Reuse the same measured capacity and D9 split for the 100% reference.
+        self.rule_credit = if m
+            .levers
+            .deficit_cap
+            .is_some_and(|cap| cap > money::COMBINED_CAP)
+        {
+            allowed_at(m, home, abroad, bank, money::COMBINED_CAP).min(self.credit)
+        } else {
+            self.credit
+        };
+    }
+
+    fn allocate(&mut self, m: &Market, price: Fixed) {
+        let a = &mut self.account;
+        let revenue = a.forecast(m.budget.revenue_avg);
+        let works = self.works.ongoing(price) + a.relocation;
+        let allocate = |credit| {
+            self.bills
+                .allocate(revenue, credit, m.treasury, m.levers.reserve_weeks(), works)
+        };
+        let grant = allocate(self.credit);
+        a.due = Fixed::ZERO;
+        a.pay = grant.pay;
+        a.room = grant.room;
+        a.relocation_left = a.relocation.min(grant.ongoing);
+        a.relocation = Fixed::ZERO;
+        a.starts = grant.starts;
+        a.extras = grant.extra;
+        let expansion = if self.bills.war {
+            Fixed::ZERO
+        } else {
+            self.bills.expansion * grant.expansion
+        };
+        let mut extra = (grant.extra - expansion).max(Fixed::ZERO);
+        let available = self.works.crisis_credit.min(extra);
+        self.works.crisis_credit = available;
+        self.works
+            .fund(grant.ongoing - a.relocation_left, grant.starts, price);
+        extra -= available - self.works.crisis_credit;
+        let campaign = a.campaign.mul_ratio(12, 52);
+        a.reach = if campaign.is_positive() {
+            fill(extra, campaign)
+        } else {
+            Fixed::ZERO
+        };
+        // D5 funds commitments, normal goods and both works envelopes first.
+        // Only the increase in uncommitted extras over the default appropriation
+        // can finance a D3 request above 100%. Never reclaim unused starts.
+        let available_extra = (extra - campaign).max(Fixed::ZERO);
+        let spare = if self.credit > self.rule_credit {
+            let regular = allocate(self.rule_credit);
+            (grant.extra - regular.extra)
+                .max(Fixed::ZERO)
+                .min(self.credit - self.rule_credit)
+                .min(available_extra)
+        } else {
+            Fixed::ZERO
+        };
+        a.purchase_rule = grant.normal + available_extra - spare;
+        a.purchase_wanted = a
+            .purchase_rule
+            .mul_ratio(i64::from(m.levers.purchases.unwrap_or(1000)), 1000);
+        let discretionary = a.purchase_wanted.min(a.purchase_rule + spare);
+        a.purchase_funded = discretionary;
+        self.civil = grant.civil_min + discretionary;
+        let new_works: Fixed = self
+            .works
+            .public
+            .iter()
+            .filter(|w| w.left == w.points)
+            .map(|w| w.want * price)
+            .sum();
+        a.unused_starts = (grant.starts - new_works).max(Fixed::ZERO);
+        a.discretionary = discretionary + expansion + campaign * a.reach + new_works;
+        self.extras = (discretionary - grant.normal).max(Fixed::ZERO);
+        self.fund_forces(&grant);
+    }
+
     fn forces_of(&mut self, c: &crate::war::CountryWar, prices: &[Fixed]) {
         for &(g, q) in &c.orders {
             let existing = if self.bills.war {
@@ -709,7 +807,7 @@ pub(super) fn plans<'a>(
                 .countries
                 .get(mi)
                 .is_some_and(|s| s.regime == super::gold::Regime::Gold);
-        p.credit = allowed(m, households + pool, foreign, bank);
+        p.set_credit(m, households + pool, foreign, bank);
         if p.works.public.iter().any(|w| w.crisis) && !world.gold.short(mi) {
             p.works.crisis_credit =
                 money::crisis_room(m, world.crisis_orders.of(mi).works).mul_ratio(12, 52);
@@ -724,55 +822,7 @@ pub(super) fn plans<'a>(
     }
     for (m, p) in markets.iter().zip(&mut plans) {
         let price = cat.construction.map_or(Fixed::ONE, |g| m.price[g as usize]);
-        let a = &mut p.account;
-        let revenue = a.forecast(m.budget.revenue_avg);
-        let grant = p.bills.allocate(
-            revenue,
-            p.credit,
-            m.treasury,
-            m.levers.reserve_weeks(),
-            p.works.ongoing(price) + a.relocation,
-        );
-        a.due = Fixed::ZERO;
-        a.pay = grant.pay;
-        a.room = grant.room;
-        a.relocation_left = a.relocation.min(grant.ongoing);
-        a.relocation = Fixed::ZERO;
-        a.starts = grant.starts;
-        a.extras = grant.extra;
-        let expansion = if p.bills.war {
-            Fixed::ZERO
-        } else {
-            p.bills.expansion * grant.expansion
-        };
-        let mut extra = (grant.extra - expansion).max(Fixed::ZERO);
-        let available = p.works.crisis_credit.min(extra);
-        p.works.crisis_credit = available;
-        p.works
-            .fund(grant.ongoing - a.relocation_left, grant.starts, price);
-        extra -= available - p.works.crisis_credit;
-        let campaign = a.campaign.mul_ratio(12, 52);
-        a.reach = if campaign.is_positive() {
-            fill(extra, campaign)
-        } else {
-            Fixed::ZERO
-        };
-        let purchases = grant.normal + (extra - campaign).max(Fixed::ZERO);
-        let discretionary = purchases
-            .mul_ratio(i64::from(m.levers.purchases.unwrap_or(1000)), 1000)
-            .min(purchases);
-        p.civil = grant.civil_min + discretionary;
-        let new_works: Fixed = p
-            .works
-            .public
-            .iter()
-            .filter(|w| w.left == w.points)
-            .map(|w| w.want * price)
-            .sum();
-        a.unused_starts = (grant.starts - new_works).max(Fixed::ZERO);
-        a.discretionary = discretionary + expansion + campaign * a.reach + new_works;
-        p.extras = (discretionary - grant.normal).max(Fixed::ZERO);
-        p.fund_forces(&grant);
+        p.allocate(m, price);
     }
     plans
 }

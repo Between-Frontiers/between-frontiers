@@ -191,7 +191,13 @@ pub fn military_share(m: &Market, cat: &Catalogue) -> i64 {
 /// The week's military ceiling: the goods budget times the military share (D3). What the forces
 /// read (`docs/war.pt-BR.md`, "Forças em paz"); the civilian basket takes the rest.
 pub fn military_room(m: &Market, cat: &Catalogue) -> Fixed {
-    goods_budget(m)
+    let mut levers = m.levers;
+    if m.budget.class_pay.is_some() {
+        // D3 increases are conditional on spare credit at appropriation time.
+        // They cannot create a prior military commitment on the order book.
+        levers.purchases = levers.purchases.map(|level| level.min(1000));
+    }
+    goods_budget_with(m, &levers)
         .max(Fixed::ZERO)
         .mul_ratio(military_share(m, cat), 1000)
 }

@@ -500,3 +500,112 @@ fn repair_depot_and_formation_orders_keep_their_funded_quantities_after_clearing
         assert_eq!(c.queue[0].buying[0].1, if war { n(10) } else { n(0) });
     }
 }
+
+// At the rule's 7%, 98 a week plus 87 in taxes cover the protected 140
+// and exactly 45 in normal civilian purchases. D5 allows up to 140.
+fn purchase_case(mille: u16, capacity: F, war: bool) -> Plan {
+    let mut m = Market::empty(0);
+    m.gdp_last_year = n(72800);
+    m.money.bond_rate = n(0);
+    m.levers.deficit_cap = Some(100);
+    m.levers.purchases = Some(mille);
+    m.budget.revenue_avg = n(87);
+    let mut p = Plan {
+        bills: bills(),
+        account: BudgetAccount {
+            recent: n(87),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    if war {
+        p.bills.war = true;
+        p.bills.transport = n(2);
+        p.bills.expansion = n(30);
+        p.bills.retool = n(10);
+    }
+    p.set_credit(&m, capacity, n(0), false);
+    p.allocate(&m, F::ONE);
+    p
+}
+
+#[test]
+fn d3_funds_one_and_a_half_times_the_rule_only_out_of_spare_credit() {
+    let p = purchase_case(1500, n(140), false);
+    assert_eq!(p.account.purchase_rule, n(45));
+    assert_eq!(p.account.purchase_wanted, milli(67500));
+    assert_eq!(p.account.purchase_funded, milli(67500));
+    assert_eq!(p.civil, n(15) + milli(67500));
+    assert_eq!(p.account.starts, n(12));
+    assert_eq!(
+        purchase_case(1000, n(140), false).account.starts,
+        p.account.starts
+    );
+}
+
+#[test]
+fn d3_without_spare_credit_keeps_the_rule_and_both_works_envelopes() {
+    let mut m = Market::empty(0);
+    m.gdp_last_year = n(72800);
+    m.money.bond_rate = n(0);
+    m.budget.revenue_avg = n(157);
+    m.queue = vec![work(0, 120), work(1, 260)];
+    for level in [1000, 1500, 2000] {
+        m.levers.purchases = Some(level);
+        let mut p = Plan {
+            bills: bills(),
+            account: BudgetAccount {
+                recent: n(157),
+                ..Default::default()
+            },
+            works: Works::new(&m, Default::default(), None),
+            ..Default::default()
+        };
+        p.set_credit(&m, n(140), n(0), false);
+        p.allocate(&m, F::ONE);
+        assert_eq!(p.account.purchase_rule, n(95));
+        assert_eq!(p.account.purchase_funded, n(95));
+        assert_eq!(
+            p.account.purchase_wanted,
+            n(95).mul_ratio(i64::from(level), 1000)
+        );
+        assert_eq!(p.account.starts, n(10));
+        assert_eq!(p.want(), n(20));
+    }
+}
+
+#[test]
+fn d3_partial_credit_never_rounds_past_the_cap_or_uses_idle_works_money() {
+    for capacity in [n(98), milli(112001), milli(112002), milli(112003), n(126)] {
+        let p = purchase_case(1500, capacity, false);
+        assert_eq!(p.account.purchase_wanted, milli(67500));
+        assert_eq!(
+            p.account.purchase_funded,
+            n(45) + (capacity - n(98)).mul_ratio(5, 7)
+        );
+        assert_eq!(p.account.unused_starts, p.account.starts);
+        assert_eq!(
+            n(140) + p.account.purchase_funded + p.account.starts,
+            n(87) + capacity
+        );
+    }
+}
+
+#[test]
+fn d3_half_keeps_the_civilian_minimum_and_saves_half_the_rule() {
+    let p = purchase_case(500, n(98), false);
+    assert_eq!(p.civil, n(15) + milli(22500));
+    assert_eq!(p.account.purchase_wanted, p.account.purchase_funded);
+}
+
+#[test]
+fn d3_wartime_orders_and_conversion_use_credit_before_extra_civilian_goods() {
+    let p = purchase_case(1500, n(140), true);
+    assert_eq!(
+        (p.expansion, p.retool, p.commitment),
+        (F::ONE, F::ONE, F::ONE)
+    );
+    assert_eq!(p.account.purchase_funded, n(45));
+    assert_eq!(p.account.purchase_wanted, milli(67500));
+    assert_eq!(p.account.starts, n(0));
+}

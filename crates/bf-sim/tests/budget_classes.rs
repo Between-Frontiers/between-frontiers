@@ -35,6 +35,11 @@ fn a_weekly_appropriation_survives_a_reload_on_another_thread_count() {
         1,
         Some(data.rules()),
     );
+    s.submit(GameCommand::SetStatePurchases {
+        tag: "BRA".into(),
+        goods: Some(1500),
+        military: None,
+    });
     s.sim.run_until(Date::new(1925, 1, 20));
     let w = s.world();
     assert_eq!(w.econ.markets.len(), w.budget_classes.countries.len());
@@ -46,6 +51,21 @@ fn a_weekly_appropriation_survives_a_reload_on_another_thread_count() {
     }
     let bytes = s.save("test", "budget").unwrap();
     let mut loaded = Session::load(&bytes, 2, Some(data.rules())).unwrap();
+    for (i, a) in w.budget_classes.countries.iter().enumerate() {
+        let view =
+            bf_sim::econ::levers::purchases_view(&loaded.world().econ.markets[i], &data.catalogue)
+                .with_budget(&loaded.world().budget_classes.countries[i]);
+        let detail = view.classes.unwrap();
+        assert_eq!(detail.wanted, a.purchase_wanted);
+        assert_eq!(detail.funded, a.purchase_funded);
+        assert!(detail.funded <= detail.wanted);
+        assert_eq!(
+            view.goods.week_effect,
+            view.goods
+                .fixed
+                .map(|_| (a.purchase_rule - a.purchase_funded).raw() as f64 / 1000.0)
+        );
+    }
     let off = Session::load(&bytes, 1, Some(play(false).rules())).unwrap();
     assert!(off.world().budget_classes.countries.is_empty());
     assert!(
@@ -59,6 +79,16 @@ fn a_weekly_appropriation_survives_a_reload_on_another_thread_count() {
         session.sim.run_until(Date::new(1925, 2, 12));
     }
     assert_eq!(s.state_hash(), loaded.state_hash());
+    let mut replay = Session::new(
+        data.new_world(),
+        1925,
+        Date::new(1925, 1, 1),
+        2,
+        Some(data.rules()),
+    );
+    replay.sim.replay(&s.history());
+    replay.sim.run_until(s.clock().date);
+    assert_eq!(s.state_hash(), replay.state_hash());
 }
 
 #[test]
@@ -81,6 +111,27 @@ fn missing_forecast_keeps_the_previous_budget_and_hash() {
     let before = bf_sim::game::decode_world(&snapshot).unwrap();
     assert!(before.budget_classes.countries.is_empty());
     assert_eq!(laplace_schelling::hash::hash_of(&before), s.state_hash());
+}
+
+#[test]
+fn d3_cannot_preempt_the_works_budget_through_the_military_ceiling() {
+    let data = play(true);
+    let mut m = bf_sim::econ::Market::empty(0);
+    m.budget.revenue_avg = Fixed::from_int(100);
+    m.levers.military = Some(400);
+    for classes in [false, true] {
+        m.budget.class_pay = classes.then_some(Fixed::ONE);
+        m.levers.purchases = None;
+        let rule = public::military_room(&m, &data.catalogue);
+        assert!(rule.is_positive());
+        m.levers.purchases = Some(1500);
+        assert_eq!(
+            public::military_room(&m, &data.catalogue),
+            if classes { rule } else { rule.mul_ratio(3, 2) }
+        );
+        m.levers.purchases = Some(500);
+        assert_eq!(public::military_room(&m, &data.catalogue), rule / 2);
+    }
 }
 
 /// Per-country weekly panel. Money is in thousandths. GDP is the year's running sum,
