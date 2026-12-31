@@ -16,39 +16,43 @@ jobs:
       matrix:
         include:
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: regra
             args: 'test -j 1 -p bf-sim --no-fail-fast --test land_in_war'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: mesa
             args: 'test -j 1 -p bf-sim --no-fail-fast --test war_will --test even_peace --test own_offer --test land_price --test peace_asks_return --test treaty_whole --test treaties_table --test peace_more_land --test peace_request_stays --test profiles --test wiki_reference --test world_schema'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: tela
-            args: 'test -j 1 -p bf-client --no-fail-fast --lib treaty --test i18n_keys --test drawing_ratchet --test peace_table --test empty_clause_on_table'
+            args: 'test -j 1 -p bf-client --no-fail-fast --lib treaty'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: check
             args: 'check --workspace --tests --keep-going'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: clippy
             args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: sim-guerra
             args: 'test -j 1 -p bf-sim --no-fail-fast --test war_support --test war_will --test even_peace --test war_fronts --test war_land --test war_sea --test war_colonial --test war_1925 --test front_pace --test ai_fronts --test wiki_reference --test world_schema --test command_order --test trade_by_pair --test profiles --test war_launcher_range'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: sim-lib
             args: 'test -j 1 -p bf-sim --lib'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
+            part: client-mesa
+            args: 'test -j 1 -p bf-client --no-fail-fast --lib --test empty_clause_on_table --test loan_on_table --test pact_on_table --test peace_table --test treaty_drag --test player_commands'
+          - branch: terra
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: client-guerra
             args: 'test -j 1 -p bf-client --no-fail-fast --test fleet_layout --test strike_reach --test war_decisions --test nuclear_panel --test nuclear_reach_layout --test crisis_ai_layout --test i18n_keys --test one_panel --test drawing_ratchet'
           - branch: terra
-            sha: 'ec4d785fc036c94d8621e413610e7d13ffa7dc68'
+            sha: 'bc883010db3ea04669e8fdce2f18ad6253c202a1'
             part: textos
             args: 'test -j 1 -p bf-i18n'
 
