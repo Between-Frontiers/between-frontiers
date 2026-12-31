@@ -16,19 +16,19 @@ jobs:
       matrix:
         include:
           - branch: terra
-            sha: '7e8c59106b7221fbdf710dd26a688e554b62e57a'
+            sha: '8664f393a6d743f9de2de12354556e757a0fd3cd'
             part: regra
             args: 'test -j 1 -p bf-sim --no-fail-fast --test land_in_war'
           - branch: terra
-            sha: '7e8c59106b7221fbdf710dd26a688e554b62e57a'
+            sha: '8664f393a6d743f9de2de12354556e757a0fd3cd'
             part: medida
-            args: 'test --release -j 2 -p bf-sim --test land_in_war -- --ignored --nocapture --test-threads 1'
+            args: 'test --release -j 2 -p bf-sim --test land_in_war -- --ignored --nocapture --test-threads 3'
           - branch: terra
-            sha: '7e8c59106b7221fbdf710dd26a688e554b62e57a'
+            sha: '8664f393a6d743f9de2de12354556e757a0fd3cd'
             part: mesa
             args: 'test -j 1 -p bf-sim --no-fail-fast --test war_will --test even_peace --test own_offer --test land_price --test peace_asks_return --test treaty_whole --test treaties_table --test peace_more_land --test peace_request_stays --test profiles --test wiki_reference --test world_schema'
           - branch: terra
-            sha: '7e8c59106b7221fbdf710dd26a688e554b62e57a'
+            sha: '8664f393a6d743f9de2de12354556e757a0fd3cd'
             part: tela
             args: 'test -j 1 -p bf-client --no-fail-fast --lib treaty --test i18n_keys --test drawing_ratchet --test peace_table --test empty_clause_on_table'
 
