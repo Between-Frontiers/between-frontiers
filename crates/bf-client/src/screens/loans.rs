@@ -92,7 +92,11 @@ fn countries(ui: &mut Ui, i18n: &I18n, v: &LedgerView, loan: Loan) -> Option<Str
         Loan::Lend => "loan-lend",
         Loan::Borrow => "loan-borrow",
     };
-    let shown = ListTools::new(id, all)
+    let tools = match loan {
+        Loan::Lend => ListTools::new("loan-lend", all),
+        Loan::Borrow => ListTools::new("loan-borrow", all),
+    };
+    let shown = tools
         .code(|p| p.tag.clone())
         .filter(i18n.tr("loan-no-defaults"), |p| p.defaults == 0)
         .sort(i18n.tr("loan-col-debt"), |a, b| a.debt.total_cmp(&b.debt))

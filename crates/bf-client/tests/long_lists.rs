@@ -156,7 +156,7 @@ const PAGES: &[Page] = &[
             Short("a law has fewer than ten options"),
         )],
     ),
-    page("ledger.rs", 1, &[("ledger", Tools)]),
+    page("ledger.rs", 0, &[("ledger", Tools)]),
     page(
         "lens_panel.rs",
         2,
@@ -169,6 +169,11 @@ const PAGES: &[Page] = &[
         ],
     ),
     page("liberate.rs", 2, &[("liberate", Tools)]),
+    page(
+        "loans.rs",
+        0,
+        &[("loan-lend", Tools), ("loan-borrow", Tools)],
+    ),
     page("monuments.rs", 0, &[("monuments", Tools)]),
     page(
         "mood_chart.rs",
@@ -305,6 +310,7 @@ const NO_LONG_LIST: &[&str] = &[
     "budget.rs",
     "campaign.rs",
     "country_panel.rs",
+    "debt.rs",
     "defence_folder.rs",
     "defence_strip.rs",
     "demand.rs",
