@@ -1105,11 +1105,7 @@ school-pace = Costs { $cost } per week; the year's class comes out { $speed }× 
 school-none = Nothing in the school: no new class; the corps stays as it is.
 school-note = The class learns what the school teaches: the new doctrine once armored warfare reaches the industrial stage, the tradition until then. An army without a recorded tradition that pays for the school founds one, from the corps it has.
 
-}
 contingents-none = No contingent on land.
-} · { $men } men
-} · { $men } men
-}
 contingents-name-field = Name of the contingent
 contingents-name-help = Up to { $most } letters. Enter saves, Esc gives up, empty takes the name off.
 contingents-name-save = Save

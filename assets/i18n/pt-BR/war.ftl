@@ -1103,11 +1103,7 @@ school-pace = Custa { $cost } por semana; a turma do ano sai { $speed }× mais d
 school-none = Nada na escola: nenhuma turma nova; o corpo fica como está.
 school-note = A turma aprende o que a escola ensina: a doutrina nova quando a guerra blindada chega ao estágio industrial, a tradição até lá. Um exército sem tradição registrada que paga a escola funda uma, a partir do corpo que tem.
 
-}
 contingents-none = Nenhum contingente em terra.
-} · { $men } homens
-} · { $men } homens
-}
 contingents-name-field = Nome do contingente
 contingents-name-help = Até { $most } letras. Enter grava, Esc desiste, vazio tira o nome.
 contingents-name-save = Gravar

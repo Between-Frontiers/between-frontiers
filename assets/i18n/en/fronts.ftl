@@ -1,38 +1,13 @@
 # The war window's "Frentes" tab and the map's "Frentes" lens (switch fronts).
 war-tab-war = War
-} you send to it. The line no front covers stands empty, and the enemy walks in if it attacks. Every change holds at once; the map's "Fronts" lens shows the line.
-} · in reserve: { $army ->
-    [contingents] { $reserve ->
-        [one] 1 contingent
-       *[other] { $reserve } contingents
-    }
-   *[other] { $reserve ->
-        [one] 1 division
-       *[other] { $reserve } divisions
-    }
-} ({ $reserve_men } men) · on the way: { $moving } · sent nowhere: { $idle }
 fronts-estimated = Which theatre each contingent stands in is an estimate by population, until your first order to send one.
 fronts-front-name = Front against { ART($enemy) }
-} · { $km } km · { $density } men per km · { $army ->
-    [contingents] { $divisions ->
-        [one] 1 contingent
-       *[other] { $divisions } contingents
-    }
-   *[other] { $divisions ->
-        [one] 1 division
-       *[other] { $divisions } divisions
-    }
-}
-}
-} attacking.
-} attacking.
 fronts-objective = Objective: { $state }
 fronts-objective-none = none
 fronts-objective-other = { $state } ({ $country })
 fronts-objective-chosen = Objective chosen on the map: { $state }
 fronts-objective-set = Set the objective
 fronts-draw-list = Edit the states
-}
 fronts-more = More about the front
 fronts-delete = Delete the front…
 fronts-drawing = Drawing the front against { ART($enemy) }
@@ -48,17 +23,14 @@ fronts-confirm-delete = Deleting the front leaves { $km } km of line uncovered, 
     [contingents] contingents
    *[other] divisions
 } are sent nowhere (they neither fight nor reinforce). Delete?
-}: { $km } km of line uncovered. Send them so?
 fronts-confirm-strand = Another front loses all its states: its { $men } men have no line to defend until you send them here. Save it so?
 fronts-no-line = A front with no territory: the { $men } men on it defend no line.
 fronts-no-line-send = Send them all to the one with the territory: { $order }
 fronts-confirm-yes = Confirm
 fronts-confirm-no = Keep as it is
-}
 fronts-place-reserve = Reserve
 fronts-place-idle = Sent nowhere
 fronts-place-gone = Deleted front
-} · { $men } men. Click a line to put it in or take it out; Shift and click, or a drag over the lines, takes the range.
 fronts-send-to = { $place } (up to { $weeks ->
     [one] 1 week
    *[other] { $weeks } weeks
@@ -70,9 +42,6 @@ fronts-send-sea = { $place } (at least { $weeks ->
 fronts-send-undated = { $place } (no date: the way is closed)
 fronts-send-none = { $place } (no way there)
 fronts-send-part = { $order } · { $n } with no way there
-}
-}
-}
 lens-ties-fronts = Fronts: yours, and the line uncovered
 legend-fronts-none = No fronts drawn: the rule is off or the country is not at war.
 legend-fronts-front = Front against { ART($enemy) }
