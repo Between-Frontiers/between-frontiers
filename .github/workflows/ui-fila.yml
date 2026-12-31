@@ -15,54 +15,59 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: tronco
-            sha: '8050874127d1095cba1f082f1389dacea17b5b8c'
-            part: pastas
-            args: 'test --locked -j 2 -p bf-client --no-fail-fast --test government_folder --test folder_money_layout'
           - branch: tropas
-            sha: '9b4a04ee0b0d83059d57365a9f903bae84e49b9e'
+            sha: 'd3b4b0e1a17ce1a0154fa59d461ab3faaafe5cb0'
+            part: clippy
+            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
+          - branch: tropas
+            sha: 'd3b4b0e1a17ce1a0154fa59d461ab3faaafe5cb0'
             part: cliente1
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test troops_screen --test front_lines --test fronts_view --test map_menu --test map_pick --test war_tabs --test peace_opens_ready --test agendas_war --test fleet_layout'
           - branch: tropas
-            sha: '9b4a04ee0b0d83059d57365a9f903bae84e49b9e'
+            sha: 'd3b4b0e1a17ce1a0154fa59d461ab3faaafe5cb0'
             part: cliente2
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test generation_choice_screen --test trade_lens_clicks --test build_lens_clicks --test shortcuts --test window_bar --test notice_stands --test exit_layout --test defence_tabs_layout --test folder_defence_layout --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: tropas
-            sha: '9b4a04ee0b0d83059d57365a9f903bae84e49b9e'
-            part: sim
-            args: 'test --locked -j 2 -p bf-sim --no-fail-fast --test war_will --test catalogue_order --test wiki_reference --test world_schema --test command_order'
           - branch: lente2
-            sha: 'c52343ccef7d8ae2b1240638cfa9797ed49e0ba0'
+            sha: '00a881dcb73344545fefea612b21c08ec1265689'
             part: cliente1
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test trade_lens_clicks --test occupied_land --test notice_stands --test status_layout --test folder_trade_layout --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: lente2
-            sha: 'c52343ccef7d8ae2b1240638cfa9797ed49e0ba0'
-            part: sim
-            args: 'test --locked -j 2 -p bf-sim --no-fail-fast --test wiki_reference'
           - branch: divida
-            sha: '8602a117e98673b2aa1108572dd50b9ece39ded3'
-            part: cliente1
-            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test folders_overview_layout --test folder_trade_layout --test folder_treasury_layout --test levers_by_folder --test economic_crisis_links --test exit_layout'
+            sha: '8851b335956150abd04fb461aab233ec67471f30'
+            part: clippy
+            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
           - branch: divida
-            sha: '8602a117e98673b2aa1108572dd50b9ece39ded3'
+            sha: '8851b335956150abd04fb461aab233ec67471f30'
             part: cliente2
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test screen_figures --test notice_stands --test first_month --test bar_links --test status_layout --test shortcuts --test tariff_goods --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
-          - branch: divida
-            sha: '8602a117e98673b2aa1108572dd50b9ece39ded3'
-            part: sim
-            args: 'test --locked -j 2 -p bf-sim --no-fail-fast --test wiki_reference'
           - branch: folha
-            sha: 'cc1c90257484d8c3c779e128a8f837e5508d37c9'
+            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
+            part: clippy
+            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
+          - branch: folha
+            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
             part: cliente1
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test payroll_page --test methods_layout --test method_icons --test folder_treasury_layout --test folder_works_layout --test goods_tab --test levers_by_folder --test exit_layout'
           - branch: folha
-            sha: 'cc1c90257484d8c3c779e128a8f837e5508d37c9'
+            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
             part: cliente2
             args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test first_month --test tax_orders --test state_metrics --test works_truth --test screen_figures --test notice_stands --test build_lens_clicks --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
           - branch: folha
-            sha: 'cc1c90257484d8c3c779e128a8f837e5508d37c9'
+            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
             part: sim
             args: 'test --locked -j 2 -p bf-sim --no-fail-fast --test method_ahead --test payroll_ahead --test wiki_reference --test world_schema'
+          - branch: medida
+            sha: '8b49ff112f2a1fb68a13400923b82fbef3bf1c5f'
+            part: metodo
+            args: 'test --locked --release -j 2 -p bf-sim --test method_ahead -- --ignored --nocapture'
+            profile: play
+          - branch: medida
+            sha: '1b42d5a0c01e2e22a9e25a57ce2f2125be3c3c20'
+            part: madeira
+            args: 'test --locked --release -j 2 -p bf-client --test probe_timber -- --ignored --nocapture'
+          - branch: medida
+            sha: '8851b335956150abd04fb461aab233ec67471f30'
+            part: pastas
+            args: 'test --locked --release -j 2 -p bf-client --test measure_folders -- --ignored --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
@@ -73,6 +78,7 @@ jobs:
       RUSTUP_TOOLCHAIN: '1.100.0'
       REV: ${{ matrix.sha }}
       ARGS: ${{ matrix.args }}
+      PROFILE: ${{ matrix.profile || '' }}
       EXPECTED: ${{ matrix.expected || '' }}
     steps:
       - uses: actions/checkout@v5
@@ -98,6 +104,8 @@ jobs:
           set -euo pipefail
           read -ra args <<< "$ARGS"
           echo "cargo $ARGS"
+          if [[ -n "$PROFILE" ]]; then export BF_PROFILE="$PROFILE"; fi
+          export BF_MEASURE_DIR="$RUNNER_TEMP/medida"; mkdir -p "$BF_MEASURE_DIR"
           rc=0
           cargo "${args[@]}" > "$RUNNER_TEMP/full.log" 2>&1 || rc=$?
           tail -n 120 "$RUNNER_TEMP/full.log"
@@ -128,6 +136,9 @@ jobs:
         if: always()
         with:
           name: ${{ matrix.branch }}-${{ matrix.part }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/result.log
+          path: |
+            ${{ runner.temp }}/result.log
+            ${{ runner.temp }}/medida/**
+            ${{ matrix.branch == 'medida' && format('{0}/full.log', runner.temp) || format('{0}/result.log', runner.temp) }}
           retention-days: 7
           if-no-files-found: error
