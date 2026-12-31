@@ -7,27 +7,25 @@ permissions:
 env:
   CARGO_INCREMENTAL: '0'
   CARGO_TERM_COLOR: never
-  CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_RELEASE_DEBUG: 'false'
   CARGO_PROFILE_RELEASE_STRIP: debuginfo
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  century:
-    name: cities by their rivers / 3 years, ${{ matrix.profile }}
+  plan:
+    name: a planned economy in the panic, push ${{ matrix.push }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        profile: [play, rd1]
+        push: ['0', '4', '-4']
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: bd312689c3ae329319b3fdfaa9a2b51f2db2b30d
+          ref: 73fd5550323a1351e47a9fffbbd23a2586d65cfe
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1-mesa-dev
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
@@ -36,17 +34,19 @@ jobs:
       - name: Build and run
         shell: bash
         env:
-          PROFILE: ${{ matrix.profile }}
-          YEARS: 3
+          PUSH: ${{ matrix.push }}
         run: |
           set -euo pipefail
-          printf '[profile.dev.package.%s]\nopt-level = 3\n' laplace-schelling bf-sim >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
-          mkdir -p out
-          cargo test --locked -p bf-client --lib -- --ignored --nocapture --test-threads 2 diag_century a_city_laid no_city_of 2>&1 | tee out/century.txt | grep -E 'YEAR|WET|LEAST|PERM|CENTURY|test |error' 
-          cargo test --locked -p bf-client --lib -- --nocapture a_city_laid no_city_of 2>&1 | tee out/tests.txt | tail -20
+          cargo build --release --locked -p bf-bench
+          mkdir out
+          if [ "$PUSH" != 0 ]; then export BF_PERTURB_PERMILLE=$PUSH; fi
+          go() { n=$1; shift; env "$@" target/release/bf-bench --game --profile play --years 16 --threads 2 --history-out out/$n.json > out/$n.txt 2> out/$n.err; }
+          go base A=1 & a=$!; go calm BF_DIAG_PLAN=calm & b=$!; wait $a; wait $b
+          go keep BF_DIAG_PLAN=keep & a=$!; go both BF_DIAG_PLAN=calm,keep & b=$!; wait $a; wait $b
+          tail -3 out/*.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: perm-${{ matrix.profile }}
+          name: plan${{ matrix.push }}
           path: out
           retention-days: 7
