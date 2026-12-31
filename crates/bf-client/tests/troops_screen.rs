@@ -127,10 +127,10 @@ fn men_are_chosen_sent_and_called_back() {
     click(&mut h, "Desfazer");
     assert!(until(&mut h, |h| on(h, front.1) == before.0));
     assert_eq!(on(&h, Stand::Reserve), before.1);
-    // The simulation still counts a week for it: until then it is among those on their way.
+    // Its order taken back, it never left: none is on its way there.
     let v = game(&h).snapshot().army.unwrap();
     let moving = (v.divisions.iter()).filter(|d| d.place == front.1 && d.moving());
-    assert_eq!(moving.count(), 1);
+    assert_eq!(moving.count(), 0);
 
     // All of another front: nothing is sent before the second step.
     let front = other;
