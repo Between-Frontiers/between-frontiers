@@ -437,6 +437,9 @@ pub struct Budget {
     /// (`econ::state_sales`).
     #[serde(default)]
     pub state_sales: Fixed,
+    /// Last week's appropriation, mirrored from GameWorld after loading.
+    #[serde(skip)]
+    pub class_pay: Option<Fixed>,
 }
 
 impl Default for Budget {
@@ -460,6 +463,7 @@ impl Default for Budget {
             revenue_indirect: Fixed::ZERO,
             revenue_firms: Fixed::ZERO,
             state_sales: Fixed::ZERO,
+            class_pay: None,
         }
     }
 }

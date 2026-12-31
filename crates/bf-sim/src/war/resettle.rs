@@ -124,7 +124,7 @@ pub fn week(r: &ResettleRules, world: &mut GameWorld, war: u32, owner: u16) {
             x.target = rural(world, x.region) * u64::from(r.share) / 1000;
         }
         let step = x.target.div_ceil(weeks).min(x.target - x.moved);
-        x.moved += step;
+        let mut step = step;
         // The money: the owner's GDP per head times `cost_years`, for each person moved.
         let m = owner as usize;
         let people: i64 = world
@@ -138,12 +138,25 @@ pub fn week(r: &ResettleRules, world: &mut GameWorld, war: u32, owner: u16) {
             && people > 0
             && let Some(mk) = world.econ.markets.get_mut(m)
         {
-            let cost = mk.gdp_last_year.mul_ratio(step as i64, people)
-                * Fixed::from_ratio(i64::from(r.cost_years), 1000);
+            let cost_of = |n: u64| {
+                mk.gdp_last_year.mul_ratio(n as i64, people)
+                    * Fixed::from_ratio(i64::from(r.cost_years), 1000)
+            };
+            if let Some(a) = world.budget_classes.countries.get_mut(m) {
+                let full = cost_of(step);
+                a.relocation += full;
+                if full > a.relocation_left {
+                    step = (i128::from(step) * i128::from(a.relocation_left.raw())
+                        / i128::from(full.raw())) as u64;
+                }
+                a.relocation_left = (a.relocation_left - cost_of(step)).max(Fixed::ZERO);
+            }
+            let cost = cost_of(step);
             mk.treasury -= cost;
             mk.pool += cost;
             x.spent += cost;
         }
+        x.moved += step;
         // The deaths of the week among the people moved.
         x.owed += Fixed::from_ratio(
             (x.moved - x.dead.min(x.moved)) as i64 * i64::from(r.deaths_per_mille),

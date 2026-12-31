@@ -2119,6 +2119,7 @@ impl System<GameWorld> for Investment {
             self.schools_on_account,
             (self.crisis_works && !world.crisis_orders.is_empty())
                 .then_some((&world.crisis_orders, &world.gold)),
+            &world.budget_classes.countries,
         );
         // The rule picks the newest method; what the government fixed there goes first.
         if self.fixed_methods {

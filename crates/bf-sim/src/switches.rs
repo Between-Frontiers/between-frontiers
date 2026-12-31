@@ -159,6 +159,9 @@ rules! {
         /// whole basket, so that a shortage of banking or of services kills as hunger does.
         Settled basics_by_own_goods = false,
             "Comida, combustível, roupa e moradia contam como atendidos pelo que a família achou desses bens. Desligada, a falta de qualquer outra coisa, como banco ou serviço, conta como fome e encurta a vida.";
+        /// Protect wages and existing commitments before discretionary spending.
+        Experiment budget_classes = false,
+            "O Tesouro corta obras novas e compras extras antes das compras normais, reduz o ritmo das obras em andamento e só então atrasa salários. O mesmo limite de déficit vale para compras e obras.";
         /// EF1 (`econ::last_plant`): a country with no building trade left raises its first builder
         /// from materials and hands, which the fund pays month by month. Off: the builder waits for
         /// construction points nobody makes, and nothing is ever built there again.
