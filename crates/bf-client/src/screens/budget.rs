@@ -79,6 +79,7 @@ fn goods_tip(i18n: &I18n, v: &GovernmentView) -> String {
             &[
                 ("ordered", arg(y(r.ordered))),
                 ("off", arg(y(r.ordered_off))),
+                ("cash", arg(y(r.ordered_cash))),
             ],
         )
     } else {

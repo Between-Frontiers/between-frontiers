@@ -624,6 +624,19 @@ impl Research {
             .collect();
         let tech_tfp = (0..n)
             .map(|c| {
+                // Where the country stood, once for all the groups. Counted the way it is counted
+                // today, so that no country gains or loses for how a stage weighs.
+                let tag = tags.get(c).copied();
+                let start_weight: Vec<Fixed> = (tree.techs.iter().enumerate())
+                    .map(|(t, tech)| {
+                        if tech.productivity.is_empty() {
+                            return Fixed::ZERO;
+                        }
+                        let s0 = tag.map_or(Stage::Unknown, |tag| tree.start_stage(t, tag));
+                        let (s0, p0) = tech.opening(s0, tag.unwrap_or_default());
+                        tech.weight(s0, p0)
+                    })
+                    .collect();
                 BUILDING_GROUPS
                     .iter()
                     .map(|group| {
@@ -636,14 +649,7 @@ impl Research {
                                     now *= Fixed::ONE
                                         + gain
                                             * tech.weight(state.stage[c][t], state.progress[c][t]);
-                                    let s0 = tags
-                                        .get(c)
-                                        .map_or(Stage::Unknown, |tag| tree.start_stage(t, tag));
-                                    // Counted the way it is counted today, so that no country
-                                    // gains or loses for how a stage weighs.
-                                    let (s0, p0) =
-                                        tech.opening(s0, tags.get(c).copied().unwrap_or_default());
-                                    start *= Fixed::ONE + gain * tech.weight(s0, p0);
+                                    start *= Fixed::ONE + gain * start_weight[t];
                                 }
                             }
                         }
@@ -717,7 +723,7 @@ fn services(cat: &Catalogue, world: &GameWorld) -> Vec<Service> {
         children: [i64; SCHOOL_LEVELS],
     }
     let econ = &world.econ;
-    let hospital = cat.building("hospital");
+    let hospital = cat.hospital.map(usize::from);
     let mut sums = vec![Sum::default(); econ.markets.len()];
     for (ri, r) in econ.regions.iter().enumerate().filter(|(_, r)| !r.colony) {
         let s = &mut sums[usize::from(r.market)];

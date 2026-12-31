@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use bf_sim::econ::public::goods_budget;
+use bf_sim::econ::public::goods_before_orders;
 use bf_sim::game::{GameWorld, Rules};
 use bf_sim::research::{Stage, TechTree};
 use bf_sim::tech_orders::{Forecast, Form, Means, OrdersSetup, Refusal, TechOrder};
@@ -15,6 +15,8 @@ use laplace_schelling::calendar::Date;
 #[derive(Clone, Debug, PartialEq)]
 pub struct OrdersView {
     pub month: (i32, u8),
+    /// The month of the research still to come, which the forecasts count from.
+    pub from: (i32, u8),
     pub setup: Arc<OrdersSetup>,
     /// Research points a month and output of the last year.
     pub points: Fixed,
@@ -50,6 +52,9 @@ pub struct Running {
     pub priority: bool,
     pub since: (i32, u8),
     pub spent: Fixed,
+    /// In hand for the next research ([`Means::saved`], [`Means::carry`]).
+    pub saved: Fixed,
+    pub carry: u32,
     /// The stage it was at when read.
     pub stage: Stage,
 }
@@ -65,22 +70,24 @@ pub struct Moved {
     pub month: (i32, u8),
 }
 
-/// What, changed, asks for another reading before the month ends: who plays, the orders and the
-/// stage of what they ask for, the nuclear programme, and the goal.
+/// What, changed, asks for another reading before the month ends: who plays, the research done, the
+/// orders and the stage of what they ask for, the nuclear programme, and the goal.
 #[derive(Clone, Debug, PartialEq)]
 struct Seen {
     country: usize,
+    from: (i32, u8),
     orders: Vec<(u16, u16, bool, Stage)>,
     nuclear: Option<u16>,
     focus: Option<u16>,
 }
 
 impl Seen {
-    fn of(w: &GameWorld, c: usize) -> Self {
+    fn of(w: &GameWorld, date: Date, c: usize) -> Self {
         let theirs = |o: &&TechOrder| usize::from(o.country) == c;
         let row = |o: &TechOrder| (o.tech, o.share, o.priority, stage(w, c, o.tech));
         Self {
             country: c,
+            from: next_research(date),
             orders: w.tech_orders.rows.iter().filter(theirs).map(row).collect(),
             nuclear: w.war.nuclear.of(c as u16).map(|p| p.share),
             focus: w.research.focus.get(c).copied().flatten(),
@@ -96,12 +103,31 @@ fn stage(w: &GameWorld, c: usize, t: u16) -> Stage {
         .unwrap_or_default()
 }
 
+/// The day of the month the research is made (`bf_sim::research_system::Research`).
+const RESEARCH_DAY: u8 = 22;
+
+/// The month of the next research: a date is the morning of a day still to run.
+fn next_research(date: Date) -> (i32, u8) {
+    if date.day <= RESEARCH_DAY {
+        (date.year, date.month)
+    } else {
+        later((date.year, date.month), 1)
+    }
+}
+
+/// `n` months after.
+fn later((y, m): (i32, u8), n: i32) -> (i32, u8) {
+    let m = y * 12 + i32::from(m) - 1 + n;
+    (m.div_euclid(12), (m.rem_euclid(12) + 1) as u8)
+}
+
 /// Months from the first to the second.
 pub fn months((y0, m0): (i32, u8), (y1, m1): (i32, u8)) -> i32 {
     (y1 - y0) * 12 + i32::from(m1) - i32::from(m0)
 }
 
-/// Read again on a new month or when one of the orders changed; `None` with the rule off.
+/// Read again on a new month, after its research and when one of the orders changed; what an order
+/// spent follows it every week. `None` with the rule off.
 pub fn read(
     w: &GameWorld,
     rules: &Rules,
@@ -112,18 +138,42 @@ pub fn read(
     let setup = rules.tech_orders.as_ref()?;
     let tree = rules.tree.as_ref()?;
     let month = (date.year, date.month);
-    let seen = Seen::of(w, c);
+    let seen = Seen::of(w, date, c);
+    let running = |form: Form| {
+        w.tech_orders.of(c, form).map(|o| Running {
+            tech: o.tech,
+            share: o.share,
+            priority: o.priority,
+            since: (o.since.0, o.since.1),
+            spent: o.spent,
+            saved: o.month,
+            carry: o.carry,
+            stage: stage(w, c, o.tech),
+        })
+    };
+    let (order, programme) = (running(Form::Order), running(Form::Programme));
     let last = last.as_ref().filter(|l| l.seen.country == c);
     if let Some(l) = last
         && l.month == month
         && l.seen == seen
     {
-        return Some(Arc::clone(l));
+        if l.order == order && l.programme == programme {
+            return Some(Arc::clone(l));
+        }
+        return Some(Arc::new(OrdersView {
+            order,
+            programme,
+            ..OrdersView::clone(l)
+        }));
     }
     // What comes without an order takes a month of the whole world's research to read: once a month,
-    // and again when a stage changed.
+    // after the one of this month, and again when a stage changed.
     let ways = match last {
-        Some(l) if l.month == month && moved(l, w, c, month).is_none() => Arc::clone(&l.ways),
+        Some(l)
+            if l.month == month && l.seen.from == seen.from && moved(l, w, c, month).is_none() =>
+        {
+            Arc::clone(&l.ways)
+        }
         _ => Arc::new(rules.research()?.alone_all(date, w, c)),
     };
     let m = w.econ.markets.get(c)?;
@@ -140,16 +190,6 @@ pub fn read(
             }
         })
         .collect();
-    let running = |form: Form| {
-        w.tech_orders.of(c, form).map(|o| Running {
-            tech: o.tech,
-            share: o.share,
-            priority: o.priority,
-            since: (o.since.0, o.since.1),
-            spent: o.spent,
-            stage: stage(w, c, o.tech),
-        })
-    };
     let whole = TechOrder {
         country: c as u16,
         share: u16::MAX,
@@ -157,14 +197,15 @@ pub fn read(
     };
     Some(Arc::new(OrdersView {
         month,
+        from: seen.from,
         setup: Arc::clone(setup),
         points: w.research.points.get(c).copied().unwrap_or(Fixed::ZERO),
         gdp: m.gdp_last_year.max(Fixed::ZERO),
         ceiling: setup.share(w, &whole),
-        purchases: (goods_budget(m) + m.ordered_line).max(Fixed::ZERO) * 52,
+        purchases: goods_before_orders(m).max(Fixed::ZERO) * 52,
         techs,
-        order: running(Form::Order),
-        programme: running(Form::Programme),
+        order,
+        programme,
         moved: last.and_then(|l| {
             moved(l, w, c, month)
                 .filter(|x| seen_to_move(tree, l, x))
@@ -219,6 +260,10 @@ impl OrdersView {
     /// How an order of `t` with `share` and `priority` would go from today.
     pub fn forecast(&self, tree: &TechTree, t: usize, share: u16, priority: bool) -> Forecast {
         let line = &self.techs[t];
+        // Another technology starts with nothing in hand.
+        let (saved, carry) = (self.order.as_ref())
+            .filter(|o| usize::from(o.tech) == t)
+            .map_or((Fixed::ZERO, 0), |o| (o.saved, o.carry));
         let means = Means {
             points: self.points,
             gdp: self.gdp,
@@ -226,9 +271,11 @@ impl OrdersView {
             priority,
             alone: line.alone,
             later: line.later,
+            saved,
+            carry,
         };
         let from = (line.stage, line.progress);
-        self.setup.forecast(tree, t, from, self.month, means)
+        self.setup.forecast(tree, t, from, self.from, means)
     }
 
     /// The share an order starts from: the least with which the money is not what holds it, no more
@@ -253,10 +300,8 @@ impl OrdersView {
         let left = (Fixed::ONE - l.progress).to_f64_lossy();
         let pace = l.alone.to_f64_lossy();
         let n = (left / pace).ceil();
-        (pace > 0.0 && n < 900.0).then(|| {
-            let m = self.month.0 * 12 + i32::from(self.month.1) - 1 + n as i32;
-            (m.div_euclid(12), (m.rem_euclid(12) + 1) as u8)
-        })
+        // The first of them is the research of `from`.
+        (pace > 0.0 && n < 900.0).then(|| later(self.from, n as i32 - 1))
     }
 }
 

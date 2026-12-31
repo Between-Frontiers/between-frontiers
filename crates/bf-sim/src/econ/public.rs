@@ -125,6 +125,24 @@ pub fn goods_budget(m: &Market) -> Fixed {
 /// [`goods_budget`] with the levers `l` in place of the market's: what a government would spend
 /// with them (the AI's military budget, `war::budget`, reads it before it fixes them).
 pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
+    let level = level_with(m, l);
+    if m.ordered_line == Fixed::ZERO {
+        return level;
+    }
+    // Last, so that neither austerity nor the fixed level scales what the order costs. The
+    // payroll's floor holds: what does not fit above it comes out of the cash.
+    let floor = m.budget.payroll * GOODS_PER_PAYROLL * austerity(m);
+    (level - m.ordered_line).max(floor.min(level))
+}
+
+/// [`goods_budget`] before the technology the state ordered: the two apart are what it cuts from
+/// its other purchases.
+pub fn goods_before_orders(m: &Market) -> Fixed {
+    level_with(m, &m.levers)
+}
+
+/// The rule and the level of purchases the government fixed over it.
+fn level_with(m: &Market, l: &super::levers::Levers) -> Fixed {
     let b = &m.budget;
     // Beyond twice the reserve; spent only while the surplus is for spending (D4).
     let surplus = match l.surplus() {
@@ -141,17 +159,10 @@ pub fn goods_budget_with(m: &Market, l: &super::levers::Levers) -> Fixed {
     let rule =
         (b.payroll * GOODS_PER_PAYROLL).max(planned) * austerity(m) + surplus * SURPLUS_SPENDING;
     // The level of purchases the government fixed over the rule's (D3).
-    let level = match l.purchases {
+    match l.purchases {
         Some(v) => rule.mul_ratio(i64::from(v), 1000),
         None => rule,
-    };
-    if m.ordered_line == Fixed::ZERO {
-        return level;
     }
-    // Last, so that neither austerity nor the fixed level scales what the order costs. The
-    // payroll's floor holds: what does not fit above it comes out of the cash.
-    let floor = b.payroll * GOODS_PER_PAYROLL * austerity(m);
-    (level - m.ordered_line).max(floor.min(level))
 }
 
 /// For the screen, before the first week closes: the week's accounts as the budget's rule would
@@ -1672,6 +1683,7 @@ mod tests {
                     m.ordered_line = int(5);
                     let least = (floor * austerity(&m)).min(old);
                     assert_eq!(goods_budget(&m), (old - int(5)).max(least));
+                    assert_eq!(goods_before_orders(&m), old);
                 }
             }
         }

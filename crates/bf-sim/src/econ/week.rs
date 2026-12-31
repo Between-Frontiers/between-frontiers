@@ -2666,7 +2666,8 @@ impl System<GameWorld> for Week {
                 .map(|(g, q)| *q * m.buy_ratio[*g as usize] * m.price[*g as usize])
                 .sum();
             if self.tech_orders {
-                world.tech_orders.credit(mi, m);
+                let bomb = (world.war.nuclear.of(mi as u16)).map_or(&[][..], |p| &p.buying);
+                world.tech_orders.credit(mi, m, bomb);
             }
             // The health and education laws say how much of it the treasury pays; the users pay
             // the rest out of their savings.

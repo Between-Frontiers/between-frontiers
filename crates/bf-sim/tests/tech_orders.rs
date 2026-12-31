@@ -82,6 +82,8 @@ fn means(points_a_year: i64, gdp: i64, share: u16, priority: bool) -> Means {
         priority,
         alone: Fixed::ZERO,
         later: Fixed::ZERO,
+        saved: Fixed::ZERO,
+        carry: 0,
     }
 }
 
@@ -537,4 +539,108 @@ fn an_order_comes_out_of_the_state_s_other_purchases() {
     assert_eq!(s.world().econ.markets[c].ordered, Fixed::ZERO);
     assert_eq!(s.world().econ.markets[c].ordered_line, Fixed::ZERO);
     assert!(s.world().tech_orders.is_empty());
+}
+
+/// Reopened between a purchase and the research, a campaign goes on as the one never closed: the
+/// week is neither bought nor credited twice.
+#[test]
+fn a_campaign_reopened_goes_on_with_its_order() {
+    let (w, c, t) = world("USA", "nuclear_power", Stage::Science, Stage::Industrial);
+    let mut went_on = session(on(), &w);
+    went_on.submit(order("USA", t, Some(400), true));
+    // Wednesday, after Monday's purchase and before the research of the 22nd.
+    went_on.sim.run_until(Date::new(1955, 2, 16));
+    assert!(
+        (went_on.world().tech_orders.of(c, Form::Order)).is_some_and(|o| o.month.is_positive())
+    );
+    let bytes = went_on.save("test", "order").unwrap();
+    let mut again = Session::load(&bytes, 2, Some(on().rules())).unwrap();
+    assert_eq!(went_on.state_hash(), again.state_hash());
+    // A Monday, the research, and the Monday after.
+    for day in [(2, 22), (2, 23), (3, 1)] {
+        let day = Date::new(1955, day.0, day.1);
+        let read = |s: &mut Session| {
+            s.sim.run_until(day);
+            let w = s.world();
+            (
+                w.tech_orders.clone(),
+                w.econ.markets[c].treasury,
+                w.research.progress[c][t],
+                s.state_hash(),
+            )
+        };
+        assert_eq!(read(&mut went_on), read(&mut again), "{day:?}");
+    }
+}
+
+/// A small order spends in the forecast what the simulation buys, from the first month, and what is
+/// in hand is not counted again.
+#[test]
+fn the_forecast_buys_as_the_simulation_does() {
+    let (rule, t) = (setup(), tech("penicillin"));
+    let start = (Stage::Science, Fixed::ZERO);
+    // 0.01 % of 2.4 billion: 20 thousand a month, a fifth of a thousandth of the stage.
+    let small = means(6000, 2_400_000_000, 10, false);
+    let f = rule.forecast(tree(), t, start, (1950, 1), small);
+    let years = f.industry.map_or(75, |(y, _)| y - 1950);
+    let yearly = Fixed::from_int(240_000);
+    assert_eq!(f.limit, Some(Limit::Money));
+    assert!(f.spent >= yearly * i64::from(years) - yearly, "{f:?}");
+    assert!(f.spent <= yearly * i64::from(years + 1), "{f:?}");
+    // With money to spare, what is in hand is bought once.
+    let rich = means(2135, 3_370_000_000_000, 400, false);
+    let new = rule.forecast(tree(), t, start, (1951, 1), rich);
+    let step = rule.step(tree(), t, Stage::Science, 1951).unwrap();
+    let saved = step.dollars / 1000;
+    let under_way = rule.forecast(tree(), t, start, (1951, 1), Means { saved, ..rich });
+    assert_eq!(under_way.next, new.next);
+    assert!(
+        new.spent - under_way.spent >= saved / 2,
+        "{new:?} {under_way:?}"
+    );
+    // Nor does it hide that the money falls short.
+    let poor = Means { saved, ..small };
+    let f = rule.forecast(tree(), t, start, (1950, 1), poor);
+    assert_eq!(f.limit, Some(Limit::Money));
+}
+
+/// The nuclear programme changes its basket on Monday, before the reading of the week that ended:
+/// neither its growth nor its end moves what the order takes off the other purchases.
+#[test]
+fn a_nuclear_programme_that_changes_does_not_enter_the_order_s_line() {
+    let (mut w, c, t) = world("USA", "penicillin", Stage::Science, Stage::Industrial);
+    w.research.stage[c][tech("nuclear_fission")] = Stage::Science;
+    let nuclear = |share| GameCommand::NuclearProgramme {
+        tag: "USA".into(),
+        share,
+    };
+    let run = |to: Option<Option<u16>>| {
+        let mut s = session(on(), &w);
+        s.submit(nuclear(Some(1)));
+        s.submit(order("USA", t, Some(200), true));
+        // Tuesday: the week is settled, and the next Monday reads it.
+        s.sim.run_until(Date::new(1955, 2, 15));
+        if let Some(share) = to {
+            s.submit(nuclear(share));
+        }
+        s.sim.run_until(Date::new(1955, 2, 21));
+        let before = s.world().tech_orders.line_share[c];
+        let bought = |s: &Session| {
+            let p = s.world().war.nuclear.of(c as u16);
+            p.map_or(0, |p| p.buying.len())
+        };
+        let had = bought(&s);
+        s.sim.run_until(Date::new(1955, 2, 22));
+        let now = s.world().tech_orders.clone();
+        assert!(now.settled[c].room.is_positive() && now.settled[c].got.is_positive());
+        (before, now.line_share[c], had)
+    };
+    let (_, same, had) = run(None);
+    assert!(had > 0, "the programme buys");
+    for to in [Some(10), None] {
+        let (before, now, _) = run(Some(to));
+        assert!(before.is_positive());
+        let gap = (now - same).abs();
+        assert!(gap * 200 <= same, "{to:?}: {now} for {same}");
+    }
 }

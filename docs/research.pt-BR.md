@@ -430,7 +430,9 @@ penalidade por estar à frente da história. O avanço do mês é o menor de tr�
   linha da regra do orçamento (`public::goods_budget`): o Estado compra menos do resto, inclusive das
   forças, cujo teto é uma parte dessas compras. A linha é o preço da ordem × a parte que o mercado
   entrega ÷ a parte da verba que o Estado de fato gasta (no mínimo metade), na média de um trimestre: o que não
-  é entregue não custa, e cortar 1 de uma verba que só se gasta em parte não poupa 1. Só não cabe na regra quando as compras chegam ao piso (60 % da folha); aí sai do caixa. A verba
+  é entregue não custa, e cortar 1 de uma verba que só se gasta em parte não poupa 1. Só não cabe na regra quando as compras chegam ao piso (60 % da folha); aí sai do caixa. As partes
+  entregue e gasta saem de uma mesma liquidação (`TechOrders::settled`), para que um programa nuclear que cresce
+  ou acaba na segunda seguinte não entre na conta. A verba
   da ordem é teto: não se compra mais do que gente e tempo permitem usar. Somada ao programa nuclear, não passa de 2 % do PIB por ano.
 - **Nunca avança mais do que pagou** nem prende mais que a cota: o mês se conta em milionésimos da etapa,
   arredondados para baixo, e o que não completa um milésimo passa para o mês seguinte (`TechOrder::carry`).

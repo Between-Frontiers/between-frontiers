@@ -61,7 +61,7 @@ gov-tip-goods =
     This week's rule, per year: average revenue { $revenue } + the deficit the debt rule allows { $room } − payroll, schools and hospitals, works and interest { $committed } = { $planned }.
     At least 60% of the payroll: { $floor }. { $kept } of the plan is kept (cut with negative cash or interest above 10% of revenue){ $ordered } = { $total }.
 # Goes into gov-tip-goods, before the total, when the state ordered a technology.
-gov-tip-goods-ordered = { "" }, less { $off } to pay for the technology ordered, which costs { $ordered } (the state never spends the whole plan, so it takes off more than the cost)
+gov-tip-goods-ordered = { "" }, less { $off } cut because of the technology ordered (it costs { $ordered }, of which { $cash } comes out of the cash; the cut may be more than the cost because the state never spends the whole plan)
 gov-tip-services = The state buys everything schools, hospitals and laboratories produce; it becomes the pay of teachers, doctors and staff.
 gov-tip-research = Laboratories: the treasury pays { $state } a year ({ $share } of the cost, by the ownership law) and the firms pay { $firms } out of their fund; { $gdp } in all. How much to research comes from the value industry adds and from state revenue times the weight of "Research" among public works.
 gov-tip-works = Construction points paid to the public works in the queue as they arrive.

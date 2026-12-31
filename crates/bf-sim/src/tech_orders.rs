@@ -207,7 +207,7 @@ pub struct Forecast {
     /// (year, month) of the prototype and of the industry; `None` past [`HORIZON`] years.
     pub prototype: Option<(i32, u8)>,
     pub industry: Option<(i32, u8)>,
-    /// What it spends until the industry, or until the horizon.
+    /// What it buys from today until the industry, or until the horizon.
     pub spent: Fixed,
     /// The most of the country's research it holds.
     pub held: Fixed,
@@ -247,6 +247,10 @@ pub struct Means {
     /// The same of the industry, for a technology still at science
     /// (`research_system::Research::alone_all`); zero where it is not known.
     pub later: Fixed,
+    /// What the order under way for the same technology has in hand ([`TechOrder::month`],
+    /// [`TechOrder::carry`]); zero for a new one.
+    pub saved: Fixed,
+    pub carry: u32,
 }
 
 impl OrdersSetup {
@@ -357,6 +361,18 @@ impl OrdersSetup {
         Fixed::from_raw(parts(rate, dollars.raw(), STEP_PARTS, true))
     }
 
+    /// The money of a month held only by the people and the time of `pace`.
+    fn usable(&self, step: Step, pace: Pace) -> Fixed {
+        self.cost(step, pace.people.min(pace.time))
+    }
+
+    /// The money is a ceiling: no more is bought than a month may use (`usable`), a quarter of it
+    /// a week, and a quarter over `saved`, the money in hand. The most of the week and of the room
+    /// left, which may be below zero.
+    fn purchase(&self, usable: Fixed, saved: Fixed) -> (Fixed, Fixed) {
+        (usable / 4, usable + usable / 4 - saved)
+    }
+
     /// The country's own points a month of `rate` of `step` takes off the rest of its research:
     /// never more than the part an order may hold.
     pub fn held(&self, step: Step, rate: i64) -> Fixed {
@@ -400,7 +416,7 @@ impl OrdersSetup {
             .max(Fixed::ZERO)
             .mul_ratio(i64::from(means.share), SHARE_UNIT)
             / 12;
-        let (mut saved, mut carry) = (Fixed::ZERO, 0);
+        let (mut saved, mut carry) = (means.saved.max(Fixed::ZERO), means.carry);
         let first = year * 12 + i32::from(month) - 1;
         let date = |m: i32| Some((m.div_euclid(12), (m.rem_euclid(12) + 1) as u8));
         // The penalty for being ahead of history falls with the years, for the order and without it.
@@ -435,15 +451,16 @@ impl OrdersSetup {
             let Some(step) = self.step(tree, t, stage, y) else {
                 break;
             };
-            saved += money;
-            let pace = self.pace(step, means.points, saved, means.priority);
+            // What the month's own money allows: what is in hand would hide that it falls short.
+            let pace = self.pace(step, means.points, money, means.priority);
             out.limit.get_or_insert(pace.limit());
-            let rate = pace.rate();
-            let used = self.cost(step, rate);
-            out.spent += used;
+            let (week, room) = self.purchase(self.usable(step, pace), saved);
+            let bought = money.min(week * 52 / 12).min(room).max(Fixed::ZERO);
+            out.spent += bought;
+            saved += bought;
+            let rate = (self.pace(step, means.points, saved, means.priority)).rate();
+            saved -= self.cost(step, rate);
             out.held = out.held.max(self.held(step, rate));
-            // What cannot be used is not bought.
-            saved = (saved - used).clamp(Fixed::ZERO, money);
             // As in the simulation, the month is the larger of the two and the order pays for its own.
             progress += credit(&mut carry, rate).max(alone(stage, y));
             if progress >= Fixed::ONE {
@@ -524,6 +541,30 @@ pub struct TechOrders {
     /// for ([`line_reading`]), smoothed over a quarter. Kept while the country has an order; zero
     /// for the others, empty while nobody has one.
     pub line_share: Vec<Fixed>,
+    /// By market, the week the reading is taken from: all of one settlement, so that a nuclear
+    /// programme that grows or ends the Monday after does not enter it. As long as `line_share`.
+    #[serde(default)]
+    pub settled: Vec<Settled>,
+}
+
+/// What a week's settlement says of the purchases of a state with an order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settled {
+    /// The state's room for purchases by the budget's rule, and what its order and its programme
+    /// asked for beside it, as the week began.
+    pub room: Fixed,
+    pub asked: Fixed,
+    /// Of what they asked for, what came.
+    pub got: Fixed,
+    /// Paid on top of the room: the order's and the nuclear programme's.
+    pub apart: Fixed,
+}
+
+/// What `m` delivered of `goods` in its last settlement, at its prices.
+fn delivered(m: &Market, goods: &[(u16, Fixed)]) -> Fixed {
+    (goods.iter())
+        .map(|&(g, q)| q * m.buy_ratio[usize::from(g)] * m.price[usize::from(g)])
+        .sum()
 }
 
 /// The least part of its room the line of an order counts the state as spending: below it an
@@ -570,16 +611,26 @@ impl TechOrders {
 
     /// Credits the order of `country` with what its market `m` has just delivered of the week's
     /// purchases and the treasury paid: once, in the settlement, so that an order that ends before
-    /// the next Monday has it in its account too.
-    pub fn credit(&mut self, country: usize, m: &Market) {
-        let order = (self.rows.iter_mut())
-            .find(|o| usize::from(o.country) == country && o.form() == Form::Order);
-        if let Some(o) = order {
-            let got: Fixed = (o.buying.iter())
-                .map(|&(g, q)| q * m.buy_ratio[usize::from(g)] * m.price[usize::from(g)])
-                .sum();
-            o.month += got;
-            o.spent += got;
+    /// the next Monday has it in its account too. `bomb` is what its nuclear programme bought.
+    pub fn credit(&mut self, country: usize, m: &Market, bomb: &[(u16, Fixed)]) {
+        let (mut order, mut programme) = (Fixed::ZERO, Fixed::ZERO);
+        for o in (self.rows.iter_mut()).filter(|o| usize::from(o.country) == country) {
+            if o.form() == Form::Order {
+                order = delivered(m, &o.buying);
+                o.month += order;
+                o.spent += order;
+            } else {
+                // A programme's money is all spent.
+                programme = o.week;
+            }
+        }
+        if let Some(s) = self
+            .settled
+            .get_mut(country)
+            .filter(|s| s.room.is_positive())
+        {
+            s.got = order + programme;
+            s.apart = order + delivered(m, bomb);
         }
     }
 
@@ -629,12 +680,19 @@ impl TechOrders {
     fn tidy(&mut self) {
         if self.rows.is_empty() {
             self.line_share.clear();
+            self.settled.clear();
         }
-        let rows = &self.rows;
-        for (c, s) in self.line_share.iter_mut().enumerate() {
-            if !rows.iter().any(|o| usize::from(o.country) == c) {
-                *s = Fixed::ZERO;
+        let mut has = vec![false; self.line_share.len()];
+        for o in &self.rows {
+            if let Some(has) = has.get_mut(usize::from(o.country)) {
+                *has = true;
             }
+        }
+        for (s, _) in (self.line_share.iter_mut().zip(&has)).filter(|(_, has)| !**has) {
+            *s = Fixed::ZERO;
+        }
+        for (s, _) in (self.settled.iter_mut().zip(&has)).filter(|(_, has)| !**has) {
+            *s = Settled::default();
         }
     }
 
@@ -642,13 +700,17 @@ impl TechOrders {
     /// budget's rule reads it: after the week's orders, after a command that changes them and after
     /// loading a world.
     pub fn sync(&self, markets: &mut [Market]) {
-        for (c, m) in markets.iter_mut().enumerate() {
-            m.ordered = (self.rows.iter())
-                .filter(|o| usize::from(o.country) == c)
-                .map(|o| o.week)
-                .sum();
-            let share = self.line_share.get(c).copied().unwrap_or(Fixed::ZERO);
-            m.ordered_line = m.ordered * share / 1000;
+        for m in markets.iter_mut() {
+            m.ordered = Fixed::ZERO;
+            m.ordered_line = Fixed::ZERO;
+        }
+        for o in &self.rows {
+            let c = usize::from(o.country);
+            if let Some(m) = markets.get_mut(c) {
+                let share = self.line_share.get(c).copied().unwrap_or(Fixed::ZERO);
+                m.ordered += o.week;
+                m.ordered_line = m.ordered * share / 1000;
+            }
         }
     }
 }
@@ -680,6 +742,12 @@ impl HashState for TechOrders {
         for s in &self.line_share {
             s.hash_state(h);
         }
+        h.write_len(self.settled.len());
+        for s in &self.settled {
+            for x in [s.room, s.asked, s.got, s.apart] {
+                x.hash_state(h);
+            }
+        }
     }
 }
 
@@ -691,7 +759,8 @@ pub struct OrdersWeek {
 }
 
 impl System<GameWorld> for OrdersWeek {
-    type Changes = TechOrders;
+    /// `None` while nobody has an order.
+    type Changes = Option<TechOrders>;
 
     fn name(&self) -> &'static str {
         "tech-orders"
@@ -710,7 +779,10 @@ impl System<GameWorld> for OrdersWeek {
             .write(RESEARCH)
     }
 
-    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> TechOrders {
+    fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> Option<TechOrders> {
+        if world.tech_orders.is_empty() {
+            return None;
+        }
         let mut out = world.tech_orders.clone();
         // Done, or taken over by a nuclear programme, or not understood after a change of owner.
         out.rows.retain(|o| {
@@ -719,32 +791,32 @@ impl System<GameWorld> for OrdersWeek {
         });
         // The reading of who has an order, from its first week; nobody else keeps one.
         out.line_share.resize(world.econ.markets.len(), Fixed::ZERO);
+        (out.settled).resize(world.econ.markets.len(), Settled::default());
         out.tidy();
-        for c in 0..out.line_share.len() {
-            if !out.rows.iter().any(|o| usize::from(o.country) == c) {
+        for row in out.rows.chunk_by(|a, b| a.country == b.country) {
+            let c = usize::from(row[0].country);
+            let Some(m) = world.econ.markets.get(c) else {
                 continue;
-            }
-            let m = &world.econ.markets[c];
-            // Last week's purchases, but for those on top of the room: this and the bomb's.
-            let paid = |goods: &[(u16, Fixed)]| -> Fixed {
-                (goods.iter())
-                    .map(|&(g, q)| q * m.buy_ratio[usize::from(g)] * m.price[usize::from(g)])
-                    .sum()
             };
-            let bomb = (world.war.nuclear.of(c as u16)).map_or(Fixed::ZERO, |p| paid(&p.buying));
-            let order = world.tech_orders.buying(c).map_or(Fixed::ZERO, paid);
-            let room = goods_budget(m);
-            if room.is_positive() && m.budget.goods.is_positive() {
-                let spent = (m.budget.goods - bomb - order).max(Fixed::ZERO) / room;
-                // A programme's money is all spent.
-                let programme: Fixed = (world.tech_orders.rows.iter())
-                    .filter(|o| usize::from(o.country) == c && o.form() == Form::Programme)
-                    .map(|o| o.week)
-                    .sum();
-                let delivered = (m.ordered.is_positive()).then(|| (order + programme) / m.ordered);
+            let week = out.settled[c];
+            let week = if week.room.is_positive() {
+                week
+            } else {
+                // Before its first settlement, the accounts of a week without it.
+                let bomb = (world.war.nuclear.of(c as u16))
+                    .map_or(Fixed::ZERO, |p| delivered(m, &p.buying));
+                Settled {
+                    room: goods_budget(m),
+                    apart: bomb,
+                    ..Default::default()
+                }
+            };
+            if week.room.is_positive() && m.budget.goods.is_positive() {
+                let spent = (m.budget.goods - week.apart).max(Fixed::ZERO) / week.room;
+                let part = (week.asked.is_positive()).then(|| week.got / week.asked);
                 // A week that asked for nothing says nothing of what the market delivers.
-                if delivered.is_some() || out.line_share[c] == Fixed::ZERO {
-                    follow(&mut out.line_share[c], line_reading(delivered, spent));
+                if part.is_some() || out.line_share[c] == Fixed::ZERO {
+                    follow(&mut out.line_share[c], line_reading(part, spent));
                 }
             }
         }
@@ -763,15 +835,13 @@ impl System<GameWorld> for OrdersWeek {
             let stage = world.research.stage[c][t];
             o.buying = match self.setup.step(&self.tree, t, stage, ctx.date.year) {
                 Some(step) => {
-                    // The money is a ceiling: no more is bought than people and time let a month
-                    // use, a quarter of it a week and a quarter over in hand.
                     let pace = self.setup.pace(step, points, Fixed::ZERO, o.priority);
-                    let usable = self.setup.cost(step, pace.people.min(pace.time));
+                    let (week, room) =
+                        (self.setup).purchase(self.setup.usable(step, pace), o.month);
                     let share = i64::from(self.setup.share(world, o));
                     let budget =
                         (m.gdp_last_year.max(Fixed::ZERO)).mul_ratio(share, SHARE_UNIT) / 52;
-                    let room = usable + usable / 4 - o.month;
-                    let money = budget.min(usable / 4).min(room).max(Fixed::ZERO);
+                    let money = budget.min(week).min(room).max(Fixed::ZERO);
                     basket_buy(&self.setup.basket, money, &m.price)
                 }
                 None => Vec::new(),
@@ -780,12 +850,26 @@ impl System<GameWorld> for OrdersWeek {
                 .map(|(g, q)| *q * m.price[usize::from(*g)])
                 .sum();
         }
-        out
+        Some(out)
     }
 
-    fn apply(&self, _ctx: &TickCtx, changes: TechOrders, world: &mut GameWorld) {
-        world.tech_orders = changes;
-        world.tech_orders.sync(&mut world.econ.markets);
+    fn apply(&self, _ctx: &TickCtx, changes: Option<TechOrders>, world: &mut GameWorld) {
+        let Some(mut orders) = changes else {
+            return;
+        };
+        orders.sync(&mut world.econ.markets);
+        // The week the settlement will close ([`TechOrders::credit`]).
+        for row in orders.rows.chunk_by(|a, b| a.country == b.country) {
+            let c = usize::from(row[0].country);
+            if let (Some(s), Some(m)) = (orders.settled.get_mut(c), world.econ.markets.get(c)) {
+                *s = Settled {
+                    room: goods_budget(m),
+                    asked: m.ordered,
+                    ..Default::default()
+                };
+            }
+        }
+        world.tech_orders = orders;
     }
 }
 

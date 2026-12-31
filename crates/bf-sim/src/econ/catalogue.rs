@@ -204,6 +204,8 @@ pub struct Catalogue {
     pub research_intensity: Vec<Fixed>,
     /// The building that makes research.
     pub laboratory: Option<u16>,
+    /// The building that cares for the people.
+    pub hospital: Option<u16>,
     /// The sea port, and the map states (`StateDef::id`, sorted) with no sea coast to build it on
     /// (`game::Switches::port_needs_coast`; empty with the switch off).
     pub port: Option<u16>,
@@ -522,6 +524,10 @@ impl Catalogue {
             laboratory: bs
                 .iter()
                 .position(|b: &Building| b.key == "laboratory")
+                .map(|i| i as u16),
+            hospital: bs
+                .iter()
+                .position(|b: &Building| b.key == "hospital")
                 .map(|i| i as u16),
             port: bs
                 .iter()

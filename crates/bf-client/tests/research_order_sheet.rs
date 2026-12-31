@@ -166,3 +166,42 @@ fn a_practice_ordered_tells_only_the_stages_the_screens_show() {
         "notices-order-innovation"
     );
 }
+
+/// The reading follows the research of the 22nd and the money of every week: a technology just
+/// understood may be ordered at once, and the next month counts from the research still to come.
+#[test]
+fn the_reading_follows_the_research_and_the_money() {
+    let rules = data().rules();
+    let at = |w: &GameWorld, c, day, last| {
+        tech_orders_view::read(w, &rules, Date::new(1955, 2, day), c, &last).unwrap()
+    };
+    let (mut w, c, t) = world("penicillin", Stage::Science);
+    let other = data().tree.as_deref().unwrap().tech("helicopter").unwrap();
+    w.research.stage[c][other] = Stage::Unknown;
+    let first = at(&w, c, 1, None);
+    assert!(first.techs[other].may.is_err());
+    assert_eq!(first.from, (1955, 2));
+    // A week later the order has spent more: only that is read again.
+    let row = &mut w.tech_orders.rows[0];
+    row.spent += Fixed::from_int(1_000_000);
+    row.month += Fixed::from_int(1_000_000);
+    let second = at(&w, c, 8, Some(Arc::clone(&first)));
+    let order = second.order.as_ref().unwrap();
+    assert_eq!(order.spent, Fixed::from_int(8_000_000));
+    assert_eq!(order.saved, Fixed::from_int(1_000_000));
+    assert_eq!(second.techs, first.techs);
+    assert!(Arc::ptr_eq(
+        &second,
+        &at(&w, c, 22, Some(Arc::clone(&second)))
+    ));
+    // The research of the 22nd is done.
+    w.research.stage[c][other] = Stage::Science;
+    w.research.progress[c][t] += Fixed::from_ratio(1, 10);
+    let third = at(&w, c, 23, Some(second));
+    assert_eq!(third.techs[other].may, Ok(Form::Order));
+    assert!(third.techs[t].progress > first.techs[t].progress);
+    assert_eq!((third.month, third.from), ((1955, 2), (1955, 3)));
+    let tree = data().tree.as_deref().unwrap();
+    let next = |v: &OrdersView| v.forecast(tree, t, 100, false).next;
+    assert!(next(&third).is_none_or(|when| when >= (1955, 3)));
+}

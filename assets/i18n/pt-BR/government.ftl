@@ -61,7 +61,7 @@ gov-tip-goods =
     Regra da semana, por ano: receita média { $revenue } + déficit que a regra da dívida permite { $room } − folha, escolas e hospitais, obras e juros { $committed } = { $planned }.
     No mínimo 60 % da folha: { $floor }. Fica { $kept } do plano (corte com caixa negativo ou juros acima de 10 % da receita){ $ordered } = { $total }.
 # Entra em gov-tip-goods, antes do total, quando o Estado encomendou uma tecnologia.
-gov-tip-goods-ordered = { "" }, menos { $off } para pagar a tecnologia encomendada, que custa { $ordered } (o Estado não chega a gastar todo o plano, por isso tira mais do que ela custa)
+gov-tip-goods-ordered = { "" }, menos { $off } cortados por causa da tecnologia encomendada (ela custa { $ordered }, dos quais { $cash } saem do caixa; o corte pode passar do custo porque o Estado não chega a gastar todo o plano)
 gov-tip-services = O Estado compra tudo o que escolas, hospitais e laboratórios produzem; vira salário de professores, médicos e funcionários.
 gov-tip-research = Laboratórios: o Tesouro paga { $state } por ano ({ $share } do custo, pela lei de propriedade) e as empresas pagam { $firms } do fundo delas; ao todo { $gdp }. Quanto pesquisar sai do valor que a indústria adiciona e da receita do Estado vezes o peso de "Pesquisa" nas obras públicas.
 gov-tip-works = Pontos de construção pagos às obras públicas da fila, conforme chegam.

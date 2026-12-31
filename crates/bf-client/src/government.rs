@@ -129,10 +129,12 @@ pub struct GoodsRule {
     pub deficit_room: f64,
     /// What comes off: payroll, public services, public works, interest.
     pub committed: f64,
-    /// The technology the state ordered, bought apart (0 without an order), and what it takes off
-    /// the other purchases: more than it costs, since the state spends only part of its room.
+    /// The technology the state ordered, bought apart (0 without an order), and what the other
+    /// purchases really give up for it: the payroll's floor may leave less than the rule asks.
     pub ordered: f64,
     pub ordered_off: f64,
+    /// The part of its cost those do not pay for, out of the cash.
+    pub ordered_cash: f64,
     /// The floor: a share of the payroll.
     pub floor: f64,
     /// Share of the plan kept (cash the treasury could not borrow, interest above a tenth of
@@ -459,17 +461,21 @@ pub fn read(
         mood: None,
         foreign_capital: None,
         goods_rule: {
-            use bf_sim::econ::public::{GOODS_PER_PAYROLL, austerity, goods_budget};
+            use bf_sim::econ::public::{
+                GOODS_PER_PAYROLL, austerity, goods_before_orders, goods_budget,
+            };
             let b = &m.budget;
             GoodsRule {
                 revenue: f(b.revenue_avg),
                 deficit_room: f(bf_sim::econ::money::deficit_room(m)),
                 committed: f(b.payroll + b.services + b.works + b.interest),
                 ordered: f(m.ordered),
-                ordered_off: {
-                    let mut free = m.clone();
-                    free.ordered_line = Fixed::ZERO;
-                    f(goods_budget(&free) - goods_budget(m))
+                ordered_off: f(goods_before_orders(m) - goods_budget(m)),
+                ordered_cash: if m.ordered_line.is_positive() {
+                    let cut = goods_before_orders(m) - goods_budget(m);
+                    f(m.ordered) * (1.0 - f(cut) / f(m.ordered_line)).max(0.0)
+                } else {
+                    0.0
                 },
                 floor: f(b.payroll * GOODS_PER_PAYROLL),
                 austerity: f(austerity(m)),

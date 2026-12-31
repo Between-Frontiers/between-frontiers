@@ -412,7 +412,7 @@ fn order<'a>(
     let f = v.forecast(cx.tree, cx.t, d.share, d.priority);
     let ceiling = money_short(i18n, yearly);
     // Where the work, not the money, holds it, a year takes less than the share allows.
-    let line = match f.industry.map(|end| months(v.month, end)) {
+    let line = match f.industry.map(|end| months(v.from, end) + 1) {
         Some(left) if left > 0 => {
             let mean = (f.spent.to_f64_lossy() * 12.0 / f64::from(left)).min(yearly);
             let said = [("mean", money_short(i18n, mean)), ("money", ceiling)];
