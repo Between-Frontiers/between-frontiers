@@ -142,27 +142,56 @@ fn a_subject_weighs_its_people_and_leaves_the_colonies_account_alone() {
 }
 
 /// Refused and with its people in the street, the subject breaks the bond; against the same world
-/// without the rule, its debts, army, currency and treaties are the same on that day.
+/// without the rule, its debts, army, currency and treaties are the same on that day. In the world
+/// the player opens (`play`), where there are debts, armies and treaties to keep.
 #[test]
 fn a_refused_subject_breaks_the_bond_and_keeps_the_rest() {
-    // The rule runs on Saturday the 2nd; the borders' operation the day after.
-    let on = run(forced("RAJ", Answer::Refused), true, 4);
-    let mut twin = forced("RAJ", Answer::Refused);
-    twin.independence.units.clear();
-    let off = run(twin, false, 4);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let play = GameData::profile(&root.join("data"), "play").unwrap();
+    let mut d = GameData::load_with(&root, &play).unwrap();
+    for n in play.split(',').filter(|n| !n.is_empty()) {
+        d.switches.switch_on(n).unwrap();
+    }
+    // The support by community starts at zero in its first January: the forced movement needs the
+    // unit's own.
+    d.switches.community_support = false;
+    let mut run = |subjects: bool| {
+        d.switches.subjects_break_away = subjects;
+        let rules = d.rules();
+        let setup = rules.independence.clone().unwrap();
+        let mut w = d.new_world();
+        let mut units = units_of(&setup, &w, &[]);
+        for u in units.iter_mut().filter(|u| u.key == "RAJ") {
+            u.movement.support = 1000;
+            u.mobilized = 1000;
+            u.demand = Some(Demand {
+                since: Date::new(1925, 1, 2),
+                answer: Answer::Refused,
+                account: Default::default(),
+            });
+        }
+        w.independence.units = units;
+        let start = Date::new(1926, 1, 1);
+        let mut s = Session::new(w, 1925, start, 2, Some(rules));
+        s.sim.run_until(Date::new(1926, 1, 4));
+        (s, setup)
+    };
+    let ((on, setup), (off, _)) = (run(true), run(false));
     let (w, base) = (on.world(), off.world());
     let (raj, gbr) = (ix(w, "RAJ"), ix(w, "GBR"));
-    let borders = &setup(true).borders;
-    assert_eq!(borders.overlord_of(base, raj), Some(gbr));
-    assert_eq!(borders.overlord_of(w, raj), None);
+    assert_eq!(setup.borders.overlord_of(base, raj), Some(gbr));
+    assert_eq!(setup.borders.overlord_of(w, raj), None);
     let left = w.independence.history.last().expect("the Raj left");
     assert_eq!((left.unit.as_str(), left.how), ("RAJ", How::Revolt));
     assert!(w.independence.units.iter().all(|u| u.key != "RAJ"));
 
+    assert!(!base.econ.ledger.debts.is_empty());
     assert_eq!(w.econ.ledger, base.econ.ledger, "debts between governments");
+    assert!(!base.treaties.agreements.is_empty());
     assert_eq!(w.treaties.agreements, base.treaties.agreements);
     assert_eq!(w.econ.markets[raj].money, base.econ.markets[raj].money);
-    let army = |w: &GameWorld| w.war.countries.get(raj).map(|c| c.formations.clone());
+    let army = |w: &GameWorld| w.war.countries[raj].formations.clone();
+    assert!(!army(base).is_empty());
     assert_eq!(army(w), army(base));
     // No war comes of it, and the old overlord does not recognise it as sovereign.
     assert!(w.war.colonial.is_empty());
