@@ -1166,6 +1166,27 @@ O que fica de fora:
 
 ### Quanto vale a dívida
 
+#### Dívida nova na mesa
+
+Com `debt_offer_terms`, em prova, quem dá e quem recebe avaliam as parcelas nas datas em que
+podem ser cobradas. A carência conta dentro do prazo, sem juros nem amortização. Uma dívida
+de dez anos assinada em 1925 com cinco de carência começa a pagar em 1930 e tem 1934 como
+último ano de cobrança. O livro usa o ano da assinatura mesmo antes da primeira semana de
+serviço. Continuam valendo a erosão pela inflação e as regras de calote.
+
+A conta mantém a receita semanal média e o câmbio real de hoje. O teto de cada linha é a
+fração dessa receita convertida em moeda de referência, multiplicada por 52 para comparar
+com a parcela anual. Se houver vários países na cláusula, a parcela se divide entre os
+pares de devedor e credor antes de aplicar o teto. Um país ainda sem receita não tem como
+prometer uma transferência sob teto. A reputação continua pesando na confiança do credor.
+
+Nos empréstimos entre governos, o teto também limita o fluxo usado para pedir outra taxa.
+Cada lado conserva a taxa de desconto que já usava. Sem a chave, a dívida comum vale a
+parcela cheia pelo número de anos pagantes, descontada desde o primeiro ano. O empréstimo
+já contava o adiamento. A revisão de uma dívida anterior continua na regra abaixo.
+
+#### Revisão de dívida
+
 Atrás de `debt_worth_by_flow` (desligada). Na mesa, a revisão (`revise_debt`) vale a diferença entre
 o que o livro pagaria com os termos novos e o que pagaria sem eles, trazida a hoje pela taxa da mesa
 (5 % ao ano). A previsão (`debt_worth.rs`) segue as regras que o próprio jogo aplica:

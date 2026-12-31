@@ -2926,6 +2926,7 @@ impl GameData {
         clauses.even_peace = switches.even_peace;
         clauses.gone_leave = switches.gone_countries_leave;
         clauses.request_stays = switches.peace_request_stays;
+        clauses.debt_offer_terms = switches.debt_offer_terms;
         Some(clauses)
     }
 

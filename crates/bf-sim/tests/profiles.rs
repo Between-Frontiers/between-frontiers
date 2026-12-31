@@ -182,3 +182,15 @@ fn a_campaign_of_before_goes_on_under_play() {
     }
     s.sim.run_until(Date::new(1926, 1, 20));
 }
+
+#[test]
+fn debt_offer_terms_wait_for_measurement() {
+    let off: Switches = ron::from_str("()").unwrap();
+    assert!(!off.debt_offer_terms);
+    for name in ["rd1", "play"] {
+        let profile = GameData::profile(&data(), name).unwrap();
+        let rules = Switches::shipped().with(&profile).unwrap();
+        assert!(!rules.debt_offer_terms);
+        assert!(rules.with("debt_offer_terms").unwrap().debt_offer_terms);
+    }
+}

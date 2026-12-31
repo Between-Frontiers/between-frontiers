@@ -371,6 +371,7 @@ impl Inputs {
             live: &self.live,
             debts: &self.debts,
             purses: self.purses.as_ref(),
+            debtor_world: Some(world),
         }
     }
 }

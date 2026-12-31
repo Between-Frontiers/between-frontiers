@@ -34,6 +34,11 @@ cláusulas.
 
 ### Dívida entre Estados com nome e calendário
 
+- **Em prova** A pedido do autor, o valor de uma reparação na mesa deve refletir quanto
+  o devedor vai pagar e a partir de quando. Com [`debt_offer_terms`](../../treaties.pt-BR.md#dívida-nova-na-mesa),
+  os dois lados levam em conta o teto sobre a receita e os anos de carência ao avaliar a
+  dívida nova. A chave fica desligada em `rd1` e `play` até a medição.
+
 - **Decisão:** a dívida de um governo a outro fica num livro com devedor e credor nomeados, moeda,
   juro e calendário, revisável por outro acordo. É a fonte da verdade: o crédito de cada país é a
   soma do livro.
