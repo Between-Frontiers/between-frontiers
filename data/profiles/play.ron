@@ -76,10 +76,9 @@
         "generation_choice", "first_year_trade", "march_to_the_line",
         "laws_take_hold", "battles", "state_sales", "orders_on_monday", "state_levels_obey",
         "regime_contrast", "plan_reinvests", "subjects_break_away",
+        "war_wakes_colonies",
     ],
     left_out: {
-        "war_wakes_colonies":
-            "waits for its measure of 1925 to 1961 (docs/borders.pt-BR.md, \"A guerra acorda a colônia\")",
         "supply_contracts":
             "over 101 years the world's product ends 8.3% lower on the mean of three pairs (13.3, 3.5 and 7.9), beyond the 7.0% three runs without it differ by; on once the cause is found (docs/trade.pt-BR.md, \"Contratos de fornecimento\")",
         "colony_pace":

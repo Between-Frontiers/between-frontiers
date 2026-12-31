@@ -789,7 +789,9 @@ fn mobilized(f: &Facts, row: &[u16; P], support: u16) -> u16 {
 }
 
 /// One year of the unit's movement: the same rule as the politics' (`polity::system`), measured
-/// on the unit's people under the owner's colonial laws. Returns the mobilization, per mille.
+/// on the unit's people under the owner's colonial laws, and what a war adds (`woken`). Returns
+/// the mobilization, per mille.
+#[allow(clippy::too_many_arguments)]
 fn advance(
     kind: &crate::politics::MovementKind,
     st: &mut MovementState,

@@ -60,7 +60,7 @@ fn january(w: GameWorld, wake: bool) -> Session {
 
 /// Every overlord remembers a whole occupation.
 fn spent(mut w: GameWorld) -> GameWorld {
-    let deu = ix(&w, "DEU");
+    let ger = ix(&w, "GER");
     let mut owners: Vec<u16> = w.independence.units.iter().map(|u| u.owner).collect();
     owners.sort_unstable();
     owners.dedup();
@@ -68,7 +68,7 @@ fn spent(mut w: GameWorld) -> GameWorld {
         .into_iter()
         .map(|country| Memory {
             country,
-            against: deu,
+            against: ger,
             losses: 400_000,
             occupation: 1_000_000,
         })
@@ -142,7 +142,7 @@ fn the_unit_remembers_its_own_occupation() {
 #[test]
 fn the_promise_is_the_reserve_called_up_in_a_war_between_states() {
     let mut w = world();
-    let (gbr, deu) = (ix(&w, "GBR"), ix(&w, "DEU"));
+    let (gbr, ger) = (ix(&w, "GBR"), ix(&w, "GER"));
     let c = &mut w.war.countries[usize::from(gbr)];
     assert!(!c.formations.is_empty());
     for f in &mut c.formations {
@@ -153,7 +153,7 @@ fn the_promise_is_the_reserve_called_up_in_a_war_between_states() {
     w.war.conflicts.wars.push(War {
         id: 1,
         side_a: vec![gbr],
-        side_b: vec![deu],
+        side_b: vec![ger],
         crisis: 1,
         demand: Proposal {
             side_a: Vec::new(),

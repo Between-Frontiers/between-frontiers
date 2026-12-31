@@ -1526,7 +1526,7 @@ dependente em 1945: 796 milhões com o Raj, 373 milhões sem ele.
 A regra só abre a porta: sem outro empurrão, o Raj chega a 1961 com 37 por mil do povo mobilizado, e
 a exigência começa em 80. Os seis domínios não tiveram causa em nenhum ano.
 
-### A guerra acorda a colônia (chave `war_wakes_colonies`, 2026-12-31, desligada)
+### A guerra acorda a colônia (chave `war_wakes_colonies`, 2026-12-31, ligada só no `play`)
 
 Sem esta regra, só a causa interna move a colônia, e uma guerra mundial não muda nada nela. Com ela,
 a unidade **que já tem causa** ganha apoio a cada 2 de janeiro, além do seu ritmo:
@@ -1545,6 +1545,22 @@ a unidade **que já tem causa** ganha apoio a cada 2 de janeiro, além do seu ri
   reduz. A organização do movimento sobe junto, até o apoio.
 - **Limites:** o jogo não recruta soldado na colônia, e a reserva chamada pela metrópole faz de sinal.
   A ocupação é lida uma vez por ano.
+
+**Medida** (`play`, 1925 a 1961, três rodadas com o dinheiro para investir de cada país mudado em 0, +4 e
+−4 por mil; faixa das três). Povo dependente de 1945, sem o Raj:
+
+| Entrada imposta | Pediu ou saiu até 1961 | Saiu |
+|---|---|---|
+| Nenhuma | 10 % | 0 % |
+| Toda metrópole sai gasta de uma guerra em 1946 | 90 % | 38 a 39 % |
+| Reserva toda chamada, de 1940 a 1945 | 71 a 81 % | 0 % |
+| O Raj sai por acordo em 1946, sem guerra | 12 % | 0 % |
+| Nenhuma, sem `community_support` (uma rodada) | 68 % | 14 % |
+| Metrópoles gastas, sem `community_support` | 90 % | 91 % |
+
+O efeito da guerra sobre quem pede depende do piso das comunidades: sem `community_support`, a maior
+parte das colônias pede mesmo sem guerra. A saída de um vizinho não gera cascata. Com a promessa sozinha o
+movimento para perto dos 80 por mil do pedido, e um empurrão pequeno muda quem o alcança.
 
 ## 12. Apoio ao movimento por comunidade (para a guerra colonial; decisões CM1 a CM5 tomadas em 2026-12-01)
 
