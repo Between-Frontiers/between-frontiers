@@ -590,6 +590,16 @@ pub(crate) fn plant_run<'c>(
     (b, &b.methods[p.method as usize], scale)
 }
 
+/// The share of its capacity a plant runs after a week in which it sold `sold` of what it made:
+/// it ramps up while everything sells and eases off in step with what goes unsold.
+pub(crate) fn next_pace(utilization: Fixed, sold: Fixed) -> Fixed {
+    if sold >= milli(990) {
+        (utilization + milli(50)).min(Fixed::ONE)
+    } else {
+        (utilization * (sold + milli(30))).clamp(milli(50), Fixed::ONE)
+    }
+}
+
 /// Grain smallholders bring to market: a sixth of what they eat, rising to half as farming
 /// technology (seed, fertilizer, machines) improves. The region's own catch-up in productivity
 /// (institutions, schooling) does not make a smallholder's plot yield more.
@@ -1297,11 +1307,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
                 home + (Fixed::ONE - home) * v.sell[*gi as usize]
             })
         };
-        let utilization = if sold_share >= milli(990) {
-            (p.utilization + milli(50)).min(Fixed::ONE)
-        } else {
-            (p.utilization * (sold_share + milli(30))).clamp(milli(50), Fixed::ONE)
-        };
+        let utilization = next_pace(p.utilization, sold_share);
         plants.push((input_ratio, profit, value_added, utilization));
     }
     // Owners absent from the state: their dividends go to the country's savings.
@@ -1348,7 +1354,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     // Public pay over the private wage: the rule's, or the one the government fixed (D2).
     let public_pay = m.levers.public_pay();
     for pi in [prof::CIVIL_SERVANT, prof::CLERGY, prof::SOLDIER] {
-        let mut pay = wage * WAGE_WEIGHT[pi] * public_pay * workers(r.pops[pi].size) * paid;
+        let mut pay = super::payroll::week_pay(wage, pi, public_pay, r.pops[pi].size, paid);
         if pi == prof::SOLDIER {
             pay *= soldier_pay;
         }

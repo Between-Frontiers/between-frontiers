@@ -35,6 +35,7 @@ fn milli(shares: [f64; 3]) -> [u16; 3] {
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &IssuanceView) {
+    super::seek::here(ui, super::seek::Spot::Bonds);
     let i18n = cx.i18n;
     let now: Option<[u16; 3]> = cx.drafts.issuance.unwrap_or_else(|| view.fixed.map(milli));
     let mut next = now;

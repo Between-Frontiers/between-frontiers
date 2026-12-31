@@ -2,7 +2,8 @@
 //! kind with its levels and the levels under construction, workers, a year's output and profit,
 //! use, and in how many states; filtered by sector, sorted by any column; a kind opens on its
 //! states, one line each with the method the plant runs. Each line carries the symbols of the
-//! production methods (`methods.rs`), where the player fixes one; the public services come last,
+//! production methods (`methods.rs`), each leading to its page (`method_sheet.rs`), where the
+//! player sees what the switch comes to and fixes one; the public services come last,
 //! under their own heading, for there the state picks the method and pays. From the monthly
 //! snapshot.
 
@@ -12,9 +13,9 @@ use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize, figure};
 use egui::{Align, Layout, Rect, RichText, Sense, Ui, vec2};
 
-use super::list_tools;
 use super::methods::{self, Act, Target};
 use super::region;
+use super::{list_tools, method_sheet};
 use crate::buildings_view::{BuildingsView, KindRow, StateRow};
 use crate::hud::FolderRoom;
 use crate::keys::{self, Tip, id};
@@ -29,6 +30,8 @@ const COL_MAX: f32 = 110.0;
 /// Width the name column keeps before the figure columns narrow.
 const NAME_MIN: f32 = 200.0;
 const SCROLL_GUTTER: f32 = 14.0;
+/// Room of the close button beside the path of a page.
+const CLOSE_ROOM: f32 = 48.0;
 
 /// The window's tabs.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -127,6 +130,20 @@ pub struct Window {
     pub lens: Option<usize>,
     /// A good whose tariff to see (catalogue index; the game opens the government's trade tab).
     pub tariff: Option<u16>,
+    /// The page of a method, in the place of the buildings.
+    pub sheet: Option<super::method_sheet::Sheet>,
+}
+
+impl Window {
+    /// What Escape closes before the window: the page of a method. Whether there was one.
+    pub fn escape(&mut self) -> bool {
+        let page = self.sheet.take();
+        if let Some(sheet) = &page {
+            self.tab = Tab::Buildings;
+            self.open = Some(sheet.ask.kind);
+        }
+        page.is_some()
+    }
 }
 
 /// The states a table counts.
@@ -237,8 +254,22 @@ pub fn show(
     let mut out = Response::default();
     let (rect, moved) = super::window_frame(ui, i18n, "economy", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
+    let mut back = false;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
+            let page = window.sheet.as_ref().zip(methods);
+            if let Some((sheet, methods)) = page {
+                let read = method_sheet::Read {
+                    i18n,
+                    world,
+                    methods,
+                    works,
+                };
+                let room = ui.available_width() - CLOSE_ROOM;
+                back = method_sheet::path(ui, &read, sheet, room);
+                close(ui, i18n, &mut out);
+                return;
+            }
             bf_ui_kit::title(ui, &i18n.tr("economy-title"));
             ui.add_space(space::MD);
             let options = vec![
@@ -252,16 +283,24 @@ pub fn show(
                 Tip::Item('Z', "economy.tab.goods".into(), "3"),
             ];
             keys::page_tabs(ui, &mut window.tab, &options, &tips);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let label = i18n.tr("gov-close");
-                let tip = keys::tip(ui.ctx(), &label, id::BACK);
-                let close = bf_ui_kit::close_button(ui, &label, &tip);
-                if close.clicked() || keys::single(ui, "economy.close", 'X', close.rect) {
-                    out.close = true;
-                }
-            });
+            close(ui, i18n, &mut out);
         });
         bf_ui_kit::divider(ui);
+        if let Some((sheet, methods)) = window.sheet.as_mut().zip(methods) {
+            let read = method_sheet::Read {
+                i18n,
+                world,
+                methods,
+                works,
+            };
+            let shown = method_sheet::show(ui, &read, sheet);
+            out.method = shown.act;
+            if back || shown.back {
+                // The list as it was, on the building the page was about.
+                window.escape();
+            }
+            return;
+        }
         // The states tab reads the map's monthly figures, not the buildings' view.
         if window.tab == Tab::States {
             if let Some(id) = super::states_table::show(
@@ -310,10 +349,25 @@ pub fn show(
             bf_ui_kit::muted(ui, &i18n.tr("economy-waiting"));
             return;
         };
-        out.method = buildings(ui, i18n, world, v, methods, works, window);
+        match buildings(ui, i18n, world, v, methods, works, window) {
+            Some(Act::Sheet(ask)) => window.sheet = Some(method_sheet::Sheet::new(ask)),
+            act => out.method = act,
+        }
     });
     out.place_done |= super::window_grip(ui, "economy", rect, place, MIN_WINDOW);
     out
+}
+
+/// The window's close button, at the end of its first row.
+fn close(ui: &mut Ui, i18n: &I18n, out: &mut Response) {
+    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        let label = i18n.tr("gov-close");
+        let tip = keys::tip(ui.ctx(), &label, id::BACK);
+        let close = bf_ui_kit::close_button(ui, &label, &tip);
+        if close.clicked() || keys::single(ui, "economy.close", 'X', close.rect) {
+            out.close = true;
+        }
+    });
 }
 
 fn buildings(
@@ -581,7 +635,7 @@ fn buildings(
                     bf_ui_kit::gap(ui, space::XS);
                 }
                 let open = window.open == Some(k.kind);
-                let symbols = methods.zip(of(k));
+                let symbols = of(k);
                 let figures = [
                     levels_text(i18n, k.levels, k.building),
                     count(i18n, k.workers),
@@ -623,7 +677,7 @@ fn buildings(
                     k.profit < 0.0 && !k.public,
                     color::TEXT,
                     i % 2 == 1,
-                    symbols.map(|(_, m)| room_of(m, Target::Country)),
+                    symbols.map(|m| room_of(m, Target::Country)),
                 );
                 let typed = keys::item(
                     ui,
@@ -635,8 +689,8 @@ fn buildings(
                 if r.clicked() || typed {
                     window.open = if open { None } else { Some(k.kind) };
                 }
-                if let Some(((v, m), room)) = symbols.zip(room) {
-                    act = strip(ui, i18n, v, m, Target::Country, room).or(act.take());
+                if let Some((m, room)) = symbols.zip(room) {
+                    act = strip(ui, i18n, m, Target::Country, room).or(act.take());
                 }
                 if open {
                     let (goto, a) = states(ui, i18n, world, k, symbols, (name_w, col));
@@ -651,7 +705,7 @@ fn buildings(
             }
             for k in &missing {
                 let offered = works.is_some_and(|w| w.buildable.iter().any(|b| b.kind == k.kind));
-                let (build, a) = none_yet(ui, i18n, k, methods.zip(of(k)), offered);
+                let (build, a) = none_yet(ui, i18n, k, of(k), offered);
                 if build {
                     window.build = Some((k.kind, false));
                 }
@@ -667,7 +721,7 @@ fn none_yet(
     ui: &mut Ui,
     i18n: &I18n,
     k: &KindRow,
-    symbols: Option<(&MethodsView, &KindMethods)>,
+    symbols: Option<&KindMethods>,
     offered: bool,
 ) -> (bool, Option<Act>) {
     let mut build = false;
@@ -683,11 +737,9 @@ fn none_yet(
             bf_ui_kit::small(ui, &i18n.tr("economy-no-work-offered"));
         }
     });
-    let act = symbols.and_then(|(v, m)| {
-        let act = methods::strip(ui, i18n, v, m, Target::Country);
-        if methods::is_open(ui, v, m, Target::Country) {
-            return act.or(methods::opened(ui, i18n, v, m, Target::Country));
-        }
+    let act = symbols.and_then(|m| {
+        let act = methods::strip(ui, i18n, m, Target::Country);
+        methods::given_rows(ui, i18n, m, Target::Country);
         act
     });
     bf_ui_kit::gap(ui, space::SM);
@@ -740,15 +792,8 @@ fn room_of(k: &KindMethods, target: Target<'_>) -> egui::Vec2 {
     vec2(methods::width(k), methods::height(target))
 }
 
-/// The symbols in the room [`line`] kept for them, and under the line what "see" opened.
-fn strip(
-    ui: &mut Ui,
-    i18n: &I18n,
-    v: &MethodsView,
-    k: &KindMethods,
-    target: Target<'_>,
-    room: Rect,
-) -> Option<Act> {
+/// The symbols in the room [`line`] kept for them, and under the line the orders that wait.
+fn strip(ui: &mut Ui, i18n: &I18n, k: &KindMethods, target: Target<'_>, room: Rect) -> Option<Act> {
     // Over the line, whose room is taken already: it moves nothing.
     let mut over = ui.new_child(
         egui::UiBuilder::new()
@@ -756,16 +801,14 @@ fn strip(
             .max_rect(room)
             .layout(Layout::top_down(Align::Min)),
     );
-    let act = methods::strip(&mut over, i18n, v, k, target);
-    if !methods::is_open(ui, v, k, target) {
-        return act;
+    let act = methods::strip(&mut over, i18n, k, target);
+    if methods::has_given(ui, k) {
+        ui.horizontal_top(|ui| {
+            ui.add_space(space::LG);
+            ui.vertical(|ui| methods::given_rows(ui, i18n, k, target));
+        });
     }
-    let under = ui.horizontal_top(|ui| {
-        ui.add_space(space::LG);
-        ui.vertical(|ui| methods::opened(ui, i18n, v, k, target))
-            .inner
-    });
-    act.or(under.inner)
+    act
 }
 
 /// What each figure takes of the common width `col`: the money more, the counts less.
@@ -899,7 +942,7 @@ fn states(
     i18n: &I18n,
     world: Option<&crate::world::World>,
     k: &KindRow,
-    symbols: Option<(&MethodsView, &KindMethods)>,
+    symbols: Option<&KindMethods>,
     widths: (f32, f32),
 ) -> (Option<u16>, Option<Act>) {
     let (mut goto, mut act) = (None, None);
@@ -912,7 +955,7 @@ fn states(
         } else {
             format!("    {state} · {}", i18n.tr(&format!("method-{}", s.method)))
         };
-        let run = symbols.and_then(|(v, m)| Some((v, m, Target::State(m.run_in(s.region)?))));
+        let run = symbols.and_then(|m| Some((m, Target::State(m.run_in(s.region)?))));
         let (r, room) = line(
             ui,
             widths,
@@ -922,7 +965,7 @@ fn states(
             s.profit < 0.0 && !k.public,
             color::TEXT_MUTED,
             false,
-            run.map(|(_, m, target)| room_of(m, target)),
+            run.map(|(m, target)| room_of(m, target)),
         );
         let r = r.on_hover_text(i18n.tr("economy-goto-state"));
         let typed = keys::item(
@@ -935,8 +978,8 @@ fn states(
         if r.clicked() || typed {
             goto = Some(s.state);
         }
-        if let Some(((v, m, target), room)) = run.zip(room) {
-            act = strip(ui, i18n, v, m, target, room).or(act.take());
+        if let Some(((m, target), room)) = run.zip(room) {
+            act = strip(ui, i18n, m, target, room).or(act.take());
         }
     }
     bf_ui_kit::gap(ui, space::XS);

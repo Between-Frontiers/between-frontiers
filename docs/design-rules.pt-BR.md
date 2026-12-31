@@ -91,7 +91,7 @@ C7 vale para gráfico de muitas marcas.
 | F3 | Ícone próprio, em gravura, primeiro. Foto só de domínio público ou CC0, com arquivo de fontes. |
 | F4 | Inspiração de mecânica de outro jogo pode; o desenho dele não se copia. |
 | F5 | Grupo de leis tem emblema (`areas::paint`): uma figura cheia, de uma tinta só, que se lê a 24 px, na linha dele na lista e em nenhum outro lugar. Não copia emblema que exista nem é símbolo político. O que se escolheu à esquerda não se repete no meio. Quadro vazio à espera de foto não entra. |
-| F6 | Os métodos de produção de um prédio são uma faixa de símbolos (`methods::strip`), uma gravura cada, a mesma onde quer que o prédio apareça. A situação de cada um tem sinal além da cor: quadro cheio em uso, círculo vermelho fixado pelo governo, contorno disponível, cadeado sem a tecnologia, alarme com falta de insumo. O que a escolha muda está na ficha, sob o cursor, com o teclado no símbolo e no lugar com "ver". |
+| F6 | Os métodos de produção de um prédio são uma faixa de símbolos (`methods::strip`), uma gravura cada, a mesma onde quer que o prédio apareça. A situação de cada um tem sinal além da cor: quadro cheio em uso, círculo vermelho fixado pelo governo, contorno disponível, cadeado sem a tecnologia, alarme com falta de insumo. Sob o cursor, ou com o teclado no símbolo, a dica diz se a troca compensa e que bens ela mexe; o clique abre a página do método, com faltas, preços, quem perde e o lucro um ano à frente. A escolha se faz na página, nunca no símbolo. |
 
 As cinco cores de `SERIES` foram conferidas sobre o papel, nessa ordem: cada uma se separa da vizinha também
 para quem não distingue vermelho de verde, e todas têm contraste de 3:1 com a folha.

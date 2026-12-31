@@ -175,6 +175,7 @@ pub fn prepare(
         build: None,
         trade: None,
         built: 0,
+        method: None,
         forecast,
         watched,
         relations: rules

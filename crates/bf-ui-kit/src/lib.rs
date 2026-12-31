@@ -3,6 +3,7 @@
 //! Screens never call raw egui widgets: they use the components here, which apply the tokens.
 //! That keeps egui's global style from leaking from one screen into another.
 
+pub mod ahead;
 pub mod areas;
 pub mod balance;
 pub mod build;
