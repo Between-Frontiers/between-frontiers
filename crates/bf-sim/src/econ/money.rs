@@ -570,6 +570,17 @@ fn premium(m: &Market, gdp: Fixed, idle_home: Fixed, treaty_debt: Fixed) -> Fixe
     risk.min(MAX_PREMIUM) - savings
 }
 
+/// A floating rate within the bounds of the real exchange rate.
+fn held(rate: Fixed, parity: Fixed) -> Fixed {
+    if parity <= Fixed::ZERO {
+        return rate;
+    }
+    rate.clamp(
+        parity.mul_div(REAL_EXCHANGE_FLOOR, INDEX_BASE),
+        parity.mul_div(REAL_EXCHANGE_CEILING, INDEX_BASE),
+    )
+}
+
 /// Exchange rate the currency drifts to: parity, weakened by the risk premium. Phase 4 puts
 /// the international regime here (gold, Bretton Woods pegs, the euro).
 pub fn exchange_target(money: &Money, premium: Fixed) -> Fixed {
@@ -937,6 +948,18 @@ pub fn week(
         for (m, p) in econ.markets.iter_mut().zip(&moved.pool) {
             m.pool += *p;
         }
+        // It moves the currencies that float in the same week (`Switches::balance_moves_exchange`).
+        for ((m, peg), l) in econ
+            .markets
+            .iter_mut()
+            .zip(pegs.unwrap_or_default())
+            .zip(&moved.lines)
+        {
+            if let Some(f) = peg.float {
+                let rate = f.moved(m.money.exchange_rate, l.net(), m.gdp_last_year);
+                m.money.exchange_rate = held(rate, m.money.parity);
+            }
+        }
         flows.capital = moved.lines;
     }
     let mut take = vec![Fixed::ZERO; nm];
@@ -1115,11 +1138,8 @@ fn home_step(
                 money.exchange_rate = f.pushed(money.exchange_rate);
             }
             money.exchange_rate += (target_rate - money.exchange_rate) / weeks;
-            if peg.float.is_some() && money.parity > Fixed::ZERO {
-                money.exchange_rate = money.exchange_rate.clamp(
-                    money.parity.mul_div(REAL_EXCHANGE_FLOOR, INDEX_BASE),
-                    money.parity.mul_div(REAL_EXCHANGE_CEILING, INDEX_BASE),
-                );
+            if peg.float.is_some() {
+                money.exchange_rate = held(money.exchange_rate, money.parity);
             }
             drift = percent_of(target_rate - money.exchange_rate, money.exchange_rate) * closed;
         }
@@ -1172,6 +1192,11 @@ fn home_step(
     // Private capital's view (`econ::capital::Outlook`): the bond rate without the premium, less
     // inflation, and floating less the real depreciation the drift promises.
     let base = local - premium;
+    // What a floating currency still promises, and the inflow that would use it up.
+    let promise = peg.float.map(|f| super::capital::Promise {
+        gain: (-drift).max(Fixed::ZERO),
+        room: f.room(money.exchange_rate, exchange_target(money, premium), gdp),
+    });
     let outlook = super::capital::Outlook {
         ret: base - money.inflation - drift,
         premium,
@@ -1179,6 +1204,7 @@ fn home_step(
         yield_pct: base - money.inflation,
         gdp,
         real_exchange: money.real_exchange(),
+        promise,
         ..Default::default()
     };
     money.cost_local += (local - money.cost_local) / MATURITY_WEEKS;

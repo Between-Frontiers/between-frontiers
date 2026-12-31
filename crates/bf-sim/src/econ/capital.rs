@@ -23,6 +23,10 @@
 //!   home and each borrower by a logit on the gap between the borrower's return and its own,
 //!   weighed by the borrower's GDP: at equal returns `long_share` of the wealth sits abroad.
 //!   Short-term capital follows the same returns with a larger elasticity and a faster pace.
+//! - **A promise is used up** (`Switches::balance_moves_exchange`): the gain a floating currency
+//!   promises until it reaches its target shrinks with the money that comes in after it, within
+//!   the week ([`standing`]). The lenders see what is left of it, so what comes in for the gain
+//!   is at most what closes the distance.
 //! - **Flows are gradual:** each week a claim closes `1/long_weeks` (`1/short_weeks`) of its
 //!   gap to the target. New placements leave the lender's pool; withdrawals leave the
 //!   borrower's pool and go back to the lender's. What moves is recorded in the financial
@@ -157,6 +161,15 @@ impl CapitalState {
     }
 }
 
+/// The real gain a floating currency promises (`money::home_step`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Promise {
+    /// Points a year, already in `Outlook::ret`; zero when a fall is expected.
+    pub gain: Fixed,
+    /// The inflow that would close the distance to the target.
+    pub room: Fixed,
+}
+
 /// What the week's money step knows of one market (`money::week`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Outlook {
@@ -176,6 +189,9 @@ pub struct Outlook {
     /// What its central bank can pay abroad this week: its reserves, on gold and with
     /// `Switches::flight_ends_with_reserves`; `None` sets no limit.
     pub reach: Option<Fixed>,
+    /// What its currency promises, where the inflow moves it; `None`: the gain in `ret` stands
+    /// whatever comes in.
+    pub promise: Option<Promise>,
 }
 
 /// One market's lines of the week (`payments::Lines`).
@@ -187,6 +203,13 @@ pub struct Flows {
     pub hot_out: Fixed,
     pub income_received: Fixed,
     pub income_paid: Fixed,
+}
+
+impl Flows {
+    /// Private capital that came in, less what left.
+    pub fn net(&self) -> Fixed {
+        self.capital_in - self.capital_out + self.hot_in - self.hot_out
+    }
 }
 
 /// What the week moved, by market.
@@ -230,6 +253,111 @@ pub fn returns(rules: &CapitalRules, outlook: &[Outlook], risk: &[Fixed]) -> Vec
                 - risk.get(k).copied().unwrap_or(Fixed::ZERO) * rules.devaluation
         })
         .collect()
+}
+
+/// GDP as parts per million of the world's, so that small markets keep a weight.
+const PPM: i64 = 1_000_000;
+
+/// A borrower's weight in a lender's choice, `gap` points of return above the lender's own.
+fn weight(o: &Outlook, world: Fixed, beta: Fixed, gap: Fixed) -> Fixed {
+    o.gdp
+        .max(Fixed::ZERO)
+        .mul_div(Fixed::from_int(PPM), world)
+        .max(Fixed::EPSILON)
+        * soft_exp(beta * gap)
+}
+
+/// The returns once each promise shrank with the money that comes in after it this week: the
+/// share left, `s`, is where the inflow at `s` closes `1 - s` of the distance. Each currency is
+/// solved with the other promises aside; together they share the lenders' money, so none takes
+/// in more than that.
+fn standing(
+    rules: &CapitalRules,
+    st: &CapitalState,
+    outlook: &[Outlook],
+    ret: Vec<Fixed>,
+    wealth: &[Fixed],
+    world: Fixed,
+) -> Vec<Fixed> {
+    let promises = |o: &Outlook| o.promise.filter(|p| p.gain > Fixed::ZERO);
+    if world <= Fixed::ZERO || !outlook.iter().any(|o| promises(o).is_some()) {
+        return ret;
+    }
+    let n = outlook.len();
+    let stride = st.n as usize;
+    let bare: Vec<Fixed> = (ret.iter().zip(outlook))
+        .map(|(r, o)| *r - promises(o).map_or(Fixed::ZERO, |p| p.gain))
+        .collect();
+    let kinds: Vec<_> = [
+        (
+            rules.long_share,
+            rules.long_beta,
+            rules.long_weeks,
+            &st.long,
+        ),
+        (
+            rules.short_share,
+            rules.short_beta,
+            rules.short_weeks,
+            &st.short,
+        ),
+    ]
+    .into_iter()
+    .filter(|k| k.0 > Fixed::ZERO)
+    .map(|(share, beta, weeks, held)| {
+        // Each lender's choice without the promises: home and every borrower.
+        let all: Vec<Fixed> = (0..n)
+            .map(|i| {
+                let abroad: Fixed = (0..n)
+                    .filter(|j| *j != i)
+                    .map(|j| weight(&outlook[j], world, beta, bare[j] - bare[i]))
+                    .sum();
+                Fixed::from_int(PPM).mul_div(Fixed::ONE - share, share) + abroad
+            })
+            .collect();
+        (beta, weeks.max(1), held, all)
+    })
+    .collect();
+    let mut out = ret;
+    for (j, o) in outlook.iter().enumerate() {
+        let Some(p) = promises(o) else { continue };
+        if st.controls[j] {
+            continue;
+        }
+        let inflow = |s: Fixed| -> Fixed {
+            let mut sum = Fixed::ZERO;
+            for (beta, weeks, held, all) in &kinds {
+                for i in (0..n).filter(|i| *i != j && !st.controls[*i]) {
+                    let gap = bare[j] - bare[i];
+                    let was = weight(o, world, *beta, gap);
+                    let w = weight(o, world, *beta, gap + p.gain * s);
+                    let held = held[i * stride + j];
+                    let mut target = wealth[i].mul_div(w, all[i] - was + w);
+                    if o.excluded {
+                        target = target.min(held);
+                    }
+                    sum += (target - held) / *weeks;
+                }
+            }
+            sum
+        };
+        // The largest share, in thousandths, whose inflow fits in what it leaves closed.
+        let fits = |s: i64| {
+            let s = Fixed::from_ratio(s, 1000);
+            inflow(s) <= p.room * (Fixed::ONE - s)
+        };
+        let (mut low, mut high) = (0, 1001);
+        while high - low > 1 {
+            let mid = (low + high) / 2;
+            if fits(mid) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        out[j] = bare[j] + p.gain * Fixed::from_ratio(low, 1000);
+    }
+    out
 }
 
 /// The week's private capital (module doc). `risk`, by market, is how likely a devaluation is
@@ -294,6 +422,11 @@ pub fn step(
                     .sum::<Fixed>()
         })
         .collect();
+    let ret = if seed {
+        ret
+    } else {
+        standing(rules, st, outlook, ret, &wealth, world)
+    };
     // The flows each claim wants this week (positive: the lender places more).
     let mut flow = [vec![Fixed::ZERO; n * n], vec![Fixed::ZERO; n * n]];
     let mut weights = vec![Fixed::ZERO; n];
@@ -307,21 +440,14 @@ pub fn step(
         if share <= Fixed::ZERO || world <= Fixed::ZERO {
             continue;
         }
-        // GDP as parts per million of the world's, so that small markets keep a weight.
-        let ppm = Fixed::from_int(1_000_000);
-        let home = ppm.mul_div(Fixed::ONE - share, share);
+        let home = Fixed::from_int(PPM).mul_div(Fixed::ONE - share, share);
         for i in 0..n {
             let mut abroad = Fixed::ZERO;
             for (j, w) in weights.iter_mut().enumerate() {
                 *w = if i == j {
                     Fixed::ZERO
                 } else {
-                    outlook[j]
-                        .gdp
-                        .max(Fixed::ZERO)
-                        .mul_div(ppm, world)
-                        .max(Fixed::EPSILON)
-                        * soft_exp(beta * (ret[j] - ret[i]))
+                    weight(&outlook[j], world, beta, ret[j] - ret[i])
                 };
                 abroad += *w;
             }
@@ -502,7 +628,7 @@ pub(crate) mod tests {
     }
 
     fn net(l: &Flows) -> Fixed {
-        l.capital_in - l.capital_out + l.hot_in - l.hot_out
+        l.net()
     }
 
     #[test]
@@ -555,6 +681,38 @@ pub(crate) mod tests {
         let m = step(&rules(), &mut st, &o, &[], false);
         conserved(&m);
         assert!(net(&m.lines[0]) < Fixed::ZERO);
+    }
+
+    #[test]
+    fn a_promise_is_used_up_by_what_comes_in_after_it() {
+        // Ten times smaller than the others, its currency 18 % from its target.
+        let mut o = alike();
+        o[0].gdp = Fixed::from_int(10_000);
+        o[0].floating = true;
+        let mut st = seeded(&o);
+        o[0].ret += Fixed::from_int(14);
+        let mut free = st.clone();
+        let all = net(&step(&rules(), &mut free, &o, &[], false).lines[0]);
+        let room = Fixed::from_int(1200);
+        o[0].promise = Some(Promise {
+            gain: Fixed::from_int(14),
+            room,
+        });
+        let m = step(&rules(), &mut st, &o, &[], false);
+        conserved(&m);
+        let l = m.lines[0];
+        let came = l.capital_in + l.hot_in;
+        println!("{all} without the shrinking, {came} with it, room for {room}");
+        assert!(all > room * 2, "{all}");
+        assert!(came > Fixed::ZERO && came <= room, "{came}");
+        // With the distance closed, nobody comes for it.
+        o[0].promise = Some(Promise {
+            gain: Fixed::from_int(14),
+            room: Fixed::ZERO,
+        });
+        let mut st = seeded(&alike());
+        let none = step(&rules(), &mut st, &o, &[], false);
+        assert!(net(&none.lines[0]) < came);
     }
 
     #[test]

@@ -8,7 +8,11 @@
 //!   base prices, the same sum leaving one market and entering the other.
 //! - `Switches::balance_moves_exchange`: the external balance nobody holds back pushes a floating
 //!   currency (`money::home_step`), and the currency returns to its parity more slowly. A country
-//!   on gold or behind exchange control keeps its rate.
+//!   on gold or behind exchange control keeps its rate. Private capital is out of that balance
+//!   and of its weekly limit: it moves the rate in the week it crosses the border
+//!   (`FloatPush::moved`), and what is left to gain until the target shrinks with what comes in
+//!   (`capital::standing`). Held back by the limit, the gain would stand while the money of the
+//!   world came in after it.
 
 use std::sync::Arc;
 
@@ -62,9 +66,31 @@ pub struct FloatPush {
     pub push: i64,
     /// Weeks of the return to the target.
     pub return_weeks: i64,
+    /// `ExchangeDef::push`: what private capital moves the rate by, without the weekly limit.
+    pub capital: i64,
 }
 
 impl FloatPush {
+    /// The rate after private capital of `inflow`, net, came in (below zero: left) this week.
+    pub fn moved(&self, rate: Fixed, inflow: Fixed, gdp: Fixed) -> Fixed {
+        if gdp <= Fixed::ZERO {
+            return rate;
+        }
+        let one = i128::from(PPB);
+        let share = i128::from(inflow.raw()) * one / i128::from(gdp.raw());
+        let push = (share * i128::from(self.capital) / 1000).clamp(-one, one / 2);
+        rate - rate.mul_ratio(push as i64, PPB)
+    }
+
+    /// The inflow that would bring the rate down to `target`; zero at or below it.
+    pub fn room(&self, rate: Fixed, target: Fixed, gdp: Fixed) -> Fixed {
+        if rate <= target || gdp <= Fixed::ZERO || self.capital <= 0 {
+            return Fixed::ZERO;
+        }
+        gdp.mul_div(rate - target, rate)
+            .mul_ratio(1000, self.capital)
+    }
+
     /// The rate after the push.
     pub fn pushed(&self, rate: Fixed) -> Fixed {
         rate + rate.mul_ratio(self.push, PPB)
@@ -86,6 +112,9 @@ pub struct ExchangeState {
     pub real: Vec<Fixed>,
     /// The week's external balance, local real units, smoothed.
     pub balance: Vec<Fixed>,
+    /// The private capital that came in last week, net: it moved the rate already, and is out of
+    /// the balance that pushes it.
+    pub capital: Vec<Fixed>,
     /// The price of arrival (`Switches::arrival_price`).
     pub arrival: super::arrival::ArrivalState,
 }
@@ -115,7 +144,7 @@ impl ExchangeState {
         }
     }
 
-    /// The week's settled balances join the mean, and what it does to each currency if it floats.
+    /// The week's settled balances (`settled`), without private capital, join the mean, and what it does to each currency if it floats.
     pub fn push(
         &mut self,
         def: &ExchangeDef,
@@ -129,7 +158,8 @@ impl ExchangeState {
             .zip(markets)
             .enumerate()
             .map(|(mi, (mean, m))| {
-                let week = settled.get(mi).copied().unwrap_or(Fixed::ZERO);
+                let of = |v: &[Fixed]| v.get(mi).copied().unwrap_or(Fixed::ZERO);
+                let week = of(settled) - of(&self.capital);
                 *mean += (week - *mean) / def.balance_weeks.max(1);
                 let gdp = i128::from(m.gdp_last_year.raw());
                 let push = if gdp > 0 {
@@ -141,6 +171,7 @@ impl ExchangeState {
                 FloatPush {
                     push: push as i64,
                     return_weeks: def.return_weeks,
+                    capital: def.push,
                 }
             })
             .collect()
@@ -151,6 +182,7 @@ impl HashState for ExchangeState {
     fn hash_state(&self, h: &mut StateHasher) {
         self.real.hash_state(h);
         self.balance.hash_state(h);
+        self.capital.hash_state(h);
         if !self.arrival.is_empty() {
             self.arrival.hash_state(h);
         }
@@ -214,6 +246,23 @@ fn power(real: Fixed, e: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_fills_the_room_brings_the_rate_to_its_target() {
+        let f = FloatPush {
+            push: 0,
+            return_weeks: 104,
+            capital: 1500,
+        };
+        let (rate, target) = (Fixed::from_int(100), Fixed::from_int(82));
+        let gdp = Fixed::from_int(16_100);
+        let room = f.room(rate, target, gdp);
+        // 18 % at 1.5 for each point of GDP: 12 points.
+        assert_eq!(room, gdp.mul_ratio(12, 100));
+        assert!((f.moved(rate, room, gdp) - target).abs() <= Fixed::EPSILON);
+        assert!(f.moved(rate, -room, gdp) > rate);
+        assert_eq!(f.room(target, rate, gdp), Fixed::ZERO);
+    }
 
     fn def() -> ExchangeDef {
         ExchangeDef {
@@ -283,6 +332,7 @@ mod tests {
         let p = FloatPush {
             push: 0,
             return_weeks: 104,
+            capital: 1500,
         };
         let year = p.closed_in_a_year().to_f64_lossy();
         near(year, 1.0 - libm::pow(103.0 / 104.0, 52.0), 1e-3);

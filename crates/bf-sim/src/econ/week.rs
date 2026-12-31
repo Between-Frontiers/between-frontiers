@@ -3107,6 +3107,13 @@ impl System<GameWorld> for Week {
             self.default_needs_debt,
         );
         payments.record_money(year, &abroad);
+        if self.exchange.as_ref().is_some_and(|x| x.balance) {
+            world.exchange.capital = abroad
+                .capital
+                .iter()
+                .map(super::capital::Flows::net)
+                .collect();
+        }
         if let Some(rule) = &self.private_debt {
             super::private_debt::week(rule, &mut world.private_debt, econ, &abroad.bank_lending);
         }
