@@ -12,36 +12,37 @@ env:
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  century:
-    name: rd1 over 101 years
+  colonies:
+    name: the colonies to 1961
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: d81db60326108a6272d3d23c03fa0756d32e6ede
+          ref: ba928b29d28ed60e28efcbb9a898740338526415
           persist-credentials: false
-          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: tests
           save-if: 'false'
-      - name: The rd1 hash
+      - name: Build and run
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           mkdir out
-          want=5e00c221fd5afa18f3af4eff933d4a6651fe772a7fc1289ffee852eda099de5d
-          run() { cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 101 --threads 4 > out/$1.txt 2>&1 || { tail -n 40 out/$1.txt; exit 1; }; grep 'final hash' out/$1.txt; }
-          run head
-          grep -q $want out/head.txt && { echo same; exit 0; }
-          echo different; git checkout -q . ; git checkout -q 33674655745abf637d8a668f138c05820877ddf1
-          run base
-          exit 1
+          cargo test --release --locked -p bf-sim --test wake_probe --no-run 2>&1 | tee built.txt
+          export EXE=$(sed -n 's/.*Executable.*(\(.*\))$/\1/p' built.txt); test -x "$EXE"
+          go() { BF_WITH=$1 BF_PERTURB_PERMILLE=$2 BF_CASE=$3 BF_ONE_PEOPLE=$4 $EXE --ignored --nocapture > out/$5.p$2.txt 2> out/$5.p$2.err; }
+          export -f go
+          { for p in 0 4 -4; do echo "go war_wakes_colonies $p S 0 S"; done
+            echo "go war_wakes_colonies 0 B 0 B"
+            echo "go war_wakes_colonies 0 A 0 A"; } > jobs.txt
+          tr '\n' '\0' < jobs.txt | xargs -0 -P 4 -n 1 bash -c || { tail -n 20 out/*.err; exit 1; }
+          grep -c GONE out/*.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: century
+          name: wake
           path: out
           retention-days: 7
