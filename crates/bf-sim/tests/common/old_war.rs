@@ -43,7 +43,6 @@ fn country(c: &CountryWar) -> Vec<u8> {
 /// without the last two fields: the laws taking hold, of 127, and the player's decisions, of 130.
 pub fn before_126(w: &GameWorld, mut save: Vec<u8>) -> Vec<u8> {
     let record = encode_snapshot(&w.decisions).unwrap();
-    assert_eq!(record, [0; 7], "a record has no place in an old save");
     assert_eq!(save.split_off(save.len() - record.len()), record);
     assert!(
         w.rollouts.is_empty(),

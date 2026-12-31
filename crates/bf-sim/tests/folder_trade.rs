@@ -341,6 +341,7 @@ fn the_folders_survive_a_save() {
     w.delegation = Default::default();
     // Nor does it have what is kept only to be shown (110).
     w.records = Default::default();
+    w.decisions = Default::default();
     let new = encode_world(&w, None).unwrap();
     let mut old = before_126(&w, new.clone());
     assert_eq!(old[old.len() - 5..], [0; 5]);
