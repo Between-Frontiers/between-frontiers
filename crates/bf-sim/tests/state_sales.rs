@@ -186,8 +186,24 @@ fn played(on: bool, cancel: bool) -> (i64, bool) {
     // More than there is: what there is.
     s.submit(sell(500));
     s.sim.run_until(Date::new(1925, 2, 11));
+    eprintln!("sold by 11 February: {:?}", s.world().state_sales.orders);
     if cancel {
         s.submit(sell(0));
+    }
+    for month in 3..=4 {
+        s.sim.run_until(Date::new(1925, month, 9));
+        let w = s.world();
+        let (mi, r) = (market(w, ri), read(&d, w, ri, kind, 0));
+        let m = &w.econ.markets[mi];
+        eprintln!(
+            "{month}: {:?} goes {} at {} of {}, pool {}, promised {}",
+            r.hold,
+            r.goes,
+            r.worth.price,
+            r.worth.rebuild,
+            m.pool,
+            bf_sim::econ::monthly::committed(&d.catalogue, m, d.switches.construction_loop_fix),
+        );
     }
     s.sim.run_until(Date::new(1925, 5, 1));
     let w = s.world();

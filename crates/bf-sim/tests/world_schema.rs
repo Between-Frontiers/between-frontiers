@@ -264,6 +264,17 @@ fn names(schema: &Schema, ty: &str) -> Vec<String> {
     }
 }
 
+/// The lines of `now` that are not in `before`, and what `before` had that `now` does not.
+fn changed(before: &str, now: &str) -> String {
+    let not_in = |a: &str, b: &str, mark: &str| -> String {
+        let has: std::collections::BTreeSet<&str> = b.lines().collect();
+        (a.lines().filter(|l| !has.contains(l)))
+            .map(|l| format!("{mark} {l}\n"))
+            .collect()
+    };
+    not_in(now, before, "+") + &not_in(before, now, "-")
+}
+
 #[test]
 fn every_change_to_what_a_save_holds_is_listed() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/schema");
@@ -304,7 +315,8 @@ fn every_change_to_what_a_save_holds_is_listed() {
         assert!(
             std::env::var_os("BF_BLESS").is_some(),
             "every change is listed; write the new shape with BF_BLESS=1 cargo test -p bf-sim \
-             --test world_schema"
+             --test world_schema\n{}",
+            changed(&read("world.txt"), &text)
         );
         std::fs::write(&blessed, text).unwrap();
     }

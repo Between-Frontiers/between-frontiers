@@ -62,8 +62,8 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &SalesView, row: &Row, key: &str) -> Op
         levels: levels.clamp(0, i64::from(u16::MAX)) as u16,
         floor,
     };
-    if let Some(d) = &mut draft {
-        out = drafting(ui, i18n, v, row, key, d);
+    if let Some(mut d) = draft.take() {
+        out = drafting(ui, i18n, v, row, key, &mut d);
         ui.horizontal_wrapped(|ui| {
             let ready = d.levels > 0 && row.reading.hold != Some(Hold::Planned);
             let yes = Button::primary(&i18n.tr("state-sale-yes"))
@@ -77,8 +77,9 @@ pub fn show(ui: &mut Ui, i18n: &I18n, v: &SalesView, row: &Row, key: &str) -> Op
             let no = Button::ghost(&i18n.tr("state-sale-no"))
                 .size(ButtonSize::Small)
                 .show(ui);
-            if no.clicked() || keys::single(ui, "state.sale.no", 'N', no.rect) || out.is_some() {
-                draft = None;
+            let no = no.clicked() || keys::single(ui, "state.sale.no", 'N', no.rect);
+            if !no && out.is_none() {
+                draft = Some(d);
             }
         });
     } else {
