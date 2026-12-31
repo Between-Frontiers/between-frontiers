@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.100.0
-      - run: cargo test -p bf-sim --lib econ::
+      - run: "cargo test -p bf-sim --lib econ::"
       - name: the shape of the save, the reference of the rules and the order of the commands
         run: |
           BF_BLESS=1 cargo test -p bf-sim --test world_schema --test wiki_reference --test command_order --no-fail-fast || echo FALHOU > abençoar.txt
