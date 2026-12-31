@@ -49,6 +49,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O país que perde a última região deixa de ser parte: as propostas abertas dele fecham com o motivo, os acordos dele terminam (um acordo de vários segue sem ele), ele sai das crises, das guerras e dos chamados à guerra, a IA não propõe nada a ele nem em nome dele, e ele não é inimigo, rival nem reivindicante de ninguém. País ocupado numa guerra aberta ainda existe. Um save antigo passa a valer assim ao abrir. Desligada, um país anexado segue propondo acordos e contando como inimigo.",
     ),
     (
+        "pact_by_reach",
+        "Uma aliança, uma garantia ou uma não agressão só sai entre quem pode cumpri-la. Na aliança e na garantia, uma força que conte precisa chegar a quem é defendido, por terra ou com a marinha; o inimigo comum também precisa chegar; e quem promete precisa ter interesse ali: vizinho, mesma região, comércio, acordo em vigor ou ser grande potência. A não agressão só sai entre dois países que podem se atacar. País neutro por tradição não dá nem recebe aliança ou garantia, enquanto não estiver em guerra. Precisa de `ai_alliance`. Desligada, basta o inimigo comum, a qualquer distância.",
+    ),
+    (
         "war_will",
         "Em guerra, a IA que não quer sair dela não paga nem cede para que acabe. A que foi atacada e não ocupa terra aceita a paz sem perda; a que atacou, ou ocupa terra do inimigo, só assina se ganhar algo ou receber a exigência da guerra. Depois de 52 semanas sem terra tomada, ela também aceita a paz sem perda. Quem quer sair (governo caído, apoio à guerra esgotado ou forças muito menores) responde como antes. Governo que não caiu não oferece o país inteiro. Precisa de `negotiation` e `coalition_peace`. Desligada, o fim da guerra vale o mesmo para toda IA.",
     ),
@@ -253,6 +257,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com a guerra ligada, quando o movimento por mudança de regime passa da marca num país de legitimidade baixa, os rebeldes se proclamam nos estados onde o governo tem menos soldados por pessoa e a guerra civil é lutada como uma guerra colonial dentro do país: vence o regime do movimento ou o governo.",
     ),
     (
+        "civil_war_any",
+        "Guerra civil em qualquer país: por forma de governo, como na regra comum, ou por terra, onde o camponês paga renda alta e passa fome, medido estado por estado. O governo recusa a lei que faz os seus grupos perderem, e a recusa acelera o movimento. Os rebeldes se levantam onde a causa é forte e há pouca tropa, nunca na capital, com um teto de homens em armas e de baixas. Precisa de `civil_war`. Desligada, só a China e a Espanha podem se dividir, e só por forma de governo.",
+    ),
+    (
+        "state_tension",
+        "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.",
+    ),
+    (
         "claim_waits_treaty",
         "Onde um tratado em vigor marca quando se decide o destino de uma terra, quem a reivindica espera esse ano: antes dele não a exige, não tem motivo de guerra por ela nem entra em guerra alheia para tomá-la, a IA dele não propõe comprá-la, e a reivindicação só pesa na hostilidade. Em 1925 só o Sarre tem data, 1935. Desligada, a exigência vale desde o primeiro ano da reivindicação.",
     ),
@@ -417,6 +429,22 @@ const SWITCHES: &[(&str, &str)] = &[
         "Os homens e o fogo que cada frente do jogador tem do exército são contados exatos, e a soma das frentes fecha com o exército. Desligada, a parte de cada divisão é arredondada ao milésimo e o erro se soma: com três milhões e meio de homens de um tipo, uma divisão de 15 mil conta como 14 mil, e uma força menor que meio milésimo não conta.",
     ),
     (
+        "exact_air_share",
+        "Todo avião do país voa sobre algum trecho da frente: os que sobram da divisão vão um a cada trecho, e o trecho que recebe o primeiro muda toda semana. Desligada, a sobra é descartada: com menos aviões de um tipo que trechos, nenhum deles voa.",
+    ),
+    (
+        "infantry_cover",
+        "A artilharia, os tanques e a antiaérea precisam de gente de linha à frente: cada mil homens de infantaria, cavalaria ou tropa mecanizada cobrem 500 deles, e os que ficam sem cobertura lutam só com as armas leves. Vale para todos os países, na frente e na força que os governos comparam. Desligada, o fogo de um exército é a soma do que cada um tem, e um exército só de artilharia atira 5,7 vezes o de infantaria.",
+    ),
+    (
+        "march_to_the_line",
+        "No começo de uma guerra, só está na linha a parte de cada exército que sai dos estados que tocam o inimigo; os outros vêm de trem, mil quilômetros por semana. Vale para os dois lados. Quem já luta noutra frente viaja de lá, e os contingentes do jogador que estão noutra frente não vão sozinhos. Desligada, o exército de paz inteiro está na linha no primeiro dia.",
+    ),
+    (
+        "battles",
+        "Cada trecho atacado de uma frente abre de uma a quatro batalhas, conforme a largura, o terreno, a tropa e o suprimento de quem ataca, e as baixas da semana caem nas divisões do jogador que estão na linha delas. Uma divisão perde no máximo 15 % numa semana enquanto houver outra para entrar. O total de baixas e o avanço são os mesmos. Desligada, todas as divisões da frente perdem a mesma parte.",
+    ),
+    (
         "contingent_moves",
         "O contingente viaja de um teatro a outro por trem ou por mar. Cada porto deixa passar mil homens por semana, a rota passa só pela terra do país, do aliado de guerra ou de quem deu passagem ou base, e zona de mar dominada por inimigo não se cruza. A ordem mostra quantas semanas leva. Precisa de `contingents`. Desligada, só se manda tropa a uma frente ou à reserva, pela distância em linha reta.",
     ),
@@ -475,6 +503,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "fear_leaves_some_works",
         "Mesmo em pânico, o investidor ainda libera para obra nova cerca de um terço do dinheiro parado do fundo a cada mês. Desligada, no fundo da confiança o fundo não abre obra nenhuma. Só age com `fear_keeps_money`.",
+    ),
+    (
+        "first_year_trade",
+        "No primeiro ano da partida, a diplomacia lê o comércio das semanas já corridas: de quem o país depende antes de sobretaxar, quanto o comércio acalma a relação, a influência pelo comércio, o agravo do neutro e o preço de uma cláusula de tarifa. Desligada, até janeiro de 1926 a IA acha que não depende de ninguém e pode sobretaxar o maior fornecedor.",
     ),
     (
         "fear_needs_states",
@@ -841,6 +873,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Quem entra numa guerra espera as semanas entre dois pedidos de paz antes do primeiro, e a frente decide antes da mesa.",
     ),
     (
+        "peace_request_stays",
+        "O pedido de paz do inimigo ao jogador fica na mesa enquanto ele quiser sair da guerra: termos novos substituem o pedido, e quem desiste avisa uma semana antes de retirá-lo. Precisa de `war` e `negotiation`. Desligada, o pedido vence em quatro semanas, e o mesmo só volta seis meses depois.",
+    ),
+    (
         "peace_dividend",
         "Quando o gasto militar cai, o dinheiro que sobra não vai à compra de bens do Estado: parte vira obras públicas e parte vira imposto menor, pela lei de propriedade do país, enquanto a queda é recente.",
     ),
@@ -863,6 +899,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "law_takes_time",
         "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.",
+    ),
+    (
+        "legitimacy_at_home",
+        "A legitimidade da metrópole conta só os movimentos da gente dela. O que as colônias mobilizam continua a pressionar pela independência e pelas leis coloniais, mas não derruba mais a legitimidade em casa. Desligada, um movimento na menor colônia pesa tanto quanto o mesmo movimento na metrópole inteira.",
     ),
     (
         "crisis_works",
@@ -911,6 +951,18 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "peace_refill_by_class",
         "Com o exército de paz pela turma ligado, a entrada de recrutas de cada janeiro (a turma que sai e o que o exército cresce) fica limitada à parte da turma que a lei chama: um exército desfalcado pela guerra volta ao longo de anos, não num janeiro.",
+    ),
+    (
+        "exchange_moves_trade",
+        "O câmbio mexe no comércio: com a moeda barata o país vende mais lá fora; com a moeda cara, menos. O efeito leva cerca de um ano. Só age com `trade_by_pair`.",
+    ),
+    (
+        "arrival_price",
+        "A tarifa e o câmbio entram no preço de quem compra: o importado encarece com a tarifa e com a moeda barata, e quem exporta com a moeda barata recebe mais. A tarifa fixada num bem mexe só na escolha de quem vende esse bem. Desligada, o fundo de investimento do país paga a tarifa e nenhum preço muda. Só age com `trade_by_pair`.",
+    ),
+    (
+        "balance_moves_exchange",
+        "O saldo com o exterior mexe na moeda que flutua: o déficit a enfraquece e o superávit a fortalece, e a volta à paridade leva anos. No padrão-ouro ou com controle de câmbio a cotação não muda. Só age com `payments_settle` e `gold_standard`.",
     ),
     (
         "private_debt",
@@ -1006,6 +1058,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "self_rule_literacy",
         "Independência (decisão I1): o governo próprio freia o movimento de independência sem apagá-lo; o limite da condição de governo próprio da causa sobe com a alfabetização da colônia.",
+    ),
+    (
+        "colony_pace",
+        "Ritmo das colônias: o governo próprio atrasa o movimento de independência em vez de o congelar, e as colônias prontas para a revolta depois de uma recusa se separam uma por semana em cada metrópole. Precisa de `self_rule_literacy`. Desligada, o movimento sob governo próprio anda 1 por mil ao ano, e todas as revoltas do ano começam em 2 de janeiro.",
     ),
     (
         "shadow_ai",

@@ -17,6 +17,27 @@ const ADDED: &[Added] = &[
     },
     Added {
         ty: "GameWorld",
+        field: "exchange",
+        why: "empty while the exchange rate and the tariff do not enter trade, as before the rules",
+    },
+    Added {
+        ty: "GameWorld",
+        field: "decisions",
+        why: "a record no rule reads, empty until the first month looks at the player's country",
+    },
+    Added {
+        ty: "GameWorld",
+        field: "civil",
+        why: "no country had split but the listed pairs, whose war `WarState::colonial` keeps: \
+              no war, no law refused and no movement for the land",
+    },
+    Added {
+        ty: "GameWorld",
+        field: "tension",
+        why: "no state's tension was reckoned; the first month with the switch on reckons it",
+    },
+    Added {
+        ty: "GameWorld",
         field: "supply",
         why: "no supply contract was in force before they existed",
     },

@@ -21,9 +21,11 @@ use laplace_schelling::Fixed;
 use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
+use super::calc::ArmyFire;
 use super::catalogue::{Domain, Military, Mobility};
 use super::fronts::{CountryFronts, FrontForce, FrontRules, Kind, Place, rail_weeks};
 use super::moves::{March, MoveSetup, Net};
+use super::opening::Roads;
 use super::state::{CountryWar, Formation};
 use super::theatres::Theatres;
 use crate::demography::communities::apportion;
@@ -672,7 +674,38 @@ impl CountryContingents {
         }
     }
 
+    /// Those of a front whose line is gone go to the reserve; an expedition's stay in the theatre
+    /// of its war, where they serve ([`super::expedition::serves`]).
+    pub fn front_closed(&mut self, front: u32, expedition: bool) {
+        for c in &mut self.list {
+            if c.stand == Stand::Front(front) {
+                c.stand = if expedition {
+                    Stand::Theatre
+                } else {
+                    Stand::Reserve
+                };
+                // On a journey, it goes on to the theatre.
+                if c.march.is_none() {
+                    c.transit = 0;
+                    c.from = None;
+                }
+            }
+        }
+    }
+
     /// Those ready on each front.
+    /// Those ready on each front, for its battles.
+    pub fn in_line(&self) -> BTreeMap<u32, Vec<super::battles::Unit>> {
+        let unit = |c: &&Contingent| super::battles::Unit {
+            id: c.id,
+            size: c.elements().raw(),
+            strength: (c.elements() * c.cohesion).raw(),
+        };
+        (self.on_line().into_iter())
+            .map(|(f, list)| (f, list.iter().map(unit).collect()))
+            .collect()
+    }
+
     fn on_line(&self) -> BTreeMap<u32, Vec<&Contingent>> {
         let mut out: BTreeMap<u32, Vec<&Contingent>> = BTreeMap::new();
         for c in &self.list {
@@ -973,10 +1006,64 @@ fn front_theatre(theatres: &Theatres, cf: &CountryFronts, id: u32) -> Option<u8>
     cf.front(id)?.states.iter().find_map(|s| theatres.of(*s))
 }
 
+impl CountryContingents {
+    /// Who a front that opens calls, of those at the places `mine`, and when each arrives
+    /// (`war::opening`): the army of peace by the road from where it is raised, those of the
+    /// reserve from their base. The guard of the border is a contingent of its own, detached from
+    /// the one it was part of. (contingent, where it stood, front, weeks).
+    fn call(
+        &mut self,
+        g: &Ground,
+        bases: &BTreeMap<u8, u16>,
+        cf: &CountryFronts,
+        roads: &Roads,
+        (front, theatre): (u32, u8),
+        mine: &[usize],
+    ) -> Vec<(u32, Stand, u32, u16)> {
+        let Some(enemy) = cf.front(front).map(|f| f.enemy) else {
+            return Vec::new();
+        };
+        let (reserve, peace): (Vec<usize>, Vec<usize>) = mine
+            .iter()
+            .partition(|&&i| self.list[i].stand == Stand::Reserve);
+        let mut out: Vec<(u32, Stand, u32, u16)> = (reserve.into_iter())
+            .map(|i| {
+                let c = &self.list[i];
+                let w = g.weeks(cf, bases, c, Stand::Reserve, Stand::Front(front));
+                (c.id, Stand::Reserve, front, w)
+            })
+            .collect();
+        let gone = roads.at_war(self.country, enemy).unwrap_or(0);
+        let curve = roads.theatre(g.theatres, self.country, enemy, theatre, gone);
+        let mut ids: Vec<u32> = peace.into_iter().map(|i| self.list[i].id).collect();
+        ids.sort_unstable();
+        let (weeks, cut) = super::opening::plan(self, &ids, &curve);
+        if let Some((id, n)) = cut
+            && self.list.len() < MOST
+            && let Some(i) = self.list.iter().position(|c| c.id == id)
+        {
+            let (cohesion, pinned) = (self.list[i].cohesion, self.list[i].pinned);
+            let parts = self.list[i].take(n);
+            self.list[i].full = (self.list[i].full - n).max(self.list[i].elements());
+            let guard = self.raise(n, theatre, Stand::Theatre);
+            guard.parts = parts;
+            guard.cohesion = cohesion;
+            guard.pinned = pinned;
+            out.push((guard.id, Stand::Theatre, front, 0));
+        }
+        out.extend(
+            weeks
+                .into_iter()
+                .map(|(id, w)| (id, Stand::Theatre, front, w)),
+        );
+        out
+    }
+}
+
 /// The week of a war, once the fronts followed the line: `before` had the fronts of last week
 /// and `lost` those that lost ground. A front just opened takes the contingents standing in its
 /// theatre and the reserve there (at the start of the war, shared among the fronts by their
-/// states). Then a week of the journeys, and the reserve's part to the front that lost most.
+/// states), at once or, with `roads`, each when it arrives. Then a week of the journeys, and the reserve's part to the front that lost most.
 pub fn week(
     g: &Ground,
     bases: &BTreeMap<u8, u16>,
@@ -984,7 +1071,10 @@ pub fn week(
     cf: &mut CountryFronts,
     before: &BTreeSet<u32>,
     lost: &BTreeSet<u32>,
+    roads: Option<&Roads>,
 ) {
+    // Those a front that opens calls from far: where they stood and the weeks they take.
+    let mut called: Vec<(u32, Stand, u32, u16)> = Vec::new();
     let mut opened: BTreeMap<u8, Vec<(u32, usize)>> = BTreeMap::new();
     for f in cf.fronts.iter().filter(|f| !before.contains(&f.id)) {
         if let Some(t) = front_theatre(g.theatres, cf, f.id) {
@@ -1005,8 +1095,14 @@ pub fn week(
         let shares = apportion(here.len() as i64, &weights);
         let mut here = here.into_iter();
         for (&(id, _), n) in fronts.iter().zip(shares) {
-            for i in here.by_ref().take(n as usize) {
-                cc.list[i].stand = Stand::Front(id);
+            let mine: Vec<usize> = here.by_ref().take(n as usize).collect();
+            match roads {
+                None => {
+                    for i in mine {
+                        cc.list[i].stand = Stand::Front(id);
+                    }
+                }
+                Some(roads) => called.extend(cc.call(g, bases, cf, roads, (id, *t), &mine)),
             }
         }
     }
@@ -1019,6 +1115,19 @@ pub fn week(
             && let Some(t) = front_theatre(g.theatres, cf, id)
         {
             c.theatre = t;
+        }
+    }
+    let mut order = cc.next_order();
+    for (id, from, front, weeks) in called {
+        let Some(c) = cc.list.iter_mut().find(|c| c.id == id) else {
+            continue;
+        };
+        c.stand = Stand::Front(front);
+        c.transit = weeks;
+        if weeks > 0 && g.moves.is_some() {
+            c.from = Some(from);
+            c.march = Some(March::by_rail(c.theatre, order, weeks));
+            order += 1;
         }
     }
     cf.reinforced = None;
@@ -1066,12 +1175,16 @@ pub fn forces(
 ) -> BTreeMap<u32, FrontForce> {
     // Fire, men, elements, and elements times training of each stock.
     let mut of: BTreeMap<Stock, (Fixed, i64, Fixed, Fixed)> = BTreeMap::new();
+    // The part of that fire that needs cover (`ArmyFire`).
+    let mut behind: BTreeMap<Stock, ArmyFire> = BTreeMap::new();
     for f in &cw.formations {
         if mil.types[f.unit as usize].domain != Domain::Land {
             continue;
         }
         let e = of.entry(Stock::of(f)).or_default();
         e.0 += mil.land_fire(&f.equipment);
+        let own = behind.entry(Stock::of(f)).or_default();
+        own.add(mil, f.unit, super::state::men(mil, f), &f.equipment);
         e.1 += super::state::men(mil, f);
         e.2 += f.elements;
         e.3 += f.training * f.elements;
@@ -1080,7 +1193,7 @@ pub fn forces(
     let mut used: BTreeMap<Stock, Fixed> = BTreeMap::new();
     let mut out = BTreeMap::new();
     for (front, list) in cc.on_line() {
-        let (mut men, mut fire) = (0i64, Fixed::ZERO);
+        let (mut men, mut fire) = (0i64, ArmyFire::default());
         let (mut elements, mut trained) = (Fixed::ZERO, Fixed::ZERO);
         let mut by_class: BTreeMap<Mobility, i64> = BTreeMap::new();
         for c in list {
@@ -1100,7 +1213,14 @@ pub fn forces(
                 };
                 let m = share(sm);
                 men += m;
-                fire += Fixed::from_raw(share(sf.raw()));
+                let sb = behind.get(s).map_or(Fixed::ZERO, ArmyFire::behind);
+                fire.add_fire(
+                    mil,
+                    s.kind.unit,
+                    Fixed::from_int(m),
+                    Fixed::from_raw(share(sf.raw())),
+                    Fixed::from_raw(share(sb.raw())),
+                );
                 elements += to - from;
                 trained += Fixed::from_raw(share(st.raw())) * c.cohesion;
                 *by_class
@@ -1116,7 +1236,7 @@ pub fn forces(
             front,
             FrontForce {
                 men: men.max(0) as u64,
-                fire,
+                fire: fire.total(mil),
                 mobility,
                 training: elements.is_positive().then(|| trained / elements),
             },
@@ -1127,12 +1247,14 @@ pub fn forces(
 
 /// A week's losses on the fronts (front → (men lost, men it had)): each contingent ready on a
 /// front loses the front's share, and the formations lose the same elements of each stock, with
-/// their equipment in proportion. Those elsewhere lose nothing.
+/// their equipment in proportion. Those elsewhere lose nothing. `cuts` (`Switches::battles`): what
+/// each loses, by number, in place of the front's share.
 pub fn take_losses(
     mil: &Military,
     cw: &mut CountryWar,
     cc: &mut CountryContingents,
     losses: &BTreeMap<u32, (u64, u64)>,
+    cuts: Option<&BTreeMap<u32, i64>>,
 ) {
     let mut cut: BTreeMap<Stock, Fixed> = BTreeMap::new();
     // What the rounding of a front's parts leaves for the next of them.
@@ -1145,9 +1267,17 @@ pub fn take_losses(
         if c.transit > 0 {
             continue;
         }
-        let left = left.entry(f).or_default();
+        // Its own loss of its own elements, or the front's of the front's men.
+        let mut own = 0;
+        let (left, lost, men) = match cuts {
+            Some(cuts) => {
+                let n = cuts.get(&c.id).copied().unwrap_or(0);
+                (&mut own, n, c.elements().raw().max(1))
+            }
+            None => (left.entry(f).or_default(), lost.min(men) as i64, men as i64),
+        };
         for (s, n) in &mut c.parts {
-            *left += i128::from(n.raw()) * i128::from(lost.min(men));
+            *left += i128::from(n.raw()) * i128::from(lost);
             let take = (*left / i128::from(men)).clamp(0, i128::from(n.raw().max(0)));
             *left -= take * i128::from(men);
             let take = Fixed::from_raw(take as i64);

@@ -157,7 +157,7 @@ limites, os pesos e os textos. Esboço:
 | `occupation` | ocupa estados como garantia, até condição | condição do acordo | guerra (fase 5) |
 | `tariff_cap` | teto da tarifa de uma parte sobre a outra (tratado desigual, nação mais favorecida) | tarifa aplicada ≤ teto | tarifa no comércio (fase 4) |
 | `tariff_preference` | margem de preferência entre as partes | margem aplicada | tarifa no comércio |
-| `supply` | um governo vende a outro uma quantidade por ano de um produto, a preço acertado ou ao mundial, abaixo ou acima dele (chave `supply_contracts`, só no perfil `play`) | 90 % do devido em dois anos; acerto pago | `supply_deal` (`docs/trade.pt-BR.md`, seção 17) |
+| `supply` | um governo vende a outro uma quantidade por ano de um produto, a preço acertado ou ao mundial, abaixo ou acima dele (chave `supply_contracts`, só no perfil `play`) | 90 % do devido em dois anos; acerto pago | `supply_deal` (`docs/trade.pt-BR.md`, seção 20) |
 | `customs_union` | mercado comum com tarifa externa única; receita repartida | tarifas iguais | tarifa no comércio |
 | `currency_peg` | moeda de uma parte presa à da outra; depósito de reservas | regime em vigor | regime monetário (fase 4) |
 | `monetary_union` | moeda comum | — | regime monetário |
@@ -1141,6 +1141,63 @@ limite, uma anuidade menor que evita o calote vale mais do que a dívida cheia.
 
 O que a previsão não vê: crescimento, inflação, empréstimos novos, teto de transferência e os outros
 dois calotes (Tesouro vazio e juro que passa de metade da receita). A receita fica como está hoje.
+
+### Empréstimo entre governos
+
+Uma dívida é **empréstimo** quando, na mesma proposta, o credor paga à vista ao devedor mais do que
+recebe dele, há um só país de cada lado e os dois não estão em guerra. Indenização, reparação, compra
+a prazo e tributo em troca de dinheiro seguem a conta comum. A conta está em `loan.rs`, com os números
+de `loan` em `clauses.ron` (VALOR DE PROJETO).
+
+- **Quem empresta** traz a hoje o que o livro vai pagar (`debt_worth.rs`, com as outras dívidas do
+  devedor e o calote previsto) pelo juro que o mercado cobra dele mesmo mais a perda esperada:
+  10 % de chance de calote por ano para cada calote ainda lembrado, até dois, vezes a metade que um
+  calote apaga. Com dois calotes na memória, são 10 pontos sobre o próprio juro.
+- **Quem toma** conta o que vai pagar pelo juro que o mercado lhe cobraria: aceita até ele.
+- **A carência conta na data:** a parcela vale pelo ano em que vence. O livro também a cumpre desde
+  a assinatura; antes, uma dívida nova a ignorava.
+- **Ninguém empresta**, a juro nenhum, a quem está fora do mercado, gasta mais de 30 % da receita com
+  o serviço em moeda estrangeira ou mais da metade com juros (os limites do calote em
+  `econ::money`). A exceção é o acordo que também revê dívidas do devedor e o deixa pagando menos por
+  ano do que hoje; uma pausa não conta como menos.
+- **A contraproposta muda só o juro:** o menor que serve a quem empresta, o maior que serve a quem
+  toma, de meio em meio ponto. Acima do que a mesa permite (15 %), é recusa, e a tela diz o juro. Quem
+  não tem todo o dinheiro oferece o que tem, com a dívida reduzida na mesma proporção.
+
+O que fica de fora: a inflação mundial, que corrói a dívida em ouro, não é prevista; o teto de
+transferência e o penhor não mudam o preço. A IA ainda não propõe empréstimo, por isso não há chave.
+
+### Cláusula que não muda nada
+
+Uma cláusula que deixaria tudo como já está entre os dois não entra na mesa, venha do jogador ou da
+IA (`empty_clause.rs`). Ela não muda nada quando:
+
+- é preferência ou teto de tarifa e há **união aduaneira** entre os dois, em vigor ou na mesma
+  proposta: a tarifa já é zero;
+- é preferência ou teto e a **tarifa de hoje** já não passa do que ela deixaria;
+- um **acordo em vigor já diz o mesmo**, com os mesmos números, por prazo igual ou maior. Um prazo
+  mais longo estende o que existe, e aí a cláusula vale;
+- outra cláusula da mesma proposta já a diz.
+
+A cláusula que liga mais de dois países só sai se não mudar nada em par nenhum. O que acontece uma vez
+(pagar, ceder, reconhecer dívida), o tributo e a margem de preferência podem se repetir: dois tributos
+se pagam, duas margens se somam. Entre países em guerra, os acordos de antes não contam, porque a paz reescreve tudo.
+
+Se a união cobre uma cláusula entre dois países é uma pergunta só, `empty_clause::covered_by_union`:
+a mesa, a conta (`preference.rs`) e as telas a usam. Na conta, a preferência coberta vale zero, e a
+união sozinha conta a tarifa inteira.
+
+- **O jogador** vê o motivo na linha da cláusula, com as saídas: retirar, estender o prazo ou abrir o
+  acordo que já existe. A lista de cláusulas mostra as que não teriam efeito. Se a proposta ficar
+  vazia de efeito enquanto espera, volta com o motivo e nada é assinado.
+- **A IA** propõe sem a cláusula vazia; se não sobra nada, não propõe.
+- **A união que entra no rascunho** tira dele a preferência e o teto que cobre, e a tela diz por quê.
+- **Preferência anterior à união** continua no acordo, sem efeito enquanto a união durar, e volta a
+  valer se a união acabar. A tela o diz ao propor a união. Nada disso é gravado: sai dos acordos em
+  vigor. Acordos já assinados não mudam ao abrir um save.
+
+O que fica de fora: um teto acima da tarifa de hoje, que seria só garantia contra um aumento futuro,
+conta como cláusula sem efeito.
 
 ### O alívio com perda pequena
 

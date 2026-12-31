@@ -296,7 +296,7 @@ pub fn free_price(markets: &[super::Market], good: usize) -> Option<Fixed> {
     let (mut worth, mut sold) = (0i128, 0i128);
     for m in markets {
         let q = i128::from(m.crossing(good).free.raw());
-        worth += q * i128::from(m.price[good].raw());
+        worth += q * i128::from(m.clearing_price(good).raw());
         sold += q;
     }
     (sold > 0).then(|| Fixed::from_raw((worth / sold) as i64))
@@ -332,10 +332,10 @@ impl super::state::Market {
         }
     }
 
-    /// What the market's trade in `good` moved at its prices: what its buyers paid for what came,
-    /// less what its sellers were paid for what left.
+    /// What the market's trade in `good` moved at its clearing price: what its buyers paid for what
+    /// came, less what its sellers were paid for what left (`arrival::surplus` has the rest).
     pub fn trade_balance(&self, good: usize) -> Fixed {
-        let (x, p) = (self.crossing(good), self.price[good]);
+        let (x, p) = (self.crossing(good), self.clearing_price(good));
         let mut paid = Fixed::ZERO;
         if x.came > Fixed::ZERO {
             paid += x.came * self.sell_ratio[good] * p;

@@ -42,6 +42,8 @@ pub struct SupplyRules {
     pub duties: Option<Arc<Duties>>,
     /// The pairs at war and those a blockade cuts do not trade (`Switches::war`).
     pub war_closes: bool,
+    /// What the exchange rate does to trade (`Switches::exchange_moves_trade`).
+    pub exchange: Option<crate::econ::exchange::ExchangeRules>,
 }
 
 /// DESIGN VALUE: what a country keeps of one more unit sold abroad, or of one unit it no longer
@@ -145,6 +147,7 @@ pub struct View<'w> {
     closed: Option<Vec<bool>>,
     prefs: Vec<Fixed>,
     import_factor: Option<Vec<Fixed>>,
+    terms: Option<Vec<crate::econ::exchange::Terms>>,
 }
 
 impl<'w> View<'w> {
@@ -173,6 +176,7 @@ impl<'w> View<'w> {
             closed,
             prefs: crate::econ::trade::dense_flat(&econ.trade.pref, nm),
             import_factor,
+            terms: (rules.exchange.as_ref()).map(|x| world.exchange.terms(&x.def, nm)),
         }
     }
 
@@ -192,6 +196,7 @@ impl<'w> View<'w> {
     }
 
     /// Clears the good of `d` with the contracts and intentions in force, and `d` too when `with`.
+    /// Left out: the habit of buyers whose tariff changed a short while ago (`arrival::Leanings`).
     fn run(&self, d: &Draft, with: bool) -> Run {
         let cat = &*self.rules.goods;
         let supply = &self.world.supply;
@@ -237,10 +242,11 @@ impl<'w> View<'w> {
             reach: Fixed::from_f64_lossy(f64::from(cat.trade.reach)),
             prefs: (&self.prefs, self.world.econ.trade.pref.len()),
             import_factor: self.import_factor.as_deref(),
+            terms: self.terms.as_deref(),
             closed,
         };
         let mut buf = GoodBuffers::default();
-        clearing.sides(&mut buf, 0, |mi| left[mi][0] - asked[mi], contracts);
+        clearing.sides(&mut buf, 0, |mi| (left[mi][0], asked[mi]), contracts);
         let mut net = vec![Fixed::ZERO; nm];
         let (seller, buyer) = (usize::from(d.seller), usize::from(d.buyer));
         let mut between: Fixed = (delivered.lots(0))
@@ -249,7 +255,7 @@ impl<'w> View<'w> {
             .sum();
         if !buf.sellers.is_empty() && !buf.buyers.is_empty() {
             let group = cat.good_group[g].map(usize::from);
-            clearing.clear(&mut buf, 0, group, contracts, &leans);
+            clearing.clear(&mut buf, 0, group, contracts, (&leans, &|_| None));
             for (s, &mi) in buf.sellers.iter().enumerate() {
                 net[mi] -= buf.clear.exports[s];
             }

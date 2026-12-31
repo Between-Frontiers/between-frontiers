@@ -65,3 +65,30 @@ pub fn at_sea(d: &bf_sim::data::GameData) -> Session {
     s.sim.run_until(Date::new(1925, 4, 7));
     s
 }
+
+/// [`at_sea`], the war over for a week and a new one just declared on `enemy`: the peace sent the
+/// task forces back to port.
+pub fn new_war(d: &bf_sim::data::GameData, enemy: &str) -> Session {
+    let mut s = at_sea(d);
+    again(&mut s, enemy);
+    s
+}
+
+/// Ends every war, and a week later declares a new one from the first one's leader on `enemy`.
+pub fn again(s: &mut Session, enemy: &str) {
+    let mut war = s.world().war.conflicts.wars[0].clone();
+    s.sim.world_mut().war.conflicts.wars.clear();
+    for _ in 0..8 {
+        s.sim.step();
+    }
+    let day = s.clock().date;
+    let world = s.world();
+    let index = world.countries.iter().position(|(_, c)| c.tag == enemy);
+    war.side_a.truncate(1);
+    war.side_b = vec![index.expect("the enemy") as u16];
+    war.since = (day.year, day.month, day.day);
+    let conflicts = &mut s.sim.world_mut().war.conflicts;
+    war.id = conflicts.next_id;
+    conflicts.next_id += 1;
+    conflicts.wars.push(war);
+}

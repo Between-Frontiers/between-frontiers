@@ -68,6 +68,7 @@ fn stage(busy: bool, queue: bool) -> Stage {
             Kind::PeaceOffer,
             Nature::Asks,
             What::PeaceOffer {
+                request: None,
                 from: "PRY".into(),
                 offer: EnemyOffer::Annexed,
                 by: Date::new(1926, 3, 2),

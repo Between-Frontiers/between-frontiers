@@ -55,5 +55,14 @@
         hostility_min: 150,
         term_years: 10,
         notice_years: 1,
+        // Who can keep a promise (switch pact_by_reach): the tonnes of warships that carry and
+        // escort a thousand men; the least that counts, per mille, of what the enemy brings (for a
+        // promise) or of the target's own force (for a threat); the share of its trade, per mille,
+        // from which a country has an interest in another. DESIGN VALUES, no source.
+        reach: Some((
+            tonnes_per_thousand: 5000,
+            counts: 100,
+            trade_min: 100,
+        )),
     )),
 )

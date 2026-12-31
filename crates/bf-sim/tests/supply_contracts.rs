@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use bf_sim::data::GameData;
 use bf_sim::econ::supply::{Lot, free_price};
-use bf_sim::econ::week::margin_transfers;
+use bf_sim::econ::week::{margin_transfers, trade_back};
 use bf_sim::game::{GameWorld, Session, Switches};
 use laplace_schelling::{Date, Fixed};
 
@@ -29,11 +29,15 @@ fn good(key: &str) -> usize {
 /// The game after `weeks` weeks of 1925 with `due` sent in the last of them only: the weeks before
 /// it are the same with and without contracts.
 fn week_with(on: bool, weeks: i32, due: &[Lot]) -> Session {
-    let d = data();
     let switches = Switches {
         supply_contracts: on,
         ..Switches::shipped()
     };
+    week_under(switches, weeks, due)
+}
+
+fn week_under(switches: Switches, weeks: i32, due: &[Lot]) -> Session {
+    let d = data();
     let rules = d.rules_with(switches);
     let mut s = Session::new(d.new_world(), 1925, Date::new(1925, 1, 1), 2, Some(rules));
     // `run_until` stops before the day it is given; the week closes on Mondays.
@@ -94,7 +98,7 @@ fn conserves(w: &GameWorld) {
     }
     let t = margin_transfers(cat, &w.econ.markets);
     for (m, t) in w.econ.markets.iter().zip(t) {
-        let own: Fixed = (0..cat.goods.len()).map(|g| m.trade_balance(g)).sum();
+        let own: Fixed = (0..cat.goods.len()).map(|g| trade_back(m, g)).sum();
         assert_eq!(own, t);
     }
 }
@@ -174,6 +178,36 @@ fn a_seller_left_short_buys_of_others_and_both_are_seen() {
     // The world price sees only who sold freely.
     let p = free_price(&w.econ.markets, g).unwrap();
     assert_eq!(w.supply.price_of(g as u16, Fixed::ZERO), p);
+}
+
+/// With the tariff and the exchange rate in the prices (`arrival_price`), what a delivery moves is
+/// still paid once: in every market the buyers pay what the sellers get and the fund keeps.
+#[test]
+fn a_contract_under_the_price_of_arrival_makes_no_money() {
+    let names = "supply_contracts,trade_by_pair,customs_duties,payments_settle,gold_standard,\
+                 exchange_moves_trade,arrival_price";
+    let switches = || Switches::shipped().with(names).unwrap();
+    let g = good("coal");
+    let free = week_under(switches(), 3, &[]);
+    let (s, b) = ends(free.world(), g);
+    let q = -free.world().econ.markets[usize::from(s)].net_import[g] / 2;
+    let with = week_under(switches(), 3, &[lot(g, s, b, q)]);
+    let w = with.world();
+    conserves(w);
+    let mut parted = 0;
+    for i in [s, b] {
+        let m = &w.econ.markets[usize::from(i)];
+        let x = m.crossing(g);
+        parted += usize::from(m.price[g] != m.clearing_price(g));
+        let bought = (m.demand[g] - x.free - x.contract) * m.buy_ratio[g];
+        let sold = (m.supply[g] - x.came) * m.sell_ratio[g];
+        let kept = bought * m.price[g] - sold * m.seller_price(g);
+        let back = trade_back(m, g);
+        // The shares are held to a thousandth.
+        let slack = (bought + sold) * m.price[g] / 250 + Fixed::ONE;
+        assert!((kept - back).abs() <= slack, "{kept} kept, {back} back");
+    }
+    assert!(parted > 0, "the buyer pays a duty");
 }
 
 #[test]

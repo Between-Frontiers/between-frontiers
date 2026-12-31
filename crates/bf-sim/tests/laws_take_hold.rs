@@ -683,3 +683,64 @@ fn a_class_raised_by_a_point_does_not_lower_what_brazil_collects() {
         assert!(collected(Some(r)) >= before, "class {class}");
     }
 }
+
+/// A campaign played without the rule and opened with it, both under the rules of the player's own
+/// game: the laws already in force hold whole, and nothing jumps, New Year's Day included. A law
+/// changed from there on starts from the whole of the one before.
+#[test]
+fn a_campaign_saved_without_the_rule_opens_with_its_laws_whole() {
+    let data_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data");
+    let play = GameData::profile(&data_dir, "play").unwrap();
+    let names: Vec<&str> = play.split(',').collect();
+    assert!(names.contains(&"laws_take_hold"));
+    let before: Vec<&str> = (names.into_iter())
+        .filter(|&n| n != "laws_take_hold")
+        .collect();
+    let (with, without) = (load(&play), load(&before.join(",")));
+
+    // From the first day under `play`: it opens with a world of its own (more markets).
+    let w = run(&without, &without.new_world(), START, TODAY, &[]);
+    let c = (w.countries.iter()).position(|(_, c)| c.tag == "BRA");
+    let c = c.unwrap();
+    let asked = ["land_reform", "planned_economy", "merit_service"];
+    let saved = run(&without, &w, TODAY, LATER, &asked);
+    for key in asked {
+        let g = usize::from(politics().laws[usize::from(law(key))].group);
+        assert_eq!(saved.politics.law_in_force(c, g), Some(law(key)));
+    }
+    let open = decode_world(&encode_world(&saved, None).unwrap()).unwrap();
+    assert!(open.rollouts.is_empty());
+
+    // The same world day by day, past two first days of the month.
+    let (a, b) = (
+        run(&without, &open, LATER, MARCH, &[]),
+        run(&with, &open, LATER, MARCH, &[]),
+    );
+    assert_eq!(effects(&b, c), effects(&saved, c));
+    assert_eq!(hash_of(&a), hash_of(&b));
+
+    // Past New Year's Day, when every country's laws and taxes are read again.
+    let new_year = |d: &GameData| run(d, &open, LATER, Date::new(1926, 1, 3), &[]);
+    let (a, b) = (new_year(&without), new_year(&with));
+    assert_eq!(effects(&b, c), effects(&saved, c));
+    assert_eq!(effects(&b, c), effects(&a, c));
+    assert_eq!(b.politics.taxes[c], a.politics.taxes[c]);
+    for key in asked {
+        let g = usize::from(politics().laws[usize::from(law(key))].group);
+        assert!(b.rollouts.of(c, g).is_none(), "{key}");
+    }
+
+    let undone = run(
+        &with,
+        &open,
+        LATER,
+        Date::new(1925, 1, 7),
+        &["great_estates"],
+    );
+    let r = undone.rollouts.of(c, group("land_tenure")).unwrap();
+    assert_eq!(r.part(law("land_reform")), WHOLE);
+    assert_eq!(
+        effects(&undone, c).landowner_rent,
+        effects(&saved, c).landowner_rent
+    );
+}

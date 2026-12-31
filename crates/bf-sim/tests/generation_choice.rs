@@ -88,7 +88,9 @@ fn a_save_of_126_opens_with_its_classes() {
     let mut s = session(&d, brazil(&d, true));
     choose(&mut s);
     s.sim.run_until(Date::new(1925, 2, 10));
-    let w = s.world();
+    let w = &mut s.world().clone();
+    // The player's decisions came later, with the saves by names.
+    w.decisions = Default::default();
     let now = encode_world(w, None).unwrap();
     let mut old = encode_world_postcard(w, None).unwrap();
     assert_eq!(old.pop(), Some(0), "the empty laws taking hold");

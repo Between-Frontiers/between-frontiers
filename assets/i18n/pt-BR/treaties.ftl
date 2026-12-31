@@ -139,6 +139,15 @@ idle-troops_quota = As tropas ainda não passam ao comando de outro país.
 idle-tariff = As tarifas de tratado estão desligadas nesta partida.
 idle-supply = Os contratos de fornecimento estão desligados nesta partida.
 idle-war = Só vale com a guerra ligada nesta partida.
+empty-union = A união aduaneira em vigor já zerou a tarifa entre os dois.
+empty-union-here = A união aduaneira desta proposta já zera a tarifa entre os dois.
+empty-tariff = A tarifa entre os dois já é de { $rate }: esta cláusula não a baixa.
+empty-tariff-none = A tarifa entre os dois já é zero.
+empty-until = Um acordo em vigor já diz o mesmo até { $year }. Um prazo que passe disso o estende.
+empty-in-force = Um acordo em vigor já diz o mesmo, sem prazo.
+empty-twice = Outra cláusula desta proposta já diz o mesmo.
+empty-stills = Enquanto a união durar, a preferência ou o teto de tarifa que já existe entre os dois fica sem efeito.
+empty-dropped = A preferência ou o teto de tarifa saiu da proposta: a união aduaneira já zera a tarifa.
 
 ## Termos da conta de cada lado
 term-money = Dinheiro (valor presente)
@@ -238,6 +247,7 @@ table-meter-line = 0: o aceite começa aqui
 table-states-none = escolha os estados
 table-states-more = { $first } e mais { $n }
 table-meter-cash = { ART($country, caps: 1) } não { V($country, "tem", "têm") } como pagar isso à vista.
+table-meter-loan = { ART($country, caps: 1) } não { V($country, "empresta", "emprestam") }: o devedor está fora do mercado ou já deve demais.
 table-meter-member = Outro membro do lado { DE($country) } recusa a sua parte.
 table-meter-victory = { ART($country, caps: 1) } { V($country, "aceita", "aceitam") }: é o que { V($country, "foi", "foram") } buscar na guerra.
 table-term-war-end = Fim da guerra
@@ -249,6 +259,7 @@ table-drawer-politics = Política
 table-deadline = { ART($country, caps: 1) } { V($country, "tem", "têm") } { N($weeks, "semana", "semanas") } para responder; o governo responde na segunda-feira seguinte.
 table-refusal-empty = Acrescente uma cláusula para propor.
 table-refusal-recognition = Tire as cláusulas marcadas: sem reconhecimento mútuo, só cabem reconhecimento e trocas de uma vez.
+table-refusal-nothing = Retire a cláusula marcada: ela não muda nada entre os dois.
 table-refusal-limits = Ajuste os parâmetros marcados: estão fora dos limites do catálogo.
 table-refusal-good = Escolha o produto do contrato marcado, ou tire a cláusula.
 table-refusal-at-sight = Baixe o pagamento marcado ou passe o que falta para dívida.
@@ -271,6 +282,8 @@ table-peace-what = { ART($country, caps: 1) } { V($country, "propõe", "propõem
 table-surrender-refuse = Se você recusar, a guerra continua, e { ART($country) } não { V($country, "repete", "repetem") } esta rendição por { $months } meses.
 table-peace-refuse = Se você recusar, a guerra continua, e { ART($country) } não { V($country, "repete", "repetem") } esta proposta por { $months } meses.
 table-round = Rodada { $round } de 3.
+table-peace-stays = O pedido vale enquanto quem o fez quiser sair da guerra. Recusado, o mesmo pedido só volta em seis meses.
+table-peace-doubts = Quem pediu já não quer sair da guerra e retira o pedido em { $date }. Aceite antes disso.
 table-answer-by = Responda até { $date }; sem resposta, a proposta vence e fica recusada.
 table-accept = Aceitar
 table-refuse = Recusar
@@ -285,6 +298,29 @@ table-received = { ART($country, caps: 1) } { V($country, "propõe", "propõem")
     [one] { $weeks } semana
    *[other] { $weeks } semanas
 })
+table-asks-guarantee = { ART($country, caps: 1) } { V($country, "pede", "pedem") } que { ART($me) } { V($me, "garanta", "garantam") } a fronteira { $article ->
+    [a] dela
+    [as] delas
+    [os] deles
+   *[other] dele
+}
+table-gives-guarantee = { ART($country, caps: 1) } { V($country, "oferece", "oferecem") } garantir a nossa fronteira
+table-received-asks-guarantee = { ART($country, caps: 1) } { V($country, "pede", "pedem") } a nossa garantia ({ $count ->
+    [one] { $weeks } semana
+   *[other] { $weeks } semanas
+})
+table-received-gives-guarantee = { ART($country, caps: 1) } { V($country, "oferece", "oferecem") } garantia ({ $count ->
+    [one] { $weeks } semana
+   *[other] { $weeks } semanas
+})
+table-pact-why-enemy = Motivo: { ART($enemy) } { V($enemy, "é", "são") } o maior inimigo dos dois países.
+table-pact-why-free = Motivo: o maior inimigo do outro lado é { ART($enemy) }, e o pacto evita uma segunda frente conosco.
+table-pact-why-gone = O motivo da proposta já não vale: os inimigos principais dos dois lados mudaram.
+table-pact-sends = O que podemos enviar hoje
+table-pact-receives = O que o outro lado pode nos enviar hoje
+table-pact-by-land = { $men } homens, por terra
+table-pact-by-sea = { $men } homens, por mar
+table-pact-nothing = Nada: não há caminho por terra, nem porto e marinha
 table-land-received-buy = { ART($country, caps: 1) } { V($country, "quer", "querem") } comprar terra ({ $count ->
     [one] { $weeks } semana
    *[other] { $weeks } semanas
@@ -320,6 +356,9 @@ table-why-gone = { ART($country) } já não { V($country, "existe", "existem") }
 table-why-exists = o país que o acordo criaria já existe
 table-why-whole = { ART($country) } { V($country, "ficaria", "ficariam") } sem nenhum estado; para isso, proponha a união
 table-why-limits = um dos valores do acordo passa do limite permitido
+table-why-union = a união aduaneira já zerou a tarifa entre os dois
+table-why-tariff = uma das cláusulas não baixa a tarifa de hoje
+table-why-agreed = um acordo em vigor já diz o mesmo que uma das cláusulas
 table-why-no-state = falta escolher os estados
 table-why-other = uma das cláusulas não pode ser cumprida
 table-takes-whole = Leva o país inteiro: { ART($country) } { V($country, "deixa", "deixam") } de existir e { V($country, "passa", "passam") } a fazer parte { DE($into) }.
@@ -465,6 +504,7 @@ sheet-veto-land = Fora de venda: { $land }
 sheet-veto-other = Sem preço
 sheet-off-limits = fora do limite
 sheet-unrecognised = sem reconhecimento
+sheet-nothing = não muda nada
 sheet-no-cash = falta caixa
 sheet-swap = Passar para { ART($country) }
 sheet-remove = Retirar
@@ -500,6 +540,10 @@ sheet-idle-troops_quota = Sem efeito: não passa tropas
 sheet-idle-tariff = Sem efeito: tarifas desligadas
 sheet-idle-supply = Sem efeito: contratos desligados
 sheet-idle-war = Sem efeito: guerra desligada
+sheet-shut-union = Sem efeito: a união já a zerou
+sheet-shut-tariff = Sem efeito: a tarifa já é zero
+sheet-shut-agreed = Sem efeito: já está em vigor
+sheet-shut-open = Clique para abrir o acordo.
 
 sheet-at-sight = À vista: { $money }
 sheet-at-sight-cash = À vista: { $money } · caixa { $limit }
@@ -531,6 +575,18 @@ out-weighing = Fazendo a conta…
 out-cash-mine = Passa do caixa em { $money }
 out-cash-theirs = { ART($country, caps: 1) } não { V($country, "tem", "têm") } como pagar { $money } à vista
 out-cash-line = Caixa: { $money }
+out-no-loan = { ART($country, caps: 1) } não { V($country, "empresta", "emprestam") }
+out-loan-excluded = Seu calote é recente: ninguém lhe empresta até { $year }. Só se o acordo baixar o serviço das dívidas de hoje
+out-loan-service = O serviço da sua dívida toma { $share } da receita, acima de { $limit }. Só se o acordo o baixar
+out-loan-interest = Os seus juros tomam { $share } da receita, acima de { $limit }. Só se o acordo baixar o serviço da dívida
+out-loan-tip = Renegocie no livro de dívidas uma dívida com este mesmo país e peça o empréstimo no mesmo acordo: ele vale se, somadas as parcelas, você pagar menos por ano do que hoje.
+out-loan-history = Com o seu histórico de calotes, pede { $rate } ao ano
+out-loan-rate = Pelo próprio juro e pelo risco, pede { $rate } ao ano
+out-loan-at-most = Aceita pagar até { $rate } ao ano: o mercado lhe cobra perto disso
+out-loan-past = . É mais do que a mesa permite: ofereça outra coisa em troca
+out-loan-never = Nenhum juro paga o risco: peça menos, ou ofereça outra coisa em troca
+out-loan-no-need = Nem sem juros este empréstimo lhe serve
+out-loan-use = Usar { $rate }
 out-cannot = A proposta não pode ser assinada
 out-again = Proposta igual já recusada
 out-again-line = Ela só volta em { $back }. Mudar qualquer valor, prazo ou cláusula já libera
@@ -563,6 +619,21 @@ out-see = Ver a cláusula
 out-recognise = Trocar por reconhecimento mútuo
 out-weighs = pesa mais: { $term }
 out-gains-nothing = O acordo não traz ganho nenhum { A($country) }. Ofereça algo
+out-will-fights = Ainda quer a guerra: só assina se ganhar algo
+out-will-holds = Assina uma paz sem perda, mas não paga por ela
+out-will-land = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: não { V($country, "cede", "cedem") } terra enquanto { V($country, "quiser", "quiserem") } a guerra
+out-will-land-line = Retire a cláusula, ou siga na guerra até o governo querer sair
+out-will-weighs = O que mais pesa contra o acordo: { $term }.
+out-will-declared = { ART($country, caps: 1) } { V($country, "começou", "começaram") } esta guerra e não { V($country, "assina", "assinam") } uma paz sem ganho.
+out-will-occupies = { ART($country, caps: 1) } { V($country, "ocupa", "ocupam") } terra do inimigo e não { V($country, "assina", "assinam") } uma paz sem ganho.
+out-will-demand = { V($country, "Assina", "Assinam") } também se receber o que { V($country, "foi", "foram") } buscar na guerra.
+out-will-still = { $weeks ->
+    [one] Com { $weeks } semana sem avanço de nenhum lado, { V($country, "passa", "passam") } a aceitar uma paz sem perda.
+   *[other] Com { $weeks } semanas sem avanço de nenhum lado, { V($country, "passa", "passam") } a aceitar uma paz sem perda.
+}
+out-will-support = { V($country, "Passa", "Passam") } a querer sair com o apoio à guerra abaixo de { $floor } (hoje { $support }).
+out-will-power = Ou com o poder de combate abaixo de { $floor } do inimigo (hoje { $power }).
+out-will-power-above = Ou com o poder de combate abaixo de { $floor } do inimigo (hoje é maior que o dele).
 out-falls-support = O governo cai com o apoio à guerra abaixo de { $floor } (hoje { $support }).
 out-falls-land = Ou com { $threshold } da população sob ocupação (hoje { $share }).
 out-falls-countdown = { $weeks ->
@@ -580,6 +651,9 @@ peace-truce-open = Nenhum dos dois ataca o outro até um deles denunciar o acord
 peace-offer = Oferecer mais { $money }
 peace-drop = Tirar { $clause }
 out-remove = Retirar a cláusula
+out-nothing = { $clause }: não muda nada entre os dois
+out-extend = Estender até { $year }
+out-agreement = Ver o acordo
 out-remove-land = { $count ->
     [one] Retirar a cessão do estado
    *[other] Retirar a cessão dos { $n } estados
