@@ -102,11 +102,12 @@ fn case(d: &GameData) -> Case {
     panic!("no laissez-faire country has such a kind");
 }
 
-/// The case's session with the state owning [`OWN`] levels, and a treasury that can pay: the money
-/// comes at the end, or the works of the months before would have it.
+/// The case's session with the state owning [`OWN`] levels, and a treasury that can pay, over all the
+/// public works it promised: the money comes at the end, or the works of the months before would
+/// have it.
 fn owning(d: &GameData, c: &Case) -> Session {
     let mut s = session(d, |w| w.industry.add_state_level(c.ri, c.kind, OWN));
-    s.sim.world_mut().econ.markets[c.mi].treasury += Fixed::from_int(1_000_000_000);
+    s.sim.world_mut().econ.markets[c.mi].treasury += Fixed::from_int(100_000_000_000);
     s
 }
 

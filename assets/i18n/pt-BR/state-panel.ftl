@@ -76,20 +76,20 @@ state-sale-floor-tip = Abaixo dele o lote do mês não sai e o pedido espera. Ni
 state-sale-worth = Um nível custa { $cost } para construir e vale { $worth } hoje.
 state-sale-worth-tip = Rende { $yearly } por ano ao dono, e o fundo do país pede { $least } ao ano: o preço é um dividido pelo outro. Onde a tarifa é baixa para o que custou construir, como na ferrovia, o nível sai barato.
 state-sale-pace = Hoje { $n ->
-    [one] sai 1 nível
+    [one] sai um nível
    *[other] saem { $n } níveis
 } por mês: { $months ->
-    [one] 1 mês
+    [one] um mês
    *[other] { $months } meses
 } até o último, e { $total } no total.
 state-sale-buyer = { $who }: { $n ->
-    [one] 1 nível
+    [one] um nível
    *[other] { $n } níveis
 } por mês, a { $price } cada
 state-sale-own-fund = Fundo de investimento do país
 state-sale-abroad = Capital de fora ({ $country })
 state-sale-buyers-more = e mais { $n ->
-    [one] 1 comprador
+    [one] um comprador
    *[other] { $n } compradores
 } de fora
 state-sale-gives-up = O Tesouro deixa de receber { $money } de lucro por ano.
