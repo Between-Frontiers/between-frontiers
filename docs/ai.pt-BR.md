@@ -804,6 +804,9 @@ Precisa de `ai_alliance`. Desligada, a IA16 fica como era.
     - se não honraria e é a mais fraca, ela pede a garantia do jogador;
     - não agressão, como entre países sem jogador.
   - Uma proposta recusada ou vencida não se repete (`refused_recently` da mesa).
+  - O motivo da proposta entra na conta da mesa como a linha "Segurança", com uma margem para
+    negociar; e a IA aceita de volta o que ela mesma propôs. A conta está em
+    `docs/treaties.pt-BR.md`, "Feito: a mesa de negociação na simulação".
 - **Teste** (`tests/ai_agreements.rs`):
   - `it_needs_the_alliances`;
   - `guarantees_and_non_aggression_are_signed`: em janeiro de 1925, ligada, sai não agressão

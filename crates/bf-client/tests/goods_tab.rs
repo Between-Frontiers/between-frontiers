@@ -1,6 +1,6 @@
-//! The economy window's goods tab: a month in, the market's goods are listed; the search
-//! narrows them; a good opens on who makes it, and "See in Buildings" goes to the buildings
-//! tab on the maker.
+//! The economy window's goods tab: a month in, the market's goods are listed, and the counts of the
+//! filters add up; the search narrows them; a good opens on who makes it, "See in Buildings" goes
+//! to the buildings tab on the maker, and "Build" to the works with it picked.
 
 mod common;
 
@@ -10,7 +10,7 @@ use bf_client::screens::Screen;
 use bf_client::screens::economy::Tab;
 use common::layout::{app, root};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use laplace_schelling::calendar::Date;
 
 fn steps(h: &mut Harness<'_, bf_client::App>) {
@@ -60,6 +60,60 @@ fn the_market_is_read_good_by_good() {
     steps(&mut h);
     h.get_by_label("Goods").click();
     steps(&mut h);
+    // Every good stands one way or another: the counts add up to the whole.
+    let count = |h: &Harness<'_, bf_client::App>, word: &str| -> usize {
+        let start = format!("{word} (");
+        let label = h
+            .query_all(egui_kittest::kittest::by().role(egui::accesskit::Role::Button))
+            .filter_map(|n| n.accesskit_node().label())
+            .find(|l| l.starts_with(&start))
+            .unwrap_or_else(|| panic!("the filter {word}"));
+        label[start.len()..].trim_end_matches(')').parse().unwrap()
+    };
+    let each: usize = ["Short", "From abroad", "Surplus", "In balance"]
+        .iter()
+        .map(|w| count(&h, w))
+        .sum();
+    assert_eq!(each, count(&h, "All"));
+    // A local good: the way to the lens of works, with its maker picked.
+    h.get_by_label("Transportation").scroll_to_me();
+    steps(&mut h);
+    h.get_by_label("Transportation").click();
+    steps(&mut h);
+    assert!(
+        h.query_by_label("See on the map the states that lack it")
+            .is_some(),
+        "the way to the lens"
+    );
+    h.query_all(
+        egui_kittest::kittest::by()
+            .role(egui::accesskit::Role::Button)
+            .label_contains("Build "),
+    )
+    .next()
+    .expect("a maker of transport the state may order")
+    .click();
+    steps(&mut h);
+    match &mut h.state_mut().screen {
+        Screen::Game(g) => {
+            assert!(g.economy_tab().is_none(), "the lens takes its place");
+            let lens = g.build_lens().expect("the lens of works");
+            assert!(lens.kind.is_some(), "a building picked");
+        }
+        _ => panic!("not in a campaign"),
+    }
+    h.key_press(egui::Key::N);
+    steps(&mut h);
+    h.get_by_label("Goods").click();
+    steps(&mut h);
+    // The list sorts by a number that has no column of its own.
+    let sorts = egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox);
+    h.get(sorts).click();
+    steps(&mut h);
+    h.get_by_label("Imports").click();
+    steps(&mut h);
+    let sorts = egui_kittest::kittest::by().role(egui::accesskit::Role::ComboBox);
+    assert_eq!(h.get(sorts).value().as_deref(), Some("Imports"));
     // Iron ore is listed; the search narrows the list to it.
     assert!(
         h.query_by_label("Iron ore").is_some(),
@@ -132,10 +186,21 @@ fn an_open_good_leaves_room_for_the_table() {
     steps(&mut h);
     h.get_by_label("Goods").click();
     steps(&mut h);
-    h.get_by_label("Steel").scroll_to_me();
+    // The list goes in pages: the search finds the good on whichever it is, and is emptied after,
+    // so that the table is measured full.
+    let search = || egui_kittest::kittest::by().role(egui::accesskit::Role::TextInput);
+    (h.query_all(search()).next().expect("the search")).click();
+    steps(&mut h);
+    h.event(egui::Event::Text("steel".into()));
     steps(&mut h);
     h.get_by_label("Steel").click();
     steps(&mut h);
+    (h.query_all(search()).next().expect("the search")).click();
+    steps(&mut h);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.key_press(egui::Key::Backspace);
+    steps(&mut h);
+    assert!(h.query_by_label("78 of 78").is_some(), "the full list");
     assert!(
         h.query_by_label_contains("Price over base").is_some(),
         "the chart's line"

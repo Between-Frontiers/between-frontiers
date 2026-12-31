@@ -351,6 +351,132 @@ na tela de Pesquisa. Para a interface: o método de cada nível (`Plant::method`
 `computers` faltando (`Plant::input_ratio`) e o fator de cada método (a produção sobre a do
 primeiro, `Method::output_value`).
 
+## Caminho da prática (chave `practice_path`, desligada)
+
+**Fica desligada também no `play`.** Nos 101 anos, um par de rodadas do `play` com e sem a chave: o erro
+da mortalidade contra a história, pesado pela população, sobe 8,4 % com ela; o da alfabetização sobe 1,5 %
+e o da fecundidade cai 0,6 %. China e Índia têm 1,7 morte a mais por mil em 1950. Liga quando isso for
+corrigido. Sem ela, as práticas seguem como produtos, e a encomenda as trata assim.
+
+**Os três estágios aparecem na tela com ou sem a chave** (`Tech::taught`, `Tech::shown`). Sem ela, a
+simulação ainda faz um protótipo da prática, e a tela o mostra como a segunda parte da Ciência. É só
+leitura: nenhuma conta da simulação muda.
+
+Prática é o que um país adota **ensinando gente** (na escola, no posto, na loja, na fazenda, no
+escritório) a usar coisa que já se compra ou que outra tecnologia da árvore fabrica. O que pede objeto,
+substância, semente, programa, arma ou instalação nova é produto. São 15 práticas, marcadas por
+`practice` em `technologies.ron`; as demais seguem os quatro estágios.
+
+A prática não tem protótipo: anda por **Ciência → Inovação → Difundida**. Por dentro, Inovação é o
+estágio industrial, então leis e métodos que pedem esse estágio continuam valendo. A chave precisa de
+`schooling`; a carga recusa uma sem a outra.
+
+**Escola não é programa: o estágio é leitura da matrícula** da metrópole (alunos sobre crianças da
+idade, somados no país) e não volta atrás.
+
+| Prática | Inovação | Difundida |
+|---|---|---|
+| Escola pública obrigatória | primária ≥ 25 % | ≥ 80 % |
+
+Os cortes são valores de desenho.
+
+**A universidade de massa ainda não está neste caminho** e segue como produto, com protótipo. Ela seria
+lida da matrícula superior, com Inovação em 15 % (Trow, *From Mass Higher Education to Universal
+Access*, 2000) e Difundida em 50 %. No jogo a matrícula americana passa de 15 % já em 1930, contra
+depois de 1945 na história, e a prática chegaria cedo demais. Entra quando a calibração corrigir a
+matrícula; basta devolver `practice: Some(HigherEducation)` à tecnologia.
+
+**As outras 14 andam com o serviço que as aplica**, não com o laboratório nem com a fábrica. O alcance
+vai de 0,25 a 1: saúde, a parte do povo que os hospitais atendem; ensino a distância, a matrícula
+secundária; loja, empresa e campo, a média da chegada do que a prática exige (Industrial vale 0,5;
+Difundida, 1). Alcance e alfabetização são da metrópole. Por mês, com `N` = intervalo histórico + 3 anos:
+
+```
+Ciência → Inovação     mín((0,5 + alfabetização) × alcance; 1) / (N × 12)
+                       + (0,3 + alfabetização) × mundo em Inovação × canal × alcance / 120
+Inovação → Difundida   (0,5 + alfabetização) × alcance × (1 + mundo em Difundida) / (máx(N, 10) × 12)
+```
+
+- **O ganho é gradual:** na Inovação o peso vai de 0,1 a 1 com o progresso (no produto é 0,5 fixo). O
+  ponto de partida de 1925 se conta do mesmo jeito, para ninguém ganhar nem perder por isso.
+- **Uso sem fabricar** continua nas práticas de saúde, loja, empresa e campo. A escola o perde:
+  não se importa escola.
+- **Protótipo antigo** (campanha salva, tratado) vira Ciência com a parte do caminho já feita, todo
+  mês. País novo recebe a prática no estágio de quem o perdeu, no máximo Inovação, com progresso zero.
+  Tratado que oferece protótipo de prática é recusado.
+
+## Encomenda tecnológica (chave `tech_orders`, ligada no `play`)
+
+Desligada no `rd1`. **O que ainda não fecha:** em oito pares de rodadas do Brasil (encomenda da energia
+nuclear em 1955, a 0,4 % do PIB), as obras públicas de 1956 a 1958 ficam 6,5 % acima do que seriam sem a
+ordem (20,7 % em 1958), e o PIB não cai. A linha do orçamento poupava mais do que a ordem custa. A conta
+descrita abaixo é a correção, ainda sem medida.
+
+O governo escolhe uma tecnologia já entendida e paga para tê-la. Valores em
+`data/research/orders.ron`; código em `crate::tech_orders`. São duas formas, uma de cada por país ao
+mesmo tempo, e o tipo da tecnologia diz qual é.
+
+**Encomenda (produto).** O jogador dá a parte do PIB por ano e a prioridade. Cada etapa (Ciência →
+Protótipo → Industrial) custa metade do custo da tecnologia, vezes o preço por ponto, vezes a
+penalidade por estar à frente da história. O avanço do mês é o menor de três limites:
+
+| Limite | Família nuclear | Demais |
+|---|---|---|
+| **Verba** | US$ 8 milhões por ponto, como no programa nuclear | US$ 2 milhões |
+| **Gente** | 4 pontos de avanço por ponto da pesquisa do país; prende até 25 % da pesquisa, 50 % com prioridade | igual |
+| **Tempo** | 4 anos até o protótipo; depois, o intervalo histórico | 2 anos até o protótipo; depois, o intervalo histórico |
+
+- **O dinheiro compra material de laboratório** toda semana, e só o que o mercado entrega vira avanço. É uma
+  linha da regra do orçamento (`public::goods_budget`): o Estado compra menos do resto, inclusive das
+  forças, cujo teto é uma parte dessas compras. A linha é o preço da ordem × a parte que o mercado
+  entrega ÷ a parte da verba que o Estado de fato gasta (no mínimo metade), na média de um trimestre: o que não
+  é entregue não custa, e cortar 1 de uma verba que só se gasta em parte não poupa 1. Só não cabe na regra quando as compras chegam ao piso (60 % da folha); aí sai do caixa. A verba
+  da ordem é teto: não se compra mais do que gente e tempo permitem usar. Somada ao programa nuclear, não passa de 2 % do PIB por ano.
+- **Nunca avança mais do que pagou** nem prende mais que a cota: o mês se conta em milionésimos da etapa,
+  arredondados para baixo, e o que não completa um milésimo passa para o mês seguinte (`TechOrder::carry`).
+- **O gasto entra na conta na semana em que o Tesouro paga** (`TechOrders::credit`): a ordem que acaba no meio
+  da semana não perde a última compra.
+- **A gente presa sai do resto da pesquisa** enquanto durar. O caminho comum da própria tecnologia conta com
+  todos os pontos: encomendar nunca a atrasa.
+- **Não soma com o que já andaria.** O mês vale o maior entre a encomenda e o caminho comum
+  (laboratório, comprador e imitação).
+- **Nem sempre adianta.** Onde o caminho comum já anda mais que os três limites, a ordem só gasta. É o
+  caso da penicilina nos Estados Unidos: o Estado já a compra sem ordem, a 1,5 vez o ritmo da história, e o
+  prazo do trabalho deixa a encomenda no máximo no ritmo da história. `OrdersSetup::forecast` diz quando a
+  etapa em curso acaba com a ordem (`next`) e sem ela (`without`), se a ordem adianta (`helps`) e o que a
+  segura (`limit`); o ritmo sem a ordem vem de `Rules::research` e `Research::alone`, a conta da própria
+  simulação. As etapas seguintes ele supõe só da encomenda.
+- **Parar** guarda o avanço, perde o dinheiro e devolve a gente no mês seguinte. Também para quando o jogador
+  troca de país e quando o país deixa de existir.
+- **Não se encomenda** o que o país ainda não entende, a bomba (só pelo programa nuclear), a cadeia do
+  programa nuclear enquanto ele durar, nem o que o país já faz em escala.
+
+**Programa público (prática).** Custa 0,01 % do PIB por ano (0,03 % com prioridade), na mesma linha do
+orçamento, e soma 0,25 (0,75) ao
+alcance do serviço, que não passa de 1: onde ele já chega a todos, o programa não adianta nada. Não
+prende pesquisador e vai até Difundida. A escola pública obrigatória não tem programa: o caminho dela
+é a escola.
+
+Os preços e prazos são valores de desenho, comparados com casos reais (reator de Shippingport,
+penicilina, computador, avião de metal). A IA não encomenda.
+
+**Na tela.** A encomenda fica na ficha da tecnologia, na pasta de Pesquisa (`screens/research_order.rs`; leitura em
+`tech_orders_view.rs`):
+
+- A verba se digita ou se ajusta em passo fino. Ao mexer, a ficha refaz a comparação entre "sem encomenda" e
+  "com encomenda": ano do protótipo, ano da indústria e gasto total.
+- A verba vai no mínimo a um passo (0,01 % do PIB). Quando é o trabalho, e não o dinheiro, que segura o prazo, a
+  linha da verba diz o gasto médio previsto por ano e o teto. A diferença até a indústria vem com sinal.
+- Com a encomenda em curso, a coluna "sem encomenda" vira "se cancelar hoje" e conta o que já foi gasto.
+- O botão que contrata, muda ou cancela fica no pé da ficha, fora do que rola. Se o programa nuclear toma toda a
+  verba, a ordem em curso ainda mostra o gasto e se cancela.
+- Com `practice_path` desligada, a prática se encomenda como produto. As telas contam só as etapas que mostram: o
+  protótipo dela não vira aviso, e o da inovação diz que a encomenda terminou.
+- Uma frase diz o que segura o prazo: dinheiro, gente ou tempo.
+- Todo bloqueio traz a saída: marcar a ciência que falta como meta, abrir o Orçamento ou ir ao programa nuclear.
+- A ordem em curso aparece no painel de acompanhamento. Cada mudança de etapa vira um aviso na pilha, que leva
+  à tecnologia.
+
 ## A árvore de 1925 a 2025
 
 168 tecnologias em 12 campos e 6 eras (`data/research/technologies.ron`). Regras que os testes de

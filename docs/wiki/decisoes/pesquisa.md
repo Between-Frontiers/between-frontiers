@@ -87,3 +87,14 @@ Como um país aprende uma técnica, quanto isso custa e por que saber não basta
   e [Fronteiras e países](fronteiras-e-paises.md#o-país-novo-herda-a-técnica-até-o-protótipo-e-técnica-pode-ser-levada).
 - **Estado:** imitação e conhecimento estrangeiro pelas leis de comércio e capital no jogo (#32,
   #79); fábrica estrangeira, paz e espionagem desenhadas.
+
+### O Estado encomenda a tecnologia, e a gente é o limite
+
+- **Decisão:** o jogador destina verba e pesquisadores a uma tecnologia já entendida e a leva ao
+  protótipo e à indústria. Prática (o que se espalha ensinando gente) tem programa público no lugar da
+  encomenda.
+- **O que o autor pensou:** nos casos estudados, o dinheiro acelerou a primeira unidade de quem já
+  tinha equipe pronta; sem ela, não comprou o resultado. Por isso a verba sozinha não basta, e o país
+  pobre em pesquisa não pula etapa.
+- **Estado:** no jogo, com a chave `tech_orders`, na ficha da tecnologia; a IA não encomenda.
+- **Onde está o detalhe:** [`research.pt-BR.md`, "Encomenda tecnológica"](../../research.pt-BR.md#encomenda-tecnológica-chave-tech_orders-ligada-no-play).

@@ -29,7 +29,7 @@ use crate::flags::Flags;
 use crate::keys;
 use crate::text::{country_name, date_long, money};
 use crate::treaty_view::{
-    Account, AtSightNote, ClauseNote, LandSold, Likely, OpenLine, TableView, Weighed,
+    Account, AtSightNote, ClauseNote, EnemyOffer, LandSold, Likely, OpenLine, TableView, Weighed,
 };
 use crate::world::World;
 
@@ -245,31 +245,10 @@ impl TableUi {
     }
 }
 
-/// The proposal with the sides swapped: the orientation the other party sent it in, or the
-/// draft's from a proposal received.
-pub fn swapped(p: &Proposal) -> Proposal {
-    let flip = |s: &Side| match s {
-        Side::Senior => Side::Junior,
-        Side::Junior => Side::Senior,
-        other => other.clone(),
-    };
-    Proposal {
-        side_a: p.side_b.clone(),
-        side_b: p.side_a.clone(),
-        clauses: p
-            .clauses
-            .iter()
-            .map(|c| Clause {
-                giver: flip(&c.giver),
-                receiver: flip(&c.receiver),
-                ..c.clone()
-            })
-            .collect(),
-        ..p.clone()
-    }
-}
+pub use bf_sim::treaty_table::swapped;
 
-fn empty(me: &str, other: &str) -> Proposal {
+/// A draft from `me` to `other` with no clause yet.
+pub fn empty(me: &str, other: &str) -> Proposal {
     Proposal {
         side_a: vec![me.to_owned()],
         side_b: vec![other.to_owned()],
@@ -455,13 +434,13 @@ pub fn title(i18n: &I18n, st: &TableUi) -> String {
 
 /// The title of the window while a proposal received shows.
 pub fn received_title(i18n: &I18n, world: Option<&World>, line: &OpenLine) -> String {
-    match &line.land {
-        Some(l) => land_title(i18n, world, &line.from, l),
-        None => i18n.tr_args(
-            "table-received-title",
-            &[("country", arg(country_name(i18n, &line.from)))],
-        ),
-    }
+    let key = match (&line.land, line.peace(&line.to)) {
+        (Some(l), _) => return land_title(i18n, world, &line.from, l),
+        (None, Some(EnemyOffer::Annexed)) => "table-surrender-title",
+        (None, Some(_)) => "table-peace-received-title",
+        (None, None) => "table-received-title",
+    };
+    i18n.tr_args(key, &[("country", arg(country_name(i18n, &line.from)))])
 }
 
 /// Whether the other party of `st` can still be changed from the table.
@@ -525,7 +504,7 @@ pub fn show_table(
     flags: Option<&Flags>,
     st: &mut TableUi,
     out: &mut Response,
-) -> Option<(String, Proposal)> {
+) -> Option<crate::treaty_view::Draft> {
     let countering = st.counter.is_some();
     let Some(cat) = cat else {
         bf_ui_kit::muted(ui, &i18n.tr("table-off"));
@@ -570,7 +549,7 @@ pub fn show_table(
     }
     let (other, mut p) = st.draft.clone()?;
     if st.find.open && may_change(st) {
-        return Some((other, p));
+        return Some((other, p, st.counter));
     }
     let gdp = |t: &str| table.gdp.get(t).copied().unwrap_or(0.0);
     let last = weighed.filter(|w| w.other == other);
@@ -621,6 +600,13 @@ pub fn show_table(
             });
             *st = TableUi::default();
         }
+        // Back to the proposal received, which asks for the second click that signs.
+        Some(Ask::AcceptAsIs) => {
+            *st = TableUi {
+                confirm: st.counter.map(|id| (id, true)),
+                ..TableUi::default()
+            };
+        }
         Some(Ask::DropCounter) => *st = TableUi::default(),
         Some(Ask::TakeCounter) => {
             if let Some(Likely::Counter(q)) = last.and_then(|w| w.likely.as_ref()) {
@@ -632,7 +618,7 @@ pub fn show_table(
     }
     let (_, draft) = st.draft.as_mut()?;
     draft.clone_from(&p);
-    Some((other, st.preview.clone().unwrap_or(p)))
+    Some((other, st.preview.clone().unwrap_or(p), st.counter))
 }
 
 /// What the sheets asked to change, applied after both are drawn.
@@ -1099,6 +1085,31 @@ pub fn show_received(
     if let Some(l) = &line.land {
         land_card(ui, i18n, world, other, l, out);
     }
+    let peace = line.peace(me);
+    if let Some(offer) = peace {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender-what",
+            EnemyOffer::Yields => "table-yields-what",
+            EnemyOffer::Peace => "table-peace-what",
+        };
+        let country = [("country", arg(country_name(i18n, other)))];
+        bf_ui_kit::body(ui, &i18n.tr_args(key, &country));
+    }
+    // What refusing the enemy's peace costs, told before the click and again at the confirmation.
+    let refusing = peace.map(|offer| {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender-refuse",
+            _ => "table-peace-refuse",
+        };
+        let months = bf_sim::treaty_table::COOLDOWN_MONTHS;
+        i18n.tr_args(
+            key,
+            &[
+                ("country", arg(country_name(i18n, other))),
+                ("months", Arg::Num(f64::from(months))),
+            ],
+        )
+    });
     if line.round > 1 {
         bf_ui_kit::small(
             ui,
@@ -1183,14 +1194,12 @@ pub fn show_received(
         .confirm
         .filter(|(id, accept)| *id == line.id && !(*accept && barred))
     {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr(if accept {
-                "table-accept-confirm"
-            } else {
-                "table-refuse-confirm"
-            }),
-        );
+        let text = match refusing {
+            _ if accept => i18n.tr("table-accept-confirm"),
+            Some(cost) => cost,
+            None => i18n.tr("table-refuse-confirm"),
+        };
+        bf_ui_kit::body(ui, &text);
         ui.horizontal(|ui| {
             let yes_label = i18n.tr(if accept {
                 "table-accept-yes"
@@ -1266,6 +1275,9 @@ pub fn show_received(
             );
         }
     });
+    if let Some(cost) = &refusing {
+        bf_ui_kit::small(ui, cost);
+    }
     if line.round >= bf_sim::treaty_table::MAX_ROUNDS {
         bf_ui_kit::small(ui, &i18n.tr("table-last-round"));
     }
@@ -1479,7 +1491,7 @@ pub fn closed_label(
 }
 
 /// How a proposal ended, without when it may come back.
-fn closed_said(
+pub(super) fn closed_said(
     i18n: &I18n,
     world: Option<&World>,
     me: &str,
@@ -1506,7 +1518,7 @@ fn closed_said(
                     )
                 }
                 // No term against it: it gained nothing.
-                None => i18n.tr_args("table-closed-refused-even", &args),
+                None => i18n.tr_args("table-closed-refused-nothing", &args),
             }
         }
         Outcome::Countered(_) => i18n.tr_args(
@@ -1545,6 +1557,16 @@ pub fn received_label(
     l: &OpenLine,
     today: laplace_schelling::calendar::Date,
 ) -> String {
+    if let Some(offer) = l.peace(&l.to) {
+        let key = match offer {
+            EnemyOffer::Annexed => "table-surrender",
+            EnemyOffer::Yields => "table-yields",
+            EnemyOffer::Peace => "table-peace-received",
+        };
+        let country = arg(country_name(i18n, &l.from));
+        let date = arg(date_long(i18n, l.deadline));
+        return i18n.tr_args(key, &[("country", country), ("date", date)]);
+    }
     let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
     i18n.tr_args(
         match &l.land {

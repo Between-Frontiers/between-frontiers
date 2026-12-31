@@ -126,3 +126,27 @@ pub fn click_containing(h: &mut Harness<'_, App>, part: &str) -> bool {
     }
     found
 }
+
+/// Clicks the first element with exactly this label; false when there is none.
+pub fn click_label(h: &mut Harness<'_, App>, label: &str) -> bool {
+    let found = h
+        .query_all(egui_kittest::kittest::by().label(label))
+        .next()
+        .map(|n| n.click())
+        .is_some();
+    h.run_steps(4);
+    found
+}
+
+/// Types `text` in the first search field on screen, in the place of what it holds.
+pub fn search(h: &mut Harness<'_, App>, text: &str) {
+    let field = || egui_kittest::kittest::by().role(egui::accesskit::Role::TextInput);
+    let n = h.query_all(field()).next().expect("a search field");
+    n.focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    let n = h.query_all(field()).next().expect("a search field");
+    n.type_text(text);
+    h.run_steps(4);
+}

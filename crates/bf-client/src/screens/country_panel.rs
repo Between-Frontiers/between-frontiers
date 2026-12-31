@@ -18,7 +18,7 @@ pub fn head(shared: &Shared, ui: &mut Ui, country: usize) {
     ui.horizontal(|ui| {
         crate::flags::flag(ui, &shared.flags, c, 32.0);
         ui.add_space(space::XS);
-        bf_ui_kit::title(ui, &country_name(&shared.i18n, c.tag()));
+        bf_ui_kit::title_beside(ui, &country_name(&shared.i18n, c.tag()));
     });
 }
 

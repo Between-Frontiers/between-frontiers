@@ -13,6 +13,14 @@ number-billions = { $count ->
     [one] { $value } bilhão
    *[other] { $value } bilhões
 }
+number-millions-of = { $count ->
+    [one] { $value } milhão de
+   *[other] { $value } milhões de
+}
+number-billions-of = { $count ->
+    [one] { $value } bilhão de
+   *[other] { $value } bilhões de
+}
 money-intl-dollars = US$ { $value }
 date-long = { $day ->
     [1] 1º
@@ -379,6 +387,8 @@ research-set-goal = Marcar meta
 research-swap-goal = Trocar meta
 research-unset-goal = Tirar meta
 research-queued = Na fila
+research-after-block = Depois do bloqueio
+research-stops-here = A fila para aqui
 research-now = Agora
 research-no-goal = Sem meta: a pesquisa segue para a ciência aberta mais barata hoje. Clique numa tecnologia para marcá-la.
 research-goal-reached = Meta alcançada: { $goal }. A pesquisa segue para a ciência aberta mais barata hoje.
@@ -388,7 +398,7 @@ research-queue-count = { $n ->
     [1] 1 pesquisa
    *[other] { $n } pesquisas
 }
-research-queue-until = { $span } até o bloqueio
+research-queue-until = bloqueio ≈ { $year }
 research-queue-all = Ver a fila inteira
 research-span-months = ≈ { $m ->
     [1] 1 mês
@@ -411,29 +421,55 @@ research-queue-rule-stopped = No bloqueio, ela segue para a ciência aberta mais
 research-queue-step = { $n } · { $name } · { $points } pontos · { $span }
 research-queue-sum = Soma: { $points } pontos · { $span }
 research-queue-pace = { $science } de { $points } pontos por mês vão para ciência nova.
-research-queue-early = Pesquisar antes da época custa mais: { $list }.
-research-queue-early-one = { $name } antes de { $year }
+research-queue-early = Os pontos já incluem o que custa a mais pesquisar cedo. Esse acréscimo cai a cada ano e acaba três anos antes do protótipo: { $list }.
+research-queue-early-one = { $name } em { $year }
 research-queue-by = até ≈ { $year }
 research-queue-year = ≈ { $year }
 research-points-to-science = { $points } pontos até a ciência
 research-points-until-block = { $points } pontos até o bloqueio
 research-before = antes: { $goal }
+research-undo-tip = Volta para { $goal }. Vale até a virada do mês.
 research-undo = desfazer
 research-needs-programme = Falta programa nuclear
 research-needs-programme-short = Falta programa
+research-programme-off = Programa nuclear desligado nesta campanha
+research-programme-off-short = Programa desligado
 research-queue-blocked = Só um programa nuclear abre: { $list }. O clique leva a ele, em Governo → Defesa.
+research-queue-blocked-off = Nesta campanha não há programa nuclear, e só ele abre: { $list }.
 research-locked = Requer outras tecnologias
+# O cartão da árvore: a etapa alcançada e a que está em curso; "-short" onde falta largura.
+tech-card-unknown = Desconhecida, rumo à Ciência
+tech-card-unknown-short = Rumo à Ciência
+tech-card-science = Ciência, rumo ao Protótipo
+tech-card-science-short = Já em Ciência
+tech-card-practice-science = Ciência, rumo à Inovação
+tech-card-practice-science-short = Já em Ciência
+tech-card-prototype = Protótipo, rumo à Industrial
+tech-card-prototype-short = Já em Protótipo
+tech-card-industrial = Industrial, rumo à Difundida
+tech-card-industrial-short = Já em Industrial
+tech-card-innovation = Inovação, rumo à Difundida
+tech-card-innovation-short = Já em Inovação
+tech-card-diffused = Difundida
+tech-card-diffused-short = Difundida
+tech-card-year = hist. { $year }
 research-locked-short = Bloqueada
 research-requires = Requer: { $list }
 research-unlocks = Libera: { $list }
+research-unlocks-mines = { $method } em { $n } minas
+research-unlocks-many = { $method } em { $n } prédios
 research-history = Na história: protótipo em { $demonstrated } (o ano do cartão), indústria em { $industrialized }
+research-history-practice = Na história: aplicada em larga escala a partir de { $industrialized }
+research-first-innovation = Aplicada pela primeira vez neste jogo em { $year }
 research-first-industrial = Feita em escala pela primeira vez neste jogo em { $year }
 research-state-buyer = O Estado pode ser o primeiro comprador
 research-level = Nível { $n } · base ≈ { $cost } pontos
 research-level-short = Nível { $n }
 research-cost = Nível { $n } · custo-base de { $cost } pontos até a ciência
 research-cost-today = Nível { $n } · hoje custa { $cost } pontos até a ciência
-research-cost-early = Antes de { $year } custa mais; sem o acréscimo, { $cost } pontos
+research-cost-turn = Na vez dela ({ $years }): { $points } pontos · { $span }
+research-as-goal = Como meta: { $takes }
+research-cost-early = Custa mais antes de { $year }, { $ahead } anos antes do protótipo ({ $prototype }); sem o acréscimo, { $cost } pontos
 research-zoom-in = Aproximar
 research-zoom-out = Afastar
 research-fit = Ajustar
@@ -441,9 +477,89 @@ research-fit-hint = Mostrar a árvore inteira
 research-all-fields = Todas as áreas
 research-fields-tip = Acender uma área na árvore
 
+# A encomenda do Estado (tech_orders), ao lado da árvore.
+order-title = Encomenda do Estado
+order-why = O Estado paga um laboratório para levar uma tecnologia já compreendida ao protótipo e à indústria. O país faz uma encomenda por vez.
+order-close = Fechar a ficha
+order-stage = Etapa hoje
+order-share = Verba por ano (% do PIB)
+order-share-tip =
+    Parte do PIB que o Estado paga por ano.
+    Sai das outras compras do Estado, inclusive as das forças. O que o mercado não entrega não se paga.
+order-yearly = Até { $money } por ano, das outras compras do Estado
+order-yearly-mean = Cerca de { $mean } por ano (teto de { $money }), das outras compras do Estado
+order-priority = Prioridade nacional
+order-priority-tip = A encomenda prende pesquisadores do país: até { $low } dos pontos de pesquisa, ou até { $high } com prioridade. As outras pesquisas andam mais devagar.
+order-without = Sem encomenda
+order-if-cancelled = Se cancelar hoje
+order-with = Com encomenda
+order-prototype = Protótipo
+order-industry = Indústria
+order-sooner = Indústria antes do previsto sem ela
+order-total = Gasto total
+order-nothing = Nada
+order-never = Sem data
+order-forecast-tip =
+    Previsão com o PIB, a pesquisa e as compras de hoje. Muda todo mês.
+    Sem data: não chega lá nos próximos 75 anos.
+order-held = Pesquisa presa
+order-held-value = até { $share } dos pontos
+order-limit-money = O que segura é o dinheiro: mais verba traz a data para mais perto.
+order-limit-money-most = O que segura é o dinheiro, e a verba já está no máximo.
+order-limit-people = O que segura é a falta de pesquisadores: mais verba não adianta. A prioridade nacional prende mais gente.
+order-limit-people-most = O que segura é a falta de pesquisadores: nem verba nem prioridade adiantam. Mais laboratórios e universidades formam mais gente.
+order-to-universities = Construir universidades
+order-limit-time = O que segura é só o tempo do trabalho: mais verba não adianta.
+order-no-use = A encomenda não adianta a data: o país chega lá sozinho no mesmo prazo.
+order-over-purchases = A verba passa de tudo o que o Estado compra por ano ({ $money }). Ver o Orçamento
+order-no-room = O programa nuclear já usa toda a verba que o Estado pode pôr em tecnologia.
+order-to-programme = Abrir o programa nuclear
+order-replaces = Toma o lugar da encomenda em curso ({ $tech }): o avanço dela fica, e os { $spent } já gastos não voltam.
+order-sign = Contratar
+order-change = Mudar a encomenda
+order-cancel = Cancelar a encomenda
+order-cancel-keeps = Cancelar guarda o avanço; o dinheiro gasto não volta.
+order-toward = Rumo a: { $stage }
+order-since = Desde
+order-spent = Gasto até hoje
+order-needs-science =
+    { $n ->
+        [one] O Estado só encomenda o que a ciência já explica. Falta a ciência { $tech }.
+       *[other] O Estado só encomenda o que a ciência já explica. Faltam { $n } ciências, a começar por { $tech }.
+    }
+order-set-goal = Pesquisar { $tech }
+order-goal-set = Já é a meta da pesquisa.
+order-needs-programme = O Estado só encomenda o que a ciência já explica, e parte dessa ciência só o programa nuclear alcança.
+order-bomb = Armas nucleares não se encomendam: quem as faz é o programa nuclear.
+order-in-programme = O programa nuclear em curso já trabalha nesta tecnologia.
+order-done = O país já produz em escala: não há o que encomendar.
+order-done-practice = O país inteiro já aplica: não há o que o Estado possa acrescentar.
+order-school = Esta prática avança com a matrícula nas escolas, e não com encomenda.
+order-to-schools = Construir escolas
+order-programme-title = Programa público
+order-programme-why = O Tesouro paga para o serviço que aplica esta prática chegar a mais gente. O país mantém um programa por vez.
+order-programme-priority-tip = O serviço chega a mais { $low } da população, ou a mais { $high } com prioridade, que custa o triplo.
+order-programme-cost = Custo por ano
+order-programme-yearly = { $money } · { $share } do PIB
+order-programme-reach = Alcance a mais
+order-programme-pace = No ritmo deste mês, { $stage }: { $when }.
+order-programme-pace-alone = Sem o programa, { $stage }: { $when }.
+order-programme-sign = Abrir o programa
+order-programme-end = Encerrar o programa
+order-programme-keeps = Encerrar guarda o avanço; o dinheiro gasto não volta.
+order-hint = Clique para o Estado encomendá-la
+order-hint-programme = Clique para abrir um programa público
+order-hint-later = O Estado poderá encomendá-la quando a ciência estiver pronta
+outliner-order = Encomenda: { $tech }
+outliner-order-tip =
+    O Estado encomendou { $tech }. Gasto até hoje: { $spent }.
+    Clique para mudar a verba ou cancelar.
+outliner-programme-tip =
+    Programa público: { $tech }. Gasto até hoje: { $spent }.
+    Clique para mudar ou encerrar.
+
 ## Janela do governo
-bar-government = Governo
-bar-economy = Economia: prédios e obras
+bar-economy = Economia
 gov-tab-budget = Orçamento
 gov-tab-money = Moeda e dívida
 gov-tab-laws = Leis
@@ -458,6 +574,10 @@ gov-folder-trade = Tarifas por bem e por parceiro.
 gov-folder-laws = Leis em vigor e propostas.
 gov-folder-governing = Legitimidade, grupos de interesse e movimentos.
 gov-folder-forces = Tropas, encomendas e serviço militar.
+folder-agendas = O que espera decisão, tratados e monumentos.
+folder-economy = Prédios, métodos, estados e bens.
+folder-research-tip = A árvore de tecnologias e a meta.
+folder-population = Quem vive no país, e como.
 gov-close = Fechar
 gov-coming = Ainda não feito.
 
@@ -641,20 +761,11 @@ laws-army-budget = O orçamento de hoje paga { $men } homens; acima disso, o ex�
 cmd-system-pick-find = Procurar país pelo nome
     .short = Procurar país
 pick-find = Procurar país
-pick-find-count = { $n ->
-    [0] nenhum país
-    [one] um país
-   *[other] { $n } países
-    }
 
 ## Escolher um país pelo nome (teclado)
 find-country = Escolher país pelo nome…
 find-country-cancel = Cancelar
 find-country-change = trocar
-find-country-count = { $n ->
-    [1] 1 país
-   *[other] { $n } países
-}
 cmd-window-scroll-down = Rolar a janela para baixo
     .short = Rolar ↓
 cmd-window-scroll-up = Rolar a janela para cima
@@ -667,6 +778,15 @@ desk-telegram = Telegrama
 desk-folder-1 = Dívida
 desk-folder-2 = Guerra
 desk-folder-3 = Tratados
+# O que o clique em cada objeto abre ou faz.
+desk-due = Agendas: prazo em { $date }
+desk-proposal = Proposta { DE($name) }
+desk-call = Chamado { DE($name) }
+desk-demand = Exigência { DE($name) }
+desk-bill = Leis: projeto em andamento
+desk-pen = Desenhar no mapa
+desk-sound-off = Desligar o som
+desk-sound-on = Ligar o som
 
 ## O que mede cada efeito
 
@@ -731,6 +851,9 @@ loading-data-next = Ler os dados
 loading-world = Montando o mundo
 loading-world-done = Mundo montado
 loading-world-next = Montar o mundo
+loading-month = Calculando o primeiro mês
+loading-month-done = Primeiro mês calculado
+loading-month-next = Calcular o primeiro mês
 loading-save = Abrindo o mundo salvo
 loading-save-done = Mundo salvo aberto
 loading-save-next = Abrir o mundo salvo

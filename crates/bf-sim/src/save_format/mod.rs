@@ -337,6 +337,7 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, WorldError> {
     // The markets carry a copy of the levers, not saved.
     w.levers.sync(&mut w.econ.markets);
     w.confidence.sync(&mut w.econ.markets);
+    w.tech_orders.sync(&mut w.econ.markets);
     // So do the regions of their farms' productivity.
     w.farms.sync(&mut w.econ.regions);
     w.farm_land.sync(&mut w.econ.regions);
@@ -634,6 +635,14 @@ mod tests {
         assert!(encode_world(&back.world, None).unwrap() == bytes);
     }
 
+    /// The memory a save's lists may take is far from what a world's do.
+    #[test]
+    fn a_world_reads_in_a_tenth_of_the_memory_allowed() {
+        let bytes = laplace_schelling::named::to_vec(&world()).unwrap();
+        let tenth = laplace_schelling::named::MAX_MEMORY / 10;
+        laplace_schelling::named::from_slice_within::<GameWorld>(&bytes, &CHANGES, tenth).unwrap();
+    }
+
     #[test]
     fn version_128_reads_by_its_schema_and_a_newer_one_is_refused() {
         let w = world();
@@ -661,9 +670,21 @@ mod tests {
                 supported: WORLD_VERSION
             })
         );
-        for cut in [10, 40, bytes.len() / 2, bytes.len() - 1] {
+        for cut in [10, 40, bytes.len() / 2] {
             assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
         }
+        // The schema reads to the end of what version 128 had. Fields added since then at the end
+        // of the world come after it, so the last byte it needs is looked for, not assumed.
+        let (mut refused, mut read) = (bytes.len() / 2, bytes.len());
+        while read - refused > 1 {
+            let cut = (refused + read) / 2;
+            match decode(&bytes[..cut]) {
+                Ok(_) => read = cut,
+                Err(_) => refused = cut,
+            }
+        }
+        let least = decode(&bytes[..read]).unwrap();
+        assert_eq!(hash_of(&least.world), hash_of(&back.world), "cut at {read}");
     }
 
     /// The stage of a crisis and that of a technology are two types: version 128's schema had only

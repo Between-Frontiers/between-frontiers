@@ -233,19 +233,32 @@ pub fn stamped_title(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`stamped_title`] in the room left on its line: a smaller letter where the whole one does not
+/// fit, down to that of a section.
+pub fn stamped_title_within(ui: &mut Ui, text: &str) -> Response {
+    let whole = d::size::TITLE;
+    let galley = (ui.painter()).layout_no_wrap(text.to_owned(), stamp(whole), SHEET.text);
+    let fits = (ui.available_width() / galley.size().x.max(1.0)).min(1.0);
+    let letter = (whole * fits).floor().max(d::size::SECTION);
+    let text = RichText::new(text).font(stamp(letter)).color(SHEET.text);
+    ui.add(egui::Label::new(text).truncate())
+}
+
 /// The heading of a section, stamped in blue.
 pub fn section(ui: &mut Ui, text: &str) -> Response {
-    ui.label(
+    let name = ui.label(
         RichText::new(text)
             .font(stamp(crate::surface::sized(ui, d::size::SECTION)))
             .color(d::INK_HEADING),
-    )
+    );
+    crate::names_a_board(name)
 }
 
 /// How [`paint_choice`] marks the option in force.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
-    /// The red pen's ring: the page of the folder that is open, and nothing else.
+    /// The red pen's ring: the page of the folder that is open. The only other thing it goes round is
+    /// the method the government fixed ([`crate::methods`]).
     Ring,
     /// A thick line in the common ink: a filter, a mode, a value.
     Line,
@@ -290,7 +303,7 @@ pub(crate) fn paint_choice(
 }
 
 /// A number that is always the same for the same words: each option keeps its own ring.
-fn seed_of(text: &str) -> u32 {
+pub(crate) fn seed_of(text: &str) -> u32 {
     text.bytes().fold(0x811C_9DC5, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
     })
@@ -351,7 +364,7 @@ fn pen_line(rect: Rect, seed: u32) -> Vec<Pos2> {
 }
 
 /// [`pen_line`] as ink: thin where the pen lands and lifts, fuller between.
-fn pen_ring(rect: Rect, seed: u32) -> Mesh {
+pub(crate) fn pen_ring(rect: Rect, seed: u32) -> Mesh {
     let line = pen_line(rect, seed);
     let last = line.len() - 1;
     let mut mesh = Mesh::default();

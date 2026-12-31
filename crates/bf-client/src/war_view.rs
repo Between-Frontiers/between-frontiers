@@ -1533,60 +1533,7 @@ pub fn read(
         .collect();
     // How near the player's government is to falling by occupation.
     let overrun = (!wars.is_empty())
-        .then(|| {
-            let rules = &setup.conduct.as_ref()?.rules.support;
-            let capital = setup.capitals.get(tag).copied();
-            let (mut all, mut taken) = (0i64, 0i64);
-            let (mut capital_taken, mut colony_held) = (false, false);
-            for (ri, r) in world.econ.regions.iter().enumerate() {
-                if r.market != me {
-                    continue;
-                }
-                let lost = fighting.controller(ri as u32, me) != me;
-                if r.colony {
-                    colony_held |= !lost;
-                    continue;
-                }
-                all += r.population();
-                // G9: the people under the enemy as the support reads them, in proportion to
-                // the advance before the state changes hands.
-                taken += bf_sim::war::support::under_enemy(
-                    rules,
-                    fighting,
-                    &setup.depth_km,
-                    r,
-                    ri as u32,
-                    lost,
-                );
-                if lost {
-                    capital_taken |= Some(r.state) == capital;
-                }
-            }
-            let share = if all > 0 { taken * 1000 / all } else { 0 };
-            let ally_fights = world.war.conflicts.wars.iter().any(|w| {
-                let side = if w.side_a.contains(&me) {
-                    &w.side_a
-                } else if w.side_b.contains(&me) {
-                    &w.side_b
-                } else {
-                    return false;
-                };
-                side.iter().any(|&x| x != me)
-            });
-            Some(Overrun {
-                share,
-                capital_taken,
-                threshold: if capital_taken {
-                    rules.capital_overrun
-                } else {
-                    rules.overrun
-                },
-                capital_threshold: rules.capital_overrun,
-                plain_threshold: rules.overrun,
-                colony_held,
-                ally_fights,
-            })
-        })
+        .then(|| overrun_of(world, setup, me))
         .flatten();
     // What two countries traded in the last full year (or the year so far), both ways.
     let traded = |a: u16, b: u16| {
@@ -1784,6 +1731,87 @@ impl ControlView {
             .ok()
             .map(|i| self.occupied[i].1.as_str())
     }
+}
+
+/// How near the government of `me` is to falling by occupation; `None` without the rule.
+fn overrun_of(world: &GameWorld, setup: &FightSetup, me: u16) -> Option<Overrun> {
+    let fighting = &world.war.fighting;
+    let rules = &setup.conduct.as_ref()?.rules.support;
+    let tag = &world.countries.iter().nth(usize::from(me))?.1.tag;
+    let capital = setup.capitals.get(tag).copied();
+    let (mut all, mut taken) = (0i64, 0i64);
+    let (mut capital_taken, mut colony_held) = (false, false);
+    for (ri, r) in world.econ.regions.iter().enumerate() {
+        if r.market != me {
+            continue;
+        }
+        let lost = fighting.controller(ri as u32, me) != me;
+        if r.colony {
+            colony_held |= !lost;
+            continue;
+        }
+        all += r.population();
+        // G9: the people under the enemy as the support reads them, in proportion to the advance
+        // before the state changes hands.
+        taken +=
+            bf_sim::war::support::under_enemy(rules, fighting, &setup.depth_km, r, ri as u32, lost);
+        if lost {
+            capital_taken |= Some(r.state) == capital;
+        }
+    }
+    let share = if all > 0 { taken * 1000 / all } else { 0 };
+    let ally_fights = world.war.conflicts.wars.iter().any(|w| {
+        let side = if w.side_a.contains(&me) {
+            &w.side_a
+        } else if w.side_b.contains(&me) {
+            &w.side_b
+        } else {
+            return false;
+        };
+        side.iter().any(|&x| x != me)
+    });
+    Some(Overrun {
+        share,
+        capital_taken,
+        threshold: if capital_taken {
+            rules.capital_overrun
+        } else {
+            rules.overrun
+        },
+        capital_threshold: rules.capital_overrun,
+        plain_threshold: rules.overrun,
+        colony_held,
+        ally_fights,
+    })
+}
+
+/// What an enemy still has before its government falls (`support::support_week`): it signs no
+/// peace that ends it before that.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Standing {
+    /// Its support for the war, and the one below which it counts down to the fall, per mille.
+    pub support: i32,
+    pub floor: i32,
+    /// Weeks of the countdown, when it runs.
+    pub countdown: Option<u16>,
+    pub overrun: Overrun,
+}
+
+pub fn standing(world: &GameWorld, setup: &FightSetup, tag: &str) -> Option<Standing> {
+    let me = (world.countries.iter()).position(|(_, c)| c.tag == tag)? as u16;
+    let rules = &setup.conduct.as_ref()?.rules;
+    let s = world.war.fighting.support_of(me)?;
+    let mobilized = world.war.antiwar.of(me).map(|x| u32::from(x.mobilized));
+    let floor = match (rules.anti_war.as_ref(), mobilized) {
+        (Some(a), Some(m)) if m >= a.collapse_mobilized => rules.support.peace,
+        _ => rules.support.collapse,
+    };
+    Some(Standing {
+        support: s.value,
+        floor,
+        countdown: s.countdown,
+        overrun: overrun_of(world, setup, me)?,
+    })
 }
 
 /// The control of every war; `None` with no war.

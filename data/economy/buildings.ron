@@ -384,12 +384,15 @@
             (key: "arsenal", available_from: 1925, inputs: [("aluminium", 400), ("engines", 500), ("electrical_equipment", 80)], outputs: [("military_aircraft", 10500)], jobs: [("laborer", 500), ("skilled_worker", 350), ("engineer", 40), ("clerk", 50), ("manager", 15), ("capitalist", 5)]),
             (key: "mass_production", available_from: 1935, inputs: [("aluminium", 400), ("engines", 500), ("electrical_equipment", 80), ("machinery", 8), ("electricity", 5000)], outputs: [("military_aircraft", 26250)], jobs: [("laborer", 300), ("skilled_worker", 420), ("engineer", 80), ("clerk", 70), ("manager", 20), ("capitalist", 5)]),
         ]),
+        // `capital` (`Switches::nuclear_capital`): a kW of nuclear cost 1.94 times one of coal (USA, 800
+        // MW, 1984 dollars, ORNL/TM-10195, pp. 45-46; 1.6 to 2.8 in the other sources), and a level
+        // makes 3.33 times the power. docs/economy.pt-BR.md, "Capital por método".
         (key: "power_plant", group: "energy", resource: None, farm: None, capital_years: Some(11.01), methods: [
-            (key: "coal_fired", available_from: 1925, inputs: [("coal", 60000)], outputs: [("electricity", 120000)], jobs: [("laborer", 200), ("skilled_worker", 200), ("engineer", 40), ("clerk", 20), ("manager", 10), ("capitalist", 5)]),
-            (key: "oil_fired", available_from: 1925, inputs: [("fuel", 35000)], outputs: [("electricity", 130000)], jobs: [("laborer", 200), ("skilled_worker", 200), ("engineer", 40), ("clerk", 20), ("manager", 10), ("capitalist", 5)]),
-            (key: "gas_fired", available_from: 1950, inputs: [("natural_gas", 45000)], outputs: [("electricity", 150000)], jobs: [("laborer", 200), ("skilled_worker", 200), ("engineer", 40), ("clerk", 20), ("manager", 10), ("capitalist", 5)]),
-            (key: "hydroelectric", available_from: 1925, inputs: [("machinery", 3)], outputs: [("electricity", 150000)], jobs: [("skilled_worker", 150), ("engineer", 40), ("clerk", 15), ("manager", 8), ("capitalist", 5)]),
-            (key: "nuclear", available_from: 1956, inputs: [("nuclear_fuel", 3000), ("electronic_components", 20)], outputs: [("electricity", 400000)], jobs: [("skilled_worker", 250), ("engineer", 150), ("clerk", 30), ("manager", 15), ("capitalist", 5)]),
+            (key: "coal_fired", available_from: 1925, inputs: [("coal", 60000)], outputs: [("electricity", 120000)], jobs: [("laborer", 200), ("skilled_worker", 200), ("engineer", 40), ("clerk", 20), ("manager", 10), ("capitalist", 5)], capital: Some(1)),
+            (key: "oil_fired", available_from: 1925, inputs: [("fuel", 35000)], outputs: [("electricity", 130000)], jobs: [("laborer", 200), ("skilled_worker", 200), ("engineer", 40), ("clerk", 20), ("manager", 10), ("capitalist", 5)], capital: Some(1)),
+            (key: "gas_fired", available_from: 1950, inputs: [("natural_gas", 45000)], outputs: [("electricity", 150000)], jobs: [("laborer", 200), ("skilled_worker", 200), ("engineer", 40), ("clerk", 20), ("manager", 10), ("capitalist", 5)], capital: Some(1)),
+            (key: "hydroelectric", available_from: 1925, inputs: [("machinery", 3)], outputs: [("electricity", 150000)], jobs: [("skilled_worker", 150), ("engineer", 40), ("clerk", 15), ("manager", 8), ("capitalist", 5)], capital: Some(1)),
+            (key: "nuclear", available_from: 1956, inputs: [("nuclear_fuel", 3000), ("electronic_components", 20)], outputs: [("electricity", 400000)], jobs: [("skilled_worker", 250), ("engineer", 150), ("clerk", 30), ("manager", 15), ("capitalist", 5)], capital: Some(6.5)),
         ]),
         // Steam railways and ships of 1925 burned some oil: 11 % of U.S. Class I railway fuel by
         // energy (fuel oil 3,114 M gal against 131.5 M short tons of bituminous coal; Historical

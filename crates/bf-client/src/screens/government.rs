@@ -7,10 +7,11 @@
 use bf_i18n::I18n;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::{Icon, dossier, tokens::space};
-use egui::{Rect, Ui, Vec2};
+use egui::{Ui, Vec2};
 
 use super::region;
 use crate::government::GovernmentView;
+use crate::hud::FolderRoom;
 use crate::keys::{self, id};
 use crate::sim::Snapshot;
 use crate::world::World;
@@ -104,36 +105,29 @@ impl Tab {
         }
     }
 
-    /// The name the layout keeps the folder's place and size under.
-    pub fn place_key(self) -> &'static str {
+    /// The name the layout keeps the folder's size under.
+    pub fn size_key(self) -> &'static str {
         match self {
-            Tab::Budget => "government-budget",
-            Tab::Money => "government-money",
-            Tab::Laws => "government-laws",
-            Tab::Governing => "government-governing",
-            Tab::Ledger => "government-ledger",
-            Tab::Forces => "government-forces",
-            Tab::Works => "government-works",
-            Tab::Trade => "government-trade",
+            Tab::Laws => crate::hud::FOLDER_WIDE,
+            _ => crate::hud::FOLDER,
         }
     }
 }
 
-/// What the player changed and the simulation has not applied yet: commands apply at the start
-/// of the next tick, so a paused game would otherwise show the old value. Cleared once a later
-/// tick is published.
+/// What the player changed and the snapshot does not show yet. Cleared by a later tick that
+/// counts the orders behind it as applied: the clock runs on while an order is on its way, and a
+/// tick published before it holds still has the old value.
 #[derive(Clone, Debug, Default)]
 pub struct Drafts {
-    /// Tick the drafts were made on.
+    /// Tick the last of the drafts was made on.
     pub tick: u64,
+    /// The number of its order among the commands sent; `None` until it goes.
+    order: Option<u64>,
     pub tax: Option<Option<[u16; TAX_CLASSES]>>,
     pub priority: Option<[u8; PUBLIC_CATEGORIES]>,
     pub migration: Option<MigrationLaw>,
     pub rate: Option<Option<u16>>,
     pub bank: Option<CentralBank>,
-    /// The player is at the confirmation step of starting or stopping the literacy campaign.
-    /// Survives the ticks: a confirmation is not a draft.
-    pub campaign_confirm: bool,
     /// The budget levers as the player set them this tick (shown before the tick applies them).
     pub levers: Option<bf_sim::econ::levers::Levers>,
     /// Where the treasury issues, as the player set it this tick (`Some(None)`: the rule).
@@ -156,30 +150,33 @@ pub struct Drafts {
     pub service_taken: Option<bool>,
     /// Whether the weights of the public works are the player's, as set this tick.
     pub weights_taken: Option<bool>,
-    /// The posture on gold and the capital controls as set this tick.
+    /// The posture on gold as set this tick.
     pub posture: Option<bf_sim::econ::gold::Posture>,
-    /// (`Some(None)`: back to the folder).
+    /// The capital controls as set this tick (`Some(None)`: back to the folder).
     pub controls: Option<Option<bool>>,
-    /// The player is at the second step of turning capital controls on or off; survives the
-    /// ticks, as the campaign's.
-    pub controls_confirm: bool,
     /// Paid propaganda as set this tick (`Some(None)`: back to the rule).
     pub propaganda: Option<Option<u16>>,
     /// The war economy's share as set this tick (`Some(None)`: back to the rule).
     pub war_economy: Option<Option<u16>>,
+    /// The nuclear programme's share, as set this tick.
+    pub programme: Option<u16>,
 }
 
 impl Drafts {
-    /// Records a draft made on `tick`.
+    /// Records a draft made on `tick`, before its order goes.
     pub fn touch(&mut self, tick: u64) {
-        if self.tick != tick {
-            *self = Self {
-                tick,
-                campaign_confirm: self.campaign_confirm,
-                controls_confirm: self.controls_confirm,
-                ..Self::default()
-            };
-        }
+        self.tick = tick;
+        self.order = None;
+    }
+
+    /// The orders of this frame went: `sent` commands so far.
+    pub fn went(&mut self, sent: u64) {
+        self.order.get_or_insert(sent);
+    }
+
+    /// Whether `snap` shows what they hold.
+    fn shown_by(&self, snap: &Snapshot) -> bool {
+        snap.tick > self.tick && self.order.is_some_and(|n| snap.applied >= n)
     }
 }
 
@@ -196,6 +193,16 @@ pub struct Window {
     pub works: super::works::WorksUi,
     /// The trade tab's open category and partners picked by name.
     pub tariffs: super::tariffs::TariffUi,
+}
+
+impl TabContext<'_> {
+    /// The posture as just ordered; one that waits for its day changes nothing yet.
+    pub fn draft_posture(&mut self, posture: bf_sim::econ::gold::Posture) {
+        let order = crate::waiting::Order::GoldPosture;
+        if self.snap.waiting.counts_from(order).is_none() {
+            self.drafts.posture = Some(posture);
+        }
+    }
 }
 
 /// What a tab gets to draw with.
@@ -230,14 +237,20 @@ pub struct TabContext<'a> {
     pub open_technology: &'a mut Option<String>,
     /// The link to the routes of the fronts, in the war window, was pressed.
     pub open_routes: &'a mut bool,
+    /// The link to the orders of the fronts, in the "Fronts" tab of the war window, was pressed.
+    pub open_fronts: &'a mut bool,
     /// The link to the war's support, at the top of the war window, was pressed.
     pub open_war: &'a mut bool,
     /// A link to the entry of the forces in the Agendas was pressed.
     pub open_forces_entry: &'a mut bool,
     /// The link to the monuments, in the Agendas, was pressed.
     pub open_monuments: &'a mut bool,
+    /// A link to an entry or a decision of the Agendas was pressed: its id in `Window::picked`.
+    pub open_agenda: &'a mut Option<&'static str>,
     /// The link to the agreement of this id, in the Agendas, was pressed.
     pub open_agreement: &'a mut Option<u32>,
+    /// The link to this good, in the economy's goods, was pressed (catalogue index).
+    pub open_good: &'a mut Option<u16>,
 }
 
 #[derive(Default)]
@@ -254,6 +267,8 @@ pub struct GovernmentResponse {
     pub open_technology: Option<String>,
     /// Open the war window at the fronts, with their routes, in place of this one.
     pub open_routes: bool,
+    /// Open the war window at its "Fronts" tab, where the orders are given.
+    pub open_fronts: bool,
     /// Open the war window at the top, on the support.
     pub open_war: bool,
     /// Open the Agendas on the forces' entry, where a mobilization is decided, in place of this
@@ -261,8 +276,12 @@ pub struct GovernmentResponse {
     pub open_forces_entry: bool,
     /// Open the Agendas on the monuments, in place of this window.
     pub open_monuments: bool,
+    /// Open the Agendas on this entry or decision, in place of this window.
+    pub open_agenda: Option<&'static str>,
     /// Open the Agendas on the agreements, at the one of this id, in place of this window.
     pub open_agreement: Option<u32>,
+    /// Open the economy's goods at this one, in place of this window.
+    pub open_good: Option<u16>,
 }
 
 /// Space kept clear of the scroll bar on the right of the window's body.
@@ -270,14 +289,14 @@ pub(super) const SCROLL_GUTTER: f32 = 16.0;
 /// Size of every folder, whatever its page holds: wide enough for two columns of figures, as tall
 /// as the screen leaves up to this. Changing the page or the folder moves nothing under the
 /// pointer.
-const WINDOW: Vec2 = Vec2::new(1040.0, 900.0);
+const WINDOW: Vec2 = FolderRoom::SIZE;
 
-/// The laws alone are wider, over the same middle: a table of alternatives stands between the list
+/// The laws alone are wider, with the same middle: a table of alternatives stands between the list
 /// and the groups.
-const WIDE_WINDOW: Vec2 = Vec2::new(1440.0, WINDOW.y);
+const WIDE_WINDOW: Vec2 = FolderRoom::WIDE;
 
 /// The smallest the player may make the window.
-const MIN_WINDOW: Vec2 = Vec2::new(720.0, 420.0);
+const MIN_WINDOW: Vec2 = FolderRoom::MIN;
 
 /// The height a folder takes to show all it holds, on a screen with room to spare: the paper does
 /// not go on empty under it. It follows what is opened and closed by its foot alone, so that what is
@@ -327,8 +346,7 @@ pub struct Sources<'a> {
 
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
-    rack: Option<Rect>,
+    room: FolderRoom,
     src: Sources<'_>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
@@ -342,38 +360,18 @@ pub fn show(
         signed,
     } = src;
     let mut out = GovernmentResponse::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    // Beside the rack of folders, when it stands at the left.
-    let left = rack
-        .filter(|r| r.center().x < screen.center().x)
-        .map_or(screen.left(), |r| r.right())
-        + space::LG;
-    let size = if window.tab == Tab::Laws {
+    let mut want = if window.tab == Tab::Laws {
         WIDE_WINDOW
     } else {
         WINDOW
-    }
-    .min(Vec2::new(
-        screen.right() - space::LG - left,
-        screen.bottom() - top - space::LG,
-    ));
-    let mut size = size;
+    };
     if window.tab == Tab::Governing && super::governing::fits_content(ui.ctx()) {
-        let fit = Fit::height(ui.ctx()).unwrap_or(size.y);
-        size.y = size.y.min(fit.max(MIN_WINDOW.y));
+        want.y = Fit::height(ui.ctx()).unwrap_or(want.y);
     }
-    let x = (screen.center().x - size.x / 2.0).max(left);
-    let default = Rect::from_min_size(egui::pos2(x, top), size);
-    let (rect, folder, moved) =
-        super::window_folder(ui, "government", default, screen, place, MIN_WINDOW);
+    let (rect, folder, moved) = super::window_folder(ui, i18n, "government", room, place, want);
     out.place_done |= moved;
-    // A later tick carries what the player changed.
-    if snap.tick > window.drafts.tick {
-        window.drafts = Drafts {
-            campaign_confirm: window.drafts.campaign_confirm,
-            controls_confirm: window.drafts.controls_confirm,
-            ..Drafts::default()
-        };
+    if window.drafts.shown_by(snap) {
+        window.drafts = Drafts::default();
     }
     let Window {
         tab,
@@ -440,10 +438,13 @@ pub fn show(
             open_research: &mut out.open_research,
             open_technology: &mut out.open_technology,
             open_routes: &mut out.open_routes,
+            open_fronts: &mut out.open_fronts,
             open_war: &mut out.open_war,
             open_forces_entry: &mut out.open_forces_entry,
             open_monuments: &mut out.open_monuments,
+            open_agenda: &mut out.open_agenda,
             open_agreement: &mut out.open_agreement,
+            open_good: &mut out.open_good,
         };
         // What stays while the tab scrolls.
         match *tab {

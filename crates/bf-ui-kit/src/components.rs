@@ -45,15 +45,42 @@ pub fn title(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
+/// [`title`] after a flag on the same line: a long one breaks into rows instead of leaving the
+/// panel.
+pub fn title_beside(ui: &mut Ui, text: &str) -> Response {
+    let font = if on_paper(ui) {
+        crate::theme::stamp(crate::tokens::dossier::size::TITLE)
+    } else {
+        serif(size::TITLE)
+    };
+    let one = (ui.painter()).layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+    if one.size().x <= ui.available_width() {
+        return title(ui, text);
+    }
+    ui.vertical(|ui| title(ui, text)).inner
+}
+
 pub fn heading(ui: &mut Ui, text: &str) -> Response {
     if on_paper(ui) {
         return crate::dossier::section(ui, text);
     }
-    ui.label(
+    let name = ui.label(
         RichText::new(text)
             .font(serif_medium(lettered(ui, size::HEADING)))
             .color(ink(ui).text),
-    )
+    );
+    names_a_board(name)
+}
+
+/// The class, in the accessibility tree, of what names a board of a screen: a heading, a caption,
+/// a row of an account. A test reads by it which boards a screen shows.
+pub const BOARD: &str = "board";
+
+/// Marks what names a board with [`BOARD`].
+pub fn names_a_board(name: Response) -> Response {
+    name.ctx
+        .accesskit_node_builder(name.id, |n| n.set_class_name(BOARD));
+    name
 }
 
 /// [`heading`] of two names with `between` them, a row each where one does not hold both.
@@ -321,11 +348,12 @@ pub fn error_text(ui: &mut Ui, text: &str) -> Response {
 
 /// Upper-case, letter-spaced label above a group or a field.
 pub fn caption(ui: &mut Ui, text: &str) -> Response {
-    ui.label(caption_at(
+    let name = ui.label(caption_at(
         text,
         ink(ui).text_faint,
         sized(ui, size::CAPTION),
-    ))
+    ));
+    names_a_board(name)
 }
 
 pub fn caption_job(text: &str, color: Color32) -> LayoutJob {
@@ -494,7 +522,10 @@ pub struct Button<'a> {
     align_left: bool,
     icon: Option<Icon>,
     menu: Option<bool>,
+    fold: Option<bool>,
     end: Option<&'a str>,
+    faint: bool,
+    held: bool,
 }
 
 impl<'a> Button<'a> {
@@ -509,7 +540,10 @@ impl<'a> Button<'a> {
             align_left: false,
             icon: None,
             menu: None,
+            fold: None,
             end: None,
+            faint: false,
+            held: false,
         }
     }
 
@@ -573,9 +607,28 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The title of what folds under it, `open` now or not: the mark comes before the label.
+    pub fn folds(mut self, open: bool) -> Self {
+        self.fold = Some(open);
+        self
+    }
+
     /// A short value at the right edge, quieter than the label: the year of a row in a list.
     pub fn end(mut self, end: Option<&'a str>) -> Self {
         self.end = end;
+        self
+    }
+
+    /// Quieter words: a row that still leads somewhere but waits behind something.
+    pub fn faint(mut self, faint: bool) -> Self {
+        self.faint = faint;
+        self
+    }
+
+    /// A button that acts while it is held: egui gives up a press that only clicks after
+    /// `max_click_duration`, and one that may drag it keeps until it is let go.
+    pub fn held(mut self) -> Self {
+        self.held = true;
         self
     }
 
@@ -601,7 +654,9 @@ impl<'a> Button<'a> {
 
         const ICON: f32 = 16.0;
         const MENU: f32 = 8.0;
-        let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        const FOLD: f32 = 8.0;
+        let folds = self.fold.map_or(0.0, |_| FOLD + space::SM);
+        let before = folds + self.icon.map_or(0.0, |_| ICON + space::SM);
         let end = self.end.map(|e| {
             ui.painter()
                 .layout_no_wrap(e.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
@@ -640,7 +695,9 @@ impl<'a> Button<'a> {
             Some(w) => w,
             None => content_w + pad * 2.0,
         };
-        let sense = if self.enabled {
+        let sense = if self.enabled && self.held {
+            Sense::click_and_drag()
+        } else if self.enabled {
             Sense::click()
         } else {
             Sense::hover()
@@ -699,6 +756,9 @@ impl<'a> Button<'a> {
             };
         }
         let (mut text, mut sub, mut stroke) = (text, sub, stroke);
+        if self.faint {
+            text = sub;
+        }
         if !self.enabled {
             // Flat and without an outline: a raised sheet with one is a button that works.
             fill = match self.variant {
@@ -730,8 +790,12 @@ impl<'a> Button<'a> {
         let label_h = label.size().y;
         let left = x_of(label_w + before + after);
         let middle = top + label_h / 2.0;
+        if let Some(open) = self.fold {
+            let at = egui::pos2(left + FOLD / 2.0, middle);
+            crate::icons::fold_mark(ui.painter(), at, open, text);
+        }
         if let Some(icon) = self.icon {
-            let at = egui::pos2(left + ICON / 2.0, middle);
+            let at = egui::pos2(left + folds + ICON / 2.0, middle);
             crate::icons::paint_icon(
                 ui,
                 icon,
@@ -840,6 +904,43 @@ pub fn page_tabs<T: PartialEq + Clone>(
     choice(ui, value, options, crate::dossier::Mark::Ring)
 }
 
+/// The mark of where a window is taken to be moved: two short lines on the paper, in the middle of
+/// `rect`; `lit` under the pointer.
+pub fn window_mark(ui: &Ui, rect: egui::Rect, lit: bool) {
+    let ink = &crate::surface::PAPER;
+    let tint = if lit { ink.accent } else { ink.border_strong };
+    let across = egui::Rangef::point(rect.center().x).expand(rect.width() / 4.0);
+    for y in [5.0, 9.0] {
+        ui.painter()
+            .hline(across, rect.top() + y, egui::Stroke::new(1.5, tint));
+    }
+}
+
+/// Marks a widget that only takes clicks as a place to drag its window by.
+fn lets_window_go(response: &Response) {
+    let (ctx, id) = (&response.ctx, response.id.with("moves-window"));
+    ctx.data_mut(|d| d.insert_temp(id, true));
+}
+
+/// Whether the button of the pointer went down, this frame, on what a window is moved by: `parts`
+/// of its own, its page tabs, and what takes neither clicks nor drags. Not on a control.
+pub fn window_pressed(ui: &Ui, parts: &[&Response]) -> bool {
+    let ctx = ui.ctx();
+    if !ctx.input(|i| i.pointer.primary_pressed()) {
+        return false;
+    }
+    let under: Vec<egui::Id> = ctx.interaction_snapshot(|s| s.hovered.iter().copied().collect());
+    let own = |id: &egui::Id| parts.iter().any(|p| p.id == *id);
+    under.iter().any(own)
+        && under.iter().all(|id| {
+            own(id)
+                || ctx.data(|d| d.get_temp::<bool>(id.with("moves-window")).is_some())
+                || ctx
+                    .read_response(*id)
+                    .is_none_or(|r| !r.sense.interactive())
+        })
+}
+
 fn choice<T: PartialEq + Clone>(
     ui: &mut Ui,
     value: &mut T,
@@ -873,6 +974,9 @@ fn choice<T: PartialEq + Clone>(
                 let size = Vec2::new(galley.size().x + space::LG * 2.0, control::HEIGHT_SM);
                 let (rect, response) = ui.allocate_exact_size(size, Sense::click());
                 rects.push(rect);
+                if mark == crate::dossier::Mark::Ring {
+                    lets_window_go(&response);
+                }
                 let text = label.clone();
                 response.widget_info(|| {
                     egui::WidgetInfo::selected(
@@ -1300,6 +1404,12 @@ pub fn paint_card(ui: &Ui, rect: Rect) {
 pub fn paint_rule(ui: &Ui, rect: Rect, y: f32) {
     ui.painter()
         .hline(rect.x_range(), y, Stroke::new(1.0, ink(ui).border));
+}
+
+/// The light rule under one row of a list.
+pub fn paint_row_rule(ui: &Ui, row: Rect) {
+    let faint = Stroke::new(1.0, ink(ui).border.gamma_multiply(0.5));
+    ui.painter().hline(row.x_range(), row.bottom(), faint);
 }
 
 /// The head of a lever the government may fix: its name on the left and, on the right, the

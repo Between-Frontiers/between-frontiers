@@ -101,15 +101,10 @@ fn number(ui: &Ui, text: &str) -> Arc<Galley> {
 /// The room a row keeps at its end for the arrow that says it opens right under it.
 const ARROW_W: f32 = 20.0;
 
-/// The arrow of a row that opens under itself: down while closed, up while open.
+/// The mark of a row that opens under itself, at its end.
 fn arrow(ui: &Ui, rect: Rect, y: f32, open: bool) {
     let c = pos2(rect.right() - 7.0, y);
-    let d = if open { -2.5 } else { 2.5 };
-    let line = [vec2(-5.0, -d), vec2(0.0, d), vec2(5.0, -d)].map(|v| c + v);
-    ui.painter().add(egui::Shape::line(
-        line.to_vec(),
-        Stroke::new(1.8, ink(ui).accent),
-    ));
+    crate::icons::fold_mark(ui.painter(), c, open, ink(ui).accent);
 }
 
 /// The arrow of a row that leads to another place (K2).

@@ -77,6 +77,17 @@ pub struct EducationUnit {
 }
 
 impl EducationFile {
+    /// The enrolment each country opens 1925 with, outside its colonies, per ten thousand of each
+    /// level's ages.
+    pub fn enrolment_1925(&self) -> Vec<(String, [u16; SCHOOL_LEVELS])> {
+        (self.units.iter().filter(|u| !u.colonies))
+            .filter_map(|u| {
+                let last = self.path(&u.tag, false)?.pop()?;
+                Some((u.tag.clone(), last.map(|e| e as u16)))
+            })
+            .collect()
+    }
+
     /// The unit's enrolment path, per ten thousand of each level's ages.
     pub fn path(&self, tag: &str, colonies: bool) -> Option<Vec<[u32; SCHOOL_LEVELS]>> {
         let u = self

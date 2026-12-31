@@ -82,8 +82,39 @@ pub fn wayland() -> bool {
         && std::env::var("WINIT_UNIX_BACKEND").map_or(true, |b| b != "x11")
 }
 
-/// Sends the commands that put the window in `d`.
-pub fn apply(ctx: &egui::Context, d: Display) {
+/// The height of the bar the game draws itself (`ours`), on top of the size the player chose.
+fn bar(d: Display, ours: bool) -> f32 {
+    if ours && d.mode == Mode::Windowed {
+        bf_ui_kit::window_bar::HEIGHT
+    } else {
+        0.0
+    }
+}
+
+/// The size the window is created with.
+pub fn first_size(d: Display, ours: bool) -> egui::Vec2 {
+    let [w, h] = d.size.unwrap_or(DEFAULT_SIZE);
+    egui::vec2(w as f32, h as f32 + bar(d, ours))
+}
+
+/// The last word on the window about to open. eframe puts the size and the maximized state the
+/// window closed with over the ones asked for; a size written when the system still drew the bar
+/// is the player's choice without room for ours, and gets it here. Any other size is the
+/// player's own, taken by the edges, and stays.
+pub fn with_room(window: egui::ViewportBuilder, d: Display, ours: bool) -> egui::ViewportBuilder {
+    let [w, h] = d.size.unwrap_or(DEFAULT_SIZE);
+    let bare = egui::vec2(w as f32, h as f32);
+    match window.inner_size {
+        Some(size) if (size - bare).abs().max_elem() < 0.5 => {
+            window.with_inner_size(first_size(d, ours))
+        }
+        _ => window,
+    }
+}
+
+/// Sends the commands that put the window in `d`; `ours`: the game draws the window's bar, which
+/// comes on top of the size the player chose.
+pub fn apply(ctx: &egui::Context, d: Display, ours: bool) {
     use egui::ViewportCommand as C;
     match d.mode {
         Mode::Fullscreen => {
@@ -96,12 +127,12 @@ pub fn apply(ctx: &egui::Context, d: Display) {
         }
         Mode::Windowed => {
             ctx.send_viewport_cmd(C::Fullscreen(false));
-            ctx.send_viewport_cmd(C::Decorations(true));
+            ctx.send_viewport_cmd(C::Decorations(!ours));
             match d.size {
                 None => ctx.send_viewport_cmd(C::Maximized(true)),
-                Some([w, h]) => {
+                Some(_) => {
                     ctx.send_viewport_cmd(C::Maximized(false));
-                    ctx.send_viewport_cmd(C::InnerSize(egui::vec2(w as f32, h as f32)));
+                    ctx.send_viewport_cmd(C::InnerSize(first_size(d, ours)));
                 }
             }
         }
@@ -142,5 +173,36 @@ mod tests {
         assert_eq!(ron::from_str::<Display>(&text).unwrap(), d);
         // A settings file from before the window was a setting reads the default.
         assert_eq!(ron::from_str::<Display>("()").unwrap(), Display::default());
+    }
+
+    /// The size remembered from before the game drew the bar gets its room, once; a size the
+    /// player took by the edges stays, and so does the maximized state.
+    #[test]
+    fn a_remembered_window_gets_the_room_of_the_bar() {
+        let bar = bf_ui_kit::window_bar::HEIGHT;
+        let d = Display::default();
+        let opened = |w: f32, h: f32, d: Display, ours: bool| {
+            let window = egui::ViewportBuilder::default()
+                .with_inner_size([w, h])
+                .with_maximized(true);
+            let window = with_room(window, d, ours);
+            assert_eq!(window.maximized, Some(true));
+            window.inner_size.unwrap()
+        };
+        let full = egui::vec2(1600.0, 900.0 + bar);
+        assert_eq!(first_size(d, true), full);
+        assert_eq!(opened(1600.0, 900.0, d, true), full);
+        assert_eq!(opened(full.x, full.y, d, true), full);
+        assert_eq!(opened(1300.0, 800.0, d, true), egui::vec2(1300.0, 800.0));
+        // The system draws the bar, or there is none.
+        assert_eq!(opened(1600.0, 900.0, d, false), egui::vec2(1600.0, 900.0));
+        let borderless = Display {
+            mode: Mode::Borderless,
+            ..d
+        };
+        assert_eq!(
+            opened(1600.0, 900.0, borderless, true),
+            egui::vec2(1600.0, 900.0)
+        );
     }
 }

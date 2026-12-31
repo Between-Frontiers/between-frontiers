@@ -13,7 +13,7 @@ pub fn main(from: &Path, to: &Path) -> Result<(), String> {
         return Err(at(to, &"already there"));
     }
     let rules = GameData::load(&crate::data_root::root())?.rules();
-    let old = std::fs::read(from).map_err(|e| at(from, &e))?;
+    let old = laplace_schelling::save::read_file(from).map_err(|e| at(from, &e))?;
     let info = bf_sim::save_format::inspect(&old).map_err(|e| at(from, &e))?;
     let ms = |t: Instant| t.elapsed().as_secs_f64() * 1000.0;
 

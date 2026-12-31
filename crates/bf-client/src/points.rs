@@ -1,7 +1,7 @@
 //! Restore points of a campaign: copies of the engine save the player can go back to without
 //! losing the others. They live in `points/` inside the campaign folder, one `<id>.lss` (the
 //! same engine save as `world.lss`) and one `<id>.ron` (what the list shows) each. Going back to
-//! a point copies it over `world.lss`; the points stay.
+//! a point copies it over `world.lss` once it has opened ([`put_back`]); the points stay.
 //!
 //! Automatic points rotate (the oldest go first); manual points are never removed by the game.
 //! The quick save keeps one slot that each quick save replaces.
@@ -205,7 +205,8 @@ pub fn rename(save: &Save, id: &str, name: &str) -> std::io::Result<()> {
 }
 
 pub fn delete(save: &Save, id: &str) -> std::io::Result<()> {
-    for path in [save_path(save, id), meta_path(save, id)] {
+    let world = save_path(save, id);
+    for path in [crate::watched::beside(&world), world, meta_path(save, id)] {
         match std::fs::remove_file(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -236,18 +237,16 @@ pub fn prune(save: &Save, limits: Limits) -> usize {
     gone
 }
 
-/// Makes `id` the campaign's state: copies its engine save over `world.lss` and moves the
-/// campaign's date to it. The other points stay. A save still being written ends first, or it would
-/// land over the point.
-pub fn restore(save: &mut Save, id: &str) -> std::io::Result<()> {
-    let p = list(save)
-        .into_iter()
-        .find(|p| p.id == id)
-        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, id.to_owned()))?;
-    let world = save.dir.join(WORLD_FILE);
+/// Makes `point` the campaign's state: `bytes`, its engine save, go over `world.lss` with what was
+/// watched up to it, and the campaign's date moves to the point's. The points stay. Only for a save
+/// that has just opened, from these very bytes ([`Save::back_to`]): until then the world of before
+/// is the campaign's. A save still being written ends first, or it would land over the point.
+pub fn put_back(save: &mut Save, bytes: &[u8], point: &Point) -> std::io::Result<()> {
     crate::save_writer::settle(&save.dir)?;
-    crate::whole_file::write(&world, &std::fs::read(save_path(save, id))?)?;
-    save.meta.date = p.date;
+    let world = save.dir.join(WORLD_FILE);
+    crate::save_writer::write(&world, bytes)?;
+    crate::watched::carry(&save_path(save, &point.id), &world);
+    save.meta.date = point.date;
     save.meta.last_played = crate::saves::now();
     crate::saves::write(save)
 }
@@ -362,12 +361,13 @@ mod tests {
     }
 
     #[test]
-    fn restoring_copies_the_point_and_keeps_the_others() {
+    fn a_point_put_back_keeps_the_others() {
         let mut save = campaign("restore");
         std::fs::write(save.dir.join(WORLD_FILE), "now").unwrap();
         let a = point(&save, Kind::Auto, 1, Date::new(1930, 6, 1));
         point(&save, Kind::Manual, 2, Date::new(1931, 1, 1));
-        restore(&mut save, &a.id).unwrap();
+        let bytes = std::fs::read(save_path(&save, &a.id)).unwrap();
+        put_back(&mut save, &bytes, &a).unwrap();
         assert_eq!(
             std::fs::read_to_string(save.dir.join(WORLD_FILE)).unwrap(),
             "world 1"

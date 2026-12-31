@@ -66,7 +66,8 @@ impl Shared {
         if let Some(map) = &mut self.map {
             map.rebuild_owners(world);
             if let Some(view) = &mut self.map_view {
-                view.set_palette(map.palette.clone());
+                let lens = crate::map::lens::Lens::Political;
+                view.set_palette(crate::map::lens::palette(world, lens, 0));
             }
         }
         self.flags = crate::flags::Flags::load(ctx, &self.paths.assets.join("flags"), world);
@@ -260,6 +261,22 @@ pub struct App {
     pub shared: Shared,
     pub screen: Screen,
     pub sound: crate::sound::Mixer,
+    /// The system leaves the window's bar to the game ([`crate::window_bar`]).
+    pub own_bar: bool,
+    /// The system took the pointer to move or resize the window, and will not say it was let go.
+    let_go: bool,
+    leaving: Leaving,
+}
+
+/// The window asked to close.
+#[derive(Default)]
+enum Leaving {
+    #[default]
+    No,
+    /// The campaign could not be written, for this reason: the player says what to do.
+    Asks(String),
+    /// The player closes without writing it.
+    Anyway,
 }
 
 impl App {
@@ -340,6 +357,9 @@ impl App {
             shared,
             screen: Screen::Menu,
             sound,
+            own_bar: crate::window_bar::left_to_us(),
+            let_go: false,
+            leaving: Leaving::No,
         }
     }
 
@@ -396,13 +416,13 @@ impl App {
             }
             Transition::Saves => {
                 shared.refresh_saves();
-                Screen::Saves(screens::saves::State::new(shared))
+                Screen::Saves(Box::new(screens::saves::State::new(shared)))
             }
-            Transition::Pick(save) => Screen::Pick(screens::pick::State::new(save)),
+            Transition::Pick(save) => Screen::Pick(Box::new(screens::pick::State::new(save))),
             Transition::SwitchCountry(save) => {
                 let state = screens::pick::State::switching(save, shared);
                 shared.rebuild_map(ctx);
-                Screen::Pick(state)
+                Screen::Pick(Box::new(state))
             }
             Transition::Game(save) | Transition::Point(save, _) => {
                 let opened = screens::game::State::new(shared, save, ctx).map(|mut state| {
@@ -627,16 +647,87 @@ fn opened_screen(
                 .tr_args("saves-error-load", &[("error", bf_i18n::Arg::String(e))]);
             shared.toast(msg, now);
             shared.refresh_saves();
-            Screen::Saves(screens::saves::State::new(shared))
+            Screen::Saves(Box::new(screens::saves::State::new(shared)))
         }
     }
 }
 
-impl eframe::App for App {
-    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+impl App {
+    /// The window has the game's own bar: not in full screen, nor without a border.
+    pub fn bar_shown(&self) -> bool {
+        self.own_bar && self.shared.settings.display.mode == crate::display::Mode::Windowed
+    }
+
+    /// The window was asked to close, by its button or by the system: the campaign is written
+    /// first, as by the game menu's exit. When it could not be, the window stays and asks
+    /// ([`Self::ask_to_leave`]). With no campaign open there is nothing to write.
+    fn close_requested(&mut self, ctx: &egui::Context) {
+        let asked = ctx.input(|i| i.viewport().close_requested());
+        if !asked || matches!(self.leaving, Leaving::Anyway) {
+            return;
+        }
+        let now = ctx.input(|i| i.time);
+        let mut screen = &mut self.screen;
+        while let Screen::Settings(back) = screen {
+            screen = back;
+        }
+        if let Screen::Game(state) = screen
+            && let Err(why) = state.save_before_exit(&mut self.shared, now)
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.leaving = Leaving::Asks(why);
+        }
+    }
+
+    /// The campaign could not be written: write it again, close without it, or go on playing.
+    fn ask_to_leave(&mut self, ui: &mut Ui, screen: Rect) {
+        use crate::keys;
+        use bf_ui_kit::tokens::{color, space};
+        let Leaving::Asks(why) = &self.leaving else {
+            return;
+        };
+        let i18n = &self.shared.i18n;
+        ui.painter().rect_filled(screen, 0, color::SCRIM);
+        let size = egui::vec2(520.0, 250.0).min(screen.size() - egui::Vec2::splat(32.0));
+        let panel = Rect::from_center_size(screen.center(), size);
+        keys::cover(ui, screen);
+        bf_ui_kit::paint_overlay(ui, panel);
+        screens::mark_frame(ui, panel, "leave");
+        let block = ui.make_persistent_id("leave-block");
+        ui.interact(screen, block, egui::Sense::click_and_drag());
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::XL)));
+        let ui = &mut child;
+        ui.spacing_mut().item_spacing.y = space::MD;
+        bf_ui_kit::heading(ui, &i18n.tr("leave-title"));
+        bf_ui_kit::body(ui, why);
+        bf_ui_kit::body(ui, &i18n.tr("leave-means"));
+        let mut next = None;
+        ui.horizontal_wrapped(|ui| {
+            let again = bf_ui_kit::Button::primary(&i18n.tr("leave-again")).show(ui);
+            if again.clicked() || keys::single(ui, "leave.again", 'T', again.rect) {
+                next = Some((Leaving::No, true));
+            }
+            let anyway = bf_ui_kit::Button::danger(&i18n.tr("leave-anyway")).show(ui);
+            if anyway.clicked() || keys::single(ui, "leave.anyway", 'F', anyway.rect) {
+                next = Some((Leaving::Anyway, true));
+            }
+            let stay = bf_ui_kit::Button::ghost(&i18n.tr("leave-stay")).show(ui);
+            if stay.clicked() || keys::single(ui, "leave.stay", 'J', stay.rect) {
+                next = Some((Leaving::No, false));
+            }
+        });
+        if let Some((leaving, close)) = next {
+            self.leaving = leaving;
+            if close {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
+    }
+
+    fn frame(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         apply_scale(ui.ctx(), self.shared.scale_choice());
         if std::mem::take(&mut self.shared.display_dirty) {
-            crate::display::apply(ui.ctx(), self.shared.settings.display);
+            crate::display::apply(ui.ctx(), self.shared.settings.display, self.own_bar);
         }
         if std::mem::take(&mut self.shared.map_gpu_dirty)
             && let (Some(rs), Some(map)) = (frame.wgpu_render_state(), &self.shared.map)
@@ -656,6 +747,7 @@ impl eframe::App for App {
             .rect_filled(screen, 0, bf_ui_kit::tokens::color::BACKDROP);
         self.shared.keys.begin_frame(ui.ctx(), &self.shared.i18n);
         let transition = screens::show(&mut self.screen, &mut self.shared, ui, screen);
+        self.ask_to_leave(ui, screen);
         self.shared
             .keys
             .end_frame(ui.ctx(), &self.shared.i18n, screen);
@@ -671,6 +763,39 @@ impl eframe::App for App {
             ctx.request_repaint();
         }
         self.play_sounds(ui.ctx());
+    }
+}
+
+impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if !self.own_bar {
+            return;
+        }
+        raw.safe_area_insets = Some(crate::window_bar::insets(self.bar_shown()));
+        if std::mem::take(&mut self.let_go)
+            && let Some(pos) = ctx.pointer_latest_pos()
+        {
+            raw.events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: ctx.input(|i| i.modifiers),
+            });
+        }
+    }
+
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
+        self.close_requested(ui.ctx());
+        if !self.bar_shown() {
+            self.frame(ui, frame);
+            return;
+        }
+        let body = ui.ctx().content_rect();
+        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+            ui.set_clip_rect(body);
+            self.frame(ui, frame);
+        });
+        self.let_go = crate::window_bar::show(ui, &self.shared.i18n);
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {

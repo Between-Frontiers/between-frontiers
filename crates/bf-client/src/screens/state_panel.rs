@@ -22,6 +22,10 @@ pub struct Response {
     /// The player closes the state's levels of a plant here (region, kind, levels), the
     /// second step confirmed (`CloseStateLevels`, owner's decision E2).
     pub close_state: Option<(u32, u16, u16)>,
+    /// A production method fixed or handed back, or its technology to look at.
+    pub method: Option<super::methods::Act>,
+    /// Where the section of the occupation leads.
+    pub occupation: Option<super::occupation::Act>,
 }
 
 fn pct(i18n: &I18n, x: f64) -> String {
@@ -54,7 +58,8 @@ pub fn head(ui: &mut Ui, i18n: &I18n, world: &World, flags: &Flags, state: usize
     up
 }
 
-/// The state's figures and buildings, under its [`head`].
+/// The state's figures and buildings, under its [`head`]; `methods` for a state of the player's.
+#[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
     i18n: &I18n,
@@ -63,9 +68,20 @@ pub fn show(
     figures: Option<&StateFigures>,
     year: i32,
     mine: bool,
+    methods: Option<&crate::methods_view::MethodsView>,
+    occupation: Option<&super::occupation::Here<'_>>,
 ) -> Response {
     let mut out = Response::default();
     ui.spacing_mut().item_spacing.y = space::MD;
+    // Held by another country: before anything else of the state.
+    if let Some(h) = occupation {
+        out.occupation = super::occupation::section(ui, i18n, h);
+        // FN7: the resistance against the occupier here.
+        if let Some(r) = figures.and_then(|f| f.resistance.as_ref()) {
+            resistance(ui, i18n, r);
+        }
+        bf_ui_kit::divider(ui);
+    }
     let Some(f) = figures.filter(|f| f.known) else {
         bf_ui_kit::muted(ui, &i18n.tr("state-panel-none"));
         return out;
@@ -283,6 +299,15 @@ pub fn show(
                     close_state(ui, i18n, p, &mut out);
                 }
             }
+            // Its production methods, fixed from here for the whole country.
+            if let Some((v, m)) = methods.and_then(|v| Some((v, v.kind(p.kind)?)))
+                && let Some(run) = m.run_in(p.region)
+            {
+                let target = super::methods::Target::State(run);
+                let act = super::methods::strip(ui, i18n, v, m, target);
+                let under = super::methods::opened(ui, i18n, v, m, target);
+                out.method = act.or(under).or(out.method.take());
+            }
         });
     }
     if needle.is_empty() && f.plants.len() > PLANTS_SHOWN {
@@ -313,12 +338,6 @@ pub fn show(
     // N8 and N11: the fallout of a nuclear strike here, and the deaths it committed.
     if f.fallout > 0 || f.committed > 0 {
         fallout(ui, i18n, f);
-        bf_ui_kit::divider(ui);
-    }
-
-    // FN7: the resistance against the occupier here.
-    if let Some(r) = &f.resistance {
-        resistance(ui, i18n, r);
         bf_ui_kit::divider(ui);
     }
 
@@ -489,7 +508,7 @@ fn scarcity(ui: &mut Ui, i18n: &I18n, s: &crate::state_view::StateScarcity) {
         "state-panel-scarcity-manual-note",
         &[
             ("empty", Arg::String(i18n.compact(short as f64))),
-            ("places", Arg::String(i18n.compact(s.places as f64))),
+            ("places", Arg::String(i18n.compact_of(s.places as f64))),
         ],
     );
     let noted = |ui: &mut Ui, name: &str, value: &str, note: &str| {

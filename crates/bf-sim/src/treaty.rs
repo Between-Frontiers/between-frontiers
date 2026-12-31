@@ -425,6 +425,10 @@ pub struct ClauseCatalogue {
     /// ([`crate::treaty_table::ends_war`]). Set with the rules, not read from the file.
     #[serde(skip)]
     pub even_peace: bool,
+    /// `Switches::gone_countries_leave`: a country without land is no party to anything
+    /// ([`crate::extinct`]). Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub gone_leave: bool,
     /// `Switches::war_will`: how a government that does not want out of its war answers a peace
     /// ([`crate::war::will`]). `None` off. Set with the rules, not read from the file.
     #[serde(skip)]
@@ -447,6 +451,10 @@ pub struct ClauseCatalogue {
     /// data, not read from the file.
     #[serde(skip)]
     pub borders: Option<std::sync::Arc<crate::borders::BorderRules>>,
+    /// `Switches::ai_agreements`: what a pact with the player against a common enemy is worth
+    /// ([`crate::alliance::security`]). `None` off. Set with the rules, not read from the file.
+    #[serde(skip)]
+    pub security: Option<std::sync::Arc<crate::alliance::AllianceSetup>>,
 }
 
 /// The claims the lock on land reads: (claimant, holder, last year; `None`: no end).

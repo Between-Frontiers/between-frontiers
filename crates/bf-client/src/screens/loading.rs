@@ -12,6 +12,7 @@ use bf_sim::game::{GameCommand, Session};
 use bf_ui_kit::dossier::{self, Folder, StepMark};
 use bf_ui_kit::tokens::space;
 use egui::{Rect, Ui, vec2};
+use laplace_schelling::save::read_file;
 
 use super::game;
 use crate::app::{Shared, Transition};
@@ -28,6 +29,8 @@ pub enum Stage {
     World,
     /// The world of a saved campaign, instead.
     Save,
+    /// The first month on a copy, for the accounts the campaign has not closed.
+    Month,
     /// The first reading of the figures the screens show.
     Figures,
     /// A new campaign's first save.
@@ -35,7 +38,13 @@ pub enum Stage {
 }
 
 impl Stage {
-    const NEW: &'static [Self] = &[Self::Data, Self::World, Self::Figures, Self::File];
+    const NEW: &'static [Self] = &[
+        Self::Data,
+        Self::World,
+        Self::Month,
+        Self::Figures,
+        Self::File,
+    ];
     const SAVED: &'static [Self] = &[Self::Data, Self::Save, Self::Figures];
 
     /// Its text; done and still to come have their own, `-done` and `-next` after it.
@@ -44,6 +53,7 @@ impl Stage {
             Self::Data => "loading-data",
             Self::World => "loading-world",
             Self::Save => "loading-save",
+            Self::Month => "loading-month",
             Self::Figures => "loading-figures",
             Self::File => "loading-file",
         }
@@ -89,7 +99,13 @@ pub fn prepare(
     // The campaign may have been left with a save still on its way to the disk.
     crate::save_writer::settle(&save.dir).map_err(|e| e.to_string())?;
     let path = save.dir.join(saves::WORLD_FILE);
-    let point = save.back_to.take();
+    let point = match save.back_to.take() {
+        Some(id) => {
+            let point = points::list(&save).into_iter().find(|p| p.id == id);
+            Some(point.ok_or_else(|| format!("no restore point {id}"))?)
+        }
+        None => None,
+    };
     let new = match saves::world(&save) {
         _ if point.is_some() => false,
         saves::World::New => true,
@@ -98,9 +114,12 @@ pub fn prepare(
     };
     let root = data_dir.parent().ok_or("data folder has no parent")?;
     let data = saves::game_data(root, &save.meta)?;
-    let rules = Some(data.rules());
+    // Read once: it takes seconds on a slow machine.
+    let read = data.rules();
+    let rules = Some(read.clone());
     done(Stage::Data);
 
+    let mut watched = None;
     let session = if new {
         at(Stage::World);
         let mut session = Session::new(
@@ -117,15 +136,15 @@ pub fn prepare(
         session
     } else {
         at(Stage::Save);
-        if let Some(id) = point {
-            // Only a point that opens takes the place of the campaign's world.
-            let bytes = std::fs::read(points::save_path(&save, &id)).map_err(|e| e.to_string())?;
-            Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
-            points::restore(&mut save, &id).map_err(|e| e.to_string())?;
-        }
-        let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+        let from = (point.as_ref()).map_or(path.clone(), |p| points::save_path(&save, &p.id));
+        let bytes = read_file(&from).map_err(|e| e.to_string())?;
         let mut session = Session::load(&bytes, 0, rules.clone()).map_err(|e| e.to_string())?;
-        crate::save_writer::read_back(&path, &session);
+        watched = crate::watched::Watched::read(session.state_hash(), &from);
+        match point {
+            // It opened: only now does it take the place of the world of before.
+            Some(p) => points::put_back(&mut save, &bytes, &p).map_err(|e| e.to_string())?,
+            None => crate::save_writer::read_back(&path, &session),
+        }
         // Another country chosen on the campaigns screen ("⋯ → Jogar com outro país").
         if let Some(tag) = &save.meta.player
             && session.player() != Some(tag.as_str())
@@ -136,13 +155,28 @@ pub fn prepare(
         session
     };
 
-    at(Stage::Figures);
+    // A save opened before its first accounts closed needs them too: there the month is part of
+    // the first figures, for the list of stages is written before the save is read.
+    at(if new { Stage::Month } else { Stage::Figures });
+    let forecast = match &rules {
+        Some(r) => crate::forecast::Forecast::of(&session, r)?,
+        None => None,
+    };
+    if new {
+        done(Stage::Month);
+        at(Stage::Figures);
+    }
     let repaint = ctx.clone();
     let extras = crate::sim::Extras {
         diplomacy: data.diplomacy.clone().map(std::sync::Arc::new),
         focus: None,
         draft: None,
         treaty_draft: None,
+        build: None,
+        trade: None,
+        built: 0,
+        forecast,
+        watched,
         relations: rules
             .as_ref()
             .filter(|r| r.switches.relations || r.switches.ai_budget)
@@ -168,7 +202,7 @@ pub fn prepare(
     Ok(Ready {
         save,
         sim,
-        rules: data.rules(),
+        rules: read,
         signed,
         took,
     })
@@ -273,7 +307,7 @@ impl State {
 
 const FOLDER_W: f32 = 600.0;
 /// As tall as the drawing and the stages ask for.
-const FOLDER_H: f32 = 272.0;
+const FOLDER_H: f32 = 296.0;
 const FLAG_H: f32 = 40.0;
 /// The drawing of the sheets going into the folder.
 const FILING: egui::Vec2 = vec2(136.0, 136.0);

@@ -14,6 +14,7 @@ use egui::{RichText, Ui};
 
 use super::budget::pct;
 use super::journal::Response;
+use super::list_tools::{self, ListTools};
 use crate::agreements_view::{AgreementLine, AgreementsView, OnceLine};
 use crate::keys;
 use crate::text::{country_name, date_long, money};
@@ -48,6 +49,12 @@ pub fn name(i18n: &I18n, a: &AgreementLine) -> String {
     } else {
         super::ledger::treaty_name(i18n, &a.key)
     }
+}
+
+/// What the search of the agreements looks in: the name and the parties.
+fn found_by(i18n: &I18n, a: &AgreementLine) -> String {
+    let parties = [a.side_a.clone(), a.side_b.clone()].concat();
+    format!("{} {}", name(i18n, a), names(i18n, &parties))
 }
 
 pub fn show(
@@ -112,7 +119,24 @@ pub fn show(
     if view.in_force.is_empty() {
         bf_ui_kit::small(ui, &i18n.tr("agreements-none"));
     }
-    for (k, a) in view.in_force.iter().enumerate() {
+    // Another window led to an agreement: no filter may hide it.
+    if st.sought.is_some() {
+        list_tools::clear(ui.ctx(), "agreements");
+    }
+    let shown = ListTools::new("agreements", view.in_force.iter().enumerate().collect())
+        .filter(i18n.tr("list-agreements-with-end"), |(_, a)| {
+            a.ends.is_some()
+        })
+        .filter(i18n.tr("list-agreements-no-end"), |(_, a)| a.ends.is_none())
+        .sort(i18n.tr("list-newest"), |(_, a), (_, b)| {
+            b.signed.cmp(&a.signed)
+        })
+        .sort(i18n.tr("list-agreements-ending"), |(_, a), (_, b)| {
+            let end = |a: &AgreementLine| a.ends.unwrap_or(i32::MAX);
+            end(a).cmp(&end(b))
+        })
+        .show(ui, i18n, |(_, a)| found_by(i18n, a));
+    for (k, a) in shown {
         if st.sought == Some(a.id) {
             st.sought = None;
             ui.scroll_to_cursor(Some(egui::Align::TOP));
@@ -123,7 +147,11 @@ pub fn show(
     if !view.ended.is_empty() {
         bf_ui_kit::gap(ui, space::SM);
         bf_ui_kit::heading(ui, &i18n.tr("agreements-ended"));
-        for a in &view.ended {
+        let shown = ListTools::new("agreements-ended", view.ended.iter().collect())
+            .filter(i18n.tr("list-agreements-left"), |a| !a.left.is_empty())
+            .sort(i18n.tr("list-newest"), |a, b| b.signed.cmp(&a.signed))
+            .show(ui, i18n, |a| found_by(i18n, a));
+        for a in shown {
             bf_ui_kit::small(
                 ui,
                 &i18n.tr_args(
@@ -191,7 +219,19 @@ pub fn show(
             }),
         );
     }
-    for b in &view.breaches {
+    let shown = ListTools::new("breaches", view.breaches.iter().collect())
+        .filter(i18n.tr("list-breaches-ours"), |b| b.by == view.me)
+        .filter(i18n.tr("list-breaches-others"), |b| b.by != view.me)
+        .sort(i18n.tr("list-newest"), |a, b| {
+            b.date.to_days().cmp(&a.date.to_days())
+        })
+        .sort(i18n.tr("list-dearest"), |a, b| b.value.total_cmp(&a.value))
+        .show(ui, i18n, |b| {
+            let treaty = super::ledger::treaty_name(i18n, &b.agreement);
+            let by = country_name(i18n, &b.by);
+            format!("{by} {treaty} {}", names(i18n, &b.harmed))
+        });
+    for b in shown {
         let clause = b
             .clause
             .map_or_else(String::new, |c| i18n.tr(&format!("clause-{c}")));
@@ -243,7 +283,17 @@ pub fn show(
         if others.peek().is_none() {
             bf_ui_kit::small(ui, &i18n.tr("agreements-exits-none"));
         }
-        for x in others {
+        let shown = ListTools::new("agreements-exits", others.collect())
+            .sort(i18n.tr("list-newest"), |a, b| {
+                b.date.to_days().cmp(&a.date.to_days())
+            })
+            .sort(i18n.tr("list-dearest"), |a, b| b.value.total_cmp(&a.value))
+            .show(ui, i18n, |x| {
+                let treaty = super::ledger::treaty_name(i18n, &x.agreement);
+                let by = country_name(i18n, &x.by);
+                format!("{by} {treaty} {}", names(i18n, &x.partners))
+            });
+        for x in shown {
             let line = i18n.tr_args(
                 "agreements-exit",
                 &[
@@ -267,6 +317,17 @@ pub fn show(
         bf_ui_kit::small(ui, &i18n.tr("agreements-reputation-off"));
     } else {
         bf_ui_kit::small(ui, &i18n.tr("agreements-reputation-basis"));
+        let shown = ListTools::new("reputations", view.reputation.iter().collect())
+            .filter(i18n.tr("list-reputation-stained"), |r| {
+                r.general > 0.0 || r.security > 0.0
+            })
+            .sort(i18n.tr("agreements-col-general"), |a, b| {
+                b.general.total_cmp(&a.general)
+            })
+            .sort(i18n.tr("agreements-col-security"), |a, b| {
+                b.security.total_cmp(&a.security)
+            })
+            .show(ui, i18n, |r| country_name(i18n, &r.tag));
         egui::Grid::new("agreements-reputation")
             .num_columns(3)
             .striped(true)
@@ -292,7 +353,7 @@ pub fn show(
                         money(i18n, x)
                     }
                 };
-                for r in &view.reputation {
+                for r in shown {
                     let mut name = country_name(i18n, &r.tag);
                     if r.tag == view.me {
                         name = i18n.tr_args("agreements-us", &[("country", arg(name))]);

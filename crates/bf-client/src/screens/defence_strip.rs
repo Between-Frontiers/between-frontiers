@@ -613,7 +613,7 @@ fn follow(ui: &Ui, cx: &mut TabContext<'_>, f: &ForcesView, g: &Gauge, response:
         To::Spot(spot) if response.clicked() => go(ui, cx, spot),
         To::Type(row) if response.clicked() => {
             go(ui, cx, Spot::Units);
-            cx.orders.table.reveal(&f.rows[row]);
+            cx.orders.table.reveal(ui.ctx(), &f.rows[row]);
         }
         To::War | To::Spot(_) | To::Type(_) => {}
     }

@@ -295,6 +295,9 @@ pub struct BorderRules {
     /// LM1 (`Switches::born_volunteers`): the law group and the law of the volunteer army a
     /// country born of a secession takes in place of its parent's conscription. `None` off.
     pub born_volunteers: Option<(usize, u16)>,
+    /// `Switches::gone_countries_leave`: a country that loses its last region leaves the table,
+    /// its agreements, the crises and the wars that day ([`crate::extinct`]).
+    pub gone_leave: bool,
 }
 
 impl std::fmt::Debug for BorderRules {
@@ -350,6 +353,7 @@ impl BorderRules {
             colonial_kinds: Vec::new(),
             secession_debt: false,
             born_volunteers: None,
+            gone_leave: false,
         }
     }
 
@@ -644,6 +648,11 @@ fn check_terms(now: &Holdings, rules: &BorderRules, terms: &Terms) -> Result<(),
         if usize::from(t.tech) >= techs {
             return Err(Why::other(format!("unknown technology {}", t.tech)));
         }
+        let practice =
+            (rules.tree.as_ref()).is_some_and(|tree| tree.is_practice(usize::from(t.tech)));
+        if t.stage == Stage::Prototype && practice {
+            return Err(Why::other("a practice has no prototype to hand over"));
+        }
         if t.people < Fixed::ZERO || t.people > Fixed::ONE {
             return Err(Why::other("people must be 0 to 1"));
         }
@@ -858,6 +867,8 @@ fn new_market(parent: &Market) -> Market {
     m.queue.clear();
     // A new government starts on the budget's rule.
     m.levers = Default::default();
+    m.ordered = Fixed::ZERO;
+    m.ordered_line = Fixed::ZERO;
     let b = &mut m.budget;
     for v in [
         &mut b.revenue,
@@ -915,6 +926,9 @@ fn ensure_country(
         // Born again: the parent's market and rules, no money.
         world.econ.markets[c] = new_market(&world.econ.markets[parent]);
         copy_rows(world, rules, parent, c, date);
+        if rules.gone_leave {
+            crate::extinct::born_again(world, tag);
+        }
         return c;
     }
     let c = world.countries.len();
@@ -962,15 +976,19 @@ fn ensure_country(
 fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize, date: Date) {
     let r = &mut world.research;
     if !r.is_empty() {
-        let stage: Vec<Stage> = r.stage[parent]
-            .iter()
-            .map(|&s| s.min(Stage::Prototype))
-            .collect();
-        let progress = r.stage[parent]
+        // A practice has no prototype: it goes on being applied where it was, from the start of the
+        // innovation stage at most (`Switches::practice_path`).
+        let practice = |t: usize| rules.tree.as_ref().is_some_and(|tree| tree.is_practice(t));
+        let (stage, progress): (Vec<Stage>, Vec<Fixed>) = r.stage[parent]
             .iter()
             .zip(&r.progress[parent])
-            .map(|(&s, &p)| if s > Stage::Prototype { Fixed::ZERO } else { p })
-            .collect();
+            .enumerate()
+            .map(|(t, (&s, &p))| match s {
+                _ if practice(t) => (s.min(Stage::Industrial), Fixed::ZERO),
+                s if s > Stage::Prototype => (Stage::Prototype, Fixed::ZERO),
+                s => (s, p),
+            })
+            .unzip();
         r.stage[c] = stage;
         r.progress[c] = progress;
         r.focus[c] = None;
@@ -981,6 +999,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.bills.forget(c);
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
+    world.tech_orders.forget(c);
     world.rollouts.copy(parent, c, date);
     let p = &mut world.politics;
     if !p.is_empty() {
@@ -1230,7 +1249,7 @@ fn demography(
 }
 
 /// Runs the debt and technique terms.
-fn apply_terms(world: &mut GameWorld, terms: &Terms) {
+fn apply_terms(world: &mut GameWorld, rules: &BorderRules, terms: &Terms) {
     for d in &terms.debt {
         let (from, to, amount) = match d {
             DebtTerm::Market { from, to, amount } => (from, to, amount),
@@ -1283,7 +1302,15 @@ fn apply_terms(world: &mut GameWorld, terms: &Terms) {
             continue;
         }
         let i = usize::from(t.tech);
-        let ceiling = r.stage[a][i].min(t.stage);
+        // A term signed before `Switches::practice_path` may hand over a practice's prototype: the
+        // idea is what there is of it.
+        let practice = rules.tree.as_ref().is_some_and(|tree| tree.is_practice(i));
+        let term = if practice && t.stage == Stage::Prototype {
+            Stage::Science
+        } else {
+            t.stage
+        };
+        let ceiling = r.stage[a][i].min(term);
         if r.stage[b][i] < ceiling {
             r.stage[b][i] = ceiling;
             r.progress[b][i] = Fixed::ZERO;
@@ -1334,7 +1361,7 @@ fn execute(
             if rs.iter().any(|&r| world.econ.regions[r].colony) {
                 colonial_laws(world, rules, f, t);
             }
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
         }
         Operation::Secede {
@@ -1429,7 +1456,7 @@ fn execute(
                     .recognition
                     .on_new_country(c as u16, n, &signed, policy);
             }
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
             born = Some(c as u16);
         }
@@ -1483,7 +1510,7 @@ fn execute(
             // Debts between governments: the annexer owes and is owed what the annexed was; a
             // line between the two disappears from both sides (`treaty::Ledger::on_annex`).
             world.econ.ledger.on_annex(f as u16, t as u16);
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
             world.treaties.recognition.on_annex(f as u16);
             ended = Some(f as u16);
@@ -1510,7 +1537,7 @@ fn execute(
                 }
             });
         }
-        Operation::Terms { terms } => apply_terms(world, terms),
+        Operation::Terms { terms } => apply_terms(world, rules, terms),
         Operation::Dissolve { from, heirs, terms } => {
             let f = ix(world, from);
             let all: Vec<usize> = world
@@ -1587,7 +1614,7 @@ fn execute(
                 }
             }
             world.borders.subjects[f] = None;
-            apply_terms(world, terms);
+            apply_terms(world, rules, terms);
             repatriated = demography(world, rules, &old, date);
             world.treaties.recognition.on_annex(f as u16);
             ended = Some(f as u16);
@@ -1599,6 +1626,7 @@ fn execute(
 /// Checks and runs every pending operation, in order.
 pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
     let pending = std::mem::take(&mut world.borders.pending);
+    let mut any_ended = false;
     for mut op in pending {
         let now = Holdings::of(world);
         name_secession(world, rules, &now, &mut op);
@@ -1607,6 +1635,12 @@ pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
                 let before = world.slump.moving(&world.econ);
                 let (born, ended, repatriated) = execute(world, rules, &op, date);
                 world.slump.moved(&world.econ, &before);
+                any_ended |= ended.is_some();
+                // Who is no longer a country orders nothing.
+                if let Some(c) = ended.filter(|&c| world.tech_orders.of_country(c)) {
+                    world.tech_orders.forget(usize::from(c));
+                    world.tech_orders.sync(&mut world.econ.markets);
+                }
                 world.borders.changes.push(ChangeRecord {
                     date,
                     op,
@@ -1617,6 +1651,9 @@ pub fn run_pending(world: &mut GameWorld, rules: &BorderRules, date: Date) {
             }
             Err(reason) => world.borders.refused.push(Refusal { date, op, reason }),
         }
+    }
+    if rules.gone_leave && any_ended {
+        crate::extinct::sweep(world, date);
     }
 }
 
@@ -1674,14 +1711,21 @@ impl System<GameWorld> for Borders {
     }
 
     fn access(&self) -> Access {
-        Access::new()
+        let a = Access::new()
             .write(BORDERS)
             .write(crate::econ::week::ECON)
             .write(crate::research_system::RESEARCH)
             .write(crate::polity::POLITY)
             .write(crate::demography::DEMOGRAPHY)
             .write(crate::foreign_stakes::FOREIGN)
-            .write(ResourceId(0))
+            .write(ResourceId(0));
+        // A country that ends leaves the table, the agreements and the wars.
+        if self.rules.gone_leave {
+            a.write(crate::treaty_system::TREATIES)
+                .write(crate::war::state::WAR)
+        } else {
+            a
+        }
     }
 
     fn compute(&self, _ctx: &TickCtx, _world: &GameWorld) {}

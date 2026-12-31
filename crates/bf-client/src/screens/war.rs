@@ -14,17 +14,18 @@ use bf_sim::treaty::{Proposal, Side};
 use bf_ui_kit::theme::sans;
 use bf_ui_kit::tokens::{color, radius, size, space};
 use bf_ui_kit::{Button, ButtonSize};
-use egui::{Rect, RichText, Ui, vec2};
+use egui::{RichText, Ui, vec2};
 
+use super::money_folder::{self, Act};
 use super::region;
 use crate::army_view::ArmyView;
+use crate::hud::FolderRoom;
 use crate::keys::{self, Tip, id};
 use crate::text::{country_article, country_name, date_long};
 use crate::war_view::{Fallen, Front, Occupied, Segment, SupportLine, WarLine, WarView};
 use crate::world::World;
 
-const WINDOW: egui::Vec2 = egui::vec2(980.0, 660.0);
-const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 360.0);
+const MIN_WINDOW: egui::Vec2 = FolderRoom::MIN;
 /// A region's devastation is listed from 1 % of its buildings or 100 civilians killed, at most
 /// five; the rest are counted.
 const WRECK_FLOOR_SHARE: i32 = 10;
@@ -63,10 +64,23 @@ pub struct Window {
     /// IU1: the share of the transport the player set, until the tick applies it (`None`
     /// inside: back to the rule).
     pub requisition: Option<Option<u16>>,
+    /// The government's folders are on (`folder_delegation`): a lever says whose it is. Set before
+    /// the window shows.
+    pub folders: bool,
     /// The nuclear use being drafted (step 4).
     pub strike: StrikeDraft,
+    /// The peace the player's table holds from each enemy (`TableView::peace_from`), set before
+    /// the window shows.
+    pub offers: Vec<(String, crate::treaty_view::EnemyOffer)>,
     /// The "Navy" tab: the task force being set.
     pub fleet: super::fleet::FleetUi,
+}
+
+impl Window {
+    /// Something is being made in it and not ordered yet: a front, an objective, a task force.
+    pub fn half_made(&self) -> bool {
+        self.fronts.draft.is_some() || self.fronts.objective.is_some() || self.fleet.draft.is_some()
+    }
 }
 
 /// A use being drafted: the aim, the warheads, and whether the first click asked.
@@ -117,8 +131,8 @@ fn pair(ui: &mut Ui, label: &str, value: &str) {
     });
 }
 
-/// A small table: a muted head (none when empty) and one line per row. It scrolls sideways in a
-/// window too narrow for it.
+/// A small table: a muted head (none when empty) and one line per row. In a window too narrow for
+/// it the widest columns wrap, and it scrolls sideways if its words alone do not fit.
 fn table(
     ui: &mut Ui,
     id: impl std::hash::Hash + std::fmt::Debug,
@@ -138,39 +152,42 @@ fn table_linked(
     links: usize,
     link: &mut dyn FnMut(&Ui, usize, &egui::Response),
 ) -> egui::Response {
+    let font = sans(size::SMALL);
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0).max(head.len());
+    let asks: Vec<(f32, f32)> = (0..columns)
+        .map(|i| {
+            widest(
+                ui,
+                head.get(i)
+                    .into_iter()
+                    .chain(rows.iter().filter_map(|r| r.get(i))),
+            )
+        })
+        .collect();
+    let (gap, widths) = bf_ui_kit::tables::fit_columns(&asks, ui.available_width());
     egui::ScrollArea::horizontal()
         .id_salt(&id)
         .auto_shrink([false, true])
         .show(ui, |ui| {
             egui::Grid::new(ui.scope_id().with(&id))
-                .spacing(vec2(space::MD, space::XS))
+                .spacing(vec2(gap, space::XS))
                 .min_row_height(0.0)
                 .show(ui, |ui| {
-                    let cell = |ui: &mut Ui, text: &str, tint| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(text).font(sans(size::SMALL)).color(tint),
-                            )
-                            .wrap_mode(egui::TextWrapMode::Extend),
-                        );
-                    };
-                    for h in head {
-                        cell(ui, h, color::TEXT_MUTED);
+                    let text = |c: &str| RichText::new(c).font(font.clone());
+                    for (i, h) in head.iter().enumerate() {
+                        let label = egui::Label::new(text(h).color(color::TEXT_MUTED));
+                        in_column(ui, (asks[i].0, widths[i]), label);
                     }
                     if !head.is_empty() {
                         ui.end_row();
                     }
                     for (n, r) in rows.iter().enumerate() {
                         for (i, c) in r.iter().enumerate() {
+                            let column = (asks[i].0, widths[i]);
                             if i == 0 && n < links {
-                                let cell = ui
-                                    .add(
-                                        egui::Label::new(
-                                            RichText::new(c).font(sans(size::SMALL)).underline(),
-                                        )
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .sense(egui::Sense::click()),
-                                    )
+                                let label = egui::Label::new(text(c).underline())
+                                    .sense(egui::Sense::click());
+                                let cell = in_column(ui, column, label)
                                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                                 link(ui, n, &cell);
                                 continue;
@@ -180,7 +197,7 @@ fn table_linked(
                             } else {
                                 color::TEXT
                             };
-                            cell(ui, c, tint);
+                            in_column(ui, column, egui::Label::new(text(c).color(tint)));
                         }
                         ui.end_row();
                     }
@@ -188,6 +205,31 @@ fn table_linked(
                 .response
         })
         .inner
+}
+
+/// What a column of these texts asks of [`bf_ui_kit::tables::fit_columns`].
+fn widest<'a>(ui: &Ui, texts: impl Iterator<Item = &'a String>) -> (f32, f32) {
+    let font = sans(size::SMALL);
+    texts
+        .map(|t| bf_ui_kit::tables::word_widths(ui, t, &font))
+        .fold((0.0, 0.0), |a, b| (a.0.max(b.0), a.1.max(b.1)))
+}
+
+/// A cell of a table, whose column `asks` for a width and gets `width`: it wraps only in one that
+/// got less.
+pub(super) fn in_column(
+    ui: &mut Ui,
+    (asks, width): (f32, f32),
+    label: egui::Label,
+) -> egui::Response {
+    if width + 0.5 >= asks {
+        return ui.add(label.wrap_mode(egui::TextWrapMode::Extend));
+    }
+    ui.vertical(|ui| {
+        ui.set_max_width(width);
+        ui.add(label.wrap())
+    })
+    .inner
 }
 
 fn names(i18n: &I18n, tags: &[String]) -> String {
@@ -206,7 +248,7 @@ pub(crate) fn state_name(i18n: &I18n, world: Option<&World>, id: u16) -> String 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     world: Option<&World>,
     view: Option<&WarView>,
@@ -217,13 +259,7 @@ pub fn show(
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(vec2(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
-    let (rect, moved) = super::window_frame(ui, "war", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, i18n, "war", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
@@ -284,6 +320,7 @@ pub fn show(
                         out.commands.extend(o.commands);
                         out.gap |= o.gap;
                         out.frame = o.frame;
+                        out.peace = o.peace;
                     });
                 return;
             }
@@ -445,6 +482,27 @@ fn war(
     let stake = clauses_text(i18n, &w.demand);
     if !stake.is_empty() {
         pair(ui, &i18n.tr("war-at-stake"), &stake);
+    }
+    // The enemy waits for an answer to its peace: before everything else of the war.
+    let offered = w.theirs.first().and_then(|enemy| {
+        let (_, offer) = window.offers.iter().find(|(from, _)| from == enemy)?;
+        Some((enemy, *offer))
+    });
+    if let Some((enemy, offer)) = offered {
+        use crate::treaty_view::EnemyOffer;
+        let (says, see) = match offer {
+            EnemyOffer::Annexed => ("table-surrender-what", "war-see-surrender"),
+            EnemyOffer::Yields => ("table-yields-what", "war-see-peace"),
+            EnemyOffer::Peace => ("table-peace-what", "war-see-peace"),
+        };
+        let country = [("country", arg(country_name(i18n, enemy)))];
+        bf_ui_kit::body(ui, &i18n.tr_args(says, &country));
+        let b = Button::primary(&i18n.tr(see))
+            .size(ButtonSize::Medium)
+            .show(ui);
+        if b.clicked() || keys::single(ui, "war.peace", 'Q', b.rect) {
+            out.peace = Some(enemy.clone());
+        }
     }
     // MU1: the front fights short of ammunition; the depot is in the forces tab.
     if let Some(a) = v.ammunition.as_ref().filter(|a| a.rationed) {
@@ -699,10 +757,12 @@ fn war(
         against_us(ui, i18n, r, true);
     }
     if let Some(r) = &v.requisition {
-        requisition(ui, i18n, v, r, &mut window.requisition, out);
+        requisition(ui, i18n, v, r, window.folders, &mut window.requisition, out);
     }
     if let Some(e) = &w.expedition {
-        expedition(ui, i18n, world, v, w.id, e, &mut window.expedition, out);
+        let folders = window.folders;
+        let draft = &mut window.expedition;
+        expedition(ui, i18n, world, v, w.id, e, folders, draft, out);
     }
     // The fronts, and the generation our army fights with.
     bf_ui_kit::gap(ui, space::XS);
@@ -733,6 +793,8 @@ fn war(
             ("enemy", arg(country_name(i18n, theirs))),
         ];
         bf_ui_kit::small(ui, &i18n.tr_args("war-peace-led", &leaders));
+    } else if offered.is_some() {
+        bf_ui_kit::small(ui, &i18n.tr("war-peace-offered"));
     } else if let Some(leader) = w.theirs.first() {
         let b = Button::secondary(&i18n.tr_args(
             "war-peace",
@@ -1364,20 +1426,32 @@ fn occupied(
     (id, first): (&str, usize),
 ) -> Option<u16> {
     let by = list.iter().any(|o| o.by != me);
+    // Beside the rack on the smallest screen, the share taken goes to the tip.
+    let narrow = ui.available_width() < 800.0;
     let mut head = vec![i18n.tr("war-occupied-col-state")];
     if by {
         head.push(i18n.tr("war-occupied-col-by"));
     }
-    head.extend(
-        [
-            "war-occupied-col-weeks",
-            "war-occupied-col-resistance",
-            "war-occupied-col-garrison",
-            "war-occupied-col-share",
-            "war-occupied-col-taken",
-        ]
-        .map(|k| i18n.tr(k)),
-    );
+    let columns = [
+        "war-occupied-col-weeks",
+        "war-occupied-col-resistance",
+        "war-occupied-col-garrison",
+        "war-occupied-col-share",
+        "war-occupied-col-taken",
+    ];
+    let columns = columns
+        .iter()
+        .filter(|k| !narrow || **k != "war-occupied-col-share");
+    head.extend(columns.map(|k| i18n.tr(k)));
+    let share = |o: &Occupied| {
+        i18n.tr_args(
+            "war-occupied-share",
+            &[
+                ("extraction", arg(per_mille(i18n, o.extraction))),
+                ("cap", arg(per_mille(i18n, o.extraction_cap))),
+            ],
+        )
+    };
     let mut rows: Vec<Vec<String>> = list
         .iter()
         .map(|o| {
@@ -1389,15 +1463,11 @@ fn occupied(
                 o.weeks.to_string(),
                 per_mille(i18n, o.resistance),
                 per_mille(i18n, o.garrison),
-                i18n.tr_args(
-                    "war-occupied-share",
-                    &[
-                        ("extraction", arg(per_mille(i18n, o.extraction))),
-                        ("cap", arg(per_mille(i18n, o.extraction_cap))),
-                    ],
-                ),
-                crate::text::money(i18n, o.taken),
             ]);
+            if !narrow {
+                r.push(share(o));
+            }
+            r.push(crate::text::money(i18n, o.taken));
             r
         })
         .collect();
@@ -1407,6 +1477,18 @@ fn occupied(
         r[0] = i18n.tr("war-occupied-total");
         *r.last_mut().unwrap() = crate::text::money(i18n, list.iter().map(|o| o.taken).sum());
         rows.push(r);
+    }
+    let mut tip = i18n.tr("war-occupied-tip");
+    if narrow {
+        tip.push_str("\n\n");
+        tip.push_str(&i18n.tr("war-occupied-col-share"));
+        for o in list {
+            tip.push_str(&format!(
+                "\n{}: {}",
+                state_name(i18n, world, o.state),
+                share(o)
+            ));
+        }
     }
     let mut open = None;
     table_linked(ui, id, &head, &rows, list.len(), &mut |ui, n, r| {
@@ -1422,7 +1504,7 @@ fn occupied(
             open = Some(state);
         }
     })
-    .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("war-occupied-tip")));
+    .on_hover_text(bf_ui_kit::tooltip_text(&tip));
     open
 }
 
@@ -1565,55 +1647,58 @@ fn segments(ui: &mut Ui, i18n: &I18n, world: Option<&World>, v: &WarView, f: &Fr
     head.extend(supplied.then_some("war-seg-col-supply"));
     head.extend(taken.then_some("war-seg-col-taken"));
     bf_ui_kit::small(ui, &i18n.tr("war-segments-hint"));
+    let head: Vec<Cell> = head
+        .iter()
+        .map(|h| Cell {
+            tint: color::TEXT_MUTED,
+            ..Cell::new(i18n.tr(h), String::new())
+        })
+        .collect();
+    let rows = f.segments.iter().map(|s| {
+        let states = i18n.tr_args(
+            "war-segment",
+            &[
+                ("ours", arg(state_name(i18n, world, s.ours))),
+                ("theirs", arg(state_name(i18n, world, s.theirs))),
+            ],
+        );
+        let lost = [s.losses[0], s.losses[1]].map(|n| i18n.int(n as i64));
+        let mut row = vec![
+            Cell::new(states, String::new()),
+            segment_power(i18n, s),
+            Cell::new(us_them(i18n, lost), String::new()),
+            segment_advance(i18n, s),
+            segment_density(i18n, v, s),
+            segment_dug(i18n, v, s),
+        ];
+        row.extend(supplied.then(|| segment_route(i18n, world, s)));
+        row.extend(taken.then(|| segment_taken(i18n, s)));
+        row
+    });
+    let columns = head.len();
+    let cells: Vec<Vec<Cell>> = std::iter::once(head).chain(rows).collect();
+    let asks: Vec<(f32, f32)> = (0..columns)
+        .map(|i| widest(ui, cells.iter().map(|r| &r[i].text)))
+        .collect();
+    let (gap, widths) = bf_ui_kit::tables::fit_columns(&asks, ui.available_width());
     egui::ScrollArea::horizontal()
         .id_salt(("war-segments", &f.enemy))
         .auto_shrink([false, true])
         .show(ui, |ui| {
             egui::Grid::new(ui.scope_id().with(("war-segments", &f.enemy)))
-                .num_columns(head.len())
-                .spacing(vec2(space::MD, space::XS))
+                .num_columns(columns)
+                .spacing(vec2(gap, space::XS))
                 .min_row_height(0.0)
                 .striped(true)
                 .show(ui, |ui| {
-                    let cell = |ui: &mut Ui, c: Cell| {
-                        let text = RichText::new(c.text).font(sans(size::SMALL)).color(c.tint);
-                        let label = egui::Label::new(text).wrap_mode(egui::TextWrapMode::Extend);
-                        let shown = ui.add(label);
-                        if !c.tip.is_empty() {
-                            shown.on_hover_text(bf_ui_kit::tooltip_text(&c.tip));
-                        }
-                    };
-                    for h in &head {
-                        let tint = color::TEXT_MUTED;
-                        cell(
-                            ui,
-                            Cell {
-                                tint,
-                                ..Cell::new(i18n.tr(h), String::new())
-                            },
-                        );
-                    }
-                    ui.end_row();
-                    for s in &f.segments {
-                        let states = i18n.tr_args(
-                            "war-segment",
-                            &[
-                                ("ours", arg(state_name(i18n, world, s.ours))),
-                                ("theirs", arg(state_name(i18n, world, s.theirs))),
-                            ],
-                        );
-                        cell(ui, Cell::new(states, String::new()));
-                        cell(ui, segment_power(i18n, s));
-                        let lost = [s.losses[0], s.losses[1]].map(|n| i18n.int(n as i64));
-                        cell(ui, Cell::new(us_them(i18n, lost), String::new()));
-                        cell(ui, segment_advance(i18n, s));
-                        cell(ui, segment_density(i18n, v, s));
-                        cell(ui, segment_dug(i18n, v, s));
-                        if supplied {
-                            cell(ui, segment_route(i18n, world, s));
-                        }
-                        if taken {
-                            cell(ui, segment_taken(i18n, s));
+                    for row in cells {
+                        for (i, c) in row.into_iter().enumerate() {
+                            let text = RichText::new(c.text).font(sans(size::SMALL)).color(c.tint);
+                            let label = egui::Label::new(text);
+                            let shown = in_column(ui, (asks[i].0, widths[i]), label);
+                            if !c.tip.is_empty() {
+                                shown.on_hover_text(bf_ui_kit::tooltip_text(&c.tip));
+                            }
                         }
                         ui.end_row();
                     }
@@ -1915,12 +2000,14 @@ fn supply_summary(ui: &mut Ui, i18n: &I18n, world: Option<&World>, f: &Front, sh
 const REQUISITION_STEP: u16 = 50;
 
 /// IU1: the share of each state's transport the army may take for its fronts, as a lever: the
-/// rule's or the government's, in steps of 5 %; more for the front is less for the factories.
+/// folder's (the rule's, with the folders off) or the government's, in steps of 5 %; more for the
+/// front is less for the factories.
 fn requisition(
     ui: &mut Ui,
     i18n: &I18n,
     v: &WarView,
     r: &crate::war_view::Requisition,
+    folders: bool,
     draft: &mut Option<Option<u16>>,
     out: &mut Response,
 ) {
@@ -1935,21 +2022,48 @@ fn requisition(
     bf_ui_kit::gap(ui, space::XS);
     bf_ui_kit::heading(ui, &i18n.tr("war-requisition"));
     let mut fixed = wanted.is_some();
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("war-requisition-lever"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'F', format!("war.requisition.{key}"), key, rect) && fixed != on {
-            fixed = on;
-            typed = true;
+    let changed = if folders {
+        let why = i18n.tr(if fixed {
+            "war-requisition-rule-line-fixed"
+        } else {
+            "folder-requisition-why"
+        });
+        let (name, value) = (i18n.tr("war-requisition-lever"), pc(wanted.unwrap_or(rule)));
+        let tip = i18n.tr("war-requisition-note");
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        let asked = money_folder::head_of(ui, i18n, money_folder::REQUISITION, texts, who, &why);
+        if let Some(a) = asked {
+            fixed = a == Act::Take;
         }
-    }
-    if changed || typed {
+        asked.is_some()
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("war-requisition-lever"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'F', format!("war.requisition.{key}"), key, rect) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            &if fixed {
+                i18n.tr("war-requisition-rule-line-fixed")
+            } else {
+                i18n.tr_args("war-requisition-rule-line", &[("share", arg(pc(rule)))])
+            },
+            fixed.then(|| i18n.tr("war-requisition-ordered")).as_deref(),
+        );
+        changed || typed
+    };
+    if changed {
         let share = fixed.then_some(wanted.unwrap_or(rule));
         *draft = Some(share);
         out.commands.push(GameCommand::SetRequisition {
@@ -1957,15 +2071,6 @@ fn requisition(
             share,
         });
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &if fixed {
-            i18n.tr("war-requisition-rule-line-fixed")
-        } else {
-            i18n.tr_args("war-requisition-rule-line", &[("share", arg(pc(rule)))])
-        },
-        fixed.then(|| i18n.tr("war-requisition-ordered")).as_deref(),
-    );
     if fixed {
         let now = wanted.unwrap_or(rule);
         let d = super::gov_ui::control_row(ui, &i18n.tr("war-requisition-share"), |ui| {
@@ -2140,7 +2245,7 @@ const EXPEDITION_STEP: u64 = 10_000;
 
 /// The expedition to a colony in revolt (G6): the men landed on a bar against the cap with the
 /// goal ticked, the men tied there, the irregulars, where the sea cuts the route, and the goal as
-/// a lever: the AI's rule (the cover of O3) or fixed by the government in steps up to the cap.
+/// a lever: the folder's, by the AI's rule (the cover of O3), or fixed by the government in steps up to the cap.
 #[allow(clippy::too_many_arguments)]
 fn expedition(
     ui: &mut Ui,
@@ -2149,6 +2254,7 @@ fn expedition(
     v: &WarView,
     war: u32,
     e: &crate::war_view::Expedition,
+    folders: bool,
     draft: &mut Option<(u32, Option<u64>)>,
     out: &mut Response,
 ) {
@@ -2233,21 +2339,55 @@ fn expedition(
     // thousand men up to the cap.
     bf_ui_kit::gap(ui, space::XS);
     let mut fixed = wanted.is_some();
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("war-expedition-goal"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'E', format!("war.expedition.{key}"), key, r) && fixed != on {
-            fixed = on;
-            typed = true;
+    let changed = if folders {
+        let why = i18n.tr(if fixed {
+            "war-expedition-ordered"
+        } else {
+            "folder-expedition-why"
+        });
+        let value = i18n.tr_args(
+            "folder-expedition-value",
+            &[("men", arg(int(wanted.unwrap_or(e.goal))))],
+        );
+        let (name, tip) = (
+            i18n.tr("war-expedition-goal"),
+            i18n.tr("war-expedition-note"),
+        );
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        let asked = money_folder::head_of(ui, i18n, money_folder::EXPEDITION, texts, who, &why);
+        if let Some(a) = asked {
+            fixed = a == Act::Take;
         }
-    }
-    if changed || typed {
+        asked.is_some()
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("war-expedition-goal"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'E', format!("war.expedition.{key}"), key, r) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            // Fixed, this week's goal is the government's: the rule is said without its number.
+            &if fixed {
+                i18n.tr("war-expedition-rule-line-fixed")
+            } else {
+                i18n.tr_args("war-expedition-rule-line", &[("goal", arg(int(e.goal)))])
+            },
+            fixed.then(|| i18n.tr("war-expedition-ordered")).as_deref(),
+        );
+        changed || typed
+    };
+    if changed {
         let men = fixed.then_some(e.goal);
         *draft = Some((war, men));
         out.commands.push(GameCommand::SetExpedition {
@@ -2256,16 +2396,6 @@ fn expedition(
             men,
         });
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        // Fixed, this week's goal is the government's: the rule is said without its number.
-        &if fixed {
-            i18n.tr("war-expedition-rule-line-fixed")
-        } else {
-            i18n.tr_args("war-expedition-rule-line", &[("goal", arg(int(e.goal)))])
-        },
-        fixed.then(|| i18n.tr("war-expedition-ordered")).as_deref(),
-    );
     if fixed {
         let now = wanted.unwrap_or(e.goal);
         let d = super::gov_ui::control_row(ui, &i18n.tr("war-expedition-men"), |ui| {

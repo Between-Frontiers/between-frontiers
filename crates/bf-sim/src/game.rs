@@ -418,6 +418,11 @@ pub struct GameWorld {
     /// `fixed_methods`), ahead of `industry`'s; empty while nobody fixes one.
     #[serde(default)]
     pub state_methods: crate::econ::industry::StateMethods,
+    /// The technologies the states ordered and the practices' public programmes
+    /// (`crate::tech_orders`, switch `tech_orders`); empty while nobody asks for one. Written with
+    /// the research (`RESEARCH`).
+    #[serde(default)]
+    pub tech_orders: crate::tech_orders::TechOrders,
 }
 
 impl HashState for GameWorld {
@@ -749,6 +754,10 @@ impl HashState for GameWorld {
             h.section("state_methods");
             self.state_methods.hash_state(h);
         }
+        if !self.tech_orders.is_empty() {
+            h.section("tech_orders");
+            self.tech_orders.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -925,6 +934,7 @@ impl GameWorld {
             decrees: Default::default(),
             rollouts: Default::default(),
             state_methods: Default::default(),
+            tech_orders: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1520,6 +1530,17 @@ pub enum GameCommand {
         kind: u16,
         method: Option<u8>,
         public: bool,
+    },
+    /// Orders technology `tech` at `share` of GDP a year (hundredths of a thousandth: 50 is 0.05 %),
+    /// or opens a public programme for a practice, whose price the rule sets; `None` ends either.
+    /// `Session::submit_as` checks it (`tech_orders::OrdersSetup::may`) and sets a programme's share
+    /// to 0, which is how it is told from an order. `site`: the state of the pioneer plant.
+    OrderTechnology {
+        tag: String,
+        tech: u16,
+        share: Option<u16>,
+        priority: bool,
+        site: Option<u16>,
     },
 }
 
@@ -2268,6 +2289,10 @@ impl Command<GameWorld> for GameCommand {
                 if demand.side_a != [tag.clone()] || demand.side_b != [target.clone()] {
                     return;
                 }
+                // Nothing is asked of a country without land, nor in its name.
+                if crate::extinct::first_gone(world, [tag, target]).is_some() {
+                    return;
+                }
                 crate::war::crisis::open_crisis(
                     world,
                     by as u16,
@@ -2340,6 +2365,11 @@ impl Command<GameWorld> for GameCommand {
                     world.war.fighting.postures.retain(|(c, _, _)| *c != old);
                     for c in world.war.colonial.iter_mut().filter(|c| c.owner == old) {
                         c.wanted = None;
+                    }
+                    // Nobody there answers for what the player ordered.
+                    if world.tech_orders.of_country(old) {
+                        world.tech_orders.forget(usize::from(old));
+                        world.tech_orders.sync(&mut world.econ.markets);
                     }
                 }
             }
@@ -2529,6 +2559,32 @@ impl Command<GameWorld> for GameCommand {
                     world.state_methods.set(r, *kind, *method);
                 }
             }
+            GameCommand::OrderTechnology {
+                tag,
+                tech,
+                share,
+                priority,
+                site,
+            } => {
+                let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) else {
+                    return;
+                };
+                let Some(share) = *share else {
+                    world.tech_orders.stop(ci, *tech);
+                    world.tech_orders.sync(&mut world.econ.markets);
+                    return;
+                };
+                world.tech_orders.give(crate::tech_orders::TechOrder {
+                    country: ci as u16,
+                    tech: *tech,
+                    share,
+                    priority: *priority,
+                    since: (ctx.date.year, ctx.date.month, ctx.date.day),
+                    site: *site,
+                    ..Default::default()
+                });
+                world.tech_orders.sync(&mut world.econ.markets);
+            }
             GameCommand::CloseStateLevels {
                 tag,
                 region,
@@ -2577,8 +2633,9 @@ impl Command<GameWorld> for GameCommand {
                 };
             }
             GameCommand::ProposeTreaty { tag, to, proposal } => {
-                let known = |t: &str| world.countries.iter().any(|(_, c)| c.tag == t);
-                if tag != to && known(tag) && known(to) && proposal.side_a == [tag.clone()] {
+                // Neither a tag that names nobody nor a country without land.
+                let gone = crate::treaty_table::proposal_gone(world, tag, to, proposal);
+                if tag != to && gone.is_none() && proposal.side_a == [tag.clone()] {
                     let date = ctx.date;
                     world
                         .treaties
@@ -2866,6 +2923,8 @@ pub struct Rules {
     pub decrees: Option<Arc<crate::decrees::DecreesSetup>>,
     /// The laws that take hold little by little (`Switches::laws_take_hold`).
     pub rollout: Option<Arc<crate::rollout::RolloutSetup>>,
+    /// The technologies the state orders (`Switches::tech_orders`).
+    pub tech_orders: Option<Arc<crate::tech_orders::OrdersSetup>>,
     /// H3: the historical pressure (`Switches::history_pressure`).
     pub history_pressure: Option<Arc<crate::history_pressure::PressureSetup>>,
     /// H4: the casus belli and the cost of a demand without one (`Switches::casus_belli`).
@@ -2881,6 +2940,21 @@ pub struct Rules {
     pub recorded_agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     /// H7: the historical characters, without effect (`Switches::characters`).
     pub characters: Option<Arc<crate::characters::CharactersSetup>>,
+}
+
+impl Rules {
+    /// The month of the research, as the simulation runs it; the screen of the state's orders asks it
+    /// what comes without one (`research_system::Research::alone`).
+    pub fn research(&self) -> Option<crate::research_system::Research> {
+        Some(crate::research_system::Research {
+            cat: Arc::clone(&self.catalogue),
+            tree: Arc::clone(self.tree.as_ref()?),
+            wage_floor: self.switches.small_market_wage_floor,
+            foreign_technique: self.switches.foreign_technique,
+            programme: self.fight.as_ref().and_then(|f| f.programme.clone()),
+            orders: self.tech_orders.clone(),
+        })
+    }
 }
 
 /// Rules that can be switched on, all off by default: a rule enters the main switched off, with
@@ -3162,6 +3236,12 @@ pub struct Switches {
     /// proposal six months after the refusal (`treaty_table::Table::propose_by`). Off: only a balance
     /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
     pub even_peace: bool,
+    /// A country without land is no longer a country (`crate::extinct`, docs/borders.pt-BR.md, "O
+    /// país que deixou de existir"): the day it loses its last region its open proposals close with
+    /// the reason, its agreements end, and it leaves the crises, the wars and the calls to war; the
+    /// AI neither proposes to it nor in its name, and it is nobody's enemy. An old save takes it up
+    /// when opened. Off: an annexed country goes on proposing and being an enemy.
+    pub gone_countries_leave: bool,
     /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     /// government that wants out (fallen, its support spent, its forces far below the enemy's).
@@ -4014,6 +4094,22 @@ pub struct Switches {
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
     /// that holds the law keeps it. Read at load. Off: no law asks for anything.
     pub law_needs_tech: bool,
+    /// The path of the practices (`research::Practice`, docs/research.pt-BR.md, "Caminho da
+    /// prática"): compulsory schooling, oral rehydration, the supermarket and the like have no
+    /// prototype. They go from the idea to innovation to everywhere at the pace of the service that
+    /// applies them, and the two of the school are read from the enrolment. Needs `schooling`. Read
+    /// at load. Off: every technology takes the four stages of a product.
+    pub practice_path: bool,
+    /// Technologies the state orders, and public programmes for the practices
+    /// (`crate::tech_orders`, `data/research/orders.ron`, docs/research.pt-BR.md, "Encomenda
+    /// tecnológica"): a share of GDP and part of the country's researchers take one technology to
+    /// the prototype and to industry. Only by command. Off: the command does nothing.
+    pub tech_orders: bool,
+    /// What a nuclear plant costs to build (`Method::capital` of the power plant,
+    /// docs/economy.pt-BR.md, "Capital por método"): 6.5 times a coal plant's level. The choice of a
+    /// new plant weighs it, private or of the state; a plant that stands does not. Read at load.
+    /// Off: a level costs the same whatever its method.
+    pub nuclear_capital: bool,
     /// The seller gets what the buyer paid (`econ::sales`, docs/economy.pt-BR.md, "O vendedor
     /// recebe o que se pagou"): of the goods that clear by state or by part of the country, each
     /// state's sellers get the average of the prices of who bought from them, and what the
@@ -4224,6 +4320,10 @@ pub struct Switches {
     /// payments already fixed for later years and the default the limit foresees. Off: the
     /// yearly payment of today times the years left, whatever the principal.
     pub debt_worth_by_flow: bool,
+    /// A treasury in arrears defaults only when it owes abroad at least a tenth of a year's
+    /// revenue (`econ::money::settle_week`, docs/state.pt-BR.md). Off: any debt abroad is
+    /// enough, however small.
+    pub default_needs_debt: bool,
     /// AD4, a creditor takes a small loss (`debt_relief`, docs/treaties.pt-BR.md, "O alívio com
     /// perda pequena"): up to a tenth of what the debt is worth, from a debtor whose service is
     /// high or who is in panic, once every five years but for a panic. Needs
@@ -4377,6 +4477,7 @@ impl Switches {
         "career_cadre",
         "customs_duties",
         "debt_worth_by_flow",
+        "default_needs_debt",
         "debtor_asks_relief",
         "demand_rest_as_debt",
         "demob_follows_war",
@@ -4407,6 +4508,7 @@ impl Switches {
         "cost_by_building",
         "country_not_for_sale",
         "even_peace",
+        "gone_countries_leave",
         "war_will",
         "upkeep_replaces_wear",
         "mechanized_works_by_technology",
@@ -4514,6 +4616,9 @@ impl Switches {
         "generation_choice",
         "laws_take_hold",
         "law_needs_tech",
+        "practice_path",
+        "tech_orders",
+        "nuclear_capital",
         "tariff_offers",
         "peace_of_the_war",
         "mobilization_levels",
@@ -4628,8 +4733,10 @@ impl Switches {
             "payment_within_cash" => self.payment_within_cash = true,
             "country_not_for_sale" => self.country_not_for_sale = true,
             "even_peace" => self.even_peace = true,
+            "gone_countries_leave" => self.gone_countries_leave = true,
             "war_will" => self.war_will = true,
             "debt_worth_by_flow" => self.debt_worth_by_flow = true,
+            "default_needs_debt" => self.default_needs_debt = true,
             "relief_small_loss" => self.relief_small_loss = true,
             "debtor_asks_relief" => self.debtor_asks_relief = true,
             "demand_rest_as_debt" => self.demand_rest_as_debt = true,
@@ -4801,6 +4908,9 @@ impl Switches {
             "generation_choice" => self.generation_choice = true,
             "laws_take_hold" => self.laws_take_hold = true,
             "law_needs_tech" => self.law_needs_tech = true,
+            "practice_path" => self.practice_path = true,
+            "tech_orders" => self.tech_orders = true,
+            "nuclear_capital" => self.nuclear_capital = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
             "mobilization_levels" => self.mobilization_levels = true,
@@ -4929,6 +5039,7 @@ pub fn schedule_with_diag(
 ) -> Schedule<GameWorld> {
     let mut s = Schedule::new(threads);
     s.add(Census);
+    let research = rules.as_ref().and_then(Rules::research);
     if let Some(Rules {
         // Read by the world itself (`Session::new`), not by a system.
         overlord_defends: _,
@@ -4988,6 +5099,7 @@ pub fn schedule_with_diag(
         bills,
         decrees,
         rollout,
+        tech_orders,
         history_pressure,
         casus_belli,
         claim_memory,
@@ -5103,7 +5215,6 @@ pub fn schedule_with_diag(
                     .with_rollout(rollout),
             );
         }
-        let programme = fight.as_ref().and_then(|f| f.programme.clone());
         if let (Some(setup), Some((military, peace))) = (ai_mobilise, &war) {
             s.add(crate::war::mobilise::AiMobilise {
                 setup,
@@ -5172,12 +5283,21 @@ pub fn schedule_with_diag(
                 setup: Arc::clone(setup),
             });
         }
+        // The orders of technology: before the week that delivers what they buy.
+        if let (Some(setup), Some(tree)) = (&tech_orders, &tree) {
+            s.add(crate::tech_orders::OrdersWeek {
+                setup: Arc::clone(setup),
+                tree: Arc::clone(tree),
+            });
+        }
         s.add(crate::econ::week::Week {
+            tech_orders: tech_orders.is_some(),
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             peace_dividend: switches.peace_dividend,
             annual_compound: switches.annual_rate_compound,
             rate_by_law: switches.folder_delegation,
+            default_needs_debt: switches.default_needs_debt,
             cat: Arc::clone(&cat),
             tree: tree.clone(),
             geo: trade.filter(|_| switches.trade_by_pair),
@@ -5334,14 +5454,8 @@ pub fn schedule_with_diag(
                 cat: Arc::clone(&cat),
             });
         }
-        if let Some(tree) = &tree {
-            s.add(crate::research_system::Research {
-                cat: Arc::clone(&cat),
-                tree: Arc::clone(tree),
-                wage_floor: switches.small_market_wage_floor,
-                foreign_technique: switches.foreign_technique,
-                programme: programme.clone(),
-            });
+        if let Some(research) = research {
+            s.add(research);
         }
         let borders = borders.map(|b| {
             if switches.foreign_contract {
@@ -5400,6 +5514,7 @@ pub fn schedule_with_diag(
             family_hours: switches.family_hours_unpaid,
             real_loss: switches.switch_by_real_loss,
             if_sold: switches.staple_farms_switch_if_sold,
+            nuclear_capital: switches.nuclear_capital,
             taxes_climb_back: switches.taxes_climb_back,
             taxes_come_down: switches.taxes_come_down,
             crisis_works: switches.crisis_works,
@@ -5631,6 +5746,8 @@ struct WorkRules {
     occupier_works: bool,
     /// The state's factories (`Switches::state_industry`).
     state: Option<crate::econ::monthly::StateRule>,
+    /// `Switches::tech_orders`.
+    tech_orders: Option<Arc<crate::tech_orders::OrdersSetup>>,
 }
 
 impl Rules {
@@ -5651,6 +5768,22 @@ impl WorkRules {
             occupied_works: rules.switches.occupied_works,
             occupier_works: rules.switches.occupier_works,
             state: state_rule(&rules.switches),
+            tech_orders: rules.tech_orders.clone(),
+        }
+    }
+
+    /// The share an order of `tech` goes in with (0 for a practice's programme), or `None` when
+    /// `tag` may not ask for it now.
+    fn order(&self, world: &GameWorld, tag: &str, tech: u16, share: u16) -> Option<u16> {
+        use crate::tech_orders::Form;
+        let (setup, tree) = (self.tech_orders.as_deref()?, self.tree.as_deref()?);
+        let c = world.countries.iter().position(|(_, c)| c.tag == tag)?;
+        match setup.may(world, tree, c, usize::from(tech)).ok()? {
+            Form::Programme => Some(0),
+            Form::Order => {
+                let least = crate::tech_orders::LEAST_SHARE.min(setup.rule.max_share);
+                (share > 0).then(|| share.clamp(least, setup.rule.max_share))
+            }
         }
     }
 
@@ -5739,7 +5872,7 @@ impl WorkRules {
 }
 
 /// The state's factories, when `state_industry` is on.
-fn state_rule(switches: &Switches) -> Option<crate::econ::monthly::StateRule> {
+pub fn state_rule(switches: &Switches) -> Option<crate::econ::monthly::StateRule> {
     switches
         .state_industry
         .then_some(crate::econ::monthly::StateRule {
@@ -5896,6 +6029,35 @@ impl Session {
         let Some(command) = self.method_order(command) else {
             return;
         };
+        let command = match command {
+            // Off, a save may still keep an order: nothing touches it, nor what it cost.
+            GameCommand::OrderTechnology { .. }
+                if !(self.works.as_ref()).is_some_and(|w| w.tech_orders.is_some()) =>
+            {
+                return;
+            }
+            GameCommand::OrderTechnology {
+                tag,
+                tech,
+                share: Some(share),
+                priority,
+                site,
+            } => {
+                let world = self.sim.world();
+                let share = (self.works.as_ref()).and_then(|w| w.order(world, &tag, tech, share));
+                if share.is_none() {
+                    return;
+                }
+                GameCommand::OrderTechnology {
+                    tag,
+                    tech,
+                    share,
+                    priority,
+                    site,
+                }
+            }
+            command => command,
+        };
         // A monument asked for is checked now and its work joins the queue at once.
         let command = match &command {
             GameCommand::BuildMonument { tag, monument } => {
@@ -5986,6 +6148,20 @@ impl Session {
         }
     }
 
+    fn refuse(&mut self, issuer: Issuer, what: Refused) {
+        if issuer == PLAYER {
+            if self.refused.len() >= REFUSED_KEPT {
+                self.refused.remove(0);
+            }
+            self.refused.push(what);
+        }
+    }
+
+    /// The orders of the local player refused as they were given, since the last call.
+    pub fn take_refused(&mut self) -> Vec<Refused> {
+        std::mem::take(&mut self.refused)
+    }
+
     /// An order about a method as the session takes it: whether the building is public is the
     /// catalogue's to say, not the sender's, and a `SetMethod` of a public one becomes a
     /// `FixMethod`. `None` for a method the building does not have. Other commands pass as they are.
@@ -6023,20 +6199,6 @@ impl Session {
             }
             command => Some(command),
         }
-    }
-
-    fn refuse(&mut self, issuer: Issuer, what: Refused) {
-        if issuer == PLAYER {
-            if self.refused.len() >= REFUSED_KEPT {
-                self.refused.remove(0);
-            }
-            self.refused.push(what);
-        }
-    }
-
-    /// The orders of the local player refused as they were given, since the last call.
-    pub fn take_refused(&mut self) -> Vec<Refused> {
-        std::mem::take(&mut self.refused)
     }
 
     /// The day an order given now counts from; `None` when it counts at once. The one place that
@@ -6210,8 +6372,19 @@ impl Session {
         let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         if let Some(r) = &rules {
             r.mark(&mut world);
+            // An order kept by a save the switch is off for buys nothing.
+            if r.tech_orders.is_none() {
+                for m in &mut world.econ.markets {
+                    m.ordered = Fixed::ZERO;
+                    m.ordered_line = Fixed::ZERO;
+                }
+            }
         }
         number_old_cancels(&mut file, &world);
+        // The countries annexed before the switch leave the table and the agreements now.
+        if (rules.as_ref()).is_some_and(|r| r.switches.gone_countries_leave) {
+            crate::extinct::sweep(&mut world, file.header.clock.date);
+        }
         let mut sim = Simulation::resume(
             world,
             file.header.seed,

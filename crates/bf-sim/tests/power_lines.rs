@@ -196,21 +196,23 @@ fn a_campaign_with_the_grid_gets_the_better_line() {
     assert!(borders > 20, "{borders}");
 }
 
-/// Saves of version 125 write the war as they always did where nobody has an army; those of 124
-/// lack the decrees, four lists, those of 123 the orders against a crisis,
+/// Saves of version 128 lack the technologies ordered, two lists, those of 127 the methods fixed by
+/// state and those of 126 the laws taking hold; those of 125 write the war as they always did where
+/// nobody has an army; those of 124 lack the decrees, four lists, those of 123 the orders against a
+/// crisis,
 /// those of 122 the laws on their way, three lists, those of 121 the goals and those of 120 the journeys of contingents nobody has yet, those of 119 the men disbanded, those of 118
 /// the economic crisis, those of 117 the last four lists of the power lines, those of 116 the
 /// part-time forces, those of 115 who governs, and those of 113 and 114 the lines at all. In a new
 /// world each of these is an empty list, a zero.
 #[test]
-fn saves_of_113_to_127_open() {
+fn saves_of_113_to_128_open() {
     let w = off().new_world();
     let mut b = encode_world_postcard(&w, None).unwrap();
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
-    // 127 lacks the methods fixed by state, 126 the laws taking hold.
-    for old in [127u32, 126] {
-        assert_eq!(b.pop(), Some(0));
+    // 128 lacks the technologies ordered, 127 the methods fixed by state, 126 the laws taking hold.
+    for (old, zeros) in [(128u32, 2), (127, 1), (126, 1)] {
+        assert_eq!(b.split_off(b.len() - zeros), vec![0; zeros]);
         b[at..at + 4].copy_from_slice(&old.to_le_bytes());
         assert_eq!(decode_world(&b).unwrap(), w);
     }

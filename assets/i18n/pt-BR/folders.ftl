@@ -7,12 +7,16 @@ folder-yours-count = { $n ->
     [1] 1 das { $total } alavancas é sua
    *[other] { $n } das { $total } alavancas são suas
 }; a pasta decide as outras.
-folder-directive = Diretriz: manter o rumo. A alavanca que você assume começa do valor de hoje, e a pasta segue com o resto.
+folder-directive = Diretriz: manter o rumo.
 folder-directive-all-yours = A pasta não decide nenhuma destas alavancas até você devolver uma.
 folder-count-bank = A taxa básica não entra na conta: o banco central é autônomo e a decide.
 folder-take-all = Assumir a pasta
 folder-give-back-all = Devolver a pasta
 folder-take = Assumir
+folder-take-tip = Você passa a decidir. A alavanca começa do valor de hoje.
+folder-give-back-tip = A pasta volta a decidir esta alavanca, pela regra dela.
+folder-take-all-tip = Você passa a decidir as que hoje são da pasta. Cada uma começa do valor de hoje.
+folder-give-back-all-tip = A pasta volta a decidir todas, pela regra dela.
 folder-give-back = Devolver à pasta
 folder-seal-yours = Sua
 folder-seal-bank = Banco central
@@ -36,10 +40,12 @@ folder-rate-step = Meio ponto por clique.
 folder-issue-order = Primeiro em casa
 folder-issue-home = { $share } em casa
 folder-issue-tip = Em que praça o Tesouro vende os títulos novos.
-folder-issue-why = O Tesouro recorre primeiro à poupança nacional, depois ao banco central, se ele responder ao Tesouro, e por fim ao exterior. Os credores estrangeiros definem a parcela em dólares. Ao assumir, a divisão começa pela que a dívida tem hoje.
+folder-issue-why = O Tesouro recorre primeiro à poupança nacional, depois ao banco central, se ele responder ao Tesouro, e por fim ao exterior. Os credores estrangeiros definem a parcela em dólares.
+folder-issue-take = Você passa a decidir. A divisão começa pela que a dívida tem hoje.
 
 folder-posture-leave = Sair do ouro
-folder-posture-tip = O que o país faz quando a cobertura das reservas passa semanas abaixo do piso. Ao assumir, o governo começa por defender a paridade.
+folder-posture-tip = O que o país faz quando a cobertura das reservas passa semanas abaixo do piso.
+folder-posture-take = Você passa a decidir. O governo começa por defender a paridade.
 
 folder-controls-why = A pasta só fecha a fronteira ao capital quando segura a paridade sob controle cambial.
 folder-controls-means = O governo decide quando o capital pode entrar e sair.
@@ -52,16 +58,13 @@ gold-below-floor-folder = Abaixo do piso há { $weeks } { $weeks ->
     [one] semana
    *[other] semanas
 }.
-gold-choice-folder-title = Devolver o câmbio à pasta da Moeda
 gold-choice-folder-means = A pasta volta a decidir: sai do ouro abaixo do piso e volta a ele com inflação baixa e cobertura bastante.
-gold-choice-folder-confirm = Devolver o câmbio à pasta da Moeda vale na semana que vem. Um ponto de restauração é gravado antes.
 
 folder-trade = Pasta do Comércio
 folder-goods = Tarifa por bem
 folder-goods-tip = A tarifa que cada bem importado paga. Os pontos por parceiro somam-se a ela, e os acordos em vigor limitam o resultado.
 folder-goods-why = A pasta cobra de todos os bens a mesma tarifa, a da lei de comércio em vigor.
 folder-goods-means = Os bens que o governo não fixou seguem com a tarifa da lei de comércio.
-folder-goods-rule = Da pasta
 folder-goods-basis = Cada bem paga a tarifa da lei de comércio em vigor, que a pasta segue, ou a que o governo fixou. Os pontos de um parceiro somam-se à tarifa de cada bem, e os acordos em vigor limitam o resultado.
 folder-partners = Pontos por parceiro
 folder-partners-count = { $n ->
@@ -92,7 +95,7 @@ folder-offers-hint = Atos raros que uma pasta do governo só faz com a sua assin
 folder-offer-embargo = Embargo { A($country) }
 folder-offer-lift = Levantar o embargo { A($country) }
 folder-offer-devalue = Desvalorizar a moeda e ficar no ouro
-folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora e as exportações ficam mais baratas lá fora. O país continua no padrão-ouro.
+folder-offer-devalue-means = A paridade passa de { $from } para { $to } (1925 = 100), { $share } de uma vez, na semana que vem: a cobertura das reservas melhora. O país continua no padrão-ouro.
 folder-offer-by = Proposta da { $folder }, desde { $when }.
 folder-offer-why = Por quê
 folder-offer-changes = O que muda
@@ -102,6 +105,16 @@ folder-offer-refuse = Recusar
 outliner-folder-offer = Uma pasta do governo pede a sua assinatura. Clique para ver.
 
 folder-defence = Pasta da Defesa
+folder-defence-apart = Composição, escola, frete, expedição e economia de guerra também são da pasta. Você assume cada uma no lugar em que ela aparece, e elas não entram na conta.
+folder-composition-value = { $wheels } sobre rodas · { $tracks } em lagarta
+folder-composition-why = A pasta segue o que o país já sabe fazer: o alvo sobe com o equipamento que as fábricas dominam.
+folder-school-value = Turma normal, de graça
+folder-school-why = A cada ano sai das escolas uma turma de 1/{ $years } do corpo de oficiais, sem custo.
+folder-school-take = Você passa a decidir. O mesmo ritmo passa a custar { $cost } por semana do orçamento militar.
+folder-requisition-why = O exército toma até esta parte do frete de cada estado por onde passam as rotas.
+folder-expedition-value = { $men } homens
+folder-expedition-why = A pasta manda homens para cobrir 20 por mil da população que você segura na unidade (população hostil à ocupação). Na barra, o traço é a meta.
+folder-war-economy-tip = Parte dos níveis das fábricas civis de origem convertida, ou em conversão, para a indústria militar.
 folder-military-tip = Quanto do orçamento de bens do Estado compra bens militares. O resto compra bens civis. O teto militar paga a manutenção das forças, as encomendas e o depósito.
 folder-military-room = Teto militar nesta semana: { $room }.
 folder-military-why = A cada trimestre, a pasta dá um passo na direção do que a ameaça dos países hostis pede. Em guerra, dá um passo por mês, conforme o apoio à guerra.
@@ -174,9 +187,34 @@ folder-overview-some = { $n } de { $total } alavancas com você
 folder-overview-open = Abrir
 
 folder-treasury = Pasta da Fazenda
-folder-treasury-tax = O imposto de renda não entra na conta: sem alíquotas suas, ele ainda segue o calendário.
-folder-treasury-war-economy = A economia de guerra também não entra na conta.
+folder-treasury-back = Imposto de renda. { $tax }
+folder-treasury-war-economy = A economia de guerra, mais abaixo, é da Pasta da Defesa e não entra nesta conta.
 folder-treasury-basis = O decreto vale no mês seguinte e o efeito anda no ritmo real: contratar e demitir leva meses.
+
+folder-tax-tip = Quanto da renda de cada classe vai ao Tesouro: classe baixa, média e alta.
+folder-tax-class = { $base } × { $adjust } = { $now }
+folder-tax-class-cut = { $base } × { $adjust } → { $now }
+folder-tax-class-tip =
+    Conta da pasta: base de { $year }, { $base }, × correção { $adjust } = { $rule }. Em vigor: { $now }.
+    No máximo { $max } por classe.
+folder-tax-base = A alíquota base cresce um pouco por ano até 1975, igual em todos os países.
+folder-tax-why = Em janeiro, a pasta multiplica a alíquota base por uma correção, que depende do caixa, dos juros e da dívida.
+folder-tax-empty = Com as contas de hoje, a correção sobe de { $from } para { $to } em janeiro: o caixa do Tesouro está negativo.
+folder-tax-dear = Com as contas de hoje, a correção sobe de { $from } para { $to } em janeiro: os juros levam { $interest } da receita.
+folder-tax-climb = Com as contas de hoje, a correção sobe de { $from } para { $to } em janeiro: ela está abaixo de 1, e o caixa não passa da reserva.
+folder-tax-surplus = Com as contas de hoje, a correção desce de { $from } para { $to } em janeiro: sobra caixa, e os juros e a dívida são leves.
+folder-tax-down = Com as contas de hoje, a correção desce de { $from } para { $to } em janeiro: ela está acima de 1, a reserva está cheia, e os juros e a dívida são leves.
+folder-tax-held = Com as contas de hoje, a correção subiria em janeiro, mas a ordem contra a crise a segura em { $to }.
+folder-tax-still = Com as contas de hoje, a correção continua em { $to } em janeiro.
+folder-tax-back = Muda as alíquotas na hora:
+folder-tax-back-class = { $class }: { $from } → { $to }
+folder-tax-back-same = Devolver não muda as alíquotas de hoje. Em janeiro, a pasta volta a revê-las.
+folder-tax-below = Alguma alíquota em vigor ficou abaixo da conta: em janeiro, a queda do gasto militar ou a ordem contra a crise a segurou.
+folder-tax-over = Pedido: { $asked }. Cobrado: { $now }, o teto da lei “{ $law }”.
+folder-tax-at = No teto da lei “{ $law }”: o que passar de { $now } vira imposto sobre consumo.
+folder-tax-over-lost = O que passa do teto não é cobrado hoje: em janeiro ele deixou de virar imposto sobre consumo.
+folder-tax-ceiling = A lei de impostos limita as alíquotas ({ $caps }). O que o teto corta vira imposto sobre consumo, hoje de { $rate }.
+folder-tax-ceiling-own = Com alíquotas suas, esse imposto sobre consumo acaba em janeiro, ou quando nenhuma delas passar do teto.
 
 folder-payroll-tip = Servidores e clero pagos pelo Tesouro, por mil habitantes.
 folder-payroll-why = Servidores: { $servants }. Clero: { $clergy }. A cada mês a pasta contrata um décimo do que falta, e não demite.
@@ -206,3 +244,7 @@ folder-move-cap-up = { $when }, teto de déficit: de { $from } para { $to } do P
 folder-move-cap-down = { $when }, teto de déficit: de { $from } para { $to } do PIB por ano. { $why }
 folder-move-purchases = { $when }, compras do Estado: de { $from } para { $to } do orçamento. { $why }
 folder-motive-war-over = O país não está mais em guerra.
+
+## A marca no alto das pastas
+window-move = Mover a pasta
+window-move-tip = Arraste para mover; dois cliques devolvem ao lugar.

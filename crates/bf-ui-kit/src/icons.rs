@@ -39,7 +39,7 @@ pub enum Icon {
     Redo,
     Trash,
     /// The government's folders: a sheet of accounts, a crane, a bond, a steamer, scales, a helmet,
-    /// a seat of government.
+    /// a seat of government, a factory.
     Budget,
     Works,
     Bond,
@@ -47,6 +47,7 @@ pub enum Icon {
     Scales,
     Helmet,
     Government,
+    Factory,
     Swap,
     Check,
     /// Asks for attention.
@@ -105,6 +106,7 @@ impl Icon {
             Icon::Ship => include_image!("../../../assets/icons/ship.svg"),
             Icon::Scales => include_image!("../../../assets/icons/scales.svg"),
             Icon::Government => include_image!("../../../assets/icons/government.svg"),
+            Icon::Factory => include_image!("../../../assets/icons/factory.svg"),
             Icon::Helmet => include_image!("../../../assets/icons/helmet.svg"),
             Icon::Swap => include_image!("../../../assets/icons/swap.svg"),
         }
@@ -195,6 +197,29 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, side: f32, tip: &str, active: bool) 
         .on_hover_text(crate::components::tooltip_text(tip))
 }
 
+/// The cross of everything that closes, `side` wide. Two strokes, not a glyph: the same weight at
+/// every scale.
+pub fn close_mark(painter: &egui::Painter, c: egui::Pos2, side: f32, stroke: egui::Stroke) {
+    let h = side / 2.0;
+    painter.line_segment([c + Vec2::new(-h, -h), c + Vec2::new(h, h)], stroke);
+    painter.line_segment([c + Vec2::new(h, -h), c + Vec2::new(-h, h)], stroke);
+}
+
+/// The mark of everything that folds: a triangle that points down while open and to the side while
+/// folded.
+pub fn fold_mark(painter: &egui::Painter, c: egui::Pos2, open: bool, tint: Color32) {
+    let tip = if open {
+        [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
+    } else {
+        [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
+    };
+    painter.add(egui::Shape::convex_polygon(
+        tip.map(|(x, y)| c + Vec2::new(x, y)).to_vec(),
+        tint,
+        egui::Stroke::NONE,
+    ));
+}
+
 /// The close button of a window's header: an X drawn 16 px wide in a 32 px square, the size of
 /// the header's other buttons, with a fill on hover and on focus (the accent around it when
 /// focused). `label` ("Close") is what screen readers read; `tip` ("Close (Esc)") shows on hover.
@@ -223,9 +248,6 @@ pub fn close_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
             egui::StrokeKind::Inside,
         );
     }
-    // Two strokes, not a glyph: the same weight at every scale.
-    let c = rect.center();
-    let h = MARK / 2.0;
     let stroke = egui::Stroke::new(
         2.0,
         if hovered || focused {
@@ -234,10 +256,7 @@ pub fn close_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
             ink(ui).text_muted
         },
     );
-    ui.painter()
-        .line_segment([c + Vec2::new(-h, -h), c + Vec2::new(h, h)], stroke);
-    ui.painter()
-        .line_segment([c + Vec2::new(h, -h), c + Vec2::new(-h, h)], stroke);
+    close_mark(ui.painter(), rect.center(), MARK, stroke);
     response
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .on_hover_text(crate::components::tooltip_text(tip))

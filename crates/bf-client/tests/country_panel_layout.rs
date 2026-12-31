@@ -74,6 +74,7 @@ fn two_texts_that_show_never_overlap_unseen() {
         shown: egui::Rect::from_min_size(egui::pos2(x, 70.0), egui::vec2(100.0, 20.0)),
         figure: false,
         scrolled,
+        board: false,
     };
     let hits = |a, b| overlaps(&[a, b], "").len();
     assert_eq!(hits(label(false, 0.0), label(false, 50.0)), 1);

@@ -447,9 +447,9 @@ impl System<GameWorld> for TariffOffers {
 
     fn apply(&self, ctx: &TickCtx, changes: Self::Changes, world: &mut GameWorld) {
         for o in changes {
-            let table = &mut world.treaties.table;
-            let by_date = self.setup.clauses.even_peace;
-            if let Some(id) = table.propose_by(&o.from, &o.to, o.proposal, ctx.date, by_date)
+            let cat = &self.setup.clauses;
+            if let Some(id) =
+                crate::treaty_table::put(world, cat, &o.from, &o.to, o.proposal, ctx.date)
                 && !o.to_player
             {
                 crate::treaty_table::sign_now(world, &self.setup.clauses, id, ctx.date);

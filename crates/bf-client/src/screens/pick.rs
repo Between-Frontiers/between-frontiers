@@ -7,6 +7,7 @@ use bf_ui_kit::{
 };
 use egui::{Rect, Sense, Ui};
 
+use super::list_tools::{self, ListTools};
 use super::{country_panel, region};
 use crate::app::{Shared, Transition};
 use crate::map::MapMode;
@@ -43,9 +44,8 @@ pub struct State {
     /// Choosing another country in a saved campaign: the map shows the save's borders, and the
     /// choice is written to the campaign instead of starting one.
     switching: bool,
-    /// The list of countries, to choose by keyboard, while it is open; and what is typed in it.
+    /// The list of countries, to choose by keyboard, is open.
     finding: bool,
-    query: String,
 }
 
 impl State {
@@ -55,7 +55,6 @@ impl State {
             selected: None,
             switching: false,
             finding: false,
-            query: String::new(),
         }
     }
 
@@ -69,7 +68,7 @@ impl State {
             let born = crate::newborn::births(&session.world().borders.changes);
             world.apply_borders(&owners_of(session.world(), world), &born);
             // The save's own figures, not 1925's: a country born in the campaign has people.
-            world.live = crate::live::read(session.world(), session.clock().date)
+            world.live = crate::live::read(session.world(), session.clock().date, None)
                 .map(|f| crate::world::FigureTable::live(&world.countries, &f));
         }
         Self {
@@ -77,7 +76,6 @@ impl State {
             selected: None,
             switching: true,
             finding: false,
-            query: String::new(),
         }
     }
 
@@ -136,15 +134,17 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
     }
     let size = super::lens_panel::size(ui.ctx(), view.lens, rect.height() * 0.6);
     let origin = egui::pos2(rect.left() + 12.0, rect.bottom() - 12.0 - size.y);
-    super::lens_panel::show(
-        ui,
-        Rect::from_min_size(origin, size),
-        &shared.i18n,
-        world,
-        view,
-        world.start.year,
-        None,
-    );
+    let modes = Rect::from_min_size(origin, size);
+    let sidebar = if state.selected.is_some() {
+        SIDEBAR_W + space::LG
+    } else {
+        0.0
+    };
+    // A narrow screen has no room for the map modes beside the country's sheet: they wait for it
+    // to close, rather than going on under it.
+    if modes.right() <= rect.right() - sidebar {
+        super::lens_panel::show(ui, modes, &shared.i18n, world, view, world.start.year, None);
+    }
 
     // Back
     let back = Rect::from_min_size(
@@ -168,7 +168,7 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
             ));
             if crate::keys::pressed(ui, crate::keys::id::PICK_FIND, &find) {
                 state.finding = !state.finding;
-                state.query.clear();
+                list_tools::clear(ui.ctx(), "pick-countries");
             }
         })
         .response
@@ -182,11 +182,6 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
         ("pick-title", "pick-hint")
     };
     let (title, hint) = (shared.i18n.tr(title), shared.i18n.tr(hint));
-    let sidebar = if state.selected.is_some() {
-        SIDEBAR_W + space::LG
-    } else {
-        0.0
-    };
     let banner = banner_rect(rect, buttons, sidebar, |width| {
         let line = |text: &str, font| {
             let color = egui::Color32::PLACEHOLDER;
@@ -216,7 +211,7 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
 
     if crate::keys::fired(ui.ctx(), crate::keys::id::PICK_FIND) {
         state.finding = !state.finding;
-        state.query.clear();
+        list_tools::clear(ui.ctx(), "pick-countries");
     }
 
     // The list of countries, to choose by keyboard: type part of a name or the tag, Enter takes
@@ -233,40 +228,43 @@ pub fn show(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> 
         crate::keys::cover(ui, list);
         let owners: std::collections::BTreeSet<usize> =
             world.provinces.iter().filter_map(|p| p.owner).collect();
-        let q = state.query.trim().to_lowercase();
-        let mut found: Vec<(usize, String)> = owners
-            .iter()
-            .map(|&c| (c, names(c)))
-            .filter(|(c, name)| {
-                q.is_empty()
-                    || name.to_lowercase().contains(&q)
-                    || world.countries[*c].tag().to_lowercase() == q
-            })
-            .collect();
-        found.sort_by(|a, b| a.1.cmp(&b.1));
         region(ui, list.shrink(space::MD), |ui| {
             ui.spacing_mut().item_spacing.y = space::XS;
-            let field = bf_ui_kit::text_field(ui, &mut state.query, ui.available_width());
-            if !field.has_focus() && !field.lost_focus() {
-                field.request_focus();
+            let country = |c: &usize| &world.countries[*c];
+            let area = |c: &usize| country(c).area_km2 + country(c).colonial_area_km2;
+            let (found, field) = ListTools::new("pick-countries", owners.into_iter().collect())
+                .always()
+                .by_name()
+                .code(|c| country(c).tag().to_owned())
+                .filter(i18n.tr("list-countries-sovereign"), |c| {
+                    !country(c).is_subject()
+                })
+                .filter(i18n.tr("list-countries-subject"), |c| {
+                    country(c).is_subject()
+                })
+                .filter(i18n.tr("list-countries-colonies"), |c| {
+                    country(c).has_colonies()
+                })
+                .sort(i18n.tr("list-largest"), |a, b| area(b).total_cmp(&area(a)))
+                .show_field(ui, i18n, |c| names(*c));
+            if let Some(field) = field {
+                // A menu of the tools keeps the keyboard while it is open.
+                if !field.has_focus() && !field.lost_focus() && !egui::Popup::is_any_open(ui.ctx())
+                {
+                    field.request_focus();
+                }
+                let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if enter && let Some(c) = found.first() {
+                    state.selected = Some(*c);
+                    state.finding = false;
+                }
             }
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if enter && let Some((c, _)) = found.first() {
-                state.selected = Some(*c);
-                state.finding = false;
-            }
-            bf_ui_kit::caption(
-                ui,
-                &shared.i18n.tr_args(
-                    "pick-find-count",
-                    &[("n", bf_i18n::Arg::Num(found.len() as f64))],
-                ),
-            );
             egui::ScrollArea::vertical()
                 .id_salt("pick-countries")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for (k, (c, name)) in found.iter().enumerate() {
+                    for (k, c) in found.iter().enumerate() {
+                        let name = names(*c);
                         let row = ui.add(
                             egui::Button::selectable(state.selected == Some(*c), name.as_str())
                                 .truncate(),

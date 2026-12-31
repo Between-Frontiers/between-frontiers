@@ -7,6 +7,8 @@ game-version = Version { $version } · foundation phase
 number-thousands = { $value } thousand
 number-millions = { $value } million
 number-billions = { $value } billion
+number-millions-of = { $value } million
+number-billions-of = { $value } billion
 money-intl-dollars = ${ $value }
 date-long = { $month } { $day }, { $year }
 month-1 = January
@@ -370,6 +372,8 @@ research-set-goal = Set goal
 research-swap-goal = Change goal
 research-unset-goal = Clear goal
 research-queued = Queued
+research-after-block = After the block
+research-stops-here = The queue stops here
 research-now = Now
 research-no-goal = No goal: research goes to the cheapest open science today. Click a technology to set it.
 research-goal-reached = Goal reached: { $goal }. Research goes to the cheapest open science today.
@@ -379,7 +383,7 @@ research-queue-count = { $n ->
     [one] 1 technology
    *[other] { $n } technologies
 }
-research-queue-until = { $span } to the block
+research-queue-until = blocked ≈ { $year }
 research-queue-all = See the whole queue
 research-span-months = ≈ { $m ->
     [one] 1 month
@@ -398,33 +402,59 @@ research-span = ≈ { $y ->
 }
 research-span-century = over 100 years
 research-queue-rule = Research follows the order of the numbers. What is copied from abroad can shorten the time.
-research-queue-rule-stopped = At the block it goes to the cheapest open science.
+research-queue-rule-stopped = When blocked, research switches to the cheapest open science.
 research-queue-step = { $n } · { $name } · { $points } points · { $span }
 research-queue-sum = Total: { $points } points · { $span }
 research-queue-pace = { $science } of { $points } points a month go to new science.
-research-queue-early = Research ahead of its time costs more: { $list }.
-research-queue-early-one = { $name } before { $year }
+research-queue-early = The points already include the extra cost of research ahead of its time. It falls every year and ends three years before the prototype: { $list }.
+research-queue-early-one = { $name } in { $year }
 research-queue-by = by ≈ { $year }
 research-queue-year = ≈ { $year }
 research-points-to-science = { $points } points to reach science
 research-points-until-block = { $points } points to the block
 research-before = before: { $goal }
+research-undo-tip = Back to { $goal }. Lasts until the month turns.
 research-undo = undo
 research-needs-programme = Needs nuclear programme
 research-needs-programme-short = Needs programme
+research-programme-off = Nuclear programme off in this campaign
+research-programme-off-short = Programme off
 research-queue-blocked = Only a nuclear programme opens: { $list }. The click leads to it, in Government → Defence.
+research-queue-blocked-off = This campaign has no nuclear programme, and only one opens: { $list }.
 research-locked = Needs other technologies
+# The card of the tree: the stage reached and the one under way; "-short" where width is scarce.
+tech-card-unknown = Unknown, toward Science
+tech-card-unknown-short = Toward Science
+tech-card-science = Science, toward Prototype
+tech-card-science-short = At Science
+tech-card-practice-science = Science, toward Innovation
+tech-card-practice-science-short = At Science
+tech-card-prototype = Prototype, toward Industrial
+tech-card-prototype-short = At Prototype
+tech-card-industrial = Industrial, toward Diffused
+tech-card-industrial-short = At Industrial
+tech-card-innovation = Innovation, toward Diffused
+tech-card-innovation-short = At Innovation
+tech-card-diffused = Diffused
+tech-card-diffused-short = Diffused
+tech-card-year = hist. { $year }
 research-locked-short = Locked
 research-requires = Requires: { $list }
 research-unlocks = Unlocks: { $list }
+research-unlocks-mines = { $method } in { $n } mines
+research-unlocks-many = { $method } in { $n } buildings
 research-history = In history: prototype in { $demonstrated } (the year on the card), industry in { $industrialized }
+research-history-practice = In history: applied widely from { $industrialized }
+research-first-innovation = First applied in this game in { $year }
 research-first-industrial = First made at scale in this game in { $year }
 research-state-buyer = The state can be the first buyer
 research-level = Level { $n } · base ≈ { $cost } points
 research-level-short = Level { $n }
 research-cost = Level { $n } · base cost of { $cost } points to reach science
 research-cost-today = Level { $n } · costs { $cost } points today to reach science
-research-cost-early = Costs more before { $year }; without that, { $cost } points
+research-cost-turn = In its turn ({ $years }): { $points } points · { $span }
+research-as-goal = As the goal: { $takes }
+research-cost-early = Costs more before { $year }, { $ahead } years before the prototype ({ $prototype }); without the extra, { $cost } points
 research-zoom-in = Zoom in
 research-zoom-out = Zoom out
 research-fit = Fit
@@ -432,9 +462,89 @@ research-fit-hint = Show the whole tree
 research-all-fields = All fields
 research-fields-tip = Light one field on the tree
 
+# The state's order (tech_orders), beside the tree.
+order-title = State order
+order-why = The state pays a laboratory to take a technology already understood to the prototype and to industry. The country has one order at a time.
+order-close = Close the sheet
+order-stage = Stage today
+order-share = Money a year (% of GDP)
+order-share-tip =
+    The share of GDP the state pays a year.
+    It comes out of the state's other purchases, the forces' included. What the market does not deliver is not paid for.
+order-yearly = Up to { $money } a year, out of the state's other purchases
+order-yearly-mean = About { $mean } a year (at most { $money }), out of the state's other purchases
+order-priority = National priority
+order-priority-tip = The order holds some of the country's researchers: up to { $low } of the research points, or up to { $high } with priority. Other research slows down.
+order-without = No order
+order-if-cancelled = If cancelled today
+order-with = With the order
+order-prototype = Prototype
+order-industry = Industry
+order-sooner = Industry sooner by
+order-total = Total cost
+order-nothing = Nothing
+order-never = No date
+order-forecast-tip =
+    A forecast with today's GDP, research and purchases. It changes every month.
+    No date: it does not get there in the next 75 years.
+order-held = Research held
+order-held-value = up to { $share } of the points
+order-limit-money = Money holds it back: more of it brings the date closer.
+order-limit-money-most = Money holds it back, and the order already has the most it may.
+order-limit-people = Too few researchers hold it back: more money does not help. National priority holds more of them.
+order-limit-people-most = Too few researchers hold it back: neither money nor priority helps. More laboratories and universities train more.
+order-to-universities = Build universities
+order-limit-time = Only the time of the work holds it back: more money does not help.
+order-no-use = The order brings no date closer: the country gets there by itself just as soon.
+order-over-purchases = That is more than all the state buys in a year ({ $money }). See the Budget
+order-no-room = The nuclear programme already takes all the money the state may put into technology.
+order-to-programme = Open the nuclear programme
+order-replaces = It takes the place of the order under way ({ $tech }): its progress stays, and the { $spent } spent does not come back.
+order-sign = Sign the order
+order-change = Change the order
+order-cancel = Cancel the order
+order-cancel-keeps = Cancelling keeps the progress; the money spent does not come back.
+order-toward = Toward: { $stage }
+order-since = Since
+order-spent = Spent so far
+order-needs-science =
+    { $n ->
+        [one] The state orders only what science already explains. The science of { $tech } is missing.
+       *[other] The state orders only what science already explains. { $n } sciences are missing, { $tech } first.
+    }
+order-set-goal = Research { $tech }
+order-goal-set = It is already the research goal.
+order-needs-programme = The state orders only what science already explains, and part of that science only the nuclear programme reaches.
+order-bomb = Nuclear weapons are not ordered: the nuclear programme makes them.
+order-in-programme = The nuclear programme under way already works on this technology.
+order-done = The country already makes it at scale: there is nothing to order.
+order-done-practice = The whole country already applies it: there is nothing the state could add.
+order-school = This practice moves with school enrolment, not with an order.
+order-to-schools = Build schools
+order-programme-title = Public programme
+order-programme-why = The treasury pays for the service that applies this practice to reach more people. The country keeps one programme at a time.
+order-programme-priority-tip = The service reaches { $low } more of the people, or { $high } more with priority, which costs three times as much.
+order-programme-cost = Cost a year
+order-programme-yearly = { $money } · { $share } of GDP
+order-programme-reach = Added reach
+order-programme-pace = At this month's pace, { $stage }: { $when }.
+order-programme-pace-alone = Without the programme, { $stage }: { $when }.
+order-programme-sign = Open the programme
+order-programme-end = End the programme
+order-programme-keeps = Ending it keeps the progress; the money spent does not come back.
+order-hint = Click for the state to order it
+order-hint-programme = Click to open a public programme
+order-hint-later = The state may order it once the science is ready
+outliner-order = Order: { $tech }
+outliner-order-tip =
+    The state ordered { $tech }. Spent so far: { $spent }.
+    Click to change the money or cancel.
+outliner-programme-tip =
+    Public programme: { $tech }. Spent so far: { $spent }.
+    Click to change or end it.
+
 ## Government window
-bar-government = Government
-bar-economy = Economy: buildings and works
+bar-economy = Economy
 gov-tab-budget = Budget
 gov-tab-money = Money and debt
 gov-tab-laws = Laws
@@ -449,6 +559,10 @@ gov-folder-trade = Tariffs by good and by partner.
 gov-folder-laws = Laws in force and proposals.
 gov-folder-governing = Legitimacy, interest groups and movements.
 gov-folder-forces = Troops, orders and military service.
+folder-agendas = Entries open to a decision, treaties and monuments.
+folder-economy = Buildings, their methods, states and goods.
+folder-research-tip = The technology tree and the goal.
+folder-population = Who lives in the country, and how.
 gov-close = Close
 gov-coming = Not built yet.
 
@@ -632,20 +746,11 @@ laws-army-budget = Today's budget pays for { $men } men; the army does not grow 
 cmd-system-pick-find = Find a country by name
     .short = Find country
 pick-find = Find a country
-pick-find-count = { $n ->
-    [0] no country
-    [one] one country
-   *[other] { $n } countries
-    }
 
 ## Choosing a country by name (keyboard)
 find-country = Choose a country by name…
 find-country-cancel = Cancel
 find-country-change = change
-find-country-count = { $n ->
-    [one] 1 country
-   *[other] { $n } countries
-}
 cmd-window-scroll-down = Scroll the window down
     .short = Scroll ↓
 cmd-window-scroll-up = Scroll the window up
@@ -658,6 +763,15 @@ desk-telegram = Telegram
 desk-folder-1 = Debt
 desk-folder-2 = War
 desk-folder-3 = Treaties
+# What a click on each object opens or does.
+desk-due = Agendas: due { $date }
+desk-proposal = Proposal from { ART($name) }
+desk-call = Call from { ART($name) }
+desk-demand = Demand from { ART($name) }
+desk-bill = Laws: bill under way
+desk-pen = Draw on the map
+desk-sound-off = Turn the sound off
+desk-sound-on = Turn the sound on
 
 ## What each effect measures
 
@@ -722,6 +836,9 @@ loading-data-next = Read the data
 loading-world = Building the world
 loading-world-done = World built
 loading-world-next = Build the world
+loading-month = Working out the first month
+loading-month-done = First month worked out
+loading-month-next = Work out the first month
 loading-save = Opening the saved world
 loading-save-done = Saved world opened
 loading-save-next = Open the saved world

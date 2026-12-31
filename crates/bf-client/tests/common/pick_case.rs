@@ -30,6 +30,8 @@ pub fn until(h: &mut H, ok: impl Fn(&H) -> bool) -> bool {
         std::thread::sleep(Duration::from_millis(25));
         h.run_steps(1);
     }
+    // The snapshot may be newer than the frame: a click aims at what is drawn.
+    h.run_steps(2);
     true
 }
 
@@ -129,6 +131,11 @@ fn clear_spot(h: &H) -> Pos2 {
 /// Brings `texel` under the clear spot of the screen, and gives the spot.
 pub fn bring(h: &mut H, texel: Pos2) -> Pos2 {
     let spot = clear_spot(h);
+    bring_to(h, texel, spot)
+}
+
+/// Brings `texel` under `spot`, and gives where it is.
+pub fn bring_to(h: &mut H, texel: Pos2, spot: Pos2) -> Pos2 {
     let rect = h.ctx.content_rect();
     let v = h.state_mut().shared.map_view.as_mut().unwrap();
     let zoom = 4.0;
@@ -143,6 +150,10 @@ pub fn bring(h: &mut H, texel: Pos2) -> Pos2 {
 
 pub fn click_texel(h: &mut H, texel: Pos2, with: PointerButton) {
     let at = bring(h, texel);
+    click_at(h, at, with);
+}
+
+pub fn click_at(h: &mut H, at: Pos2, with: PointerButton) {
     h.event(Event::PointerMoved(at));
     h.run_steps(1);
     button(h, at, with, true);

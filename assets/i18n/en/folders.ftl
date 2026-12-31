@@ -7,12 +7,16 @@ folder-yours-count = { $n ->
     [1] 1 of { $total } levers is yours
    *[other] { $n } of { $total } levers are yours
 }; the folder decides the others.
-folder-directive = Directive: stay the course. A lever you take starts from today's value, and the folder goes on with the rest.
+folder-directive = Directive: stay the course.
 folder-directive-all-yours = The folder decides none of these levers until you hand one back.
 folder-count-bank = The policy rate is not in the count: the central bank is autonomous and decides it.
 folder-take-all = Take the folder
 folder-give-back-all = Hand the folder back
 folder-take = Take over
+folder-take-tip = You decide from now on. The lever starts from today's value.
+folder-give-back-tip = The folder decides this lever again, by its own rule.
+folder-take-all-tip = You decide those the folder holds today. Each starts from today's value.
+folder-give-back-all-tip = The folder decides them all again, by its own rules.
 folder-give-back = Hand back
 folder-seal-yours = Yours
 folder-seal-bank = Central bank
@@ -36,10 +40,12 @@ folder-rate-step = Half a point per click.
 folder-issue-order = At home first
 folder-issue-home = { $share } at home
 folder-issue-tip = The market where the treasury sells its new bonds.
-folder-issue-why = The treasury turns first to savings at home, then to the central bank, if it answers to the treasury, and last to lenders abroad. Foreign lenders set the share in dollars. Once you take it over, the split starts from the one the debt has today.
+folder-issue-why = The treasury turns first to savings at home, then to the central bank, if it answers to the treasury, and last to lenders abroad. Foreign lenders set the share in dollars.
+folder-issue-take = You decide from now on. The split starts from the one the debt has today.
 
 folder-posture-leave = Leave gold
-folder-posture-tip = What the country does when the reserves' cover spends weeks below the floor. Once taken over, the government starts by defending the parity.
+folder-posture-tip = What the country does when the reserves' cover spends weeks below the floor.
+folder-posture-take = You decide from now on. The government starts by defending the parity.
 
 folder-controls-why = The folder closes the border to capital only when it holds the parity behind exchange control.
 folder-controls-means = The government decides when capital may come and go.
@@ -52,16 +58,13 @@ gold-below-floor-folder = Below the floor for { $weeks } { $weeks ->
     [one] week
    *[other] weeks
 }.
-gold-choice-folder-title = Hand the exchange back to the money folder
 gold-choice-folder-means = The folder decides again: it leaves gold below the floor and returns with low inflation and enough cover.
-gold-choice-folder-confirm = Handing the exchange back to the money folder takes effect next week. A restore point is saved first.
 
 folder-trade = Trade folder
 folder-goods = Tariff by good
 folder-goods-tip = The tariff each imported good pays. The points by partner add to it, and the agreements in force cap the result.
 folder-goods-why = The folder charges every good the same tariff, the one of the trade law in force.
 folder-goods-means = The goods the government has not fixed keep the tariff of the trade law.
-folder-goods-rule = The folder's
 folder-goods-basis = Each good pays the tariff of the trade law in force, which the folder follows, or the rate the government fixed. A partner's points add to every good's tariff, and the agreements in force hold the result.
 folder-partners = Points by partner
 folder-partners-count = { $n ->
@@ -92,7 +95,7 @@ folder-offers-hint = Rare acts a government folder carries out only with your si
 folder-offer-embargo = Embargo on { ART($country) }
 folder-offer-lift = Lift the embargo on { ART($country) }
 folder-offer-devalue = Devalue and stay on gold
-folder-offer-devalue-means = The parity goes from { $from } to { $to } (1925 = 100), { $share } at once, next week: the reserves cover more of the money and exports get cheaper abroad. The country stays on the gold standard.
+folder-offer-devalue-means = The parity goes from { $from } to { $to } (1925 = 100), { $share } at once, next week: the reserves cover more of the money. The country stays on the gold standard.
 folder-offer-by = Proposed by the { $folder }, since { $when }.
 folder-offer-why = Why
 folder-offer-changes = What changes
@@ -102,6 +105,16 @@ folder-offer-refuse = Refuse
 outliner-folder-offer = A government folder asks for your signature. Click to see.
 
 folder-defence = Defence folder
+folder-defence-apart = Composition, school, freight, expedition and war economy also belong to the folder. You take each one where it appears, and they are not in the count.
+folder-composition-value = { $wheels } on wheels · { $tracks } on tracks
+folder-composition-why = The folder follows what the country already knows how to make: the target rises with the equipment its plants master.
+folder-school-value = Usual class, free
+folder-school-why = Each year the schools turn out a class of 1/{ $years } of the officer corps, at no cost.
+folder-school-take = You decide from now on. The same pace costs { $cost } a week from the military budget.
+folder-requisition-why = The army takes up to this share of the freight of every state its routes cross.
+folder-expedition-value = { $men } men
+folder-expedition-why = The folder sends men to cover 20 per thousand of the population you hold in the unit (population hostile to the occupation). On the bar, the mark is the goal.
+folder-war-economy-tip = Share of the levels of the civilian source plants converted, or being converted, to military industry.
 folder-military-tip = How much of the state's goods budget buys military goods. The rest buys civilian goods. The military ceiling pays for the forces' upkeep, the orders and the depot.
 folder-military-room = Military ceiling this week: { $room }.
 folder-military-why = Each quarter the folder takes a step towards what the threat of hostile countries asks for. At war it takes a step a month, by the support for the war.
@@ -174,9 +187,34 @@ folder-overview-some = { $n } of { $total } levers are yours
 folder-overview-open = Open
 
 folder-treasury = Treasury folder
-folder-treasury-tax = Income tax is not in the count: without rates of yours, it still follows the calendar.
-folder-treasury-war-economy = The war economy is not in the count either.
+folder-treasury-back = Income tax. { $tax }
+folder-treasury-war-economy = The war economy, further down, belongs to the Defence folder and is not in this count.
 folder-treasury-basis = A decree holds from the next month and the effect moves at the real pace: hiring and firing take months.
+
+folder-tax-tip = How much of each class's income goes to the treasury: lower, middle and upper class.
+folder-tax-class = { $base } × { $adjust } = { $now }
+folder-tax-class-cut = { $base } × { $adjust } → { $now }
+folder-tax-class-tip =
+    The folder's sum: base for { $year }, { $base }, × correction { $adjust } = { $rule }. In force: { $now }.
+    At most { $max } per class.
+folder-tax-base = The base rate grows a little each year until 1975, the same in every country.
+folder-tax-why = In January the folder multiplies the base rate by a correction, which depends on the cash, the interest and the debt.
+folder-tax-empty = With today's accounts, the correction rises from { $from } to { $to } in January: the treasury's cash is negative.
+folder-tax-dear = With today's accounts, the correction rises from { $from } to { $to } in January: interest takes { $interest } of the revenue.
+folder-tax-climb = With today's accounts, the correction rises from { $from } to { $to } in January: it is below 1, and the cash is no higher than the reserve.
+folder-tax-surplus = With today's accounts, the correction falls from { $from } to { $to } in January: there is cash to spare, and the interest and the debt are light.
+folder-tax-down = With today's accounts, the correction falls from { $from } to { $to } in January: it is above 1, the reserve is full, and the interest and the debt are light.
+folder-tax-held = With today's accounts, the correction would rise in January, but the order against the crisis holds it at { $to }.
+folder-tax-still = With today's accounts, the correction stays at { $to } in January.
+folder-tax-back = Changes the rates at once:
+folder-tax-back-class = { $class }: { $from } → { $to }
+folder-tax-back-same = Handing it back does not change today's rates. In January the folder reviews them again.
+folder-tax-below = Some rate in force is below the sum: in January, the fall in military spending or the order against the crisis held it down.
+folder-tax-over = Asked: { $asked }. Charged: { $now }, the ceiling of the law “{ $law }”.
+folder-tax-at = At the ceiling of the law “{ $law }”: what goes over { $now } becomes a tax on consumption.
+folder-tax-over-lost = What is over the ceiling is not charged today: in January it stopped becoming a tax on consumption.
+folder-tax-ceiling = The tax law limits the rates ({ $caps }). What the ceiling cuts becomes a tax on consumption, { $rate } today.
+folder-tax-ceiling-own = With rates of yours, that tax on consumption ends in January, or when none of them is over its ceiling.
 
 folder-payroll-tip = Servants and clergy paid by the treasury, per thousand people.
 folder-payroll-why = Servants: { $servants }. Clergy: { $clergy }. Each month the folder hires a tenth of what is missing, and it never fires.
@@ -206,3 +244,7 @@ folder-move-cap-up = { $when }, deficit cap: from { $from } to { $to } of GDP a 
 folder-move-cap-down = { $when }, deficit cap: from { $from } to { $to } of GDP a year. { $why }
 folder-move-purchases = { $when }, state purchases: from { $from } to { $to } of the budget. { $why }
 folder-motive-war-over = The country is no longer at war.
+
+## The mark at the top of the folders
+window-move = Move the folder
+window-move-tip = Drag to move; two clicks put it back in its place.

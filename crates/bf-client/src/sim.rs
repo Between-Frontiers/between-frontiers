@@ -11,6 +11,7 @@ use bf_sim::game::{GameCommand, Session};
 use bf_sim::research::Stage;
 use laplace_schelling::calendar::Date;
 
+use crate::forces_view::week_of;
 use crate::journal::Journal;
 use crate::live::LiveFigures;
 use crate::save_writer::{InFlight, SaveWriter};
@@ -27,11 +28,19 @@ const BATCH_BUDGET: Duration = Duration::from_millis(50);
 pub struct Snapshot {
     pub date: Date,
     pub tick: u64,
+    /// Commands whose effect it shows ([`SimHandle::sent`] counts those sent).
+    pub applied: u64,
     pub paused: bool,
+    /// Why the clock stopped by itself; empty while it runs, or when the player stopped it.
+    pub stopped: Vec<crate::urgent::Urgent>,
     /// 1 to 5.
     pub speed: u8,
     /// Short state hash, refreshed when the game pauses and on the first of each month.
     pub hash: String,
+    /// Which figures are still a forecast of the campaign's first month.
+    pub foreseen: Option<crate::forecast::Foreseen>,
+    /// The orders of the first weeks that wait for their day, and from when one given now counts.
+    pub waiting: Arc<crate::waiting::Waiting>,
     /// Tag the world says the player controls.
     pub player: Option<String>,
     /// Where the player's country stands in research; `None` without research data.
@@ -39,16 +48,20 @@ pub struct Snapshot {
     /// Share of the demand for each local good (`Catalogue::local` order: electricity,
     /// transport) met in each map state (index = state id − 1), `-1` where no region runs.
     pub local: std::sync::Arc<Vec<[f32; 2]>>,
-    /// Country figures for the HUD, read on the first snapshot and then once a month; `None`
+    /// Country figures for the HUD, read on the first snapshot and then once a week; `None`
     /// without an economy.
     pub figures: Option<Arc<LiveFigures>>,
     /// The player's treasury, currency and debt, read at every publication; `None` without a
     /// player or an economy.
     pub government: Option<Arc<crate::government::GovernmentView>>,
+    /// The treasury's weeks as this session saw them close.
+    pub weeks: Arc<crate::budget_weeks::BudgetWeeks>,
     /// The player's laws, interest groups and movements; `None` without the politics data.
     pub laws: Option<Arc<crate::laws_view::Live>>,
     /// The economic crisis that closed this month, and how many months it lasted.
     pub slump_over: Option<u32>,
+    /// The literacy campaign that ran its years and ended this month.
+    pub campaign_ended: Option<Arc<crate::campaign_view::Ended>>,
     /// The player's journal, read on the first snapshot and then once a month; `None` without
     /// a player, an economy or the rules.
     pub journal: Option<Arc<crate::journal::Journal>>,
@@ -81,21 +94,27 @@ pub struct Snapshot {
     pub crises: Option<Arc<crate::crisis_view::CrisisView>>,
     /// The demand the player is drafting, weighed as its target would weigh it.
     pub crisis_draft: Option<Arc<crate::crisis_view::DraftWeighing>>,
-    /// The player's public works and what could be built, read once a month and when the queue
+    /// The player's public works and what could be built, read once a week and when the queue
     /// or its order changes (the government's works tab).
     pub works: Option<Arc<crate::works_view::WorksView>>,
-    /// The player's buildings, state by state, read once a month and when the works queue
+    /// What the lens of works shows; `None` while it is closed.
+    pub build: Option<Arc<crate::build_lens::LensView>>,
+    /// What the lens of trade shows; `None` while it is closed.
+    pub trade_lens: Option<Arc<crate::trade_lens::LensView>>,
+    /// What the player's agreements on tariffs did to its trade.
+    pub deals: Option<Arc<crate::trade_deals::Deals>>,
+    /// The player's buildings, state by state, read once a week and when the works queue
     /// changes (the economy window).
     pub buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
-    /// The player's market good by good, read once a month (the economy window's goods tab).
+    /// The player's market good by good, read once a week (the economy window's goods tab).
     pub goods: Option<Arc<crate::goods_view::GoodsView>>,
-    /// Every state's figures, read once a month (the state panel).
+    /// Every state's figures, read once a week (the state panel).
     pub states: Option<Arc<crate::state_view::StatesView>>,
     /// The power lines and the systems they make, read once a month; `None` with them off.
     pub power: Option<Arc<crate::power_view::PowerView>>,
     /// The monuments of the player's states; `None` with `monuments` off.
     pub monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
-    /// The production methods of the player's buildings, read once a month (the economy
+    /// The production methods of the player's buildings, read once a week (the economy
     /// window).
     pub methods: Option<Arc<crate::methods_view::MethodsView>>,
     /// The blocs, read once a month, for the "Blocs" lens.
@@ -120,8 +139,13 @@ pub struct Snapshot {
     /// The player's drawn fronts and divisions (switch `fronts`), read when they change or a
     /// week goes by; `None` with the rule off or no war.
     pub fronts: Option<Arc<crate::fronts_view::FrontsView>>,
+    /// The player's army by contingents (switch `contingents`), for the Defence folder: at war
+    /// the reading of the fronts itself. `None` where it is in divisions.
+    pub army: Option<Arc<crate::fronts_view::FrontsView>>,
     /// Who holds what in every war, for the map's war lens; `None` with no war.
     pub control: Option<Arc<crate::war_view::ControlView>>,
+    /// The occupied states of every war, read weekly and when they change hands.
+    pub occupation: Option<Arc<crate::occupation_view::OccupationView>>,
     /// Every country's exchange regime, for the gold standard's lens.
     pub gold_map: Option<Arc<Vec<crate::gold_view::MapCountry>>>,
     /// The negotiation table of the player's country, read when the table changes and weekly;
@@ -129,6 +153,11 @@ pub struct Snapshot {
     pub treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     /// The proposal the player is drafting on the table, weighed.
     pub treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
+    /// The changes of the borders that named the player's country and were refused in the last
+    /// month: which it was among all of the campaign's, the day and the change.
+    pub refused: Arc<Vec<(usize, Date, bf_sim::borders::op::Operation)>>,
+    /// The works and the lines the player asked for that the simulation did not take.
+    pub dropped: Arc<Vec<crate::refusals::Refusal>>,
 }
 
 /// What the decision to free land shows.
@@ -145,7 +174,7 @@ pub struct LiberationView {
 }
 
 fn liberation_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<LiberationView>>,
 ) -> Option<Arc<LiberationView>> {
@@ -201,31 +230,46 @@ pub struct ResearchView {
     pub firsts: Vec<[i32; 5]>,
     /// The country runs a nuclear programme: the programme-only technologies are open to it.
     pub programme: bool,
+    /// The campaign has nuclear programmes at all: without the war there is none to start.
+    pub programmes: bool,
     /// Points each unknown technology asks for, less what the world already knows of it
     /// (`research_pace::costs`).
     pub costs: Vec<f64>,
     pub date: Date,
     /// Who holds the focus; `None` with the folders off.
     pub folder: Option<crate::folder_view::FocusFolder>,
+    /// The technologies the state may order; `None` with the rule off.
+    pub orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
 }
 
-fn research_view(session: &Session, rules: &Rules) -> Option<ResearchView> {
+fn research_view(
+    session: &Seen<'_>,
+    rules: &Rules,
+    orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
+) -> Option<ResearchView> {
     let w = session.world();
     let tag = session.player()?;
     let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let r = &w.research;
+    let progress = r.progress.get(c)?;
+    let tree = rules.as_ref()?.tree.as_deref()?;
+    let (stages, progress) = (r.stage.get(c)?.iter().zip(progress).zip(&tree.techs))
+        .map(|((&stage, &done), tech)| {
+            let (stage, done) = tech.shown(stage, done);
+            (stage, done.to_f64_lossy() as f32)
+        })
+        .unzip();
     Some(ResearchView {
-        stages: r.stage.get(c)?.clone(),
-        progress: r
-            .progress
-            .get(c)?
-            .iter()
-            .map(|p| p.to_f64_lossy() as f32)
-            .collect(),
+        stages,
+        progress,
         focus: r.focus.get(c).copied().flatten(),
         points: r.points.get(c).map_or(0.0, |p| p.to_f64_lossy() as f32),
         firsts: r.firsts.clone(),
         programme: w.war.nuclear.of(c as u16).is_some(),
+        programmes: rules
+            .as_ref()
+            .and_then(|r| r.fight.as_ref())
+            .is_some_and(|f| f.programme.is_some()),
         costs: rules
             .as_ref()
             .and_then(|r| r.tree.as_ref())
@@ -236,22 +280,33 @@ fn research_view(session: &Session, rules: &Rules) -> Option<ResearchView> {
             .as_ref()
             .filter(|r| r.switches.folder_delegation)
             .map(|r| crate::folder_view::focus(w, c, r.ai_mobilise.is_some())),
+        orders,
     })
 }
 
 pub enum Command {
     SetPaused(bool),
+    /// Whether the clock stops when an answer becomes urgent (`urgent`); it starts on.
+    PauseUrgent(bool),
     /// The country the "Influence" lens looks at (`None`: the lens is off).
     LensFocus(Option<String>),
     /// The demand the player is drafting, to be weighed (`None`: no draft).
     CrisisDraft(Option<(String, bf_sim::treaty::Proposal)>),
     /// The proposal the player is drafting on the negotiation table, to be weighed: the other
     /// party and the proposal (`None`: no draft).
-    TreatyDraft(Option<(String, bf_sim::treaty::Proposal)>),
+    TreatyDraft(Option<crate::treaty_view::Draft>),
+    /// What the player looks at in the lens of works (`None`: it is closed).
+    BuildAsk(Option<crate::build_lens::Ask>),
+    /// What the player looks at in the lens of trade (`None`: it is closed).
+    TradeAsk(Option<crate::trade_lens::Ask>),
+    /// Orders of the lens of works, by the queue as it is when they run.
+    Build(crate::build_orders::BuildOrder),
     SetSpeed(u8),
     Issue(GameCommand),
     /// Cancels orders of forces, if the queue is still the one the player saw.
     CancelOrders(crate::orders_view::Cancel),
+    /// Takes back an order that waits for its day (`waiting`), by its number.
+    Undo(u64),
     /// Writes the engine save to the files of `flight`, the same bytes to each; replies with the
     /// error text on failure.
     Save {
@@ -263,6 +318,9 @@ pub enum Command {
 
 /// What the snapshot reads with the world: the rules the session runs.
 pub type Rules = Option<bf_sim::game::Rules>;
+
+#[cfg(test)]
+mod cost;
 
 pub struct SimHandle {
     commands: Sender<Command>,
@@ -276,17 +334,28 @@ fn short(hash: &laplace_schelling::StateHash) -> String {
     hash.to_string().chars().take(12).collect()
 }
 
-/// The month's figures, read again only when the month changed since `last`.
+/// The country figures, read again when a week closed or the month changed since `last`. The
+/// media and what each state bought and sold, which the map draws again, stay the month's.
 fn figures_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<LiveFigures>>,
+    week_closed: bool,
 ) -> Option<Arc<LiveFigures>> {
     let date = session.clock().date;
-    match last {
-        Some(f) if f.month == (date.year, date.month) => Some(Arc::clone(f)),
-        _ => crate::live::read(session.world(), date)
+    let last = last.as_ref();
+    let month = last.filter(|f| f.month == (date.year, date.month));
+    match month {
+        Some(f) if !week_closed => Some(Arc::clone(f)),
+        _ => crate::live::read(session.world(), date, last.map(|f| &**f))
             .map(|mut l| {
+                // Before its first reading too: the tip says the line is coming.
+                l.paced |= rules.as_ref().is_some_and(|r| r.switches.economic_crisis);
+                if let Some(f) = month {
+                    l.media.clone_from(&f.media);
+                    l.traded = Arc::clone(&f.traded);
+                    return l;
+                }
                 let r = rules.as_ref();
                 l.media = crate::live::media(
                     session.world(),
@@ -303,20 +372,25 @@ fn figures_of(
 }
 
 /// The building of the monuments and the weeks each one in works takes at least, by region.
-fn monuments_pace(session: &Session, r: &bf_sim::game::Rules) -> Option<(u16, Vec<(u32, u16)>)> {
+fn monuments_pace(session: &Seen<'_>, r: &bf_sim::game::Rules) -> Option<(u16, Vec<(u32, u16)>)> {
     let setup = r.monuments.as_ref()?;
     Some((setup.kind, setup.pace(&session.world().monuments)))
 }
 
 /// The journal, read again only when what `last` says holds no more ([`Journal::holds`]).
 fn journal_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<Journal>>,
+    trade: Option<crate::works_forecast::Trade>,
 ) -> Option<Arc<Journal>> {
     let date = session.clock().date;
+    let w = session.world();
+    let player = session.player();
+    let ci = player.and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t));
+    let programme = ci.is_some_and(|c| crate::journal::programme_under_way(w, c));
     match last {
-        Some(j) if j.holds(date) => Some(Arc::clone(j)),
+        Some(j) if j.holds(date) && j.programme == programme => Some(Arc::clone(j)),
         _ => {
             let r = rules.as_ref()?;
             let pace = monuments_pace(session, r);
@@ -338,6 +412,8 @@ fn journal_of(
                 crisis_works: r.switches.crisis_works,
                 risk_band: r.capital.as_deref().map(|c| c.risk_band),
                 slow: pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
+                switches: &r.switches,
+                trade,
             };
             crate::journal::read(session.world(), session.player(), date, rules).map(Arc::new)
         }
@@ -346,7 +422,7 @@ fn journal_of(
 
 /// The month's population view, read again only when the month changed since `last`.
 fn population_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::population::PopulationView>>,
 ) -> Option<Arc<crate::population::PopulationView>> {
@@ -377,7 +453,7 @@ fn population_of(
 }
 
 fn ledger_of(
-    session: &Session,
+    session: &Seen<'_>,
     last: &Option<Arc<crate::ledger_view::LedgerView>>,
 ) -> Option<Arc<crate::ledger_view::LedgerView>> {
     let date = session.clock().date;
@@ -392,7 +468,7 @@ fn ledger_of(
 }
 
 fn influence_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::influence_view::InfluenceView>>,
 ) -> Option<Arc<crate::influence_view::InfluenceView>> {
@@ -416,7 +492,7 @@ fn influence_of(
 /// The month's forces of the player, read again when the month changed since `last`; every week in
 /// a mobilization or at war with a rule whose numbers move by the week (`forces_view::week_read`).
 fn forces_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::forces_view::ForcesView>>,
 ) -> Option<Arc<crate::forces_view::ForcesView>> {
@@ -442,13 +518,18 @@ fn forces_of(
             bf_sim::war::budget::at_war(w, ci),
             crate::forces_view::week_read(w, peace, ci, date),
             level,
+            crate::forces_view::decided(w, ci),
         ))
+    };
+    let read = |f: &crate::forces_view::ForcesView| {
+        let level = f.levels.as_ref().map(|l| l.now);
+        Some((f.stock, f.at_war, f.week, level, f.decided))
     };
     match last {
         Some(f)
             if f.month == (date.year, date.month)
                 && choices(f)
-                && now() == Some((f.stock, f.at_war, f.week, f.levels.as_ref().map(|l| l.now)))
+                && now() == read(f)
                 // The January that sizes the army runs on its first Monday, not on the 1st.
                 && f.by_class
                     .as_ref()
@@ -586,7 +667,7 @@ fn forces_of(
 /// takes the demand off the list).
 /// H2: the player's historical entries, read again when the month or the player changed.
 fn history_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::history_view::HistoryView>>,
 ) -> Option<Arc<crate::history_view::HistoryView>> {
@@ -632,7 +713,7 @@ fn history_of(
 }
 
 fn demands_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::demands_view::DemandsView>>,
 ) -> Option<Arc<crate::demands_view::DemandsView>> {
@@ -658,7 +739,7 @@ fn demands_of(
 
 /// The units by community, read again on a new month or when a grant was given.
 fn status_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::status_view::StatusView>>,
 ) -> Option<Arc<crate::status_view::StatusView>> {
@@ -681,9 +762,59 @@ fn status_of(
     .map(Arc::new)
 }
 
-/// What a snapshot carries that is read once a month, or when it changed.
+/// What the views read: the campaign's own world or, until its first accounts close, the same
+/// world with the forecast laid over it ([`crate::forecast`]).
+#[derive(Clone, Copy)]
+struct Seen<'a> {
+    world: &'a bf_sim::game::GameWorld,
+    clock: laplace_schelling::Clock,
+    player: Option<&'a str>,
+}
+
+impl<'a> Seen<'a> {
+    fn of(session: &'a Session, foreseen: Option<&'a bf_sim::game::GameWorld>) -> Self {
+        Self {
+            world: foreseen.unwrap_or_else(|| session.world()),
+            clock: session.clock(),
+            player: session.player(),
+        }
+    }
+
+    fn world(&self) -> &'a bf_sim::game::GameWorld {
+        self.world
+    }
+
+    fn clock(&self) -> laplace_schelling::Clock {
+        self.clock
+    }
+
+    fn player(&self) -> Option<&'a str> {
+        self.player
+    }
+}
+
+/// The campaign's world with what the forecast still stands for, and what that is.
+fn foreseen_of(
+    session: &Session,
+    extras: &Extras,
+) -> (
+    Option<bf_sim::game::GameWorld>,
+    Option<crate::forecast::Foreseen>,
+) {
+    let Some(f) = &extras.forecast else {
+        return (None, None);
+    };
+    let world = f.over(session.world());
+    let on = world.as_ref().map(|_| f.stands(session.world()));
+    (world, on)
+}
+
+/// What a snapshot carries that is read once a month or a week, or when it changed.
 #[derive(Clone, Default)]
 struct Monthly {
+    /// The week it was read in ([`week_of`]).
+    week: i64,
+    holding: Option<Arc<crate::laws_view::Holding>>,
     figures: Option<Arc<LiveFigures>>,
     journal: Option<Arc<Journal>>,
     population: Option<Arc<crate::population::PopulationView>>,
@@ -701,12 +832,18 @@ struct Monthly {
     crises: Option<Arc<crate::crisis_view::CrisisView>>,
     crisis_draft: Option<Arc<crate::crisis_view::DraftWeighing>>,
     works: Option<Arc<crate::works_view::WorksView>>,
+    build: Option<Arc<crate::build_lens::LensView>>,
+    trade_lens: Option<Arc<crate::trade_lens::LensView>>,
+    deals: Option<Arc<crate::trade_deals::Deals>>,
+    /// Last week's construction points, kept when the views are read again after a command.
+    works_trade: Option<crate::works_forecast::Trade>,
     buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
     goods: Option<Arc<crate::goods_view::GoodsView>>,
     states: Option<Arc<crate::state_view::StatesView>>,
     power: Option<Arc<crate::power_view::PowerView>>,
     monuments: Option<Arc<crate::monuments_view::MonumentsView>>,
     methods: Option<Arc<crate::methods_view::MethodsView>>,
+    tech_orders: Option<Arc<crate::tech_orders_view::OrdersView>>,
     agreements: Option<Arc<crate::agreements_view::AgreementsView>>,
     trade: Option<Arc<crate::trade_view::TradeView>>,
     closed_trade: Arc<Vec<(u16, u16)>>,
@@ -715,16 +852,20 @@ struct Monthly {
     war: Option<Arc<crate::war_view::WarView>>,
     fleet: Option<Arc<crate::fleet_view::FleetScreen>>,
     fronts: Option<Arc<crate::fronts_view::FrontsView>>,
+    army: Option<Arc<crate::fronts_view::FrontsView>>,
     control: Option<Arc<crate::war_view::ControlView>>,
+    occupation: Option<Arc<crate::occupation_view::OccupationView>>,
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
     slump: SlumpTrack,
+    campaign: crate::campaign_view::CampaignTrack,
+    weeks: Arc<crate::budget_weeks::BudgetWeeks>,
 }
 
 /// The economic crisis of the player's country as this session saw it. The simulation forgets a
 /// crisis that closed: only who watched it close knows, and a save opened later does not.
-#[derive(Clone, Default)]
-struct SlumpTrack {
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct SlumpTrack {
     player: Option<String>,
     /// The month the open one began.
     open: Option<(i32, u8)>,
@@ -733,7 +874,7 @@ struct SlumpTrack {
 }
 
 impl SlumpTrack {
-    fn read(session: &Session, journal: Option<&Journal>, last: &Self) -> Self {
+    fn read(session: &Seen<'_>, journal: Option<&Journal>, last: &Self) -> Self {
         let player = session.player().map(str::to_owned);
         let Some(j) = journal else {
             return Self::default();
@@ -754,11 +895,14 @@ impl SlumpTrack {
     }
 }
 
-/// The player's works, read again on a new month or when the queue or its order changed.
+/// The player's works, read again when a week closed, on a new month or when the queue or
+/// its order changed.
 fn works_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::works_view::WorksView>>,
+    trade: Option<crate::works_forecast::Trade>,
+    week_closed: bool,
 ) -> Option<Arc<crate::works_view::WorksView>> {
     let date = session.clock().date;
     let w = session.world();
@@ -766,7 +910,8 @@ fn works_of(
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     match last {
         Some(v)
-            if v.month == (date.year, date.month)
+            if !week_closed
+                && v.month == (date.year, date.month)
                 && v.signature == crate::works_view::signature(w, ci) =>
         {
             Some(Arc::clone(v))
@@ -782,17 +927,84 @@ fn works_of(
                 date,
                 &r.switches,
                 pace.as_ref().map(|(kind, of)| (*kind, of.as_slice())),
+                last.as_deref(),
+                trade,
             )
             .map(Arc::new)
         }
     }
 }
 
-/// The player's buildings, read again on a new month or when the works queue changed.
+/// What the lens of works shows of what the player looks at.
+fn build_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    extras: &Extras,
+    works: Option<&crate::works_view::WorksView>,
+    last: &Option<Arc<crate::build_lens::LensView>>,
+) -> Option<Arc<crate::build_lens::LensView>> {
+    let ask = extras.build.as_ref()?;
+    let w = session.world();
+    let tag = session.player()?;
+    let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    let r = rules.as_ref()?;
+    let pace = monuments_pace(session, r);
+    let slow = pace.as_ref().map(|(kind, of)| (*kind, of.as_slice()));
+    crate::build_lens::read(
+        w,
+        ci,
+        r,
+        session.clock().date,
+        (works?, slow),
+        ask,
+        extras.built,
+        last.as_deref(),
+    )
+    .map(Arc::new)
+}
+
+/// What the player's agreements on tariffs did, read again on a new week or when one changed.
+fn deals_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::trade_deals::Deals>>,
+) -> Option<Arc<crate::trade_deals::Deals>> {
+    let (w, tag, date) = (session.world(), session.player()?, session.clock().date);
+    match last {
+        Some(v) if crate::trade_deals::fresh(v, w, tag, date) => Some(Arc::clone(v)),
+        _ => crate::trade_deals::read(w, tag, date, rules.as_ref()?).map(Arc::new),
+    }
+}
+
+/// What the lens of trade shows, read again with the week, the question and the player's table.
+fn trade_lens_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    extras: &Extras,
+    last: &Option<Arc<crate::trade_lens::LensView>>,
+) -> Option<Arc<crate::trade_lens::LensView>> {
+    let ask = extras.trade.as_ref()?;
+    let (w, tag, date) = (session.world(), session.player()?, session.clock().date);
+    if let Some(v) = last
+        && crate::trade_lens::fresh(v, w, tag, date, ask)
+    {
+        return Some(Arc::clone(v));
+    }
+    let src = crate::trade_lens::Sources {
+        rules: rules.as_ref()?,
+        clauses: table_catalogue(rules),
+        peace: peace_rules(rules),
+    };
+    crate::trade_lens::read(w, tag, date, &src, ask).map(Arc::new)
+}
+
+/// The player's buildings, read again when a week closed, on a new month or when the works queue
+/// changed.
 fn buildings_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::buildings_view::BuildingsView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::buildings_view::BuildingsView>> {
     let date = session.clock().date;
     let w = session.world();
@@ -800,7 +1012,9 @@ fn buildings_of(
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
     let queue = w.econ.markets.get(ci).map_or(0, |m| m.queue.len());
     match last {
-        Some(v) if v.month == (date.year, date.month) && v.queue == queue => Some(Arc::clone(v)),
+        Some(v) if !week_closed && v.month == (date.year, date.month) && v.queue == queue => {
+            Some(Arc::clone(v))
+        }
         _ => {
             let r = rules.as_ref()?;
             crate::buildings_view::read(w, tag, &r.catalogue, date).map(Arc::new)
@@ -808,26 +1022,28 @@ fn buildings_of(
     }
 }
 
-/// The player's market by good, read again on a new month.
+/// The player's market by good, read again when a week closed or on a new month.
 fn goods_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::goods_view::GoodsView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::goods_view::GoodsView>> {
     let date = session.clock().date;
     match last {
-        Some(v) if v.month == (date.year, date.month) => Some(Arc::clone(v)),
+        Some(v) if !week_closed && v.month == (date.year, date.month) => Some(Arc::clone(v)),
         _ => {
             let r = rules.as_ref()?;
             let tag = session.player()?;
-            crate::goods_view::read(session.world(), tag, &r.catalogue, date).map(Arc::new)
+            crate::goods_view::read(session.world(), tag, &r.catalogue, r.tree.as_deref(), date)
+                .map(Arc::new)
         }
     }
 }
 
 /// The monuments of the player's states, read again on a new month or when one begins or ends.
 fn monuments_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::monuments_view::MonumentsView>>,
 ) -> Option<Arc<crate::monuments_view::MonumentsView>> {
@@ -851,15 +1067,16 @@ fn monuments_of(
     }
 }
 
-/// Every state's figures, read again on a new month.
+/// Every state's figures, read again when a week closed or on a new month.
 fn states_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::state_view::StatesView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::state_view::StatesView>> {
     let date = session.clock().date;
     match last {
-        Some(v) if v.month == (date.year, date.month) => Some(Arc::clone(v)),
+        Some(v) if !week_closed && v.month == (date.year, date.month) => Some(Arc::clone(v)),
         _ => {
             let r = rules.as_ref()?;
             crate::state_view::read(session.world(), &r.catalogue, date, &r.switches).map(Arc::new)
@@ -869,7 +1086,7 @@ fn states_of(
 
 /// The power lines of the world, read again on a new month.
 fn power_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::power_view::PowerView>>,
 ) -> Option<Arc<crate::power_view::PowerView>> {
@@ -888,17 +1105,31 @@ fn power_of(
     }
 }
 
-/// The player's production methods, read again on a new month.
+/// The technologies the player's state may order and those it did.
+fn tech_orders_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::tech_orders_view::OrdersView>>,
+) -> Option<Arc<crate::tech_orders_view::OrdersView>> {
+    let w = session.world();
+    let tag = session.player()?;
+    let c = w.countries.iter().position(|(_, c)| c.tag == tag)?;
+    crate::tech_orders_view::read(w, rules.as_ref()?, session.clock().date, c, last)
+}
+
+/// The player's production methods, read again when a week closed or on a new month.
 fn methods_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::methods_view::MethodsView>>,
+    week_closed: bool,
 ) -> Option<Arc<crate::methods_view::MethodsView>> {
     let date = session.clock().date;
     let tag = session.player()?;
     match last {
         Some(v)
-            if v.month == (date.year, date.month)
+            if !week_closed
+                && v.month == (date.year, date.month)
                 && v.tag == tag
                 && v.fixed == crate::methods_view::fixed_now(session.world(), tag) =>
         {
@@ -912,18 +1143,16 @@ fn methods_of(
                 &r.catalogue,
                 r.tree.as_deref(),
                 date,
-                r.switches.fixed_methods,
-                r.switches.gradual_switches,
+                &r.switches,
             )
             .map(Arc::new)
         }
     }
 }
 
-/// The player's wars, read again when the fighting changed or a week went by.
 /// The player's drawn fronts, read again when they change or a week went by.
 fn fronts_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::fronts_view::FrontsView>>,
 ) -> Option<Arc<crate::fronts_view::FrontsView>> {
@@ -938,8 +1167,30 @@ fn fronts_of(
     }
 }
 
+/// The player's contingents: those of `fronts`, or the reading at peace.
+fn army_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    fronts: &Option<Arc<crate::fronts_view::FrontsView>>,
+    last: &Option<Arc<crate::fronts_view::FrontsView>>,
+) -> Option<Arc<crate::fronts_view::FrontsView>> {
+    if let Some(v) = fronts {
+        return v.in_contingents().then(|| Arc::clone(v));
+    }
+    let r = rules.as_ref()?;
+    let setup = r.fight.as_deref()?;
+    let (military, _) = r.war.as_ref()?;
+    let days = session.clock().date.to_days();
+    let (world, tag) = (session.world(), session.player()?);
+    match last {
+        Some(v) if crate::fronts_view::army_fresh(v, world, tag, days) => Some(Arc::clone(v)),
+        _ => crate::fronts_view::read_army(world, tag, setup, military, days).map(Arc::new),
+    }
+}
+
+/// The player's wars, read again when the fighting changed or a week went by.
 fn war_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::war_view::WarView>>,
 ) -> Option<Arc<crate::war_view::WarView>> {
@@ -994,7 +1245,7 @@ fn war_of(
 
 /// The player's navy, read again when its task forces or the week changed.
 fn fleet_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::fleet_view::FleetScreen>>,
 ) -> Option<Arc<crate::fleet_view::FleetScreen>> {
@@ -1017,7 +1268,7 @@ fn fleet_of(
 
 /// The control of every war, read again when it changed.
 fn control_of(
-    session: &Session,
+    session: &Seen<'_>,
     last: &Option<Arc<crate::war_view::ControlView>>,
 ) -> Option<Arc<crate::war_view::ControlView>> {
     let now = crate::war_view::read_control(session.world())?;
@@ -1027,26 +1278,49 @@ fn control_of(
     }
 }
 
-/// Every country's trade by partner, read again on a new month.
+/// The occupied states, read again when a week went by or they changed hands.
+fn occupation_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::occupation_view::OccupationView>>,
+) -> Option<Arc<crate::occupation_view::OccupationView>> {
+    let r = rules.as_ref()?;
+    let (setup, (military, _)) = (r.fight.as_deref()?, r.war.as_ref()?);
+    let days = session.clock().date.to_days();
+    let w = session.world();
+    match last {
+        Some(v) if crate::occupation_view::fresh(v, w, setup, days) => Some(Arc::clone(v)),
+        _ => crate::occupation_view::read(w, setup, military, days).map(Arc::new),
+    }
+}
+
+/// Every country's trade by partner, read again on a new month or with another tariff in force.
 fn trade_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::trade_view::TradeView>>,
 ) -> Option<Arc<crate::trade_view::TradeView>> {
     let date = session.clock().date;
     let secession = rules.as_ref().is_some_and(|r| r.switches.secession_trade);
+    let duties = rules.as_ref().and_then(|r| r.duties.as_deref());
+    let w = session.world();
     match last {
-        Some(t) if t.month == (date.year, date.month) => Some(Arc::clone(t)),
+        Some(t)
+            if t.month == (date.year, date.month)
+                && crate::trade_view::same_tariffs(t, w, duties) =>
+        {
+            Some(Arc::clone(t))
+        }
         _ => {
             let geography = rules.as_ref().and_then(|r| r.trade.as_deref());
-            crate::trade_view::read(session.world(), date, secession, geography).map(Arc::new)
+            crate::trade_view::read(w, date, secession, geography, duties).map(Arc::new)
         }
     }
 }
 
 /// The pairs whose trade is closed, the same value while they are the same.
 fn closed_trade_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Arc<Vec<(u16, u16)>>,
 ) -> Arc<Vec<(u16, u16)>> {
@@ -1063,7 +1337,7 @@ fn closed_trade_of(
 
 /// The player's tariffs, read again when a week went by or the table or the rule changed.
 fn tariffs_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::tariff_view::TariffView>>,
 ) -> Option<Arc<crate::tariff_view::TariffView>> {
@@ -1093,7 +1367,7 @@ fn peace_cooldown(r: &bf_sim::game::Rules) -> Option<u32> {
 
 /// The player's agreements, read again when they changed or the month turned.
 fn agreements_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::agreements_view::AgreementsView>>,
 ) -> Option<Arc<crate::agreements_view::AgreementsView>> {
@@ -1143,10 +1417,19 @@ pub struct Extras {
     /// The demand being drafted: target and proposal.
     pub draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal being drafted on the negotiation table: the other party and the proposal.
-    pub treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    pub treaty_draft: Option<crate::treaty_view::Draft>,
+    /// What the player looks at in the lens of trade.
+    pub trade: Option<crate::trade_lens::Ask>,
+    /// What the player looks at in the lens of works, and the lots that can be taken back.
+    pub build: Option<crate::build_lens::Ask>,
+    pub built: usize,
     /// What the relations' measures need, with the switch `relations`: the setup and the
     /// communities' table.
     pub relations: Option<RelationsInput>,
+    /// The first accounts foreseen, until the campaign's own close.
+    pub forecast: Option<crate::forecast::Forecast>,
+    /// What an earlier session saw of the same campaign, up to this state.
+    pub watched: Option<crate::watched::Watched>,
 }
 
 /// The fixed inputs of `bf_sim::relations::measure`.
@@ -1276,7 +1559,7 @@ impl PartialEq for RelationsView {
 
 /// The relations' measures, read again on a new month.
 fn relations_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     extras: &Extras,
     last: &Option<Arc<RelationsView>>,
@@ -1432,12 +1715,13 @@ fn peace_rules(rules: &Rules) -> crate::treaty_view::Peace {
             .map_or(0, |c| c.rules.support.end_years),
         own_victory: r.switches.ai_peace,
         today: None,
+        answers: None,
     }
 }
 
 /// The player's negotiation table, read again when it changed or a week went by.
 fn treaty_table_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::treaty_view::TableView>>,
 ) -> Option<Arc<crate::treaty_view::TableView>> {
@@ -1460,23 +1744,24 @@ fn treaty_table_of(
 
 /// The draft on the table, weighed again when the draft or the table changed.
 fn treaty_draft_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     extras: &Extras,
     table: &Option<Arc<crate::treaty_view::TableView>>,
     last: &Monthly,
 ) -> Option<Arc<crate::treaty_view::Weighed>> {
-    let (other, proposal) = extras.treaty_draft.as_ref()?;
+    let (other, proposal, answers) = extras.treaty_draft.as_ref()?;
     let cat = table_catalogue(rules)?;
     if let (Some(v), Some(t), Some(lt)) = (&last.treaty_draft, table, &last.treaty_table)
         && v.other == *other
         && v.proposal == *proposal
+        && v.answers == *answers
         && t.signature == lt.signature
     {
         return Some(Arc::clone(v));
     }
     let me = session.player()?;
-    Some(Arc::new(crate::treaty_view::weigh(
+    let mut weighed = crate::treaty_view::weigh(
         session.world(),
         cat,
         me,
@@ -1485,14 +1770,20 @@ fn treaty_draft_of(
         true,
         crate::treaty_view::Peace {
             today: Some(session.clock().date),
+            answers: *answers,
             ..peace_rules(rules)
         },
-    )))
+    );
+    if weighed.bar == Some(crate::treaty_view::Bar::Country) {
+        let setup = rules.as_ref().and_then(|r| r.fight.as_ref());
+        weighed.standing = setup.and_then(|s| crate::war_view::standing(session.world(), s, other));
+    }
+    Some(Arc::new(weighed))
 }
 
 /// The player's crises, read again when the conflicts changed since `last`.
 fn crises_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<crate::crisis_view::CrisisView>>,
 ) -> Option<Arc<crate::crisis_view::CrisisView>> {
@@ -1541,7 +1832,7 @@ fn escalation_rule(r: &bf_sim::game::Rules) -> Option<bf_sim::shadow::Escalation
 
 /// The draft's weighing, again when the draft or the conflicts changed.
 fn draft_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     extras: &Extras,
     last: &Option<Arc<crate::crisis_view::DraftWeighing>>,
@@ -1581,7 +1872,7 @@ fn draft_of(
 
 /// The influence around the lens's country: the player's own view when it is the player.
 fn lens_influence_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     focus: Option<&str>,
     player: &Option<Arc<crate::influence_view::InfluenceView>>,
@@ -1605,7 +1896,7 @@ fn lens_influence_of(
 
 /// The blocs, read again when the month or the borders changed since `last`.
 fn blocs_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     extras: &Extras,
     last: &Option<Arc<crate::blocs_view::BlocsView>>,
@@ -1631,7 +1922,7 @@ fn blocs_of(
 
 /// The owners, read again only when a border operation ran since `last`.
 fn owners_of(
-    session: &Session,
+    session: &Seen<'_>,
     rules: &Rules,
     last: &Option<Arc<bf_sim::borders::op::OwnersView>>,
 ) -> Option<Arc<bf_sim::borders::op::OwnersView>> {
@@ -1648,14 +1939,60 @@ fn owners_of(
     }
 }
 
+/// The schooling rules and the base price of a primary pupil-year.
+fn schooling_of(rules: &Rules) -> Option<(&bf_sim::demography::education::EducationRules, f64)> {
+    let r = rules.as_ref()?;
+    let price = (r.catalogue.goods.iter())
+        .find(|g| g.key == "schooling")
+        .map_or(0.0, |g| g.base_price.to_f64_lossy());
+    r.education.as_deref().map(|e| (e, price))
+}
+
 impl Monthly {
-    fn read(session: &Session, rules: &Rules, extras: &Extras, last: &Monthly) -> Self {
+    fn watched(&self) -> crate::watched::Watched {
+        crate::watched::Watched {
+            weeks: Arc::clone(&self.weeks),
+            slump: self.slump.clone(),
+            campaign: self.campaign.clone(),
+        }
+    }
+
+    fn read(
+        session: &Seen<'_>,
+        rules: &Rules,
+        extras: &Extras,
+        weeks: Arc<crate::budget_weeks::BudgetWeeks>,
+        last: &Monthly,
+    ) -> Self {
+        let week = week_of(session.clock().date);
+        let week_closed = week != last.week;
+        let fronts = fronts_of(session, rules, &last.fronts);
         let influence = influence_of(session, rules, &last.influence);
         let treaty_table = treaty_table_of(session, rules, &last.treaty_table);
         let forces = forces_of(session, rules, &last.forces);
         let levels = forces.as_ref().and_then(|f| f.levels.as_ref());
-        let journal = journal_of(session, rules, &last.journal).map(|j| j.with_levels(levels));
+        let works = works_of(session, rules, &last.works, last.works_trade, week_closed);
+        let works_trade = works.as_ref().map(|w| w.trade);
+        let campaign = crate::campaign_view::CampaignTrack::read(
+            session.world(),
+            session.player(),
+            session.clock().date,
+            schooling_of(rules),
+            &last.campaign,
+        );
+        let journal = journal_of(session, rules, &last.journal, works_trade)
+            .map(|j| j.with_levels(levels).with_campaign(campaign.view.as_ref()));
         Self {
+            week,
+            campaign,
+            weeks,
+            holding: crate::laws_view::Holding::read(
+                session.world(),
+                rules.as_ref(),
+                session.player(),
+                session.clock().date,
+                last.holding.as_ref(),
+            ),
             slump: SlumpTrack::read(session, journal.as_deref(), &last.slump),
             treaty_draft: treaty_draft_of(session, rules, extras, &treaty_table, last),
             treaty_table,
@@ -1669,13 +2006,18 @@ impl Monthly {
             blocs: blocs_of(session, rules, extras, &last.blocs),
             crises: crises_of(session, rules, &last.crises),
             crisis_draft: draft_of(session, rules, extras, &last.crisis_draft),
-            works: works_of(session, rules, &last.works),
-            buildings: buildings_of(session, rules, &last.buildings),
-            goods: goods_of(session, rules, &last.goods),
-            states: states_of(session, rules, &last.states),
+            works_trade,
+            build: build_of(session, rules, extras, works.as_deref(), &last.build),
+            trade_lens: trade_lens_of(session, rules, extras, &last.trade_lens),
+            deals: deals_of(session, rules, &last.deals),
+            works,
+            buildings: buildings_of(session, rules, &last.buildings, week_closed),
+            goods: goods_of(session, rules, &last.goods, week_closed),
+            states: states_of(session, rules, &last.states, week_closed),
             power: power_of(session, rules, &last.power),
             monuments: monuments_of(session, rules, &last.monuments),
-            methods: methods_of(session, rules, &last.methods),
+            methods: methods_of(session, rules, &last.methods, week_closed),
+            tech_orders: tech_orders_of(session, rules, &last.tech_orders),
             agreements: agreements_of(session, rules, &last.agreements),
             trade: trade_of(session, rules, &last.trade),
             closed_trade: closed_trade_of(session, rules, &last.closed_trade),
@@ -1683,9 +2025,11 @@ impl Monthly {
             relations: relations_of(session, rules, extras, &last.relations),
             war: war_of(session, rules, &last.war),
             fleet: fleet_of(session, rules, &last.fleet),
-            fronts: fronts_of(session, rules, &last.fronts),
+            army: army_of(session, rules, &fronts, &last.army),
+            fronts,
             control: control_of(session, &last.control),
-            figures: figures_of(session, rules, &last.figures),
+            occupation: occupation_of(session, rules, &last.occupation),
+            figures: figures_of(session, rules, &last.figures, week_closed),
             journal,
             population: population_of(session, rules, &last.population),
             demands: demands_of(session, rules, &last.demands),
@@ -1706,10 +2050,42 @@ impl Monthly {
     }
 }
 
+/// Whether an operation changes what country `tag` holds, or who it answers to.
+fn names(op: &bf_sim::borders::op::Operation, tag: &str) -> bool {
+    use bf_sim::borders::op::Operation as Op;
+    match op {
+        Op::Transfer { from, to, .. } => from == tag || to == tag,
+        Op::Secede { from, overlord, .. } => from == tag || overlord.as_deref() == Some(tag),
+        Op::Annex { from, into, .. } => from == tag || into == tag,
+        Op::Status { tag: t, overlord } => t == tag || overlord.as_deref() == Some(tag),
+        Op::Dissolve { from, .. } => from == tag,
+        Op::Terms { .. } => false,
+    }
+}
+
+/// The refused border operations of [`Snapshot::refused`].
+fn refused_of(session: &Seen<'_>) -> Vec<(usize, Date, bf_sim::borders::op::Operation)> {
+    let Some(tag) = session.player() else {
+        return Vec::new();
+    };
+    let today = session.clock().date.to_days();
+    let all = session.world().borders.refused.iter().enumerate();
+    // The list is in the order of the days: only its end is recent.
+    let recent = all
+        .rev()
+        .take_while(|(_, r)| today - r.date.to_days() <= crate::notices::NEWS_DAYS);
+    let mut out: Vec<_> = recent
+        .filter(|(_, r)| names(&r.op, tag))
+        .map(|(n, r)| (n, r.date, r.op.clone()))
+        .collect();
+    out.reverse();
+    out
+}
+
 fn snapshot_of(
-    session: &Session,
-    paused: bool,
-    speed: u8,
+    session: &Seen<'_>,
+    foreseen: Option<crate::forecast::Foreseen>,
+    (paused, speed): (bool, u8),
     hash: String,
     monthly: Monthly,
     rules: &Rules,
@@ -1717,15 +2093,21 @@ fn snapshot_of(
     Snapshot {
         date: session.clock().date,
         tick: session.clock().tick,
+        applied: 0,
         paused,
+        stopped: Vec::new(),
         speed,
         hash,
+        foreseen,
+        waiting: Arc::default(),
         player: session.player().map(str::to_owned),
-        research: research_view(session, rules),
+        research: research_view(session, rules, monthly.tech_orders),
         local: Arc::new(local_view(session)),
         figures: monthly.figures,
         journal: monthly.journal,
+        weeks: monthly.weeks,
         slump_over: monthly.slump.over.map(|(_, months)| months),
+        campaign_ended: monthly.campaign.ended,
         population: monthly.population,
         demands: monthly.demands,
         history: monthly.history,
@@ -1741,6 +2123,9 @@ fn snapshot_of(
         crises: monthly.crises,
         crisis_draft: monthly.crisis_draft,
         works: monthly.works,
+        build: monthly.build,
+        trade_lens: monthly.trade_lens,
+        deals: monthly.deals,
         buildings: monthly.buildings,
         goods: monthly.goods,
         states: monthly.states,
@@ -1755,9 +2140,13 @@ fn snapshot_of(
         war: monthly.war,
         fleet: monthly.fleet,
         fronts: monthly.fronts,
+        army: monthly.army,
         control: monthly.control,
+        occupation: monthly.occupation,
         treaty_table: monthly.treaty_table,
         treaty_draft: monthly.treaty_draft,
+        refused: Arc::new(refused_of(session)),
+        dropped: Arc::default(),
         gold_map: crate::gold_view::map(
             session.world(),
             rules.as_ref().and_then(|r| r.gold.as_deref()),
@@ -1768,17 +2157,14 @@ fn snapshot_of(
             session.player(),
             session.clock().date,
             rules.as_ref().and_then(|r| r.catalogue.research),
-            rules.as_ref().and_then(|r| {
-                let price = r
-                    .catalogue
-                    .goods
-                    .iter()
-                    .find(|g| g.key == "schooling")
-                    .map_or(0.0, |g| g.base_price.to_f64_lossy());
-                r.education.as_deref().map(|e| (e, price))
-            }),
+            schooling_of(rules),
         )
         .map(|mut g| {
+            if foreseen.is_some_and(|f| f.accounts)
+                && g.accounts == crate::government::Accounts::Settled
+            {
+                g.accounts = crate::government::Accounts::Foreseen;
+            }
             // The purchases' view needs the catalogue, which the government's reading has not.
             g.purchases = purchases_of(session, rules);
             let w = session.world();
@@ -1787,9 +2173,34 @@ fn snapshot_of(
                 .and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t))
                 .and_then(|ci| {
                     let r = rules.as_ref()?;
-                    crate::gold_view::read(w, ci, r.gold.as_deref(), r.capital.as_deref())
+                    crate::gold_view::read(
+                        w,
+                        ci,
+                        r.gold.as_deref(),
+                        r.capital.as_deref(),
+                        session.clock().date.year,
+                    )
                 });
             g.folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
+            g.tax = session
+                .player()
+                .filter(|_| g.folders)
+                .and_then(|t| w.countries.iter().position(|(_, c)| c.tag == t))
+                .and_then(|ci| {
+                    let on = &rules.as_ref()?.switches;
+                    let held = on.crisis_works && w.crisis_orders.of(ci).hold_taxes;
+                    let rule = crate::tax_view::Switches {
+                        climb_back: on.taxes_climb_back,
+                        come_down: on.taxes_come_down,
+                    };
+                    let year = session.clock().date.year + 1;
+                    Some(crate::tax_view::outlook(
+                        w.econ.markets.get(ci)?,
+                        year,
+                        rule,
+                        held,
+                    ))
+                });
             g.folder = session
                 .player()
                 .filter(|_| g.folders)
@@ -1897,6 +2308,7 @@ fn snapshot_of(
         .map(Arc::new),
         laws: crate::laws_view::Live::read(session.world(), session.player())
             .map(|l| l.on(session.world(), session.clock().date))
+            .map(|l| l.held(monthly.holding))
             .map(|l| {
                 let r = rules.as_ref();
                 match r.and_then(|r| Some((r.politics.as_deref()?, r.tree.as_deref()?))) {
@@ -1931,7 +2343,7 @@ fn snapshot_of(
 }
 
 /// The player's purchases lever (D3), read with the government's view.
-fn purchases_of(session: &Session, rules: &Rules) -> Option<bf_sim::econ::levers::PurchasesView> {
+fn purchases_of(session: &Seen<'_>, rules: &Rules) -> Option<bf_sim::econ::levers::PurchasesView> {
     let w = session.world();
     let tag = session.player()?;
     let ci = w.countries.iter().position(|(_, c)| c.tag == tag)?;
@@ -1942,7 +2354,7 @@ fn purchases_of(session: &Session, rules: &Rules) -> Option<bf_sim::econ::levers
     ))
 }
 
-fn local_view(session: &Session) -> Vec<[f32; 2]> {
+fn local_view(session: &Seen<'_>) -> Vec<[f32; 2]> {
     let regions = &session.world().econ.regions;
     let n = regions
         .iter()
@@ -1988,19 +2400,28 @@ impl SimHandle {
     pub fn start(
         session: Session,
         rules: Rules,
-        extras: Extras,
+        mut extras: Extras,
         repaint: impl Fn() + Send + 'static,
     ) -> Self {
-        let monthly = Monthly::read(&session, &rules, &extras, &Monthly::default());
+        let watched = extras.watched.take().unwrap_or_default();
+        let mut weeks = crate::budget_weeks::BudgetWeeks::kept(&session, &watched.weeks);
+        if let Some(f) = &extras.forecast {
+            Arc::make_mut(&mut weeks).foresee(&f.weeks);
+        }
+        let (foreseen, on) = foreseen_of(&session, &extras);
+        let seen = Seen::of(&session, foreseen.as_ref());
+        let last = Monthly {
+            slump: watched.slump,
+            campaign: watched.campaign,
+            ..Monthly::default()
+        };
+        let monthly = Monthly::read(&seen, &rules, &extras, weeks, &last);
         let hash = short(&session.state_hash());
-        let snapshot = Arc::new(Mutex::new(snapshot_of(
-            &session,
-            true,
-            2,
-            hash,
-            monthly.clone(),
-            &rules,
-        )));
+        let mut first = snapshot_of(&seen, on, (true, 2), hash, monthly.clone(), &rules);
+        first.waiting = Arc::new(crate::waiting::Waiting::read(&session));
+        tell_tax(&mut first, None);
+        drop(foreseen);
+        let snapshot = Arc::new(Mutex::new(first));
         let (tx, rx) = channel();
         let answered = Arc::new(AtomicU64::new(0));
         let shown = (Arc::clone(&snapshot), Arc::clone(&answered));
@@ -2020,6 +2441,17 @@ impl SimHandle {
     /// a time that depends on how busy the machine is.
     pub fn settled(&self) -> bool {
         self.answered.load(Ordering::Acquire) >= self.sent.load(Ordering::Relaxed)
+    }
+
+    /// How many commands the snapshot shows. Read before [`Self::snapshot`], the same count and
+    /// the same day mean the same game: what was read from it still holds.
+    pub fn answered(&self) -> u64 {
+        self.answered.load(Ordering::Acquire)
+    }
+
+    /// How many commands were sent.
+    pub fn sent(&self) -> u64 {
+        self.sent.load(Ordering::Relaxed)
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -2055,21 +2487,15 @@ impl SimHandle {
     /// Asks the simulation thread for a save; the answer comes on the returned channel, so
     /// the interface keeps drawing meanwhile.
     pub fn save_later(&self, path: PathBuf, label: String) -> Receiver<Result<(), String>> {
-        self.save_to(path, Vec::new(), label)
+        self.save_to(InFlight::to(vec![path]), label)
     }
 
-    /// [`Self::save_later`] writing the same save to `path` and to each of `copies`: the world is
+    /// [`Self::save_later`] writing the same save to every file of `flight`: the world is
     /// serialised once.
-    pub fn save_to(
-        &self,
-        path: PathBuf,
-        copies: Vec<PathBuf>,
-        label: String,
-    ) -> Receiver<Result<(), String>> {
+    pub fn save_to(&self, flight: InFlight, label: String) -> Receiver<Result<(), String>> {
         let (reply, answer) = channel();
-        let paths = std::iter::once(path).chain(copies).collect();
         self.send(Command::Save {
-            flight: InFlight::to(paths),
+            flight,
             label,
             reply,
         });
@@ -2082,18 +2508,67 @@ struct Control {
     /// Commands applied since the start.
     applied: u64,
     paused: bool,
+    /// Whether an urgent answer stops the clock, and those that stopped it now.
+    pause_urgent: bool,
+    stopped: Vec<crate::urgent::Urgent>,
     speed: u8,
     /// A command changed what the interface shows.
     changed: bool,
     /// The played country changed: the monthly views are read again now.
     reread: bool,
+    /// When the last order came that only the views read for every snapshot tell in full
+    /// ([`light`]); the others are read again when the orders stop.
+    late: Option<Instant>,
+    /// When the first of those orders came: a button held gives them without a rest.
+    late_since: Option<Instant>,
+    /// The income tax as the player last asked for it, above the law's ceilings or not: the world
+    /// keeps only what is charged.
+    // TODO: once `Budget::tax_rates` keeps what the player asked for and the ceiling is applied
+    // where it is read, drop this field and read `GovernmentView::tax_asked` from the world.
+    tax_asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>,
+    /// The currency and the reserves as the weeks went by.
+    gold_weeks: crate::gold_weeks::GoldWeeks,
     /// The influence lens's country, as the last `LensFocus` set it.
     focus: Option<String>,
     /// The demand being drafted, as the last `CrisisDraft` set it.
     draft: Option<(String, bf_sim::treaty::Proposal)>,
     /// The proposal on the negotiation table, as the last `TreatyDraft` set it.
-    treaty_draft: Option<(String, bf_sim::treaty::Proposal)>,
+    treaty_draft: Option<crate::treaty_view::Draft>,
+    /// What the player looks at in the lens of works, as the last `BuildAsk` set it.
+    build: Option<crate::build_lens::Ask>,
+    /// What the player looks at in the lens of trade, as the last `TradeAsk` set it.
+    trade: Option<crate::trade_lens::Ask>,
+    /// The lots it put in the queue that can be taken back.
+    built: Vec<crate::build_orders::Lot>,
+    /// The orders of works and of lines not taken.
+    refusals: crate::refusals::Watch,
+    /// The keys of the buildings, by index in the catalogue.
+    buildings: Vec<String>,
     writer: SaveWriter,
+}
+
+/// The answers the player owes within the week.
+fn urgent_now(session: &Session) -> Vec<crate::urgent::Urgent> {
+    session.player().map_or_else(Vec::new, |me| {
+        crate::urgent::waiting(session.world(), me, session.clock().date)
+    })
+}
+
+/// How long without another [`light`] order before the other views are read again.
+const ORDERS_REST: Duration = Duration::from_millis(400);
+
+/// How long they may wait with the days stopped, the orders resting or not: until then the other
+/// screens still show the accounts of the rate before.
+const ORDERS_WAIT: Duration = Duration::from_millis(600);
+
+/// The fastest speed at which they are read again at the orders' rest: above it the month, which
+/// reads them too, comes within seconds.
+const REST_READS_TO: u8 = 2;
+
+/// Whether the order shows in the government's view, read for every snapshot: given in a row,
+/// with the button held, it must not stop the days to read all the others.
+fn light(c: &GameCommand) -> bool {
+    matches!(c, GameCommand::SetTaxRates { .. })
 }
 
 /// The commands of a cancel, by the player's queue as it is now.
@@ -2106,13 +2581,17 @@ fn cancel_orders(session: &Session, cancel: &crate::orders_view::Cancel) -> Vec<
 }
 
 /// Applies one command.
-fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
+fn apply(session: &mut Session, ctl: &mut Control, monthly: &Monthly, command: Command) {
     ctl.applied += 1;
     match command {
         Command::SetPaused(p) => {
             ctl.paused = p;
+            if !p {
+                ctl.stopped.clear();
+            }
             ctl.changed = true;
         }
+        Command::PauseUrgent(on) => ctl.pause_urgent = on,
         Command::SetSpeed(s) => {
             ctl.speed = s.clamp(1, 5);
             ctl.changed = true;
@@ -2129,6 +2608,24 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
                 ctl.changed = true;
             }
         }
+        Command::BuildAsk(ask) => {
+            if ctl.build != ask {
+                ctl.build = ask;
+                ctl.changed = true;
+            }
+        }
+        Command::TradeAsk(ask) => {
+            if ctl.trade != ask {
+                ctl.trade = ask;
+                ctl.changed = true;
+            }
+        }
+        Command::Build(order) => {
+            crate::build_orders::run(session, &mut ctl.built, order);
+            ctl.refusals.after(session, None, &ctl.buildings);
+            ctl.reread = true;
+            ctl.changed = true;
+        }
         Command::LensFocus(tag) => {
             if ctl.focus != tag {
                 ctl.focus = tag;
@@ -2138,8 +2635,24 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
         // Holds at once, even paused (`Session::submit_as`): every view is read again and a
         // snapshot goes out now, so the screen shows the decision in the next frame.
         Command::Issue(c) => {
+            match &c {
+                GameCommand::SetTaxRates { tag, rates } if session.player() == Some(tag) => {
+                    ctl.tax_asked = *rates;
+                }
+                GameCommand::ChoosePlayer { .. } => ctl.tax_asked = None,
+                _ => {}
+            }
+            if light(&c) {
+                let now = Instant::now();
+                ctl.late = Some(now);
+                ctl.late_since.get_or_insert(now);
+            } else {
+                ctl.reread = true;
+            }
+            let line = crate::refusals::line_of(&c);
+            ctl.refusals.before(&c);
             session.submit(c);
-            ctl.reread = true;
+            ctl.refusals.after(session, line, &ctl.buildings);
             ctl.changed = true;
         }
         // Checked here, between two ticks: nothing moves the queue before the commands hold.
@@ -2150,22 +2663,46 @@ fn apply(session: &mut Session, ctl: &mut Control, command: Command) {
             ctl.reread = true;
             ctl.changed = true;
         }
+        // One whose day came meanwhile holds already: nothing to take back.
+        Command::Undo(seq) => {
+            if let Some(d) = session.waiting().iter().find(|d| d.seq == seq) {
+                ctl.refusals.before(&d.command);
+            }
+            ctl.reread |= session.undo(seq);
+            ctl.changed = true;
+        }
         Command::Save {
             flight,
             label,
             reply,
-        } => ctl.writer.save(session, flight, &label, reply),
+        } => ctl
+            .writer
+            .save(session, monthly.watched(), flight, &label, reply),
     }
 }
 
 /// Applies every command waiting; `false` when the interface is gone.
-fn drain(session: &mut Session, ctl: &mut Control, rx: &Receiver<Command>) -> bool {
+fn drain(
+    session: &mut Session,
+    ctl: &mut Control,
+    monthly: &Monthly,
+    rx: &Receiver<Command>,
+) -> bool {
     loop {
         match rx.try_recv() {
-            Ok(c) => apply(session, ctl, c),
+            Ok(c) => apply(session, ctl, monthly, c),
             Err(std::sync::mpsc::TryRecvError::Empty) => return true,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => return false,
         }
+    }
+}
+
+/// The income tax a step of the player's starts from: as last `asked` for, or what stands for it
+/// in a campaign just opened.
+fn tell_tax(snap: &mut Snapshot, asked: Option<[u16; bf_sim::econ::state::TAX_CLASSES]>) {
+    if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
+        g.tax_asked =
+            (asked.filter(|r| g.charges(*r))).or_else(|| g.whole_rates().filter(|r| g.charges(*r)));
     }
 }
 
@@ -2181,12 +2718,26 @@ fn run(
     let mut ctl = Control {
         applied: 0,
         paused: true,
+        pause_urgent: true,
+        stopped: Vec::new(),
         speed: 2,
         changed: false,
         reread: false,
+        late: None,
+        late_since: None,
+        tax_asked: None,
+        gold_weeks: crate::gold_weeks::GoldWeeks::default(),
         focus: extras.focus.clone(),
         draft: extras.draft.clone(),
         treaty_draft: extras.treaty_draft.clone(),
+        build: extras.build.clone(),
+        trade: extras.trade.clone(),
+        built: Vec::new(),
+        refusals: crate::refusals::Watch::default(),
+        buildings: (rules.as_ref()).map_or_else(Vec::new, |r| {
+            let all = r.catalogue.buildings.iter();
+            all.map(|b| b.key.clone()).collect()
+        }),
         writer: SaveWriter::start(),
     };
     // The hash shown, and the tick it belongs to: computed only when a snapshot shows a new
@@ -2197,21 +2748,28 @@ fn run(
         .hash
         .clone();
     let mut hash_tick = session.clock().tick;
+    let mut watch = crate::urgent::Watch::default();
+    watch.look(session.player(), &urgent_now(&session));
+    let mut standing = (extras.forecast.as_ref()).map(|f| f.stands(session.world()));
+    let mut waited = session.waiting().len();
+    ctl.gold_weeks.look(&session);
     let mut debt = 0.0f64;
     let mut last = Instant::now();
     loop {
-        let timeout = if ctl.paused {
+        let timeout = if ctl.paused && ctl.late.is_some() {
+            Duration::from_millis(50)
+        } else if ctl.paused {
             Duration::from_millis(250)
         } else {
             Duration::from_millis(8)
         };
         ctl.changed = false;
         match rx.recv_timeout(timeout) {
-            Ok(c) => apply(&mut session, &mut ctl, c),
+            Ok(c) => apply(&mut session, &mut ctl, &monthly, c),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        if !drain(&mut session, &mut ctl, &rx) {
+        if !drain(&mut session, &mut ctl, &monthly, &rx) {
             return;
         }
         let now = Instant::now();
@@ -2224,14 +2782,55 @@ fn run(
             debt = (debt + dt * DAYS_PER_SECOND[(ctl.speed - 1) as usize]).min(MAX_DEBT_DAYS);
             let batch = Instant::now();
             while debt >= 1.0 && !ctl.paused && batch.elapsed() < BATCH_BUDGET {
+                let day = session.clock().date;
                 session.sim.step();
+                // Several days go by between two snapshots: each week is kept as it closes.
+                crate::budget_weeks::day_went_by(&session, &mut monthly.weeks, day);
+                ctl.gold_weeks.look(&session);
                 debt -= 1.0;
                 ctl.changed = true;
                 month_turned |= session.clock().date.day == 1;
-                if !drain(&mut session, &mut ctl, &rx) {
+                let urgent = urgent_now(&session);
+                if watch.look(session.player(), &urgent) && ctl.pause_urgent {
+                    ctl.paused = true;
+                    ctl.stopped = urgent;
+                }
+                if !drain(&mut session, &mut ctl, &monthly, &rx) {
                     return;
                 }
             }
+        }
+        // The accounts that close take the forecast's place in every view at once.
+        if let Some(f) = &extras.forecast {
+            let now = f.stands(session.world());
+            if standing != Some(now) {
+                if standing.is_some_and(|s| s.accounts && !now.accounts) {
+                    monthly.works_trade = None;
+                }
+                if standing.is_some() {
+                    ctl.reread = true;
+                    ctl.changed = true;
+                }
+                standing = Some(now);
+            }
+            if !now.any() {
+                extras.forecast = None;
+            }
+        }
+        // An order whose day came changed the world without a command: the views are read again.
+        let waits = session.waiting().len();
+        if waits != waited {
+            waited = waits;
+            ctl.reread = true;
+            ctl.changed = true;
+        }
+        ctl.changed |= ctl.refusals.days(&session);
+        let past = |at: Option<Instant>, most| at.is_some_and(|at| at.elapsed() >= most);
+        if (past(ctl.late, ORDERS_REST) && (ctl.paused || ctl.speed <= REST_READS_TO))
+            || (past(ctl.late_since, ORDERS_WAIT) && ctl.paused)
+        {
+            ctl.reread = true;
+            ctl.changed = true;
         }
         if ctl.changed {
             let tick = session.clock().tick;
@@ -2241,25 +2840,53 @@ fn run(
                 hash = short(&session.state_hash());
                 hash_tick = tick;
             }
+            if reread || month_turned {
+                ctl.late = None;
+                ctl.late_since = None;
+            }
             if reread {
                 // What was watched is not read again.
                 monthly = Monthly {
                     slump: monthly.slump,
+                    works_trade: monthly.works_trade,
+                    weeks: monthly.weeks,
                     ..Monthly::default()
                 };
             }
             extras.focus.clone_from(&ctl.focus);
             extras.draft.clone_from(&ctl.draft);
             extras.treaty_draft.clone_from(&ctl.treaty_draft);
-            monthly = Monthly::read(&session, &rules, &extras, &monthly);
-            let snap = snapshot_of(
-                &session,
-                ctl.paused,
-                ctl.speed,
+            extras.build.clone_from(&ctl.build);
+            extras.trade.clone_from(&ctl.trade);
+            extras.built = ctl.built.len();
+            let weeks = crate::budget_weeks::BudgetWeeks::kept(&session, &monthly.weeks);
+            let (foreseen, on) = foreseen_of(&session, &extras);
+            let seen = Seen::of(&session, foreseen.as_ref());
+            monthly = Monthly::read(&seen, &rules, &extras, weeks, &monthly);
+            if !ctl.stopped.is_empty() {
+                // What was answered meanwhile no longer explains the pause.
+                let now = urgent_now(&session);
+                ctl.stopped.retain(|u| now.iter().any(|n| n.key == u.key));
+            }
+            let mut snap = snapshot_of(
+                &seen,
+                on,
+                (ctl.paused, ctl.speed),
                 hash.clone(),
                 monthly.clone(),
                 &rules,
             );
+            snap.stopped.clone_from(&ctl.stopped);
+            snap.waiting = Arc::new(crate::waiting::Waiting::read(&session));
+            snap.dropped = ctl.refusals.told();
+            snap.applied = ctl.applied;
+            tell_tax(&mut snap, ctl.tax_asked);
+            if let Some(g) = snap.government.as_mut().map(Arc::make_mut) {
+                ctl.gold_weeks.look(&session);
+                if let Some(gold) = &mut g.gold {
+                    gold.weeks = Arc::clone(&ctl.gold_weeks.weeks);
+                }
+            }
             *shared.lock().unwrap_or_else(|e| e.into_inner()) = snap;
             repaint();
         }

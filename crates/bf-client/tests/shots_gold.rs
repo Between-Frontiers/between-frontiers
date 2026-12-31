@@ -77,6 +77,13 @@ fn gold_section() {
         page(&mut h, 1);
         shot(&mut h, THEME, &format!("303-gold-reserves-{tag}"));
         page(&mut h, 6);
+        let link = if tag == "pt" {
+            "Decidir nas Agendas"
+        } else {
+            "Decide in the Agendas"
+        };
+        assert!(click_containing(&mut h, link), "the way to the Agendas");
+        settle(&mut h);
         assert!(click_containing(&mut h, ask), "the controls' first step");
         page(&mut h, 4);
         shot(&mut h, THEME, &format!("304-gold-controls-{tag}"));
@@ -119,15 +126,15 @@ fn gold_decision() {
                 "pt-BR",
                 egui::vec2(1600.0, 900.0),
                 "pt",
-                "padrão-ouro…",
-                "Sair do ouro e flutuar",
+                "Regime de câmbio…",
+                "Escolher",
             ),
             (
                 "en",
                 egui::vec2(1280.0, 720.0),
                 "en-1280",
-                "gold standard…",
-                "Leave gold and float",
+                "Exchange regime…",
+                "Choose",
             ),
         ] {
             let home = user.join(format!("{tag_c}-{tag}"));

@@ -56,6 +56,10 @@ pub const FORMAT_VERSION: u32 = 4;
 /// Bytes a save's content may expand to: some fifty times a campaign of a century.
 pub const MAX_CONTENT: usize = 512 << 20;
 
+/// Bytes a file may have to be read as a save. The content never takes more on the disk than
+/// expanded, but the formats of before had it as it is.
+pub const MAX_FILE: u64 = MAX_CONTENT as u64;
+
 /// The fastest level: the next ones take longer for a few per cent less.
 const COMPRESSION: i32 = 1;
 
@@ -279,6 +283,24 @@ fn open<'a>(bytes: &'a [u8], expected_game: &str) -> Result<Container<'a>, SaveE
         header,
         rest,
     })
+}
+
+/// The bytes of the save at `path`. A file longer than any save is an error before its content is
+/// in memory.
+pub fn read_file(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    let file = std::fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    let mut bytes = Vec::new();
+    if len <= MAX_FILE {
+        bytes.reserve_exact(len as usize);
+        // It may grow while it is read.
+        file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+    }
+    if len > MAX_FILE || bytes.len() as u64 > MAX_FILE {
+        let why = format!("{} is longer than a save may be", path.display());
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, why));
+    }
+    Ok(bytes)
 }
 
 /// Checks a save and reads its container's version and its header, without its content.
@@ -658,6 +680,20 @@ mod tests {
         short[0] = 0xff;
         let packed = zstd::bulk::compress(&short, 1).unwrap();
         assert_eq!(decode(&container(&packed, len)), Err(SaveError::Truncated));
+    }
+
+    #[test]
+    fn a_file_longer_than_any_save_is_not_read() {
+        let path = std::env::temp_dir().join(format!("ls-long-{}", std::process::id()));
+        std::fs::write(&path, b"short").unwrap();
+        assert_eq!(super::read_file(&path).unwrap(), b"short");
+        // It says its length and holds nothing.
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(super::MAX_FILE + 1).unwrap();
+        let e = super::read_file(&path).unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidData);
+        drop(file);
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

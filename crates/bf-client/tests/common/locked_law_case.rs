@@ -49,7 +49,7 @@ impl Locked {
             .expect("the law");
         Arc::make_mut(live)
             .locked
-            .push((law as u16, TECH.into(), STAGE));
+            .push((law as u16, TECH.into(), STAGE.key()));
         Self {
             snap,
             tag: tag.into(),
@@ -80,8 +80,7 @@ impl Locked {
         desk.rect_filled(screen, 0, egui::Color32::from_rgb(28, 46, 61));
         let res = government::show(
             ui,
-            screen,
-            None,
+            bf_client::hud::FolderRoom::new(screen, 0.0, None),
             Sources {
                 i18n: &self.i18n,
                 catalogue: &self.data.catalogue,

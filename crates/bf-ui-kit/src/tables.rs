@@ -15,6 +15,55 @@ const ROW_H: f32 = 22.0;
 /// What the brace of joined signs takes at their left.
 const BRACE: f32 = 8.0;
 
+/// The gap between the columns of a table of words and numbers, and the most each column takes, in
+/// `room`. `columns`: what each asks for on one line, and the width of its longest word. With no
+/// room for all, the gap shrinks first; then the widest columns wrap, none under its longest word.
+pub fn fit_columns(columns: &[(f32, f32)], room: f32) -> (f32, Vec<f32>) {
+    let mut widths: Vec<f32> = columns.iter().map(|c| c.0.ceil()).collect();
+    let gaps = columns.len().saturating_sub(1) as f32;
+    let over = |widths: &[f32], gap: f32| widths.iter().sum::<f32>() + gap * gaps - room;
+    if over(&widths, space::MD) <= 0.0 {
+        return (space::MD, widths);
+    }
+    for _ in 0..64 {
+        let over = over(&widths, space::SM);
+        if over <= 0.0 {
+            break;
+        }
+        let gives = |i: usize| widths[i] > columns[i].1.ceil();
+        let Some(most) = (0..widths.len())
+            .filter(|&i| gives(i))
+            .map(|i| widths[i])
+            .max_by(f32::total_cmp)
+        else {
+            break;
+        };
+        // Down to the next one at a time, those of one width together, so that no column gives all
+        // of it alone.
+        let widest: Vec<usize> = (0..widths.len())
+            .filter(|&i| gives(i) && widths[i] > most - 0.5)
+            .collect();
+        let next = (widths.iter().copied())
+            .filter(|w| *w < most - 0.5)
+            .fold(0.0, f32::max);
+        let to = (most - over / widest.len() as f32).max(next);
+        for i in widest {
+            widths[i] = widths[i].min(to).max(columns[i].1.ceil());
+        }
+    }
+    (space::SM, widths)
+}
+
+/// What `text` asks of [`fit_columns`] in `font`: its line, and its longest word.
+pub fn word_widths(ui: &Ui, text: &str, font: &egui::FontId) -> (f32, f32) {
+    let wide = |t: &str| {
+        let galley = (ui.painter()).layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE);
+        galley.size().x
+    };
+    let words = text.split(' ').map(wide).fold(0.0, f32::max);
+    (wide(text), words)
+}
+
 /// A row of [`signs`].
 #[derive(Clone, Copy, Default)]
 pub struct Sign<'a> {
@@ -339,16 +388,7 @@ impl Choices<'_> {
 }
 
 fn arrow(ui: &Ui, c: egui::Pos2, open: bool) {
-    let tip = if open {
-        [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-    } else {
-        [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-    };
-    ui.painter().add(egui::Shape::convex_polygon(
-        tip.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
-        ink(ui).text_muted,
-        Stroke::NONE,
-    ));
+    crate::icons::fold_mark(ui.painter(), c, open, ink(ui).text_muted);
 }
 
 fn draw_link(ui: &Ui, to: &Response, area: Rect, words: Arc<Galley>, r: &Choice<'_>) {
@@ -433,6 +473,21 @@ mod tests {
         .show(ui, |ui, n| {
             crate::small(ui, &format!("mais {n}"));
         })
+    }
+
+    #[test]
+    fn columns_wrap_only_without_room() {
+        let columns = [(180.0, 70.0), (40.0, 40.0), (120.0, 60.0)];
+        assert_eq!(
+            fit_columns(&columns, 400.0),
+            (space::MD, vec![180.0, 40.0, 120.0])
+        );
+        let (gap, tight) = fit_columns(&columns, 360.0);
+        assert_eq!((gap, tight), (space::SM, vec![180.0, 40.0, 120.0]));
+        let (gap, wrapped) = fit_columns(&columns, 256.0);
+        assert_eq!((gap, wrapped), (space::SM, vec![100.0, 40.0, 100.0]));
+        // No word is cut: what is left over, the table scrolls.
+        assert_eq!(fit_columns(&columns, 90.0).1, [70.0, 40.0, 60.0]);
     }
 
     #[test]
