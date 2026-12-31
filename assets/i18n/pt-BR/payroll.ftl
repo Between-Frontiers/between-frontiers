@@ -88,7 +88,7 @@ payroll-ahead-still = Sem mudança prevista em 12 meses.
 payroll-arrives = Chega a { $n } servidores { $term }.
 payroll-arrives-clergy = Chega a { $n } no clero { $term }.
 payroll-months = { $n ->
-    [one] em 1 mês
+    [1] em 1 mês
    *[other] em { $n } meses
 }
 payroll-years = em cerca de { $n } anos

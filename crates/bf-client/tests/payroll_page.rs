@@ -86,7 +86,11 @@ fn what_is_moved_waits_for_the_confirmation() {
     let nothing = tr(&h, "payroll-nothing");
 
     press_key(&mut h, "payroll-open");
-    assert!(told_key(&h, "payroll-ahead-pay"), "the page opens");
+    assert!(
+        told_key(&h, "payroll-ahead-pay"),
+        "the page opens: {:?}",
+        told(&h, &[""])
+    );
     assert!(
         has(&h, &nothing) && !has(&h, &pay),
         "the pay is the government's"

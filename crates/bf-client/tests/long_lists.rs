@@ -169,6 +169,17 @@ const PAGES: &[Page] = &[
         ],
     ),
     page("liberate.rs", 2, &[("liberate", Tools)]),
+    page(
+        "method_sheet.rs",
+        1,
+        &[
+            (
+                "goods of the method",
+                Short("what one building takes and makes"),
+            ),
+            ("who loses", Short("cut in the code")),
+        ],
+    ),
     page("monuments.rs", 0, &[("monuments", Tools)]),
     page(
         "mood_chart.rs",
@@ -337,6 +348,7 @@ const NO_LONG_LIST: &[&str] = &[
     "money_folder.rs",
     "nuclear.rs",
     "occupation.rs",
+    "payroll.rs",
     "pen.rs",
     "primary.rs",
     "propaganda.rs",

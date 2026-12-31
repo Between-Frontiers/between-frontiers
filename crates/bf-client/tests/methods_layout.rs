@@ -127,7 +127,10 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
         // Another method: the year ahead comes from the simulation.
         let press = |h: &mut egui_kittest::Harness<'_, bf_client::App>, words: &str| {
             let found = h.query_all(by().label(words)).next();
-            let found = found.unwrap_or_else(|| panic!("{locale}: no \"{words}\""));
+            let found = found.unwrap_or_else(|| {
+                let all: Vec<_> = nodes(h).into_iter().map(|n| n.label).collect();
+                panic!("{locale}: no \"{words}\" in {all:?}")
+            });
             found.click();
             h.run_steps(4);
         };
