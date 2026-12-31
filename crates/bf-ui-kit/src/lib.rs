@@ -6,6 +6,7 @@
 pub mod ahead;
 pub mod areas;
 pub mod balance;
+pub mod brand;
 pub mod build;
 pub mod components;
 pub mod dossier;
