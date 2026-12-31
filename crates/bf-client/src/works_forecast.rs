@@ -2,10 +2,11 @@
 //! simulation's own delivery (`bf_sim::econ::construction::deliver`), week after week, on a copy
 //! of the queue, with as many construction points a week as the country bought last week. A guess
 //! of the screen's, not the simulation's: the building trade may grow, and the rule may queue
-//! more works.
+//! more works. A work paid by the month gets its parts on time: the fund is taken to have them.
 
 use bf_sim::econ::Catalogue;
 use bf_sim::econ::construction::{MIN_WEEKS, Slow, Waiting, deliver, queue_want};
+use bf_sim::econ::parts;
 use bf_sim::econ::state::{Market, Project};
 use bf_sim::game::{GameWorld, Switches};
 use laplace_schelling::Fixed;
@@ -126,12 +127,24 @@ impl Forecast {
             queue: queue.to_vec(),
             ..Market::empty(0)
         };
+        let goods = (queue.iter().filter_map(|p| p.unpaid.as_ref()))
+            .flat_map(|u| u.goods.iter().map(|&(g, _)| usize::from(g) + 1))
+            .max();
+        let mut orders = vec![Fixed::ZERO; goods.unwrap_or(0)];
         let mut left: Vec<usize> = (0..queue.len()).collect();
         let mut out = Self {
             weeks: vec![None; queue.len()],
             ..Self::default()
         };
         for week in 1..=HORIZON {
+            // The month turned: the next part of each work paid by the month.
+            if week * 12 / 52 > (week - 1) * 12 / 52 {
+                for p in &mut m.queue {
+                    if let Some(share) = p.unpaid.as_ref().map(|u| u.month.min(u.share)) {
+                        parts::release(p, share, &mut orders);
+                    }
+                }
+            }
             let want = queue_want(&m, w);
             let share = trade.share(want);
             out.spare
@@ -171,7 +184,9 @@ impl Forecast {
         self.delivered = queue.iter().map(|p| p.left.to_f64_lossy()).sum();
         for (&i, now) in left.iter().zip(after) {
             self.delivered -= now.left.to_f64_lossy();
-            if now.left < queue[i].left {
+            // One with nothing to take until its next part is not waiting for its turn.
+            let between = queue[i].unpaid.is_some() && queue[i].left <= Fixed::ZERO;
+            if now.left < queue[i].left || between {
                 continue;
             }
             let alone = Market {
@@ -235,6 +250,28 @@ mod tests {
         // With points for both, neither waits.
         let f = Forecast::of(&queue, trade(200, 0), Waiting::default());
         assert_eq!(f.weeks, [Some(26), Some(26)]);
+    }
+
+    /// A work paid over twelve months is ready with its last part, not with the first, and is not
+    /// told to wait for its turn between two parts.
+    #[test]
+    fn a_work_paid_by_the_month_waits_for_its_parts() {
+        let mut p = work(0, 2600, false);
+        p.left = Fixed::from_int(200);
+        p.unpaid = Some(bf_sim::econ::state::Unpaid {
+            points: Fixed::from_int(2400),
+            goods: vec![(3, Fixed::from_int(11))],
+            share: Fixed::from_int(parts::WHOLE).mul_ratio(12, 13),
+            month: Fixed::from_int(parts::WHOLE).mul_ratio(1, 13),
+            waited: 0,
+        });
+        assert_eq!(p.lacking(), Fixed::from_int(2600));
+        let f = Forecast::of(&[p.clone()], trade(1000, 0), Waiting::default());
+        let weeks = f.weeks[0].expect("it is ready");
+        assert!((52..=56).contains(&weeks), "{weeks}");
+        p.left = Fixed::ZERO;
+        let f = Forecast::of(&[p], trade(1000, 0), Waiting::default());
+        assert_eq!(f.idle, [None]);
     }
 
     /// Two works alike, one half done: each keeps its own date.

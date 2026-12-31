@@ -391,6 +391,14 @@ pub struct Project {
     pub unpaid: Option<Unpaid>,
 }
 
+impl Project {
+    /// The points the work still lacks, those of the months to come included: what the screens
+    /// show as left. [`Project::left`] is what the builders may take now.
+    pub fn lacking(&self) -> Fixed {
+        self.left + self.unpaid.as_ref().map_or(Fixed::ZERO, |u| u.points)
+    }
+}
+
 /// The part of a work whose months are still to come (`Switches::works_in_parts`). Its points are
 /// not in [`Project::left`] and its goods not in [`Market::construction`]: the fund promised none
 /// of them yet.

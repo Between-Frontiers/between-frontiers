@@ -184,7 +184,7 @@ pub fn run(s: &mut Session, done: &mut Vec<Lot>, order: BuildOrder) {
 }
 
 fn unpaid(p: &Project) -> bool {
-    p.left == p.points
+    p.lacking() == p.points
 }
 
 /// Cancels the work `key` the command would take, the last of those alike, if nothing was paid.

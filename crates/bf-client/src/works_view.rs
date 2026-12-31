@@ -179,7 +179,7 @@ fn offered(world: &GameWorld, ci: usize, date: Date) -> Offered {
 /// A change reads the view again: each week's points leave fewer in the queue.
 pub fn signature(world: &GameWorld, ci: usize) -> Signature {
     let queue = world.econ.markets.get(ci).map_or(&[][..], |m| &m.queue);
-    let left = (queue.iter()).fold(0i64, |sum, p| sum.wrapping_add(p.left.raw()));
+    let left = (queue.iter()).fold(0i64, |sum, p| sum.wrapping_add(p.lacking().raw()));
     (
         (left, queue.len()),
         world.levers.order(ci).map_or(0, <[WorkKey]>::len),
@@ -270,7 +270,7 @@ pub fn read(
         .into_iter()
         .zip(dated().filter(|(p, _)| p.public))
         .map(|(w, (p, weeks))| {
-            let (left, points) = (p.left.to_f64_lossy(), p.points.to_f64_lossy());
+            let (left, points) = (p.lacking().to_f64_lossy(), p.points.to_f64_lossy());
             (w, left, points, weeks)
         })
         .map(|(w, left, points, weeks)| WorkRow {
@@ -293,7 +293,7 @@ pub fn read(
             building: building(p.kind),
             state: state_of(p.region),
             progress: if p.points > Fixed::ZERO {
-                1.0 - p.left.to_f64_lossy() / p.points.to_f64_lossy()
+                1.0 - p.lacking().to_f64_lossy() / p.points.to_f64_lossy()
             } else {
                 1.0
             },
