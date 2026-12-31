@@ -6,27 +6,41 @@ concurrency: { group: arquitetura-marcas, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
-  play:
-    strategy:
-      fail-fast: false
-      matrix:
-        works: [asis, people]
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.100.0
       - run: cargo build --release -p bf-bench
+      - uses: actions/upload-artifact@v4
+        with: { name: bf-bench, path: target/release/bf-bench }
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        nudge: ["0", "4", "-4"]
+        works: [people, asis]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: bf-bench, path: bin }
       - name: 98 years of play
         run: |
+          chmod +x bin/bf-bench
           [ "${{ matrix.works }}" = people ] && export BF_WORKS_BY_PEOPLE=1
-          BF_GROWTH_OUT=$PWD/growth.csv ./target/release/bf-bench --game --profile play --years 98 --out rep.json --history-out hist.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
-          tail -40 saida.txt; zstd -q --rm growth.csv hist.json; ls -la
+          [ "${{ matrix.nudge }}" = 0 ] || export BF_PERTURB_PERMILLE=${{ matrix.nudge }}
+          BF_GROWTH_OUT=$PWD/growth.csv ./bin/bf-bench --game --profile play --years 98 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          tail -40 saida.txt; zstd -q --rm growth.csv history.json; ls -la
       - uses: actions/upload-artifact@v4
         with:
-          name: marcas-${{ matrix.works }}
+          name: marcas-${{ matrix.works }}-${{ matrix.nudge }}
           path: |
             growth.csv.zst
-            hist.json.zst
+            history.json.zst
             rep.json
             saida.txt
