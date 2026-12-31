@@ -15,23 +15,14 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: supply10
-            sha: 'ee0b56bb320a187c8ba180dd32e0abc95e67f827'
-            part: client
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-client --lib --test i18n_keys --test player_commands --test drawing_ratchet --test style_tokens --test supply_contract_table --test goods_tab --test supply_in_force --test exit_layout --test treaty_drag --test supply_layout'
-          - branch: supply10
-            sha: 'ee0b56bb320a187c8ba180dd32e0abc95e67f827'
-            part: clippy
-            args: 'clippy --release --locked -j 3 --keep-going -p bf-sim -p bf-client -p bf-bench --tests -- -D warnings'
-          - branch: supply10
-            sha: 'ee0b56bb320a187c8ba180dd32e0abc95e67f827'
-            part: sim
-            args: 'test --release --locked -j 3 --no-fail-fast -p bf-sim --lib --test supply_contracts --test supply_deal --test supply_offer --test tariff_offers --test own_offer --test wiki_reference --test profiles --test world_schema --test command_order --test treaty_terms --test treaties_table --test treaties_breach --test treaties_monthly --test embargo --test foreign_contract --test foreign_flow'
-          - branch: supply10
-            sha: 'ee0b56bb320a187c8ba180dd32e0abc95e67f827'
-            part: rd1-10
-            args: 'run --release --locked -j 3 -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
+          - branch: venda
+            sha: 'c7879fb1ed7e3e6e8732d4f6d742fbba84612000'
+            part: probe
+            args: 'test --release --locked -j 3 -p bf-sim --test sale_probe -- --nocapture'
+          - branch: contratos
+            sha: '6baa5acf9a2e927906523f3d7ab68472cb23d485'
+            part: probe
+            args: 'test --release --locked -j 3 -p bf-sim --test supply_probe -- --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
