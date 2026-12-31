@@ -15,9 +15,12 @@ use shots::*;
 
 const THEME: &str = "debt";
 
-/// A campaign of `tag` run from 1925 to `until` with the shipped rules, written under `user`.
+/// A campaign of `tag` run from 1925 to `until` with the rules the player's game opens with, written under `user`.
 fn campaign(user: &std::path::Path, tag: &str, until: Date) -> saves::Save {
-    let switches = bf_sim::data::GameData::load(&root())
+    // SAFETY: every print of this file asks for the same profile.
+    unsafe { std::env::set_var("BF_PROFILE", "play") };
+    let names = bf_sim::data::GameData::profile(&root().join("data"), "play").expect("play");
+    let switches = bf_sim::data::GameData::load_with(&root(), &names)
         .expect("game data")
         .switches;
     write_campaign(user, &session(tag, until, switches), "Dívida", tag)

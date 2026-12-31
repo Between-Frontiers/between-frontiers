@@ -41,7 +41,7 @@ fn method_icons() {
     }
     for (size, at) in [
         (egui::vec2(1280.0, 720.0), "1280"),
-        (egui::vec2(1600.0, 900.0), "1600"),
+        (egui::vec2(1920.0, 1080.0), "1920"),
     ] {
         for (locale, see, shops, school) in [
             ("pt-BR", "ver", "comércio", "universidade"),
