@@ -592,8 +592,10 @@ até o governo desistir. O que já foi vendido não volta. O código é `econ/st
   obras novas que o fundo deixa de pagar e o que os grupos acham. A conta é a do mês (`Eyes::read`),
   com o dinheiro que as vendas já abertas deixam aos fundos. Parada a venda, a tela diz por quê.
 
-`Aberto`: uma linha da venda no orçamento, que hoje só mostra o que entra toda semana; e a venda
-decidida pelos outros países.
+- **No orçamento** (`screens/budget.rs`): a semana da venda mostra o que entrou numa linha própria. O
+  valor não é anual e fica fora da receita e do saldo, porque entra uma vez só.
+
+`Aberto`: a venda decidida pelos outros países.
 
 ## Ordem de trabalho do mercado
 
