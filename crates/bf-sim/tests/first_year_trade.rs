@@ -106,9 +106,7 @@ fn a_hostile_pair_still_pays() {
 #[test]
 fn no_trade_seen_presses_nobody() {
     let mut w = world().clone();
-    for v in &mut w.econ.trade.year {
-        *v = Fixed::ZERO;
-    }
+    w.econ.trade.year.fill(Fixed::ZERO);
     for a in 0..w.countries.len() as u16 {
         assert!(pressed(&w, true, a).is_empty(), "{a}");
     }

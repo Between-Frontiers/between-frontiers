@@ -201,7 +201,7 @@ fn a_payment_counts_in_the_year_it_falls_due() {
     let yearly = x.to_f64_lossy() / 5.0;
     let now = flat(yearly, 10, 0);
     for (party, own) in [("USA", 1.05_f64), ("BRA", 1.08)] {
-        let late = flat(yearly * own.powi(5), 15, 5);
+        let late = flat(yearly * libm::pow(own, 5.0), 15, 5);
         let money = |p: &Proposal| (total(&w, p, party)).to_f64_lossy();
         let (a, b) = (money(&now), money(&late));
         assert!(
