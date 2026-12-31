@@ -22,23 +22,23 @@ jobs:
       max-parallel: 4
       matrix:
         nudge: ["0"]
-        works: [asis]
+        works: [asis, people]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with: { name: bf-bench, path: bin }
-      - name: 50 years of play
+      - name: 26 years of play
         run: |
           chmod +x bin/bf-bench
           [ "${{ matrix.works }}" = people ] && export BF_WORKS_BY_PEOPLE=1
           [ "${{ matrix.nudge }}" = 0 ] || export BF_PERTURB_PERMILLE=${{ matrix.nudge }}
-          mkdir place; BF_PLACE_OUT=$PWD/place ./bin/bf-bench --game --profile play --years 50 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          mkdir place; BF_STARTS_OUT=$PWD/place/starts.csv BF_GROWTH_OUT=$PWD/place/growth.csv ./bin/bf-bench --game --profile play --years 26 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
           tail -40 saida.txt; zstd -q --rm place/*.csv history.json; ls -la
       - uses: actions/upload-artifact@v4
         with:
-          name: lugar-${{ matrix.works }}-${{ matrix.nudge }}
+          name: obras-${{ matrix.works }}-${{ matrix.nudge }}
           path: |
             place/
             history.json.zst

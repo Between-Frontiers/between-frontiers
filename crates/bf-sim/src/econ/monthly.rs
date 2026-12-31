@@ -2320,6 +2320,41 @@ impl System<GameWorld> for Investment {
     }
     fn apply(&self, ctx: &TickCtx, changes: InvestmentChanges, world: &mut GameWorld) {
         world.tractors.spend(&changes.crossed);
+        // PROBE (BF_STARTS_OUT=PATH): every work started and level closed, and who by.
+        let mut probe = std::env::var_os("BF_STARTS_OUT").map(|path| {
+            use std::fmt::Write as _;
+            let y = ctx.date.year;
+            let mut o = String::new();
+            let econ = &world.econ;
+            for b in &changes.builds {
+                let who = if b.owner.is_some() { "fora" } else { "casa" };
+                let _ = writeln!(o, "{y},{who},{},{},1", econ.regions[b.region].state, b.kind);
+            }
+            for (who, list) in [("estado", &changes.public)] {
+                for p in list {
+                    let who = if p.public { who } else { "estado_privado" };
+                    let r = &econ.regions[p.region as usize];
+                    let _ = writeln!(o, "{y},{who},{},{},1", r.state, p.kind);
+                }
+            }
+            if ctx.date.month == 1 && (y % 5 == 0 || y == 1926) {
+                for r in &econ.regions {
+                    for p in r.plants.iter().filter(|p| p.levels > 0) {
+                        let f = Fixed::to_f64_lossy;
+                        let _ = writeln!(
+                            o,
+                            "{y},tem:{:.3}:{:.3},{},{},{}",
+                            f(p.staffing),
+                            f(p.utilization),
+                            r.state,
+                            p.kind,
+                            p.levels
+                        );
+                    }
+                }
+            }
+            (path, o)
+        });
         let by_hand = super::tractor::Methods::new(&self.cat, self.tractor);
         // Read before anything closes: which closing plants keep their state's levels.
         let kept: Vec<i64> = (changes.closes.iter())
@@ -2379,6 +2414,10 @@ impl System<GameWorld> for Investment {
             let shut = (private / 10).max(1).min(private);
             p.levels -= shut;
             p.losing_weeks = 0;
+            if let Some((_, o)) = &mut probe {
+                use std::fmt::Write as _;
+                let _ = writeln!(o, "{},fecha,{},{kind},{shut}", ctx.date.year, r.state);
+            }
             if let Some(c) = closed.get_mut(market) {
                 *c += shut;
             }
@@ -2411,6 +2450,13 @@ impl System<GameWorld> for Investment {
                 *stock -= lost;
                 world.confidence.defaulted(mi, lost);
             }
+        }
+        if let Some((path, o)) = probe {
+            use std::io::Write as _;
+            let mut file = (std::fs::OpenOptions::new().create(true).append(true))
+                .open(path)
+                .expect("probe");
+            file.write_all(o.as_bytes()).expect("probe");
         }
         world.records.outflows = changes.outflows;
         world.records.rooms = changes.rooms;
