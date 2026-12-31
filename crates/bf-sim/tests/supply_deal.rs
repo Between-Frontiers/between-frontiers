@@ -14,7 +14,7 @@ use bf_sim::treaty::{
     Agreement, AgreementStatus, BreachCause, Clause, ClauseCatalogue, ClauseKind, Proposal, Side,
     SupplyMode, SupplyPrice,
 };
-use bf_sim::war::War;
+use bf_sim::war::crisis::War;
 use laplace_schelling::{Date, Fixed};
 
 fn data() -> &'static GameData {
