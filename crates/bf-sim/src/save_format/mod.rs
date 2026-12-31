@@ -240,15 +240,17 @@ pub fn encode_world(
     Ok(out)
 }
 
-/// The world as version 128 wrote it, while its types are still those. For the tests that read
-/// the saves of before; it goes with them.
+/// The world as version 128 wrote it, while its types are still those: the fields that came after
+/// it, at the end of the world, are left out. For the tests that read the saves of before; it goes
+/// with them.
 #[doc(hidden)]
 pub fn encode_world_postcard(
     world: &GameWorld,
     catalog: Option<&CatalogKeys>,
 ) -> Result<Vec<u8>, SaveError> {
     let keys = encode_snapshot(&catalog)?;
-    let body = encode_snapshot(world)?;
+    let mut body = encode_snapshot(world)?;
+    body.truncate(postcard_128::length(&body)?);
     let mut out = Vec::with_capacity(12 + keys.len() + body.len());
     out.extend_from_slice(&WORLD_MAGIC);
     out.extend_from_slice(&WORLD_VERSION.to_le_bytes());

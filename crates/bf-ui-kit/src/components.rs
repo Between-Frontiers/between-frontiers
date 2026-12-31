@@ -1182,6 +1182,23 @@ pub fn stat_block(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) {
     stat_block_label(ui, label, value, detail);
 }
 
+/// The height of a [`stat_block`] with no detail whose caption is the tallest of `captions`.
+pub(crate) fn stat_height(ui: &Ui, captions: &[String]) -> f32 {
+    // Digits differ a little in width: a caption that nearly fills its line counts as over it.
+    const SLACK: f32 = 4.0;
+    let width = ui.available_width() - SLACK;
+    let tallest = captions.iter().map(|text| {
+        let mut job = caption_at(text, ink(ui).text_faint, sized(ui, size::CAPTION));
+        job.wrap.max_width = width;
+        ui.painter().layout_job(job).size().y
+    });
+    let font = figure(ui, sans_semibold(size::STAT));
+    let value = ui
+        .painter()
+        .layout_no_wrap("0".to_owned(), font, ink(ui).text);
+    tallest.fold(0.0, f32::max) + space::XXS + value.size().y
+}
+
 /// [`stat_block`], for [`noted`]: gives back the caption.
 pub fn stat_block_label(ui: &mut Ui, label: &str, value: &str, detail: Option<&str>) -> Response {
     ui.vertical(|ui| {
