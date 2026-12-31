@@ -607,14 +607,14 @@ out-will-holds = Signs a peace at no loss, but does not pay for one
 out-will-land = { ART($country, caps: 1) } { V($country, "refuses", "refuse") } to give land while { V($country, "it wants", "they want") } the war
 out-keeps-land = { ART($country, caps: 1) } { V($country, "refuses", "refuse") } to give { $land }
 out-keeps-land-why = { $count ->
-    [one] It is not occupied, and support for the war is still { $support }
-   *[other] They are not occupied, and support for the war is still { $support }
+    [one] It is neither occupied nor claimed by you, and support for the war is still { $support }
+   *[other] They are neither occupied nor claimed by you, and support for the war is still { $support }
 }
 out-keeps-land-counter = { $count ->
-    [one] Keeps { $land }: not occupied, and support for the war is still { $support }
-   *[other] Keeps { $land }: not occupied, and support for the war is still { $support }
+    [one] Keeps { $land }: neither occupied nor claimed by you, and support for the war is still { $support }
+   *[other] Keeps { $land }: neither occupied nor claimed by you, and support for the war is still { $support }
 }
-out-keeps-land-tip = Occupied or claimed land goes without a price. The rest costs less the lower the support for the war (now { $support }) and the larger the share of the people occupied (now { $occupied }). A payment also covers the difference.
+out-keeps-land-tip = Land you occupy or claim goes without a price. The rest costs less the lower the support for the war (now { $support }) and the larger the share of the people occupied (now { $occupied }). A payment also covers the difference.
 out-will-land-line = Remove the clause, or fight on until the government wants out
 out-will-weighs = What weighs most against the agreement: { $term }.
 out-will-declared = { ART($country, caps: 1) } started this war and will not sign a peace without a gain.

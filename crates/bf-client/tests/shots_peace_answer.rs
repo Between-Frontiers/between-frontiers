@@ -143,7 +143,7 @@ fn why_a_peace_is_refused() {
             "ARG",
             Some(land),
             Stance::WantsOut,
-            ["Não está ocupado", "It is not occupied"],
+            ["Não está ocupado", "neither occupied"],
         ),
         (
             "05-worn-two",
@@ -151,7 +151,7 @@ fn why_a_peace_is_refused() {
             "ARG",
             Some(both),
             Stance::WantsOut,
-            ["não está ocupado", "not occupied"],
+            ["não está ocupado", "neither occupied"],
         ),
         (
             "03-attacker",

@@ -896,7 +896,7 @@ Com a chave (`war::ceded`), que precisa de `war_will` e `land_price`:
 - **A própria oferta** segue valendo: o país assina o que ele mesmo propôs.
 - **A exigência da guerra** não livra a terra do preço: senão bastaria exigir o país inteiro ao declarar.
 - **Para a tela:** `war::ceded::priced` dá cada estado com o preço; a mesa diz qual ele não cede, que não está ocupado
-  e quanto é o apoio à guerra.
+  nem reivindicado, e quanto é o apoio à guerra.
 
 ### À vista até onde o caixa vai (PG1, chave `payment_within_cash`, desligada)
 
