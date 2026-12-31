@@ -164,6 +164,7 @@ impl From<BudgetBeforeResearch> for Budget {
             revenue_indirect: b.revenue_indirect,
             revenue_firms: b.revenue_firms,
             state_sales: Fixed::ZERO,
+            class_pay: None,
         }
     }
 }

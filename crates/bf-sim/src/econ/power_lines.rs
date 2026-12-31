@@ -243,7 +243,7 @@ pub struct LineWork {
 
 impl LineWork {
     /// Points it can take this week.
-    fn want(&self) -> Fixed {
+    pub(super) fn want(&self) -> Fixed {
         self.left.min(
             self.points
                 .mul_ratio(1, super::construction::MIN_WEEKS)

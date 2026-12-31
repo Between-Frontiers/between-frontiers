@@ -12,6 +12,11 @@ use laplace_schelling::named::{Added, Changes, Renamed, Retired};
 const ADDED: &[Added] = &[
     Added {
         ty: "GameWorld",
+        field: "budget_classes",
+        why: "no weekly appropriations existed and the old spending rule remains the default",
+    },
+    Added {
+        ty: "GameWorld",
         field: "tech_orders",
         why: "no state ordered a technology before the orders existed",
     },

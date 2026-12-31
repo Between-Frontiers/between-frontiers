@@ -119,6 +119,27 @@ pub struct Programme {
     pub plant_wait: u16,
 }
 
+impl Programme {
+    pub(crate) fn fund(&mut self, share: Fixed) {
+        for (_, q) in self.buying.iter_mut().chain(&mut self.research) {
+            *q *= share;
+        }
+    }
+
+    pub(crate) fn credit_delivery(&mut self, m: &crate::econ::Market) {
+        let delivered = |list: &[(u16, Fixed)]| -> Fixed {
+            list.iter()
+                .map(|(g, x)| {
+                    *x * m.price[*g as usize]
+                        * m.buy_ratio.get(*g as usize).copied().unwrap_or(Fixed::ZERO)
+                })
+                .sum()
+        };
+        self.month = self.month * 3 / 4 + delivered(&self.research);
+        self.spent += delivered(&self.buying);
+    }
+}
+
 /// The programmes under way, by country.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NuclearState {

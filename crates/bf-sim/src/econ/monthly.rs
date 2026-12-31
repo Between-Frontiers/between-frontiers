@@ -2124,6 +2124,7 @@ impl System<GameWorld> for Investment {
             self.schools_on_account,
             (self.crisis_works && !world.crisis_orders.is_empty())
                 .then_some((&world.crisis_orders, &world.gold)),
+            &world.budget_classes.countries,
         );
         if let Some(out) = probe {
             use std::io::Write as _;

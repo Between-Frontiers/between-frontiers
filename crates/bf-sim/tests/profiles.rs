@@ -182,3 +182,15 @@ fn a_campaign_of_before_goes_on_under_play() {
     }
     s.sim.run_until(Date::new(1926, 1, 20));
 }
+
+#[test]
+fn budget_classes_wait_for_the_paired_runs_before_play() {
+    let off: Switches = ron::from_str("()").unwrap();
+    assert!(!off.budget_classes);
+    for name in ["rd1", "play"] {
+        let profile = GameData::profile(&data(), name).unwrap();
+        let rules = off.with(&profile).unwrap();
+        assert!(!rules.budget_classes);
+        assert!(rules.with("budget_classes").unwrap().budget_classes);
+    }
+}

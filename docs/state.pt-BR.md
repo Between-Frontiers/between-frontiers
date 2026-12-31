@@ -464,6 +464,14 @@ Forma combinada com o thread da guerra (#115):
   semana; o orçamento de bens e o teto militar da semana). O `save` não muda: os campos já
   estavam em `Levers` desde a fatia 1.
 
+Com `budget_classes`, D3 incide nas compras civis acima do mínimo. A regra de 100 % inclui
+as compras normais que cabem no teto e os extras que caberiam com o crédito da regra de 7 % do
+PIB ou o teto fixado em D5, se menor. Elevar D5 primeiro cobre os compromissos e reserva a parte
+das obras em andamento e novas. Só o aumento dos extras que sobra pode pagar um pedido acima
+de 100 %. A verba de obra sem uso fica no caixa. O pedido adicional não aumenta de antemão o
+teto militar. A tela compara o pedido com o que o Tesouro pôde financiar na última semana,
+antes de eventuais faltas de bens no mercado.
+
 ### D4. Excedente e reserva do Tesouro
 
 - **Regra:**
