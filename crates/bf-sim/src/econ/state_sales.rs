@@ -517,7 +517,7 @@ impl<'a> Eyes<'a> {
         let wage = self.world.farm_pay.wage_for(b, mi, self.wages[mi]);
         let wage = (self.scarce.as_ref()).map_or(wage, |rel| wage * rel[ri]);
         let tfp = plant_tfp(r, m, b);
-        let full = b.methods[method].profit(&view.plan_price(b), tfp, wage);
+        let full = b.methods[method].profit(&view.plan_price(), tfp, wage);
         let to_owners = Fixed::ONE - m.laws.of(r).state_ownership;
         let yearly = full * p.utilization * 52 * to_owners;
         let least_return = hurdle(m);
