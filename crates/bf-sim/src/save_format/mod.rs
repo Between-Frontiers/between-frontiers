@@ -240,15 +240,17 @@ pub fn encode_world(
     Ok(out)
 }
 
-/// The world as version 128 wrote it, while its types are still those. For the tests that read
-/// the saves of before; it goes with them.
+/// The world as version 128 wrote it, while its types are still those: the fields that came after
+/// it, at the end of the world, are left out. For the tests that read the saves of before; it goes
+/// with them.
 #[doc(hidden)]
 pub fn encode_world_postcard(
     world: &GameWorld,
     catalog: Option<&CatalogKeys>,
 ) -> Result<Vec<u8>, SaveError> {
     let keys = encode_snapshot(&catalog)?;
-    let body = encode_snapshot(world)?;
+    let mut body = encode_snapshot(world)?;
+    body.truncate(postcard_128::length(&body)?);
     let mut out = Vec::with_capacity(12 + keys.len() + body.len());
     out.extend_from_slice(&WORLD_MAGIC);
     out.extend_from_slice(&WORLD_VERSION.to_le_bytes());
@@ -671,13 +673,21 @@ mod tests {
                 supported: WORLD_VERSION
             })
         );
-        // The fields that came after version 128 are not part of its world.
-        let body = split(&bytes).unwrap().body;
-        let end = bytes.len() - body.len() + postcard_128::length(body);
-        assert!(decode(&bytes[..end]).is_ok());
-        for cut in [10, 40, end / 2, end - 1] {
+        for cut in [10, 40, bytes.len() / 2] {
             assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
         }
+        // The schema reads to the end of what version 128 had. Fields added since then at the end
+        // of the world come after it, so the last byte it needs is looked for, not assumed.
+        let (mut refused, mut read) = (bytes.len() / 2, bytes.len());
+        while read - refused > 1 {
+            let cut = (refused + read) / 2;
+            match decode(&bytes[..cut]) {
+                Ok(_) => read = cut,
+                Err(_) => refused = cut,
+            }
+        }
+        let least = decode(&bytes[..read]).unwrap();
+        assert_eq!(hash_of(&least.world), hash_of(&back.world), "cut at {read}");
     }
 
     /// The stage of a crisis and that of a technology are two types: version 128's schema had only
