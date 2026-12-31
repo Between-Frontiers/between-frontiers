@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - branch: trem
-            sha: 'a047c3697f522639e5054321a24dcd6db0f752cf'
-            part: play-telas
-            args: 'test -j 1 -p bf-client --no-fail-fast --test agendas_war --test forces_layout --test fronts_layout --test fronts_tab --test levers_by_folder --test map_menu --test map_pick --test war_tabs'
+            sha: '5581bdbda532fb78adaa50e76b5de0589ef1d712'
+            part: batalhas
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test battles -- --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
