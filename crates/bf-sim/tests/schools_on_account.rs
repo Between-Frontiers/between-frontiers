@@ -21,6 +21,17 @@ fn root() -> PathBuf {
 /// Schools Portugal starts with a budget all for education that pays `1 / months` of a school,
 /// and the world after they join its queue.
 fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: SchoolStart) -> usize {
+    schools_with(data, w, months, None, on_account)
+}
+
+/// [`schools`] where the revenue pays a school in `coming` months, on top of the cash.
+fn schools_with(
+    data: &GameData,
+    w: &mut GameWorld,
+    months: i64,
+    coming: Option<i64>,
+    on_account: SchoolStart,
+) -> usize {
     let rules = data.rules();
     let cat = &rules.catalogue;
     let kinds = PublicKinds::new(cat);
@@ -43,7 +54,7 @@ fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: SchoolSt
     m.budget.priority.fill(0);
     m.budget.priority[EDUCATION] = 1;
     // No borrowing: what is above the reserve and the promised works is the month's budget.
-    m.budget.revenue_avg = Fixed::ZERO;
+    m.budget.revenue_avg = coming.map_or(Fixed::ZERO, |n| (cost / n).mul_ratio(12, 52));
     m.gdp_last_year = Fixed::ZERO;
     let promised: Fixed = m
         .queue
@@ -51,7 +62,7 @@ fn schools(data: &GameData, w: &mut GameWorld, months: i64, on_account: SchoolSt
         .filter(|p| p.public)
         .map(|p| p.left * m.price[cg as usize])
         .sum();
-    m.treasury = promised + cost / months;
+    m.treasury = promised + m.budget.revenue_avg * m.levers.reserve_weeks() + cost / months;
     let unlocks = Unlocks::by_year(cat, 1925);
     let new = public_works(
         cat, &w.econ, &unlocks, None, false, None, false, None, on_account, None,
@@ -95,8 +106,8 @@ fn a_school_too_dear_for_the_country_waits() {
     );
 }
 
-/// Eight months of the cash put by, and nothing coming in: the school waits by the flow, and starts
-/// when the cash pays it.
+/// An eighth of a school put by: with nothing coming in, or too little, the school waits by the
+/// flow; it starts when the next months' revenue pays it.
 #[test]
 fn by_the_flow_a_school_waits_for_the_revenue_to_pay_it() {
     let data = GameData::load(&root()).unwrap();
@@ -108,12 +119,11 @@ fn by_the_flow_a_school_waits_for_the_revenue_to_pay_it() {
         m.budget.services = Fixed::ZERO;
         m.budget.interest = Fixed::ZERO;
     }
-    let mut spent = w.clone();
-    assert_eq!(schools(&data, &mut spent, 8, SchoolStart::Cash), 1);
-    let mut spent = w.clone();
-    assert_eq!(schools(&data, &mut spent, 8, SchoolStart::Flow), 0);
-    // The month's share alone still pays a school whole.
-    assert!(schools(&data, &mut w, 1, SchoolStart::Flow) >= 1);
+    let start = |coming, by| schools_with(&data, &mut w.clone(), 8, coming, by);
+    assert_eq!(start(None, SchoolStart::Cash), 1);
+    assert_eq!(start(None, SchoolStart::Flow), 0);
+    assert_eq!(start(Some(SCHOOL_MONTHS * 4), SchoolStart::Flow), 0);
+    assert_eq!(start(Some(SCHOOL_MONTHS / 6), SchoolStart::Flow), 1);
 }
 
 /// What is left for works in a month: the revenue less what the state already spends.
