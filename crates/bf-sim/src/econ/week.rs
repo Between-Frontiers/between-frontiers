@@ -3194,6 +3194,9 @@ impl System<GameWorld> for Week {
         // Finished works start running; one paid from abroad becomes its owner's stake.
         let tractors = super::tractor::Methods::new(cat, self.tractor);
         for p in done {
+            if !p.public {
+                super::parts::probe(ctx.date, p.region, p.kind, p.points, "fim", ",");
+            }
             if let (true, Some(ci), Some(cg)) = (p.public, player, cat.construction) {
                 let price = econ.markets[ci].price[usize::from(cg)];
                 (world.decisions).work_done(&p, p.points * price, ctx.date);

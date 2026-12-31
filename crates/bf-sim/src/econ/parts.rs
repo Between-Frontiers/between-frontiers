@@ -139,6 +139,45 @@ pub fn release(p: &mut Project, share: Fixed, orders: &mut [Fixed]) {
     u.share -= share;
 }
 
+/// PROBE (BF_PARTS_OUT=PATH): year, month, state, kind, points, event, months or months waited,
+/// cost. The power plants and the works paid in parts; the end (`fim`) only of those that started.
+pub fn probe(
+    date: laplace_schelling::Date,
+    region: u32,
+    kind: u16,
+    points: Fixed,
+    event: &str,
+    more: &str,
+) {
+    use std::io::Write as _;
+    use std::sync::{Mutex, OnceLock};
+    type Out = Option<Mutex<(std::fs::File, std::collections::HashSet<(u32, u16, Fixed)>)>>;
+    static OUT: OnceLock<Out> = OnceLock::new();
+    let out = OUT.get_or_init(|| {
+        let path = std::env::var_os("BF_PARTS_OUT")?;
+        Some(Mutex::new((
+            std::fs::File::create(path).expect("BF_PARTS_OUT"),
+            Default::default(),
+        )))
+    });
+    let Some(out) = out else { return };
+    let (file, known) = &mut *out.lock().unwrap();
+    let key = (region, kind, points);
+    if event == "comeca" {
+        known.insert(key);
+    } else if event == "fim" && !known.contains(&key) {
+        return;
+    }
+    writeln!(
+        file,
+        "{},{},{region},{kind},{:.3},{event},{more}",
+        date.year,
+        date.month,
+        points.to_f64_lossy()
+    )
+    .unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

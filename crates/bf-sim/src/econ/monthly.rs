@@ -2149,6 +2149,7 @@ impl System<GameWorld> for Investment {
                 super::last_plant::mend(cat, world, rate, month, self.hand_farms, own.as_deref())
             })
             .unwrap_or_default();
+        let power_out = std::env::var_os("BF_POWER_OUT");
         for (mi, mut list) in by_market.into_iter().enumerate() {
             let m = &econ.markets[mi];
             let mut budget = m.pool
@@ -2186,7 +2187,36 @@ impl System<GameWorld> for Investment {
             let mut waiting = false;
             let mut due = world.power_lines.due_of(mi);
             let mut first = first_builder.get(mi).copied().unwrap_or(false);
-            for (_, mut build) in list.into_iter().take(MAX_BUILDS * 4) {
+            // PROBE (BF_POWER_OUT=PATH): each power plant's turn in the queue of works: what it
+            // returns and costs, the month's money and what is left of it at its turn.
+            let probe_open = month;
+            let mut probe_rows = String::new();
+            let mut probe_last = Fixed::ZERO;
+            for (place, (ret, mut build)) in list.into_iter().take(MAX_BUILDS * 4).enumerate() {
+                if power_out.is_some()
+                    && cat.buildings[usize::from(build.kind)].key == super::line_works::PLANT
+                {
+                    use std::fmt::Write as _;
+                    let r = &econ.regions[build.region];
+                    let f = Fixed::to_f64_lossy;
+                    let _ = writeln!(
+                        probe_rows,
+                        "{},{},{},{mi},{place},{},{:.4},{:.0},{:.0},{:.0},{:.4},{}",
+                        ctx.date.year,
+                        ctx.date.month,
+                        r.state,
+                        build.method,
+                        f(ret),
+                        f(build.cost),
+                        f(probe_open),
+                        f(budget),
+                        f(probe_last),
+                        u8::from(build.for_waiting.is_some()),
+                    );
+                }
+                if build.cost <= budget {
+                    probe_last = ret;
+                }
                 if started >= MAX_BUILDS {
                     waiting = true;
                     break;
@@ -2273,8 +2303,31 @@ impl System<GameWorld> for Investment {
                     }
                 }
                 door(build.region, usize::from(build.kind), "obra", 1);
+                if build.months > 1
+                    || cat.buildings[usize::from(build.kind)].key == super::line_works::PLANT
+                {
+                    super::parts::probe(
+                        ctx.date,
+                        build.region as u32,
+                        build.kind,
+                        build.points,
+                        "comeca",
+                        &format!("{},{:.0}", build.months, build.cost.to_f64_lossy()),
+                    );
+                }
                 builds.push(build);
                 started += 1;
+            }
+            if let Some(path) = &power_out
+                && !probe_rows.is_empty()
+            {
+                use std::io::Write as _;
+                std::fs::File::options()
+                    .create(true)
+                    .append(true)
+                    .open(path)
+                    .and_then(|mut to| to.write_all(probe_rows.as_bytes()))
+                    .expect("BF_POWER_OUT");
             }
             // A fund with works still waiting at home for next month has nothing to spare; by the
             // gap, the cash the works did not spend this month bounds what leaves.
@@ -2558,6 +2611,20 @@ impl System<GameWorld> for Investment {
             for part in parts {
                 if let Some(p) = m.queue.get_mut(part.at) {
                     super::parts::release(p, part.share, &mut m.construction);
+                    match &p.unpaid {
+                        None => super::parts::probe(
+                            ctx.date, p.region, p.kind, p.points, "quitada", ",",
+                        ),
+                        Some(u) if u.waited > 0 => super::parts::probe(
+                            ctx.date,
+                            p.region,
+                            p.kind,
+                            p.points,
+                            "parada",
+                            &format!("{},", u.waited),
+                        ),
+                        Some(_) => {}
+                    }
                 }
             }
         }
