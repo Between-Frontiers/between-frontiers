@@ -95,9 +95,7 @@ fn planned(h: &mut H) {
 #[test]
 fn men_are_chosen_sent_and_called_back() {
     play();
-    let mut s = war_case::brazil_at_war(&war_case::played(&common::layout::root()));
-    // One on its way takes no order.
-    troops_case::arrived(&mut s, "BRA");
+    let s = troops_case::three_fronts(&common::layout::root());
     let (mut h, user) = opened(&s, "BRA", "pt-BR", None);
     let v = game(&h).snapshot().army.unwrap();
     let front = v.fronts.iter().find(|f| f.divisions > 1).expect("a front");
@@ -191,6 +189,8 @@ fn contingents_are_joined_cut_and_named() {
 
     go(&mut h, Some(theatre.clone()));
     click(&mut h, "Um a um");
+    // The largest first: the smallest cannot be cut.
+    click(&mut h, "Homens");
     let first = rows(&h)[0].clone();
     click(&mut h, &first);
     click(&mut h, "Dividir em 2");

@@ -42,7 +42,11 @@ pub fn peace(tag: &str, root: &Path) -> Session {
 #[allow(dead_code)]
 pub fn arrived(s: &mut Session, tag: &str) {
     for _ in 0..56 {
-        if of(s, tag).list.iter().all(|c| c.march.is_none()) {
+        if of(s, tag)
+            .list
+            .iter()
+            .all(|c| c.march.is_none() && c.transit == 0)
+        {
             return;
         }
         s.sim.step();
@@ -84,7 +88,17 @@ pub fn crowd(s: &mut Session, tag: &str, n: usize) -> usize {
     of(s, tag).list.len()
 }
 
-/// Brazil at war with Uruguay, and Argentina and Paraguay beside it two weeks ago: a front for each.
+/// Sends `ids` to `to` by the player's order.
+fn send(s: &mut Session, tag: &str, ids: Vec<u32>, to: Place) {
+    s.submit(GameCommand::SendDivisions {
+        tag: tag.into(),
+        divisions: ids,
+        to,
+    });
+    s.sim.step();
+}
+
+/// Brazil at war with Uruguay, Argentina and Paraguay: a front for each, and men on all of them.
 pub fn three_fronts(root: &Path) -> Session {
     let mut s = super::war_case::brazil_at_war(&super::war_case::played(root));
     let index = |s: &Session, t: &str| {
@@ -92,6 +106,12 @@ pub fn three_fronts(root: &Path) -> Session {
         all.position(|(_, c)| c.tag == t).expect("the country") as u16
     };
     let (bra, ury) = (index(&s, "BRA"), index(&s, "URY"));
+    // Three contingents are all the men there are: off the front they are cut into more.
+    let all = |s: &Session| -> Vec<u32> { of(s, "BRA").list.iter().map(|c| c.id).collect() };
+    let ids = all(&s);
+    send(&mut s, "BRA", ids, Place::Idle);
+    crowd(&mut s, "BRA", 12);
+
     let wars = &s.world().war.conflicts.wars;
     let war = (wars.iter()).find(|w| w.side_a.contains(&bra) && w.side_b.contains(&ury));
     let war = war.expect("the war").id;
@@ -101,14 +121,9 @@ pub fn three_fronts(root: &Path) -> Session {
     }
     // An enemy that comes in later only lengthens the front beside it: the line is laid down again,
     // with the three of them there. A state that faces two goes to one of them, so the player draws
-    // the front against Uruguay and sends it half the men of the largest.
-    let fronts = s
-        .sim
-        .world_mut()
-        .war
-        .fronts
-        .of_mut(bra)
-        .expect("the fronts");
+    // the front against Uruguay.
+    let fronts = s.sim.world_mut().war.fronts.of_mut(bra);
+    let fronts = fronts.expect("the fronts");
     let first = fronts.fronts.iter().find(|f| f.enemy == ury);
     let facing = first.expect("the front against Uruguay").states.clone();
     fronts.fronts.clear();
@@ -116,14 +131,6 @@ pub fn three_fronts(root: &Path) -> Session {
     for _ in 0..7 {
         s.sim.step();
     }
-    let mut size = std::collections::BTreeMap::new();
-    for c in &of(&s, "BRA").list {
-        if let Stand::Front(id) = c.stand {
-            size.entry(id).or_insert_with(Vec::new).push(c.id);
-        }
-    }
-    let mut men = size.into_values().max_by_key(Vec::len).expect("men");
-    men.truncate(men.len() / 2);
     s.submit(GameCommand::DrawFront {
         tag: "BRA".into(),
         front: None,
@@ -131,18 +138,21 @@ pub fn three_fronts(root: &Path) -> Session {
         states: facing,
     });
     s.sim.step();
-    let drawn = s.world().war.fronts.of(bra).expect("the fronts");
-    let drawn = drawn.fronts.iter().find(|f| f.enemy == ury);
-    let to = Place::Front(drawn.expect("the new front").id);
-    s.submit(GameCommand::SendDivisions {
-        tag: "BRA".into(),
-        divisions: men,
-        to,
-    });
-    for _ in 0..7 {
-        s.sim.step();
+    let fronts = |s: &Session| -> Vec<u32> {
+        let of = s.world().war.fronts.of(bra).expect("the fronts");
+        of.fronts.iter().map(|f| f.id).collect()
+    };
+    let (to, ids) = (fronts(&s), all(&s));
+    assert!(to.len() >= 3, "{:?}", s.world().war.fronts.of(bra));
+    for (k, front) in to.iter().enumerate() {
+        let some = ids.iter().copied().skip(k).step_by(to.len()).collect();
+        send(&mut s, "BRA", some, Place::Front(*front));
     }
-    let fronts = s.world().war.fronts.of(bra).expect("the fronts");
-    assert!(fronts.fronts.len() >= 3, "{:?}", fronts.fronts);
+    arrived(&mut s, "BRA");
+    for front in fronts(&s) {
+        let list = &of(&s, "BRA").list;
+        let there = list.iter().filter(|c| c.stand == Stand::Front(front));
+        assert!(there.count() > 1, "front {front}: {list:?}");
+    }
     s
 }
