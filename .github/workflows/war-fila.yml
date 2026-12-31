@@ -16,25 +16,21 @@ jobs:
       matrix:
         include:
           - branch: trem
-            sha: '2ab5fe1eff31bed67663eae50ac03e9483774de6'
+            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
             part: check
             args: 'check --workspace --tests --keep-going'
           - branch: trem
-            sha: '2ab5fe1eff31bed67663eae50ac03e9483774de6'
+            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
             part: clippy
             args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
           - branch: trem
-            sha: '2ab5fe1eff31bed67663eae50ac03e9483774de6'
-            part: textos
-            args: 'test -j 1 -p bf-i18n'
+            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
+            part: relogio
+            args: 'test -j 1 -p bf-client --no-fail-fast --test urgent_pause --test peace_table --test refused_order_notice'
           - branch: trem
-            sha: '2ab5fe1eff31bed67663eae50ac03e9483774de6'
-            part: frentes
-            args: 'test -j 1 -p bf-client --no-fail-fast --test fronts_layout --test fronts_tab --test drawing_ratchet --test i18n_keys'
-          - branch: trem
-            sha: '2ab5fe1eff31bed67663eae50ac03e9483774de6'
-            part: wiki
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test wiki_reference'
+            sha: '3d2e1dd069e65b4e05eb69a53792a1daba50cfb0'
+            part: pedido
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test peace_request_stays'
 
     env:
       CARGO_INCREMENTAL: '0'
