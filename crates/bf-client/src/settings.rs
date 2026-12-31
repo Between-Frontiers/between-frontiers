@@ -33,6 +33,30 @@ impl Autosave {
     }
 }
 
+/// How much the map shows up close. The numbers are the ones its shader knows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum MapQuality {
+    /// The shade of the relief as it comes, and no closer than the cities.
+    Low = 0,
+    /// Slopes lit one by one, shallows, waves.
+    Medium = 1,
+    /// Also the finest: furrows, soil, sand, trees by the thousand.
+    #[default]
+    High = 2,
+}
+
+impl MapQuality {
+    pub const ALL: [MapQuality; 3] = [MapQuality::Low, MapQuality::Medium, MapQuality::High];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            MapQuality::Low => "settings-map-quality-low",
+            MapQuality::Medium => "settings-map-quality-medium",
+            MapQuality::High => "settings-map-quality-high",
+        }
+    }
+}
+
 /// Choices offered for the automatic points kept.
 pub const KEEP_CHOICES: [u32; 4] = [3, 5, 10, 20];
 /// Choices offered for the ceiling of points per campaign.
@@ -59,6 +83,10 @@ pub struct Settings {
     pub map_table: bool,
     /// The map leaning away as the camera comes closer.
     pub map_tilt: bool,
+    /// How much the map shows up close, and what it costs to draw.
+    pub map_quality: MapQuality,
+    /// The water moving up close.
+    pub map_water: bool,
     /// The notices come and open without movement.
     pub reduce_motion: bool,
     /// The clock stops once when an answer with a price is about to lapse (`urgent`).
@@ -101,6 +129,8 @@ impl Default for Settings {
             map_vector: true,
             map_table: true,
             map_tilt: true,
+            map_quality: MapQuality::High,
+            map_water: true,
             reduce_motion: false,
             pause_urgent: true,
             autosave: Autosave::Quarterly,
@@ -134,6 +164,11 @@ fn default_locale() -> Locale {
 }
 
 impl Settings {
+    /// Whether the water of the map moves: not where movement is to be spared.
+    pub fn water_moves(&self) -> bool {
+        self.map_water && !self.reduce_motion
+    }
+
     pub fn limits(&self) -> crate::points::Limits {
         crate::points::Limits {
             keep_auto: self.autosave_keep.max(1) as usize,

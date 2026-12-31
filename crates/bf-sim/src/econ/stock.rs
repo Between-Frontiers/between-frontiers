@@ -91,14 +91,14 @@ pub fn settle(
         };
         let old = stocks.of(mi, g);
         let sold = old * m.sell_ratio[g];
-        m.pool += sold * m.price[g];
+        m.pool += sold * m.seller_price(g);
         let unsold = (m.supply[g] - m.supply[g] * m.sell_ratio[g]).max(Fixed::ZERO);
         let cap = (made[g] * i64::from(weeks)).max(old);
         let kept = unsold.min(cap);
         if kept > Fixed::ZERO {
             next.push((g as u16, kept));
         }
-        m.price[g] = m.price[g].max(good.base_price * floor);
+        m.price[g] = m.price[g].max(m.paid_at(g, good.base_price * floor));
     }
     next
 }
@@ -116,7 +116,7 @@ pub fn sales(cat: &Catalogue, stocks: &StockState, markets: &[Market]) -> Vec<Ve
                 .enumerate()
                 .filter(|(_, g)| g.stock.is_some());
             stored
-                .map(|(g, _)| (g, stocks.of(mi, g) * m.sell_ratio[g] * m.price[g]))
+                .map(|(g, _)| (g, stocks.of(mi, g) * m.sell_ratio[g] * m.seller_price(g)))
                 .collect()
         })
         .collect()

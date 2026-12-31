@@ -263,7 +263,7 @@ pub fn traded(world: &GameWorld, cat: &Catalogue) -> Traded {
             for &(g, q) in &method.outputs {
                 let g = usize::from(g);
                 if let Some(c) = column[g] {
-                    out.sold[at * n + c] += run * f(q) * f(m.price[g]) * f(m.sell_ratio[g]);
+                    out.sold[at * n + c] += run * f(q) * f(m.seller_price(g)) * f(m.sell_ratio[g]);
                 }
             }
             for &(g, q) in &method.inputs {

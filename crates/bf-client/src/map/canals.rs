@@ -15,6 +15,18 @@ pub struct Canal {
     pub at: Vec<(f64, f64)>,
 }
 
+/// The rivers of the file `rivers.arcs` as the map draws them and the cities leave them room: the
+/// canals with them, and their courses rounded.
+pub fn with_rivers(bytes: &[u8], canals: &[Canal], meta: &MapMeta) -> Result<Arcs, String> {
+    let mut rivers = Arcs::from_bytes(bytes).map_err(|e| e.to_string())?;
+    if (rivers.width, rivers.height) != (meta.width, meta.height) {
+        return Err("made for another map".into());
+    }
+    add(&mut rivers, canals, meta);
+    super::vector::Mesh::round_courses(&mut rivers);
+    Ok(rivers)
+}
+
 /// Puts the canals after the rivers. What of them is beyond the map is left out.
 pub fn add(rivers: &mut Arcs, canals: &[Canal], meta: &MapMeta) {
     let steps = rivers.scale as f32;

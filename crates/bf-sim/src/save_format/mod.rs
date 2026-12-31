@@ -240,9 +240,9 @@ pub fn encode_world(
     Ok(out)
 }
 
-/// The world as version 128 wrote it, while its types are still those: the fields that came after
-/// it, at the end of the world, are left out. For the tests that read the saves of before; it goes
-/// with them.
+/// The world as version 128 wrote it, while its types are still those, and the technologies
+/// ordered, which the tests that read the saves of before cut off themselves: the fields that came
+/// after these, at the end of the world, are left out. It goes with those tests.
 #[doc(hidden)]
 pub fn encode_world_postcard(
     world: &GameWorld,
@@ -250,7 +250,8 @@ pub fn encode_world_postcard(
 ) -> Result<Vec<u8>, SaveError> {
     let keys = encode_snapshot(&catalog)?;
     let mut body = encode_snapshot(world)?;
-    body.truncate(postcard_128::length(&body)?);
+    let orders = encode_snapshot(&world.tech_orders)?;
+    body.truncate(postcard_128::length(&body)? + orders.len());
     let mut out = Vec::with_capacity(12 + keys.len() + body.len());
     out.extend_from_slice(&WORLD_MAGIC);
     out.extend_from_slice(&WORLD_VERSION.to_le_bytes());
@@ -340,6 +341,7 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, WorldError> {
     w.levers.sync(&mut w.econ.markets);
     w.confidence.sync(&mut w.econ.markets);
     w.tech_orders.sync(&mut w.econ.markets);
+    w.exchange.arrival.sync(&mut w.econ.markets);
     // So do the regions of their farms' productivity.
     w.farms.sync(&mut w.econ.regions);
     w.farm_land.sync(&mut w.econ.regions);

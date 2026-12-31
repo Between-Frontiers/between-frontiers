@@ -117,6 +117,9 @@ pub struct GameData {
     /// Private debt as a stock (`data/economy/private_debt.ron`); read only with
     /// `Switches::private_debt`.
     pub private_debt: Option<Arc<crate::econ::private_debt::PrivateDebtRule>>,
+    /// The exchange rate and foreign trade (`data/economy/exchange.ron`); read only with
+    /// `Switches::exchange_moves_trade` or `balance_moves_exchange`.
+    pub exchange: Option<Arc<crate::econ::exchange::ExchangeDef>>,
     /// The confidence (`data/economy/confidence.ron`); read only with `Switches::confidence`.
     pub confidence: Option<Arc<crate::econ::confidence::ConfidenceRule>>,
     /// The share market (`data/economy/shares.ron`); read only with `Switches::share_market`.
@@ -153,6 +156,8 @@ pub struct GameData {
     /// What a decree costs and when it is voted (`data/politics/decrees.ron`); read only with
     /// `Switches::rule_by_decree`.
     pub decrees: Option<crate::decrees::DecreesFile>,
+    /// Which of the player's decisions are recorded (`data/politics/decisions.ron`).
+    pub decisions: Option<Arc<crate::decisions::DecisionRules>>,
     /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
     /// with `Switches::laws_take_hold`.
     pub rollout: Option<crate::rollout::RolloutFile>,
@@ -1183,6 +1188,16 @@ impl GameData {
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
+        let decisions =
+            optional::<crate::decisions::DecisionRules>(&data.join("politics/decisions.ron"))?;
+        for l in decisions.iter().flat_map(|d| &d.landmarks) {
+            // The monuments' building is out of the catalogue without `Switches::monuments`.
+            let known = l.kind == crate::monuments::BUILDING
+                || catalogue.buildings.iter().any(|b| b.key == l.kind);
+            if !known {
+                return Err(format!("politics/decisions.ron: no building {:?}", l.kind));
+            }
+        }
         let rollout = optional(&data.join("politics/rollout.ron"))?;
         let tech_orders = optional(&data.join("research/orders.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
@@ -1342,6 +1357,9 @@ impl GameData {
             &data.join("economy/private_debt.ron"),
         )?
         .map(Arc::new);
+        let exchange =
+            optional::<crate::econ::exchange::ExchangeDef>(&data.join("economy/exchange.ron"))?
+                .map(Arc::new);
         let confidence = optional::<crate::econ::confidence::ConfidenceRule>(
             &data.join("economy/confidence.ron"),
         )?
@@ -1372,6 +1390,7 @@ impl GameData {
             media,
             dividend,
             private_debt,
+            exchange,
             confidence,
             shares,
             mood,
@@ -1384,6 +1403,7 @@ impl GameData {
             governing,
             bills,
             decrees,
+            decisions: decisions.map(Arc::new),
             rollout,
             tech_orders,
             preference,
@@ -1580,8 +1600,9 @@ impl GameData {
     }
 
     /// The state of each country's capital on the start date: of its metropolitan states, the
-    /// one whose centre lies nearest the capital (`capital_lon_lat`).
-    fn capital_states(&self) -> BTreeMap<String, u16> {
+    /// one the scenario records (`capital_state`), else the one whose centre lies nearest the
+    /// capital (`capital_lon_lat`).
+    pub fn capital_states(&self) -> BTreeMap<String, u16> {
         let meta = &self.map.meta;
         let miller = |lat: f64| {
             1.25 * libm::log(libm::tan(
@@ -1606,13 +1627,17 @@ impl GameData {
             .countries
             .iter()
             .filter_map(|c| {
-                self.map
-                    .states
-                    .iter()
-                    .filter(|s| s.owner == c.tag && !s.colony)
-                    .map(|s| (great_circle(lon_lat(s.center), c.capital_lon_lat), s.id))
-                    .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-                    .map(|(_, id)| (c.tag.clone(), id))
+                let own = || (self.map.states.iter()).filter(|s| s.owner == c.tag && !s.colony);
+                own()
+                    .find(|s| c.capital_state.as_ref() == Some(&s.key))
+                    .map(|s| s.id)
+                    .or_else(|| {
+                        own()
+                            .map(|s| (great_circle(lon_lat(s.center), c.capital_lon_lat), s.id))
+                            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+                            .map(|(_, id)| id)
+                    })
+                    .map(|id| (c.tag.clone(), id))
             })
             .collect()
     }
@@ -1715,6 +1740,22 @@ impl GameData {
             })
             .collect();
         crate::econ::customs::Duties::new(&rates, &law)
+    }
+
+    /// The exchange rate and foreign trade, `None` while neither switch acts.
+    fn exchange_rules(
+        &self,
+        s: &crate::game::Switches,
+    ) -> Option<crate::econ::exchange::ExchangeRules> {
+        let trade = s.exchange_moves_trade && s.trade_by_pair;
+        let balance = s.balance_moves_exchange && s.payments_settle && s.gold_standard;
+        let def = self.exchange.clone().filter(|_| trade || balance)?;
+        Some(crate::econ::exchange::ExchangeRules {
+            def,
+            trade,
+            balance,
+            hold: None,
+        })
     }
 
     /// The rules the schedule runs with, with the switches of `data/rules.ron` (and `BF_RULES`).
@@ -2542,6 +2583,7 @@ impl GameData {
             governing: self.governing_setup(&switches),
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
+            decisions: self.decisions.clone(),
             rollout: self.rollout_setup(&switches),
             tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
@@ -2595,6 +2637,7 @@ impl GameData {
                 None
             },
             private_debt: self.private_debt.clone().filter(|_| switches.private_debt),
+            exchange: self.exchange_rules(&switches),
             confidence: self.confidence.clone().filter(|_| switches.confidence),
             shares: self.shares.clone().filter(|_| switches.share_market),
             mood: self.mood.clone().filter(|_| switches.market_mood),

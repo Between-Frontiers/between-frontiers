@@ -198,6 +198,11 @@ pub struct Market {
     /// (`tech_orders::TechOrders::line_share`).
     #[serde(skip)]
     pub ordered_line: Fixed,
+    /// What parts the price paid, `price`, from the clearing price and from what the sellers get
+    /// (`econ::arrival`; empty with the switch off), copied from `GameWorld::exchange` (saved and
+    /// hashed there, not here).
+    #[serde(skip)]
+    pub arrival: super::arrival::Wedge,
 }
 
 /// The country's laws that the economy reads.
@@ -359,6 +364,7 @@ impl Market {
             ordered_line: Fixed::ZERO,
             issue_last: None,
             confidence: None,
+            arrival: Default::default(),
         }
     }
 }

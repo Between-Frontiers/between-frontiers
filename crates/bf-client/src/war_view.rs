@@ -954,12 +954,13 @@ pub fn read(
         let Some(m) = world.econ.markets.get(usize::from(x.market)) else {
             return 0.0;
         };
+        let prices = m.plan_prices();
         x.plants
             .iter()
             .filter_map(|p| {
                 let b = cat.buildings.get(usize::from(p.kind))?;
                 let method = b.methods.get(usize::from(p.method))?;
-                let va = method.value_added(|g| m.price.get(g).copied().unwrap_or(Fixed::ZERO));
+                let va = method.value_added(&prices);
                 Some(f(va
                     * Fixed::from_int(p.levels)
                     * p.staffing
