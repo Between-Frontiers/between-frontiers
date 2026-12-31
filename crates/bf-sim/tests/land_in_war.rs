@@ -345,43 +345,51 @@ fn how_much_land_each_gives() {
     }
 }
 
-/// The six wars with no player in them, with the switch and without: when each ends.
-#[test]
-#[ignore = "report: the wars between AIs still end; two runs of three years"]
-fn the_wars_between_ais_still_end() {
-    for on in [false, true] {
-        let d = load(on);
-        let mut s = Session::new(d.new_world(), 1925, START, 2, Some(d.rules()));
-        s.submit(GameCommand::ChoosePlayer { tag: "NZL".into() });
+/// The six wars with no player in them: when each ends.
+fn when_the_wars_end(on: bool) {
+    let d = load(on);
+    let mut s = Session::new(d.new_world(), 1925, START, 2, Some(d.rules()));
+    s.submit(GameCommand::ChoosePlayer { tag: "NZL".into() });
+    s.sim.step();
+    declare(s.sim.world_mut());
+    let count = |w: &GameWorld, t: &str| {
+        let me = ix(w, t);
+        w.econ.regions.iter().filter(|r| r.market == me).count()
+    };
+    let before = s.world().clone();
+    let mut open: Vec<usize> = (0..PAIRS.len()).collect();
+    for day in 1..=(3 * 365) {
         s.sim.step();
-        declare(s.sim.world_mut());
-        let count = |w: &GameWorld, t: &str| {
-            let me = ix(w, t);
-            w.econ.regions.iter().filter(|r| r.market == me).count()
-        };
-        let before = s.world().clone();
-        let mut open: Vec<usize> = (0..PAIRS.len()).collect();
-        for day in 1..=(3 * 365) {
-            s.sim.step();
-            let w = s.world();
-            open.retain(|&n| {
-                let id = 900 + n as u32;
-                let goes_on = w.war.conflicts.wars.iter().any(|x| x.id == id);
-                if !goes_on {
-                    let (a, b) = PAIRS[n];
-                    println!(
-                        "ZZ on={on} {a} x {b}: ends on day {day}; states {} -> {} and {} -> {}",
-                        count(&before, a),
-                        count(w, a),
-                        count(&before, b),
-                        count(w, b),
-                    );
-                }
-                goes_on
-            });
-        }
-        for n in open {
-            println!("ZZ on={on} {:?}: still at war after three years", PAIRS[n]);
-        }
+        let w = s.world();
+        open.retain(|&n| {
+            let id = 900 + n as u32;
+            let goes_on = w.war.conflicts.wars.iter().any(|x| x.id == id);
+            if !goes_on {
+                let (a, b) = PAIRS[n];
+                println!(
+                    "ZZ on={on} {a} x {b}: ends on day {day}; states {} -> {} and {} -> {}",
+                    count(&before, a),
+                    count(w, a),
+                    count(&before, b),
+                    count(w, b),
+                );
+            }
+            goes_on
+        });
     }
+    for n in open {
+        println!("ZZ on={on} {:?}: still at war after three years", PAIRS[n]);
+    }
+}
+
+#[test]
+#[ignore = "report: the wars between AIs still end; three years"]
+fn the_wars_between_ais_still_end() {
+    when_the_wars_end(true);
+}
+
+#[test]
+#[ignore = "report: the same wars without the switch; three years"]
+fn the_wars_between_ais_without_the_switch() {
+    when_the_wars_end(false);
 }

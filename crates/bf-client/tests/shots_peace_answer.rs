@@ -1,7 +1,8 @@
 //! Prints of why a peace is refused (switch `war_will`, on in `play`): Brazil played, on the
 //! negotiation table with an enemy that still wants the war. Uruguay, attacked by Brazil, asked to
 //! pay for the peace; Argentina, attacked by Brazil, asked for a province; Argentina, that attacked
-//! Brazil, asked for the plain peace. Each with the reason under the pointer. Both languages at 1280 and Portuguese at 1600.
+//! Brazil, asked for the plain peace; Argentina worn out by the war
+//! (`land_price_in_war`), asked for a province it still holds, and for that and one it lost. Each with the reason under the pointer. Both languages at 1280 and Portuguese at 1600.
 //! `cargo test -p bf-client --release --test shots_peace_answer -- --ignored`; images in
 //! `target/screenshots/peace-answer/`.
 
@@ -99,6 +100,20 @@ fn why_a_peace_is_refused() {
     let attacked = at_war(ME, "URY");
     let invaded = at_war(ME, "ARG");
     let attacker = at_war("ARG", ME);
+    // Worn out by the war, with one province lost.
+    let mut worn = at_war(ME, "ARG");
+    let ids = bf_sim::data::GameData::load(&root()).expect("the data");
+    let lost = ids.border_rules.state_ids["ARG-LITORAL"];
+    let w = worn.sim.world_mut();
+    let index = |t: &str| w.countries.iter().position(|(_, c)| c.tag == t).unwrap() as u16;
+    let (me, foe) = (index(ME), index("ARG"));
+    let region = w.econ.regions.iter().position(|r| r.state == lost).unwrap() as u32;
+    w.war.fighting.control.push((region, me));
+    let support = &mut w.war.fighting.support;
+    support.iter_mut().find(|s| s.country == foe).unwrap().value = 250;
+    let both = ClauseKind::CedeStates {
+        states: vec!["ARG-PATAGONIA".into(), "ARG-LITORAL".into()],
+    };
     let payment = ClauseKind::Payment {
         amount: Fixed::from_int(100_000),
     };
@@ -118,9 +133,25 @@ fn why_a_peace_is_refused() {
             "02-attacked-land",
             &invaded,
             "ARG",
-            Some(land),
+            Some(land.clone()),
             Stance::Holds,
             ["não cede", "refuses to give"],
+        ),
+        (
+            "04-worn-one",
+            &worn,
+            "ARG",
+            Some(land),
+            Stance::WantsOut,
+            ["Não está ocupado", "It is not occupied"],
+        ),
+        (
+            "05-worn-two",
+            &worn,
+            "ARG",
+            Some(both),
+            Stance::WantsOut,
+            ["não está ocupado", "not occupied"],
         ),
         (
             "03-attacker",
@@ -171,7 +202,9 @@ fn why_a_peace_is_refused() {
             shot(&mut h, THEME, &format!("{case}-{name}"));
             let bar = case.ends_with("land").then_some(Bar::War);
             assert_eq!(w.bar, bar, "{case}");
-            assert!(matches!(w.likely, Some(Likely::Refuse(_))), "{case}: {w:?}");
+            let counters = matches!(w.likely, Some(Likely::Counter(_)));
+            assert_eq!(counters, case.ends_with("two"), "{case}: {w:?}");
+            assert_eq!(w.kept.is_some(), case.contains("worn"), "{case}");
             let at = {
                 let found = h.query_all(by().label_contains(line[lang])).next();
                 found.expect("why it refuses").rect().center()
