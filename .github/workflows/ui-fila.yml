@@ -15,22 +15,34 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: medida
-            sha: '8aba3507c446786b65de4908631cfb080871bfea'
-            part: clique1-antes
-            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
-          - branch: medida
-            sha: '754d504ab7e3a06ae3439d1849504e9019204aa0'
-            part: clique1-depois
-            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
-          - branch: medida
-            sha: '8aba3507c446786b65de4908631cfb080871bfea'
-            part: clique2-antes
-            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
-          - branch: medida
-            sha: '754d504ab7e3a06ae3439d1849504e9019204aa0'
-            part: clique2-depois
-            args: 'test --locked -j 2 -p bf-client --test tax_orders -- --ignored --nocapture probe_clicks'
+          - branch: tropas
+            sha: 'df59e6a7af2e2ede0707eb138773787d603222a9'
+            part: clippy
+            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
+          - branch: tropas
+            sha: 'df59e6a7af2e2ede0707eb138773787d603222a9'
+            part: cliente1
+            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test troops_screen --test front_lines --test fronts_view --test map_menu --test map_pick --test war_tabs --test peace_opens_ready --test agendas_war --test fleet_layout'
+          - branch: tropas
+            sha: 'df59e6a7af2e2ede0707eb138773787d603222a9'
+            part: cliente2
+            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test generation_choice_screen --test trade_lens_clicks --test build_lens_clicks --test shortcuts --test window_bar --test notice_stands --test exit_layout --test defence_tabs_layout --test folder_defence_layout --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
+          - branch: divida
+            sha: '9a665081293a107cdfc977ca823aefc505159e4c'
+            part: cliente2
+            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test screen_figures --test notice_stands --test first_month --test bar_links --test status_layout --test shortcuts --test tariff_goods --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
+          - branch: folha
+            sha: 'a3e35e882ce70fc916246c4e626fd44a805c845b'
+            part: clippy
+            args: 'clippy --locked -j 2 --keep-going -p bf-ui-kit -p bf-client -p bf-sim --all-targets -- -D warnings'
+          - branch: folha
+            sha: 'a3e35e882ce70fc916246c4e626fd44a805c845b'
+            part: cliente1
+            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --lib --test payroll_page --test methods_layout --test method_icons --test folder_treasury_layout --test folder_works_layout --test goods_tab --test levers_by_folder --test exit_layout'
+          - branch: folha
+            sha: 'a3e35e882ce70fc916246c4e626fd44a805c845b'
+            part: cliente2
+            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --no-fail-fast --test first_month --test tax_orders --test state_metrics --test works_truth --test screen_figures --test notice_stands --test build_lens_clicks --test government_folder --test folder_money_layout --test drawing_ratchet --test long_lists --test i18n_keys --test one_folder --test player_commands --test layout_matrix --test late_screens_layout'
 
     env:
       CARGO_INCREMENTAL: '0'
@@ -92,6 +104,8 @@ jobs:
             echo "status: ${{ job.status }}"
             if [[ -f "$RUNNER_TEMP/full.log" ]]; then
               grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
+              echo "---- why"
+              grep -A 60 'panicked at' "$RUNNER_TEMP/full.log" | cut -c 1-6000 | head -n 500 || true
               tail -n 100 "$RUNNER_TEMP/full.log"
             fi
           } > "$RUNNER_TEMP/result.log"
