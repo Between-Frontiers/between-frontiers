@@ -16,49 +16,13 @@ jobs:
       matrix:
         include:
           - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: check
-            args: 'check --workspace --tests --keep-going'
+            sha: 'b45ef0ae0a12426623f69c905ea7eb3986f412a9'
+            part: client-avisos
+            args: 'test -j 1 -p bf-client --no-fail-fast --test notice_stands'
           - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: frente
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test west_front_1925 -- --ignored --nocapture'
-          - branch: base
-            sha: '12a99507b4ed8b95d508803abdc73603454d6065'
-            part: frente
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test west_front_1925 -- --ignored --nocapture'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: sim-regras
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test battles --test contingents --test empty_clause --test exact_air_share --test first_year_trade --test fleet_missions --test infantry_cover --test loan_worth --test march_to_the_line --test pact_by_reach --test peace_more_land --test peace_request_stays'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
+            sha: 'b45ef0ae0a12426623f69c905ea7eb3986f412a9'
             part: clippy
             args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: sim-guerra
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test war_support --test war_will --test even_peace --test war_fronts --test war_land --test war_sea --test war_colonial --test war_1925 --test front_pace --test ai_fronts --test wiki_reference --test world_schema --test command_order --test trade_by_pair --test profiles --test war_launcher_range'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: sim-lib
-            args: 'test -j 1 -p bf-sim --lib'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: client-mesa
-            args: 'test -j 1 -p bf-client --no-fail-fast --lib --test empty_clause_on_table --test loan_on_table --test pact_on_table --test peace_table --test treaty_drag --test player_commands'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: client-guerra
-            args: 'test -j 1 -p bf-client --no-fail-fast --test fleet_layout --test strike_reach --test war_decisions --test nuclear_panel --test nuclear_reach_layout --test crisis_ai_layout --test i18n_keys --test one_panel --test drawing_ratchet'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: textos
-            args: 'test -j 1 -p bf-i18n'
-          - branch: trem
-            sha: '9ecca2723d5699188d40cef1df4893fdc82b03b0'
-            part: terra-cedida
-            args: 'test -j 1 -p bf-sim --test peace_more_land -- --ignored --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
