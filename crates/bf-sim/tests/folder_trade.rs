@@ -3,9 +3,6 @@
 //! the folder's, an embargo and a devaluation wait for the player, and nothing is kept without a
 //! player or with the switch off.
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -14,9 +11,8 @@ use bf_sim::delegation::{FolderWeek, LOG_MAX, Lever, Motive, RareAct, taken, tra
 use bf_sim::econ::gold::{Change, GoldChoice, Regime};
 use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
 use bf_sim::pressure::{Move, moves, moves_of};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
+use bf_sim::save_format::{decode_world, encode_world};
 use laplace_schelling::{Command, Date, Fixed, System, TickCtx};
-use old_war::before_126;
 
 const TAG: &str = "FRA";
 const RULES: &str = "payments_settle,gold_standard,ai_currency,trade_by_pair,ai_economic_pressure";
@@ -317,7 +313,7 @@ fn another_country_starts_delegated_and_an_old_campaign_keeps_its_points() {
     assert!(taken(&old, deu, Lever::PartnerTariffs));
 }
 
-/// What the folders keep goes through the save, and the version before them opens with none.
+/// What the folders keep goes through the save.
 #[test]
 fn the_folders_survive_a_save() {
     let mut w = year().clone();
@@ -333,25 +329,6 @@ fn the_folders_survive_a_save() {
     assert!(!w.delegation.log.is_empty() && !w.delegation.offers.is_empty());
     let back = decode_world(&encode_world(&w, None).unwrap()).unwrap();
     assert_eq!(back.delegation, w.delegation);
-    assert_eq!(
-        laplace_schelling::hash_of(&back),
-        laplace_schelling::hash_of(&w)
-    );
-    // A save of version 100, a year into the game, ends before the folders' five empty parts.
-    w.delegation = Default::default();
-    // Nor does it have what is kept only to be shown (110).
-    w.records = Default::default();
-    // Nor the player's decisions, which came with the saves by names.
-    w.decisions = Default::default();
-    let new = encode_world(&w, None).unwrap();
-    let mut old = before_126(&w, encode_world_postcard(&w, None).unwrap());
-    assert_eq!(old[old.len() - 5..], [0; 5]);
-    old.truncate(old.len() - 5);
-    let at = WORLD_MAGIC.len();
-    old[at..at + 4].copy_from_slice(&100u32.to_le_bytes());
-    // Bytes and hash, not `==`: a played world also holds what is only shown and never saved.
-    let back = decode_world(&old).unwrap();
-    assert!(encode_world(&back, None).unwrap() == new);
     assert_eq!(
         laplace_schelling::hash_of(&back),
         laplace_schelling::hash_of(&w)

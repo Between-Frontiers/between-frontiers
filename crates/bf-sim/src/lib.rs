@@ -56,6 +56,8 @@ pub mod sea;
 pub mod shadow;
 pub mod slump;
 pub mod strikes;
+pub mod supply_deal;
+pub mod supply_offer;
 pub mod tech_orders;
 pub mod tension;
 pub mod treaty;

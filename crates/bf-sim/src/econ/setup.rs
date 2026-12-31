@@ -1657,6 +1657,7 @@ pub fn build(cat: &Catalogue, inp: &Inputs) -> Economy {
             buy_ratio: vec![Fixed::ONE; ng],
             sell_ratio: vec![Fixed::ONE; ng],
             net_import: vec![Fixed::ZERO; ng],
+            contracted: Vec::new(),
             // A pool that spends its weekly upkeep share at the rate investment flows in.
             pool: fx(inflow.max(0.0) / super::week::UPKEEP_SHARE.to_f64_lossy()),
             treasury: revenue * super::public::RESERVE_WEEKS,

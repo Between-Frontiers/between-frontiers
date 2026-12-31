@@ -56,6 +56,7 @@ pub mod propaganda_view;
 pub mod refusals;
 pub mod research_pace;
 pub mod save_writer;
+pub mod sales_view;
 pub mod saves;
 pub mod screens;
 pub mod settings;

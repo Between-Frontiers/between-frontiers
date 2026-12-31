@@ -343,10 +343,10 @@ pub fn part(cat: &Catalogue, m: &mut Market, mi: usize, crossed: &[Crossed], rea
 /// Of good `g`, what the buyers of the market bought and what its sellers sold, exports among the
 /// sales and out of the purchases.
 fn home_trade(m: &Market, g: usize) -> (Fixed, Fixed) {
-    let n = m.net_import[g];
+    let x = m.crossing(g);
     (
-        (m.demand[g] + n.min(Fixed::ZERO)).max(Fixed::ZERO) * m.buy_ratio[g],
-        (m.supply[g] - n.max(Fixed::ZERO)).max(Fixed::ZERO) * m.sell_ratio[g],
+        (m.demand[g] - x.free - x.contract).max(Fixed::ZERO) * m.buy_ratio[g],
+        (m.supply[g] - x.came).max(Fixed::ZERO) * m.sell_ratio[g],
     )
 }
 

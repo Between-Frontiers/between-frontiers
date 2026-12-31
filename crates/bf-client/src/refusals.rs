@@ -36,6 +36,12 @@ pub enum Dropped {
         /// `None` for one taken that did not begin.
         why: Option<LineRefusal>,
     },
+    /// A method the law leaves to the owners, where the state owns no level.
+    Method {
+        /// Id of the state; `None` for the whole country.
+        state: Option<u16>,
+        building: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -104,14 +110,19 @@ impl Watch {
         for r in session.take_refused() {
             let regions = &session.world().econ.regions;
             let state = |r: u32| regions.get(r as usize).map_or(0, |r| r.state);
+            let building = |kind: u16| {
+                let key = buildings.get(usize::from(kind));
+                key.cloned().unwrap_or_default()
+            };
             let what = match r {
                 Refused::Work { region, kind, why } => Dropped::Work {
                     state: state(region),
-                    building: buildings
-                        .get(usize::from(kind))
-                        .cloned()
-                        .unwrap_or_default(),
+                    building: building(kind),
                     why,
+                },
+                Refused::Method { region, kind } => Dropped::Method {
+                    state: region.map(state),
+                    building: building(kind),
                 },
                 Refused::Line { a, b, why } => Dropped::Line {
                     border: (a, b),
@@ -208,6 +219,20 @@ impl Dropped {
             Dropped::Line { states, why, .. } => {
                 let args = [("from", state(states[0])), ("to", state(states[1]))];
                 (i18n.tr_args("refusal-line", &args), line_text(i18n, *why))
+            }
+            Dropped::Method {
+                state: at,
+                building,
+            } => {
+                let building = Arg::String(i18n.tr(&format!("building-{building}")));
+                let what = match at {
+                    Some(at) => {
+                        let args = [("building", building), ("state", state(*at))];
+                        i18n.tr_args("refusal-method-state", &args)
+                    }
+                    None => i18n.tr_args("refusal-method", &[("building", building)]),
+                };
+                (what, i18n.tr("method-refusal-owners"))
             }
         }
     }
