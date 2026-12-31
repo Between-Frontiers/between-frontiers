@@ -10,7 +10,7 @@ use std::sync::Arc;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameWorld, Session};
 use bf_sim::polity::{Enactor, LawChangeRecord};
-use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world_postcard};
 use bf_sim::war::mobilise::{AiMobilise, next_run};
 use laplace_schelling::Date;
 use old_war::before_126;
@@ -204,7 +204,7 @@ fn the_second_step_waits_as_long_as_the_first() {
 fn a_save_of_83_opens() {
     let w = data("").new_world();
     assert!(w.drive_years.is_empty());
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     let at = WORLD_MAGIC.len();
     assert_eq!(b[at..at + 4], WORLD_VERSION.to_le_bytes());
     // The empty folders of the government (101, five bytes), pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95), land's pay (94), rearmament (93), tension (92), claim memory (91), remainders (90), mood (89), shares (88), livings (87), switches of method (86) and count (84),

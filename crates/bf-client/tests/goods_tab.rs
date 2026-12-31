@@ -186,10 +186,21 @@ fn an_open_good_leaves_room_for_the_table() {
     steps(&mut h);
     h.get_by_label("Goods").click();
     steps(&mut h);
-    h.get_by_label("Steel").scroll_to_me();
+    // The list goes in pages: the search finds the good on whichever it is, and is emptied after,
+    // so that the table is measured full.
+    let search = || egui_kittest::kittest::by().role(egui::accesskit::Role::TextInput);
+    (h.query_all(search()).next().expect("the search")).click();
+    steps(&mut h);
+    h.event(egui::Event::Text("steel".into()));
     steps(&mut h);
     h.get_by_label("Steel").click();
     steps(&mut h);
+    (h.query_all(search()).next().expect("the search")).click();
+    steps(&mut h);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.key_press(egui::Key::Backspace);
+    steps(&mut h);
+    assert!(h.query_by_label("78 of 78").is_some(), "the full list");
     assert!(
         h.query_by_label_contains("Price over base").is_some(),
         "the chart's line"

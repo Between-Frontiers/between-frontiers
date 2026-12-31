@@ -6,7 +6,7 @@ Between Frontiers is a political and economic grand strategy simulator running f
 It simulates population groups, goods markets and a world map of states, on a deterministic
 simulation engine written for this project: **Laplace-Schelling**.
 
-The game is free and open source, and will stay that way.
+The game is free, and its source code is public.
 
 ## Status
 
@@ -40,10 +40,22 @@ change for the player: [docs/wiki](docs/wiki/README.md).
 Laplace, for the demon: given the state and the rules, the future can be computed. Thomas
 Schelling, for micromotives that turn into macrobehavior.
 
+## Mods and contributions
+
+Made a quality-of-life mod? Send it as a pull request as well: it may become part of the game.
+[CONTRIBUTING.md](CONTRIBUTING.md) says how.
+
 ## License
 
-Code is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). Game data
-and text are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The game is under its [own licence](LICENSE): anyone may play it, read and change the code for their
+own use, and make mods; only the creators distribute the game. A published mod has to be open
+source, and the creators may integrate it into the game. Commits before this licence stay under the
+AGPL-3.0-or-later.
+
+Game data and text are licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 Exception: the files derived from HYDE are licensed under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial use); the
 list is in [`data/scenario/1925/LAND.md`](data/scenario/1925/LAND.md), "Licença do HYDE".
+
+Third-party notices are in [THIRD_PARTY.md](THIRD_PARTY.md).
