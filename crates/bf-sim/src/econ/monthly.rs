@@ -734,6 +734,9 @@ const MAX_BUILDS: usize = 400;
 /// A quarter of losses closes a level.
 const LOSING_WEEKS_TO_CLOSE: u16 = 13;
 
+/// DIAG: the market and the kind of building to report on.
+pub static GATE: std::sync::OnceLock<(usize, String)> = std::sync::OnceLock::new();
+
 pub struct Investment {
     pub cat: Arc<Catalogue>,
     pub tree: Option<Arc<crate::research::TechTree>>,
@@ -1621,6 +1624,22 @@ impl System<GameWorld> for Investment {
         // What the switches that wait for power ask of a new plant, once the lines and plants
         // going up are counted (`econ::line_works`).
         let power_asked = super::line_works::unserved(cat, world);
+        let built_all = &built;
+        // DIAG: `BF_DIAG_GATE=TAGINDEX:kind`: what holds back each state's next level of a kind.
+        let gate = GATE
+            .get()
+            .and_then(|(m, k)| Some((*m, cat.buildings.iter().position(|b| b.key == *k)?)));
+        let ymd = ctx.date;
+        let say = |ri: usize, r: &Region, kind: usize, why: &str, x: Fixed, y: Fixed| {
+            if gate == Some((usize::from(r.market), kind)) {
+                eprintln!(
+                    "gate,{},{},{ri},{},{why},{x},{y}",
+                    ymd.year,
+                    ymd.month,
+                    r.levels_of(kind as u16)
+                );
+            }
+        };
         // Candidates per market, ranked by yearly return.
         let mut by_market: Vec<Vec<(Fixed, Build)>> =
             (0..econ.markets.len()).map(|_| Vec::new()).collect();
@@ -1683,6 +1702,8 @@ impl System<GameWorld> for Investment {
                         .map(|p| p.asked[ri])
                         .filter(|a| a.lack.is_positive());
                     if !busy_here && asked.is_none() {
+                        let mi = usize::from(r.market);
+                        say(ri, r, kind, "idle", used[mi][kind], built_all[mi][kind]);
                         continue;
                     }
                     let ceiling = super::public::level_ceiling(cat, kind, r, year);
@@ -1691,6 +1712,14 @@ impl System<GameWorld> for Investment {
                         existing >= ceiling && r.frontier.iter().any(|f| f.0 == farm && f.1 > 0)
                     });
                     if existing >= ceiling && clears.is_none() {
+                        say(
+                            ri,
+                            r,
+                            kind,
+                            "ceiling",
+                            Fixed::from_int(existing),
+                            Fixed::from_int(ceiling),
+                        );
                         continue;
                     }
                     // A kind whose method the government fixed is built with it where it can
@@ -1746,6 +1775,7 @@ impl System<GameWorld> for Investment {
                             family,
                         )
                     }) else {
+                        say(ri, r, kind, "no_method", Fixed::ZERO, Fixed::ZERO);
                         continue;
                     };
                     // A method that needs wires of its own has to earn them over the best of those
@@ -1806,6 +1836,14 @@ impl System<GameWorld> for Investment {
                             })
                         })
                     {
+                        say(
+                            ri,
+                            r,
+                            kind,
+                            "hands",
+                            Fixed::from_int(need.workers),
+                            Fixed::from_int(idle),
+                        );
                         continue;
                     }
                     // A new level is built in the building's first method's terms, at the
@@ -1835,8 +1873,10 @@ impl System<GameWorld> for Investment {
                         for_waiting = Some(makes);
                     }
                     if ret < hurdle(m) {
+                        say(ri, r, kind, "return", ret, hurdle(m));
                         continue;
                     }
+                    say(ri, r, kind, "wants", ret, cost);
                     let by_hand = by_hand
                         .filter(|&(me, profit)| {
                             b.methods[usize::from(me)].workers <= idle
@@ -1942,6 +1982,9 @@ impl System<GameWorld> for Investment {
                 );
             }
             free.push(budget.max(Fixed::ZERO));
+            if gate.is_some_and(|g| g.0 == mi) {
+                eprintln!("fund,{},{},{},{}", ymd.year, ymd.month, m.pool, budget);
+            }
             // Highest return first; ties by region then kind, so the order never depends on threads.
             list.sort_by(|a, b| {
                 b.0.cmp(&a.0)

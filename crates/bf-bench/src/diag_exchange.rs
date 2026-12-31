@@ -63,6 +63,9 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
         let list: Vec<usize> = (goods.split(','))
             .map(|g| usize::from(data.catalogue.good(g).expect("a good")))
             .collect();
+        if let Ok(kind) = std::env::var("BF_DIAG_GATE") {
+            let _ = bf_sim::econ::monthly::GATE.set((mi, kind));
+        }
         (mi, tag.to_string(), list)
     });
     let mut sums: Vec<Year> = Vec::new();
@@ -142,6 +145,9 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                 let bought = (f(m.demand[g]) + n.min(0.0)).max(0.0) * f(m.buy_ratio[g]);
                 let imported = (m.arrival.crossed.get(g)).map_or(-1.0, |c| f(c.imported));
                 let (mut paid, mut got, mut levels) = (0.0, 0.0, 0);
+                // Levels; by levels: use, staffing, inputs found; and what they make at full use.
+                let mut by: std::collections::BTreeMap<(String, String), [f64; 6]> =
+                    Default::default();
                 // The margin of the plants that make steel: what they get less their inputs.
                 for r in (w.econ.regions.iter()).filter(|r| usize::from(r.market) == *mi) {
                     for p in &r.plants {
@@ -149,6 +155,14 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                         let me = &b.methods[usize::from(p.method)];
                         if me.outputs.iter().any(|o| usize::from(o.0) == g) {
                             levels += p.levels;
+                            let e = by.entry((b.key.clone(), me.key.clone())).or_default();
+                            let l = p.levels as f64;
+                            e[0] += l;
+                            e[1] += l * f(p.utilization);
+                            e[2] += l * f(p.staffing);
+                            e[3] += l * f(p.input_ratio);
+                            e[4] += l * f(p.utilization) * f(p.staffing) * f(p.input_ratio);
+                            e[5] = e[5].max(f64::from(p.losing_weeks));
                         }
                         let key = |g: u16| &data.catalogue.goods[usize::from(g)].key;
                         if !me.outputs.iter().any(|o| key(o.0) == "steel") {
@@ -162,6 +176,21 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                             paid += run * f(*q) * f(m.price[usize::from(*g)]);
                         }
                     }
+                }
+                for ((k, me), e) in &by {
+                    let l = e[0].max(1.0);
+                    println!(
+                        "plant,{},{},{},{tag},{k},{me},{},{:.3},{:.3},{:.3},{:.3},{}",
+                        d.year,
+                        d.month,
+                        d.day,
+                        e[0],
+                        e[1] / l,
+                        e[2] / l,
+                        e[3] / l,
+                        e[4] / l,
+                        e[5]
+                    );
                 }
                 println!(
                     "good,{},{},{},{tag},{},{:.6e},{:.6e},{:.6e},{:.6e},{:.3},{:.3},{:.3},{people},{levels},{:.5}",
