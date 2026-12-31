@@ -111,7 +111,8 @@ fn a_good_left_over_leads_to_the_table() {
     let row = (goods.goods.iter())
         .find(|g| !g.buyers.is_empty())
         .expect("the country has something over that another lacks");
-    let i18n = bf_i18n::I18n::load(&root().join("assets/i18n"), "pt-BR").expect("the texts");
+    let i18n =
+        bf_i18n::I18n::load(&root().join("assets/i18n"), bf_i18n::Locale::PtBr).expect("the texts");
     let name = i18n.tr(&format!("good-{}", row.key));
     h.get_by_label(&name).scroll_to_me();
     settle(&mut h);
