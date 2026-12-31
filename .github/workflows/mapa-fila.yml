@@ -13,36 +13,126 @@ env:
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  measure:
-    name: tariff / without the full fear
+  fear:
+    name: swing / cause, then the average
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 61113f78c723548076a8909651b6aa270358a12c
+          ref: e3d92bce2bce61ac2bf0218ad8320a9c5d6bf22a
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: 'false'
-      - name: Build once, run nine games
+      - name: The cause, the pass-through frozen in December 1932
         shell: bash
+        env:
+          BF_PROFILE: rd1
+          BF_DIAG_EXCHANGE: GBR,FRA,GER,USA,ARG,BRA,RAJ,JAP:9
+          BF_DIAG_GOODS: BRA:coal,clothes,steel
         run: |
           set -euo pipefail
-          cargo build -j 2 --release --locked -p bf-bench
-          mkdir out
-          export BF_PROFILE=rd1 BF_DIAG_EXCHANGE=GBR,FRA,GER,USA,ARG,BRA,RAJ,JAP:9 BF_DIAG_GOODS=BRA:coal,clothes,steel
+          mkdir -p out
           go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
-          F=fear_leaves_some_works
-          for k in 0 4 -4; do
-            P=BF_PERTURB_PERMILLE=$k
-            go zero_$k $P BF_RULES=$F & a=$!; go D_$k $P BF_RULES=arrival_price,$F & b=$!; wait $a; wait $b
-            go roupa_$k $P BF_RULES=arrival_price,$F BF_TARIFF=BRA:clothes=520
-          done
+          weeks() { sed -i "s/needed_weeks: [0-9]*,/needed_weeks: $1,/" data/economy/purchases.ron; grep -q "needed_weeks: $1," data/economy/purchases.ron; }
+          pair() { while [ $# -gt 0 ]; do eval "go $1" & a=$!; if [ $# -gt 1 ]; then eval "go $2" & b=$!; wait $b; shift; fi; wait $a; shift; done; }
+          cargo build -j 2 --release --locked -p bf-bench
+          weeks 1
+          pair 'roupa_gelo_0 BF_FREEZE_NEEDED=1 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'roupa_gelo_4 BF_FREEZE_NEEDED=1 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'roupa_gelo_-4 BF_FREEZE_NEEDED=1 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: tarifa-medo
+          name: balanco-causa
+          path: out
+          retention-days: 7
+      - name: The average over 26 weeks, then 13 and 52
+        shell: bash
+        env:
+          BF_PROFILE: rd1
+          BF_DIAG_EXCHANGE: GBR,FRA,GER,USA,ARG,BRA,RAJ,JAP:9
+          BF_DIAG_GOODS: BRA:coal,clothes,steel
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
+          weeks() { sed -i "s/needed_weeks: [0-9]*,/needed_weeks: $1,/" data/economy/purchases.ron; grep -q "needed_weeks: $1," data/economy/purchases.ron; }
+          pair() { while [ $# -gt 0 ]; do eval "go $1" & a=$!; if [ $# -gt 1 ]; then eval "go $2" & b=$!; wait $b; shift; fi; wait $a; shift; done; }
+          weeks 26
+          pair 'D_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price,fear_leaves_some_works' 'roupa_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'carvao_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:coal=520' 'D_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price,fear_leaves_some_works' 'roupa_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'carvao_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:coal=520' 'D_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price,fear_leaves_some_works' 'roupa_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'carvao_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:coal=520'
+          weeks 13
+          pair 'roupa13_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'roupa13_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'roupa13_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520'
+          weeks 52
+          pair 'roupa52_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'roupa52_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520' 'roupa52_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price,fear_leaves_some_works BF_TARIFF=BRA:clothes=520'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: balanco-medo
+          path: out
+          retention-days: 7
+  rd1:
+    name: swing / rd1 and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: e3d92bce2bce61ac2bf0218ad8320a9c5d6bf22a
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: 'false'
+      - name: The average over 26 weeks under rd1
+        shell: bash
+        env:
+          BF_PROFILE: rd1
+          BF_DIAG_EXCHANGE: GBR,FRA,GER,USA,ARG,BRA,RAJ,JAP:9
+          BF_DIAG_GOODS: BRA:coal,clothes,steel
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
+          weeks() { sed -i "s/needed_weeks: [0-9]*,/needed_weeks: $1,/" data/economy/purchases.ron; grep -q "needed_weeks: $1," data/economy/purchases.ron; }
+          pair() { while [ $# -gt 0 ]; do eval "go $1" & a=$!; if [ $# -gt 1 ]; then eval "go $2" & b=$!; wait $b; shift; fi; wait $a; shift; done; }
+          cargo build -j 2 --release --locked -p bf-bench
+          pair 'D_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price' 'roupa_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price BF_TARIFF=BRA:clothes=520' 'carvao_0 BF_PERTURB_PERMILLE=0 BF_RULES=arrival_price BF_TARIFF=BRA:coal=520' 'D_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price' 'roupa_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price BF_TARIFF=BRA:clothes=520' 'carvao_4 BF_PERTURB_PERMILLE=4 BF_RULES=arrival_price BF_TARIFF=BRA:coal=520' 'D_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price' 'roupa_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price BF_TARIFF=BRA:clothes=520' 'carvao_-4 BF_PERTURB_PERMILLE=-4 BF_RULES=arrival_price BF_TARIFF=BRA:coal=520'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: balanco-rd1
+          path: out
+          retention-days: 7
+      - uses: actions/checkout@v5
+        with:
+          ref: 44461df74f610b3649bd6996298429335b6422eb
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: 'false'
+      - name: Tests, clippy and the rd1 hash
+        shell: bash
+        run: |
+          set -uo pipefail
+          rm -rf out; mkdir out; bad=0
+          step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
+          step fmt cargo fmt --all -- --check
+          step lib cargo test -j 2 --locked -p bf-sim --lib arrival
+          step world cargo test -j 2 --locked -p bf-sim --test arrival_price -- --nocapture
+          BF_BLESS=1 cargo test -j 2 --locked -p bf-sim --test world_schema > out/bless.txt 2>&1
+          git diff --binary > out/bless.patch
+          step schema cargo test -j 2 --locked -p bf-sim --test world_schema --test customs_duties --test wiki_reference
+          step clippy cargo clippy -j 2 --locked -p bf-sim --all-targets -- -D warnings
+          step hash cargo run -j 2 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2
+          grep 'final hash' out/hash.txt
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: balanco-testes
           path: out
           retention-days: 7
