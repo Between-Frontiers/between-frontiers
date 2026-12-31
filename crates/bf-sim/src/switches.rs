@@ -129,6 +129,18 @@ rules! {
         /// debts between states keep the fifty-second.
         Experiment annual_rate_compound = false,
             "A inflação anual vale como taxa do ano: os preços sobem por semana o que, composto, dá a taxa anual, e o teto de inflação passa a segurar de fato.";
+        /// The price of arrival (`econ::arrival`, docs/trade.pt-BR.md, "O preço de chegada"; with
+        /// `trade_by_pair`): the duty of `customs_duties` and, with `exchange_moves_trade`, the
+        /// exchange rate enter the price of the goods that cross the border, and a tariff fixed on a
+        /// good moves the choice of seller of that good alone. Off: the importers' fund pays the duty
+        /// and no price reads it.
+        Experiment arrival_price = false,
+            "A tarifa e o câmbio entram no preço de quem compra: o importado encarece com a tarifa e com a moeda barata, e quem exporta com a moeda barata recebe mais. A tarifa fixada num bem mexe só na escolha de quem vende esse bem. Desligada, o fundo de investimento do país paga a tarifa e nenhum preço muda. Só age com `trade_by_pair`.";
+        /// The external balance moves a floating currency (`econ::exchange`; with `payments_settle`
+        /// and `gold_standard`): a deficit weakens it, a surplus strengthens it, and it returns to its
+        /// parity in years instead of months. Off: a floating currency reads only the risk premium.
+        Experiment balance_moves_exchange = false,
+            "O saldo com o exterior mexe na moeda que flutua: o déficit a enfraquece e o superávit a fortalece, e a volta à paridade leva anos. No padrão-ouro ou com controle de câmbio a cotação não muda. Só age com `payments_settle` e `gold_standard`.";
         /// OF1 (`data/economy/buildings.ron`, `under_switch`): a level of banks and offices makes six
         /// times the finance with the same staff, so banks employ the share of the people the 1925
         /// censuses find in them. Off: the staff the catalogue always had.
@@ -258,6 +270,12 @@ rules! {
         /// enough, however small.
         Experiment default_needs_debt = false,
             "O governo com o caixa devendo mais de um quarto da receita anual só dá calote se dever ao exterior pelo menos um décimo dessa receita (valor de desenho). Desligada, qualquer dívida externa basta, por menor que seja.";
+        /// The exchange rate moves trade (`econ::exchange`, docs/trade.pt-BR.md, "O câmbio e o
+        /// comércio"; with `trade_by_pair`): a cheap currency offers more abroad and looks
+        /// cheaper to its buyers, a dear one the other way, over about a year. Off: the
+        /// exchange rate changes no trade.
+        Experiment exchange_moves_trade = false,
+            "O câmbio mexe no comércio: com a moeda barata o país vende mais lá fora; com a moeda cara, menos. O efeito leva cerca de um ano. Só age com `trade_by_pair`.";
         /// TR1 (`econ::yearly`, docs/trades-1925.pt-BR.md): a farm that weighs a machine counts as
         /// saved only the hands it pays: its peasants eat whether they work or not. Off: every hand
         /// a machine replaces counts as a wage saved.
@@ -791,6 +809,12 @@ rules! {
         /// their mean. For every country. Off: a law holds everywhere the day it is in force.
         Experiment laws_take_hold = false,
             "Lei que entra aos poucos: as leis da terra, da propriedade da indústria e do serviço público valem para uma parte maior do país a cada mês, e a economia lê a média das leis pela parte que vive sob cada uma. Faltar servidor, o Tesouro atrasar salários ou os grupos apoiarem a volta à lei anterior atrasa tudo. Lei revogada no meio só desfaz o que já mudou. Vale para todos os países. Desligada, a lei vale no país inteiro no dia em que entra.";
+        /// The metropole's legitimacy counts only the movements of its own people
+        /// (docs/politics.pt-BR.md, "Legitimidade em casa"): what the colonies mobilize no longer adds,
+        /// per mille by per mille, to what the metropole does, whatever their people. The movements of
+        /// the colonies grow, ask and break away as before. Off: every movement counts alike.
+        Experiment legitimacy_at_home = false,
+            "A legitimidade da metrópole conta só os movimentos da gente dela. O que as colônias mobilizam continua a pressionar pela independência e pelas leis coloniais, mas não derruba mais a legitimidade em casa. Desligada, um movimento na menor colônia pesa tanto quanto o mesmo movimento na metrópole inteira.";
         /// VP1 (docs/population.pt-BR.md): the countries whose life expectancy of 1925 is known from
         /// statistics (`data/scenario/1925/life.ron`) start at it. What it adds to the health of the
         /// rule fades over a generation; what it takes, over five years. Off: every country starts at
@@ -869,6 +893,11 @@ rules! {
         /// month's share pays all of it.
         Experiment schools_on_account = false,
             "O país pobre começa uma escola que a verba de ensino do mês não paga inteira, se ela custar até 24 meses dessa verba, uma de cada vez, e paga conforme a obra anda; desligada, a escola só começa quando a verba de um único mês paga a obra toda, e muitos países nunca abrem nenhuma.";
+        /// The tension of each state (`crate::tension`, `data/politics/tension.ron`,
+        /// docs/politics.pt-BR.md, "Tensão por estado"): how near its people are to a revolt and why,
+        /// reckoned every month. Only a reading: nothing acts on it. Off: nothing is reckoned.
+        Experiment state_tension = false,
+            "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.";
         /// Technologies the state orders, and public programmes for the practices
         /// (`crate::tech_orders`, `data/research/orders.ron`, docs/research.pt-BR.md, "Encomenda
         /// tecnológica"): a share of GDP and part of the country's researchers take one technology to
@@ -1057,6 +1086,14 @@ rules! {
         /// a cap and a diaspora. Off: both roads carry people.
         Experiment colony_one_road = false,
             "Independência (decisão MC1): entre a metrópole e as colônias só passa quem vai pela migração entre territórios, com passagem, teto e diáspora; a migração interna fica dentro de cada lado. Desligada, a mesma viagem tem os dois caminhos.";
+        /// The pace of the colonies (docs/borders.pt-BR.md, "Ritmo das colônias"): with
+        /// `self_rule_literacy`, self-rule slows a movement (`self_rule_pace` of
+        /// `data/borders/independence.ron`) where the law's discrimination, at the bound of its
+        /// condition, froze it; and the refused units past the mark of the revolt break away one a
+        /// week for each metropole. Read only with `independence`. Off: one per mille a year under
+        /// self-rule, and every revolt of a year on 2 January.
+        Experiment colony_pace = false,
+            "Ritmo das colônias: o governo próprio atrasa o movimento de independência em vez de o congelar, e as colônias prontas para a revolta depois de uma recusa se separam uma por semana em cada metrópole. Precisa de `self_rule_literacy`. Desligada, o movimento sob governo próprio anda 1 por mil ao ano, e todas as revoltas do ano começam em 2 de janeiro.";
         /// AL11 (`war::arms`, docs/war.pt-BR.md, AL11): the control commission works only on the
         /// country's own territory, so a secret breach kept abroad (AL10) is found at the
         /// intelligence's rate, without the commission's factor. Needs `arms_abroad`. Off: the
@@ -1100,6 +1137,13 @@ rules! {
         /// above zero is accepted, the war ends a week later and a refusal blocks until the table forgets it.
         Experiment even_peace = false,
             "Em guerra, a IA aceita o acordo entre os líderes dos dois lados que não lhe dá nem lhe tira nada, como quando as forças dela não compram nada e o fim da guerra não lhe poupa gasto. A guerra acaba no dia da assinatura, e a IA pode repetir uma proposta seis meses depois da recusa. Precisa de `negotiation`. Desligada, a IA só aceita acordo com saldo acima de zero, a guerra acaba uma semana depois e a recusa vale até a mesa esquecê-la.";
+        /// The first year's trade in diplomacy (`docs/trade.pt-BR.md`, "O primeiro ano"): while no
+        /// year has closed, the dependence the AI's tariffs read, the hostility's trade, the influence's
+        /// trade channel, the neutrals' grievance and the price of a tariff clause read the year so far,
+        /// against the output of the same weeks. Off: until 1 January 1926 some of them see no
+        /// trade at all, and the others weigh some weeks of trade against a whole year's output.
+        Experiment first_year_trade = false,
+            "No primeiro ano da partida, a diplomacia lê o comércio das semanas já corridas: de quem o país depende antes de sobretaxar, quanto o comércio acalma a relação, a influência pelo comércio, o agravo do neutro e o preço de uma cláusula de tarifa. Desligada, até janeiro de 1926 a IA acha que não depende de ninguém e pode sobretaxar o maior fornecedor.";
         /// A country without land is no longer a country (`crate::extinct`, docs/borders.pt-BR.md, "O
         /// país que deixou de existir"): the day it loses its last region its open proposals close with
         /// the reason, its agreements end, and it leaves the crises, the wars and the calls to war; the
@@ -1192,6 +1236,15 @@ rules! {
         /// See `data/diplomacy/clauses.ron`.
         Experiment overlord_defends = false,
             "O suserano defende o súdito: quando alguém exige terra do súdito ou o ataca, o suserano é chamado para o lado dele, como numa aliança defensiva, enquanto o vínculo durar.";
+        /// A pact is made by who can keep it (`crate::pact_reach`, docs/ai.pt-BR.md, "Alcance nos
+        /// pactos"), with `ai_alliance`: the AI proposes and accepts an alliance or a guarantee only when
+        /// a force that counts arrives, by land or with its navy, at whoever it defends, the common
+        /// enemy arrives too, and whoever promises has an interest there; a non-aggression, only
+        /// between two that can attack each other. A country neutral by tradition
+        /// (`data/diplomacy/neutrals.ron`) signs neither alliance nor guarantee. Off: a common enemy is
+        /// enough, at any distance.
+        Experiment pact_by_reach = false,
+            "Uma aliança, uma garantia ou uma não agressão só sai entre quem pode cumpri-la. Na aliança e na garantia, uma força que conte precisa chegar a quem é defendido, por terra ou com a marinha; o inimigo comum também precisa chegar; e quem promete precisa ter interesse ali: vizinho, mesma região, comércio, acordo em vigor ou ser grande potência. A não agressão só sai entre dois países que podem se atacar. País neutro por tradição não dá nem recebe aliança ou garantia, enquanto não estiver em guerra. Precisa de `ai_alliance`. Desligada, basta o inimigo comum, a qualquer distância.";
         /// PG1, a payment at sight within the cash (`treaty_table::unpaid`, docs/treaties.pt-BR.md, "À
         /// vista até onde o caixa vai"), with `negotiation`: a treaty signed at the table moves at most the
         /// payer's cash plus a year of the deficit the budget rule allows it (5 % of GDP, falling to
@@ -1360,6 +1413,11 @@ rules! {
         /// share of what the state used, and nobody lacks it.
         Settled army_transport = false,
             "Na guerra, o exército compra o transporte dos estados por onde passa o suprimento, e falta às fábricas desses estados.";
+        /// The battles of a front (`war::battles`): a stretch attacked opens one to four, and the
+        /// losses fall on the player's divisions in their lines. The same losses and the same pace.
+        /// Off: every division of a front loses the same share.
+        Experiment battles = false,
+            "Cada trecho atacado de uma frente abre de uma a quatro batalhas, conforme a largura, o terreno, a tropa e o suprimento de quem ataca, e as baixas da semana caem nas divisões do jogador que estão na linha delas. Uma divisão perde no máximo 15 % numa semana enquanto houver outra para entrar. O total de baixas e o avanço são os mesmos. Desligada, todas as divisões da frente perdem a mesma parte.";
         /// LM1 (docs/borders.pt-BR.md, "Leis do país novo"): a country born of a secession starts with
         /// a volunteer army instead of the conscription law of its old owner; `ai_mobilise` raises the
         /// law if a threat lasts. Off: it keeps the old owner's law.
@@ -1394,6 +1452,12 @@ rules! {
         /// See `data/military/war.ron`.
         Experiment civil_war = false,
             "Com a guerra ligada, quando o movimento por mudança de regime passa da marca num país de legitimidade baixa, os rebeldes se proclamam nos estados onde o governo tem menos soldados por pessoa e a guerra civil é lutada como uma guerra colonial dentro do país: vence o regime do movimento ou o governo.";
+        /// The civil war in any country (`war::civil_any`, docs/war.pt-BR.md, "Guerra civil em qualquer
+        /// país"): for the form of government or for the land, where the cause is strong and the troops
+        /// are few; the government may refuse the law, and the war has a ceiling of men and losses.
+        /// Needs `civil_war`. Off: only the listed pairs, for the form of government.
+        Experiment civil_war_any = false,
+            "Guerra civil em qualquer país: por forma de governo, como na regra comum, ou por terra, onde o camponês paga renda alta e passa fome, medido estado por estado. O governo recusa a lei que faz os seus grupos perderem, e a recusa acelera o movimento. Os rebeldes se levantam onde a causa é forte e há pouca tropa, nunca na capital, com um teto de homens em armas e de baixas. Precisa de `civil_war`. Desligada, só a China e a Espanha podem se dividir, e só por forma de governo.";
         /// FN9 (`war::support::coalition`, `treaty_table::week_full`, docs/treaties.pt-BR.md, "A paz
         /// entre coalizões"): the losing leader proposes the peace for its whole side, each clause
         /// naming the leader it touches; every member of the other side without a player answers
@@ -1506,6 +1570,11 @@ rules! {
         /// the last man of service age.
         Settled essential_men = false,
             "Com a convocação de todos os ofícios ligada, a mobilização para quando 60 % dos homens de 18 a 45 anos da metrópole estão em uniforme, exército de paz incluído; os outros ficam no trabalho, ninguém volta para casa por causa do teto, e quem não foi chamado continua na reserva. Desligada, a convocação só para no último homem em idade de servir.";
+        /// Every aircraft of a country over one segment of its fronts (`war::calc::whole_share`), with
+        /// `war`. Off: the division among the segments drops the remainder, so a country with fewer
+        /// aircraft of a kind than segments has none of them in the air.
+        Experiment exact_air_share = false,
+            "Todo avião do país voa sobre algum trecho da frente: os que sobram da divisão vão um a cada trecho, e o trecho que recebe o primeiro muda toda semana. Desligada, a sobra é descartada: com menos aviões de um tipo que trechos, nenhum deles voa.";
         /// The fire of a segment and the week's losses in one rounding (`war::fight::fire_part`,
         /// `take_men`), with `war`. Off: the share of the army is rounded to a thousandth first, so a
         /// segment with under one man in 2,000 of the army has no fire, and losses that small never
@@ -1630,6 +1699,11 @@ rules! {
         /// `war::load`). Off: no such technology, and the helicopter units need `gas_turbine`.
         Settled helicopter = false,
             "A tecnologia do helicóptero (1936/1942), de que as unidades de helicóptero e o assalto aéreo precisam.";
+        /// The guns, the tanks and the anti-aircraft arm need men of the line in front of them
+        /// (`war::calc::ArmyFire`, `cover` in `data/military/rules.ron`), with `war`: those nobody
+        /// covers fight with their light arms alone. Off: an army's fire is the sum of what each holds.
+        Experiment infantry_cover = false,
+            "A artilharia, os tanques e a antiaérea precisam de gente de linha à frente: cada mil homens de infantaria, cavalaria ou tropa mecanizada cobrem 500 deles, e os que ficam sem cobertura lutam só com as armas leves. Vale para todos os países, na frente e na força que os governos comparam. Desligada, o fogo de um exército é a soma do que cada um tem, e um exército só de artilharia atira 5,7 vezes o de infantaria.";
         /// FN3, the range of the nuclear launchers (`war::range`, docs/war.pt-BR.md, "Alcance dos
         /// lançadores"): each launcher type and generation reaches so many km from the country's
         /// states and the bases its agreements give it, the missile submarine from any coast; the
@@ -1643,6 +1717,11 @@ rules! {
         /// See `docs/war.pt-BR.md`.
         Settled loyal_local_forces = false,
             "Numa guerra colonial, as comunidades leais à metrópole levantam forças locais que contam na guarnição a meio soldado.";
+        /// The road to the line (`war::opening`): when a war starts, only the part of each army
+        /// raised in the states that touch the enemy stands on the line; the others come by rail, in
+        /// the weeks of their distance. Both sides. Off: every man of peace is there on the first day.
+        Experiment march_to_the_line = false,
+            "No começo de uma guerra, só está na linha a parte de cada exército que sai dos estados que tocam o inimigo; os outros vêm de trem, mil quilômetros por semana. Vale para os dois lados. Quem já luta noutra frente viaja de lá, e os contingentes do jogador que estão noutra frente não vão sozinhos. Desligada, o exército de paz inteiro está na linha no primeiro dia.";
         /// MF5b (`war::grievance`, docs/ai.pt-BR.md, "O neutro prejudicado pelo bloqueio"): the
         /// submarines that raid an enemy's trade (MF5) sink the neutrals' merchant ships, by the
         /// raiders' submarines, and each thousand tonnes a neutral loses adds to its grievance
@@ -1773,6 +1852,12 @@ rules! {
         /// See `data/military/peace.ron`.
         Settled peace_refill_by_class = false,
             "Com o exército de paz pela turma ligado, a entrada de recrutas de cada janeiro (a turma que sai e o que o exército cresce) fica limitada à parte da turma que a lei chama: um exército desfalcado pela guerra volta ao longo de anos, não num janeiro.";
+        /// A request of peace to the player stays on the table while the enemy wants out of the war
+        /// (`treaty_table::week_of_requests`), with `war` and `negotiation`: new terms replace it, and
+        /// one its maker takes back warns a week before. Off: it lapses in four weeks, answered or
+        /// not, and the same one waits six months.
+        Experiment peace_request_stays = false,
+            "O pedido de paz do inimigo ao jogador fica na mesa enquanto ele quiser sair da guerra: termos novos substituem o pedido, e quem desiste avisa uma semana antes de retirá-lo. Precisa de `war` e `negotiation`. Desligada, o pedido vence em quatro semanas, e o mesmo só volta seis meses depois.";
         /// The reserve by cohort (`war::reserve`, docs/war.pt-BR.md, item 9): the class that ends
         /// its service joins the reserve each January, the cohorts lose training and age out, the
         /// mobilization calls the youngest first, and the player sets the length of service

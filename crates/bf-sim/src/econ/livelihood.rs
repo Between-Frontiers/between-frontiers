@@ -115,9 +115,8 @@ fn farm_income(r: &Region, m: &Market, own_food: Fixed) -> Option<Fixed> {
         income += r.pops[p].income;
         people += r.pops[p].size.max(0);
     }
-    (people > 0 && m.money.price_level > Fixed::ZERO).then(|| {
-        (income / people).mul_div(super::money::INDEX_BASE, m.money.price_level) + own_food
-    })
+    (people > 0 && m.money.price_level > Fixed::ZERO)
+        .then(|| (income / people).mul_div(super::money::INDEX_BASE, m.living_level()) + own_food)
 }
 
 /// A month of the countryside: the fall below the trend, then the trend takes a step.

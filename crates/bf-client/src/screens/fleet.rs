@@ -1,16 +1,18 @@
 //! The war window's "Navy" tab (MF1–MF6, `docs/war.pt-BR.md`, "Missões da frota"; switch
-//! `fleet_missions`): the ships by type; each task force with its share of each type, its
+//! `fleet_missions`): the ships by type; each task force with its ships of each type, its
 //! mission, where it is and its voyage; a new task force, or a change to one, set in a draft
 //! and sent with `GameCommand::SetFleetMission`; and taking one apart (an empty share). The
-//! ships no task force takes follow the natural rule.
+//! ships no task force takes follow the natural rule. The player picks whole ships; the order
+//! takes them as a share of the type (`sea::share_for`).
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::game::GameCommand;
-use bf_sim::war::sea::{FleetMission, FleetOrder};
+use bf_sim::war::sea::{FleetMission, FleetOrder, share_for};
 use bf_ui_kit::tokens::{color, size, space};
 use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui};
 
+use super::gov_ui::StepOut;
 use super::list_tools::{self, ListTools};
 use super::map_pick::{self, Place, Purpose, Request};
 use crate::fleet_view::{FleetScreen, ForceLine};
@@ -20,9 +22,6 @@ use crate::world::World;
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
 }
-
-/// The share's step, per mille: a quarter.
-const STEP: i32 = 250;
 
 /// The kinds of mission, in the order the screen offers them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -84,11 +83,11 @@ impl Kind {
     }
 }
 
-/// A task force being set: its number, its share of each type, the mission and what it names.
+/// A task force being set: its number, its ships of each type, the mission and what it names.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draft {
     pub force: u16,
-    pub share: Vec<(String, u16)>,
+    pub ships: Vec<(String, i64)>,
     pub kind: Kind,
     pub zone: Option<u16>,
     pub enemy: Option<String>,
@@ -105,7 +104,7 @@ impl Draft {
                 .map(|f| f.force.id)
                 .max()
                 .map_or(1, |m| m + 1),
-            share: v.ships.iter().map(|(k, _)| (k.clone(), 0)).collect(),
+            ships: v.ships.iter().map(|(k, _)| (k.clone(), 0)).collect(),
             ..Self::default()
         }
     }
@@ -180,27 +179,20 @@ fn country(i18n: &I18n, tag: &str) -> String {
     crate::text::country_name(i18n, tag)
 }
 
-fn pct(i18n: &I18n, per_mille: u16) -> String {
-    crate::text::pct_text(i18n, i18n.decimal(f64::from(per_mille) / 10.0, 0))
+/// "9 destroyers", "1 battleship".
+fn ships_of(i18n: &I18n, key: &str, n: i64) -> String {
+    i18n.tr_args(
+        &format!("fleet-ships-{key}"),
+        &[("count", Arg::Num(n as f64)), ("n", arg(i18n.int(n)))],
+    )
 }
 
-/// "half of the battleships, all the submarines".
-fn shares(i18n: &I18n, share: &[(String, u16)]) -> String {
-    let parts: Vec<String> = share
-        .iter()
-        .filter(|(_, s)| *s > 0)
-        .map(|(k, s)| {
-            i18n.tr_args(
-                "fleet-share",
-                &[
-                    ("share", arg(pct(i18n, *s))),
-                    ("unit", arg(i18n.tr(&format!("unit-{k}")))),
-                ],
-            )
-        })
-        .collect();
+/// "4 destroyers, 1 battleship".
+fn ships_text(i18n: &I18n, ships: &[(String, i64)]) -> String {
+    let some = ships.iter().filter(|(_, n)| *n > 0);
+    let parts: Vec<String> = some.map(|(k, n)| ships_of(i18n, k, *n)).collect();
     if parts.is_empty() {
-        i18n.tr("fleet-share-none")
+        i18n.tr("fleet-force-empty")
     } else {
         parts.join(", ")
     }
@@ -260,28 +252,17 @@ pub fn show(
     bf_ui_kit::small(ui, &i18n.tr("fleet-basis"));
     if !v.at_war {
         line(ui, &i18n.tr("fleet-peace"), color::TEXT_MUTED);
+    } else if v.out_of_reach() {
+        line(ui, &i18n.tr("fleet-out-of-reach"), color::ACCENT_HOVER);
     }
     // The ships by type.
     if v.ships.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("fleet-no-ships"));
         return;
     }
-    let ships: Vec<String> = v
-        .ships
-        .iter()
-        .map(|(k, n)| {
-            i18n.tr_args(
-                "fleet-ships-of",
-                &[
-                    ("n", arg(i18n.int(*n))),
-                    ("unit", arg(i18n.tr(&format!("unit-{k}")))),
-                ],
-            )
-        })
-        .collect();
     line(
         ui,
-        &i18n.tr_args("fleet-ships", &[("ships", arg(ships.join(", ")))]),
+        &i18n.tr_args("fleet-ships", &[("ships", arg(ships_text(i18n, &v.ships)))]),
         color::TEXT,
     );
     bf_ui_kit::gap(ui, space::SM);
@@ -325,7 +306,7 @@ fn force(
             "fleet-force",
             &[
                 ("n", arg(t.id.to_string())),
-                ("shares", arg(shares(i18n, &t.share))),
+                ("ships", arg(ships_text(i18n, &f.ships))),
             ],
         ))
         .font(bf_ui_kit::theme::sans_semibold(size::BODY))
@@ -336,7 +317,15 @@ fn force(
         &mission_text(i18n, world, v, t.mission, f.enemy.as_deref()),
         color::TEXT,
     );
+    let in_port = t.mission == FleetMission::InPort;
     let where_ = match (t.sailing, t.at) {
+        (Some((_, weeks)), None) if in_port || !v.at_war => i18n.tr_args(
+            "fleet-returning",
+            &[
+                ("weeks", arg(weeks.to_string())),
+                ("count", Arg::Num(f64::from(weeks))),
+            ],
+        ),
         (Some((to, weeks)), _) => i18n.tr_args(
             "fleet-sailing",
             &[
@@ -346,6 +335,8 @@ fn force(
             ],
         ),
         (None, Some(at)) => i18n.tr_args("fleet-at", &[("zone", arg(zone_name(i18n, v, at)))]),
+        (None, None) if in_port => i18n.tr("fleet-in-port"),
+        (None, None) if !v.at_war => i18n.tr("fleet-waits-war"),
         (None, None) => i18n.tr("fleet-not-yet"),
     };
     line(ui, &where_, color::TEXT_MUTED);
@@ -363,17 +354,11 @@ fn force(
             )
         {
             // The draft starts from the force as it is, every type listed.
-            let mut share: Vec<(String, u16)> =
-                v.ships.iter().map(|(key, _)| (key.clone(), 0)).collect();
-            for (key, s) in &t.share {
-                match share.iter_mut().find(|(k2, _)| k2 == key) {
-                    Some(e) => e.1 = *s,
-                    None => share.push((key.clone(), *s)),
-                }
-            }
+            let of = |k: &str| f.ships.iter().find(|(k2, _)| k2 == k).map_or(0, |x| x.1);
+            let ships = v.ships.iter().map(|(k, _)| (k.clone(), of(k)));
             st.draft = Some(Draft {
                 force: t.id,
-                share,
+                ships: ships.collect(),
                 kind: Kind::of(t.mission),
                 zone: t.mission.zone(),
                 enemy: f.enemy.clone(),
@@ -406,7 +391,7 @@ fn force(
     bf_ui_kit::gap(ui, space::XS);
 }
 
-/// The draft of a task force: the share of each type, the mission and what it names.
+/// The draft of a task force: the ships of each type, the mission and what it names.
 fn draft(
     ui: &mut Ui,
     i18n: &I18n,
@@ -423,26 +408,58 @@ fn draft(
         ui,
         &i18n.tr_args("fleet-draft", &[("n", arg(d.force.to_string()))]),
     );
-    // The share of each type, a quarter at a time.
-    for (row, (key, s)) in d.share.iter_mut().enumerate() {
-        let label = i18n.tr(&format!("unit-{key}"));
-        let delta = super::gov_ui::control_row(ui, &label, |ui| {
-            super::gov_ui::stepper(
+    // The ships of each type, out of the ones no other task force has.
+    for (row, (key, n)) in d.ships.iter_mut().enumerate() {
+        let most = v.free_for(key, d.force);
+        *n = (*n).clamp(0, most);
+        let total = v.ships.iter().find(|(k, _)| k == key).map_or(0, |x| x.1);
+        let label = i18n.tr_args(
+            "fleet-row",
+            &[
+                ("unit", arg(i18n.tr(&format!("unit-{key}")))),
+                ("count", Arg::Num((most - *n) as f64)),
+                ("free", arg(i18n.int(most - *n))),
+                ("total", arg(i18n.int(total))),
+            ],
+        );
+        let id = format!("fleet.ships.{key}");
+        let out = super::gov_ui::control_row(ui, &label, |ui| {
+            let all = Button::ghost(&i18n.tr("fleet-all"))
+                .size(ButtonSize::Small)
+                .enabled(*n < most)
+                .show(ui)
+                .on_hover_text(i18n.tr("fleet-all-tip"));
+            let all = all.clicked()
+                || (*n < most
+                    && keys::item(
+                        ui,
+                        'A',
+                        format!("{id}.all"),
+                        &(row + 1).to_string(),
+                        all.rect,
+                    ));
+            let step = super::gov_ui::stepper_typed(
                 ui,
-                &pct(i18n, *s),
-                &i18n.tr("fleet-share-tip"),
-                *s > 0,
-                *s < 1000,
+                &i18n.int(*n),
+                super::gov_ui::STEP_VALUE_W,
+                &i18n.tr("fleet-row-tip"),
+                *n > 0,
+                *n < most,
                 super::gov_ui::StepTips {
                     family: 'K',
-                    id: &format!("fleet.share.{key}"),
+                    id: &id,
                     row,
                 },
-            )
+                super::gov_ui::typed_int(i18n, *n, 0, most),
+            );
+            if all { StepOut::Set(most as f64) } else { step }
         });
-        if delta != 0 {
-            *s = (i32::from(*s) + delta * STEP).clamp(0, 1000) as u16;
+        *n = match out {
+            StepOut::Step(by) => *n + i64::from(by),
+            StepOut::Set(to) => to as i64,
+            StepOut::None => *n,
         }
+        .clamp(0, most);
     }
     // The mission.
     bf_ui_kit::caption(ui, &i18n.tr("fleet-mission"));
@@ -530,6 +547,11 @@ fn draft(
                 }
                 .size(ButtonSize::Small)
                 .show(ui);
+                let b = if v.own_gateway == Some(z) {
+                    b.on_hover_text(i18n.tr("fleet-zone-own-tip"))
+                } else {
+                    b
+                };
                 if b.clicked()
                     || keys::item(
                         ui,
@@ -595,7 +617,7 @@ fn draft(
     }
     // Send or drop.
     let order = d.order();
-    let empty = d.share.iter().all(|(_, s)| *s == 0);
+    let empty = d.ships.iter().all(|(_, n)| *n == 0);
     if empty {
         line(ui, &i18n.tr("fleet-draft-empty"), color::TEXT_MUTED);
     } else if order.is_none() {
@@ -612,8 +634,11 @@ fn draft(
             && (ok.clicked() || keys::single(ui, "fleet.send", 'Y', ok.rect))
             && let Some(mission) = order.clone()
         {
-            let mut share: Vec<(String, u16)> =
-                d.share.iter().filter(|(_, s)| *s > 0).cloned().collect();
+            let total = |k: &str| v.ships.iter().find(|(k2, _)| k2 == k).map_or(0, |x| x.1);
+            let some = d.ships.iter().filter(|(_, n)| *n > 0);
+            let mut share: Vec<(String, u16)> = some
+                .map(|(k, n)| (k.clone(), share_for(*n as u64, total(k) as u64)))
+                .collect();
             share.sort();
             commands.push(GameCommand::SetFleetMission {
                 tag: v.me.clone(),

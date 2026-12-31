@@ -228,6 +228,11 @@ por renda: sem voto só o dinheiro fala; com sufrágio universal, cabeça e dinh
   meia-vida `persistence` sem causa ou com a meta em vigor.
 - **Mobilização:** apoio × recrutas ÷ população. **Legitimidade** = 1000 − 3 × a soma da
   mobilização dos movimentos sem resposta.
+- **Legitimidade em casa** (chave `legitimacy_at_home`, desligada): a soma deixa de fora os movimentos
+  das colônias (`independence`, `colonial_labour_reform`). A mobilização deles é uma parte da gente
+  das colônias, e sem a chave entra na soma como se fosse uma parte da gente da metrópole: 10 % de
+  uma colônia pequena custam os mesmos 30 pontos que 10 % do país. Com a chave eles crescem, pedem lei
+  e se separam como antes; só a legitimidade da metrópole não os lê.
 - Movimentos de comunidade (`Targeted`) ficam parados até as comunidades entrarem nos pops;
   `independence` e `revisionism` crescem mas nunca vencem (pedem fronteira e guerra).
 
@@ -494,7 +499,7 @@ por vez (`GameWorld::decrees`). Os países sem jogador não decretam.
 - **Valores de desenho:** todos os números.
 - **Save 125.** Os anteriores abrem sem decreto nenhum.
 
-### Lei que entra aos poucos (chave `laws_take_hold`, desligada)
+### Lei que entra aos poucos (chave `laws_take_hold`, ligada no `play`, desligada no `rd1`)
 
 Regra em `crates/bf-sim/src/rollout.rs`, prazos em `data/politics/rollout.ron`. Vale para todos os
 países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o da execução se somam.
@@ -532,7 +537,17 @@ países e não depende de `law_takes_time`; juntas, o prazo da aprovação e o d
   e movimentos reagem à lei, não ao estoque. Não há despesa de indenização, e a coerção não acelera nada.
 - **Os prazos** saíram de casos históricos, que por isso não os provam, ou são valores de desenho; o
   arquivo diz qual é qual.
-- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro.
+- **Medida no `play`** (25 anos, 1925–1950, com e sem a chave, cinco pares com empurrões diferentes): o
+  PIB do mundo fica dentro da distância que separa as próprias rodadas sem a chave. Entre os 25 maiores
+  territórios, dois resultados aparecem nos cinco pares e além dessa distância: a União Soviética em 1928
+  (−0,3 %) e a Alemanha em 1945 (−5,1 %). Na União Soviética a receita perde cerca de 2 pontos do PIB em
+  1928 e volta em 1930: a economia planificada entra em 1º de janeiro de 1928, e a parte do Estado na
+  indústria, com o lucro que ela dá ao Tesouro, leva 24 meses para subir. Essa causa foi lida no código,
+  não isolada numa rodada. Na Alemanha, causa não encontrada: ela não muda nenhuma das três leis nas dez
+  rodadas. Um país-ano em 25 × 25 é o que o acaso já dá, mas os pares caem em momentos diferentes (desde
+  1940, em 1945–46, ou quase nada), e isso não prova que seja acaso.
+- **Save 127.** Os anteriores abrem com toda lei valendo por inteiro. O mesmo vale para a campanha
+  jogada sem a chave e aberta com ela: nada recomeça, e só a lei mudada dali em diante entra aos poucos.
 
 ### Prazo e votação das leis (chave `law_takes_time`, desligada)
 
@@ -782,6 +797,35 @@ em nada.
   (recomendada) | só as leis.
 - **MD5** Rádio estrangeiro alcançando outros países: depois (recomendada) | agora.
 - **MD6** A internet reduz a eficácia da censura na proporção do acesso (recomendada) | não.
+
+## Tensão por estado
+
+Chave `state_tension` (desligada), `crates/bf-sim/src/tension.rs`, números em `data/politics/tension.ron`, todos de projeto. É a primeira peça das revoltas: diz onde o povo tem motivo para se levantar e por quê. **Só leitura:** nada na simulação muda por causa dela.
+
+Todo dia 20, cada estado do território próprio de um país recebe um **alvo** de 0 a 1000, a soma das causas. Cada causa vai de nada a seu peso, em linha reta, entre dois pontos.
+
+| Causa | Medida | De | Até | Peso |
+|---|---|---:|---:|---:|
+| Fome | necessidades básicas atendidas no estado | 650 ‰ | 250 ‰ | 200 |
+| Terra | parte da renda da terra que vai ao dono, inteira onde metade do povo vive da terra | 200 ‰ | 600 ‰ | 200 |
+| Discriminação | dureza das leis dirigidas × parte do povo do estado que elas atingem | 0 | 700 ‰ | 200 |
+| Governo | legitimidade | 500 ‰ | 0 | 150 |
+| Impostos | receita de um ano sobre o PIB | 150 ‰ | 400 ‰ | 100 |
+| Guerra | a maior de três: apoio à guerra em curso (de 300 a 100), parte do estado sob o inimigo, memória de ocupação | | | 100 |
+| Homens em armas | soldados sobre o povo do país | 20 ‰ | 100 ‰ | 50 |
+| Vizinhos | tensão do pior vizinho; estado em revolta aberta conta 1000 | 500 | 1000 | 100 |
+
+A tensão anda 5 % da distância por mês quando sobe e 3 % quando desce: metade do caminho em cerca de 14 e de 23 meses. O estado medido pela primeira vez começa no alvo; o que muda de mãos guarda o que tinha.
+
+**Degraus.** Agitação a partir de 300, levante de 500, insurgência de 650. Nesta fatia são só nomes para a tela.
+
+**Controle.** Causa e oportunidade ficam separadas. O controle é a tropa presente sobre a que seguraria o estado naquela tensão: de 2 a 20 soldados por mil pessoas, a conta da terra ocupada (`war.ron`, `garrison_calm` e `garrison_hostile`).
+
+**Colônias** não têm segunda conta. A mobilização do movimento pela independência aparece na mesma escala: 500 na marca em que ele exige resposta, 1000 na marca em que rompe.
+
+**Para a tela,** `tension::reading(setup, mundo, país)` devolve por estado o valor, o alvo, o degrau, as causas da mais pesada para a mais leve, a tropa presente e a necessária. Funciona no dia 1, antes do primeiro cálculo. `tension::after` diz onde a tensão estará em tantos meses com as mesmas causas.
+
+O que ainda não entra: a memória da repressão (vem com a repressão local) e a ajuda de fora.
 
 ## O que fica para ligar na simulação
 

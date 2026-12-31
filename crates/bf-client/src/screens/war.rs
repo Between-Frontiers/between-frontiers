@@ -119,6 +119,8 @@ pub struct Response {
     pub goto_state: Option<u16>,
     /// Open the forces tab (the army's generation).
     pub open_forces: bool,
+    /// Open the sheet of this type in the orders of forces (a launcher that would reach).
+    pub open_unit: Option<String>,
 }
 
 /// A label and its value, at most this wide: past it the eye loses the line between them.
@@ -2558,6 +2560,88 @@ fn fallout(
     }
 }
 
+/// FN3: no launcher reaches the target. The launch blocked, how far each falls short, and the
+/// launchers that would reach, each leading to its sheet.
+fn out_of_reach(ui: &mut Ui, i18n: &I18n, s: &crate::nuclear_view::StrikeView, out: &mut Response) {
+    use crate::nuclear_view::Launcher;
+    let capital = i18n.tr(&format!("country-{}-capital", s.target));
+    let km = |n: u32| i18n.int(i64::from(n));
+    let name = |l: &Launcher| {
+        let unit = super::forces::unit_name(i18n, &l.unit);
+        // A type of one generation has no name for it.
+        if i18n.has(&format!("generation-{}-{}", l.unit, l.generation)) {
+            let g = super::orders::generation_name(i18n, &l.unit, l.generation);
+            format!("{unit}, {g}")
+        } else {
+            unit
+        }
+    };
+    bf_ui_kit::warn(
+        ui,
+        &i18n.tr_args(
+            "strike-none-reaches",
+            &[
+                ("capital", arg(capital.clone())),
+                ("ready", arg(i18n.int(s.ready as i64))),
+                ("n", Arg::Num(s.ready as f64)),
+            ],
+        ),
+    );
+    for l in &s.short {
+        let Some(reach) = l.launcher.km else {
+            continue;
+        };
+        let key = if l.sea {
+            "strike-short-sea"
+        } else {
+            "strike-short"
+        };
+        bf_ui_kit::small(
+            ui,
+            &i18n.tr_args(
+                key,
+                &[
+                    ("launcher", arg(name(&l.launcher))),
+                    ("range", arg(km(reach))),
+                    ("away", arg(km(l.away))),
+                    ("capital", arg(capital.clone())),
+                ],
+            ),
+        );
+    }
+    Button::danger(&i18n.tr("strike-launch"))
+        .size(ButtonSize::Small)
+        .enabled(false)
+        .show(ui);
+    if !s.would.is_empty() {
+        bf_ui_kit::small(ui, &i18n.tr("strike-would-reach"));
+    }
+    for (l, k) in s.would.iter().zip(["1", "2", "3", "4"]) {
+        let text = match l.km {
+            Some(n) => i18n.tr_args(
+                "strike-would",
+                &[("launcher", arg(name(l))), ("range", arg(km(n)))],
+            ),
+            None => i18n.tr_args("strike-would-anywhere", &[("launcher", arg(name(l)))]),
+        };
+        let b = bf_ui_kit::link(ui, &text);
+        if b.clicked() || keys::item(ui, 'N', format!("war.strike.would.{k}"), k, b.rect) {
+            out.open_unit = Some(l.unit.clone());
+        }
+    }
+    // A base nearer does it too, for what launches from land.
+    let land = s.short.iter().filter(|l| !l.sea);
+    if let Some(reach) = land.filter_map(|l| l.launcher.km).max() {
+        bf_ui_kit::small(
+            ui,
+            &i18n.tr_args(
+                "strike-base-would",
+                &[("range", arg(km(reach))), ("capital", arg(capital))],
+            ),
+        );
+    }
+}
+
 /// The nuclear use (step 4; N5–N7): a rare decision. The aim and the warheads, what it would do
 /// (the dead, the stain, the answer, the taboo), and two steps to launch, with a restore point.
 fn strike(
@@ -2571,6 +2655,11 @@ fn strike(
     use bf_sim::war::nuclear_use::Mode;
     bf_ui_kit::gap(ui, space::XS);
     bf_ui_kit::heading(ui, &i18n.tr("strike-title"));
+    if s.deliverable == 0 {
+        d.asked = false;
+        out_of_reach(ui, i18n, s, out);
+        return;
+    }
     let int = |x: u64| i18n.int(x as i64);
     d.warheads = d.warheads.clamp(1, s.deliverable.max(1) as u32);
     ui.horizontal(|ui| {
@@ -2625,7 +2714,12 @@ fn strike(
         s.per_counterforce
     })
     .min(s.target_people);
-    pair(ui, &i18n.tr("strike-ready"), &int(s.deliverable));
+    pair(ui, &i18n.tr("strike-ready"), &int(s.ready));
+    if s.deliverable < s.ready {
+        let capital = i18n.tr(&format!("country-{}-capital", s.target));
+        let label = i18n.tr_args("strike-reaching", &[("capital", arg(capital))]);
+        pair(ui, &label, &int(s.deliverable));
+    }
     pair(ui, &i18n.tr("strike-dead"), &int(dead));
     if !d.countervalue {
         pair(ui, &i18n.tr("strike-men"), &int(n * s.counterforce_men));
@@ -2683,6 +2777,20 @@ fn strike(
             .font(sans(size::SMALL))
             .color(color::DANGER),
         );
+        if s.deliverable < s.ready {
+            bf_ui_kit::warn(
+                ui,
+                &i18n.tr_args(
+                    "strike-confirm-part",
+                    &[
+                        ("n", Arg::Num(n as f64)),
+                        ("warheads", arg(int(n))),
+                        ("ready", arg(int(s.ready))),
+                        ("reaching", arg(int(s.deliverable))),
+                    ],
+                ),
+            );
+        }
         ui.horizontal(|ui| {
             let yes = Button::danger(&i18n.tr("strike-confirm"))
                 .size(ButtonSize::Small)

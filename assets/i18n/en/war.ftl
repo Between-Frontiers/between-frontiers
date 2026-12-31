@@ -894,9 +894,9 @@ army-hold-regime = The form of government changed: the officer corps answers to 
 war-expedition-cut = Landing stopped: the route { $from }–{ $to } is cut at { $zone }, a zone the enemy controls.
 
 war-fleet = Fleet
-war-fleet-blockading = Stronger on the surface than { ART($country) }: it holds the way out of its sea and cuts the trade that passes there.
-war-fleet-home = Weaker on the surface than { ART($country) }: it stays at its own way out to sea, a fleet in being, without seeking battle.
-war-fleet-home-alone = The enemy has no fleet: yours stays at its own way out to sea.
+war-fleet-blockading = Stronger on the surface than { ART($country) }: it holds the zone most of the enemy's routes pass and cuts the trade that passes there.
+war-fleet-home = Weaker on the surface than { ART($country) }: it stays in the zone most of our routes pass, a fleet in being, without seeking battle.
+war-fleet-home-alone = The enemy has no fleet: yours stays in the zone most of our routes pass.
 war-fleet-ships = Ships
 war-fleet-zone = Zone
 war-fleet-zone-value = { $zone } · mission: control
@@ -957,6 +957,7 @@ programme-note = The cores come from the country's core plants and from the mark
 
 programme-test = Test the weapon
 programme-test-note = The test makes the arsenal known to all: until it, the others count half your warheads. The whole world hears it, and it cannot be undone.
+programme-test-whole = The test needs a whole warhead, and the first is still being assembled. The button opens when it is ready.
 programme-test-asked = Test set: it happens next week.
 programme-tested = Weapon tested: the arsenal is known to all.
 
@@ -967,6 +968,17 @@ strike-countervalue = Countervalue
 strike-warheads = Warheads
 strike-warheads-tip = How many warheads to launch, up to what the launchers carry
 strike-ready = Warheads ready on launchers
+strike-reaching = Of these, reach { $capital }
+strike-none-reaches = No launcher reaches { $capital }: { $n ->
+    [one] the warhead ready has no way to leave
+   *[other] the { $ready } warheads ready have no way to leave
+}.
+strike-short = { $launcher }: range of { $range } km. { $capital } lies { $away } km from the nearest launch site.
+strike-short-sea = { $launcher }: range of { $range } km. { $capital } lies { $away } km from the nearest coast.
+strike-would-reach = These would reach the target:
+strike-would = See { $launcher } (range of { $range } km)
+strike-would-anywhere = See { $launcher } (reaches anywhere)
+strike-base-would = A base granted by treaty within { $range } km of { $capital } would do too, with the launchers you already have.
 strike-dead = Estimated dead, if all arrive
 strike-men = Men of the enemy's land forces put out of the war
 strike-stain = The security reputation loses the equivalent of { $years } years of our forces' cost.
@@ -982,6 +994,10 @@ strike-confirm-line = { $n ->
     [one] { $warheads } warhead
    *[other] { $warheads } warheads
 } on { ART($country) }, about { $dead } dead. It cannot be undone. A restore point is saved first.
+strike-confirm-part = { $warheads } of the { $ready } warheads ready { $n ->
+    [one] leaves
+   *[other] leave
+}: only { $reaching } can reach the target.
 
 # The fallout (N8)
 war-fallout = Nuclear fallout

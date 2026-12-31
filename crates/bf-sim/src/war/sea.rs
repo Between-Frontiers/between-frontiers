@@ -449,8 +449,24 @@ struct Squadron {
 /// Ships by formation: (formation index, group).
 pub type Groups = Vec<(usize, ShipGroup)>;
 
+/// The share, per mille, that takes `ships` of the `of` a country has: the least that does, exact
+/// up to a thousand ships of a type ([`ships_in`] reads it back).
+pub fn share_for(ships: u64, of: u64) -> u16 {
+    if of == 0 {
+        return 0;
+    }
+    (ships.min(of) * 1000).div_ceil(of) as u16
+}
+
+/// The whole ships a share `per` mille of `of` takes.
+pub fn ships_in(per: u16, of: u64) -> u64 {
+    of * u64::from(per) / 1000
+}
+
 /// The ships of `n` split among the country's task forces by their shares of each type, the rest
-/// to the natural rule: (task force index or `None`, groups).
+/// to the natural rule: (task force index or `None`, groups). The share counts whole ships of the
+/// type, whatever the generations they are of: each generation gives its part, and the ships the
+/// parts leave out come one by one from the first generations that still have some.
 fn split(
     mil: &Military,
     world: &GameWorld,
@@ -460,16 +476,29 @@ fn split(
 ) -> Vec<(Option<usize>, Groups)> {
     let mut rest: Vec<(usize, ShipGroup)> = n.to_vec();
     let mut out = Vec::new();
+    let key = |fi: usize| {
+        let unit = world.war.countries[c as usize].formations[fi].unit;
+        mil.types[unit as usize].key.as_str()
+    };
     for &(ti, t) in forces {
+        let mut take = vec![0u64; n.len()];
+        for (k, per) in &t.share {
+            let of: Vec<usize> = (0..n.len()).filter(|&i| key(n[i].0) == k).collect();
+            let mut want = ships_in(*per, of.iter().map(|&i| n[i].1.count).sum());
+            for &i in &of {
+                take[i] = ships_in(*per, n[i].1.count).min(rest[i].1.count);
+                want -= take[i];
+            }
+            for most in [1, u64::MAX] {
+                for &i in &of {
+                    let more = want.min(rest[i].1.count - take[i]).min(most);
+                    take[i] += more;
+                    want -= more;
+                }
+            }
+        }
         let mut groups = Vec::new();
-        for (fi, g) in rest.iter_mut() {
-            let unit = world.war.countries[c as usize].formations[*fi].unit;
-            let key = &mil.types[unit as usize].key;
-            let Some(&(_, per)) = t.share.iter().find(|(k, _)| k == key) else {
-                continue;
-            };
-            let orig = n.iter().find(|(f, _)| f == fi).map_or(0, |(_, x)| x.count);
-            let take = (orig * u64::from(per) / 1000).min(g.count);
+        for (take, (fi, g)) in take.into_iter().zip(&mut rest) {
             if take > 0 {
                 let mut x = g.clone();
                 x.count = take;
@@ -482,6 +511,37 @@ fn split(
     rest.retain(|(_, g)| g.count > 0);
     out.push((None, rest));
     out
+}
+
+/// The ships of each task force of country `c` this week, by type, as the war at sea splits them:
+/// (the force's number, (type key, ships) in the order of its shares).
+pub fn ships_of_forces(
+    mil: &Military,
+    world: &GameWorld,
+    c: u16,
+) -> Vec<(u16, Vec<(String, u64)>)> {
+    let forces: Vec<(usize, &TaskForce)> = forces_of(world, c).enumerate().collect();
+    let parts = split(mil, world, c, &navy(mil, world, c), &forces);
+    let formations = world.war.countries.get(usize::from(c));
+    forces
+        .iter()
+        .zip(parts)
+        .map(|((_, t), (_, groups))| {
+            let of = |k: &str| {
+                groups
+                    .iter()
+                    .filter(|(fi, _)| {
+                        formations.is_some_and(|w| {
+                            mil.types[usize::from(w.formations[*fi].unit)].key == k
+                        })
+                    })
+                    .map(|(_, g)| g.count)
+                    .sum()
+            };
+            let share = t.share.iter();
+            (t.id, share.map(|(k, _)| (k.clone(), of(k))).collect())
+        })
+        .collect()
 }
 
 /// FN14: the zone where a raid on `enemy`'s trade cuts the most of its pairs by sea (partners at
@@ -553,11 +613,69 @@ pub fn ai_parts(
     out
 }
 
-/// One week of the war at sea. Pure: reads the world.
+/// A task force that a war put to sea: on station, or sailing to a zone that is not its own
+/// gateway. An order given in peace has neither until the war begins; a force on its way back to
+/// port ([`head_home`]) has no station and sails to its own gateway.
+fn put_to_sea(t: &TaskForce, home: Option<u16>) -> bool {
+    t.at.is_some() || t.sailing.is_some_and(|(to, _)| Some(to) != home)
+}
+
+/// One week of a task force's way back to port: the weeks it has sailed since its last station,
+/// and those from there to its own gateway. In port it has neither station nor voyage.
+fn head_home(t: &mut TaskForce, home: Option<u16>, weeks: &dyn Fn(u16, u16) -> u16) {
+    let Some(home) = home else {
+        t.at = None;
+        t.sailing = None;
+        return;
+    };
+    if put_to_sea(t, Some(home)) {
+        let from = t.at.unwrap_or(home);
+        let sailed = t
+            .sailing
+            .map_or(0, |(to, left)| weeks(from, to).saturating_sub(left));
+        let left = sailed.saturating_add(weeks(from, home));
+        t.at = None;
+        t.sailing = (left > 0).then_some((home, left));
+    } else {
+        t.sailing = t
+            .sailing
+            .and_then(|(to, left)| (left > 1).then(|| (to, left - 1)));
+    }
+}
+
+/// The task forces of the countries at peace keep their ships, and what the war gave them is
+/// over: the mission ends and they sail back to port. The natural rule is no order: it stays.
+/// What was ordered in peace waits for the war it was ordered for.
+fn stand_down(
+    forces: &mut [TaskForce],
+    fighting: &BTreeSet<u16>,
+    gate: &mut dyn FnMut(u16) -> Option<u16>,
+    weeks: &dyn Fn(u16, u16) -> u16,
+) {
+    for t in forces.iter_mut() {
+        if fighting.contains(&t.country) || (t.at.is_none() && t.sailing.is_none()) {
+            continue;
+        }
+        let home = gate(t.country);
+        if put_to_sea(t, home) && t.mission != FleetMission::Natural {
+            t.mission = FleetMission::InPort;
+        }
+        head_home(t, home, weeks);
+    }
+}
+
+/// One week of the war at sea, and of the task forces' way back to port after it. Pure: reads
+/// the world.
 pub fn sea_week(setup: &SeaSetup, mil: &Military, world: &GameWorld, date: &str) -> SeaWeek {
     let mut out = SeaWeek::default();
     let wars = &world.war.conflicts.wars;
-    if wars.is_empty() {
+    // The task forces after the week (MF2's voyages), when the missions are read.
+    let mut forces: Vec<TaskForce> = if setup.missions {
+        world.war.fleet_missions.clone()
+    } else {
+        Vec::new()
+    };
+    if wars.is_empty() && forces.iter().all(|t| t.at.is_none() && t.sailing.is_none()) {
         return out;
     }
     let at_war = |a: u16, b: u16| world.war.conflicts.at_war(a, b);
@@ -574,25 +692,51 @@ pub fn sea_week(setup: &SeaSetup, mil: &Military, world: &GameWorld, date: &str)
     let graph = &*setup.graph;
     let o = RouteOptions::open(date);
     let ports = all_ports(graph, world);
-    let navies: BTreeMap<u16, Vec<(usize, ShipGroup)>> = fighting
-        .iter()
-        .map(|&c| (c, navy(mil, world, c)))
-        .filter(|(_, n)| !n.is_empty())
-        .collect();
-    let power: BTreeMap<u16, Fixed> = navies.iter().map(|(&c, n)| (c, surface(n))).collect();
     let mut gateways: BTreeMap<u16, Option<u16>> = BTreeMap::new();
     let mut gate = |c: u16| {
         *gateways
             .entry(c)
             .or_insert_with(|| gateway(graph, &ports, c, &o))
     };
-    // The task forces after the week (MF2's voyages), when the missions are read.
-    let mut forces: Vec<TaskForce> = if setup.missions {
-        world.war.fleet_missions.clone()
-    } else {
-        Vec::new()
-    };
     let km_week = setup.rules.as_ref().map_or(0, |r| r.km_per_week).max(1);
+    // The weeks from a zone to another; no route counts as one week.
+    let weeks = |from: u16, to: u16| -> u16 {
+        if from == to {
+            return 0;
+        }
+        match graph.reach(&[from], &BTreeSet::new(), &o).0[to as usize] {
+            u32::MAX => 1,
+            km => u16::try_from(km.div_ceil(km_week).max(1)).unwrap_or(u16::MAX),
+        }
+    };
+    stand_down(&mut forces, &fighting, &mut gate, &weeks);
+    if wars.is_empty() {
+        out.forces = Some(forces);
+        return out;
+    }
+    // A peace with one enemy of several ends the missions that name it.
+    let owner = |state: u16| {
+        let r = world.econ.regions.iter().find(|r| r.state == state);
+        r.map(|r| r.market)
+    };
+    for t in forces.iter_mut().filter(|t| fighting.contains(&t.country)) {
+        let enemy = match t.mission {
+            FleetMission::Blockade { enemy } | FleetMission::AttackTrade { enemy, .. } => {
+                Some(enemy)
+            }
+            FleetMission::Bombard { state, .. } => owner(state),
+            _ => continue,
+        };
+        if !enemy.is_some_and(|e| at_war(t.country, e)) {
+            t.mission = FleetMission::InPort;
+        }
+    }
+    let navies: BTreeMap<u16, Vec<(usize, ShipGroup)>> = fighting
+        .iter()
+        .map(|&c| (c, navy(mil, world, c)))
+        .filter(|(_, n)| !n.is_empty())
+        .collect();
+    let power: BTreeMap<u16, Fixed> = navies.iter().map(|(&c, n)| (c, surface(n))).collect();
     // Stations, squadron by squadron.
     let mut squadrons: Vec<Squadron> = Vec::new();
     for (&c, n) in &navies {
@@ -645,11 +789,10 @@ pub fn sea_week(setup: &SeaSetup, mil: &Military, world: &GameWorld, date: &str)
             let (target, against) = match mission {
                 FleetMission::Natural => natural(&mut gate),
                 FleetMission::InPort => (None, None),
-                FleetMission::Blockade { enemy: e } if at_war(c, e) => match gate(e) {
+                FleetMission::Blockade { enemy: e } => match gate(e) {
                     Some(z) => (Some(z), Some(e)),
                     None => natural(&mut gate),
                 },
-                FleetMission::Blockade { .. } => natural(&mut gate),
                 FleetMission::AttackTrade { zone, enemy: e } => (Some(zone), Some(e)),
                 m => (m.zone(), None),
             };
@@ -658,7 +801,13 @@ pub fn sea_week(setup: &SeaSetup, mil: &Military, world: &GameWorld, date: &str)
             let zone = match (fi, target) {
                 (Some(i), Some(z)) => {
                     let t = &forces[i];
-                    let from = t.at.or_else(|| gate(c));
+                    let home = gate(c);
+                    let from = t.at.or(home);
+                    // Called out again on its way back to port, it still has that way to sail.
+                    let back = match t.sailing {
+                        Some((to, left)) if t.at.is_none() && Some(to) == home => left,
+                        _ => 0,
+                    };
                     match t.sailing {
                         Some((to, w)) if to == z && w > 1 => {
                             forces[i].sailing = Some((to, w - 1));
@@ -675,21 +824,16 @@ pub fn sea_week(setup: &SeaSetup, mil: &Military, world: &GameWorld, date: &str)
                             Some(z)
                         }
                         _ => {
-                            let km = from.map_or(u32::MAX, |f| {
-                                graph.reach(&[f], &BTreeSet::new(), &o).0[z as usize]
-                            });
-                            let weeks = if km == u32::MAX {
-                                1
-                            } else {
-                                km.div_ceil(km_week).max(1)
-                            };
-                            forces[i].sailing = Some((z, u16::try_from(weeks).unwrap_or(u16::MAX)));
+                            let way = from.map_or(1, |f| weeks(f, z));
+                            forces[i].at = from;
+                            forces[i].sailing = Some((z, way.saturating_add(back)));
                             None
                         }
                     }
                 }
                 (Some(i), None) => {
-                    forces[i].sailing = None;
+                    let home = gate(c);
+                    head_home(&mut forces[i], home, &weeks);
                     None
                 }
                 (None, z) => z,

@@ -8,7 +8,7 @@
 
 use laplace_schelling::Fixed;
 
-use super::catalogue::{Military, Mobility, Mode, Role, Rules, Spec, Terrain, TypeIx};
+use super::catalogue::{Cover, Military, Mobility, Mode, Role, Rules, Spec, Terrain, TypeIx};
 use crate::econ::catalogue::GoodIx;
 
 fn clamp01(x: Fixed) -> Fixed {
@@ -162,6 +162,12 @@ impl Military {
             .sum()
     }
 
+    /// The fire that needs no cover, of the equipment held by an arm behind the line.
+    fn light_fire(&self, cover: &Cover, held: &[(GoodIx, Fixed)]) -> Fixed {
+        let light = held.iter().filter(|(g, _)| cover.light.contains(g));
+        self.land_fire(&light.copied().collect::<Vec<_>>())
+    }
+
     /// Protection of the equipment held: the armour share of its value times
     /// `protection_per_armor_share`, up to `protection_max`.
     pub fn protection(&self, held: &[(GoodIx, Fixed)]) -> Fixed {
@@ -229,6 +235,64 @@ impl Military {
             strategic: self.role_value(s, Role::Strategic),
             anti_ship: self.role_value(s, Role::AntiShip),
         }
+    }
+}
+
+/// The fire of land men who fight together, and the cover among them (`Switches::infantry_cover`,
+/// `Military::cover`): a thousand men of the line cover `per_thousand` of the arms behind it (the
+/// guns, the tanks). Those nobody covers fight with their light arms alone. Without the rule, the
+/// plain sum of what each holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ArmyFire {
+    fire: Fixed,
+    /// The part of `fire` that needs cover.
+    behind: Fixed,
+    line: Fixed,
+    support: Fixed,
+}
+
+impl ArmyFire {
+    /// Counts `men` of type `ty` who hold `held`.
+    pub fn add(&mut self, mil: &Military, ty: TypeIx, men: i64, held: &[(GoodIx, Fixed)]) {
+        let fire = mil.land_fire(held);
+        let behind = match &mil.cover {
+            Some(c) if c.support.contains(&ty) => fire - mil.light_fire(c, held),
+            _ => Fixed::ZERO,
+        };
+        self.add_fire(mil, ty, Fixed::from_int(men), fire, behind);
+    }
+
+    /// As [`ArmyFire::add`], with the fire already told: all of it, and the part that needs cover.
+    pub fn add_fire(&mut self, mil: &Military, ty: TypeIx, men: Fixed, fire: Fixed, behind: Fixed) {
+        self.fire += fire;
+        let Some(c) = &mil.cover else { return };
+        if c.line.contains(&ty) {
+            self.line += men;
+        } else if c.support.contains(&ty) {
+            self.support += men;
+            self.behind += behind;
+        }
+    }
+
+    /// The part of `fire` that needs cover.
+    pub fn behind(&self) -> Fixed {
+        self.behind
+    }
+
+    /// The share of the arms behind that the line covers, 0 to 1; 1 with none of them.
+    pub fn covered(&self, mil: &Military) -> Fixed {
+        let Some(c) = &mil.cover else {
+            return Fixed::ONE;
+        };
+        let room = self.line.mul_ratio(i64::from(c.per_thousand), 1000);
+        if self.support <= room {
+            return Fixed::ONE;
+        }
+        room / self.support
+    }
+
+    pub fn total(&self, mil: &Military) -> Fixed {
+        self.fire - self.behind * (Fixed::ONE - self.covered(mil))
     }
 }
 
@@ -991,6 +1055,13 @@ pub struct AirOutcome {
     pub anti_ship: [Fixed; 2],
 }
 
+/// The `k`-th of `parts` shares of `count` aircraft, whole and as even as they come: the shares add
+/// up to `count`, and none is over another by more than one. `k` counts from 0.
+pub fn whole_share(count: u64, parts: u64, k: u64) -> u64 {
+    let parts = parts.max(1);
+    count / parts + u64::from(k < count % parts)
+}
+
 /// One week of contest over a zone.
 pub fn air_step(rules: &Rules, sides: [&AirSide; 2]) -> AirOutcome {
     let factor =
@@ -1150,6 +1221,7 @@ pub(crate) mod tests {
             mode_loss: [pm(10), pm(100), pm(20), pm(10), pm(50)],
             tkm_per_transport_lot: Fixed::from_int(50_000),
             supply_path: None,
+            cover: None,
             defense: [
                 Fixed::ONE,
                 pm(1250),
@@ -1505,6 +1577,87 @@ pub(crate) mod tests {
         let few = allocate(&r, 3, &segments);
         assert_eq!(few.iter().map(|s| s.elements).sum::<u64>(), 3);
         assert!(allocate(&r, 10, &[]).is_empty());
+    }
+
+    #[test]
+    fn the_line_covers_the_guns() {
+        let mut m = Military {
+            types: Vec::new(),
+            rules: rules(),
+            good_keys: Vec::new(),
+            equip_abroad: false,
+            cover: None,
+            armour_good: None,
+            range: None,
+        };
+        let (inf, art, eng): (TypeIx, TypeIx, TypeIx) = (0, 1, 2);
+        let fire = |m: &Military, line: i64, guns: i64| {
+            let mut a = ArmyFire::default();
+            // A thousand of the line fires 180; a thousand gunners 1,020, 20 of it with rifles.
+            let f = |n: i64, per: i64| Fixed::from_ratio(n * per, 1000);
+            a.add_fire(m, inf, Fixed::from_int(line), f(line, 180), Fixed::ZERO);
+            a.add_fire(m, art, Fixed::from_int(guns), f(guns, 1020), f(guns, 1000));
+            a.total(m)
+        };
+        // Without the rule the guns alone win.
+        assert_eq!(fire(&m, 0, 12_000), Fixed::from_int(12_240));
+        m.cover = Some(Cover {
+            per_thousand: 500,
+            line: vec![inf],
+            support: vec![art],
+            light: vec![],
+        });
+        assert_eq!(fire(&m, 12_000, 0), Fixed::from_int(2_160));
+        assert_eq!(fire(&m, 9_000, 3_000), Fixed::from_int(4_680));
+        assert_eq!(fire(&m, 8_000, 4_000), Fixed::from_int(5_520));
+        assert_eq!(fire(&m, 0, 12_000), Fixed::from_int(240));
+        // Two to one is the most fire twelve thousand men have.
+        for guns in (0..=12_000).step_by(500) {
+            assert!(
+                fire(&m, 12_000 - guns, guns) <= fire(&m, 8_000, 4_000),
+                "{guns} gunners"
+            );
+        }
+        // An arm of neither list neither covers nor asks for it.
+        let mut a = ArmyFire::default();
+        a.add_fire(
+            &m,
+            eng,
+            Fixed::from_int(5_000),
+            Fixed::from_int(250),
+            Fixed::ZERO,
+        );
+        assert_eq!(a.total(&m), Fixed::from_int(250));
+    }
+
+    #[test]
+    fn whole_shares_add_up() {
+        for count in [0, 1, 6, 7, 8, 91, 1_000] {
+            for parts in [1, 2, 7, 90] {
+                let shares: Vec<u64> = (0..parts).map(|k| whole_share(count, parts, k)).collect();
+                assert_eq!(shares.iter().sum::<u64>(), count, "{count} over {parts}");
+                let (low, high) = (shares.iter().min().unwrap(), shares.iter().max().unwrap());
+                assert!(high - low <= 1, "{count} over {parts}: {shares:?}");
+            }
+        }
+        // Shot down to the last one on every share: the country's aircraft, and none twice.
+        let mut r = rules();
+        r.air_lethality = Fixed::ONE;
+        let side = |count, a2a: i64| AirSide {
+            groups: vec![AirGroup {
+                count,
+                air_to_air: Fixed::from_int(a2a),
+                ground: Fixed::ZERO,
+                strategic: Fixed::ZERO,
+                anti_ship: Fixed::ZERO,
+            }],
+            training: Fixed::ONE,
+            supply: Fixed::ONE,
+        };
+        let downed: u64 = (0..7)
+            .map(|k| air_step(&r, [&side(whole_share(20, 7, k), 0), &side(9, 30)]).losses[0][0])
+            .sum();
+        assert_eq!(downed, 20);
     }
 
     #[test]

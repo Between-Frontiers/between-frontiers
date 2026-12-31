@@ -869,6 +869,8 @@ fn new_market(parent: &Market) -> Market {
     m.levers = Default::default();
     m.ordered = Fixed::ZERO;
     m.ordered_line = Fixed::ZERO;
+    // Its first week of trade sets what the tariff and the exchange rate add to its prices.
+    m.drop_wedge();
     let b = &mut m.budget;
     for v in [
         &mut b.revenue,
@@ -1000,6 +1002,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
     world.tech_orders.forget(c);
+    world.decisions.forget(c);
     world.rollouts.copy(parent, c, date);
     let p = &mut world.politics;
     if !p.is_empty() {
@@ -1262,12 +1265,18 @@ fn apply_terms(world: &mut GameWorld, rules: &BorderRules, terms: &Terms) {
                 if let (Some(a), Some(b)) = (tag_ix(world, debtor), tag_ix(world, creditor))
                     && a != b
                 {
-                    world.econ.ledger.create(crate::treaty::InterstateDebt::new(
+                    let mut debt = crate::treaty::InterstateDebt::new(
                         a as u16,
                         b as u16,
                         treaty.clone(),
                         terms,
-                    ));
+                    );
+                    // The years without service count from today, as in a revision.
+                    if terms.grace_years > 0 {
+                        debt.suspended_until =
+                            world.econ.ledger.year + i32::from(terms.grace_years) - 1;
+                    }
+                    world.econ.ledger.create(debt);
                 }
                 continue;
             }

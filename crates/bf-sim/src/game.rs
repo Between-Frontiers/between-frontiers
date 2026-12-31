@@ -423,6 +423,23 @@ pub struct GameWorld {
     /// the research (`RESEARCH`).
     #[serde(default)]
     pub tech_orders: crate::tech_orders::TechOrders,
+    /// The real exchange rate each market's trade follows and its smoothed external balance
+    /// (`econ::exchange`); empty while its two switches are off.
+    #[serde(default)]
+    pub exchange: crate::econ::exchange::ExchangeState,
+    /// The player's decisions that weigh and how the country stood after them
+    /// (`crate::decisions`); empty without a player. A record: read by nothing, out of the hash.
+    #[serde(default)]
+    pub decisions: crate::decisions::DecisionsState,
+    /// The civil wars of any country, the laws refused and the land movement by state
+    /// (`crate::war::civil_any`, switch `civil_war_any`); empty while it is off. Written with the
+    /// politics (`POLITY`) and the war (`WAR`).
+    #[serde(default)]
+    pub civil: crate::war::civil_any::CivilState,
+    /// The tension of each state (`crate::tension`, switch `state_tension`); empty while it is off.
+    /// Written by `tension::TENSION`.
+    #[serde(default)]
+    pub tension: crate::tension::TensionState,
 }
 
 impl HashState for GameWorld {
@@ -758,6 +775,19 @@ impl HashState for GameWorld {
             h.section("tech_orders");
             self.tech_orders.hash_state(h);
         }
+        // Worlds where the exchange rate and trade do not meet keep their hash.
+        if !self.exchange.is_empty() {
+            h.section("exchange");
+            self.exchange.hash_state(h);
+        }
+        if !self.civil.is_empty() {
+            h.section("civil");
+            self.civil.hash_state(h);
+        }
+        if !self.tension.is_empty() {
+            h.section("tension");
+            self.tension.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -935,6 +965,10 @@ impl GameWorld {
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
+            exchange: Default::default(),
+            decisions: Default::default(),
+            civil: Default::default(),
+            tension: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1556,7 +1590,7 @@ fn fix_in_country(world: &mut GameWorld, ci: usize, kind: u16, method: Option<u8
 
 /// Changes the levers of the country `tag` (`econ::levers`); unknown tags are no-ops.
 /// `by` breaks every tariff clause it gives `partner` in the agreements in force (CT2): worth the
-/// points on last year's imports from the partner, a test failed.
+/// points on a year's imports from the partner (`Economy::yearly_exports`), a test failed.
 fn break_tariff_clauses(
     world: &mut GameWorld,
     date: Date,
@@ -1565,13 +1599,7 @@ fn break_tariff_clauses(
     per_mille: Option<i16>,
 ) {
     use crate::treaty::ClauseKind;
-    let t = &world.econ.trade;
-    let n = usize::from(t.n);
-    let bought = t
-        .last_year
-        .get(pi * n + bi)
-        .copied()
-        .unwrap_or(laplace_schelling::Fixed::ZERO);
+    let bought = world.econ.yearly_exports(pi, bi);
     let value =
         bought * laplace_schelling::Fixed::from_ratio(i64::from(per_mille.unwrap_or(0)), 1000);
     let clauses: Vec<(u32, usize)> = world
@@ -1635,6 +1663,7 @@ fn hand(
 
 impl Command<GameWorld> for GameCommand {
     fn apply(&self, ctx: &TickCtx, world: &mut GameWorld) {
+        crate::decisions::ordered(world, self, ctx.date);
         match self {
             GameCommand::ChoosePlayer { tag } => {
                 if let Some(id) = world.country_by_tag(tag) {
@@ -2901,6 +2930,9 @@ pub struct Rules {
     pub lost_territory: Option<Arc<crate::relations::LostSetup>>,
     /// C2: private debt as a stock (`Switches::private_debt`).
     pub private_debt: Option<Arc<crate::econ::private_debt::PrivateDebtRule>>,
+    /// The exchange rate and foreign trade (`Switches::exchange_moves_trade` and
+    /// `balance_moves_exchange`).
+    pub exchange: Option<crate::econ::exchange::ExchangeRules>,
     /// C3: the confidence (`Switches::confidence`).
     pub confidence: Option<Arc<crate::econ::confidence::ConfidenceRule>>,
     /// The share market (`Switches::share_market`).
@@ -2913,6 +2945,8 @@ pub struct Rules {
     pub monuments: Option<Arc<crate::monuments::MonumentsSetup>>,
     /// The strikes in peace (`Switches::peace_strikes`).
     pub strikes: Option<Arc<crate::strikes::StrikeSetup>>,
+    /// The tension of each state (`Switches::state_tension`).
+    pub tension: Option<Arc<crate::tension::TensionSetup>>,
     /// The governments' programmes (`Switches::government_programmes`).
     pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// Who governs (`Switches::who_governs`).
@@ -2940,6 +2974,8 @@ pub struct Rules {
     pub recorded_agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     /// H7: the historical characters, without effect (`Switches::characters`).
     pub characters: Option<Arc<crate::characters::CharactersSetup>>,
+    /// Which of the player's decisions are recorded (`crate::decisions`).
+    pub decisions: Option<Arc<crate::decisions::DecisionRules>>,
 }
 
 impl Rules {
@@ -3023,12 +3059,14 @@ pub fn schedule_with_diag(
         bank_borders,
         lost_territory,
         private_debt,
+        exchange,
         confidence,
         shares,
         mood,
         history_entries,
         monuments,
         strikes,
+        tension,
         programmes,
         governing,
         bills,
@@ -3042,6 +3080,7 @@ pub fn schedule_with_diag(
         rivalry,
         recorded_agendas,
         characters,
+        decisions,
     }) = rules
     {
         // H2: the historical entries measure; they write only their own record.
@@ -3073,6 +3112,15 @@ pub fn schedule_with_diag(
             s.add(crate::records::RecordsMonth {
                 military: war.as_ref().map(|(m, _)| Arc::clone(m)),
                 agendas: recorded_agendas,
+            });
+        }
+        // The player's decisions and what came after them.
+        if let Some(rules) = decisions {
+            s.add(crate::decisions::DecisionsMonth {
+                rules,
+                catalogue: Arc::clone(&cat),
+                borders: borders.clone(),
+                duties: duties.clone(),
             });
         }
         // H7: the characters appear and die; they write only their own record.
@@ -3134,12 +3182,16 @@ pub fn schedule_with_diag(
             s.add(crate::war::rival_aid::RivalAid { setup });
         }
         if let Some(p) = &politics {
+            let civil = (fight.as_ref())
+                .and_then(|f| f.colonial.as_ref())
+                .and_then(|k| k.civil.clone());
             s.add(
                 crate::polity::PoliticsSystem::new(Arc::clone(p), Arc::clone(&cat))
                     .with_media(media.clone().filter(|_| switches.media_effects))
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
+                    .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
@@ -3147,7 +3199,8 @@ pub fn schedule_with_diag(
                     .with_governing(governing)
                     .with_bills(bills)
                     .with_decrees(decrees)
-                    .with_rollout(rollout),
+                    .with_rollout(rollout)
+                    .with_civil(civil),
             );
         }
         if let (Some(setup), Some((military, peace))) = (ai_mobilise, &war) {
@@ -3212,6 +3265,10 @@ pub fn schedule_with_diag(
                 });
             }
         }
+        // The tension of each state (`Switches::state_tension`).
+        if let Some(setup) = tension {
+            s.add(crate::tension::TensionMonth { setup });
+        }
         // The strikes in peace: before the week that runs the plants without the strikers.
         if let Some(setup) = &strikes {
             s.add(crate::strikes::StrikeWeek {
@@ -3274,6 +3331,8 @@ pub fn schedule_with_diag(
             war_economy: war_economy.clone(),
             army_transport: switches.army_transport && switches.supply_path && switches.war,
             private_debt,
+            exchange,
+            arrival: switches.arrival_price && switches.trade_by_pair,
             split: switches.split_nontradeables,
             split_buyers: switches.split_state_buyers && switches.split_nontradeables,
             conscripts,
@@ -9937,6 +9996,7 @@ mod tests {
             status: Status::Sovereign,
             government: "presidential_republic".into(),
             capital_lon_lat: (0.0, 0.0),
+            capital_state: None,
             population,
             gdp_per_capita: 1_000,
             source: String::new(),

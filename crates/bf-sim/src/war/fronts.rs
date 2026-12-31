@@ -30,6 +30,7 @@ use laplace_schelling::Fixed;
 use laplace_schelling::hash::{HashState, StateHasher};
 use serde::{Deserialize, Serialize};
 
+use super::calc::ArmyFire;
 use super::catalogue::{Domain, Military, Mobility};
 use super::fight::Fighting;
 use super::state::{CountryWar, Formation};
@@ -575,29 +576,94 @@ pub fn contact(
     out
 }
 
+/// The states `country` holds, its own or taken.
+pub fn held(world: &GameWorld, f: &Fighting, country: u16) -> BTreeSet<u16> {
+    let regions = world.econ.regions.iter().enumerate();
+    regions
+        .filter(|(i, r)| f.controller(*i as u32, r.market) == country)
+        .map(|(_, r)| r.state)
+        .collect()
+}
+
+/// What a week of following the line did to the fronts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Followed {
+    /// The fronts that lost a state to the enemy.
+    pub lost: BTreeSet<u32>,
+    /// The fronts with no line left, taken away: (front, enemy).
+    pub closed: Vec<(u32, u16)>,
+}
+
+/// Takes away the fronts `over` says are done: their divisions go to the reserve.
+fn close(cf: &mut CountryFronts, over: impl Fn(&Front) -> bool) -> Vec<(u32, u16)> {
+    let closed: Vec<(u32, u16)> = cf
+        .fronts
+        .iter()
+        .filter(|f| over(f))
+        .map(|f| (f.id, f.enemy))
+        .collect();
+    let gone = |id: u32| closed.iter().any(|c| c.0 == id);
+    cf.fronts.retain(|f| !gone(f.id));
+    for d in &mut cf.divisions {
+        if matches!(d.place, Place::Front(id) if gone(id)) {
+            d.place = Place::Reserve;
+            d.transit = 0;
+            d.from = None;
+        }
+    }
+    if cf.reinforced.is_some_and(gone) {
+        cf.reinforced = None;
+    }
+    closed
+}
+
+/// The fronts with none of their states on `line` any more, taken away: a week without fighting
+/// on the main army's line, which [`follow_line`] does not see.
+pub fn close_off_line(
+    cf: &mut CountryFronts,
+    line: &BTreeMap<u16, BTreeSet<u16>>,
+) -> Vec<(u32, u16)> {
+    cf.uncovered.retain(|(s, _)| line.contains_key(s));
+    close(cf, |f| !f.states.iter().any(|s| line.contains_key(s)))
+}
+
 /// A week of the fronts following the line (FR9) and of new contact. At the first week of war
 /// (no fronts yet) one front per enemy covers the whole contact, and the divisions are shared
 /// among them by their states, as the old rule spreads the men. A new enemy gets a front for its
-/// contact, with the reserve. Returns the fronts that lost states this week.
+/// contact, with the reserve. `held` has the states the country holds: one that left the line
+/// because the enemy was driven off is no ground lost. A front goes on to the states behind or
+/// ahead of those it had; one left without any is taken away, its divisions in the reserve.
 pub fn follow_line(
     cf: &mut CountryFronts,
     line: &BTreeMap<u16, BTreeSet<u16>>,
     neighbours: &BTreeMap<u16, Vec<u16>>,
-    taken: &BTreeSet<u16>,
-) -> BTreeSet<u32> {
+    held: &BTreeSet<u16>,
+) -> Followed {
     let first = !cf.started;
     cf.started = true;
     let mut lost: BTreeSet<u32> = BTreeSet::new();
     cf.left_open.retain(|s| line.contains_key(s));
     // States lost to the enemy or off the line leave their front; a lost one counts as ground lost.
+    let mut was: Vec<(u32, u16, Vec<u16>)> = Vec::new();
     for f in &mut cf.fronts {
-        let before = f.states.len();
-        f.states.retain(|s| line.contains_key(s));
-        if f.states.len() < before {
+        if f.states.iter().any(|s| !line.contains_key(s)) {
+            was.push((f.id, f.enemy, f.states.clone()));
+        }
+        if f.states.iter().any(|s| !held.contains(s)) {
             lost.insert(f.id);
         }
+        f.states.retain(|s| line.contains_key(s));
     }
-    // States taken this week join the front of a neighbour (the one that took them).
+    // A front moves with the line even when no state of its own is left on it: the state it took
+    // is ahead of the one it left, the state it falls back to is behind.
+    let moved = |s: u16, near: &[u16]| {
+        was.iter()
+            .find(|(_, enemy, states)| {
+                line[&s].contains(enemy) && near.iter().any(|n| states.binary_search(n).is_ok())
+            })
+            .map(|w| w.0)
+    };
+    // States new on the line join the front of a neighbour (the one that took them).
     let mut free: Vec<u16> = line
         .keys()
         .copied()
@@ -609,8 +675,11 @@ pub fn follow_line(
         let mut still = Vec::new();
         for s in free {
             let near = neighbours.get(&s).map(Vec::as_slice).unwrap_or(&[]);
-            let joined = (taken.contains(&s) || !first)
-                .then(|| near.iter().find_map(|n| cf.front_of(*n)))
+            let joined = (!first)
+                .then(|| {
+                    let beside = near.iter().find_map(|n| cf.front_of(*n));
+                    beside.or_else(|| moved(s, near))
+                })
                 .flatten();
             match joined {
                 Some(id) => {
@@ -629,6 +698,8 @@ pub fn follow_line(
         }
         free = still;
     }
+    let closed = close(cf, |f| f.states.is_empty());
+    lost.retain(|id| cf.front(*id).is_some());
     // A contact with an enemy no front faces gets a front of its own (at the start, every enemy).
     let faced: BTreeSet<u16> = cf.fronts.iter().map(|f| f.enemy).collect();
     let mut by_enemy: BTreeMap<u16, Vec<u16>> = BTreeMap::new();
@@ -676,7 +747,7 @@ pub fn follow_line(
         .filter(|s| cf.front_of(**s).is_none())
         .map(|s| (*s, 0))
         .collect();
-    lost
+    Followed { lost, closed }
 }
 
 /// A week of transit and of the reserve (FR4): the divisions on the way come one week nearer;
@@ -738,6 +809,8 @@ pub fn forces(
 ) -> BTreeMap<u32, FrontForce> {
     // Fire, men and elements of each kind.
     let mut kind: BTreeMap<Kind, (Fixed, i64, Fixed)> = BTreeMap::new();
+    // The part of that fire that needs cover (`ArmyFire`).
+    let mut behind: BTreeMap<Kind, ArmyFire> = BTreeMap::new();
     for f in &cw.formations {
         if mil.types[f.unit as usize].domain != Domain::Land || f.colonial {
             continue;
@@ -746,6 +819,8 @@ pub fn forces(
             .entry(Kind::of(f))
             .or_insert((Fixed::ZERO, 0, Fixed::ZERO));
         e.0 += mil.land_fire(&f.equipment);
+        let own = behind.entry(Kind::of(f)).or_default();
+        own.add(mil, f.unit, super::state::men(mil, f), &f.equipment);
         e.1 += super::state::men(mil, f);
         e.2 += f.elements;
     }
@@ -758,7 +833,7 @@ pub fn forces(
             }
             ds = sum.into_iter().collect();
         }
-        let (mut men, mut fire) = (0i64, Fixed::ZERO);
+        let (mut men, mut fire) = (0i64, ArmyFire::default());
         let mut by_class: BTreeMap<Mobility, i64> = BTreeMap::new();
         for (k, el) in ds {
             let Some(&(kf, km, ke)) = kind.get(&k) else {
@@ -767,16 +842,18 @@ pub fn forces(
             if !ke.is_positive() {
                 continue;
             }
-            let (m, f) = if exact {
-                let (el, ke) = (el.min(ke).raw(), ke.raw());
-                (Fixed::from_int(km).mul_ratio(el, ke), kf.mul_ratio(el, ke))
-            } else {
-                let part = (el / ke).min(Fixed::ONE);
-                (Fixed::from_int(km) * part, kf * part)
+            let kb = behind.get(&k).map_or(Fixed::ZERO, ArmyFire::behind);
+            let part = |x: Fixed| {
+                if exact {
+                    x.mul_ratio(el.min(ke).raw(), ke.raw())
+                } else {
+                    x * (el / ke).min(Fixed::ONE)
+                }
             };
+            let m = part(Fixed::from_int(km));
+            fire.add_fire(mil, k.unit, m, part(kf), part(kb));
             let m = m.to_int_round();
             men += m;
-            fire += f;
             *by_class
                 .entry(mil.spec(k.unit, k.generation as usize).mobility)
                 .or_default() += m;
@@ -789,7 +866,7 @@ pub fn forces(
             front,
             FrontForce {
                 men: men.max(0) as u64,
-                fire,
+                fire: fire.total(mil),
                 mobility,
                 training: None,
             },
@@ -798,16 +875,33 @@ pub fn forces(
     out
 }
 
+/// The divisions ready on each front, for its battles.
+pub fn in_line(cf: &CountryFronts) -> BTreeMap<u32, Vec<super::battles::Unit>> {
+    let mut out: BTreeMap<u32, Vec<super::battles::Unit>> = BTreeMap::new();
+    for d in cf.divisions.iter().filter(|d| d.transit == 0) {
+        if let Place::Front(f) = d.place {
+            out.entry(f).or_default().push(super::battles::Unit {
+                id: d.id,
+                size: d.elements.raw(),
+                strength: d.elements.raw(),
+            });
+        }
+    }
+    out
+}
+
 /// A week's losses on the fronts: each division ready on a front loses the front's share, and
 /// the formations of its kind lose those elements, with their equipment in proportion. The
 /// divisions elsewhere (the reserve, in transit, sent nowhere) lose nothing. `exact`
 /// (`Switches::exact_front_fire`): a loss too small for a thousandth of a front is still taken.
+/// `cuts` (`Switches::battles`): what each loses, by number, in place of the front's share.
 pub fn take_front_losses(
     mil: &Military,
     cw: &mut CountryWar,
     cf: &mut CountryFronts,
     losses: &BTreeMap<u32, (u64, u64)>,
     exact: bool,
+    cuts: Option<&BTreeMap<u32, i64>>,
 ) {
     let mut cut_by_kind: BTreeMap<Kind, Fixed> = BTreeMap::new();
     // What the rounding of a front's divisions leaves for the next of them.
@@ -823,7 +917,9 @@ pub fn take_front_losses(
         if men == 0 || lost == 0 {
             continue;
         }
-        let cut = if exact {
+        let cut = if let Some(cuts) = cuts {
+            Fixed::from_raw(cuts.get(&d.id).copied().unwrap_or(0))
+        } else if exact {
             let left = left.entry(f).or_default();
             *left += i128::from(d.elements.raw()) * i128::from(lost.min(men));
             let take = (*left / i128::from(men)).clamp(0, i128::from(d.elements.raw().max(0)));
@@ -852,7 +948,7 @@ pub fn take_front_losses(
         let of_kind = cw.formations.iter_mut().filter(|f| {
             mil.types[f.unit as usize].domain == Domain::Land && !f.colonial && Kind::of(f) == kind
         });
-        if exact {
+        if exact || cuts.is_some() {
             super::fight::take_part(of_kind, cut.raw(), total.raw());
             continue;
         }
@@ -1015,12 +1111,102 @@ mod tests {
             line.insert(s, BTreeSet::from([3u16]));
         }
         let near = BTreeMap::from([(5u16, vec![6u16]), (6, vec![5])]);
-        follow_line(&mut cf, &line, &near, &BTreeSet::new());
+        follow_line(&mut cf, &line, &near, &BTreeSet::from([5, 6]));
         assert!(
             cf.front_of(6).is_none(),
             "the line's following does not fill it back"
         );
         assert_eq!(cf.uncovered, vec![(6, 0)]);
+    }
+
+    /// A row of states 1 to 6: the country holds those up to `mine`, the enemy (3) the rest.
+    fn row(mine: u16) -> (BTreeMap<u16, BTreeSet<u16>>, BTreeSet<u16>) {
+        let line = if (1..6).contains(&mine) {
+            BTreeMap::from([(mine, BTreeSet::from([3u16]))])
+        } else {
+            BTreeMap::new()
+        };
+        (line, (1..=mine).collect())
+    }
+
+    fn one_front(state: u16) -> (CountryFronts, u32, BTreeMap<u16, Vec<u16>>) {
+        let near = (1u16..=6)
+            .map(|s| {
+                (
+                    s,
+                    [s - 1, s + 1]
+                        .into_iter()
+                        .filter(|n| (1..=6).contains(n))
+                        .collect(),
+                )
+            })
+            .collect();
+        let mut cf = CountryFronts {
+            started: true,
+            ..Default::default()
+        };
+        let id = cf.draw(None, 3, &[state]);
+        cf.fronts[0].attack = true;
+        for (n, place) in [Place::Front(id), Place::Reserve].into_iter().enumerate() {
+            cf.divisions.push(Division {
+                id: 90 + n as u32,
+                kind: kind(1),
+                elements: Fixed::from_int(15),
+                place,
+                transit: 0,
+                from: None,
+            });
+        }
+        (cf, id, near)
+    }
+
+    /// The only state of the front takes the next one: the front stands there, with its order and
+    /// its men, and no reserve leaves for it as if it were falling back.
+    #[test]
+    fn a_front_goes_on_to_the_state_it_took() {
+        let (mut cf, id, near) = one_front(2);
+        let (line, held) = row(3);
+        let week = follow_line(&mut cf, &line, &near, &held);
+        assert_eq!(week, Followed::default());
+        assert_eq!(
+            cf.front(id).map(|f| (&f.states[..], f.attack)),
+            Some((&[3u16][..], true))
+        );
+        assert!(cf.uncovered.is_empty());
+        move_week(&rules(), &mut cf, &week.lost, |_, _| 1);
+        assert_eq!(cf.reinforced, None);
+    }
+
+    /// The only state of the front falls: the front stands on the one behind, and that is ground
+    /// lost.
+    #[test]
+    fn a_front_falls_back_to_the_state_behind() {
+        let (mut cf, id, near) = one_front(3);
+        let (line, held) = row(2);
+        let week = follow_line(&mut cf, &line, &near, &held);
+        assert_eq!(week.lost, BTreeSet::from([id]));
+        assert_eq!(cf.front(id).unwrap().states, vec![2]);
+        move_week(&rules(), &mut cf, &week.lost, |_, _| 1);
+        assert_eq!(cf.reinforced, Some(id));
+    }
+
+    /// Nothing left to fight for: the front goes, its men are the reserve's, and a contact that
+    /// comes back gets a front with them on it.
+    #[test]
+    fn a_front_without_a_line_sends_its_men_to_the_reserve() {
+        let (mut cf, id, near) = one_front(5);
+        let (line, held) = row(6);
+        let week = follow_line(&mut cf, &line, &near, &held);
+        assert_eq!((week.lost.len(), week.closed), (0, vec![(id, 3)]));
+        assert!(cf.fronts.is_empty());
+        assert!(cf.divisions.iter().all(|d| d.place == Place::Reserve));
+        let (line, held) = row(4);
+        follow_line(&mut cf, &line, &near, &held);
+        let new = cf.front_of(4).expect("a front for the new contact");
+        assert!(cf.divisions.iter().all(|d| d.place == Place::Front(new)));
+        assert_eq!(close_off_line(&mut cf, &line), vec![]);
+        assert_eq!(close_off_line(&mut cf, &BTreeMap::new()), vec![(new, 3)]);
+        assert!(cf.divisions.iter().all(|d| d.place == Place::Reserve));
     }
 
     #[test]
