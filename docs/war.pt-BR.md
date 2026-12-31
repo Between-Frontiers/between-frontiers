@@ -4280,7 +4280,7 @@ que os governos comparam numa crise e na mobilização (`crisis::combat_power`, 
 `third`), senão a IA temeria um exército que não luta. Código em `war::calc::ArmyFire`; dado em
 `data/military/rules.ron`, `cover`.
 
-**A viagem até a frente (atrás de `march_to_the_line`, desligada).** Sem ela, o exército de paz
+**A viagem até a frente (atrás de `march_to_the_line`, ligada no `play`).** Sem ela, o exército de paz
 inteiro está na linha no dia da declaração, o do jogador e o da IA. Com ela, cada exército mora onde
 mora o seu povo:
 - **Quem já está lá:** a parte que sai dos estados que tocam o inimigo, pela população. É a guarnição
@@ -4301,6 +4301,9 @@ mora o seu povo:
 - **Antes de declarar**, a crise diz quantos homens seus estarão na fronteira no primeiro dia, quantos
   vêm e em quantas semanas, quantos estão noutra frente e quantos o inimigo tem lá.
 - Na guerra de uma colônia contra a metrópole nada muda: os homens já moram onde lutam.
+- **Medida** (Brasil contra Paraguai, `play`, 1925, com e sem a chave): no fim da primeira semana a frente está cerca de
+  100 km atrás de onde estaria; na terceira já é quase igual. O Paraguai é ocupado uma semana depois (sétima em vez de sexta).
+  Entre países da IA, a paz sai duas semanas depois, numa guerra de 68.
 - Limites: a curva é do exército do país, não de cada trecho; quando uma de duas guerras acaba, os
   homens da IA passam à outra de uma vez.
 
