@@ -338,6 +338,7 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, WorldError> {
     w.levers.sync(&mut w.econ.markets);
     w.confidence.sync(&mut w.econ.markets);
     w.tech_orders.sync(&mut w.econ.markets);
+    w.exchange.arrival.sync(&mut w.econ.markets);
     // So do the regions of their farms' productivity.
     w.farms.sync(&mut w.econ.regions);
     w.farm_land.sync(&mut w.econ.regions);
