@@ -288,6 +288,29 @@ table-received = { ART($country, caps: 1) } { V($country, "propõe", "propõem")
     [one] { $weeks } semana
    *[other] { $weeks } semanas
 })
+table-asks-guarantee = { ART($country, caps: 1) } { V($country, "pede", "pedem") } que { ART($me) } { V($me, "garanta", "garantam") } a fronteira { $article ->
+    [a] dela
+    [as] delas
+    [os] deles
+   *[other] dele
+}
+table-gives-guarantee = { ART($country, caps: 1) } { V($country, "oferece", "oferecem") } garantir a nossa fronteira
+table-received-asks-guarantee = { ART($country, caps: 1) } { V($country, "pede", "pedem") } a nossa garantia ({ $count ->
+    [one] { $weeks } semana
+   *[other] { $weeks } semanas
+})
+table-received-gives-guarantee = { ART($country, caps: 1) } { V($country, "oferece", "oferecem") } garantia ({ $count ->
+    [one] { $weeks } semana
+   *[other] { $weeks } semanas
+})
+table-pact-why-enemy = Motivo: { ART($enemy) } { V($enemy, "é", "são") } o maior inimigo dos dois países.
+table-pact-why-free = Motivo: o maior inimigo do outro lado é { ART($enemy) }, e o pacto evita uma segunda frente conosco.
+table-pact-why-gone = O motivo da proposta já não vale: os inimigos principais dos dois lados mudaram.
+table-pact-sends = O que podemos enviar hoje
+table-pact-receives = O que o outro lado pode nos enviar hoje
+table-pact-by-land = { $men } homens, por terra
+table-pact-by-sea = { $men } homens, por mar
+table-pact-nothing = Nada: não há caminho por terra, nem porto e marinha
 table-land-received-buy = { ART($country, caps: 1) } { V($country, "quer", "querem") } comprar terra ({ $count ->
     [one] { $weeks } semana
    *[other] { $weeks } semanas

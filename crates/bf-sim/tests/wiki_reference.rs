@@ -49,6 +49,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "O país que perde a última região deixa de ser parte: as propostas abertas dele fecham com o motivo, os acordos dele terminam (um acordo de vários segue sem ele), ele sai das crises, das guerras e dos chamados à guerra, a IA não propõe nada a ele nem em nome dele, e ele não é inimigo, rival nem reivindicante de ninguém. País ocupado numa guerra aberta ainda existe. Um save antigo passa a valer assim ao abrir. Desligada, um país anexado segue propondo acordos e contando como inimigo.",
     ),
     (
+        "pact_by_reach",
+        "Uma aliança, uma garantia ou uma não agressão só sai entre quem pode cumpri-la. Na aliança e na garantia, uma força que conte precisa chegar a quem é defendido, por terra ou com a marinha; o inimigo comum também precisa chegar; e quem promete precisa ter interesse ali: vizinho, mesma região, comércio, acordo em vigor ou ser grande potência. A não agressão só sai entre dois países que podem se atacar. País neutro por tradição não dá nem recebe aliança ou garantia, enquanto não estiver em guerra. Precisa de `ai_alliance`. Desligada, basta o inimigo comum, a qualquer distância.",
+    ),
+    (
         "war_will",
         "Em guerra, a IA que não quer sair dela não paga nem cede para que acabe. A que foi atacada e não ocupa terra aceita a paz sem perda; a que atacou, ou ocupa terra do inimigo, só assina se ganhar algo ou receber a exigência da guerra. Depois de 52 semanas sem terra tomada, ela também aceita a paz sem perda. Quem quer sair (governo caído, apoio à guerra esgotado ou forças muito menores) responde como antes. Governo que não caiu não oferece o país inteiro. Precisa de `negotiation` e `coalition_peace`. Desligada, o fim da guerra vale o mesmo para toda IA.",
     ),

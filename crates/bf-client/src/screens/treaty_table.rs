@@ -1155,6 +1155,7 @@ pub fn show_received(
             ],
         )
     });
+    pact_card(ui, i18n, line);
     if line.round > 1 {
         bf_ui_kit::small(
             ui,
@@ -1599,6 +1600,92 @@ pub fn outgoing_label(i18n: &I18n, l: &OpenLine) -> String {
     )
 }
 
+/// A guarantee is one way, so its text says who asks and who gives: the keys of the sentence and
+/// of the button. `None` for anything else, or with other clauses beside it.
+pub fn guarantee_key(l: &OpenLine) -> Option<(&'static str, &'static str)> {
+    let o = l.pact.as_ref()?;
+    let one = l.weighed.proposal.clauses.len() == 1;
+    match (o.kind, o.i_promise, o.other_promises) {
+        (bf_sim::alliance::DealKind::Guarantee, true, false) if one => {
+            Some(("table-asks-guarantee", "table-received-asks-guarantee"))
+        }
+        (bf_sim::alliance::DealKind::Guarantee, false, true) if one => {
+            Some(("table-gives-guarantee", "table-received-gives-guarantee"))
+        }
+        _ => None,
+    }
+}
+
+/// What a guarantee proposed to the player says: who guarantees whom.
+pub fn guarantee_title(i18n: &I18n, l: &OpenLine) -> Option<String> {
+    let (key, _) = guarantee_key(l)?;
+    Some(guarantee_text(i18n, key, &l.from, &l.to))
+}
+
+/// The sentence `key` of [`guarantee_key`], `from` the one who proposes.
+pub fn guarantee_text(i18n: &I18n, key: &str, from: &str, to: &str) -> String {
+    i18n.tr_args(
+        key,
+        &[
+            ("country", arg(country_name(i18n, from))),
+            ("me", arg(country_name(i18n, to))),
+            ("article", arg(crate::text::country_article(i18n, from))),
+        ],
+    )
+}
+
+/// Why the pact was proposed, against whom, and what the player could send.
+fn pact_card(ui: &mut Ui, i18n: &I18n, l: &OpenLine) {
+    use bf_sim::alliance::DealKind;
+    use bf_sim::pact_reach::Way;
+    let Some(o) = &l.pact else {
+        return;
+    };
+    let name = |t: &str| arg(country_name(i18n, t));
+    bf_ui_kit::card_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = space::XS;
+        if let Some(t) = guarantee_title(i18n, l) {
+            bf_ui_kit::body(ui, &t);
+        }
+        let why = match (o.kind, &o.its_enemy, &o.my_enemy) {
+            (DealKind::NonAggression, Some(e), _) if *e != l.to => i18n.tr_args(
+                "table-pact-why-free",
+                &[("country", name(&l.from)), ("enemy", name(e))],
+            ),
+            (DealKind::Alliance | DealKind::Guarantee, Some(e), Some(mine)) if e == mine => i18n
+                .tr_args(
+                    "table-pact-why-enemy",
+                    &[
+                        ("country", name(&l.from)),
+                        ("me", name(&l.to)),
+                        ("enemy", name(e)),
+                    ],
+                ),
+            _ => i18n.tr("table-pact-why-gone"),
+        };
+        bf_ui_kit::body(ui, &why);
+        if o.kind == DealKind::NonAggression {
+            return;
+        }
+        let force = |a: &bf_sim::pact_reach::Arrival| {
+            let men = i18n.int((a.thousands.to_f64_lossy() * 1000.0).round() as i64);
+            let key = match a.way {
+                Way::Land => "table-pact-by-land",
+                Way::Sea => "table-pact-by-sea",
+                Way::None => "table-pact-nothing",
+            };
+            i18n.tr_args(key, &[("men", arg(men))])
+        };
+        if o.i_promise {
+            bf_ui_kit::stat_row(ui, &i18n.tr("table-pact-sends"), &force(&o.sends));
+        }
+        if o.other_promises {
+            bf_ui_kit::stat_row(ui, &i18n.tr("table-pact-receives"), &force(&o.receives));
+        }
+    });
+}
+
 /// The label of the button of a proposal received.
 pub fn received_label(
     i18n: &I18n,
@@ -1620,10 +1707,12 @@ pub fn received_label(
         match &l.land {
             Some(s) if s.buys => "table-land-received-buy",
             Some(_) => "table-land-received-sell",
-            None => "table-received",
+            None => guarantee_key(l).map_or("table-received", |(_, short)| short),
         },
         &[
             ("country", arg(country_name(i18n, &l.from))),
+            ("me", arg(country_name(i18n, &l.to))),
+            ("article", arg(crate::text::country_article(i18n, &l.from))),
             ("weeks", arg(weeks.to_string())),
             ("count", Arg::Num(weeks as f64)),
         ],

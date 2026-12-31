@@ -1071,6 +1071,12 @@ fn respond_from(
     bonus: Fixed,
     own: Option<&Proposal>,
 ) -> (ProposalAnswer, Option<ValueTerm>) {
+    let neutral = (cat.security.as_ref())
+        .and_then(|s| s.reach.as_deref())
+        .is_some_and(|r| r.refuses(world, p, party));
+    if neutral {
+        return (ProposalAnswer::Refuse, Some(ValueTerm::Sovereignty));
+    }
     if !own.is_some_and(|own| no_more_land(own, p, party)) {
         if locked(world, cat, p, party).is_some() {
             return (ProposalAnswer::Refuse, Some(ValueTerm::Territory));

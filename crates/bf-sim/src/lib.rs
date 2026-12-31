@@ -33,6 +33,7 @@ pub mod land_offers;
 pub mod loan;
 pub mod media;
 pub mod monuments;
+pub mod pact_reach;
 pub mod order_dates;
 pub mod politics;
 pub mod polity;

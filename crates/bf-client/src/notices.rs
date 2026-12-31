@@ -151,6 +151,8 @@ pub enum What {
         /// The clauses' kinds (`clause-<key>`), each once.
         kinds: Vec<&'static str>,
         weeks: i64,
+        /// A guarantee alone: the sentence that says who guarantees whom, and the country asked.
+        guarantee: Option<(&'static str, String)>,
     },
     /// The enemy offers the peace: what it gives, and until when it waits.
     PeaceOffer {
@@ -1107,6 +1109,8 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                     from: l.from.clone(),
                     kinds,
                     weeks: left,
+                    guarantee: crate::screens::treaty_table::guarantee_key(l)
+                        .map(|(key, _)| (key, l.to.clone())),
                 },
             ),
         };

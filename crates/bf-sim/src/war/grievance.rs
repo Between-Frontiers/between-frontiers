@@ -89,7 +89,7 @@ impl HashState for GrievanceState {
 
 /// The share of `p`'s trade in `flows` (`TradeState::flows`), both ways, that goes to `q`, per
 /// mille of its whole trade.
-fn trade_share(flows: &[laplace_schelling::Fixed], k: usize, p: usize, q: usize) -> u32 {
+pub(crate) fn trade_share(flows: &[laplace_schelling::Fixed], k: usize, p: usize, q: usize) -> u32 {
     if p >= k || q >= k {
         return 0;
     }

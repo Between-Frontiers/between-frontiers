@@ -404,7 +404,12 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             from,
             kinds,
             weeks: left,
+            guarantee,
         } => {
+            if let Some((key, to)) = guarantee {
+                let title = super::treaty_table::guarantee_text(i18n, key, from, to);
+                return (title, vec![weeks(*left as f64)]);
+            }
             let kinds: Vec<String> = kinds
                 .iter()
                 .map(|k| i18n.tr(&format!("clause-{k}")))

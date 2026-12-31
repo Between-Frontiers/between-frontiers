@@ -288,6 +288,24 @@ table-received = { ART($country, caps: 1) } proposes an agreement ({ $count ->
     [one] { $weeks } week
    *[other] { $weeks } weeks
 })
+table-asks-guarantee = { ART($country, caps: 1) } asks { ART($me) } to guarantee its border
+table-gives-guarantee = { ART($country, caps: 1) } offers to guarantee our border
+table-received-asks-guarantee = { ART($country, caps: 1) } asks for our guarantee ({ $count ->
+    [one] { $weeks } week
+   *[other] { $weeks } weeks
+})
+table-received-gives-guarantee = { ART($country, caps: 1) } offers a guarantee ({ $count ->
+    [one] { $weeks } week
+   *[other] { $weeks } weeks
+})
+table-pact-why-enemy = Why: { ART($enemy) } is the main enemy of both countries.
+table-pact-why-free = Why: the other side's main enemy is { ART($enemy) }, and the pact avoids a second front with us.
+table-pact-why-gone = The reason for the proposal no longer holds: the main enemies of the two sides have changed.
+table-pact-sends = What we can send today
+table-pact-receives = What the other side can send us today
+table-pact-by-land = { $men } men, by land
+table-pact-by-sea = { $men } men, by sea
+table-pact-nothing = Nothing: no way by land, and no port and navy
 table-land-received-buy = { ART($country, caps: 1) } wants to buy land ({ $count ->
     [one] { $weeks } week
    *[other] { $weeks } weeks
