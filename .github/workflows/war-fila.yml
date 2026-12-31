@@ -18,7 +18,7 @@ jobs:
           - branch: trem
             sha: 'a047c3697f522639e5054321a24dcd6db0f752cf'
             part: play-telas
-            args: 'test -j 1 -p bf-client --no-fail-fast --test agendas_war --test forces_layout --test fronts_layout --test fronts_tab --test lev_by_folder.rs --test map_menu --test map_pick --test war_tabs'
+            args: 'test -j 1 -p bf-client --no-fail-fast --test agendas_war --test forces_layout --test fronts_layout --test fronts_tab --test levers_by_folder --test map_menu --test map_pick --test war_tabs'
 
     env:
       CARGO_INCREMENTAL: '0'
