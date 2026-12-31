@@ -247,8 +247,8 @@ mod tests {
         for real in [25, 80, 110, 160, 400] {
             let t = Terms::of(&def(), Fixed::from_int(real));
             let r = real as f64 / 100.0;
-            near(share(t.offered), r.powf(0.9), 1e-6);
-            near(share(t.sought), r.powf(-0.4), 1e-6);
+            near(share(t.offered), libm::pow(r, 0.9), 1e-6);
+            near(share(t.sought), libm::pow(r, -0.4), 1e-6);
         }
     }
 
@@ -285,7 +285,7 @@ mod tests {
             return_weeks: 104,
         };
         let year = p.closed_in_a_year().to_f64_lossy();
-        near(year, 1.0 - (103.0f64 / 104.0).powi(52), 1e-3);
+        near(year, 1.0 - libm::pow(103.0 / 104.0, 52.0), 1e-3);
     }
 
     #[test]
@@ -303,7 +303,7 @@ mod tests {
         for _ in 0..52 {
             s.follow(&rules, &[m.clone(), m.clone()]);
         }
-        let share = 1.0 - (51.0f64 / 52.0).powi(52);
+        let share = 1.0 - libm::pow(51.0 / 52.0, 52.0);
         near(s.real[0].to_f64_lossy(), 100.0 + 10.0 * share, 0.05);
         near(s.real[1].to_f64_lossy(), 100.0 + 20.0 * share, 0.05);
         assert!(s.balance.is_empty());

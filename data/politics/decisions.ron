@@ -1,0 +1,31 @@
+// Between Frontiers: which of the player's decisions the record keeps, to show a year and two later
+// what came after each. Contract: crates/bf-sim/src/decisions.rs (DecisionRules). A record only: no
+// rule of the game reads it (docs/saves.pt-BR.md, "Registro das decisões").
+//
+// Every number here is a DESIGN VALUE, with no source: set so that a campaign keeps a few decisions a
+// year. The 75 of the works and the 12 months of the landmarks were chosen on scripted campaigns of
+// 30 years with the profile `play`. Shares and points are per mille.
+(
+    // A tax rate moved by this many points or more, in any class.
+    tax_points: 50,
+    // A tariff moved by this many points or more, on goods or on a partner that make at least this
+    // share of the country's imports.
+    tariff_points: 100,
+    import_share: 50,
+    // The works of a kind done in a month, over what the government spends in a year.
+    works_share: 75,
+    // The kinds a player remembers, recorded under that share too: once in so many months, and every
+    // time with 0.
+    landmarks: [
+        (kind: "power_plant", months: 12),
+        (kind: "port", months: 12),
+        (kind: "monument", months: 0),
+    ],
+    // The jobs of the kind of building whose method was fixed, over all the jobs of the country.
+    method_jobs: 50,
+    // The countries each decision is compared with: how many, the fewest that still make a
+    // comparison, and the fewest people one has.
+    group: (size: 8, least: 4, people: 1000000),
+    // Decisions kept; past it, the oldest with every portrait taken goes first.
+    kept: 600,
+)

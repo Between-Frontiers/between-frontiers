@@ -338,7 +338,14 @@ pub fn read(
             })
             .collect();
         let best = bf_sim::econ::monthly::best_method(
-            cat, k, &unlocks, ci, &m.plan_prices(), &buy, mean_tfp, wage,
+            cat,
+            k,
+            &unlocks,
+            ci,
+            &m.plan_prices(),
+            &buy,
+            mean_tfp,
+            wage,
         )
         .map(|(mi, _)| mi);
         let fixed = world.industry.fixed(ci, k as u16);

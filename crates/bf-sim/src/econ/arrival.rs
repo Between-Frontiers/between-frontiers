@@ -573,7 +573,7 @@ mod tests {
         assert_eq!(felt[0], [(0, 0)]);
         let more = Leanings::of(&cat, &felt, &charge(&tables));
         let f = more.get(0, 0).unwrap()[1].to_f64_lossy();
-        assert!((f - 1.26f64.powi(3)).abs() < 0.01, "{f}");
+        assert!((f - libm::pow(1.26, 3.0)).abs() < 0.01, "{f}");
         assert!(more.get(0, 1).is_none());
         // Handed back, it returns to the rule and leaves the list.
         tables.table_mut(0).set_good(0, None);

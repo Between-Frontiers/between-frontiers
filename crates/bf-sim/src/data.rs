@@ -156,6 +156,8 @@ pub struct GameData {
     /// What a decree costs and when it is voted (`data/politics/decrees.ron`); read only with
     /// `Switches::rule_by_decree`.
     pub decrees: Option<crate::decrees::DecreesFile>,
+    /// Which of the player's decisions are recorded (`data/politics/decisions.ron`).
+    pub decisions: Option<Arc<crate::decisions::DecisionRules>>,
     /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
     /// with `Switches::laws_take_hold`.
     pub rollout: Option<crate::rollout::RolloutFile>,
@@ -1186,6 +1188,16 @@ impl GameData {
             .zip(optional(&scenario.join("governing.ron"))?);
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
+        let decisions =
+            optional::<crate::decisions::DecisionRules>(&data.join("politics/decisions.ron"))?;
+        for l in decisions.iter().flat_map(|d| &d.landmarks) {
+            // The monuments' building is out of the catalogue without `Switches::monuments`.
+            let known = l.kind == crate::monuments::BUILDING
+                || catalogue.buildings.iter().any(|b| b.key == l.kind);
+            if !known {
+                return Err(format!("politics/decisions.ron: no building {:?}", l.kind));
+            }
+        }
         let rollout = optional(&data.join("politics/rollout.ron"))?;
         let tech_orders = optional(&data.join("research/orders.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
@@ -1391,6 +1403,7 @@ impl GameData {
             governing,
             bills,
             decrees,
+            decisions: decisions.map(Arc::new),
             rollout,
             tech_orders,
             preference,
@@ -2570,6 +2583,7 @@ impl GameData {
             governing: self.governing_setup(&switches),
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
+            decisions: self.decisions.clone(),
             rollout: self.rollout_setup(&switches),
             tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),

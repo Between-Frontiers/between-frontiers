@@ -1002,6 +1002,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
     world.tech_orders.forget(c);
+    world.decisions.forget(c);
     world.rollouts.copy(parent, c, date);
     let p = &mut world.politics;
     if !p.is_empty() {

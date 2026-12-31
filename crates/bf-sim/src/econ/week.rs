@@ -2393,19 +2393,20 @@ impl System<GameWorld> for Week {
         });
         let trade_demand = sought.as_ref().unwrap_or(&demand);
         // Trade between markets: by pair when switched on, else the world pool.
-        let (trade, trade_value, trade_pref, duties, services_value, of_player, arrival) = if self.by_pair {
-            self.trade_by_pair(ctx, world, &supply, trade_demand)
-        } else {
-            (
-                world_pool(cat, &supply, trade_demand),
-                Vec::new(),
-                None,
-                None,
-                None,
-                None,
-                None,
-            )
-        };
+        let (trade, trade_value, trade_pref, duties, services_value, of_player, arrival) =
+            if self.by_pair {
+                self.trade_by_pair(ctx, world, &supply, trade_demand)
+            } else {
+                (
+                    world_pool(cat, &supply, trade_demand),
+                    Vec::new(),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
         let (mut markets, state_orders): (Vec<Market>, Vec<_>) = econ
             .markets
             .iter()
@@ -2638,6 +2639,7 @@ impl System<GameWorld> for Week {
             .as_ref()
             .map(|s| (s.kind, s.pace(&world.monuments)));
         let cat = &*self.cat;
+        let player = crate::delegation::player(world);
         let econ = &mut world.econ;
         let levers = &world.levers;
         let year = ctx.date.year;
@@ -2861,10 +2863,13 @@ impl System<GameWorld> for Week {
         let mut remitted: Vec<(u16, u16, Fixed, Fixed)> = Vec::new();
         // The metropole's GDP of the week, for the yearly series (`econ::series`).
         let mut metro_gdp = vec![Fixed::ZERO; markets.len()];
+        // And of the whole country, for the record of the player's decisions (`decisions`).
+        let mut week_gdp = vec![Fixed::ZERO; markets.len()];
         for (r, s) in econ.regions.iter_mut().zip(changes.regions) {
             if !r.colony {
                 metro_gdp[r.market as usize] += s.gdp;
             }
+            week_gdp[r.market as usize] += s.gdp;
             let m = &mut markets[r.market as usize];
             m.treasury += s.taxes - s.payroll;
             m.budget.revenue += s.taxes;
@@ -2981,6 +2986,9 @@ impl System<GameWorld> for Week {
         // The yearly series' running sums (`econ::series`): a record, out of the hash.
         let base: Vec<Fixed> = cat.goods.iter().map(|g| g.base_price).collect();
         world.series.add_week(&base, &econ.markets, &metro_gdp);
+        if let Some(player) = player {
+            (world.decisions).add_week(&econ.markets, &week_gdp, player);
+        }
         // The sets the households bought (`media`), for the year's stocks.
         if let Some(rules) = &self.media {
             let g = usize::from(rules.electronics);
@@ -3117,6 +3125,10 @@ impl System<GameWorld> for Week {
         // Finished works start running; one paid from abroad becomes its owner's stake.
         let tractors = super::tractor::Methods::new(cat, self.tractor);
         for p in done {
+            if let (true, Some(ci), Some(cg)) = (p.public, player, cat.construction) {
+                let price = econ.markets[ci].price[usize::from(cg)];
+                (world.decisions).work_done(&p, p.points * price, ctx.date);
+            }
             let r = &mut econ.regions[p.region as usize];
             // A finished monument stands; it is no level.
             if self.monuments.as_ref().is_some_and(|s| s.kind == p.kind) {

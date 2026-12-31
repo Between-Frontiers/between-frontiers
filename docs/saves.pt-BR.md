@@ -221,6 +221,36 @@ nascimentos, mortes, migração e filhos por mulher de cada ano, e a pirâmide e
   pesa 1,2 kB e uma pirâmide do mundo, 6,2 kB. Em 101 anos dá cerca de 0,12 MB e 0,13 MB; com uma
   pirâmide por ano seriam 0,62 MB, um terço do save de 2025.
 
+### Registro das decisões
+
+`GameWorld::decisions` (`crates/bf-sim/src/decisions.rs`) guarda as decisões do
+jogador que pesam e como o país estava no dia, 12 e 24 meses depois, ao lado de países de renda
+parecida. Como os registros acima, **nenhuma regra o lê** e ele fica fora do hash. As ordens em si
+continuam todas no histórico de comandos do save; aqui fica o antes e depois.
+
+- **Leitura mensal, no dia 1º.** O país do jogador é comparado com o último valor registrado: ordens
+  repetidas no mês viram uma entrada, a que foi feita e desfeita some, e a alíquota que sobe um pouco
+  por mês entra quando a soma passa do limiar.
+- **O que entra:** lei pedida pelo jogador, imposto, tarifa por bem e por parceiro, embargo, obras
+  ordenadas e prontas no mês, acordo assinado ou rompido, guerra e paz, método fixado. Os limiares
+  estão em `data/politics/decisions.ron`. Usina, porto e monumento entram também abaixo do limiar
+  das obras (`landmarks`): os dois primeiros, uma vez a cada 12 meses. Fica de fora o que mudou sem ordem do jogador (a regra, o
+  ministro de uma pasta delegada, o teto de uma lei nova), o acordo cujo prazo acabou e a lei que
+  volta quando o decreto cai. O decreto em si entra como lei.
+- **Datas:** `date` é a do efeito (na obra, a conclusão; no acordo, o dia 1º que o encontrou) e
+  `ordered` a da ordem, quando houve uma. A lei conta do dia em que entra em vigor: a que vale aos
+  poucos (`laws_take_hold`) pode levar anos para se completar, e os retratos não esperam por isso.
+- **Grupo de comparação:** os 8 países soberanos de PIB por pessoa mais próximo no último ano
+  fechado, sem os súditos do jogador, quem está em guerra com ele e o outro lado da decisão. Só a
+  função `decisions::group` o escolhe. A lista fica fixa; com menos de 4 países restantes não há
+  comparação. O número do grupo é a mediana.
+- **A comparação não prova a causa**, e a tela precisa dizer isso.
+- **Teto de 600 entradas.** Passado ele, sai a mais antiga que já tem os três retratos, nesta ordem:
+  método, tarifa ou embargo, imposto, obra e, por último, lei, acordo e guerra.
+- **Save anterior abre com o registro vazio.** A primeira leitura só anota o que já existe, e o
+  mesmo vale quando o jogador troca de país.
+- **Tipo novo de decisão:** variante no fim de `Decision` (e de `Ordered`, se a ordem tiver data).
+
 ### Como acrescentar um campo ao mundo
 
 Qualquer mudança no que o `GameWorld` grava (campo novo, removido, reordenado ou de outro tipo,

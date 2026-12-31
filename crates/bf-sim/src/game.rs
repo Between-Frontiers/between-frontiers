@@ -426,6 +426,10 @@ pub struct GameWorld {
     /// (`econ::exchange`); empty while its two switches are off.
     #[serde(default)]
     pub exchange: crate::econ::exchange::ExchangeState,
+    /// The player's decisions that weigh and how the country stood after them
+    /// (`crate::decisions`); empty without a player. A record: read by nothing, out of the hash.
+    #[serde(default)]
+    pub decisions: crate::decisions::DecisionsState,
 }
 
 impl HashState for GameWorld {
@@ -944,6 +948,7 @@ impl GameWorld {
             state_methods: Default::default(),
             tech_orders: Default::default(),
             exchange: Default::default(),
+            decisions: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -1644,6 +1649,7 @@ fn hand(
 
 impl Command<GameWorld> for GameCommand {
     fn apply(&self, ctx: &TickCtx, world: &mut GameWorld) {
+        crate::decisions::ordered(world, self, ctx.date);
         match self {
             GameCommand::ChoosePlayer { tag } => {
                 if let Some(id) = world.country_by_tag(tag) {
@@ -2952,6 +2958,8 @@ pub struct Rules {
     pub recorded_agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     /// H7: the historical characters, without effect (`Switches::characters`).
     pub characters: Option<Arc<crate::characters::CharactersSetup>>,
+    /// Which of the player's decisions are recorded (`crate::decisions`).
+    pub decisions: Option<Arc<crate::decisions::DecisionRules>>,
 }
 
 impl Rules {
@@ -5141,6 +5149,7 @@ pub fn schedule_with_diag(
         rivalry,
         recorded_agendas,
         characters,
+        decisions,
     }) = rules
     {
         // H2: the historical entries measure; they write only their own record.
@@ -5172,6 +5181,15 @@ pub fn schedule_with_diag(
             s.add(crate::records::RecordsMonth {
                 military: war.as_ref().map(|(m, _)| Arc::clone(m)),
                 agendas: recorded_agendas,
+            });
+        }
+        // The player's decisions and what came after them.
+        if let Some(rules) = decisions {
+            s.add(crate::decisions::DecisionsMonth {
+                rules,
+                catalogue: Arc::clone(&cat),
+                borders: borders.clone(),
+                duties: duties.clone(),
             });
         }
         // H7: the characters appear and die; they write only their own record.
