@@ -16,45 +16,45 @@ jobs:
       matrix:
         include:
           - branch: capital
-            sha: 'c8aa0b71f69c0b3a8585d34024a8f0f273740e50'
+            sha: 'f1f7b958b0f81f4130046d509ca79f94a10548bf'
             part: teste
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test war_capital_state -- --nocapture'
           - branch: trem
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: lib
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib'
           - branch: trem
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: testes
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference --test save_threads --test arrival_price --test exchange_trade --test decisions --test trade_by_pair --test trade_money --test customs_duties --test seller_gets_paid --test farm_pay --test family_hours --test profiles --test command_order --test resource_ids --test records --test folder_trade --test who_governs --test catalogue_order --test payments_settle --test gold_standard --test war_capital_state --test economic_crisis --test fertility_custom --test call_up_from_all --test generation_choice --test central_bank --test folder_research --test government_programmes --test farms_and_trades --test lost_living --test law_by_years --test law_takes_time --test laws_take_hold --test rule_by_decree --test folder_treasury --test tractor_pace --test life_start --test power_lines --test remainders --test share_market'
           - branch: trem
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: cliente
             args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --lib --test city_places --test drawing_ratchet --test i18n_keys --test one_panel --test player_commands'
           - branch: trem
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: clippy
             args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
           - branch: trem
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: hash
             args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
           - branch: trem
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: debug
             args: 'test --locked -j 1 -p bf-client --lib -- no_city_of_the_map a_city_laid_over no_house_stands map::gpu save_writer'
           - branch: cambio-b
-            sha: 'b4655dbefcb768584f1f690e3fb71805e0b67a9b'
+            sha: '3cdbe30b3aaee0c1547ee60556c823333f892700'
             part: lib
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --lib'
           - branch: cambio-b
-            sha: 'b4655dbefcb768584f1f690e3fb71805e0b67a9b'
+            sha: '3cdbe30b3aaee0c1547ee60556c823333f892700'
             part: hash
             args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: '7c5e430532490d9c7d9a2d6094d0b199f8fa033fb81beadad9a95c3289f90c68'
           - branch: suica
-            sha: '50f9a6cec1c71e7553ec067328a1b8c6464b343f'
+            sha: 'fb756ba5dd661ecf9488121cad6ae96bfc753094'
             part: regime
             args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925 --profile play --years 8'
             vars: 'BF_DIAG_EXCHANGE=CHE:8'
