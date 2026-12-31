@@ -23,6 +23,9 @@ const EVERYONE: u32 = 40;
 /// countries touch nowhere.
 pub type Curve = Vec<(u16, u64)>;
 
+/// The contingent with men on both sides of a cut, and its elements already on the line.
+pub type Cut = (u32, Fixed);
+
 /// `men` of a curve that are there already.
 pub fn there(curve: &Curve, men: u64) -> u64 {
     let all: u64 = curve.iter().map(|c| c.1).sum();
@@ -214,11 +217,7 @@ impl<'a> Roads<'a> {
 /// their numbers, each comes with the men of the middle of its place in the army. The first cut
 /// falls where the guard of the border ends: `(id, elements)` is the contingent that has men on
 /// both sides of it, and how many are on the line already.
-pub fn plan(
-    cc: &CountryContingents,
-    ids: &[u32],
-    curve: &Curve,
-) -> (Vec<(u32, u16)>, Option<(u32, Fixed)>) {
+pub fn plan(cc: &CountryContingents, ids: &[u32], curve: &Curve) -> (Vec<(u32, u16)>, Option<Cut>) {
     let people: i128 = curve.iter().map(|c| i128::from(c.1)).sum();
     let size = |id: u32| cc.get(id).map_or(0, |c| i128::from(c.elements().raw()));
     let all: i128 = ids.iter().map(|id| size(*id)).sum();

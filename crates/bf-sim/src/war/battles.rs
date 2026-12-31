@@ -575,7 +575,7 @@ impl HashState for Battle {
         for d in &self.divisions {
             h.write_u32(*d);
         }
-        h.write_u16(self.winner.map_or(u16::MAX, |c| c));
+        h.write_u16(self.winner.unwrap_or(u16::MAX));
         h.write_u8(self.end.map_or(u8::MAX, |e| e as u8));
     }
 }
