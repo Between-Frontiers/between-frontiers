@@ -3408,6 +3408,7 @@ pub fn schedule_with_diag(
             private_debt,
             exchange,
             arrival: switches.arrival_price && switches.trade_by_pair,
+            by_good: switches.seller_by_good_price && switches.trade_by_pair,
             split: switches.split_nontradeables,
             split_buyers: switches.split_state_buyers && switches.split_nontradeables,
             conscripts,

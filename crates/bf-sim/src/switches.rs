@@ -136,6 +136,13 @@ rules! {
         /// and no price reads it.
         Experiment arrival_price = false,
             "A tarifa e o câmbio entram no preço de quem compra: o importado encarece com a tarifa e com a moeda barata, e quem exporta com a moeda barata recebe mais. A tarifa fixada num bem mexe só na escolha de quem vende esse bem. Desligada, o fundo de investimento do país paga a tarifa e nenhum preço muda. Só age com `trade_by_pair`.";
+        /// The seller of each good is chosen by the price of that good (`econ::good_choice`,
+        /// docs/trade.pt-BR.md, "O vendedor pelo preço do bem"; with `trade_by_pair`): the
+        /// preference of its group times the good's price over the group's mean, to the power −σ;
+        /// and, where duties are charged, a tariff fixed on a good moves the choice for that good
+        /// alone. Off: every good of a group is bought by the group's mean price.
+        Experiment seller_by_good_price = false,
+            "O comprador escolhe de quem compra cada bem pelo preço daquele bem, não pelo preço médio do grupo. A tarifa fixada num bem mexe só na compra desse bem. Só age com `trade_by_pair`.";
         /// The external balance moves a floating currency (`econ::exchange`; with `payments_settle`
         /// and `gold_standard`): a deficit weakens it, a surplus strengthens it, and it returns to its
         /// parity in years instead of months. Off: a floating currency reads only the risk premium.

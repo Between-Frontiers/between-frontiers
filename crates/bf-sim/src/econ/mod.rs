@@ -20,6 +20,7 @@ pub mod farm_land;
 pub mod farm_pay;
 pub mod farms;
 pub mod gold;
+pub mod good_choice;
 pub mod industry;
 pub mod last_plant;
 pub mod levers;

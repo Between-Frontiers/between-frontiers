@@ -9,6 +9,7 @@ use rayon::prelude::*;
 
 use super::arrival::{Crossed, Leanings};
 use super::catalogue::{Building, Catalogue, GoodIx, Method};
+use super::good_choice::{self, ByGood, GoodPrices};
 use super::local::View;
 use super::prof::{self, P};
 use super::public::{self, CLASS_OF};
@@ -227,6 +228,9 @@ pub struct Week {
     /// The tariff and the exchange rate enter the price of the goods that cross the border
     /// (`game::Switches::arrival_price` with `trade_by_pair`, `econ::arrival`).
     pub arrival: bool,
+    /// The seller of each good is chosen by the price of that good, not by the mean of its group
+    /// (`game::Switches::seller_by_good_price` with `trade_by_pair`, `econ::good_choice`).
+    pub by_good: bool,
     /// NLD1 (`game::Switches::split_nontradeables`, `econ::split`): the goods that do not travel
     /// settle apart in the metropole and in the colonies of a market.
     pub split: bool,
@@ -324,7 +328,7 @@ pub struct WeekChanges {
     /// The player's trade by good and partner (`trade::PartnerWeek`).
     of_player: Option<Box<super::trade::PartnerWeek>>,
     /// The preferences of trade after a month of inertia, in the first week of a month.
-    trade_pref: Option<Vec<Vec<(u16, u16)>>>,
+    trade_pref: Option<Preferences>,
     /// The tariffs felt after the week (`arrival::feel`); `None` with the switch off.
     felt: Option<Vec<Vec<(u16, u16)>>>,
     /// The week's customs duties by market, by good and pair (`customs::Charge`).
@@ -1592,13 +1596,17 @@ fn world_pool(cat: &Catalogue, supply: &[Vec<Fixed>], demand: &[Vec<Fixed>]) -> 
 type PairTrade = (
     Vec<Vec<Fixed>>,
     Vec<Fixed>,
-    Option<Vec<Vec<(u16, u16)>>>,
+    Option<Preferences>,
     Option<Vec<Fixed>>,
     Option<Vec<Fixed>>,
     Option<Box<super::trade::PartnerWeek>>,
-    Option<(Vec<Crossed>, Vec<Vec<(u16, u16)>>)>,
+    Option<(Option<Vec<Crossed>>, Vec<Vec<(u16, u16)>>)>,
     Option<Deliveries>,
 );
+
+/// The month's preferences by group (`trade::TradeState::pref`) and the prices of the goods the
+/// buyers are used to (`good_choice`; empty with the switch off).
+type Preferences = (Vec<Vec<(u16, u16)>>, GoodPrices);
 
 impl Week {
     /// Trade by pair (`econ::trade`, docs/trade.pt-BR.md): each market offers part of its
@@ -1638,6 +1646,11 @@ impl Week {
         // What each market's exchange rate does to its trade (`econ::exchange`).
         let terms =
             (self.exchange.as_ref().filter(|x| x.trade)).map(|x| world.exchange.terms(&x.def, nm));
+        let monthly = Fixed::from_f64_lossy(f64::from(cat.trade.monthly_step));
+        // A tariff fixed on a good is felt on that good alone (`arrival::Leanings`), where the
+        // duties are charged by good; else it moves its group's mean.
+        let revenue = self.duties.is_some() && cat.trade.customs.revenue;
+        let tariff_by_good = self.arrival || (self.by_good && revenue);
         let trade_pref = (ctx.date.day <= 7 || econ.trade.pref.is_empty()).then(|| {
             let trade_ix = crate::research::EFFECTS
                 .iter()
@@ -1688,7 +1701,7 @@ impl Week {
                     Some(&world.tariffs),
                     closed.as_deref(),
                     terms.as_deref(),
-                    self.arrival,
+                    tariff_by_good,
                 ),
             );
             // NLD2: (old owner, country born of its secession, weight of the preference).
@@ -1697,10 +1710,19 @@ impl Week {
                 let terms = terms.as_deref();
                 super::trade::secession_preferences(cat, &econ.markets, &pairs, h, terms, &mut eq);
             }
-            let lambda = Fixed::from_f64_lossy(f64::from(cat.trade.monthly_step));
-            super::trade::step(&econ.trade.pref, &eq, lambda)
+            let goods = match self.by_good {
+                true => good_choice::step(&econ.trade.good_prices, cat, &econ.markets, monthly),
+                false => Vec::new(),
+            };
+            (super::trade::step(&econ.trade.pref, &eq, monthly), goods)
         });
-        let prefs = trade_pref.as_deref().unwrap_or(&econ.trade.pref);
+        let (prefs, good_prices) = (trade_pref.as_ref())
+            .map_or((&econ.trade.pref, &econ.trade.good_prices), |(p, g)| (p, g));
+        let prefs = &prefs[..];
+        let by_good = match self.by_good {
+            true => ByGood::of(cat, good_prices),
+            false => ByGood::default(),
+        };
         let pref_rows = prefs.len();
         let pref_table = super::trade::dense_flat(prefs, nm);
         let is_closed = |s: usize, b: usize| closed.as_ref().is_some_and(|c| c[s * nm + b]);
@@ -1743,15 +1765,14 @@ impl Week {
                 }
             });
         // The tariffs felt move with the preferences, and lean each fixed good's buyers.
-        let mut felt = match self.arrival {
+        let mut felt = match tariff_by_good {
             true => world.exchange.arrival.felt.clone(),
             false => Vec::new(),
         };
-        let leanings = match charge.as_ref().filter(|_| self.arrival) {
+        let leanings = match charge.as_ref().filter(|_| tariff_by_good) {
             Some(c) => {
                 if trade_pref.is_some() {
-                    let step = Fixed::from_f64_lossy(f64::from(cat.trade.monthly_step));
-                    super::arrival::feel(&mut felt, c, step, econ.trade.pref.is_empty());
+                    super::arrival::feel(&mut felt, c, monthly, econ.trade.pref.is_empty());
                 }
                 Leanings::of(cat, &felt, c)
             }
@@ -1816,7 +1837,7 @@ impl Week {
                         at,
                         (supply, demand),
                         rows,
-                        (&is_closed, &lean),
+                        (&is_closed, &lean, by_good.get(gi)),
                         scratch,
                         &mut value,
                     );
@@ -1840,7 +1861,7 @@ impl Week {
                     gi,
                     k,
                     contracts,
-                    (leans_of(gi), &|b| leanings.get(gi, b)),
+                    (leans_of(gi), &|b| leanings.get(gi, b), by_good.get(gi)),
                 );
                 let (ns, nb) = (buf.sellers.len(), buf.buyers.len());
                 for s in 0..ns {
@@ -1914,14 +1935,17 @@ impl Week {
                 trade[mi][f.gi] += f.imports[k];
             }
         }
-        let arrival = self.arrival.then(|| {
-            let crossed = goods
-                .into_par_iter()
-                .map(|f| {
-                    let duty = f.duty.unwrap_or_else(|| vec![Fixed::ZERO; nm]);
-                    Crossed::of(f.gi, cat.goods[f.gi].base_price, &f.value, duty)
-                })
-                .collect();
+        let arrival = tariff_by_good.then(|| {
+            // What crossed the borders enters the prices only with `arrival_price`.
+            let crossed = self.arrival.then(|| {
+                goods
+                    .into_par_iter()
+                    .map(|f| {
+                        let duty = f.duty.unwrap_or_else(|| vec![Fixed::ZERO; nm]);
+                        Crossed::of(f.gi, cat.goods[f.gi].base_price, &f.value, duty)
+                    })
+                    .collect()
+            });
             (crossed, felt)
         });
         let mut services_value = None;
@@ -2486,10 +2510,12 @@ impl System<GameWorld> for Week {
                     .and_then(|_| world.exchange.real.get(mi).copied())
                     .unwrap_or(super::money::INDEX_BASE)
             };
-            markets
-                .par_iter_mut()
-                .enumerate()
-                .for_each(|(mi, m)| super::arrival::part(cat, m, mi, &crossed, real(mi)));
+            if let Some(crossed) = crossed {
+                markets
+                    .par_iter_mut()
+                    .enumerate()
+                    .for_each(|(mi, m)| super::arrival::part(cat, m, mi, &crossed, real(mi)));
+            }
             felt
         });
         super::local::finish(
@@ -2725,8 +2751,9 @@ impl System<GameWorld> for Week {
             let nm = econ.markets.len();
             econ.trade.fit(nm);
             econ.trade.of_player = changes.of_player;
-            if let Some(p) = changes.trade_pref {
+            if let Some((p, goods)) = changes.trade_pref {
                 econ.trade.pref = p;
+                econ.trade.good_prices = goods;
             }
             for (k, v) in changes.trade_value.iter().enumerate() {
                 if *v > Fixed::ZERO {
@@ -3967,14 +3994,15 @@ impl<C: Fn(usize, usize) -> bool> GoodClearing<'_, C> {
     }
 
     /// Clears what [`GoodClearing::sides`] left in `buf`, for a good of group `group`. `habit`: how
-    /// a buyer leans by the tariffs it is used to (`arrival::Leanings`).
+    /// a buyer leans by the tariffs it is used to (`arrival::Leanings`). `by_good`: how much more
+    /// each seller is sought for this good than for its group (`good_choice::ByGood`).
     pub fn clear(
         &self,
         buf: &mut GoodBuffers,
         gi: usize,
         group: Option<usize>,
         contracts: Option<&Deliveries>,
-        (leans, habit): (&[Lean], Habit<'_>),
+        (leans, habit, by_good): (&[Lean], Habit<'_>, Option<&[Fixed]>),
     ) {
         let (nm, (table, rows)) = (self.markets, self.prefs);
         // Who delivers does not buy the good back of who it delivers to.
@@ -4005,6 +4033,7 @@ impl<C: Fn(usize, usize) -> bool> GoodClearing<'_, C> {
                 }
                 let v = table.map_or(Fixed::ONE, |t| t[sm]);
                 let v = habit.map_or(v, |l| v * l[sm]);
+                let v = by_good.map_or(v, |l| v * l[sm]);
                 row[s] = v;
                 any |= v > Fixed::ZERO;
             }
@@ -4064,7 +4093,7 @@ fn swap(
     (gi, base, group): (usize, Fixed, Option<(usize, usize)>),
     (supply, demand): (&[Vec<Fixed>], &[Vec<Fixed>]),
     (table, rows, sparse): PrefRows<'_>,
-    (closed, lean): (&dyn Fn(usize, usize) -> bool, Habit<'_>),
+    (closed, lean, by_good): (&dyn Fn(usize, usize) -> bool, Habit<'_>, Option<&[Fixed]>),
     (want, touched, weights): (&mut Vec<Fixed>, &mut Vec<usize>, &mut Vec<(usize, Fixed)>),
     value: &mut Vec<(usize, Fixed)>,
 ) {
@@ -4096,6 +4125,7 @@ fn swap(
             }
             let w = supply[sm][gi] * t[sm];
             let w = more.map_or(w, |l| w * l[sm]);
+            let w = by_good.map_or(w, |l| w * l[sm]);
             if w > Fixed::ZERO {
                 weights.push((sm, w));
                 foreign += w;
@@ -4104,7 +4134,9 @@ fn swap(
         if foreign <= Fixed::ZERO {
             continue;
         }
-        let abroad = both * (foreign / (foreign + supply[b][gi] * t[b]));
+        let own = supply[b][gi] * t[b];
+        let own = by_good.map_or(own, |l| own * l[b]);
+        let abroad = both * (foreign / (foreign + own));
         // `abroad × w / foreign` in one rounding (raw units: `a × w / f`), the reciprocal of
         // `foreign` taken once by buyer and good (`trade::Divisor`).
         let d = super::trade::Divisor::new(foreign.raw() as u64);
@@ -4169,7 +4201,7 @@ mod swap_tests {
             (0, Fixed::ONE, Some((0, 1))),
             (&supply, &demand),
             (&table, n, &sparse),
-            (&|_, _| false, &|_| None),
+            (&|_, _| false, &|_| None, None),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             &mut value,
         );
@@ -4196,7 +4228,11 @@ mod swap_tests {
             (0, Fixed::ONE, Some((0, 1))),
             (&supply, &demand),
             (&table, n, &sparse),
-            (&|s, b| (s, b) == (0, 2) || (s, b) == (2, 0), &|_| None),
+            (
+                &|s, b| (s, b) == (0, 2) || (s, b) == (2, 0),
+                &|_| None,
+                None,
+            ),
             (&mut Vec::new(), &mut Vec::new(), &mut Vec::new()),
             &mut closed,
         );

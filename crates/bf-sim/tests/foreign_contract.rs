@@ -256,6 +256,7 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         private_debt: None,
         exchange: None,
         arrival: false,
+        by_good: false,
         split: false,
         split_buyers: false,
     };

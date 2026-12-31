@@ -790,6 +790,24 @@ sentida))^σ`; o resto do grupo fica na regra. A tarifa sentida anda um passo po
 
 **Save.** `GameWorld::exchange.arrival`: as margens da semana e as tarifas sentidas; vazio com a chave desligada.
 
+## 18a. O vendedor pelo preço do bem (chave `seller_by_good_price`, desligada)
+
+Sem a chave, o país escolhe o vendedor pelo preço **médio do grupo** (seção 3): quem vende carro barato e trator
+caro leva a mesma parte dos dois. A chave corrige cada bem (`econ::good_choice`):
+
+`preferência do bem = preferência do grupo × (preço do bem ÷ média do grupo, naquele vendedor)^−σ`
+
+- Os preços são sobre o preço base, e a razão fica entre 1/4 e 4.
+- A razão anda um sexto do caminho por mês, como a preferência: comprador não troca de fornecedor de uma semana para a outra.
+- Na troca de variedades (seção 14) o produto de casa recebe a mesma correção: carro caro em casa perde para o de fora.
+- Com `customs_duties`, a tarifa fixada num bem pesa só nele, pela regra da tarifa sentida (seção 18), sem precisar de
+  `arrival_price`.
+
+**O que fica de fora.** O frete continua o do grupo. Um vendedor abaixo de um milésimo do favorito no grupo inteiro não
+volta por um bem só. E a chave muda **de quem** se compra; quanto se compra fora continua na falta e na troca.
+
+**Save.** `TradeState::good_prices`: a razão por bem e vendedor, em milésimos; vazio com a chave desligada.
+
 ## 19. O primeiro ano (chave `first_year_trade`, desligada)
 
 O fluxo por par só vira "último ano" em 1º de janeiro (`TradeState::roll_year`). Em 1925 nenhum ano

@@ -57,6 +57,11 @@ const ADDED: &[Added] = &[
         why: "no supply contract was in force before they existed",
     },
     Added {
+        ty: "TradeState",
+        field: "good_prices",
+        why: "buyers chose by the mean price of the group before the switch existed",
+    },
+    Added {
         ty: "Market",
         field: "contracted",
         why: "no good left a market under contract before they existed",

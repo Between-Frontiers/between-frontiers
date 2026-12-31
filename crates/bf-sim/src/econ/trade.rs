@@ -26,6 +26,10 @@ pub struct TradeState {
     /// month part of the way toward the cost of arrival (`step`).
     #[serde(default)]
     pub pref: Vec<Vec<(u16, u16)>>,
+    /// Each seller's price of a good over the mean of its group, as buyers are used to it
+    /// (`econ::good_choice`). Empty with `Switches::seller_by_good_price` off.
+    #[serde(default)]
+    pub good_prices: super::good_choice::GoodPrices,
     /// What the player's country bought and sold last week, by good and partner; `None` without a
     /// player, and until the first week after a load. An output for the screen: not saved, not
     /// hashed.
@@ -513,6 +517,15 @@ impl HashState for TradeState {
             h.write_u64(list.len() as u64);
             for &(s, v) in list {
                 h.write_u64(u64::from(s) << 16 | u64::from(v));
+            }
+        }
+        if !self.good_prices.is_empty() {
+            h.write_u64(self.good_prices.len() as u64);
+            for row in &self.good_prices {
+                h.write_u64(row.len() as u64);
+                for v in row {
+                    h.write_u64(u64::from(*v));
+                }
             }
         }
     }

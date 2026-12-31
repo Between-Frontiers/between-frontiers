@@ -20,6 +20,7 @@ use rayon::prelude::*;
 use crate::econ::Catalogue;
 use crate::econ::catalogue::GoodIx;
 use crate::econ::customs::Duties;
+use crate::econ::good_choice;
 use crate::econ::supply::{Contracted, Deliveries, Lean, Lot};
 use crate::econ::trade::Geography;
 use crate::econ::week::{GoodBuffers, GoodClearing, PRICES, close_good};
@@ -255,7 +256,16 @@ impl<'w> View<'w> {
             .sum();
         if !buf.sellers.is_empty() && !buf.buyers.is_empty() {
             let group = cat.good_group[g].map(usize::from);
-            clearing.clear(&mut buf, 0, group, contracts, (&leans, &|_| None));
+            let by_good = (self.world.econ.trade.good_prices.get(g))
+                .filter(|r| !r.is_empty())
+                .map(|r| good_choice::leans(r, cat.trade.sigma));
+            clearing.clear(
+                &mut buf,
+                0,
+                group,
+                contracts,
+                (&leans, &|_| None, by_good.as_deref()),
+            );
             for (s, &mi) in buf.sellers.iter().enumerate() {
                 net[mi] -= buf.clear.exports[s];
             }
