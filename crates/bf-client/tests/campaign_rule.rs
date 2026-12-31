@@ -130,21 +130,18 @@ fn each_option_opens_with_its_switches_and_a_point_keeps_them() {
             // A restore point: the campaign's rule stays.
             std::fs::create_dir_all(points::dir(&save)).unwrap();
             std::fs::write(points::save_path(&save, "p1"), &bytes).unwrap();
-            points::record(
-                &save,
-                Point {
-                    id: "p1".into(),
-                    kind: Kind::Manual,
-                    name: None,
-                    date: START,
-                    written: 1,
-                    bytes: 0,
-                },
-            )
-            .unwrap();
+            let point = Point {
+                id: "p1".into(),
+                kind: Kind::Manual,
+                name: None,
+                date: START,
+                written: 1,
+                bytes: 0,
+            };
+            points::record(&save, point.clone()).unwrap();
             let ctx = h.ctx.clone();
             h.state_mut().apply(Transition::Menu, &ctx);
-            points::restore(&mut save, "p1").unwrap();
+            points::put_back(&mut save, &bytes, &point).unwrap();
             let back = saves::list(&dir)
                 .into_iter()
                 .find(|s| s.dir == save.dir)

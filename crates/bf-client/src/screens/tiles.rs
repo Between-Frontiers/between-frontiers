@@ -61,7 +61,7 @@ const fn t(key: &'static str, icon: Icon, name: &'static str, open: Option<Open>
 }
 
 /// Every block, in the order the tray lists them.
-pub const TILES: [TileDef; 25] = [
+pub const TILES: [TileDef; 26] = [
     // The figures the panel showed before it could be arranged, in their order. Four lead nowhere
     // yet: no window explains the quality of life, nor the country's shares of the world.
     t("quality", Icon::Heart, "bar-quality", None),
@@ -121,6 +121,7 @@ pub const TILES: [TileDef; 25] = [
     t("subjects", Icon::Crown, "hud-subjects", Some(Open::Country)),
     // Figures the windows already show.
     t("treasury", Icon::Coins, "tile-treasury", Some(Open::Budget)),
+    t("primary", Icon::Budget, "tile-primary", Some(Open::Budget)),
     t("balance", Icon::Coins, "tile-balance", Some(Open::Budget)),
     t("taxes", Icon::Coins, "tile-taxes", Some(Open::Budget)),
     t("debt", Icon::Chart, "tile-debt", Some(Open::Money)),
@@ -177,8 +178,10 @@ pub const FIGURES: [&str; 15] = [
 ];
 
 /// The blocks of a player who never arranged them: the panel as it always was, with the public
-/// debt beside the GDP.
-pub const DEFAULT: [&str; 14] = [
+/// debt beside the GDP and, ahead of all, the week's primary result: whether what the player
+/// decides pays for itself.
+pub const DEFAULT: [&str; 15] = [
+    "primary",
     "quality",
     "literacy",
     "life",

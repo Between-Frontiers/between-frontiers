@@ -63,3 +63,8 @@ theatre-north_america = América do Norte
 theatre-caribbean = América Central e Caribe
 theatre-south_america = América do Sul
 theatre-pacific = Pacífico
+
+legend-occupied = Ocupado: listras na cor de quem ocupa
+legend-garrison-whole = Guarnição completa
+legend-garrison-short = Guarnição curta
+legend-garrison-very-short = Guarnição muito curta

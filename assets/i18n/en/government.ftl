@@ -29,7 +29,7 @@ gov-tip-state-firms =
     Last week: { $week }.
 gov-customs = Customs revenue
 gov-tip-customs =
-    The tariff on every good bought abroad, partner by partner: each good's rate (the historical rule or the one the government fixed, plus the partner's points, under the agreements in force) times what was imported, at base prices, summed.
+    The tariff on every good bought abroad, partner by partner: each good's rate (the one in the trade law or the one the government fixed, plus the partner's points, under the agreements in force) times what was imported, at base prices, summed.
     Last week: { $week } × 52 = { $year } ({ $gdp } of GDP).
 gov-revenue-total = Total revenue
 gov-class-0 = Lower class
@@ -59,7 +59,9 @@ gov-tip-payroll =
 gov-tip-goods =
     What the state buys, at base prices: services 30%; transport 10%; paper 10%; medicine 10%; small arms 10%; ammunition 10%; warships 10%; artillery 5%; military aircraft 5%.
     This week's rule, per year: average revenue { $revenue } + the deficit the debt rule allows { $room } − payroll, schools and hospitals, works and interest { $committed } = { $planned }.
-    At least 60% of the payroll: { $floor }. { $kept } of the plan is kept (cut with negative cash or interest above 10% of revenue) = { $total }.
+    At least 60% of the payroll: { $floor }. { $kept } of the plan is kept (cut with negative cash or interest above 10% of revenue){ $ordered } = { $total }.
+# Goes into gov-tip-goods, before the total, when the state ordered a technology.
+gov-tip-goods-ordered = { "" }, less { $off } to pay for the technology ordered, which costs { $ordered } (the state never spends the whole plan, so it takes off more than the cost)
 gov-tip-services = The state buys everything schools, hospitals and laboratories produce; it becomes the pay of teachers, doctors and staff.
 gov-tip-research = Laboratories: the treasury pays { $state } a year ({ $share } of the cost, by the ownership law) and the firms pay { $firms } out of their fund; { $gdp } in all. How much to research comes from the value industry adds and from state revenue times the weight of "Research" among public works.
 gov-tip-works = Construction points paid to the public works in the queue as they arrive.
@@ -221,19 +223,10 @@ gov-tip-foreign-assets = What the country's savers lent to other states.
 gov-waiting = The accounts show once the first day has passed.
 gov-no-player = No country to govern in this campaign.
 
-gov-campaign = Adult literacy campaign
-gov-campaign-offer = { $illiterate } adults aged 15 to 49 cannot read. A five-year campaign enrols { $enrolled } a year, and { $readers } of them keep reading for good. It costs { $cost } a year.
-gov-campaign-running = Under way, { N($years, "year", "years") } left. At the last school year, { $taught } adults learned to read. It costs { $cost } a year.
-gov-campaign-note = Half drop out, half of those who stay pass, and some forget without practice (Abadzi 2003). It takes effect at the next school year, in January.
-gov-campaign-start = Start a campaign…
-gov-campaign-stop = Stop the campaign…
-gov-campaign-confirm-start = Start the campaign? It costs { $cost } a year for five years.
-gov-campaign-confirm-stop = Stop the campaign? Those who learned keep reading.
-gov-campaign-yes = Confirm
-gov-campaign-no = Cancel
 gov-external = External accounts
 gov-external-year = External accounts of { $year }
-gov-external-none = External accounts appear in January after a full year.
+gov-external-so-far = External accounts of { $year } so far
+gov-external-none = The full year appears in January.
 gov-external-value = { $amount } · { $share } of GDP
 gov-external-line = { $line }: { $amount }
 gov-current-account = Current account

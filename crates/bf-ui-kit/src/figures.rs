@@ -67,6 +67,31 @@ fn aside(ui: &Ui, text: &str) -> Arc<Galley> {
         .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
 }
 
+/// The arrow beside a number that says how it stands against the year before (A13): up or down by
+/// its shape, good or bad by its ink, and the quieter ink where it is neither.
+pub fn paint_change(ui: &Ui, rect: Rect, up: bool, good: Option<bool>) {
+    let i = ink(ui);
+    let fill = match good {
+        Some(true) => i.positive,
+        Some(false) => i.danger,
+        None => i.text_muted,
+    };
+    ui.painter().add(egui::Shape::convex_polygon(
+        change_shape(rect, up),
+        fill,
+        Stroke::NONE,
+    ));
+}
+
+fn change_shape(rect: Rect, up: bool) -> Vec<Pos2> {
+    let r = rect.shrink2(vec2(0.0, rect.height() * 0.1));
+    if up {
+        vec![r.center_top(), r.right_bottom(), r.left_bottom()]
+    } else {
+        vec![r.left_top(), r.right_top(), r.center_bottom()]
+    }
+}
+
 /// Says to a screen reader what a drawn row shows, and gives it its tip.
 pub(crate) fn told(response: Response, clicks: bool, text: String, tip: &str) -> Response {
     let role = if clicks {
@@ -521,6 +546,7 @@ pub struct RankedBars<'a> {
     all: Option<&'a str>,
     sides: Option<(f64, Sides<'a>)>,
     clicks: bool,
+    given: bool,
 }
 
 /// The heads over [`RankedBars::sides`].
@@ -547,7 +573,14 @@ impl<'a> RankedBars<'a> {
             all: None,
             sides: None,
             clicks: false,
+            given: false,
         }
+    }
+
+    /// The rows as given, not from the largest: the player chose their order.
+    pub fn as_given(mut self) -> Self {
+        self.given = true;
+        self
     }
 
     /// Shows the first `keep` and gathers the others in one line that opens. `write` gives its name
@@ -589,9 +622,10 @@ impl<'a> RankedBars<'a> {
             stat_row(ui, name, first.value);
             return out;
         }
-        let order = match self.sides {
-            Some(_) => (0..self.bars.len()).collect(),
-            None => ranked(self.bars),
+        let order = if self.given || self.sides.is_some() {
+            (0..self.bars.len()).collect()
+        } else {
+            ranked(self.bars)
         };
         // One more row says more than a line that hides one.
         let cut = if order.len() > self.keep.saturating_add(1) && self.rest.is_some() {
@@ -864,6 +898,87 @@ pub(crate) fn head_text(ui: &Ui, text: &str) -> Arc<Galley> {
     let font = sans(sized(ui, size::SMALL));
     ui.painter()
         .layout_no_wrap(text.to_owned(), font, ink(ui).text_muted)
+}
+
+/// One row of [`dots`].
+#[derive(Clone, Copy)]
+pub struct Dot<'a> {
+    pub label: &'a str,
+    pub value: &'a str,
+    pub amount: f64,
+    pub tip: &'a str,
+}
+
+/// The same measure of several items that differ by little (A8b): a dot each on one axis, which goes
+/// from the least to the most and not from zero, so no bar; the mean is a line across them. From the
+/// largest to the smallest.
+pub fn dots(ui: &mut Ui, items: &[Dot<'_>], mean: Option<(&str, f64)>) {
+    const RADIUS: f32 = 4.5;
+    if items.is_empty() {
+        return;
+    }
+    let i = ink(ui);
+    let bars: Vec<Bar<'_>> = items
+        .iter()
+        .map(|d| Bar {
+            label: d.label,
+            value: d.value,
+            amount: Some(d.amount),
+            ..Default::default()
+        })
+        .collect();
+    let columns = Scale::of(ui, &bars, None);
+    let all = || items.iter().map(|d| d.amount).chain(mean.map(|m| m.1));
+    let lo = all().fold(f64::INFINITY, f64::min);
+    let hi = all().fold(f64::NEG_INFINITY, f64::max);
+    let head = if mean.is_some() { ROW_H } else { 0.0 };
+    let size = vec2(ui.available_width(), head + ROW_H * items.len() as f32);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let from = rect.left() + columns.name + space::SM + RADIUS;
+    let to = (rect.right() - columns.value - space::SM - RADIUS).max(from + 1.0);
+    let x = |v: f64| {
+        let along = if hi > lo { (v - lo) / (hi - lo) } else { 0.5 };
+        from + (to - from) * along as f32
+    };
+    if let Some((name, v)) = mean {
+        let name = line(ui, name, sans(size::CAPTION), i.text_muted, to - from);
+        let left = (x(v) - name.size().x / 2.0).min(rect.right() - name.size().x);
+        ui.painter().galley(
+            pos2(left.max(rect.left()), rect.top() + space::XXS),
+            name,
+            i.text_muted,
+        );
+        let across = rect.top() + head - space::XXS..=rect.bottom();
+        ui.painter()
+            .vline(x(v), across, Stroke::new(1.0, i.border_strong));
+    }
+    let scope = ui.scope_id().with("dots");
+    for (n, k) in ranked(&bars).into_iter().enumerate() {
+        let d = &items[k];
+        let top = rect.top() + head + ROW_H * n as f32;
+        let row = Rect::from_x_y_ranges(rect.x_range(), top..=top + ROW_H);
+        let response = ui.interact(row, scope.with(k), Sense::hover());
+        if response.hovered() {
+            ui.painter().rect_filled(row, radius::ROW, i.hover);
+        }
+        let y = row.center().y;
+        let name = line(ui, d.label, sans(size::SMALL), i.text, columns.name);
+        let at = pos2(row.left(), y - name.size().y / 2.0);
+        ui.painter().galley(at, name, i.text);
+        let value = number(ui, d.value);
+        let at = pos2(row.right() - value.size().x, y - value.size().y / 2.0);
+        ui.painter().galley(at, value, i.text);
+        ui.painter().hline(from..=to, y, Stroke::new(1.0, i.border));
+        ui.painter()
+            .circle_filled(pos2(x(d.amount), y), RADIUS, i.accent);
+        let text = format!("{}: {}", d.label, d.value);
+        let tip = if d.tip.is_empty() {
+            text.clone()
+        } else {
+            format!("{text}\n{}", d.tip)
+        };
+        told(response, false, text, &tip);
+    }
 }
 
 /// One bar of [`Bands`].
@@ -1550,6 +1665,11 @@ impl Fold {
     }
 }
 
+/// Opens the part `path` of [`collapse`], for a link that leads into it.
+pub fn open_fold(ctx: &egui::Context, path: &str) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("fold", path)), true));
+}
+
 /// A part that stays folded until asked for (C3, C4, C5): its title opens and closes it. `path` is
 /// its stable id. The caller draws the part while [`Fold::open`].
 pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
@@ -1562,17 +1682,7 @@ pub fn collapse(ui: &mut Ui, path: &str, title: &str) -> Fold {
     let (clicked, rect) = ui
         .horizontal(|ui| {
             let (rect, arrow) = ui.allocate_exact_size(vec2(10.0, 16.0), Sense::click());
-            let c = rect.center();
-            let tip = if open {
-                [(-4.0, -2.0), (4.0, -2.0), (0.0, 3.0)]
-            } else {
-                [(-2.0, -4.0), (3.0, 0.0), (-2.0, 4.0)]
-            };
-            ui.painter().add(egui::Shape::convex_polygon(
-                tip.iter().map(|&(x, y)| c + vec2(x, y)).collect(),
-                tint,
-                Stroke::NONE,
-            ));
+            crate::icons::fold_mark(ui.painter(), rect.center(), open, tint);
             let label = ui
                 .add(
                     egui::Label::new(
@@ -1673,6 +1783,15 @@ pub fn numbers(ui: &mut Ui, id: &str, list: &[Number]) -> Vec<Response> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_arrow_points_where_the_number_went() {
+        let r = Rect::from_min_size(Pos2::ZERO, vec2(8.0, 8.0));
+        let (up, down) = (change_shape(r, true), change_shape(r, false));
+        assert!(up[0].y < up[1].y && up[1].y == up[2].y);
+        assert!(down[2].y > down[0].y && down[0].y == down[1].y);
+        assert!(up.iter().chain(&down).all(|p| r.contains(*p)));
+    }
     use egui::{RawInput, Shape};
 
     pub(crate) fn context() -> egui::Context {
@@ -1787,6 +1906,24 @@ pub(crate) mod tests {
             tops.dedup();
             assert_eq!(tops.len(), rows, "in {width}");
         }
+    }
+
+    #[test]
+    fn dots_keep_to_their_axis_and_a_link_opens_a_part() {
+        let items = [("Operários", "2,31", 2.31), ("Camponeses", "3,04", 3.04)];
+        let items = items.map(|(label, value, amount)| Dot {
+            label,
+            value,
+            amount,
+            tip: "",
+        });
+        sound("dots", |ui| dots(ui, &items, Some(("média", 2.9))));
+        sound("one dot", |ui| dots(ui, &items[..1], None));
+        let ctx = context();
+        open_fold(&ctx, "there");
+        let mut open = false;
+        drawn(&ctx, 300.0, |ui| open = collapse(ui, "there", "Taxas").open);
+        assert!(open);
     }
 
     #[test]

@@ -372,8 +372,9 @@ média na parcela com escola dos 15–64, nas 94 unidades: 0,3 ponto
   (`econ::monthly::SCHOOLING_ASKED`). A promoção a elas fica limitada pelos trabalhadores de 15–64
   com o nível que ainda não estão nessas profissões; vagas que esperam por eles aparecem na tela
   como "faltam formados".
-- **Campanha de alfabetização.** Comando `GameCommand::LiteracyCampaign`, decidido na aba de
-  orçamento com confirmação; custa a parcela dos analfabetos alcançada vezes o custo por
+- **Campanha de alfabetização.** Comando `GameCommand::LiteracyCampaign`, decidido nas
+  Agendas (grupo Sociedade) com confirmação e oferecido a partir de 10 % dos adultos de 15 a 49 anos
+  sem ler (corte da tela, `campaign_view::OFFERED_FROM`); custa a parcela dos analfabetos alcançada vezes o custo por
   participante, um doze avos por mês, e ensina no ano letivo seguinte (janeiro).
 - **Estudantes fora da força de trabalho.** Ainda não: a força de trabalho continua 40 % de cada
   pop. A rodada mede o tamanho do efeito para o PR seguinte.
@@ -753,8 +754,8 @@ as pops do estado têm a mesma estrutura de idade.
   regiões em no máximo 0,1 contra a base (tabela do PR): não houve o que recompensar.
 - **Saída, não estado:** `Vital::tfr_by_class` é recalculado todo mês e nada na simulação o
   lê; fica fora do save e do hash, e o save antigo carrega (zerado até o primeiro mês).
-- **Tela:** a de População mostra os filhos por mulher de cada classe do país ou do estado que
-  a pirâmide mostra; o `--history-out` grava `class_share` e `class_fertility` por território.
+- **Tela:** a de População mostra os filhos por mulher de cada classe do país ou do estado escolhido,
+  em "Por que nascem tantos ou tão poucos"; o `--history-out` grava `class_share` e `class_fertility` por território.
 - **CPU:** a demografia passa de 4,6 para 5,4 ms por mês (13 avaliações da curva por estado), cerca
   de 1 s em 100 anos.
 

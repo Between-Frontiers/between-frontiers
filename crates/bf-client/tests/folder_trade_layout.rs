@@ -73,9 +73,13 @@ fn says(h: &Harness<'_, bf_client::App>, part: &str) -> bool {
 }
 
 fn click(h: &mut Harness<'_, bf_client::App>, label: &str) {
-    h.get_by_label(label).scroll_to_me();
+    // An agenda may have its disc among the notices too, of the same name.
+    let first = |h: &Harness<'_, bf_client::App>, go: fn(&egui_kittest::Node<'_>)| {
+        go(&h.query_all_by_label(label).next().expect(label));
+    };
+    first(h, |n| n.scroll_to_me());
     h.run_steps(8);
-    h.get_by_label(label).click();
+    first(h, |n| n.click());
     h.run_steps(4);
     settle(h);
 }

@@ -348,12 +348,8 @@ pub fn show(
             },
         );
         if narrow {
-            let cross = Rect::from_center_size(hide.center(), vec2(7.0, 7.0));
             let line = Stroke::new(1.5, color::ON_ACCENT);
-            ui.painter()
-                .line_segment([cross.left_top(), cross.right_bottom()], line);
-            ui.painter()
-                .line_segment([cross.right_top(), cross.left_bottom()], line);
+            bf_ui_kit::close_mark(ui.painter(), hide.center(), 7.0, line);
         } else {
             let at = hide.center() - galley.size() / 2.0;
             ui.painter().galley(at, galley, color::ON_ACCENT);

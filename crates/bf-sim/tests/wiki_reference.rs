@@ -45,6 +45,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Em guerra, a IA aceita o acordo entre os líderes dos dois lados que não lhe dá nem lhe tira nada, como quando as forças dela não compram nada e o fim da guerra não lhe poupa gasto. A guerra acaba no dia da assinatura, e a IA pode repetir uma proposta seis meses depois da recusa. Precisa de `negotiation`. Desligada, a IA só aceita acordo com saldo acima de zero, a guerra acaba uma semana depois e a recusa vale até a mesa esquecê-la.",
     ),
     (
+        "gone_countries_leave",
+        "O país que perde a última região deixa de ser parte: as propostas abertas dele fecham com o motivo, os acordos dele terminam (um acordo de vários segue sem ele), ele sai das crises, das guerras e dos chamados à guerra, a IA não propõe nada a ele nem em nome dele, e ele não é inimigo, rival nem reivindicante de ninguém. País ocupado numa guerra aberta ainda existe. Um save antigo passa a valer assim ao abrir. Desligada, um país anexado segue propondo acordos e contando como inimigo.",
+    ),
+    (
         "war_will",
         "Em guerra, a IA que não quer sair dela não paga nem cede para que acabe. A que foi atacada e não ocupa terra aceita a paz sem perda; a que atacou, ou ocupa terra do inimigo, só assina se ganhar algo ou receber a exigência da guerra. Depois de 52 semanas sem terra tomada, ela também aceita a paz sem perda. Quem quer sair (governo caído, apoio à guerra esgotado ou forças muito menores) responde como antes. Governo que não caiu não oferece o país inteiro. Precisa de `negotiation` e `coalition_peace`. Desligada, o fim da guerra vale o mesmo para toda IA.",
     ),
@@ -371,6 +375,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "debt_worth_by_flow",
         "Na mesa, a revisão de uma dívida entre governos vale pelo que ainda vai ser pago: até o principal acabar, com as anuidades já marcadas e com o calote que o limite do serviço sobre a receita faz prever. Desligada, vale a anuidade de hoje vezes os anos que faltam, e o principal não conta.",
+    ),
+    (
+        "default_needs_debt",
+        "O governo com o caixa devendo mais de um quarto da receita anual só dá calote se dever ao exterior pelo menos um décimo dessa receita (valor de desenho). Desligada, qualquer dívida externa basta, por menor que seja.",
     ),
     (
         "relief_small_loss",
@@ -887,6 +895,18 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "law_needs_tech",
         "Lei presa a pesquisa: emissora pública e rádio do Estado pedem o rádio em protótipo, e o secundário para todos pede a escola pública obrigatória em estágio industrial, na pesquisa do próprio país. Sem a técnica, o país não entra na lei, seja por pedido do jogador, movimento, grupos de interesse ou programa de governo. Quem já tem a lei fica com ela. Desligada, nenhuma lei pede técnica.",
+    ),
+    (
+        "practice_path",
+        "Caminho da prática: o que se espalha ensinando gente (escola obrigatória, soro de reidratação, supermercado e outras 12) não tem protótipo. Vai da Ciência à Inovação e à Difundida no ritmo do serviço que aplica: hospital, escola secundária ou a chegada do que a prática exige. O estágio da escola obrigatória é lido da matrícula, e ninguém importa escola. O ganho cresce aos poucos durante a Inovação. Precisa da escola por coorte. Desligada, toda tecnologia passa pelos quatro estágios de um produto.",
+    ),
+    (
+        "tech_orders",
+        "Encomenda tecnológica: o jogador destina uma parte do PIB por ano a uma tecnologia já entendida, e ela vai ao protótipo e à indústria no ritmo do que faltar primeiro: verba, gente (a encomenda prende até 25 % da pesquisa do país, ou 50 % com prioridade) ou tempo de obra. O avanço do mês é o maior entre a encomenda e o que a tecnologia andaria sozinha. Numa prática, é um programa público, que aumenta o alcance do serviço. Parar guarda o avanço e perde o dinheiro. Só por comando: a IA não encomenda. Desligada, o comando não faz nada.",
+    ),
+    (
+        "nuclear_capital",
+        "Preço da usina nuclear: um nível nuclear custa 6,5 vezes o de carvão e gera 3,3 vezes mais eletricidade. A empresa privada pesa esse custo ao escolher o que erguer, e o Estado o paga na obra. Usina que já está em pé compara o lucro cheio, porque a obra já foi paga. Desligada, um nível custa o mesmo em qualquer método.",
     ),
     (
         "tariff_offers",

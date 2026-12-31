@@ -14,6 +14,7 @@ use bf_client::points::{self, Kind, Point};
 use bf_client::save_writer::InFlight;
 use bf_client::saves::{self, Save};
 use bf_client::screens::Screen;
+use bf_client::screens::government::Tab;
 use egui::Key;
 use egui::accesskit::Role;
 use egui_kittest::kittest::{Queryable, by};
@@ -327,11 +328,15 @@ fn a_campaign_whose_world_is_gone_is_not_started_over() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
-/// The tab of the budget. Another part of the page has the same name.
-fn open_budget(h: &H) {
-    let name = by().role(Role::Button).label("Orçamento");
-    let tab = h.query_all(name).next();
-    tab.expect("the tab of the budget").click();
+/// The key of the government opens its first folder, the budget. The icon of the rack with that
+/// name would close it again.
+fn open_budget(h: &mut H) {
+    h.key_press(Key::G);
+    h.run_steps(10);
+    let Screen::Game(g) = &h.state().screen else {
+        panic!("no game");
+    };
+    assert_eq!(g.government_tab(), Some(Tab::Budget));
 }
 
 /// On the day a campaign opens the budget shows what the rule expects of the first week, and says
@@ -346,10 +351,7 @@ fn the_first_week_is_expected_and_then_settled() {
     h.state_mut().apply(Transition::Game(save), &ctx);
     h.run_steps(4);
     settle(&mut h);
-    h.key_press(Key::G);
-    h.run_steps(4);
-    open_budget(&h);
-    h.run_steps(6);
+    open_budget(&mut h);
     let note = "Previsão para a primeira semana";
     assert!(
         says(&h, note),
@@ -372,10 +374,7 @@ fn the_first_week_is_expected_and_then_settled() {
     assert!(until(&mut h, settled), "no week closed");
     h.key_press(Key::Space);
     h.run_steps(4);
-    h.key_press(Key::G);
-    h.run_steps(4);
-    open_budget(&h);
-    h.run_steps(6);
+    open_budget(&mut h);
     assert!(!says(&h, note), "the note stays after the week closed");
     assert!(says(&h, "Imposto de renda"));
     let _ = std::fs::remove_dir_all(&home);
@@ -412,6 +411,40 @@ fn a_campaign_opens_after_the_save_of_before() {
     drop(flight);
     assert!(until(&mut h, |h| !loading(h)), "never loaded");
     assert!(matches!(h.state().screen, Screen::Game(_)));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Without a save of where the player is, the quick load does not leave the game.
+#[test]
+fn no_way_back_no_jump() {
+    let home = user("no-way-back");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(960.0, 540.0));
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    let save = campaign(&home, "BRA");
+    h.state_mut().apply(Transition::Game(save), &ctx);
+    h.run_steps(4);
+    let save = saves::list(&home.join("saves")).remove(0);
+    let world = save.dir.join(saves::WORLD_FILE);
+    let kinds = || -> Vec<Kind> { points::list(&save).iter().map(|p| p.kind).collect() };
+    h.key_press(Key::F5);
+    assert!(until(&mut h, |_| kinds() == [Kind::Quick]), "no quick save");
+    // Nothing can be written over a folder.
+    std::fs::remove_file(&world).unwrap();
+    std::fs::create_dir(&world).unwrap();
+    h.key_press(Key::F9);
+    h.run_steps(4);
+    assert!(matches!(h.state().screen, Screen::Game(_)), "it left");
+    assert_eq!(kinds(), [Kind::Quick]);
+    std::fs::remove_dir(&world).unwrap();
+    h.key_press(Key::F9);
+    h.run_steps(2);
+    assert!(until(&mut h, |h| matches!(
+        h.state().screen,
+        Screen::Game(_)
+    )));
+    assert!(until(&mut h, |_| kinds().len() == 2), "{:?}", kinds());
+    assert!(world.is_file());
     let _ = std::fs::remove_dir_all(&home);
 }
 

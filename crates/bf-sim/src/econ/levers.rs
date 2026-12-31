@@ -706,6 +706,19 @@ pub fn state_buildable(
     year: i32,
     ci: usize,
 ) -> Vec<(u32, Vec<(u16, Fixed)>)> {
+    state_offers(cat, world, tree, year, ci, None)
+}
+
+/// [`state_buildable`] at what each work costs with the method `rule` gives it
+/// (`monthly::state_method`), as the order charges.
+pub fn state_offers(
+    cat: &super::catalogue::Catalogue,
+    world: &crate::game::GameWorld,
+    tree: Option<&crate::research::TechTree>,
+    year: i32,
+    ci: usize,
+    rule: Option<&super::monthly::StateRule>,
+) -> Vec<(u32, Vec<(u16, Fixed)>)> {
     let econ = &world.econ;
     let Some(m) = econ.markets.get(ci) else {
         return Vec::new();
@@ -724,7 +737,7 @@ pub fn state_buildable(
                 .iter()
                 .enumerate()
                 .filter(|(_, b)| super::industry::state_builds(b))
-                .filter_map(|(k, _)| {
+                .filter_map(|(k, b)| {
                     let built = r.levels_of(k as u16);
                     let queued = m
                         .queue
@@ -736,6 +749,20 @@ pub fn state_buildable(
                     }
                     let (_, _, points) =
                         super::public::state_plant_in(cat, econ, &unlocks, ci, ri, k)?;
+                    let rule = rule.filter(|_| {
+                        cat.works_by_method && b.methods.iter().any(|m| m.capital.is_some())
+                    });
+                    let of_method = rule.and_then(|rule| {
+                        let q = WorkRequest {
+                            market: ci as u16,
+                            region: ri as u32,
+                            kind: k as u16,
+                        };
+                        let method =
+                            super::monthly::state_method(cat, world, &unlocks, &q, b, rule)?;
+                        super::monthly::work_points(cat, econ, &q, method)
+                    });
+                    let points = of_method.unwrap_or(points);
                     Some((k as u16, points * price))
                 })
                 .collect();

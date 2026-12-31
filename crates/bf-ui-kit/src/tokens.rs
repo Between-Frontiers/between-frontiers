@@ -142,6 +142,8 @@ pub mod dossier {
     pub const INK_HEADING_HATCH: Color32 = Color32::from_rgb(0x6F, 0x8C, 0xAB);
     /// A good figure: a surplus, a group in favour.
     pub const INK_POSITIVE: Color32 = Color32::from_rgb(0x2A, 0x60, 0x35);
+    /// What waits for an answer: ochre, dark enough to write with.
+    pub const INK_ASKS: Color32 = Color32::from_rgb(0x73, 0x50, 0x0A);
     /// Title and frame of a telegram.
     pub const INK_TELEGRAM: Color32 = Color32::from_rgb(0x7A, 0x2A, 0x22);
 
@@ -366,6 +368,7 @@ mod tests {
             ("stamp", STAMP),
             ("telegram", INK_TELEGRAM),
             ("positive", INK_POSITIVE),
+            ("asks", INK_ASKS),
         ] {
             for (k, s) in sheets.iter().enumerate() {
                 check(&mut wrong, &format!("{name} on sheet {k}"), ink, *s);
@@ -388,6 +391,7 @@ mod tests {
                 ("heading", INK_HEADING),
                 ("stamp", STAMP),
                 ("positive", INK_POSITIVE),
+                ("asks", INK_ASKS),
             ] {
                 check(&mut wrong, &format!("{name} on slip {k}"), ink, *s);
             }
@@ -401,6 +405,9 @@ mod tests {
             ("ink on tab", INK, FOLDER_TAB),
             ("muted on folder", INK_MUTED_ON_FOLDER, FOLDER),
             ("on stamp", ON_STAMP, STAMP),
+            ("on asks", ON_STAMP, INK_ASKS),
+            ("on positive", ON_STAMP, INK_POSITIVE),
+            ("stamp white on heading", ON_STAMP, INK_HEADING),
             ("on active", ON_ACTIVE, ACTIVE),
             ("muted on active", ON_ACTIVE_MUTED, ACTIVE),
         ] {

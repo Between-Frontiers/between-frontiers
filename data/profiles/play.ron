@@ -28,6 +28,7 @@
         "crisis",
         "crisis_after_peace", "crisis_mobilise", "call_up_by_kit", "call_up_from_all",
         "conscript_payroll", "career_cadre", "customs_duties", "debt_worth_by_flow",
+        "default_needs_debt",
         "debtor_asks_relief", "demand_rest_as_debt", "demob_follows_war", "depot_ammunition", "market_mood",
         "no_army_no_orders", "peace_budget_pace", "peace_budget_gap", "founding_army", "depot_cap",
         "equip_abroad", "essential_men", "exact_front_fire",
@@ -55,9 +56,9 @@
         "method_by_input_loss", "migration_to_vacancy", "mothers_schooling_step", "negotiation",
         "new_level_family_hours", "occupation_resistance", "occupied_works", "occupier_works",
         "officer_school", "opening_at_rest", "overlord_defends", "own_input_fix",
-        "payment_within_cash", "country_not_for_sale", "even_peace", "war_will", "payments_settle", "peace_army_by_class", "peace_army_budget",
+        "payment_within_cash", "country_not_for_sale", "even_peace", "gone_countries_leave", "war_will", "payments_settle", "peace_army_by_class", "peace_army_budget",
         "peace_ask_wait", "peace_dividend", "peace_strikes", "government_programmes", "who_governs",
-        "law_needs_tech", "tariff_offers", "peace_of_the_war", "mobilization_levels",
+        "law_needs_tech", "nuclear_capital", "tech_orders", "tariff_offers", "peace_of_the_war", "mobilization_levels",
         "peace_refill_by_class", "private_debt", "radium", "rail_by_line", "relations",
         "relief_small_loss", "reputation", "reserve_cohorts", "resettlement", "revisionist_drive",
         "rival_aid", "savings_follow_people", "schooling", "schools_on_account", "share_market",
@@ -82,7 +83,7 @@
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
         "civil_war_any":
-            "on once the 101-year runs pass (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
+            "nearly every civil war ends after 57 days, the rebels giving up on the balance of strength alone; on once that is mended (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
         "state_tension":
             "on with the map lens that shows it (docs/politics.pt-BR.md, \"Tensão por estado\")",
         "laws_take_hold":
@@ -91,6 +92,8 @@
             "off until measured over 101 years (docs/politics.pt-BR.md, \"Legitimidade em casa\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
+        "practice_path":
+            "breaks the match with history: with it, deaths of 1950 to 2020 miss the record by 8 % more (docs/research.pt-BR.md, \"Caminho da prática\"); on once that is mended",
         "shadow_ai":
             "alternative of `ai_crisis`: the same choices, only recorded, and nothing in the game reads the record",
     },

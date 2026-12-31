@@ -159,6 +159,9 @@ pub struct GameData {
     /// How long a law takes to hold in the whole country (`data/politics/rollout.ron`); read only
     /// with `Switches::laws_take_hold`.
     pub rollout: Option<crate::rollout::RolloutFile>,
+    /// The technologies the state orders (`data/research/orders.ron`); read only with
+    /// `Switches::tech_orders`.
+    pub tech_orders: Option<crate::tech_orders::OrdersFile>,
     /// The tariff preferences inside a bond (`data/diplomacy/preference.ron`); read only with
     /// `Switches::tariff_offers`.
     pub preference: Option<crate::preference::PreferenceRules>,
@@ -389,6 +392,12 @@ fn switched_methods(
     let mut off: Vec<String> = Vec::new();
     let mut on: Vec<String> = Vec::new();
     for b in &mut buildings.buildings {
+        // Without `nuclear_capital` every way of making power costs what the first one does.
+        if !switches.nuclear_capital && b.key == "power_plant" {
+            for m in &mut b.methods {
+                m.capital = None;
+            }
+        }
         let mut kept = Vec::with_capacity(b.methods.len());
         for mut m in b.methods.drain(..) {
             let key = format!("{}.{}", b.key, m.key);
@@ -1001,6 +1010,15 @@ impl GameData {
         if switches.upkeep_replaces_wear {
             catalogue.replaced_wear = Some(rules.replaced_wear);
         }
+        catalogue.works_by_method = switches.nuclear_capital;
+        let education_1925: Option<crate::demography::education::EducationFile> =
+            optional(&scenario.join("education.ron"))?;
+        if switches.practice_path && !switches.schooling {
+            return Err("practice_path reads the enrolment: it needs schooling".into());
+        }
+        let enrolment_1925 = (education_1925.as_ref())
+            .map(crate::demography::education::EducationFile::enrolment_1925)
+            .unwrap_or_default();
         let tree = technologies
             .map(|mut file| {
                 // Without radium the tree is main's: the technology its use fades with leaves.
@@ -1014,7 +1032,16 @@ impl GameData {
                 }
                 file
             })
-            .map(|file| TechTree::build(&file, &catalogue).map(Arc::new))
+            .map(|file| {
+                TechTree::build(&file, &catalogue).map(|tree| {
+                    let tree = if switches.practice_path {
+                        tree
+                    } else {
+                        tree.products_only()
+                    };
+                    Arc::new(tree.with_enrolment(&enrolment_1925))
+                })
+            })
             .transpose()
             .map_err(|e| format!("research/technologies.ron: {e}"))?;
         let map: MapFile = read(&root.join("assets/map/provinces.ron"))?;
@@ -1063,7 +1090,6 @@ impl GameData {
                 .transpose()
                 .map_err(|e| format!("map/theatres.ron: {e}"))?
                 .map(Arc::new);
-        let education_1925 = optional(&scenario.join("education.ron"))?;
         let fertility_1925 = optional(&scenario.join("fertility.ron"))?.map(Arc::new);
         let fertility_before_fall = optional(&scenario.join("fertility_before_fall.ron"))?;
         let literacy_campaign = optional(&data.join("economy/literacy_campaign.ron"))?;
@@ -1162,6 +1188,7 @@ impl GameData {
         let bills = optional(&data.join("politics/bills.ron"))?;
         let decrees = optional(&data.join("politics/decrees.ron"))?;
         let rollout = optional(&data.join("politics/rollout.ron"))?;
+        let tech_orders = optional(&data.join("research/orders.ron"))?;
         let preference = optional(&data.join("diplomacy/preference.ron"))?;
         // The characters name movements, entries and countries: resolved here, at load.
         let characters = match (
@@ -1363,6 +1390,7 @@ impl GameData {
             bills,
             decrees,
             rollout,
+            tech_orders,
             preference,
             history_pressure,
             agendas,
@@ -1833,7 +1861,7 @@ impl GameData {
                 }
                 Arc::new(crate::war::CrisisSetup {
                     rules,
-                    clauses: self.clauses.clone(),
+                    clauses: self.clauses_at_table(&switches),
                     state_ids: self.border_rules.state_ids.clone(),
                     neighbours: Arc::new(self.border_rules.neighbours.clone()),
                     // IA13 needs the table: the loser's peace is signed there.
@@ -2167,22 +2195,28 @@ impl GameData {
             communities: self.community_table.clone(),
             // NLD3: the debt at a secession follows the income of every state that leaves.
             // LM1: a country born of a secession starts with a volunteer army.
-            borders: Some(if switches.secession_debt || switches.born_volunteers {
-                Arc::new(crate::borders::BorderRules {
-                    secession_debt: switches.secession_debt,
-                    born_volunteers: self
-                        .politics
-                        .as_ref()
-                        .filter(|_| switches.born_volunteers)
-                        .and_then(|p| {
-                            let law = p.law("volunteer_army")?;
-                            Some((usize::from(p.laws[law].group), law as u16))
-                        }),
-                    ..(*self.border_rules).clone()
-                })
-            } else {
-                Arc::clone(&self.border_rules)
-            }),
+            borders: Some(
+                if switches.secession_debt
+                    || switches.born_volunteers
+                    || switches.gone_countries_leave
+                {
+                    Arc::new(crate::borders::BorderRules {
+                        secession_debt: switches.secession_debt,
+                        gone_leave: switches.gone_countries_leave,
+                        born_volunteers: self
+                            .politics
+                            .as_ref()
+                            .filter(|_| switches.born_volunteers)
+                            .and_then(|p| {
+                                let law = p.law("volunteer_army")?;
+                                Some((usize::from(p.laws[law].group), law as u16))
+                            }),
+                        ..(*self.border_rules).clone()
+                    })
+                } else {
+                    Arc::clone(&self.border_rules)
+                },
+            ),
             influence,
             war,
             ai_budget,
@@ -2229,7 +2263,7 @@ impl GameData {
                             _ => Vec::new(),
                         },
                         // The clauses that need the war count with it (`ClauseCatalogue::war_live`).
-                        clauses: self.clauses.clone().map(|mut c| {
+                        clauses: self.clauses_at_table(&switches).map(|mut c| {
                             c.war_live = switches.war;
                             c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
                             c.trade_worth = self.trade_worth(&switches);
@@ -2239,7 +2273,6 @@ impl GameData {
                                 && switches.arms_abroad;
                             c.within_cash = switches.payment_within_cash;
                             c.keeps_country = switches.country_not_for_sale;
-                            c.even_peace = switches.even_peace;
                             c.war_will = (self.war.as_ref())
                                 .filter(|_| switches.war_will)
                                 .and_then(|w| {
@@ -2263,6 +2296,10 @@ impl GameData {
                                     _ => Vec::new(),
                                 });
                             c.relief = c.relief.filter(|_| switches.relief_small_loss);
+                            // The pacts the AI proposes to the player, in the account of them.
+                            c.security = (switches.ai_agreements && switches.negotiation)
+                                .then(|| self.ai_alliance_setup(&switches))
+                                .flatten();
                             // RV3: the claims the AI does not renounce at the table in peace.
                             c.land_lock =
                                 switches.land_not_for_sale.then(|| crate::treaty::LandLock {
@@ -2483,24 +2520,10 @@ impl GameData {
             },
             // IA16: the AI's alliances, by the honour account of IA4.
             // GV1: the hostility already holds the weight of the agendas that make tension.
-            ai_alliance: if switches.ai_alliance && switches.war {
-                self.alliance_setup(
-                    switches.ai_agreements,
-                    switches.negotiation,
-                    self.agendas_on(&switches).map(|g| {
-                        if self.agenda_tension_setup(&switches).is_some() {
-                            Arc::new(g.without_tension())
-                        } else {
-                            g
-                        }
-                    }),
-                )
-            } else {
-                None
-            },
+            ai_alliance: self.ai_alliance_setup(&switches),
             // FN16: the AI denounces or breaks a defence it would not honour.
             ai_denounce: if switches.ai_denounce && switches.ai_alliance && switches.war {
-                self.alliance_setup(switches.ai_agreements, switches.negotiation, None)
+                self.alliance_setup(&switches, None)
             } else {
                 None
             },
@@ -2533,6 +2556,7 @@ impl GameData {
             bills: self.bills_setup(&switches),
             decrees: self.decrees_setup(&switches),
             rollout: self.rollout_setup(&switches),
+            tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
@@ -2744,6 +2768,21 @@ impl GameData {
         ))
     }
 
+    /// The technologies the state orders (`Switches::tech_orders`). An error of the file is caught by
+    /// `tests/tech_orders.rs`.
+    fn tech_orders_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::tech_orders::OrdersSetup>> {
+        if !switches.tech_orders {
+            return None;
+        }
+        let setup = (self.tech_orders.as_ref()?).resolve(self.tree.as_deref()?, &self.catalogue);
+        Some(Arc::new(
+            setup.unwrap_or_else(|e| panic!("orders.ron: {e}")),
+        ))
+    }
+
     /// What prices a tariff clause (`Switches::tariff_offers`); none where the tariffs of the
     /// agreements do not act in the trade, or without the table.
     fn trade_worth(
@@ -2762,12 +2801,25 @@ impl GameData {
         })
     }
 
+    /// The clause catalogue for whoever puts proposals on the table
+    /// (`treaty_table::put`): how long a refusal bars the same request, and who has no
+    /// land left to speak for. Every setup that proposes starts from this copy.
+    fn clauses_at_table(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<crate::treaty::ClauseCatalogue> {
+        let mut clauses = self.clauses.clone()?;
+        clauses.even_peace = switches.even_peace;
+        clauses.gone_leave = switches.gone_countries_leave;
+        Some(clauses)
+    }
+
     /// The January step of the tariff preferences (`Switches::tariff_offers`).
     fn offer_setup(
         &self,
         switches: &crate::game::Switches,
     ) -> Option<Arc<crate::preference::OfferSetup>> {
-        let mut clauses = self.clauses.clone()?;
+        let mut clauses = self.clauses_at_table(switches)?;
         clauses.trade_worth = Some(self.trade_worth(switches)?);
         clauses.tariffs_live = true;
         Some(Arc::new(crate::preference::OfferSetup {
@@ -2811,20 +2863,37 @@ impl GameData {
         }))
     }
 
+    /// The January step of the AI's alliances (`Switches::ai_alliance`).
+    fn ai_alliance_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::alliance::AllianceSetup>> {
+        if !switches.ai_alliance || !switches.war {
+            return None;
+        }
+        let agendas = self.agendas_on(switches).map(|g| {
+            if self.agenda_tension_setup(switches).is_some() {
+                Arc::new(g.without_tension())
+            } else {
+                g
+            }
+        });
+        self.alliance_setup(switches, agendas)
+    }
+
     /// What the AI's alliances need (`alliance::AllianceSetup`).
     fn alliance_setup(
         &self,
-        more: bool,
-        ask_player: bool,
+        switches: &crate::game::Switches,
         agendas: Option<Arc<crate::agendas::AgendasSetup>>,
     ) -> Option<Arc<crate::alliance::AllianceSetup>> {
         let shadow = self.shadow_setup()?;
         Some(Arc::new(crate::alliance::AllianceSetup {
-            more,
-            ask_player,
+            more: switches.ai_agreements,
+            ask_player: switches.negotiation,
             rules: shadow.rules.alliance.clone()?,
             honour: self.war.as_ref()?.crisis.as_ref()?.ai_honour?,
-            clauses: Arc::new(self.clauses.clone()?),
+            clauses: Arc::new(self.clauses_at_table(switches)?),
             shadow,
             agendas,
         }))
@@ -3279,6 +3348,7 @@ impl GameData {
         let cat = &self.catalogue;
         Some(crate::relations::RelationsSetup {
             rules,
+            gone_leave: self.switches.gone_countries_leave,
             owner_1925: start.econ.regions.iter().map(|r| r.market).collect(),
             state_borders: self.state_borders(),
             goods: [

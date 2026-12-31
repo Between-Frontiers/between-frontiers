@@ -55,6 +55,7 @@ pub struct MapGpu {
     /// Version of the palette last written to `palette`.
     palette_version: u64,
     table_rows: u32,
+    provinces: usize,
     near_layout: wgpu::BindGroupLayout,
     /// Bound while the map is far.
     no_near: wgpu::BindGroup,
@@ -91,9 +92,9 @@ impl MapGpu {
             queue,
             "map palette",
             TABLE_WIDTH,
-            table_rows,
+            table_rows + 1,
             wgpu::TextureFormat::Rgba8Unorm,
-            &vec![0u8; (TABLE_WIDTH * table_rows * 4) as usize],
+            &vec![0u8; (TABLE_WIDTH * (table_rows + 1) * 4) as usize],
             4,
         );
         // Per province: owner index in bits 0-14, colony flag in bit 15, state id in 16-31.
@@ -306,6 +307,7 @@ impl MapGpu {
             palette,
             palette_version: 0,
             table_rows,
+            provinces: data.province_count as usize + 1,
             no_near: vector::empty_targets(device, &near_layout),
             near: vector.map(|b| vector::VectorGpu::new(device, b, &view(&owners))),
             cities: cities::CitiesGpu::new(device, target, &near_layout),
@@ -320,10 +322,18 @@ impl MapGpu {
         self.near.as_ref().map(|n| n.buffers.clone())
     }
 
-    /// Replaces the colour of every province (map modes change only this table).
+    /// Replaces the colour of every province (map modes change only this table). The colours past
+    /// the provinces are those of the stripes (`lens::occupied_stripes`), in a row of their own at the end.
     pub fn set_palette(&self, queue: &wgpu::Queue, colors: &[[u8; 4]]) {
-        let mut table = vec![0u8; (TABLE_WIDTH * self.table_rows * 4) as usize];
+        let rows = self.table_rows + 1;
+        let mut table = vec![0u8; (TABLE_WIDTH * rows * 4) as usize];
+        let stripes = (TABLE_WIDTH * self.table_rows) as usize;
         for (i, c) in colors.iter().enumerate() {
+            let i = match i.checked_sub(self.provinces) {
+                Some(k) if k < TABLE_WIDTH as usize => stripes + k,
+                Some(_) => break,
+                None => i,
+            };
             table[i * 4..i * 4 + 4].copy_from_slice(c);
         }
         queue.write_texture(
@@ -337,11 +347,11 @@ impl MapGpu {
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(TABLE_WIDTH * 4),
-                rows_per_image: Some(self.table_rows),
+                rows_per_image: Some(rows),
             },
             wgpu::Extent3d {
                 width: TABLE_WIDTH,
-                height: self.table_rows,
+                height: rows,
                 depth_or_array_layers: 1,
             },
         );

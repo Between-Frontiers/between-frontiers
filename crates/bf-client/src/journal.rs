@@ -12,7 +12,7 @@
 //! constants or rules, never typed again here.
 
 use bf_sim::econ::Catalogue;
-use bf_sim::econ::construction::{Slow, least_weeks, want_over};
+use bf_sim::econ::construction::{Slow, least_weeks};
 use bf_sim::econ::money::{TARGET, deficit_room};
 use bf_sim::econ::public::{RESERVE_WEEKS, austerity};
 use bf_sim::econ::state::Market;
@@ -24,7 +24,9 @@ use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 use std::sync::Arc;
 
+use crate::campaign_view::CampaignView;
 use crate::forces_view::LevelsView;
+use crate::works_forecast::{Idle, Queue};
 
 mod bills;
 mod slump;
@@ -35,7 +37,7 @@ pub use slump::{
 /// Works the side panel lists one by one.
 pub const WORKS_LISTED: usize = 5;
 /// Weeks the estimate looks ahead; beyond it a work shows as "more than" this.
-pub const HORIZON_WEEKS: u32 = 520;
+pub const HORIZON_WEEKS: u32 = crate::works_forecast::HORIZON as u32;
 /// The journal opens the debt entry once the debt has taken this share of the deficit room
 /// the rule allows a country without debt. A choice of the journal, not of the simulation: the
 /// rule itself narrows the room gradually (`money::deficit_room`).
@@ -217,7 +219,14 @@ pub enum Kind {
     },
     /// FN4: the ships and aircraft that retire next January (from October).
     Aging,
+    /// The adult literacy campaign: under way, or possible where enough adults cannot read.
+    Campaign {
+        running: bool,
+    },
 }
+
+/// The id of the literacy campaign's entry.
+pub const LITERACY: &str = "literacy-campaign";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fiscal {
@@ -258,6 +267,7 @@ impl Kind {
             Kind::Gold => "gold".into(),
             Kind::Slump { .. } => "slump".into(),
             Kind::Aging => "aging".into(),
+            Kind::Campaign { .. } => LITERACY.into(),
         }
     }
 }
@@ -319,6 +329,8 @@ pub struct Entry {
     pub service: Option<crate::forces_view::ServiceView>,
     /// The economic crisis' entry, which has a page of its own.
     pub slump: Option<SlumpView>,
+    /// The literacy campaign's entry: its figures.
+    pub campaign: Option<Arc<CampaignView>>,
 }
 
 /// Works of one building, public or private, for the side panel: one line however many
@@ -341,6 +353,8 @@ pub struct WorkLine {
     pub weeks: Option<u32>,
     /// Waits for construction points: earlier works take the week's delivery first.
     pub waiting: bool,
+    /// Gets none while another holds its land.
+    pub stopped: bool,
 }
 
 /// The queue at a glance.
@@ -379,6 +393,13 @@ pub struct Journal {
     pub research: Vec<ResearchLine>,
     /// The levels of mobilization the forces' entry was last put to ([`Journal::with_levels`]).
     pub levels: Option<LevelsView>,
+    /// A nuclear programme was under way: beginning or ending one puts its entry in or out at once.
+    pub programme: bool,
+}
+
+/// Whether country `c` has a nuclear programme under way.
+pub fn programme_under_way(world: &GameWorld, c: usize) -> bool {
+    world.war.nuclear.of(c as u16).is_some_and(|p| p.share > 0)
 }
 
 impl Journal {
@@ -394,6 +415,20 @@ impl Journal {
             e.put_to(l);
         }
         j.levels = Some(l.clone());
+        Arc::new(j)
+    }
+
+    /// The journal with the literacy campaign's entry put to `campaign`: a command starts or stops
+    /// one within the month the rest was read in.
+    pub fn with_campaign(self: Arc<Self>, campaign: Option<&Arc<CampaignView>>) -> Arc<Self> {
+        let campaign = campaign.filter(|v| v.listed());
+        let now = self.entry(LITERACY).and_then(|e| e.campaign.as_ref());
+        if now == campaign {
+            return self;
+        }
+        let mut j = Self::clone(&self);
+        j.entries.retain(|e| e.id != LITERACY);
+        j.entries.extend(campaign.map(campaign_entry));
         Arc::new(j)
     }
 
@@ -437,6 +472,10 @@ pub struct Rules<'a> {
     pub conduct: Option<&'a bf_sim::war::support::Conduct>,
     /// The weeks of the monuments in works.
     pub slow: Slow<'a>,
+    /// The game's switches, for the dates of the works' queue, and what the works' screen read
+    /// last week's points as (`works_forecast`): both give a work the same date.
+    pub switches: &'a bf_sim::game::Switches,
+    pub trade: Option<crate::works_forecast::Trade>,
     /// The switch `crisis_works`: what may be ordered against an economic crisis.
     pub crisis_works: bool,
     /// How far above the gold floor lenders start to leave, as a share of it
@@ -459,10 +498,18 @@ pub fn read(world: &GameWorld, tag: Option<&str>, date: Date, rules: Rules<'_>) 
 pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -> Option<Journal> {
     let m = world.econ.markets.get(c)?;
     let mut entries = Vec::new();
-    let works = works(world, m, rules.catalogue, rules.slow);
+    let queue = Queue::read(
+        world,
+        c,
+        rules.catalogue,
+        rules.switches,
+        rules.slow,
+        rules.trade,
+    )?;
+    let works = works(world, &queue, rules.catalogue);
     works_entries(
         world,
-        m,
+        &queue,
         (rules.catalogue, rules.slow),
         &works,
         &mut entries,
@@ -518,6 +565,7 @@ pub fn read_country(world: &GameWorld, c: usize, date: Date, rules: Rules<'_>) -
         works,
         research,
         levels: None,
+        programme: programme_under_way(world, c),
     })
 }
 
@@ -904,6 +952,32 @@ fn programme_entry(
     out.push(e);
 }
 
+/// The literacy campaign: an agenda with one decision, to start or to stop. Its page draws its
+/// figures itself (`screens/campaign.rs`).
+fn campaign_entry(v: &Arc<CampaignView>) -> Entry {
+    let running = v.running();
+    let mut e = entry(
+        Kind::Campaign { running },
+        Tone::Neutral,
+        label("campaign-title"),
+        label("campaign-cause"),
+        Screen::Budget,
+    );
+    e.id = LITERACY.to_owned();
+    // The bar is of the school years done, each in January; only possible, there is none.
+    e.progress = running.then(|| {
+        let done = f32::from(v.years.saturating_sub(v.outlook.years_left));
+        (
+            done / f32::from(v.years.max(1)),
+            label("campaign-year")
+                .value("year", Value::Count(i64::from(v.year())))
+                .value("years", Value::Count(i64::from(v.years))),
+        )
+    });
+    e.campaign = Some(Arc::clone(v));
+    e
+}
+
 fn entry(kind: Kind, tone: Tone, title: Label, cause: Label, screen: Screen) -> Entry {
     Entry {
         id: String::new(),
@@ -920,6 +994,7 @@ fn entry(kind: Kind, tone: Tone, title: Label, cause: Label, screen: Screen) -> 
         screen,
         service: None,
         slump: None,
+        campaign: None,
     }
 }
 
@@ -1024,75 +1099,15 @@ fn gold_entry(
 // ---------------------------------------------------------------------------------------------
 // Works
 
-/// Points the builders delivered last week, as the queue's ask times the share of the
-/// construction demand the market met.
-fn weekly_points(m: &Market, cat: &Catalogue, slow: Slow<'_>) -> f64 {
-    let met = cat
-        .construction
-        .and_then(|g| m.buy_ratio.get(usize::from(g)))
-        .map_or(1.0, |r| f(*r));
-    let ask: f64 = m
-        .queue
-        .iter()
-        .map(|p| f(want_over(p, least_weeks(p, slow))))
-        .sum();
-    ask * met
-}
-
-/// Weeks each of the first `n` works needs at a steady weekly delivery, handed out in queue
-/// order as `construction::deliver` does.
-fn estimate(m: &Market, n: usize, weekly: f64, slow: Slow<'_>) -> Vec<(Option<u32>, bool)> {
-    let n = n.min(m.queue.len());
-    let mut left: Vec<f64> = m.queue.iter().map(|p| f(p.left)).collect();
-    let caps: Vec<f64> = m
-        .queue
-        .iter()
-        .map(|p| {
-            f(p.points
-                .mul_ratio(1, least_weeks(p, slow))
-                .max(Fixed::EPSILON))
-        })
-        .collect();
-    let mut out = vec![(None, false); n];
-    // The first week tells which works wait for points.
-    let mut first = weekly;
-    for (i, slot) in out.iter_mut().enumerate() {
-        slot.1 = first <= 0.0;
-        first -= caps[i].min(left[i]).max(0.0);
-    }
-    if weekly <= 0.0 {
-        return out;
-    }
-    for week in 1..=HORIZON_WEEKS {
-        let mut points = weekly;
-        for (i, l) in left.iter_mut().enumerate() {
-            if points <= 0.0 {
-                break;
-            }
-            if *l <= 0.0 {
-                continue;
-            }
-            let got = caps[i].min(*l).min(points);
-            points -= got;
-            *l -= got;
-            if *l <= 1e-9 && i < n && out[i].0.is_none() {
-                out[i].0 = Some(week);
-            }
-        }
-        if out.iter().all(|o| o.0.is_some()) {
-            break;
-        }
-    }
-    out
-}
-
-fn works(world: &GameWorld, m: &Market, cat: &Catalogue, slow: Slow<'_>) -> Works {
+fn works(world: &GameWorld, queue: &Queue, cat: &Catalogue) -> Works {
+    let (m, forecast) = (&queue.market, &queue.forecast);
     let public = m.queue.iter().filter(|p| p.public).count();
-    let weekly = weekly_points(m, cat, slow);
-    let estimates = estimate(m, m.queue.len(), weekly, slow);
     // One line per (building, public), in order of first appearance.
     let mut lines: Vec<(WorkLine, f64, Vec<u16>)> = Vec::new();
-    for (p, (weeks, waiting)) in m.queue.iter().zip(estimates) {
+    let dates = forecast.weeks.iter().zip(&forecast.idle);
+    for (p, (weeks, idle)) in m.queue.iter().zip(dates) {
+        let weeks = weeks.map(|w| w as u32);
+        let (waiting, stopped) = (*idle == Some(Idle::Behind), *idle == Some(Idle::Occupied));
         let state = state_of(world, p.region);
         let (points, left) = (f(p.points), f(p.left));
         match lines
@@ -1111,6 +1126,7 @@ fn works(world: &GameWorld, m: &Market, cat: &Catalogue, slow: Slow<'_>) -> Work
                     _ => None,
                 };
                 l.waiting |= waiting;
+                l.stopped |= stopped;
             }
             None => lines.push((
                 WorkLine {
@@ -1123,6 +1139,7 @@ fn works(world: &GameWorld, m: &Market, cat: &Catalogue, slow: Slow<'_>) -> Work
                     points,
                     weeks,
                     waiting,
+                    stopped,
                 },
                 left,
                 vec![state],
@@ -1222,18 +1239,18 @@ fn bottlenecks(m: &Market, cat: &Catalogue) -> Vec<Label> {
 
 fn works_entries(
     world: &GameWorld,
-    m: &Market,
+    queue: &Queue,
     (cat, slow): (&Catalogue, Slow<'_>),
     works: &Works,
     out: &mut Vec<Entry>,
 ) {
+    let (m, forecast) = (&queue.market, &queue.forecast);
     if m.queue.is_empty() {
         return;
     }
     let total = m.queue.len();
     let points: f64 = m.queue.iter().map(|p| f(p.points)).sum();
     let left: f64 = m.queue.iter().map(|p| f(p.left)).sum();
-    let weekly = weekly_points(m, cat, slow);
     let mut e = entry(
         Kind::Works,
         if works.bottlenecks.is_empty() {
@@ -1266,7 +1283,7 @@ fn works_entries(
     );
     e.forces.push(Force {
         label: label("journal-force-points"),
-        value: Some(Value::Count(weekly.round() as i64)),
+        value: Some(Value::Count(forecast.delivered.round() as i64)),
         helps: true,
     });
     for b in &works.bottlenecks {
@@ -1296,8 +1313,8 @@ fn works_entries(
     else {
         return;
     };
-    let estimate = estimate(m, i + 1, weekly, slow);
-    let (weeks, waiting) = estimate.get(i).copied().unwrap_or((None, true));
+    let weeks = forecast.weeks.get(i).copied().flatten();
+    let idle = forecast.idle.get(i).copied().flatten();
     let key = building_key(cat, p.kind);
     let state = state_of(world, p.region);
     let mut e = entry(
@@ -1336,10 +1353,11 @@ fn works_entries(
         value: Some(Value::Weeks(least_weeks(p, slow) as f64)),
         helps: false,
     });
-    let line = match (weeks, waiting) {
-        (Some(w), _) => label("journal-weeks-left").value("weeks", Value::Weeks(f64::from(w))),
-        (None, true) => label("journal-waiting"),
-        (None, false) => {
+    let line = match (weeks, idle) {
+        (Some(w), _) => label("journal-weeks-left").value("weeks", Value::Weeks(w as f64)),
+        (None, Some(Idle::Behind)) => label("journal-waiting"),
+        (None, Some(Idle::Occupied)) => label("works-stopped-occupied"),
+        (None, None) => {
             label("journal-weeks-beyond").value("weeks", Value::Weeks(f64::from(HORIZON_WEEKS)))
         }
     };
@@ -1378,21 +1396,22 @@ fn building_key(cat: &Catalogue, kind: u16) -> &str {
 // ---------------------------------------------------------------------------------------------
 // Research
 
-fn next_stage(s: Stage) -> Option<Stage> {
-    let i = Stage::ALL.iter().position(|x| *x == s)?;
-    Stage::ALL.get(i + 1).copied()
-}
-
 fn research(world: &GameWorld, c: usize, tree: Option<&TechTree>) -> Vec<ResearchLine> {
     let r = &world.research;
     let (Some(stages), Some(progress)) = (r.stage.get(c), r.progress.get(c)) else {
         return Vec::new();
     };
     let line = |t: usize, chosen: bool| {
+        let (stage, done) = (
+            *stages.get(t)?,
+            progress.get(t).copied().unwrap_or_default(),
+        );
+        let tech = tree.and_then(|tree| tree.techs.get(t));
+        let (stage, done) = tech.map_or((stage, done), |tech| tech.shown(stage, done));
         Some(ResearchLine {
             tech: t as u16,
-            toward: next_stage(*stages.get(t)?)?,
-            progress: progress.get(t).map_or(0.0, |p| f(*p) as f32),
+            toward: stage.next(tech.is_some_and(|tech| tech.taught))?,
+            progress: f(done) as f32,
             chosen,
             goal: None,
         })
@@ -1423,6 +1442,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     let (Some(first), Some(tree)) = (lines.first(), tree) else {
         return;
     };
+    let stage = |l: &ResearchLine| tree.stage_key(usize::from(l.tech), l.toward);
     let tech = |t: u16| {
         format!(
             "tech-{}",
@@ -1459,7 +1479,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
         e.milestones.push(Milestone {
             label: label("journal-research-milestone")
                 .arg("tech", Arg::Key(tech(l.tech)))
-                .key("stage", format!("tech-stage-{}", l.toward.key())),
+                .key("stage", format!("tech-stage-{}", stage(l))),
             reached: false,
             date: None,
             progress: Some(l.progress),
@@ -1467,8 +1487,7 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     }
     e.exit.push(
         Condition::new(
-            label("journal-research-exit")
-                .key("stage", format!("tech-stage-{}", first.toward.key())),
+            label("journal-research-exit").key("stage", format!("tech-stage-{}", stage(first))),
         )
         .measured(Value::Share(f64::from(first.progress)))
         .limit(Cmp::AtLeast, Value::Share(1.0))
@@ -1476,12 +1495,10 @@ fn research_entry(lines: &[ResearchLine], tree: Option<&TechTree>, out: &mut Vec
     );
     e.progress = Some((
         first.progress,
-        label("journal-research-progress")
-            .key("stage", format!("tech-stage-{}", first.toward.key())),
+        label("journal-research-progress").key("stage", format!("tech-stage-{}", stage(first))),
     ));
     e.completes = Some(
-        label("journal-research-completes")
-            .key("stage", format!("tech-stage-{}", first.toward.key())),
+        label("journal-research-completes").key("stage", format!("tech-stage-{}", stage(first))),
     );
     out.push(e);
 }
@@ -2129,18 +2146,6 @@ fn politics_entries(world: &GameWorld, c: usize, date: Date, p: &Politics, out: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bf_sim::econ::state::Project;
-
-    fn project(points: i64, left: i64, public: bool) -> Project {
-        Project {
-            region: 0,
-            kind: 0,
-            method: 0,
-            public,
-            points: Fixed::from_int(points),
-            left: Fixed::from_int(left),
-        }
-    }
 
     fn market(cash: i64, revenue: i64) -> Market {
         let mut m = Market::empty(0);
@@ -2149,22 +2154,6 @@ mod tests {
         m.budget.revenue = Fixed::from_int(revenue);
         m.gdp_last_year = Fixed::from_int(revenue * 52 * 5);
         m
-    }
-
-    #[test]
-    fn works_take_points_in_queue_order() {
-        let mut m = Market::empty(0);
-        // 2,600 points: at most 100 a week each.
-        m.queue = vec![project(2600, 2600, true), project(2600, 2600, false)];
-        // 150 a week: the first takes 100, the second 50 until the first is done.
-        let out = estimate(&m, 2, 150.0, None);
-        assert_eq!(out[0], (Some(26), false));
-        // 26 weeks at 50 (1,300), then 100 a week for 13 more.
-        assert_eq!(out[1], (Some(39), false));
-        // Nothing delivered: both wait, no estimate.
-        assert_eq!(estimate(&m, 2, 0.0, None), vec![(None, true), (None, true)]);
-        // 100 a week: the second gets nothing in the first week.
-        assert!(estimate(&m, 2, 100.0, None)[1].1);
     }
 
     #[test]

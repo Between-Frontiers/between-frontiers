@@ -2,11 +2,13 @@
 //! country labels painted by egui on top.
 
 pub mod banks;
+pub mod build_marks;
 pub mod canals;
 pub mod cities;
 pub mod city;
 pub mod forest;
 pub mod front_lines;
+pub mod garrison_marks;
 pub mod gpu;
 pub mod ground;
 pub mod landmark;
@@ -19,6 +21,7 @@ pub mod state_borders;
 pub mod table;
 pub mod theatre_ink;
 pub mod theatres;
+pub mod trade_marks;
 pub mod trade_routes;
 pub mod vector;
 pub mod water;
@@ -786,6 +789,10 @@ pub struct MapResponse {
     /// The monument of 1925 whose drawing is under the pointer, when the cities show.
     pub hovered_landmark: Option<landmark::Standing>,
     pub clicked_sea: bool,
+    /// The object on the table under the pointer, and the one clicked, while they answer
+    /// ([`MapView::desk_answers`]). What is under it on the map is then neither.
+    pub hovered_desk: Option<table::Object>,
+    pub clicked_desk: Option<table::Object>,
     /// The camera is so far back that the pointer means the country, not one of its states.
     pub far: bool,
     /// Where the pointer is over the map, in texels, on land or at sea.
@@ -867,7 +874,11 @@ pub struct MapView {
     pub rails: rails::Rails,
     pub wires: power_lines::Wires,
     systems: state_borders::SystemsInk,
+    build: build_marks::BuildInk,
+    /// The lens in use when the one of trade opened.
+    trade_before: Option<lens::Lens>,
     pub fronts: front_lines::FrontInk,
+    pub garrisons: garrison_marks::GarrisonInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -876,6 +887,10 @@ pub struct MapView {
     pub tilt: bool,
     /// What the objects on the table say.
     pub desk: table::Desk,
+    /// Whether those objects answer the mouse: in a campaign, with nothing over the map and no
+    /// other use of its clicks.
+    pub desk_answers: bool,
+    stir: table::Stir,
     stop: Stop,
     /// Map mode.
     pub lens: lens::Lens,
@@ -906,13 +921,18 @@ impl MapView {
             table: true,
             tilt: true,
             desk: table::Desk::default(),
+            desk_answers: false,
+            stir: table::Stir::default(),
             stop: Stop::default(),
             cities: cities::Cities::default(),
             zones: zones::Zones::default(),
             rails: rails::Rails::default(),
             wires: power_lines::Wires::default(),
             systems: Default::default(),
+            build: Default::default(),
+            trade_before: None,
             fronts: Default::default(),
+            garrisons: Default::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -1142,6 +1162,27 @@ impl MapView {
         camera.clamp(map, view);
         camera.lean(map, view, tilt);
         let camera = *camera;
+        self.stir.over = None;
+        if self.desk_answers && mode == MapMode::Interactive && camera.shows_table(map, rect) {
+            let on = |p| table::at(&camera, rect, map, self.desk.year, p);
+            if let Some(object) = hover.filter(|_| !response.dragged()).and_then(on) {
+                (out.hovered_desk, self.stir.over) = (Some(object), Some(object));
+                (out.hovered_province, out.hovered_at) = (None, None);
+                if object.leads() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+            }
+            if response.clicked()
+                && let Some(object) = response.interact_pointer_pos().and_then(on)
+            {
+                out.clicked_desk = Some(object);
+                (out.clicked_province, out.clicked_at) = (None, None);
+                (out.clicked_monument, out.clicked_sea) = (None, false);
+                if !object.leads() {
+                    self.stir.played = Some((object, now));
+                }
+            }
+        }
         if matches!(mode, MapMode::Annotate { .. }) {
             let texel = |p: Pos2| camera.to_texel(rect, p);
             // The response locks the context too: read it before the input, not inside it.
@@ -1301,7 +1342,10 @@ impl MapView {
             let painter = ui.painter().with_clip_rect(rect);
             t.paint(&painter, rect, &camera, self.selected_theatre);
         }
-        if self.show_labels {
+        if mode == MapMode::Interactive {
+            self.paint_occupied(ui, rect, &camera, (world, map));
+        }
+        if self.show_labels && self.lens != lens::Lens::Trade {
             // From afar the theatres are named, and up close the countries.
             if let Some(t) = theatres.filter(|_| out.far) {
                 let painter = ui.painter().with_clip_rect(rect);
@@ -1326,8 +1370,15 @@ impl MapView {
         if on_systems {
             power_lines::paint_marks(ui, rect, &camera, (world, map), &self.wires);
         }
+        if self.lens == lens::Lens::Build {
+            self.paint_build(ui, rect, &camera, world, &out);
+        }
+        if self.lens == lens::Lens::Trade {
+            self.paint_trade(ui, rect, &camera, (world, map), names, &out);
+        }
         if mode == MapMode::Interactive {
             self.paint_fronts(ui, rect, &camera, (world, map), &mut out);
+            self.paint_garrisons(ui, rect, &camera, (world, map), out.far);
         }
         out
     }
@@ -1392,7 +1443,7 @@ impl MapView {
     /// What lies on the table, over the edge of the map.
     pub fn paint_table(&self, ui: &Ui, rect: Rect, map: &MapData) {
         if let Some(camera) = self.camera.filter(|c| c.shows_table(map, rect)) {
-            table::paint(ui, rect, &camera, map, &self.desk);
+            table::paint(ui, rect, &camera, map, &self.desk, &self.stir);
         }
     }
 
@@ -1426,7 +1477,8 @@ impl MapView {
     /// down or up, still inside the `tall` of the country; where it was if nothing is free.
     fn clear_of_fronts(&self, rect: Rect, camera: &Camera, r: Rect, tall: f32) -> Rect {
         let shown = matches!(self.lens, lens::Lens::Political | lens::Lens::Fronts);
-        if !shown || !self.fronts.covers(rect, camera, r) {
+        let covered = |r: Rect| self.fronts.covers(rect, camera, r) || self.garrisons.covers(r);
+        if !shown || !covered(r) {
             return r;
         }
         let step = r.height() * 0.5;
@@ -1434,7 +1486,7 @@ impl MapView {
         (1..=far)
             .flat_map(|k| [f32::from(k), -f32::from(k)])
             .map(|k| r.translate(Vec2::new(0.0, k * step)))
-            .find(|r| !self.fronts.covers(rect, camera, *r))
+            .find(|r| !covered(*r))
             .unwrap_or(r)
     }
 

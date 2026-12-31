@@ -24,6 +24,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | A7 | change over time | a line; only with two stored years or more; one measure per axis, never two axes | `Trend` |
 | A7b | what changes within a year or two and is compared with the same months a year before | a line month by month, as a change, with the months compared shaded at both ends, the limit dashed and a mark where something happened; nothing until there are the months of both ends | `Months` |
 | A8 | the same value in every item | a single line ("All classes · 6.50"); never N equal bars | `figures::RankedBars` with `all` |
+| A8b | the same measure of several items that differ by little (children per woman by class) | a dot per item on one axis, from the least to the most and not from zero, with the mean marked; no bars, which would come out nearly alike | `figures::dots` |
 | A9 | progress towards a threshold | a bar with the threshold marked and "N to go" | `figures::Threshold` |
 | A9b | signs that light an alarm by a rule with "or" and "and" | one row each: now and lights at, in columns; the rule written between the rows; the lit one has an icon and the word; what only goes along stays out of the table | `signs` |
 | A10 | before against after, or alternatives against the one in force (law, treaty, method) | aligned columns; what is in force and what is proposed have their own mark; the difference with its sign. Columns of one family share a head (`Head::over`), the base of a percentage is in the tip of the head, and the columns that do not fit go on in another table below: none is left out. An option that waits for something has a padlock in place of the ring, and under its name what it waits for, as a link (`CompareRow::needs`). The head stays at the top while the rows scroll | `figures::compare` |
@@ -42,6 +43,7 @@ Where the table names no module, the component is at the root of the kit; those 
 | B5 | the text says where to do something | it becomes a link or a button, never a sentence | `link`, `warn_link`, `Button` |
 | B6 | the text only repeats the label | it goes away | |
 | B7 | any text | exists in both languages with the same meaning | |
+| B8 | the text explains what a button will do | it is the button's tip; fixed text only for how things stand now or for a block, with the action that solves it | `on_hover_text`, `tooltip_text` |
 
 **Pending in B3:** the tip opens under the mouse. Opening it from the keyboard focus and by touch does not
 work on every screen yet.
@@ -85,10 +87,11 @@ C7 is for charts with many marks.
 |---|---|
 | F1 | Mid-century paper and dossier. Colour, size, space and radius come only from `tokens` and `palette`; a screen has no literal colour or measure. Colours and type sizes are kept by `tests/style_tokens.rs`. Literal spaces and widths: **pending**. |
 | F2 | Colour by its job. Identity: `palette::SERIES`, in a fixed order, five at most. Size: a single colour. Good and bad: reserved colours, always with a sign, an icon or a label. Text never takes the colour of the series. |
-| F2b | The ring of the red pen is only for the open page (`page_tabs`). A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`; `warn_row` when the whole row leads to it), or the sign of the number. |
+| F2b | The ring of the red pen is for the open page (`page_tabs`) and, in a strip of methods, for the one the government fixed (`methods::strip`); for nothing else. A filter, a mode or a value in force has a thick underline in the common ink (`segmented`). What goes wrong has an icon and words in red (`warn`; `warn_row` when the whole row leads to it), or the sign of the number. |
 | F3 | Our own engraved icons first. Photographs only from the public domain or CC0, with a file of sources. |
 | F4 | Another game's mechanics may inspire; its drawing is not copied. |
 | F5 | A group of laws has an emblem (`areas::paint`): one solid figure in one ink, read at 24 px, in its row of the list and nowhere else. It copies no emblem that exists and is no political symbol. What is chosen on the left is not named again in the middle. No empty frame waits for a photograph. |
+| F6 | The production methods of a building are a strip of symbols (`methods::strip`), one engraving each, the same wherever the building is listed. How each stands has a sign besides its colour: a full square in use, the red ring fixed by the government, an outline available, a padlock without the technology, an alarm short of an input. What a choice changes is in its card, under the pointer, with the keyboard on the symbol and in place with "see". |
 
 The five colours of `SERIES` were checked on the sheet, in that order: each stands apart from its neighbour
 for a reader who cannot tell red from green too, and all have a contrast of 3:1 with the paper.
@@ -155,7 +158,7 @@ These hold over A to I where they disagree.
 | J10 | I9 | the reason why something is off is the same text at every resolution |
 | J11 | I11 | the prints include the worst case combined: full, with an error and with a line open at once |
 | J12 | C3 | what "see numbers" opens does not repeat what is already in sight |
-| J13 | new | changing tab or folder, or opening a detail, does not change the size or the place of the window, nor the height of the fixed area: the control stays under the pointer. What expands in the fixed area opens over it. Every Government folder opens 1040 wide, centred, as tall as the screen leaves, up to 900; the laws alone are up to 1440 wide, over the same middle. On a large sheet the letters and the rows grow (`surface::roomy`) instead of leaving bare paper. One exception: on a tall screen (900 px or more) the Government folder is as tall as what it holds, up to 900: what opens and closes in it moves only its foot |
+| J13 | new | changing tab or folder, or opening a detail, does not change the size or the place of the window, nor the height of the fixed area: the control stays under the pointer. What expands in the fixed area opens over it. One folder is open at a time: another one, from the rack, its key or a link, takes the place of the open one; the open one's icon or key closes it, and so does Escape. What was being made in the one that left is there when it comes back. They all open with the same middle and the same top, whatever their width: that of the room beside the rack, which always shows and answers, or the one the player left the last folder dragged or resized with. A wide one that does not fit there is pushed into the screen, and the next narrow one is back in place. Resized by its corner, a window keeps its left and its top. A window moves by all that is not a control: its paper, its edge, its page tabs and the mark at its top, which two clicks put back; it may leave the screen in part, never out of reach nor over the rack; 1040 wide and as tall as the screen leaves, up to 900. The laws and the table of an agreement grow to both sides up to 1440, and the research takes all the width beside the rack. Opening a folder ends a choice on the map and the lens of works. Test: `one_folder`. On a large sheet the letters and the rows grow (`surface::roomy`) instead of leaving bare paper. One exception: on a tall screen (900 px or more) the Government folder is as tall as what it holds, up to 900: what opens and closes in it moves only its foot |
 | J14 | new | a selection and a scale of outcomes do not share a colour: a choice is in the common ink (F2b) |
 | J15 | new | text of at least 13 px at 1280 × 720. **Pending**: no test measures it |
 | J16 | new | the main button loses its emphasis when a refusal is expected |
@@ -185,3 +188,19 @@ These hold over A to J where they disagree.
 | K17 | A10 | a ladder of generations: the one an order gets under a thick band, the next with what changes and its sign, the rest only by name. A type of one generation has no ladder | `orders::ladder` |
 | K18 | F2, K6 | an order under way: type and origin, amount, how far or why it is stopped, month of delivery, each in its column. The head counts the stopped ones, also when closed | `orders::Queued`, `orders::queued_heads` |
 | K19 | I6, H8 | what limits or delays an order is beside its numbers and never pushes the button: danger ink for what cuts it, common ink for a delay | `orders::notice` |
+
+## L. Long lists
+
+These hold over A to K where they disagree.
+
+| # | When | Then | Component |
+|---|---|---|---|
+| L1 | a list may pass twenty items | it has a search by name that leaves accents aside, a filter where the items differ in kind, an order and the count "12 of 160". No exception: a grouped list keeps its groups and gains the search and at least "the game's order" and "A to Z" | `list::tools`; in a screen, `list_tools::ListTools` |
+| L2 | the list holds twenty items or fewer now | the tools stay out, unless one of them is in use | `ListTools` |
+| L3 | the search or the filter leaves nothing | it says so and offers "Clear"; the order stays | `list::none` |
+| L4 | the items are also picked on the map | the search holds for both | `list_tools::finds` |
+| L5 | a line out of sight is marked or picked | the mark stays and the last button states the whole reach (K12) | |
+| L6 | a list is cut in the code | it says how many are left out, never in silence | |
+
+Ratchet (`crates/bf-client/tests/long_lists.rs`): each file of `screens/` declares the long lists it draws,
+and the ones that still lack the tools only go down.

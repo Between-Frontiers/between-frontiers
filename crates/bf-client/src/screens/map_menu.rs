@@ -641,9 +641,8 @@ pub fn open(line: Line, place: Place, snap: &Snapshot, world: &World) -> Option<
         Line::Peace => {
             let me = me?;
             let leader = enemy_leader(snap, &me, &tag)?;
-            let mut w = agendas(journal::TABLE.to_owned());
-            w.table = treaty_table::TableUi::peace(&me, leader);
-            Opened::Journal(w)
+            let table = snap.treaty_table.as_deref();
+            Opened::Journal(journal::Window::peace(table, &me, leader))
         }
         Line::Tariff => {
             let mut w = government::Window {

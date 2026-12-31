@@ -53,10 +53,12 @@ fn households_by_profession() {
             h.query_by_label_contains(title).map(|n| n.rect())
         };
         found(&h).expect("the section");
+        h.get_by_label_contains(title).click();
+        settle(&mut h);
         h.get_by_label_contains(title).scroll_to_me();
         settle(&mut h);
         shot(&mut h, "households", &format!("330-households-{tag}"));
-        let at = found(&h).expect("the section").left_bottom() + egui::vec2(60.0, 32.0);
+        let at = found(&h).expect("the section").left_bottom() + egui::vec2(60.0, 40.0);
         h.event(egui::Event::PointerMoved(at));
         settle(&mut h);
         shot(&mut h, "households", &format!("331-households-tip-{tag}"));

@@ -13,11 +13,9 @@ use bf_ui_kit::tokens::{color, radius, size, space};
 use egui::{Pos2, Rect, Sense, Ui, Vec2};
 
 use super::journal::{one_line, text, tone_color, value};
-use crate::crisis_view::Role;
 use crate::journal::{Journal, Value, WorkLine};
 use crate::sim::Snapshot;
 use crate::world::World;
-use bf_sim::war::Stage;
 
 pub const WIDTH: f32 = 300.0;
 const HEADER_H: f32 = 30.0;
@@ -48,20 +46,11 @@ impl Default for Fold {
 pub struct Response {
     pub open_budget: bool,
     pub open_research: bool,
+    /// Opens the research on this technology, with the state's order beside it.
+    pub open_technology: Option<u16>,
     /// Opens the journal, on this entry when given.
     pub open_journal: Option<Option<String>>,
     pub unpin: Option<String>,
-    /// IU3: opens the journal on the forces' agenda with the mobilization asked, waiting for
-    /// its confirmation.
-    pub ask_mobilize: bool,
-    /// Opens the war window.
-    pub open_war: bool,
-    /// Opens the government on the forces tab.
-    pub open_forces: bool,
-    /// Opens the government on the money tab.
-    pub open_money: bool,
-    /// Opens the journal on the historical track.
-    pub open_history: bool,
 }
 
 pub struct Sources<'a> {
@@ -73,9 +62,6 @@ pub struct Sources<'a> {
     pub pinned: &'a [String],
     /// Sections shown, in order (`tiles::SECTIONS` keys).
     pub sections: &'a [&'static str],
-    /// FN15 (`Switches::ai_agreements`): the proposals waiting for the player's answer are
-    /// warned of above the sections.
-    pub proposals: bool,
 }
 
 /// Shows the panel between `top` and `bottom`, at the left of `screen`.
@@ -143,19 +129,6 @@ pub fn show(ui: &mut Ui, rect: Rect, src: Sources<'_>, fold: &mut Fold) -> Respo
         .show(ui, |ui| {
             ui.set_max_width(inner.width() - 10.0);
             let content_top = ui.min_rect().top();
-            crises(ui, &src, &mut out);
-            economic_crisis(ui, &src, &mut out);
-            rationed(ui, &src, &mut out);
-            rival_mobilized(ui, &src, &mut out);
-            against_us(ui, &src, &mut out);
-            if src.proposals {
-                proposals(ui, &src, &mut out);
-            }
-            folder_offers(ui, &src, &mut out);
-
-            partner_left(ui, &src, &mut out);
-            crowd(ui, &src, &mut out);
-            characters(ui, &src, &mut out);
             // The sections the player keeps, in their order.
             for section in src.sections {
                 match *section {
@@ -189,22 +162,7 @@ fn fold_header(ui: &mut Ui, title: &str, open: bool, big: bool, cmd: &'static st
     };
     let tint = if big { color::TEXT } else { color::TEXT_MUTED };
     let (rect, arrow) = ui.allocate_exact_size(Vec2::new(10.0, 16.0), Sense::click());
-    let c = rect.center();
-    let tri = if open {
-        vec![
-            c + Vec2::new(-4.0, -2.0),
-            c + Vec2::new(4.0, -2.0),
-            c + Vec2::new(0.0, 3.0),
-        ]
-    } else {
-        vec![
-            c + Vec2::new(-2.0, -4.0),
-            c + Vec2::new(3.0, 0.0),
-            c + Vec2::new(-2.0, 4.0),
-        ]
-    };
-    ui.painter()
-        .add(egui::Shape::convex_polygon(tri, tint, egui::Stroke::NONE));
+    bf_ui_kit::fold_mark(ui.painter(), rect.center(), open, tint);
     let r = ui.add(
         egui::Label::new(egui::RichText::new(label).font(font).color(tint))
             .sense(Sense::click())
@@ -314,6 +272,7 @@ fn work_text(src: &Sources<'_>, w: &WorkLine) -> (String, String) {
             "outliner-weeks",
             &[("weeks", Arg::String(i18n.int(i64::from(n))))],
         ),
+        None if w.stopped => i18n.tr("works-stopped-occupied"),
         None if w.waiting => i18n.tr("outliner-waiting"),
         None => i18n.tr_args(
             "outliner-weeks-beyond",
@@ -452,11 +411,7 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
         Some(r) if r.focus.is_some() => {
             let t = r.focus.unwrap_or(0);
             let stage = r.stages.get(usize::from(t)).copied().unwrap_or_default();
-            let next = bf_sim::research::Stage::ALL
-                .iter()
-                .skip_while(|s| **s != stage)
-                .nth(1)
-                .copied();
+            let next = stage.next(tree.is_taught(usize::from(t)));
             next.map(|n| {
                 (
                     t,
@@ -522,7 +477,10 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
             .get(usize::from(t))
             .map(|t| i18n.tr(&format!("tech-{}", t.key)))
             .unwrap_or_default();
-        let stage = i18n.tr(&format!("tech-stage-{}", toward.key()));
+        let stage = i18n.tr(&format!(
+            "tech-stage-{}",
+            tree.stage_key(usize::from(t), toward)
+        ));
         let right = format!(
             "{} · {}",
             stage,
@@ -538,6 +496,41 @@ fn research(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response)
         let typed = keys::item(ui, 'Z', format!("outliner.research.{name}"), "R", resp.rect);
         if resp.clicked() || typed {
             out.open_research = true;
+        }
+    }
+    ordered(ui, src, tree, out);
+}
+
+/// The technologies the state pays for: an order and a public programme, each as far as it is.
+fn ordered(ui: &mut Ui, src: &Sources<'_>, tree: &TechTree, out: &mut Response) {
+    let i18n = src.i18n;
+    let Some(v) = (src.snap.research.as_ref()).and_then(|r| r.orders.as_deref()) else {
+        return;
+    };
+    let both = [
+        ("order", "outliner-order-tip", &v.order),
+        ("programme", "outliner-programme-tip", &v.programme),
+    ];
+    for (id, tip, o) in both {
+        let Some(o) = o else { continue };
+        let t = usize::from(o.tech);
+        let (at, done) = v.shown(tree, t);
+        let Some(next) = at.next(tree.is_taught(t)) else {
+            continue;
+        };
+        let name = i18n.tr(&format!("tech-{}", tree.techs[t].key));
+        let stage = i18n.tr(&format!("tech-stage-{}", tree.stage_key(t, next)));
+        let done = done.to_f64_lossy();
+        let right = format!("{stage} · {}", value(i18n, Value::Share(done)));
+        let left = i18n.tr_args("outliner-order", &[("tech", Arg::String(name.clone()))]);
+        let (rect, resp) = row(ui, 24.0, &left);
+        paint_line(ui, rect, &left, &right, Some(done as f32), color::ACCENT);
+        let spent = crate::text::money_short(i18n, o.spent.to_f64_lossy());
+        let args = [("tech", Arg::String(name)), ("spent", Arg::String(spent))];
+        let resp = resp.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr_args(tip, &args)));
+        let typed = keys::item(ui, 'Z', format!("outliner.{id}"), "O", resp.rect);
+        if resp.clicked() || typed {
+            out.open_technology = Some(o.tech);
         }
     }
 }
@@ -645,438 +638,6 @@ fn pinned(ui: &mut Ui, src: &Sources<'_>, fold: &mut Fold, out: &mut Response) {
     }
 }
 
-/// FN15: each proposal waiting for the player's answer at the negotiation table: who proposes
-/// what, and the weeks left; the click opens it in the journal.
-fn proposals(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let Some(table) = src.snap.treaty_table.as_deref() else {
-        return;
-    };
-    let i18n = src.i18n;
-    let today = src.snap.date;
-    for l in &table.incoming {
-        let mut kinds: Vec<String> = Vec::new();
-        for c in &l.weighed.proposal.clauses {
-            let k = i18n.tr(&format!("clause-{}", c.kind.key()));
-            if !kinds.contains(&k) {
-                kinds.push(k);
-            }
-        }
-        let title = i18n.tr_args(
-            "outliner-proposal",
-            &[
-                (
-                    "country",
-                    Arg::String(crate::text::country_name(i18n, &l.from)),
-                ),
-                (
-                    "article",
-                    Arg::String(crate::text::country_article(i18n, &l.from)),
-                ),
-                ("kinds", Arg::String(kinds.join(", "))),
-            ],
-        );
-        let weeks = ((l.deadline.to_days() - today.to_days()).max(0) + 6) / 7;
-        let line = i18n.tr_args(
-            "outliner-proposal-line",
-            &[
-                ("weeks", Arg::String(i18n.int(weeks))),
-                ("count", Arg::Num(weeks as f64)),
-            ],
-        );
-        let resp = notice(ui, &title, &line, color::ACCENT);
-        let typed = keys::item(
-            ui,
-            'Z',
-            format!("outliner.proposal.{}", l.id),
-            "A",
-            resp.rect,
-        );
-        if resp.clicked() || typed {
-            out.open_journal = Some(Some(format!("{}{}", super::journal::RECEIVED, l.id)));
-        }
-    }
-}
-
-/// Each act a folder of the government asks the player to sign, and why; the click opens it in the
-/// journal.
-fn folder_offers(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let folder = src
-        .snap
-        .government
-        .as_deref()
-        .and_then(|g| g.folder.as_ref());
-    for o in folder.iter().flat_map(|f| &f.offers) {
-        let title = super::folder_offer::title(src.i18n, o);
-        let line = src.i18n.tr("outliner-folder-offer");
-        let resp = notice(ui, &title, &line, color::ACCENT);
-        let id = o.id();
-        let typed = keys::item(ui, 'Z', format!("outliner.offer.{id}"), "F", resp.rect);
-        if resp.clicked() || typed {
-            out.open_journal = Some(Some(format!("{}{id}", super::journal::OFFER)));
-        }
-    }
-}
-
-/// A notice above the sections: a bar in `tint`, the title and a line under it, cut to the panel
-/// with the whole text in the tip.
-fn notice(ui: &mut Ui, title: &str, line: &str, tint: egui::Color32) -> egui::Response {
-    let (rect, resp) = row(ui, 40.0, title);
-    paint_notice(ui, rect, resp, [title, line], tint)
-}
-
-/// A notice with nothing behind it: read, not clicked.
-fn told(ui: &mut Ui, title: &str, line: &str, tint: egui::Color32) {
-    let size = Vec2::new(ui.available_width(), 40.0);
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::hover());
-    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, title));
-    paint_notice(ui, rect, resp, [title, line], tint);
-}
-
-/// Draws a notice in `rect`; the hover gives both texts whole when one had to be cut.
-fn paint_notice(
-    ui: &Ui,
-    rect: Rect,
-    resp: egui::Response,
-    [title, line]: [&str; 2],
-    tint: egui::Color32,
-) -> egui::Response {
-    ui.painter().rect_filled(
-        Rect::from_min_size(rect.min + Vec2::new(0.0, 3.0), Vec2::new(3.0, 14.0)),
-        radius::HAIR,
-        tint,
-    );
-    let body = Rect::from_min_max(rect.min + Vec2::new(10.0, 0.0), rect.max);
-    let first = Rect::from_min_size(body.min, Vec2::new(body.width(), 22.0));
-    let mut cut = paint_line(ui, first, title, "", None, tint);
-    let (font, width) = (sans(size::CAPTION), body.width());
-    let (g, line_cut) = one_line(ui.painter(), line, font, color::TEXT_MUTED, width);
-    cut |= line_cut;
-    ui.painter()
-        .galley(body.min + Vec2::new(0.0, 18.0), g, color::TEXT_MUTED);
-    if cut {
-        resp.on_hover_text(bf_ui_kit::tooltip_text(&format!("{title}\n{line}")))
-    } else {
-        resp
-    }
-}
-
-/// A country at the head of a sentence: its name and the article, which gives the verb's number.
-fn named(i18n: &I18n, key: &'static str, tag: &str) -> [(&'static str, Arg<'static>); 2] {
-    [
-        (key, Arg::String(crate::text::country_name(i18n, tag))),
-        (
-            "article",
-            Arg::String(crate::text::country_article(i18n, tag)),
-        ),
-    ]
-}
-
-/// What a crisis or an ally asks of the player and nobody else answers: a demand on the country,
-/// a refused demand of its own, which waits for as long as the player does nothing, and a call to
-/// a war. Then the wars, with the way to their window.
-fn crises(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let Some(v) = src.snap.crises.as_deref() else {
-        return;
-    };
-    let i18n = src.i18n;
-    let danger = tone_color(crate::journal::Tone::Danger);
-    let weeks = |key: &str, n: u16| {
-        let n = f64::from(n);
-        i18n.tr_args(key, &[("weeks", Arg::Num(n))])
-    };
-    for l in &v.crises {
-        let (title, line) = match (l.role, l.stage) {
-            (Role::Target, Stage::Waiting) => (
-                "outliner-crisis-answer",
-                weeks("outliner-answer-line", l.weeks_left),
-            ),
-            (Role::Demander, Stage::Refused) => (
-                "outliner-crisis-refused",
-                i18n.tr("outliner-crisis-refused-line"),
-            ),
-            _ => continue,
-        };
-        let title = i18n.tr_args(title, &named(i18n, "rival", l.rival()));
-        let resp = notice(ui, &title, &line, danger);
-        let typed = keys::item(ui, 'Z', format!("outliner.crisis.{}", l.id), "C", resp.rect);
-        if resp.clicked() || typed {
-            out.open_journal = Some(Some(format!("{}{}", super::journal::CRISIS, l.id)));
-        }
-    }
-    for c in &v.calls {
-        let title = super::crisis::call_label(i18n, c);
-        let line = weeks("outliner-answer-line", c.weeks_left);
-        let resp = notice(ui, &title, &line, danger);
-        let typed = keys::item(ui, 'Z', format!("outliner.call.{}", c.war), "H", resp.rect);
-        if resp.clicked() || typed {
-            out.open_journal = Some(Some(format!("{}{}", super::journal::CALL, c.war)));
-        }
-    }
-    for w in &v.wars {
-        let (ours, theirs) = if w.side_a.contains(&v.me) {
-            (&w.side_a, &w.side_b)
-        } else {
-            (&w.side_b, &w.side_a)
-        };
-        let title = i18n.tr_args(
-            "outliner-war",
-            &[(
-                "enemy",
-                Arg::String(super::journal::war_side(i18n, "b", theirs)),
-            )],
-        );
-        let line = if ours.len() > 1 {
-            let allies = Arg::Num((ours.len() - 1) as f64);
-            i18n.tr_args("outliner-war-allies", &[("allies", allies)])
-        } else {
-            i18n.tr("outliner-war-line")
-        };
-        let resp = notice(ui, &title, &line, danger);
-        let typed = keys::item(ui, 'Z', format!("outliner.war.{}", w.id), "G", resp.rect);
-        if resp.clicked() || typed {
-            out.open_war = true;
-        }
-    }
-}
-
-/// MU1: a warning under the wars while the front's ammunition is rationed, which opens the forces
-/// tab, where the depot and its purchases are. Only with `depot_ammunition` (the view reads the
-/// ammunition only then).
-fn rationed(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let war = src.snap.war.as_deref();
-    let Some(a) = war.and_then(|v| v.ammunition.as_ref().filter(|a| a.rationed)) else {
-        return;
-    };
-    let i18n = src.i18n;
-    let share = crate::text::pct_text(i18n, i18n.decimal((a.share * 100.0).min(99.0), 0));
-    let line = i18n.tr_args("outliner-ammo-line", &[("share", Arg::String(share))]);
-    let title = i18n.tr("outliner-ammo");
-    let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Danger));
-    let typed = keys::item(ui, 'Z', "outliner.ammo".into(), "B", resp.rect);
-    if resp.clicked() || typed {
-        super::forces::open_page(ui.ctx(), super::forces::Page::Supplies);
-        out.open_forces = true;
-    }
-}
-
-/// IU3: a warning above the sections when the rival of a crisis of the player's stands
-/// mobilized and the player does not, with the way to mobilize (the journal's decision, asked
-/// and waiting for its confirmation) when the country has forces or a reserve. Only with the
-/// crisis switch on.
-fn rival_mobilized(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let Some(crises) = src.snap.crises.as_deref() else {
-        return;
-    };
-    let i18n = src.i18n;
-    // The forces' agenda holds the decision; a country without forces or reserve has none.
-    let can = src
-        .snap
-        .journal
-        .as_deref()
-        .is_some_and(|j| j.entry("forces").is_some());
-    for l in crises.crises.iter().filter(|l| l.rival_mobilized()) {
-        let title = i18n.tr_args("outliner-rival-mobilized", &named(i18n, "rival", l.rival()));
-        let line = i18n.tr(if can {
-            "outliner-rival-mobilized-line"
-        } else {
-            "outliner-rival-mobilized-none"
-        });
-        let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Warning));
-        if can {
-            let typed = keys::item(ui, 'Z', format!("outliner.rival.{}", l.id), "M", resp.rect);
-            if resp.clicked() || typed {
-                out.ask_mobilize = true;
-            }
-        }
-    }
-}
-
-/// H5 and H6: a warning above the sections for every agenda that came to hold and every popular
-/// pressure for war that began or grew against the player's country in the last twelve months,
-/// which opens the historical track.
-fn against_us(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    use crate::history_view::AlertKind;
-    let Some(h) = src.snap.history.as_deref() else {
-        return;
-    };
-    let i18n = src.i18n;
-    for a in &h.alerts {
-        let weight = Arg::String(super::history::signed(i18n, a.share));
-        let country = Arg::String(crate::text::country_name(i18n, &a.by));
-        let (title, line, letter) = match &a.what {
-            AlertKind::Agenda(name) => (
-                "outliner-agenda-against",
-                i18n.tr_args(
-                    "outliner-agenda-against-line",
-                    &[
-                        ("name", Arg::String(super::history::text_of(i18n, name))),
-                        ("weight", weight),
-                    ],
-                ),
-                "A",
-            ),
-            AlertKind::Push => (
-                "outliner-push-against",
-                i18n.tr_args("outliner-push-against-line", &[("weight", weight)]),
-                "P",
-            ),
-            AlertKind::PushGrew => (
-                "outliner-push-against",
-                i18n.tr_args("outliner-push-against-grew", &[("weight", weight)]),
-                "P",
-            ),
-        };
-        let title = i18n.tr_args(title, &[("country", country)]);
-        let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Warning));
-        let id = format!("outliner.against.{letter}.{}", a.by);
-        let typed = keys::item(ui, 'Z', id, letter, resp.rect);
-        if resp.clicked() || typed {
-            out.open_history = true;
-        }
-    }
-}
-
-/// H7: a notice for every historical character who appeared or died in the last twelve months, the
-/// player's first, which opens the historical track.
-fn characters(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    use crate::characters_view::CharacterRole;
-    let Some(h) = src.snap.history.as_deref() else {
-        return;
-    };
-    let i18n = src.i18n;
-    for c in &h.characters {
-        let Some((_, died)) = c.news(h.month) else {
-            continue;
-        };
-        let title = i18n.tr_args(
-            if died {
-                "outliner-character-died"
-            } else {
-                "outliner-character-appeared"
-            },
-            &[("name", Arg::String(c.name.clone()))],
-        );
-        let country = crate::text::country_name(i18n, &c.tag);
-        // Short, so that the name of what it leads is not cut.
-        let led = |key: &str, name: String| i18n.tr_args(key, &[("name", Arg::String(name))]);
-        let role = match &c.role {
-            CharacterRole::Agitator(m) => led(
-                "outliner-character-movement",
-                i18n.tr(&format!("movement-{m}")),
-            ),
-            CharacterRole::GroupLeader(g) => {
-                led("outliner-character-group", i18n.tr(&format!("ig-{g}")))
-            }
-            CharacterRole::HeadOfGovernment => i18n.tr("history-character-head"),
-        };
-        let line = i18n.tr_args(
-            "outliner-character-line",
-            &[
-                ("country", Arg::String(country)),
-                ("role", Arg::String(role)),
-            ],
-        );
-        let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Neutral));
-        let id = format!("outliner.character.{}", c.wikidata);
-        let typed = keys::item(ui, 'Z', id, "H", resp.rect);
-        if resp.clicked() || typed {
-            out.open_history = true;
-        }
-    }
-}
-
-/// FN16: a warning above the sections for every pact a country left with the player's in the
-/// last twelve months, which opens the agreements screen. Only with `ai_denounce` (the view
-/// reads the exits only then).
-fn partner_left(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let Some(exits) = src
-        .snap
-        .agreements
-        .as_deref()
-        .and_then(|v| v.exits.as_deref())
-    else {
-        return;
-    };
-    let i18n = src.i18n;
-    let now = src.snap.date;
-    let since = laplace_schelling::Date::new(now.year - 1, now.month, now.day.min(28));
-    for (k, x) in exits
-        .iter()
-        .filter(|x| x.ours && x.date > since)
-        .enumerate()
-    {
-        // The treaty leads: a country's long name would cut the line.
-        let treaty = super::ledger::treaty_name(i18n, &x.agreement);
-        let title = i18n.tr_args("outliner-partner-left", &[("treaty", Arg::String(treaty))]);
-        let line = i18n.tr_args("outliner-partner-left-line", &named(i18n, "country", &x.by));
-        let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Warning));
-        let typed = keys::item(ui, 'Z', format!("outliner.left.{k}"), "D", resp.rect);
-        if resp.clicked() || typed {
-            out.open_journal = Some(Some(super::journal::AGREEMENTS.to_owned()));
-        }
-    }
-}
-
-/// The economic crisis of the player's country while it lasts: what lit it the month it opens, how
-/// far it is from closing after that, and the month it closed.
-fn economic_crisis(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let Some(j) = src.snap.journal.as_deref() else {
-        return;
-    };
-    let i18n = src.i18n;
-    if let Some(months) = src.snap.slump_over {
-        let months = [("n", Arg::Num(f64::from(months)))];
-        let line = i18n.tr_args("outliner-slump-over-line", &months);
-        let tint = tone_color(crate::journal::Tone::Neutral);
-        // Nothing keeps a crisis that closed: no arrow and no click.
-        told(ui, &i18n.tr("outliner-slump-over"), &line, tint);
-    }
-    let Some((e, v)) = j.slump() else {
-        return;
-    };
-    let line = super::economic_crisis::notice_line(i18n, v);
-    let title = format!("{} →", i18n.tr("slump-title"));
-    // It warns while a sign is lit; a crisis on its way out is only told.
-    let resp = if v.month == 1 || v.lit.contains(&true) {
-        bf_ui_kit::warn_row(ui, &title, &line)
-    } else {
-        notice(ui, &title, &line, tone_color(crate::journal::Tone::Neutral))
-    };
-    let typed = keys::item(ui, 'Z', "outliner.slump".into(), "C", resp.rect);
-    if resp.clicked() || typed {
-        out.open_journal = Some(Some(e.id.clone()));
-    }
-}
-
-/// ET4: the news of the first crash of the world's largest exchange, a crowd before a building,
-/// for a year. Colour only: its click opens the money tab, where the chart of the shares is. Only
-/// with `share_market` and `market_mood` (the view reads the chart only then).
-fn crowd(ui: &mut Ui, src: &Sources<'_>, out: &mut Response) {
-    let mood = src.snap.government.as_deref().and_then(|g| g.mood.as_ref());
-    let Some((v, tag)) = mood.and_then(|v| Some((v, v.crowd.as_deref()?))) else {
-        return;
-    };
-    let i18n = src.i18n;
-    let title = i18n.tr("outliner-crowd");
-    let line = i18n.tr("outliner-crowd-line");
-    let fall = crate::text::pct_text(i18n, i18n.decimal(v.crash as f64, 0));
-    let cause = [
-        ("country", Arg::String(crate::text::country_name(i18n, tag))),
-        ("fall", Arg::String(fall)),
-    ];
-    let tip = format!(
-        "{}\n{}",
-        i18n.tr("outliner-crowd-tip"),
-        i18n.tr_args("outliner-crowd-cause", &cause)
-    );
-    let resp = notice(ui, &title, &line, tone_color(crate::journal::Tone::Neutral))
-        .on_hover_text(bf_ui_kit::tooltip_text(&tip));
-    let typed = keys::item(ui, 'Z', "outliner.crowd".into(), "N", resp.rect);
-    if resp.clicked() || typed {
-        out.open_money = true;
-    }
-}
-
 /// The overview folded for want of room: a button with its title. True when clicked.
 pub fn folded_button(ui: &mut Ui, rect: Rect, i18n: &I18n, open: bool) -> bool {
     let title = i18n.tr("outliner-title");
@@ -1093,24 +654,7 @@ pub fn folded_button(ui: &mut Ui, rect: Rect, i18n: &I18n, open: bool) -> bool {
     }
     // A fold mark, then the title.
     let c = rect.left_center() + Vec2::new(18.0, 0.0);
-    let tri = if open {
-        vec![
-            c + Vec2::new(-4.0, -2.0),
-            c + Vec2::new(4.0, -2.0),
-            c + Vec2::new(0.0, 3.0),
-        ]
-    } else {
-        vec![
-            c + Vec2::new(-2.0, -4.0),
-            c + Vec2::new(3.0, 0.0),
-            c + Vec2::new(-2.0, 4.0),
-        ]
-    };
-    p.add(egui::Shape::convex_polygon(
-        tri,
-        color::ACCENT,
-        egui::Stroke::NONE,
-    ));
+    bf_ui_kit::fold_mark(p, c, open, color::ACCENT);
     let (g, _) = one_line(
         p,
         &title,

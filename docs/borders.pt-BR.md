@@ -186,6 +186,25 @@ Um país deixa de existir: Áustria em 1938, os bálticos em 1940, a reunificaç
 União de iguais (Hejaz e Négede em 1932, Tanganica e Zanzibar em 1964) é anexação mais troca de
 nome do que fica.
 
+### O país que deixou de existir (chave `gone_countries_leave`, desligada; ligada no `play`)
+
+O país que morre fica na tabela, sem estados. **Existe quem tem ao menos uma região**
+(`extinct::exists`), e a região ocupada numa guerra aberta ainda é do dono: um país todo ocupado
+existe até a paz ou a anexação. Com a chave, no dia em que perde a última região:
+
+- as propostas abertas de que é parte fecham com o motivo (`Why::Gone`), e as respostas e denúncias
+  que ele tinha dado caem;
+- os acordos dele terminam. Um acordo de vários segue entre os outros, sem ele;
+- ele sai das crises, das guerras e dos chamados à guerra. A guerra que perde um lado inteiro acaba
+  como numa paz; o território que ele ocupava volta ao dono;
+- as relações deixam de medi-lo: não é inimigo, rival, reivindicante nem alvo de ninguém.
+
+A mesa recusa proposta de, para ou sobre um país sem território, também a do jogador. As dívidas
+entre governos já passavam ao anexador (`Ledger::on_annex`). Quem renasce começa sem propostas, sem
+acordos e sem recusa antiga que barre um pedido igual; as memórias de guerra e de reivindicação
+ficam. Um save de antes da chave passa por isto ao abrir. Desligada, o país anexado segue propondo
+aliança e contando como inimigo.
+
 ### Divisão por ocupação
 
 Alemanha e Coreia em 1945, Áustria até 1955. **Não precisa de operação própria agora.** Na

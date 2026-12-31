@@ -4,9 +4,7 @@
 //! its tooltip.
 
 use bf_i18n::{Arg, I18n};
-use bf_sim::econ::public::{
-    MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, capped_rates, historical_rates, whole_rates,
-};
+use bf_sim::econ::public::{MAX_TAX, PUBLIC_PAY, RESERVE_WEEKS, historical_rates, whole_rates};
 use bf_sim::econ::state::TAX_CLASSES;
 use bf_sim::game::GameCommand;
 use bf_ui_kit::figures::NONE;
@@ -16,7 +14,7 @@ use bf_ui_kit::{dossier, figure, ink, on_paper};
 use egui::Ui;
 
 use super::gov_ui::{
-    Account, STEP_VALUE_W, StepTips, control_row, step_to, stepper_typed, typed_pct,
+    Account, STEP_VALUE_W, StepTips, TwoSteps, control_row, step_to, stepper_two, typed_pct,
 };
 use super::government::TabContext;
 use crate::government::{Accounts, GovernmentView};
@@ -27,8 +25,9 @@ use crate::text::money;
 pub const WEEKS: f64 = 52.0;
 /// Lines of the spending ([`GovernmentView::spending`]).
 const SPENDING: usize = 5;
-/// Step of a tax rate, in thousandths (one point).
-const TAX_STEP: i32 = 10;
+/// Steps of a tax rate, in thousandths: a tenth of a point, and how many of it the large one makes.
+const TAX_STEP: i32 = 1;
+const TAX_STEPS: i32 = 10;
 
 pub fn pct(i18n: &I18n, percent: f64, digits: usize) -> String {
     i18n.tr_args(
@@ -74,12 +73,24 @@ fn goods_tip(i18n: &I18n, v: &GovernmentView) -> String {
     let r = &v.goods_rule;
     let y = |x: f64| money(i18n, x * WEEKS);
     let planned = r.revenue + r.deficit_room - r.committed;
+    let ordered = if r.ordered > 0.0 {
+        i18n.tr_args(
+            "gov-tip-goods-ordered",
+            &[
+                ("ordered", arg(y(r.ordered))),
+                ("off", arg(y(r.ordered_off))),
+            ],
+        )
+    } else {
+        String::new()
+    };
     i18n.tr_args(
         "gov-tip-goods",
         &[
             ("revenue", arg(y(r.revenue))),
             ("room", arg(y(r.deficit_room))),
             ("committed", arg(y(r.committed))),
+            ("ordered", arg(ordered)),
             ("planned", arg(signed_money(i18n, planned * WEEKS))),
             ("floor", arg(y(r.floor))),
             ("kept", arg(pct(i18n, r.austerity * 100.0, 0))),
@@ -200,6 +211,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.spacing_mut().item_spacing.y = space::XS;
     let line = match v.accounts {
         Accounts::Settled => i18n.tr("gov-budget-basis"),
+        Accounts::Foreseen => i18n.tr("gov-expected-basis"),
         Accounts::Expected => i18n.tr("gov-expected-basis"),
         Accounts::Empty => v.first_week(i18n, "gov-first-week"),
     };
@@ -212,7 +224,7 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 // Until a week closes only the cash is a figure of the treasury's own.
                 let (value, of, tone, tip) = match v.accounts {
                     _ if of.is_none() => (value, of, tone, tip),
-                    Accounts::Settled => (value, of, tone, tip),
+                    Accounts::Settled | Accounts::Foreseen => (value, of, tone, tip),
                     Accounts::Expected => (value, of, tone, v.first_week(i18n, "gov-expected-tip")),
                     Accounts::Empty => (
                         NONE.into(),
@@ -253,6 +265,7 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
         bf_ui_kit::muted(ui, &cx.i18n.tr(super::government::waiting_key(cx.snap)));
         return;
     };
+    ui.scope(|ui| super::primary::section(ui, cx.i18n, &cx.snap.weeks));
     ui.spacing_mut().item_spacing.x = space::XXL;
     bf_ui_kit::columns(ui, 2, |cols| {
         for c in cols.iter_mut() {
@@ -306,7 +319,7 @@ fn expected_accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
 
 fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
     match v.accounts {
-        Accounts::Settled => {}
+        Accounts::Settled | Accounts::Foreseen => {}
         Accounts::Expected => return expected_accounts(ui, i18n, v),
         Accounts::Empty => return blank_accounts(ui, i18n, v),
     }
@@ -328,7 +341,7 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         let tip = i18n.tr_args(
             "gov-tip-class-tax",
             &[
-                ("people", arg(i18n.compact(v.class_people[c] as f64))),
+                ("people", arg(i18n.compact_of(v.class_people[c] as f64))),
                 ("income", arg(money(i18n, v.class_income[c] * WEEKS))),
                 ("rate", arg(pct(i18n, rate, 1))),
                 ("tax", arg(money(i18n, tax[c] * WEEKS))),
@@ -429,7 +442,7 @@ fn accounts(ui: &mut Ui, i18n: &I18n, v: &GovernmentView) {
         i18n.tr_args(
             "gov-tip-payroll",
             &[
-                ("workers", arg(i18n.compact(v.gov_workers as f64))),
+                ("workers", arg(i18n.compact_of(v.gov_workers as f64))),
                 ("pay", arg(wage_pct.clone())),
             ],
         ),
@@ -525,21 +538,12 @@ fn between_governments(
 }
 
 /// Thousandths a rate shows as (the command's unit).
-fn milli(x: laplace_schelling::Fixed) -> u16 {
+pub(super) fn milli(x: laplace_schelling::Fixed) -> u16 {
     (x.to_f64_lossy() * 1000.0).round().clamp(0.0, 1000.0) as u16
 }
 
-/// The rate to ask of a class shown at `now`, of the `whole` asked before, when the player takes it
-/// to `to`: up, on top of what a ceiling cuts; down, `to` itself.
-fn stepped(whole: u16, now: u16, to: u16) -> u16 {
-    if to < now {
-        to
-    } else {
-        (whole + (to - now)).min(milli(MAX_TAX))
-    }
-}
-
-fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+/// The income tax with the folders off: the year's rule or rates of the government's.
+fn taxes(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
     let i18n = cx.i18n;
     let b = &v.budget;
     let year = v.date.year;
@@ -547,23 +551,20 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         .iter()
         .map(|r| (fx(*r) * fx(b.adjust)).min(fx(MAX_TAX)))
         .collect();
-
-    super::treasury_folder::show(ui, cx);
-    // Taxes.
     bf_ui_kit::heading(ui, &i18n.tr("gov-taxes"));
-    // What is asked, before the ceilings of the tax law: what they cut is the tax on consumption,
-    // and a command with only what is left would end it.
-    let caps = v.laws.effects[0].tax_caps;
-    let (auto, whole): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax {
+    let (auto, rates): (bool, [u16; TAX_CLASSES]) = match cx.drafts.tax.or(v.tax_asked.map(Some)) {
         Some(Some(r)) => (false, r),
         Some(None) => (
             true,
             std::array::from_fn(|c| (rule[c] * 1000.0).round() as u16),
         ),
-        None => (b.tax_auto, whole_rates(b, caps).map(milli)),
+        // What the ceilings of the tax law cut is the tax on consumption: fixing only what is left
+        // of the rates would end it.
+        None => {
+            let caps = v.laws.effects[0].tax_caps;
+            (b.tax_auto, whole_rates(b, caps).map(milli))
+        }
     };
-    let asked = whole.map(|r| laplace_schelling::Fixed::from_raw(r.into()));
-    let rates = capped_rates(caps, asked).0.map(milli);
     let mut mode = auto;
     let options = [
         (true, i18n.tr("gov-tax-rule")),
@@ -574,7 +575,7 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         Tip::Item('T', "gov.tax.fixed".into(), "fixed"),
     ];
     if keys::segmented(ui, &mut mode, &options, &tips) {
-        let rates = (!mode).then_some(whole);
+        let rates = (!mode).then_some(rates);
         cx.commands.push(GameCommand::SetTaxRates {
             tag: cx.tag.to_owned(),
             rates,
@@ -583,9 +584,9 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
         cx.drafts.tax = Some(rates);
     }
     let adjust = fx(b.adjust);
-    for c in 0..TAX_CLASSES {
+    tax_steps(ui, cx, v, rates, |c| {
         let base = fx(historical_rates(year)[c]) * 100.0;
-        let tip = i18n.tr_args(
+        i18n.tr_args(
             "gov-tip-tax-rule",
             &[
                 ("year", arg(year.to_string())),
@@ -594,11 +595,38 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
                 ("rule", arg(pct(i18n, rule[c] * 100.0, 1))),
                 ("max", arg(pct(i18n, fx(MAX_TAX) * 100.0, 0))),
             ],
-        );
+        )
+    });
+    let line = i18n.tr_args(
+        "gov-tax-adjust",
+        &[("adjust", arg(i18n.decimal(adjust, 2)))],
+    );
+    bf_ui_kit::noted(ui, &i18n.tr("gov-tax-adjust-tip"), |ui| {
+        bf_ui_kit::small(ui, &line)
+    });
+}
+
+/// The rates asked of the classes, each with its steps and, under it, what the law's ceiling does
+/// to it: a step makes them all the player's.
+pub(super) fn tax_steps(
+    ui: &mut Ui,
+    cx: &mut TabContext<'_>,
+    v: &GovernmentView,
+    rates: [u16; TAX_CLASSES],
+    tip: impl Fn(usize) -> String,
+) {
+    let i18n = cx.i18n;
+    let steps = TwoSteps {
+        fine: i18n.decimal(f64::from(TAX_STEP) / 10.0, 1),
+        coarse: i18n.decimal(f64::from(TAX_STEP * TAX_STEPS) / 10.0, 0),
+        by: TAX_STEPS,
+    };
+    for c in 0..TAX_CLASSES {
+        let tip = tip(c);
         let now = rates[c];
         let max = milli(MAX_TAX);
         let step = control_row(ui, &i18n.tr(&format!("gov-class-{c}")), |ui| {
-            stepper_typed(
+            stepper_two(
                 ui,
                 &pct(i18n, f64::from(now) / 10.0, 1),
                 STEP_VALUE_W,
@@ -611,11 +639,12 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
                     row: c,
                 },
                 typed_pct(i18n, f64::from(now) / 10.0, 0.0, f64::from(max) / 10.0, 1),
+                &steps,
             )
         });
         if let Some(to) = step_to(step, now.into(), TAX_STEP, 10.0, 0, max.into()) {
-            let mut new = whole;
-            new[c] = stepped(whole[c], now, to as u16);
+            let mut new = rates;
+            new[c] = to as u16;
             cx.commands.push(GameCommand::SetTaxRates {
                 tag: cx.tag.to_owned(),
                 rates: Some(new),
@@ -623,14 +652,17 @@ fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             cx.drafts.touch(cx.snap.tick);
             cx.drafts.tax = Some(Some(new));
         }
+        super::tax_folder::over(ui, cx, v, rates, c);
     }
-    let line = i18n.tr_args(
-        "gov-tax-adjust",
-        &[("adjust", arg(i18n.decimal(adjust, 2)))],
-    );
-    bf_ui_kit::noted(ui, &i18n.tr("gov-tax-adjust-tip"), |ui| {
-        bf_ui_kit::small(ui, &line)
-    });
+}
+
+fn controls(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
+    super::treasury_folder::show(ui, cx);
+    if v.folders {
+        super::tax_folder::show(ui, cx, v);
+    } else {
+        taxes(ui, cx, v);
+    }
     pending_note(ui, cx);
     bf_ui_kit::gap(ui, space::MD);
 
@@ -692,106 +724,25 @@ pub(super) fn elsewhere(
     b.clicked() || keys::single(ui, id, letter, b.rect)
 }
 
-/// The adult literacy campaign, a budget programme: what it would cost and teach, or how it
-/// goes; starting and stopping it take a confirmation step.
+/// The adult literacy campaign while it runs: what it costs, and the way to its entry in the
+/// Agendas, where it is started and stopped.
 fn campaign(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
-    let Some(c) = v.campaign else { return };
     let i18n = cx.i18n;
-    bf_ui_kit::gap(ui, space::SM);
-    bf_ui_kit::noted(ui, &i18n.tr("gov-campaign-note"), |ui| {
-        bf_ui_kit::heading(ui, &i18n.tr("gov-campaign"))
-    });
-    let gdp = v.gdp_last_year;
-    let running = c.years_left > 0;
-    if running {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr_args(
-                "gov-campaign-running",
-                &[
-                    ("years", arg(c.years_left.to_string())),
-                    ("taught", arg(i18n.compact(c.taught_last_year as f64))),
-                    (
-                        "cost",
-                        arg(with_gdp(
-                            i18n,
-                            money(i18n, c.cost_last_month * 12.0),
-                            c.cost_last_month * 12.0,
-                            gdp,
-                        )),
-                    ),
-                ],
-            ),
-        );
-    } else {
-        bf_ui_kit::body(
-            ui,
-            &i18n.tr_args(
-                "gov-campaign-offer",
-                &[
-                    ("illiterate", arg(i18n.compact(c.illiterate as f64))),
-                    ("enrolled", arg(i18n.compact(c.enrolled_per_year as f64))),
-                    ("readers", arg(i18n.compact(c.readers_per_year as f64))),
-                    (
-                        "cost",
-                        arg(with_gdp(
-                            i18n,
-                            money(i18n, c.cost_per_year),
-                            c.cost_per_year,
-                            gdp,
-                        )),
-                    ),
-                ],
-            ),
-        );
-    }
-    let (ask, key) = if running {
-        ("gov-campaign-stop", "gov.campaign.stop")
-    } else {
-        ("gov-campaign-start", "gov.campaign.start")
-    };
-    if !cx.drafts.campaign_confirm {
-        let b = ui.button(i18n.tr(ask));
-        let typed = keys::item(
-            ui,
-            'L',
-            key.into(),
-            if running { "stop" } else { "start" },
-            b.rect,
-        );
-        if b.clicked() || typed {
-            cx.drafts.campaign_confirm = true;
-        }
+    let Some(c) = v.campaign.filter(|c| c.years_left > 0) else {
         return;
+    };
+    bf_ui_kit::gap(ui, space::SM);
+    let yearly = c.cost_last_month * 12.0;
+    let line = if yearly > 0.0 {
+        let cost = with_gdp(i18n, money(i18n, yearly), yearly, v.gdp_last_year);
+        i18n.tr_args("campaign-budget", &[("cost", arg(cost))])
+    } else {
+        i18n.tr("campaign-budget-first")
+    };
+    let open = i18n.tr("campaign-budget-open");
+    if elsewhere(ui, &line, &open, 'L', "gov.link.campaign") {
+        *cx.open_agenda = Some(crate::journal::LITERACY);
     }
-    // Confirmation step.
-    bf_ui_kit::body(
-        ui,
-        &i18n.tr_args(
-            if running {
-                "gov-campaign-confirm-stop"
-            } else {
-                "gov-campaign-confirm-start"
-            },
-            &[("cost", arg(money(i18n, c.cost_per_year)))],
-        ),
-    );
-    ui.horizontal(|ui| {
-        let yes = ui.button(i18n.tr("gov-campaign-yes"));
-        let yes_typed = keys::item(ui, 'L', "gov.campaign.yes".into(), "yes", yes.rect);
-        let no = ui.button(i18n.tr("gov-campaign-no"));
-        let no_typed = keys::item(ui, 'L', "gov.campaign.no".into(), "no", no.rect);
-        if yes.clicked() || yes_typed {
-            cx.commands.push(GameCommand::LiteracyCampaign {
-                tag: cx.tag.to_owned(),
-                on: !running,
-            });
-            cx.drafts.campaign_confirm = false;
-        }
-        if no.clicked() || no_typed {
-            cx.drafts.campaign_confirm = false;
-        }
-    });
 }
 
 /// Says that changes made while paused apply when the game runs.
@@ -808,19 +759,5 @@ pub fn pending_note(ui: &mut Ui, cx: &TabContext<'_>) {
         || d.levers.is_some();
     if pending && cx.snap.paused {
         bf_ui_kit::small(ui, &cx.i18n.tr("gov-pending"));
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_rate_goes_up_on_top_of_what_the_ceiling_cuts() {
-        assert_eq!(stepped(80, 80, 90), 90);
-        assert_eq!(stepped(200, 80, 90), 210);
-        assert_eq!(stepped(200, 80, 80), 200);
-        assert_eq!(stepped(200, 80, 70), 70);
-        assert_eq!(stepped(600, 80, 90), 600);
     }
 }

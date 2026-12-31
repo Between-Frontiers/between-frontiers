@@ -12,6 +12,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{Align2, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use super::journal::Response;
+use super::list_tools::ListTools;
 use crate::keys;
 use crate::status_view::{StatusLine, StatusUnit, StatusView};
 use crate::world::World;
@@ -112,8 +113,9 @@ pub fn show(
                 super::scroll_keys(ui);
                 head(ui);
                 bf_ui_kit::caption(ui, &i18n.tr("status-units"));
+                let listed = units(ui, i18n, v);
                 ui.horizontal_wrapped(|ui| {
-                    for (i, u) in v.units.iter().enumerate() {
+                    for (i, u) in listed.into_iter().enumerate() {
                         let label = unit_label(i18n, u);
                         let b = if u.unit == shown.unit {
                             Button::primary(&label)
@@ -146,7 +148,7 @@ pub fn show(
                 ui.set_max_width(LIST_W - SCROLL_GUTTER);
                 ui.spacing_mut().item_spacing.y = space::XS;
                 bf_ui_kit::caption(ui, &i18n.tr("status-units"));
-                for (i, u) in v.units.iter().enumerate() {
+                for (i, u) in units(ui, i18n, v).into_iter().enumerate() {
                     let row = unit_row(ui, i18n, u, u.unit == shown.unit);
                     pick_unit(ui, i, u, row.clicked(), row.rect, st);
                 }
@@ -164,6 +166,17 @@ pub fn show(
                 unit(ui, i18n, world, v, &shown, st, out);
             });
     });
+}
+
+/// The colonies the search, the filter and the order leave.
+fn units<'a>(ui: &mut Ui, i18n: &I18n, v: &'a StatusView) -> Vec<&'a StatusUnit> {
+    ListTools::new("status-units", v.units.iter().collect())
+        .own(i18n.tr("list-status-strongest"))
+        .filter(i18n.tr("list-status-grantable"), |u| u.grantable() > 0)
+        .sort(i18n.tr("status-mobilized"), |a, b| {
+            b.mobilized.cmp(&a.mobilized)
+        })
+        .show(ui, i18n, |u| crate::text::country_name(i18n, &u.unit))
 }
 
 /// Wide enough for the list of colonies beside the one shown.
@@ -282,29 +295,75 @@ fn unit(
             ],
         ),
     );
+    let lines = ListTools::new("status-lines", u.lines.iter().collect())
+        .own(i18n.tr("list-most-people"))
+        .filter(i18n.tr("list-status-grantable"), |l| {
+            !l.citizen && !l.granted
+        })
+        .sort(i18n.tr("status-col-support"), |a, b| {
+            b.support.cmp(&a.support)
+        })
+        .sort(i18n.tr("status-col-organization"), |a, b| {
+            b.organization.cmp(&a.organization)
+        })
+        .show(ui, i18n, |l| community_name(i18n, l));
+    const HEADS: [&str; 6] = [
+        "status-col-community",
+        "status-col-people",
+        "status-col-support",
+        "status-col-organization",
+        "status-col-rival",
+        "status-col-status",
+    ];
+    let figures = |l: &StatusLine| {
+        [
+            i18n.compact(l.people as f64),
+            per_mille(i18n, l.support),
+            per_mille(i18n, l.organization),
+            per_mille(i18n, l.rival),
+        ]
+    };
+    // Beside the list of the Agendas on a small screen, the names of the communities wrap.
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    let word = |ui: &Ui, t: &str| bf_ui_kit::tables::word_widths(ui, t, &body);
+    let mut asks = HEADS.map(|h| {
+        let small = bf_ui_kit::tables::word_widths(ui, &i18n.tr(h), &sans(size::SMALL));
+        (small.0, small.0)
+    });
+    let mut ask = |i: usize, (line, least): (f32, f32)| {
+        asks[i] = (asks[i].0.max(line), asks[i].1.max(least));
+    };
+    for l in &lines {
+        ask(0, word(ui, &community_name(i18n, l)));
+        for (i, f) in figures(l).iter().enumerate() {
+            let w = word(ui, f).0;
+            ask(i + 1, (w, w));
+        }
+        let state = word(
+            ui,
+            &i18n.tr(match (l.citizen, l.granted) {
+                (true, _) => "status-citizen",
+                (_, true) => "status-granted",
+                _ => "status-grant",
+            }),
+        );
+        // The button's own padding.
+        let w = state.0 + space::MD * 2.0;
+        ask(5, (w, w));
+    }
+    let (gap, widths) = bf_ui_kit::tables::fit_columns(&asks, ui.available_width());
     egui::Grid::new(("status-lines", &u.unit))
         .num_columns(6)
         .striped(true)
-        .spacing([space::LG, space::XS])
+        .spacing([gap, space::XS])
         .show(ui, |ui| {
-            header(
-                ui,
-                i18n,
-                &[
-                    "status-col-community",
-                    "status-col-people",
-                    "status-col-support",
-                    "status-col-organization",
-                    "status-col-rival",
-                    "status-col-status",
-                ],
-            );
-            for l in &u.lines {
-                ui.label(community_name(i18n, l));
-                ui.label(i18n.compact(l.people as f64));
-                ui.label(per_mille(i18n, l.support));
-                ui.label(per_mille(i18n, l.organization));
-                ui.label(per_mille(i18n, l.rival));
+            header(ui, i18n, &HEADS);
+            for l in lines {
+                let name = egui::Label::new(community_name(i18n, l));
+                super::war::in_column(ui, (asks[0].0, widths[0]), name);
+                for f in figures(l) {
+                    ui.label(f);
+                }
                 if l.citizen {
                     ui.label(RichText::new(i18n.tr("status-citizen")).color(color::TEXT_MUTED));
                 } else if l.granted {

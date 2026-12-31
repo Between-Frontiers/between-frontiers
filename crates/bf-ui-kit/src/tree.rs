@@ -46,17 +46,46 @@ pub fn number(ui: &Ui, clip: Rect, rect: Rect, scale: f32, n: usize, faint: bool
     );
 }
 
-/// The warning on the other corner of the card, of the same size at any zoom: here the way stops.
-pub fn stop(ui: &mut Ui, clip: Rect, rect: Rect) {
-    let mark = Rect::from_center_size(rect.right_top(), Vec2::splat(size::BODY));
+/// How far the warning of [`stop`] reaches from its middle.
+const STOP: f32 = size::BODY * 0.75;
+
+/// The warning before the card, of the same size at any zoom: here the way stops. It goes over the
+/// number of the card or, where that covers one of `keep_off`, to the nearest side that does not.
+/// Gives the place it took.
+pub fn stop(ui: &mut Ui, clip: Rect, rect: Rect, keep_off: &[Rect]) -> Rect {
+    let far = NUMBER + STOP + space::XXS;
+    let covered = |at: &Rect| {
+        let over = keep_off.iter().map(|r| r.intersect(*at));
+        let covers = over.filter(|r| r.is_positive()).map(|r| r.area());
+        let out = if clip.contains_rect(*at) { 0.0 } else { 1e6 };
+        covers.sum::<f32>() + out
+    };
+    let mut at = Rect::NOTHING;
+    let mut least = f32::INFINITY;
+    for (x, y) in [
+        (0.0, -1.0),
+        (-1.0, 0.0),
+        (-0.8, -0.8),
+        (-0.8, 0.8),
+        (0.0, 1.0),
+    ] {
+        let middle = rect.left_top() + Vec2::new(x, y) * far;
+        let place = Rect::from_center_size(middle, Vec2::splat(2.0 * STOP));
+        let covers = covered(&place);
+        if covers < least {
+            (at, least) = (place, covers);
+        }
+    }
+    let mark = Rect::from_center_size(at.center(), Vec2::splat(size::BODY));
     let danger = ink(ui).danger;
     ui.painter_at(clip).circle(
         mark.center(),
-        size::BODY * 0.75,
+        STOP,
         ink(ui).raised,
         Stroke::new(1.0, danger),
     );
     mark_in(ui, clip, mark, danger);
+    at
 }
 
 /// The way between two cards: a dashed line that moves with `time`, `width` thick on the screen.
@@ -158,27 +187,37 @@ fn place(clip: Rect, card: Rect, whole: Vec2, taken: &[Rect]) -> (Rect, bool) {
     }
 }
 
-/// A warning on a card that opens where it is solved: the mark and the underlined words, from
-/// `at`. Its click is not the card's.
-pub fn warn_link(ui: &mut Ui, clip: Rect, at: Pos2, scale: f32, id: Id, text: &str) -> Response {
+/// The mark and the words of a warning on a card, from `at`: the place of the words, and of both.
+fn warn_words(ui: &mut Ui, clip: Rect, at: Pos2, scale: f32, text: &str) -> (Rect, Rect) {
     let color = ink(ui).danger;
     let words = ui
         .painter()
         .layout_no_wrap(text.to_owned(), sans(size::SMALL * scale), color);
     let mark = Rect::from_min_size(at, Vec2::splat(words.size().y));
     let left = Pos2::new(mark.right() + space::XXS * scale, at.y);
-    let area = mark.union(Rect::from_min_size(left, words.size()));
+    let place = Rect::from_min_size(left, words.size());
+    mark_in(ui, clip, mark, color);
+    ui.painter_at(clip).galley(left, words, color);
+    (place, mark.union(place))
+}
+
+/// A warning on a card with nowhere to solve it.
+pub fn warn(ui: &mut Ui, clip: Rect, at: Pos2, scale: f32, text: &str) {
+    warn_words(ui, clip, at, scale, text);
+}
+
+/// A warning on a card that opens where it is solved: the mark and the underlined words, from
+/// `at`. Its click is not the card's.
+pub fn warn_link(ui: &mut Ui, clip: Rect, at: Pos2, scale: f32, id: Id, text: &str) -> Response {
+    let (words, area) = warn_words(ui, clip, at, scale, text);
     let response = ui.interact(area.intersect(clip), id, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
-    mark_in(ui, clip, mark, color);
-    let painter = ui.painter_at(clip);
     let line = if response.hovered() { 2.0 } else { 1.0 };
-    painter.hline(
-        left.x..=area.right(),
+    ui.painter_at(clip).hline(
+        words.x_range(),
         area.bottom(),
-        Stroke::new(line * scale, color),
+        Stroke::new(line * scale, ink(ui).danger),
     );
-    painter.galley(left, words, color);
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -193,6 +232,23 @@ fn mark_in(ui: &mut Ui, clip: Rect, rect: Rect, color: Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The warning of the block goes before its card and off the number of the next one.
+    #[test]
+    fn the_stop_leaves_the_numbers_alone() {
+        let ctx = egui::Context::default();
+        let clip = Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 300.0));
+        let card = Rect::from_min_size(Pos2::new(280.0, 140.0), Vec2::new(20.0, 6.0));
+        let number = |r: Rect| Rect::from_center_size(r.left_top(), Vec2::splat(2.0 * NUMBER));
+        let next = number(card.translate(Vec2::new(4.0, -24.0)));
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let free = stop(ui, clip, card, &[number(card)]);
+            assert!(free.center().x <= card.left() && !free.intersects(number(card)));
+            let moved = stop(ui, clip, card, &[number(card), next]);
+            assert!(!moved.intersects(next) && !moved.intersects(number(card)));
+        });
+        out.textures_delta.clear();
+    }
 
     /// A name goes beside its card, and to the next free side where something is in the way.
     #[test]

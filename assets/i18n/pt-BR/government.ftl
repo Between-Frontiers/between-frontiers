@@ -29,7 +29,7 @@ gov-tip-state-firms =
     Última semana: { $week }.
 gov-customs = Receita aduaneira
 gov-tip-customs =
-    A tarifa sobre cada bem comprado de fora, parceiro a parceiro: a tarifa do bem (a regra histórica ou a fixada pelo governo, mais os pontos do parceiro, dentro dos acordos em vigor) vezes o que se importou, a preços de base, somada.
+    A tarifa sobre cada bem comprado de fora, parceiro a parceiro: a tarifa do bem (a da lei de comércio ou a fixada pelo governo, mais os pontos do parceiro, dentro dos acordos em vigor) vezes o que se importou, a preços de base, somada.
     Última semana: { $week } × 52 = { $year } ({ $gdp } do PIB).
 gov-revenue-total = Receita total
 gov-class-0 = Classe baixa
@@ -59,7 +59,9 @@ gov-tip-payroll =
 gov-tip-goods =
     O que o Estado compra, a preço-base: serviços 30 %; transporte 10 %; papel 10 %; remédios 10 %; armas leves 10 %; munição 10 %; navios de guerra 10 %; artilharia 5 %; aviões militares 5 %.
     Regra da semana, por ano: receita média { $revenue } + déficit que a regra da dívida permite { $room } − folha, escolas e hospitais, obras e juros { $committed } = { $planned }.
-    No mínimo 60 % da folha: { $floor }. Fica { $kept } do plano (corte com caixa negativo ou juros acima de 10 % da receita) = { $total }.
+    No mínimo 60 % da folha: { $floor }. Fica { $kept } do plano (corte com caixa negativo ou juros acima de 10 % da receita){ $ordered } = { $total }.
+# Entra em gov-tip-goods, antes do total, quando o Estado encomendou uma tecnologia.
+gov-tip-goods-ordered = { "" }, menos { $off } para pagar a tecnologia encomendada, que custa { $ordered } (o Estado não chega a gastar todo o plano, por isso tira mais do que ela custa)
 gov-tip-services = O Estado compra tudo o que escolas, hospitais e laboratórios produzem; vira salário de professores, médicos e funcionários.
 gov-tip-research = Laboratórios: o Tesouro paga { $state } por ano ({ $share } do custo, pela lei de propriedade) e as empresas pagam { $firms } do fundo delas; ao todo { $gdp }. Quanto pesquisar sai do valor que a indústria adiciona e da receita do Estado vezes o peso de "Pesquisa" nas obras públicas.
 gov-tip-works = Pontos de construção pagos às obras públicas da fila, conforme chegam.
@@ -221,19 +223,10 @@ gov-tip-foreign-assets = O que os poupadores do país emprestaram a outros Estad
 gov-waiting = As contas aparecem quando o primeiro dia passar.
 gov-no-player = Nenhum país para governar nesta campanha.
 
-gov-campaign = Campanha de alfabetização de adultos
-gov-campaign-offer = { $illiterate } adultos de 15 a 49 anos não leem. Uma campanha de cinco anos matricula { $enrolled } por ano, e { $readers } deles ficam alfabetizados de vez. Custa { $cost } por ano.
-gov-campaign-running = Em curso, faltam { N($years, "ano", "anos") }. No último ano letivo, { $taught } adultos aprenderam a ler. Custa { $cost } por ano.
-gov-campaign-note = Metade evade, metade dos que ficam passa e parte esquece sem prática (Abadzi 2003). O efeito chega no ano letivo seguinte, em janeiro.
-gov-campaign-start = Começar campanha…
-gov-campaign-stop = Encerrar campanha…
-gov-campaign-confirm-start = Começar a campanha? Custa { $cost } por ano durante cinco anos.
-gov-campaign-confirm-stop = Encerrar a campanha? Quem já aprendeu continua lendo.
-gov-campaign-yes = Confirmar
-gov-campaign-no = Cancelar
 gov-external = Contas externas
 gov-external-year = Contas externas de { $year }
-gov-external-none = Contas externas em janeiro, após um ano completo.
+gov-external-so-far = Contas externas de { $year } até agora
+gov-external-none = O ano completo aparece em janeiro.
 gov-external-value = { $amount } · { $share } do PIB
 gov-external-line = { $line }: { $amount }
 gov-current-account = Conta corrente

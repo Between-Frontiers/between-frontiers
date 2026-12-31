@@ -12,6 +12,7 @@ use bf_ui_kit::{Button, ButtonSize};
 use egui::{RichText, Ui};
 
 use super::journal::Response;
+use super::list_tools::ListTools;
 use super::map_pick::{CountryFor, Purpose, Request};
 use crate::keys;
 use crate::tariff_view::TariffView;
@@ -138,7 +139,13 @@ pub fn show(
     if view.embargoes.is_empty() {
         bf_ui_kit::small(ui, &i18n.tr("embargo-none"));
     }
-    for (k, (by, on)) in view.embargoes.iter().enumerate() {
+    let shown = ListTools::new("embargoes", view.embargoes.iter().enumerate().collect())
+        .filter(i18n.tr("list-embargo-ours"), |(_, e)| e.0 == view.tag)
+        .filter(i18n.tr("list-embargo-on-us"), |(_, e)| e.0 != view.tag)
+        .show(ui, i18n, |(_, (by, on))| {
+            country_name(i18n, if *by == view.tag { on } else { by })
+        });
+    for (k, (by, on)) in shown {
         bf_ui_kit::card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = space::XS;

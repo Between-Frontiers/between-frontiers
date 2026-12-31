@@ -1,5 +1,5 @@
 //! The treaty caps by type (AL1–AL6) on screen: Germany in 1925 under Versailles, an order of
-//! fighters cut to the ban with the second step of passing it open, and the Agendas' agreements
+//! fighters cut to the ban, the Agendas with the second step of passing it open, and their agreements
 //! with the denunciation of the arms limits asked; both fit from 960 × 540 to 4K in both
 //! languages.
 
@@ -82,7 +82,7 @@ fn the_arms_caps_fit() {
             "Caças",
             "Nada deste pedido cabe no teto",
             "Passar do teto…",
-            "Passar do teto",
+            "Manter",
             "Acordos do país",
             "Denunciar os limites de armas…",
             "Denunciar os limites",
@@ -92,7 +92,7 @@ fn the_arms_caps_fit() {
             "Fighters",
             "None of this order fits",
             "Pass the cap…",
-            "Pass the cap",
+            "Keep",
             "The country's agreements",
             "Denounce the arms limits…",
             "Denounce the limits",
@@ -125,6 +125,16 @@ fn the_arms_caps_fit() {
         if !reach(&mut h, fighters, cut) {
             failures.push(format!("{locale}: no cut of the order to the cap"));
         }
+        // The order leads to the Agendas, where the cap is passed.
+        let link = if locale == "en" {
+            "Decide in the Agendas"
+        } else {
+            "Decidir nas Agendas"
+        };
+        if !reach(&mut h, link, pass) {
+            failures.push(format!("{locale}: no way to the Agendas"));
+        }
+        top(&mut h);
         if !reach(&mut h, pass, sure_pass) {
             failures.push(format!("{locale}: no second step of passing the cap"));
         }
@@ -132,7 +142,7 @@ fn the_arms_caps_fit() {
         for (w, hh) in SIZES_CHECKED {
             h.set_size(egui::vec2(w, hh));
             h.run_steps(4);
-            let case = format!("{locale} {w}×{hh} arms order");
+            let case = format!("{locale} {w}×{hh} arms decision");
             failures.extend(check(&h, &case));
             failures.extend(no_overlapping_text(&h, &case));
         }
@@ -141,8 +151,6 @@ fn the_arms_caps_fit() {
 
         // The Agendas: the agreements, the denunciation of the arms limits asked.
         h.key_press(egui::Key::Escape);
-        h.run_steps(4);
-        h.key_press(egui::Key::J);
         h.run_steps(4);
         for _ in 0..10 {
             click(&mut h, agreements);

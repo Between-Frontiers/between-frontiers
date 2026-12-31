@@ -18,6 +18,7 @@ use super::government::TabContext;
 use super::money::RATE_STEP;
 use crate::government::GovernmentView;
 use crate::keys::{self, Tip};
+use crate::waiting::Order;
 
 fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -99,16 +100,63 @@ pub fn head(
     ui: &mut Ui,
     i18n: &I18n,
     lever: Lever,
+    texts: (&str, &str, &str),
+    holder: Holder,
+    why: &str,
+) -> Option<Act> {
+    let (family, id) = letter(lever);
+    // The levers that do not start from the value of today, or whose value is not plain to see.
+    let does = match (holder, lever) {
+        (Holder::Folder, Lever::GoldPosture) => i18n.tr("folder-posture-take"),
+        (Holder::Folder, Lever::Issuance) => i18n.tr("folder-issue-take"),
+        _ => String::new(),
+    };
+    let mark = (family, id, folder_of(lever));
+    head_does(ui, i18n, mark, texts, holder, why, &does)
+}
+
+/// The seal and the key tips of the defence levers whose value tells whose they are: only the
+/// player's commands write them, and `None` is the folder's account.
+pub const COMPOSITION: Mark = ('K', "composition", "folder-defence");
+pub const SCHOOL: Mark = ('O', "school", "folder-defence");
+pub const REQUISITION: Mark = ('F', "requisition", "folder-defence");
+pub const EXPEDITION: Mark = ('E', "expedition", "folder-defence");
+pub const WAR_ECONOMY: Mark = ('F', "war_economy", "folder-defence");
+/// The income tax, the same way (`Budget::tax_auto`).
+pub const INCOME_TAX: Mark = ('T', "tax", "folder-treasury");
+
+/// The letter of a lever's controls, its stable name and the name of its folder.
+pub type Mark = (char, &'static str, &'static str);
+
+/// [`head`] of a lever that has no [`Lever`] of its own.
+pub fn head_of(
+    ui: &mut Ui,
+    i18n: &I18n,
+    mark: Mark,
+    texts: (&str, &str, &str),
+    holder: Holder,
+    why: &str,
+) -> Option<Act> {
+    head_does(ui, i18n, mark, texts, holder, why, "")
+}
+
+/// [`head_of`] a lever whose button `does` more than change hands: said by its tip, in the place
+/// of what every such button does.
+pub fn head_does(
+    ui: &mut Ui,
+    i18n: &I18n,
+    (family, id, folder): Mark,
     (name, value, tip): (&str, &str, &str),
     holder: Holder,
     why: &str,
+    does: &str,
 ) -> Option<Act> {
     Account::new(name, value, tip).strong().show(ui);
     let mut act = None;
     ui.horizontal(|ui| {
         let (seal, tone) = match holder {
             Holder::Player => ("folder-seal-yours", Tone::Accent),
-            Holder::Folder => (folder_of(lever), Tone::Neutral),
+            Holder::Folder => (folder, Tone::Neutral),
             Holder::Bank => ("folder-seal-bank", Tone::Neutral),
         };
         bf_ui_kit::badge(ui, &i18n.tr(seal), tone);
@@ -121,7 +169,9 @@ pub fn head(
             let button = Button::secondary(&i18n.tr(label))
                 .size(ButtonSize::Small)
                 .show(ui);
-            let (family, id) = letter(lever);
+            let every = i18n.tr(&format!("{label}-tip"));
+            let does = if does.is_empty() { &*every } else { does };
+            button.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
             // What the button is for, to who hears the page instead of seeing it.
             let said = format!("{}: {name}", i18n.tr(label));
             button
@@ -137,6 +187,15 @@ pub fn head(
         bf_ui_kit::small(ui, why);
     }
     act
+}
+
+/// [`Holder`] of a lever whose fixed value is the player's.
+pub fn by_value(fixed: bool) -> Holder {
+    if fixed {
+        Holder::Player
+    } else {
+        Holder::Folder
+    }
 }
 
 /// The levers as the player left them this tick.
@@ -232,7 +291,7 @@ pub fn take(cx: &mut TabContext<'_>, v: &GovernmentView, lever: Lever) {
         // The folder leaves gold; a government that takes the lever starts by holding on.
         Lever::GoldPosture => {
             let posture = Posture::Defend;
-            cx.drafts.posture = Some(posture);
+            cx.draft_posture(posture);
             GameCommand::SetGoldPosture { tag, posture }
         }
         Lever::CapitalControls => {
@@ -241,7 +300,15 @@ pub fn take(cx: &mut TabContext<'_>, v: &GovernmentView, lever: Lever) {
                 .as_ref()
                 .and_then(|g| g.capital.as_ref())
                 .is_some_and(|c| c.controls);
-            cx.drafts.controls = Some(Some(on));
+            // One that waits for its day changes nothing yet: the page says it was given.
+            if cx
+                .snap
+                .waiting
+                .counts_from(Order::CapitalControls)
+                .is_none()
+            {
+                cx.drafts.controls = Some(Some(on));
+            }
             GameCommand::SetCapitalControls { tag, on }
         }
         // The other tabs' (`trade_folder`, `defence_folder`).
@@ -258,10 +325,7 @@ pub fn give_back(cx: &mut TabContext<'_>, lever: Lever) {
         Lever::PolicyRate => cx.drafts.rate = Some(None),
         Lever::Issuance => cx.drafts.issuance = Some(None),
         Lever::GoldPosture => cx.drafts.posture = Some(Posture::Rule),
-        Lever::CapitalControls => {
-            cx.drafts.controls = Some(None);
-            cx.drafts.controls_confirm = false;
-        }
+        Lever::CapitalControls => cx.drafts.controls = Some(None),
         // The other tabs' (`trade_folder`, `defence_folder`).
         _ => return,
     }
@@ -329,6 +393,17 @@ pub fn strip(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
 /// The strip of the folder named `name`, with `own` levers the player's and `delegated` its own;
 /// what was asked of all of them.
 pub fn strip_of(ui: &mut Ui, i18n: &I18n, name: &str, own: usize, delegated: usize) -> Option<Act> {
+    strip_does(ui, i18n, name, (own, delegated), "")
+}
+
+/// [`strip_of`] a folder that `does` something at once when handed back: said by the button's tip.
+pub fn strip_does(
+    ui: &mut Ui,
+    i18n: &I18n,
+    name: &str,
+    (own, delegated): (usize, usize),
+    does: &str,
+) -> Option<Act> {
     let mut asked = None;
     bf_ui_kit::heading(ui, &i18n.tr(name));
     let line = if own == 0 {
@@ -368,12 +443,17 @@ pub fn strip_of(ui: &mut Ui, i18n: &I18n, name: &str, own: usize, delegated: usi
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(label) = &back {
                 let b = Button::secondary(label).size(ButtonSize::Small).show(ui);
+                let every = i18n.tr("folder-give-back-all-tip");
+                let does = if does.is_empty() { &*every } else { does };
+                b.clone().on_hover_text(bf_ui_kit::tooltip_text(does));
                 if b.clicked() || keys::item(ui, 'Z', "gov.folder.back".into(), "back", b.rect) {
                     asked = Some(Act::GiveBack);
                 }
             }
             if let Some(label) = &take {
                 let b = Button::secondary(label).size(ButtonSize::Small).show(ui);
+                let does = i18n.tr("folder-take-all-tip");
+                b.clone().on_hover_text(bf_ui_kit::tooltip_text(&does));
                 if b.clicked() || keys::item(ui, 'Z', "gov.folder.take".into(), "take", b.rect) {
                     asked = Some(Act::Take);
                 }
@@ -469,7 +549,9 @@ pub fn bank(ui: &mut Ui, cx: &mut TabContext<'_>, v: &GovernmentView) {
             ],
         ),
     };
+    // The rate of the opening has no points of the cover in it yet.
     if who != Holder::Player
+        && v.accounts != crate::government::Accounts::Foreseen
         && let Some(g) = v.gold.as_ref().filter(|g| g.defense > 0.0)
     {
         why.push(' ');

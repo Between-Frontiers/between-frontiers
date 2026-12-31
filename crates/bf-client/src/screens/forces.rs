@@ -12,9 +12,11 @@ use bf_ui_kit::{Button, ButtonSize, ink};
 use egui::Ui;
 
 use super::budget::{WEEKS, of_gdp, pct};
+use super::contingents;
 use super::defence_strip::{self, Spot};
 use super::defence_table;
 use super::government::TabContext;
+use super::money_folder::{self, Act};
 use crate::forces_view::{ForcesView, GoodLine};
 use crate::keys;
 use crate::text::{country_name, money_short};
@@ -65,6 +67,14 @@ impl Page {
             Page::Nuclear => "defence-page-nuclear",
         }
     }
+
+    /// The name of its tab: the first one is the contingents', where the army is in them.
+    pub(super) fn name(self, i18n: &I18n, snap: &crate::sim::Snapshot) -> String {
+        i18n.tr(match self {
+            Page::Strength if snap.army.is_some() => "defence-page-contingents",
+            _ => self.label_key(),
+        })
+    }
 }
 
 /// What the first page shows: the table, or a step it leads to.
@@ -73,6 +83,8 @@ pub enum Step {
     #[default]
     Table,
     Disband,
+    /// The army by theatre: the contingents, to join, cut and name ([`super::contingents`]).
+    Theatres,
     /// The new forces: what can be ordered and the queue ([`super::orders`]).
     Orders,
 }
@@ -90,33 +102,98 @@ fn open_page_id() -> egui::Id {
     egui::Id::unique("forces.page.open")
 }
 
+/// Where a link of another window leads the folder.
+#[derive(Clone, Default)]
+struct Opening {
+    page: Page,
+    step: Step,
+    /// The whole queue open over the catalogue.
+    queue: bool,
+    /// The sheet of a type, with the elements to order filled in.
+    order: Option<(String, u32)>,
+    /// The page keeps the way back to the technology tree.
+    from_research: bool,
+}
+
+fn open(ctx: &egui::Context, to: Opening) {
+    ctx.data_mut(|d| d.insert_temp(open_page_id(), to));
+}
+
 /// The next time the folder shows, it opens on `page`: where a link of another window leads.
 pub fn open_page(ctx: &egui::Context, page: Page) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (page, Step::Table, false)));
+    open(
+        ctx,
+        Opening {
+            page,
+            ..Default::default()
+        },
+    );
+}
+
+/// [`open_page`] on the nuclear programme from the technology tree, with the way back to it.
+pub fn open_programme_from_research(ctx: &egui::Context) {
+    open(
+        ctx,
+        Opening {
+            page: Page::Nuclear,
+            from_research: true,
+            ..Default::default()
+        },
+    );
 }
 
 /// [`open_page`] on the orders of forces.
 pub fn open_orders(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, false)));
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            ..Default::default()
+        },
+    );
+}
+
+/// [`open_orders`] on the sheet of `unit`, with `count` elements asked for and nothing ordered.
+pub fn open_order(ctx: &egui::Context, unit: String, count: u32) {
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            order: Some((unit, count)),
+            ..Default::default()
+        },
+    );
 }
 
 /// [`open_orders`] with the whole queue open over the catalogue.
 pub fn open_queue(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(open_page_id(), (Page::Strength, Step::Orders, true)));
+    open(
+        ctx,
+        Opening {
+            step: Step::Orders,
+            queue: true,
+            ..Default::default()
+        },
+    );
 }
 
 /// What stays while a page scrolls: when the forces were read and the tabs.
 pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
-    if let Some((page, step, queue)) =
-        ui.data_mut(|d| d.remove_temp::<(Page, Step, bool)>(open_page_id()))
-    {
-        if step == Step::Orders {
+    if let Some(to) = ui.data_mut(|d| d.remove_temp::<Opening>(open_page_id())) {
+        if to.step == Step::Orders {
             super::orders::enter(cx.orders);
+            if let Some((unit, count)) = &to.order {
+                super::orders::draft(cx.orders, unit, *count);
+            }
         }
-        cx.orders.page = page;
-        cx.orders.step = step;
-        cx.orders.queue_open = queue;
+        cx.orders.page = to.page;
+        cx.orders.step = to.step;
+        cx.orders.queue_open = to.queue;
+        cx.orders.from_research = to.from_research;
+    }
+    if cx.orders.step == Step::Theatres && cx.snap.army.is_none() {
+        cx.orders.step = Step::Table;
     }
     let Some(f) = cx.snap.forces.as_deref() else {
         return;
@@ -140,11 +217,12 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     }
     let options: Vec<_> = pages
         .into_iter()
-        .map(|p| (p, i18n.tr(p.label_key())))
+        .map(|p| (p, p.name(i18n, cx.snap)))
         .collect();
     let numbers = ["1", "2", "3", "4", "5"];
     let tips = numbers.map(|n| keys::Tip::Item('T', format!("forces.page.{n}"), n));
     keys::page_tabs(ui, &mut cx.orders.page, &options, &tips);
+    cx.orders.from_research &= cx.orders.page == Page::Nuclear;
     bf_ui_kit::gap(ui, space::XS);
     // The gauges stay in sight where the lines under them still have room.
     cx.orders.strip_scrolls = ui.available_height() < STRIP_ROOM;
@@ -269,6 +347,10 @@ fn strength_head(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             defence_table::filter(ui, cx);
             defence_table::heads(ui, cx, f);
         }
+        Step::Theatres => {
+            defence_table::filter(ui, cx);
+            contingents::heads(ui, cx);
+        }
         Step::Disband => defence_table::back(ui, cx),
         Step::Orders => super::orders::head(ui, cx, f),
     }
@@ -281,6 +363,8 @@ pub fn foot_height(cx: &TabContext<'_>) -> f32 {
         Some(f) if st.page == Page::Strength => match st.step {
             // The button of an order is in sight in the lowest window too.
             Step::Orders => super::orders::foot_height(f, st),
+            // So are the orders over what is marked.
+            Step::Theatres => contingents::FOOT_H,
             _ if st.strip_scrolls => 0.0,
             Step::Table => defence_table::foot_height(f, st),
             Step::Disband => defence_table::confirm_height(cx, f),
@@ -307,6 +391,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
                 super::orders::foot(ui, cx, view);
             }
         }
+        Step::Theatres => contingents::foot(ui, cx),
         Step::Table => defence_table::foot(ui, cx, f),
     }
 }
@@ -342,6 +427,7 @@ fn strength(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
                 defence_table::foot(ui, cx, f);
             }
         }
+        Step::Theatres => contingents::rows(ui, cx),
         Step::Disband => defence_table::disband(ui, cx, f),
         Step::Orders => {
             defence_strip::land(ui, Spot::Orders);
@@ -690,7 +776,8 @@ fn doctrine(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
             super::orders::enter(cx.orders);
         }
         if let Some(s) = &a.school {
-            school(ui, i18n, s, cx.tag, cx.orders, cx.commands);
+            let folders = cx.view.is_some_and(|v| v.folders);
+            school(ui, i18n, s, folders, cx.tag, cx.orders, cx.commands);
         }
         bf_ui_kit::gap(ui, space::MD);
     }
@@ -834,16 +921,40 @@ fn warhead_cap(ui: &mut Ui, cx: &mut TabContext<'_>, p: &crate::forces_view::Pro
     });
 }
 
+/// The programme's chain, step by step.
+pub(super) fn programme_steps(ui: &mut Ui, i18n: &I18n, p: &crate::forces_view::ProgrammeView) {
+    use bf_sim::research::Stage;
+    for (key, stage, progress) in &p.steps {
+        let st = match stage {
+            Stage::Unknown => "programme-stage-unknown",
+            Stage::Science => "programme-stage-science",
+            Stage::Prototype => "programme-stage-prototype",
+            Stage::Industrial => "programme-stage-industrial",
+            Stage::Diffused => "programme-stage-diffused",
+        };
+        bf_ui_kit::stat_row(
+            ui,
+            &i18n.tr(&format!("tech-{key}")),
+            &i18n.tr_args(st, &[("progress", arg(pct(i18n, progress * 100.0, 0)))]),
+        );
+    }
+}
+
 /// The nuclear programme (N1): its share of GDP a year (a stepper of one per mille, or start and
 /// end), what it costs and spent, the chain step by step with the months left at the month's
 /// credit, and the stock: warheads, plants and the fissile material (`GameCommand::
 /// NuclearProgramme`).
 fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    use bf_sim::research::Stage;
     let i18n = cx.i18n;
     let Some(p) = cx.snap.forces.as_deref().and_then(|f| f.programme.as_ref()) else {
         return;
     };
+    if cx.orders.from_research {
+        let back = bf_ui_kit::link(ui, &format!("‹ {}", i18n.tr("research-title")));
+        if back.clicked() || keys::single(ui, "forces.to-research", 'B', back.rect) {
+            *cx.open_research = true;
+        }
+    }
     bf_ui_kit::heading(ui, &i18n.tr("programme-title"))
         .on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("programme-basis")));
     // Outside a ceiling only where one is fixed.
@@ -866,6 +977,16 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             );
             bf_ui_kit::small(ui, &held(i18n, o));
         }
+        // Offered in the Agendas, it is decided there: its cost and what it gives come first.
+        if p.offer.is_some() {
+            let open = bf_ui_kit::link(ui, &format!("{} ›", i18n.tr("decide-in-agendas")));
+            if open.clicked()
+                || keys::item(ui, 'U', "forces.programme.agendas".into(), "s", open.rect)
+            {
+                *cx.open_agenda = Some(super::journal::PROGRAMME);
+            }
+            return;
+        }
         let b = Button::secondary(&i18n.tr("programme-start"))
             .size(ButtonSize::Small)
             .show(ui);
@@ -877,14 +998,15 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
         return;
     }
+    let share = cx.drafts.programme.unwrap_or(p.share);
     let d = super::gov_ui::control_row(ui, &i18n.tr("programme-share"), |ui| {
         super::gov_ui::stepper_typed(
             ui,
-            &pm(p.share),
+            &pm(share),
             super::gov_ui::STEP_VALUE_W,
             &i18n.tr("programme-step-tip"),
-            p.share > 1,
-            p.share < p.max_share,
+            share > 1,
+            share < p.max_share,
             super::gov_ui::StepTips {
                 family: 'U',
                 id: "forces.programme.share",
@@ -892,7 +1014,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             },
             super::gov_ui::typed_pct(
                 i18n,
-                f64::from(p.share) / 10.0,
+                f64::from(share) / 10.0,
                 0.1,
                 f64::from(p.max_share) / 10.0,
                 1,
@@ -900,9 +1022,11 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         )
     });
     if let Some(share) =
-        super::gov_ui::step_to(d, i32::from(p.share), 1, 10.0, 1, i32::from(p.max_share))
+        super::gov_ui::step_to(d, i32::from(share), 1, 10.0, 1, i32::from(p.max_share))
     {
         let share = share as u16;
+        cx.drafts.touch(cx.snap.tick);
+        cx.drafts.programme = Some(share);
         cx.commands.push(GameCommand::NuclearProgramme {
             tag: tag.clone(),
             share: Some(share),
@@ -914,20 +1038,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         &money_short(i18n, p.money_year),
     );
     bf_ui_kit::stat_row(ui, &i18n.tr("programme-spent"), &money_short(i18n, p.spent));
-    for (key, stage, progress) in &p.steps {
-        let st = match stage {
-            Stage::Unknown => "programme-stage-unknown",
-            Stage::Science => "programme-stage-science",
-            Stage::Prototype => "programme-stage-prototype",
-            Stage::Industrial => "programme-stage-industrial",
-            Stage::Diffused => "programme-stage-diffused",
-        };
-        bf_ui_kit::stat_row(
-            ui,
-            &i18n.tr(&format!("tech-{key}")),
-            &i18n.tr_args(st, &[("progress", arg(pct(i18n, progress * 100.0, 0)))]),
-        );
-    }
+    programme_steps(ui, i18n, p);
     let months = match p.months_left {
         Some(mo) => i18n.tr_args("programme-months", &[("months", arg(i18n.decimal(mo, 0)))]),
         None => i18n.tr("programme-months-none"),
@@ -1054,8 +1165,8 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             &i18n.tr_args(
                 "programme-ore-value",
                 &[
-                    ("mined", arg(i18n.compact(o.mined_year))),
-                    ("used", arg(i18n.compact(o.used_year))),
+                    ("mined", arg(i18n.compact_of(o.mined_year))),
+                    ("used", arg(i18n.compact_of(o.used_year))),
                 ],
             ),
         );
@@ -1064,7 +1175,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             &i18n.tr_args(
                 "programme-ore-market",
                 &[
-                    ("stock", arg(i18n.compact(o.stock))),
+                    ("stock", arg(i18n.compact_of(o.stock))),
                     ("price", arg(money_short(i18n, o.price))),
                     ("delivered", arg(pct(i18n, o.delivered * 100.0, 0))),
                 ],
@@ -1142,7 +1253,18 @@ pub(super) fn confirm_step(
     sure: &str,
     id: &str,
 ) -> Option<bool> {
-    bf_ui_kit::warn(ui, &i18n.tr(explain));
+    confirm_text(ui, i18n, &i18n.tr(explain), sure, id)
+}
+
+/// [`confirm_step`] with what changes already written.
+pub(super) fn confirm_text(
+    ui: &mut Ui,
+    i18n: &I18n,
+    explain: &str,
+    sure: &str,
+    id: &str,
+) -> Option<bool> {
+    bf_ui_kit::warn(ui, explain);
     ui.horizontal(|ui| {
         let yes = Button::danger(&i18n.tr(sure))
             .size(ButtonSize::Small)
@@ -1165,8 +1287,9 @@ pub(super) fn confirm_step(
 const COMPOSITION_STEP: i32 = 10;
 
 /// The composition of the forces, as the budget's levers: today's shares, the target by the
-/// historical rule or fixed by the government (two steppers, wheels and tracks, each sent as it
-/// changes), and the conversions under way with what holds a stalled one, in words.
+/// folder (the rule, with the folders off) or fixed by the government (two steppers, wheels and
+/// tracks, each sent as it changes), and the conversions under way with what holds a stalled one,
+/// in words.
 fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
     use crate::forces_view::Stall;
     let i18n = cx.i18n;
@@ -1190,39 +1313,59 @@ fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     // What the player set wins over the view until the tick applies it.
     let st = &mut *cx.orders;
-    if st.composition.is_some() && st.composition == cv.fixed {
+    if st.composition == Some(cv.fixed) {
         st.composition = None;
     }
-    let shown = st.composition.or(cv.fixed);
+    let shown = st.composition.unwrap_or(cv.fixed);
     let mut fixed = shown.is_some();
     bf_ui_kit::gap(ui, space::SM);
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("composition-target"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'K', format!("forces.composition.{key}"), key, r) && fixed != on {
-            fixed = on;
-            typed = true;
-        }
-    }
     let tag = cx.tag.to_owned();
     let mut send: Option<Option<[u16; 2]>> = None;
-    if changed || typed {
-        send = Some(fixed.then_some([rule_w as u16, rule_t as u16]));
+    let rule = [rule_w as u16, rule_t as u16];
+    if cx.view.is_some_and(|v| v.folders) {
+        let [w, t] = shown.unwrap_or(rule).map(|x| arg(pm(u32::from(x))));
+        let value = i18n.tr_args("folder-composition-value", &[("wheels", w), ("tracks", t)]);
+        let why = i18n.tr(if fixed {
+            "composition-fixed-note"
+        } else {
+            "folder-composition-why"
+        });
+        let (name, tip) = (i18n.tr("composition-target"), i18n.tr("composition-basis"));
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        match money_folder::head_of(ui, i18n, money_folder::COMPOSITION, texts, who, &why) {
+            Some(Act::Take) => send = Some(Some(rule)),
+            Some(Act::GiveBack) => send = Some(None),
+            None => {}
+        }
+        fixed = send.map_or(fixed, |s| s.is_some());
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("composition-target"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (r, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'K', format!("forces.composition.{key}"), key, r) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        if changed || typed {
+            send = Some(fixed.then_some(rule));
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            &i18n.tr_args(
+                "composition-rule-line",
+                &[("wheels", arg(pm(rule_w))), ("tracks", arg(pm(rule_t)))],
+            ),
+            fixed.then(|| i18n.tr("composition-fixed-note")).as_deref(),
+        );
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &i18n.tr_args(
-            "composition-rule-line",
-            &[("wheels", arg(pm(rule_w))), ("tracks", arg(pm(rule_t)))],
-        ),
-        fixed.then(|| i18n.tr("composition-fixed-note")).as_deref(),
-    );
     if fixed && let Some([w, t]) = send.flatten().or(shown) {
         let mut now = [w, t];
         for (k, key) in ["composition-wheels", "composition-tracks"]
@@ -1267,7 +1410,7 @@ fn composition(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
     }
     if let Some(c) = send {
-        st.composition = c;
+        st.composition = Some(c);
         cx.commands.push(GameCommand::SetComposition {
             tag,
             composition: c,
@@ -1332,7 +1475,7 @@ fn reading(i18n: &I18n, f: &ForcesView) -> String {
         None => i18n.tr_args(
             "forces-reading-month",
             &[
-                ("month", arg(i18n.tr(&format!("month-{}", f.month.1)))),
+                ("month", arg(i18n.tr(&format!("month-short-{}", f.month.1)))),
                 ("year", arg(f.month.0.to_string())),
             ],
         ),
@@ -2104,6 +2247,8 @@ fn number(ui: &mut Ui, text: String) {
 pub struct OrdersUi {
     /// The page of the folder on show.
     pub page: Page,
+    /// The technology tree led here: the programme has the way back.
+    pub from_research: bool,
     /// The gauges scroll with the page: the window is too low to keep them in sight.
     pub strip_scrolls: bool,
     /// The foot of the orders keeps no more than its title: the lines above need the room.
@@ -2141,6 +2286,8 @@ pub struct OrdersUi {
     /// What the first page shows, and the filter, the open lines and the marks of its table.
     pub step: Step,
     pub table: super::defence_table::TableUi,
+    /// What the player set on the army by theatre.
+    pub contingents: contingents::ContingentsUi,
     /// The queue is open over the catalogue or the sheet.
     pub queue_open: bool,
     /// The line of the government's own purchases is open.
@@ -2153,18 +2300,12 @@ pub struct OrdersUi {
     /// The forces as they stood when a disband was sent: the step waits for the simulation to
     /// carry it out before taking another (the formations' indices move).
     pub disband_sent: Option<crate::forces_view::Stock>,
-    /// The composition being set: wheels and tracks per mille, while "fixed by the government"
-    /// is being edited.
-    pub composition: Option<[u16; 2]>,
+    /// The composition being set: wheels and tracks per mille (`Some(None)`: back to the folder),
+    /// until the simulation applies it.
+    pub composition: Option<Option<[u16; 2]>>,
     /// FN6: the school's share being set, per mille (`Some(None)`: back to the rule), until the
     /// simulation applies it.
     pub school: Option<Option<u16>>,
-    /// The second step of passing a treaty cap by type (AL3) is open.
-    pub breach_confirm: bool,
-    /// The second step of passing it in secret (AL5) is open.
-    pub secret_confirm: bool,
-    /// AL10: the host just chosen (`None`: at home), until the view shows it.
-    pub abroad_sent: Option<Option<String>>,
 }
 
 pub(super) fn good_name(i18n: &I18n, cat: &bf_sim::econ::Catalogue, g: u16) -> String {
@@ -2350,13 +2491,14 @@ fn army_terms(ui: &mut Ui, i18n: &I18n, a: &crate::army_view::ArmyView, orders: 
 /// FN6: a step of the school's share, per mille.
 const SCHOOL_STEP: u16 = 10;
 
-/// FN6: the staff school as a line of the military budget: the rule (a class of a career's
+/// FN6: the staff school as a line of the military budget: the folder's, or the rule's (a class of a career's
 /// share of the corps a year, at no cost) or the government's share, in steps of 1 %, with
 /// what it costs a week and how fast the class comes out.
 fn school(
     ui: &mut Ui,
     i18n: &I18n,
     s: &crate::army_view::SchoolView,
+    folders: bool,
     tag: &str,
     st: &mut OrdersUi,
     commands: &mut Vec<GameCommand>,
@@ -2370,21 +2512,55 @@ fn school(
     bf_ui_kit::gap(ui, space::SM);
     bf_ui_kit::heading(ui, &i18n.tr("school-title"));
     let mut fixed = wanted.is_some();
-    let (changed, rects) = bf_ui_kit::lever_header(
-        ui,
-        &i18n.tr("school-lever"),
-        &mut fixed,
-        &i18n.tr("lever-rule"),
-        &i18n.tr("lever-fixed"),
-    );
-    let mut typed = false;
-    for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
-        if keys::item(ui, 'O', format!("forces.school.{key}"), key, rect) && fixed != on {
-            fixed = on;
-            typed = true;
+    let years = [("years", arg(s.career_years.to_string()))];
+    let changed = if folders {
+        let value = match wanted {
+            Some(x) => pc(x),
+            None => i18n.tr("folder-school-value"),
+        };
+        let (why, does) = if fixed {
+            (i18n.tr("school-fixed-note"), String::new())
+        } else {
+            // The folder's class is free: whoever takes the school pays for it.
+            let cost = s.room_week * f64::from(s.reference) / 1000.0;
+            let cost = [("cost", arg(money_short(i18n, cost)))];
+            (
+                i18n.tr_args("folder-school-why", &years),
+                i18n.tr_args("folder-school-take", &cost),
+            )
+        };
+        let (name, tip) = (i18n.tr("school-lever"), i18n.tr("school-note"));
+        let who = money_folder::by_value(fixed);
+        let texts = (&*name, &*value, &*tip);
+        let mark = money_folder::SCHOOL;
+        let asked = money_folder::head_does(ui, i18n, mark, texts, who, &why, &does);
+        if let Some(a) = asked {
+            fixed = a == Act::Take;
         }
-    }
-    if changed || typed {
+        asked.is_some()
+    } else {
+        let (changed, rects) = bf_ui_kit::lever_header(
+            ui,
+            &i18n.tr("school-lever"),
+            &mut fixed,
+            &i18n.tr("lever-rule"),
+            &i18n.tr("lever-fixed"),
+        );
+        let mut typed = false;
+        for (rect, (key, on)) in rects.into_iter().zip([("rule", false), ("fixed", true)]) {
+            if keys::item(ui, 'O', format!("forces.school.{key}"), key, rect) && fixed != on {
+                fixed = on;
+                typed = true;
+            }
+        }
+        bf_ui_kit::lever_rule_line(
+            ui,
+            &i18n.tr_args("school-rule-line", &years),
+            fixed.then(|| i18n.tr("school-fixed-note")).as_deref(),
+        );
+        changed || typed
+    };
+    if changed {
         let share = fixed.then_some(wanted.unwrap_or(s.reference));
         st.school = Some(share);
         commands.push(GameCommand::SetOfficerSchool {
@@ -2392,14 +2568,6 @@ fn school(
             share,
         });
     }
-    bf_ui_kit::lever_rule_line(
-        ui,
-        &i18n.tr_args(
-            "school-rule-line",
-            &[("years", arg(s.career_years.to_string()))],
-        ),
-        fixed.then(|| i18n.tr("school-fixed-note")).as_deref(),
-    );
     if fixed {
         let now = wanted.unwrap_or(s.reference);
         let d = super::gov_ui::control_row(ui, &i18n.tr("school-share"), |ui| {
@@ -2464,7 +2632,7 @@ pub fn arms_units(i18n: &I18n, cat: bf_sim::treaty::ArmsCategory, n: i64) -> Str
     )
 }
 
-fn arms_key(cat: bf_sim::treaty::ArmsCategory) -> &'static str {
+pub(super) fn arms_key(cat: bf_sim::treaty::ArmsCategory) -> &'static str {
     use bf_sim::treaty::ArmsCategory as A;
     match cat {
         A::Armor => "armor",
@@ -2523,15 +2691,15 @@ pub(super) fn where_lines(
     i18n: &I18n,
     s: &crate::orders_view::Secret,
     a: &crate::orders_view::Abroad,
-    st: &mut OrdersUi,
+    sent: &mut Option<Option<String>>,
     tag: &str,
     commands: &mut Vec<GameCommand>,
 ) {
     // What the player chose wins over the view until the simulation carries it out.
-    if st.abroad_sent.as_ref() == Some(&a.host) {
-        st.abroad_sent = None;
+    if sent.as_ref() == Some(&a.host) {
+        *sent = None;
     }
-    let now = st.abroad_sent.clone().unwrap_or_else(|| a.host.clone());
+    let now = sent.clone().unwrap_or_else(|| a.host.clone());
     bf_ui_kit::caption(ui, &i18n.tr("orders-arms-where"));
     let month = |x: f64| crate::text::pct_read(i18n, x * 100.0);
     let mut choice: Option<Option<String>> = None;
@@ -2613,7 +2781,7 @@ pub(super) fn where_lines(
             tag: tag.to_owned(),
             host: c.clone(),
         });
-        st.abroad_sent = Some(c);
+        *sent = Some(c);
     }
 }
 

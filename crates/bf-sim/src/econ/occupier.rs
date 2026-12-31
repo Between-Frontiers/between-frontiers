@@ -56,7 +56,7 @@ pub fn work(
         .find(|&me| unlocks.method(cat, mi, kind, me))?;
     let r = &world.econ.regions[region as usize];
     let m = world.econ.markets.get(usize::from(r.market))?;
-    let points = level_points(cat, kind, cg, super::plant_tfp(r, m, b));
+    let points = level_points(cat, kind, method, cg, super::plant_tfp(r, m, b));
     (points > Fixed::ZERO).then_some(Project {
         region,
         kind: kind as u16,

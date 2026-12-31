@@ -306,6 +306,12 @@ o valor real da dívida, os juros e o crédito.
   sobe 1 (perde 10 % ao ano: o prêmio fica alto por anos). Quando os juros passam de metade da
   receita, o Estado reestrutura 40 % de toda a dívida fora do banco central. No máximo um calote
   por ano.
+  - **Só com dívida que pese** (chave `default_needs_debt`, desligada; ligada no perfil do jogo): o
+    calote por caixa negativo exige dívida externa de pelo menos 10 % da receita anual, somando a
+    em moeda estrangeira, a em moeda própria na mão de estrangeiros e a devida a outros governos.
+    O caixa arma o gatilho devendo 13 semanas de receita; perdoar metade de menos de 5 semanas não
+    resolve o caixa e custa três anos de crédito. O número é valor de desenho. Desligada, qualquer
+    dívida externa basta.
 - **O caso japonês** sai das regras: dívida alta em moeda própria, comprada em casa, com poupança
   sobrando, tem prêmio negativo e juro no piso, e não há calote porque não há serviço em moeda
   estrangeira; dois quintos do PIB em dólar com pouca poupança passam do limite e dão calote (teste
@@ -517,6 +523,11 @@ Nota do autor: "uma lista de prioridades que o jogador define e em que pode orde
   jogador no fim da sua ordem (o custo é o da regra da obra; a categoria do tipo diz de que parte do
   orçamento ela sai). `CancelWork { tag, work }` tira a obra; os pontos pagos se perdem. Entre
   obras iguais sai a última da fila, a menos adiantada.
+- **O que a tela mostra:** a simulação só põe a fila na ordem fixada na entrega da semana; a tela
+  lê uma cópia já nessa ordem. A data de cada obra vem de repetir a entrega semanal nessa cópia, com
+  os pontos de construção da última semana, até 10 anos à frente (`bf-client/src/works_forecast.rs`).
+  O diário e o painel lateral leem a mesma conta: uma obra tem um prazo só no jogo inteiro.
+  Estado ocupado não aparece para obra nova, porque a simulação a recusaria.
 - **Como convive com `SetPublicPriority`:** a prioridade por categoria continua decidindo quanto
   do dinheiro acima da reserva vai a cada categoria e, portanto, que obras novas a regra propõe
   todo mês. A ordem fixada só decide quem recebe primeiro os pontos de construção da semana entre

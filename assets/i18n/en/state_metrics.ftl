@@ -18,5 +18,5 @@ states-col-state = State
 states-col-gdp = Estimated GDP
 states-col-jobless = Unemployment
 states-total = Unemployment { $jobless } ({ $n } without a job) · at work { $employed } of the labour force · income per person { $income } a year
-states-total-tip = Sum of the states listed, with this month's figures; the GDP in the bar is the last full year's. Unemployment leaves out the peasants, who live off what they grow. Income is last week's pace × 52, after tax.
+states-total-tip = Sum of the states listed, with last week's figures; the GDP in the bar is the last full year's. Unemployment leaves out the peasants, who live off what they grow. Income is last week's pace × 52, after tax.
 states-colony = { $state } (colony)

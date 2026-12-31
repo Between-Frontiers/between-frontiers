@@ -17,6 +17,7 @@ use egui::{RichText, Sense, Ui, vec2};
 use laplace_schelling::Fixed;
 
 use super::journal::Response;
+use super::list_tools::{self, ListTools};
 use super::map_pick::{self, CountryFor, Purpose, Request};
 use crate::crisis_view::{CauseLine, CrisisLine, DraftWeighing, Role};
 use crate::keys;
@@ -486,6 +487,8 @@ pub fn show_demand(
             chosen: d.chosen.take(),
             ..DemandUi::default()
         };
+        // What was searched was a state of the other country.
+        list_tools::clear(ui.ctx(), "demand-states");
     }
     if on_map {
         d.pick = Some(Request::new(Purpose::Country(CountryFor::Demand)));
@@ -527,13 +530,20 @@ pub fn show_demand(
                         .map(|s| s.def.id),
                 ));
             }
+            let shown = ListTools::new("demand-states", states.iter().enumerate().collect())
+                .filter(i18n.tr("list-marked"), |(_, (key, _))| {
+                    d.states.contains(key)
+                })
+                .show(ui, i18n, |(_, (_, name))| name.clone());
+            let in_sight = shown.iter().filter(|(_, (key, _))| d.states.contains(key));
+            list_tools::marked_out_of_sight(ui, i18n, d.states.len(), in_sight.count());
             egui::ScrollArea::vertical()
                 .id_salt("crisis-demand-states")
                 .max_height(140.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        for (k, (key, name)) in states.iter().enumerate() {
+                        for (k, (key, name)) in shown {
                             let mut on = d.states.contains(key);
                             let b = ui.checkbox(&mut on, name);
                             if keys::item(
@@ -625,6 +635,14 @@ pub fn show_demand(
         }
     }
     bf_ui_kit::gap(ui, space::SM);
+    // Every state of the demand by name, in both steps: read from what is sent, not from the list.
+    for clause in &p.clauses {
+        if let ClauseKind::CedeStates { states } = &clause.kind {
+            let what = i18n.tr("crisis-demand-states");
+            let all = list_tools::every_state(i18n, Some(world), what, states);
+            bf_ui_kit::body(ui, &all);
+        }
+    }
     if !d.confirming {
         let next = Button::secondary(&i18n.tr("crisis-demand-review"))
             .size(ButtonSize::Medium)

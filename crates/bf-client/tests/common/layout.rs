@@ -53,6 +53,8 @@ pub struct Node {
     /// In an area that scrolls, out of the part that shows. It is not drawn, but it still reports
     /// its place, over whatever lies there.
     pub scrolled: bool,
+    /// What names a board of the screen (`bf_ui_kit::BOARD`).
+    pub board: bool,
 }
 
 pub fn nodes(h: &Harness<'_, App>) -> Vec<Node> {
@@ -111,6 +113,7 @@ fn every_node(h: &Harness<'_, App>) -> Vec<Node> {
                 }),
                 shown,
                 scrolled,
+                board: a.class_name() == Some(bf_ui_kit::BOARD),
                 role: a.role(),
                 label: a.label().or_else(|| a.value()).unwrap_or_default(),
                 rect,
@@ -226,7 +229,22 @@ fn no_overlapping_among(h: &Harness<'_, App>, among: Vec<Node>, case: &str) -> V
             let small = bf_ui_kit::tokens::size::SMALL;
             wide(bf_ui_kit::theme::sans(small)).min(wide(bf_ui_kit::theme::typed_bold(small)))
         });
-        if n.rect.width() + 1.0 < wide {
+        // A sentence that starts with a sum may take more than one line, all of it shown.
+        let sentence = n.label.split(' ').count() > 4 && {
+            let font = bf_ui_kit::theme::sans(bf_ui_kit::tokens::size::SMALL);
+            let whole = h.ctx.fonts_mut(|f| {
+                f.layout(
+                    n.label.clone(),
+                    font,
+                    egui::Color32::WHITE,
+                    n.rect.width() + 1.0,
+                )
+                .size()
+                .y
+            });
+            n.rect.height() + 1.0 >= whole
+        };
+        if n.rect.width() + 1.0 < wide && !sentence {
             out.push(format!(
                 "{case}: {:?} {:?} cut to {:.0} of {:.0} px",
                 n.label,

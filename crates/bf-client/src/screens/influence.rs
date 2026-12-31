@@ -7,13 +7,14 @@ use bf_ui_kit::theme::{sans, sans_semibold};
 use bf_ui_kit::tokens::{color, radius, size, space};
 use egui::{Rect, RichText, Sense, Ui, vec2};
 
+use super::list_tools::ListTools;
 use super::region;
+use crate::hud::FolderRoom;
 use crate::influence_view::{ISSUES, InfluenceView, Pair};
 use crate::keys::{self, Tip, id};
 use crate::text::country_name;
 
-const WINDOW: egui::Vec2 = egui::vec2(1040.0, 660.0);
-const MIN_WINDOW: egui::Vec2 = egui::vec2(560.0, 360.0);
+const MIN_WINDOW: egui::Vec2 = FolderRoom::MIN;
 const ROW: f32 = 30.0;
 
 /// Which side the window shows.
@@ -61,20 +62,14 @@ fn pct(i18n: &I18n, x: f64) -> String {
 
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     view: Option<&InfluenceView>,
     window: &mut Window,
     place: &mut crate::hud::WindowPlace,
 ) -> Response {
     let mut out = Response::default();
-    let top = screen.top() + super::top_bar::LEFT_BOTTOM;
-    let size = WINDOW.min(vec2(
-        screen.width() - 32.0,
-        screen.bottom() - top - space::LG,
-    ));
-    let default = Rect::from_min_size(egui::pos2(screen.center().x - size.x / 2.0, top), size);
-    let (rect, moved) = super::window_frame(ui, "influence", default, screen, place, MIN_WINDOW);
+    let (rect, moved) = super::window_frame(ui, i18n, "influence", room, place, FolderRoom::SIZE);
     out.place_done |= moved;
     region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
@@ -128,13 +123,14 @@ pub fn show(
         {
             window.selected = pairs.first().map(|p| p.other.clone());
         }
+        let shown = tools(ui, i18n, pairs);
         let wide = ui.available_width() > 760.0;
         let list = |ui: &mut Ui, window: &mut Window| {
             egui::ScrollArea::vertical()
                 .id_salt("influence-list")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for p in pairs {
+                    for p in &shown {
                         row(ui, i18n, p, window);
                     }
                 });
@@ -159,7 +155,7 @@ pub fn show(
                 .id_salt("influence-narrow")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    for p in pairs {
+                    for p in &shown {
                         row(ui, i18n, p, window);
                     }
                     bf_ui_kit::divider(ui);
@@ -175,6 +171,29 @@ pub fn show(
     });
     out.place_done |= super::window_grip(ui, "influence", rect, place, MIN_WINDOW);
     out
+}
+
+/// The countries the search, the filter and the order leave: by the issue where the influence is
+/// largest, or by how much there is on one of them.
+fn tools<'a>(ui: &mut Ui, i18n: &I18n, pairs: &'a [Pair]) -> Vec<&'a Pair> {
+    let on = |p: &Pair, k: usize| p.issues.get(k).map_or(0.0, |i| i.influence);
+    let mut tools =
+        ListTools::new("influence", pairs.iter().collect()).own(i18n.tr("list-influence-largest"));
+    for (k, key) in ISSUE_KEYS.iter().enumerate() {
+        let issue = i18n.tr(key);
+        tools = tools
+            .filter(
+                i18n.tr_args(
+                    "list-influence-mostly",
+                    &[("issue", Arg::String(issue.clone()))],
+                ),
+                move |p| (0..ISSUES).all(|j| on(p, j) <= on(p, k)),
+            )
+            .sort(issue, move |a, b| on(b, k).total_cmp(&on(a, k)));
+    }
+    let shown = tools.show(ui, i18n, |p| country_name(i18n, &p.other));
+    bf_ui_kit::gap(ui, space::XS);
+    shown
 }
 
 /// One country: its name, five small bars (one per issue) and the largest share, whole.
@@ -249,21 +268,11 @@ fn row(ui: &mut Ui, i18n: &I18n, p: &Pair, window: &mut Window) {
             color::ACCENT,
         );
     }
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(value_rect)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        |ui| {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(value)
-                        .font(sans(size::SMALL))
-                        .color(color::TEXT),
-                )
-                .extend(),
-            );
-        },
-    );
+    let layout = egui::Layout::right_to_left(egui::Align::Center);
+    super::works::aside(ui, value_rect, layout, |ui| {
+        let text = RichText::new(value).font(sans(size::SMALL));
+        ui.add(egui::Label::new(text.color(color::TEXT)).extend());
+    });
     let typed = keys::item(
         ui,
         'W',

@@ -266,12 +266,15 @@ pub mod id {
     pub const MODE_INFLUENCE: &str = "map.mode_influence";
     pub const MODE_BLOCS: &str = "map.mode_blocs";
     pub const MODE_STATES: &str = "map.mode_states";
+    pub const MODE_TRADE: &str = "map.mode_trade";
     pub const GOVERNMENT: &str = "window.government";
     pub const RESEARCH: &str = "window.research";
     pub const COUNTRY: &str = "window.country";
     pub const MENU: &str = "window.menu";
     pub const JOURNAL: &str = "window.journal";
     pub const OUTLINER: &str = "outliner.toggle";
+    /// The keyboard goes to the stack of notices.
+    pub const NOTICES: &str = "notices.open";
     pub const OUTLINER_WORKS: &str = "outliner.fold_works";
     pub const OUTLINER_RESEARCH: &str = "outliner.fold_research";
     pub const OUTLINER_PINNED: &str = "outliner.fold_pinned";
@@ -279,14 +282,13 @@ pub mod id {
     pub const JOURNAL_GO: &str = "journal.open_screen";
     pub const HUD_EDIT: &str = "hud.edit";
     /// Show or hide each HUD panel, in the order of `hud::PanelId::ALL`.
-    pub const HUD_PANELS: [&str; 8] = [
+    pub const HUD_PANELS: [&str; 7] = [
         "hud.toggle_country",
         "hud.toggle_time",
         "hud.toggle_folders",
         "hud.toggle_map_modes",
         "hud.toggle_country_panel",
         "hud.toggle_outliner",
-        "hud.toggle_population",
         "hud.toggle_shortcuts",
     ];
     /// HUD presets, in the order of `hud::Preset::CHOICES`.
@@ -303,7 +305,7 @@ pub mod id {
     pub const LENS_PICKER: &str = "map.lens_picker";
     pub const LENS_KEEP_OPEN: &str = "map.lens_keep_open";
     /// The map modes, in the order of the picker.
-    pub const MODES: [&str; 9] = [
+    pub const MODES: [&str; 10] = [
         MODE_POLITICAL,
         MODE_RESOURCES,
         MODE_CLIMATE,
@@ -313,6 +315,7 @@ pub mod id {
         MODE_INFLUENCE,
         MODE_BLOCS,
         MODE_STATES,
+        MODE_TRADE,
     ];
     pub const TAB_BUDGET: &str = "gov.tab_budget";
     pub const TAB_MONEY: &str = "gov.tab_money";
@@ -414,6 +417,7 @@ fn builtin() -> Vec<CommandDef> {
         (MODE_INFLUENCE, Digit7),
         (MODE_BLOCS, Digit8),
         (MODE_STATES, Digit9),
+        (MODE_TRADE, Digit0),
     ]
     .into_iter()
     .enumerate()
@@ -425,6 +429,7 @@ fn builtin() -> Vec<CommandDef> {
             6 => '0',
             7 => 'Q',
             8 => 'E',
+            9 => 'Z',
             _ => (b'1' + i as u8) as char,
         };
         out.push(
@@ -450,6 +455,7 @@ fn builtin() -> Vec<CommandDef> {
         CommandDef::new(SCROLL_DOWN, Windows).keys([k(PageDown).shift()]),
         CommandDef::new(SCROLL_UP, Windows).keys([k(PageUp).shift()]),
         CommandDef::new(OUTLINER, Windows).keys([k(KeyO)]).hint('O'),
+        CommandDef::new(NOTICES, Windows).keys([k(KeyH)]).hint('Y'),
         CommandDef::new(OUTLINER_WORKS, Windows).hint('6'),
         CommandDef::new(OUTLINER_RESEARCH, Windows).hint('7'),
         CommandDef::new(OUTLINER_PINNED, Windows).hint('8'),
@@ -519,13 +525,11 @@ fn builtin() -> Vec<CommandDef> {
     ]);
     for (i, (cmd, hint)) in HUD_PANELS
         .into_iter()
-        .zip(['C', 'T', 'F', 'M', 'P', 'O', '0', 'A'])
+        .zip(['C', 'T', 'F', 'M', 'P', 'O', 'A'])
         .enumerate()
     {
         // The folders came later: the older panels keep their keys.
-        let digit = [
-            Digit1, Digit2, Digit8, Digit3, Digit4, Digit5, Digit6, Digit7,
-        ][i];
+        let digit = [Digit1, Digit2, Digit8, Digit3, Digit4, Digit5, Digit7][i];
         out.push(
             CommandDef::new(cmd, Windows)
                 .keys([k(digit).ctrl()])

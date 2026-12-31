@@ -66,7 +66,7 @@ fn session() -> bf_sim::game::Session {
         .expect("hitler");
     world.characters.characters = vec![CharacterState::default(); characters.characters.len()];
     world.characters.characters[hitler].appeared = Some((1930, 1, 8));
-    // News of another country in the overview: he appeared and died.
+    // News of another country among the notices, where one stays thirty days: he appeared and died.
     let roosevelt = characters
         .characters
         .iter()
@@ -74,7 +74,7 @@ fn session() -> bf_sim::game::Session {
         .expect("roosevelt");
     world.characters.characters[roosevelt] = CharacterState {
         appeared: Some((1932, 5, 8)),
-        died: Some((1935, 2, 8)),
+        died: Some((1935, 3, 8)),
     };
     let led = &mut world.politics.movements[ger][p.movement("revisionism").expect("revisionism")];
     led.leader = Some(hitler as u32);
@@ -161,14 +161,14 @@ fn the_historical_track_reads_and_fits() {
             h.run_steps(1);
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        // The overview tells of the death of a month ago, not of who came five years ago.
+        // The notices tell of the death of the week before, not of who came five years ago.
         let (died, came) = if locale == "en" {
             ("Franklin Delano Roosevelt died", "Adolf Hitler appeared")
         } else {
             ("Morreu Franklin Delano Roosevelt", "Surgiu Adolf Hitler")
         };
         if !has(&h, died) || has(&h, came) {
-            failures.push(format!("{locale}: the overview's news of the characters"));
+            failures.push(format!("{locale}: the notices' news of the characters"));
         }
         for (w, hh) in [(960.0, 540.0), (1280.0, 720.0), (1600.0, 900.0)] {
             h.set_size(egui::vec2(w, hh));

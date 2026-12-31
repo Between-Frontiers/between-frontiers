@@ -314,6 +314,7 @@ method-classroom = Sala de aula
 method-secondary_classes = Turmas de ensino médio
 method-lecture_halls = Salas de aula e laboratórios
 method-general_hospital = Hospital geral
+method-monument = Obra do monumento
 method-research_institute = Instituto de pesquisa
 method-tenements = Cortiços e conjuntos
 
@@ -365,6 +366,7 @@ trade-flows = Vende { $sold } · compra { $bought }
 trade-union = União aduaneira
 trade-preference = preferência de { $points } pontos
 trade-cap = teto de { $rate }
+trade-covered = Também em vigor: { $terms }, sem efeito enquanto a união valer.
 trade-we-charge = Na tarifa sobre ele: { $terms }
 trade-they-charge = Na tarifa dele sobre este país: { $terms }
 trade-secession = Preferência da separação: { $weight } do caminho até o comércio de dentro de casa

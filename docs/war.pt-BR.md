@@ -4501,7 +4501,11 @@ Alarga a regra acima (`crates/bf-sim/src/war/civil_any.rs`; valores em `data/mil
   dois lados são cortados na mesma proporção, na frente e na guerrilha.
 - **As saídas** são as da regra acima, com a lei do movimento que se levantou. Derrotado, o
   movimento da terra recomeça da metade do apoio em cada estado.
-- **No save** (versão 151): as guerras em curso, com país, rebeldes, movimento e lei; as recusas do
+- **Limite conhecido, e por que fica desligada também no `play`:** quase toda guerra civil acaba em 57
+  dias. Com `ai_peace` e `peace_ask_wait`, os rebeldes com menos de um terço da força do governo se
+  rendem na oitava semana; a isenção de `colony_fights_on` não vale para eles. O governo vence quase
+  todas. O conserto vem em fatia própria.
+- **No save** (save por nomes): as guerras em curso, com país, rebeldes, movimento e lei; as recusas do
   ano; e o apoio à terra por estado (`GameWorld::civil`).
 - **O lado de quem joga:** o jogador começa no governo e passa ao outro lado com a troca de país.
 

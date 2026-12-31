@@ -91,6 +91,8 @@ pub struct Yearly {
     pub tractor: bool,
     /// `Switches::staple_farms_switch_if_sold`: see [`SwitchRule::if_sold`].
     pub if_sold: bool,
+    /// `Switches::nuclear_capital` ([`SwitchRule::nuclear_capital`]).
+    pub nuclear_capital: bool,
     /// ES1 (`Switches::taxes_climb_back`): see `public::yearly_taxes`.
     pub taxes_climb_back: bool,
     /// `Switches::taxes_come_down`: see `public::yearly_taxes`.
@@ -169,6 +171,7 @@ impl System<GameWorld> for Yearly {
                     real_loss: self.real_loss,
                     tractor: self.tractor,
                     if_sold: self.if_sold,
+                    nuclear_capital: self.nuclear_capital,
                 },
                 world,
                 year,
@@ -546,6 +549,9 @@ pub struct SwitchRule {
     /// `Switches::staple_farms_switch_if_sold`: grain, maize and rice farms change method only
     /// where the country sells what they grow ([`unsold`]).
     pub if_sold: bool,
+    /// `Switches::nuclear_capital`: the capital of the method a plant already runs does not count
+    /// against changing it.
+    pub nuclear_capital: bool,
 }
 
 impl SwitchRule {
@@ -570,6 +576,7 @@ impl SwitchRule {
             family_hours: switches.family_hours_unpaid,
             real_loss: switches.switch_by_real_loss,
             if_sold: switches.staple_farms_switch_if_sold,
+            nuclear_capital: switches.nuclear_capital,
         }
     }
 }
@@ -753,7 +760,13 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                             if mi != p.method
                                 && worth_switching(
                                     super::monthly::method_score(&b.methods[mi as usize], profit),
-                                    super::monthly::method_score(now, current),
+                                    // What stands is paid for: only the new method answers for
+                                    // its capital (`Method::capital`).
+                                    if rule.nuclear_capital {
+                                        current
+                                    } else {
+                                        super::monthly::method_score(now, current)
+                                    },
                                     rule.real_loss,
                                 )
                                 && super::monthly::pays_wires(

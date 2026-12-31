@@ -178,8 +178,8 @@ fn fades_at_the_foot(h: &Harness<'_, App>, window: Rect) -> bool {
         .any(|r| window.contains_rect(*r) && window.bottom() - r.bottom() < 40.0)
 }
 
-/// Every folder opens at the same place and size, whatever its page holds, so the tabs stay under
-/// the pointer (rule J13), but for the Government's on a tall screen; where the page goes on, it fades into the paper.
+/// Every folder opens with the same top, middle and size, whatever its page holds (rule J13), but
+/// for the wider ones and for the Government's height on a tall screen; where the page goes on, it fades into the paper.
 #[test]
 fn every_folder_has_the_same_size() {
     let (mut h, user) = opened_at("size", egui::vec2(1280.0, 720.0));
@@ -211,7 +211,9 @@ fn every_folder_has_the_same_size() {
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
                 assert!(!fades_at_the_foot(&h, now), "{label} cut at {screen:?}");
             } else if ["Laws", "Government"].contains(&label) {
-                // Wider, over the same middle, with the same top and foot.
+                // Wider, with the same middle, top and foot.
+                let aside = (now.center().x - first.center().x).abs();
+                assert!(aside < 1.0, "{label} at {screen:?}: {now:?}, {first:?}");
                 assert_eq!(now.y_range(), first.y_range(), "{label} at {screen:?}");
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
             } else {
@@ -261,10 +263,102 @@ fn the_rack_stands_beside_the_open_folder() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// A folder moved keeps its place, and the others keep theirs.
+/// The folders that were buttons of the clock's bar open the same windows, by their icon and by
+/// their key, and the key of the government still opens it.
 #[test]
-fn each_folder_keeps_its_own_place() {
-    let (mut h, user) = opened_at("places", egui::vec2(1600.0, 900.0));
+fn the_folders_of_the_other_windows_open_them() {
+    let (mut h, user) = opened_at("others", egui::vec2(1600.0, 900.0));
+    let population = |h: &Harness<'_, App>| game(h).open_windows() == ["population"];
+    h.key_press(egui::Key::G);
+    steps(&mut h);
+    assert!(game(&h).open_windows().is_empty(), "the government closed");
+    for (label, key, window) in [
+        ("Agendas", egui::Key::J, "journal"),
+        ("Economy", egui::Key::N, "economy"),
+        ("Research", egui::Key::R, "research-panel"),
+    ] {
+        let shown = |h: &Harness<'_, App>| nodes(h).iter().any(|n| n.label == window);
+        assert!(!shown(&h), "{label} before");
+        h.get_all_by_label(label).next().expect(label).click();
+        steps(&mut h);
+        assert!(shown(&h), "{label} by its folder");
+        h.key_press(key);
+        steps(&mut h);
+        assert!(!shown(&h), "{label} closed by its key");
+        h.key_press(key);
+        steps(&mut h);
+        assert!(shown(&h), "{label} by its key");
+        h.key_press(egui::Key::Escape);
+        steps(&mut h);
+    }
+    let was = population(&h);
+    h.get_all_by_label("Population").next().unwrap().click();
+    steps(&mut h);
+    assert_ne!(population(&h), was, "the population by its folder");
+    h.key_press(egui::Key::Y);
+    steps(&mut h);
+    assert_eq!(population(&h), was, "the population by its key");
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// The rack covers no other panel, from 960 × 540 to 1080p, at its place and where the player
+/// moved it.
+#[test]
+fn the_rack_covers_nothing() {
+    use bf_client::hud::{Anchor, PanelId, Placement};
+    let (mut h, user) = opened("clear");
+    h.key_press(egui::Key::G);
+    steps(&mut h);
+    let home = h.state().shared.hud.layout.place(PanelId::Folders);
+    let moved = Placement {
+        anchor: Anchor::TopRight,
+        offset: [-40.0, 200.0],
+        visible: true,
+    };
+    for place in [home, moved] {
+        h.state_mut()
+            .shared
+            .hud
+            .layout
+            .set_place(PanelId::Folders, place);
+        h.state_mut().shared.hud.changed();
+        for (w, hh) in [
+            (960.0, 540.0),
+            (1280.0, 720.0),
+            (1600.0, 900.0),
+            (1920.0, 1080.0),
+        ] {
+            h.set_size(egui::vec2(w, hh));
+            steps(&mut h);
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, hh));
+            let rack = frame(&h, "folders");
+            assert!(screen.contains_rect(rack), "{w}×{hh}: {rack:?}");
+            let all = nodes(&h);
+            for n in &all {
+                let panel = ["time", "country-figures", "overview", "country-panel"];
+                if panel.contains(&n.label.as_str()) || n.label.starts_with("Map mode") {
+                    assert!(
+                        !rack.shrink(0.5).intersects(n.rect),
+                        "{w}×{hh}: the rack {rack:?} over {} {:?}",
+                        n.label,
+                        n.rect
+                    );
+                }
+            }
+            assert!(
+                all.iter().any(|n| n.label.starts_with("Map mode")),
+                "{w}×{hh}: no map modes"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
+
+/// A folder moved takes the others with it: the next one opens with the middle it was left with.
+/// The screen is wide enough for the laws not to be pushed in by its edge.
+#[test]
+fn the_folders_share_the_place_the_player_gave() {
+    let (mut h, user) = opened_at("places", egui::vec2(1920.0, 1080.0));
     let budget = frame(&h, "government");
     let from = budget.min + egui::vec2(300.0, d_head());
     h.hover_at(from);
@@ -281,8 +375,10 @@ fn each_folder_keeps_its_own_place() {
     h.key_press(egui::Key::L);
     steps(&mut h);
     let laws = frame(&h, "government");
-    // Wider than the budget's, over the same middle.
-    assert_eq!(laws.center().x, budget.center().x, "the laws did not move");
+    assert!(
+        (laws.center_top() - moved.center_top()).length() < 1.0,
+        "the laws open where the budget was left: {laws:?}, {moved:?}"
+    );
     h.key_press(egui::Key::B);
     steps(&mut h);
     assert_eq!(frame(&h, "government").left(), moved.left());

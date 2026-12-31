@@ -9,6 +9,7 @@ defence-signs-reported = Reported: { $reported } · { $callable } can still be c
 defence-signs-reported-all = Reported: { $reported } · whole reserve called up
 defence-signs-tip = What weighs for arms in the government. The military share of state purchases shows only when you fix it, in the Budget.
 defence-page-strength = Strength
+defence-page-contingents = Contingents
 defence-page-people = Personnel
 defence-page-supplies = Supplies
 defence-page-doctrine = Doctrine and models
@@ -688,6 +689,9 @@ war-segment-dug = Still for { $weeks ->
    *[other] { $weeks } weeks
 }; full at { N($full, "week", "weeks") }, when the defender's terrain counts double.
 war-peace = Propose peace to { ART($country) }…
+war-see-surrender = See the surrender
+war-see-peace = See the peace proposal
+war-peace-offered = The enemy has already proposed peace: answer at the top of this page.
 war-peace-note = Peace is an agreement at the negotiation table, in the Agendas; signed between the leaders, the war ends and the occupation between them ends.
 war-peace-led = On our side only { ART($leader) }, who { V($leader, "leads", "lead") } it, can end this war. An agreement of ours with { ART($enemy) } does not stop it.
 war-support-thresholds = On the bar, the light tick is peace and the red one, collapse. An AI government below { $peace } asks for peace; below { $collapse }, it counts down to its fall.
@@ -1104,3 +1108,55 @@ school-step-tip = Changes the share by 1%.
 school-pace = Costs { $cost } per week; the year's class comes out { $speed }× as fast as by the rule (at most { $max }×, from { $at }).
 school-none = Nothing in the school: no new class; the corps stays as it is.
 school-note = The class learns what the school teaches: the new doctrine once armored warfare reaches the industrial stage, the tradition until then. An army without a recorded tradition that pays for the school founds one, from the corps it has.
+
+# The Defence folder, the army by theatre (switch `contingents`).
+contingents-by-type = By type
+contingents-by-theatre = By theatre
+contingents-col-theatre = Theatre
+contingents-col-count = Contingents
+contingents-col-state = Standing
+contingents-fighting = { $men } on a front
+contingents-moving = { $men } on the way
+contingents-stationed = Stationed
+contingents-cohesion = { $place } · cohesion { $share }
+contingents-cohesion-tip = Cohesion: how much of the training counts in combat. It falls when others join and comes back in about { $weeks } weeks.
+contingents-marked-in = { $n ->
+    [one] 1 marked
+   *[other] { $n } marked
+}
+contingents-mark-all = Mark all: { $theatre }
+contingents-none = No contingent on land.
+contingents-total = { $n ->
+    [one] Total: 1 contingent
+   *[other] Total: { $n } contingents
+} · { $men } men
+contingents-hint = Mark contingents to join, split or name them. With Shift, marks up to the last one clicked.
+contingents-chosen = { $n ->
+    [one] 1 marked
+   *[other] { $n } marked
+} · { $men } men
+contingents-merge = Join
+contingents-merge-said = Together in { $into }, with cohesion { $share }.
+contingents-merge-tip = They become one contingent, with the number and the name of the largest.
+contingents-split = Split in { $parts }
+contingents-split-short = In { $parts }
+contingents-split-tip = { $n ->
+    [one] { $parts } contingents of { $men } men each. The cohesion does not change.
+   *[other] Each one marked becomes { $parts } equal ones. The cohesion does not change.
+}
+contingents-name = Name
+contingents-name-tip = The name comes before the number. Empty takes it off.
+contingents-name-one = Mark only one to name it.
+contingents-name-field = Name of the contingent
+contingents-name-help = Up to { $most } letters. Enter saves, Esc gives up, empty takes the name off.
+contingents-name-save = Save
+contingents-name-cancel = Give up
+contingents-clear = Clear
+contingents-to-fronts = Orders in the Fronts tab ›
+contingents-no-front = Those on a front are not joined or split: send them to the reserve first.
+contingents-no-moving = Those on the way are not joined or split: wait until they arrive.
+contingents-no-apart = To join, mark contingents of the same theatre and standing.
+contingents-no-pair = To join, mark two or more.
+contingents-no-small = Each part would have under a thousand men.
+contingents-no-many = The country would pass { $most } contingents.
+contingents-no-gone = One of those marked no longer exists.

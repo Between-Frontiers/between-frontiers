@@ -249,29 +249,7 @@ pub fn share_text(i18n: &bf_i18n::I18n, share: f64, digits: usize) -> String {
 }
 
 /// Lower case without accents: "Sao" finds "São".
-pub fn folded(s: &str) -> String {
-    s.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
-            'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ě' | 'ę' => 'e',
-            'í' | 'ì' | 'î' | 'ï' | 'ī' | 'ı' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
-            'ç' | 'ć' | 'č' => 'c',
-            'ñ' | 'ń' | 'ň' => 'n',
-            'ś' | 'š' | 'ş' | 'ș' => 's',
-            'ź' | 'ż' | 'ž' => 'z',
-            'ý' => 'y',
-            'ł' => 'l',
-            'ř' => 'r',
-            'ğ' => 'g',
-            'ť' | 'ţ' | 'ț' => 't',
-            'đ' | 'ď' => 'd',
-            c => c,
-        })
-        .collect()
-}
+pub use bf_ui_kit::list::folded;
 
 #[cfg(test)]
 mod tests {

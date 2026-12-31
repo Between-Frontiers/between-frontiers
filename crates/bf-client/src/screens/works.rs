@@ -3,9 +3,9 @@
 //! 1. **How the queue goes**: works under way, what is left to pay, last week's pace and what
 //!    holds the whole queue back (one bottleneck for the country: the builders lack cement or
 //!    steel, the treasury pays late, or points are dear), each said once.
-//! 2. **The public works**, one line each in the order the points go to them: the building, the
-//!    state, progress, when it is ready at this pace, and move up, move down or cancel (two
-//!    steps). The order is the rule's (arrival) or the government's; "only my list" stops the
+//! 2. **The public works** in the order the points go to them (`works_queue`): works alike that
+//!    follow one another are one line, with progress, when they are ready at this pace, and move
+//!    up, move down or cancel (two steps). The order is the rule's (arrival) or the government's; "only my list" stops the
 //!    rule from proposing works of its own (every category's priority at zero); below, the weight
 //!    of each category in what it proposes (`works_weights`).
 //! 3. **The private works** of the same queue, read only: the government has no hand on them
@@ -24,7 +24,10 @@ use egui::{Align, Layout, Rect, RichText, Sense, Ui, vec2};
 use laplace_schelling::calendar::Date;
 
 use super::government::TabContext;
+use super::list_tools;
+use super::works_queue;
 use crate::keys::{self, Tip};
+use crate::refusals;
 use crate::text::money;
 use crate::works_view::{WorkRow, WorksView};
 
@@ -40,8 +43,8 @@ pub(super) const BAR: f32 = 90.0;
 /// What the works tab keeps between frames.
 #[derive(Clone, Debug, Default)]
 pub struct WorksUi {
-    /// A cancellation waiting for its second click.
-    pub cancel: Option<WorkKey>,
+    /// The queue of public works.
+    pub queue: works_queue::QueueUi,
     /// The building picked for a new work.
     pub kind: Option<u16>,
     /// The state of a new work, chosen on the map (map state id): the buildings that fit in it
@@ -62,8 +65,12 @@ pub struct WorksUi {
     pub private_open: bool,
     /// The power lines.
     pub lines: super::works_lines::LinesUi,
+    /// The lens of works asked for this frame.
+    pub build: bool,
     /// "Mandar construir" is to come into view.
     to_new: bool,
+    /// The page in sight of the private works.
+    private_page: usize,
 }
 
 impl WorksUi {
@@ -102,8 +109,13 @@ pub(super) fn ready(i18n: &I18n, today: Date, weeks: i64) -> String {
     )
 }
 
+/// [`ready`], or what is said of a work whose date is past what is looked ahead.
+pub(super) fn dated(i18n: &I18n, today: Date, weeks: Option<i64>) -> String {
+    weeks.map_or_else(|| i18n.tr("works-ready-far"), |w| ready(i18n, today, w))
+}
+
 /// What holds the queue back, in a sentence; `None` when nothing does.
-fn bottleneck_line(i18n: &I18n, v: &WorksView) -> Option<String> {
+pub(super) fn bottleneck_line(i18n: &I18n, v: &WorksView) -> Option<String> {
     let key = match v.bottleneck {
         Bottleneck::None => return None,
         Bottleneck::Cement => "works-held-cement",
@@ -162,6 +174,17 @@ fn cell_font(ui: &Ui, text: &str, w: f32) -> egui::FontId {
     if wide.size().x <= w { typed } else { sans }
 }
 
+/// Draws in `rect`, over a line already allocated, without moving where the next one begins: what
+/// does not fit would push every line after it to the side.
+pub(super) fn aside<R>(
+    ui: &mut Ui,
+    rect: Rect,
+    layout: Layout,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    add(&mut ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout)))
+}
+
 /// A text cell of a line, its left edge at `x` and `w` wide; never shortened.
 pub(super) fn cell(
     ui: &mut Ui,
@@ -178,7 +201,7 @@ pub(super) fn cell(
     } else {
         Layout::left_to_right(Align::Center)
     };
-    ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(layout), |ui| {
+    aside(ui, r, layout, |ui| {
         ui.add(
             egui::Label::new(RichText::new(text).font(cell_font(ui, text, w)).color(tint))
                 .selectable(false)
@@ -191,18 +214,13 @@ pub(super) fn cell(
 pub(super) fn name_cell(ui: &mut Ui, top: f32, x: f32, w: f32, text: &str, tint: egui::Color32) {
     let r = Rect::from_min_size(egui::pos2(x, top), vec2(w, ROW));
     let font = bf_ui_kit::theme::sans(bf_ui_kit::lettered(ui, size::SMALL));
-    ui.scope_builder(
-        egui::UiBuilder::new()
-            .max_rect(r)
-            .layout(Layout::left_to_right(Align::Center)),
-        |ui| {
-            ui.add(
-                egui::Label::new(RichText::new(text).font(font).color(tint))
-                    .selectable(false)
-                    .truncate(),
-            );
-        },
-    );
+    aside(ui, r, Layout::left_to_right(Align::Center), |ui| {
+        ui.add(
+            egui::Label::new(RichText::new(text).font(font).color(tint))
+                .selectable(false)
+                .truncate(),
+        );
+    });
 }
 
 /// How far a work is, as a bar.
@@ -222,10 +240,13 @@ pub(super) fn progress_bar(ui: &mut Ui, bar: Rect, progress: f64) {
 /// Column widths of the public works' list: number, building, state, progress, ready, buttons.
 pub(super) struct Columns {
     pub num: f32,
-    building: f32,
-    state: f32,
+    pub building: f32,
+    pub state: f32,
     pub progress: f32,
     pub ready: f32,
+    /// Room of the buttons, and whether those to the top and to the end fit among them.
+    pub buttons: f32,
+    pub ends: bool,
 }
 
 impl Columns {
@@ -239,7 +260,8 @@ impl Columns {
     pub(super) fn new(width: f32) -> Self {
         let num = 34.0;
         let progress = BAR + 56.0;
-        let ready = 150.0;
+        // "stopped: occupied territory", in both languages.
+        let ready = 196.0;
         let rest = (width - num - progress - ready - Self::BUTTONS).max(200.0);
         Self {
             num,
@@ -247,7 +269,29 @@ impl Columns {
             state: rest * 0.5,
             progress,
             ready,
+            buttons: Self::BUTTONS,
+            ends: false,
         }
+    }
+
+    /// With room for the numbers of `n` lines and, where the names can spare it, for the buttons
+    /// that take a work to the top and to the end.
+    pub(super) fn of_queue(ui: &Ui, width: f32, n: usize) -> Self {
+        const ENDS: f32 = 104.0;
+        const NAMES: f32 = 300.0;
+        let mut cols = Self::new(width);
+        let sans = bf_ui_kit::theme::sans(bf_ui_kit::lettered(ui, size::SMALL));
+        let last = ui
+            .painter()
+            .layout_no_wrap(n.to_string(), figure(ui, sans), ink(ui).text);
+        let more = (last.size().x + 2.0 * space::SM - cols.num).max(0.0);
+        cols.num += more;
+        cols.ends = cols.names() - more >= NAMES + ENDS;
+        let less = more + if cols.ends { ENDS } else { 0.0 };
+        cols.buttons += less - more;
+        cols.building -= less / 2.0;
+        cols.state -= less / 2.0;
+        cols
     }
 }
 
@@ -267,6 +311,11 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     ui.spacing_mut().item_spacing.y = space::XS;
 
     super::works_folder::strip(ui, cx, &view);
+    // The lens over the map is where works are ordered and put in order.
+    let open = i18n.tr("build-open");
+    let b = Button::primary(&open).size(ButtonSize::Small).show(ui);
+    let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("build-open-tip")));
+    cx.works.build |= b.clicked() || keys::single(ui, "works.build", 'M', b.rect);
     // 1. How the queue goes.
     let width = ui.available_width();
     ui.horizontal_wrapped(|ui| {
@@ -297,6 +346,9 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
             &money(i18n, view.cost_left()),
         );
         stat(ui, &i18n.tr("works-stat-pace"), &share(i18n, view.pace));
+        if let Some(end) = works_queue::ends(i18n, today, &view) {
+            stat(ui, &i18n.tr("works-stat-end"), &end);
+        }
     });
     match bottleneck_line(i18n, &view) {
         Some(line) => {
@@ -377,206 +429,11 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
             only_mine(ui, cx);
         }
     });
-    if let Some(v) = cx.view {
-        bf_ui_kit::gap(ui, space::SM);
-        super::works_weights::show(ui, cx, v);
-        bf_ui_kit::gap(ui, space::SM);
-    }
     bf_ui_kit::gap(ui, space::XS);
 
-    let cols = Columns::new(width);
-    if rows.is_empty() {
-        bf_ui_kit::muted(ui, &i18n.tr("works-none"));
-    } else {
-        // Header.
-        let (head, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
-        let mut x = head.left() + cols.num;
-        let muted = ink(ui).text_muted;
-        name_cell(
-            ui,
-            head.top(),
-            x,
-            cols.building,
-            &i18n.tr("works-col-building"),
-            muted,
-        );
-        x += cols.building;
-        name_cell(
-            ui,
-            head.top(),
-            x,
-            cols.state,
-            &i18n.tr("works-col-state"),
-            muted,
-        );
-        x += cols.state;
-        cell(
-            ui,
-            head.top(),
-            x,
-            cols.progress,
-            &i18n.tr("works-col-progress"),
-            muted,
-            false,
-        );
-        x += cols.progress;
-        cell(
-            ui,
-            head.top(),
-            x,
-            cols.ready,
-            &i18n.tr("works-col-ready"),
-            muted,
-            false,
-        );
-    }
-    let mut cancel: Option<WorkKey> = None;
-    for (i, r) in rows.iter().enumerate() {
-        let (line, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
-        if i % 2 == 0 {
-            bf_ui_kit::band(ui, line);
-        }
-        let top = line.top();
-        let mut x = line.left();
-        let tint = ink(ui).text;
-        cell(
-            ui,
-            top,
-            x,
-            cols.num - space::SM,
-            &(i + 1).to_string(),
-            ink(ui).text_muted,
-            true,
-        );
-        x += cols.num;
-        let mut building = super::monuments::work_name(i18n, world, &r.building, r.state);
-        if r.fixed {
-            building = i18n.tr_args("works-fixed", &[("building", arg(building))]);
-        }
-        name_cell(ui, top, x, cols.building - space::SM, &building, tint);
-        x += cols.building;
-        name_cell(
-            ui,
-            top,
-            x,
-            cols.state - space::SM,
-            &state_name(i18n, world, r.state),
-            tint,
-        );
-        x += cols.state;
-        // Progress: a bar and the share done.
-        let bar = Rect::from_min_size(egui::pos2(x, line.center().y - 3.0), vec2(BAR, 6.0));
-        progress_bar(ui, bar, r.progress);
-        cell(
-            ui,
-            top,
-            x + BAR + space::SM,
-            cols.progress - BAR - space::SM,
-            &share(i18n, r.progress),
-            tint,
-            false,
-        );
-        ui.interact(
-            Rect::from_min_size(egui::pos2(x, top), vec2(cols.progress, ROW)),
-            ui.make_persistent_id(("works-progress", i)),
-            Sense::hover(),
-        )
-        .on_hover_text(i18n.tr_args(
-            "works-progress-tip",
-            &[
-                ("done", arg(i18n.int(r.points.0.round() as i64))),
-                ("points", arg(i18n.int(r.points.1.round() as i64))),
-            ],
-        ));
-        x += cols.progress;
-        let when = if r.stopped {
-            i18n.tr("works-stopped-occupied")
-        } else {
-            ready(i18n, today, r.weeks)
-        };
-        cell(ui, top, x, cols.ready, &when, tint, false);
-        let tip = i18n.tr_args(
-            "works-ready-tip",
-            &[
-                ("weeks", arg(r.weeks.to_string())),
-                ("full", arg(r.weeks_full.to_string())),
-                ("cost", arg(money(i18n, r.cost_left))),
-            ],
-        );
-        ui.interact(
-            Rect::from_min_size(egui::pos2(x, top), vec2(cols.ready, ROW)),
-            ui.make_persistent_id(("works-ready", i)),
-            Sense::hover(),
-        )
-        .on_hover_text(tip);
-        // Up, down, cancel.
-        let buttons = Rect::from_min_max(
-            egui::pos2(line.right() - Columns::BUTTONS, top),
-            line.right_bottom(),
-        );
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(buttons)
-                .layout(Layout::right_to_left(Align::Center)),
-            |ui| {
-                ui.spacing_mut().item_spacing.x = space::XS;
-                let id = |d: &str| format!("works.{d}.{i}");
-                let n = (i + 1).to_string();
-                let label = i18n.tr("works-cancel");
-                let x_btn = bf_ui_kit::close_button(ui, &label, &label);
-                if x_btn.clicked() || keys::item(ui, 'C', id("cancel"), &n, x_btn.rect) {
-                    cx.works.cancel = Some(r.key);
-                }
-                let down = Button::ghost("↓")
-                    .size(ButtonSize::Small)
-                    .enabled(i + 1 < rows.len())
-                    .show(ui);
-                let up = Button::ghost("↑")
-                    .size(ButtonSize::Small)
-                    .enabled(i > 0)
-                    .show(ui);
-                let moved = if i > 0 && (up.clicked() || keys::item(ui, 'U', id("up"), &n, up.rect))
-                {
-                    Some(i - 1)
-                } else if i + 1 < rows.len()
-                    && (down.clicked() || keys::item(ui, 'J', id("down"), &n, down.rect))
-                {
-                    Some(i + 1)
-                } else {
-                    None
-                };
-                if let Some(j) = moved {
-                    let mut order = keys_now.clone();
-                    order.swap(i, j);
-                    new_order = Some(Some(order));
-                }
-            },
-        );
-        if cx.works.cancel == Some(r.key) {
-            ui.horizontal_wrapped(|ui| {
-                ui.add_space(cols.num);
-                bf_ui_kit::warn(ui, &i18n.tr("works-cancel-explain"));
-                let yes = Button::danger(&i18n.tr("works-cancel-yes"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if yes.clicked() || keys::single(ui, "works.cancel.yes", 'Y', yes.rect) {
-                    cancel = Some(r.key);
-                }
-                let no = Button::ghost(&i18n.tr("works-keep"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if no.clicked() || keys::single(ui, "works.cancel.no", 'N', no.rect) {
-                    cx.works.cancel = None;
-                }
-            });
-        }
-    }
-    if let Some(work) = cancel {
-        cx.commands.push(GameCommand::CancelWork {
-            tag: cx.tag.to_owned(),
-            work,
-        });
-        cx.works.cancel = None;
+    let ordered = draft.as_ref().map_or(view.ordered, Option::is_some);
+    if let Some(order) = works_queue::show(ui, cx, &rows, ordered, width) {
+        new_order = Some(Some(order));
     }
     if let Some(order) = new_order {
         cx.commands.push(GameCommand::SetWorksOrder {
@@ -587,7 +444,15 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
         cx.drafts.works_order = Some(order);
     }
 
+    // What the rule proposes for the queue comes under it.
+    if let Some(v) = cx.view {
+        bf_ui_kit::gap(ui, space::SM);
+        super::works_weights::show(ui, cx, v);
+        bf_ui_kit::gap(ui, space::SM);
+    }
+
     // 3. The private works, read only.
+    let cols = Columns::new(width);
     if !view.private.is_empty() {
         bf_ui_kit::gap(ui, space::SM);
         let label = i18n.tr_args(
@@ -604,7 +469,14 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
         }
         if cx.works.private_open {
             bf_ui_kit::small(ui, &i18n.tr("works-private-note"));
-            for p in &view.private {
+            let shown = list_tools::pages(
+                ui,
+                i18n,
+                "works-private",
+                view.private.len(),
+                &mut cx.works.private_page,
+            );
+            for p in &view.private[shown] {
                 let (line, _) = ui.allocate_exact_size(vec2(width, ROW), Sense::hover());
                 let top = line.top();
                 let mut x = line.left() + cols.num;
@@ -645,7 +517,7 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
                     &if p.stopped {
                         i18n.tr("works-stopped-occupied")
                     } else {
-                        ready(i18n, today, p.weeks)
+                        dated(i18n, today, p.weeks)
                     },
                     tint,
                     false,
@@ -666,16 +538,7 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     if std::mem::take(&mut cx.works.to_new) {
         ui.scroll_to_rect(title.rect, Some(Align::Min));
     }
-    bf_ui_kit::small(
-        ui,
-        &i18n.tr_args(
-            "works-new-note",
-            &[
-                ("weeks", arg(view.new_weeks.to_string())),
-                ("ready", arg(ready(i18n, today, view.new_weeks))),
-            ],
-        ),
-    );
+    bf_ui_kit::small(ui, &i18n.tr("works-new-note"));
     // The state chosen on the map: only what fits there is listed, until every state is asked
     // for again.
     if let Some(s) = cx.works.state {
@@ -719,6 +582,10 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
     } else {
         &view.buildable
     };
+    // A building with no room left leaves the list: the refusal stands over it.
+    refusals::here(ui, i18n, cx.world, |r| {
+        matches!(r, refusals::Dropped::Work { .. })
+    });
     if list.is_empty() {
         bf_ui_kit::muted(ui, &i18n.tr("works-nothing-buildable"));
         return;
@@ -838,36 +705,39 @@ fn tab(ui: &mut Ui, cx: &mut TabContext<'_>) {
             top,
             x + space::MD,
             120.0,
-            &ready(i18n, today, view.new_weeks),
+            &dated(i18n, today, view.new_weeks(o.points)),
             tint,
             false,
         );
         let button = Rect::from_min_max(egui::pos2(line.right() - 160.0, top), line.right_bottom());
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(button)
-                .layout(Layout::right_to_left(Align::Center)),
-            |ui| {
-                let btn = Button::secondary(&i18n.tr("works-order"))
-                    .size(ButtonSize::Small)
-                    .show(ui);
-                if btn.clicked()
-                    || keys::item(
-                        ui,
-                        'A',
-                        format!("works.add.{}", o.region),
-                        &(k + 1).to_string(),
-                        btn.rect,
-                    )
-                {
-                    cx.commands.push(GameCommand::AddWork {
+        aside(ui, button, Layout::right_to_left(Align::Center), |ui| {
+            let btn = Button::secondary(&i18n.tr("works-order"))
+                .size(ButtonSize::Small)
+                .show(ui);
+            if btn.clicked()
+                || keys::item(
+                    ui,
+                    'A',
+                    format!("works.add.{}", o.region),
+                    &(k + 1).to_string(),
+                    btn.rect,
+                )
+            {
+                // The order without the works that left it: a new work like one of them
+                // would take its place, not the end.
+                if draft.as_ref().map_or(view.ordered, Option::is_some) {
+                    cx.commands.push(GameCommand::SetWorksOrder {
                         tag: cx.tag.to_owned(),
-                        region: o.region,
-                        kind: b.kind,
+                        order: Some(keys_now.clone()),
                     });
                 }
-            },
-        );
+                cx.commands.push(GameCommand::AddWork {
+                    tag: cx.tag.to_owned(),
+                    region: o.region,
+                    kind: b.kind,
+                });
+            }
+        });
     }
 }
 
@@ -919,13 +789,15 @@ fn kinds_by_sector(
         let header = i18n.tr_args(
             "works-sector",
             &[
-                ("marker", arg(if folded { "+" } else { "−" }.into())),
                 ("sector", arg(i18n.tr(&format!("building-group-{key}")))),
                 ("n", Arg::Num(kinds.len() as f64)),
             ],
         );
         bf_ui_kit::gap(ui, space::XS);
-        let h = Button::ghost(&header).size(ButtonSize::Small).show(ui);
+        let h = Button::ghost(&header)
+            .folds(!folded)
+            .size(ButtonSize::Small)
+            .show(ui);
         if h.clicked()
             || keys::item(
                 ui,

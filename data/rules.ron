@@ -258,6 +258,11 @@
     // refusal. Off: only a balance above zero is accepted, the war ends a week later and a refusal
     // blocks until the table forgets it.
     even_peace: false,
+    // A country without land is no longer a country (`extinct`, docs/borders.pt-BR.md, "O país que
+    // deixou de existir"): its open proposals close, its agreements end, it leaves the crises and the
+    // wars, nobody proposes to it and it is nobody's enemy. An old save takes it up when opened. Off:
+    // an annexed country goes on proposing and being an enemy.
+    gone_countries_leave: false,
     // Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
     // `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
     // government that wants out. Declared on and holding none of the enemy's land, it signs a peace
@@ -853,6 +858,20 @@
     // data/politics/laws.ron): a country without it at that stage cannot enter the law; one that
     // holds the law keeps it. Off: no law asks for anything.
     law_needs_tech: false,
+    // The path of the practices (docs/research.pt-BR.md, "Caminho da prática"; `practice` in
+    // data/research/technologies.ron): what spreads by teaching people has no prototype and goes at
+    // the pace of the school, the hospital or the trade that applies it. Needs `schooling`. Off:
+    // every technology takes the four stages of a product.
+    practice_path: false,
+    // Technologies the state orders (docs/research.pt-BR.md, "Encomenda tecnológica";
+    // data/research/orders.ron): a share of GDP and part of the country's researchers take one
+    // technology to the prototype and to industry, and a public programme spreads a practice. Only
+    // by command. Off: the command does nothing.
+    tech_orders: false,
+    // The price of a nuclear plant (docs/economy.pt-BR.md, "Capital por método"; `capital` in
+    // data/economy/buildings.ron): 6.5 times a coal plant's level, which makes less than a third of
+    // its power. Off: a level costs the same whatever its method.
+    nuclear_capital: false,
     // Tariff preference inside a bond (docs/treaties.pt-BR.md, "Preferência de tarifa entre quem tem
     // vínculo"; data/diplomacy/preference.ron): the table prices the clauses that cut a tariff, and
     // each January a subject and its overlord, one of them with a high tariff, sign the same margin
@@ -1042,6 +1061,10 @@
     // payment times the years (`docs/treaties.pt-BR.md`, "Quanto vale a dívida"). Off: the
     // principal does not count in the account.
     debt_worth_by_flow: false,
+    // A treasury more than a quarter of a year's revenue in arrears defaults only when it owes
+    // abroad at least a tenth of that revenue (`docs/state.pt-BR.md`). Off: any debt abroad is
+    // enough, however small.
+    default_needs_debt: false,
     // AD4: the creditor of a debtor whose service is high or who is in panic takes a loss of up to
     // a tenth of what the debt is worth, once every five years but for a panic
     // (`docs/treaties.pt-BR.md`, "O alívio com perda pequena"; numbers in

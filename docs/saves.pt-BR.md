@@ -17,9 +17,9 @@ saves/<campanha>/
 ```
 
 `crates/bf-client/src/points.rs` cuida dos pontos: `list`, `record`, `rename`, `delete`, `prune`,
-`restore`. Voltar a um ponto abre a campanha pelo `.lss` dele (`Save::back_to`) e só depois, com o
-mundo aberto, o copia sobre o `world.lss`. Um ponto que não abre deixa a campanha como estava;
-os outros pontos ficam.
+`put_back`. Voltar a um ponto abre a campanha pelo `.lss` dele (`Save::back_to`) e só depois, com o
+mundo aberto e conferido, o copia sobre o `world.lss`. Um ponto que não abre deixa a campanha como
+estava, byte a byte. Os outros pontos ficam.
 
 ## Tipos de ponto
 
@@ -40,8 +40,9 @@ simulação antes do comando, e o ponto guarda o mundo de antes. Liga e desliga 
 já existem para libertar território, aceitar acordo, declarar guerra e assinar tratado
 (`Reason::Liberate`, `Accept`, `War`, `Treaty`), e esses sistemas chamam quando chegarem ao cliente.
 
-**Carregar rápido** (F9) volta ao salvar rápido. Antes de voltar, grava onde o jogador estava como
-ponto "Antes de voltar a outro ponto", para desfazer a volta.
+**Carregar rápido** (F9) volta ao salvar rápido. Antes de voltar, grava onde o jogador estava, como
+ponto "Antes de voltar a outro ponto", para desfazer a volta, e como `world.lss`, para a campanha
+continuar dali se o ponto não abrir. Se essa gravação falhar, não volta.
 
 ## Rotação e disco
 
@@ -110,7 +111,8 @@ a gravação e deixa o que estava lá.
 trocar de um país que acabou), a campanha continua aberta e um aviso oferece tentar de novo, sair
 sem salvar ou ficar. Uma gravação atrasada continua depois da saída; por isso abrir a campanha,
 voltar a um ponto e apagar a pasta esperam antes as gravações pedidas para ela
-(`save_writer::settle`), até 60 s.
+(`save_writer::settle`), até 60 s. O `.ron` do ponto é gravado pela mesma thread logo depois do
+`.lss`: um ponto pedido antes de sair entra na lista mesmo sem ninguém esperando a resposta.
 
 ## Formato do save
 
@@ -132,6 +134,9 @@ mundo   | "BFWN" | Snapshot { catalog, world: GameWorld } |
   leitor não conhece marca para isso.
 - **Os comandos chegam em ordem.** Registro fora de ordem, número repetido ou perto do limite do
   `u64` recusa o save, em qualquer formato.
+- **A memória tem teto.** Arquivo de até 512 MiB, conteúdo de até 512 MiB, tabela de até 65.536
+  nomes e listas de até 1 GiB somadas (`save::MAX_FILE`, `MAX_CONTENT`, `named::MAX_MEMORY`): um
+  elemento pode ocupar um byte no arquivo e centenas na memória. Um mundo fica abaixo de um décimo.
 - **Exato ou adaptado.** Sem diferença declarada, o hash do mundo lido tem de ser o do cabeçalho, e
   a partida segue exatamente de onde parou. Com diferença, o save abre como partida com outra regra:
   `Session::adapted` diz o que mudou, no mundo e nos comandos, e o hash gravado não se aplica se

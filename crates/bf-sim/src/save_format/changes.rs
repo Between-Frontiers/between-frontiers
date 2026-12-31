@@ -12,6 +12,11 @@ use laplace_schelling::named::{Added, Changes, Renamed, Retired};
 const ADDED: &[Added] = &[
     Added {
         ty: "GameWorld",
+        field: "tech_orders",
+        why: "no state ordered a technology before the orders existed",
+    },
+    Added {
+        ty: "GameWorld",
         field: "civil",
         why: "no country had split but the listed pairs, whose war `WarState::colonial` keeps: \
               no war, no law refused and no movement for the land",
