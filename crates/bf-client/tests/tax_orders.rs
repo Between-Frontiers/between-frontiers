@@ -447,3 +447,117 @@ fn order_cost() {
         );
     }
 }
+
+/// Probe, not to be merged: what moves the field as the days run on a slow machine, and how many
+/// clicks aimed at where it was drawn open it. Four threads keep the processor busy.
+#[test]
+#[ignore = "a probe"]
+fn probe_clicks() {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stop = Arc::new(AtomicBool::new(false));
+    let busy: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            })
+        })
+        .collect();
+    let field = |h: &H| {
+        h.query_all(by().label_contains("Conta da pasta: base de"))
+            .nth(UPPER)
+            .map(|n| n.rect())
+    };
+    // A node with no box of its own is left out: `rect()` would panic on it.
+    let words = |h: &H| -> BTreeSet<String> {
+        h.query_all(by())
+            .filter(|n| n.accesskit_node().bounding_box().is_some())
+            .filter(|n| n.rect().left() > 500.0)
+            .filter_map(|n| {
+                let n = n.accesskit_node();
+                n.label().or_else(|| n.value())
+            })
+            .filter(|l| l.len() > 24)
+            .map(|l| {
+                (l.chars().filter(|c| !c.is_ascii_digit()))
+                    .take(90)
+                    .collect()
+            })
+            .collect()
+    };
+    let (mut h, user) = running("probe");
+    let (mut clicks, mut missed, mut absent, mut moved, mut stuck) = (0, 0, 0, 0, 0);
+    let mut at = field(&h).expect("the field");
+    let mut said = words(&h);
+    let started = Instant::now();
+    let mut frames = 0u32;
+    // One frame, and what it moved.
+    let mut frame = |h: &mut H, during: &str| {
+        h.run_steps(1);
+        frames += 1;
+        let day = game(h).snapshot().date;
+        let new = words(h);
+        match field(h) {
+            None => {
+                absent += 1;
+                println!("PROBE {day:?} {during}: the field is not drawn");
+            }
+            Some(now) => {
+                if (now.top() - at.top()).abs() > 0.5 {
+                    moved += 1;
+                    let gone: Vec<_> = said.difference(&new).collect();
+                    let come: Vec<_> = new.difference(&said).collect();
+                    println!(
+                        "PROBE {day:?} {during}: moved {} gone {gone:?} come {come:?}",
+                        now.top() - at.top()
+                    );
+                }
+                at = now;
+            }
+        }
+        said = new;
+    };
+    while started.elapsed().as_secs() < 1200 && clicks < 3000 {
+        frame(&mut h, "idle");
+        // A field still open from the click before would hide a click that is lost.
+        if h.ctx.egui_wants_keyboard_input() {
+            stuck += 1;
+            h.key_press(egui::Key::Escape);
+            continue;
+        }
+        let Some(aim) = field(&h) else { continue };
+        h.query_all(by().label_contains("Conta da pasta: base de"))
+            .nth(UPPER)
+            .unwrap()
+            .click();
+        frame(&mut h, "click");
+        frame(&mut h, "click");
+        clicks += 1;
+        if h.ctx.egui_wants_keyboard_input() {
+            h.key_press(egui::Key::Escape);
+        } else {
+            missed += 1;
+            println!(
+                "PROBE {:?} MISSED aimed {aim} now {:?}",
+                game(&h).snapshot().date,
+                field(&h)
+            );
+        }
+        frame(&mut h, "after");
+    }
+    println!(
+        "PROBE TOTAL clicks {clicks} missed {missed} moved {moved} absent {absent} stuck {stuck} frames {frames} \
+         until {:?} in {:?}",
+        game(&h).snapshot().date,
+        started.elapsed()
+    );
+    stop.store(true, Ordering::Relaxed);
+    for b in busy {
+        b.join().unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
