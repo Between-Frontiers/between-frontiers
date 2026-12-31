@@ -10,7 +10,7 @@ use bf_sim::data::GameData;
 use bf_sim::demography::communities::IN_TRANSITION;
 use bf_sim::demography::{CUSTOM_WHOLE, F_CUSTOM, FertilityUnit};
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world_postcard};
 use laplace_schelling::Date;
 use laplace_schelling::hash::hash_of;
 use old_war::before_126;
@@ -93,7 +93,7 @@ fn a_save_keeps_the_custom() {
     assert_eq!(again.state_hash(), s.state_hash());
 
     let w = data("").new_world();
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     // The empty pace of the tractor (100), monuments (99), land of the farms (98) and custom (97).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 4]);
     let v = WORLD_MAGIC.len();

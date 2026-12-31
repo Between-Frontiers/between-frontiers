@@ -13,7 +13,7 @@ use bf_sim::data::GameData;
 use bf_sim::delegation::{FolderMove, Lever, Motive, taken};
 use bf_sim::econ::levers::{Levers, MILITARY_MILLE, SurplusUse};
 use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use bf_sim::treaty::Proposal;
 use bf_sim::war::budget::{AiBudget, AiBudgetRule, Plan};
 use bf_sim::war::crisis::War;
@@ -416,7 +416,7 @@ fn what_the_ai_never_moves_is_the_players_when_it_has_a_value() {
 
 /// The world as a save of `version` holds it.
 fn from_save_of(w: &GameWorld, version: u32) -> GameWorld {
-    let mut b = before_126(w, encode_world(w, None).unwrap());
+    let mut b = before_126(w, encode_world_postcard(w, None).unwrap());
     let at = WORLD_MAGIC.len();
     b[at..at + 4].copy_from_slice(&version.to_le_bytes());
     decode_world(&b).unwrap()

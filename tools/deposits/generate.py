@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: LicenseRef-Between-Frontiers
 """Generate data/scenario/1925/deposits.ron from the curated deposit table.
 
 Run from the repository root (needs Pillow to read the 16-bit province texture):

@@ -418,11 +418,11 @@ impl App {
                 shared.refresh_saves();
                 Screen::Saves(Box::new(screens::saves::State::new(shared)))
             }
-            Transition::Pick(save) => Screen::Pick(screens::pick::State::new(save)),
+            Transition::Pick(save) => Screen::Pick(Box::new(screens::pick::State::new(save))),
             Transition::SwitchCountry(save) => {
                 let state = screens::pick::State::switching(save, shared);
                 shared.rebuild_map(ctx);
-                Screen::Pick(state)
+                Screen::Pick(Box::new(state))
             }
             Transition::Game(save) | Transition::Point(save, _) => {
                 let opened = screens::game::State::new(shared, save, ctx).map(|mut state| {
@@ -672,10 +672,9 @@ impl App {
             screen = back;
         }
         if let Screen::Game(state) = screen
-            && !state.leave(&mut self.shared, now)
+            && let Err(why) = state.save_before_exit(&mut self.shared, now)
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            let why = self.shared.toast.take().map(|t| t.0).unwrap_or_default();
             self.leaving = Leaving::Asks(why);
         }
     }
