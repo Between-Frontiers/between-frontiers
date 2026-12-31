@@ -422,6 +422,10 @@ pub struct GameWorld {
     /// the research (`RESEARCH`).
     #[serde(default)]
     pub tech_orders: crate::tech_orders::TechOrders,
+    /// What the supply contracts send each week (`econ::supply`, switch `supply_contracts`); empty
+    /// while none is in force.
+    #[serde(default)]
+    pub supply: crate::econ::supply::SupplyState,
 }
 
 impl HashState for GameWorld {
@@ -757,6 +761,10 @@ impl HashState for GameWorld {
             h.section("tech_orders");
             self.tech_orders.hash_state(h);
         }
+        if !self.supply.is_empty() {
+            h.section("supply");
+            self.supply.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -934,6 +942,7 @@ impl GameWorld {
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
+            supply: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -4104,6 +4113,10 @@ pub struct Switches {
     /// tecnológica"): a share of GDP and part of the country's researchers take one technology to
     /// the prototype and to industry. Only by command. Off: the command does nothing.
     pub tech_orders: bool,
+    /// Supply contracts (`econ::supply`, docs/trade.pt-BR.md, "Contratos de fornecimento"): what a
+    /// government promised to sell another leaves its market each week ahead of its own buyers.
+    /// Needs `trade_by_pair`. Off: nothing leaves under contract.
+    pub supply_contracts: bool,
     /// What a nuclear plant costs to build (`Method::capital` of the power plant,
     /// docs/economy.pt-BR.md, "Capital por método"): 6.5 times a coal plant's level. The choice of a
     /// new plant weighs it, private or of the state; a plant that stands does not. Read at load.
@@ -4617,6 +4630,7 @@ impl Switches {
         "law_needs_tech",
         "practice_path",
         "tech_orders",
+        "supply_contracts",
         "nuclear_capital",
         "tariff_offers",
         "peace_of_the_war",
@@ -4909,6 +4923,7 @@ impl Switches {
             "law_needs_tech" => self.law_needs_tech = true,
             "practice_path" => self.practice_path = true,
             "tech_orders" => self.tech_orders = true,
+            "supply_contracts" => self.supply_contracts = true,
             "nuclear_capital" => self.nuclear_capital = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -5291,6 +5306,7 @@ pub fn schedule_with_diag(
         }
         s.add(crate::econ::week::Week {
             tech_orders: tech_orders.is_some(),
+            supply_contracts: switches.supply_contracts && switches.trade_by_pair,
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             peace_dividend: switches.peace_dividend,

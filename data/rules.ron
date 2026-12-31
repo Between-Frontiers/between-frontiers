@@ -855,6 +855,10 @@
     // technology to the prototype and to industry, and a public programme spreads a practice. Only
     // by command. Off: the command does nothing.
     tech_orders: false,
+    // Supply contracts (docs/trade.pt-BR.md, "Contratos de fornecimento"; `econ::supply`): what a
+    // government promised to sell another leaves its market each week ahead of its own buyers. Off:
+    // nothing leaves under contract.
+    supply_contracts: false,
     // The price of a nuclear plant (docs/economy.pt-BR.md, "Capital por método"; `capital` in
     // data/economy/buildings.ron): 6.5 times a coal plant's level, which makes less than a third of
     // its power. Off: a level costs the same whatever its method.

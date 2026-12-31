@@ -162,6 +162,10 @@ pub fn country_wide(
         }
         for (g, sale) in book.iter_mut().enumerate() {
             // As `week::trade_balances`: what goes back to the pool for what crossed the border.
+            if m.contracted.iter().any(|c| usize::from(c.good) == g) {
+                sale.paid -= m.trade_balance(g);
+                continue;
+            }
             let n = m.net_import[g];
             let share = if n > Fixed::ZERO {
                 m.sell_ratio[g]

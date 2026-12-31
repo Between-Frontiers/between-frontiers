@@ -45,6 +45,7 @@ pub mod shares;
 pub mod split;
 pub mod state;
 pub mod stock;
+pub mod supply;
 pub mod switching;
 pub mod tractor;
 pub mod trade;

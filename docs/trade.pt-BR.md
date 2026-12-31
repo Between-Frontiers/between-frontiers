@@ -720,6 +720,38 @@ mundial +0,4 a +1,5 % (até +3,1σ em 2025; +1,6σ em 1935); população +0,1 a 
 faixa da população tem desvio de poucos milhões). Desligada: hash de 10 anos e série de 101 anos
 idênticos aos do `main`.
 
+## 17. Contratos de fornecimento (chave `supply_contracts`, desligada)
+
+O que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de
+casa, e entra no mercado do outro. É a promessa dura da seção 5. Código em `econ::supply`; a conta
+da semana está pronta, e a cláusula do acordo, que diz quanto é devido, ainda não.
+
+**A mercadoria.**
+
+- A entrega sai da oferta do vendedor e entra na do comprador antes da conta de sobra e falta. O
+  comércio livre reparte só o resto.
+- Contratos do mesmo vendedor no mesmo produto dividem o que ele tem em proporção ao devido. Par
+  fechado (seção 11) não entrega.
+- O comprador não oferece lá fora mais do que ofereceria sem o contrato: o que passa da falta dele
+  fica em casa e baixa o preço.
+- O vendedor que fica com falta pode importar de terceiros, mas não de quem recebe a entrega.
+- A troca de variedades (seção 14) usa o que sobra ao vendedor depois da entrega e, no comprador, a
+  produção de casa.
+
+**A falta.** A entrega sai inteira, e a falta que ela abre fica com quem compra na casa do vendedor.
+O preço de lá vê a procura toda, como em qualquer exportação, e sobe. Repartir a falta por igual
+daria ao mercado interno uma parte do que já embarcou.
+
+**O saldo.** `Market::net_import` continua sendo o saldo da semana. `Market::contracted` guarda à
+parte o que saiu e o que chegou por contrato, porque quem entrega 10 e importa 8 mostra só −2 no
+saldo. `Market::crossing` separa as três partes: o que chegou, a exportação livre e a entrega.
+
+**O preço mundial** (`supply::free_price`) é a média dos preços internos de quem exportou o produto
+na semana, pesada pela quantidade. As entregas ficam fora, para a falta que o contrato abre no
+vendedor não mudar o acerto do próprio contrato. Em semana sem comércio livre vale a última média.
+
+Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs`.
+
 ## Fontes
 
 - Clemens, M. A.; Williamson, J. G. "Why did the tariff–growth correlation change after 1950?".
