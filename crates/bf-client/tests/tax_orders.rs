@@ -447,3 +447,112 @@ fn order_cost() {
         );
     }
 }
+
+/// Probe, not to be merged: what moves the field as the days run on a slow machine, and how many
+/// clicks aimed at where it was drawn open it. `BF_LOAD` threads keep the processor busy.
+#[test]
+#[ignore = "a probe"]
+fn probe_clicks() {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let stop = Arc::new(AtomicBool::new(false));
+    let busy: Vec<_> = (0..4)
+        .map(|_| {
+            let stop = Arc::clone(&stop);
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    std::hint::spin_loop();
+                }
+            })
+        })
+        .collect();
+    let field = |h: &H| {
+        h.query_all(by().label_contains("Conta da pasta: base de"))
+            .nth(UPPER)
+            .map(|n| n.rect())
+    };
+    let words = |h: &H| -> BTreeSet<String> {
+        h.query_all(by())
+            .filter(|n| n.rect().left() > 500.0)
+            .filter_map(|n| {
+                let n = n.accesskit_node();
+                n.label().or_else(|| n.value())
+            })
+            .filter(|l| l.len() > 24)
+            .map(|l| {
+                (l.chars().filter(|c| !c.is_ascii_digit()))
+                    .take(90)
+                    .collect()
+            })
+            .collect()
+    };
+    let (mut h, user) = running("probe");
+    let (mut clicks, mut missed, mut absent, mut moved) = (0, 0, 0, 0);
+    let mut at = field(&h).expect("the field");
+    let mut said = words(&h);
+    let started = Instant::now();
+    let mut frames = 0u32;
+    while started.elapsed().as_secs() < 1500 && clicks < 400 {
+        for _ in 0..6 {
+            h.run_steps(1);
+            frames += 1;
+            let day = game(&h).snapshot().date;
+            let Some(now) = field(&h) else {
+                absent += 1;
+                println!("PROBE {day:?} the field is not drawn");
+                continue;
+            };
+            if (now.top() - at.top()).abs() > 0.5 {
+                moved += 1;
+                let new = words(&h);
+                let gone: Vec<_> = said.difference(&new).collect();
+                let come: Vec<_> = new.difference(&said).collect();
+                println!(
+                    "PROBE {day:?} moved {} gone {gone:?} come {come:?}",
+                    now.top() - at.top()
+                );
+                said = new;
+            }
+            at = now;
+        }
+        said = words(&h);
+        let Some(aim) = field(&h) else { continue };
+        h.query_all(by().label_contains("Conta da pasta: base de"))
+            .nth(UPPER)
+            .unwrap()
+            .click();
+        // One frame for each of the pointer's three events.
+        h.run_steps(1);
+        clicks += 1;
+        let first = h.ctx.egui_wants_keyboard_input();
+        h.run_steps(1);
+        let second = h.ctx.egui_wants_keyboard_input();
+        if !second {
+            missed += 1;
+            println!(
+                "PROBE {:?} MISSED first {first} aimed {aim} now {:?}",
+                game(&h).snapshot().date,
+                field(&h)
+            );
+        } else {
+            h.key_press(egui::Key::Escape);
+        }
+        h.run_steps(2);
+        if let Some(now) = field(&h) {
+            at = now;
+        }
+        said = words(&h);
+    }
+    println!(
+        "PROBE TOTAL clicks {clicks} missed {missed} moved {moved} absent {absent} frames {frames} \
+         until {:?} in {:?}",
+        game(&h).snapshot().date,
+        started.elapsed()
+    );
+    stop.store(true, Ordering::Relaxed);
+    for b in busy {
+        b.join().unwrap();
+    }
+    let _ = std::fs::remove_dir_all(&user);
+}
