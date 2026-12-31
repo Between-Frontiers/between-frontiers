@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 use bf_sim::data::GameData;
-use bf_sim::econ::gold::Regime;
+use bf_sim::econ::gold::{Regime, revalue};
 use bf_sim::econ::payments::settle;
 use bf_sim::game::{Session, Switches};
 use bf_sim::save_format::{WORLD_MAGIC, WORLD_VERSION, decode_world, encode_world};
@@ -104,7 +104,7 @@ fn money_is_conserved_and_gold_holds_its_parity() {
     for _ in 0..30 {
         let next = Date::from_days(date.to_days() + 7);
         let w = s.world();
-        let mut reserves = w.reserves.clone();
+        let (mut reserves, mut gold_state) = (w.reserves.clone(), w.gold.clone());
         let before: Fixed = reserves.net().iter().copied().sum();
         let pools = settle(
             &settles,
@@ -125,6 +125,8 @@ fn money_is_conserved_and_gold_holds_its_parity() {
         }
         s.sim.run_until(next);
         let w = s.world();
+        // Then the foreign exchange in each currency that floated is worth its new rate.
+        revalue(&mut gold_state, &mut reserves, &w.econ.markets);
         assert_eq!(w.reserves.markets, reserves.markets, "{next}");
         for (c, m) in w.gold.countries.iter().zip(&w.econ.markets) {
             match c.regime {
@@ -145,12 +147,24 @@ fn money_is_conserved_and_gold_holds_its_parity() {
     assert_eq!(back.state_hash(), s.state_hash());
 }
 
-/// A deficit weakens a currency that floats, against the same world without the rule.
+/// A deficit weakens a currency that floats, against the same world with the rule and no push: the
+/// slower return to the target is in both.
 #[test]
 fn the_balance_moves_the_currencies_that_float() {
     let end = Date::new(1926, 1, 4);
-    let mut off = session("", None);
-    let mut on = session(",balance_moves_exchange", None);
+    let float = |push: bool| {
+        let names = format!("{BASE},balance_moves_exchange");
+        let mut rules = data().rules_with(Switches::shipped().with(&names).unwrap());
+        let x = rules.exchange.as_mut().expect("the rule is on");
+        if !push {
+            let mut def = (*x.def).clone();
+            def.push = 0;
+            x.def = Arc::new(def);
+        }
+        let start = Date::new(1925, 1, 1);
+        Session::new(data().new_world(), 1925, start, 2, Some(rules))
+    };
+    let (mut off, mut on) = (float(false), float(true));
     off.sim.run_until(end);
     on.sim.run_until(end);
     let (a, b) = (off.world(), on.world());
@@ -190,5 +204,10 @@ fn a_save_from_before_opens() {
     bytes[v..v + 4].copy_from_slice(&128u32.to_le_bytes());
     let old = decode_world(&bytes).unwrap();
     assert!(old.exchange.is_empty());
-    assert!(&old == w);
+    // Bytes and hash, not `==`: a played world also holds what is only shown and never saved.
+    assert!(encode_world(&old, None).unwrap() == encode_world(w, None).unwrap());
+    assert_eq!(
+        laplace_schelling::hash_of(&old),
+        laplace_schelling::hash_of(w)
+    );
 }
