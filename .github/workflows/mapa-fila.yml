@@ -7,7 +7,7 @@ permissions:
 
 jobs:
   weeks:
-    name: austria / weeks 1925-1927
+    name: germany / weeks 1925-1927
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: eb52c6c9943906bc2aa35f39f5bce6505d60b10b
+          ref: 9946cf5cc0ef59af45f05c683a35f867e2f84c35
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -33,9 +33,9 @@ jobs:
           export BF_PROFILE=play BF_DIAG_EXCHANGE=ALL:3 BF_DIAG_WEEKS=1925-1927
           mkdir out
           for k in 0 4 -4; do
-            BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/base_$k.log 2>&1 &
+            BF_RULES=balance_moves_exchange BF_DIAG_HOLD=GER BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/sem_$k.log 2>&1 &
             a=$!
-            BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/antiga_$k.log 2>&1 &
+            BF_RULES=balance_moves_exchange BF_DIAG_ONLY=GER BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/so_$k.log 2>&1 &
             b=$!
             wait $a; wait $b
           done
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: austria-weeks
+          name: alemanha-weeks
           path: out
           retention-days: 7
