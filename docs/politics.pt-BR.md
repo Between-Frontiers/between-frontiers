@@ -653,6 +653,9 @@ Todo número é valor de desenho.
   recebe programa: cada lei é do jogador, e a casa vota enquanto a lei de voto em vigor der voto a alguém,
   mesmo que a rua tenha trazido uma ditadura. O governo novo começa sem parceiros e sem as promessas do
   anterior.
+  **Em aberto:** ditadura ou partido único trazido pela rua no país do jogador ainda depende da casa até
+  acabar com as eleições. Hoje nenhuma regra derruba o regime do jogador. Quem a escrever resolve isso no
+  mesmo PR: a casa deixa de votar enquanto a forma de governo for uma dessas duas.
 - **O que fica de fora:** igreja, militares e funcionalismo não têm obra a pedir; os países sem jogador
   seguem a regra de apoio; não há saída do parceiro por vontade própria, obstrução nem voto de confiança;
   onde ninguém vota, vale o prazo das leis sem mudança.
