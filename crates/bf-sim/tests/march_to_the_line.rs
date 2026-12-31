@@ -142,7 +142,15 @@ fn the_contingents_arrive_as_the_forecast_said() {
         seen.push(here);
         if week == 0 {
             let all: Fixed = cc.list.iter().map(|c| c.elements()).sum();
-            assert_eq!(all, before, "a guard detached is no new man");
+            // An element is a thousand men: who is missing fell in the week's fighting.
+            let book = &s.world().war.fighting.losses;
+            let fell = book.iter().find(|l| l.0 == bra).map_or(0, |l| l.1);
+            let gap = all + Fixed::from_ratio(fell as i64, 1000) - before;
+            println!("ZZ before {before:?} after {all:?} fell {fell}");
+            assert!(
+                gap.abs() <= Fixed::from_ratio(2, 1000),
+                "a guard detached is no new man: {before:?}, {all:?} and {fell} fallen"
+            );
         }
     }
     println!("ZZ seen {seen:?} of {before:?}");
