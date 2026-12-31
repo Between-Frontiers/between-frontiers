@@ -122,6 +122,8 @@ fn weeks_of(planes: i64) -> Vec<(Vec<(u32, u32)>, usize)> {
             for _ in 0..7 {
                 s.sim.step();
             }
+            let w = s.world();
+            assert_eq!(w.war.conflicts.wars.len(), 1, "{:?}", w.records.wars);
             covered(&s)
         })
         .collect()
