@@ -192,3 +192,16 @@ fn the_answers_change_the_bond() {
     assert_eq!(usize::from(bond.overlord), gbr);
     assert_eq!(w.independence.history[0].how, How::Dominion);
 }
+
+/// A colony let go as a dominion is born with that bond, and so does not ask again as a subject.
+#[test]
+fn a_colony_made_a_dominion_does_not_ask_again() {
+    let mut w = forced("NGA", Answer::Pending);
+    w.independence.answers = vec![("NGA".into(), Answer::Dominion)];
+    let s = run(w, true, 5);
+    let w = s.world();
+    let nga = ix(w, "NGA");
+    let bond = (setup(true).borders.subject_of(w, nga).cloned()).expect("under the crown");
+    assert_eq!(bond.kind, SubjectKind::Dominion, "{:?}", w.borders.refused);
+    assert_eq!(usize::from(bond.overlord), ix(w, "GBR"));
+}

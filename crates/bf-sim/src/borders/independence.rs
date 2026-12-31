@@ -998,6 +998,9 @@ pub struct Changes {
     /// Subject countries let go: (overlord, country, whether by agreement). By agreement the old
     /// overlord recognises it as sovereign; without one it does not.
     freed: Vec<(u16, u16, bool)>,
+    /// Colonies let go as dominions, by tag (`Switches::subjects_break_away`): the secession makes
+    /// every new subject a protectorate, which would ask to leave again.
+    dominions: Vec<String>,
 }
 
 impl IndependenceSystem {
@@ -1125,6 +1128,9 @@ impl IndependenceSystem {
             }),
             How::Agreement | How::Dominion => {
                 let dominion = how == How::Dominion;
+                if dominion && self.setup.subjects {
+                    out.dominions.push(u.key.clone());
+                }
                 // The metropole gives and, for a dominion, receives the bond; the new country is
                 // side B (the settlement does not list it as a signatory of its own creation).
                 let proposal = Proposal {
@@ -1527,6 +1533,13 @@ impl System<GameWorld> for IndependenceSystem {
                 break;
             };
             crate::treaty_exec::queue_or_refuse(world, cat, s, ctx.date);
+        }
+        // After the secessions they name.
+        for tag in changes.dominions {
+            world.borders.pending.push(Operation::Grade {
+                tag,
+                kind: SubjectKind::Dominion,
+            });
         }
         for (key, v) in changes.goodwill {
             world.influence.goodwill.entry(key).or_default().add(v);
