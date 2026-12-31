@@ -15,20 +15,8 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: trem4
-            sha: '05188a1464b1b2018ae01241c015f97c7392b19e'
-            part: sim
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test civil_war_any --test civil_war --test wiki_reference --test world_schema -- --test-threads 2'
-          - branch: trem4
-            sha: '05188a1464b1b2018ae01241c015f97c7392b19e'
-            part: clippy
-            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
-          - branch: isl2
-            sha: 'ecc6726f539aa1978bc057f3717d8a70d70d8a3c'
-            part: sim
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test schools_on_account --test wiki_reference -- --test-threads 2'
-          - branch: isl2
-            sha: 'ecc6726f539aa1978bc057f3717d8a70d70d8a3c'
+          - branch: book
+            sha: 'd1c8ee179d0cda1d0b8e435802278455e6cb65b8'
             part: bin
             args: 'build -j 1 --release --locked -p bf-bench'
     env:
