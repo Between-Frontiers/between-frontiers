@@ -12,55 +12,19 @@ env:
   RUSTUP_TOOLCHAIN: '1.100.0'
 
 jobs:
-  checks:
-    name: regime_contrast, tests and hash
+  plan:
+    name: the works of a planned economy, push ${{ matrix.push }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        push: ['0']
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: fec24f3de4bb923e0cb8fe77f9a631f3fb866d43
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: tests
-          save-if: 'false'
-      - name: Tests, clippy and the rd1 hash
-        shell: bash
-        run: |
-          set -uo pipefail
-          rm -rf out; mkdir out; bad=0
-          step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
-          step fmt cargo fmt --all -- --check
-          step lib cargo test --locked -p bf-sim --lib -- contrast measure politics
-          BF_BLESS=1 cargo test --locked -p bf-sim --test wiki_reference --test world_schema > out/bless.txt 2>&1 || true
-          git diff > out/bless.patch; git diff --stat
-          step world cargo test --locked -p bf-sim --test regime_contrast --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs --test banking_law --test unemployment_law -- --nocapture
-          grep -h 'sum of the pressures' out/world.txt
-          step clippy cargo clippy --locked -p bf-sim -p bf-client --all-targets -- -D warnings
-          step hash cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4
-          git checkout -q . ; git checkout -q baec2e6c5
-          step hash0 cargo run --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 4
-          grep 'final hash' out/hash.txt out/hash0.txt
-          exit $bad
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: checks
-          path: out
-          retention-days: 7
-  probe:
-    name: the crisis imposed, push 0
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: 20ea956a44c37e52a22c7445069d875905d5dd66
+          ref: 4bf36651355b7fe84371ac9a0e8293dc4b76bb1e
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
@@ -70,19 +34,19 @@ jobs:
       - name: Build and run
         shell: bash
         env:
-          BF_WITH: regime_contrast
+          PUSH: ${{ matrix.push }}
         run: |
           set -euo pipefail
+          cargo build --release --locked -p bf-bench
           mkdir out
-          cargo test --release --locked -p bf-sim --test contrast_probe --no-run
-          exe=$(ls -t target/release/deps/contrast_probe-* | grep -v '\.d$' | head -1)
-          go() { n=$1; shift; env "$@" $exe --ignored --nocapture > out/$n.txt 2> out/$n.err || { tail -n 20 out/$n.err out/$n.txt; return 1; }; }
-          go calm A=1 & a=$!; go crisis300 BF_MARKET=300 & b=$!; go both300 BF_MARKET=300 BF_PLANNED=300 & c=$!; go crisis700 BF_MARKET=700 & e=$!
-          wait $a; wait $b; wait $c; wait $e
-          grep -E ',(GER|SOV),' out/*.txt
+          if [ "$PUSH" != 0 ]; then export BF_PERTURB_PERMILLE=$PUSH; fi
+          export BF_PROFILE=play BF_DIAG_EXCHANGE=SOV,USA:16
+          go() { n=$1; shift; env "$@" target/release/bf-bench --game --diag-1925 > out/$n.txt 2> out/$n.err; }
+          go base A=1 & a=$!; go k0 BF_DIAG_KEEP=0 & c=$!; wait $a; wait $c
+          grep -E 'SOV' out/*.txt | cut -c1-240
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: probe0
+          name: fund${{ matrix.push }}
           path: out
           retention-days: 7
