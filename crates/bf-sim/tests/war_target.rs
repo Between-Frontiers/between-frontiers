@@ -33,7 +33,7 @@ fn people(w: &GameWorld, m: u16) -> i64 {
 
 /// `emt` in equivalent megatons per mille.
 fn emt_of_kt(kt: f64) -> u64 {
-    ((kt / 1000.0).powf(2.0 / 3.0) * 1000.0).round() as u64
+    (libm::pow(kt / 1000.0, 2.0 / 3.0) * 1000.0).round() as u64
 }
 
 #[test]

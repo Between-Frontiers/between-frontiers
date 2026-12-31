@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 laplace-schelling.workspace = true
+libm.workspace = true
 serde.workspace = true
 ron.workspace = true
 rayon.workspace = true

@@ -829,9 +829,9 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
 fn centres_degrees(map: &MapFile) -> BTreeMap<u16, (f64, f64)> {
     let meta = &map.meta;
     let miller = |lat: f64| {
-        1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
-            .tan()
-            .ln()
+        1.25 * libm::log(libm::tan(
+            std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians(),
+        ))
     };
     let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
     map.states
@@ -839,7 +839,8 @@ fn centres_degrees(map: &MapFile) -> BTreeMap<u16, (f64, f64)> {
         .map(|s| {
             let lon = f64::from(s.center.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
             let y = top - f64::from(s.center.1) / f64::from(meta.height.max(1)) * (top - bottom);
-            let lat = (((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4).to_degrees();
+            let lat = ((libm::atan(libm::exp(y / 1.25)) - std::f64::consts::FRAC_PI_4) / 0.4)
+                .to_degrees();
             (s.id, (lon, lat))
         })
         .collect()
@@ -858,8 +859,8 @@ fn border_km(map: &MapFile) -> BTreeMap<(u16, u16), i64> {
             let (p, q) = (centres.get(&a)?, centres.get(&b)?);
             let around = (p.0 - q.0).abs();
             // The short way round, and the degree of longitude at the latitude between them.
-            let east = around.min(360.0 - around) * ((p.1 + q.1) / 2.0).to_radians().cos();
-            let km = east.hypot(p.1 - q.1) * DEGREE_KM;
+            let east = around.min(360.0 - around) * libm::cos(((p.1 + q.1) / 2.0).to_radians());
+            let km = libm::hypot(east, p.1 - q.1) * DEGREE_KM;
             Some(((a, b), (km.round() as i64).max(1)))
         })
         .collect()
@@ -1522,7 +1523,7 @@ impl GameData {
                 (
                     id,
                     (
-                        (lon * DEGREE_KM * lat.to_radians().cos()).round() as i64,
+                        (lon * DEGREE_KM * libm::cos(lat.to_radians())).round() as i64,
                         (lat * DEGREE_KM).round() as i64,
                     ),
                 )
@@ -1537,9 +1538,10 @@ impl GameData {
         let km = |a: u16, b: u16| -> Option<u32> {
             let (a, b) = (at.get(&a)?, at.get(&b)?);
             let (la1, la2) = (a.1.to_radians(), b.1.to_radians());
-            let h = ((la2 - la1) / 2.0).sin().powi(2)
-                + la1.cos() * la2.cos() * ((b.0 - a.0).to_radians() / 2.0).sin().powi(2);
-            Some((2.0 * 6371.0 * h.sqrt().asin()).round() as u32)
+            let dl = (b.0 - a.0).to_radians();
+            let (dy, dx) = (libm::sin((la2 - la1) / 2.0), libm::sin(dl / 2.0));
+            let h = dy * dy + libm::cos(la1) * libm::cos(la2) * (dx * dx);
+            Some((2.0 * 6371.0 * libm::asin(h.sqrt())).round() as u32)
         };
         (self.border_rules.neighbours.iter())
             .map(|(a, near)| {
@@ -1554,23 +1556,23 @@ impl GameData {
     fn capital_states(&self) -> BTreeMap<String, u16> {
         let meta = &self.map.meta;
         let miller = |lat: f64| {
-            1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
-                .tan()
-                .ln()
+            1.25 * libm::log(libm::tan(
+                std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians(),
+            ))
         };
         let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
         let lon_lat = |c: (f32, f32)| {
             let lon = f64::from(c.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
             let y = top - f64::from(c.1) / f64::from(meta.height.max(1)) * (top - bottom);
-            let lat = ((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4;
+            let lat = (libm::atan(libm::exp(y / 1.25)) - std::f64::consts::FRAC_PI_4) / 0.4;
             (lon, lat.to_degrees())
         };
         let great_circle = |a: (f64, f64), b: (f64, f64)| {
             let (la1, la2) = (a.1.to_radians(), b.1.to_radians());
             let dl = (b.0 - a.0).to_radians();
-            let h = ((la2 - la1) / 2.0).sin().powi(2)
-                + la1.cos() * la2.cos() * (dl / 2.0).sin().powi(2);
-            2.0 * 6371.0 * h.sqrt().asin()
+            let (dy, dx) = (libm::sin((la2 - la1) / 2.0), libm::sin(dl / 2.0));
+            let h = dy * dy + libm::cos(la1) * libm::cos(la2) * (dx * dx);
+            2.0 * 6371.0 * libm::asin(h.sqrt())
         };
         self.countries
             .countries
@@ -3146,9 +3148,9 @@ impl GameData {
     fn launcher_range(&self, military: &crate::war::Military) -> crate::war::range::LauncherRange {
         let meta = &self.map.meta;
         let miller = |lat: f64| {
-            1.25 * (std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians())
-                .tan()
-                .ln()
+            1.25 * libm::log(libm::tan(
+                std::f64::consts::FRAC_PI_4 + 0.4 * lat.to_radians(),
+            ))
         };
         let (top, bottom) = (miller(meta.lat_top), miller(meta.lat_bottom));
         let lon_lat = self
@@ -3159,7 +3161,7 @@ impl GameData {
                 let lon = f64::from(s.center.0) / f64::from(meta.width.max(1)) * 360.0 - 180.0;
                 let y =
                     top - f64::from(s.center.1) / f64::from(meta.height.max(1)) * (top - bottom);
-                let lat = ((y / 1.25).exp().atan() - std::f64::consts::FRAC_PI_4) / 0.4;
+                let lat = (libm::atan(libm::exp(y / 1.25)) - std::f64::consts::FRAC_PI_4) / 0.4;
                 (s.id, (lon, lat.to_degrees()))
             })
             .collect();
