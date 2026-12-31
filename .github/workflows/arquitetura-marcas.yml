@@ -1,32 +1,46 @@
-name: arquitetura marcas
+name: arquitetura lugar
 on:
   push:
-    branches: ["diag/arq-marks"]
-concurrency: { group: arquitetura-marcas, cancel-in-progress: true }
+    branches: ["diag/arq-place"]
+concurrency: { group: arquitetura-lugar, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
-  play:
-    strategy:
-      fail-fast: false
-      matrix:
-        works: [asis, people]
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.100.0
       - run: cargo build --release -p bf-bench
-      - name: 98 years of play
+      - uses: actions/upload-artifact@v4
+        with: { name: bf-bench, path: target/release/bf-bench }
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        nudge: ["0"]
+        works: [asis]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: bf-bench, path: bin }
+      - name: 50 years of play
         run: |
+          chmod +x bin/bf-bench
           [ "${{ matrix.works }}" = people ] && export BF_WORKS_BY_PEOPLE=1
-          BF_GROWTH_OUT=$PWD/growth.csv ./target/release/bf-bench --game --profile play --years 98 --out rep.json --history-out hist.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
-          tail -40 saida.txt; zstd -q --rm growth.csv hist.json; ls -la
+          [ "${{ matrix.nudge }}" = 0 ] || export BF_PERTURB_PERMILLE=${{ matrix.nudge }}
+          mkdir place; BF_PLACE_OUT=$PWD/place ./bin/bf-bench --game --profile play --years 50 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          tail -40 saida.txt; zstd -q --rm place/*.csv history.json; ls -la
       - uses: actions/upload-artifact@v4
         with:
-          name: marcas-${{ matrix.works }}
+          name: lugar-${{ matrix.works }}-${{ matrix.nudge }}
           path: |
-            growth.csv.zst
-            hist.json.zst
+            place/
+            history.json.zst
             rep.json
             saida.txt

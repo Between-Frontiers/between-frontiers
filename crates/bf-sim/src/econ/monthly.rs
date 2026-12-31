@@ -1687,6 +1687,11 @@ impl System<GameWorld> for Investment {
         // Candidates per market, ranked by yearly return.
         let mut by_market: Vec<Vec<(Fixed, Build)>> =
             (0..econ.markets.len()).map(|_| Vec::new()).collect();
+        // PROBE (BF_PLACE_OUT=DIR): what a new plant would earn in each state, and who buys there.
+        let place_dir = std::env::var("BF_PLACE_OUT")
+            .ok()
+            .filter(|_| ctx.date.month == 7 && [1925, 1935, 1950, 1973].contains(&ctx.date.year));
+        let place_rows = std::sync::Mutex::new(String::new());
         let candidates: Vec<Vec<(Fixed, Build)>> = econ
             .regions
             .par_iter()
@@ -1750,7 +1755,8 @@ impl System<GameWorld> for Investment {
                         .filter(|p| p.kind == kind)
                         .map(|p| p.asked[ri])
                         .filter(|a| a.lack.is_positive());
-                    if !busy_here && asked.is_none() {
+                    let slack = !busy_here && asked.is_none();
+                    if slack && place_dir.is_none() {
                         continue;
                     }
                     let ceiling = super::public::level_ceiling(cat, kind, r, year);
@@ -1867,13 +1873,13 @@ impl System<GameWorld> for Investment {
                     // while every profession it needs has few places empty in the state, at the
                     // state's dearer wage.
                     let need = &cat.buildings[kind].methods[method as usize];
-                    if need.workers > idle
+                    let no_hands = need.workers > idle
                         && scarcity.as_ref().is_none_or(|(vacancy, _)| {
                             need.jobs.iter().any(|(pi, _)| {
                                 vacancy[ri][*pi as usize] >= super::scarcity::POACH_MAX_VACANCY
                             })
-                        })
-                    {
+                        });
+                    if no_hands && place_dir.is_none() {
                         continue;
                     }
                     // A new level is built in the building's first method's terms, at the
@@ -1895,6 +1901,42 @@ impl System<GameWorld> for Investment {
                     let wires = level_wires(method);
                     let cost = level + clearing + wires;
                     let mut ret = profit * 52 / cost;
+                    if place_dir.is_some()
+                        && need.freight.is_positive()
+                        && let Some(fg) = cat.freight
+                    {
+                        use std::fmt::Write as _;
+                        let f = Fixed::to_f64_lossy;
+                        let fg = usize::from(fg);
+                        let made: Vec<String> = (need.outputs.iter())
+                            .map(|(g, q)| {
+                                let g = usize::from(*g);
+                                format!("{g}:{:.4}", f(*q * tfp) * f(view.price[g]))
+                            })
+                            .collect();
+                        let _ = writeln!(
+                            place_rows.lock().expect("probe"),
+                            "{},{},{},{},{built},{},{:.5},{:.4},{:.4},{:.5},{:.3},{:.5},{:.5},{},{},{}",
+                            ctx.date.year,
+                            r.state,
+                            r.market,
+                            b.key,
+                            need.key,
+                            f(need.freight * tfp) * f(view.price[fg]),
+                            f(view.price[fg]) / f(cat.goods[fg].base_price),
+                            f(view.buy[fg]),
+                            f(profit),
+                            f(cost),
+                            f(ret),
+                            f(hurdle(m)),
+                            u8::from(!slack),
+                            u8::from(!no_hands),
+                            made.join(";"),
+                        );
+                    }
+                    if slack || no_hands {
+                        continue;
+                    }
                     let mut for_waiting = None;
                     if let Some(a) = asked.filter(|_| !busy_here || ret < hurdle(m)) {
                         // The fund owns the mills too: their gain counts for the plant's.
@@ -1965,6 +2007,69 @@ impl System<GameWorld> for Investment {
                 out
             })
             .collect();
+        if let Some(dir) = &place_dir {
+            use std::fmt::Write as _;
+            use std::io::Write as _;
+            let f = Fixed::to_f64_lossy;
+            let add = |name: &str, text: &str| {
+                std::fs::File::options()
+                    .create(true)
+                    .append(true)
+                    .open(format!("{dir}/{name}"))
+                    .and_then(|mut to| to.write_all(text.as_bytes()))
+                    .expect("BF_PLACE_OUT");
+            };
+            add("place.csv", &place_rows.lock().expect("probe"));
+            // By state: people, money income of the week, what its plants bought and made, by
+            // good, in money of the market.
+            let mut text = String::new();
+            for r in &econ.regions {
+                let m = &econ.markets[usize::from(r.market)];
+                let mut by = vec![[0.0f64; 2]; cat.goods.len()];
+                for p in &r.plants {
+                    let b = &cat.buildings[usize::from(p.kind)];
+                    let on = p.levels as f64 * f(p.staffing) * f(p.utilization);
+                    let on = on * f(plant_tfp(r, m, b));
+                    let method = &b.methods[usize::from(p.method)];
+                    for (side, list) in [&method.inputs, &method.outputs].into_iter().enumerate() {
+                        for (g, q) in list {
+                            let g = usize::from(*g);
+                            by[g][side] += on * f(*q) * f(m.price[g]);
+                        }
+                    }
+                }
+                let income: f64 = r.pops.iter().map(|p| f(p.income)).sum();
+                let goods: Vec<String> = (by.iter().enumerate())
+                    .filter(|(_, v)| v[0] + v[1] > 0.0)
+                    .map(|(g, v)| format!("{g}:{:.2}:{:.2}", v[0], v[1]))
+                    .collect();
+                let (year, state, market) = (ctx.date.year, r.state, r.market);
+                let _ = writeln!(
+                    text,
+                    "{year},{state},{market},{},{income:.2},{}",
+                    r.population(),
+                    goods.join(";")
+                );
+            }
+            add("states.csv", &text);
+            let mut text = String::new();
+            for (mi, m) in econ.markets.iter().enumerate() {
+                for g in 0..cat.goods.len() {
+                    let _ = writeln!(
+                        text,
+                        "{},{mi},{g},{},{},{:.2},{:.2},{:.2},{:.4}",
+                        ctx.date.year,
+                        cat.goods[g].key,
+                        u8::from(cat.goods[g].tradable),
+                        f(m.demand[g]) * f(m.price[g]),
+                        f(m.supply[g]) * f(m.price[g]),
+                        f(m.net_import[g]) * f(m.price[g]),
+                        f(m.price[g]) / f(cat.goods[g].base_price),
+                    );
+                }
+            }
+            add("goods.csv", &text);
+        }
         for (r, list) in econ.regions.iter().zip(candidates) {
             by_market[r.market as usize].extend(list);
         }
