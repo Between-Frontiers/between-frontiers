@@ -818,7 +818,7 @@ mostrariam a estimativa como dado.
 **O que fica de fora:** o país nascido durante a partida também passa até um ano sem último ano
 fechado, e a chave não o cobre.
 
-## 20. Contratos de fornecimento (chave `supply_contracts`, só no perfil `play`)
+## 20. Contratos de fornecimento (chave `supply_contracts`, desligada)
 
 O que um governo prometeu vender a outro sai do mercado dele toda semana, antes dos compradores de
 casa, e entra no mercado do outro. É a promessa dura da seção 5. A mercadoria anda em
@@ -938,6 +938,21 @@ Nenhuma quebra por falta de entrega; 7, 9 e 9 por falta de pagamento, todas de 1
 O comércio sobe cerca de 2 % em 1930 nos três e volta ao que era em 1935. Nos calotes e no PIB os três
 pares não concordam no sinal. A medida é de antes de o preço de chegada entrar no código; as chaves dele
 estão desligadas no `play`.
+
+**Em 101 anos a chave não passa, e por isso está fora do `play`.** PIB mundial com a chave, contra o par
+sem ela. A régua é o quanto três rodadas sem ela já diferem entre si, só pelo empurrão:
+
+| ano | sem empurrão | 4 | −4 | média | régua |
+|---|---|---|---|---|---|
+| 1975 | +0,7 % | −1,7 % | +0,7 % | −0,1 % | 4,2 % |
+| 2000 | −2,7 % | −4,3 % | +1,9 % | −1,7 % | 2,1 % |
+| 2010 | −3,8 % | −5,5 % | −4,4 % | −4,6 % | 1,0 % |
+| 2020 | −5,0 % | −7,1 % | −5,4 % | −5,9 % | 2,7 % |
+| 2025 | −13,3 % | −3,5 % | −7,9 % | −8,3 % | 7,0 % |
+
+A perda fica negativa nos três pares de 2005 em diante, com quase os mesmos prédios (de 0,5 a 2,6 %
+menos em 2025). A causa não foi achada. Nestas rodadas `state_sales` também estava ligada, mas só o
+jogador vende, e nelas não há jogador.
 
 Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
 mercadoria), `tests/supply_deal.rs` (o acordo) e `tests/supply_offer.rs` (a prévia, o valor e a IA).
