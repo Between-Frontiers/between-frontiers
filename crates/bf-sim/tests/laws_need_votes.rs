@@ -89,9 +89,9 @@ fn negotiate(group: usize, offer: Option<Concession>) -> GameCommand {
     }
 }
 
-fn partner(group: usize, on: bool) -> GameCommand {
+fn partner(tag: &str, group: usize, on: bool) -> GameCommand {
     GameCommand::SetPartner {
-        tag: "USA".into(),
+        tag: tag.into(),
         group: group as u16,
         on,
     }
@@ -164,11 +164,12 @@ fn owing(w: &GameWorld, c: usize) -> (GameWorld, usize, usize) {
     let Concession::Works(works) = offer else {
         unreachable!()
     };
-    // The vote itself is another test's: here the bill is through.
+    // The vote itself is another test's: here the bill is through, on the first of a month as any.
+    let first = Date::new(1925, 2, 1);
     let passed = [(c as u16, law as u16)];
     let (b, gov) = setups();
     let (state, up) = setup
-        .day(b, gov, politics(), &w, &w.bills, &passed, next)
+        .day(b, gov, politics(), &w, &w.bills, &passed, first)
         .expect("a promise that binds");
     assert_eq!(up, vec![(c, works)]);
     w.house = state;
@@ -394,21 +395,27 @@ fn a_promise_kept_ends_in_two_years_and_a_broken_one_costs() {
 
 #[test]
 fn a_partner_enters_at_its_price_and_sent_away_with_it_unpaid_holds_a_grudge() {
-    let (mut w, c) = usa();
     let next = Date::new(1925, 1, 4);
-    for x in &mut w.house.houses {
-        x.partners.clear();
-        x.seats = None;
-    }
-    let kin = kinship(&w, c);
     let n = politics().interest_groups.len();
-    let g = (0..n)
-        .filter(|&g| !seated(&w, &w.house, c).contains(&(g as u16)))
-        .find(|&g| house().may_join(&w, &w.house, &kin, c, g).is_ok())
+    // The first country, among some where the people vote, with a group close enough to enter.
+    let (tag, w, c, g, kin) = ["USA", "GBR", "FRA", "GER", "BEL", "NLD", "SWE", "CZE"]
+        .into_iter()
+        .find_map(|tag| {
+            let (mut w, c) = begun(data(), tag);
+            for x in &mut w.house.houses {
+                x.partners.clear();
+                x.seats = None;
+            }
+            let kin = kinship(&w, c);
+            let g = (0..n)
+                .filter(|&g| !seated(&w, &w.house, c).contains(&(g as u16)))
+                .find(|&g| house().may_join(&w, &w.house, &kin, c, g).is_ok())?;
+            Some((tag, w, c, g, kin))
+        })
         .expect("a group that would enter");
     let before = house().benches(&w, &w.house, c).share();
     let price = house().price(setups().0, politics(), &w, &w.house, &kin, (c, g), TODAY);
-    let w = run(data(), &w, TODAY, next, &[partner(g, true)]);
+    let w = run(data(), &w, TODAY, next, &[partner(tag, g, true)]);
     assert!(seated(&w, &w.house, c).contains(&(g as u16)));
     assert!(house().benches(&w, &w.house, c).share() > before);
     assert_eq!(w.house.promises.first().map(|x| x.offer), price);
@@ -417,7 +424,7 @@ fn a_partner_enters_at_its_price_and_sent_away_with_it_unpaid_holds_a_grudge() {
         &w,
         next,
         Date::new(1925, 1, 5),
-        &[partner(g, false)],
+        &[partner(tag, g, false)],
     );
     assert!(!seated(&w, &w.house, c).contains(&(g as u16)));
     assert_eq!(w.house.grudge(c, g).is_some(), price.is_some());
