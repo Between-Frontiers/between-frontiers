@@ -201,8 +201,9 @@ fn the_population_panel_says_what_it_waits_for_and_closes() {
         let (mut h, user) = campaign("people", locale);
         press(&mut h, egui::Key::Y);
         assert!(has(&h, "population"), "{locale}: Y opens the panel");
+        // The month foreseen, when the simulation had time for it, else what it waits for.
         assert!(
-            nodes(&h).iter().any(|n| n.label.contains(waiting)),
+            (nodes(&h).iter()).any(|n| n.label.contains(waiting) || n.label == "Classes"),
             "{locale}: the first day says what is missing"
         );
         assert!(check(&h, locale).is_empty());

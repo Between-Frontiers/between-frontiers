@@ -16,7 +16,9 @@ use laplace_schelling::Fixed;
 
 use super::budget::{WEEKS, pct, with_gdp};
 use super::country_find::{self, FindUi};
-use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
+use super::gov_ui::{
+    StepOut, StepTips, Typed, step_width, stepper_typed, stepper_wide, typed_range,
+};
 use super::government::TabContext;
 use super::list_tools::ListTools;
 use super::map_pick::{CountryFor, Purpose, Request};
@@ -28,6 +30,8 @@ use crate::text::{country_name, money, money_short};
 /// The trade tab's state.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TariffUi {
+    /// Bring the partners into view: another screen led to them.
+    pub to_partners: bool,
     /// The goods: what is searched, filtered and open.
     pub goods: super::tariff_goods::GoodsUi,
     pub find: FindUi,
@@ -48,6 +52,18 @@ pub(super) const POINT_MAX: i32 = 1000;
 
 pub(super) const ROW_H: f32 = 28.0;
 pub(super) const GAP: f32 = 8.0;
+/// Under this width, beside the rack on the smallest screen, the columns close up and the names
+/// give way.
+const NARROW: f32 = 800.0;
+
+fn narrow(ui: &Ui) -> bool {
+    ui.available_width() < NARROW
+}
+
+/// The least a column of names takes.
+fn least_name(ui: &Ui) -> f32 {
+    if narrow(ui) { 64.0 } else { 96.0 }
+}
 
 pub(super) fn arg(s: String) -> Arg<'static> {
     Arg::String(s)
@@ -127,7 +143,7 @@ pub(super) fn money_col(ui: &Ui, i18n: &I18n, head: &str) -> f32 {
         .map(|v| text_w(ui, &money_short(i18n, v), font.clone()))
         .fold(text_w(ui, &i18n.tr(head), sans(size::CAPTION)), f32::max)
         .ceil()
-        + space::MD
+        + if narrow(ui) { space::XS } else { space::MD }
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
@@ -143,7 +159,8 @@ pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>) {
     // What the player set this tick wins over the view until the tick applies it.
     let mut table = cx.drafts.tariffs.clone().unwrap_or_else(|| v.table.clone());
     let mut out: Vec<GameCommand> = Vec::new();
-    ui.spacing_mut().item_spacing = vec2(GAP, space::XS);
+    let gap = if narrow(ui) { space::XS } else { GAP };
+    ui.spacing_mut().item_spacing = vec2(gap, space::XS);
 
     // Who holds each lever here (`folder_delegation`).
     let folder = cx.view.and_then(|g| g.folder.as_ref());
@@ -289,7 +306,7 @@ fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
         + 4.0;
     let step_value = step_width(ui, &[points(i18n, -1000), points(i18n, 0)]);
     let stepper = step_value + 2.0 * (control::HEIGHT_SM + space::XS) + 4.0;
-    let terms = 160.0;
+    let terms = if narrow(ui) { 130.0 } else { 160.0 };
     let used = exports + imports + rate + stepper + terms + 5.0 * GAP;
     PartnerCols {
         exports,
@@ -298,7 +315,7 @@ fn partner_cols(ui: &Ui, i18n: &I18n) -> PartnerCols {
         step_value,
         stepper,
         rate,
-        name: (ui.available_width() - used).max(96.0),
+        name: (ui.available_width() - used).max(least_name(ui)),
     }
 }
 
@@ -326,6 +343,9 @@ fn partners(
 ) -> Vec<GameCommand> {
     let i18n = cx.i18n;
     let mut out = Vec::new();
+    if std::mem::take(&mut cx.tariffs.to_partners) {
+        ui.scroll_to_cursor(Some(egui::Align::Min));
+    }
     bf_ui_kit::heading(ui, &i18n.tr("tariff-partners"));
     let b = Button::secondary(&i18n.tr("trade-lens-open"))
         .size(ButtonSize::Small)
@@ -419,26 +439,57 @@ fn partners(
                 };
                 text_cell(ui, width, true, number(ui, sum));
             }
-            let terms = if p.terms.is_empty() {
-                i18n.tr("tariff-agreement-none")
-            } else {
-                p.terms
-                    .iter()
-                    .map(|t| super::trade::term(i18n, *t))
-                    .collect::<Vec<_>>()
-                    .join(" · ")
-            };
+            let said = super::trade::said(i18n, &p.terms);
             cell(ui, c.terms, false, |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(terms)
-                            .font(sans(size::SMALL))
-                            .color(ink(ui).text_muted),
-                    )
-                    .truncate(),
-                );
+                if let Some(id) = p.union {
+                    let mut tip = said.covered.clone().unwrap_or_default();
+                    if !tip.is_empty() {
+                        tip.push('\n');
+                    }
+                    tip.push_str(&i18n.tr("tariff-union-open"));
+                    let to = bf_ui_kit::link(ui, &said.text);
+                    let to = to.on_hover_text(bf_ui_kit::tooltip_text(&tip));
+                    let key = format!("gov.tariff.union.{}", p.tag);
+                    if to.clicked() || keys::item(ui, 'P', key, &format!("u{row}"), to.rect) {
+                        *cx.open_agreement = Some(id);
+                    }
+                    return;
+                }
+                let text = if p.terms.is_empty() {
+                    i18n.tr("tariff-agreement-none")
+                } else {
+                    said.text
+                };
+                let label = RichText::new(&text)
+                    .font(sans(size::SMALL))
+                    .color(ink(ui).text_muted);
+                let label = egui::Label::new(label)
+                    .truncate()
+                    .show_tooltip_when_elided(false);
+                let label = ui.add(label);
+                if !p.terms.is_empty() {
+                    label.on_hover_text(bf_ui_kit::tooltip_text(&text));
+                }
             });
             cell(ui, c.stepper, false, |ui| {
+                if p.union.is_some() {
+                    let tips = StepTips {
+                        family: 'P',
+                        id: &format!("gov.tariff.partner.{}", p.tag),
+                        row,
+                    };
+                    let tip = i18n.tr("tariff-union-no-points");
+                    stepper_wide(
+                        ui,
+                        &points(i18n, pm),
+                        c.step_value,
+                        &tip,
+                        false,
+                        false,
+                        tips,
+                    );
+                    return;
+                }
                 let step = stepper_typed(
                     ui,
                     &points(i18n, pm),
@@ -507,17 +558,20 @@ fn partners(
                 number(ui, rate(i18n, v.effective(table, p))),
             );
         });
-        if let Some((who, to)) = cx.tariffs.confirm.clone()
+        if p.union.is_some() {
+            if pm != 0 {
+                ui.horizontal(|ui| {
+                    ui.add_space(space::LG);
+                    bf_ui_kit::small(ui, &i18n.tr("tariff-union-kept"));
+                });
+            }
+        } else if let Some((who, to)) = cx.tariffs.confirm.clone()
             && who == p.tag
         {
             let name = country_name(i18n, &p.tag);
             let cap = v.limit(table, p).unwrap_or(Fixed::ZERO);
             let text = i18n.tr_args(
-                if cap == Fixed::ZERO {
-                    "tariff-breach-union"
-                } else {
-                    "tariff-breach-cap"
-                },
+                "tariff-breach-cap",
                 &[
                     ("partner", arg(name)),
                     ("rate", arg(rate(i18n, cap))),
@@ -568,11 +622,7 @@ fn partners(
                 }
             });
         } else if let Some(cap) = v.limit(table, p) {
-            let note = if cap == Fixed::ZERO {
-                i18n.tr("tariff-limit-union")
-            } else {
-                i18n.tr_args("tariff-limit-cap", &[("rate", arg(rate(i18n, cap)))])
-            };
+            let note = i18n.tr_args("tariff-limit-cap", &[("rate", arg(rate(i18n, cap)))]);
             ui.horizontal(|ui| {
                 ui.add_space(space::LG);
                 ui.label(

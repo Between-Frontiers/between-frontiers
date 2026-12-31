@@ -17,15 +17,20 @@ use egui::{Pos2, Rect, Ui, pos2, vec2};
 use laplace_schelling::Fixed;
 
 use super::build_lens::{choice, column, hint, name_of, titled};
-use super::gov_ui::{StepOut, StepTips, Typed, step_width, stepper_typed, typed_range};
+use super::gov_ui::{
+    StepOut, StepTips, Typed, step_width, stepper_typed, stepper_wide, typed_range,
+};
 use super::list_tools;
 use super::tariffs::{POINT_MAX, POINT_STEP, points, rate};
 use crate::hud::GAP;
 use crate::keys;
-use crate::map::trade_marks::{CountryMark, TradeMarks};
+use crate::map::trade_marks::{CountryMark, TradeMarks, standing_colour};
 use crate::tariff_view::{PartnerLine, TariffView};
-use crate::text::{country_name, folded, money_short};
-use crate::trade_lens::{Ask, Closed, CountryLine, LensView, Offer, Offered, band, bands};
+use crate::text::{country_name, date_short, folded, money_short};
+use crate::trade_deals::{Deal, Deals, Flow, Moved};
+use crate::trade_lens::{
+    Ask, Closed, CountryLine, LensView, Offer, Offered, Standing, Way, band, bands,
+};
 use crate::treaty_view::Likely;
 use crate::world::World;
 
@@ -41,8 +46,8 @@ const SAID: usize = 5;
 pub struct Lens {
     /// The good chosen (catalogue index).
     pub good: Option<u16>,
-    /// The map shows who sells to us; otherwise who buys from us.
-    pub buy: bool,
+    /// What the map is painted by.
+    pub way: Way,
     /// The country whose sheet is open (tag).
     pub country: Option<String>,
     goods_search: String,
@@ -92,7 +97,7 @@ impl Lens {
 /// What the map shows for what was read.
 pub fn marks(i18n: &I18n, view: &LensView, lens: &Lens, home: usize) -> TradeMarks {
     let good = lens.place(view);
-    let value = |c: &CountryLine| view.value(c, good, lens.buy);
+    let value = |c: &CountryLine| view.value(c, good, lens.way);
     let open = view.countries.iter().filter(|c| c.closed.is_none());
     let mut order: Vec<&CountryLine> = open.filter(|c| value(c) > 0.0).collect();
     order.sort_by(|a, b| {
@@ -101,11 +106,22 @@ pub fn marks(i18n: &I18n, view: &LensView, lens: &Lens, home: usize) -> TradeMar
             .then(a.country.cmp(&b.country))
     });
     let scale = bands(order.first().map_or(0.0, |c| value(c)));
-    let said: Vec<usize> = order.iter().take(SAID).map(|c| c.country).collect();
+    let deals = lens.way == Way::Deals;
+    // By the agreements, those bound to the player take the first places.
+    if deals {
+        order.sort_by_key(|c| !c.agreement());
+    }
+    let room = if deals { SAID * 2 } else { SAID };
+    let said: Vec<usize> = order.iter().take(room).map(|c| c.country).collect();
+    let says = |c: &CountryLine| match deals {
+        true => rate(i18n, charges(c, good)),
+        false => money_short(i18n, value(c)),
+    };
     let mark = |c: &CountryLine| CountryMark {
         band: band(value(c), &scale),
+        deal: deals.then(|| c.standing()),
         closed: c.closed.is_some(),
-        says: (said.contains(&c.country)).then(|| money_short(i18n, value(c))),
+        says: (said.contains(&c.country)).then(|| says(c)),
         agreement: c.agreement(),
         waiting: c.waiting,
     };
@@ -122,10 +138,16 @@ pub fn marks(i18n: &I18n, view: &LensView, lens: &Lens, home: usize) -> TradeMar
     }
 }
 
+/// What `c` charges on the player's goods, or on the good chosen.
+fn charges(c: &CountryLine, good: Option<usize>) -> Fixed {
+    good.map_or(c.charges_us, |k| c.charges_us_on[k])
+}
+
 pub struct Sources<'a> {
     pub i18n: &'a I18n,
     pub world: &'a World,
     pub view: Option<&'a LensView>,
+    pub deals: Option<&'a Deals>,
     pub tariffs: Option<&'a TariffView>,
     /// The hostility between the player and a country, 0 to 1000; `None` without the relations.
     pub hostility: &'a dyn Fn(usize) -> Option<i32>,
@@ -149,6 +171,8 @@ pub struct Shut {
     pub embargo: Option<(String, bool)>,
     /// An adjustment that breaks a clause, to be confirmed in the trade tab.
     pub breach: Option<(String, i16)>,
+    /// An agreement in force to be read in the Agendas.
+    pub agreement: Option<u32>,
 }
 
 /// Where the parts of the lens stand on `screen`, under the HUD's `panels`.
@@ -236,8 +260,8 @@ fn goods(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
         let (label, tip) = (i18n.tr("trade-lens-close"), i18n.tr("trade-lens-close-tip"));
         let b = bf_ui_kit::close_button(ui, &label, &tip);
         out.close |= b.clicked() || keys::single(ui, "trade.close", 'X', b.rect);
-        let table = Button::ghost(&i18n.tr("trade-lens-table"));
-        let b = table.size(ButtonSize::Small).show(ui);
+        let label = i18n.tr("trade-lens-table");
+        let b = Button::ghost(&label).size(ButtonSize::Small).show(ui);
         let b = b.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("trade-lens-table-tip")));
         out.to_table |= b.clicked() || keys::single(ui, "trade.table", 'T', b.rect);
     });
@@ -315,8 +339,8 @@ fn goods(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
                     // A second click lets the good go. What we have over is sold, what we lack is
                     // bought.
                     lens.good = (lens.good != Some(g.good)).then_some(g.good);
-                    if lens.good.is_some() {
-                        lens.buy = !over;
+                    if lens.good.is_some() && lens.way != Way::Deals {
+                        lens.way = if over { Way::Sell } else { Way::Buy };
                     }
                     lens.page = 0;
                 }
@@ -329,7 +353,16 @@ fn goods(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens, out: &mut Shut) {
 fn metric(i18n: &I18n, view: &LensView, lens: &Lens) -> String {
     let good = lens.place(view).map(|k| &view.goods[k]);
     let year = ("year", arg(view.year.to_string()));
-    match (good, lens.buy) {
+    if lens.way == Way::Deals {
+        return match good {
+            Some(g) => {
+                let name = arg(good_name(i18n, &g.key));
+                i18n.tr_args("trade-lens-by-deals-good", &[("good", name)])
+            }
+            None => i18n.tr("trade-lens-by-deals"),
+        };
+    }
+    match (good, lens.way == Way::Buy) {
         (Some(g), buy) => {
             let key = if buy {
                 "trade-lens-by-over"
@@ -355,18 +388,19 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
     let i18n = src.i18n;
     ui.horizontal(|ui| {
         let options = [
-            (false, i18n.tr("trade-lens-sell")),
-            (true, i18n.tr("trade-lens-buy")),
+            (Way::Sell, i18n.tr("trade-lens-sell")),
+            (Way::Buy, i18n.tr("trade-lens-buy")),
+            (Way::Deals, i18n.tr("trade-lens-deals")),
         ];
-        let before = lens.buy;
-        let (_, rects) = bf_ui_kit::segmented_rects(ui, &mut lens.buy, &options);
+        let before = lens.way;
+        let (_, rects) = bf_ui_kit::segmented_rects(ui, &mut lens.way, &options);
         for (k, rect) in rects.into_iter().enumerate() {
             let n = (k + 1).to_string();
             if keys::item(ui, 'M', format!("trade.way.{n}"), &n, rect) {
-                lens.buy = k == 1;
+                lens.way = options[k].0;
             }
         }
-        if lens.buy != before {
+        if lens.way != before {
             lens.page = 0;
         }
         if let Some(view) = src.view {
@@ -376,10 +410,14 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
     let Some(view) = src.view else {
         return;
     };
+    if lens.way == Way::Deals {
+        standings(ui, i18n, view);
+        return;
+    }
     let good = lens.place(view);
     let open = view.countries.iter().filter(|c| c.closed.is_none());
     let top = open
-        .map(|c| view.value(c, good, lens.buy))
+        .map(|c| view.value(c, good, lens.way))
         .fold(0.0, f64::max);
     let scale = bands(top);
     ui.horizontal_wrapped(|ui| {
@@ -401,12 +439,40 @@ fn strip(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
             );
         }
     });
-    let note = match (good, lens.buy) {
+    let note = match (good, lens.way) {
         (None, _) => return,
-        (Some(_), false) => "trade-lens-lack-note",
-        (Some(_), true) => "trade-lens-over-note",
+        (Some(_), Way::Buy) => "trade-lens-over-note",
+        (Some(_), _) => "trade-lens-lack-note",
     };
     bf_ui_kit::small(ui, &i18n.tr(note));
+}
+
+fn standing_key(s: Standing) -> &'static str {
+    match s {
+        Standing::Union => "trade-union",
+        Standing::Preference => "trade-lens-preference",
+        Standing::Cap => "trade-lens-cap",
+        Standing::Others => "trade-lens-others",
+        Standing::None => "trade-lens-none",
+    }
+}
+
+/// The scale of the agreements, each with how many countries stand so.
+fn standings(ui: &mut Ui, i18n: &I18n, view: &LensView) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = space::XS;
+        for s in Standing::ALL {
+            let open = view.countries.iter().filter(|c| c.closed.is_none());
+            let n = open.filter(|c| c.standing() == s).count();
+            let text = format!("{} · {n}", i18n.tr(standing_key(s)));
+            swatch(ui, standing_colour(s), false, &text);
+        }
+        if view.countries.iter().any(|c| c.closed.is_some()) {
+            let text = i18n.tr("trade-lens-closed");
+            swatch(ui, colors::BUILD_CLOSED, true, &text);
+        }
+    });
+    bf_ui_kit::small(ui, &i18n.tr("trade-lens-deals-note"));
 }
 
 fn swatch(ui: &mut Ui, rgb: bf_ui_kit::palette::Rgb, hatched: bool, text: &str) {
@@ -440,10 +506,15 @@ fn countries(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
     let good = lens.place(view);
     let needle = folded(lens.country_search.trim());
     let mut rows: Vec<(&CountryLine, String, f64)> = (view.countries.iter())
-        .map(|c| (c, country_name(i18n, &c.tag), view.value(c, good, lens.buy)))
+        .map(|c| (c, country_name(i18n, &c.tag), view.value(c, good, lens.way)))
         .filter(|(_, name, _)| needle.is_empty() || folded(name).contains(&needle))
         .collect();
-    rows.sort_by(|(_, x, a), (_, y, b)| b.total_cmp(a).then_with(|| x.cmp(y)));
+    let deals = lens.way == Way::Deals;
+    let near = |c: &CountryLine| deals.then(|| (c.closed.is_some(), c.standing()));
+    rows.sort_by(|(c, x, a), (d, y, b)| {
+        let first = near(c).cmp(&near(d));
+        first.then(b.total_cmp(a)).then_with(|| x.cmp(y))
+    });
     if field.lost_focus()
         && ui.input(|i| i.key_pressed(egui::Key::Enter))
         && let Some((c, ..)) = rows.first().filter(|_| !needle.is_empty())
@@ -461,7 +532,12 @@ fn countries(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
             bf_ui_kit::muted(ui, &i18n.tr("trade-lens-no-country"));
         }
         for (c, name, value) in &rows[shown] {
-            let sum = if *value > 0.0 {
+            let sum = if deals {
+                match c.closed {
+                    Some(_) => "—".into(),
+                    None => rate(i18n, charges(c, good)),
+                }
+            } else if *value > 0.0 {
                 money_short(i18n, *value)
             } else {
                 "—".into()
@@ -469,7 +545,11 @@ fn countries(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
             let row = KindRow {
                 name,
                 cost: &sum,
-                line: &standing(i18n, c),
+                line: &if deals {
+                    agreed(i18n, c)
+                } else {
+                    standing(i18n, c)
+                },
                 alarm: false,
                 closed: c.closed.is_some(),
                 picked: false,
@@ -510,7 +590,8 @@ fn fact(ui: &mut Ui, what: &str, says: &str, tip: &str) {
         ui,
         |ui| bf_ui_kit::small(ui, what),
         |ui| {
-            let right = egui::Layout::right_to_left(egui::Align::Center);
+            // From the top: centred, the line would take the whole height left in the sheet.
+            let right = egui::Layout::top_down(egui::Align::Max);
             ui.with_layout(right, |ui| bf_ui_kit::body(ui, says)).inner
         },
     );
@@ -524,7 +605,9 @@ fn fact(ui: &mut Ui, what: &str, says: &str, tip: &str) {
 /// The agreements in force that move the tariff on `ours` goods, short.
 fn terms(i18n: &I18n, c: &CountryLine) -> String {
     let of = |v: &[bf_sim::treaty::TariffTerm]| -> Vec<String> {
-        v.iter().map(|t| super::trade::term(i18n, *t)).collect()
+        let (counts, _) = crate::tariff_view::weighing(v);
+        let counts = counts.into_iter();
+        counts.map(|t| super::trade::term(i18n, t)).collect()
     };
     let (theirs, ours) = (of(&c.terms_to_us), of(&c.terms_to_it));
     match (theirs.is_empty(), ours.is_empty()) {
@@ -543,6 +626,109 @@ fn terms(i18n: &I18n, c: &CountryLine) -> String {
             i18n.tr_args("trade-lens-term-both", &args)
         }
     }
+}
+
+/// What the agreements make of a country, in a line: with the player, or among others.
+fn agreed(i18n: &I18n, c: &CountryLine) -> String {
+    match (c.closed, c.agreement()) {
+        (Some(why), _) => i18n.tr(closed_key(why)),
+        (None, true) => terms(i18n, c),
+        (None, false) => among(i18n, c).unwrap_or_else(|| i18n.tr("trade-lens-none")),
+    }
+}
+
+/// The union it is in with others; `None` outside any.
+fn among(i18n: &I18n, c: &CountryLine) -> Option<String> {
+    /// The members named; the others are counted.
+    const NAMED: usize = 3;
+    if c.unions.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = (c.unions.iter().take(NAMED))
+        .map(|t| country_name(i18n, t))
+        .collect();
+    let names = ("countries", arg(names.join(", ")));
+    Some(match c.unions.len().saturating_sub(NAMED) {
+        0 => i18n.tr_args("trade-lens-among", &[names]),
+        n => i18n.tr_args("trade-lens-among-more", &[names, ("n", count(n))]),
+    })
+}
+
+/// What the latest agreement with a country did: since when, the tariffs without it and with it,
+/// the trade of last year and at this year's pace, the customs forgone.
+fn deal(ui: &mut Ui, i18n: &I18n, all: &Deals, d: &Deal) {
+    dossier::section(ui, &i18n.tr("trade-lens-deal"));
+    let mut all_terms = d.to_us.iter().chain(&d.to_it);
+    let union = bf_sim::treaty::TariffTerm::Union;
+    let what = if d.union() {
+        Some(&union)
+    } else {
+        all_terms.next()
+    };
+    if let Some(t) = what {
+        let term = ("term", arg(super::trade::term(i18n, *t)));
+        let line = match d.since {
+            Some(day) => {
+                let day = ("date", arg(date_short(i18n, day)));
+                i18n.tr_args("trade-lens-deal-since", &[term, day])
+            }
+            None if d.signed > 0 => {
+                let year = ("year", arg(d.signed.to_string()));
+                i18n.tr_args("trade-lens-deal-year", &[term, year])
+            }
+            None => super::trade::term(i18n, *t),
+        };
+        bf_ui_kit::body(ui, &line);
+    }
+    bf_ui_kit::small(ui, &i18n.tr("trade-lens-deal-tariffs"));
+    let moved = |m: Moved| moved_line(i18n, m);
+    let tip = i18n.tr("trade-lens-deal-tariffs-tip");
+    let what = i18n.tr("trade-lens-it-charges");
+    fact(ui, &what, &moved(d.charges_us), &tip);
+    fact(
+        ui,
+        &i18n.tr("trade-lens-we-charge"),
+        &moved(d.we_charge),
+        &tip,
+    );
+    let (last, year) = (
+        ("last", arg((all.year - 1).to_string())),
+        ("year", arg(all.year.to_string())),
+    );
+    bf_ui_kit::small(ui, &i18n.tr_args("trade-lens-deal-trade", &[last, year]));
+    let tip = i18n.tr("trade-lens-deal-trade-tip");
+    let what = i18n.tr("trade-lens-we-sell");
+    fact(ui, &what, &flow_line(i18n, d.exports), &tip);
+    fact(
+        ui,
+        &i18n.tr("trade-lens-we-buy"),
+        &flow_line(i18n, d.imports),
+        &tip,
+    );
+    let forgone = d.forgone();
+    if forgone > 0.0 {
+        let sum = format!("≈ {}", money_short(i18n, forgone));
+        let tip = i18n.tr("trade-lens-deal-forgone-tip");
+        fact(ui, &i18n.tr("trade-lens-deal-forgone"), &sum, &tip);
+    }
+    if all.half_months > 0.0 {
+        let n = ("n", count(all.half_months.round() as usize));
+        bf_ui_kit::small(ui, &i18n.tr_args("trade-lens-deal-pace", &[n]));
+    }
+    if d.union() {
+        bf_ui_kit::small(ui, &i18n.tr("trade-lens-deal-prices"));
+    }
+}
+
+/// "12 % → 0 %".
+pub(super) fn moved_line(i18n: &I18n, m: Moved) -> String {
+    format!("{} → {}", rate(i18n, m.without), rate(i18n, m.with))
+}
+
+/// "US$ 3 mi → US$ 5 mi"; a figure there is not yet is a dash.
+pub(super) fn flow_line(i18n: &I18n, f: Flow) -> String {
+    let sum = |v: Option<f64>| v.map_or_else(|| "—".to_owned(), |v| money_short(i18n, v));
+    format!("{} → {}", sum(f.last), sum(f.pace))
 }
 
 /// The figures of a country: what goes each way, what it lacks of the good, the tariffs.
@@ -627,10 +813,19 @@ fn sheet(
     dossier::stamped_title_within(ui, &name);
     dossier::scroll(ui, ("trade-sheet", &c.tag), |ui| {
         figures(ui, src, view, c, lens);
-        bf_ui_kit::small(
-            ui,
-            &i18n.tr_args("trade-lens-agreement", &[("terms", arg(terms(i18n, c)))]),
-        );
+        let line = i18n.tr_args("trade-lens-agreement", &[("terms", arg(terms(i18n, c)))]);
+        bf_ui_kit::small(ui, &line);
+        // What the union covers is said once, each way it was granted.
+        let covered = |v: &[bf_sim::treaty::TariffTerm]| super::trade::said(i18n, v).covered;
+        let (theirs, given) = (covered(&c.terms_to_us), covered(&c.terms_to_it));
+        let ours_too = given.filter(|o| theirs.as_ref() != Some(o));
+        for line in theirs.into_iter().chain(ours_too) {
+            bf_ui_kit::small(ui, &line);
+        }
+        if let Some(line) = among(i18n, c) {
+            let line = bf_ui_kit::small(ui, &line);
+            line.on_hover_text(bf_ui_kit::tooltip_text(&i18n.tr("trade-lens-among-tip")));
+        }
         if let Some(h) = (src.hostility)(c.country) {
             let args = [("value", arg(h.to_string()))];
             let line = bf_ui_kit::small(ui, &i18n.tr_args("trade-lens-hostility", &args));
@@ -644,6 +839,9 @@ fn sheet(
         if let Some(why) = c.closed {
             shut(ui, i18n, c, why, out);
             return;
+        }
+        if let Some((all, d)) = src.deals.and_then(|v| Some((v, v.with(&c.tag)?))) {
+            deal(ui, i18n, all, d);
         }
         dossier::section(ui, &i18n.tr("trade-lens-sell-more"));
         offers(ui, i18n, view, c, out);
@@ -766,6 +964,27 @@ fn ours(ui: &mut Ui, src: &Sources<'_>, c: &CountryLine, lens: &mut Lens, out: &
         return;
     };
     let held = i32::from(v.table.points(place));
+    // One customs territory: nothing to adjust while the agreement holds.
+    if let Some(id) = p.union {
+        (lens.points, lens.applied, lens.undo) = (None, None, None);
+        let tips = StepTips {
+            family: 'J',
+            id: "trade.points",
+            row: 0,
+        };
+        let width = step_width(ui, &[points(i18n, -POINT_MAX), points(i18n, 0)]);
+        let why = i18n.tr("tariff-union-no-points");
+        stepper_wide(ui, &points(i18n, held), width, &why, false, false, tips);
+        bf_ui_kit::small(ui, &why);
+        if held != 0 {
+            bf_ui_kit::small(ui, &i18n.tr("tariff-union-kept"));
+        }
+        let to = bf_ui_kit::link(ui, &i18n.tr("trade-lens-see-agreement"));
+        if to.clicked() || keys::single(ui, "trade.agreement", 'V', to.rect) {
+            out.agreement = Some(id);
+        }
+        return;
+    }
     // What was ordered shows until the simulation tells it.
     if (lens.applied.as_ref()).is_some_and(|(t, to)| *t != c.tag || *to == held) {
         lens.applied = None;
@@ -915,6 +1134,9 @@ fn slip(ui: &Ui, src: &Sources<'_>, view: &LensView, c: &CountryLine, lens: &Len
                 ui.spacing_mut().item_spacing.y = space::XS;
                 bf_ui_kit::heading(ui, &country_name(src.i18n, &c.tag));
                 figures(ui, src, view, c, lens);
+                if lens.way == Way::Deals {
+                    bf_ui_kit::small(ui, &agreed(src.i18n, c));
+                }
                 if let Some(why) = c.closed {
                     bf_ui_kit::warn(ui, &src.i18n.tr(closed_key(why)));
                 }

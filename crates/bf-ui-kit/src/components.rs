@@ -516,6 +516,7 @@ pub struct Button<'a> {
     align_left: bool,
     icon: Option<Icon>,
     menu: Option<bool>,
+    fold: Option<bool>,
     end: Option<&'a str>,
     faint: bool,
     held: bool,
@@ -533,6 +534,7 @@ impl<'a> Button<'a> {
             align_left: false,
             icon: None,
             menu: None,
+            fold: None,
             end: None,
             faint: false,
             held: false,
@@ -599,6 +601,12 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The title of what folds under it, `open` now or not: the mark comes before the label.
+    pub fn folds(mut self, open: bool) -> Self {
+        self.fold = Some(open);
+        self
+    }
+
     /// A short value at the right edge, quieter than the label: the year of a row in a list.
     pub fn end(mut self, end: Option<&'a str>) -> Self {
         self.end = end;
@@ -640,7 +648,9 @@ impl<'a> Button<'a> {
 
         const ICON: f32 = 16.0;
         const MENU: f32 = 8.0;
-        let before = self.icon.map_or(0.0, |_| ICON + space::SM);
+        const FOLD: f32 = 8.0;
+        let folds = self.fold.map_or(0.0, |_| FOLD + space::SM);
+        let before = folds + self.icon.map_or(0.0, |_| ICON + space::SM);
         let end = self.end.map(|e| {
             ui.painter()
                 .layout_no_wrap(e.to_owned(), sans(size::SMALL), Color32::PLACEHOLDER)
@@ -774,8 +784,12 @@ impl<'a> Button<'a> {
         let label_h = label.size().y;
         let left = x_of(label_w + before + after);
         let middle = top + label_h / 2.0;
+        if let Some(open) = self.fold {
+            let at = egui::pos2(left + FOLD / 2.0, middle);
+            crate::icons::fold_mark(ui.painter(), at, open, text);
+        }
         if let Some(icon) = self.icon {
-            let at = egui::pos2(left + ICON / 2.0, middle);
+            let at = egui::pos2(left + folds + ICON / 2.0, middle);
             crate::icons::paint_icon(
                 ui,
                 icon,
@@ -884,6 +898,43 @@ pub fn page_tabs<T: PartialEq + Clone>(
     choice(ui, value, options, crate::dossier::Mark::Ring)
 }
 
+/// The mark of where a window is taken to be moved: two short lines on the paper, in the middle of
+/// `rect`; `lit` under the pointer.
+pub fn window_mark(ui: &Ui, rect: egui::Rect, lit: bool) {
+    let ink = &crate::surface::PAPER;
+    let tint = if lit { ink.accent } else { ink.border_strong };
+    let across = egui::Rangef::point(rect.center().x).expand(rect.width() / 4.0);
+    for y in [5.0, 9.0] {
+        ui.painter()
+            .hline(across, rect.top() + y, egui::Stroke::new(1.5, tint));
+    }
+}
+
+/// Marks a widget that only takes clicks as a place to drag its window by.
+fn lets_window_go(response: &Response) {
+    let (ctx, id) = (&response.ctx, response.id.with("moves-window"));
+    ctx.data_mut(|d| d.insert_temp(id, true));
+}
+
+/// Whether the button of the pointer went down, this frame, on what a window is moved by: `parts`
+/// of its own, its page tabs, and what takes neither clicks nor drags. Not on a control.
+pub fn window_pressed(ui: &Ui, parts: &[&Response]) -> bool {
+    let ctx = ui.ctx();
+    if !ctx.input(|i| i.pointer.primary_pressed()) {
+        return false;
+    }
+    let under: Vec<egui::Id> = ctx.interaction_snapshot(|s| s.hovered.iter().copied().collect());
+    let own = |id: &egui::Id| parts.iter().any(|p| p.id == *id);
+    under.iter().any(own)
+        && under.iter().all(|id| {
+            own(id)
+                || ctx.data(|d| d.get_temp::<bool>(id.with("moves-window")).is_some())
+                || ctx
+                    .read_response(*id)
+                    .is_none_or(|r| !r.sense.interactive())
+        })
+}
+
 fn choice<T: PartialEq + Clone>(
     ui: &mut Ui,
     value: &mut T,
@@ -917,6 +968,9 @@ fn choice<T: PartialEq + Clone>(
                 let size = Vec2::new(galley.size().x + space::LG * 2.0, control::HEIGHT_SM);
                 let (rect, response) = ui.allocate_exact_size(size, Sense::click());
                 rects.push(rect);
+                if mark == crate::dossier::Mark::Ring {
+                    lets_window_go(&response);
+                }
                 let text = label.clone();
                 response.widget_info(|| {
                     egui::WidgetInfo::selected(

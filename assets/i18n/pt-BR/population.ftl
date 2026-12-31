@@ -2,9 +2,6 @@
 
 cmd-window-population = População
     .short = População
-cmd-hud-toggle-population = HUD: mostrar ou esconder o painel de população
-    .short = HUD pop.
-hud-panel-population = População
 bar-population-panel = População
 
 population-title = População

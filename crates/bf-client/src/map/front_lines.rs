@@ -2,7 +2,7 @@
 //! border with the enemy, in the front's colour, red where no front covers it, and beside each
 //! line a counter with the men who stand on it and those on their way. Across the line, each
 //! enemy's counter says the men the war window reads on its side, and an arrow leads to the
-//! front's objective.
+//! front's objective. A front that took all there was to take keeps its counter, on that land.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use super::{Camera, MapData, MapResponse, MapView};
 use crate::fronts_view::FrontsView;
 use crate::war_view::ControlView;
 use crate::world::World;
+use bf_sim::war::contingents::Stand;
 
 /// What is under the pointer: a front by its id, or line that no front covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,7 +182,7 @@ fn beside(line: Pos2, ground: impl Fn(Pos2) -> bool) -> Option<Pos2> {
 }
 
 /// The runs of a line whose segments touch `screen`.
-fn in_sight(line: &[Pos2], screen: Rect) -> Vec<Vec<Pos2>> {
+pub(super) fn in_sight(line: &[Pos2], screen: Rect) -> Vec<Vec<Pos2>> {
     let mut runs: Vec<Vec<Pos2>> = Vec::new();
     let mut open = false;
     for w in line.windows(2) {
@@ -239,6 +240,11 @@ impl FrontInk {
     pub fn counters(&self, enemy: bool) -> Vec<(u32, Rect)> {
         let drawn = self.drawn.iter().filter(|d| d.enemy == enemy);
         drawn.map(|d| (d.front, d.piece)).collect()
+    }
+
+    /// Every counter on the screen in the last frame.
+    pub(super) fn pieces(&self) -> Vec<Rect> {
+        self.drawn.iter().map(|d| d.piece).collect()
     }
 
     /// The points of the lines of `of`, in texels.
@@ -345,6 +351,33 @@ impl FrontInk {
                     line,
                     home,
                 });
+            } else if f.states.is_empty() && v.men_at(Stand::Front(f.id)) > 0 {
+                // The line is over and the men are still there: on the land they took.
+                let of_enemy = |s: u16| {
+                    let o = (owner.get(usize::from(s)).copied().flatten())
+                        .and_then(|o| world.countries.get(o));
+                    o.is_some_and(|o| o.tag() == f.enemy)
+                };
+                let held: Vec<(u16, &str)> = (world.live_control.iter())
+                    .flat_map(|c| &c.occupied)
+                    .filter(|(s, _)| of_enemy(*s))
+                    .map(|(s, by)| (*s, by.as_str()))
+                    .collect();
+                let ours = held.iter().filter(|(_, by)| *by == v.tag);
+                let mut there: Vec<u16> = ours.map(|(s, _)| *s).collect();
+                if there.is_empty() {
+                    // An ally holds it.
+                    there = held.iter().map(|(s, _)| *s).collect();
+                }
+                if let Some(at) = super::garrison_marks::anchor(world, map, &there) {
+                    self.counters.push(Counter {
+                        front: f.id,
+                        enemy: None,
+                        colour,
+                        line: at,
+                        home: at,
+                    });
+                }
             }
             let mut across: BTreeMap<&str, (Vec<Pos2>, Vec<u16>)> = BTreeMap::new();
             for s in (self.stretches.iter()).filter(|s| s.of == Target::Front(f.id)) {
@@ -537,7 +570,8 @@ impl MapView {
             return;
         };
         self.fronts.follow(world, map, borders);
-        if self.fronts.stretches.is_empty() || self.fronts.off {
+        let none = self.fronts.stretches.is_empty() && self.fronts.counters.is_empty();
+        if none || self.fronts.off {
             self.fronts.drawn.clear();
             return;
         }

@@ -110,6 +110,8 @@ pub struct Out {
     pub gap: bool,
     /// Frame these states on the map ("see on the map": a front and the enemy states next to it).
     pub frame: Option<Vec<u16>>,
+    /// The peace with this enemy, at the negotiation table.
+    pub peace: Option<String>,
 }
 
 fn arg(s: String) -> Arg<'static> {
@@ -425,7 +427,7 @@ pub fn show(
     if let Some(w) = war {
         orders(ui, i18n, w, &mut out);
     }
-    fronts(ui, i18n, world, v, state, &mut out);
+    fronts(ui, i18n, world, (v, war), state, &mut out);
     // The front being drawn, in a list: back from the map to be saved, or drawn there by the
     // keyboard.
     if state.draft.is_some() {
@@ -508,7 +510,7 @@ fn fronts(
     ui: &mut Ui,
     i18n: &I18n,
     world: Option<&World>,
-    v: &FrontsView,
+    (v, war): (&FrontsView, Option<&WarView>),
     state: &mut FrontsUi,
     out: &mut Out,
 ) {
@@ -590,7 +592,7 @@ fn fronts(
             bf_ui_kit::small(ui, &names.collect::<Vec<_>>().join(", "));
         }
         if f.states.is_empty() {
-            no_line(ui, i18n, v, f, &n, out);
+            no_line(ui, i18n, (v, war), f, &n, out);
         }
         ui.horizontal_wrapped(|ui| {
             match objective(ui, i18n, world, f, &n) {
@@ -681,9 +683,17 @@ fn fronts(
     });
 }
 
-/// A front whose states all went to another one: the men on it fight nowhere, and one click sends
-/// them to the front that has the line.
-fn no_line(ui: &mut Ui, i18n: &I18n, v: &FrontsView, f: &FrontRow, n: &str, out: &mut Out) {
+/// A front with no line left, its states gone to another one or all there was to take taken: the
+/// men on it fight nowhere, and one click sends them to the front that has the line or home, or
+/// opens the peace.
+fn no_line(
+    ui: &mut Ui,
+    i18n: &I18n,
+    (v, war): (&FrontsView, Option<&WarView>),
+    f: &FrontRow,
+    n: &str,
+    out: &mut Out,
+) {
     let on = (v.divisions.iter()).filter(|d| d.place == Stand::Front(f.id));
     let on: Vec<&DivisionRow> = on.collect();
     if on.is_empty() {
@@ -691,24 +701,43 @@ fn no_line(ui: &mut Ui, i18n: &I18n, v: &FrontsView, f: &FrontRow, n: &str, out:
     }
     let men = arg(i18n.compact_short(v.men_at(Stand::Front(f.id)) as f64));
     bf_ui_kit::warn(ui, &i18n.tr_args("fronts-no-line", &[("men", men)]));
-    let Some(to) = v.heir(f).map(|h| Place::Front(h.id)) else {
-        return;
-    };
-    let Some((order, open)) = send_label(i18n, v, &on, to) else {
-        return;
-    };
-    let label = i18n.tr_args("fronts-no-line-send", &[("order", arg(order))]);
-    let b = Button::secondary(&label)
-        .size(ButtonSize::Small)
-        .enabled(open)
-        .show(ui);
-    if open && (b.clicked() || keys::item(ui, 'G', format!("fronts.rejoin.{}", f.id), n, b.rect)) {
-        out.commands.push(GameCommand::SendDivisions {
-            tag: v.tag.clone(),
-            divisions: on.iter().map(|d| d.id).collect(),
-            to,
-        });
-    }
+    let heir = v
+        .heir(f)
+        .map(|h| (Place::Front(h.id), "fronts-no-line-send", 'G', "rejoin"));
+    let home = (Place::Reserve, "fronts-no-line-home", 'H', "home");
+    ui.horizontal_wrapped(|ui| {
+        for (to, key, letter, id) in heir.into_iter().chain([home]) {
+            let Some((order, open)) = send_label(i18n, v, &on, to) else {
+                continue;
+            };
+            let b = Button::secondary(&i18n.tr_args(key, &[("order", arg(order))]))
+                .size(ButtonSize::Small)
+                .enabled(open)
+                .show(ui);
+            let id = format!("fronts.{id}.{}", f.id);
+            if open && (b.clicked() || keys::item(ui, letter, id, n, b.rect)) {
+                out.commands.push(GameCommand::SendDivisions {
+                    tag: v.tag.clone(),
+                    divisions: on.iter().map(|d| d.id).collect(),
+                    to,
+                });
+            }
+        }
+        // Nothing left to take: what is left is the peace, between the leaders of the sides.
+        let mut wars = war.iter().flat_map(|w| &w.wars);
+        let Some(leader) = wars
+            .find(|w| w.theirs.contains(&f.enemy) && w.ours.first() == Some(&v.tag))
+            .and_then(|w| w.theirs.first())
+        else {
+            return;
+        };
+        let b = Button::secondary(&i18n.tr("occupation-peace"))
+            .size(ButtonSize::Small)
+            .show(ui);
+        if b.clicked() || keys::item(ui, 'Q', format!("fronts.peace.{}", f.id), n, b.rect) {
+            out.peace = Some(leader.clone());
+        }
+    });
 }
 
 /// The "⋯" at the end of a front's row, with what is done to it now and then: whether its states

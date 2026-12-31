@@ -118,6 +118,8 @@ fn tip_place(card: Rect, size: Vec2, limit: Rect, keep_off: &[Rect]) -> Pos2 {
 #[derive(Default)]
 pub struct ResearchResponse {
     pub close: bool,
+    /// A move of the window just ended.
+    pub place_done: bool,
     /// The player picked a focus (`Some(None)` hands the choice back to the country).
     pub focus: Option<Option<u16>>,
     /// The player takes the focus from its folder as it is.
@@ -401,29 +403,17 @@ impl TreeCamera {
     }
 }
 
-/// The least height left to the sheet for it to go under the country's figures: its header takes
-/// some 260 of it, and the tree needs the rest.
-const MIN_SHEET: f32 = 520.0;
+/// The least room the sheet takes: its header is some 260 high, and the tree needs the rest. A
+/// folder left where there is less than this gives way toward the screen's corner.
+const LEAST: Vec2 = Vec2::new(1040.0, 520.0);
 
-/// The sheet: under the country's figures, as the other windows, or over their last rows, right
-/// under the clock, on a screen too short for that.
-fn panel(screen: Rect) -> Rect {
-    let under = super::top_bar::LEFT_BOTTOM;
-    let top = if screen.height() - under - space::XL >= MIN_SHEET {
-        under
-    } else {
-        72.0
-    };
-    Rect::from_min_max(
-        screen.min + Vec2::new(space::XL, top),
-        screen.max - Vec2::splat(space::XL),
-    )
-}
+/// Under this width the eras and the fields do not fit on one line.
+const ONE_LINE: f32 = 900.0;
 
 #[allow(clippy::too_many_arguments)]
 pub fn show(
     ui: &mut Ui,
-    screen: Rect,
+    (room, place): (crate::hud::FolderRoom, &mut crate::hud::WindowPlace),
     i18n: &I18n,
     tree: &TechTree,
     cat: &Catalogue,
@@ -437,22 +427,12 @@ pub fn show(
         camera.way = camera.center.is_none();
         TreeLayout::new(tree)
     });
-    ui.painter().rect_filled(screen, 0, color::SCRIM_WINDOW);
-    let panel = panel(screen);
+    // It takes all the screen leaves, from the corner of the other folders on.
+    let panel = room.rest(place, LEAST);
     keys::cover(ui, panel);
     super::sheet(ui, panel, "research-panel");
-    let block = ui.interact(
-        screen,
-        ui.make_persistent_id("research-block"),
-        Sense::click(),
-    );
-    if block.clicked()
-        && !ui
-            .input(|i| i.pointer.interact_pos())
-            .is_some_and(|p| panel.contains(p))
-    {
-        out.close = true;
-    }
+    let off = panel.min - room.corner;
+    out.place_done = super::window_hold(ui, i18n, "research", (panel, None), off, place);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(panel.shrink(space::LG)));
     let ui = &mut child;
     ui.spacing_mut().item_spacing.y = space::SM;
@@ -483,7 +463,7 @@ pub fn show(
         });
     });
     super::research_queue::show(ui, i18n, tree, view, queue.as_ref(), camera, &mut out);
-    ui.horizontal(|ui| {
+    let line = |ui: &mut Ui| {
         ui.set_min_height(HEAD);
         eras(ui, i18n, camera);
         ui.add_space(space::LG);
@@ -493,7 +473,13 @@ pub fn show(
                 search(ui, i18n, camera);
             });
         }
-    });
+    };
+    // Beside the rack on the narrowest screens the fields go under the eras.
+    if panel.width() < ONE_LINE {
+        ui.horizontal_wrapped(line);
+    } else {
+        ui.horizontal(line);
+    }
     if camera.found_for != camera.query {
         camera.found = super::tech_unlocks::search(i18n, tree, cat, military, &camera.query);
         camera.found_for = camera.query.clone();
@@ -1855,6 +1841,8 @@ mod tests {
             folder: None,
         };
         for size in [Vec2::new(960.0, 540.0), Vec2::new(3840.0, 2160.0)] {
+            let screen = Rect::from_min_size(Pos2::ZERO, size);
+            let room = crate::hud::FolderRoom::new(screen, 0.0, None);
             // Another era in view and a search under way: neither holds the tree back.
             let mut camera = TreeCamera::new(ERAS.len() as u8 - 1);
             camera.query = "radar".into();
@@ -1871,10 +1859,9 @@ mod tests {
                             ui.ctx().request_repaint();
                             return;
                         }
-                        let screen = ui.ctx().content_rect();
                         show(
                             ui,
-                            screen,
+                            (room, &mut crate::hud::WindowPlace::default()),
                             &i18n,
                             tree,
                             &data.catalogue,
@@ -1887,7 +1874,8 @@ mod tests {
                 );
             h.run_steps(6);
             let at = h.get_by_label(&name).rect().center();
-            let off = at - Rect::from_min_size(Pos2::ZERO, size).center();
+            let folder = room.rest(&crate::hud::WindowPlace::default(), LEAST);
+            let (size, off) = (folder.size(), at - folder.center());
             // The tree is clamped to its own edges: the card is in view, not on the pixel.
             assert!(
                 off.x.abs() < size.x * 0.3 && off.y.abs() < size.y * 0.35,

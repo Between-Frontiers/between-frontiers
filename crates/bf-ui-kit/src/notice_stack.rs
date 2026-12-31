@@ -109,6 +109,10 @@ pub struct Stack {
     /// Where the sheets must lie, when a panel beside the stack is not to be covered; without it,
     /// anywhere on the screen.
     pub room: Option<Rect>,
+    /// The bars of the screen: a sheet that would cross one lies under it.
+    pub bars: Vec<Rect>,
+    /// The window that is open: the sheets lie beside it where there is room.
+    pub window: Option<Rect>,
     open: bool,
     /// Escape closed it: it stays closed until the pointer leaves.
     shut: bool,
@@ -314,7 +318,10 @@ pub fn show(
         let sheet = state.sheet.is_some_and(|s| {
             // The gap between the row and the sheet is part of the way.
             let way = Rect::from_min_max(pos2(s.left(), top), s.max);
-            way.expand(4.0).contains(p)
+            // One that lies aside is reached along the row, and down its near edge.
+            let aside = row(&at_rest).union(s);
+            let aside = Rect::from_min_max(aside.min, pos2(aside.right(), s.top() + DISC));
+            way.expand(4.0).contains(p) || aside.contains(p)
         });
         row(&at_rest).contains(p) || sheet
     });
@@ -464,11 +471,8 @@ pub fn show(
 
     if let Some(k) = picked {
         state.tag = None;
-        let around = Around {
-            middle: places[k].base,
-            top: (top + SHEET_TOP).max(room.top()),
-            screen: room,
-        };
+        let at = pos2(places[k].base, (top + SHEET_TOP).max(room.top()));
+        let around = Around::clear(at, room, &state.bars, state.window);
         let (rect, act) = match discs.get(k) {
             Some(d) => {
                 out.seen = Some(d.key.clone());
@@ -507,11 +511,8 @@ pub fn show(
     } else if let Some((d, place)) = discs.iter().zip(&places).find(|(d, _)| d.stand) {
         // Shown is not looked at: `seen` waits for the pointer or for a button.
         state.tag = None;
-        let around = Around {
-            middle: place.base,
-            top: (top + SHEET_TOP).max(room.top()),
-            screen: room,
-        };
+        let at = pos2(place.base, (top + SHEET_TOP).max(room.top()));
+        let around = Around::clear(at, room, &state.bars, state.window);
         let (rect, act) = sheet(ui, &around, d, words, true);
         state.sheet = Some(rect);
         out.sheet = Some(rect);
@@ -741,14 +742,48 @@ struct Around {
     screen: Rect,
 }
 
+impl Around {
+    /// For the disc and the top `at`: beside `window` where `room` leaves a sheet's width there,
+    /// and under the `bars` the sheet would cross.
+    fn clear(at: Pos2, room: Rect, bars: &[Rect], window: Option<Rect>) -> Self {
+        let mut around = Around {
+            middle: at.x,
+            top: at.y,
+            screen: room,
+        };
+        let across = |a: &Around, r: &Rect| {
+            let (left, width) = a.span();
+            left < r.right() && r.left() < left + width
+        };
+        if let Some(w) = window.filter(|w| across(&around, w)) {
+            let least = SHEET_W + space::XL;
+            if room.right() - w.right() >= least {
+                around.screen.min.x = w.right();
+            } else if w.left() - room.left() >= least {
+                around.screen.max.x = w.left();
+            }
+        }
+        for bar in bars {
+            if across(&around, bar) && bar.top() <= around.top {
+                around.top = around.top.max(bar.bottom() + space::SM);
+            }
+        }
+        around
+    }
+
+    /// The left of the sheet and its width.
+    fn span(&self) -> (f32, f32) {
+        let width = SHEET_W.min(self.screen.width() - space::XL);
+        let least = self.screen.left() + space::MD;
+        let most = (self.screen.right() - space::MD - width).max(least);
+        ((self.middle - width / 2.0).clamp(least, most), width)
+    }
+}
+
 /// The sheet of a disc: what happened, since when, and what can be done. One that stands has a
 /// button to fold it.
 fn sheet(ui: &Ui, around: &Around, d: &Disc, words: &Words, stands: bool) -> (Rect, Option<Act>) {
-    let width = SHEET_W.min(around.screen.width() - space::XL);
-    let left = (around.middle - width / 2.0).clamp(
-        around.screen.left() + space::MD,
-        (around.screen.right() - space::MD - width).max(around.screen.left() + space::MD),
-    );
+    let (left, width) = around.span();
     let mut act = None;
     let shown = egui::Area::new(disc_id("sheet"))
         .order(Order::Foreground)
@@ -860,6 +895,35 @@ fn tag(ui: &Ui, dock: Rect, discs: &[Disc], state: &mut Stack, now: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sheet leaves the country's bar and the open window in sight, where the screen has room.
+    #[test]
+    fn the_sheet_keeps_off_the_bars_and_the_window() {
+        let rect = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(pos2(x, y), vec2(w, h));
+        let small = rect(0.0, 0.0, 1280.0, 720.0);
+        let bars = [
+            rect(12.0, 12.0, 794.0, 118.0),
+            rect(934.0, 12.0, 334.0, 56.0),
+        ];
+        let a = Around::clear(pos2(901.0, 88.0), small, &bars, None);
+        assert!(a.span().0 < bars[0].right() && a.top > bars[0].bottom());
+        // Clear of the bar across, it stays near its disc.
+        let far = Around::clear(pos2(1100.0, 88.0), small, &bars, None);
+        assert_eq!(far.top, 88.0);
+
+        let wide = rect(0.0, 0.0, 1600.0, 900.0);
+        let folder = rect(78.0, 138.0, 1040.0, 746.0);
+        let a = Around::clear(pos2(1111.0, 88.0), wide, &[], Some(folder));
+        assert!(a.span().0 > folder.right());
+        assert!(a.span().0 + a.span().1 < wide.right());
+        // The folder moved to the right: on its left.
+        let moved = rect(544.0, 138.0, 1040.0, 746.0);
+        let a = Around::clear(pos2(1111.0, 88.0), wide, &[], Some(moved));
+        assert!(a.span().0 + a.span().1 < moved.left());
+        // No room on either side: over it, as near its disc as before.
+        let full = Around::clear(pos2(901.0, 88.0), small, &[], Some(folder));
+        assert_eq!(full.span().0, 736.0);
+    }
 
     #[test]
     fn the_closed_stack_fits_its_room() {

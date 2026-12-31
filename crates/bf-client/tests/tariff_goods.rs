@@ -8,8 +8,9 @@ use common::layout::*;
 mod many_works;
 use many_works::{TAG, campaign};
 
-use bf_client::app::{Screen, Transition};
+use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::Screen;
 use bf_sim::econ::customs::TariffTable;
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{Queryable, by};
@@ -40,7 +41,7 @@ fn counted(h: &H, start: &str) -> (String, usize) {
 }
 
 fn search(h: &mut H, text: &str) {
-    let id = egui::Id::new("tariff-goods-search");
+    let id = egui::Id::unique("tariff-goods-search");
     h.ctx.memory_mut(|m| m.request_focus(id));
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);

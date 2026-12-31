@@ -214,7 +214,7 @@ const PAGES: &[Page] = &[
     ),
     page(
         "saves.rs",
-        3,
+        4,
         &[
             ("campaigns", Tools),
             ("points", Tools),
@@ -336,6 +336,7 @@ const NO_LONG_LIST: &[&str] = &[
     "money.rs",
     "money_folder.rs",
     "nuclear.rs",
+    "occupation.rs",
     "pen.rs",
     "primary.rs",
     "propaganda.rs",

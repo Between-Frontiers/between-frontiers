@@ -30,3 +30,16 @@ settings-display-monitor = Este monitor: { $w } × { $h }. Para jogar em outro m
 settings-display-keep-ask = Manter esta tela? Volta à anterior em { $seconds } s.
 cmd-system-fullscreen = Tela cheia (liga e desliga)
     .short = Tela cheia
+
+# The bar of the window, where the game draws it (GNOME on Wayland).
+window-minimize = Minimizar
+window-maximize = Maximizar
+window-restore = Voltar ao tamanho
+window-close = Fechar o jogo
+
+# The window asked to close and the campaign could not be written.
+leave-title = A campanha não foi gravada
+leave-means = Fechar agora perde o que aconteceu desde o último salvamento.
+leave-again = Tentar de novo
+leave-anyway = Fechar sem gravar
+leave-stay = Continuar jogando

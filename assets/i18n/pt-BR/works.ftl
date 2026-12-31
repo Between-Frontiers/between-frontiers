@@ -72,7 +72,7 @@ works-new-factories = Fábricas do Estado
 works-new-factories-note = O Tesouro paga a obra, e os níveis são do Estado: o lucro ou o prejuízo deles vai ao orçamento, e eles não fecham pelo prejuízo (só você os fecha, no painel do estado). A fábrica usa o método das outras do mesmo tipo no país, ou o fixado pelo governo.
 works-search = Buscar prédio
 works-search-none = Nenhum prédio com esse nome.
-works-sector = { $marker } { $sector } · { $n }
+works-sector = { $sector } · { $n }
 works-fits = { $states ->
     [1] cabe em 1 estado
    *[other] cabe em { $states } estados

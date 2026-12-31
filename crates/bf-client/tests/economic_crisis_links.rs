@@ -1,7 +1,7 @@
 //! The page of the economic crisis leads where its words say: each link opens its folder with the
 //! control in sight, and back from the gold standard's decision the crisis is where it was left. It
-//! fits from 960 × 540 to 4K, whole and scrolled, in both languages. The month it closes, the side
-//! panel tells it without a link: nothing keeps a crisis that closed.
+//! fits from 960 × 540 to 4K, whole and scrolled, in both languages. The month it closes, a notice
+//! tells it without a link: nothing keeps a crisis that closed.
 
 mod common;
 #[path = "common/rules_env.rs"]
@@ -72,8 +72,10 @@ fn open(s: &Session, locale: &str, user: &std::path::Path, title: &str) -> Shown
     h.state_mut().apply(Transition::Game(save), &ctx);
     h.run_steps(4);
     settle(&mut h);
-    let notice = format!("{title} →");
-    h.get_by_label_contains(&notice).click();
+    // Its notice, between the two bars, is a disc with the crisis for a name.
+    h.get_by_role_and_label(Role::Button, title).click();
+    h.run_steps(8);
+    h.event(egui::Event::PointerGone);
     h.run_steps(8);
     h
 }

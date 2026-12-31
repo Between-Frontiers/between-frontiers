@@ -62,6 +62,7 @@ notices-go-research = Abrir a Pesquisa
 notices-go-works = Ver as Obras
 notices-go-line = Abrir a divisa
 notices-go-laws = Ver as Leis
+notices-go-trade = Ver no mapa do comércio
 
 ## Vários do mesmo tipo
 notices-many-agenda-against = { $n } agendas contra nós
@@ -70,6 +71,7 @@ notices-many-border-refused = { $n } mudanças de fronteira não aconteceram
 notices-many-order-refused = { $n } obras não começaram
 notices-many-partner-left = { $n } pactos rompidos
 notices-many-table-answer = { $n } respostas às nossas propostas
+notices-many-trade-deal = { $n } notícias de acordos de comércio
 notices-many-law = { $n } leis novas
 notices-many-character = { $n } notícias de personagens
 notices-many-technology = { $n } tecnologias prontas para a indústria
@@ -92,6 +94,13 @@ notices-agenda-line = { $name }, { $weight }.
 notices-crowd-cause = { $country }: as ações caíram { $fall } ou mais desde o pico.
 notices-partner-left-line = { ART($country, caps: 1) } { V($country, "saiu", "saíram") } do acordo.
 notices-table-signed = { ART($country, caps: 1) } { V($country, "assinou", "assinaram") }
+notices-deal-union = União aduaneira em vigor com { ART($country) }
+notices-deal-tariffs = Acordo de tarifas em vigor com { ART($country) }
+notices-deal-theirs = Tarifa média deles sobre nós: { $change }
+notices-deal-ours = Nossa tarifa média sobre eles: { $change }
+notices-deal-later = Cinco meses de acordo com { ART($country) }
+notices-deal-exports = Exportação por ano, { $last } → ritmo de { $year }: { $change }
+notices-deal-imports = Importação por ano, { $last } → ritmo de { $year }: { $change }
 notices-table-refused = { ART($country, caps: 1) } { V($country, "recusou", "recusaram") } a nossa proposta
 notices-table-lapsed = { ART($country, caps: 1) } não { V($country, "respondeu", "responderam") }
 notices-table-failed = Acordo com { ART($country) } não cumprido
@@ -136,3 +145,25 @@ bar-stopped-tip-peace-offer = { $days ->
 bar-stopped-tip-answer = O tempo parou: a exigência { DE($country) } vence nesta semana. Sem resposta, vale como recusa.
 bar-stopped-tip-call = O tempo parou: o chamado { DE($country) } à guerra vence nesta semana.
 bar-stopped-resume = Ao soltar a pausa, a velocidade volta como estava. Em Configurações dá para desligar esta pausa.
+
+## Terra ocupada
+notices-go-state = Ver o estado
+notices-go-garrison = Encomendar guarnição
+notices-many-state-taken = Tomamos { $n } estados
+notices-many-state-lost = Perdemos { $n } estados
+notices-taken = Tomamos { $state }
+notices-taken-line = Estado { DE($country) }, ocupado até a paz.
+notices-lost = Perdemos { $state }
+notices-lost-line = Ocupado { POR($country) }.
+notices-garrison = { $n ->
+    [1] Guarnição curta em { $state }
+   *[other] Guarnição curta em { $n } estados
+}
+notices-garrison-men = { $kept } de { $need } homens necessários.
+notices-garrison-line = Sem guarnição, a resistência cresce.
+notices-resistance = { $n ->
+    [1] Resistência crescendo em { $state }
+   *[other] Resistência crescendo em { $n } estados
+}
+notices-resistance-line = { $state }: { $level }, subindo { $step } ponto por semana.
+notices-resistance-why = Cresce com o que se tira da terra e com a falta de guarnição.

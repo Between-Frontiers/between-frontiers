@@ -28,6 +28,39 @@ pub struct Ask {
     pub country: Option<String>,
 }
 
+/// What the map of the lens is painted by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Way {
+    /// Who buys from the player, or lacks the good chosen.
+    #[default]
+    Sell,
+    /// Who sells to it, or has the good over.
+    Buy,
+    /// The agreements on tariffs, and the rate each country charges on the player's goods.
+    Deals,
+}
+
+/// How a country stands to the player by the agreements on tariffs, the closest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Standing {
+    Union,
+    Preference,
+    Cap,
+    /// None with the player, but in a customs union with others.
+    Others,
+    None,
+}
+
+impl Standing {
+    pub const ALL: [Standing; 5] = [
+        Standing::Union,
+        Standing::Preference,
+        Standing::Cap,
+        Standing::Others,
+        Standing::None,
+    ];
+}
+
 /// A good sold across borders, as the player's market stands in it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GoodLine {
@@ -63,6 +96,8 @@ pub struct CountryLine {
     /// What the agreements in force do to its tariff on our goods, and to ours on its goods.
     pub terms_to_us: Vec<TariffTerm>,
     pub terms_to_it: Vec<TariffTerm>,
+    /// The other countries it is in a customs union with (tags): what they sell it pays no tariff.
+    pub unions: Vec<String>,
     pub closed: Option<Closed>,
     /// A proposal between the two is on the table.
     pub waiting: bool,
@@ -88,6 +123,23 @@ impl CountryLine {
     /// Inside one customs territory with the player.
     pub fn union(&self) -> bool {
         self.terms_to_us.contains(&TariffTerm::Union)
+    }
+
+    pub fn standing(&self) -> Standing {
+        let any = |f: fn(&TariffTerm) -> bool| {
+            self.terms_to_us.iter().any(f) || self.terms_to_it.iter().any(f)
+        };
+        if self.union() {
+            Standing::Union
+        } else if any(|t| matches!(t, TariffTerm::Margin(_))) {
+            Standing::Preference
+        } else if any(|t| matches!(t, TariffTerm::Cap(_))) {
+            Standing::Cap
+        } else if !self.unions.is_empty() {
+            Standing::Others
+        } else {
+            Standing::None
+        }
     }
 
     pub fn agreement(&self) -> bool {
@@ -141,13 +193,13 @@ pub struct LensView {
 
 /// What a week's view stops being true on: the player's table, the embargoes and the treaties.
 #[derive(Clone, Debug, PartialEq)]
-struct Held {
+pub(crate) struct Held {
     table: bf_sim::econ::customs::TariffTable,
     embargoes: Vec<(u16, u16)>,
     treaties: crate::treaty_view::Signature,
 }
 
-fn held(world: &GameWorld, ci: usize, date: Date) -> Held {
+pub(crate) fn held(world: &GameWorld, ci: usize, date: Date) -> Held {
     let tables = &world.tariffs.countries;
     Held {
         table: tables.get(ci).cloned().unwrap_or_default(),
@@ -252,6 +304,18 @@ pub fn read(
             .map(|l| l.rule)
             .collect()
     };
+    let unions = |c: usize| -> Vec<String> {
+        let mut with: Vec<usize> = (links.iter())
+            .filter(|l| l.rule == TariffTerm::Union && usize::from(l.giver) == c)
+            .map(|l| usize::from(l.receiver))
+            .filter(|o| *o != ci)
+            .collect();
+        with.sort_unstable();
+        with.dedup();
+        with.into_iter()
+            .filter_map(|o| tags.get(o).cloned())
+            .collect()
+    };
     let war = crate::trade_view::closed(world, true);
     let me = u16::try_from(ci).ok()?;
     let closed = |c: u16| {
@@ -286,6 +350,7 @@ pub fn read(
                 we_charge_on: ours,
                 terms_to_us: terms(c, ci),
                 terms_to_it: terms(ci, c),
+                unions: unions(c),
                 closed: closed(id),
                 waiting: waiting(&tags[c]),
                 tag: tags[c].clone(),
@@ -313,7 +378,7 @@ pub fn read(
     })
 }
 
-fn mean(rates: &[Fixed]) -> Fixed {
+pub(crate) fn mean(rates: &[Fixed]) -> Fixed {
     let k = i64::try_from(rates.len()).unwrap_or(0);
     if k == 0 {
         return Fixed::ZERO;
@@ -393,14 +458,16 @@ impl LensView {
         self.goods.iter().position(|l| l.good == g)
     }
 
-    /// What the map paints a country by: with a good, what it lacks of it (`buy`: has over);
-    /// without one, what it bought from the player (`buy`: sold to it). Never below zero.
-    pub fn value(&self, c: &CountryLine, good: Option<usize>, buy: bool) -> f64 {
-        let v = match (good, buy) {
-            (Some(k), false) => c.lacks(k),
-            (Some(k), true) => -c.lacks(k),
-            (None, false) => c.exports,
-            (None, true) => c.imports,
+    /// What the map paints a country by: with a good, what it lacks of it, or has over; without
+    /// one, what it bought from the player, or sold to it. By the agreements, the trade both ways,
+    /// which only puts the countries in order. Never below zero.
+    pub fn value(&self, c: &CountryLine, good: Option<usize>, way: Way) -> f64 {
+        let v = match (good, way) {
+            (_, Way::Deals) => c.exports + c.imports,
+            (Some(k), Way::Sell) => c.lacks(k),
+            (Some(k), Way::Buy) => -c.lacks(k),
+            (None, Way::Sell) => c.exports,
+            (None, Way::Buy) => c.imports,
         };
         v.max(0.0)
     }

@@ -10,8 +10,11 @@ mod pick_case;
 mod rules_env;
 #[path = "common/shots.rs"]
 mod shots;
+#[path = "common/union_case.rs"]
+mod union_case;
 
-use build_case::played;
+use bf_client::trade_lens::Way;
+use egui_kittest::kittest::Queryable;
 use pick_case::{H, game, game_mut, until};
 use shots::{click_containing, click_label, harness, root, shot, write_campaign};
 
@@ -46,8 +49,8 @@ fn walk(h: &mut H, end: &str) {
         .filter(|c| c.closed.is_none())
         .collect();
     buyers.sort_by(|a, b| {
-        view.value(b, place, false)
-            .total_cmp(&view.value(a, place, false))
+        view.value(b, place, Way::Sell)
+            .total_cmp(&view.value(a, place, Way::Sell))
     });
     let first = buyers.first().expect("a buyer").tag.clone();
     game_mut(h).trade_lens().unwrap().pick(&first);
@@ -58,13 +61,31 @@ fn walk(h: &mut H, end: &str) {
     assert!(until(h, weighed), "no offers");
     settle(h);
     shot(h, THEME, &format!("c-country-{end}"));
-    let _ = click_label(h, "+") && click_label(h, "+");
+    for _ in 0..2 {
+        let more = egui_kittest::kittest::by().label("+");
+        let more = h.query_all(more).last().expect("the step of the tariff");
+        more.scroll_to_me();
+        h.run_steps(8);
+        assert!(click_label(h, "+"), "the step went away");
+    }
     settle(h);
+    let apply = egui_kittest::kittest::by().label("Aplicar");
+    assert!(h.query_all(apply).next().is_some(), "nothing to apply");
     shot(h, THEME, &format!("d-tariff-{end}"));
-    game_mut(h).trade_lens().unwrap().buy = true;
+    game_mut(h).trade_lens().unwrap().way = Way::Buy;
     game_mut(h).trade_lens().unwrap().back();
     settle(h);
     shot(h, THEME, &format!("e-buy-{end}"));
+    // By the agreements: the map, and the sheet of a country bound to the player.
+    game_mut(h).trade_lens().unwrap().way = Way::Deals;
+    game_mut(h).trade_lens().unwrap().good = None;
+    settle(h);
+    shot(h, THEME, &format!("g-deals-{end}"));
+    game_mut(h).trade_lens().unwrap().pick("USA");
+    settle(h);
+    shot(h, THEME, &format!("h-union-{end}"));
+    game_mut(h).trade_lens().unwrap().back();
+    settle(h);
     assert!(click_containing(h, "Por parceiro"));
     settle(h);
     shot(h, THEME, &format!("f-table-{end}"));
@@ -78,7 +99,7 @@ fn lens_of_trade() {
     unsafe { std::env::set_var("BF_PROFILE", "play") };
     let user = std::env::temp_dir().join(format!("bf-shots-trade-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
-    let s = played(&root(), "BRA", 0);
+    let s = union_case::played(&root());
     for size in [
         egui::vec2(1280.0, 720.0),
         egui::vec2(1600.0, 900.0),

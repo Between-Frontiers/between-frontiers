@@ -1,5 +1,5 @@
 //! The lens of trade: every country coloured by what it buys from the player, sells to it, or lacks
-//! or has over of the good chosen, and its name on a strip of paper, with the figure on the largest.
+//! or has over of the good chosen, or by its agreement on tariffs with the player, and its name on a strip of paper, with the figure on the largest.
 //!
 //! The screen works out the marks and hands them over with [`MapView::show_trade`]; the map only
 //! draws them.
@@ -12,6 +12,7 @@ use egui::{Align2, Color32, Pos2, Rect, Stroke, Vec2, vec2};
 
 use super::lens::{Lens, hatched, palette};
 use super::{Camera, MapData, MapResponse, MapView};
+use crate::trade_lens::Standing;
 use crate::world::World;
 
 /// What the lens says of each country, by index. One not listed is out of the player's trade.
@@ -27,6 +28,8 @@ pub struct TradeMarks {
 pub struct CountryMark {
     /// 0 for nothing, 1 to 4 from the lightest.
     pub band: usize,
+    /// Painted by the agreements instead of the bands.
+    pub deal: Option<Standing>,
     /// Nothing is traded with it: hatched.
     pub closed: bool,
     /// The figure said beside the name, on the largest.
@@ -49,8 +52,22 @@ impl CountryMark {
         if self.closed {
             return hatched(colors::BUILD_CLOSED);
         }
+        if let Some(deal) = self.deal {
+            return bf_ui_kit::palette::opaque(standing_colour(deal));
+        }
         let last = colors::TRADE_BANDS.len() - 1;
         bf_ui_kit::palette::opaque(colors::TRADE_BANDS[self.band.min(last)])
+    }
+}
+
+/// The colour of a country by its agreement with the player, on the map and in the scale.
+pub fn standing_colour(s: Standing) -> bf_ui_kit::palette::Rgb {
+    match s {
+        Standing::Union => colors::TRADE_DEALS[0],
+        Standing::Preference => colors::TRADE_DEALS[1],
+        Standing::Cap => colors::TRADE_DEALS[2],
+        Standing::Others => colors::TRADE_DEALS[3],
+        Standing::None => colors::TRADE_BANDS[0],
     }
 }
 

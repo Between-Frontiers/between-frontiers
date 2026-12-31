@@ -77,8 +77,6 @@ fn offices_with_computers() {
         settle(&mut h);
         h.key_press(egui::Key::G);
         settle(&mut h);
-        h.key_press(egui::Key::B);
-        settle(&mut h);
         // The offices' outputs are not saved: run until a week has passed, then stop.
         h.key_press(egui::Key::Space);
         let mut found = false;

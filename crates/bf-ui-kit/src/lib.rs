@@ -30,11 +30,14 @@ pub mod tree;
 pub mod trend;
 pub mod troops;
 pub mod window;
+pub mod window_bar;
 
 pub use components::*;
 pub use figures::{Fold, Stat, collapse, open_fold, seal};
 pub use flow::{Flow, paint_flow};
-pub use icons::{Icon, close_button, icon, icon_button, paint_icon, tool_button};
+pub use icons::{
+    Icon, close_button, close_mark, fold_mark, icon, icon_button, paint_icon, tool_button,
+};
 pub use surface::{figure, ink, larger, lettered, on_paper, one_line, roomy, row_height, sized};
 pub use theme::install;
 pub use trend::Trend;

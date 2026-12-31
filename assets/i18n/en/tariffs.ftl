@@ -60,9 +60,10 @@ tariff-points = { $sign }{ $n } { $n ->
 tariff-points-none = no adjustment
 tariff-points-tip = Points on every good's tariff for this partner: positive, a surcharge; negative, a preference. From −100 to +100 points. The effective tariff is the mean of the goods, already within the agreements in force.
 tariff-limit-cap = The agreement caps the tariff at { $rate }: the surcharge above it does not count.
-tariff-limit-union = The customs union charges this partner no tariff: the surcharge does not count.
+tariff-union-open = Click to see the agreement in the Agendas.
+tariff-union-no-points = The two form a customs union: the tariff between them is zero, whatever the adjustment. To charge again, denounce the agreement.
+tariff-union-kept = Adjustment kept: no effect while the customs union holds.
 tariff-breach-cap = Going past { $rate } with { ART($partner) } ({ $points }) breaks the tariff clause of the agreement in force: your general reputation for honouring agreements falls, { ART($partner) } gains a cause against you and the clause no longer holds between you. A restore point is written first.
-tariff-breach-union = Charging { ART($partner) } a tariff ({ $points }) breaks the customs union of the agreement in force: your general reputation for honouring agreements falls, { ART($partner) } gains a cause against you and the union no longer holds between you. A restore point is written first.
 tariff-breach-confirm = Break the clause
 tariff-breach-cancel = Cancel
 

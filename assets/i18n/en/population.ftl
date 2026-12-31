@@ -1,10 +1,7 @@
-# Population panel of the HUD.
+# The population's folder.
 
 cmd-window-population = Population
     .short = Population
-cmd-hud-toggle-population = HUD: show or hide the population panel
-    .short = HUD people
-hud-panel-population = Population
 bar-population-panel = Population
 
 population-title = Population

@@ -1,4 +1,4 @@
-//! The population panel of the HUD: how many the player's people are, how old, what they do, and,
+//! The population's folder: how many the player's people are, how old, what they do, and,
 //! folded until asked for, how they live, who they are and why they grow. It shows the country or
 //! one of its states. Everything comes from [`crate::population::PopulationView`], read once a
 //! month, and is drawn with the figures of the kit (`docs/design-rules.md`).
@@ -9,9 +9,10 @@ use bf_ui_kit::figures::{
     self, Band, Bands, Bar, CompareRow, Dot, Group, NONE, RankedBars, Rows, Stat,
 };
 use bf_ui_kit::tokens::space;
-use egui::{Rect, Sense, Ui};
+use egui::Ui;
 
 use super::list_tools::ListTools;
+use crate::hud::FolderRoom;
 use crate::keys;
 use crate::population::{
     ClassTfr, CommunityLine, HouseholdLine, Part, PopulationView, Push, Road, Schooling, WaveEnd,
@@ -21,12 +22,17 @@ use crate::text::{country_name, share_text};
 use crate::waiting;
 use crate::world::World;
 
-/// Width the panel asks for.
-pub const WIDTH: f32 = 440.0;
+/// From this width on the parts stand in two columns: who the people are, and how they live.
+const TWO_COLUMNS: f32 = 860.0;
+/// Between the two.
+const BETWEEN: f32 = space::XL;
 
-/// Below this width the population panel and the country panel do not fit side by side: the
-/// one opened last shows.
-pub const SIDE_BY_SIDE: f32 = 1200.0;
+#[derive(Default)]
+pub struct Response {
+    pub close: bool,
+    /// The player finished moving or resizing the window.
+    pub place_done: bool,
+}
 
 /// What the panel keeps between frames: the state it shows (`None`: the country).
 #[derive(Clone, Copy, Debug, Default)]
@@ -65,24 +71,20 @@ const OLD: usize = 13;
 /// Rows a list shows before it gathers the rest (C4).
 const KEEP: usize = 8;
 
-/// Draws the panel; `view` is `None` until the first day has passed. True when the player closed
-/// it. `to` is the section to scroll to, over once shown.
+/// Draws the folder; `view` is `None` until the first day has passed. `to` is the section to scroll
+/// to, over once shown.
 pub fn show(
     ui: &mut Ui,
-    rect: Rect,
+    room: FolderRoom,
     i18n: &I18n,
     view: Option<(&PopulationView, &World)>,
     scope: &mut Scope,
     to: &mut Option<Section>,
-) -> bool {
-    super::sheet(ui, rect, "population");
-    ui.interact(
-        rect,
-        ui.make_persistent_id("population-panel"),
-        Sense::click_and_drag(),
-    );
+    place: &mut crate::hud::WindowPlace,
+) -> Response {
+    let (rect, moved) = super::window_frame(ui, i18n, "population", room, place, FolderRoom::SIZE);
     let mut close = false;
-    super::region(ui, rect.shrink(space::LG), |ui| {
+    super::region(ui, rect.shrink(space::XL), |ui| {
         ui.horizontal(|ui| {
             crate::forecast::noted(
                 bf_ui_kit::title(ui, &i18n.tr("population-title")),
@@ -111,7 +113,11 @@ pub fn show(
     if close {
         ui.ctx().data_mut(|d| d.remove::<Section>(arrival()));
     }
-    close
+    let resized = super::window_grip(ui, "population", rect, place, FolderRoom::MIN);
+    Response {
+        close,
+        place_done: moved || resized,
+    }
 }
 
 /// Where the section the bar led to is kept while the panel is open.
@@ -274,6 +280,7 @@ impl Sheet<'_> {
         };
         arrive(ui, Section::Top);
         ui.spacing_mut().item_spacing.y = space::SM;
+        let across = ui.spacing().item_spacing.x;
         // A state the country lost since.
         if scope.0.is_some_and(|s| of_state(&view.states, s).is_none()) {
             scope.0 = None;
@@ -288,20 +295,36 @@ impl Sheet<'_> {
                 ],
             ),
         );
-        self.place(ui, scope);
-        self.numbers(ui, *scope);
-        bf_ui_kit::divider(ui);
-        self.ages(ui, *scope);
-        self.classes(ui, *scope);
-        bf_ui_kit::divider(ui);
-
-        self.households(ui, *scope);
-        self.communities(ui, *scope);
-        self.schooling(ui, *scope);
-        arrive(ui, Section::Rates);
-        self.rates(ui);
-        self.why(ui, *scope);
-        self.roads(ui);
+        let who = |ui: &mut Ui, scope: &mut Scope| {
+            self.place(ui, scope);
+            self.numbers(ui, *scope);
+            bf_ui_kit::divider(ui);
+            self.ages(ui, *scope);
+            self.classes(ui, *scope);
+        };
+        let mut how = |ui: &mut Ui, scope: Scope| {
+            self.households(ui, scope);
+            self.communities(ui, scope);
+            self.schooling(ui, scope);
+            arrive(ui, Section::Rates);
+            self.rates(ui);
+            self.why(ui, scope);
+            self.roads(ui);
+        };
+        if ui.available_width() >= TWO_COLUMNS {
+            ui.spacing_mut().item_spacing.x = BETWEEN;
+            ui.columns(2, |c| {
+                for ui in c.iter_mut() {
+                    ui.spacing_mut().item_spacing.x = across;
+                }
+                who(&mut c[0], scope);
+                how(&mut c[1], *scope);
+            });
+        } else {
+            who(ui, scope);
+            bf_ui_kit::divider(ui);
+            how(ui, *scope);
+        }
         // The section the bar led to can reach the top, whatever is folded under it.
         if let Some(top) = top {
             ui.add_space((height - (ui.cursor().top() - top)).max(0.0));

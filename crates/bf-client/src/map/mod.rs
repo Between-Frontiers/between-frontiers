@@ -8,6 +8,7 @@ pub mod cities;
 pub mod city;
 pub mod forest;
 pub mod front_lines;
+pub mod garrison_marks;
 pub mod gpu;
 pub mod ground;
 pub mod landmark;
@@ -877,6 +878,7 @@ pub struct MapView {
     /// The lens in use when the one of trade opened.
     trade_before: Option<lens::Lens>,
     pub fronts: front_lines::FrontInk,
+    pub garrisons: garrison_marks::GarrisonInk,
     /// Whether the names of the cities are in English.
     pub english: bool,
     /// Whether the camera may go back to the table the map lies on.
@@ -930,6 +932,7 @@ impl MapView {
             build: Default::default(),
             trade_before: None,
             fronts: Default::default(),
+            garrisons: Default::default(),
             english: false,
             lens: lens::Lens::Political,
             selected_theatre: None,
@@ -1339,6 +1342,9 @@ impl MapView {
             let painter = ui.painter().with_clip_rect(rect);
             t.paint(&painter, rect, &camera, self.selected_theatre);
         }
+        if mode == MapMode::Interactive {
+            self.paint_occupied(ui, rect, &camera, (world, map));
+        }
         if self.show_labels && self.lens != lens::Lens::Trade {
             // From afar the theatres are named, and up close the countries.
             if let Some(t) = theatres.filter(|_| out.far) {
@@ -1372,6 +1378,7 @@ impl MapView {
         }
         if mode == MapMode::Interactive {
             self.paint_fronts(ui, rect, &camera, (world, map), &mut out);
+            self.paint_garrisons(ui, rect, &camera, (world, map), out.far);
         }
         out
     }
@@ -1470,7 +1477,8 @@ impl MapView {
     /// down or up, still inside the `tall` of the country; where it was if nothing is free.
     fn clear_of_fronts(&self, rect: Rect, camera: &Camera, r: Rect, tall: f32) -> Rect {
         let shown = matches!(self.lens, lens::Lens::Political | lens::Lens::Fronts);
-        if !shown || !self.fronts.covers(rect, camera, r) {
+        let covered = |r: Rect| self.fronts.covers(rect, camera, r) || self.garrisons.covers(r);
+        if !shown || !covered(r) {
             return r;
         }
         let step = r.height() * 0.5;
@@ -1478,7 +1486,7 @@ impl MapView {
         (1..=far)
             .flat_map(|k| [f32::from(k), -f32::from(k)])
             .map(|k| r.translate(Vec2::new(0.0, k * step)))
-            .find(|r| !self.fronts.covers(rect, camera, *r))
+            .find(|r| !covered(*r))
             .unwrap_or(r)
     }
 

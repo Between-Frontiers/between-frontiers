@@ -786,16 +786,7 @@ pub fn rows(ui: &mut Ui, cx: &mut TabContext<'_>, f: &ForcesView) {
 }
 
 pub(super) fn arrow(ui: &Ui, center: Pos2, open: bool) {
-    let r = 3.5;
-    let points = if open {
-        [(-r, -r / 2.0), (r, -r / 2.0), (0.0, r)]
-    } else {
-        [(-r / 2.0, -r), (r, 0.0), (-r / 2.0, r)]
-    };
-    let points = points.map(|(x, y)| center + Vec2::new(x, y)).to_vec();
-    let tint = ink(ui).text_muted;
-    ui.painter()
-        .add(egui::Shape::convex_polygon(points, tint, Stroke::NONE));
+    bf_ui_kit::fold_mark(ui.painter(), center, open, ink(ui).text_muted);
 }
 
 /// Side of the box that marks a line.

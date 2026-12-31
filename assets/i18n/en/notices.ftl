@@ -62,6 +62,7 @@ notices-go-research = Open Research
 notices-go-works = See the Works
 notices-go-line = Open the border
 notices-go-laws = See the Laws
+notices-go-trade = See on the trade map
 
 ## Several of one kind
 notices-many-agenda-against = { $n } agendas against us
@@ -70,6 +71,7 @@ notices-many-border-refused = { $n } border changes did not happen
 notices-many-order-refused = { $n } works did not begin
 notices-many-partner-left = { $n } pacts broken
 notices-many-table-answer = { $n } answers to our proposals
+notices-many-trade-deal = { $n } pieces of news of trade agreements
 notices-many-law = { $n } new laws
 notices-many-character = News of { $n } characters
 notices-many-technology = { $n } technologies ready for industry
@@ -92,6 +94,13 @@ notices-agenda-line = { $name }, { $weight }.
 notices-crowd-cause = { $country }: shares fell { $fall } or more from their peak.
 notices-partner-left-line = { ART($country, caps: 1) } left the agreement.
 notices-table-signed = { ART($country, caps: 1) } signed
+notices-deal-union = Customs union in force with { ART($country) }
+notices-deal-tariffs = Tariff agreement in force with { ART($country) }
+notices-deal-theirs = Their mean tariff on us: { $change }
+notices-deal-ours = Our mean tariff on them: { $change }
+notices-deal-later = Five months of agreement with { ART($country) }
+notices-deal-exports = Exports per year, { $last } → pace of { $year }: { $change }
+notices-deal-imports = Imports per year, { $last } → pace of { $year }: { $change }
 notices-table-refused = { ART($country, caps: 1) } refused our proposal
 notices-table-lapsed = { ART($country, caps: 1) } did not answer
 notices-table-failed = Agreement with { ART($country) } not carried out
@@ -136,3 +145,25 @@ bar-stopped-tip-peace-offer = { $days ->
 bar-stopped-tip-answer = Time stopped: the demand of { ART($country) } lapses this week. Without an answer, it counts as a refusal.
 bar-stopped-tip-call = Time stopped: the call to war of { ART($country) } lapses this week.
 bar-stopped-resume = When you resume, the speed is what it was. This pause can be turned off in Settings.
+
+## Occupied land
+notices-go-state = See the state
+notices-go-garrison = Order a garrison
+notices-many-state-taken = We took { $n } states
+notices-many-state-lost = We lost { $n } states
+notices-taken = We took { $state }
+notices-taken-line = A state of { ART($country) }, occupied until the peace.
+notices-lost = We lost { $state }
+notices-lost-line = Occupied by { ART($country) }.
+notices-garrison = { $n ->
+    [1] Garrison short in { $state }
+   *[other] Garrison short in { $n } states
+}
+notices-garrison-men = { $kept } of { $need } men needed.
+notices-garrison-line = Without a garrison, the resistance grows.
+notices-resistance = { $n ->
+    [1] Resistance growing in { $state }
+   *[other] Resistance growing in { $n } states
+}
+notices-resistance-line = { $state }: { $level }, rising { $step } points a week.
+notices-resistance-why = It grows with what is taken from the land and with a short garrison.

@@ -102,6 +102,8 @@ pub struct Snapshot {
     pub trade_lens: Option<Arc<crate::trade_lens::LensView>>,
     /// The change of method a screen asks about, a year ahead.
     pub method_ahead: Option<Arc<crate::method_ahead_view::AheadView>>,
+    /// What the player's agreements on tariffs did to its trade.
+    pub deals: Option<Arc<crate::trade_deals::Deals>>,
     /// The player's buildings, state by state, read once a week and when the works queue
     /// changes (the economy window).
     pub buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -143,6 +145,8 @@ pub struct Snapshot {
     pub army: Option<Arc<crate::fronts_view::FrontsView>>,
     /// Who holds what in every war, for the map's war lens; `None` with no war.
     pub control: Option<Arc<crate::war_view::ControlView>>,
+    /// The occupied states of every war, read weekly and when they change hands.
+    pub occupation: Option<Arc<crate::occupation_view::OccupationView>>,
     /// Every country's exchange regime, for the gold standard's lens.
     pub gold_map: Option<Arc<Vec<crate::gold_view::MapCountry>>>,
     /// The negotiation table of the player's country, read when the table changes and weekly;
@@ -825,6 +829,7 @@ struct Monthly {
     build: Option<Arc<crate::build_lens::LensView>>,
     trade_lens: Option<Arc<crate::trade_lens::LensView>>,
     method_ahead: Option<Arc<crate::method_ahead_view::AheadView>>,
+    deals: Option<Arc<crate::trade_deals::Deals>>,
     /// Last week's construction points, kept when the views are read again after a command.
     works_trade: Option<crate::works_forecast::Trade>,
     buildings: Option<Arc<crate::buildings_view::BuildingsView>>,
@@ -843,6 +848,7 @@ struct Monthly {
     fronts: Option<Arc<crate::fronts_view::FrontsView>>,
     army: Option<Arc<crate::fronts_view::FrontsView>>,
     control: Option<Arc<crate::war_view::ControlView>>,
+    occupation: Option<Arc<crate::occupation_view::OccupationView>>,
     treaty_table: Option<Arc<crate::treaty_view::TableView>>,
     treaty_draft: Option<Arc<crate::treaty_view::Weighed>>,
     slump: SlumpTrack,
@@ -949,6 +955,19 @@ fn build_of(
         last.as_deref(),
     )
     .map(Arc::new)
+}
+
+/// What the player's agreements on tariffs did, read again on a new week or when one changed.
+fn deals_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::trade_deals::Deals>>,
+) -> Option<Arc<crate::trade_deals::Deals>> {
+    let (w, tag, date) = (session.world(), session.player()?, session.clock().date);
+    match last {
+        Some(v) if crate::trade_deals::fresh(v, w, tag, date) => Some(Arc::clone(v)),
+        _ => crate::trade_deals::read(w, tag, date, rules.as_ref()?).map(Arc::new),
+    }
 }
 
 /// What the lens of trade shows, read again with the week, the question and the player's table.
@@ -1253,6 +1272,22 @@ fn control_of(
     match last {
         Some(v) if **v == now => Some(Arc::clone(v)),
         _ => Some(Arc::new(now)),
+    }
+}
+
+/// The occupied states, read again when a week went by or they changed hands.
+fn occupation_of(
+    session: &Seen<'_>,
+    rules: &Rules,
+    last: &Option<Arc<crate::occupation_view::OccupationView>>,
+) -> Option<Arc<crate::occupation_view::OccupationView>> {
+    let r = rules.as_ref()?;
+    let (setup, (military, _)) = (r.fight.as_deref()?, r.war.as_ref()?);
+    let days = session.clock().date.to_days();
+    let w = session.world();
+    match last {
+        Some(v) if crate::occupation_view::fresh(v, w, setup, days) => Some(Arc::clone(v)),
+        _ => crate::occupation_view::read(w, setup, military, days).map(Arc::new),
     }
 }
 
@@ -1970,6 +2005,7 @@ impl Monthly {
             build: build_of(session, rules, extras, works.as_deref(), &last.build),
             trade_lens: trade_lens_of(session, rules, extras, &last.trade_lens),
             method_ahead: method_ahead_of(session, rules, extras, &last.method_ahead),
+            deals: deals_of(session, rules, &last.deals),
             works,
             buildings: buildings_of(session, rules, &last.buildings, week_closed),
             goods: goods_of(session, rules, &last.goods, week_closed),
@@ -1987,6 +2023,7 @@ impl Monthly {
             army: army_of(session, rules, &fronts, &last.army),
             fronts,
             control: control_of(session, &last.control),
+            occupation: occupation_of(session, rules, &last.occupation),
             figures: figures_of(session, rules, &last.figures, week_closed),
             journal,
             population: population_of(session, rules, &last.population),
@@ -2084,6 +2121,7 @@ fn snapshot_of(
         build: monthly.build,
         trade_lens: monthly.trade_lens,
         method_ahead: monthly.method_ahead,
+        deals: monthly.deals,
         buildings: monthly.buildings,
         goods: monthly.goods,
         states: monthly.states,
@@ -2100,6 +2138,7 @@ fn snapshot_of(
         fronts: monthly.fronts,
         army: monthly.army,
         control: monthly.control,
+        occupation: monthly.occupation,
         treaty_table: monthly.treaty_table,
         treaty_draft: monthly.treaty_draft,
         refused: Arc::new(refused_of(session)),

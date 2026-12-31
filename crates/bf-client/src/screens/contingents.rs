@@ -577,7 +577,7 @@ pub fn foot(ui: &mut Ui, cx: &mut TabContext<'_>) {
     };
     let link = leads.then(|| i18n.tr("contingents-to-fronts"));
     if told(ui, &format!("{chosen}. {then}"), link.as_deref()) {
-        *cx.open_routes = true;
+        *cx.open_fronts = true;
     }
 }
 

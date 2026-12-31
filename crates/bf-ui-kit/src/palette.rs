@@ -195,6 +195,14 @@ pub mod map {
         [103, 67, 30],
     ];
     pub const TRADE_HOME: Rgb = [148, 172, 150];
+    /// The same lens by the agreements on tariffs: customs union, preference, cap; then a union
+    /// among others, fainter. No agreement is the first of [`TRADE_BANDS`].
+    pub const TRADE_DEALS: [Rgb; 4] = [
+        [47, 84, 122],
+        [96, 143, 176],
+        [170, 200, 212],
+        [201, 172, 168],
+    ];
 
     /// The theatres, in the order of `data/map/theatres.ron`. Neighbours, by land or by sea, stay at
     /// least 8 apart (OKLab x 100), also to who confuses red, green or blue (Machado et al. 2009).

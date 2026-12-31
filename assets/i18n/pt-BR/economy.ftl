@@ -366,6 +366,7 @@ trade-flows = Vende { $sold } · compra { $bought }
 trade-union = União aduaneira
 trade-preference = preferência de { $points } pontos
 trade-cap = teto de { $rate }
+trade-covered = Também em vigor: { $terms }, sem efeito enquanto a união valer.
 trade-we-charge = Na tarifa sobre ele: { $terms }
 trade-they-charge = Na tarifa dele sobre este país: { $terms }
 trade-secession = Preferência da separação: { $weight } do caminho até o comércio de dentro de casa
