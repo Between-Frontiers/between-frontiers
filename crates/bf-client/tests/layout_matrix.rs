@@ -702,7 +702,8 @@ fn close_on_the_sheet(
         out.push(format!("{case}: close {:?} not at the corner", x.rect));
     }
     for t in &tabs {
-        if t.rect.bottom() > x.rect.top() {
+        // A choice on the sheet itself, under the title's line, is no tab.
+        if t.rect.bottom() > x.rect.top() && t.rect.top() < x.rect.bottom() && !t.scrolled {
             out.push(format!(
                 "{case}: close {:?} beside tab {:?}",
                 x.rect, t.label

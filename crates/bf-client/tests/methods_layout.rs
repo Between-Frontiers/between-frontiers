@@ -116,8 +116,13 @@ fn the_symbols_fit_and_the_fixed_method_goes_back() {
         };
         type_in(&mut h, find);
         assert!(sign(&h, fixed), "{locale}: the fixed method says so");
+        // Another building may come before the shops in the list: theirs is beside the fixed symbol.
+        let symbol = (nodes(&h).into_iter())
+            .find(|n| n.role == Role::Button && n.label.contains(fixed))
+            .expect("the fixed symbol");
+        let away = |r: egui::Rect| (r.center().y - symbol.rect.center().y).abs();
         h.query_all(by().label(see))
-            .next()
+            .min_by(|a, b| away(a.rect()).total_cmp(&away(b.rect())))
             .expect("the word that opens the page")
             .click();
         h.run_steps(4);

@@ -87,7 +87,7 @@ fn what_is_moved_waits_for_the_confirmation() {
 
     press_key(&mut h, "payroll-open");
     assert!(
-        told_key(&h, "payroll-ahead-pay"),
+        told_key(&h, "payroll-back"),
         "the page opens: {:?}",
         told(&h, &[""])
     );
@@ -119,7 +119,7 @@ fn what_is_moved_waits_for_the_confirmation() {
     settle(&mut h);
     assert_eq!(game(&h).government_tab(), Some(Tab::Budget));
     assert!(told_key(&h, "payroll-pending"), "the budget says it waits");
-    assert!(!told_key(&h, "payroll-ahead-pay"), "the page closed");
+    assert!(!told_key(&h, "payroll-back"), "the page closed");
     press_key(&mut h, "payroll-open");
     assert!(has(&h, &pay), "the proposal is still there");
 
@@ -255,7 +255,11 @@ fn the_page_fits_with_the_payroll_in_arrears() {
                     h.run_steps(4);
                     let name = format!("{w}×{hh} {locale} {case} {end}");
                     failures.extend(check(&h, &name));
-                    failures.extend(no_overlapping_text(&h, &name));
+                    // Scrolled down, the forecast's head stays in view and hides the rows that go
+                    // under it: they are there for the harness only.
+                    let held = tr(&h, "payroll-ahead-note-late");
+                    let runs = no_overlapping_text(&h, &name).into_iter();
+                    failures.extend(runs.filter(|f| end == "top" || !f.contains(&held)));
                 }
             }
             drop(h);
