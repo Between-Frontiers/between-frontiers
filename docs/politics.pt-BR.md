@@ -236,6 +236,26 @@ por renda: sem voto só o dinheiro fala; com sufrágio universal, cabeça e dinh
 - Movimentos de comunidade (`Targeted`) ficam parados até as comunidades entrarem nos pops;
   `independence` e `revisionism` crescem mas nunca vencem (pedem fronteira e guerra).
 
+### Onde a condição já é plena (chave `cause_full_mark`, desligada)
+
+A força de um movimento vai de zero, no limite de cada condição, a 1000, no fim da régua dela, e a
+condição mais fraca é a que manda. Para a terra perdida, o fim da régua é o país inteiro: a
+Alemanha, com 97 por mil do povo de 1925 em terra perdida, fica com força 49 por mais que o
+desemprego suba, e o revisionismo cresce no máximo 3 por mil ao ano.
+
+Com a chave, cada condição pode dizer onde já vale por inteiro (`full` em
+`data/politics/movements.ron`). O começo não muda. Por ora só o revisionismo tem marcas:
+
+| Condição | Começa | Plena sem a chave | Plena com a chave |
+|---|---:|---:|---:|
+| Terra perdida, por mil do povo | 50 | 1000 | 100 |
+| Desemprego, por mil de quem o movimento recruta | 80 | 1000 | 250 |
+| Crescimento por ano com força plena, por mil | – | 60 | 150 |
+
+São valores de desenho. A régua é o partido nazista, com 37 % dos votos em julho de 1932
+(`docs/ai.pt-BR.md`): três anos de crise plena levam o movimento a cerca de 45 % de quem ele
+recruta. A conta vale também para os movimentos das colônias, que ainda não têm marcas.
+
 ### Desemprego em lei própria (PV1, chave `unemployment_law_apart`, desligada)
 
 Hoje a lei de previdência traz dois efeitos juntos, a aposentadoria (`pension`) e o auxílio ao
@@ -443,6 +463,12 @@ pode afrouxar e nunca apertar. Quem as fez foi o governo, e a regra dá um progr
   e esperam: o chefe com 5 anos completos no cargo **e** a legitimidade acima do piso do arquivo (500 por mil, a linha em que o movimento de mudança de regime ganha causa). Sem chefe
   com nome, contam os anos da forma de governo adotada na campanha. Enquanto uma delas espera, as
   seguintes da lista esperam também.
+- **Regime trazido pela rua (chave `street_regime_at_once`, desligada).** Quando um movimento derruba
+  a forma de governo, o regime novo aprova de uma vez, no janeiro seguinte, todas as leis do programa
+  dele que já pode aprovar. As que esperam a consolidação continuam esperando, e o que sobra segue no
+  ritmo da tabela. Regime que veio de guerra, dos grupos ou de decisão do jogador não corre. Sem a
+  chave, a Alemanha que muda de regime em 1933 só acaba com as eleições em 1937, e a agenda contra
+  Versalhes, que pede essa lei, espera junto.
 - **Valores de desenho:** a ordem das listas, o ritmo, a consolidação e quem recebe cada programa. Os
   atos vêm de `laws.ron`, citados no campo `source`.
 
