@@ -79,19 +79,81 @@ pub fn ordered_method(
     if !allows(&world.econ.markets.get(mi)?.laws.effects[0], b) {
         return None;
     }
-    world
-        .state_methods
-        .of(ri as u32, kind)
-        .or_else(|| world.industry.fixed(mi, kind))
+    standing_order(world, ri, kind)
 }
+
+/// The order that stands for `kind` in region `ri`, whoever has to obey it.
+pub fn standing_order(world: &crate::game::GameWorld, ri: usize, kind: u16) -> Option<u8> {
+    let mi = usize::from(world.econ.regions.get(ri)?.market);
+    (world.state_methods.of(ri as u32, kind)).or_else(|| world.industry.fixed(mi, kind))
+}
+
+/// The method the government ordered for its own levels of `kind` in region `ri`: under any
+/// ownership law, for they are the state's (`Switches::state_levels_obey`, which the callers ask).
+/// `None` where it owns none.
+pub fn state_order(world: &crate::game::GameWorld, ri: usize, kind: u16) -> Option<u8> {
+    let r = world.econ.regions.get(ri)?;
+    state_order_in(&world.industry, &world.state_methods, r, ri, kind)
+}
+
+/// [`state_order`] with the parts of the world it reads, for a system that is writing the rest.
+pub fn state_order_in(
+    industry: &IndustryState,
+    states: &StateMethods,
+    r: &super::Region,
+    ri: usize,
+    kind: u16,
+) -> Option<u8> {
+    if industry.state_level(ri, kind) == 0 {
+        return None;
+    }
+    (states.of(ri as u32, kind)).or_else(|| industry.fixed(usize::from(r.market), kind))
+}
+
+/// Where the state's `own` levels of `kind` are, under an order for the method `to`: no level has
+/// an owner written on it, so the state's are those that already run the method, as many as it
+/// owns, and the rest in the other plants, the first ones first. (plant, levels), of the levels
+/// `free` counts in each plant.
+pub fn state_split(
+    plants: &[super::Plant],
+    kind: u16,
+    own: i64,
+    to: u8,
+    free: impl Fn(&super::Plant) -> i64,
+) -> Vec<(usize, i64)> {
+    let of_kind = || plants.iter().enumerate().filter(|(_, p)| p.kind == kind);
+    let on_it = of_kind().filter(|(_, p)| p.method == to);
+    let others = of_kind().filter(|(_, p)| p.method != to);
+    let mut left = own;
+    let mut out = Vec::new();
+    for (i, p) in on_it.chain(others) {
+        let n = free(p).min(left);
+        if n > 0 {
+            out.push((i, n));
+            left -= n;
+        }
+    }
+    out
+}
+
+/// The state's levels of a kind in a region: (kind, levels, the method ordered for them).
+pub type Owned = (u16, i64, Option<u8>);
 
 /// The part of plant `i`'s profit, or loss, that is the state's, as a ratio: of the levels of its
 /// kind in the region, whatever their method, the `owned` ones (kind, levels) belong to it.
 /// Plants of one kind side by side (`econ::switching`) share them in proportion to their levels,
 /// so that together they never pay the treasury for more levels than it owns.
-pub fn state_part(plants: &[super::Plant], i: usize, owned: &[(u16, i64)]) -> Option<(i64, i64)> {
+///
+/// With an order for them (the third of `owned`, `Switches::state_levels_obey`) they are where
+/// [`state_split`] says.
+pub fn state_part(plants: &[super::Plant], i: usize, owned: &[Owned]) -> Option<(i64, i64)> {
     let kind = plants[i].kind;
-    let own = owned.iter().find(|e| e.0 == kind)?.1;
+    let &(_, own, order) = owned.iter().find(|e| e.0 == kind)?;
+    if let Some(to) = order {
+        let split = state_split(plants, kind, own, to, |p| p.levels);
+        let n = split.iter().find(|e| e.0 == i)?.1;
+        return Some((n, plants[i].levels));
+    }
     let all: i64 = (plants.iter().filter(|p| p.kind == kind))
         .map(|p| p.levels)
         .sum();
@@ -347,12 +409,17 @@ mod tests {
             plant(3, 1, 4),
             plant(3, 2, 0),
         ];
-        let owned = [(3, 5)];
+        let owned = [(3, 5, None)];
         let part = |i| state_part(&plants, i, &owned);
         assert_eq!([part(0), part(3)], [None, None]);
         assert_eq!([part(1), part(2)], [Some((5, 10)); 2]);
         // Six levels and four, half of each: five levels in all.
-        assert_eq!(state_part(&plants, 1, &[(3, 99)]), Some((10, 10)));
-        assert_eq!(state_part(&plants[..1], 0, &[(2, 3)]), Some((3, 7)));
+        assert_eq!(state_part(&plants, 1, &[(3, 99, None)]), Some((10, 10)));
+        assert_eq!(state_part(&plants[..1], 0, &[(2, 3, None)]), Some((3, 7)));
+        // Ordered to the second method: its four levels are the state's, and one of the others.
+        let owned = [(3, 5, Some(1))];
+        let part = |i| state_part(&plants, i, &owned);
+        assert_eq!([part(1), part(2)], [Some((1, 6)), Some((4, 4))]);
+        assert_eq!(state_part(&plants, 1, &[(3, 4, Some(1))]), None);
     }
 }

@@ -186,6 +186,8 @@ detalhe está em [`economy.pt-BR.md`](../../economy.pt-BR.md) e em
   escolha dos donos. O prédio público obedece ao governo sob qualquer lei, porque é dele. A troca
   sai do fundo de investimento, também no prédio público. Com `orders_on_monday` ela começa na
   segunda-feira seguinte à ordem; sem a regra, espera o mês em que o estado revê os métodos.
+  Com `state_levels_obey` os níveis do Estado obedecem sob qualquer lei, também no laissez-faire, e
+  o Tesouro paga a troca deles; os dos donos seguem a lei.
 - **Onde está o detalhe:** [`econ/industry.rs`](../../../crates/bf-sim/src/econ/industry.rs),
   a troca anual em [`econ/yearly.rs`](../../../crates/bf-sim/src/econ/yearly.rs), o teste
   [`tests/fixed_methods.rs`](../../../crates/bf-sim/tests/fixed_methods.rs); as leis em

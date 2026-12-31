@@ -162,6 +162,8 @@ pub struct Week {
     pub basics_by_own_goods: bool,
     /// `game::Switches::state_firm_profit_once`: the fund does not pay the state firms' profit.
     pub state_firm_profit_once: bool,
+    /// `Switches::state_levels_obey`: under an order the state's levels are those that run it.
+    pub state_levels_obey: bool,
     /// Capital crosses borders (`game::Switches::foreign_flow`); off, the week runs as before
     /// it: no foreign owner is read, no profit is remitted, no work becomes a stake.
     pub foreign_flow: bool,
@@ -1098,7 +1100,7 @@ fn settle_region<const SKIP_IDLE: bool, const ABROAD: bool>(
     abroad: &[(u16, u16, Fixed)],
     fiscal_capacity: Option<Fixed>,
     fade: &[Fixed],
-    owned: &[(u16, i64)],
+    owned: &[super::industry::Owned],
     terms: &[Vec<MethodTerms>],
     // EW1 (A): what the state's empty manual places raise its wage share by (`econ::scarcity`);
     // 1 with the switch off.
@@ -2366,7 +2368,17 @@ impl System<GameWorld> for Week {
         let local = cleared.regions;
         let wages = super::monthly::market_wages(econ, self.wage_floor);
         // The state's levels of each region's common plants (`econ::industry`, E0).
-        let state_levels = &world.industry.state_levels;
+        let state_levels: Vec<Vec<super::industry::Owned>> = (world.industry.state_levels.iter())
+            .enumerate()
+            .map(|(ri, list)| {
+                let order = |kind| {
+                    (self.state_levels_obey)
+                        .then(|| super::industry::state_order(world, ri, kind))
+                        .flatten()
+                };
+                list.iter().map(|&(k, n)| (k, n, order(k))).collect()
+            })
+            .collect();
         let owned = |ri: usize| state_levels.get(ri).map_or(&[][..], Vec::as_slice);
         let terms = method_terms(cat);
         // Capital across borders is tested once: off, this is the loop of before it.
@@ -3251,7 +3263,7 @@ mod tests {
             // A week with no buyer turns the same plants' profit into a loss.
             let mut unsold = View::last_week(cat, m, r, nat);
             unsold.sell.iter_mut().for_each(|s| *s = Fixed::ZERO);
-            let settle = |v: &View, owned: &[(u16, i64)], once: bool| {
+            let settle = |v: &View, owned: &[super::industry::Owned], once: bool| {
                 settle_region::<true, false>(
                     cat,
                     m,
@@ -3272,7 +3284,7 @@ mod tests {
                     once,
                 )
             };
-            let all: Vec<(u16, i64)> = r.plants.iter().map(|p| (p.kind, p.levels)).collect();
+            let all: Vec<_> = r.plants.iter().map(|p| (p.kind, p.levels, None)).collect();
             for v in [&v, &unsold] {
                 assert_eq!(settle(v, &[], false), settle(v, &[], true));
                 let (off, mut on) = (settle(v, &all, false), settle(v, &all, true));
@@ -3354,7 +3366,7 @@ mod tests {
                     &[],
                     None,
                     &[],
-                    &[(kind, own)],
+                    &[(kind, own, None)],
                     &terms,
                     Fixed::ONE,
                     &[],

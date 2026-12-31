@@ -807,6 +807,8 @@ pub struct Investment {
     /// GT5 (`Switches::hand_farms_last`): the farms the fund has no wear to make good for
     /// (`last_plant::mend`).
     pub hand_farms: bool,
+    /// `Switches::state_levels_obey`: a losing plant closes only what is not the state's.
+    pub state_levels: bool,
 }
 
 /// GT5: the levels a farm puts up in a month when its open land is `short` of so many: a twelfth
@@ -830,6 +832,7 @@ impl Investment {
             fixed_methods: self.fixed_methods,
             wage_floor: self.wage_floor,
             tractor: self.tractor,
+            state_levels: self.state_levels,
         })
     }
 }
@@ -845,6 +848,22 @@ pub struct StateRule {
     /// TR1 (`Investment::tractor`): the state's farm starts by hand unless the government fixed
     /// the tractor, and takes one up with the others.
     pub tractor: bool,
+    /// `Switches::state_levels_obey`: it starts on the method ordered for the state's levels there.
+    pub state_levels: bool,
+}
+
+/// The method ordered for the state's levels of `kind` in region `ri`, if a new one can run it.
+fn state_order_usable(
+    cat: &Catalogue,
+    world: &GameWorld,
+    unlocks: &Unlocks<'_>,
+    ri: usize,
+    kind: u16,
+) -> Option<u8> {
+    let to = super::industry::standing_order(world, ri, kind)?;
+    let mi = usize::from(world.econ.regions[ri].market);
+    let buy = &world.econ.markets[mi].buy_ratio;
+    method_usable(cat, usize::from(kind), usize::from(to), unlocks, mi, buy).then_some(to)
 }
 
 /// [`market_method`], by hand where the tractor has a quota (TR1) and no order fixed it.
@@ -856,6 +875,11 @@ pub fn state_method(
     b: &super::catalogue::Building,
     rule: &StateRule,
 ) -> Option<u8> {
+    if rule.state_levels
+        && let Some(to) = state_order_usable(cat, world, unlocks, q.region as usize, q.kind)
+    {
+        return Some(to);
+    }
     let method = market_method(cat, world, unlocks, q, b, rule)?;
     let quota = rule.tractor
         && super::tractor::Methods::new(cat, true).uses(q.kind, method)
@@ -2139,6 +2163,22 @@ impl System<GameWorld> for Investment {
             let r = &mut econ.regions[ri];
             let before = r.levels_of(kind);
             let private = before - world.industry.state_level(ri, kind);
+            let theirs = match super::industry::state_order_in(
+                &world.industry,
+                &world.state_methods,
+                r,
+                ri,
+                kind,
+            ) {
+                Some(to) if self.state_levels => {
+                    let own = world.industry.state_level(ri, kind);
+                    let split =
+                        super::industry::state_split(&r.plants, kind, own, to, |p| p.levels);
+                    let here = split.iter().find(|&&(i, _)| r.plants[i].method == method);
+                    here.map_or(0, |e| e.1)
+                }
+                _ => 0,
+            };
             let Some(p) = r
                 .plants
                 .iter_mut()
@@ -2146,8 +2186,13 @@ impl System<GameWorld> for Investment {
             else {
                 continue;
             };
-            // Of the plant on this method, when the state runs two (`econ::switching`).
-            let private = private.min(p.levels);
+            // Of the plant on this method, when the state runs two (`econ::switching`): with an
+            // order for the state's levels, those of them that are here stay.
+            let private = private.min(p.levels - theirs);
+            if self.state_levels && private <= 0 {
+                p.losing_weeks = 0;
+                continue;
+            }
             let shut = (private / 10).max(1).min(private);
             p.levels -= shut;
             p.losing_weeks = 0;

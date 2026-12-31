@@ -126,7 +126,7 @@ fn show_in(
                         super::scroll_keys(ui);
                         bf_ui_kit::heading(ui, &i18n.tr(&format!("building-{}", k.key)));
                         // Who picks the method: the owners by the market, or the government.
-                        let can = v.rule_on && v.may_fix;
+                        let can = v.can_fix(k);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(
                                 RichText::new(i18n.tr("methods-who"))
@@ -173,6 +173,7 @@ fn show_in(
                         });
                         let note = match k.fixed.and_then(|f| k.methods.get(usize::from(f))) {
                             _ if !v.rule_on => i18n.tr("methods-fixed-off"),
+                            _ if v.own_only(k) => own_note(i18n, k, &when),
                             Some(m) if v.may_fix => i18n.tr_args(
                                 "methods-fixed-now",
                                 &[
@@ -217,6 +218,48 @@ fn show_in(
             },
         );
     });
+}
+
+/// Under laissez-faire, with levels of the state's: what the government picks, and how far its
+/// order is.
+fn own_note(i18n: &I18n, k: &KindMethods, when: &str) -> String {
+    let n = |v: i64| Arg::String(i18n.int(v));
+    let who = i18n.tr_args(
+        "methods-own",
+        &[
+            ("own", n(k.own)),
+            ("all", n(k.levels)),
+            ("count", Arg::Num(k.own as f64)),
+            ("private", Arg::Num((k.levels - k.own) as f64)),
+            ("others", n(k.levels - k.own)),
+        ],
+    );
+    let Some(o) = &k.order else {
+        let when = i18n.tr_args(
+            "methods-own-when",
+            &[("when", Arg::String(when.to_owned()))],
+        );
+        return format!("{who} {when}");
+    };
+    let mut out = vec![who];
+    if o.to_switch == 0 && o.coming == 0 {
+        out.push(i18n.tr("methods-own-done"));
+    } else {
+        let args = [
+            ("on", n(o.on_it)),
+            ("own", n(o.own)),
+            ("coming", n(o.coming)),
+        ];
+        out.push(i18n.tr_args("methods-own-progress", &args));
+    }
+    let unpaid = o.to_switch - o.cannot - o.pays_now;
+    if unpaid > 0 {
+        out.push(i18n.tr_args("methods-own-cash", &[("n", n(unpaid))]));
+    }
+    if o.cannot > 0 {
+        out.push(i18n.tr_args("methods-own-cannot", &[("n", n(o.cannot))]));
+    }
+    out.join(" ")
 }
 
 /// The methods of `k` in columns; those that do not fit go in further tables below. Returns the

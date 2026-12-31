@@ -515,6 +515,31 @@ pub const SCHOOL_MONTHS: i64 = 24;
 /// Infrastructure is built when its output trades this far above its base price.
 pub const SCARCE_PRICE: Fixed = milli(1100);
 
+/// What the treasury of market `mi` may put this week or month (`weeks`) into new machines for the
+/// state's levels (`Switches::state_levels_obey`): the rule of its works, the cash above the reserve
+/// and the works already promised, and what it may borrow for works in that time.
+pub fn machines_cash(
+    cat: &Catalogue,
+    world: &crate::game::GameWorld,
+    mi: usize,
+    loop_fix: bool,
+    weeks: Fixed,
+) -> Fixed {
+    let m = &world.econ.markets[mi];
+    let promised = cat.construction.map_or(Fixed::ZERO, |cg| {
+        let price = if loop_fix {
+            cat.goods[usize::from(cg)].base_price
+        } else {
+            m.price[usize::from(cg)]
+        };
+        let works: Fixed = m.queue.iter().filter(|p| p.public).map(|p| p.left).sum();
+        works * price + world.power_lines.promised(&world.econ, mi, true) * m.price[usize::from(cg)]
+    });
+    let reserve = m.budget.revenue_avg * m.levers.reserve_weeks();
+    let borrow = super::money::borrowing_room(m).mul_div(weeks * 12, Fixed::from_int(52));
+    (m.treasury - reserve - promised + borrow).max(Fixed::ZERO)
+}
+
 /// Public works each country starts this month, from the treasury above its reserve.
 /// `wage_floor`: the floor of a small market's wage (`game::Switches::small_market_wage_floor`).
 /// `on_account`: a school the month's share cannot pay whole starts on the next months' shares

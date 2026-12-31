@@ -910,7 +910,7 @@ fn methods_of(
                 session.world(),
                 tag,
                 &r.catalogue,
-                r.tree.as_deref(),
+                r.tree.as_ref(),
                 date,
                 &r.switches,
             )

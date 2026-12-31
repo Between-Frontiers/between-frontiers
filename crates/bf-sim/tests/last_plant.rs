@@ -50,6 +50,7 @@ fn yearly(d: &GameData, on: bool) -> Yearly {
         taxes_come_down: false,
         crisis_works: false,
         hand_farms: false,
+        state_levels: false,
     }
 }
 

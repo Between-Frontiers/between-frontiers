@@ -2548,11 +2548,21 @@ impl Command<GameWorld> for GameCommand {
                 if n <= 0 {
                     return;
                 }
-                let mut close = n;
-                for p in r.plants.iter_mut().filter(|p| p.kind == *kind) {
-                    let shut = close.min(p.levels);
-                    p.levels -= shut;
-                    close -= shut;
+                // Under an order the state's levels are first those that run it.
+                let order = crate::econ::industry::state_order_in(
+                    &world.industry,
+                    &world.state_methods,
+                    r,
+                    ri,
+                    *kind,
+                );
+                let first = r.plants.iter().find(|p| p.kind == *kind).map(|p| p.method);
+                if let Some(to) = order.or(first) {
+                    let split =
+                        crate::econ::industry::state_split(&r.plants, *kind, n, to, |p| p.levels);
+                    for (i, shut) in split {
+                        r.plants[i].levels -= shut;
+                    }
                 }
                 world.industry.add_state_level(ri, *kind, -n);
             }
@@ -4014,6 +4024,12 @@ pub struct Switches {
     /// owners' own switches stay in their state's month. Needs `gradual_switches` and
     /// `fixed_methods`. Off: a fixed method waits for its state's month, up to a year.
     pub orders_on_monday: bool,
+    /// The state's own levels obey the government under any ownership law (`econ::industry`,
+    /// docs/economy.pt-BR.md, "O governo manda no método do que é dele"): an order for a method holds
+    /// for as many levels as the state owns, laissez-faire included, the treasury pays their
+    /// machines, and the owners' levels stay the owners'. Needs `fixed_methods`, `switch_by_level`
+    /// and `gradual_switches`. Off: under laissez-faire no order holds, and the fund pays all.
+    pub state_levels_obey: bool,
     /// A law that asks for a technology (`requires` in `data/politics/laws.ron`,
     /// `Politics::law_open`, docs/politics.pt-BR.md, "Lei presa a pesquisa"): a country without it
     /// at that stage cannot enter the law, by command, movement, interest groups or programme; one
@@ -4282,6 +4298,15 @@ pub struct Switches {
 }
 
 impl Switches {
+    /// `state_levels_obey` with the rules it stands on: levels that change one by one, and the
+    /// government's orders.
+    pub fn state_levels_on(&self) -> bool {
+        self.state_levels_obey
+            && self.fixed_methods
+            && self.switch_by_level
+            && self.gradual_switches
+    }
+
     /// Rules switched on in `data/rules.ron` by a PR of their own, judged by the world's
     /// aggregates against the reshuffle band of main (`docs/wiki/principios.md`); every other
     /// rule ships off.
@@ -4519,6 +4544,7 @@ impl Switches {
         "generation_choice",
         "laws_take_hold",
         "orders_on_monday",
+        "state_levels_obey",
         "law_needs_tech",
         "tariff_offers",
         "peace_of_the_war",
@@ -4807,6 +4833,7 @@ impl Switches {
             "generation_choice" => self.generation_choice = true,
             "laws_take_hold" => self.laws_take_hold = true,
             "orders_on_monday" => self.orders_on_monday = true,
+            "state_levels_obey" => self.state_levels_obey = true,
             "law_needs_tech" => self.law_needs_tech = true,
             "tariff_offers" => self.tariff_offers = true,
             "peace_of_the_war" => self.peace_of_the_war = true,
@@ -5211,6 +5238,7 @@ pub fn schedule_with_diag(
             fear_keeps_money: switches.fear_keeps_money,
             basics_by_own_goods: switches.basics_by_own_goods,
             state_firm_profit_once: switches.state_firm_profit_once,
+            state_levels_obey: switches.state_levels_on(),
             orders_trade: switches.market_orders_trade,
             forces_trade: switches.forces_orders_trade && switches.trade_by_pair,
             gold: gold.filter(|_| switches.gold_standard && switches.payments_settle),
@@ -5294,6 +5322,7 @@ pub fn schedule_with_diag(
             family_hours: switches.family_hours_unpaid && switches.new_level_family_hours,
             put_back: switches.farm_levels_put_back,
             hand_farms: switches.hand_farms_last,
+            state_levels: switches.state_levels_on(),
             by_level: switches.switch_by_level,
             tractor: switches.tractor_pace_by_gain,
             cat: Arc::clone(&cat),
@@ -5606,6 +5635,8 @@ struct WorkRules {
     occupier_works: bool,
     /// The state's factories (`Switches::state_industry`).
     state: Option<crate::econ::monthly::StateRule>,
+    /// `Switches::state_levels_obey`.
+    state_levels: bool,
 }
 
 impl WorkRules {
@@ -5616,12 +5647,52 @@ impl WorkRules {
             occupied_works: rules.switches.occupied_works,
             occupier_works: rules.switches.occupier_works,
             state: state_rule(&rules.switches),
+            state_levels: rules.switches.state_levels_on(),
         }
     }
 
     /// Whether `kind` is a public building (`Building::public`).
     fn public(&self, kind: u16) -> bool {
         (self.cat.buildings.get(usize::from(kind))).is_some_and(|b| b.public)
+    }
+
+    /// Whether the country `tag` owns a level of `kind` that an order may reach under any law
+    /// (`Switches::state_levels_obey`), in `region` or anywhere.
+    fn owns(&self, world: &GameWorld, tag: &str, region: Option<u32>, kind: u16) -> bool {
+        let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == tag) else {
+            return false;
+        };
+        let own = |ri: usize| {
+            usize::from(world.econ.regions[ri].market) == ci
+                && world.industry.state_level(ri, kind) > 0
+        };
+        self.state_levels
+            && match region {
+                Some(r) => (r as usize) < world.econ.regions.len() && own(r as usize),
+                None => (0..world.industry.state_levels.len()).any(own),
+            }
+    }
+
+    /// An order for a method of `kind` that nothing would obey, with the reason to show: the
+    /// ownership law leaves the method to the owners, and the state owns no level there.
+    fn method_refused(&self, world: &GameWorld, command: &GameCommand) -> Option<Refused> {
+        let GameCommand::FixMethod {
+            tag,
+            region,
+            kind,
+            method: Some(_),
+            public: false,
+        } = command
+        else {
+            return None;
+        };
+        let ci = world.countries.iter().position(|(_, c)| c.tag == *tag)?;
+        let laws = &world.econ.markets.get(ci)?.laws.effects[0];
+        let free = self.state_levels && !laws.is_neutral() && !crate::econ::industry::may_fix(laws);
+        free.then_some(Refused::Method {
+            region: *region,
+            kind: *kind,
+        })
     }
 
     /// The work `tag` asks for in `region`, as the daily `WorkRequests` would queue it now, or why
@@ -5711,6 +5782,7 @@ fn state_rule(switches: &Switches) -> Option<crate::econ::monthly::StateRule> {
             fixed_methods: switches.fixed_methods,
             wage_floor: switches.small_market_wage_floor,
             tractor: switches.tractor_pace_by_gain,
+            state_levels: switches.state_levels_on(),
         })
 }
 
@@ -5860,6 +5932,11 @@ impl Session {
         let Some(command) = self.method_order(command) else {
             return;
         };
+        let why = (self.works.as_ref()).and_then(|w| w.method_refused(self.sim.world(), &command));
+        if let Some(why) = why {
+            self.refuse(issuer, why);
+            return;
+        }
         // A monument asked for is checked now and its work joins the queue at once.
         let command = match &command {
             GameCommand::BuildMonument { tag, monument } => {
@@ -5952,9 +6029,24 @@ impl Session {
 
     /// An order about a method as the session takes it: whether the building is public is the
     /// catalogue's to say, not the sender's, and a `SetMethod` of a public one becomes a
-    /// `FixMethod`. `None` for a method the building does not have. Other commands pass as they are.
+    /// `FixMethod`; so does one for a kind the state owns levels of (`Switches::state_levels_obey`),
+    /// which obey as a public building does. `None` for a method the building does not have. Other
+    /// commands pass as they are.
     fn method_order(&self, command: GameCommand) -> Option<GameCommand> {
         match command {
+            GameCommand::SetMethod { tag, kind, method }
+                if (self.works.as_ref()).is_some_and(|w| {
+                    w.state_levels && usize::from(kind) < w.cat.buildings.len()
+                }) =>
+            {
+                self.method_order(GameCommand::FixMethod {
+                    tag,
+                    region: None,
+                    kind,
+                    method,
+                    public: false,
+                })
+            }
             GameCommand::SetMethod { tag, kind, method }
                 if self.works.as_ref().is_some_and(|w| w.public(kind)) =>
             {
@@ -5975,13 +6067,14 @@ impl Session {
             } => {
                 let w = self.works.as_ref()?;
                 let b = w.cat.buildings.get(usize::from(kind))?;
+                let public = b.public || w.owns(self.sim.world(), &tag, region, kind);
                 (method.is_none_or(|m| usize::from(m) < b.methods.len())).then_some(
                     GameCommand::FixMethod {
                         tag,
                         region,
                         kind,
                         method,
-                        public: b.public,
+                        public,
                     },
                 )
             }

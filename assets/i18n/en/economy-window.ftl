@@ -43,6 +43,19 @@ methods-fixed = Fixed by the government
 methods-fixed-off = In this game the owners choose the production method. The government cannot fix it.
 methods-fixed-can = The government may fix one method for every plant of this building in the country. Plants switch { $when }, the investment fund paying the equipment ahead of new works; the owners lose the profit of the difference.
 methods-fixed-laissez = Under laissez-faire the government fixes no method. Change the ownership law (Laws) to fix one.
+methods-own = { $count ->
+    [one] { $own } of the { $all } levels is the state's: you pick its method.
+   *[other] { $own } of the { $all } levels are the state's: you pick their method.
+} { $private ->
+    [0] {""}
+    [one] The other one is private and picks its own under laissez-faire.
+   *[other] The other { $others } are private and pick their own under laissez-faire.
+}
+methods-own-when = The switch starts { $when } and the treasury pays for it.
+methods-own-done = The state's levels already run this method.
+methods-own-progress = { $on } of { $own } switched; waiting for their machines: { $coming }.
+methods-own-cash = Not started for lack of cash in the treasury: { $n }.
+methods-own-cannot = Without the technology, inputs, power or transport where they are: { $n }.
 methods-fixed-now = Fixed: { $method }. States that already run it: { $on } of { $states }; the rest switch { $when }, as the investment fund pays the equipment.
 methods-fixed-when-january = in January
 methods-fixed-when-turn = in the month each state reviews its methods

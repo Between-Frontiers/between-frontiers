@@ -59,6 +59,12 @@ pub enum Refused {
         b: u32,
         why: LineRefusal,
     },
+    /// A method the government may not order: the law leaves it to the owners and the state owns
+    /// no level of the kind there (`Switches::state_levels_obey`).
+    Method {
+        region: Option<u32>,
+        kind: u16,
+    },
 }
 
 /// Why the country gets no work `q` on its own land, beyond the `taken` ones like it that are not

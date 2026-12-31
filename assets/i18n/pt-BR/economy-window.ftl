@@ -43,6 +43,19 @@ methods-fixed = Fixado pelo governo
 methods-fixed-off = Nesta partida, os proprietários escolhem o método de produção. O governo não pode fixá-lo.
 methods-fixed-can = O governo pode fixar um método para todas as plantas deste prédio no país. As plantas trocam { $when }, com o fundo de investimento pagando o equipamento antes das obras novas; os donos perdem o lucro da diferença.
 methods-fixed-laissez = Sob o laissez-faire o governo não fixa método. Mude a lei de propriedade (Leis) para fixar.
+methods-own = { $count ->
+    [one] { $own } dos { $all } níveis é do Estado: você escolhe o método dele.
+   *[other] { $own } dos { $all } níveis são do Estado: você escolhe o método deles.
+} { $private ->
+    [0] {""}
+    [one] O outro é privado e escolhe sozinho sob o laissez-faire.
+   *[other] Os outros { $others } são privados e escolhem sozinhos sob o laissez-faire.
+}
+methods-own-when = A troca começa { $when } e o Tesouro paga.
+methods-own-done = Os níveis do Estado já rodam esse método.
+methods-own-progress = { $on } de { $own } trocados; à espera das máquinas: { $coming }.
+methods-own-cash = Por falta de caixa no Tesouro, ainda não começaram: { $n }.
+methods-own-cannot = Sem tecnologia, insumo, energia ou transporte no lugar: { $n }.
 methods-fixed-now = Fixado: { $method }. Estados que já usam: { $on } de { $states }; os outros trocam { $when }, conforme o fundo de investimento paga o equipamento.
 methods-fixed-when-january = em janeiro
 methods-fixed-when-turn = no mês em que cada estado revê os métodos
