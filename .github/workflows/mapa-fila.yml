@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 7177c8847e641afaacd1eef90e9fc3a67fdc7496
+          ref: 8f4a75cf3918f90fc1b73797991bfe12a9fac089
           persist-credentials: false
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@1.100.0
@@ -37,7 +37,7 @@ jobs:
           step() { n=$1; shift; if "$@" > out/$n.txt 2>&1; then echo "$n ok"; else echo "$n FAILED"; tail -n 60 out/$n.txt; bad=1; fi; }
           step fmt cargo fmt --all -- --check
           step lib cargo test --locked -p bf-sim --lib -- independence switches borders
-          BF_BLESS=1 cargo test --locked -p bf-sim --test wiki_reference --test world_schema --test command_order > out/bless.txt 2>&1 || true
+          true
           git diff > out/bless.patch; git diff --stat
           step world cargo test --locked --no-fail-fast -p bf-sim --test subjects_break_away --test independence --test borders_ops --test regime_contrast --test plan_reinvests --test profiles --test trade_by_pair --test command_order --test wiki_reference --test world_schema --test politics_catalogue --test who_governs -- --nocapture
           grep -E '^test |^test result' out/world.txt
@@ -60,7 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 49c4adbc07a706df51dc42ff5a0ca539b9438906
+          ref: 529a47e3b296afb4c9d1622fb16012f0e7684f25
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
