@@ -19,6 +19,7 @@ use crate::keys::{self, id};
 use crate::notices::{Event, Goto, Kind, Nature, Notice, Reader, Told, What};
 use crate::sim::Snapshot;
 use crate::text::{country_article, country_name, date_long, pct_text};
+use crate::treaty_view::Request;
 use crate::world::World;
 
 /// Notices in sight on a narrow screen and on a wide one.
@@ -299,6 +300,11 @@ fn button(i18n: &I18n, n: &Notice) -> Option<String> {
 fn wait(i18n: &I18n, n: &Notice) -> Option<String> {
     let left = n.deadline().filter(|_| n.pressing())?.left;
     let (key, count) = match n.events.first().map(|e| &e.what) {
+        // It stays while its maker wants out: no day to answer by.
+        Some(What::PeaceOffer {
+            request: Some(Request::Stays),
+            ..
+        }) => return None,
         Some(What::PeaceOffer { days, .. }) => ("notices-left-days", *days as f64),
         _ => ("notices-left-weeks", f64::from(left)),
     };
@@ -426,6 +432,7 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             offer,
             by,
             days,
+            request,
         } => {
             use crate::treaty_view::EnemyOffer;
             let (title, line) = match offer {
@@ -438,12 +445,17 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
                 ("date", arg(date_long(i18n, *by))),
                 ("days", Arg::Num(*days as f64)),
             ];
+            let (title, wait) = match request {
+                None => (title, i18n.tr_args("notices-answer-by", &until)),
+                Some(Request::Stays) => (title, i18n.tr("outliner-peace-stays")),
+                Some(Request::Doubts(_)) => (
+                    "outliner-peace-doubts",
+                    i18n.tr_args("outliner-peace-until", &until),
+                ),
+            };
             (
                 i18n.tr_args(title, &country),
-                vec![
-                    i18n.tr_args(line, &country),
-                    i18n.tr_args("notices-answer-by", &until),
-                ],
+                vec![i18n.tr_args(line, &country), wait],
             )
         }
         What::FolderOffer(o) => (
@@ -589,6 +601,11 @@ fn words(src: &Source<'_>, e: &Event) -> (String, Vec<String>) {
             (title, vec![why])
         }
         What::BorderRefused(op) => (i18n.tr("notices-border"), border(i18n, op)),
+        What::PeaceGone(w) => {
+            let country = ("country", arg(country_name(i18n, &w.from)));
+            let (title, line) = super::treaty_table::withdrawn_texts(i18n, w, country);
+            (title, vec![line])
+        }
         What::TableAnswer(l) => table_answer(i18n, src.world, l),
         What::TradeDeal { deal, year, later } => trade_deal(i18n, deal, *year, *later),
         What::PartnerLeft { agreement, by } => {

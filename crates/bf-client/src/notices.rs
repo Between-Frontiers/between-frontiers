@@ -160,7 +160,11 @@ pub enum What {
         offer: crate::treaty_view::EnemyOffer,
         by: Date,
         days: i64,
+        /// Whether it stays on the table, or is about to leave it.
+        request: Option<crate::treaty_view::Request>,
     },
+    /// The enemy took its request of peace back, or changed its terms.
+    PeaceGone(crate::treaty_view::Withdrawn),
     FolderOffer(OfferLine),
     War {
         theirs: Vec<String>,
@@ -1090,7 +1094,12 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             }
         }
         let weeks = |days: i64| (days.max(0) + 6) / 7;
-        let left = weeks(l.deadline.to_days() - snap.date.to_days());
+        // A request about to be taken back waits until that day.
+        let by = match l.request {
+            Some(crate::treaty_view::Request::Doubts(day)) => day,
+            _ => l.deadline,
+        };
+        let left = weeks(by.to_days() - snap.date.to_days());
         let total = weeks(l.deadline.to_days() - l.sent.to_days());
         let offer = table.and_then(|t| l.peace(&t.me));
         let (kind, what) = match offer {
@@ -1099,8 +1108,9 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
                 What::PeaceOffer {
                     from: l.from.clone(),
                     offer,
-                    by: l.deadline,
-                    days: (l.deadline.to_days() - snap.date.to_days()).max(0),
+                    by,
+                    days: (by.to_days() - snap.date.to_days()).max(0),
+                    request: l.request,
                 },
             ),
             None => (
@@ -1123,6 +1133,20 @@ fn offers(snap: &Snapshot, proposals: bool, out: &mut Vec<Event>) {
             }),
             ..situation(format!("proposal.{}", l.id), kind, Nature::Asks, what, goto)
         });
+    }
+    for w in table.iter().flat_map(|t| &t.withdrawn) {
+        let nature = match w.instead {
+            Some(_) => Nature::Own,
+            None => Nature::Bad,
+        };
+        out.push(news(
+            format!("peace-gone.{}.{}", w.from, w.date.to_days()),
+            Kind::TableAnswer,
+            nature,
+            What::PeaceGone(w.clone()),
+            Goto::Entry(agendas::TABLE.to_owned()),
+            w.date,
+        ));
     }
     // How the player's own ended; a counterproposal comes as a proposal received.
     use bf_sim::treaty_table::Outcome;

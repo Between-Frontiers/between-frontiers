@@ -2621,6 +2621,8 @@ impl System<GameWorld> for Forces {
                 let conduct = self.fight.as_ref().and_then(|f| f.conduct.as_ref());
                 conduct.is_some_and(|k| k.rules.support.will.is_some())
             });
+            // `Switches::peace_request_stays`, between two AIs as before.
+            let keeps = cat.is_some_and(|c| c.request_stays);
             for (from, to, p) in asks {
                 // `Switches::war_will`: a government that has not fallen does not offer the
                 // whole country.
@@ -2632,9 +2634,16 @@ impl System<GameWorld> for Forces {
                 {
                     continue;
                 }
+                let stays = keeps && crate::treaty_table::is_player(world, &to);
                 let table = &mut world.treaties.table;
-                table.propose_by(&from, &to, p, ctx.date, by_date);
+                if stays {
+                    table.request_peace(&from, &to, p, ctx.date);
+                } else {
+                    table.propose_by(&from, &to, p, ctx.date, by_date);
+                }
             }
+            let requests = std::mem::take(&mut week.support.requests);
+            crate::treaty_table::week_of_requests(world, requests, ctx.date);
             record_ended(world, &week.ended, &week.support, ctx.date);
             world.war.fighting = week.fighting;
             // A peace signed at the table ends its war.
@@ -2662,6 +2671,7 @@ impl System<GameWorld> for Forces {
                 }
                 super::colonial::end(k, world, ended, &week.support.withdrawn, ctx.date);
             }
+            crate::treaty_table::drop_requests(world, ended, ctx.date);
             leave_wars(world, ended);
         }
         if let Some(s) = changes.soldiers {
@@ -2810,6 +2820,7 @@ fn end_wars(world: &mut GameWorld, ended: &[u32], date: Date) {
     for c in &mut world.war.colonial {
         c.peace |= ended.contains(&c.war);
     }
+    crate::treaty_table::drop_requests(world, ended, date);
     leave_wars(world, ended);
 }
 

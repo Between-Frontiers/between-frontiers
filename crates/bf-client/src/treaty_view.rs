@@ -652,6 +652,8 @@ pub struct OpenLine {
     pub land: Option<LandSold>,
     /// The alliance, guarantee or non-aggression proposed to the player.
     pub pact: Option<bf_sim::alliance::Offer>,
+    /// A request of peace that stays on the table (`Switches::peace_request_stays`).
+    pub request: Option<Request>,
 }
 
 impl OpenLine {
@@ -683,6 +685,61 @@ impl TableView {
             .filter(|l| l.from == enemy)
             .find_map(|l| Some((l, l.peace(&self.me)?)))
     }
+}
+
+/// How a request of peace to the player stands (`treaty_table::week_of_requests`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// It stays while its maker wants out of the war.
+    Stays,
+    /// Its maker no longer wants out: the day it is taken back.
+    Doubts(Date),
+}
+
+/// A request of peace its maker took back, in a war that goes on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Withdrawn {
+    pub from: String,
+    pub date: Date,
+    /// The war support of the maker now, per mille.
+    pub support: Option<i32>,
+    /// The request that took its place: the terms changed.
+    pub instead: Option<u32>,
+}
+
+/// Days a request taken back is told.
+const WITHDRAWN_DAYS: i64 = 14;
+
+fn support(world: &GameWorld, tag: &str) -> Option<i32> {
+    let i = index_of(world, tag)?;
+    Some(world.war.fighting.support_of(i)?.value)
+}
+
+/// The requests of peace to `me` taken back in the last weeks, the newest of each country.
+fn withdrawn(world: &GameWorld, me: &str, date: Date) -> Vec<Withdrawn> {
+    let t = &world.treaties.table;
+    let counter = |id: u32| {
+        let by = |c: &treaty_table::Closed| matches!(c.outcome, Outcome::Countered(x) if x == id);
+        t.closed.iter().any(by)
+    };
+    let mut out: Vec<Withdrawn> = Vec::new();
+    for c in t.closed.iter().rev() {
+        let taken = c.to == me
+            && matches!(c.outcome, Outcome::Lapsed)
+            && date.to_days() - c.date.to_days() <= WITHDRAWN_DAYS
+            && !counter(c.id)
+            && treaty_table::ends_war(world, &c.proposal)
+            && !out.iter().any(|w| w.from == c.from);
+        if taken {
+            out.push(Withdrawn {
+                from: c.from.clone(),
+                date: c.date,
+                support: support(world, &c.from),
+                instead: treaty_table::request(world, &c.from, me).map(|p| p.id),
+            });
+        }
+    }
+    out
 }
 
 /// A sale of land on the table (RV3c), in real dollars.
@@ -780,6 +837,8 @@ pub struct TableView {
     pub outgoing: Vec<OpenLine>,
     /// The player's proposals closed in the last months, the newest first.
     pub closed: Vec<ClosedLine>,
+    /// `Switches::peace_request_stays`: empty with it off.
+    pub withdrawn: Vec<Withdrawn>,
     /// Each country's GDP of the last year, real dollars: the base of the parameters given as a
     /// share of GDP.
     pub gdp: BTreeMap<String, f64>,
@@ -788,8 +847,9 @@ pub struct TableView {
     pub signature: Signature,
 }
 
-/// What the table looked like when read: the week, the ids handed out, the open and the closed.
-pub type Signature = (i64, u32, usize, usize);
+/// What the table looked like when read: the week, the ids handed out, the open and the closed,
+/// and the days of the deadlines (a request of peace moves its own).
+pub type Signature = (i64, u32, usize, usize, i64);
 
 pub fn signature(world: &GameWorld, date: Date) -> Signature {
     let t = &world.treaties.table;
@@ -798,6 +858,7 @@ pub fn signature(world: &GameWorld, date: Date) -> Signature {
         t.next_id,
         t.open.len(),
         t.closed.len(),
+        t.open.iter().map(|p| p.deadline.to_days()).sum(),
     )
 }
 
@@ -827,6 +888,16 @@ pub fn read(
         pact: (p.to == me)
             .then(|| bf_sim::alliance::offer(world, cat, &p.proposal, me))
             .flatten(),
+        request: treaty_table::request(world, &p.from, me)
+            .filter(|r| cat.request_stays && r.id == p.id)
+            .map(|r| {
+                if treaty_table::doubts(r, date) {
+                    let last = 7 * i64::from(treaty_table::DOUBT_WEEKS);
+                    Request::Doubts(Date::from_days(r.deadline.to_days() - last))
+                } else {
+                    Request::Stays
+                }
+            }),
     };
     let incoming = t
         .open
@@ -860,6 +931,11 @@ pub fn read(
         incoming,
         outgoing,
         closed,
+        withdrawn: if cat.request_stays {
+            withdrawn(world, me, date)
+        } else {
+            Vec::new()
+        },
         gdp: treaty_table::Inputs::of(world)
             .gdp
             .into_iter()

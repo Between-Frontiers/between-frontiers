@@ -1987,6 +1987,7 @@ impl GameData {
                         c.support.will = c.support.will.filter(|_| switches.war_will);
                         // 2a (`Switches::peace_ask_wait`): the first proposal of peace waits.
                         c.support.first_ask_wait = switches.peace_ask_wait;
+                        c.support.request_stays = switches.peace_request_stays;
                         if let (Some(a), Some(p)) = (c.anti_war.as_mut(), self.politics.as_ref()) {
                             let ix = |list: &[String]| -> Vec<usize> {
                                 list.iter()
@@ -2299,6 +2300,7 @@ impl GameData {
                                         military: Arc::new(w.military.clone()),
                                     })
                                 });
+                            c.request_stays = switches.peace_request_stays;
                             c.debt_flow =
                                 switches.debt_worth_by_flow.then(|| match &self.war_debts {
                                     Some(debts) if switches.annuity_steps => {
@@ -2792,6 +2794,7 @@ impl GameData {
         let mut clauses = self.clauses.clone()?;
         clauses.even_peace = switches.even_peace;
         clauses.gone_leave = switches.gone_countries_leave;
+        clauses.request_stays = switches.peace_request_stays;
         Some(clauses)
     }
 

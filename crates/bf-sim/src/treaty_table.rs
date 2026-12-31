@@ -142,6 +142,34 @@ impl Table {
         Some(id)
     }
 
+    /// `Switches::peace_request_stays`: the peace `from` asks of the player `to`, put on the table;
+    /// `None` when the player refused the same one in the cooldown. One that left the table by
+    /// itself may come back at once.
+    pub fn request_peace(&mut self, from: &str, to: &str, p: Proposal, date: Date) -> Option<u32> {
+        let refused = self.closed.iter().any(|c| {
+            c.from == from
+                && c.to == to
+                && c.proposal == p
+                && matches!(c.outcome, Outcome::Refused(_))
+                && date < c.may_return()
+        });
+        if refused {
+            return None;
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        self.open.push(Pending {
+            id,
+            from: from.to_owned(),
+            to: to.to_owned(),
+            proposal: p,
+            sent: date,
+            deadline: weeks_after(date, DEADLINE_WEEKS),
+            round: 1,
+        });
+        Some(id)
+    }
+
     /// The last time `p` was refused, or lapsed, among what the table still remembers.
     fn refusal(&self, from: &str, to: &str, p: &Proposal) -> Option<&Closed> {
         self.closed.iter().rev().find(|c| {
@@ -151,6 +179,114 @@ impl Table {
                 && matches!(c.outcome, Outcome::Refused(_) | Outcome::Lapsed)
         })
     }
+}
+
+fn weeks_after(date: Date, weeks: u16) -> Date {
+    Date::from_days(date.to_days() + i64::from(weeks) * 7)
+}
+
+/// `Switches::peace_request_stays`: the weeks a request has left once its maker no longer wants
+/// out. The table's own deadline is one week later than the week it is taken back.
+pub const DOUBT_WEEKS: u16 = 1;
+
+/// The request of peace the leader `from` has with the player `to`: a proposal of its own, not
+/// the answer to one, made in a war between them.
+pub fn request<'a>(world: &'a GameWorld, from: &str, to: &str) -> Option<&'a Pending> {
+    if !is_player(world, to) {
+        return None;
+    }
+    let (f, t) = (index_of(world, from)?, index_of(world, to)?);
+    let led = |w: &&crate::war::crisis::War| {
+        let leaders = (w.side_a.first().copied(), w.side_b.first().copied());
+        leaders == (Some(f), Some(t)) || leaders == (Some(t), Some(f))
+    };
+    let (y, m, d) = world.war.conflicts.wars.iter().find(led)?.since;
+    let began = Date::new(y, m, d);
+    let of = |p: &&Pending| {
+        p.from == from
+            && p.to == to
+            && p.round == 1
+            && p.sent >= began
+            && ends_war(world, &p.proposal)
+    };
+    world.treaties.table.open.iter().find(of)
+}
+
+/// Whether the maker of request `p` no longer wants out, on `today`: its deadline, renewed every
+/// week while it does, is no longer the whole of [`DEADLINE_WEEKS`].
+pub fn doubts(p: &Pending, today: Date) -> bool {
+    p.deadline < weeks_after(today, DEADLINE_WEEKS - 1)
+}
+
+/// `Switches::peace_request_stays`: one week of the requests of peace to the player. One the
+/// player answered waits for the table ([`week_full`]) whatever its maker thinks of it now.
+pub fn week_of_requests(
+    world: &mut GameWorld,
+    requests: Vec<(u32, crate::war::support::Request)>,
+    date: Date,
+) {
+    use crate::war::support::Request;
+    let table = &mut world.treaties.table;
+    for (id, what) in requests {
+        if table.answers.iter().any(|(a, _, _)| *a == id) {
+            continue;
+        }
+        let Some(i) = table.open.iter().position(|p| p.id == id) else {
+            continue;
+        };
+        match what {
+            Request::Stays => table.open[i].deadline = weeks_after(date, DEADLINE_WEEKS),
+            Request::Changes(now) => {
+                let (from, to) = (table.open[i].from.clone(), table.open[i].to.clone());
+                if table.request_peace(&from, &to, now, date).is_some() {
+                    withdraw(table, i, date);
+                } else {
+                    table.open[i].deadline = weeks_after(date, DEADLINE_WEEKS);
+                }
+            }
+            // The first week warns; the next one takes it back.
+            Request::Doubts if table.open[i].deadline > weeks_after(date, DOUBT_WEEKS) => {
+                let left = weeks_after(date, DOUBT_WEEKS + 1);
+                if table.open[i].deadline > left {
+                    table.open[i].deadline = left;
+                }
+            }
+            Request::Doubts => withdraw(table, i, date),
+        }
+    }
+}
+
+/// Wars `ended` are over, and with them the requests to the player to end them, whatever the
+/// switches. Called while the wars are still in `world`.
+pub fn drop_requests(world: &mut GameWorld, ended: &[u32], date: Date) {
+    let wars = world.war.conflicts.wars.iter();
+    let ids: Vec<u32> = wars
+        .filter(|w| ended.contains(&w.id))
+        .filter_map(|w| {
+            let tag = |side: &[u16]| {
+                let c = world.countries.iter().nth(usize::from(*side.first()?))?;
+                Some(c.1.tag.as_str())
+            };
+            let (a, b) = (tag(&w.side_a)?, tag(&w.side_b)?);
+            Some(request(world, b, a).or_else(|| request(world, a, b))?.id)
+        })
+        .collect();
+    let table = &mut world.treaties.table;
+    while let Some(i) = table.open.iter().position(|p| ids.contains(&p.id)) {
+        withdraw(table, i, date);
+    }
+}
+
+fn withdraw(table: &mut Table, i: usize, date: Date) {
+    let p = table.open.remove(i);
+    table.closed.push(Closed {
+        id: p.id,
+        from: p.from,
+        to: p.to,
+        proposal: p.proposal,
+        date,
+        outcome: Outcome::Lapsed,
+    });
 }
 
 impl Closed {
@@ -1221,7 +1357,7 @@ pub fn dormant(world: &GameWorld, cat: &ClauseCatalogue, kind: &ClauseKind) -> O
 }
 
 /// Whether `tag` is governed by a player (`GameWorld::player`).
-fn is_player(world: &GameWorld, tag: &str) -> bool {
+pub(crate) fn is_player(world: &GameWorld, tag: &str) -> bool {
     world
         .player
         .and_then(|id| world.countries.get(id))

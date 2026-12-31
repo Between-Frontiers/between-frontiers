@@ -865,6 +865,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Quem entra numa guerra espera as semanas entre dois pedidos de paz antes do primeiro, e a frente decide antes da mesa.",
     ),
     (
+        "peace_request_stays",
+        "O pedido de paz do inimigo ao jogador fica na mesa enquanto ele quiser sair da guerra: termos novos substituem o pedido, e quem desiste avisa uma semana antes de retirá-lo. Precisa de `war` e `negotiation`. Desligada, o pedido vence em quatro semanas, e o mesmo só volta seis meses depois.",
+    ),
+    (
         "peace_dividend",
         "Quando o gasto militar cai, o dinheiro que sobra não vai à compra de bens do Estado: parte vira obras públicas e parte vira imposto menor, pela lei de propriedade do país, enquanto a queda é recente.",
     ),

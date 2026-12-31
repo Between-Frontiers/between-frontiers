@@ -3652,6 +3652,11 @@ pub struct Switches {
     /// combat power (IA14) asks at once, which ended the wars of the full profile in 7 to 21
     /// days (docs/calibration-war.pt-BR.md).
     pub peace_ask_wait: bool,
+    /// A request of peace to the player stays on the table while the enemy wants out of the war
+    /// (`treaty_table::week_of_requests`), with `war` and `negotiation`: new terms replace it, and
+    /// one its maker takes back warns a week before. Off: it lapses in four weeks, answered or
+    /// not, and the same one waits six months.
+    pub peace_request_stays: bool,
     /// Only an agreement of the war itself ends it (`war::fight::peace_signed`), with `war`: one
     /// signed after the war began, or that same day if it gives the war's demand. Off: any
     /// agreement the two leaders signed in the seven days, a pact signed before the war included.
@@ -4634,6 +4639,7 @@ impl Switches {
         "peace_army_by_class",
         "peace_army_budget",
         "peace_ask_wait",
+        "peace_request_stays",
         "peace_dividend",
         "peace_strikes",
         "government_programmes",
@@ -4955,6 +4961,7 @@ impl Switches {
             "peace_army_by_class" => self.peace_army_by_class = true,
             "peace_army_budget" => self.peace_army_budget = true,
             "peace_ask_wait" => self.peace_ask_wait = true,
+            "peace_request_stays" => self.peace_request_stays = true,
             "private_debt" => self.private_debt = true,
             "radium" => self.radium = true,
             "rail_by_line" => self.rail_by_line = true,
