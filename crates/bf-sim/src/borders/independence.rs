@@ -345,14 +345,42 @@ impl Push {
     }
 }
 
-/// The share of the unit's people under an enemy of its owner today, per mille.
+/// Whether war `id` is between states: neither a colonial war nor a civil one, both kept in
+/// `war.colonial`.
+fn between_states(world: &GameWorld, id: u32) -> bool {
+    !world.war.colonial.iter().any(|k| k.war == id)
+}
+
+/// Whether `against` broke away from `country`, as a colony, a subject or the rebels of a civil
+/// war: what `country` remembers of that war is not a war between states.
+fn broke_away(world: &GameWorld, country: u16, against: u16) -> bool {
+    let Some((_, x)) = world.countries.iter().nth(usize::from(against)) else {
+        return false;
+    };
+    let left = &world.independence.history;
+    left.iter().any(|r| r.owner == country && r.unit == x.tag)
+        || world.civil.of(&x.tag).is_some()
+        || (world.war.colonial.iter()).any(|k| k.owner == country && k.colony == against)
+}
+
+/// The share of the unit's people under a state at war with its owner, or with the unit itself
+/// when it is a country, per mille. Land that rebels hold does not count, nor land the owner
+/// holds in its own subject: neither is an occupation.
 fn under_enemy(world: &GameWorld, u: &Unit) -> u16 {
     let home = country_of(world, u).map_or(u.owner, |c| c as u16);
+    let enemy = |x: u16| {
+        world.war.conflicts.wars.iter().any(|w| {
+            let ours = |side: &[u16]| side.contains(&home) || side.contains(&u.owner);
+            (w.side_a.contains(&x) && ours(&w.side_b) || w.side_b.contains(&x) && ours(&w.side_a))
+                && between_states(world, w.id)
+        })
+    };
     let (mut all, mut taken) = (0i64, 0i64);
     for &ri in &u.regions {
         let p = world.econ.regions[ri as usize].population();
         all += p;
-        if world.war.fighting.controller(ri, home) != home {
+        let by = world.war.fighting.controller(ri, home);
+        if by != home && enemy(by) {
             taken += p;
         }
     }
@@ -437,14 +465,16 @@ fn push_of(
 ) -> Push {
     let memory = |c: u16| {
         let pairs = world.war_memory.pairs.iter();
-        let term = pairs.filter(|m| m.country == c).map(|m| m.term()).max();
+        let term = pairs
+            .filter(|m| m.country == c && !broke_away(world, c, m.against))
+            .map(|m| m.term())
+            .max();
         term.unwrap_or(0).clamp(0, 1000) as u16
     };
     let own = country_of(world, u).map_or(0, |c| memory(c as u16));
     // A war against another state: a colonial war is not a promise to the colonies.
     let at_war = world.war.conflicts.wars.iter().any(|w| {
-        (w.side_a.contains(&u.owner) || w.side_b.contains(&u.owner))
-            && !world.war.colonial.iter().any(|k| k.war == w.id)
+        (w.side_a.contains(&u.owner) || w.side_b.contains(&u.owner)) && between_states(world, w.id)
     });
     let called = world
         .war
