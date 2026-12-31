@@ -4153,6 +4153,13 @@ pub struct Switches {
     /// `self_rule_per_literacy` of `data/borders/independence.ron`. Read only with
     /// `independence`. Off: the bound of `movements.ron`.
     pub self_rule_literacy: bool,
+    /// The pace of the colonies (docs/borders.pt-BR.md, "Ritmo das colônias"): with
+    /// `self_rule_literacy`, self-rule slows a movement (`self_rule_pace` of
+    /// `data/borders/independence.ron`) where the law's discrimination, at the bound of its
+    /// condition, froze it; and the refused units past the mark of the revolt break away one a
+    /// week for each metropole. Read only with `independence`. Off: one per mille a year under
+    /// self-rule, and every revolt of a year on 2 January.
+    pub colony_pace: bool,
     /// The strategic AI's crisis and war in shadow (`shadow`, docs/ai.pt-BR.md, slice 4): every
     /// month the countries without a player weigh demands, answers and declarations and only
     /// record them, outside the save; the world is untouched. Read with the rules
@@ -4542,6 +4549,7 @@ impl Switches {
         "seed_state_split",
         "self_rule_by_bond",
         "self_rule_literacy",
+        "colony_pace",
         "shadow_ai",
         "shop_staff_by_census",
         "signed_treaties_enter",
@@ -4828,6 +4836,7 @@ impl Switches {
             "secession_debt" => self.secession_debt = true,
             "secession_trade" => self.secession_trade = true,
             "self_rule_literacy" => self.self_rule_literacy = true,
+            "colony_pace" => self.colony_pace = true,
             "shadow_ai" => self.shadow_ai = true,
             "small_market_wage_floor" => self.small_market_wage_floor = true,
             "split_nontradeables" => self.split_nontradeables = true,

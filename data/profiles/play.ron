@@ -75,6 +75,8 @@
         "generation_choice",
     ],
     left_out: {
+        "colony_pace":
+            "off until measured over 101 years (docs/borders.pt-BR.md, \"Ritmo das colônias\")",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":

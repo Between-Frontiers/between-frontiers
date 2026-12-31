@@ -1770,7 +1770,14 @@ impl GameData {
                     trusteeship: politics.law("trusteeship").map(|l| l as u16),
                     self_rule: crate::politics::effect_index("colonial_self_rule")
                         .filter(|_| switches.self_rule_literacy && rules.self_rule_per_literacy > 0)
-                        .map(|e| (e as u8, rules.self_rule_per_literacy)),
+                        .map(|e| crate::borders::independence::SelfRule {
+                            effect: e as u8,
+                            per_literacy: rules.self_rule_per_literacy,
+                            pace: crate::politics::effect_index("discrimination")
+                                .filter(|_| switches.colony_pace)
+                                .map(|d| (d as u8, rules.self_rule_pace)),
+                        }),
+                    one_a_week: switches.colony_pace,
                     bonds: self
                         .colonial_bonds
                         .as_ref()

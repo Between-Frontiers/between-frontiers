@@ -984,6 +984,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Independência (decisão I1): o governo próprio freia o movimento de independência sem apagá-lo; o limite da condição de governo próprio da causa sobe com a alfabetização da colônia.",
     ),
     (
+        "colony_pace",
+        "Ritmo das colônias: o governo próprio atrasa o movimento de independência em vez de o congelar, e as colônias prontas para a revolta depois de uma recusa se separam uma por semana em cada metrópole. Precisa de `self_rule_literacy`. Desligada, o movimento sob governo próprio anda 1 por mil ao ano, e todas as revoltas do ano começam em 2 de janeiro.",
+    ),
+    (
         "shadow_ai",
         "A IA pesa, todo mês, que exigências faria, quem cederia e quem declararia guerra, e só anota: nada muda no mundo.",
     ),
