@@ -2606,7 +2606,11 @@ impl GameData {
             },
             // FN8: the memory of war.
             war_memory: if switches.war_memory && switches.war {
-                self.relations.as_ref().and_then(|r| r.war_memory.clone())
+                self.relations.as_ref().and_then(|r| {
+                    let mut rules = r.war_memory.clone()?;
+                    rules.keeps_apart = switches.war_wakes_colonies;
+                    Some(rules)
+                })
             } else {
                 None
             },

@@ -1545,6 +1545,12 @@ a unidade **que já tem causa** ganha apoio a cada 2 de janeiro, além do seu ri
   reduz. A organização do movimento sobe junto, até o apoio.
 - **Limites:** o jogo não recruta soldado na colônia, e a reserva chamada pela metrópole faz de sinal.
   A ocupação é lida uma vez por ano.
+- **Guerra colonial e guerra civil não contam** para o país de quem os rebeldes se separaram: a
+  memória guarda quem se separou de quem (`WarMemory::apart`), mesmo depois da paz. Quem lutou contra
+  eles de fora lembra como de qualquer guerra. Duas guerras ao mesmo tempo: os mortos vão para a
+  guerra entre Estados.
+- **Limite:** a marca não expira. Uma guerra posterior, entre Estados, contra quem se separou numa
+  guerra também fica fora da memória.
 
 **Medida** (`play`, 1925 a 1961, três rodadas com o dinheiro para investir de cada país mudado em 0, +4 e
 −4 por mil; faixa das três). Povo dependente de 1945, sem o Raj:
