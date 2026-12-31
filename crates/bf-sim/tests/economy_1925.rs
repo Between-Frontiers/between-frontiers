@@ -28,7 +28,7 @@ fn plants_and_incomes_match_the_scenario() {
         for p in &r.plants {
             let b = &cat.buildings[p.kind as usize];
             let meth = &b.methods[p.method as usize];
-            let va = meth.value_added(|g| cat.goods[g].base_price).to_f64_lossy();
+            let va = meth.value_added_at_base(&cat.goods).to_f64_lossy();
             value_added += va * 52.0 * p.levels as f64 * plant_tfp(r, m, b).to_f64_lossy();
         }
     }

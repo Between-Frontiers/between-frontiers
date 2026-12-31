@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use bf_sim::data::GameData;
+use bf_sim::econ::arrival::PlanPrices;
 use bf_sim::econ::prof;
 use laplace_schelling::Fixed;
 
@@ -26,8 +27,8 @@ fn a_wage_rise_moves_the_family_farm_less() {
     // What the tractor is worth over the hand method, at a wage.
     let gain = |wage: i64, family: i64| {
         let w = Fixed::from_int(wage);
-        tractor.profit_with_family(&price, Fixed::ONE, w, family)
-            - hand.profit_with_family(&price, Fixed::ONE, w, family)
+        tractor.profit_with_family(&PlanPrices::of_table(&price), Fixed::ONE, w, family)
+            - hand.profit_with_family(&PlanPrices::of_table(&price), Fixed::ONE, w, family)
     };
     // Without a wage the family makes no difference.
     assert_eq!(gain(0, 0), gain(0, family));

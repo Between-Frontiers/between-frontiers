@@ -422,6 +422,10 @@ pub struct GameWorld {
     /// the research (`RESEARCH`).
     #[serde(default)]
     pub tech_orders: crate::tech_orders::TechOrders,
+    /// The real exchange rate each market's trade follows and its smoothed external balance
+    /// (`econ::exchange`); empty while its two switches are off.
+    #[serde(default)]
+    pub exchange: crate::econ::exchange::ExchangeState,
 }
 
 impl HashState for GameWorld {
@@ -757,6 +761,11 @@ impl HashState for GameWorld {
             h.section("tech_orders");
             self.tech_orders.hash_state(h);
         }
+        // Worlds where the exchange rate and trade do not meet keep their hash.
+        if !self.exchange.is_empty() {
+            h.section("exchange");
+            self.exchange.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -934,6 +943,7 @@ impl GameWorld {
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
+            exchange: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -2900,6 +2910,9 @@ pub struct Rules {
     pub lost_territory: Option<Arc<crate::relations::LostSetup>>,
     /// C2: private debt as a stock (`Switches::private_debt`).
     pub private_debt: Option<Arc<crate::econ::private_debt::PrivateDebtRule>>,
+    /// The exchange rate and foreign trade (`Switches::exchange_moves_trade` and
+    /// `balance_moves_exchange`).
+    pub exchange: Option<crate::econ::exchange::ExchangeRules>,
     /// C3: the confidence (`Switches::confidence`).
     pub confidence: Option<Arc<crate::econ::confidence::ConfidenceRule>>,
     /// The share market (`Switches::share_market`).
@@ -3677,6 +3690,21 @@ pub struct Switches {
     /// rate plus a bank premium) and a term, paid back to the savers; nominal, so deflation
     /// raises it. Off: the lending is a flow that leaves no trace.
     pub private_debt: bool,
+    /// The exchange rate moves trade (`econ::exchange`, docs/trade.pt-BR.md, "O câmbio e o
+    /// comércio"; with `trade_by_pair`): a cheap currency offers more abroad and looks
+    /// cheaper to its buyers, a dear one the other way, over about a year. Off: the
+    /// exchange rate changes no trade.
+    pub exchange_moves_trade: bool,
+    /// The price of arrival (`econ::arrival`, docs/trade.pt-BR.md, "O preço de chegada"; with
+    /// `trade_by_pair`): the duty of `customs_duties` and, with `exchange_moves_trade`, the
+    /// exchange rate enter the price of the goods that cross the border, and a tariff fixed on a
+    /// good moves the choice of seller of that good alone. Off: the importers' fund pays the duty
+    /// and no price reads it.
+    pub arrival_price: bool,
+    /// The external balance moves a floating currency (`econ::exchange`; with `payments_settle`
+    /// and `gold_standard`): a deficit weakens it, a surplus strengthens it, and it returns to its
+    /// parity in years instead of months. Off: a floating currency reads only the risk premium.
+    pub balance_moves_exchange: bool,
     /// C3, the confidence (`econ::confidence`, `docs/confidence.pt-BR.md`): investors', banks'
     /// and households' confidence per market, rising slowly in calm and falling at once with a
     /// loss, a panic past a threshold that fragility lowers, the bank run without deposit
@@ -4623,6 +4651,9 @@ impl Switches {
         "mobilization_levels",
         "peace_refill_by_class",
         "private_debt",
+        "exchange_moves_trade",
+        "arrival_price",
+        "balance_moves_exchange",
         "radium",
         "rail_by_line",
         "relations",
@@ -4920,6 +4951,9 @@ impl Switches {
             "peace_army_budget" => self.peace_army_budget = true,
             "peace_ask_wait" => self.peace_ask_wait = true,
             "private_debt" => self.private_debt = true,
+            "exchange_moves_trade" => self.exchange_moves_trade = true,
+            "arrival_price" => self.arrival_price = true,
+            "balance_moves_exchange" => self.balance_moves_exchange = true,
             "radium" => self.radium = true,
             "rail_by_line" => self.rail_by_line = true,
             "relations" => self.relations = true,
@@ -5087,6 +5121,7 @@ pub fn schedule_with_diag(
         bank_borders,
         lost_territory,
         private_debt,
+        exchange,
         confidence,
         shares,
         mood,
@@ -5338,6 +5373,8 @@ pub fn schedule_with_diag(
             war_economy: war_economy.clone(),
             army_transport: switches.army_transport && switches.supply_path && switches.war,
             private_debt,
+            exchange,
+            arrival: switches.arrival_price && switches.trade_by_pair,
             split: switches.split_nontradeables,
             split_buyers: switches.split_state_buyers && switches.split_nontradeables,
             conscripts,

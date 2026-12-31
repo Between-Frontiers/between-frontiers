@@ -125,6 +125,7 @@ pub fn main() -> Result<(), String> {
             bank_borders: None,
             lost_territory: None,
             private_debt: None,
+            exchange: None,
             confidence: None,
             shares: None,
             mood: None,

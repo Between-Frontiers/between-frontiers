@@ -909,6 +909,18 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com o exército de paz pela turma ligado, a entrada de recrutas de cada janeiro (a turma que sai e o que o exército cresce) fica limitada à parte da turma que a lei chama: um exército desfalcado pela guerra volta ao longo de anos, não num janeiro.",
     ),
     (
+        "exchange_moves_trade",
+        "O câmbio mexe no comércio: com a moeda barata o país vende mais lá fora; com a moeda cara, menos. O efeito leva cerca de um ano. Só age com `trade_by_pair`.",
+    ),
+    (
+        "arrival_price",
+        "A tarifa e o câmbio entram no preço de quem compra: o importado encarece com a tarifa e com a moeda barata, e quem exporta com a moeda barata recebe mais. A tarifa fixada num bem mexe só na escolha de quem vende esse bem. Desligada, o fundo de investimento do país paga a tarifa e nenhum preço muda. Só age com `trade_by_pair`.",
+    ),
+    (
+        "balance_moves_exchange",
+        "O saldo com o exterior mexe na moeda que flutua: o déficit a enfraquece e o superávit a fortalece, e a volta à paridade leva anos. No padrão-ouro ou com controle de câmbio a cotação não muda. Só age com `payments_settle` e `gold_standard`.",
+    ),
+    (
         "private_debt",
         "O que os bancos emprestam ao fundo de investimento vira dívida, com juro e prazo, que o fundo paga de volta aos poupadores; a deflação aumenta o peso dela. Cada país começa 1925 com uma dívida que cresce com a renda por pessoa.",
     ),
