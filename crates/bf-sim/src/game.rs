@@ -409,6 +409,10 @@ pub struct GameWorld {
     /// `rule_by_decree`); empty while it is off. Written with the politics (`POLITY`).
     #[serde(default)]
     pub decrees: crate::decrees::DecreesState,
+    /// Who sits with the player's government and what it promised for votes (`crate::house`, switch
+    /// `laws_need_votes`); empty while it is off. Written with the politics (`POLITY`).
+    #[serde(default)]
+    pub house: crate::house::HouseState,
     /// How much of each country already lives under each law of the subjects that take hold little
     /// by little (`crate::rollout`, switch `laws_take_hold`): only what is on its way, empty while
     /// it is off. Written with the politics (`POLITY`).
@@ -763,6 +767,10 @@ impl HashState for GameWorld {
             h.section("decrees");
             self.decrees.hash_state(h);
         }
+        if !self.house.is_empty() {
+            h.section("house");
+            self.house.hash_state(h);
+        }
         if !self.rollouts.is_empty() {
             h.section("rollouts");
             self.rollouts.hash_state(h);
@@ -962,6 +970,7 @@ impl GameWorld {
             bills: Default::default(),
             crisis_orders: Default::default(),
             decrees: Default::default(),
+            house: Default::default(),
             rollouts: Default::default(),
             state_methods: Default::default(),
             tech_orders: Default::default(),
@@ -1576,6 +1585,19 @@ pub enum GameCommand {
         priority: bool,
         site: Option<u16>,
     },
+    /// Promises interest group `group` the concession `offer` for its votes on the bill on its way
+    /// (`crate::house`, switch `laws_need_votes`), or with `None` takes the offer back. It binds
+    /// when the bill passes. A no-op without a bill, or where `house::HouseSetup::offers` does not
+    /// list it.
+    NegotiateLaw {
+        tag: String,
+        group: u16,
+        offer: Option<crate::house::Offer>,
+    },
+    /// Takes interest group `group` into the government at its price (`on`), or sends a partner
+    /// away (`crate::house`, switch `laws_need_votes`). Sent away while something is owed to it,
+    /// the word is broken.
+    SetPartner { tag: String, group: u16, on: bool },
 }
 
 /// Fixes the method of `kind` in the whole country `ci`, or hands it back to the owners: either way
@@ -1969,6 +1991,25 @@ impl Command<GameWorld> for GameCommand {
             GameCommand::DecreeLaw { tag, law } => {
                 if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
                     world.decrees.asked = vec![(ci as u16, *law)];
+                }
+            }
+            GameCommand::NegotiateLaw { tag, group, offer } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    let ask = match offer {
+                        Some(o) => crate::house::Ask::Offer(*group, *o),
+                        None => crate::house::Ask::Retract(*group),
+                    };
+                    world.house.asked.push((ci as u16, ask));
+                }
+            }
+            GameCommand::SetPartner { tag, group, on } => {
+                if let Some(ci) = world.countries.iter().position(|(_, c)| c.tag == *tag) {
+                    let ask = if *on {
+                        crate::house::Ask::Invite(*group)
+                    } else {
+                        crate::house::Ask::Dismiss(*group)
+                    };
+                    world.house.asked.push((ci as u16, ask));
                 }
             }
             GameCommand::SetGeneration {
@@ -4178,6 +4219,13 @@ pub struct Switches {
     /// months later where there are elections, and voted after a year. Needs `law_takes_time`. Off:
     /// the command does nothing.
     pub rule_by_decree: bool,
+    /// A bill of the player's is voted by a house, where there is a vote (`crate::house`,
+    /// `data/politics/house.ron`, docs/politics.pt-BR.md, "Votos, coalizão e negociação"): the
+    /// interest groups split between the government's bench and the others, a government short of
+    /// half the house may take in partners, and votes are won with promises that bind for two
+    /// years. The countries without a vote, or without a player, stay as they are. Needs
+    /// `law_takes_time`. Off: a bill passes when the support for it is zero or more.
+    pub laws_need_votes: bool,
     /// The generation as a method of production (`war::refit`, docs/war.pt-BR.md, "Gerações como
     /// método de produção"): the player chooses, type by type, the generation its forces change to
     /// and how fast, with `SetGeneration`, and the change ends on a date. The countries without a
@@ -4729,6 +4777,7 @@ impl Switches {
         "legitimacy_at_home",
         "crisis_works",
         "rule_by_decree",
+        "laws_need_votes",
         "generation_choice",
         "laws_take_hold",
         "law_needs_tech",
@@ -5031,6 +5080,7 @@ impl Switches {
             "legitimacy_at_home" => self.legitimacy_at_home = true,
             "crisis_works" => self.crisis_works = true,
             "rule_by_decree" => self.rule_by_decree = true,
+            "laws_need_votes" => self.laws_need_votes = true,
             "generation_choice" => self.generation_choice = true,
             "laws_take_hold" => self.laws_take_hold = true,
             "law_needs_tech" => self.law_needs_tech = true,

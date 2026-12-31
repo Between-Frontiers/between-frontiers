@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::GameWorld;
 use crate::governing::{GoverningSetup, GoverningState};
+use crate::house::{self, HouseSetup, Vote};
 use crate::politics::{BANKING_GROUP, GOVERNMENT_GROUP, Politics};
 use crate::polity::{PUSH_WEIGHT, PoliticsState, STANCE_UNIT, stances};
 
@@ -102,6 +103,8 @@ pub struct BillsSetup {
     heavy: Vec<u16>,
     /// By [`EMERGENCIES`]: the weight and the law groups.
     emergencies: [(i64, Vec<usize>); 4],
+    /// Who votes the bills (`Switches::laws_need_votes`); `None`: the support is weighed.
+    pub house: Option<HouseSetup>,
     pub file: BillsFile,
 }
 
@@ -157,6 +160,7 @@ impl BillsFile {
                 read(&e.slump)?,
                 read(&e.new_regime)?,
             ],
+            house: None,
             file: self.clone(),
         })
     }
@@ -274,12 +278,22 @@ pub struct Reading {
     /// From −1000 to 1000, and what the street adds.
     pub support: i32,
     pub street: i32,
+    /// The vote of the house, where there is one.
+    pub vote: Option<Vote>,
 }
 
 impl Reading {
     /// Whether it would pass if it were voted today.
     pub fn passes(&self) -> bool {
-        self.support + self.street >= 0
+        (self.vote).map_or(self.support + self.street >= 0, |v| v.passes())
+    }
+
+    /// Whether going on is hopeless: the support is under `floor`, or a house gives the bill less
+    /// than half of what it needs.
+    fn hopeless(&self, floor: i32) -> bool {
+        self.vote.map_or(self.support + self.street < floor, |v| {
+            v.yes * 2 < v.needed()
+        })
     }
 
     /// Millionths of the term a month is.
@@ -311,6 +325,10 @@ impl BillsSetup {
         usize::from(p.laws[law].group) != self.government
             && self.base(s, country).is_some()
             && !governing.groups(country).is_empty()
+    }
+
+    pub fn is_heavy(&self, law: usize) -> bool {
+        self.heavy.contains(&(law as u16))
     }
 
     fn base(&self, s: &PoliticsState, country: usize) -> Option<u16> {
@@ -380,7 +398,11 @@ impl BillsSetup {
         let stand: Vec<i64> = (stances(p, s, country, law).iter())
             .map(|st| (st.total * 1000 / STANCE_UNIT).clamp(-1000, 1000))
             .collect();
-        let seated = who.groups(country);
+        let house = (self.house.as_ref()).filter(|_| HouseSetup::holds(governing, world, country));
+        let seated = match house {
+            Some(_) => house::seated(world, &world.house, country),
+            None => who.groups(country).to_vec(),
+        };
         let inside = || {
             seated.iter().map(|&g| {
                 let g = usize::from(g);
@@ -421,6 +443,13 @@ impl BillsSetup {
         let emergency = Some(())
             .filter(|()| support + street >= 0)
             .and_then(|()| self.emergency(p, world, country, p.laws[law].group.into(), date));
+        let vote = house.map(|h| {
+            let given = HouseSetup::given(&world.house, country, law);
+            let crisis = (emergency.is_some(), street);
+            h.vote(self, p, world, &world.house, country, law, crisis, &given)
+                .0
+        });
+        let emergency = emergency.filter(|_| vote.is_none_or(|v| v.passes()));
         let hurry = emergency.map_or(1000, |(_, e)| 1000 + (i64::from(f.hurry) - 1) * e);
         let term = i64::from(base) * legitimacy * union / hurry;
         Some(Reading {
@@ -433,6 +462,7 @@ impl BillsSetup {
             hurry,
             support,
             street,
+            vote,
         })
     }
 
@@ -462,7 +492,7 @@ impl BillsSetup {
                 continue;
             };
             b.done = b.done.saturating_add(r.step()).min(WHOLE);
-            b.hopeless = if r.support + r.street < f.hopeless.support {
+            b.hopeless = if r.hopeless(f.hopeless.support) {
                 b.hopeless + 1
             } else {
                 0

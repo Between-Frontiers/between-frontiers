@@ -1,0 +1,49 @@
+// Between Frontiers: how a law is voted where there is a vote. Contract:
+// crates/bf-sim/src/house.rs (HouseFile). Read only with the switch `laws_need_votes`
+// (docs/politics.pt-BR.md, "Votos, coalizão e negociação").
+//
+// Every number here is a DESIGN VALUE. The benches and the partners were set against the share of
+// the seats that governments of 1919 to 1939 held (median near half, almost half of them without a
+// majority); the vote passed its measure on two years never used to set it.
+(
+    // Per mille of the clout of a group that sits with the government: of one that governs, and of
+    // one that does not.
+    benches: (inside: 900, outside: 200),
+    // Per mille of its vote a member of the government's bench takes from the whole government.
+    discipline: 500,
+    // Who may join a government under `target` per mille of the house: a group with `least` per
+    // mille of the clout and `kinship` per mille of likeness in what both want of the laws.
+    partners: (target: 500, least: 30, kinship: 300, most: 2),
+    // From this stance on a group votes for, and from this one down against, per mille.
+    votes: (yes: 200, no: -200),
+    // Per mille of the votes cast, and of the whole house, a law needs in favour.
+    common: (cast: 500, house: 100),
+    deep: (cast: 670, house: 330),
+    // A law this many steps from the one in force is deep, as those of `heavy` in bills.ron are.
+    deep_steps: 2,
+    // The most the street adds, per mille of the house.
+    street: 100,
+    // What a concession adds to the stance of a group, unless it stands at `principle` or under.
+    concession: (worth: 300, principle: -600, by_law: 2, by_country: 4),
+    // Months a promise binds, and those to propose the law promised.
+    months: (kept: 24, law: 12),
+    // A broken promise: legitimacy it takes, per mille, and years until it is forgotten.
+    broken: (legitimacy: 50, years: 5),
+    // The public works each group asks for. Officials, churches and the military ask for none.
+    works: [
+        (group: "landed_estates", works: Infrastructure),
+        (group: "peasantry", works: Health),
+        (group: "workers", works: Housing),
+        (group: "business", works: Infrastructure),
+        (group: "professional_classes", works: Education),
+    ],
+    // The tax class of each group: 0 lower, 1 middle, 2 upper.
+    taxes: [
+        (group: "landed_estates", class: 2),
+        (group: "peasantry", class: 0),
+        (group: "workers", class: 0),
+        (group: "business", class: 2),
+        (group: "professional_classes", class: 1),
+        (group: "officialdom", class: 1),
+    ],
+)

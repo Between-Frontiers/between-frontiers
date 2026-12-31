@@ -25,6 +25,7 @@ pub mod foreign_capital;
 pub mod foreign_stakes;
 pub mod game;
 pub mod governing;
+pub mod house;
 pub mod history_entries;
 pub mod history_pressure;
 pub mod indicators;

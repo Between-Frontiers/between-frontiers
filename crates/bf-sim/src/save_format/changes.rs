@@ -36,6 +36,11 @@ const ADDED: &[Added] = &[
         field: "tension",
         why: "no state's tension was reckoned; the first month with the switch on reckons it",
     },
+    Added {
+        ty: "GameWorld",
+        field: "house",
+        why: "no house voted the laws; the first day with the switch on seats the player's",
+    },
 ];
 
 /// Fields that only earlier saves have.

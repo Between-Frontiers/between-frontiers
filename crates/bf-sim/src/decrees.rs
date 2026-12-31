@@ -286,7 +286,7 @@ impl DecreesSetup {
         }
         let stand = stances(p, s, country, law);
         let against = |g: usize| stand.get(g).is_some_and(|x| x.total < 0);
-        let seated = world.governing.groups(country);
+        let seated = &crate::house::seated(world, &world.house, country);
         let (outside, inside, rulers) = Self::sides(world, seated, country, against);
         let votes = governing.votes(s, country);
         let payers = if votes { outside } else { rulers };
@@ -314,7 +314,7 @@ impl DecreesSetup {
         d: &Decree,
     ) -> Option<Confirmation> {
         let c = usize::from(d.country);
-        let seated = world.governing.groups(c);
+        let seated = &crate::house::seated(world, &world.house, c);
         if seated.is_empty() {
             return None;
         }
@@ -337,8 +337,12 @@ impl DecreesSetup {
         d: &Decree,
         date: Date,
     ) -> bool {
-        (bills.read(governing, p, world, d.country.into(), d.before.into(), date))
-            .is_none_or(|back| back.support + back.street <= 0)
+        (bills.read(governing, p, world, d.country.into(), d.before.into(), date)).is_none_or(
+            |back| match back.vote {
+                Some(_) => !back.passes(),
+                None => back.support + back.street <= 0,
+            },
+        )
     }
 
     /// The decrees on `date`: those whose law changed by another way end at no cost, and on the
