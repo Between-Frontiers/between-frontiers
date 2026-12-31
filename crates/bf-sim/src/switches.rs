@@ -2014,6 +2014,15 @@ rules! {
         /// See `docs/war.pt-BR.md`, `data/diplomacy/relations.ron`.
         Settled war_memory = false,
             "A memória da guerra: o país lembra os mortos e a terra ocupada por um inimigo; a lembrança some com a geração que viveu a guerra e pesa na hostilidade e no revisionismo.";
+        /// A war wakes the colonies (`borders::independence::Push`, docs/borders.pt-BR.md, "A guerra
+        /// acorda a colônia"): a movement that has its cause gains support each January by the
+        /// largest of three: the memory of war of its metropole or its own, the reserve the
+        /// metropole called up in a war between states, and the exits of the last ten years in its
+        /// theatre. Read only with `independence`; the memory needs `war_memory`, the theatre the
+        /// file of theatres. Off: only the movement's own pace.
+        /// See `data/borders/independence.ron`.
+        Experiment war_wakes_colonies = false,
+            "Independência: a guerra acelera o movimento onde a causa já existe. A cada janeiro ele ganha apoio pela maior de três coisas: a metrópole saiu gasta da guerra ou a própria colônia foi ocupada; a metrópole chamou a reserva para uma guerra entre Estados; ou vizinhos do mesmo teatro saíram nos últimos dez anos. Domínio e colônia sem causa não ganham nada. Desligada, o movimento só anda no seu próprio ritmo.";
         /// Who still wants the war (`war::will`, docs/treaties.pt-BR.md, "Quem ainda quer a guerra"), with
         /// `negotiation` and `coalition_peace`: the end of the war weighs only in the answer of a
         /// government that wants out (fallen, its support spent, its forces far below the enemy's).

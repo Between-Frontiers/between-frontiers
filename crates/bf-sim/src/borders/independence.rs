@@ -72,6 +72,23 @@ pub struct IndependenceRules {
     /// The support by community (switch `community_support`, section 12).
     #[serde(default)]
     pub community: CommunityRules,
+    /// What a war adds to the movements (switch `war_wakes_colonies`).
+    #[serde(default)]
+    pub wake: WakeRules,
+}
+
+/// What a war adds to the support of a movement that has its cause
+/// (`Switches::war_wakes_colonies`; docs/borders.pt-BR.md, "A guerra acorda a colônia").
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WakeRules {
+    /// Support a year at a whole push, per mille.
+    pub rate: u16,
+    /// The push of a metropole at war with all its reserve called up, per mille.
+    pub promise: u16,
+    /// The push of a theatre whose dependent people have all left in the last years, per mille.
+    pub example: u16,
+    /// How many years an exit is an example.
+    pub example_years: u16,
 }
 
 /// What the metropole answers.
@@ -130,6 +147,10 @@ pub struct Unit {
     /// Per mille of the unit's people mobilized.
     pub mobilized: u16,
     pub demand: Option<Demand>,
+    /// What the unit remembers of its own people under an enemy, per mille
+    /// (`Switches::war_wakes_colonies`); 0 while the switch is off.
+    #[serde(default)]
+    pub seized: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -213,6 +234,10 @@ impl laplace_schelling::hash::HashState for IndependenceState {
                     }
                 }
             }
+            if u.seized > 0 {
+                h.write_str("seized");
+                h.write_u16(u.seized);
+            }
         }
         h.write_len(self.history.len());
         for r in &self.history {
@@ -285,6 +310,179 @@ pub struct IndependenceSetup {
     )>,
     /// `Switches::subjects_break_away`: the subject countries are units too ([`subject_units`]).
     pub subjects: bool,
+    /// `Switches::war_wakes_colonies`; `None` while it is off.
+    pub wake: Option<Arc<WakeSetup>>,
+}
+
+/// What [`Push`] reads besides the world.
+#[derive(Clone, Debug)]
+pub struct WakeSetup {
+    pub military: crate::war::Military,
+    pub theatres: Arc<crate::war::theatres::Theatres>,
+}
+
+/// What pushes a unit in a year, each per mille of a whole push. They do not add up: the largest
+/// is the push.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Push {
+    /// The larger memory of war: the metropole's (its dead, its people under the enemy), the
+    /// unit's own people under an enemy, or a subject country's own.
+    pub spent: u16,
+    /// The metropole is at war with another state and calls up its reserve.
+    pub promise: u16,
+    /// The share of the theatre's dependent people who left in the last years.
+    pub example: u16,
+}
+
+impl Push {
+    pub fn whole(&self) -> u16 {
+        self.spent.max(self.promise).max(self.example).min(1000)
+    }
+
+    /// The support it adds in a year, per mille.
+    pub fn support(&self, rules: &WakeRules) -> u16 {
+        (u32::from(rules.rate) * u32::from(self.whole()) / 1000) as u16
+    }
+}
+
+/// The share of the unit's people under an enemy of its owner today, per mille.
+fn under_enemy(world: &GameWorld, u: &Unit) -> u16 {
+    let home = country_of(world, u).map_or(u.owner, |c| c as u16);
+    let (mut all, mut taken) = (0i64, 0i64);
+    for &ri in &u.regions {
+        let p = world.econ.regions[ri as usize].population();
+        all += p;
+        if world.war.fighting.controller(ri, home) != home {
+            taken += p;
+        }
+    }
+    if all > 0 {
+        (taken * 1000 / all).clamp(0, 1000) as u16
+    } else {
+        0
+    }
+}
+
+/// The people of each theatre who left an owner in the last `years` years, and those who still
+/// depend on one (a dominion does neither).
+fn exits_by_theatre(
+    setup: &IndependenceSetup,
+    theatres: &crate::war::theatres::Theatres,
+    world: &GameWorld,
+    units: &[Unit],
+    year: i32,
+    years: u16,
+) -> BTreeMap<u8, (i64, i64)> {
+    let mut out: BTreeMap<u8, (i64, i64)> = BTreeMap::new();
+    let mut dependent = BTreeSet::new();
+    let regions = &world.econ.regions;
+    for u in units {
+        if setup.bond_in(world, &u.key) == Some(SubjectKind::Dominion) {
+            continue;
+        }
+        for &ri in &u.regions {
+            let r = &regions[ri as usize];
+            if let Some(t) = theatres.of(r.state)
+                && dependent.insert(r.state)
+            {
+                out.entry(t).or_default().1 += r.population();
+            }
+        }
+    }
+    let mut left = BTreeSet::new();
+    for x in &world.independence.history {
+        if x.how == How::Dominion || year - x.date.year > i32::from(years) {
+            continue;
+        }
+        let candidate = setup
+            .borders
+            .candidates
+            .countries
+            .iter()
+            .find(|c| c.tag == x.unit);
+        if let Some(c) = candidate {
+            left.extend(
+                c.states
+                    .iter()
+                    .filter_map(|s| setup.borders.state_ids.get(s)),
+            );
+        }
+        if let Some(m) = world.countries.iter().position(|(_, c)| c.tag == x.unit) {
+            left.extend(
+                regions
+                    .iter()
+                    .filter(|r| usize::from(r.market) == m && !r.colony)
+                    .map(|r| r.state),
+            );
+        }
+    }
+    for r in regions {
+        if left.contains(&r.state)
+            && !dependent.contains(&r.state)
+            && let Some(t) = theatres.of(r.state)
+        {
+            out.entry(t).or_default().0 += r.population();
+        }
+    }
+    out
+}
+
+/// The push of `u` this year; `exits` is [`exits_by_theatre`].
+fn push_of(
+    rules: &WakeRules,
+    wake: &WakeSetup,
+    world: &GameWorld,
+    u: &Unit,
+    exits: &BTreeMap<u8, (i64, i64)>,
+) -> Push {
+    let memory = |c: u16| {
+        let pairs = world.war_memory.pairs.iter();
+        let term = pairs.filter(|m| m.country == c).map(|m| m.term()).max();
+        term.unwrap_or(0).clamp(0, 1000) as u16
+    };
+    let own = country_of(world, u).map_or(0, |c| memory(c as u16));
+    // A war against another state: a colonial war is not a promise to the colonies.
+    let at_war = world.war.conflicts.wars.iter().any(|w| {
+        (w.side_a.contains(&u.owner) || w.side_b.contains(&u.owner))
+            && !world.war.colonial.iter().any(|k| k.war == w.id)
+    });
+    let called = world
+        .war
+        .countries
+        .get(usize::from(u.owner))
+        .filter(|_| at_war)
+        .map_or(0, |c| crate::war::levels::called_share(&wake.military, c));
+    let mut here: BTreeMap<u8, i64> = BTreeMap::new();
+    for &ri in &u.regions {
+        let r = &world.econ.regions[ri as usize];
+        if let Some(t) = wake.theatres.of(r.state) {
+            *here.entry(t).or_default() += r.population();
+        }
+    }
+    let theatre = here
+        .iter()
+        .max_by_key(|&(t, p)| (*p, std::cmp::Reverse(*t)));
+    let gone = theatre
+        .and_then(|(t, _)| exits.get(t))
+        .filter(|(left, _)| *left > 0)
+        .map_or(0, |&(left, stay)| left * 1000 / (left + stay));
+    Push {
+        spent: memory(u.owner).max(own).max(u.seized),
+        promise: (called.min(1000) * u32::from(rules.promise) / 1000) as u16,
+        example: (gone * i64::from(rules.example) / 1000) as u16,
+    }
+}
+
+/// The push of `u` as the world stands, for the screens and the measures; zero with the switch
+/// off.
+pub fn push(setup: &IndependenceSetup, world: &GameWorld, u: &Unit, year: i32) -> Push {
+    let Some(w) = &setup.wake else {
+        return Push::default();
+    };
+    let rules = &setup.rules.wake;
+    let units = &world.independence.units;
+    let exits = exits_by_theatre(setup, &w.theatres, world, units, year, rules.example_years);
+    push_of(rules, w, world, u, &exits)
 }
 
 impl IndependenceSetup {
@@ -419,6 +617,7 @@ pub fn units_of(setup: &IndependenceSetup, world: &GameWorld, previous: &[Unit])
             movement: old.map(|u| u.movement).unwrap_or_default(),
             mobilized: old.map_or(0, |u| u.mobilized),
             demand: old.and_then(|u| u.demand.clone()),
+            seized: old.map_or(0, |u| u.seized),
         });
     }
     if setup.subjects {
@@ -475,6 +674,7 @@ fn subject_units(
             movement: old.map(|u| u.movement).unwrap_or_default(),
             mobilized: old.map_or(0, |u| u.mobilized),
             demand: old.and_then(|u| u.demand.clone()),
+            seized: old.map_or(0, |u| u.seized),
         });
     }
 }
@@ -598,9 +798,13 @@ fn advance(
     effects: &[i32],
     legitimacy: i32,
     self_rule: Option<SelfRule>,
+    woken: u16,
 ) -> u16 {
     let (pressure, weakest) = cause(kind, f, row, effects, legitimacy, self_rule);
     st.support = grow(kind, st.support, pressure, 1_000_000);
+    if pressure > 0 {
+        st.support = (st.support + woken).min(1000);
+    }
     st.pressure = pressure as u16;
     st.weakest = weakest;
     mobilized(f, row, st.support)
@@ -1187,7 +1391,7 @@ impl System<GameWorld> for IndependenceSystem {
         } else {
             Access::new()
         };
-        access
+        let access = access
             .read(crate::econ::week::ECON)
             .read(crate::polity::POLITY)
             .write(crate::polity::POLITY)
@@ -1196,7 +1400,12 @@ impl System<GameWorld> for IndependenceSystem {
             .read(crate::borders::op::BORDERS)
             .write(crate::borders::op::BORDERS)
             .read(INDEPENDENCE)
-            .write(INDEPENDENCE)
+            .write(INDEPENDENCE);
+        if self.setup.wake.is_some() {
+            access.read(crate::war::state::WAR)
+        } else {
+            access
+        }
     }
 
     fn compute(&self, ctx: &TickCtx, world: &GameWorld) -> Changes {
@@ -1301,10 +1510,25 @@ impl System<GameWorld> for IndependenceSystem {
                             .map(|m| m.state.clone())
                     })
                 });
+            let wake = &s.rules.wake;
+            let exits = s.wake.as_ref().map(|w| {
+                let year = date.year;
+                exits_by_theatre(s, &w.theatres, world, &units, year, wake.example_years)
+            });
             for u in units.iter_mut() {
                 if gone.contains(&u.key) {
                     continue;
                 }
+                let woken = match (&s.wake, &exits, kind_ix) {
+                    (Some(w), Some(exits), Some(k)) => {
+                        // The unit's own memory falls by the movement's half-life.
+                        let half = 1000 * u32::from(p.movements[k].persistence.max(1));
+                        let fall = (u32::from(u.seized) * 693).div_ceil(half) as u16;
+                        u.seized = (u.seized - fall.min(u.seized)).max(under_enemy(world, u));
+                        push_of(wake, w, world, u, exits).support(wake)
+                    }
+                    _ => 0,
+                };
                 let o = usize::from(u.owner);
                 let Some(k) = kind_ix else { break };
                 let kind = &p.movements[k];
@@ -1352,6 +1576,7 @@ impl System<GameWorld> for IndependenceSystem {
                                 .map(|(_, id)| *id)
                                 .collect(),
                             initial.as_deref(),
+                            woken,
                         );
                         community_out.units.insert(u.key.clone(), lines);
                         m
@@ -1364,6 +1589,7 @@ impl System<GameWorld> for IndependenceSystem {
                         &effects,
                         legitimacy,
                         s.self_rule,
+                        woken,
                     ),
                 };
                 let m = *materials
@@ -1986,6 +2212,7 @@ pub(crate) fn community_year(
     row: &[u16; P],
     legitimacy: i32,
     self_rule: Option<SelfRule>,
+    woken: u16,
     proximity: impl Fn(CommunityId, CommunityId) -> u16,
 ) -> (u16, u16, u8) {
     let orgs: Vec<(CommunityId, u16)> = lines.iter().map(|l| (l.id, l.organization)).collect();
@@ -2013,6 +2240,13 @@ pub(crate) fn community_year(
                 + i64::from(l.carry);
             l.support = (i64::from(l.support) + ppm / 1000).clamp(0, 1000) as u16;
             l.carry = (ppm % 1000) as u16;
+        }
+        // What the war adds is not the movement's own pace: the reach does not slow it, the loyal
+        // organization does. The parties and militias born of it stay as organization.
+        if woken > 0 && pressure > 0 {
+            let more = (u32::from(woken) * (1000 - u32::from(l.rival.min(1000))) / 1000) as u16;
+            l.support = (l.support + more).min(1000);
+            l.organization = l.organization.max((l.organization + more).min(l.support));
         }
         // The organization follows the support at the pace of the reach: a community far from
         // the core organizes slowly, and stays slow (CM1, CM2).
@@ -2083,6 +2317,7 @@ impl IndependenceSystem {
         previous: Option<&Vec<CommunitySupport>>,
         granted: &BTreeSet<CommunityId>,
         initial: Option<&[crate::demography::communities::RegionRows]>,
+        woken: u16,
     ) -> (u16, Vec<CommunitySupport>) {
         let s = &self.setup;
         let p = &*s.politics;
@@ -2202,6 +2437,7 @@ impl IndependenceSystem {
             &row,
             legitimacy,
             s.self_rule,
+            woken,
             |a, b| cs.proximity(rules, a, b),
         );
         u.movement.support = support;
@@ -2312,7 +2548,7 @@ mod community_tests {
         let ten = |fx: &[i32], pace| {
             let mut st = MovementState::default();
             for _ in 0..10 {
-                advance(&k, &mut st, &f, &row, fx, 1000, rule(pace));
+                advance(&k, &mut st, &f, &row, fx, 1000, rule(pace), 0);
             }
             st.support
         };
@@ -2340,7 +2576,7 @@ mod community_tests {
         let mut today = MovementState::default();
         let mut lines = vec![CommunitySupport::default()];
         for _ in 0..40 {
-            advance(&k, &mut today, &f, &row, &[], 1000, None);
+            advance(&k, &mut today, &f, &row, &[], 1000, None, 0);
             let (s, p, w) = community_year(
                 &k,
                 &neutral(),
@@ -2350,6 +2586,7 @@ mod community_tests {
                 &row,
                 1000,
                 None,
+                0,
                 |_, _| 1000,
             );
             assert_eq!((s, p, w), (today.support, today.pressure, today.weakest));
@@ -2377,7 +2614,7 @@ mod community_tests {
             })
             .collect();
         for _ in 0..40 {
-            advance(&k, &mut today, &whole, &row, &[], 1000, None);
+            advance(&k, &mut today, &whole, &row, &[], 1000, None, 0);
             let (s, _, _) = community_year(
                 &k,
                 &neutral(),
@@ -2387,6 +2624,7 @@ mod community_tests {
                 &row,
                 1000,
                 None,
+                0,
                 |_, _| 300,
             );
             assert!(s.abs_diff(today.support) <= 1, "{s} {}", today.support);
@@ -2440,6 +2678,7 @@ mod community_tests {
             &row,
             1000,
             None,
+            0,
             prox,
         );
         assert!(lines[0].support > lines[1].support, "{lines:?}");
@@ -2460,8 +2699,80 @@ mod community_tests {
             &row,
             1000,
             None,
+            0,
             |_, _| 1000,
         );
         assert!(c[0].support < 500);
+    }
+
+    /// What a war adds comes on top of the pace, the reach does not slow it and the loyal
+    /// organization does; without a cause there is nothing to wake.
+    #[test]
+    fn the_war_adds_where_there_is_a_cause() {
+        let k = kind();
+        let row = recruits(&k);
+        let year = |literacy: i128, rival: u16, woken: u16| {
+            let mut lines = vec![CommunitySupport {
+                support: 100,
+                rival,
+                ..Default::default()
+            }];
+            let f = facts(1_000_000, literacy);
+            community_year(
+                &k,
+                &CommunityRules::default(),
+                &mut lines,
+                std::slice::from_ref(&f),
+                &[Vec::new()],
+                &row,
+                1000,
+                None,
+                woken,
+                |_, _| 1000,
+            );
+            (lines[0].support, lines[0].organization)
+        };
+        assert_eq!(year(400, 0, 25).0, year(400, 0, 0).0 + 25);
+        assert_eq!(year(400, 500, 24).0, year(400, 500, 0).0 + 12);
+        assert!(year(400, 0, 25).1 >= year(400, 0, 0).1 + 20);
+        assert_eq!(year(0, 0, 25), year(0, 0, 0));
+        let alone = |literacy, woken| {
+            let mut st = MovementState {
+                support: 100,
+                ..Default::default()
+            };
+            let f = facts(1_000_000, literacy);
+            advance(&k, &mut st, &f, &row, &[], 1000, None, woken);
+            st.support
+        };
+        assert_eq!(alone(400, 25), alone(400, 0) + 25);
+        assert_eq!(alone(0, 25), alone(0, 0));
+    }
+
+    /// The largest of the three is the push, not their sum; the dose of 25 a year.
+    #[test]
+    fn the_largest_push_counts() {
+        let rules = WakeRules {
+            rate: 25,
+            promise: 500,
+            example: 300,
+            example_years: 10,
+        };
+        let of = |spent, promise, example| {
+            Push {
+                spent,
+                promise,
+                example,
+            }
+            .support(&rules)
+        };
+        assert_eq!(of(1000, 500, 300), 25);
+        assert_eq!(of(1000, 0, 0), 25);
+        assert_eq!(of(0, 500, 300), of(0, 500, 0));
+        assert_eq!(of(0, 0, 300), 7);
+        assert_eq!(of(0, 0, 0), 0);
+        // Neither the promise of six years nor a whole theatre's example of ten takes a unit from
+        // nothing to the demand (80).
+        assert!(6 * of(0, 500, 0) < 80 && 10 * of(0, 0, 300) < 80);
     }
 }

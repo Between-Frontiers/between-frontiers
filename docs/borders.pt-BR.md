@@ -1526,6 +1526,26 @@ dependente em 1945: 796 milhões com o Raj, 373 milhões sem ele.
 A regra só abre a porta: sem outro empurrão, o Raj chega a 1961 com 37 por mil do povo mobilizado, e
 a exigência começa em 80. Os seis domínios não tiveram causa em nenhum ano.
 
+### A guerra acorda a colônia (chave `war_wakes_colonies`, 2026-12-31, desligada)
+
+Sem esta regra, só a causa interna move a colônia, e uma guerra mundial não muda nada nela. Com ela,
+a unidade **que já tem causa** ganha apoio a cada 2 de janeiro, além do seu ritmo:
+`25 × empurrão ÷ 1000` por mil. O empurrão é a **maior** de três parcelas, não a soma.
+
+| Parcela | O que mede | Máximo |
+|---|---|---|
+| Exército gasto | a memória de guerra da metrópole (mortos ou povo sob o inimigo) ou a ocupação da própria unidade, que ela lembra com a meia-vida do movimento | 1000 |
+| Promessa | a parte da reserva que a metrópole chamou, numa guerra entre Estados | 500 |
+| Exemplo | a parte do povo dependente do mesmo teatro que saiu nos últimos dez anos | 300 |
+
+- **A dose** saiu de contas feitas antes da medida: a Indonésia foi da ocupação (1942) à ruptura (1949)
+  em perto de oito anos, e a ruptura pede 200 por mil. A promessa em seis anos e o exemplo em dez
+  ficam abaixo dos 80 do pedido: nenhum dos dois leva sozinho uma unidade do zero até ele.
+- **Comunidades** (seção 12): a parcela não passa pelo alcance da organização, e a organização leal a
+  reduz. A organização do movimento sobe junto, até o apoio.
+- **Limites:** o jogo não recruta soldado na colônia, e a reserva chamada pela metrópole faz de sinal.
+  A ocupação é lida uma vez por ano.
+
 ## 12. Apoio ao movimento por comunidade (para a guerra colonial; decisões CM1 a CM5 tomadas em 2026-12-01)
 
 **Para que serve.** A guerra colonial precisa saber quem, dentro da colônia, apoia o movimento e

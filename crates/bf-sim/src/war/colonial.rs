@@ -1283,6 +1283,7 @@ pub fn reconquered(setup: &ColonialSetup, world: &mut GameWorld) {
             },
             mobilized: support,
             demand: None,
+            seized: at.map_or(0, |i| units[i].seized),
         };
         match at {
             Some(i) => units[i] = u,
