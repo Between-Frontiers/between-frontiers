@@ -12,6 +12,8 @@ mod troops_case;
 #[path = "common/war_case.rs"]
 mod war_case;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use bf_client::screens::troops::Lens;
 use bf_client::troops_view::{Spot, units};
 use bf_sim::game::Session;
@@ -52,7 +54,10 @@ fn says(h: &H, part: &str) -> bool {
 }
 
 fn opened(s: &Session, tag: &str, locale: &str, at: Option<Spot>) -> (H, std::path::PathBuf) {
-    let name = format!("bf-troops-{tag}-{locale}-{}", std::process::id());
+    // The tests run side by side: a folder for each campaign, or one erases the other's.
+    static OPENED: AtomicUsize = AtomicUsize::new(0);
+    let nth = OPENED.fetch_add(1, Ordering::Relaxed);
+    let name = format!("bf-troops-{}-{nth}", std::process::id());
     let user = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&user);
     let mut h = app(user.clone(), locale, egui::vec2(1600.0, 900.0));
