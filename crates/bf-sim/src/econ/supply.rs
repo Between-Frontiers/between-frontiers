@@ -195,8 +195,9 @@ impl Deliveries {
         let mut order: Vec<usize> = (0..sent.len()).collect();
         order.sort_by_key(|&i| (sent[i].seller, sent[i].good, i));
         let (mut parts, mut rest) = (Vec::new(), Vec::new());
-        for same in order
-            .chunk_by(|&a, &b| (sent[a].seller, sent[a].good) == (sent[b].seller, sent[b].good))
+        // The seller and the good of a lot do not change here: only what it sends does.
+        for same in
+            order.chunk_by(|&a, &b| (due[a].seller, due[a].good) == (due[b].seller, due[b].good))
         {
             let first = sent[same[0]];
             let Some(row) = supply.get(usize::from(first.seller)) else {

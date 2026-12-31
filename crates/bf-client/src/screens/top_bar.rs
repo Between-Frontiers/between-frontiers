@@ -1286,17 +1286,19 @@ fn tooltip(ui: &mut Ui, i18n: &I18n, item: &Item) {
         });
     });
     if let Some(c) = &tip.change {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let ink = match c.good {
-                Some(true) => color::POSITIVE,
-                Some(false) => color::DANGER,
-                None => color::TEXT_MUTED,
-            };
-            ui.label(
-                egui::RichText::new(&c.text)
-                    .font(sans_semibold(size::SMALL))
-                    .color(ink),
-            );
+        let ink = match c.good {
+            Some(true) => color::POSITIVE,
+            Some(false) => color::DANGER,
+            None => color::TEXT_MUTED,
+        };
+        let text = egui::RichText::new(&c.text)
+            .font(sans_semibold(size::SMALL))
+            .color(ink);
+        // In a row: loose in the tip, a line centred in height takes all the screen leaves.
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(text)
+            });
         });
     }
     bf_ui_kit::divider(ui);
@@ -1983,6 +1985,120 @@ mod tests {
         let t = figure_series(&i18n, &paced(vec![1.0e9, 1.1e9]), 0, Figure::Gdp).expect("a chart");
         assert_eq!(t.points.len(), 2);
         assert_eq!(t.points[1].0 - t.points[0].0, 1);
+    }
+
+    /// The tip of a figure as the bar builds it, at an age of the campaign.
+    fn tip_of(i18n: &I18n, table: &crate::world::FigureTable, which: Figure) -> Item {
+        let tip = Tip {
+            title: "Figure".into(),
+            value: "US$ 118 bi".into(),
+            summary: vec!["What it is".into()],
+            breakdown: vec![("Part".into(), "1".into()), ("Place".into(), "2nd".into())],
+            footer: vec!["Where it comes from".into()],
+            series: figure_series(i18n, table, 0, which),
+            change: figure_change(i18n, table, 0, which),
+            chart_first: true,
+        };
+        Item {
+            icon: Icon::Chart,
+            value: tip.value.clone(),
+            bar: None,
+            tip,
+            flow: None,
+        }
+    }
+
+    /// With the change written under the value, the tip is as tall as what it holds, and its last
+    /// line is on the screen: on the first days, with months read and with years closed.
+    #[test]
+    fn a_tip_with_a_change_is_as_tall_as_what_it_holds() {
+        use egui_kittest::kittest::{Queryable, by};
+        let year = |k: i32| crate::live::YearPoint {
+            year: 1925 + k,
+            population: 30.0e6 + 1.0e5 * f64::from(k),
+            gdp: 1.0e11 + 1.0e9 * f64::from(k),
+            literacy: 0.3 + 0.01 * f64::from(k),
+            urban: 0.2 + 0.01 * f64::from(k),
+            series: None,
+        };
+        let pace = |n: i32| (0..n).map(|k| 1.0e11 + 1.0e9 * f64::from(k)).collect();
+        let mut closed = paced(pace(48));
+        closed.history = vec![(0..4).map(year).collect()];
+        let cases = [
+            ("the first day", paced(pace(1)), vec![Figure::Gdp]),
+            ("two months", paced(pace(2)), vec![Figure::Gdp]),
+            ("a year of months", paced(pace(16)), vec![Figure::Gdp]),
+            (
+                "closed years",
+                closed,
+                vec![
+                    Figure::Gdp,
+                    Figure::GdpPerCapita,
+                    Figure::Population,
+                    Figure::Literacy,
+                    Figure::Urban,
+                ],
+            ),
+        ];
+        let mut out = Vec::new();
+        for (case, table, figures) in &cases {
+            for &which in figures {
+                for size in [Vec2::new(1280.0, 720.0), Vec2::new(1920.0, 1080.0)] {
+                    let i18n = english();
+                    let height = |changed: bool| {
+                        let mut item = tip_of(&i18n, table, which);
+                        let had = item.tip.change.is_some();
+                        if !changed {
+                            item.tip.change = None;
+                        }
+                        let mut h =
+                            egui_kittest::Harness::builder()
+                                .with_size(size)
+                                .build_ui(|ui| {
+                                    bf_ui_kit::theme::install(ui.ctx());
+                                    ui.add_space(40.0);
+                                    ui.button("block")
+                                        .on_hover_ui(|ui| tooltip(ui, &i18n, &item));
+                                });
+                        h.run_steps(3);
+                        let at = h.get_by_label("block").rect().center();
+                        h.event(egui::Event::PointerMoved(at));
+                        for _ in 0..8 {
+                            h.step();
+                        }
+                        let foot = h
+                            .query_all(by().label_contains("Where it comes from"))
+                            .next()
+                            .map(|n| n.rect());
+                        let value = h
+                            .query_all(by().label("US$ 118 bi"))
+                            .next()
+                            .map(|n| n.rect());
+                        (had, value.zip(foot), h.ctx.content_rect())
+                    };
+                    let (had, with, screen) = height(true);
+                    let (_, without, _) = height(false);
+                    // One month has nothing to compare with.
+                    let first = *case == "the first day";
+                    let case = format!("{case}, {size}");
+                    if had == first {
+                        out.push(format!("{case}: change {had}"));
+                    }
+                    let (Some((top, foot)), Some((top0, foot0))) = (with, without) else {
+                        out.push(format!("{case}: no tip, or no sources in it"));
+                        continue;
+                    };
+                    if !screen.contains_rect(foot) || !screen.contains_rect(top) {
+                        out.push(format!("{case}: from {top:?} to {foot:?}"));
+                    }
+                    let taller = (foot.bottom() - top.top()) - (foot0.bottom() - top0.top());
+                    if !(0.0..=28.0).contains(&taller) {
+                        out.push(format!("{case}: the change takes {taller} of height"));
+                    }
+                }
+            }
+        }
+        assert!(out.is_empty(), "{}", out.join("\n"));
     }
 
     #[test]

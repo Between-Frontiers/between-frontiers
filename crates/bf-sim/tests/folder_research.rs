@@ -12,7 +12,7 @@ use bf_sim::data::GameData;
 use bf_sim::delegation::{Lever, Motive, NO_FOCUS, taken};
 use bf_sim::econ::public::DEFAULT_PRIORITY;
 use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use bf_sim::treaty::Proposal;
 use bf_sim::war::crisis::War;
 use bf_sim::war::mobilise::{AiMobilise, MobiliseSetup};
@@ -288,7 +288,7 @@ fn what_was_set_before_these_folders_is_the_players() {
     let ci = index(&w, TAG);
     assert!(w.delegation.country.is_some(), "the folders are open");
     let old = |w: &GameWorld| {
-        let mut b = before_126(w, encode_world(w, None).unwrap());
+        let mut b = before_126(w, encode_world_postcard(w, None).unwrap());
         let at = WORLD_MAGIC.len();
         b[at..at + 4].copy_from_slice(&105u32.to_le_bytes());
         decode_world(&b).unwrap()

@@ -9,7 +9,7 @@ use bf_sim::data::GameData;
 use bf_sim::econ::prof;
 use bf_sim::econ::week::own_food_value;
 use bf_sim::game::{GameWorld, Session};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world};
+use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
 use laplace_schelling::hash::hash_of;
 use laplace_schelling::{Date, Fixed};
 use old_war::before_126;
@@ -61,7 +61,7 @@ fn a_save_keeps_who_lost_a_living() {
     let mut w = run("", Date::new(1925, 1, 9));
     // What is kept only to be shown (110) is not empty: the armies of January.
     w.records = Default::default();
-    let mut b = before_126(&w, encode_world(&w, None).unwrap());
+    let mut b = before_126(&w, encode_world_postcard(&w, None).unwrap());
     // The empty pace of the tractor (100), monuments (99), land of the farms (98), custom of small families (97), rivalry (96), training (95), land's pay (94), rearmament (93), tension (92), claim memory (91), remainders (90), mood (89), shares (88) and livings (87).
     assert_eq!(std::array::from_fn(|_| b.pop()), [Some(0); 14]);
     let at = WORLD_MAGIC.len();
