@@ -1119,6 +1119,7 @@ impl GameData {
                 switches.banking_law,
                 switches.unemployment_law_apart,
                 switches.anti_war,
+                switches.regime_contrast,
             );
             let mut politics = Politics::build(
                 &laws,
@@ -1878,6 +1879,7 @@ impl GameData {
                             )
                         }),
                     by_people: switches.account_by_people,
+                    subjects: switches.subjects_break_away,
                     full_value: colonial_rules
                         .as_ref()
                         .filter(|_| switches.account_full_value && switches.colonial_value)

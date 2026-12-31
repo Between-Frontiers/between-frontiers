@@ -85,7 +85,7 @@ pub fn read(
                 .and_then(|u| bf_sim::borders::independence::world_colonial_part(setup, world, u))
                 .map(|x| x.to_f64_lossy());
             let bond = setup
-                .bond_of(&view.unit)
+                .bond_in(world, &view.unit)
                 .map(|k| (k, setup.granted(world, owner, &view.unit)));
             let debt = borders
                 .filter(|b| b.secession_debt)
