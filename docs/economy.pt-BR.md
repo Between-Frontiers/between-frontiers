@@ -559,7 +559,8 @@ até o governo desistir. O que já foi vendido não volta. O código é `econ/st
   outro, menos o desgaste.
 - **Mínimo do vendedor:** em milésimos desse custo, 100 por padrão (valor de projeto). Abaixo dele, o
   lote do mês espera. Com prejuízo não há comprador.
-- **Ritmo:** no dia 9 de cada mês, um doze avos do pedido, no mínimo um nível, ao preço do mês.
+- **Ritmo:** no dia 7 de cada mês, um doze avos do pedido, no mínimo um nível, ao preço do mês. É a
+  véspera das obras novas do fundo, que gastam todo o dinheiro livre que acham.
 - **Comprador:** o fundo de investimento do país, com no máximo metade do que lhe sobra depois das
   obras prometidas e do que o medo segura. Sem dinheiro para um nível, espera. Pedidos do mesmo país
   são atendidos na ordem em que foram feitos.

@@ -81,7 +81,7 @@ fn read(d: &GameData, w: &GameWorld, ri: usize, kind: u16, floor: u16) -> Readin
 
 fn month(d: &GameData, w: &mut GameWorld) {
     let ctx = TickCtx {
-        date: Date::new(1925, 2, 9),
+        date: Date::new(1925, 2, 7),
         tick: 1,
         seed: 7,
         stream: 0,
@@ -191,7 +191,7 @@ fn played(on: bool, cancel: bool) -> (i64, bool) {
         s.submit(sell(0));
     }
     for month in 3..=4 {
-        s.sim.run_until(Date::new(1925, month, 9));
+        s.sim.run_until(Date::new(1925, month, 7));
         let w = s.world();
         let (mi, r) = (market(w, ri), read(&d, w, ri, kind, 0));
         let m = &w.econ.markets[mi];

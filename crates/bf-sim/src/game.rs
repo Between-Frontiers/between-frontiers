@@ -5532,7 +5532,7 @@ pub fn schedule_with_diag(
             scarcity: switches.wage_by_scarcity,
             builder_from_goods: switches.builder_from_goods,
         });
-        // The state's levels on sale, with what the fund has left after its works.
+        // The state's levels on sale, the day before the fund's new works.
         if switches.state_sales && switches.state_industry {
             s.add(crate::econ::state_sales::StateSalesMonth {
                 rule: crate::econ::state_sales::SaleRule::new(

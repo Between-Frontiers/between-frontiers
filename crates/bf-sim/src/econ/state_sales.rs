@@ -631,7 +631,8 @@ fn priced(yearly: Fixed, least: Fixed, rebuild: Fixed) -> Fixed {
     }
 }
 
-/// Once a month, the day after the fund starts its new works: each open order sells its lot.
+/// Once a month, the day before the fund starts its new works, which take all the money they find:
+/// each open order sells its lot.
 pub struct StateSalesMonth {
     pub rule: SaleRule,
 }
@@ -653,7 +654,7 @@ impl System<GameWorld> for StateSalesMonth {
         "economy-state-sales"
     }
     fn cadence(&self) -> Cadence {
-        Cadence::Monthly { day: 9 }
+        Cadence::Monthly { day: 7 }
     }
     fn access(&self) -> Access {
         Access::new().read(ECON).write(ECON)
