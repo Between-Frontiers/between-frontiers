@@ -1984,6 +1984,34 @@ impl System<GameWorld> for Investment {
             free.push(budget.max(Fixed::ZERO));
             if gate.is_some_and(|g| g.0 == mi) {
                 eprintln!("fund,{},{},{},{}", ymd.year, ymd.month, m.pool, budget);
+                // What the fund already promised, by good: money, still to buy, demand, supply, price.
+                for (g, q) in m.construction.iter().enumerate() {
+                    let money = *q * m.price[g];
+                    if money > Fixed::from_int(1_000_000) {
+                        eprintln!(
+                            "owed,{},{},{},{money},{q},{},{},{},{},{}",
+                            ymd.year,
+                            ymd.month,
+                            cat.goods[g].key,
+                            m.demand[g],
+                            m.supply[g],
+                            m.price[g],
+                            cat.goods[g].base_price,
+                            m.buy_ratio[g]
+                        );
+                    }
+                }
+                let points: Fixed = m.queue.iter().filter(|p| !p.public).map(|p| p.left).sum();
+                let public: Fixed = m.queue.iter().filter(|p| p.public).map(|p| p.left).sum();
+                let price = construction.map_or(Fixed::ZERO, |c| m.price[usize::from(c)]);
+                let made = construction.map_or(Fixed::ZERO, |c| m.supply[usize::from(c)]);
+                eprintln!(
+                    "queue,{},{},{},{points},{public},{},{made}",
+                    ymd.year,
+                    ymd.month,
+                    m.queue.len(),
+                    points * price
+                );
             }
             // Highest return first; ties by region then kind, so the order never depends on threads.
             list.sort_by(|a, b| {
@@ -1991,6 +2019,20 @@ impl System<GameWorld> for Investment {
                     .then(a.1.region.cmp(&b.1.region))
                     .then(a.1.kind.cmp(&b.1.kind))
             });
+            if gate.is_some_and(|g| g.0 == mi) {
+                for (at, (ret, b)) in list.iter().enumerate() {
+                    if at < 12 || usize::from(b.kind) == gate.map_or(0, |g| g.1) {
+                        eprintln!(
+                            "list,{},{},{at},{},{},{ret},{}",
+                            ymd.year,
+                            ymd.month,
+                            b.region,
+                            cat.buildings[usize::from(b.kind)].key,
+                            b.cost
+                        );
+                    }
+                }
+            }
             let mut started = 0;
             let mut waiting = false;
             let mut due = world.power_lines.due_of(mi);
@@ -2051,6 +2093,16 @@ impl System<GameWorld> for Investment {
                     if b.farm.is_some() {
                         *idle = (*idle - n * hands).max(0);
                     }
+                }
+                if gate.is_some_and(|g| g.0 == mi) {
+                    eprintln!(
+                        "start,{},{},{},{},{}",
+                        ymd.year,
+                        ymd.month,
+                        build.region,
+                        cat.buildings[usize::from(build.kind)].key,
+                        build.cost
+                    );
                 }
                 builds.push(build);
                 started += 1;
