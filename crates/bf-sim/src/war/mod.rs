@@ -25,6 +25,7 @@ pub mod calc;
 pub mod casus_belli;
 pub mod catalogue;
 pub mod civil;
+pub mod civil_any;
 pub mod colonial;
 pub mod composition;
 pub mod conscript;

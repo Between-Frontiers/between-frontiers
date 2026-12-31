@@ -1,0 +1,31 @@
+// Between Frontiers: the tension of each state (docs/politics.pt-BR.md, "Tensão por estado";
+// `crate::tension`, switch `state_tension`). DESIGN VALUES, to balance with the measured states.
+// Licence: CC BY-SA 4.0.
+//
+// Every slope is per mille: nothing at `from`, the whole `weight` at `full`. The weights add up to
+// more than 1000; the tension stops there.
+(
+    // Share of the distance to the target covered in a month: half the way in 14 months up, in 23
+    // months down.
+    rise: 50,
+    fall: 30,
+    // Basic needs met: the bound of the movement for the land (movements.ron), down to a quarter.
+    hunger: (from: 650, full: 250, weight: 200),
+    // Landowners' part of the income of the land, whole where half the people live off it.
+    land: (from: 200, full: 600, weight: 200),
+    land_people: 500,
+    // Hardness of the laws (laws.ron: 700 for legal exclusion) × the part of the people they hit.
+    discrimination: (from: 0, full: 700, weight: 200),
+    government: (from: 500, full: 0, weight: 150),
+    // Taxes over the GDP.
+    taxes: (from: 150, full: 400, weight: 100),
+    // Support for the war under way: from the mark where the AI asks for peace to the collapse
+    // (data/military/war.ron).
+    war: (from: 300, full: 100, weight: 100),
+    // Soldiers over the country's people.
+    call_up: (from: 20, full: 100, weight: 50),
+    // The worst neighbour, from the mark of an uprising to open revolt.
+    neighbours: (from: 500, full: 1000, weight: 100),
+    // Unrest, uprising, insurgency.
+    marks: (300, 500, 650),
+)

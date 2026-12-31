@@ -1504,7 +1504,7 @@ pub fn read(
                         account: setup
                             .colonial
                             .as_deref()
-                            .filter(|cs| cs.civil_of(k).is_none())
+                            .filter(|cs| cs.civil_of(world, k).is_none())
                             .and_then(|cs| {
                                 let (value, cost) =
                                     bf_sim::war::colonial::cost_account(cs, world, k)?;

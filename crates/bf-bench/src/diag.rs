@@ -83,6 +83,7 @@ pub fn main() -> Result<(), String> {
             catalogue: cat.clone(),
             tree: None,
             politics: None,
+            tension: None,
             communities: None,
             education: None,
             fertility_1925: None,
