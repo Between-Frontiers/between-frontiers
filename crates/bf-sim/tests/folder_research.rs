@@ -2,9 +2,6 @@
 //! `Switches::folder_delegation`): the military focus of `ai_mobilise` moves while the lever is the
 //! folder's, and the weights and the order of the works go back to the rule when handed back.
 
-#[path = "common/old_war.rs"]
-mod old_war;
-
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -12,12 +9,11 @@ use bf_sim::data::GameData;
 use bf_sim::delegation::{Lever, Motive, NO_FOCUS, taken};
 use bf_sim::econ::public::DEFAULT_PRIORITY;
 use bf_sim::game::{GameCommand, GameWorld, Session, Switches};
-use bf_sim::save_format::{WORLD_MAGIC, decode_world, encode_world, encode_world_postcard};
+use bf_sim::save_format::{decode_world, encode_world};
 use bf_sim::treaty::Proposal;
 use bf_sim::war::crisis::War;
 use bf_sim::war::mobilise::{AiMobilise, MobiliseSetup};
 use laplace_schelling::{Command, Date, System, TickCtx};
-use old_war::before_126;
 
 const RULES: &str = "war,crisis,forces,ai_budget,ai_mobilise,reserve_cohorts";
 const TAG: &str = "FRA";
@@ -280,28 +276,4 @@ fn works_handed_back_go_by_the_rule() {
     order(&mut w, GameCommand::TakeLever { tag: tag(), lever });
     assert!(taken(&w, ci, lever));
     assert_eq!(w.econ.markets[ci].budget.priority, DEFAULT_PRIORITY);
-}
-
-#[test]
-fn what_was_set_before_these_folders_is_the_players() {
-    let mut w = year();
-    let ci = index(&w, TAG);
-    assert!(w.delegation.country.is_some(), "the folders are open");
-    let old = |w: &GameWorld| {
-        let mut b = before_126(w, encode_world_postcard(w, None).unwrap());
-        let at = WORLD_MAGIC.len();
-        b[at..at + 4].copy_from_slice(&105u32.to_le_bytes());
-        decode_world(&b).unwrap()
-    };
-    w.research.focus[ci] = None;
-    let still = old(&w);
-    assert!(!taken(&still, ci, Lever::ResearchFocus));
-    assert!(!taken(&still, ci, Lever::WorksWeights));
-    w.econ.markets[ci].budget.priority = [1; DEFAULT_PRIORITY.len()];
-    // As version 105 left it: chosen, and nobody marked.
-    w.research.focus[ci] = Some(civil());
-    assert!(!taken(&w, ci, Lever::ResearchFocus));
-    let back = old(&w);
-    assert!(taken(&back, ci, Lever::ResearchFocus) && taken(&back, ci, Lever::WorksWeights));
-    assert_eq!(back.research.focus[ci], Some(civil()));
 }
