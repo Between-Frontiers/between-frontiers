@@ -18,11 +18,11 @@ jobs:
           - branch: trem
             sha: 'a047c3697f522639e5054321a24dcd6db0f752cf'
             part: play-sim
-            args: 'test -j 1 -p bf-sim --no-fail-fast --test profiles --test wiki_reference --test even_peace --test forces_1925_join --test order_refusals --test own_offer --test first_year_trade --test march_to_the_line --test west_front_1925 --test pact_by_reach --test war_will --test battles --test contingents --test exact_air_share --test peace_more_land'
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test profiles --test wiki_reference --test even_peace --test forces_1925_join --test order_refusals --test own_offer --test first_year_trade --test march_to_the_line --test west_front_1925 --test pact_by_reach --test war_will --test battles --test contingents --test exact_air_share --test peace_more_land --test order_dates'
           - branch: trem
             sha: 'a047c3697f522639e5054321a24dcd6db0f752cf'
             part: play-client
-            args: 'test -j 1 -p bf-client --no-fail-fast --test desk_objects --test contingents_layout --test counter_own_offer --test front_lines --test occupied_land --test first_month --test newborn_country --test fronts_layout --test refused_order_notice --test strike_reach --test urgent_pause --test order_dates --test peace_table --test loan_on_table --test empty_clause_on_table --test pact_on_table'
+            args: 'test -j 1 -p bf-client --no-fail-fast --test desk_objects --test contingents_layout --test counter_own_offer --test front_lines --test occupied_land --test first_month --test newborn_country --test fronts_layout --test refused_order_notice --test strike_reach --test urgent_pause --test peace_table --test loan_on_table --test empty_clause_on_table --test pact_on_table'
 
     env:
       CARGO_INCREMENTAL: '0'
