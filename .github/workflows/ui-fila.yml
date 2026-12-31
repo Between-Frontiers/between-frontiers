@@ -1,0 +1,121 @@
+name: UI queue
+on:
+  push:
+    branches: [diag/ui-fila]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.branch }} / ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: folders
+            args: 'test --locked -j 2 -p bf-client --no-fail-fast --test one_folder --test exit_layout --test folder_trade_layout --test list_tools --test government_folder --test folders_overview_layout --test desk_objects --test notice_stands --test folder_treasury_layout --test folder_money_layout --test folder_works_layout --test folder_defence_layout'
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: layouts
+            args: 'test --locked -j 2 -p bf-client --no-fail-fast --test layout_matrix --test columns_layout --test contingents_layout --test defence_table_layout --test defence_tabs_layout --test governing_layout --test mood_layout --test law_hold_layout --test land_offer_layout --test long_lists --test hud_edit --test window_bar'
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: screens
+            args: 'test --locked -j 2 -p bf-client --no-fail-fast --test levers_by_folder --test literacy_campaign --test economic_crisis --test economic_crisis_links --test insurance_law_link --test research_queue --test pen_mode --test map_menu --test tax_orders --test first_month --test screen_figures --test front_lines'
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: lens-saves
+            args: 'test --locked -j 2 -p bf-client --no-fail-fast --test build_lens_clicks --test trade_lens_clicks --test campaign_loading --test campaign_rule --test map_pick --test map_pick_places --test drawing_ratchet --test one_panel --test i18n_keys --test player_commands --test bar_links'
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: lib
+            args: 'test --locked -j 2 -p bf-ui-kit -p bf-client --lib'
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: clippy
+            args: 'clippy --locked -j 2 --workspace --all-targets -- -D warnings'
+          - branch: pastas
+            sha: '8e3035879f97cde96b1ebffd495aa278a8c1c052'
+            part: wiki
+            args: 'test --locked -j 2 -p bf-sim --test wiki_reference'
+          - branch: sem-pastas
+            sha: '765b54e0bc5579b5ec91cdd27eb1b2d94b1d5b9b'
+            part: lens-saves
+            args: 'test --locked -j 2 -p bf-client --no-fail-fast --test build_lens_clicks --test trade_lens_clicks --test campaign_loading --test campaign_rule --test map_pick --test map_pick_places --test drawing_ratchet --test one_panel --test i18n_keys --test player_commands --test bar_links'
+          - branch: sem-pastas
+            sha: '765b54e0bc5579b5ec91cdd27eb1b2d94b1d5b9b'
+            part: lib-clippy
+            args: 'clippy --locked -j 2 --workspace --all-targets -- -D warnings'
+
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_TERM_COLOR: never
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_DEBUG: 'false'
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      REV: ${{ matrix.sha }}
+      ARGS: ${{ matrix.args }}
+      EXPECTED: ${{ matrix.expected || '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - name: Verify revision
+        run: test "$(git rev-parse HEAD)" = "$REV"
+      - name: Install client libraries
+        if: contains(matrix.args, 'bf-client') || contains(matrix.args, '--workspace')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: 'false'
+      - name: Run queue command
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -ra args <<< "$ARGS"
+          echo "cargo $ARGS"
+          rc=0
+          cargo "${args[@]}" > "$RUNNER_TEMP/full.log" 2>&1 || rc=$?
+          tail -n 120 "$RUNNER_TEMP/full.log"
+          if ((rc != 0)); then
+            grep -A 12 '^error' "$RUNNER_TEMP/full.log" || true
+            exit "$rc"
+          fi
+          if [[ -n "$EXPECTED" ]]; then
+            grep -Fx "final hash $EXPECTED" "$RUNNER_TEMP/full.log" || {
+              echo "::error::Expected final hash $EXPECTED"
+              exit 1
+            }
+          fi
+      - name: Keep a short diagnostic
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "$REV"
+            echo "cargo $ARGS"
+            echo "status: ${{ job.status }}"
+            if [[ -f "$RUNNER_TEMP/full.log" ]]; then
+              grep -E '^(test result:|final hash |error| +-->|.*panicked at )' "$RUNNER_TEMP/full.log" | head -n 80 || true
+              tail -n 100 "$RUNNER_TEMP/full.log"
+            fi
+          } > "$RUNNER_TEMP/result.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.branch }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/result.log
+          retention-days: 7
+          if-no-files-found: error
