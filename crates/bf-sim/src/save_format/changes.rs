@@ -16,6 +16,11 @@ const ADDED: &[Added] = &[
         why: "no state ordered a technology before the orders existed",
     },
     Added {
+        ty: "Fighting",
+        field: "battles",
+        why: "no save had an open battle: the switch was off in every profile until they were saved",
+    },
+    Added {
         ty: "GameWorld",
         field: "exchange",
         why: "empty while the exchange rate and the tariff do not enter trade, as before the rules",

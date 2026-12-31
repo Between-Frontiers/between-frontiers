@@ -83,6 +83,8 @@ fn schema() -> String {
         bf_sim::decisions::Ordered,
         bf_sim::econ::confidence::ContagionSource,
         bf_sim::strikes::StrikeAnswer,
+        bf_sim::war::battles::BattleKind,
+        bf_sim::war::battles::BattleEnd,
         bf_sim::war::contingents::Stand,
         bf_sim::war::refit::Pace,
         bf_sim::war::refit::Block,
