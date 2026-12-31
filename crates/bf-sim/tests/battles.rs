@@ -136,9 +136,11 @@ fn the_same_losses_on_fewer_divisions() {
             // Up to the first week someone is lost.
             for k in 1..=8 {
                 let c = ix(s.world(), player);
-                let of = |w: &GameWorld| -> BTreeMap<u32, Fixed> {
+                // What each has, and what it is short of: the guard of the border is cut off a
+                // contingent the week the front opens, which takes from both and is no loss.
+                let of = |w: &GameWorld| -> BTreeMap<u32, (Fixed, Fixed)> {
                     (w.contingents.of(c).unwrap().list.iter())
-                        .map(|x| (x.id, x.elements()))
+                        .map(|x| (x.id, (x.elements(), x.full - x.elements())))
                         .collect()
                 };
                 let before = of(s.world());
@@ -165,14 +167,14 @@ fn the_same_losses_on_fewer_divisions() {
         let (off, on) = (run(false), run(true));
         assert_eq!((off.0, &off.1, &off.2), (on.0, &on.1, &on.2), "{player}");
         assert!(off.5.is_empty());
-        let total = |m: &BTreeMap<u32, Fixed>| m.values().copied().sum::<Fixed>();
+        let total = |m: &BTreeMap<u32, (Fixed, Fixed)>| m.values().map(|x| x.0).sum::<Fixed>();
         // The stocks the losses come from differ, and so does the rounding of the refill.
         let apart = (total(&off.4) - total(&on.4)).abs();
         assert!(apart <= Fixed::from_ratio(20, 1000), "{player}: {apart:?}");
         let mut hit = 0;
-        for (id, n) in &on.3 {
-            let now = on.4.get(id).copied().unwrap_or(Fixed::ZERO);
-            if now < *n {
+        for (id, (n, short)) in &on.3 {
+            let now = on.4.get(id).map_or(*n, |x| x.1);
+            if now > *short {
                 assert!(on.5.contains(id), "{player}: {id} lost men in no battle");
                 hit += 1;
             }
