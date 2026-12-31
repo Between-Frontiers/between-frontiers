@@ -4746,8 +4746,8 @@ do jogo mede (`demography::Vital::deaths`, ponderada pelas pessoas de cada regi�
   a mais seria mais uma condição, e o revisionismo ficaria mais difícil, não mais fácil.
 - O antiguerra em paz (a memória das perdas de quem venceu) fica para a fatia seguinte.
 
-**O estado na paz (chave `peace_memory`, desligada; só com `war_memory`).** No dia em que um país sai da sua
-última guerra, `WarMemory::peaces` guarda, por (país, líder do outro lado), a data, o apoio à guerra, as
+**O estado na paz (chave `peace_memory`, desligada; ligada no `play`; só com `war_memory`).**
+No dia em que um país sai da sua última guerra, `WarMemory::peaces` guarda, por (país, líder do outro lado), a data, o apoio à guerra, as
 semanas em guerra e os mortos por milhão. Uma guerra nova contra o mesmo inimigo substitui a anterior. O
 dado não cai com o tempo, entra no hash só com a chave, e nenhuma regra o lê ainda: é a entrada da regra
 "segurar custa mais a quem saiu gasto", das independências. Quem lê usa `WarMemory::peaces_of`. A ocupação

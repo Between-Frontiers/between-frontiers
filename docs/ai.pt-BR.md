@@ -1305,8 +1305,9 @@ valor a uma exigência que já tem outro motivo. Código em `shadow::AiCrisis`, 
   potência do lado mais forte entra do lado mais fraco. O lado precisa chegar com ela a 0,8 da força do
   outro. O ganho é o poder do rival somado ao do que ele tomaria, sobre o próprio, vezes a hostilidade.
 - **Não desistir na primeira semana (`declarer_fights_on`):** com `ai_peace`, quem declarou não se
-  retira por desvantagem de força. A terra perdida já baixa o apoio à guerra, e é ele que a encerra. Sem a chave, a guerra da Alemanha contra a
-  Polônia e quatro potências acabava em 5 a 14 dias, sem custo.
+  retira por desvantagem de força. A terra perdida já baixa o apoio à guerra, e é ele que a encerra.
+  Sem a chave, a guerra da Alemanha contra a Polônia e quatro potências acabava em 5 a 14 dias, sem custo.
+- **No perfil `play`:** as quatro chaves ficam fora (`left_out`) até a medida do elo 4; cada uma liga em PR próprio.
 - **Teste:** `tests/agenda_demands.rs` e `tests/ai_peace.rs`.
 
 ### Exigir por causa e agravo (FN10, chave `ai_cause`, desligada)
