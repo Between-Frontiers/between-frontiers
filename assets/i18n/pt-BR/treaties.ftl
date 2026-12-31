@@ -607,6 +607,21 @@ out-see = Ver a cláusula
 out-recognise = Trocar por reconhecimento mútuo
 out-weighs = pesa mais: { $term }
 out-gains-nothing = O acordo não traz ganho nenhum { A($country) }. Ofereça algo
+out-will-fights = Ainda quer a guerra: só assina se ganhar algo
+out-will-holds = Assina uma paz sem perda, mas não paga por ela
+out-will-land = { ART($country, caps: 1) } { V($country, "recusa", "recusam") }: não { V($country, "cede", "cedem") } terra enquanto { V($country, "quiser", "quiserem") } a guerra
+out-will-land-line = Retire a cláusula, ou siga na guerra até o governo querer sair
+out-will-weighs = O que mais pesa contra o acordo: { $term }.
+out-will-declared = { ART($country, caps: 1) } { V($country, "começou", "começaram") } esta guerra e não { V($country, "assina", "assinam") } uma paz sem ganho.
+out-will-occupies = { ART($country, caps: 1) } { V($country, "ocupa", "ocupam") } terra do inimigo e não { V($country, "assina", "assinam") } uma paz sem ganho.
+out-will-demand = { V($country, "Assina", "Assinam") } também se receber o que { V($country, "foi", "foram") } buscar na guerra.
+out-will-still = { $weeks ->
+    [one] Com { $weeks } semana sem avanço de nenhum lado, { V($country, "passa", "passam") } a aceitar uma paz sem perda.
+   *[other] Com { $weeks } semanas sem avanço de nenhum lado, { V($country, "passa", "passam") } a aceitar uma paz sem perda.
+}
+out-will-support = { V($country, "Passa", "Passam") } a querer sair com o apoio à guerra abaixo de { $floor } (hoje { $support }).
+out-will-power = Ou com o poder de combate abaixo de { $floor } do inimigo (hoje { $power }).
+out-will-power-above = Ou com o poder de combate abaixo de { $floor } do inimigo (hoje é maior que o dele).
 out-falls-support = O governo cai com o apoio à guerra abaixo de { $floor } (hoje { $support }).
 out-falls-land = Ou com { $threshold } da população sob ocupação (hoje { $share }).
 out-falls-countdown = { $weeks ->

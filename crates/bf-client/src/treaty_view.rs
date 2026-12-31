@@ -12,6 +12,7 @@ use bf_sim::empty_clause::{self, Empty};
 use bf_sim::game::GameWorld;
 use bf_sim::treaty::{ClauseCatalogue, ClauseKind, Front, Proposal, Side, Valuation, ValueTerm};
 use bf_sim::treaty_table::{self, Outcome, ProposalAnswer};
+use bf_sim::war::will::{self, Reading};
 use laplace_schelling::Fixed;
 use laplace_schelling::calendar::Date;
 
@@ -80,6 +81,8 @@ pub enum Bar {
     Land,
     /// It ends the country, which is at war and not defeated.
     Country,
+    /// `Switches::war_will`: it takes land from a government that does not want out of the war.
+    War,
     /// It cannot pay at sight what the draft asks of it.
     Cash,
     /// The balance suits it, and another member of its side refuses its own part.
@@ -197,7 +200,7 @@ pub struct Weighed {
     pub own: Option<Own>,
     /// What decides the other side's answer whatever its balance (for a draft).
     pub bar: Option<Bar>,
-    /// The clause behind [`Bar::Land`] or [`Bar::Cash`], and the states of it not for sale.
+    /// The clause behind [`Bar::Land`], [`Bar::War`] or [`Bar::Cash`], and the states of it not for sale.
     pub veto: Option<(usize, Vec<String>)>,
     /// The other side's likely answer (for a draft the player sends).
     pub likely: Option<Likely>,
@@ -222,6 +225,8 @@ pub struct Weighed {
     pub war: Option<WarBetween>,
     /// With [`Bar::Country`]: how far the other side is from the fall that would make it sign.
     pub standing: Option<crate::war_view::Standing>,
+    /// `Switches::war_will`: how the other side stands in the war between the two.
+    pub will: Option<Will>,
 }
 
 /// What a proposal of the enemy's offers, when signing it ends the war.
@@ -241,6 +246,61 @@ pub enum EnemyOffer {
 pub struct WarBetween {
     pub our_leader: String,
     pub their_leader: String,
+}
+
+/// How a country stands in its war, and the numbers of the rule that would change its answer to a
+/// peace (`war::will::reading`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Will {
+    pub reading: Reading,
+    /// Its side's combat power over the enemy's, and the share below which it wants out, per
+    /// mille; `None` when only the war support decides.
+    pub power: Option<(u32, u32)>,
+    /// Weeks without land taken after which who attacks accepts a peace at no loss.
+    pub still_weeks: u32,
+    /// `Switches::ai_peace`: who declared the war signs a peace that gives it its demand.
+    pub demand: bool,
+}
+
+/// How `party` stands in its war against the other side of `p`.
+fn will(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+    own_victory: bool,
+) -> Option<Will> {
+    let rules = cat.war_will.as_ref()?;
+    let reading = will::reading(world, cat, p, party)?;
+    let me = index_of(world, party)?;
+    let wars = &world.war.conflicts.wars;
+    let war = wars.iter().find(|w| w.id == reading.war)?;
+    let power = (rules.peace_ratio > 0).then(|| {
+        let now = will::power_ratio(&rules.military, world, war, me);
+        (now, rules.peace_ratio)
+    });
+    Some(Will {
+        reading,
+        power,
+        still_weeks: rules.rule.still_weeks,
+        demand: own_victory && reading.declared,
+    })
+}
+
+/// The first clause of `p` that takes from `party` land it keeps while it wants the war.
+fn kept_in_war(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    party: &str,
+) -> Option<usize> {
+    (0..p.clauses.len()).find(|&i| {
+        let alone = Proposal {
+            clauses: vec![p.clauses[i].clone()],
+            ..p.clone()
+        };
+        will::keeps_land(world, cat, &alone, party)
+    })
 }
 
 /// FN9: one member's part of the peace of two coalitions.
@@ -459,6 +519,9 @@ pub fn weigh(
             Some(Bar::Land)
         } else if treaty_table::ends_undefeated(world, cat, proposal, other) {
             Some(Bar::Country)
+        } else if let Some(ci) = kept_in_war(world, cat, proposal, other) {
+            veto = Some((ci, Vec::new()));
+            Some(Bar::War)
         } else if let Some(l) = loan.filter(|l| l.barred.is_some()) {
             veto = Some((l.clause, Vec::new()));
             Some(Bar::Loan)
@@ -523,6 +586,7 @@ pub fn weigh(
         members: Vec::new(),
         war: war_between(world, me, other),
         standing: None,
+        will: will(world, cat, proposal, other, peace.own_victory),
         proposal: proposal.clone(),
     }
 }
