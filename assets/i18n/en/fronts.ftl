@@ -86,8 +86,8 @@ fronts-confirm-send = Sending these { $army ->
     [contingents] contingents away leaves fronts with no contingent
    *[other] divisions away leaves fronts with no division
 }: { $km } km of line uncovered. Send them so?
-fronts-confirm-strand = Another front loses all its states: its { $men } men have no line to defend until you send them here. Save it so?
-fronts-no-line = A front with no territory: the { $men } men on it defend no line.
+fronts-confirm-strand = Another front loses all its states: its { $men } men have no line, and go to the reserve when the week turns unless you send them here. Save it so?
+fronts-no-line = A front with no territory: the { $men } men on it go to the reserve when the week turns.
 fronts-no-line-send = Send them all to the one with the territory: { $order }
 fronts-confirm-yes = Confirm
 fronts-confirm-no = Keep as it is
