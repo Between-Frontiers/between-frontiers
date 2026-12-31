@@ -251,8 +251,9 @@ pub fn held_pairs(
     cooldown: u32,
 ) -> Vec<(u16, Option<(i32, u8)>)> {
     let binds = |a: &AgreementLine, tag: &str| a.held_by_peace(me).iter().any(|t| t == tag);
+    // The peace of a treaty does not read its contracts.
     let lines = |v: &[Agreement]| -> Vec<AgreementLine> {
-        v.iter().map(|a| AgreementLine::of(a, me)).collect()
+        v.iter().map(|a| AgreementLine::of(a, me, &[])).collect()
     };
     let (in_force, ended) = (
         lines(&world.treaties.agreements),

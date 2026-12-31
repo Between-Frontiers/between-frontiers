@@ -52,6 +52,8 @@ fn schema() -> String {
         bf_sim::treaty::Side,
         bf_sim::treaty::ClauseKind,
         bf_sim::treaty::ArmsCategory,
+        bf_sim::treaty::SupplyMode,
+        bf_sim::treaty::SupplyPrice,
         bf_sim::treaty::Obligation,
         bf_sim::treaty::AgreementStatus,
         bf_sim::treaty::BreachCause,

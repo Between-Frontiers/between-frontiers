@@ -66,12 +66,17 @@ fn close(a: Fixed, b: Fixed) -> bool {
     (a - b).abs() <= Fixed::from_ratio(1, 10) + a.abs().max(b.abs()) / 1000
 }
 
-/// The goods of every market add up, and trade leaves its money where it was.
+/// The goods of every market add up, and trade leaves its money where it was. A good that clears
+/// state by state (`econ::local`) has no single share for the whole market: it is left out of the
+/// home's side of the count.
 fn conserves(w: &GameWorld) {
     let cat = &data().catalogue;
     for g in 0..cat.goods.len() {
         let net: Fixed = w.econ.markets.iter().map(|m| m.net_import[g]).sum();
         assert!(net.abs() <= Fixed::from_ratio(1, 10), "good {g}: {net}");
+        if !cat.goods[g].tradable {
+            continue;
+        }
         for m in &w.econ.markets {
             let x = m.crossing(g);
             // What the home used and what left are what was sold of what there was.
@@ -81,7 +86,8 @@ fn conserves(w: &GameWorld) {
             let slack = (m.demand[g] + m.supply[g]) / 500 + Fixed::ONE;
             assert!(
                 (used - sold).abs() <= slack,
-                "good {g}: {used} of {sold} sold"
+                "{}: {used} used, {sold} sold",
+                cat.goods[g].key
             );
             assert!(x.contract <= m.supply[g], "it sends no more than it has");
         }
