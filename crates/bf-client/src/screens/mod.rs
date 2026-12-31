@@ -115,7 +115,7 @@ pub enum Screen {
     Menu,
     Settings(Box<Screen>),
     Saves(Box<saves::State>),
-    Pick(pick::State),
+    Pick(Box<pick::State>),
     /// A campaign being opened.
     Loading(Box<loading::State>),
     Game(Box<game::State>),
