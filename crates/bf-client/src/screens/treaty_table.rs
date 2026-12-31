@@ -11,6 +11,7 @@
 
 use bf_i18n::{Arg, I18n};
 use bf_sim::borders::Why;
+use bf_sim::empty_clause::Empty;
 use bf_sim::treaty::{
     Clause, ClauseCatalogue, ClauseKind, Currency, DebtTerms, LimitUnit, Proposal, Side,
 };
@@ -185,6 +186,8 @@ pub struct TableUi {
     pub flash: Option<(usize, f64)>,
     /// The draft a clause being dragged would make, while it is over a place that takes it.
     pub preview: Option<Proposal>,
+    /// The customs union of the draft took a tariff clause out of it when it came in.
+    pub dropped: bool,
 }
 
 /// How long the promise the peace opens with lasts, in years.
@@ -568,6 +571,7 @@ pub fn show_table(
         other_gdp: gdp(&other),
         weighed: last,
         countering,
+        dropped: st.dropped,
         round: answered.map_or(1, |l| l.round + 1),
         deadline_weeks: table.deadline_weeks,
     };
@@ -576,11 +580,16 @@ pub fn show_table(
     if edit.remove.is_some() || edit.swap.is_some() {
         st.states_of = None;
     }
-    let before = p.clauses.len();
     let (removed, split) = (edit.remove, edit.to_debt.is_some());
     let added = edit.add.is_some();
-    edit.apply(&mut p, cat, gdp(me), gdp(&other));
-    if added && p.clauses.len() > before {
+    out.open_agreement = edit.agreement;
+    let count = p.clauses.len();
+    let dropped = edit.apply(&mut p, cat, gdp(me), gdp(&other));
+    let union = |c: &Clause| c.kind == ClauseKind::CustomsUnion;
+    st.dropped = dropped > 0 || (st.dropped && p.clauses.iter().any(union));
+    // The clause that came in is the last, after what a union took out.
+    if added && p.clauses.len() + dropped > count {
+        let before = p.clauses.len() - 1;
         st.flash = Some((before, ui.input(|i| i.time)));
         // A clause comes in as one line; one of states asks which.
         st.open = states_of(&p.clauses[before].kind).map(|_| before);
@@ -637,6 +646,10 @@ pub(super) struct Edit {
     pub(super) recognise: Option<usize>,
     /// The player pays this much more at sight, real dollars.
     pub(super) offer: Option<f64>,
+    /// The agreement lasts this long (`None`: with no end).
+    pub(super) term: Option<Option<u16>>,
+    /// The agreement in force to open in its own window.
+    pub(super) agreement: Option<u32>,
 }
 
 /// The payment of the player's on the table, and its amount.
@@ -743,13 +756,15 @@ fn swap_side(c: &mut Clause, cat: &ClauseCatalogue, my_gdp: f64, other_gdp: f64)
 }
 
 impl Edit {
+    /// Changes the draft, and says how many tariff clauses a customs union that came in took out.
     pub(super) fn apply(
         self,
         p: &mut Proposal,
         cat: &ClauseCatalogue,
         my_gdp: f64,
         other_gdp: f64,
-    ) {
+    ) -> usize {
+        let mut dropped = 0;
         if let Some((mine, key)) = self.add {
             let gdp = if mine { my_gdp } else { other_gdp };
             if let Some(kind) = default_kind(cat, &key, gdp) {
@@ -765,6 +780,10 @@ impl Edit {
                     until: None,
                     note: None,
                 });
+                // The union takes the tariff to zero: what lowered it leaves the draft.
+                if key == "customs_union" {
+                    dropped = bf_sim::empty_clause::drop_covered(p);
+                }
             }
         }
         if let Some((ci, name, v)) = self.param
@@ -794,6 +813,9 @@ impl Edit {
         if let Some(c) = self.recognise.and_then(|ci| p.clauses.get_mut(ci)) {
             *c = for_both(ClauseKind::Recognition { border: false });
         }
+        if let Some(term) = self.term {
+            p.term_years = term;
+        }
         if let Some(more) = self.offer {
             pay_more(p, more);
         }
@@ -805,6 +827,7 @@ impl Edit {
         {
             p.clauses.remove(ci);
         }
+        dropped
     }
 }
 
@@ -831,10 +854,32 @@ pub(super) fn named_states(i18n: &I18n, world: Option<&World>, keys: &[String]) 
     i18n.tr_args("table-states-more", &[("first", arg(name)), ("n", n)])
 }
 
+/// Why the clause would change nothing between the two.
+pub(super) fn nothing(i18n: &I18n, e: Empty) -> String {
+    let with = |key: &str, name: &str, value: String| i18n.tr_args(key, &[(name, arg(value))]);
+    match e {
+        Empty::Union { agreement: Some(_) } => i18n.tr("empty-union"),
+        Empty::Union { agreement: None } => i18n.tr("empty-union-here"),
+        Empty::Tariff { today } if today <= Fixed::ZERO => i18n.tr("empty-tariff-none"),
+        Empty::Tariff { today } => with(
+            "empty-tariff",
+            "rate",
+            crate::text::pct_read(i18n, f(today) * 100.0),
+        ),
+        Empty::InForce { ends: Some(y), .. } => with("empty-until", "year", y.to_string()),
+        Empty::InForce { ends: None, .. } => i18n.tr("empty-in-force"),
+        Empty::Twice => i18n.tr("empty-twice"),
+    }
+}
+
 /// A clause that changes nothing says so; one the account does not price, when it is `open`.
 pub(super) fn standing(ui: &mut Ui, i18n: &I18n, n: &ClauseNote, open: bool) {
     if let Some(why) = n.idle {
         bf_ui_kit::warn(ui, &i18n.tr(&format!("idle-{why}")));
+    } else if let Some(e) = n.empty {
+        bf_ui_kit::warn(ui, &nothing(i18n, e));
+    } else if !n.stills.is_empty() {
+        bf_ui_kit::small(ui, &i18n.tr("empty-stills"));
     } else if let Some(front) = n.dormant.filter(|_| open) {
         bf_ui_kit::small(ui, &i18n.tr(&format!("front-{}", front.key())));
     }
@@ -1459,6 +1504,9 @@ pub fn failed_why(i18n: &I18n, world: Option<&World>, why: &Why) -> String {
         Why::CedesAll { country } | Why::FreesAll { country } => of("table-why-whole", country),
         Why::NoState => i18n.tr("table-why-no-state"),
         Why::OutsideLimits { .. } => i18n.tr("table-why-limits"),
+        Why::UnionHolds { .. } => i18n.tr("table-why-union"),
+        Why::TariffAsLow { .. } => i18n.tr("table-why-tariff"),
+        Why::AlreadyAgreed { .. } => i18n.tr("table-why-agreed"),
         Why::StateTwice { .. }
         | Why::UnknownState { .. }
         | Why::HeirsMiss { .. }
@@ -1792,6 +1840,24 @@ mod tests {
             crate::treaty_view::weigh(&world, &cat, "GBR", "FRA", &p, false, Default::default());
         assert!(!w.unpaid(), "{:?}", w.notes);
         assert_eq!(w.notes[0].to_debt, Fixed::ZERO);
+    }
+
+    #[test]
+    fn a_union_added_takes_the_preference_out_of_the_draft() {
+        let cat = catalogue();
+        let mut p = empty("GBR", "FRA");
+        let add = |p: &mut Proposal, mine, key: &str| {
+            let edit = Edit {
+                add: Some((mine, key.to_owned())),
+                ..Edit::default()
+            };
+            edit.apply(p, &cat, 1.0e9, 1.0e9)
+        };
+        assert_eq!(add(&mut p, true, "tariff_preference"), 0);
+        assert_eq!(add(&mut p, false, "non_aggression"), 0);
+        assert_eq!(add(&mut p, false, "customs_union"), 1);
+        let keys: Vec<_> = p.clauses.iter().map(|c| c.kind.key()).collect();
+        assert_eq!(keys, ["non_aggression", "customs_union"]);
     }
 
     /// Every clause the editor drafts has its place on the shelf, and no drawer is empty.

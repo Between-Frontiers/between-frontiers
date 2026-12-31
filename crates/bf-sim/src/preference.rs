@@ -179,7 +179,7 @@ impl TradeWorth {
     }
 }
 
-fn term_of(kind: &ClauseKind) -> Option<TariffTerm> {
+pub(crate) fn term_of(kind: &ClauseKind) -> Option<TariffTerm> {
     match kind {
         ClauseKind::CustomsUnion => Some(TariffTerm::Union),
         ClauseKind::TariffPreference { margin } => Some(TariffTerm::Margin(*margin)),
@@ -190,17 +190,18 @@ fn term_of(kind: &ClauseKind) -> Option<TariffTerm> {
 
 /// The year in course as a date, for the clauses that have ended: the account has no day of its
 /// own (as `treaty_table::locked`). A clause that ends within the year still counts.
-fn this_year(world: &GameWorld) -> String {
+pub(crate) fn this_year(world: &GameWorld) -> String {
     let year = world.econ.history.last().map_or(1925, |h| h.year + 1);
     format!("{year}-01-01")
 }
 
-fn tags_of(world: &GameWorld) -> Vec<Tag> {
+pub(crate) fn tags_of(world: &GameWorld) -> Vec<Tag> {
     world.countries.iter().map(|(_, c)| c.tag.clone()).collect()
 }
 
 /// The trade lines of `party`'s account of `p`: (clause, present value over the term). Each clause
-/// is priced alone, on the tariffs in force. Empty with the switch off.
+/// is priced alone, on the tariffs in force; what a customs union of `p` covers is worth nothing
+/// besides it. Empty with the switch off.
 pub fn lines(
     world: &GameWorld,
     cat: &ClauseCatalogue,
@@ -248,6 +249,10 @@ pub fn lines(
                 continue;
             };
             in_it = true;
+            // The union's own line already counts the tariff at zero.
+            if crate::empty_clause::covered_by_union(world, Some(p), &c.kind, (g, r)).is_some() {
+                continue;
+            }
             let (gives, gets) = worth.yearly(&worth.shift(world, &links, (gi, ri), rule));
             yearly += if g == party { gives } else { gets };
         }

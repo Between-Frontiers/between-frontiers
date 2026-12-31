@@ -1262,12 +1262,18 @@ fn apply_terms(world: &mut GameWorld, rules: &BorderRules, terms: &Terms) {
                 if let (Some(a), Some(b)) = (tag_ix(world, debtor), tag_ix(world, creditor))
                     && a != b
                 {
-                    world.econ.ledger.create(crate::treaty::InterstateDebt::new(
+                    let mut debt = crate::treaty::InterstateDebt::new(
                         a as u16,
                         b as u16,
                         treaty.clone(),
                         terms,
-                    ));
+                    );
+                    // The years without service count from today, as in a revision.
+                    if terms.grace_years > 0 {
+                        debt.suspended_until =
+                            world.econ.ledger.year + i32::from(terms.grace_years) - 1;
+                    }
+                    world.econ.ledger.create(debt);
                 }
                 continue;
             }

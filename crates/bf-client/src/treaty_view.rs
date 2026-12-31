@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use bf_sim::empty_clause::{self, Empty};
 use bf_sim::game::GameWorld;
 use bf_sim::treaty::{ClauseCatalogue, ClauseKind, Front, Proposal, Side, Valuation, ValueTerm};
 use bf_sim::treaty_table::{self, Outcome, ProposalAnswer};
@@ -85,6 +86,53 @@ pub enum Bar {
     Member,
     /// IA14: the draft gives it what it went to war for.
     Victory,
+    /// It lends nothing to a country out of the market, or that already owes too much.
+    Loan,
+}
+
+/// What the other side says of a loan of the draft it does not sign as it is
+/// ([`bf_sim::loan`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoanNote {
+    pub clause: usize,
+    /// The other side lends; otherwise it borrows.
+    pub lends: bool,
+    /// Why it does not lend at any rate.
+    pub barred: Option<bf_sim::loan::Barred>,
+    /// The rate it would sign, a fraction; `None`: there is none.
+    pub rate: Option<Fixed>,
+    /// The rate is one the table takes.
+    pub in_limit: bool,
+    /// The defaults of the debtor weigh in the rate.
+    pub history: bool,
+}
+
+fn loan_note(
+    world: &GameWorld,
+    cat: &ClauseCatalogue,
+    p: &Proposal,
+    other: &str,
+) -> Option<LoanNote> {
+    let me = index_of(world, other)?;
+    let loan = (bf_sim::loan::loans(world, cat, p).into_iter())
+        .find(|l| l.creditor == me || l.debtor == me)?;
+    let barred = bf_sim::loan::barred(world, cat, p, other);
+    let total = treaty_table::account(world, cat, p, other).total
+        + bf_sim::debt_relief::tolerated(world, cat, p, other);
+    if barred.is_none() && total > Fixed::ZERO {
+        return None;
+    }
+    let wanted = bf_sim::loan::rate_wanted(world, cat, p, other, total);
+    let debtor = world.econ.markets.get(usize::from(loan.debtor))?;
+    Some(LoanNote {
+        clause: barred.map_or(loan.clause, |(ci, _)| ci),
+        lends: loan.creditor == me,
+        barred: barred.map(|(_, why)| why),
+        rate: wanted.map(|(_, r)| r),
+        in_limit: wanted.is_some_and(|(_, r)| bf_sim::loan::within_limit(cat, r)),
+        // Under a tenth of a default it moves the rate by less than a step of the table.
+        history: debtor.money.default_history >= Fixed::from_ratio(1, 10),
+    })
 }
 
 /// The rules of the war that weigh in the answer to a peace.
@@ -122,6 +170,10 @@ pub struct ClauseNote {
     pub limits: Vec<&'static str>,
     /// Recognition forbids it: the giver and the receiver do not recognise each other.
     pub unrecognised: bool,
+    /// Signed today it would change nothing between the two (`bf_sim::empty_clause`).
+    pub empty: Option<Empty>,
+    /// The tariff agreements in force that this union would leave without effect.
+    pub stills: Vec<u32>,
     /// Who pays it at sight, and how far each can.
     pub at_sight: Vec<AtSightNote>,
     /// What of the payment would have to be a debt for every payer to be within its limit. The
@@ -149,6 +201,8 @@ pub struct Weighed {
     pub veto: Option<(usize, Vec<String>)>,
     /// The other side's likely answer (for a draft the player sends).
     pub likely: Option<Likely>,
+    /// What it says of the loan it does not sign as it is (for a draft).
+    pub loan: Option<LoanNote>,
     /// An identical proposal was refused or lapsed: when, and when it may come back.
     pub blocked: Option<(Date, Date)>,
     /// The countries that cease to exist once it is signed, each with the one that takes it.
@@ -157,6 +211,10 @@ pub struct Weighed {
     /// (`screens::treaty_table::failed_why` says it on the screen).
     pub cannot: Option<bf_sim::borders::Why>,
     pub notes: Vec<ClauseNote>,
+    /// The clauses that would change nothing whoever gave them, by their keys.
+    pub shut: Vec<(&'static str, Empty)>,
+    /// The year its term counts from.
+    pub year: i32,
     /// FN9 (`Switches::coalition_peace`): the peace of two coalitions, member by member; empty
     /// for a proposal with one country a side or with the switch off.
     pub members: Vec<MemberPart>,
@@ -226,14 +284,16 @@ impl Weighed {
         self.notes.iter().any(over)
     }
 
-    /// Why the draft cannot go: a clause outside its limits or forbidden by recognition, one that
-    /// could not be carried out, or the cooldown of an identical refusal (the key in
+    /// Why the draft cannot go: a clause outside its limits, forbidden by recognition or that
+    /// changes nothing, one that could not be carried out, or the cooldown of an identical refusal (the key in
     /// `treaties.ftl`).
     pub fn refusal(&self) -> Option<&'static str> {
         if self.proposal.clauses.is_empty() {
             Some("table-refusal-empty")
         } else if self.notes.iter().any(|n| n.unrecognised) {
             Some("table-refusal-recognition")
+        } else if self.notes.iter().any(|n| n.empty.is_some()) {
+            Some("table-refusal-nothing")
         } else if self.notes.iter().any(|n| !n.limits.is_empty()) {
             Some("table-refusal-limits")
         } else if self.unpaid() {
@@ -325,6 +385,12 @@ pub fn weigh(
             note.unrecognised = true;
         }
     }
+    for (ci, e) in empty_clause::empty(world, cat, proposal) {
+        notes[ci].empty = Some(e);
+    }
+    for (ci, ids) in empty_clause::stilled(world, cat, proposal) {
+        notes[ci].stills = ids;
+    }
     if cat.within_cash {
         for t in proposal.side_a.iter().chain(&proposal.side_b) {
             let limit = treaty_table::at_sight(world, t);
@@ -358,6 +424,7 @@ pub fn weigh(
     let own = answered.map(|q| &q.proposal);
     let mut bar = None;
     let mut veto = None;
+    let mut loan = None;
     // The simulation's own answer of Monday, asked as if the draft were already on the table.
     let likely = (sending && n > 0).then(|| {
         let sent = treaty_table::Pending {
@@ -375,6 +442,9 @@ pub fn weigh(
             treaty_table::respond_to(world, cat, proposal, other, false, peace.end_years, own).0
                 == ProposalAnswer::Accept
         };
+        if answer.0 != ProposalAnswer::Accept {
+            loan = loan_note(world, cat, proposal, other);
+        }
         bar = if peace.own_victory && treaty_table::own_victory(world, &sent) {
             Some(if answer.0 == ProposalAnswer::Accept {
                 Bar::Victory
@@ -389,6 +459,9 @@ pub fn weigh(
             Some(Bar::Land)
         } else if treaty_table::ends_undefeated(world, cat, proposal, other) {
             Some(Bar::Country)
+        } else if let Some(l) = loan.filter(|l| l.barred.is_some()) {
+            veto = Some((l.clause, Vec::new()));
+            Some(Bar::Loan)
         } else if let Some(ci) = notes.iter().position(|n| {
             n.at_sight
                 .iter()
@@ -441,9 +514,12 @@ pub fn weigh(
         bar,
         veto,
         likely,
+        loan,
         blocked: (peace.today.filter(|_| sending))
             .and_then(|today| treaty_table::blocked(world, me, other, proposal, today)),
         notes,
+        shut: empty_clause::shut(world, cat, proposal),
+        year: empty_clause::year(world),
         members: Vec::new(),
         war: war_between(world, me, other),
         standing: None,

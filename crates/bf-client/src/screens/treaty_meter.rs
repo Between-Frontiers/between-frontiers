@@ -79,6 +79,7 @@ pub fn read(w: &Weighed, half: f64) -> Reading {
         }
         Some(Bar::Country) => return says(None, "out-fights-on", 0.0, false),
         Some(Bar::Cash) => return says(None, "table-meter-cash", 0.0, false),
+        Some(Bar::Loan) => return says(None, "table-meter-loan", 0.0, false),
         Some(Bar::Member) => return says(None, "table-meter-member", 0.0, false),
         None => {}
     }
@@ -324,10 +325,13 @@ mod tests {
             bar,
             veto: None,
             likely: None,
+            loan: None,
             gone: Vec::new(),
             cannot: None,
             blocked: None,
             notes: Vec::new(),
+            shut: Vec::new(),
+            year: 1925,
             members: Vec::new(),
             war: None,
             standing: None,

@@ -446,6 +446,10 @@ pub struct ClauseCatalogue {
     /// ([`crate::debt_relief`]). Read from the file and set to `None` with the switch off.
     #[serde(default)]
     pub relief: Option<crate::debt_relief::ReliefRule>,
+    /// What a loan between governments is worth at the table ([`crate::loan`]). `None`: a loan
+    /// counts as any other debt.
+    #[serde(default)]
+    pub loan: Option<crate::loan::LoanRule>,
     /// What the border operations of a treaty are checked with before it is signed
     /// ([`crate::treaty_exec::queue`]); without it they are only checked as they run. Set with the
     /// data, not read from the file.
@@ -732,6 +736,11 @@ impl ClauseCatalogue {
             && !(r.loss >= Fixed::ZERO && r.loss < Fixed::ONE && r.service > Fixed::ZERO)
         {
             errors.push("relief: loss outside [0, 1) or service not positive".into());
+        }
+        if let Some(r) = &self.loan
+            && !(r.chance >= Fixed::ZERO && r.chance <= Fixed::ONE && r.history >= Fixed::ZERO)
+        {
+            errors.push("loan: chance outside [0, 1] or history negative".into());
         }
         let mut seen = BTreeSet::new();
         for c in &self.clauses {
@@ -2067,7 +2076,7 @@ impl TreatyState {
     }
 
     /// Whether one of `x` and `y` broke agreement `agreement` against the other (9.2, by pair).
-    fn broken_between(&self, agreement: u32, x: &str, y: &str) -> bool {
+    pub(crate) fn broken_between(&self, agreement: u32, x: &str, y: &str) -> bool {
         self.breaches.iter().any(|b| {
             b.agreement == agreement
                 && ((b.by == x && b.harmed.iter().any(|h| h == y))
