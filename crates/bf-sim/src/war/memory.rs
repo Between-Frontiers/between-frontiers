@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::access::{Rule, view};
 use crate::demography::DemographyState;
 use crate::econ::Economy;
+use crate::game::GameWorld;
 
 use super::state::WarState;
 
@@ -316,7 +317,10 @@ mod tests {
     #[test]
     fn the_scheduler_gets_the_access_of_the_views() {
         use laplace_schelling::schedule::{Access, System};
-        let rules = MemoryRules { killed_full: 1 };
+        let rules = MemoryRules {
+            killed_full: 1,
+            keeps_peace: false,
+        };
         let by_hand = Access::new()
             .read(crate::econ::week::ECON)
             .read(crate::demography::DEMOGRAPHY)
