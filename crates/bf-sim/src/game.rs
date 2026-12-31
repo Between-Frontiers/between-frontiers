@@ -6658,7 +6658,7 @@ mod tests {
     use super::*;
 
     use crate::scenario::Status;
-    use laplace_schelling::save::{decode_snapshot, encode_snapshot};
+    use laplace_schelling::save::encode_snapshot;
 
     /// A save of version 125 with cancellations still waiting: each names a place in the queue as
     /// the ones before it leave it. It loads with the orders those places held, and the numbers go
