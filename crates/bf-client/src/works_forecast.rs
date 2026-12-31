@@ -212,6 +212,7 @@ mod tests {
             public,
             points: Fixed::from_int(points),
             left: Fixed::from_int(points),
+            unpaid: None,
         }
     }
 

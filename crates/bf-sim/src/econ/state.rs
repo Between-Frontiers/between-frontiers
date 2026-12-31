@@ -385,6 +385,24 @@ pub struct Project {
     /// Construction points the work costs, and those still missing.
     pub points: Fixed,
     pub left: Fixed,
+    /// What the fund has yet to pay of a work too large for one month's money
+    /// (`econ::parts`); `None` for every work paid at once.
+    #[serde(default)]
+    pub unpaid: Option<Unpaid>,
+}
+
+/// The part of a work whose months are still to come (`Switches::works_in_parts`). Its points are
+/// not in [`Project::left`] and its goods not in [`Market::construction`]: the fund promised none
+/// of them yet.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unpaid {
+    pub points: Fixed,
+    pub goods: Vec<(u16, Fixed)>,
+    /// The share of the whole work this is, and the share paid in a month.
+    pub share: Fixed,
+    pub month: Fixed,
+    /// Months in a row in which the fund had nothing for it.
+    pub waited: u16,
 }
 
 /// Tax classes: lower (peasants, workers, soldiers, clergy), middle (skilled, clerks,
@@ -472,6 +490,18 @@ impl HashState for Project {
         self.public.hash_state(h);
         self.points.hash_state(h);
         self.left.hash_state(h);
+        // A work paid at once keeps the hash of before the parts.
+        if let Some(u) = &self.unpaid {
+            u.points.hash_state(h);
+            h.write_len(u.goods.len());
+            for (g, q) in &u.goods {
+                h.write_u16(*g);
+                q.hash_state(h);
+            }
+            u.share.hash_state(h);
+            u.month.hash_state(h);
+            h.write_u16(u.waited);
+        }
     }
 }
 

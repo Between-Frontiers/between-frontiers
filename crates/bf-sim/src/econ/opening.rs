@@ -289,6 +289,7 @@ fn queue(cat: &Catalogue, regions: &[Region], market: u16, work: f64) -> Vec<Pro
                 public: false,
                 points,
                 left: (points * Fixed::from_f64_lossy(stage)).max(Fixed::EPSILON),
+                unpaid: None,
             });
         }
     }

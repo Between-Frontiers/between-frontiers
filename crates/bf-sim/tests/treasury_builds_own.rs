@@ -53,6 +53,7 @@ fn after_a_work(on: bool, key: &str, public: bool) -> i64 {
         public,
         points: Fixed::from_int(10),
         left: Fixed::from_ratio(1, 1000),
+        unpaid: None,
     };
     s.sim.world_mut().econ.markets[mi].queue.insert(0, work);
     let before = s.world().econ.regions[ri].levels_of(kind);

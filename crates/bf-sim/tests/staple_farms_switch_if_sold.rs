@@ -142,6 +142,7 @@ fn the_bar_is_nine_tenths_of_the_levels_built_and_being_built() {
         public: false,
         points: Fixed::ONE,
         left: Fixed::ONE,
+        unpaid: None,
     });
     assert!(shut(&w, mi));
     // The use and the sales count together.

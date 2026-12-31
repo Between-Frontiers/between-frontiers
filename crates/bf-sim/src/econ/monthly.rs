@@ -772,6 +772,8 @@ pub struct Investment {
     /// base price, and a maker of a construction good the market is short of is not held back
     /// by it ([`short_maker`]).
     pub loop_fix: bool,
+    /// `Switches::works_in_parts`: a work too large for one month's money is paid month by month.
+    pub in_parts: bool,
     /// `Switches::fear_keeps_money`: the investors' fear holds back the fund's new works.
     pub fear_keeps: bool,
     /// The peace dividend (`Switches::peace_dividend`, DP1): its works' part joins the public
@@ -985,10 +987,14 @@ pub struct Build {
     /// What a power plant built for the switches of method that wait makes a week: it comes out of
     /// the country's pace (`PowerLinesState::due`). `None` for every other work.
     for_waiting: Option<Fixed>,
+    /// The months the fund pays it over (`econ::parts`): one but for a large work.
+    months: i64,
 }
 
 pub struct InvestmentChanges {
     builds: Vec<Build>,
+    /// By market, what the fund pays of the large works under way (`econ::parts`).
+    parts: Vec<Vec<super::parts::Part>>,
     /// Levels of `builds` that take a tractor out of the quota, by market (`econ::tractor`).
     crossed: Vec<i64>,
     /// Money each market's pool has left this month after the works it started at home: the
@@ -1924,6 +1930,7 @@ impl System<GameWorld> for Investment {
                             owner: None,
                             from_retained: false,
                             for_waiting,
+                            months: 1,
                         },
                     ));
                 }
@@ -1934,6 +1941,7 @@ impl System<GameWorld> for Investment {
             by_market[r.market as usize].extend(list);
         }
         let mut builds = Vec::new();
+        let mut parts = Vec::new();
         let mut leftover = Vec::with_capacity(econ.markets.len());
         // GT5: the peasants without a farm in each state, less those the farms on their way take.
         let mut idle: Vec<i64> = if self.put_back {
@@ -1985,6 +1993,19 @@ impl System<GameWorld> for Investment {
                 );
             }
             free.push(budget.max(Fixed::ZERO));
+            let month = budget;
+            let mut room = super::parts::room(month);
+            if self.in_parts {
+                let before = room;
+                parts.push(super::parts::due(
+                    cat,
+                    m,
+                    &mut room,
+                    self.loop_fix,
+                    is_stopped,
+                ));
+                budget -= before - room;
+            }
             // Highest return first; ties by region then kind, so the order never depends on threads.
             list.sort_by(|a, b| {
                 b.0.cmp(&a.0)
@@ -1995,7 +2016,7 @@ impl System<GameWorld> for Investment {
             let mut waiting = false;
             let mut due = world.power_lines.due_of(mi);
             let mut first = first_builder.get(mi).copied().unwrap_or(false);
-            for (_, build) in list.into_iter().take(MAX_BUILDS * 4) {
+            for (_, mut build) in list.into_iter().take(MAX_BUILDS * 4) {
                 if started >= MAX_BUILDS {
                     waiting = true;
                     break;
@@ -2008,7 +2029,12 @@ impl System<GameWorld> for Investment {
                     && !is_first
                     && !(self.loop_fix && build.cost <= m.pool && short_maker(cat, m, build.kind))
                 {
-                    continue;
+                    // Too large for the month: the fund pays it over several, if they have room.
+                    let over = (self.in_parts && build.points > Fixed::ZERO)
+                        .then(|| super::parts::months(build.cost, month, room.min(budget)))
+                        .flatten();
+                    let Some(over) = over else { continue };
+                    build.months = over;
                 }
                 if let Some(makes) = build.for_waiting {
                     // A larger plant takes some of the months ahead.
@@ -2018,7 +2044,11 @@ impl System<GameWorld> for Investment {
                     }
                     due -= makes;
                 }
-                budget -= build.cost.min(budget.max(Fixed::ZERO));
+                let now = build.cost.mul_ratio(1, build.months);
+                if build.months > 1 {
+                    room -= now;
+                }
+                budget -= now.min(budget.max(Fixed::ZERO));
                 if let Some(idle) = idle.get_mut(build.region) {
                     let r = &econ.regions[build.region];
                     let b = &cat.buildings[usize::from(build.kind)];
@@ -2160,6 +2190,7 @@ impl System<GameWorld> for Investment {
         }
         InvestmentChanges {
             builds,
+            parts,
             crossed,
             leftover,
             closes,
@@ -2268,6 +2299,13 @@ impl System<GameWorld> for Investment {
         }
         world.records.outflows = changes.outflows;
         world.records.rooms = changes.rooms;
+        for (m, parts) in econ.markets.iter_mut().zip(changes.parts) {
+            for part in parts {
+                if let Some(p) = m.queue.get_mut(part.at) {
+                    super::parts::release(p, part.share, &mut m.construction);
+                }
+            }
+        }
         for b in changes.builds {
             if let Some(farm) = b.clears {
                 clear_land(&self.cat, &mut econ.regions[b.region], farm);
@@ -2276,7 +2314,8 @@ impl System<GameWorld> for Investment {
             if let Some(due) = world.power_lines.due.get_mut(market) {
                 *due -= b.for_waiting.unwrap_or(Fixed::ZERO);
             }
-            for (g, q) in b.goods {
+            let (goods, now, unpaid) = super::parts::split(b.goods, b.points, b.months);
+            for (g, q) in goods {
                 econ.markets[market].construction[g as usize] += q;
             }
             if let Some(owner) = b.owner {
@@ -2313,7 +2352,8 @@ impl System<GameWorld> for Investment {
                     method: b.method,
                     public: false,
                     points: b.points,
-                    left: b.points,
+                    left: now,
+                    unpaid,
                 });
             } else {
                 econ.regions[b.region].open_level(
@@ -2935,6 +2975,7 @@ fn abroad(
                     owner: Some(o as u16),
                     from_retained: n < from_retained[i],
                     for_waiting: None,
+                    months: 1,
                 });
             }
         }
@@ -3089,6 +3130,7 @@ pub fn accept_one(
             public: true,
             points,
             left: points,
+            unpaid: None,
         },
         own.is_some(),
     ))

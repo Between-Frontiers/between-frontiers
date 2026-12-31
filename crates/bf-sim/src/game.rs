@@ -3495,6 +3495,7 @@ pub fn schedule_with_diag(
             fixed_methods: switches.fixed_methods,
             state_industry: switches.state_industry,
             loop_fix: switches.construction_loop_fix,
+            in_parts: switches.works_in_parts,
             schools_on_account: switches.schools_on_account,
             crisis_works: switches.crisis_works,
             fear_keeps: switches.fear_keeps_money,

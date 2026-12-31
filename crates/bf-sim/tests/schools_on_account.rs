@@ -132,6 +132,7 @@ fn houses(data: &GameData, going_up: usize, on_account: bool) -> usize {
             public: true,
             points,
             left: points,
+            unpaid: None,
         });
     }
     let unlocks = Unlocks::by_year(cat, 1925);
