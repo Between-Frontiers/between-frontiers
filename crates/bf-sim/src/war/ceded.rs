@@ -6,7 +6,8 @@
 //!   (`treaty_table::respond_to`).
 //! - Any other state has a price in years of its value added, that falls with the support for the
 //!   war and with the share of the people under the enemy, and never reaches zero. A colony costs
-//!   a share of it.
+//!   a share of it. The end of the war alone never pays for more than [`paid_share`] of the
+//!   country's land, however dear its forces are: past that the price rises with what they cost.
 //!
 //! Who does not want out gives no land ([`super::will::keeps_land`]); a fallen government gives
 //! what is asked.
@@ -28,6 +29,9 @@ pub struct LandRule {
     pub full: u32,
     /// What a colony costs of it, per mille.
     pub colony: u32,
+    /// The share of its land the end of the war pays for with no support left, per mille of what
+    /// its states add in a year (a colony by `colony`).
+    pub share: u32,
 }
 
 /// A state with a price: its owner does not give it for nothing.
@@ -50,6 +54,15 @@ pub fn rate(rule: &LandRule, support: i32, occupied: i32, colony: bool) -> i64 {
         k
     };
     k.max(1)
+}
+
+/// The share of its land, per mille, the end of the war pays for: `share` times the square of the
+/// support lost, the people occupied counted as lost. The square keeps it small in a country that
+/// only begins to tire.
+pub fn paid_share(rule: &LandRule, support: i32, occupied: i32) -> i64 {
+    let part = |x: i32| i64::from(x.clamp(0, 1000));
+    let lost = 1000 - part(support) * (1000 - part(occupied)) / 1000;
+    (i64::from(rule.share) * lost * lost / 1_000_000).max(1)
 }
 
 /// How `party` stands, when the land it gives in `p` has the price of this module.
@@ -86,6 +99,18 @@ pub fn priced(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &st
     let year = world.econ.history.last().map_or(i32::MIN, |h| h.year + 1);
     let held = |ri: usize| holder(world, me, ri).is_some();
     let occupied = occupied_share(world, me);
+    let settled = |r: &crate::econ::Region| r.pops.iter().any(|p| p.size > 0);
+    let added = |of: &[u32]| crate::borders::independence::value_added_year(&sale.goods, world, of);
+    // What its whole land adds in a year, each colony by its share.
+    let land = |colony: bool| -> Fixed {
+        let own = world.econ.regions.iter().enumerate();
+        let own = own.filter(|(_, r)| r.market == me && r.colony == colony && settled(r));
+        added(&own.map(|(ri, _)| ri as u32).collect::<Vec<_>>())
+    };
+    let land = land(false) + land(true).mul_ratio(i64::from(rule.colony), 1000);
+    let end_years = cat.war_will.as_ref().map_or(0, |w| w.end_years);
+    let end = super::third::forces_cost_year(world, me).mul_ratio(i64::from(end_years), 1000);
+    let paid = land.mul_ratio(paid_share(&rule, now.support, occupied), 1000);
     let mut out = Vec::new();
     for (clause, c) in p.clauses.iter().enumerate().filter(|(_, c)| gives(c)) {
         let to = side_members(&c.receiver, p);
@@ -112,17 +137,28 @@ pub fn priced(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &st
             let Some((ri, r)) = all.find(|(_, r)| r.state == *id && r.market == me) else {
                 continue;
             };
-            if held(ri) || r.pops.iter().all(|p| p.size == 0) {
+            if held(ri) || !settled(r) {
                 continue;
             }
-            let year =
-                crate::borders::independence::value_added_year(&sale.goods, world, &[ri as u32]);
+            let year = added(&[ri as u32]);
             if year > Fixed::ZERO {
                 let k = rate(&rule, now.support, occupied, r.colony);
+                let least = year.mul_ratio(k, 1000);
+                // At this price the end of the war buys `paid` of the land and no more.
+                let weight = if r.colony {
+                    i64::from(rule.colony)
+                } else {
+                    1000
+                };
+                let by_end = if paid > Fixed::ZERO {
+                    year.mul_ratio(weight, 1000).mul_div(end, paid)
+                } else {
+                    Fixed::ZERO
+                };
                 out.push(Priced {
                     clause,
                     state: key.clone(),
-                    price: year.mul_ratio(k, 1000).max(Fixed::EPSILON),
+                    price: least.max(by_end).max(Fixed::EPSILON),
                 });
             }
         }
@@ -235,7 +271,12 @@ mod tests {
             floor: 100,
             full: 1000,
             colony: 250,
+            share: 150,
         };
+        assert_eq!(paid_share(&rule, 0, 0), 150);
+        assert_eq!(paid_share(&rule, 1000, 1000), 150);
+        assert_eq!(paid_share(&rule, 300, 0), 73);
+        assert_eq!(paid_share(&rule, 1000, 0), 1);
         let at = |s, o| rate(&rule, s, o, false);
         assert_eq!(at(1000, 0), 1000);
         assert_eq!(at(0, 0), 100);
@@ -249,6 +290,7 @@ mod tests {
             floor: 0,
             full: 0,
             colony: 0,
+            share: 0,
         };
         assert_eq!(rate(&none, 0, 1000, true), 1);
     }

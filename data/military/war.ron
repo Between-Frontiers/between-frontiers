@@ -73,8 +73,11 @@
         // What a state neither occupied nor claimed costs in a peace asked of a government that
         // wants out and has not fallen (switch land_price_in_war, off), thousandths of a year of
         // its value added: `full` at full support with nothing occupied, `floor` with no support
-        // left; a colony costs `colony` per mille of it. DESIGN VALUES, all three.
-        land: Some((floor: 100, full: 1000, colony: 250)),
+        // left; a colony costs `colony` per mille of it. The end of the war never pays for more
+        // than `share` per mille of the land, times the square of the support lost. DESIGN
+        // VALUES, all four; `share` aims at a country at the end of its strength giving up about
+        // an eighth of its land, as Germany did in 1919.
+        land: Some((floor: 100, full: 1000, colony: 250, share: 150)),
         // From the collapse to the fall: Ludendorff asked for an armistice at the end of
         // September 1918, the Kaiser abdicated on 9 November.
         revolution_weeks: 6,

@@ -2300,6 +2300,11 @@ impl GameData {
                                         },
                                         military: Arc::new(w.military.clone()),
                                         land: s.land.filter(|_| switches.land_price_in_war),
+                                        end_years: if switches.coalition_peace {
+                                            s.end_years
+                                        } else {
+                                            0
+                                        },
                                         start: [s.attacked, s.attacker_cause, s.attacker_no_cause],
                                     })
                                 });

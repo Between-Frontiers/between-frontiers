@@ -222,35 +222,56 @@ fn in_the_first_week_a_country_gives_no_land() {
     assert_eq!(answer(&w, &one, "FRA", None), ProposalAnswer::Refuse);
 }
 
-/// France wants out: the state the enemy holds goes, the dearest it does not hold stays, and the
+/// Poland wants out: the state the enemy holds goes, the dearest it does not hold stays, and the
 /// answer to both is the first alone. A fallen government gives both.
 #[test]
 fn what_the_enemy_holds_goes_and_the_rest_has_a_price() {
-    let mut w = world_in("GER", "FRA", Mood::At(299));
-    let land = states(&w, "FRA");
-    let (dear, held) = (&land[land.len() - 1].0, &land[land.len() - 2].0);
-    hold(&mut w, held, "GER");
-    let free = cession("GER", "FRA", std::slice::from_ref(held));
-    assert!(priced(&w, cat(), &free, "FRA").is_empty());
-    assert_eq!(answer(&w, &free, "FRA", None), ProposalAnswer::Accept);
-    let alone = cession("GER", "FRA", std::slice::from_ref(dear));
-    assert_eq!(answer(&w, &alone, "FRA", None), ProposalAnswer::Refuse);
-    let both = cession("GER", "FRA", &[dear.clone(), held.clone()]);
+    let mut w = world_in("SOV", "POL", Mood::At(299));
+    let land = states(&w, "POL");
+    let (dear, held) = (&land[land.len() - 1].0, &land[0].0);
+    hold(&mut w, held, "SOV");
+    let free = cession("SOV", "POL", std::slice::from_ref(held));
+    assert!(priced(&w, cat(), &free, "POL").is_empty());
+    assert_eq!(answer(&w, &free, "POL", None), ProposalAnswer::Accept);
+    let alone = cession("SOV", "POL", std::slice::from_ref(dear));
+    assert_eq!(answer(&w, &alone, "POL", None), ProposalAnswer::Refuse);
+    let both = cession("SOV", "POL", &[dear.clone(), held.clone()]);
     assert_eq!(
-        answer(&w, &both, "FRA", None),
+        answer(&w, &both, "POL", None),
         ProposalAnswer::Counter(free)
     );
-    // What it offered itself it signs, and nothing dearer in its place.
-    let own = answer(&w, &alone, "FRA", Some(&alone));
+    // What it offered itself it signs, and not the rest of the country on top.
+    let own = answer(&w, &alone, "POL", Some(&alone));
     assert_eq!(own, ProposalAnswer::Accept);
     let all: Vec<String> = land[1..].iter().map(|(k, _)| k.clone()).collect();
-    let more = answer(&w, &cession("GER", "FRA", &all), "FRA", Some(&alone));
+    let more = answer(&w, &cession("SOV", "POL", &all), "POL", Some(&alone));
     assert_ne!(more, ProposalAnswer::Accept);
 
-    let mut w = world_in("GER", "FRA", Mood::Fallen);
-    hold(&mut w, held, "GER");
-    assert!(priced(&w, cat(), &both, "FRA").is_empty());
-    assert_eq!(answer(&w, &both, "FRA", None), ProposalAnswer::Accept);
+    let mut w = world_in("SOV", "POL", Mood::Fallen);
+    hold(&mut w, held, "SOV");
+    assert!(priced(&w, cat(), &both, "POL").is_empty());
+    assert_eq!(answer(&w, &both, "POL", None), ProposalAnswer::Accept);
+}
+
+/// However dear its forces, a country that wants out gives a small part of its land for the end
+/// of the war alone, and more the more it is spent.
+#[test]
+fn the_end_of_the_war_pays_for_a_part_of_the_land() {
+    for (winner, loser) in [("GER", "FRA"), ("MEX", "USA")] {
+        let land = states(at_war(), loser);
+        let all: Fixed = land.iter().map(|(_, v)| *v).sum();
+        let share = |support| {
+            let w = world_in(winner, loser, Mood::At(support));
+            let n = most(&w, winner, loser, &land);
+            let given: Fixed = land[..n].iter().map(|(_, v)| *v).sum();
+            given.to_f64_lossy() / all.to_f64_lossy()
+        };
+        let (tired, spent) = (share(299), share(110));
+        assert!(
+            tired > 0.0 && tired < spent && spent < 0.3,
+            "{loser}: {tired} {spent}"
+        );
+    }
 }
 
 /// The price falls with the support and with the land occupied, a colony costs less than the same

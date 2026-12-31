@@ -888,8 +888,12 @@ Com a chave (`war::ceded`), que precisa de `war_will` e `land_price`:
 | governo caído | toda a que lhe pedirem |
 
 - **O preço** é uma parte do valor que o estado adiciona em um ano: `piso + (cheio − piso) × apoio × (1 − parte da
-  população ocupada)`. Cai aos poucos e nunca chega a zero. Colônia custa uma fração disso. Os três números estão em
-  `data/military/war.ron` (`support.land`) e são **valores de projeto, sem fonte**.
+  população ocupada)`. Cai aos poucos e nunca chega a zero. Colônia custa uma fração disso.
+- **O teto:** o fim da guerra, sozinho, nunca paga mais que `share × (apoio perdido)²` da terra do país. Sem o teto, o
+  custo das forças decidia: ele vai de 2 % (Bolívia) a 39 % (Estados Unidos) do que o país adiciona em um ano, e a França
+  em 29,9 % de apoio cedia 70 dos 74 estados. O alvo é o país no fim das forças ceder perto de um oitavo da terra, como a
+  Alemanha em 1919.
+- Os quatro números estão em `data/military/war.ron` (`support.land`) e são **valores de projeto, sem fonte**.
 - **O que paga por ela** é o fim da guerra (um ano do que as forças compram) e o que mais houver no acordo, inclusive
   um pagamento.
 - **A contraproposta** tira os estados mais baratos que bastam para fechar a conta e mantém o resto.

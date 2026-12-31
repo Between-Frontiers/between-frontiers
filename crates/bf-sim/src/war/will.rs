@@ -41,6 +41,8 @@ pub struct WarWill {
     /// `Switches::land_price_in_war`: what the land asked of who wants out costs, and the first
     /// week of a war read as the others. `None` off.
     pub land: Option<super::ceded::LandRule>,
+    /// `SupportRules::end_years`: what the end of the war is worth to who wants out.
+    pub end_years: u32,
     /// The support a war starts with: declared on, declaring with a cause, and without one.
     pub start: [i32; 3],
 }
