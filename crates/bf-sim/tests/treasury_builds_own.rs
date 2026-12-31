@@ -108,11 +108,11 @@ fn a_losing_state_level_closes_only_where_nobody_plays() {
     let ((before, after), (own, left)) = closing("FRA", 2);
     assert_eq!((after, left), (before - 1, own));
     // Not played: a tenth goes, and the state owns no more than what stands.
-    let ((before, after), (own, left)) = closing("DEU", 0);
+    let ((before, after), (own, left)) = closing("GER", 0);
     assert_eq!((own, after), (before, before - before / 10));
     assert_eq!(left, after);
     // The owners' go first.
-    let ((before, after), (own, left)) = closing("DEU", 1);
+    let ((before, after), (own, left)) = closing("GER", 1);
     let shut = before / 10;
     assert_eq!((after, left), (before - shut, own.min(before - shut)));
 }
