@@ -257,7 +257,8 @@ fn an_autonomous_bank_keeps_the_rate_from_the_government() {
 
 /// The levers open the tab: at 1280 × 720, before any scrolling, the folder says why the rate and
 /// the gold posture stand where they do, and what the player took shows its control. The strip
-/// speaks of "the rest" only while the folder still holds some lever.
+/// names the folder's directive only while it still holds some lever; what taking one over does is
+/// on the button's tip (rule B8).
 #[test]
 fn the_first_fold_tells_a_delegated_folder_from_the_players() {
     let env = rules_env();
@@ -266,7 +267,7 @@ fn the_first_fold_tells_a_delegated_folder_from_the_players() {
     let mut h = open_money("pt-BR", &dir, Vec::new());
     h.set_size(egui::vec2(1280.0, 720.0));
     h.run_steps(8);
-    let rest = "a pasta segue com o resto";
+    let directive = "Diretriz: manter o rumo";
     let mut failures = Vec::new();
     for part in [
         "Assumir: Banco central",
@@ -274,7 +275,7 @@ fn the_first_fold_tells_a_delegated_folder_from_the_players() {
         "Assumir: Taxa básica",
         "a pasta sobe os juros quando",
         "Assumir: Abaixo do piso",
-        rest,
+        directive,
     ] {
         if !in_sight(&h, part) {
             failures.push(format!("delegated: \"{part}\" is not in the first fold"));
@@ -294,8 +295,8 @@ fn the_first_fold_tells_a_delegated_folder_from_the_players() {
             failures.push(format!("the player's: \"{part}\" is not in the first fold"));
         }
     }
-    if says(&h, rest) {
-        failures.push("the player's: the folder is said to go on with the rest".into());
+    if says(&h, directive) {
+        failures.push("the player's: the folder is said to follow its directive".into());
     }
     drop(h);
     let _ = std::fs::remove_dir_all(&dir);

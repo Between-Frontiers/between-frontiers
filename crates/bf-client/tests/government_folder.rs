@@ -178,8 +178,8 @@ fn fades_at_the_foot(h: &Harness<'_, App>, window: Rect) -> bool {
         .any(|r| window.contains_rect(*r) && window.bottom() - r.bottom() < 40.0)
 }
 
-/// Every folder opens at the same place and size, whatever its page holds, so the tabs stay under
-/// the pointer (rule J13), but for the Government's on a tall screen; where the page goes on, it fades into the paper.
+/// Every folder opens with the same top, middle and size, whatever its page holds (rule J13), but
+/// for the wider ones and for the Government's height on a tall screen; where the page goes on, it fades into the paper.
 #[test]
 fn every_folder_has_the_same_size() {
     let (mut h, user) = opened_at("size", egui::vec2(1280.0, 720.0));
@@ -211,8 +211,9 @@ fn every_folder_has_the_same_size() {
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
                 assert!(!fades_at_the_foot(&h, now), "{label} cut at {screen:?}");
             } else if ["Laws", "Government"].contains(&label) {
-                // Wider, from the same corner, with the same top and foot.
-                assert_eq!(now.left(), first.left(), "{label} at {screen:?}");
+                // Wider, with the same middle, top and foot.
+                let aside = (now.center().x - first.center().x).abs();
+                assert!(aside < 1.0, "{label} at {screen:?}: {now:?}, {first:?}");
                 assert_eq!(now.y_range(), first.y_range(), "{label} at {screen:?}");
                 assert!(now.width() >= first.width(), "{label} at {screen:?}");
             } else {
@@ -353,10 +354,11 @@ fn the_rack_covers_nothing() {
     let _ = std::fs::remove_dir_all(&user);
 }
 
-/// A folder moved takes the others with it: the next one opens where it was left.
+/// A folder moved takes the others with it: the next one opens with the middle it was left with.
+/// The screen is wide enough for the laws not to be pushed in by its edge.
 #[test]
 fn the_folders_share_the_place_the_player_gave() {
-    let (mut h, user) = opened_at("places", egui::vec2(1600.0, 900.0));
+    let (mut h, user) = opened_at("places", egui::vec2(1920.0, 1080.0));
     let budget = frame(&h, "government");
     let from = budget.min + egui::vec2(300.0, d_head());
     h.hover_at(from);
@@ -373,9 +375,9 @@ fn the_folders_share_the_place_the_player_gave() {
     h.key_press(egui::Key::L);
     steps(&mut h);
     let laws = frame(&h, "government");
-    assert_eq!(
-        laws.min, moved.min,
-        "the laws open where the budget was left"
+    assert!(
+        (laws.center_top() - moved.center_top()).length() < 1.0,
+        "the laws open where the budget was left: {laws:?}, {moved:?}"
     );
     h.key_press(egui::Key::B);
     steps(&mut h);
