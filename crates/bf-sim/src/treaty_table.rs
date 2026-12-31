@@ -218,6 +218,14 @@ pub fn doubts(p: &Pending, today: Date) -> bool {
     p.deadline < weeks_after(today, DEADLINE_WEEKS - 1)
 }
 
+/// `Switches::peace_request_stays`: the day the request of peace `p` to the player is taken back,
+/// if its maker no longer wants out: before the table's own deadline.
+pub fn taken_back(world: &GameWorld, p: &Pending, today: Date) -> Option<Date> {
+    let asked = request(world, &p.from, &p.to).is_some_and(|r| r.id == p.id);
+    let last = 7 * i64::from(DOUBT_WEEKS);
+    (asked && doubts(p, today)).then(|| Date::from_days(p.deadline.to_days() - last))
+}
+
 /// `Switches::peace_request_stays`: one week of the requests of peace to the player. One the
 /// player answered waits for the table ([`week_full`]) whatever its maker thinks of it now.
 pub fn week_of_requests(
