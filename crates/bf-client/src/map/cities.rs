@@ -1329,27 +1329,22 @@ mod tests {
         }
     }
 
-    /// The measure of the test above does find a city in the water: one laid as if its river were
-    /// not there.
+    /// The measure of the test above does find the cities in the water: those laid as if their
+    /// rivers were not there.
     #[test]
     fn a_city_laid_over_its_river_is_found_in_it() {
         let (cities, map, world) = of_1925();
         let dry = Rivers::default();
         let [laid, site] = [&dry, &cities.rivers].map(|rivers| Around { map: &map, rivers });
-        for name in ["Cairo", "Perm", "Seoul"] {
-            let c = cities.list.iter().find(|c| c.name.en == name);
-            let plan = c
-                .and_then(|c| cities.plan(c, &world, 1925))
-                .unwrap_or_else(|| panic!("no city {name}"));
-            assert!(
-                to_water(plan.clone(), &laid, &site, &cities.models) < 0.0,
-                "{name}"
-            );
-            assert!(
-                to_water(plan, &site, &site, &cities.models) >= 0.0,
-                "{name}"
-            );
-        }
+        let wet: Vec<_> = (cities.list.iter())
+            .filter(|c| {
+                (cities.plan(c, &world, 1925))
+                    .is_some_and(|p| to_water(p, &laid, &site, &cities.models) < 0.0)
+            })
+            .map(|c| c.name.en.as_str())
+            .collect();
+        println!("{} in the water: {wet:?}", wet.len());
+        assert!(wet.len() >= 10, "{wet:?}");
     }
 
     /// With `--nocapture` it lists the states by what they trade, from which `FLEETS` was set.
