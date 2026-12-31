@@ -22,7 +22,7 @@ use bf_ui_kit::list::folded;
 use bf_ui_kit::seals::{GroupRow, Plate, Tone, UnitRow, lead};
 use bf_ui_kit::tokens::{control, space};
 use bf_ui_kit::{Button, ButtonSize, dossier, ink, palette};
-use egui::{Align, Color32, Layout, Pos2, Rect, Sense, Ui, pos2, vec2};
+use egui::{Align, Color32, Layout, Pos2, Rect, Ui, pos2, vec2};
 use laplace_schelling::calendar::Date;
 
 use super::fronts::{self, FrontsUi, state_name};
@@ -1113,8 +1113,9 @@ fn effect(ui: &mut Ui, f: &Frame<'_>, ids: &BTreeSet<u32>, to: &Spot) {
             ],
         })
         .collect();
-    let heads = ["place", "now", "coming", "after"].map(|k| f.tr(&format!("troops-col-{k}")));
-    table(ui, heads.each_ref().map(String::as_str), &rows);
+    let place = f.tr("troops-col-place");
+    let heads = ["now", "coming", "after"].map(|k| f.tr(&format!("troops-col-{k}")));
+    table(ui, &place, heads.each_ref().map(String::as_str), &rows);
     let enemy = all.first().and_then(|c| c.enemy);
     if let Some(e) = enemy {
         bf_ui_kit::small(ui, &f.with("troops-enemy", &[("men", arg(f.men(e)))]));

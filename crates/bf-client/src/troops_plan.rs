@@ -68,6 +68,12 @@ impl Plans {
     }
 }
 
+impl PartialEq for Plans {
+    fn eq(&self, other: &Self) -> bool {
+        self.fresh(&other.ask, &other.army) && self.to == other.to
+    }
+}
+
 /// The later of two arrivals; having no date is later than any.
 fn later(a: Arrival, b: Arrival) -> Arrival {
     let rank = |x: &Arrival| match x {
@@ -143,7 +149,8 @@ pub fn read(
             let at = Spot::of(stand, 0);
             let all = chosen().filter(|u| u.at != at);
             let all = all.map(|u| (v.journey(u.row, place).unwrap_or(Arrival::Undated), None));
-            put(at, plan(all));
+            let plan = plan(all);
+            put(at, plan);
         }
         let ask = ask.clone();
         let army = Arc::clone(army);

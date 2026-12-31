@@ -1101,7 +1101,7 @@ fn aside(
 
 /// The way back from a step to the table.
 pub fn back(ui: &mut Ui, cx: &mut TabContext<'_>) {
-    let label = format!("‹ {}", Page::Strength.name(cx.i18n, cx.snap));
+    let label = format!("‹ {}", cx.i18n.tr(Page::Strength.label_key()));
     let b = bf_ui_kit::link(ui, &label);
     if b.clicked() || keys::single(ui, "forces.back", 'B', b.rect) {
         cx.orders.sought = None;
