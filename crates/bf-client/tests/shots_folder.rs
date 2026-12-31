@@ -30,20 +30,14 @@ fn the_folder_tabs() {
     let pt = [
         "Orçamento",
         "Obras",
-        "Moeda e dívida",
-        "Dívidas entre governos",
+        "Moeda",
+        "Dívida",
         "Comércio",
         "Leis",
         "Defesa",
     ];
     let en = [
-        "Budget",
-        "Works",
-        "Money and debt",
-        "Debts between governments",
-        "Trade",
-        "Laws",
-        "Defence",
+        "Budget", "Works", "Money", "Debt", "Trade", "Laws", "Defence",
     ];
     let names = [
         "budget", "works", "money", "debts", "trade", "laws", "forces",

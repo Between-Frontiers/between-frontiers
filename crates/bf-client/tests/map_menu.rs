@@ -78,18 +78,23 @@ fn choose(h: &mut H, state: usize, key: &str) {
     assert!(game(h).place_menu().is_none(), "{key}: the menu stays");
 }
 
-/// Escape until nothing is open: from an inner screen of the Agendas it goes up one level first.
+/// Escape until nothing is open: from an inner screen of the Agendas or a place of the troops'
+/// screen it goes up one level first.
 fn escape(h: &mut H) {
     h.key_press(Key::Escape);
     h.run_steps(4);
-    if game(h).journal_window().is_some() {
-        h.key_press(Key::Escape);
-        h.run_steps(4);
+    for _ in 0..3 {
+        if game(h).journal_window().is_some() || game(h).troops().is_some() {
+            h.key_press(Key::Escape);
+            h.run_steps(4);
+        }
     }
 }
 
 fn no_window(h: &H) -> bool {
-    game(h).open_windows().is_empty() && game(h).journal_window().is_none()
+    game(h).open_windows().is_empty()
+        && game(h).journal_window().is_none()
+        && game(h).troops().is_none()
 }
 
 /// How many times `text` is painted, tips drawn straight on a layer included.
@@ -434,9 +439,8 @@ fn the_fronts_and_the_land_held() {
 
     // Our state on the line leaves its front; the enemy's next to it is an objective.
     choose(&mut h, index(mine), "map-menu-front-remove");
-    let w = game(&h).war_window().expect("the war window");
-    assert_eq!(w.tab, war::Tab::Fronts);
-    let draft = w.fronts.draft.as_ref().expect("the front to save");
+    let t = game(&h).troops().expect("the troops");
+    let draft = t.fronts.draft.as_ref().expect("the front to save");
     assert_eq!(draft.front, Some(front.id));
     assert!(!draft.states.contains(&mine));
     assert_eq!(draft.states.len(), front.states.len() - 1);
@@ -450,8 +454,8 @@ fn the_fronts_and_the_land_held() {
     // No negotiation table in this campaign: no peace to propose there.
     assert!(row(&enemy, Line::Peace).blocked.is_some());
     choose(&mut h, index(target), "map-menu-objective");
-    let w = game(&h).war_window().expect("the war window");
-    let (id, state) = w.fronts.objective.expect("an objective to order");
+    let t = game(&h).troops().expect("the troops");
+    let (id, state) = t.fronts.objective.expect("an objective to order");
     assert_eq!(state, target);
     assert!(fronts.front(id).unwrap().targets.contains(&target));
     escape(&mut h);

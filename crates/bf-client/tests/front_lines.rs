@@ -1,6 +1,6 @@
 //! The fronts on the political map, with the rules the player's own game opens with: Brazil at war
 //! with Uruguay. The line lies on the border, a counter beside it says the men, another across it
-//! the enemy's, and a click on any of them opens the war window at that front.
+//! the enemy's, and a click on any of them opens the troops of that front.
 
 mod common;
 #[path = "common/pick_case.rs"]
@@ -12,7 +12,7 @@ mod war_case;
 
 use bf_client::map::front_lines::Target;
 use bf_client::map::lens::Lens;
-use bf_client::screens::war::Tab;
+use bf_client::troops_view::Spot;
 use bf_sim::data::GameData;
 use bf_sim::game::{GameCommand, Session};
 use bf_sim::war::contingents::{Contingent, Stand};
@@ -127,7 +127,7 @@ fn the_front_shows_on_the_political_map() {
     let ink = line(&h, Target::Front(front.id));
     assert!(!ink.is_empty(), "no line on the border");
 
-    // The counter, then the line away from it: each opens the window at the fronts.
+    // The counter, then the line away from it: each opens the troops there.
     bring(&mut h, ink[ink.len() / 2]);
     let piece = counters(&h).into_iter().find(|c| c.0 == front.id);
     let piece = piece.expect("no counter beside the line").1;
@@ -155,19 +155,22 @@ fn the_front_shows_on_the_political_map() {
     assert!(read.as_ref().unwrap().starts_with("13 "), "{read:?}");
 
     click(&mut h, piece.center());
-    let tab = |h: &H| game(h).war_window().map(|w| w.tab);
-    assert_eq!(tab(&h), Some(Tab::Fronts), "the counter opens the fronts");
-    assert!(has(&h, "Frente contra"), "the front's row");
+    let open = |h: &H| game(h).troops().map(|t| t.open.clone());
+    let there = Some(Some(Spot::Front(front.id)));
+    assert_eq!(open(&h), there, "the counter opens its front");
+    assert!(has(&h, "Escolher 1"), "its men");
     assert_eq!(game(&h).selected_state(), None, "nothing selected under it");
-    h.key_press(egui::Key::Escape);
-    h.run_steps(3);
-    assert_eq!(tab(&h), None);
+    for _ in 0..2 {
+        h.key_press(egui::Key::Escape);
+        h.run_steps(3);
+    }
+    assert_eq!(open(&h), None);
     let far = (ink.iter().copied())
         .find(|p| !piece.expand(20.0).contains(view(&h).1.to_screen(rect, *p)))
         .expect("the line goes on past its counter");
     let at = bring(&mut h, far);
     click(&mut h, at);
-    assert_eq!(tab(&h), Some(Tab::Fronts), "the line opens the fronts");
+    assert_eq!(open(&h), there, "the line opens its front");
     let _ = std::fs::remove_dir_all(&user);
 }
 
@@ -245,7 +248,6 @@ fn line_without_a_front_shows_too() {
     assert!(counters(&h).is_empty());
     let at = bring(&mut h, ink[ink.len() / 2]);
     click(&mut h, at);
-    assert_eq!(game(&h).war_window().map(|w| w.tab), Some(Tab::Fronts));
     // Already choosing the states of the new front, with those of the line in.
     let pick = game(&h).map_pick().expect("no choice of states");
     assert!(!pick.states().is_empty(), "{pick:?}");

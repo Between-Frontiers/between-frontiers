@@ -95,7 +95,7 @@ fn a_war_leads_the_agendas_and_the_overview() {
             "Em guerra: ",
             "Terra arrasada contra",
             "Libertar território",
-            "Mudar em Frentes",
+            "Abrir as tropas no mapa",
         ),
         (
             "en",
@@ -103,7 +103,7 @@ fn a_war_leads_the_agendas_and_the_overview() {
             "At war: ",
             "Scorched earth against",
             "Free territory",
-            "Change in Fronts",
+            "Open the troops on the map",
         ),
     ] {
         let (mut h, user) = open(&s, "SOV", locale);

@@ -142,7 +142,7 @@ fn a_service_the_country_has_none_of_is_not_left_out() {
         &world,
         "BRA",
         &rules.catalogue,
-        rules.tree.as_deref(),
+        rules.tree.as_ref(),
         date,
         &rules.switches,
     )

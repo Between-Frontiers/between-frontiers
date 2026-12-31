@@ -14,7 +14,8 @@ use crate::game::GameWorld;
 use crate::preference::{tags_of, term_of, this_year};
 use crate::scenario::Tag;
 use crate::treaty::{
-    Agreement, Clause, ClauseCatalogue, ClauseKind, Proposal, Side, TariffTerm, side_members,
+    Agreement, Clause, ClauseCatalogue, ClauseKind, Proposal, Side, SupplyMode, TariffTerm,
+    side_members,
 };
 
 /// Why a clause changes nothing.
@@ -63,11 +64,16 @@ fn ends(a: &Agreement, c: &Clause) -> Option<i32> {
 }
 
 /// The clauses whose second copy adds nothing. The one-off ones act again, two tributes are paid
-/// twice, and two margins of tariff add up.
+/// twice, two margins of tariff add up, and two equal supply contracts send twice as much.
 fn repeats(kind: &ClauseKind, cat: &ClauseCatalogue) -> bool {
     !matches!(
         kind,
-        ClauseKind::Tribute { .. } | ClauseKind::TariffPreference { .. }
+        ClauseKind::Tribute { .. }
+            | ClauseKind::TariffPreference { .. }
+            | ClauseKind::Supply {
+                mode: SupplyMode::Firm,
+                ..
+            }
     ) && cat.get(kind.key()).is_some_and(|d| !d.once)
 }
 

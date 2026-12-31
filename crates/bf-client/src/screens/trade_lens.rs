@@ -523,7 +523,10 @@ fn countries(ui: &mut Ui, src: &Sources<'_>, lens: &mut Lens) {
         return;
     }
     let total = rows.len();
-    bf_ui_kit::small(ui, &list_tools::count(i18n, total, view.countries.len()));
+    // The bar of the pages counts them when nothing is left out.
+    if total < view.countries.len() {
+        bf_ui_kit::small(ui, &list_tools::count(i18n, total, view.countries.len()));
+    }
     let mut page = lens.page;
     let shown = list_tools::pages(ui, i18n, "trade-countries", total, &mut page);
     dossier::scroll(ui, ("trade-countries-list", page), |ui| {
@@ -755,7 +758,7 @@ fn figures(ui: &mut Ui, src: &Sources<'_>, view: &LensView, c: &CountryLine, len
     );
     let good = lens.place(view);
     if let Some(k) = good {
-        let name = arg(good_name(i18n, &view.goods[k].key));
+        let name = ("good", arg(good_name(i18n, &view.goods[k].key)));
         let lacks = c.lacks(k);
         let key = if lacks >= 0.0 {
             "trade-lens-it-lacks"
@@ -765,10 +768,20 @@ fn figures(ui: &mut Ui, src: &Sources<'_>, view: &LensView, c: &CountryLine, len
         let tip = i18n.tr("trade-lens-goods-tip");
         fact(
             ui,
-            &i18n.tr_args(key, &[("good", name)]),
+            &i18n.tr_args(key, std::slice::from_ref(&name)),
             &money_short(i18n, lacks.abs()),
             &tip,
         );
+        // Beside what it asks for, what it already gets from abroad.
+        let net = c.net_import[k];
+        let key = if net < 0.0 || (net == 0.0 && lacks < 0.0) {
+            "trade-lens-it-sends"
+        } else {
+            "trade-lens-it-brings"
+        };
+        let tip = i18n.tr("trade-lens-it-brings-tip");
+        let sum = money_short(i18n, net.abs());
+        fact(ui, &i18n.tr_args(key, &[name]), &sum, &tip);
     }
     let rates = match good {
         Some(k) => (c.charges_us_on[k], c.we_charge_on[k]),
@@ -812,6 +825,8 @@ fn sheet(
     let name = country_name(i18n, &c.tag);
     dossier::stamped_title_within(ui, &name);
     dossier::scroll(ui, ("trade-sheet", &c.tag), |ui| {
+        // The bar's room: it would lie over the figures at the right.
+        ui.set_max_width(ui.available_width() - space::MD);
         figures(ui, src, view, c, lens);
         let line = i18n.tr_args("trade-lens-agreement", &[("terms", arg(terms(i18n, c)))]);
         bf_ui_kit::small(ui, &line);

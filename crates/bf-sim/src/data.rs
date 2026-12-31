@@ -2039,6 +2039,7 @@ impl GameData {
                         }
                         // `Switches::war_will`: off, every government answers alike.
                         c.support.will = c.support.will.filter(|_| switches.war_will);
+                        c.support.land = c.support.land.filter(|_| switches.land_price_in_war);
                         // 2a (`Switches::peace_ask_wait`): the first proposal of peace waits.
                         c.support.first_ask_wait = switches.peace_ask_wait;
                         c.support.request_stays = switches.peace_request_stays;
@@ -2333,6 +2334,7 @@ impl GameData {
                             c.war_live = switches.war;
                             c.tariffs_live = switches.treaties_in_force && switches.trade_by_pair;
                             c.trade_worth = self.trade_worth(&switches);
+                            c.supply = self.supply_rules(&switches);
                             c.caps_live = switches.arms_by_type;
                             c.cooperation_live = switches.arms_by_type
                                 && switches.arms_secret
@@ -2352,6 +2354,13 @@ impl GameData {
                                             0
                                         },
                                         military: Arc::new(w.military.clone()),
+                                        land: s.land.filter(|_| switches.land_price_in_war),
+                                        end_years: if switches.coalition_peace {
+                                            s.end_years
+                                        } else {
+                                            0
+                                        },
+                                        start: [s.attacked, s.attacker_cause, s.attacker_no_cause],
                                     })
                                 });
                             c.debt_flow =
@@ -2632,6 +2641,7 @@ impl GameData {
             rollout: self.rollout_setup(&switches),
             tech_orders: self.tech_orders_setup(&switches),
             tariff_offers: self.offer_setup(&switches),
+            supply_offers: self.supply_offers(&switches),
             history_pressure: self.pressure_on(&switches),
             // H4: the casus belli, from the relations' claims and the entries' war milestones.
             casus_belli: if switches.casus_belli {
@@ -2875,6 +2885,35 @@ impl GameData {
             duties: switches.customs_duties.then(|| Arc::new(self.duties())),
             first_year: switches.first_year_trade,
         })
+    }
+
+    /// What reads and prices a supply clause (`Switches::supply_contracts`).
+    pub fn supply_rules(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::supply_offer::SupplyRules>> {
+        (switches.supply_contracts && switches.trade_by_pair).then(|| {
+            Arc::new(crate::supply_offer::SupplyRules {
+                goods: Arc::clone(&self.catalogue),
+                geo: Some(self.trade_geography()),
+                duties: switches.customs_duties.then(|| Arc::new(self.duties())),
+                war_closes: switches.war,
+                exchange: self.exchange_rules(switches).filter(|x| x.trade),
+            })
+        })
+    }
+
+    /// The January step of the supply contracts (`Switches::supply_contracts`, with the table).
+    fn supply_offers(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::treaty::ClauseCatalogue>> {
+        let rules = self
+            .supply_rules(switches)
+            .filter(|_| switches.negotiation)?;
+        let mut clauses = self.clauses_at_table(switches)?;
+        clauses.supply = Some(rules);
+        Some(Arc::new(clauses))
     }
 
     /// The clause catalogue for whoever puts proposals on the table

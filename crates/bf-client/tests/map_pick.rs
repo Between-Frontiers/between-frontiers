@@ -12,7 +12,8 @@ use std::collections::BTreeSet;
 
 use bf_client::map::lens::Lens;
 use bf_client::screens::map_pick::{Place, Purpose, Request};
-use bf_client::screens::war::Tab;
+use bf_client::screens::troops;
+use bf_client::troops_view::Spot;
 use common::layout::{app, check, no_overlapping_text, root};
 use egui::Key;
 use pick_case::*;
@@ -27,8 +28,8 @@ fn fronts_objectives_and_works() {
     let session = war_case::at_war(&data);
     let mut failures = Vec::new();
     for (locale, draw, done, cancel) in [
-        ("pt-BR", "Desenhar no mapa", "Concluir", "Cancelar"),
-        ("en", "Draw on the map", "Done", "Cancel"),
+        ("pt-BR", "Redesenhar", "Concluir", "Cancelar"),
+        ("en", "Redraw", "Done", "Cancel"),
     ] {
         let user = std::env::temp_dir().join(format!("bf-pick-{locale}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&user);
@@ -40,12 +41,12 @@ fn fronts_objectives_and_works() {
             "{locale}: no fronts"
         );
         let view_of = |h: &H| game(h).snapshot().fronts.clone().unwrap();
+        // The front's button: the troops step aside, the map lights the line.
+        let first = view_of(&h).fronts[0].id;
+        game_mut(&mut h).start_troops(troops::Lens::new(Some(Spot::Front(first))));
+        h.run_steps(4);
         let before = view(&h);
         assert_eq!(before.0, Lens::Political);
-
-        // The front's button: the window steps aside, the map lights the line.
-        game_mut(&mut h).war_window_mut().tab = Tab::Fronts;
-        h.run_steps(4);
         press(&mut h, draw);
         let fronts = view_of(&h);
         let front = fronts.fronts[0].clone();
@@ -91,8 +92,8 @@ fn fronts_objectives_and_works() {
         assert!(game(&h).map_pick().is_none());
         assert!(
             game(&h)
-                .war_window()
-                .expect("the window")
+                .troops()
+                .expect("the troops")
                 .fronts
                 .draft
                 .is_none()
@@ -109,7 +110,7 @@ fn fronts_objectives_and_works() {
         let chosen = pick(&h).states();
         h.key_press(Key::Enter);
         h.run_steps(4);
-        let draft = game(&h).war_window().unwrap().fronts.draft.clone();
+        let draft = game(&h).troops().unwrap().fronts.draft.clone();
         let draft = draft.expect("the front to save");
         assert_eq!((draft.front, &draft.states), (Some(front.id), &chosen));
         assert_eq!(view(&h), before);
@@ -130,7 +131,7 @@ fn fronts_objectives_and_works() {
         click_state(&mut h, off);
         assert!(game(&h).map_pick().is_none());
         assert_eq!(
-            game(&h).war_window().unwrap().fronts.objective,
+            game(&h).troops().unwrap().fronts.objective,
             Some((front.id, off))
         );
         assert_eq!(

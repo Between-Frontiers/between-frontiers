@@ -361,7 +361,7 @@ pub fn facts(
         let (mut imports, mut supply) = (0i128, 0i128);
         for &g in manufactures {
             let price = i128::from(m.price[g].raw());
-            imports += i128::from(m.net_import[g].raw().max(0)) * price;
+            imports += i128::from(m.crossing(g).came.raw()) * price;
             supply += i128::from(m.supply[g].raw().max(0)) * price;
         }
         let import_share = Facts::ratio(imports, supply).unwrap_or(0).min(1000);

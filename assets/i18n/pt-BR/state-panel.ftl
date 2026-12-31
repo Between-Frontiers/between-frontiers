@@ -62,3 +62,48 @@ state-panel-scarcity-pull-note = A imigração de fora segue as vagas braçais d
 state-panel-scarcity-none = Nenhuma vaga vazia nos prédios daqui.
 state-panel-scarcity-by-prof = Vagas vazias por profissão
 state-panel-scarcity-closed = Prédio novo que peça profissão com { $limit } ou mais de vagas vazias não tira gente dos outros: só abre se houver gente parada que baste.
+# Vender os níveis do Estado (regra `state_sales`).
+state-sale-start = Vender os níveis do Estado…
+state-sale-change = Mudar a venda…
+state-sale-stop = Parar a venda
+state-sale-yes = Pôr à venda
+state-sale-no = Cancelar
+state-sale-open = À venda: { $sold } de { $asked } níveis vendidos, { $money } recebidos. Preço mínimo: { $floor } do custo.
+state-sale-levels = Níveis a vender
+state-sale-levels-tip = Um doze avos do pedido vai à venda por mês, no mínimo um nível, ao preço do mês.
+state-sale-floor = Preço mínimo, em parte do que custa repor o nível
+state-sale-floor-tip = Abaixo dele o lote do mês não sai e o pedido espera. Ninguém paga mais do que custa repor o nível.
+state-sale-worth = Um nível custa { $cost } para construir e vale { $worth } hoje.
+state-sale-worth-tip = Rende { $yearly } por ano ao dono, e o fundo do país pede { $least } ao ano: o preço é um dividido pelo outro. Onde a tarifa é baixa para o que custou construir, como na ferrovia, o nível sai barato.
+state-sale-pace = Hoje { $n ->
+    [one] sai um nível
+   *[other] saem { $n } níveis
+} por mês: { $months ->
+    [one] um mês
+   *[other] { $months } meses
+} até o último, e { $total } no total.
+state-sale-buyer = { $who }: { $n ->
+    [one] um nível
+   *[other] { $n } níveis
+} por mês, a { $price } cada
+state-sale-own-fund = Fundo de investimento do país
+state-sale-abroad = Capital de fora ({ $country })
+state-sale-buyers-more = e mais { $n ->
+    [one] um comprador
+   *[other] { $n } compradores
+} de fora
+state-sale-gives-up = O Tesouro deixa de receber { $money } de lucro por ano.
+state-sale-years = O que entra agora equivale a { $years } anos desse lucro.
+state-sale-rid-of = O Tesouro se livra de { $money } de prejuízo por ano.
+state-sale-works = O fundo do país põe { $money } por mês na compra em vez de em obras novas: o custo de { $works } níveis deste prédio.
+state-sale-groups = É { $part } do capital do Estado. A favor: { $for }. Contra: { $against }. Se tudo sair no mesmo ano, a legitimidade de janeiro muda { $effect }.
+state-sale-groups-tip = Cada grupo pesa a venda como pesa a propriedade do Estado numa lei, pelo peso político que tem.
+state-sale-nobody = ninguém
+state-sale-movement = Já há um movimento pela estatização: enquanto houver desemprego, a venda o faz crescer.
+state-sale-planned = Na economia planejada não há comprador independente do Estado.
+state-sale-law = Ver a lei de propriedade
+state-sale-occupied = O estado está ocupado pelo inimigo: ninguém compra.
+state-sale-no-level = O Estado não tem mais nível deste prédio aqui.
+state-sale-loss = Dá prejuízo: ninguém compra. Troque o método ou feche.
+state-sale-no-money = Nenhum comprador tem dinheiro para um nível neste mês: a venda espera.
+state-sale-below = Vale { $worth } do custo hoje, e o mínimo é { $floor }: baixe o mínimo ou troque o método.

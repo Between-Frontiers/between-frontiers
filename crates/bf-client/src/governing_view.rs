@@ -101,6 +101,8 @@ pub struct Board {
     pub legitimacy: i32,
     pub head_adds: Option<i32>,
     pub monuments: Option<i32>,
+    /// What the interest groups made of the state's levels sold in the year before.
+    pub sales: i32,
     /// Lost to the answer to the last strike.
     pub strike: Option<i32>,
     /// Taken by the decree in force and by those overturned (`rule_by_decree`): it counts from the
@@ -155,6 +157,7 @@ impl Board {
             legitimacy: i32::from(s.legitimacy(c)),
             head_adds,
             monuments: built,
+            sales: bf_sim::econ::state_sales::reaction(p, world, c, year - 1),
             strike,
             decree: decrees.map(|d| d.dent(&world.decrees, c)),
             decree_then: decrees.map_or(0, |d| january_decree(world, d, c, date)),
@@ -208,7 +211,7 @@ impl Board {
 
     /// The parts, one by one, with nothing cut.
     fn rows(&self) -> i32 {
-        WHOLE + self.head_adds.unwrap_or(0) + self.monuments.unwrap_or(0)
+        WHOLE + self.head_adds.unwrap_or(0) + self.monuments.unwrap_or(0) + self.sales
             - self.strike.unwrap_or(0)
             - self.decree.unwrap_or(0)
             - self.movements

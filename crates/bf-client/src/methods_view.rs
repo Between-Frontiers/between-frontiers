@@ -11,6 +11,8 @@
 //! government may fix the method of a kind instead (`econ::industry`, `SetMethod`, owner's
 //! decisions M1 and M2), outside laissez-faire and with `Switches::fixed_methods` on.
 
+use std::sync::Arc;
+
 use bf_sim::econ::Catalogue;
 use bf_sim::game::{GameWorld, Switches};
 use bf_sim::research::TechTree;
@@ -106,6 +108,10 @@ pub struct KindMethods {
     /// States with a plant of the kind, and of them those already on the fixed method.
     pub states: usize,
     pub states_on_fixed: usize,
+    /// Levels the state owns.
+    pub own: i64,
+    /// `state_levels_obey`: how far the state's levels are from the fixed method, and what it costs.
+    pub order: Option<bf_sim::econ::yearly::StateOrderReading>,
 }
 
 impl KindMethods {
@@ -177,6 +183,22 @@ pub struct MethodsView {
     pub by_level: bool,
     /// No year has closed yet: nobody switches.
     pub first_year: bool,
+    /// `orders_on_monday`: a fixed method starts on the next Monday, not in the state's month.
+    pub weekly_orders: bool,
+    /// `state_levels_obey`: under any law the government picks the method of the state's levels.
+    pub state_levels: bool,
+}
+
+impl MethodsView {
+    /// Whether the government may fix the method of `k`: of every level, or of the state's own.
+    pub fn can_fix(&self, k: &KindMethods) -> bool {
+        self.rule_on && (self.may_fix || self.own_only(k))
+    }
+
+    /// An order for `k` reaches only the levels the state owns.
+    pub fn own_only(&self, k: &KindMethods) -> bool {
+        self.state_levels && !self.may_fix && k.own > 0
+    }
 }
 
 impl MethodsView {
@@ -191,8 +213,8 @@ const SHORT: f64 = 0.5;
 pub fn read(
     world: &GameWorld,
     tag: &str,
-    cat: &Catalogue,
-    tree: Option<&TechTree>,
+    cat: &Arc<Catalogue>,
+    tree: Option<&Arc<TechTree>>,
     date: Date,
     switches: &Switches,
 ) -> Option<MethodsView> {
@@ -200,9 +222,10 @@ pub fn read(
     let ci = world.countries.iter().position(|(_, c)| c.tag == tag)?;
     let econ = &world.econ;
     let m = econ.markets.get(ci)?;
-    let unlocks = bf_sim::econ::Unlocks::new(cat, date.year, tree, &world.research)
-        .with_own_input(switches.own_input_fix)
-        .with_input_loss(switches.method_by_input_loss);
+    let unlocks =
+        bf_sim::econ::Unlocks::new(cat, date.year, tree.map(Arc::as_ref), &world.research)
+            .with_own_input(switches.own_input_fix)
+            .with_input_loss(switches.method_by_input_loss);
     let wage = bf_sim::econ::monthly::market_wages(econ, false)
         .get(ci)
         .copied()
@@ -255,6 +278,9 @@ pub fn read(
         .zip(&cat.goods)
         .map(|(b, g)| if g.local { Fixed::ONE } else { *b })
         .collect();
+    let rule = switches
+        .state_levels_on()
+        .then(|| bf_sim::econ::yearly::SwitchRule::new(Arc::clone(cat), tree.cloned(), switches));
     let mut kinds = Vec::new();
     for (k, b) in cat.buildings.iter().enumerate() {
         let total: i64 = levels[k].iter().map(|x| x.0).sum();
@@ -349,6 +375,16 @@ pub fn read(
         )
         .map(|(mi, _)| mi);
         let fixed = world.industry.fixed(ci, k as u16);
+        let own: i64 = (econ.regions.iter().enumerate())
+            .filter(|(_, r)| usize::from(r.market) == ci)
+            .map(|(ri, _)| world.industry.state_level(ri, k as u16))
+            .sum();
+        let order = fixed.filter(|_| own > 0).and_then(|to| {
+            let rule = rule.as_ref()?;
+            Some(bf_sim::econ::yearly::read_state_order(
+                rule, world, date.year, ci, None, k as u16, to,
+            ))
+        });
         kinds.push(KindMethods {
             kind: k as u16,
             key: b.key.clone(),
@@ -362,12 +398,14 @@ pub fn read(
             runs: std::mem::take(&mut runs[k]),
             best,
             fixed,
+            own,
+            order,
             states_on_fixed: fixed.map_or(0, |f| levels[k].get(usize::from(f)).map_or(0, |x| x.1)),
         });
     }
     kinds.sort_by(|a, b| b.levels.cmp(&a.levels).then(a.kind.cmp(&b.kind)));
     Some(MethodsView {
-        gradual: gradual.then(|| {
+        gradual: switches.gradual_switches.then(|| {
             let next = date.month % 12 + 1;
             let mut by = (0usize, 0usize, 0usize);
             for (ri, r) in econ.regions.iter().enumerate() {
@@ -381,6 +419,8 @@ pub fn read(
             }
             by
         }),
+        weekly_orders: switches.orders_on_monday,
+        state_levels: switches.state_levels_on(),
         month: (date.year, date.month),
         tag: tag.to_owned(),
         by_level: switches.switch_by_level,

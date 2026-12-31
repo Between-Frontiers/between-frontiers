@@ -10,6 +10,12 @@ pub enum Spot {
     Rate,
     /// The deficit's cap, in the budget.
     Deficit,
+    /// The income tax, the state's purchases and the treasury's reserve, in the budget.
+    Tax,
+    Purchases,
+    Reserve,
+    /// Where the treasury sells its bonds, in the money folder.
+    Bonds,
 }
 
 /// An asked spot the page does not have is forgotten after this many seconds.

@@ -96,7 +96,7 @@ fn the_main_screens_in_use() {
         press(&mut h, egui::Key::G);
         click(&mut h, "Orçamento");
         wheel(&mut h, egui::pos2(size.x / 2.0, size.y * 0.65));
-        click(&mut h, "Dívidas entre governos");
+        click(&mut h, "Dívida");
         print(&mut h, "tab");
         // At war: the window over the HUD, and the war's button in the agendas.
         let war = home.join("war");

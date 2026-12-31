@@ -53,13 +53,13 @@ const RACK: [(&str, Asked, Folder, &str); 12] = [
         "government",
     ),
     (
-        "Money and debt",
+        "Money",
         (Key::M, false),
         Folder::Government(Tab::Money),
         "government",
     ),
     (
-        "Debts between governments",
+        "Debt",
         (Key::M, true),
         Folder::Government(Tab::Ledger),
         "government",

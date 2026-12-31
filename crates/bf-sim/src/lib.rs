@@ -1,5 +1,6 @@
 //! Between Frontiers game rules on top of the Laplace-Schelling engine.
 
+pub mod access;
 pub mod agenda_tension;
 pub mod agendas;
 pub mod alliance;
@@ -56,6 +57,9 @@ pub mod sea;
 pub mod shadow;
 pub mod slump;
 pub mod strikes;
+pub mod supply_deal;
+pub mod supply_offer;
+pub mod switches;
 pub mod tech_orders;
 pub mod tension;
 pub mod treaty;

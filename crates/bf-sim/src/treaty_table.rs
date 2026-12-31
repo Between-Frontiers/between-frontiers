@@ -429,11 +429,31 @@ pub fn account(world: &GameWorld, cat: &ClauseCatalogue, p: &Proposal, party: &s
         });
         v.total += value;
     }
+    // The land asked of who wants out of a war (`Switches::land_price_in_war`).
+    for (clause, value) in crate::war::ceded::lines(world, cat, p, party) {
+        v.lines.push(ValueLine {
+            clause,
+            term: ValueTerm::Territory,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
     // What a tariff clause moves in the trade between them (`Switches::tariff_offers`).
     for (clause, value) in crate::preference::lines(world, cat, p, party, discount()) {
         v.lines.push(ValueLine {
             clause,
             term: ValueTerm::Trade,
+            value,
+            dormant: None,
+        });
+        v.total += value;
+    }
+    // What a supply contract changes in both markets (`Switches::supply_contracts`).
+    for (clause, term, value) in crate::supply_offer::lines(world, cat, p, party, discount()) {
+        v.lines.push(ValueLine {
+            clause,
+            term,
             value,
             dormant: None,
         });
@@ -1271,6 +1291,19 @@ fn respond_from(
     if !may_counter {
         return refuse;
     }
+    // `Switches::land_price_in_war`: it signs without the states the peace does not pay for.
+    let short = |q: &Proposal| {
+        let total = account(world, cat, q, party).total;
+        let even = total == Fixed::ZERO && at_zero(world, cat, q, party) && ends_war(world, q);
+        if total > Fixed::ZERO || even {
+            Fixed::ZERO
+        } else {
+            Fixed::EPSILON - total
+        }
+    };
+    if let Some(q) = crate::war::ceded::trimmed(world, cat, p, party, own, short) {
+        return (ProposalAnswer::Counter(q), None);
+    }
     // RV3, step 2: who sells land asks for its price; it does not drop the land from the treaty.
     if land_lines(world, cat, p, party)
         .iter()
@@ -1593,7 +1626,8 @@ pub fn week_full(
                 continue;
             }
         }
-        let out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        let mut out = crate::treaty::limit_violations(cat, &p.proposal, &gdp);
+        out.extend(crate::supply_deal::violations(world, cat, &p.proposal));
         if let Some((ci, param)) = out.first() {
             close(
                 world,
@@ -1785,7 +1819,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
         .kept
         .iter()
         .enumerate()
-        .filter(|(_, c)| a.side(&c.giver).contains(&tag))
+        .filter(|(_, c)| a.owes(c, tag))
         // AD4: a debt already eased is a memory, not a promise to break.
         .filter(|(_, c)| !matches!(c.kind, crate::treaty::ClauseKind::ReviseDebt { .. }))
         .map(|(i, c)| {
@@ -1795,7 +1829,7 @@ pub fn denounce_valued(world: &mut GameWorld, agreement: u32, tag: &str, date: D
             ) {
                 value
             } else {
-                Fixed::ZERO
+                world.supply.at_stake(agreement, i)
             };
             (i, v)
         })

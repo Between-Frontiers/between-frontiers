@@ -229,14 +229,15 @@ fn the_late_screens_fit_and_answer_their_keys() {
         h.key_press(egui::Key::G);
         steps(&mut h);
         failures.extend(check_sizes(&mut h, locale, "government budget"));
-        for lever in [
-            "payroll",
-            "pay",
-            "treasury",
-            "deficit",
-            "purchases",
-            "military",
-        ] {
+        // The payroll and the pay have their own page, where they wait for "Confirm".
+        need(&mut h, "gov.payroll.open", &mut failures);
+        need(&mut h, "gov.payroll.staff.you", &mut failures);
+        need(&mut h, "gov.payroll.pay.you", &mut failures);
+        top(&mut h);
+        failures.extend(check_sizes(&mut h, locale, "government payroll"));
+        need(&mut h, "gov.payroll.confirm", &mut failures);
+        need(&mut h, "gov.payroll.back", &mut failures);
+        for lever in ["treasury", "deficit", "purchases", "military"] {
             need(&mut h, &format!("gov.lever.{lever}.fixed"), &mut failures);
         }
         top(&mut h);

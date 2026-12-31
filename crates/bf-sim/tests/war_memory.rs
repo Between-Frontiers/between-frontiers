@@ -132,7 +132,7 @@ fn occupation_measure() {
             .war_memory
             .of(pol, cze)
             .map_or((0, 0), |m| (m.losses / 1000, m.occupation / 1000));
-        let deaths = bf_sim::war::memory::deaths_per_million(w);
+        let deaths = bf_sim::war::memory::deaths_per_million(&w.econ, &w.demography);
         let mv = w
             .politics
             .movements

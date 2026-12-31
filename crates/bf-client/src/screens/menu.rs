@@ -10,6 +10,8 @@ use crate::keys::{self, id};
 use crate::text::date_long;
 
 const COLUMN: f32 = 380.0;
+/// Side of the game's icon: the height of the years and the name beside it.
+const ICON: f32 = 72.0;
 
 pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> {
     backdrop_map(shared, ui, rect, 0.0);
@@ -27,8 +29,14 @@ pub fn show(shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Option<Transition> 
     region(ui, column, |ui| {
         bf_ui_kit::surface::set_night(ui);
         ui.spacing_mut().item_spacing.y = space::SM;
-        bf_ui_kit::caption(ui, "1925 — 2025");
-        bf_ui_kit::display(ui, &shared.tr("game-title"));
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = space::MD;
+            bf_ui_kit::brand::icon(ui, ICON);
+            ui.vertical(|ui| {
+                bf_ui_kit::caption(ui, "1925 — 2025");
+                bf_ui_kit::display(ui, &shared.tr("game-title"));
+            });
+        });
         bf_ui_kit::muted(ui, &shared.tr("game-subtitle"));
         bf_ui_kit::gap(ui, space::HUGE - space::SM);
 

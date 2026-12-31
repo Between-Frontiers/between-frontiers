@@ -1,7 +1,7 @@
 //! The war window with the fronts drawn (switch `fronts`), the Soviet Union at war with Poland and
-//! its allies: the posture is given in the "Frentes" tab only, for all the fronts against an enemy
-//! or for one; the "Guerra" tab shows it and leads there, and says who asks what of
-//! whom. Both fit from 960 × 540 to 4K, in both languages.
+//! its allies: the order for every front against an enemy is given there, and each front takes its
+//! own on the troops' screen, which the window leads to; it says who asks what of whom, and that
+//! the fronts disagree. Both fit from 960 × 540 to 4K, in both languages.
 
 mod common;
 use common::layout::*;
@@ -13,12 +13,30 @@ mod war_case;
 
 use bf_client::app::Transition;
 use bf_client::saves;
+use bf_client::screens::Screen;
+use bf_client::screens::game::State;
+use bf_client::screens::troops;
+use bf_client::troops_view::Spot;
 use egui_kittest::kittest::Queryable;
 use laplace_schelling::calendar::Date;
 
 const RULES: &str = "forces,crisis,war,fronts";
 
 type App = egui_kittest::Harness<'static, bf_client::App>;
+
+fn game(h: &App) -> &State {
+    match &h.state().screen {
+        Screen::Game(g) => g,
+        _ => panic!("not in a campaign"),
+    }
+}
+
+fn game_mut(h: &mut App) -> &mut State {
+    match &mut h.state_mut().screen {
+        Screen::Game(g) => g,
+        _ => panic!("not in a campaign"),
+    }
+}
 
 fn count(h: &App, label: &str) -> usize {
     h.query_all(egui_kittest::kittest::by().label(label))
@@ -45,7 +63,7 @@ fn click(h: &mut App, label: &str, nth: usize) {
 }
 
 #[test]
-fn the_posture_is_given_in_the_fronts_tab_and_read_in_the_war_tab() {
+fn the_order_against_an_enemy_and_that_of_one_front() {
     let env = rules_env();
     env.set(RULES);
     let mut data = bf_sim::data::GameData::load(&root()).expect("game data");
@@ -54,29 +72,21 @@ fn the_posture_is_given_in_the_fronts_tab_and_read_in_the_war_tab() {
     let date = s.clock().date;
     let world = s.save("test", "war tabs").unwrap();
     let mut failures = Vec::new();
-    for (locale, against, link, orders, general, hold, attack, attacking, war_tab, stake) in [
+    for (locale, against, link, hold, attack, stake) in [
         (
             "pt-BR",
             "contra a Polônia",
-            "Mudar em Frentes",
-            "Postura contra cada inimigo",
-            "Ordem geral",
+            "Abrir as tropas no mapa ›",
             "Segurar",
             "Atacar",
-            "Atacando",
-            "Guerra",
             "União (da Polônia à União Soviética)",
         ),
         (
             "en",
             "against Poland",
-            "Change in Fronts",
-            "Posture against each enemy",
-            "General order",
+            "Open the troops on the map ›",
             "Hold",
             "Attack",
-            "Attacking",
-            "War",
             "Union (from Poland to the Soviet Union)",
         ),
     ] {
@@ -102,62 +112,49 @@ fn the_posture_is_given_in_the_fronts_tab_and_read_in_the_war_tab() {
         if count(&h, stake) != 1 {
             failures.push(format!("{locale}: no \"{stake}\""));
         }
-        if count(&h, attack) > 0 {
-            failures.push(format!("{locale}: the war tab still gives the posture"));
-        }
+        // One order and one way to the troops for each enemy.
         let enemies = count(&h, link);
+        if count(&h, attack) != enemies || count(&h, hold) != enemies {
+            failures.push(format!("{locale}: not an order for each of {enemies}"));
+        }
         sizes(&mut h, &format!("{locale} war"), &mut failures);
 
-        click(&mut h, link, 0);
-        if count(&h, orders) == 0 {
-            failures.push(format!("{locale}: the link does not lead to the fronts"));
-        }
-        // One order for each enemy, and one for each front.
-        if count(&h, attack) <= enemies {
-            failures.push(format!(
-                "{locale}: {} orders for {enemies} enemies and their fronts",
-                count(&h, attack)
-            ));
-        }
-        sizes(&mut h, &format!("{locale} fronts"), &mut failures);
-
-        // The last front ordered apart from the general order against its enemy says so there: one
-        // of the two postures always differs from it.
-        let apart = |h: &App| nodes(h).iter().any(|n| n.label.contains(general));
-        let mut said = false;
-        for label in [attack, hold] {
-            let last = count(&h, label) - 1;
-            click(&mut h, label, last);
-            // The order that is already the front's changes nothing: read once the simulation
-            // answered, instead of waiting for a mark that never comes.
+        // The order against the first enemy is that of all its fronts.
+        let first = |h: &App| {
+            let v = game(h).snapshot().war.clone().expect("the war");
+            v.wars[0].fronts[0].clone()
+        };
+        let enemy = first(&h).enemy;
+        let orders = |h: &App, enemy: &str| -> Vec<(u32, bool)> {
+            let v = game(h).snapshot().fronts.clone().expect("the fronts");
+            let of = v.fronts.iter().filter(|f| f.enemy == enemy);
+            of.map(|f| (f.id, f.attack)).collect()
+        };
+        for (label, want) in [(hold, false), (attack, true)] {
+            click(&mut h, label, 0);
             settle(&mut h);
-            if !apart(&h) {
-                continue;
+            if !until(&mut h, |h| orders(h, &enemy).iter().all(|o| o.1 == want)) {
+                failures.push(format!("{locale}: \"{label}\" is not that of the fronts"));
             }
-            said = true;
-            // The general order keeps its mark, and a click on it takes the front back.
-            let marked = if label == attack { hold } else { attack };
-            for enemy in 0..enemies {
-                click(&mut h, marked, enemy);
-            }
-            if !until(&mut h, |h| !apart(h)) {
-                failures.push(format!(
-                    "{locale}: the general order leaves the front apart"
-                ));
-            }
-        }
-        if !said {
-            failures.push(format!(
-                "{locale}: no \"{general}\" for the front set apart"
-            ));
         }
 
-        // The first is for every front against the first enemy; the war tab then says it.
-        click(&mut h, attack, 0);
-        // The window's title has the tab's name too, before it.
-        click(&mut h, war_tab, 1);
-        if !until(&mut h, |h| count(h, attacking) > 0) {
-            failures.push(format!("{locale}: the war tab does not read the order"));
+        // One front holds, on the troops' screen, and the window reads it.
+        let (front, _) = orders(&h, &enemy)[0];
+        click(&mut h, link, 0);
+        if game(&h).troops().is_none() || game(&h).war_window().is_some() {
+            failures.push(format!("{locale}: the link does not lead to the troops"));
+        }
+        let open = troops::Lens::new(Some(Spot::Front(front)));
+        game_mut(&mut h).start_troops(open);
+        settle(&mut h);
+        sizes(&mut h, &format!("{locale} troops"), &mut failures);
+        click(&mut h, hold, 0);
+        if !until(&mut h, |h| orders(h, &enemy).contains(&(front, false))) {
+            failures.push(format!("{locale}: the front does not hold"));
+        }
+        let one = orders(&h, &enemy).len() == 1;
+        if !until(&mut h, |h| first(h).order() == one.then_some(false)) {
+            failures.push(format!("{locale}: the window does not read the front"));
         }
         drop(h);
         let _ = std::fs::remove_dir_all(&user);

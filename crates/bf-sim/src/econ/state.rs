@@ -135,6 +135,10 @@ pub struct Market {
     pub sell_ratio: Vec<Fixed>,
     /// Imports (positive) or exports (negative) last week.
     pub net_import: Vec<Fixed>,
+    /// Of it, what left and what came under supply contracts, by good (`econ::supply`); empty
+    /// without one.
+    #[serde(default)]
+    pub contracted: Vec<super::supply::Contracted>,
     /// Savings waiting to be invested.
     pub pool: Fixed,
     pub treasury: Fixed,
@@ -343,6 +347,7 @@ impl Market {
             buy_ratio: zeros.clone(),
             sell_ratio: zeros.clone(),
             net_import: zeros.clone(),
+            contracted: Vec::new(),
             pool: Fixed::ZERO,
             treasury: Fixed::ZERO,
             tfp: Fixed::ONE,
@@ -428,6 +433,10 @@ pub struct Budget {
     pub revenue_indirect: Fixed,
     #[serde(default)]
     pub revenue_firms: Fixed,
+    /// This week, outside `revenue`: what the fund paid for the state's levels it bought
+    /// (`econ::state_sales`).
+    #[serde(default)]
+    pub state_sales: Fixed,
 }
 
 impl Default for Budget {
@@ -450,6 +459,7 @@ impl Default for Budget {
             indirect_rate: Fixed::ZERO,
             revenue_indirect: Fixed::ZERO,
             revenue_firms: Fixed::ZERO,
+            state_sales: Fixed::ZERO,
         }
     }
 }
@@ -504,6 +514,10 @@ impl HashState for Budget {
             self.indirect_rate.hash_state(h);
             self.revenue_indirect.hash_state(h);
             self.revenue_firms.hash_state(h);
+        }
+        if self.state_sales != Fixed::ZERO {
+            h.section("state_sales");
+            self.state_sales.hash_state(h);
         }
     }
 }
@@ -686,6 +700,11 @@ impl HashState for Market {
         // Markets without politics keep their old hash, and old saves load.
         if self.laws.effects.iter().any(|e| !e.is_neutral()) {
             self.laws.effects.hash_state(h);
+        }
+        // Without contracts the market keeps its hash.
+        if !self.contracted.is_empty() {
+            h.section("contracted");
+            self.contracted.hash_state(h);
         }
         self.money.hash_state(h);
     }

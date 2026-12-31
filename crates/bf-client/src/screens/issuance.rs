@@ -1,4 +1,4 @@
-//! Money and debt tab: where the treasury issues its new bonds (D9, `docs/state.pt-BR.md`). The
+//! Debt folder: where the treasury issues its new bonds (D9, `docs/state.pt-BR.md`). The
 //! historical rule (home savers first, then the bank, then abroad, lenders abroad taking in
 //! dollars the share they demand) or a split fixed by the government between home, abroad in the
 //! own currency and abroad in dollars. With the split fixed, last week's bonds sold and left
@@ -35,6 +35,7 @@ fn milli(shares: [f64; 3]) -> [u16; 3] {
 }
 
 pub fn show(ui: &mut Ui, cx: &mut TabContext<'_>, view: &IssuanceView) {
+    super::seek::here(ui, super::seek::Spot::Bonds);
     let i18n = cx.i18n;
     let now: Option<[u16; 3]> = cx.drafts.issuance.unwrap_or_else(|| view.fixed.map(milli));
     let mut next = now;
