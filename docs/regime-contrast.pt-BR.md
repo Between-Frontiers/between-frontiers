@@ -37,3 +37,20 @@ novembro de 1932.
 ## Com a chave desligada
 
 O indicador fica sem medida e o movimento sai do catálogo: a política é a de antes.
+
+# O plano reinveste (chave `plan_reinvests`, desligada)
+
+A lei de propriedade já diz quanto da indústria é do Estado (`state_ownership`) e quanto do lucro
+dela vai ao Tesouro (`state_profit_to_treasury`). Sem esta chave, nada volta às obras: numa economia
+planificada o lucro inteiro para no caixa do Tesouro, e o fundo que constrói seca.
+
+- **A regra.** Do lucro que iria ao Tesouro, a parte `state_investment_share` fica no fundo de
+  investimento. Vale para qualquer lei de propriedade, sem limiar e sem nome de país; quanto mais o
+  Estado investe, mais volta. A troca de lei entra aos poucos, com o resto do grupo (`rollout.ron`).
+- **Por que assim.** Na URSS, o lucro ia ao orçamento e o orçamento pagava o investimento industrial a
+  fundo perdido desde 1929 (*Soviet Financial System*, 1966, pp. 91–98). Era essa volta que faltava.
+- **A régua da dose** é a taxa de investimento, não o PIB: o investimento fixo bruto soviético foi
+  8,3 % do PNB em 1928, 16,5 % em 1937 e 15,2 % em 1940 (Bergson, 1961, p. 128, na tabela de Kudrov).
+- **O que ela não faz.** O fundo continua escolhendo as obras pelo retorno. A prioridade do plano sem
+  planta cheia e o orçamento frouxo são peças à parte (`late-industrialization.pt-BR.md`, parte 2,
+  seção 4).

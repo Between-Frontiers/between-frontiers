@@ -56,6 +56,7 @@ struct Wired {
     rent: usize,
     ownership: usize,
     profit_to_treasury: usize,
+    investment: usize,
     tariff: usize,
     frontier: usize,
     foreign_investment: usize,
@@ -84,6 +85,7 @@ impl Wired {
             rent: e("landowner_rent"),
             ownership: e("state_ownership"),
             profit_to_treasury: e("state_profit_to_treasury"),
+            investment: e("state_investment_share"),
             tariff: e("tariff"),
             frontier: e("frontier_access"),
             foreign_investment: e("foreign_investment"),
@@ -126,6 +128,8 @@ pub struct PoliticsSystem {
     lost_living: bool,
     /// The movements read the advantage of the other regime (`Switches::regime_contrast`).
     regime_contrast: bool,
+    /// The state gives part of its firms' profit back to works (`Switches::plan_reinvests`).
+    plan_reinvests: bool,
     /// The legitimacy counts only the movements of the metropole's own people
     /// (`Switches::legitimacy_at_home`).
     at_home: bool,
@@ -197,6 +201,7 @@ impl PoliticsSystem {
             own_plot: false,
             lost_living: false,
             regime_contrast: false,
+            plan_reinvests: false,
             at_home: false,
             characters: None,
             strikes: None,
@@ -238,6 +243,13 @@ impl PoliticsSystem {
     /// (`Switches::regime_contrast`).
     pub fn with_regime_contrast(mut self, on: bool) -> Self {
         self.regime_contrast = on;
+        self
+    }
+
+    /// The same system with the state giving part of its firms' profit back to works
+    /// (`Switches::plan_reinvests`).
+    pub fn with_plan_reinvests(mut self, on: bool) -> Self {
+        self.plan_reinvests = on;
         self
     }
 
@@ -390,6 +402,11 @@ impl PoliticsSystem {
             }
             if let Some(v) = share(w.profit_to_treasury) {
                 e.state_profit_to_treasury = v;
+            }
+            // What the state invests of its firms' profit stays in the fund that pays the works
+            // (`econ::week`); the treasury gets the rest.
+            if let Some(v) = share(w.investment).filter(|_| self.plan_reinvests) {
+                e.state_profit_to_treasury *= Fixed::ONE - v;
             }
             if let Some(v) = share(w.tariff) {
                 e.tariff = v;

@@ -713,6 +713,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "A política mede o quanto as economias do outro regime (planificado ou de mercado) vão melhor que a do país, em emprego e em crescimento, até onde a notícia chega. Onde falta trabalho e o outro lado vai melhor, cresce um movimento por economia planificada. Desligada, não há a medida nem o movimento.",
     ),
     (
+        "plan_reinvests",
+        "Do lucro das empresas do Estado que a lei de propriedade manda ao Tesouro, uma parte volta ao fundo que paga as obras: quanto maior a parcela do Estado no investimento, maior a volta. Desligada, essa parcela não muda nada na economia.",
+    ),
+    (
         "lost_territory",
         "O território perdido desde 1925 e o povo do país no vizinho alimentam o movimento revisionista.",
     ),

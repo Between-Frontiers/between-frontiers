@@ -3405,6 +3405,11 @@ pub struct Switches {
     /// measure how much better than their own country the economies of the other regime do, and
     /// the movement for a planned economy enters the catalogue. Off: main's politics.
     pub regime_contrast: bool,
+    /// Link 2 of 1929–1960 (`polity::system`, docs/regime-contrast.pt-BR.md, "O plano
+    /// reinveste"): of the state firms' profit the ownership law sends to the treasury, the
+    /// part `state_investment_share` says goes back to the fund that pays the works. Off: the
+    /// law's share changes nothing.
+    pub plan_reinvests: bool,
     /// RC1 (`econ::week::own_food_value`, docs/peasant-income.pt-BR.md, "A comida própria conta
     /// (RC1)"): the food a family grows and eats is income, at base prices: on the state's screen
     /// and in the fall of the farm income `lost_living` reads. It changes no purchase, tax or
@@ -4685,6 +4690,7 @@ impl Switches {
         "life_start_1925",
         "lost_living",
         "regime_contrast",
+        "plan_reinvests",
         "own_food_is_income",
         "farm_by_land",
         "temperate_orchards",
@@ -4895,6 +4901,7 @@ impl Switches {
             "own_input_fix" => self.own_input_fix = true,
             "lost_living" => self.lost_living = true,
             "regime_contrast" => self.regime_contrast = true,
+            "plan_reinvests" => self.plan_reinvests = true,
             "own_food_is_income" => self.own_food_is_income = true,
             "farm_by_land" => self.farm_by_land = true,
             "temperate_orchards" => self.temperate_orchards = true,
@@ -5362,6 +5369,7 @@ pub fn schedule_with_diag(
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
                     .with_regime_contrast(switches.regime_contrast)
+                    .with_plan_reinvests(switches.plan_reinvests)
                     .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())

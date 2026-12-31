@@ -458,6 +458,10 @@
     // how much better the economies of the other regime do, and those without a way out ask for a
     // planned economy. Off: neither the measure nor the movement exists.
     regime_contrast: false,
+    // Link 2 of 1929–1960 (docs/regime-contrast.pt-BR.md, "O plano reinveste"): the ownership
+    // law's `state_investment_share` sends that part of the state firms' profit back to works
+    // instead of the treasury. Off: that share changes nothing.
+    plan_reinvests: false,
     // RC1 (`econ::week::own_food_value`, docs/peasant-income.pt-BR.md): the food a family grows
     // and eats is income, at base prices, on the state's screen and in the fall of the farm
     // income `lost_living` reads. Off: only money counts.
