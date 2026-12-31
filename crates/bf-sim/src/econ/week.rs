@@ -3263,7 +3263,7 @@ mod tests {
             // A week with no buyer turns the same plants' profit into a loss.
             let mut unsold = View::last_week(cat, m, r, nat);
             unsold.sell.iter_mut().for_each(|s| *s = Fixed::ZERO);
-            let settle = |v: &View, owned: &[super::industry::Owned], once: bool| {
+            let settle = |v: &View, owned: &[super::super::industry::Owned], once: bool| {
                 settle_region::<true, false>(
                     cat,
                     m,
@@ -3339,7 +3339,7 @@ mod tests {
             split.plants.insert(at + 1, twin);
             let kind = r.plants[at].kind;
             let mixes = NeedMixes::new(cat, &m.price, &unlocks.goods);
-            let mut firms = |r: &Region, sold: bool, own: i64| {
+            let firms = |r: &Region, sold: bool, own: i64| {
                 let orders = region_orders::<true>(
                     cat,
                     econ,

@@ -61,6 +61,8 @@ fn switched(d: &GameData, mut w: GameWorld, if_sold: bool) -> (Vec<usize>, Vec<u
             real_loss: false,
             tractor: false,
             if_sold,
+            state_levels: false,
+            weekly_orders: false,
         },
     };
     let methods = |w: &GameWorld| -> Vec<(u16, u8)> {
