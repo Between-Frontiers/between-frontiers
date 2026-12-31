@@ -28,16 +28,21 @@ jobs:
             part: testes3
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test save_threads --test decisions --test customs_duties --test family_hours --test resource_ids --test who_governs --test gold_standard --test fertility_custom --test central_bank --test farms_and_trades --test law_takes_time --test folder_treasury --test power_lines'
           - branch: cambio-b
-            sha: '9bf272451622d18f265bd24f8437b2cc52213663'
+            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
             part: esquema
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema'
-            bless: '1'
+            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema'
+          - branch: suica
+            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
+            part: semanas
+            args: 'run -j 1 --release --locked -p bf-bench -- --game --diag-1925'
+            vars: 'BF_PROFILE=play BF_DIAG_EXCHANGE=CHE:8 BF_DIAG_WEEKS=1931'
           - branch: cambio-b
-            sha: '9bf272451622d18f265bd24f8437b2cc52213663'
+            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
             part: testes
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test exchange_trade --test arrival_price --test payments_settle --test gold_standard --test trade_money --test economic_crisis --test decisions --test profiles'
           - branch: cambio-b
-            sha: '9bf272451622d18f265bd24f8437b2cc52213663'
+            sha: 'f60c88f7f6685d077355f2f203b81e27bb3f861e'
             part: clippy
             args: 'clippy --locked -j 1 -p bf-sim -p bf-bench --all-targets -- -D warnings'
 
