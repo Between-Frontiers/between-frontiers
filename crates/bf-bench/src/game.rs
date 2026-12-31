@@ -1644,6 +1644,73 @@ fn submit_orders(session: &mut Session) {
     }
 }
 
+/// A year of each state's budget: revenue, payroll, goods, services, works, interest, and the days
+/// with a public school going up.
+#[derive(Clone, Default)]
+struct StateYear {
+    flows: [f64; 6],
+    school_days: u32,
+    lowest: f64,
+}
+
+/// `BF_STATE_BOOK=1`: on January 1st, a line for each country with the year's budget, the treasury
+/// (at the end and at its lowest), and the levels of schools.
+fn state_book(
+    data: &GameData,
+    w: &bf_sim::game::GameWorld,
+    d: Date,
+    book: &mut Option<Vec<StateYear>>,
+) {
+    if std::env::var_os("BF_STATE_BOOK").is_none() {
+        return;
+    }
+    let f = |v: laplace_schelling::Fixed| v.raw() as f64 / 1e9;
+    let kinds = bf_sim::econ::public::PublicKinds::new(&data.catalogue);
+    let school = |k: u16| kinds.category_of(k as usize) == Some(bf_sim::econ::public::EDUCATION);
+    let book = book.get_or_insert_with(Vec::new);
+    book.resize(w.econ.markets.len(), StateYear::default());
+    for (y, m) in book.iter_mut().zip(&w.econ.markets) {
+        let b = &m.budget;
+        // The budget holds the last week: each day counts a seventh of it.
+        let week = [
+            b.revenue, b.payroll, b.goods, b.services, b.works, b.interest,
+        ];
+        for (sum, v) in y.flows.iter_mut().zip(week) {
+            *sum += f(v) / 7.0;
+        }
+        y.school_days += u32::from(m.queue.iter().any(|p| p.public && school(p.kind)));
+        y.lowest = y.lowest.min(f(m.treasury));
+    }
+    if d.month != 1 || d.day != 1 {
+        return;
+    }
+    let mut levels = vec![0i64; book.len()];
+    for r in &w.econ.regions {
+        if let Some(l) = levels.get_mut(usize::from(r.market)) {
+            *l += (r.plants.iter())
+                .filter(|p| school(p.kind))
+                .map(|p| p.levels)
+                .sum::<i64>();
+        }
+    }
+    for (mi, (_, c)) in w.countries.iter().enumerate().take(book.len()) {
+        let (y, m) = (&book[mi], &w.econ.markets[mi]);
+        let flows: Vec<String> = y.flows.iter().map(|v| format!("{v:.4}")).collect();
+        println!(
+            "estado;{};{};{};{:.4};{:.4};{};{};{:.4}",
+            d.year - 1,
+            c.tag,
+            flows.join(";"),
+            f(m.treasury),
+            y.lowest,
+            levels[mi],
+            y.school_days,
+            f(m.gdp_last_year),
+        );
+    }
+    book.fill(StateYear::default());
+}
+
 fn run(
     data: &GameData,
     mut session: Session,
@@ -1667,6 +1734,7 @@ fn run(
     let mut law_changes_seen = 0usize;
     let mut monuments = MonumentLog::new(data);
     let mut strikes_seen = Vec::new();
+    let mut book = None;
     let mut seed_dumped = false;
     let mut sales = crate::sales::Log::default();
     while session.clock().date < until {
@@ -1689,6 +1757,7 @@ fn run(
         }
         let d = session.clock().date;
         if report {
+            state_book(data, session.world(), d, &mut book);
             sales.day(session.world(), d);
         }
         if report && d.day == 2 && !session.world().confidence.is_empty() {
