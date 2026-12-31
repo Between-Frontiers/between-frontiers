@@ -9,8 +9,11 @@ use std::path::PathBuf;
 use bf_sim::data::GameData;
 use bf_sim::econ::industry::{may_fix, state_order};
 use bf_sim::econ::refusal::Refused;
-use bf_sim::econ::yearly::{StateOrderReading, SwitchRule, read_state_order};
+use bf_sim::econ::yearly::{
+    MethodSwitches, StateOrderReading, SwitchRule, read_state_order, switch_month,
+};
 use bf_sim::game::{GameCommand, GameWorld, Session};
+use laplace_schelling::schedule::{System, TickCtx};
 use laplace_schelling::{Date, Fixed};
 
 /// Levels the state gets in the chosen region.
@@ -99,12 +102,12 @@ fn case(d: &GameData) -> Case {
     panic!("no laissez-faire country has such a kind");
 }
 
-/// The case's session with the state owning [`OWN`] levels, and a treasury that can pay.
+/// The case's session with the state owning [`OWN`] levels, and a treasury that can pay: the money
+/// comes at the end, or the works of the months before would have it.
 fn owning(d: &GameData, c: &Case) -> Session {
-    session(d, |w| {
-        w.industry.add_state_level(c.ri, c.kind, OWN);
-        w.econ.markets[c.mi].treasury += Fixed::from_int(2_000_000);
-    })
+    let mut s = session(d, |w| w.industry.add_state_level(c.ri, c.kind, OWN));
+    s.sim.world_mut().econ.markets[c.mi].treasury += Fixed::from_int(1_000_000_000);
+    s
 }
 
 fn order(s: &mut Session, c: &Case, region: Option<usize>, method: Option<u8>) {
@@ -226,7 +229,8 @@ fn a_poor_treasury_pays_a_part_and_the_rest_waits() {
     let m = &mut w.econ.markets[c.mi];
     m.queue.clear();
     m.budget.revenue_avg = Fixed::ZERO;
-    m.money.bond_rate = Fixed::ONE;
+    // In per cent: nobody lends for works at this rate.
+    m.money.bond_rate = Fixed::from_int(100);
     m.treasury = level + level / 2;
     let r = read(&d, &w, &c);
     assert_eq!((r.pays_now, r.to_switch, r.cannot), (1, OWN, 0));
@@ -234,6 +238,8 @@ fn a_poor_treasury_pays_a_part_and_the_rest_waits() {
     assert_eq!(read(&d, &w, &c).pays_now, 0);
 }
 
+/// Handed back, the state's levels switch as the owners' do: on the region's turn the world where
+/// the state owns them and the one where it owns none there make the same choices.
 #[test]
 fn handed_back_the_levels_are_the_owners_choice_again() {
     let d = data(true);
@@ -243,13 +249,31 @@ fn handed_back_the_levels_are_the_owners_choice_again() {
     s.sim.run_until(Date::new(1926, 1, 15));
     assert!(on_first(s.world(), c.ri, c.kind).0 > 0);
     order(&mut s, &c, None, None);
-    s.sim.run_until(Date::new(1927, 6, 1));
-    assert_eq!(state_order(s.world(), c.ri, c.kind), None);
-    assert!(s.world().industry.state_level(c.ri, c.kind) > 0);
+    s.sim.run_until(Date::new(1926, 1, 17));
+    let mut w = s.world().clone();
+    assert_eq!(state_order(&w, c.ri, c.kind), None);
+    let own = w.industry.state_level(c.ri, c.kind);
+    assert!(own > 0);
+    let mut private = w.clone();
+    private.industry.add_state_level(c.ri, c.kind, -own);
+    let rules = d.rules();
+    let turns = MethodSwitches {
+        rule: SwitchRule::new(rules.catalogue.clone(), rules.tree.clone(), &d.switches),
+    };
+    let ctx = TickCtx {
+        date: Date::new(1926, switch_month(c.ri), 1),
+        tick: 1,
+        seed: 7,
+        stream: 0,
+    };
+    for w in [&mut w, &mut private] {
+        let changes = turns.compute(&ctx, w);
+        turns.apply(&ctx, changes, w);
+    }
+    assert_eq!(w.switching, private.switching);
     assert_eq!(
-        on_first(s.world(), c.ri, c.kind).0,
-        0,
-        "back to the common rule"
+        w.econ.regions[c.ri].plants,
+        private.econ.regions[c.ri].plants
     );
 }
 
