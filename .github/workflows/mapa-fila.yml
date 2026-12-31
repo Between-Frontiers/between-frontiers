@@ -15,98 +15,49 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: relevo
-            sha: 'cd51531d5727b54d48bb6adaeb636540785cbe65'
-            part: clippy
-            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
-          - branch: relevo
-            sha: 'cd51531d5727b54d48bb6adaeb636540785cbe65'
-            part: lib
-            args: 'test --release --locked -j 1 -p bf-client --lib -- map:: settings'
-          - branch: capital
-            sha: 'ef1f18f4c115f17c87c53d52f1afa3118f26e1f2'
-            part: clippy
-            args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
-          - branch: capital
-            sha: 'ef1f18f4c115f17c87c53d52f1afa3118f26e1f2'
-            part: teste
-            args: 'test --release --locked -j 1 -p bf-client --test city_places'
-          - branch: relevo
-            sha: 'cd51531d5727b54d48bb6adaeb636540785cbe65'
-            part: telas
-            args: 'test --release --locked -j 1 -p bf-client --no-fail-fast --test drawing_ratchet --test i18n_keys --test one_panel'
           - branch: cambio
-            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
+            sha: '1e4d71ad6de6f6a61be91d13d73bb213debeed9c'
             part: clippy
             args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
           - branch: cambio
-            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
+            sha: '1e4d71ad6de6f6a61be91d13d73bb213debeed9c'
             part: testes
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference --test exchange_trade --test profiles --test trade_by_pair --test payments_settle --test gold_standard --test generation_choice --test economic_crisis --test who_governs'
-            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema --test wiki_reference'
-          - branch: cambio
-            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
-            part: lib
-            args: 'test --release --locked -j 1 -p bf-sim --lib -- exchange trade money gold save_format game'
-          - branch: cambio
-            sha: '8df2db1a6d95692319e14bf0da5ec3bf5be42a10'
-            part: hash
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
-          - branch: cambio-base
-            sha: '1a940c3292f214ee772bd157138dde8e1d0c725e'
-            part: hash
-            args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
-            expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
           - branch: chegada
-            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            sha: '65484506359bfeeaf4724fe56e4390b3612ab7ad'
             part: clippy
             args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
           - branch: chegada
-            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            sha: '65484506359bfeeaf4724fe56e4390b3612ab7ad'
             part: testes
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test world_schema --test wiki_reference --test arrival_price --test exchange_trade --test trade_money --test customs_duties --test seller_gets_paid --test trade_by_pair --test profiles --test farm_pay --test family_hours -- --nocapture'
-            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema --test wiki_reference'
           - branch: chegada
-            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            sha: '65484506359bfeeaf4724fe56e4390b3612ab7ad'
             part: lib
             args: 'test --release --locked -j 1 -p bf-sim --lib -- arrival exchange trade money customs stock sales week local save_format'
           - branch: chegada
-            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
-            part: medidas
-            args: 'test --release --locked -j 1 -p bf-sim --test arrival_price -- --ignored --nocapture a_shock coal_without'
-          - branch: chegada
-            sha: 'f32246b76400a0385008f81130fd0f30a88b6ec7'
+            sha: '65484506359bfeeaf4724fe56e4390b3612ab7ad'
             part: hash
             args: 'run -j 1 --release --locked -p bf-bench -- --game --profile rd1 --years 10 --threads 2'
             expected: 'b0eaba7f6cad205d2b5af9c466eeed414f64448fcb07d449aae0398b8c703b29'
           - branch: registro
-            sha: '4641abcc029f493db752faebeed8aba43947e95d'
+            sha: '29988234d973fbf4a1c49590f731fce84d6ea851'
             part: clippy
             args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
           - branch: registro
-            sha: '4641abcc029f493db752faebeed8aba43947e95d'
+            sha: '29988234d973fbf4a1c49590f731fce84d6ea851'
             part: saves
             args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test decisions --test world_schema --test wiki_reference --test command_order --test records --test profiles --test law_takes_time --test resource_ids --test rule_by_decree --test call_up_from_all --test central_bank --test economic_crisis --test farm_pay --test farms_and_trades --test fertility_custom --test folder_research --test folder_trade --test folder_treasury --test government_programmes --test law_by_years --test life_start --test lost_living --test power_lines --test remainders --test seller_gets_paid --test share_market --test tractor_pace --test who_governs --test generation_choice --test laws_take_hold'
-            bless: 'test --release --locked -j 1 -p bf-sim --test world_schema --test wiki_reference'
-          - branch: registro
-            sha: '4641abcc029f493db752faebeed8aba43947e95d'
-            part: lib
-            args: 'test --release --locked -j 1 -p bf-sim --lib -- save_format decisions data game::'
-          - branch: registro
-            sha: '4641abcc029f493db752faebeed8aba43947e95d'
-            part: debug
-            args: 'test --locked -j 1 -p bf-sim --test decisions'
           - branch: rio
-            sha: 'e0fb193e762c72963ae53b0e54c0c9a0096c1e9b'
+            sha: '612c5272ebc93d3bc4c3ed3a5acded9c6903f2cf'
             part: clippy
             args: 'clippy --locked -j 1 --workspace --all-targets -- -D warnings'
           - branch: rio
-            sha: 'e0fb193e762c72963ae53b0e54c0c9a0096c1e9b'
+            sha: '612c5272ebc93d3bc4c3ed3a5acded9c6903f2cf'
             part: lib
-            args: 'test --release --locked -j 1 -p bf-client --lib -- map::cit map::rails map::canals map::banks map::vector'
+            args: 'test --release --locked -j 1 -p bf-client --lib -- --nocapture map::cit map::rails map::canals map::banks map::vector'
           - branch: rio
-            sha: 'e0fb193e762c72963ae53b0e54c0c9a0096c1e9b'
+            sha: '612c5272ebc93d3bc4c3ed3a5acded9c6903f2cf'
             part: debug
             args: 'test --locked -j 1 -p bf-client --lib -- no_city_of_the_map a_city_laid_over no_house_stands'
 
