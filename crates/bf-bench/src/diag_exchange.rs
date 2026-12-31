@@ -47,6 +47,15 @@ fn goods(data: &GameData, m: &Market) -> (f64, f64, f64) {
 pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
     let (tags, years) = spec.split_once(':').unwrap_or((spec, "9"));
     let years: i32 = years.parse().map_err(|_| "BF_DIAG_EXCHANGE: bad years")?;
+    for (name, only) in [("BF_DIAG_HOLD", false), ("BF_DIAG_ONLY", true)] {
+        if let Ok(tag) = std::env::var(name) {
+            let i = (data.countries.countries.iter())
+                .position(|c| c.tag == tag)
+                .ok_or_else(|| format!("{name}: no country {tag}"))?;
+            let _ = bf_sim::econ::exchange::DIAG_HELD.set((only, i));
+            println!("{name} {tag} {i}");
+        }
+    }
     let mut idx = Vec::new();
     if tags == "ALL" {
         let ms = &s.world().econ.markets;

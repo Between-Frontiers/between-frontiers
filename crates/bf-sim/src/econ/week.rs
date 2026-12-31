@@ -3048,8 +3048,11 @@ impl System<GameWorld> for Week {
                         .map(|r| r.week.balance)
                         .collect();
                     let floats = world.exchange.push(&x.def, &settled, &econ.markets);
-                    for (peg, f) in pegs.iter_mut().zip(floats) {
-                        peg.float = peg.parity.is_none().then_some(f);
+                    let held = super::exchange::DIAG_HELD.get();
+                    for (mi, (peg, f)) in pegs.iter_mut().zip(floats).enumerate() {
+                        // DIAG: the rule leaves out one country, or every other one.
+                        let on = held.is_none_or(|(only, i)| (*i == mi) == *only);
+                        peg.float = (on && peg.parity.is_none()).then_some(f);
                     }
                 }
                 pegs

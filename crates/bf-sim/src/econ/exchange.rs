@@ -10,6 +10,9 @@
 //!   currency (`money::home_step`), and the currency returns to its parity more slowly. A country
 //!   on gold or behind exchange control keeps its rate.
 
+/// DIAG, never for play: `(true, i)`, the balance moves country `i` alone; `(false, i)`, all but it.
+pub static DIAG_HELD: std::sync::OnceLock<(bool, usize)> = std::sync::OnceLock::new();
+
 use std::sync::Arc;
 
 use laplace_schelling::Fixed;
