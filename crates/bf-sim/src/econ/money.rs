@@ -934,7 +934,8 @@ pub fn week(
             })
             .collect();
         let moved = super::capital::step(c.rules, c.state, &outlook, c.risk, c.seed);
-        for (m, p) in econ.markets.iter_mut().zip(&moved.pool) {
+        for (mi, (m, p)) in econ.markets.iter_mut().zip(&moved.pool).enumerate() {
+            crate::econ::week::fund_note(mi, 6, *p);
             m.pool += *p;
         }
         flows.capital = moved.lines;
@@ -942,6 +943,11 @@ pub fn week(
     let mut take = vec![Fixed::ZERO; nm];
     for (mi, (m, plan)) in econ.markets.iter_mut().zip(&plans).enumerate() {
         if claims > Fixed::ZERO {
+            crate::econ::week::fund_note(
+                mi,
+                7,
+                flows.interest_received[mi] + flows.principal_received[mi],
+            );
             m.pool += flows.interest_received[mi] + flows.principal_received[mi];
             m.money.foreign_assets -= written_off * (claim[mi] / claims);
         }
@@ -953,6 +959,7 @@ pub fn week(
             None => BANK_LENDING,
         };
         let to_pool = (plan.idle * lending - plan.from_households - out).max(Fixed::ZERO);
+        crate::econ::week::fund_note(mi, 8, to_pool);
         m.pool += to_pool;
         flows.bank_lending[mi] = to_pool;
         // What leaves the households: bonds bought at home, loans abroad and to the pool.

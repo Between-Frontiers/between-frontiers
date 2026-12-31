@@ -135,6 +135,7 @@ pub fn week(
         let paid_interest = interest.min(cash);
         let paid_principal = principal.min(cash - paid_interest);
         let arrears = interest - paid_interest;
+        crate::econ::week::fund_note(mi, 11, -(paid_interest + paid_principal));
         m.pool -= paid_interest + paid_principal;
         *stock += arrears - paid_principal;
         back[mi] = paid_interest + paid_principal;
