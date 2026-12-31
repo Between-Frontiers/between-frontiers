@@ -16,9 +16,9 @@ jobs:
       matrix:
         include:
           - branch: trem
-            sha: '6b0c5b1573810f969cf8dc46565c949cc95874ef'
-            part: clippy
-            args: 'clippy -j 1 --keep-going --workspace --all-targets -- -D warnings'
+            sha: '68c80c147494cfceeeb4afda1cf8b1a8b84336ea'
+            part: viagem
+            args: 'test -j 1 -p bf-sim --no-fail-fast --test march_to_the_line -- --nocapture'
 
     env:
       CARGO_INCREMENTAL: '0'
