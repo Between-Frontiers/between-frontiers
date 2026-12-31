@@ -877,7 +877,24 @@ impl System<GameWorld> for ConfidenceMonth {
         if let Some(gone) = &gone {
             links.forget(gone);
         }
-        let markets = step_with(&self.rule, prev, &inputs, &links, year, self.opts);
+        let mut markets = step_with(&self.rule, prev, &inputs, &links, year, self.opts);
+        // DIAG: a planned economy feels only its private share.
+        if std::env::var("BF_DIAG_PLAN").is_ok_and(|v| v.contains("calm")) {
+            for (c, m) in markets.iter_mut().zip(&world.econ.markets) {
+                let own = m.laws.effects[0].state_ownership;
+                if own >= crate::foreign_stakes::PLANNED_OWNERSHIP {
+                    let part = |v: i32| (i64::from(v) * (1000 - own.raw()).max(0) / 1000) as i32;
+                    let seen = MarketConfidence {
+                        investor: part(c.investor),
+                        bank: part(c.bank),
+                        household: part(c.household),
+                        run: false,
+                        ..c.clone()
+                    };
+                    c.effects = effects(&self.rule, &seen);
+                }
+            }
+        }
         // Who the month's contagion came from, for the records.
         let gdp: Vec<Fixed> = inputs.iter().map(|x| x.gdp).collect();
         let from = (0..markets.len())
