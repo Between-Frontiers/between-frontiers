@@ -6,7 +6,7 @@ troops-back = Back
 troops-sides = us { $men } · them ≈{ $enemy }
 troops-sides-map = { $men } · ≈{ $enemy }
 troops-density = { $n } men per km, { $how ->
-    [thin] too few to hold
+    [thin] too few to hold (firm with { $full })
     [crowded] more than helps to hold
    *[enough] enough to hold
 }
@@ -50,10 +50,11 @@ troops-count-men = { $count } · { $men } men
 troops-none-here = Nobody here.
 troops-kind = { $unit }, generation { $n } · { $size }
 troops-mixed = Mixed · { $size }
-troops-size-large = 20 thousand or more
-troops-size-middle = 10 to 19 thousand
-troops-size-small = up to 9 thousand
+troops-size-large = 20 thousand or more each
+troops-size-middle = 10 to 19 thousand each
+troops-size-small = up to 9 thousand each
 troops-choose = Choose { $n }
+troops-choose-all = All chosen
 troops-choose-more = { $n } more
 troops-open = One by one ›
 troops-cohesion-group = cohesion { $share }
@@ -74,6 +75,11 @@ troops-undo = Undo
 troops-undo-tip = Only until the week turns: once they leave, they take another order on arrival.
 troops-legend = ≈ enemy men, of the last week read
 troops-here = Send here
+troops-here-now = Send here · at once
+troops-then = Comes to { $men }
+troops-then-km = { $n } per km
+troops-theatre-what = Off the fronts, in the theatre.
+troops-destination = Destination
 troops-here-weeks = Send here · { $weeks } wk
 troops-here-undated = No date of arrival
 troops-here-none = No way there
@@ -81,15 +87,12 @@ troops-origin = From here
 troops-slip-title = { $men } men → { $place }
 troops-col-place = Place
 troops-col-now = Today
-troops-col-coming = With those coming
-troops-col-after = After sending
+troops-col-coming = On the way
+troops-col-after = After
 troops-enemy = Enemy: ≈{ $men } men
-troops-reserve-week = Sent by the reserve each week: { $now } → { $after }
+troops-reserve-week = The reserve can send each week, to fronts that lose ground: { $now } → { $after }.
 troops-arrives-now = Holds at once, with no journey.
-troops-arrives = They arrive in { $weeks ->
-    [1] 1 week
-   *[other] { $weeks } weeks
-}, by { $date }.
+troops-arrives = They arrive by { $date }.
 troops-arrives-undated = No date of arrival: the way is closed.
 troops-lost = { $n } with no way there: they stay.
 troops-holds-distance = What takes longest is the distance.
@@ -104,9 +107,10 @@ troops-holds-land = What takes longest is landing: { $ports ->
    *[other] { $ports } ports
 } in { $theatre }.
 troops-holds-cut = The enemy closes the sea at { $zone } ({ $by }).
-troops-after-leaving = Once they leave, they take another order on arrival.
+troops-after-leaving = It can be undone until the week turns. After that, they take another order on arrival.
 troops-reading = Working out the journey…
 troops-confirm-empty = { $place } is left with nobody: the enemy walks in.
+troops-confirm-title = Confirm the order
 troops-confirm-yes = Send them
 troops-confirm-no = Do not send
 troops-front-line = { $enemy } · { $km } km · { $count }
@@ -118,10 +122,11 @@ troops-goal = Goal, in thousands of men
 troops-goal-tip = The government sends men here, from where there are more than wanted, up to the goal. The least is 5 thousand. Those pinned stay.
 troops-goal-set = Set the goal
 troops-goal-none = No goal
+troops-goal-today = Today: { $men } men, no goal
 troops-goal-now = Goal: { $men } men
 troops-goal-short = { $men } men short.
 troops-goal-met = The goal is met, with those on the way.
-troops-new-size = Size of the new ones
+troops-new-size = Size of the new ones, in thousands of men
 troops-new-size-tip = Men of each contingent formed from now on, in thousands. Those there are do not change.
 troops-search = Name or number
 troops-order-cohesion = Cohesion
@@ -135,6 +140,7 @@ troops-merge = Join
 troops-merge-said = { $n } → 1 of { $men } · cohesion { $from } → { $to }, back in about { $weeks } weeks.
 troops-split = Split in { $parts }
 troops-split-short = In { $parts }
+troops-split-no = To cut: { $why }
 troops-regroup = Level
 troops-regroup-tip = Makes the { $n } chosen again, all of one size.
 troops-name = Name it

@@ -198,7 +198,7 @@ gov-tip-debt-fx =
 gov-debt-total = Total
 gov-debt-total-value = { $amount } · { $gdp } of GDP
 gov-tip-debt-total = The four holders against last year's GDP ({ $gdp_value }) = { $gdp }.
-gov-debt-governments = Apart: to other governments, at today's exchange rate
+gov-debt-governments = Apart: to other governments
 gov-debt-governments-tip = Reparations and war debts, made by treaty, outside the total above. The amount is at today's exchange rate; "With other governments", further down, which lists the creditors, shows it without the exchange rate. What is paid each year is in the Budget, under "To other governments".
 gov-interest = Interest
 gov-interest-paid = Interest paid per year

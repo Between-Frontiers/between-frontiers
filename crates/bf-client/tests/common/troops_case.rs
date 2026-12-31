@@ -38,21 +38,6 @@ pub fn peace(tag: &str, root: &Path) -> Session {
     s
 }
 
-/// Steps until every contingent of `tag` is where it was sent, for eight weeks at most.
-#[allow(dead_code)]
-pub fn arrived(s: &mut Session, tag: &str) {
-    for _ in 0..56 {
-        if of(s, tag)
-            .list
-            .iter()
-            .all(|c| c.march.is_none() && c.transit == 0)
-        {
-            return;
-        }
-        s.sim.step();
-    }
-}
-
 /// Cuts or disbands contingents until there are `n`, or as near as the rules let; how many there
 /// are then.
 pub fn crowd(s: &mut Session, tag: &str, n: usize) -> usize {
@@ -142,13 +127,17 @@ pub fn three_fronts(root: &Path) -> Session {
         let of = s.world().war.fronts.of(bra).expect("the fronts");
         of.fronts.iter().map(|f| f.id).collect()
     };
-    let (to, ids) = (fronts(&s), all(&s));
+    let to = fronts(&s);
     assert!(to.len() >= 3, "{:?}", s.world().war.fronts.of(bra));
-    for (k, front) in to.iter().enumerate() {
-        let some = ids.iter().copied().skip(k).step_by(to.len()).collect();
-        send(&mut s, "BRA", some, Place::Front(*front));
+    // On the line at once: the weeks of a journey would leave it empty to the enemy, and a front
+    // that lost all its states closes.
+    let list = s.sim.world_mut().contingents.of_mut(bra);
+    for (k, c) in list.expect("Brazil's").list.iter_mut().enumerate() {
+        c.stand = Stand::Front(to[k % to.len()]);
+        (c.transit, c.from, c.march) = (0, None, None);
     }
-    arrived(&mut s, "BRA");
+    s.sim.step();
+    assert_eq!(fronts(&s), to, "a front closed");
     for front in fronts(&s) {
         let list = &of(&s, "BRA").list;
         let there = list.iter().filter(|c| c.stand == Stand::Front(front));

@@ -198,7 +198,7 @@ gov-tip-debt-fx =
 gov-debt-total = Total
 gov-debt-total-value = { $amount } · { $gdp } do PIB
 gov-tip-debt-total = Soma dos quatro credores contra o PIB do último ano ({ $gdp_value }) = { $gdp }.
-gov-debt-governments = À parte: a outros governos, no câmbio de hoje
+gov-debt-governments = À parte: a outros governos
 gov-debt-governments-tip = Reparações e dívidas de guerra, feitas por tratado, fora do total acima. O valor é pelo câmbio de hoje; em "Com outros governos", mais abaixo, onde estão os credores, ele aparece sem o câmbio. O que se paga por ano está no Orçamento, em "A outros governos".
 gov-interest = Juros
 gov-interest-paid = Juros pagos por ano
