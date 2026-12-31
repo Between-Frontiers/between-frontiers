@@ -744,4 +744,6 @@ loading-stopped = a carga parou no meio
 loading-new = Nova campanha: { $name }
 loading-continue = Continuando { $name }
 loading-back = Voltando ao ponto: { $name }
+loading-point-damaged = o ponto está danificado. Ela ficou como estava
+loading-point-newer = o ponto é de uma versão mais nova do jogo. Ela ficou como estava
 loading-time = Há { $seconds } s nesta carga

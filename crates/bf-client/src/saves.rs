@@ -45,6 +45,9 @@ pub struct SaveMeta {
 pub struct Save {
     pub dir: PathBuf,
     pub meta: SaveMeta,
+    /// Opens on this restore point, by id, and not on `world.lss`, which the point replaces only
+    /// once it has opened.
+    pub back_to: Option<String>,
 }
 
 pub fn now() -> u64 {
@@ -102,7 +105,11 @@ pub fn list(dir: &Path) -> Vec<Save> {
         .filter_map(|e| {
             let dir = e.path();
             let meta = on_disk(&dir)?;
-            Some(Save { dir, meta })
+            Some(Save {
+                dir,
+                meta,
+                back_to: None,
+            })
         })
         .collect();
     saves.sort_by(|a, b| {
@@ -158,6 +165,7 @@ pub fn create_with(
             historical_pressure,
             started: false,
         },
+        back_to: None,
     };
     write(&save)?;
     Ok(save)
@@ -221,7 +229,12 @@ pub fn readable(save: &Save) -> Readable {
         World::Missing => return Readable::Missing,
         World::Saved => {}
     }
-    let Ok(bytes) = std::fs::read(save.dir.join(WORLD_FILE)) else {
+    readable_file(&save.dir.join(WORLD_FILE))
+}
+
+/// The same of any engine save: the campaign's or a restore point's.
+pub fn readable_file(path: &Path) -> Readable {
+    let Ok(bytes) = std::fs::read(path) else {
         return Readable::Damaged("saves-cause-unreadable");
     };
     match bf_sim::save_format::inspect(&bytes) {

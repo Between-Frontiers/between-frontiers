@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use bf_client::app::Transition;
 use bf_client::government::Accounts;
+use bf_client::points::{self, Kind, Point};
 use bf_client::save_writer::InFlight;
 use bf_client::saves::{self, Save};
 use bf_client::screens::Screen;
@@ -154,6 +155,118 @@ fn a_damaged_campaign_goes_back_to_the_campaigns() {
         notice.ends_with("o arquivo não é um save deste jogo"),
         "{notice}"
     );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Every file of the campaign, with what it holds.
+fn files(dir: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut all = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            all.extend(files(&path));
+        } else {
+            all.insert(path.clone(), std::fs::read(path).unwrap());
+        }
+    }
+    all
+}
+
+/// A restore point whose engine save holds `bytes`.
+fn point(save: &Save, id: &str, date: Date, written: u64, bytes: &[u8]) {
+    std::fs::create_dir_all(points::dir(save)).unwrap();
+    std::fs::write(points::save_path(save, id), bytes).unwrap();
+    let point = Point {
+        id: id.into(),
+        kind: Kind::Manual,
+        name: None,
+        date,
+        written,
+        bytes: 0,
+    };
+    points::record(save, point).unwrap();
+}
+
+/// Going back to a point that does not open leaves the campaign and all its points as they were,
+/// byte by byte, and the screen says so. One that opens takes the campaign's place.
+#[test]
+fn a_point_that_does_not_open_leaves_the_campaign() {
+    let home = user("bad-point");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(1280.0, 720.0));
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    let save = campaign(&home, "BRA");
+    h.state_mut().apply(Transition::Game(save.clone()), &ctx);
+    h.state_mut().apply(Transition::Menu, &ctx);
+    let world = std::fs::read(save.dir.join(saves::WORLD_FILE)).unwrap();
+    let date = Date::new(1925, 2, 1);
+    point(&save, "whole", date, 1, &world);
+    point(&save, "cut", date, 2, &world[..world.len() / 2]);
+    let before = files(&save.dir);
+
+    // The newest point is the one picked.
+    let back = |h: &mut H| {
+        h.state_mut().apply(Transition::Saves, &ctx);
+        h.run_steps(4);
+        let name = by().role(Role::Button).label("Voltar a este ponto");
+        let button = h.query_all(name).next();
+        button.expect("the button of the point").click();
+        h.run_steps(2);
+        assert!(until(h, |h| !loading(h)), "never ended");
+    };
+    back(&mut h);
+    assert!(matches!(h.state().screen, Screen::Saves(_)));
+    let after = files(&save.dir);
+    assert!(before.keys().eq(after.keys()), "files came or went");
+    for (path, bytes) in &before {
+        assert!(after[path] == *bytes, "{} changed", path.display());
+    }
+    let notice = h.state().shared.toasted().unwrap_or_default();
+    assert!(
+        notice.ends_with("o ponto está danificado. Ela ficou como estava"),
+        "{notice}"
+    );
+    load(&mut h, saves::list(&home.join("saves")).remove(0));
+    assert!(until(&mut h, |h| !loading(h)), "never ended");
+    assert!(matches!(h.state().screen, Screen::Game(_)));
+
+    h.state_mut().apply(Transition::Menu, &ctx);
+    points::delete(&save, "cut").unwrap();
+    std::fs::write(save.dir.join(saves::WORLD_FILE), b"half").unwrap();
+    back(&mut h);
+    assert!(matches!(h.state().screen, Screen::Game(_)));
+    assert!(std::fs::read(save.dir.join(saves::WORLD_FILE)).unwrap() == world);
+    let now = saves::list(&home.join("saves")).remove(0);
+    assert_eq!(now.meta.date, date);
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// The same from inside the game, with the quick load: the campaign stays where the player was.
+#[test]
+fn a_quick_save_that_does_not_open_leaves_the_campaign() {
+    let home = user("bad-quick");
+    let mut h = app(home.clone(), "pt-BR", egui::vec2(1280.0, 720.0));
+    h.run_steps(4);
+    let ctx = h.ctx.clone();
+    let save = campaign(&home, "BRA");
+    h.state_mut().apply(Transition::Game(save.clone()), &ctx);
+    h.run_steps(4);
+    h.key_press(Key::F5);
+    let saved = until(&mut h, |_| points::list(&save).len() == 1);
+    assert!(saved, "no quick save");
+    let quick = points::save_path(&save, points::QUICK);
+    let whole = std::fs::read(&quick).unwrap();
+    std::fs::write(&quick, &whole[..whole.len() / 2]).unwrap();
+    h.key_press(Key::F9);
+    h.run_steps(2);
+    let left = until(&mut h, |h| matches!(h.state().screen, Screen::Saves(_)));
+    assert!(left, "the point opened");
+    let save = saves::list(&home.join("saves")).remove(0);
+    assert_eq!(saves::readable(&save), saves::Readable::Yes);
+    assert_eq!(points::list(&save).len(), 2);
+    load(&mut h, save);
+    assert!(until(&mut h, |h| !loading(h)), "never ended");
+    assert!(matches!(h.state().screen, Screen::Game(_)));
     let _ = std::fs::remove_dir_all(&home);
 }
 

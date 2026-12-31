@@ -735,4 +735,6 @@ loading-stopped = the loading stopped halfway
 loading-new = New campaign: { $name }
 loading-continue = Continuing { $name }
 loading-back = Going back to the point: { $name }
+loading-point-damaged = the restore point is damaged. The campaign stays as it was
+loading-point-newer = the restore point is from a newer version of the game. The campaign stays as it was
 loading-time = Loading for { $seconds } s

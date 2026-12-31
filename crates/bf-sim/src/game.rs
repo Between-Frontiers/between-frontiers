@@ -5633,6 +5633,16 @@ struct WorkRules {
     state: Option<crate::econ::monthly::StateRule>,
 }
 
+impl Rules {
+    /// Hands the world the rules that a command reads from it. They are not state: neither saved
+    /// nor hashed, so a session takes them as it starts, new or loaded.
+    fn mark(&self, world: &mut GameWorld) {
+        world.borders.defence = self.overlord_defends.clone();
+        let crisis = self.war.as_ref().and(self.crisis.as_ref());
+        world.war.ai_calls = crisis.is_some_and(|c| c.rules.ai_honour.is_some());
+    }
+}
+
 impl WorkRules {
     fn of(rules: &Rules) -> Self {
         Self {
@@ -5812,7 +5822,7 @@ impl Session {
         let folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
         let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
         if let Some(r) = &rules {
-            world.borders.defence = r.overlord_defends.clone();
+            r.mark(&mut world);
         }
         Self {
             sim: Simulation::new(world, seed, start, schedule_with_diag(threads, rules, diag)),
@@ -6198,9 +6208,8 @@ impl Session {
         let fronts = rules.as_ref().and_then(FrontsTransit::of);
         let folders = rules.as_ref().is_some_and(|r| r.switches.folder_delegation);
         let waits = (rules.as_ref()).map_or_else(Default::default, crate::order_dates::Waits::of);
-        // A rule, not state: a save of before the switch takes it up on the bonds it holds.
         if let Some(r) = &rules {
-            world.borders.defence = r.overlord_defends.clone();
+            r.mark(&mut world);
         }
         number_old_cancels(&mut file, &world);
         let mut sim = Simulation::resume(

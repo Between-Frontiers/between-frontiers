@@ -17,7 +17,8 @@ saves/<campanha>/
 ```
 
 `crates/bf-client/src/points.rs` cuida dos pontos: `list`, `record`, `rename`, `delete`, `prune`,
-`restore`. Voltar a um ponto copia o `.lss` dele sobre o `world.lss` e abre a campanha naquela data;
+`restore`. Voltar a um ponto abre a campanha pelo `.lss` dele (`Save::back_to`) e só depois, com o
+mundo aberto, o copia sobre o `world.lss`. Um ponto que não abre deixa a campanha como estava;
 os outros pontos ficam.
 
 ## Tipos de ponto

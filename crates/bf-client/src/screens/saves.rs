@@ -439,10 +439,10 @@ fn campaigns(
             let load = Button::primary(&shared.tr(label)).enabled(can).show(ui);
             if can
                 && (load.clicked() || keys::single(ui, "saves.load", 'L', load.rect))
-                && let Some(mut s) = selected.clone()
+                && let Some(s) = selected.clone()
             {
                 *out = if to_point {
-                    go_back(state, shared, &mut s)
+                    go_back(state, shared, s)
                 } else {
                     Some(open(s))
                 };
@@ -1013,7 +1013,7 @@ fn points_panel(
     shared: &mut Shared,
     ui: &mut Ui,
     side: Rect,
-    mut save: saves::Save,
+    save: saves::Save,
     out: &mut Option<Transition>,
 ) {
     ui.spacing_mut().item_spacing.y = space::SM;
@@ -1119,7 +1119,7 @@ fn points_panel(
             }
         });
     if open_now {
-        *out = go_back(state, shared, &mut save);
+        *out = go_back(state, shared, save.clone());
         return;
     }
     ui.add_space(space::MD);
@@ -1173,7 +1173,7 @@ fn points_panel(
             state.focus_points = false;
         }
         if back.clicked() || keys::single(ui, "saves.point_load", 'V', back.rect) {
-            *out = go_back(state, shared, &mut save);
+            *out = go_back(state, shared, save.clone());
         }
         let rename = Button::secondary(&shared.tr("points-rename")).show(ui);
         if rename.clicked() || keys::single(ui, "saves.point_rename", 'E', rename.rect) {
@@ -1186,18 +1186,16 @@ fn points_panel(
     });
 }
 
-/// Makes the selected point the campaign's state and opens it.
-fn go_back(state: &mut State, shared: &mut Shared, save: &mut saves::Save) -> Option<Transition> {
+/// Opens the campaign on the selected point, which becomes its state once open.
+fn go_back(state: &State, shared: &Shared, mut save: saves::Save) -> Option<Transition> {
     let p = state.point.and_then(|k| state.points.get(k))?;
     let name = p.name.clone().unwrap_or_else(|| kind_label(shared, p));
-    match points::restore(save, &p.id) {
-        Ok(()) if save.meta.player.is_some() => Some(Transition::Point(save.clone(), name)),
-        Ok(()) => Some(open(save.clone())),
-        Err(e) => {
-            state.error = Some(io_error(shared, e));
-            None
-        }
-    }
+    save.back_to = Some(p.id.clone());
+    Some(if save.meta.player.is_some() {
+        Transition::Point(save, name)
+    } else {
+        open(save)
+    })
 }
 
 fn new_form(
