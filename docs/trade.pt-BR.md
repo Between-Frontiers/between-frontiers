@@ -448,6 +448,9 @@ o dono a ligou no perfil `rd1` com o defeito conhecido (`rules-together.pt-BR.md
 
 ### Lacuna: o preço de chegada
 
+A tarifa e o câmbio têm regra própria desde a seção 18 (chave `arrival_price`, desligada). O frete, o nível de preços
+entre países e a falta de moeda continuam de fora.
+
 Frete e tarifa escolhem o fornecedor, mas não encarecem o bem para quem compra: cada mercado tem um só preço
 por bem, que mistura o nacional e o importado, e a tarifa sai do fundo do mercado. Três coisas da vida real ficam de fora:
 
@@ -720,7 +723,74 @@ mundial +0,4 a +1,5 % (até +3,1σ em 2025; +1,6σ em 1935); população +0,1 a 
 faixa da população tem desvio de poucos milhões). Desligada: hash de 10 anos e série de 101 anos
 idênticos aos do `main`.
 
-## 17. O primeiro ano (chave `first_year_trade`, desligada)
+## 17. O câmbio e o comércio (chaves `exchange_moves_trade` e `balance_moves_exchange`, desligadas)
+
+Sem estas chaves, a cotação não muda o que um país vende ou compra, e o saldo com o exterior não muda a cotação
+de quem flutua. São duas regras (`econ::exchange`, `data/economy/exchange.ron`), cada uma com a sua chave.
+
+**O câmbio mexe no comércio** (`exchange_moves_trade`, só com `trade_by_pair`). O câmbio real é 100 na paridade;
+acima, a moeda está barata. O comércio segue esse câmbio por uma média de um ano, que começa em 100, e ele entra
+em três lugares:
+
+| onde | conta |
+|---|---|
+| preferência entre vendedores (seção 4) | o índice de preço do vendedor, inclusive o do próprio país, é dividido pelo câmbio real |
+| o que o vendedor oferece da sobra | sobra × câmbio^0,9, nunca mais do que ele produz |
+| o que o comprador procura da falta | falta × câmbio^0: nada, de propósito |
+
+O terceiro lugar existe no dado (`imports`) e fica em zero: cortar a quantidade deixa procura sem atender, como o
+corte da tarifa medido na seção 13. Quem deve reduzir a compra é o preço pago.
+
+Só quantidades mudam. O par continua pagando a preço-base, e o que sai de um fundo entra no outro, então a regra
+não cria nem destrói dinheiro. A troca de variedades (seção 14) vale o mesmo nos dois sentidos e não muda o
+saldo. Fica de fora a perda de termos de troca, que é a lacuna do preço de chegada (seção 13).
+
+**O saldo mexe no câmbio** (`balance_moves_exchange`, só com `payments_settle` e `gold_standard`). Um déficit
+externo de 1 % do PIB de um ano enfraquece em 1,5 % a moeda que flutua, e um superávit a fortalece na mesma
+medida. A conta usa a média de 13 semanas do saldo e anda no máximo 1 % por semana. Com a chave, a cotação fecha
+1/104 da distância até a paridade por semana, e não 1/26: com 1/26, um déficit constante de 3 % do PIB pararia
+2,3 % acima da paridade; com 1/104, para em 9 %. Quem está no ouro ou no controle de câmbio mantém a cotação.
+
+**O que falta para ligar.** A medida até 1933; e a tarifa que os outros levantam contra quem desvaloriza, sem a
+qual desvalorizar sai barato demais. O saldo do comércio de alguns países ainda tem o sinal errado (seções 15 e
+16), e a segunda regra levaria a moeda deles para o lado errado.
+
+**Medir.** `BF_DIAG_EXCHANGE=TAG,TAG[:anos]` no `bf-bench --diag-1925` escreve, por ano e país, câmbio, comércio,
+procura atendida, produção e reservas, e no fim as trocas de regime. `BF_HOLD_EXCHANGE=TAG:110` faz um país
+comerciar como se o câmbio real dele estivesse parado em 110.
+
+**Save.** `GameWorld::exchange` (o câmbio que o comércio segue e o saldo médio, por mercado); vazio com as duas
+chaves desligadas.
+
+## 18. O preço de chegada (chave `arrival_price`, desligada)
+
+Sem a chave, o fundo de investimento do país importador paga a tarifa e nenhum preço muda: baixar a tarifa do
+carvão não barateia o carvão. Com ela (`econ::arrival`, só com `trade_by_pair`), cada bem tem três preços no país:
+
+| preço | quem usa |
+|---|---|
+| de mercado | sobe e desce com a oferta e a procura; é o do índice de preços, da paridade do câmbio e da comparação entre vendedores |
+| pago | famílias, governo, obras e fábricas que compram; é o que a tela mostra |
+| recebido | as fábricas que vendem, na receita e no plano |
+
+O preço pago é o de mercado mais a tarifa devida na semana, dividida por tudo o que o país comprou do bem. Com
+tarifa `t` e parte importada `s`, dá cerca de `s × t` a mais. O nacional e o importado continuam com um preço só.
+
+O câmbio só entra com `exchange_moves_trade`. Moeda barata: a parte importada custa mais a quem compra e a parte
+exportada rende mais a quem vende. Moeda cara: o contrário. Um lado cobre o outro, e o que faltar sai do fundo do
+país. Se o fundo não alcança, quem recebe ganha menos; a regra nunca cria dinheiro.
+
+**Por que o índice não lê o preço pago.** A paridade do câmbio vem do índice. Se ele subisse com a moeda barata, a
+moeda enfraqueceria por isso e subiria de novo, sem fim. O salário pedido e a greve leem o custo de vida com o preço pago.
+
+**Tarifa fixada num bem.** Ela muda só a escolha de quem vende aquele bem, por `((1 + tarifa da regra) ÷ (1 + tarifa
+sentida))^σ`; o resto do grupo fica na regra. A tarifa sentida anda um passo por mês, como as preferências.
+
+**O que fica de fora.** O frete; e os bens que fecham preço por estado ou por parte do país (`local`, `split`).
+
+**Save.** `GameWorld::exchange.arrival`: as margens da semana e as tarifas sentidas; vazio com a chave desligada.
+
+## 19. O primeiro ano (chave `first_year_trade`, desligada)
 
 O fluxo por par só vira "último ano" em 1º de janeiro (`TradeState::roll_year`). Em 1925 nenhum ano
 fechou, e a diplomacia errava de dois jeitos: quem lia só o último ano via comércio zero, e quem lia
@@ -750,6 +820,11 @@ fechado, e a chave não o cobre.
 
 ## Fontes
 
+- Hooper, P., Johnson, K. e Marquez, J., "Trade Elasticities for G-7 Countries", Federal Reserve, International
+  Finance Discussion Paper 609, abril de 1998, tab. 1, p. 7 (longo prazo) e tab. 2, p. 8 (curto prazo). A força
+  0,9 é a média simples da exportação dos sete países; a da importação é 0,4. São dados do pós-guerra, não de 1925.
+- Adler, G., Lisack, N. e Mano, R., "Unveiling the Effects of Foreign Exchange Intervention: A Panel Approach",
+  FMI, Working Paper 15/130, 2015, resumo: de 1,4 a 1,7 % do câmbio real por 1 % do PIB.
 - Clemens, M. A.; Williamson, J. G. "Why did the tariff–growth correlation change after 1950?".
   *Journal of Economic Growth* 9 (1), 2004, pp. 5–46.
 - Gallaway, M. P.; McDaniel, C. A.; Rivera, S. A. "Short-run and long-run industry-level estimates

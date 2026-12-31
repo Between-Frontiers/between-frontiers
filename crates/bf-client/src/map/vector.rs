@@ -18,8 +18,16 @@ use super::banks::Banks;
 
 /// Side of a chunk in texels: what is out of sight is skipped chunk by chunk.
 const CHUNK: f32 = 256.0;
-/// The steps of the arcs, which the packed vertices and the shader count on.
+/// The steps of the arcs and of the rivers, which the shader counts on.
 pub const SCALE: u32 = 64;
+/// The steps the borders are drawn in, once their corners are rounded; the packed vertices and the
+/// shader count on them.
+const FINE: u32 = 512;
+/// How far from a corner its curve begins: a share of the stretch, and texels at most.
+const CUT: f32 = 0.36;
+const CUT_MOST: f32 = 0.7;
+/// The most a curve may leave its true line, in texels.
+const OFF_CURVE: f32 = 1.0 / 64.0;
 
 /// Steps per texel of the farms along the rivers, as the shader reads them.
 const BANK_STEPS: f32 = 1024.0;
@@ -33,10 +41,10 @@ struct Chunk {
     end: u32,
 }
 
-/// Corner of a province: x in 20 bits and y in 19 (steps), the province in 13.
+/// Corner of a province: x in 23 bits and y in 22 ([`FINE`] steps), the province in 13.
 type Corner = [u32; 2];
 
-/// Point of a border: x, y (steps) and the province on each side, left in the low half; 0 on the
+/// Point of a border: x, y ([`FINE`] steps) and the province on each side, left in the low half; 0 on the
 /// last point of an arc, where no stretch begins.
 type LinePoint = [u32; 3];
 
@@ -71,12 +79,88 @@ pub fn build(arcs: &Arcs) -> Result<(VectorMap, Mesh), String> {
     if arcs.scale != SCALE {
         return Err(format!("{} steps per texel, expected {SCALE}", arcs.scale));
     }
-    if arcs.width * SCALE >= 1 << 20 || arcs.provinces >= 1 << 13 {
+    if arcs.width * FINE >= 1 << 23 || arcs.height * FINE >= 1 << 22 || arcs.provinces >= 1 << 13 {
         return Err("the map does not fit the packed vertices".into());
     }
-    let mesh = Mesh::build(arcs)?;
-    let locator = Locator::new(arcs);
+    // The click falls on what is drawn.
+    let arcs = rounded(arcs);
+    let mesh = Mesh::build(&arcs)?;
+    let locator = Locator::new(&arcs);
     Ok((VectorMap { locator }, mesh))
+}
+
+/// The borders with their corners rounded, in [`FINE`] steps: up close the straight stretches
+/// between their points show. Each arc is rounded once for the two sides, so no gap opens between
+/// them, and where arcs meet stays put.
+fn rounded(arcs: &Arcs) -> Arcs {
+    let mut ends = std::collections::HashMap::<bf_map::Point, u32>::new();
+    for a in &arcs.arcs {
+        for p in [a.points[0], a.points[a.points.len() - 1]] {
+            *ends.entry(p).or_default() += 1;
+        }
+    }
+    let up = (FINE / arcs.scale) as i32;
+    let arc = |a: &bf_map::Arc| {
+        let points: Vec<_> = a.points.iter().map(|p| (p.0 * up, p.1 * up)).collect();
+        // An island touches nothing: the point it starts from is a corner like the others.
+        let alone = a.is_closed() && ends[&a.points[0]] == 2;
+        bf_map::Arc {
+            left: a.left,
+            right: a.right,
+            points: if arcs.is_map_edge(a) || points.len() < 3 {
+                points
+            } else {
+                round(&points, alone && points.len() > 3)
+            },
+        }
+    };
+    Arcs {
+        width: arcs.width,
+        height: arcs.height,
+        scale: FINE,
+        provinces: arcs.provinces,
+        arcs: arcs.arcs.iter().map(arc).collect(),
+    }
+}
+
+/// A line with a curve in the place of each corner; `closed`, its first point (which is its last)
+/// is one too.
+fn round(points: &[bf_map::Point], closed: bool) -> Vec<bf_map::Point> {
+    let step = FINE as f32;
+    let mut out = Vec::with_capacity(points.len() * 3);
+    let mut corner = |before: bf_map::Point, at: bf_map::Point, after: bf_map::Point| {
+        // From the corner, so that the figures stay small and exact.
+        let way = |p: bf_map::Point| {
+            let d = [(p.0 - at.0) as f32, (p.1 - at.1) as f32];
+            let k = CUT.min(CUT_MOST * step / d[0].hypot(d[1]).max(1.0));
+            [d[0] * k, d[1] * k]
+        };
+        let (a, b) = (way(before), way(after));
+        // How far the curve bends away from a straight line, which says in how many it is cut.
+        let bend = (a[0] + b[0]).hypot(a[1] + b[1]) / step;
+        let parts = (bend / (8.0 * OFF_CURVE)).sqrt().ceil().clamp(1.0, 8.0) as i32;
+        for i in 0..=parts {
+            let t = i as f32 / parts as f32;
+            let (p, q) = ((1.0 - t) * (1.0 - t), t * t);
+            let on = |k: usize| (a[k] * p + b[k] * q).round() as i32;
+            out.push((at.0 + on(0), at.1 + on(1)));
+        }
+    };
+    let n = points.len();
+    if closed {
+        for i in 0..n - 1 {
+            corner(points[(i + n - 2) % (n - 1)], points[i], points[i + 1]);
+        }
+        out.push(out[0]);
+    } else {
+        for w in points.windows(3) {
+            corner(w[0], w[1], w[2]);
+        }
+        out.insert(0, points[0]);
+        out.push(points[n - 1]);
+    }
+    out.dedup();
+    out
 }
 
 /// Which chunk a box belongs to: the tile of its middle.
@@ -85,11 +169,11 @@ fn tile(min: [f32; 2], max: [f32; 2]) -> (u32, u32) {
     (mid(1), mid(0))
 }
 
-fn bounds(points: impl Iterator<Item = bf_map::Point>) -> ([f32; 2], [f32; 2]) {
+fn bounds(points: impl Iterator<Item = bf_map::Point>, scale: u32) -> ([f32; 2], [f32; 2]) {
     let (mut min, mut max) = ([f32::MAX; 2], [f32::MIN; 2]);
     for (x, y) in points {
         for (k, v) in [x, y].into_iter().enumerate() {
-            let v = v as f32 / SCALE as f32;
+            let v = v as f32 / scale as f32;
             min[k] = min[k].min(v);
             max[k] = max[k].max(v);
         }
@@ -159,7 +243,7 @@ struct Land {
 fn triangulate(
     province: u16,
     rings: Vec<Vec<bf_map::Point>>,
-    earcut: &mut earcut::Earcut<f32>,
+    earcut: &mut earcut::Earcut<f64>,
 ) -> Vec<Land> {
     let (outer, holes): (Vec<_>, Vec<_>) = rings.into_iter().partition(|r| ring_area(r) > 0.0);
     let mut land: Vec<(Vec<bf_map::Point>, Vec<u32>)> =
@@ -189,7 +273,7 @@ fn triangulate(
             earcut.earcut(
                 points
                     .iter()
-                    .map(|p| [(p.0 - x0) as f32, (p.1 - y0) as f32]),
+                    .map(|p| [f64::from(p.0 - x0), f64::from(p.1 - y0)]),
                 &starts,
                 &mut triangles,
             );
@@ -206,12 +290,13 @@ fn triangulate(
 /// never 0.
 fn lines<'a, T: Copy>(
     arcs: impl Iterator<Item = (&'a bf_map::Arc, T)>,
+    scale: u32,
     mark: impl Fn(&bf_map::Arc, T, usize) -> u32,
 ) -> (Vec<LinePoint>, Vec<Chunk>) {
     let mut line: Vec<LinePoint> = Vec::new();
     let pieces = arcs
         .map(|a| {
-            let (min, max) = bounds(a.0.points.iter().copied());
+            let (min, max) = bounds(a.0.points.iter().copied(), scale);
             (tile(min, max), min, max, a)
         })
         .collect();
@@ -261,7 +346,7 @@ impl Mesh {
         let pieces = land
             .into_iter()
             .map(|l| {
-                let (min, max) = bounds(l.points.iter().copied());
+                let (min, max) = bounds(l.points.iter().copied(), arcs.scale);
                 (tile(min, max), min, max, l)
             })
             .collect();
@@ -277,6 +362,7 @@ impl Mesh {
                 .iter()
                 .filter(|a| !arcs.is_map_edge(a))
                 .map(|a| (a, ())),
+            arcs.scale,
             |a, (), _| u32::from(a.left) | u32::from(a.right) << 16,
         );
         Ok(Self {
@@ -298,11 +384,14 @@ impl Mesh {
                 rivers.scale
             ));
         }
-        (self.rivers, self.river_chunks) =
-            lines(rivers.arcs.iter().zip(&banks.widths), |a, widths, i| {
+        (self.rivers, self.river_chunks) = lines(
+            rivers.arcs.iter().zip(&banks.widths),
+            SCALE,
+            |a, widths, i| {
                 let [l, r] = widths[i].map(|w| ((w * BANK_STEPS) as u32).min(0xFFF));
                 u32::from(a.left).min(0xFF) | l << 8 | r << 20
-            });
+            },
+        );
         Ok(())
     }
 
@@ -336,7 +425,7 @@ impl Mesh {
 
 fn corner((x, y): bf_map::Point, province: u16) -> Corner {
     let (x, y) = (x.max(0) as u32, y.max(0) as u32);
-    [x | y << 20, y >> 12 | u32::from(province) << 7]
+    [x | y << 23, y >> 9 | u32::from(province) << 13]
 }
 
 #[repr(C)]
@@ -351,7 +440,8 @@ struct Uniforms {
     rivers: u32,
     tilt: f32,
     selected_state: u32,
-    _pad: u32,
+    /// Texels from the coast that the third texture reaches, 0 when it is not drawn.
+    shore: f32,
 }
 
 /// The geometry on the GPU. Cheap to clone; it outlives a change of owners.
@@ -415,6 +505,7 @@ struct Targets {
     provinces: wgpu::TextureView,
     borders: wgpu::TextureView,
     rivers: wgpu::TextureView,
+    shore: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
 }
 
@@ -425,6 +516,7 @@ pub struct VectorGpu {
     fill: wgpu::RenderPipeline,
     line: wgpu::RenderPipeline,
     river: wgpu::RenderPipeline,
+    shore: wgpu::RenderPipeline,
     targets: Option<Targets>,
     /// What the textures show now.
     drawn: Option<Uniforms>,
@@ -433,6 +525,9 @@ pub struct VectorGpu {
 const PROVINCES: wgpu::TextureFormat = wgpu::TextureFormat::R16Uint;
 const BORDERS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const RIVERS: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
+const SHORE: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
+/// The distance to the coast changes slowly from pixel to pixel: one in so many a side is enough.
+const SHORE_EACH: u32 = 4;
 
 /// Group 1 of the map's shader.
 pub fn targets_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
@@ -452,12 +547,13 @@ pub fn targets_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             tex(0, wgpu::TextureSampleType::Uint),
             tex(1, wgpu::TextureSampleType::Float { filterable: false }),
             tex(2, wgpu::TextureSampleType::Float { filterable: false }),
+            tex(3, wgpu::TextureSampleType::Float { filterable: true }),
         ],
     })
 }
 
 fn targets(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, size: [u32; 2]) -> Targets {
-    let view = |label, format| {
+    let view = |label, format, size: [u32; 2]| {
         device
             .create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -476,9 +572,14 @@ fn targets(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, size: [u32; 2]
             })
             .create_view(&wgpu::TextureViewDescriptor::default())
     };
-    let provinces = view("map provinces up close", PROVINCES);
-    let borders = view("map borders up close", BORDERS);
-    let rivers = view("map rivers up close", RIVERS);
+    let provinces = view("map provinces up close", PROVINCES, size);
+    let borders = view("map borders up close", BORDERS, size);
+    let rivers = view("map rivers up close", RIVERS, size);
+    let shore = view(
+        "map coast up close",
+        SHORE,
+        size.map(|v| v.div_ceil(SHORE_EACH)),
+    );
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("map up close"),
         layout,
@@ -495,6 +596,10 @@ fn targets(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, size: [u32; 2]
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(&rivers),
             },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::TextureView(&shore),
+            },
         ],
     });
     Targets {
@@ -502,6 +607,7 @@ fn targets(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, size: [u32; 2]
         provinces,
         borders,
         rivers,
+        shore,
         bind_group,
     }
 }
@@ -645,6 +751,14 @@ impl VectorGpu {
             RIVERS,
             blend,
         );
+        let shore = pipeline(
+            "map coast up close",
+            "vs_shore",
+            "fs_shore",
+            &stretch,
+            SHORE,
+            blend,
+        );
         Self {
             buffers,
             uniforms,
@@ -652,6 +766,7 @@ impl VectorGpu {
             fill,
             line,
             river,
+            shore,
             targets: None,
             drawn: None,
         }
@@ -681,7 +796,11 @@ impl VectorGpu {
             rivers: u32::from(map.ground > 0.0),
             tilt: map.tilt,
             selected_state: map.selected_state,
-            _pad: 0,
+            shore: if map.quality > 0 && map.ground > 0.0 {
+                map.shore
+            } else {
+                0.0
+            },
         };
         let Some(t) = &self.targets else { return };
         if self.drawn == Some(u) {
@@ -690,7 +809,7 @@ impl VectorGpu {
         self.drawn = Some(u);
         queue.write_buffer(&self.uniforms, 0, bytemuck::bytes_of(&u));
         // The widest line reaches a few pixels past its border, the farms by a river further.
-        let reach = 7.5 / u.zoom + super::banks::WIDEST + 0.5;
+        let reach = 7.5 / u.zoom + super::banks::WIDEST.max(u.shore) + 0.5;
         let (from, to): ([f32; 2], [f32; 2]) = (sight.min.into(), sight.max.into());
         let seen =
             |c: &&Chunk| (0..2).all(|k| c.max[k] + reach >= from[k] && c.min[k] - reach <= to[k]);
@@ -736,7 +855,7 @@ impl VectorGpu {
                 p.draw(0..6, c.start..c.end - 1);
             }
         };
-        let (line, river) = (&self.line, &self.river);
+        let (line, river, shore) = (&self.line, &self.river, &self.shore);
         stretches(
             "map borders up close",
             &t.borders,
@@ -744,6 +863,15 @@ impl VectorGpu {
             &b.line,
             &b.line_chunks,
         );
+        if u.shore > 0.0 {
+            stretches(
+                "map coast up close",
+                &t.shore,
+                shore,
+                &b.line,
+                &b.line_chunks,
+            );
+        }
         if let Some(points) = b.rivers.as_ref().filter(|_| u.rivers == 1) {
             stretches(
                 "map rivers up close",
@@ -772,9 +900,9 @@ mod tests {
 
     fn unpack(c: Corner) -> (i64, i64, u32) {
         (
-            i64::from(c[0] & 0xF_FFFF),
-            i64::from(c[0] >> 20 | (c[1] & 0x7F) << 12),
-            c[1] >> 7,
+            i64::from(c[0] & 0x7F_FFFF),
+            i64::from(c[0] >> 23 | (c[1] & 0x1FFF) << 9),
+            c[1] >> 13,
         )
     }
 
@@ -805,11 +933,25 @@ mod tests {
         );
     }
 
+    /// A corner becomes a curve within it; the ends stay, and an island has no end.
+    #[test]
+    fn a_rounded_border_keeps_its_ends() {
+        let square = [(0, 0), (2048, 0), (2048, 2048), (0, 2048), (0, 0)];
+        let open = round(&square[..4], false);
+        assert_eq!((open[0], open[open.len() - 1]), ((0, 0), (0, 2048)));
+        assert!(open.len() > 6 && !open.contains(&(2048, 0)));
+        let island = round(&square, true);
+        assert_eq!(island[0], island[island.len() - 1]);
+        assert!(!island.contains(&(0, 0)));
+        let area = ring_area(&island[1..]).abs() / (2048.0 * 2048.0);
+        assert!((0.95..1.0).contains(&area), "{area}");
+    }
+
     /// The triangles cover each province exactly: their areas add up to its outline's.
     #[test]
     fn triangles_cover_every_province() {
-        let arcs = arcs();
-        let (_, mesh) = build(&arcs).unwrap();
+        let (_, mesh) = build(&arcs()).unwrap();
+        let arcs = rounded(&arcs());
         let mut covered = vec![0i64; usize::from(arcs.provinces) + 1];
         for t in mesh.triangles.as_chunks::<3>().0 {
             let [a, b, c] = t.map(|i| unpack(mesh.corners[i as usize]));
@@ -861,6 +1003,9 @@ mod tests {
         let t = std::time::Instant::now();
         let arcs = arcs();
         println!("read: {:?}", t.elapsed());
+        let t = std::time::Instant::now();
+        let arcs = rounded(&arcs);
+        println!("rounded: {:?}", t.elapsed());
         for _ in 0..3 {
             let t = std::time::Instant::now();
             let mesh = Mesh::build(&arcs).unwrap();

@@ -298,6 +298,26 @@
             defect: 1000,
             after_defeat: 500,
             pairs: [("CHN", "CSR"), ("ESP", "NSP")],
+            // Switch civil_war_any, off (docs/war.pt-BR.md, "Guerra civil em qualquer país"): any
+            // country, for the form of government (the marks above) or for the land. ALL DESIGN
+            // VALUES.
+            any: Some((
+                // The movement grows at twice its pace in the year after a refusal.
+                refusal_growth: 2000,
+                land: (
+                    movement: "agrarian_reform",
+                    pace: 3000,
+                    strong: 400,
+                    mark: 50,
+                    legitimacy_max: 700,
+                ),
+                // Ten soldiers for each thousand people hold a state.
+                held: 10,
+                // The rebels' irregulars, per thousand people of the country.
+                arms_cap: 10,
+                // Killed, wounded and captured of both sides in a year, per million people.
+                loss_cap: 2500,
+            )),
         )),
     )),
     // Fronts drawn by the player and divisions sent one by one (`war::fronts`; switch `fronts`,

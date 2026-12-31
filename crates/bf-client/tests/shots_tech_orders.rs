@@ -72,7 +72,7 @@ fn tech_orders() {
     let user = std::env::temp_dir().join(format!("bf-shots-tech-orders-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&user);
     let names = GameData::profile(&root().join("data"), "play").expect("the play profile");
-    env.set(&names);
+    env.set(&format!("{names},tech_orders"));
     let data = GameData::load(&root()).expect("game data");
     let rules = data.rules();
     let tree = rules.tree.as_ref().expect("the tree");

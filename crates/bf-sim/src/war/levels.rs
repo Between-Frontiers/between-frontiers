@@ -358,7 +358,7 @@ pub fn suggested(s: &LevelSetup, world: &GameWorld, ci: usize, great: &[u16]) ->
         let asks = match (s.colonial, unit) {
             // The new country has all it has under arms.
             (_, Some(c)) if c.colony == me => top,
-            (Some(k), Some(c)) if c.owner == me && k.civil_of(c).is_none() => {
+            (Some(k), Some(c)) if c.owner == me && k.civil_of(world, c).is_none() => {
                 if c.by_land {
                     by_ratio(s, world, ci, mine, foes, s.rule.colonial_max.min(top))
                 } else {

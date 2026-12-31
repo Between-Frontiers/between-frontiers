@@ -858,6 +858,8 @@ impl Builder {
 
 const BRICK: Rgb = [0.60, 0.33, 0.25];
 const PAVED: Rgb = [0.70, 0.64, 0.53];
+/// The ground around the houses lies a little in their shade.
+const SHADED: Rgb = [0.16, 0.13, 0.10];
 
 /// Cities are laid out in units of their own, this many texels each: the measures of the houses
 /// and of the landmarks are in these.
@@ -1261,6 +1263,19 @@ fn lay_out(plan: &Plan, site: &dyn Site, models: &Models) -> Shape {
         };
         [p[0] * dry, p[1] * dry]
     };
+    for i in 0..if plan.open { 0 } else { 48 } {
+        let (a, b, c, d) = (rim(i, 1.0), rim(i + 1, 1.0), rim(i, 1.5), rim(i + 1, 1.5));
+        for (p, alpha) in [
+            (a, 0.26),
+            (b, 0.26),
+            (d, 0.0),
+            (a, 0.26),
+            (d, 0.0),
+            (c, 0.0),
+        ] {
+            push(p, SHADED, alpha);
+        }
+    }
     for i in 0..if plan.open { 0 } else { 48 } {
         let (a, b, c, d) = (
             rim(i, 0.98),

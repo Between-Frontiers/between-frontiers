@@ -405,12 +405,11 @@ Inovação → Difundida   (0,5 + alfabetização) × alcance × (1 + mundo em D
   mês. País novo recebe a prática no estágio de quem o perdeu, no máximo Inovação, com progresso zero.
   Tratado que oferece protótipo de prática é recusado.
 
-## Encomenda tecnológica (chave `tech_orders`, ligada no `play`)
+## Encomenda tecnológica (chave `tech_orders`, desligada)
 
-Desligada no `rd1`. **O que ainda não fecha:** em oito pares de rodadas do Brasil (encomenda da energia
-nuclear em 1955, a 0,4 % do PIB), as obras públicas de 1956 a 1958 ficam 6,5 % acima do que seriam sem a
-ordem (20,7 % em 1958), e o PIB não cai. A linha do orçamento poupava mais do que a ordem custa. A conta
-descrita abaixo é a correção, ainda sem medida.
+Desligada no `rd1` e no `play`: a tela não a mostra. **O que ainda não fecha:** no orçamento de hoje a
+verba de obra que não se gasta vira compra do Estado, e uma encomenda mantida por anos deixa as obras
+públicas paradas. Ela volta ao `play` quando o orçamento separar obras de compras e a medida longa passar.
 
 O governo escolhe uma tecnologia já entendida e paga para tê-la. Valores em
 `data/research/orders.ron`; código em `crate::tech_orders`. São duas formas, uma de cada por país ao

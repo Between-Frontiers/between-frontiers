@@ -668,7 +668,7 @@ fn revolt_entries(
     };
     // A civil war is a colonial record of a rebel tag: it has its own entry (`civil_entries`).
     let is_civil =
-        |k: &&bf_sim::war::colonial::Colonial| civil.is_some_and(|c| c.is_rebel(&k.unit));
+        |k: &&bf_sim::war::colonial::Colonial| civil.is_some_and(|c| c.is_rebel(world, &k.unit));
     for k in world
         .war
         .colonial
@@ -740,23 +740,29 @@ fn civil_entries(
             .and_then(|p| p.laws.get(usize::from(i)))
             .map(|l| format!("law-{}", l.key))
     };
-    let movement = politics
-        .and_then(|p| p.movements.get(cs.movement))
-        .map_or_else(String::new, |m| format!("movement-{}", m.key));
     let r = &cs.rules;
     for k in world
         .war
         .colonial
         .iter()
-        .filter(|k| !k.peace && cs.is_rebel(&k.unit))
+        .filter(|k| !k.peace && cs.is_rebel(world, &k.unit))
     {
         let (Some(rebels), Some(owner)) = (tag(k.colony), tag(k.owner)) else {
             continue;
         };
-        let goal = law(cs.regime).unwrap_or_default();
+        let aim = cs.goal_of(world, &k.unit);
+        let movement = politics
+            .and_then(|p| p.movements.get(aim.movement))
+            .map_or_else(String::new, |m| format!("movement-{}", m.key));
+        // The marks of the cause: the land has its own.
+        let (mark, most) = match cs.any.as_ref().filter(|a| a.land == aim) {
+            Some(a) => (a.rules.land.mark, a.rules.land.legitimacy_max),
+            None => (r.mark, r.legitimacy_max),
+        };
+        let goal = law(aim.law).unwrap_or_default();
         let form = world
             .politics
-            .law_in_force(usize::from(k.owner), cs.group)
+            .law_in_force(usize::from(k.owner), aim.group)
             .and_then(law)
             .unwrap_or_default();
         let mut e = entry(
@@ -777,7 +783,7 @@ fn civil_entries(
         e.enter.push(
             Condition::new(label("journal-civil-cond-movement").key("movement", movement.clone()))
                 .measured(Value::Share(f64::from(k.mobilization) / 1000.0))
-                .limit(Cmp::AtLeast, Value::Share(f64::from(r.mark) / 1000.0))
+                .limit(Cmp::AtLeast, Value::Share(f64::from(mark) / 1000.0))
                 .holds(true),
         );
         let legitimacy = world
@@ -789,11 +795,8 @@ fn civil_entries(
         e.enter.push(
             Condition::new(label("journal-civil-cond-legitimacy"))
                 .measured(Value::Share(f64::from(legitimacy) / 1000.0))
-                .limit(
-                    Cmp::AtMost,
-                    Value::Share(f64::from(r.legitimacy_max) / 1000.0),
-                )
-                .holds(legitimacy <= r.legitimacy_max),
+                .limit(Cmp::AtMost, Value::Share(f64::from(most) / 1000.0))
+                .holds(legitimacy <= most),
         );
         let (men, armed) = world
             .war

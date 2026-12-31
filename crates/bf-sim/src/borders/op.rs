@@ -869,6 +869,8 @@ fn new_market(parent: &Market) -> Market {
     m.levers = Default::default();
     m.ordered = Fixed::ZERO;
     m.ordered_line = Fixed::ZERO;
+    // Its first week of trade sets what the tariff and the exchange rate add to its prices.
+    m.drop_wedge();
     let b = &mut m.budget;
     for v in [
         &mut b.revenue,
@@ -1000,6 +1002,7 @@ fn copy_rows(world: &mut GameWorld, rules: &BorderRules, parent: usize, c: usize
     world.crisis_orders.forget(c);
     world.decrees.forget(c);
     world.tech_orders.forget(c);
+    world.decisions.forget(c);
     world.rollouts.copy(parent, c, date);
     let p = &mut world.politics;
     if !p.is_empty() {

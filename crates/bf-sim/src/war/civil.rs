@@ -46,6 +46,17 @@ pub struct CivilRules {
     pub after_defeat: u32,
     /// (country, rebel candidate) by tag.
     pub pairs: Vec<(String, String)>,
+    /// The civil war in any country (`Switches::civil_war_any`); read only with the switch on.
+    #[serde(default)]
+    pub any: Option<super::civil_any::AnyRules>,
+}
+
+/// What a movement in arms fights for: the movement, its law and the law's group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Goal {
+    pub movement: usize,
+    pub law: u16,
+    pub group: usize,
 }
 
 /// What the civil war needs, built at load from the rules and the politics.
@@ -59,6 +70,8 @@ pub struct CivilSetup {
     pub group: usize,
     /// The capital state of each 1925 country, by tag.
     pub capitals: BTreeMap<String, u16>,
+    /// `Switches::civil_war_any`; `None` off: the listed pairs alone.
+    pub any: Option<std::sync::Arc<super::civil_any::AnySetup>>,
 }
 
 impl CivilSetup {
@@ -71,13 +84,28 @@ impl CivilSetup {
             .map(|(_, r)| r.as_str())
     }
 
-    /// Whether `unit` (a colonial record's candidate) is a rebel tag.
-    pub fn is_rebel(&self, unit: &str) -> bool {
-        self.rules.pairs.iter().any(|(_, r)| r == unit)
+    /// Whether `unit` (a colonial record's candidate) are rebels in a civil war.
+    pub fn is_rebel(&self, world: &GameWorld, unit: &str) -> bool {
+        match self.any {
+            Some(_) => world.civil.of(unit).is_some(),
+            None => self.rules.pairs.iter().any(|(_, r)| r == unit),
+        }
+    }
+
+    /// What the rebels `unit` fight for: the change of regime, unless their record says other.
+    pub fn goal_of(&self, world: &GameWorld, unit: &str) -> Goal {
+        match (&self.any, world.civil.of(unit)) {
+            (Some(a), Some(w)) if usize::from(w.movement) == a.land.movement => a.land,
+            _ => Goal {
+                movement: self.movement,
+                law: self.regime,
+                group: self.group,
+            },
+        }
     }
 }
 
-fn tag(world: &GameWorld, m: u16) -> Option<String> {
+pub(super) fn tag(world: &GameWorld, m: u16) -> Option<String> {
     world
         .countries
         .iter()
@@ -85,7 +113,7 @@ fn tag(world: &GameWorld, m: u16) -> Option<String> {
         .map(|(_, c)| c.tag.clone())
 }
 
-fn index_of(world: &GameWorld, t: &str) -> Option<u16> {
+pub(super) fn index_of(world: &GameWorld, t: &str) -> Option<u16> {
     world
         .countries
         .iter()
@@ -95,11 +123,20 @@ fn index_of(world: &GameWorld, t: &str) -> Option<u16> {
 
 /// The movement's support in `c`, per mille (0 without politics).
 pub fn support(s: &CivilSetup, world: &GameWorld, c: u16) -> u16 {
+    movement_support(world, c, s.movement)
+}
+
+/// The support of the movement behind `goal` in `c`, per mille.
+pub fn support_of(goal: Goal, world: &GameWorld, c: u16) -> u16 {
+    movement_support(world, c, goal.movement)
+}
+
+fn movement_support(world: &GameWorld, c: u16, movement: usize) -> u16 {
     world
         .politics
         .movements
         .get(usize::from(c))
-        .and_then(|m| m.get(s.movement))
+        .and_then(|m| m.get(movement))
         .map_or(0, |m| m.support)
 }
 
@@ -147,6 +184,9 @@ pub fn proclaimed(world: &GameWorld, owner: u16, capital: Option<u16>, support: 
 /// A week of the civil wars: a proclamation where the movement passed its mark, and the war
 /// for every rebel country that holds states and is not yet fought. Before `colonial::week`.
 pub fn week(k: &ColonialSetup, s: &CivilSetup, mil: &Military, world: &mut GameWorld, date: Date) {
+    if let Some(a) = &s.any {
+        return super::civil_any::week(k, s, a, mil, world, date);
+    }
     for (country, rebels) in &s.rules.pairs {
         let (Some(owner), rebel) = (index_of(world, country), index_of(world, rebels)) else {
             continue;
@@ -156,7 +196,12 @@ pub fn week(k: &ColonialSetup, s: &CivilSetup, mil: &Military, world: &mut GameW
             continue;
         }
         match rebel.filter(|&r| holds(world, r)) {
-            Some(r) => open(k, s, mil, world, owner, r, date),
+            Some(r) => {
+                // The movement at the proclamation: the government's movement, copied to the
+                // rebels at their birth and unchanged since.
+                let mobilization = support(s, world, owner).max(support(s, world, r));
+                open(k, s, mil, world, owner, r, mobilization, date);
+            }
             None => proclaim(k, s, world, owner, country, rebels),
         }
     }
@@ -220,14 +265,17 @@ fn proclaim(
         });
 }
 
-/// Opens the war of the rebels `rebel` against `owner`, once.
-fn open(
+/// Opens the war of the rebels `rebel` against `owner`, once, with `mobilization` per mille of the
+/// country's people behind them.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn open(
     k: &ColonialSetup,
     s: &CivilSetup,
     mil: &Military,
     world: &mut GameWorld,
     owner: u16,
     rebel: u16,
+    mobilization: u16,
     date: Date,
 ) {
     if world.war.colonial.iter().any(|c| c.colony == rebel)
@@ -252,9 +300,6 @@ fn open(
         .copied()
         .filter(|&r| world.econ.regions[r as usize].market == owner)
         .collect();
-    // The movement at the proclamation: the government's movement, copied to the rebels at
-    // their birth and unchanged since.
-    let mobilization = support(s, world, owner).max(support(s, world, rebel));
     let wid = super::crisis::open_war(
         world,
         vec![owner],
@@ -353,21 +398,22 @@ pub fn won(s: &CivilSetup, world: &mut GameWorld, c: &Colonial, date: Date) {
         return;
     };
     let o = usize::from(c.owner);
+    let goal = s.goal_of(world, &c.unit);
     if let Some(slot) = world
         .politics
         .laws
         .get_mut(o)
-        .and_then(|l| l.get_mut(s.group))
+        .and_then(|l| l.get_mut(goal.group))
         && let Some(from) = *slot
-        && from != s.regime
+        && from != goal.law
     {
-        *slot = Some(s.regime);
+        *slot = Some(goal.law);
         world.politics.changes.push(crate::polity::LawChangeRecord {
             date,
             country: c.owner,
             from,
-            to: s.regime,
-            by: crate::polity::Enactor::Movement(s.movement as u16),
+            to: goal.law,
+            by: crate::polity::Enactor::Movement(goal.movement as u16),
         });
     }
     if world.econ.regions.iter().any(|r| r.market == c.colony) {
@@ -381,11 +427,18 @@ pub fn won(s: &CivilSetup, world: &mut GameWorld, c: &Colonial, date: Date) {
                 terms: Default::default(),
             });
     }
+    world.civil.forget(&c.unit);
 }
 
 /// The rebels lost (the union went through): the movement starts again from `after_defeat` of
 /// its support at the proclamation.
 pub fn lost(s: &CivilSetup, world: &mut GameWorld, c: &Colonial) {
+    let goal = s.goal_of(world, &c.unit);
+    world.civil.forget(&c.unit);
+    if goal.movement != s.movement {
+        super::civil_any::calm(world, c.owner, s.rules.after_defeat);
+        return;
+    }
     let support = (u32::from(c.mobilization) * s.rules.after_defeat / 1000).min(1000) as u16;
     if let Some(m) = world
         .politics

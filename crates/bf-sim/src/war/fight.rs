@@ -1403,6 +1403,9 @@ pub fn fight_week(
         }
     };
     let mut air_next: BTreeMap<u16, u64> = BTreeMap::new();
+    // The ceilings of the civil wars, and which side of which segment each front's losses came from.
+    let civil_caps = super::civil_any::front_caps(setup.colonial.as_deref(), world);
+    let mut front_hits: Vec<(usize, usize, u32)> = Vec::new();
     for &(from, into, a, b) in &segments {
         let [air_a, air_b] = [a, b].map(|c| {
             let k = air_next.entry(c).or_default();
@@ -1565,8 +1568,12 @@ pub fn fight_week(
                 }
             }
         }
-        for (k, i, l) in [(ka, ia, o.losses[0]), (kb, ib, o.losses[1])] {
+        for (side, (k, i, l)) in [(ka, ia, o.losses[0]), (kb, ib, o.losses[1])]
+            .into_iter()
+            .enumerate()
+        {
             if let Some(id) = front_here(k, i) {
+                front_hits.push((out.segments.len(), side, id));
                 let men = front_force.get(&id).map_or(0, |f| f.men);
                 let e = out.front_losses.entry(id).or_insert((0, men));
                 e.0 += l;
@@ -1603,6 +1610,35 @@ pub fn fight_week(
                 route_of.get(&(c, s)).cloned()
             }),
         });
+    }
+    // The losses of a civil war over its ceiling, cut alike on both sides.
+    for &(pair, cap) in &civil_caps {
+        let of = |g: &SegmentWeek| (g.a.min(g.b), g.a.max(g.b)) == pair;
+        let all: u64 = (out.segments.iter().filter(|g| of(g)))
+            .map(|g| g.outcome.losses[0] + g.outcome.losses[1])
+            .sum();
+        if all <= cap {
+            continue;
+        }
+        for (at, g) in out.segments.iter_mut().enumerate().filter(|(_, g)| of(g)) {
+            for (side, c) in [g.a, g.b].into_iter().enumerate() {
+                let was = g.outcome.losses[side];
+                let now = (u128::from(was) * u128::from(cap) / u128::from(all)) as u64;
+                g.outcome.losses[side] = now;
+                if let Some(l) = lost.get_mut(&c) {
+                    *l -= was - now;
+                }
+                for x in front_hits.iter().filter(|x| (x.0, x.1) == (at, side)) {
+                    if let Some(e) = out.front_losses.get_mut(&x.2) {
+                        e.0 -= was - now;
+                    }
+                }
+            }
+        }
+    }
+    // The battles count the losses the ceilings left: a stretch for each segment, in its order.
+    for (s, g) in stretches.iter_mut().zip(&out.segments) {
+        s.outcome.losses = g.outcome.losses;
     }
     // Advance and control.
     for seg in &out.segments {

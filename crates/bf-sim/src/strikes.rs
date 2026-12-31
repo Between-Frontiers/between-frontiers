@@ -606,7 +606,7 @@ fn week(setup: &StrikeSetup, world: &GameWorld, c: usize, date: Date, now: &[Sec
     let Some(m) = world.econ.markets.get(c) else {
         return u;
     };
-    read_wages(&mut u, now, m.money.price_level);
+    read_wages(&mut u, now, m.living_level());
     // What fades by itself.
     u.rest = u.rest.saturating_sub(1);
     u.dent.1 = u.dent.1.saturating_sub(1);

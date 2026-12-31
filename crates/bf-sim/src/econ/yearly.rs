@@ -717,7 +717,7 @@ fn wishes(rule: &SwitchRule, world: &GameWorld, year: i32, cohort: Option<usize>
                     } else {
                         0
                     };
-                    let price = view.plan_price(b);
+                    let price = view.plan_price();
                     let current = now.profit_with_family(&price, tfp, wage, family);
                     // A method the government fixed (`econ::industry`, M1): the plant moves
                     // to it whatever it earns, ahead of the market's switches, or keeps its
