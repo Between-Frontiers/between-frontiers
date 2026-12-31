@@ -6,8 +6,8 @@ root = os.getcwd(); bench = subprocess.check_output("find bin -name bf-bench -ty
 bench = os.path.join(root, bench); os.chmod(bench, 0o755)
 P = "data/profiles/"
 play, rd1 = open(P + "play.ron").read(), open(P + "rd1.ron").read()
-head = play.split("left_out", 1)[0]
-keys = lambda s: set(re.findall(r'"([a-z_0-9]+)"', re.sub(r"//.*", "", s.split("left_out", 1)[0])))
+head = play.split("left_out: {", 1)[0]
+keys = lambda s: set(re.findall(r'"([a-z_0-9]+)"', re.sub(r"//.*", "", s.split("left_out: {", 1)[0])))
 extra = sorted(keys(play) - keys(rd1))
 jobs = [("play", ""), ("rd1", "")] if part == 0 else []
 jobs += [x for i, x in enumerate([(p, k) for k in extra for p in ("play", "rd1")]) if i % parts == part]
