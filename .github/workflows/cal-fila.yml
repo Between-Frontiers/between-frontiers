@@ -15,14 +15,22 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - branch: probe
-            sha: '203c0a47c5a2aca7cd4b39f779280cf0ac49ffd0'
+          - branch: trem4
+            sha: '05188a1464b1b2018ae01241c015f97c7392b19e'
             part: sim
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test civil_war_any -- --test-threads 2'
-          - branch: trem3
-            sha: '27f0257cbdb2241aec234619950f858d3c26b305'
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test civil_war_any --test civil_war --test wiki_reference --test world_schema -- --test-threads 2'
+          - branch: trem4
+            sha: '05188a1464b1b2018ae01241c015f97c7392b19e'
+            part: clippy
+            args: 'clippy -j 1 --workspace --all-targets -- -D warnings'
+          - branch: isl2
+            sha: 'ecc6726f539aa1978bc057f3717d8a70d70d8a3c'
             part: sim
-            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test state_tension --test independence --test call_up_from_all --test central_bank --test economic_crisis --test farm_pay --test farms_and_trades --test fertility_custom --test folder_research --test folder_trade --test folder_treasury --test government_programmes --test law_by_years --test life_start --test lost_living --test power_lines --test remainders --test seller_gets_paid --test share_market --test tractor_pace --test who_governs -- --test-threads 2'
+            args: 'test --release --locked -j 1 -p bf-sim --no-fail-fast --test schools_on_account --test wiki_reference -- --test-threads 2'
+          - branch: isl2
+            sha: 'ecc6726f539aa1978bc057f3717d8a70d70d8a3c'
+            part: bin
+            args: 'build -j 1 --release --locked -p bf-bench'
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
@@ -94,5 +102,6 @@ jobs:
           path: |
             ${{ runner.temp }}/result.log
             ${{ runner.temp }}/bless.patch
+            ${{ matrix.part == 'bin' && 'target/release/bf-bench' || '' }}
           retention-days: 7
           if-no-files-found: error
