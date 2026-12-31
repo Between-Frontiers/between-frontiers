@@ -7,7 +7,7 @@ use bf_sim::supply_offer::Home;
 use bf_sim::treaty::{Clause, ClauseKind, Side, SupplyMode, SupplyPrice};
 use bf_ui_kit::theme::sans_medium;
 use bf_ui_kit::tokens::{control, size, space};
-use bf_ui_kit::{Button, ButtonSize};
+use bf_ui_kit::{Button, ButtonSize, figure};
 use egui::{Align, Layout, Popup, PopupCloseBehavior, Rect, Ui, vec2};
 use laplace_schelling::Fixed;
 
@@ -140,11 +140,15 @@ pub(super) fn controls(
     .max(now)
     .max(1.0);
     let label = i18n.tr("table-param-quantity");
-    let out = control(ui, &label, wide, |ui| {
+    // "13,5 milhões" is wider than the figures the stepper was made for.
+    let shown = i18n.compact(now);
+    let text_w = width_of(ui, &shown, figure(ui, sans_medium(size::BODY))) + 2.0 * space::SM;
+    let value_w = STEP_VALUE_W.max(text_w);
+    let out = control(ui, &label, wide - STEP_VALUE_W + value_w, |ui| {
         stepper_typed(
             ui,
-            &i18n.compact(now),
-            STEP_VALUE_W,
+            &shown,
+            value_w,
             &label,
             now > 1.0,
             now < max,

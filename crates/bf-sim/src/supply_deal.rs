@@ -24,7 +24,9 @@ use crate::econ::catalogue::GoodIx;
 use crate::econ::supply::{Lean, Lot, SupplyContract, free_price};
 use crate::game::GameWorld;
 use crate::records::TransferKind;
-use crate::treaty::{BreachCause, ClauseCatalogue, ClauseKind, Proposal, SupplyMode, side_members};
+use crate::treaty::{
+    ArmsCategory, BreachCause, ClauseCatalogue, ClauseKind, Proposal, SupplyMode, side_members,
+};
 
 /// DESIGN VALUE (CF1): how much of what it makes a country may promise.
 fn may_promise() -> Fixed {
@@ -56,9 +58,30 @@ fn embargoed(world: &GameWorld, by: u16, on: u16) -> bool {
     world.tariffs.embargoes.binary_search(&(by, on)).is_ok()
 }
 
+/// Whether `buyer` has a limit in force, by treaty, on the arms made with `good`: nobody signs to
+/// deliver it those (Germany's warships under Versailles, for one). The limit on men bars no good.
+fn barred(world: &GameWorld, goods: &Catalogue, buyer: u16, good: GoodIx) -> bool {
+    let of: &[ArmsCategory] = match goods.goods[usize::from(good)].key.as_str() {
+        "warships" => &[
+            ArmsCategory::CapitalShips,
+            ArmsCategory::Carriers,
+            ArmsCategory::Submarines,
+        ],
+        "armored_vehicles" => &[ArmsCategory::Armor],
+        "military_aircraft" => &[ArmsCategory::Aircraft],
+        "artillery" => &[ArmsCategory::Artillery],
+        _ => return false,
+    };
+    let Some((_, c)) = world.countries.iter().nth(usize::from(buyer)) else {
+        return false;
+    };
+    (crate::war::ai_orders::caps(world, &c.tag).iter()).any(|(k, _)| of.contains(k))
+}
+
 /// The most `seller` can promise `buyer` of `good` a year, besides the contracts in force: half of
 /// what the seller makes, and no more than the buyer's market asks. Zero for a good that does not
-/// cross borders and for two countries that do not trade, by an embargo or a war.
+/// cross borders, for arms a treaty limits the buyer's of ([`barred`]) and for two countries that do
+/// not trade, by an embargo or a war.
 pub fn most(world: &GameWorld, goods: &Catalogue, seller: u16, buyer: u16, good: GoodIx) -> Fixed {
     let g = usize::from(good);
     let markets = &world.econ.markets;
@@ -73,6 +96,7 @@ pub fn most(world: &GameWorld, goods: &Catalogue, seller: u16, buyer: u16, good:
         || embargoed(world, seller, buyer)
         || embargoed(world, buyer, seller)
         || world.war.conflicts.at_war(seller, buyer)
+        || barred(world, goods, buyer, good)
     {
         return Fixed::ZERO;
     }
@@ -134,7 +158,9 @@ pub fn violations(
         // An intention may be larger than what is made today: it is a goal.
         let fits = match mode {
             SupplyMode::Firm => *quantity <= open,
-            SupplyMode::Intention => goods.goods[usize::from(good)].tradable,
+            SupplyMode::Intention => {
+                goods.goods[usize::from(good)].tradable && !barred(world, goods, buyer, good)
+            }
         };
         if *quantity <= Fixed::ZERO || !fits {
             out.push((ci, "quantity"));

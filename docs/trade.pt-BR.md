@@ -734,6 +734,9 @@ produto, quantidade por ano, preço e modo.
   livre o comprador prefere aquele vendedor 10 % mais.
 - Assina-se até metade do que o vendedor produz em um ano e até o que o mercado do comprador
   procura, descontados os contratos que cada um já tem. Par em guerra ou com embargo não assina.
+- Bem militar não se promete a quem tem, por tratado em vigor, limite de armas daquele tipo: navio de
+  guerra (couraçado, porta-aviões ou submarino), blindado, avião militar e artilharia. Vale também para
+  a intenção.
 
 **O ano.** O contrato deve a quantidade do ano repartida pelas semanas que faltam, de modo que a
 semana fraca se recupera nas seguintes. O primeiro ano deve só a parte que resta dele. O que faltou
@@ -827,9 +830,6 @@ primeiro ano e de 70 a 84 por ano na década de 1930, quase todos entregues por 
 por falta de entrega e 7 por falta de pagamento, todas de 1927 a 1929. O comércio mundial fica de 0,5 %
 a 1,9 % acima até 1932 e igual depois; o PIB mundial fica entre −0,4 % e +0,3 %; há um calote a mais,
 em 1930. O tempo por ano não muda. Um par só não separa diferenças desse tamanho do ruído.
-
-`Aberto`: a IA também promete navio de guerra e arma leve. O limite de armas de um tratado vale para
-as unidades, não para o bem no mercado, no contrato como no comércio livre.
 
 Sem entrega, a conta é a mesma de antes, bit a bit. Testes em `tests/supply_contracts.rs` (a
 mercadoria), `tests/supply_deal.rs` (o acordo) e `tests/supply_offer.rs` (a prévia, o valor e a IA).

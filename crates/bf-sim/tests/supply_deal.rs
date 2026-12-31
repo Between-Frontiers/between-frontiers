@@ -11,8 +11,8 @@ use bf_sim::game::{GameWorld, Session, Switches};
 use bf_sim::records::TransferKind;
 use bf_sim::supply_deal::{most, price_of, violations, week};
 use bf_sim::treaty::{
-    Agreement, AgreementStatus, BreachCause, Clause, ClauseCatalogue, ClauseKind, Proposal, Side,
-    SupplyMode, SupplyPrice,
+    Agreement, AgreementStatus, ArmsCap, ArmsCategory, BreachCause, Clause, ClauseCatalogue,
+    ClauseKind, Proposal, Side, SupplyMode, SupplyPrice,
 };
 use bf_sim::war::crisis::War;
 use laplace_schelling::{Date, Fixed};
@@ -332,4 +332,76 @@ fn a_promise_beyond_what_is_made_is_not_signed() {
     cat.supply = None;
     assert!(violations(w, &cat, &of(vec![firm(can * 2)])).is_empty());
     assert_eq!(cat.idle("supply"), Some("supply"));
+}
+
+/// A treaty that limits a country's ships closes warships to it, firm or as a goal, and nothing
+/// else: Germany under Versailles.
+#[test]
+fn arms_a_treaty_limits_are_not_promised_to_who_is_limited() {
+    let d = data();
+    let mut cat: ClauseCatalogue = d.clauses.clone().unwrap();
+    cat.supply = d.supply_rules(&Switches {
+        supply_contracts: true,
+        ..Switches::shipped()
+    });
+    let goods = &d.catalogue;
+    let mut world = played().world().clone();
+    let w = &mut world;
+    let ships = goods.good("warships").unwrap();
+    let n = w.econ.markets.len() as u16;
+    let (seller, buyer) = (0..n)
+        .flat_map(|a| (0..n).map(move |b| (a, b)))
+        .find(|&(a, b)| most(w, goods, a, b, ships) > Fixed::ONE)
+        .expect("a pair that could trade warships");
+    let ask = |w: &GameWorld, mode| {
+        let mut c = clause(
+            Fixed::ONE,
+            SupplyPrice::World {
+                discount: Fixed::ZERO,
+            },
+            mode,
+        );
+        if let ClauseKind::Supply { good, .. } = &mut c.kind {
+            *good = "warships".into();
+        }
+        let p = Proposal {
+            side_a: vec![tag(w, seller)],
+            side_b: vec![tag(w, buyer)],
+            clauses: vec![c],
+            term_years: Some(5),
+            notice_years: 1,
+        };
+        violations(w, &cat, &p)
+    };
+    assert!(ask(w, SupplyMode::Firm).is_empty() && ask(w, SupplyMode::Intention).is_empty());
+    let coal_before = most(w, goods, seller, buyer, coal());
+
+    let (a, b) = (tag(w, seller), tag(w, buyer));
+    w.treaties.sign(Agreement {
+        id: 0,
+        key: "limit".into(),
+        side_a: vec![a],
+        side_b: vec![b.clone()],
+        signed: 1920,
+        term_years: None,
+        notice_years: 0,
+        kept: vec![Clause {
+            kind: ClauseKind::ArmsLimit {
+                caps: vec![ArmsCap {
+                    party: b,
+                    category: ArmsCategory::Submarines,
+                    max: 0,
+                }],
+            },
+            giver: Side::Junior,
+            receiver: Side::Senior,
+            until: None,
+            note: None,
+        }],
+        status: AgreementStatus::InForce,
+    });
+    assert_eq!(most(w, goods, seller, buyer, ships), Fixed::ZERO);
+    assert_eq!(ask(w, SupplyMode::Firm), [(0, "quantity")]);
+    assert_eq!(ask(w, SupplyMode::Intention), [(0, "quantity")]);
+    assert_eq!(most(w, goods, seller, buyer, coal()), coal_before);
 }
