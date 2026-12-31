@@ -21,6 +21,11 @@ const ADDED: &[Added] = &[
         why: "empty while the exchange rate and the tariff do not enter trade, as before the rules",
     },
     Added {
+        ty: "ExchangeState",
+        field: "capital",
+        why: "empty while the external balance does not move the exchange rate, as before the rule",
+    },
+    Added {
         ty: "GameWorld",
         field: "decisions",
         why: "a record no rule reads, empty until the first month looks at the player's country",

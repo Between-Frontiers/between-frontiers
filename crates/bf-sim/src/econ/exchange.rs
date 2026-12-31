@@ -114,6 +114,7 @@ pub struct ExchangeState {
     pub balance: Vec<Fixed>,
     /// The private capital that came in last week, net: it moved the rate already, and is out of
     /// the balance that pushes it.
+    #[serde(default)]
     pub capital: Vec<Fixed>,
     /// The price of arrival (`Switches::arrival_price`).
     pub arrival: super::arrival::ArrivalState,

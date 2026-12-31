@@ -96,7 +96,7 @@ Ended: Struct([Named { name: "since", value: TypeName("Date") }, Named { name: "
 EndedWar: Struct([Named { name: "id", value: U32 }, Named { name: "side_a", value: Seq(U16) }, Named { name: "side_b", value: Seq(U16) }, Named { name: "demand", value: TypeName("Proposal") }, Named { name: "since", value: TypeName("Date") }, Named { name: "until", value: TypeName("Date") }, Named { name: "end", value: TypeName("WarEnd") }, Named { name: "agreement", value: Option(U32) }, Named { name: "held", value: Seq(Tuple([U32, U16])) }])
 EntriesState: Struct([Named { name: "entries", value: Seq(TypeName("EntryState")) }])
 EntryState: Struct([Named { name: "opened", value: Option(Tuple([I32, U8, U8])) }, Named { name: "closed", value: Option(Tuple([Tuple([I32, U8, U8]), Bool])) }, Named { name: "failing_since", value: Option(Tuple([I32, U8, U8])) }, Named { name: "milestones", value: Seq(Option(Tuple([I32, U8, U8]))) }])
-ExchangeState: Struct([Named { name: "real", value: Seq(I64) }, Named { name: "balance", value: Seq(I64) }, Named { name: "arrival", value: TypeName("ArrivalState") }])
+ExchangeState: Struct([Named { name: "real", value: Seq(I64) }, Named { name: "balance", value: Seq(I64) }, Named { name: "capital", value: Seq(I64) }, Named { name: "arrival", value: TypeName("ArrivalState") }])
 Expropriation: Struct([Named { name: "host", value: U16 }, Named { name: "year", value: I32 }, Named { name: "share", value: I64 }])
 Fall: Enum({0: Named { name: "Regime", value: Struct([Named { name: "from", value: U16 }, Named { name: "to", value: U16 }]) }, 1: Named { name: "Cabinet", value: Unit }})
 FarmLand: Struct([Named { name: "regions", value: Seq(I64) }])
