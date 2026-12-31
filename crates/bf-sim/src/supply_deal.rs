@@ -16,8 +16,8 @@
 
 use std::sync::Arc;
 
-use laplace_schelling::schedule::{Access, Cadence, System, TickCtx, Weekday};
-use laplace_schelling::{Date, Fixed};
+use laplace_schelling::schedule::{Access, Cadence, System, TickCtx};
+use laplace_schelling::{Date, Fixed, Weekday};
 
 use crate::econ::Catalogue;
 use crate::econ::catalogue::GoodIx;
