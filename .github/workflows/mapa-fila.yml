@@ -7,9 +7,9 @@ permissions:
 
 jobs:
   weeks:
-    name: germany / weeks 1925-1927
+    name: cover / weeks 1925-1927
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       CARGO_INCREMENTAL: '0'
       CARGO_TERM_COLOR: never
@@ -19,30 +19,37 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: 9946cf5cc0ef59af45f05c683a35f867e2f84c35
+          ref: e36c89e4a5d3857a8d9c98b567a6ffed7c93fbb1
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: 'false'
-      - name: Build once, run six short games
+      - name: Build once, run twelve short games
         shell: bash
         run: |
           set -euo pipefail
           cargo build -j 2 --release --locked -p bf-bench
           export BF_PROFILE=play BF_DIAG_EXCHANGE=ALL:3 BF_DIAG_WEEKS=1925-1927
           mkdir out
-          for k in 0 4 -4; do
-            BF_RULES=balance_moves_exchange BF_DIAG_HOLD=GER BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/sem_$k.log 2>&1 &
-            a=$!
-            BF_RULES=balance_moves_exchange BF_DIAG_ONLY=GER BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/so_$k.log 2>&1 &
-            b=$!
-            wait $a; wait $b
-          done
+          run() {
+            for k in 0 4 -4; do
+              BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/base$1_$k.log 2>&1 &
+              a=$!
+              BF_RULES=balance_moves_exchange BF_PERTURB_PERMILLE=$k target/release/bf-bench --game --diag-1925 > out/regra$1_$k.log 2>&1 &
+              b=$!
+              wait $a; wait $b
+            done
+          }
+          run ''
+          # The same games with no legal cover for the United Kingdom alone.
+          sed -i 's/("GBR", 300)/("GBR", 0)/' data/economy/gold.ron
+          test "$(git diff --numstat -- data | cut -f1,2)" = "$(printf '1\t1')"
+          run _livre
           wc -l out/*
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: alemanha-weeks
+          name: cobertura-weeks
           path: out
           retention-days: 7
