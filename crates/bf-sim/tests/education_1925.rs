@@ -206,8 +206,9 @@ const KNOWN: [&str; 16] = [
     "AUS colonies",
 ];
 
-/// The schooling is grown to the literacy the economy starts with, so the day it is born no
-/// country should learn or forget to read, but for those of [`KNOWN`].
+/// The schooling is grown to the literacy the economy starts with, so the day it is born no unit
+/// forgets to read. One learns only where the schooled alone are more than those who read, and by
+/// more than five points only if it is of [`KNOWN`].
 #[test]
 fn the_start_keeps_each_country_s_literacy() {
     let play = GameData::profile(&root().join("data"), "play").unwrap();
@@ -219,10 +220,16 @@ fn the_start_keeps_each_country_s_literacy() {
         2,
         Some(data.rules()),
     );
+    let by_state = |s: &Session| -> Vec<i64> {
+        let regions = &s.sim.world().econ.regions;
+        regions.iter().map(|r| r.literacy.raw()).collect()
+    };
     let mut before = literacy_by_country(&s);
+    let mut states = by_state(&s);
     while s.sim.world().education.regions.is_empty() {
         assert!(s.clock().date < Date::new(1925, 3, 1), "never born");
         before = literacy_by_country(&s);
+        states = by_state(&s);
         s.sim.step();
     }
     let born = s.clock().date;
@@ -236,7 +243,8 @@ fn the_start_keeps_each_country_s_literacy() {
         for (part, (b, a)) in ["metropole", "colonies"].iter().zip(b.iter().zip(a)) {
             let (Some(b), Some(a)) = (b, a) else { continue };
             println!("all {} {part} {b:.2} {a:.2}", c.tag);
-            if (a - b).abs() > 5.0 {
+            assert!(a - b > -0.1, "{} {part} forgets: {b:.2} -> {a:.2}", c.tag);
+            if a - b > 5.0 {
                 let unit = format!("{} {part}", c.tag);
                 println!("{unit} {b:.1} -> {a:.1}");
                 if !KNOWN.contains(&unit.as_str()) {
@@ -246,4 +254,23 @@ fn the_start_keeps_each_country_s_literacy() {
         }
     }
     assert!(far.is_empty(), "{far:?}");
+    let schools = &s.sim.world().education.regions;
+    for (i, (b, a)) in states.iter().zip(by_state(&s)).enumerate() {
+        let adults: i64 = s.sim.world().demography.ages[i][3..].iter().sum();
+        if adults == 0 {
+            // Nobody to read: the schooling of an empty state says zero.
+            println!("state {i} has no adults: {b} -> {a}");
+            continue;
+        }
+        // In thousandths, one of them from rounding.
+        assert!(
+            a >= b - 1,
+            "state {i} ({adults} adults) forgets: {b} -> {a}"
+        );
+        let unschooled_read = schools[i].levels.iter().any(|g| g[0] > 0);
+        assert!(
+            a <= b + 1 || !unschooled_read,
+            "state {i} learns with readers out of school to spare: {b} -> {a}"
+        );
+    }
 }
