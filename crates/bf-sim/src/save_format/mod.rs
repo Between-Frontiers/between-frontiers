@@ -661,7 +661,12 @@ mod tests {
                 supported: WORLD_VERSION
             })
         );
-        for cut in [10, 40, bytes.len() / 2, bytes.len() - 1] {
+        // The fields later than version 128 (`changes::ADDED`) close the world: its schema does not
+        // read them, so the last cut falls in what comes before.
+        let later = encode_snapshot(&(&w.civil, &w.tension)).unwrap();
+        assert!(bytes.ends_with(&later));
+        let end = bytes.len() - later.len();
+        for cut in [10, 40, bytes.len() / 2, end - 1] {
             assert!(decode(&bytes[..cut]).is_err(), "cut at {cut}");
         }
     }
