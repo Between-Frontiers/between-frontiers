@@ -4973,7 +4973,10 @@ com o país inteiro ocupado e sem frente.
 - O governo cai na hora, pelo mesmo caminho do colapso, quando o inimigo controla 90 % da
   população metropolitana (`overrun`), ou metade dela com a capital tomada
   (`capital_overrun`).
-- A capital é o estado metropolitano de centro mais próximo de `capital_lon_lat`.
+- A capital é o estado metropolitano que o cenário grava em `capital_state`; sem ele, o de centro
+  mais próximo de `capital_lon_lat`. Sete países de 1925 precisam da gravação, porque o centro
+  mais próximo dava o estado vizinho: Canadá, Iugoslávia, Grécia, Turquia, Sião, Pérsia e Egito.
+  O teste `each_capital_is_in_its_state` (`bf-client`) confere todos os países no mapa.
 - Exceções: um aliado que ainda luta no mesmo lado, ou uma colônia que o inimigo não tomou,
   mantém a guerra.
 - Referência: a Hungria de Kun, em agosto de 1919, com o exército romeno em Budapeste.
