@@ -60,8 +60,36 @@ fn rise(d: &GameData, tag: &str, support: u16) -> (Session, u16) {
     let civil = setup(d).civil.clone().unwrap();
     let c = index(s.world(), tag);
     s.sim.world_mut().politics.movements[usize::from(c)][civil.movement].support = support;
-    for _ in 0..28 {
+    for day in 0..28 {
         s.sim.step();
+        for x in s.world().civil.wars.iter().filter(|x| x.owner == c) {
+            let m = |i: u16| &s.world().econ.markets[usize::from(i)];
+            if let Some(r) = s
+                .world()
+                .countries
+                .iter()
+                .position(|(_, y)| y.tag == x.rebels)
+            {
+                let (r, o) = (m(r as u16), m(c));
+                let (b, y) = (&r.budget, &r.money);
+                eprintln!(
+                    "day {day} opened {}: owe home {:?} bank {:?} abroad {:?} fx {:?}; revenue {:?} payroll {:?} goods {:?} services {:?} works {:?} interest {:?} treasury {:?}; {tag} owes {:?}",
+                    x.opened,
+                    y.debt_home,
+                    y.debt_bank,
+                    y.debt_abroad,
+                    y.debt_fx_local(),
+                    b.revenue,
+                    b.payroll,
+                    b.goods,
+                    b.services,
+                    b.works,
+                    b.interest,
+                    r.treasury,
+                    o.money.total_debt()
+                );
+            }
+        }
         if s.world()
             .civil
             .wars
