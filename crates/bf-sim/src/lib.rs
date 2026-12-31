@@ -57,6 +57,7 @@ pub mod shadow;
 pub mod slump;
 pub mod strikes;
 pub mod tech_orders;
+pub mod tension;
 pub mod treaty;
 pub mod treaty_exec;
 pub mod treaty_system;

@@ -257,6 +257,14 @@ const SWITCHES: &[(&str, &str)] = &[
         "Com a guerra ligada, quando o movimento por mudança de regime passa da marca num país de legitimidade baixa, os rebeldes se proclamam nos estados onde o governo tem menos soldados por pessoa e a guerra civil é lutada como uma guerra colonial dentro do país: vence o regime do movimento ou o governo.",
     ),
     (
+        "civil_war_any",
+        "Guerra civil em qualquer país: por forma de governo, como na regra comum, ou por terra, onde o camponês paga renda alta e passa fome, medido estado por estado. O governo recusa a lei que faz os seus grupos perderem, e a recusa acelera o movimento. Os rebeldes se levantam onde a causa é forte e há pouca tropa, nunca na capital, com um teto de homens em armas e de baixas. Precisa de `civil_war`. Desligada, só a China e a Espanha podem se dividir, e só por forma de governo.",
+    ),
+    (
+        "state_tension",
+        "Tensão por estado: todo mês o jogo mede quanto o povo de cada estado tem motivo para se revoltar, de 0 a 1000, e por quê: fome, terra, leis que discriminam, governo sem legitimidade, impostos, guerra que vai mal, homens em armas e vizinhos revoltados. A tensão sobe mais depressa do que desce. É só leitura: nada no jogo muda por causa dela. Desligada, nada é medido.",
+    ),
+    (
         "claim_waits_treaty",
         "Onde um tratado em vigor marca quando se decide o destino de uma terra, quem a reivindica espera esse ano: antes dele não a exige, não tem motivo de guerra por ela nem entra em guerra alheia para tomá-la, a IA dele não propõe comprá-la, e a reivindicação só pesa na hostilidade. Em 1925 só o Sarre tem data, 1935. Desligada, a exigência vale desde o primeiro ano da reivindicação.",
     ),
@@ -893,6 +901,10 @@ const SWITCHES: &[(&str, &str)] = &[
         "Lei que leva tempo: a lei que o jogador pede vira uma proposta, uma por vez. O prazo depende da forma de governo, da legitimidade e da divisão de quem governa, e é refeito no dia 1 de cada mês; uma emergência ligada ao assunto apressa a lei que tem apoio. No fim há votação: com apoio de zero ou mais a lei entra, com menos ela cai e o assunto descansa dois anos. A forma de governo continua imediata, e os países sem jogador não mudam. Precisa de quem governa. Desligada, a lei pedida vale no dia seguinte.",
     ),
     (
+        "legitimacy_at_home",
+        "A legitimidade da metrópole conta só os movimentos da gente dela. O que as colônias mobilizam continua a pressionar pela independência e pelas leis coloniais, mas não derruba mais a legitimidade em casa. Desligada, um movimento na menor colônia pesa tanto quanto o mesmo movimento na metrópole inteira.",
+    ),
+    (
         "crisis_works",
         "Obra contra o desemprego: com a crise econômica aberta, quem joga pode mandar fazer obras públicas além da verba de sempre, até 2 % do PIB por ano, pagas com dívida, e segurar o aumento de imposto de janeiro. As duas ordens acabam quando a crise fecha, e a obra começada termina. Precisa da crise econômica. Desligada, as ordens não fazem nada.",
     ),
@@ -1042,6 +1054,10 @@ const SWITCHES: &[(&str, &str)] = &[
     (
         "self_rule_literacy",
         "Independência (decisão I1): o governo próprio freia o movimento de independência sem apagá-lo; o limite da condição de governo próprio da causa sobe com a alfabetização da colônia.",
+    ),
+    (
+        "colony_pace",
+        "Ritmo das colônias: o governo próprio atrasa o movimento de independência em vez de o congelar, e as colônias prontas para a revolta depois de uma recusa se separam uma por semana em cada metrópole. Precisa de `self_rule_literacy`. Desligada, o movimento sob governo próprio anda 1 por mil ao ano, e todas as revoltas do ano começam em 2 de janeiro.",
     ),
     (
         "shadow_ai",

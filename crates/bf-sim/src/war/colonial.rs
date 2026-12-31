@@ -139,8 +139,8 @@ pub struct ColonialSetup {
 
 impl ColonialSetup {
     /// The civil war's setup, if `c` is a civil war (FN2).
-    pub fn civil_of(&self, c: &Colonial) -> Option<&super::civil::CivilSetup> {
-        self.civil.as_deref().filter(|s| s.is_rebel(&c.unit))
+    pub fn civil_of(&self, world: &GameWorld, c: &Colonial) -> Option<&super::civil::CivilSetup> {
+        self.civil.as_deref().filter(|s| s.is_rebel(world, &c.unit))
     }
 
     /// Whether `m` is a colony at war `war` that fights on whatever the metropole's army
@@ -151,7 +151,7 @@ impl ColonialSetup {
                 .war
                 .colonial
                 .iter()
-                .any(|c| c.war == war && c.colony == m && self.civil_of(c).is_none())
+                .any(|c| c.war == war && c.colony == m && self.civil_of(world, c).is_none())
     }
 }
 
@@ -806,7 +806,7 @@ pub fn week(setup: &ColonialSetup, mil: &Military, world: &mut GameWorld, date: 
                 _ => (support, 0),
             };
             // FN2: in a civil war the rebels recruit among the movement's people only.
-            let scale = if setup.civil_of(&c).is_some() {
+            let scale = if setup.civil_of(world, &c).is_some() {
                 u64::from(c.mobilization.min(1000))
             } else {
                 1000
@@ -815,6 +815,10 @@ pub fn week(setup: &ColonialSetup, mil: &Military, world: &mut GameWorld, date: 
                 / 1000
                 * scale
                 / 1000;
+            let want = match super::civil_any::arms_cap(setup, world, &c) {
+                Some(cap) => want.min(cap),
+                None => want,
+            };
             let short = if r.shortfall_recruit > 0 {
                 shortfall(r, world, &c)
             } else {
@@ -1072,6 +1076,16 @@ fn guerrilla(
     let cover = c.tied.saturating_add(local_forces(r, world, c));
     let exchange = u64::from(r.exchange_base) + u64::from(r.exchange_per_cover) * cover / need;
     let irregular_men = (theirs_men * exchange / 1000).min(men_now);
+    // The ceiling of a civil war, which cuts both sides alike.
+    let (theirs_men, irregular_men) = match super::civil_any::left_of_week(setup, world, c) {
+        Some(left) if theirs_men + irregular_men > left => {
+            let part = |n: u64| {
+                (u128::from(n) * u128::from(left) / u128::from(theirs_men + irregular_men)) as u64
+            };
+            (part(theirs_men), part(irregular_men))
+        }
+        _ => (theirs_men, irregular_men),
+    };
     if theirs_men > 0 && land > 0 {
         if let Some(cw) = world.war.countries.get_mut(c.owner as usize) {
             if setup.exact_losses {
@@ -1167,7 +1181,7 @@ pub fn too_costly(setup: &ColonialSetup, world: &GameWorld, war: u32, m: u16) ->
         .colonial
         .iter()
         // A civil war (FN2) is not a colony: the government does not weigh it so.
-        .find(|c| c.war == war && c.owner == m && !c.peace && setup.civil_of(c).is_none())
+        .find(|c| c.war == war && c.owner == m && !c.peace && setup.civil_of(world, c).is_none())
         .and_then(|c| cost_account(setup, world, c))
         .is_some_and(|(value, cost)| cost > value)
 }
@@ -1201,7 +1215,7 @@ pub fn end(
             continue;
         }
         // FN2: the government of a civil war gave up; the rebels' regime is the country's.
-        if let Some(s) = setup.civil_of(&c) {
+        if let Some(s) = setup.civil_of(world, &c) {
             super::civil::won(s, world, &c, date);
             continue;
         }
@@ -1245,7 +1259,7 @@ pub fn reconquered(setup: &ColonialSetup, world: &mut GameWorld) {
             continue;
         }
         // FN2: a civil war lost by the rebels: no colony, the movement starts again.
-        if let Some(s) = setup.civil_of(&c) {
+        if let Some(s) = setup.civil_of(world, &c) {
             super::civil::lost(s, world, &c);
             continue;
         }

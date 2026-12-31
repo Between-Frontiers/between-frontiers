@@ -143,6 +143,9 @@ pub struct GameData {
     /// The strikes in peace (`data/politics/strikes.ron`); read only with
     /// `Switches::peace_strikes`.
     pub strikes: Option<crate::strikes::StrikeRules>,
+    /// The tension of each state (`data/politics/tension.ron`); read only with
+    /// `Switches::state_tension`.
+    pub tension: Option<crate::tension::TensionRules>,
     /// The governments' programmes (`data/politics/programmes.ron`), resolved with the
     /// characters at [`GameData::rules`]; read only with `Switches::government_programmes`.
     pub programmes: Option<crate::programmes::ProgrammesFile>,
@@ -1186,6 +1189,7 @@ impl GameData {
             _ => None,
         };
         let strikes = optional::<crate::strikes::StrikeRules>(&data.join("politics/strikes.ron"))?;
+        let tension = optional::<crate::tension::TensionRules>(&data.join("politics/tension.ron"))?;
         let programmes = optional(&data.join("politics/programmes.ron"))?;
         let governing = optional(&data.join("politics/governing.ron"))?
             .zip(optional(&scenario.join("governing.ron"))?);
@@ -1402,6 +1406,7 @@ impl GameData {
             history_pressure_interwar,
             monuments,
             strikes,
+            tension,
             programmes,
             governing,
             bills,
@@ -1852,7 +1857,14 @@ impl GameData {
                     trusteeship: politics.law("trusteeship").map(|l| l as u16),
                     self_rule: crate::politics::effect_index("colonial_self_rule")
                         .filter(|_| switches.self_rule_literacy && rules.self_rule_per_literacy > 0)
-                        .map(|e| (e as u8, rules.self_rule_per_literacy)),
+                        .map(|e| crate::borders::independence::SelfRule {
+                            effect: e as u8,
+                            per_literacy: rules.self_rule_per_literacy,
+                            pace: crate::politics::effect_index("discrimination")
+                                .filter(|_| switches.colony_pace)
+                                .map(|d| (d as u8, rules.self_rule_pace)),
+                        }),
+                    one_a_week: switches.colony_pace,
                     bonds: self
                         .colonial_bonds
                         .as_ref()
@@ -2610,6 +2622,7 @@ impl GameData {
             history_entries: self.entries_on(&switches),
             monuments: self.monuments_setup(&switches),
             strikes: self.strikes_setup(&switches),
+            tension: self.tension_setup(&switches),
             programmes: self.programmes_setup(&switches),
             governing: self.governing_setup(&switches),
             bills: self.bills_setup(&switches),
@@ -2695,6 +2708,17 @@ impl GameData {
             regime,
             group: p.group(crate::politics::GOVERNMENT_GROUP)?,
             capitals: self.capital_states(),
+            any: (rules.civil.as_ref()?.any.clone())
+                .filter(|_| switches.civil_war_any)
+                .and_then(|any| {
+                    crate::war::civil_any::AnySetup::new(
+                        any,
+                        Arc::clone(p),
+                        Arc::clone(&self.catalogue),
+                        Arc::clone(&self.border_rules),
+                    )
+                })
+                .map(Arc::new),
         }))
     }
 
@@ -2714,6 +2738,32 @@ impl GameData {
             switches.wage_by_scarcity,
         );
         Some(Arc::new(setup.unwrap_or_else(|e| panic!("{e}"))))
+    }
+
+    /// The tension of each state (`Switches::state_tension`). A value the rule cannot use is an
+    /// error of the file, which `tension::tests` loads.
+    fn tension_setup(
+        &self,
+        switches: &crate::game::Switches,
+    ) -> Option<Arc<crate::tension::TensionSetup>> {
+        if !switches.state_tension {
+            return None;
+        }
+        let rules = self.tension.clone()?;
+        if let Some(e) = rules.check() {
+            panic!("data/politics/tension.ron: {e}");
+        }
+        Some(Arc::new(crate::tension::TensionSetup {
+            rules,
+            politics: self.politics.clone()?,
+            cat: Arc::clone(&self.catalogue),
+            communities: self.community_table.clone(),
+            neighbours: Arc::new(self.border_rules.neighbours.clone()),
+            garrison: (self.war.as_ref())
+                .and_then(|w| w.conduct.as_ref())
+                .map(|c| (c.occupation.garrison_calm, c.occupation.garrison_hostile)),
+            colony: (self.independence.as_ref()).map(|i| (i.demand, i.revolt)),
+        }))
     }
 
     /// The governments' programmes (`Switches::government_programmes`). A name the data lacks is an

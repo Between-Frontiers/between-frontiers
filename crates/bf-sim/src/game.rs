@@ -431,6 +431,15 @@ pub struct GameWorld {
     /// (`crate::decisions`); empty without a player. A record: read by nothing, out of the hash.
     #[serde(default)]
     pub decisions: crate::decisions::DecisionsState,
+    /// The civil wars of any country, the laws refused and the land movement by state
+    /// (`crate::war::civil_any`, switch `civil_war_any`); empty while it is off. Written with the
+    /// politics (`POLITY`) and the war (`WAR`).
+    #[serde(default)]
+    pub civil: crate::war::civil_any::CivilState,
+    /// The tension of each state (`crate::tension`, switch `state_tension`); empty while it is off.
+    /// Written by `tension::TENSION`.
+    #[serde(default)]
+    pub tension: crate::tension::TensionState,
 }
 
 impl HashState for GameWorld {
@@ -771,6 +780,14 @@ impl HashState for GameWorld {
             h.section("exchange");
             self.exchange.hash_state(h);
         }
+        if !self.civil.is_empty() {
+            h.section("civil");
+            self.civil.hash_state(h);
+        }
+        if !self.tension.is_empty() {
+            h.section("tension");
+            self.tension.hash_state(h);
+        }
         // Worlds where nobody touched the caps by type keep their hash.
         if !self.arms.is_empty() {
             h.section("arms");
@@ -950,6 +967,8 @@ impl GameWorld {
             tech_orders: Default::default(),
             exchange: Default::default(),
             decisions: Default::default(),
+            civil: Default::default(),
+            tension: Default::default(),
             demography: crate::demography::DemographyState::default(),
             treaties: Default::default(),
             war: crate::war::WarState::default(),
@@ -2926,6 +2945,8 @@ pub struct Rules {
     pub monuments: Option<Arc<crate::monuments::MonumentsSetup>>,
     /// The strikes in peace (`Switches::peace_strikes`).
     pub strikes: Option<Arc<crate::strikes::StrikeSetup>>,
+    /// The tension of each state (`Switches::state_tension`).
+    pub tension: Option<Arc<crate::tension::TensionSetup>>,
     /// The governments' programmes (`Switches::government_programmes`).
     pub programmes: Option<Arc<crate::programmes::ProgrammesSetup>>,
     /// Who governs (`Switches::who_governs`).
@@ -3199,6 +3220,15 @@ pub struct Switches {
     /// and fight it as a colonial war inside the country (irregulars, the share of the army that
     /// goes over, two endings). Needs `war`. Off: the movement only pushes its law.
     pub civil_war: bool,
+    /// The civil war in any country (`war::civil_any`, docs/war.pt-BR.md, "Guerra civil em qualquer
+    /// país"): for the form of government or for the land, where the cause is strong and the troops
+    /// are few; the government may refuse the law, and the war has a ceiling of men and losses.
+    /// Needs `civil_war`. Off: only the listed pairs, for the form of government.
+    pub civil_war_any: bool,
+    /// The tension of each state (`crate::tension`, `data/politics/tension.ron`,
+    /// docs/politics.pt-BR.md, "Tensão por estado"): how near its people are to a revolt and why,
+    /// reckoned every month. Only a reading: nothing acts on it. Off: nothing is reckoned.
+    pub state_tension: bool,
     /// War item 5 (`docs/war.pt-BR.md`, the China–Japan loop): IA13's claim on states moves a
     /// demand only while the target holds one of them. Read with `ai_crisis`. Off: the claim's
     /// dates alone, and a claim already won is demanded again every `cooldown_months`.
@@ -4132,6 +4162,11 @@ pub struct Switches {
     /// and at the end it is voted. The form of government and the countries without a player stay
     /// as they are. Needs `who_governs`. Off: a law is in force the next day.
     pub law_takes_time: bool,
+    /// The metropole's legitimacy counts only the movements of its own people
+    /// (docs/politics.pt-BR.md, "Legitimidade em casa"): what the colonies mobilize no longer adds,
+    /// per mille by per mille, to what the metropole does, whatever their people. The movements of
+    /// the colonies grow, ask and break away as before. Off: every movement counts alike.
+    pub legitimacy_at_home: bool,
     /// What the government can do about an open crisis (`crate::slump::Orders`,
     /// docs/confidence.pt-BR.md, "Obra contra o desemprego"): public works beyond the rule, up to 2 %
     /// of GDP a year on the debt, and no tax rise in January, by the player's order and only while the
@@ -4314,6 +4349,13 @@ pub struct Switches {
     /// `self_rule_per_literacy` of `data/borders/independence.ron`. Read only with
     /// `independence`. Off: the bound of `movements.ron`.
     pub self_rule_literacy: bool,
+    /// The pace of the colonies (docs/borders.pt-BR.md, "Ritmo das colônias"): with
+    /// `self_rule_literacy`, self-rule slows a movement (`self_rule_pace` of
+    /// `data/borders/independence.ron`) where the law's discrimination, at the bound of its
+    /// condition, froze it; and the refused units past the mark of the revolt break away one a
+    /// week for each metropole. Read only with `independence`. Off: one per mille a year under
+    /// self-rule, and every revolt of a year on 2 January.
+    pub colony_pace: bool,
     /// The strategic AI's crisis and war in shadow (`shadow`, docs/ai.pt-BR.md, slice 4): every
     /// month the countries without a player weigh demands, answers and declarations and only
     /// record them, outside the save; the world is untouched. Read with the rules
@@ -4514,6 +4556,7 @@ impl Switches {
         "central_bank_by_cause",
         "characters",
         "civil_war",
+        "civil_war_any",
         "claim_fades",
         "claim_held",
         "claim_land",
@@ -4683,6 +4726,7 @@ impl Switches {
         "who_governs",
         "economic_crisis",
         "law_takes_time",
+        "legitimacy_at_home",
         "crisis_works",
         "rule_by_decree",
         "generation_choice",
@@ -4722,6 +4766,7 @@ impl Switches {
         "seed_state_split",
         "self_rule_by_bond",
         "self_rule_literacy",
+        "colony_pace",
         "shadow_ai",
         "shop_staff_by_census",
         "signed_treaties_enter",
@@ -4731,6 +4776,7 @@ impl Switches {
         "seller_gets_what_was_paid",
         "staple_farms_switch_if_sold",
         "state_industry",
+        "state_tension",
         "supply_path",
         "switch_by_level",
         "switch_by_real_loss",
@@ -4800,6 +4846,8 @@ impl Switches {
             "central_bank_by_cause" => self.central_bank_by_cause = true,
             "characters" => self.characters = true,
             "civil_war" => self.civil_war = true,
+            "civil_war_any" => self.civil_war_any = true,
+            "state_tension" => self.state_tension = true,
             "claim_held" => self.claim_held = true,
             "claim_land" => self.claim_land = true,
             "claim_treaty" => self.claim_treaty = true,
@@ -4980,6 +5028,7 @@ impl Switches {
             "who_governs" => self.who_governs = true,
             "economic_crisis" => self.economic_crisis = true,
             "law_takes_time" => self.law_takes_time = true,
+            "legitimacy_at_home" => self.legitimacy_at_home = true,
             "crisis_works" => self.crisis_works = true,
             "rule_by_decree" => self.rule_by_decree = true,
             "generation_choice" => self.generation_choice = true,
@@ -5023,6 +5072,7 @@ impl Switches {
             "secession_debt" => self.secession_debt = true,
             "secession_trade" => self.secession_trade = true,
             "self_rule_literacy" => self.self_rule_literacy = true,
+            "colony_pace" => self.colony_pace = true,
             "shadow_ai" => self.shadow_ai = true,
             "small_market_wage_floor" => self.small_market_wage_floor = true,
             "split_nontradeables" => self.split_nontradeables = true,
@@ -5180,6 +5230,7 @@ pub fn schedule_with_diag(
         history_entries,
         monuments,
         strikes,
+        tension,
         programmes,
         governing,
         bills,
@@ -5295,12 +5346,16 @@ pub fn schedule_with_diag(
             s.add(crate::war::rival_aid::RivalAid { setup });
         }
         if let Some(p) = &politics {
+            let civil = (fight.as_ref())
+                .and_then(|f| f.colonial.as_ref())
+                .and_then(|k| k.civil.clone());
             s.add(
                 crate::polity::PoliticsSystem::new(Arc::clone(p), Arc::clone(&cat))
                     .with_media(media.clone().filter(|_| switches.media_effects))
                     .with_lost_territory(lost_territory.clone())
                     .with_own_plot(switches.own_plot_is_work)
                     .with_lost_living(switches.lost_living)
+                    .with_legitimacy_at_home(switches.legitimacy_at_home)
                     // H7b: the characters' effects.
                     .with_characters(characters.clone())
                     .with_strikes(strikes.clone())
@@ -5308,7 +5363,8 @@ pub fn schedule_with_diag(
                     .with_governing(governing)
                     .with_bills(bills)
                     .with_decrees(decrees)
-                    .with_rollout(rollout),
+                    .with_rollout(rollout)
+                    .with_civil(civil),
             );
         }
         if let (Some(setup), Some((military, peace))) = (ai_mobilise, &war) {
@@ -5372,6 +5428,10 @@ pub fn schedule_with_diag(
                     military,
                 });
             }
+        }
+        // The tension of each state (`Switches::state_tension`).
+        if let Some(setup) = tension {
+            s.add(crate::tension::TensionMonth { setup });
         }
         // The strikes in peace: before the week that runs the plants without the strikers.
         if let Some(setup) = &strikes {

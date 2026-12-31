@@ -25,6 +25,17 @@ const ADDED: &[Added] = &[
         field: "decisions",
         why: "a record no rule reads, empty until the first month looks at the player's country",
     },
+    Added {
+        ty: "GameWorld",
+        field: "civil",
+        why: "no country had split but the listed pairs, whose war `WarState::colonial` keeps: \
+              no war, no law refused and no movement for the land",
+    },
+    Added {
+        ty: "GameWorld",
+        field: "tension",
+        why: "no state's tension was reckoned; the first month with the switch on reckons it",
+    },
 ];
 
 /// Fields that only earlier saves have.

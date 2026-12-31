@@ -79,10 +79,18 @@
     left_out: {
         "battles":
             "a campaign that reloads would not go on the same: the save does not keep the open battles yet (docs/war.pt-BR.md, \"Batalhas\")",
+        "colony_pace":
+            "off until measured over 101 years (docs/borders.pt-BR.md, \"Ritmo das colônias\")",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
             "alternative of `no_army_no_orders`: with both on, that one prevails",
+        "civil_war_any":
+            "nearly every civil war ends after 57 days, the rebels giving up on the balance of strength alone; on once that is mended (docs/war.pt-BR.md, \"Guerra civil em qualquer país\")",
+        "state_tension":
+            "on with the map lens that shows it (docs/politics.pt-BR.md, \"Tensão por estado\")",
+        "legitimacy_at_home":
+            "off until measured over 101 years (docs/politics.pt-BR.md, \"Legitimidade em casa\")",
         "own_plot_is_work":
             "alternative of `lost_living`, which takes its place in what the movements read",
         "practice_path":
