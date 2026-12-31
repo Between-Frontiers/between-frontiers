@@ -511,19 +511,29 @@ impl State {
         }
     }
 
-    /// Waits for every save in flight (before the campaign goes back to a point).
-    fn wait_writes(&mut self, shared: &mut Shared, now: f64) {
+    /// Waits for every save in flight (before the campaign goes back to a point). False when one
+    /// failed, which the notice explains.
+    fn wait_writes(&mut self, shared: &mut Shared, now: f64) -> bool {
+        let mut all = true;
         for w in std::mem::take(&mut self.writing) {
             let result = w
                 .answer
                 .recv_timeout(std::time::Duration::from_secs(60))
                 .map_err(|e| e.to_string())
                 .and_then(|r| r);
-            self.finish(shared, now, w, result);
+            all &= self.finish(shared, now, w, result);
         }
+        all
     }
 
-    fn finish(&mut self, shared: &mut Shared, now: f64, w: Writing, result: Result<(), String>) {
+    /// Records what one save wrote. False when it failed, which the notice explains.
+    fn finish(
+        &mut self,
+        shared: &mut Shared,
+        now: f64,
+        w: Writing,
+        result: Result<(), String>,
+    ) -> bool {
         let result = result.and_then(|()| {
             if let Some(p) = w.point {
                 points::record(&self.save, p).map_err(|e| e.to_string())?;
@@ -542,12 +552,14 @@ impl State {
                     shared.toast(text, now);
                 }
                 self.check_size(shared, now);
+                true
             }
             Err(e) => {
                 let msg = shared
                     .i18n
                     .tr_args("saves-error-io", &[("error", bf_i18n::Arg::String(e))]);
                 shared.toast(msg, now);
+                false
             }
         }
     }
@@ -575,11 +587,15 @@ impl State {
     }
 
     /// Goes back to the point `id`: writes where the player is now as a point (so the jump can
-    /// be undone), makes the point the campaign's state and reopens the campaign on it.
+    /// be undone) and opens the campaign on the point, which becomes its state once open.
     fn go_back_to(&mut self, shared: &mut Shared, now: f64, id: &str) -> Option<Transition> {
         self.wait_writes(shared, now);
-        self.write_point(Kind::Before(Reason::Load), None, None, false);
-        self.wait_writes(shared, now);
+        // Where the player is becomes the campaign's state as well: it stays, should the point not
+        // open. Without that, no going back.
+        self.write_point(Kind::Before(Reason::Load), None, None, true);
+        if !self.wait_writes(shared, now) {
+            return None;
+        }
         let mut save = self.save.clone();
         let name = (points::list(&save).into_iter().find(|p| p.id == id))
             .map(|p| {
@@ -588,17 +604,8 @@ impl State {
                     .unwrap_or_else(|| super::saves::kind_label(shared, &p))
             })
             .unwrap_or_default();
-        match points::restore(&mut save, id) {
-            Ok(()) => Some(Transition::Point(save, name)),
-            Err(e) => {
-                let msg = shared.i18n.tr_args(
-                    "saves-error-io",
-                    &[("error", bf_i18n::Arg::String(e.to_string()))],
-                );
-                shared.toast(msg, now);
-                None
-            }
-        }
+        save.back_to = Some(id.to_owned());
+        Some(Transition::Point(save, name))
     }
 
     fn write(&mut self, shared: &mut Shared, now: f64, announce: bool) {
