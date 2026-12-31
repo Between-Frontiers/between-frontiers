@@ -2105,6 +2105,11 @@ impl System<GameWorld> for Investment {
                     .map(|ri| crate::demography::education::places_needed(world, ri))
                     .collect()
             });
+        let probe = std::env::var("BF_PUBLIC_OUT").ok();
+        if probe.is_some() {
+            let month = ctx.date.year * 100 + ctx.date.month as i32;
+            super::public::PROBE_MONTH.store(month, std::sync::atomic::Ordering::Relaxed);
+        }
         let (mut public, accounts) = super::public::public_works(
             cat,
             econ,
@@ -2120,6 +2125,17 @@ impl System<GameWorld> for Investment {
             (self.crisis_works && !world.crisis_orders.is_empty())
                 .then_some((&world.crisis_orders, &world.gold)),
         );
+        if let Some(out) = probe {
+            use std::io::Write as _;
+            let text = std::mem::take(&mut *super::public::PROBE.lock().unwrap());
+            let file = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(out);
+            if let Ok(mut file) = file {
+                let _ = file.write_all(text.as_bytes());
+            }
+        }
         // The rule picks the newest method; what the government fixed there goes first.
         if self.fixed_methods {
             for p in &mut public {

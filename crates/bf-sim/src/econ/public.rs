@@ -533,6 +533,10 @@ pub fn level_points(
     level / cat.goods[construction as usize].base_price
 }
 
+/// Probe (`BF_PUBLIC_OUT`): the month, as year × 100 + month; and the lines of the file.
+pub static PROBE_MONTH: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+pub static PROBE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
 /// Most public works a country starts in a month.
 pub const MAX_PUBLIC_BUILDS: usize = 200;
 /// `game::Switches::schools_on_account`: months of the education share a school may cost and still
@@ -911,12 +915,16 @@ fn market_works(
         let list = &mut cands[c];
         let cap = level_cap(c);
         let mut started = 0;
+        let probing = PROBE_MONTH.load(std::sync::atomic::Ordering::Relaxed);
+        let (first, had, mut why, mut dear) = (money, list.len(), "cheio", Fixed::ZERO);
         while started < cap && out.len() < MAX_PUBLIC_BUILDS {
             let Some(best) = best_of(list) else {
+                why = "sem lugar";
                 break;
             };
             let (score, ri, kind, method, per_level) = list[best];
             if score <= Fixed::ZERO {
+                why = if why == "bolsa" { why } else { "sem falta" };
                 break;
             }
             let r = &econ.regions[ri];
@@ -941,9 +949,12 @@ fn market_works(
                 && !(m.queue.iter().enumerate())
                     .any(|(i, p)| p.public && usual(i) && school(p.kind as usize));
             if cost > *purse && !on_account {
+                dear = cost;
                 if !services {
+                    why = "para";
                     break;
                 }
+                why = "bolsa";
                 // This purse is spent: its regions wait, the other purse goes on.
                 let colony = r.colony;
                 for x in list.iter_mut() {
@@ -968,6 +979,29 @@ fn market_works(
             } else {
                 list[best].0 = score - per_level;
             }
+        }
+        if probing > 0 {
+            use std::fmt::Write as _;
+            // The works left in the list that the money left would pay.
+            let fit = (list.iter())
+                .filter(|x| x.0 > Fixed::ZERO)
+                .filter(|&&(_, ri, kind, method, _)| {
+                    let r = &econ.regions[ri];
+                    let market = &econ.markets[r.market as usize];
+                    let tfp = super::plant_tfp(r, market, &cat.buildings[kind]);
+                    let points = level_points(cat, kind, usize::from(method), cg, tfp);
+                    points > Fixed::ZERO && points * price <= money
+                })
+                .count();
+            let f = |x: Fixed| x.raw() as f64 / Fixed::SCALE as f64;
+            let _ = writeln!(
+                PROBE.lock().unwrap(),
+                "{probing},{mi},{c},{why},{had},{started},{fit},{:.1},{:.1},{:.1},{:.1}",
+                f(first),
+                f(money),
+                f(dear),
+                f(m.gdp_last_year)
+            );
         }
     }
     let step = order.zip(own).zip(spare).map(|(((o, short), own), cands)| {

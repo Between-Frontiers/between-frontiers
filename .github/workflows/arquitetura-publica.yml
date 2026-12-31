@@ -1,0 +1,49 @@
+name: arquitetura publica
+on:
+  push:
+    branches: ["diag/arq-public"]
+concurrency: { group: arquitetura-publica, cancel-in-progress: true }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: cargo build --release -p bf-bench
+      - uses: actions/upload-artifact@v4
+        with: { name: bf-bench, path: target/release/bf-bench }
+  play:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        nudge: ["0", "4", "-4"]
+        rules: ["B"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: bf-bench, path: bin }
+      - name: 26 years of play
+        run: |
+          chmod +x bin/bf-bench
+          [ "${{ matrix.nudge }}" = 0 ] || export BF_PERTURB_PERMILLE=${{ matrix.nudge }}
+          set -- ${{ matrix.rules }}; n=$1; shift; on=""
+          for r in "$@"; do on="$on --rule $r"; done
+          echo "NOME=publica-$n-${{ matrix.nudge }}" >> $GITHUB_ENV
+          mkdir place; export BF_PUBLIC_OUT=$PWD/place/publica.csv
+          ./bin/bf-bench --game --profile play $on --years 26 --out rep.json --history-out history.json > saida.txt 2>&1 || { tail -40 saida.txt; exit 1; }
+          tail -40 saida.txt; zstd -q --rm place/*.csv history.json; ls -la . place
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NOME }}
+          path: |
+            place/
+            history.json.zst
+            rep.json
+            saida.txt
