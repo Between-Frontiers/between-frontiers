@@ -1232,10 +1232,25 @@ fn answer(
             } else {
                 color::TEXT_MUTED
             };
-            let line = line_of(ui, &said.line, sans(size::BODY), ink);
-            if let Some(tip) = &said.tip {
-                line.on_hover_text(bf_ui_kit::tooltip_text(tip));
-            }
+            let Some(tip) = &said.tip else {
+                line_of(ui, &said.line, sans(size::BODY), ink);
+                return;
+            };
+            // One balloon: what the line had no room for comes first in the account.
+            let font = sans(size::BODY);
+            let cut = width_of(ui, &said.line, font.clone()) > ui.available_width();
+            let line = ui.add(
+                egui::Label::new(RichText::new(&said.line).font(font).color(ink))
+                    .selectable(false)
+                    .truncate()
+                    .show_tooltip_when_elided(false),
+            );
+            let tip = if cut {
+                format!("{}\n\n{tip}", said.line)
+            } else {
+                tip.clone()
+            };
+            line.on_hover_text(bf_ui_kit::tooltip_text(&tip));
         },
     );
     said.mark
