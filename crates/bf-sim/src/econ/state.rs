@@ -198,6 +198,11 @@ pub struct Market {
     /// (`tech_orders::TechOrders::line_share`).
     #[serde(skip)]
     pub ordered_line: Fixed,
+    /// What parts the price paid, `price`, from the clearing price and from what the sellers get
+    /// (`econ::arrival`; empty with the switch off), copied from `GameWorld::exchange` (saved and
+    /// hashed there, not here).
+    #[serde(skip)]
+    pub arrival: super::arrival::Wedge,
 }
 
 /// The country's laws that the economy reads.
@@ -359,6 +364,7 @@ impl Market {
             ordered_line: Fixed::ZERO,
             issue_last: None,
             confidence: None,
+            arrival: Default::default(),
         }
     }
 }
@@ -548,6 +554,34 @@ pub(crate) struct EconomyBeforeLedger {
     markets: Vec<super::compat::MarketBeforeResearch>,
     world_price: Vec<Fixed>,
     history: Vec<YearRecord>,
+}
+
+impl Economy {
+    /// Exports of `from` to `to` in a year, at base prices: the last full year's or, while none
+    /// has closed, the year's so far at the pace of the seller's output (its yearly output over
+    /// what it made in the same weeks).
+    pub fn yearly_exports(&self, from: usize, to: usize) -> Fixed {
+        if self.trade.first_year() {
+            self.exports_so_far(from, to)
+        } else {
+            self.trade.exports(from, to)
+        }
+    }
+
+    /// Exports of `from` to `to` in the year so far, brought to a whole year.
+    pub fn exports_so_far(&self, from: usize, to: usize) -> Fixed {
+        let n = usize::from(self.trade.n);
+        if from >= n || to >= n {
+            return Fixed::ZERO;
+        }
+        let sold = self.trade.year[from * n + to];
+        match self.markets.get(from) {
+            Some(m) if m.gdp_running > Fixed::ZERO && m.gdp_last_year > Fixed::ZERO => {
+                sold * (m.gdp_last_year / m.gdp_running).max(Fixed::ONE)
+            }
+            _ => sold,
+        }
+    }
 }
 
 impl From<EconomyBeforeLedger> for Economy {

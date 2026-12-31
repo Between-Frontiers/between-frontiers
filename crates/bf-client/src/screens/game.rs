@@ -1313,6 +1313,7 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             .map(|s| s.def.id);
         view.desk = crate::text::desk(&shared.i18n, snap.date);
         view.desk_answers = can_draw && !pen_active;
+        view.covered = state.map_covered() || state.menu_open;
         let names = |c: usize| country_name(i18n, world.countries[c].tag());
         let mode = if pen_active {
             MapMode::Annotate {
@@ -2667,6 +2668,11 @@ fn frame(state: &mut State, shared: &mut Shared, ui: &mut Ui, rect: Rect) -> Opt
             state.war = None;
         }
         if res.open_forces {
+            state.open(Folder::Government(Tab::Forces));
+        }
+        if let Some(unit) = &res.open_unit {
+            state.war = None;
+            super::forces::open_unit(ui.ctx(), unit);
             state.open(Folder::Government(Tab::Forces));
         }
         // Peace goes through the negotiation table, in the Agendas, with the enemy fixed.
@@ -4346,6 +4352,12 @@ fn follow(
                 _ => super::occupation::Act::Queue,
             };
             occupation_act(state, ctx, snap, act);
+        }
+        Goto::Fleet => {
+            state.open(Folder::War);
+            if let Some(w) = &mut state.war {
+                w.tab = super::war::Tab::Fleet;
+            }
         }
         Goto::Supplies => {
             super::forces::open_page(ctx, super::forces::Page::Supplies);

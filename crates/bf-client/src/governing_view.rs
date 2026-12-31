@@ -136,7 +136,7 @@ impl Board {
             return None;
         }
         let year = date.year;
-        let mobilized = mobilized(world, p, c);
+        let mobilized = mobilized(world, p, c, rules.switches.legitimacy_at_home);
         // Nothing to say in a country whose heads of government the game does not know.
         let known = crate::characters_view::heads_of(tag).next().is_some();
         let head_adds = (rules.characters.is_some() && known).then(|| {
@@ -162,13 +162,15 @@ impl Board {
             decree: decrees.map(|d| d.dent(&world.decrees, c)),
             decree_then: decrees.map_or(0, |d| january_decree(world, d, c, date)),
             movements,
-            civil: civil.filter(|s| s.rebels_of(tag).is_some()).map(|s| Civil {
-                at: i32::from(s.rules.legitimacy_max),
-                mark: i32::from(s.rules.mark),
-                movement: s.movement,
-                regime: s.regime,
-                support: i32::from(bf_sim::war::civil::support(s, world, c as u16)),
-            }),
+            civil: civil
+                .filter(|s| s.any.is_some() || s.rebels_of(tag).is_some())
+                .map(|s| Civil {
+                    at: i32::from(s.rules.legitimacy_max),
+                    mark: i32::from(s.rules.mark),
+                    movement: s.movement,
+                    regime: s.regime,
+                    support: i32::from(bf_sim::war::civil::support(s, world, c as u16)),
+                }),
             unrest: unrest(world, p, c),
             heads: rules.characters.is_some(),
             mobilized,
@@ -366,7 +368,9 @@ fn unrest(world: &GameWorld, p: &Politics, c: usize) -> Option<Unrest> {
     })
 }
 
-fn mobilized(world: &GameWorld, p: &Politics, c: usize) -> Vec<Mobilized> {
+/// `at_home`: the movements of the colonies cost the metropole's legitimacy nothing
+/// (`Switches::legitimacy_at_home`).
+fn mobilized(world: &GameWorld, p: &Politics, c: usize, at_home: bool) -> Vec<Mobilized> {
     let s = &world.politics;
     let laws = s.laws_in_force(c);
     let mut size = [[0i64; P]; 2];
@@ -409,7 +413,11 @@ fn mobilized(world: &GameWorld, p: &Politics, c: usize) -> Vec<Mobilized> {
         .map(|(kind, share, weekly)| Mobilized {
             kind,
             share,
-            cost: share * LEGITIMACY_LOSS,
+            cost: if at_home && p.movements[usize::from(kind)].among == Among::Colonies {
+                0
+            } else {
+                share * LEGITIMACY_LOSS
+            },
             weekly,
         })
         .collect()
@@ -515,7 +523,18 @@ mod tests {
     /// half a year after the last measure.
     #[test]
     fn the_board_agrees_with_the_simulation() {
+        agrees(false);
+    }
+
+    /// The same with the legitimacy of the metropole's own people.
+    #[test]
+    fn the_board_agrees_with_the_legitimacy_at_home() {
+        agrees(true);
+    }
+
+    fn agrees(at_home: bool) {
         let mut data = bf_sim::data::GameData::load(&root()).expect("game data");
+        data.switches.legitimacy_at_home = at_home;
         data.switches.who_governs = true;
         data.switches.characters = true;
         let rules = data.rules();

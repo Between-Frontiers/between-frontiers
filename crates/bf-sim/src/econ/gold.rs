@@ -302,6 +302,9 @@ pub struct Peg {
     pub creation: Creation,
     /// Points added to the risk premium.
     pub premium: Fixed,
+    /// What the external balance does to the rate while floating
+    /// (`game::Switches::balance_moves_exchange`); `None`: nothing.
+    pub float: Option<super::exchange::FloatPush>,
 }
 
 impl Peg {
@@ -883,6 +886,7 @@ pub fn step(
                     Creation::Rule
                 },
                 premium: s.premium,
+                float: None,
             },
             Regime::Control => Peg {
                 parity: Some(s.parity),

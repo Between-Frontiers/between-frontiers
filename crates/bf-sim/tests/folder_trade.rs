@@ -341,6 +341,8 @@ fn the_folders_survive_a_save() {
     w.delegation = Default::default();
     // Nor does it have what is kept only to be shown (110).
     w.records = Default::default();
+    // Nor the player's decisions, which came with the saves by names.
+    w.decisions = Default::default();
     let new = encode_world(&w, None).unwrap();
     let mut old = before_126(&w, encode_world_postcard(&w, None).unwrap());
     assert_eq!(old[old.len() - 5..], [0; 5]);

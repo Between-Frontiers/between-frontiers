@@ -177,6 +177,16 @@ pub fn open_queue(ctx: &egui::Context) {
     );
 }
 
+fn open_unit_id() -> egui::Id {
+    egui::Id::unique("forces.unit.open")
+}
+
+/// [`open_orders`] on the sheet of `unit`.
+pub fn open_unit(ctx: &egui::Context, unit: &str) {
+    open_orders(ctx);
+    ctx.data_mut(|d| d.insert_temp(open_unit_id(), unit.to_owned()));
+}
+
 /// What stays while a page scrolls: when the forces were read and the tabs.
 pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
     let i18n = cx.i18n;
@@ -191,6 +201,9 @@ pub fn head(ui: &mut Ui, cx: &mut TabContext<'_>) {
         cx.orders.step = to.step;
         cx.orders.queue_open = to.queue;
         cx.orders.from_research = to.from_research;
+        if let Some(unit) = ui.data_mut(|d| d.remove_temp::<String>(open_unit_id())) {
+            super::orders::pick(cx.orders, &unit);
+        }
     }
     if cx.orders.step == Step::Theatres && cx.snap.army.is_none() {
         cx.orders.step = Step::Table;
@@ -1190,7 +1203,7 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
         bf_ui_kit::small(ui, &i18n.tr("programme-tested"));
     } else if p.test_asked {
         bf_ui_kit::small(ui, &i18n.tr("programme-test-asked"));
-    } else if p.warheads >= 1.0 && st.programme_confirm != Some(false) {
+    } else if p.whole && st.programme_confirm != Some(false) {
         if st.programme_confirm == Some(true) {
             match confirm_step(
                 ui,
@@ -1216,6 +1229,13 @@ fn programme(ui: &mut Ui, cx: &mut TabContext<'_>) {
             }
             bf_ui_kit::small(ui, &i18n.tr("programme-test-note"));
         }
+    } else if p.warheads > 0.0 && !p.whole {
+        // The simulation drops the order of a test without one whole warhead.
+        Button::secondary(&i18n.tr("journal-programme-test"))
+            .size(ButtonSize::Small)
+            .enabled(false)
+            .show(ui);
+        bf_ui_kit::small(ui, &i18n.tr("programme-test-whole"));
     }
     if st.programme_confirm == Some(false) {
         match confirm_step(

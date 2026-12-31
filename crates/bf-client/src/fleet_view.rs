@@ -1,6 +1,6 @@
 //! The navy's task forces (MF1–MF6, `docs/war.pt-BR.md`, "Missões da frota"; switch
 //! `fleet_missions`), for the war window's "Navy" tab: the ships by type, each task force with
-//! its share of each type, its mission, where it is and its voyage (MF2), and what a mission may
+//! its ships of each type, its mission, where it is and its voyage (MF2), and what a mission may
 //! name: the zones of the country's ports and its own gateway, each enemy and its gateway, and
 //! the enemy's coastal states with the zones of their ports (MF4). Read when the forces or the
 //! week change.
@@ -14,6 +14,8 @@ use bf_sim::war::sea::{FleetMission, SeaSetup, TaskForce};
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForceLine {
     pub force: TaskForce,
+    /// The ships it has now, by type key.
+    pub ships: Vec<(String, i64)>,
     pub enemy: Option<String>,
 }
 
@@ -23,6 +25,9 @@ pub struct FleetScreen {
     pub me: String,
     /// At war with someone: the missions act only at war.
     pub at_war: bool,
+    /// A war of the country's began in the last [`NEW_WAR_WEEKS`]: the time to give the task
+    /// forces in port a mission.
+    pub new_war: bool,
     /// The ships by type key, the most first.
     pub ships: Vec<(String, i64)>,
     pub forces: Vec<ForceLine>,
@@ -35,13 +40,26 @@ pub struct FleetScreen {
     pub coast: Vec<(u16, String, Vec<u16>)>,
     /// Zone keys by id (`sea-zone-<key>`), for the names.
     pub zone_keys: Vec<String>,
-    /// What it was read from: the week and the task forces.
-    pub signature: (i64, Vec<TaskForce>),
+    /// What it was read from.
+    pub signature: Signature,
 }
 
-pub fn signature(world: &GameWorld, c: u16, days: i64) -> (i64, Vec<TaskForce>) {
+/// The weeks after a declaration while the overview asks for the missions.
+const NEW_WAR_WEEKS: i64 = 8;
+
+/// What the navy's screen is read from: the week, the country's wars and its task forces.
+pub type Signature = (i64, Vec<u32>, Vec<TaskForce>);
+
+/// The wars of country `c`.
+fn wars_of(world: &GameWorld, c: u16) -> impl Iterator<Item = &bf_sim::war::WarOn> {
+    let wars = world.war.conflicts.wars.iter();
+    wars.filter(move |w| w.side_a.contains(&c) || w.side_b.contains(&c))
+}
+
+pub fn signature(world: &GameWorld, c: u16, days: i64) -> Signature {
     (
         days / 7,
+        wars_of(world, c).map(|w| w.id).collect(),
         bf_sim::war::sea::forces_of(world, c).cloned().collect(),
     )
 }
@@ -111,9 +129,15 @@ pub fn read(
             coast.push((r.state, tag(r.market), ports));
         }
     }
+    let mut of_forces = bf_sim::war::sea::ships_of_forces(military, world, c);
     Some(FleetScreen {
         me: me.to_owned(),
         at_war: !v.gateways.is_empty(),
+        new_war: wars_of(world, c).any(|w| {
+            let (y, m, day) = w.since;
+            let since = laplace_schelling::calendar::Date::new(y, m, day).to_days();
+            days - since < NEW_WAR_WEEKS * 7
+        }),
         ships,
         forces: v
             .forces
@@ -125,7 +149,13 @@ pub fn read(
                     }
                     _ => None,
                 };
-                ForceLine { force: f, enemy }
+                let ships = of_forces.iter_mut().find(|(id, _)| *id == f.id);
+                let ships = ships.map(|(_, s)| std::mem::take(s)).unwrap_or_default();
+                ForceLine {
+                    ships: ships.into_iter().map(|(k, n)| (k, n as i64)).collect(),
+                    force: f,
+                    enemy,
+                }
             })
             .collect(),
         zones,
@@ -138,6 +168,26 @@ pub fn read(
 }
 
 impl FleetScreen {
+    /// The task forces in port, or on their way back to it, that a war found without a mission.
+    pub fn idle(&self) -> Vec<u16> {
+        let waiting = |t: &TaskForce| t.mission == FleetMission::InPort && t.at.is_none();
+        let forces = self.forces.iter().map(|f| &f.force);
+        let idle = forces.filter(|t| self.new_war && waiting(t));
+        idle.map(|t| t.id).collect()
+    }
+
+    /// At war only with countries without a coast: no mission reaches them.
+    pub fn out_of_reach(&self) -> bool {
+        self.at_war && self.enemies.iter().all(|(_, gateway)| gateway.is_none())
+    }
+
+    /// The ships of type `key` that no task force but `force` has.
+    pub fn free_for(&self, key: &str, force: u16) -> i64 {
+        let of = |list: &[(String, i64)]| list.iter().find(|(k, _)| k == key).map_or(0, |x| x.1);
+        let others = self.forces.iter().filter(|f| f.force.id != force);
+        (of(&self.ships) - others.map(|f| of(&f.ships)).sum::<i64>()).max(0)
+    }
+
     /// The key of zone `id` (1-based), for `sea-zone-<key>`.
     pub fn zone_key(&self, id: u16) -> Option<&str> {
         self.zone_keys

@@ -687,6 +687,8 @@ pub struct ProgrammeView {
     /// Warheads in the forces, and ordered not yet delivered.
     pub warheads: f64,
     pub ordered: f64,
+    /// A formation holds a whole warhead: what the test asks for (`war::system`, `nuclear_week`).
+    pub whole: bool,
     /// The weapon core plants by method (high enrichment, production reactor): levels and the
     /// cores they make a year at this week's pace.
     pub core_plants: Vec<CorePlant>,
@@ -822,6 +824,8 @@ pub fn programme_view(
         .filter(|x| Some(x.unit) == warhead)
         .map(|x| f(x.elements))
         .sum();
+    let whole = (c.formations.iter())
+        .any(|x| Some(x.unit) == warhead && x.elements >= laplace_schelling::Fixed::ONE);
     let ordered = c
         .queue
         .iter()
@@ -1002,6 +1006,7 @@ pub fn programme_view(
         months_left,
         warheads,
         ordered,
+        whole,
         core_plants,
         ore,
         assembly,

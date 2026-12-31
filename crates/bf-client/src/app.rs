@@ -337,6 +337,8 @@ impl App {
                 view.vector = shared.settings.map_vector;
                 view.table = shared.settings.map_table;
                 view.tilt = shared.settings.map_tilt;
+                view.quality = shared.settings.map_quality;
+                view.water = shared.settings.water_moves();
                 view.cities = cities;
                 shared.map_view = Some(view);
                 shared.flags = crate::flags::Flags::load(
@@ -418,11 +420,11 @@ impl App {
                 shared.refresh_saves();
                 Screen::Saves(Box::new(screens::saves::State::new(shared)))
             }
-            Transition::Pick(save) => Screen::Pick(screens::pick::State::new(save)),
+            Transition::Pick(save) => Screen::Pick(Box::new(screens::pick::State::new(save))),
             Transition::SwitchCountry(save) => {
                 let state = screens::pick::State::switching(save, shared);
                 shared.rebuild_map(ctx);
-                Screen::Pick(state)
+                Screen::Pick(Box::new(state))
             }
             Transition::Game(save) | Transition::Point(save, _) => {
                 let opened = screens::game::State::new(shared, save, ctx).map(|mut state| {
@@ -612,12 +614,7 @@ fn add_rivers(
     mesh: &mut Mesh,
 ) -> Result<Rivers, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let mut rivers = bf_map::Arcs::from_bytes(&bytes).map_err(|e| e.to_string())?;
-    if (rivers.width, rivers.height) != (map.width, map.height) {
-        return Err("made for another map".into());
-    }
-    crate::map::canals::add(&mut rivers, canals, &world.map.meta);
-    Mesh::round_courses(&mut rivers);
+    let rivers = crate::map::canals::with_rivers(&bytes, canals, &world.map.meta)?;
     let banks = Banks::build(world, &rivers, map.width, &map.ids, &map.state_of);
     mesh.add_rivers(&rivers, &banks)?;
     // The farms by the rivers are no longer spread over the land.

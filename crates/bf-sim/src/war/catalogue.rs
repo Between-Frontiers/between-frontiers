@@ -264,6 +264,28 @@ pub struct GenerationDef {
 // ---------------------------------------------------------------------------------------------
 // rules.ron
 
+/// The arms that need a line in front of them, and the arms that make it (`data/military/rules.ron`,
+/// `cover`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoverRule {
+    /// Men of the arms behind that a thousand men of the line cover.
+    pub per_thousand: u32,
+    pub line: Vec<String>,
+    pub support: Vec<String>,
+    /// The goods a man of an arm behind still fights with when nobody covers him.
+    pub light: Vec<String>,
+}
+
+/// [`CoverRule`] with its keys resolved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cover {
+    pub per_thousand: u32,
+    pub line: Vec<TypeIx>,
+    pub support: Vec<TypeIx>,
+    pub light: Vec<GoodIx>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RulesFile {
     /// The goods that play a part by name: ammunition (multiplied in combat), fuel (multiplied
@@ -313,6 +335,10 @@ pub struct RulesFile {
     /// FN1, the supply by the path (`war::supply_path`, switch `supply_path`).
     #[serde(default)]
     pub supply_path: Option<super::supply_path::SupplyPathRules>,
+    /// The cover the line gives the arms behind it (`super::calc::ArmyFire`, switch
+    /// `infantry_cover`).
+    #[serde(default)]
+    pub cover: Option<CoverRule>,
     pub terrain: Vec<TerrainRule>,
     /// Köppen climate class of `land.ron` → terrain class.
     pub climate_terrain: Vec<(String, Terrain)>,
@@ -788,6 +814,8 @@ pub struct Rules {
     pub tkm_per_transport_lot: Fixed,
     /// FN1, the supply by the path, as read (the switch decides at load).
     pub supply_path: Option<super::supply_path::SupplyPathRules>,
+    /// The cover, resolved (the switch decides when the rules are built, `Military::cover`).
+    pub cover: Option<Cover>,
     /// Per [`Terrain`]: defence, and attack and speed per land [`Mobility`].
     pub defense: [Fixed; 8],
     pub attack: [[Fixed; 6]; 8],
@@ -816,6 +844,9 @@ pub struct Rules {
 /// The catalogue and the rules, resolved.
 #[derive(Clone, Debug)]
 pub struct Military {
+    /// The switch `infantry_cover` (`game::Switches`): `rules.cover`, set when the rules are
+    /// built; `None` off (every arm fires in full).
+    pub cover: Option<Cover>,
     pub types: Vec<UnitType>,
     pub rules: Rules,
     /// Good keys, by index, for messages and tests.
@@ -895,12 +926,43 @@ impl Military {
                 }
             }
         }
+        if let (Some(c), Some(r)) = (&rules_file.cover, rules.as_mut()) {
+            let mut arms = |list: &[String]| -> Vec<TypeIx> {
+                let mut out = Vec::new();
+                for key in list {
+                    match types.iter().position(|t| t.key == *key) {
+                        Some(ix) => out.push(ix as TypeIx),
+                        None => errors.push(format!("rules: cover: unknown unit {key}")),
+                    }
+                }
+                out
+            };
+            let (line, support) = (arms(&c.line), arms(&c.support));
+            if let Some(ix) = line.iter().find(|ix| support.contains(ix)) {
+                let key = &types[*ix as usize].key;
+                errors.push(format!("rules: cover: {key} is of the line and behind it"));
+            }
+            let mut light = Vec::new();
+            for key in &c.light {
+                match cat.good(key) {
+                    Some(g) => light.push(g),
+                    None => errors.push(format!("rules: cover: unknown good {key}")),
+                }
+            }
+            r.cover = Some(Cover {
+                per_thousand: c.per_thousand,
+                line,
+                support,
+                light,
+            });
+        }
         if errors.is_empty() {
             Ok(Self {
                 types,
                 rules: rules.expect("rules resolve when there are no errors"),
                 good_keys: cat.goods.iter().map(|g| g.key.clone()).collect(),
                 equip_abroad: false,
+                cover: None,
                 armour_good: None,
                 range: None,
             })
@@ -1205,6 +1267,7 @@ fn resolve_rules(file: &RulesFile, cat: &Catalogue, errors: &mut Vec<String>) ->
         mode_loss: mode_loss.map(|m| m.expect("checked")),
         tkm_per_transport_lot: file.tkm_per_transport_lot,
         supply_path: file.supply_path.clone(),
+        cover: None,
         defense: defense.map(|d| d.expect("checked")),
         attack,
         speed,

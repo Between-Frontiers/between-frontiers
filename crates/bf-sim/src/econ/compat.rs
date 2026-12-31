@@ -135,6 +135,7 @@ impl From<MarketBeforeResearch> for Market {
             ordered_line: Fixed::ZERO,
             issue_last: None,
             confidence: None,
+            arrival: Default::default(),
         }
     }
 }

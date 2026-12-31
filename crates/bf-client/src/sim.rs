@@ -1836,6 +1836,10 @@ fn crises_of(
                     session.clock().date.year,
                 );
             }
+            if let (Some(fight), Some((mil, _))) = (r.fight.as_deref(), r.war.as_ref()) {
+                let today = session.clock().date.to_days();
+                crate::crisis_view::add_road(&mut v, session.world(), fight, mil, today);
+            }
             // N-IA: the chance of escalation the AI weighs, on each nuclear panel.
             if let (Some(e), Some((mil, _))) = (escalation_rule(r), r.war.as_ref()) {
                 for p in v.crises.iter_mut().filter_map(|k| k.nuclear.as_mut()) {
@@ -2576,9 +2580,10 @@ struct Control {
 }
 
 /// The answers the player owes within the week.
-fn urgent_now(session: &Session) -> Vec<crate::urgent::Urgent> {
+fn urgent_now(session: &Session, rules: &Rules) -> Vec<crate::urgent::Urgent> {
+    let stays = table_catalogue(rules).is_some_and(|c| c.request_stays);
     session.player().map_or_else(Vec::new, |me| {
-        crate::urgent::waiting(session.world(), me, session.clock().date)
+        crate::urgent::waiting(session.world(), me, session.clock().date, stays)
     })
 }
 
@@ -2777,7 +2782,7 @@ fn run(
         .clone();
     let mut hash_tick = session.clock().tick;
     let mut watch = crate::urgent::Watch::default();
-    watch.look(session.player(), &urgent_now(&session));
+    watch.look(session.player(), &urgent_now(&session, &rules));
     let mut standing = (extras.forecast.as_ref()).map(|f| f.stands(session.world()));
     let mut waited = session.waiting().len();
     ctl.gold_weeks.look(&session);
@@ -2818,7 +2823,7 @@ fn run(
                 debt -= 1.0;
                 ctl.changed = true;
                 month_turned |= session.clock().date.day == 1;
-                let urgent = urgent_now(&session);
+                let urgent = urgent_now(&session, &rules);
                 if watch.look(session.player(), &urgent) && ctl.pause_urgent {
                     ctl.paused = true;
                     ctl.stopped = urgent;
@@ -2893,7 +2898,7 @@ fn run(
             monthly = Monthly::read(&seen, &rules, &extras, weeks, &monthly);
             if !ctl.stopped.is_empty() {
                 // What was answered meanwhile no longer explains the pause.
-                let now = urgent_now(&session);
+                let now = urgent_now(&session, &rules);
                 ctl.stopped.retain(|u| now.iter().any(|n| n.key == u.key));
             }
             let mut snap = snapshot_of(

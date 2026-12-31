@@ -355,7 +355,7 @@ pub fn read(
                         )
                     })
                     .collect(),
-                profit: me.profit(&m.price, mean_tfp, wage).to_f64_lossy() * 52.0,
+                profit: me.profit(&m.plan_prices(), mean_tfp, wage).to_f64_lossy() * 52.0,
                 sales: worth(&me.outputs),
                 value_added: worth(&me.outputs) - worth(&me.inputs),
                 pay: wage.to_f64_lossy() * me.workers as f64 * 52.0,
@@ -364,7 +364,14 @@ pub fn read(
             })
             .collect();
         let best = bf_sim::econ::monthly::best_method(
-            cat, k, &unlocks, ci, &m.price, &buy, mean_tfp, wage,
+            cat,
+            k,
+            &unlocks,
+            ci,
+            &m.plan_prices(),
+            &buy,
+            mean_tfp,
+            wage,
         )
         .map(|(mi, _)| mi);
         let fixed = world.industry.fixed(ci, k as u16);

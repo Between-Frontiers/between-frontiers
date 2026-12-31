@@ -477,3 +477,51 @@ fn self_rule_is_granted_by_bond() {
     let off = answer(rules_on());
     assert!(off.self_rule_grants.is_empty());
 }
+
+/// `colony_pace`: the refused units of a metropole past the mark break away one a week, the most
+/// mobilized first; without it, all on the day of the measure.
+#[test]
+fn the_revolts_of_a_metropole_come_one_a_week() {
+    let end = Date::new(1926, 3, 1);
+    let revolts = |on: bool| {
+        let (mut w, _) = forced("NGA", Some(Answer::Refused));
+        let refused = w.independence.units.iter().find(|u| u.key == "NGA");
+        let (demand, movement) = refused.map(|u| (u.demand.clone(), u.movement)).unwrap();
+        for u in &mut w.independence.units {
+            if ["KEN", "GHA", "COD"].contains(&u.key.as_str()) {
+                u.demand = demand.clone();
+                u.movement = movement;
+                u.mobilized = 1000;
+            }
+        }
+        let rules = data().rules_with(bf_sim::game::Switches {
+            independence: true,
+            self_rule_literacy: true,
+            colony_pace: on,
+            ..Default::default()
+        });
+        let mut s = Session::new(w, 1925, Date::new(1926, 1, 1), 2, Some(rules));
+        s.sim.run_until(end);
+        let mut out: Vec<(String, Date)> = (s.world().independence.history.iter())
+            .filter(|r| r.how == How::Revolt)
+            .map(|r| (r.unit.clone(), r.date))
+            .collect();
+        out.sort();
+        out
+    };
+    let off = revolts(false);
+    assert_eq!(off.len(), 4);
+    assert!(off.iter().all(|r| r.1 == Date::new(1926, 1, 2)));
+    let on = revolts(true);
+    let day = |k: &str| on.iter().find(|r| r.0 == k).expect(k).1;
+    assert_eq!(on.len(), 4);
+    let mut british = [day("NGA"), day("KEN"), day("GHA")];
+    british.sort();
+    assert!(
+        british
+            .windows(2)
+            .all(|d| d[1].to_days() - d[0].to_days() == 7)
+    );
+    // The Belgian one does not wait for the British.
+    assert_eq!(day("COD"), british[0]);
+}

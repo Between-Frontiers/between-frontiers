@@ -1,5 +1,6 @@
-//! The sheet and the notices of a technology the state orders, with the rules the player's own game
-//! opens with (`Switches::tech_orders`, docs/research.pt-BR.md, "Encomenda tecnológica").
+//! The sheet and the notices of a technology the state orders, with the rules of the player's own
+//! game and `Switches::tech_orders`, which it leaves off (docs/research.pt-BR.md, "Encomenda
+//! tecnológica").
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -30,7 +31,7 @@ fn data() -> &'static GameData {
     static DATA: OnceLock<GameData> = OnceLock::new();
     DATA.get_or_init(|| {
         let names = GameData::profile(&root().join("data"), "play").expect("the play profile");
-        GameData::load_with(&root(), &names).expect("game data")
+        GameData::load_with(&root(), &format!("{names},tech_orders")).expect("game data")
     })
 }
 
@@ -101,6 +102,14 @@ fn sheet(view: OrdersView, t: usize) -> (Harness<'static>, Rc<Cell<Option<Ask>>>
         });
     h.run_steps(4);
     (h, asked)
+}
+
+/// In the player's own game the rule is off: no view, so no button, no sheet and no hint of it.
+#[test]
+fn the_players_game_shows_no_order() {
+    let names = GameData::profile(&root().join("data"), "play").expect("the play profile");
+    let d = GameData::load_with(&root(), &names).expect("game data");
+    assert!(tech_orders_view::read(&d.new_world(), &d.rules(), DAY, 0, &None).is_none());
 }
 
 /// The nuclear programme took all the money: the order still shows what it spent and may be

@@ -253,6 +253,8 @@ fn the_plants_profit_leaves_for_the_old_metropole_the_next_monday() {
         war_economy: None,
         army_transport: false,
         private_debt: None,
+        exchange: None,
+        arrival: false,
         split: false,
         split_buyers: false,
     };

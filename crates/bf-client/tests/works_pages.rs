@@ -23,11 +23,13 @@ fn says(h: &H, part: &str) -> bool {
     nodes(h).iter().any(|n| n.label.contains(part))
 }
 
+/// Clicks the button `label`: the places of the queue are numbers too, as "10" is.
 fn click(h: &mut H, label: &str) {
-    let n = h.query_all(by().label(label)).next();
+    let button = || by().role(egui::accesskit::Role::Button).label(label);
+    let n = h.query_all(button()).next();
     n.unwrap_or_else(|| panic!("no {label}")).scroll_to_me();
     h.run_steps(8);
-    h.query_all(by().label(label)).next().unwrap().click();
+    h.query_all(button()).next().unwrap().click();
     h.run_steps(4);
     settle(h);
 }
@@ -124,10 +126,15 @@ fn works_alike_are_one_line_and_leave_by_number() {
     assert!(says(&h, "1–25 de 60"), "its works, a page at a time");
 
     // The search leaves the line alone, so its cross is the first.
-    h.key_press(Key::H);
+    let search = || by().role(egui::accesskit::Role::TextInput);
+    let field = h.query_all(search()).next();
+    field.expect("the search").scroll_to_me();
+    h.run_steps(8);
+    h.query_all(search()).next().unwrap().click();
     h.run_steps(4);
     h.event(egui::Event::Text("comercio".into()));
     h.run_steps(8);
+    assert_eq!(rects(&h, "Cancelar a obra").len(), 1, "the line alone");
     click(&mut h, "Cancelar a obra");
     assert!(says(&h, "Cancelar 1 obra"), "one, unless more are asked");
     click(&mut h, "10");

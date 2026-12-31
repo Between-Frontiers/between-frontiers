@@ -47,7 +47,8 @@ pub fn main() -> Result<(), String> {
     let root = crate::data_root::root();
     let data = GameData::load(&root)?;
     let cat = data.catalogue.clone();
-    let world = data.new_world();
+    let mut world = data.new_world();
+    crate::game::nudge_pools(&mut world);
     let nm = world.econ.markets.len();
     let target: Vec<f64> = world
         .econ
@@ -89,13 +90,22 @@ pub fn main() -> Result<(), String> {
         .iter()
         .map(|(k, _, _)| cat.good(k).map(usize::from))
         .collect();
-    let mut s = Session::new(
-        world,
-        1,
-        Date::new(1925, 1, 1),
-        0,
-        Some(crate::game::rules(&data)),
-    );
+    let mut rules = crate::game::rules(&data);
+    // `BF_HOLD_EXCHANGE=TAG:110`: the country trades as if its real exchange rate were held there
+    // from the first week, with `exchange_moves_trade` on; its money and debts keep the real one.
+    if let Ok(spec) = std::env::var("BF_HOLD_EXCHANGE") {
+        let bad = || format!("BF_HOLD_EXCHANGE: {spec} is not TAG:number");
+        let (tag, at) = spec.split_once(':').ok_or_else(bad)?;
+        let at: i64 = at.trim().parse().map_err(|_| bad())?;
+        let mi = (data.countries.countries.iter())
+            .position(|c| c.tag == tag)
+            .ok_or_else(bad)?;
+        (rules.exchange.as_mut())
+            .filter(|x| x.trade)
+            .ok_or("BF_HOLD_EXCHANGE: exchange_moves_trade is off")?
+            .hold = Some((mi, laplace_schelling::Fixed::from_int(at)));
+    }
+    let mut s = Session::new(world, 1, Date::new(1925, 1, 1), 0, Some(rules));
     // Counterfactual laws held all century: `BF_LAWS="CHN=planned_economy+closed_capital+autarky"`
     // (several entries separated by `;`); `CHN@1980=...` holds them from that year on, over the
     // earlier ones of the same group. Applied on the first day and every 1 January after, so
@@ -194,10 +204,8 @@ pub fn main() -> Result<(), String> {
                     let n = m.net_import[gi];
                     if n > laplace_schelling::Fixed::ZERO {
                         volume += (n * base).to_f64_lossy();
-                        margin += (n * m.sell_ratio[gi] * m.price[gi]).to_f64_lossy();
-                    } else if n < laplace_schelling::Fixed::ZERO {
-                        margin += (n * m.buy_ratio[gi] * m.price[gi]).to_f64_lossy();
                     }
+                    margin += bf_sim::econ::week::trade_back(m, gi).to_f64_lossy();
                 }
             }
             weeks += 1;
@@ -332,6 +340,14 @@ pub fn main() -> Result<(), String> {
             year = p.year;
         }
         return Ok(());
+    }
+    // The exchange rate and trade (`BF_DIAG_EXCHANGE=TAG,TAG[:years]`, `econ::exchange`).
+    if let Ok(spec) = std::env::var("BF_DIAG_EXCHANGE") {
+        return crate::diag_exchange::run(&data, &mut s, &spec);
+    }
+    // The ports and the sea trade of 1925 (`BF_DIAG_PORTS=1`).
+    if std::env::var("BF_DIAG_PORTS").is_ok() {
+        return crate::diag_ports::run(&data, &mut s);
     }
     // The gold standard (`BF_DIAG_GOLD=TAG,TAG[:years]`, `econ::gold`, with `gold_standard` and
     // `payments_settle` on): by year and country, the regime and parity at the end of the year,
@@ -819,10 +835,8 @@ pub fn main() -> Result<(), String> {
                     net += n;
                     if n > Fixed::ZERO {
                         volume += (n * base).to_f64_lossy();
-                        margin += (n * m.sell_ratio[gi] * m.price[gi]).to_f64_lossy();
-                    } else if n < Fixed::ZERO {
-                        margin += (n * m.buy_ratio[gi] * m.price[gi]).to_f64_lossy();
                     }
+                    margin += bf_sim::econ::week::trade_back(m, gi).to_f64_lossy();
                 }
                 goods = goods.max((net * base).abs().to_f64_lossy());
             }
@@ -1530,11 +1544,8 @@ pub fn main() -> Result<(), String> {
             for pl in &r.plants {
                 let bb = &cat.buildings[pl.kind as usize];
                 let mm = &bb.methods[pl.method as usize];
-                let va = mm
-                    .value_added(|g| cat.goods[g].base_price)
-                    .to_f64_lossy()
-                    .max(0.0)
-                    * pl.levels as f64;
+                let va =
+                    mm.value_added_at_base(&cat.goods).to_f64_lossy().max(0.0) * pl.levels as f64;
                 parts[0] += va * pl.staffing.to_f64_lossy();
                 parts[1] += va * pl.utilization.to_f64_lossy();
                 parts[2] += va * pl.input_ratio.to_f64_lossy();
@@ -1755,7 +1766,7 @@ pub fn main() -> Result<(), String> {
             for p in &r.plants {
                 let b = &cat.buildings[p.kind as usize];
                 let va = b.methods[p.method as usize]
-                    .value_added(|g| cat.goods[g].base_price)
+                    .value_added_at_base(&cat.goods)
                     .to_f64_lossy()
                     * p.levels as f64
                     * 52.0;

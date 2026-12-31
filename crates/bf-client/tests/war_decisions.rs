@@ -166,6 +166,7 @@ fn a_crisis_says_when_the_declaration_is_blocked() {
             joiners: None,
             nuclear: None,
             reach: None,
+            road: None,
             blocked,
             by_mobilized: false,
             target_mobilized: false,

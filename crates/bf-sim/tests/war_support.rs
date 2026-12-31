@@ -611,6 +611,22 @@ fn garrison_formations_and_the_ais_order() {
         if share < 1000 && mine.iter().any(|o| o.weeks >= r.garrison_order_weeks) {
             assert!(order.is_some(), "a lasting shortfall is ordered");
         }
+        // What the screens read adds up to the same need, and the order covers what the posts miss.
+        let men =
+            |c: u16| bf_sim::war::fight::posts(mil, &w.war.countries[usize::from(c)], Some(ty)).0;
+        let lands = bf_sim::war::occupation::held_lands(r, w, men);
+        assert_eq!(lands.len(), f.occupied.len());
+        let ours: Vec<_> = lands.iter().filter(|h| usize::from(h.by) == cze).collect();
+        assert_eq!(ours.iter().map(|h| h.need).sum::<u64>(), need);
+        assert!(ours.iter().all(|h| h.posts + h.field <= h.need));
+        assert_eq!(ours.iter().any(|h| h.posts > 0), men(cze as u16) > 0);
+        let (unit, n) = bf_sim::war::occupation::garrison_to_order(r, mil, w, cze).unwrap();
+        let queued: Fixed = (w.war.countries[cze].queue.iter())
+            .filter(|o| o.unit == "garrison" && !o.colonial)
+            .map(|o| o.ordered - o.delivered)
+            .sum();
+        let covered = men(cze as u16) + (u64::from(n) + queued.to_int_round() as u64) * 1000;
+        assert!(unit == "garrison" && covered >= need, "{covered} of {need}");
         kept.push(share);
     }
     assert!(kept[1] > kept[0], "garrison formations keep more: {kept:?}");
