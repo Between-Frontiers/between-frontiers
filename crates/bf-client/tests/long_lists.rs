@@ -285,8 +285,9 @@ const PAGES: &[Page] = &[
     ),
     page(
         "troops.rs",
-        5,
+        6,
         &[
+            // The sheet scrolls whole on a low screen; the list inside filters, sorts and pages.
             ("the divisions of a group", Own),
             (
                 "places, destinations and those on their way",
