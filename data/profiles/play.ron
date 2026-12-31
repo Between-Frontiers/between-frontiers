@@ -76,6 +76,8 @@
         "generation_choice",
     ],
     left_out: {
+        "supply_contracts":
+            "on once a government can sign one: nothing leaves under contract until then",
         "last_plant_upkeep":
             "alternative of `upkeep_replaces_wear`, which pays the wear by month: with it on, this one does nothing",
         "no_army_no_purchases":
