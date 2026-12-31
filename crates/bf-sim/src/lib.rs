@@ -52,6 +52,7 @@ pub mod sea;
 pub mod shadow;
 pub mod slump;
 pub mod strikes;
+pub mod switches;
 pub mod tech_orders;
 pub mod treaty;
 pub mod treaty_exec;
