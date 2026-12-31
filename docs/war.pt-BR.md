@@ -227,7 +227,10 @@ quando a guerra ligar.
 Dois níveis, para o jogador não comandar dezenas de pedaços de fronteira:
 
 - **Segmento:** um par de estados vizinhos por terra em lados opostos. É onde rodam o passo de
-  combate e o suprimento. Ninguém comanda segmento.
+  combate e o suprimento. Ninguém comanda segmento. Numa coalizão, cada estado tomado
+  fica com o aliado que o tomou: os segmentos entre dois países mudam toda semana. França e
+  Alemanha começam 1925 com três e podem ficar com um só quando a Bélgica toma a
+  Renânia-Palatinado; o Sarre, território próprio até 1935, não entra na conta.
 - **Frente:** toda a fronteira contínua em terra com um inimigo ou uma coalizão (os segmentos
   ligados entre si). É onde o jogador e a IA dão objetivo, postura, formações e prioridade de
   suprimento. Alemanha contra União Soviética é uma frente com dezenas de segmentos.

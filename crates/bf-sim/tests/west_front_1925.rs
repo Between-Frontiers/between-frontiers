@@ -17,8 +17,9 @@ fn index(w: &GameWorld, tag: &str) -> u16 {
 }
 
 /// A German war on France and `allies` from January 1925, Germany played: the segments of each
-/// week.
-fn report(name: &str, d: &GameData, allies: &[&str]) {
+/// week between the two.
+fn report(name: &str, d: &GameData, allies: &[&str], weeks: usize) -> Vec<Vec<String>> {
+    let mut lines = Vec::new();
     let mut w = d.new_world();
     let (ger, fra) = (index(&w, "GER"), index(&w, "FRA"));
     let state = |id: u16| {
@@ -62,7 +63,7 @@ fn report(name: &str, d: &GameData, allies: &[&str]) {
     bf_sim::war::crisis::open_war(&mut w, vec![ger], foes, u32::MAX, none, start, false);
     let mut s = Session::new(w, 1925, start, 2, Some(d.rules()));
     s.submit(GameCommand::ChoosePlayer { tag: "GER".into() });
-    for week in 1..=8 {
+    for week in 1..=weeks {
         for _ in 0..7 {
             s.sim.step();
         }
@@ -103,8 +104,24 @@ fn report(name: &str, d: &GameData, allies: &[&str]) {
             men(fra),
             line.len(),
         );
+        lines.push(line);
     }
     println!("ZZ {name} ended {:?}", s.world().records.wars);
+    lines
+}
+
+/// The border runs through Alsace and Lorraine, Baden and the Palatinate; the Saar, a territory of
+/// its own in 1925, is in no segment.
+#[test]
+fn france_and_germany_meet_on_three_segments() {
+    let d = GameData::load_with(&root(), "war,crisis,forces").unwrap();
+    let weeks = report("war alone", &d, &[], 1);
+    let three = [
+        "FRA FRA-ALSACE-GER DEU-BW",
+        "FRA FRA-ALSACE-GER DEU-RP",
+        "FRA FRA-LORRAINE-GER DEU-RP",
+    ];
+    assert_eq!(weeks, [three]);
 }
 
 #[test]
@@ -114,7 +131,7 @@ fn the_segments_by_week() {
     let play = GameData::profile(&root().join("data"), "play").unwrap();
     let play = GameData::load_with(&root(), &play).unwrap();
     for (name, d) in [("war", &war), ("play", &play)] {
-        report(&format!("{name} alone"), d, &[]);
-        report(&format!("{name} coalition"), d, &["BEL", "CZE", "POL"]);
+        report(&format!("{name} alone"), d, &[], 8);
+        report(&format!("{name} coalition"), d, &["BEL", "CZE", "POL"], 8);
     }
 }
