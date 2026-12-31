@@ -1,6 +1,11 @@
 //! `BF_DIAG_EXCHANGE=TAG,TAG[:years]` of `--diag-1925`: the exchange rate and foreign trade
 //! (`econ::exchange`, docs/trade.pt-BR.md, "O câmbio e o comércio"), as CSV. One `country` line by
 //! year and country, one `world` line by year, then one `change` line for every change of regime.
+//! `ALL` in place of the tags takes every country with output. `BF_DIAG_WEEKS=1931` or
+//! `1929-1932` adds one `week` line by week of those years and country: the regime, the reserves,
+//! the investment fund and the week's net private capital in per cent of GDP, and the real exchange
+//! rate; and one `flow` line by week, the private capital of every country summed (zero: what
+//! leaves one enters another).
 //! Goods, output and the works delivered (`invested_pct`) are at base prices; the shares are of the year's GDP, in per cent.
 
 use bf_sim::data::GameData;
@@ -43,7 +48,15 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
     let (tags, years) = spec.split_once(':').unwrap_or((spec, "9"));
     let years: i32 = years.parse().map_err(|_| "BF_DIAG_EXCHANGE: bad years")?;
     let mut idx = Vec::new();
-    for t in tags.split(',').map(str::trim) {
+    if tags == "ALL" {
+        let ms = &s.world().econ.markets;
+        idx.extend(
+            (data.countries.countries.iter().enumerate())
+                .filter(|(i, _)| ms.get(*i).is_some_and(|m| m.gdp_last_year > Fixed::ZERO))
+                .map(|(i, c)| (c.tag.to_string(), i)),
+        );
+    }
+    for t in tags.split(',').map(str::trim).filter(|t| *t != "ALL") {
         let i = (data.countries.countries.iter())
             .position(|c| c.tag == t)
             .ok_or_else(|| format!("BF_DIAG_EXCHANGE: no country {t}"))?;
@@ -55,6 +68,19 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
     println!(
         "world,year,gdp,net_reserves,mismatch,defaults,outside_50_200,longest_at_limit,at_limit_tag"
     );
+    let weekly: Option<(i32, i32)> = (std::env::var("BF_DIAG_WEEKS").ok())
+        .map(|y| {
+            let (a, b) = y.split_once('-').unwrap_or((&y, &y));
+            Ok::<_, String>((
+                a.parse().map_err(|_| "BF_DIAG_WEEKS: bad year")?,
+                b.parse().map_err(|_| "BF_DIAG_WEEKS: bad year")?,
+            ))
+        })
+        .transpose()?;
+    if weekly.is_some() {
+        println!("week,year,month,day,tag,regime,reserves_pct,real,fund_pct,capital_pct");
+        println!("flow,year,month,day,sum,gross");
+    }
     let mut sums: Vec<Year> = Vec::new();
     // Weeks in a row each market has spent at 25 or 400, and the longest of the run.
     let mut stuck: Vec<u32> = Vec::new();
@@ -119,6 +145,40 @@ pub fn run(data: &GameData, s: &mut Session, spec: &str) -> Result<(), String> {
                 0
             };
             longest = longest.max((stuck[i], i));
+        }
+        let weekly = weekly.is_some_and(|(a, b)| (a..=b).contains(&d.year));
+        // Last recorded week's private capital, net inflow.
+        let capital = |i: usize| {
+            (w.payments.markets.get(i)).map_or(0.0, |p| {
+                f(p.week.capital_long()) + f(p.week.capital_short())
+            })
+        };
+        if weekly {
+            println!(
+                "flow,{},{},{},{:.6e},{:.6e}",
+                d.year,
+                d.month,
+                d.day,
+                (0..ms.len()).map(capital).sum::<f64>(),
+                (0..ms.len()).map(|i| capital(i).abs()).sum::<f64>(),
+            );
+        }
+        for (t, i) in idx.iter().filter(|_| weekly) {
+            let m = &ms[*i];
+            let regime = (w.gold.countries.get(*i))
+                .map_or_else(|| "-".into(), |c| format!("{:?}", c.regime));
+            println!(
+                "week,{},{},{},{t},{regime},{:.2},{:.2},{:.2},{:.3}",
+                d.year,
+                d.month,
+                d.day,
+                (w.reserves.markets.get(*i)).map_or(0.0, |r| f(r.total()))
+                    / f(m.gdp_last_year).max(1.0)
+                    * 100.0,
+                f(m.money.real_exchange()),
+                f(m.pool) / f(m.gdp_last_year).max(1.0) * 100.0,
+                capital(*i) / f(m.gdp_last_year).max(1.0) * 100.0,
+            );
         }
         for (_, i) in &idx {
             let m = &ms[*i];
