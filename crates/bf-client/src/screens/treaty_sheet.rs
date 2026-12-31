@@ -3233,7 +3233,7 @@ mod tests {
         assert_eq!(o.mark, Mark::No);
         assert!(o.title.contains("FRA-LYON"), "{}", o.title);
         assert!(
-            o.line.contains("ocupado") && o.line.contains("60"),
+            o.line.contains("neither occupied nor claimed") && o.line.contains("60"),
             "{}",
             o.line
         );
